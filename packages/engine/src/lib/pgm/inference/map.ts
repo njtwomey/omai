@@ -13,6 +13,7 @@ import {
   runAlgorithm,
   type TracePolicy,
   type Tracer,
+  toleranceStop,
 } from '../../trace/index.ts'
 import { type DiscreteModel, stateNames } from '../models/factor-graph.ts'
 import { type Compiled, compile } from './_compiled.ts'
@@ -146,7 +147,12 @@ export function mplpAlgorithm(model: DiscreteModel, options: MplpOptions = {}): 
       let best = Number.NEGATIVE_INFINITY
       for (let entry = 0; entry < f.logValues.length; entry++) {
         let v = f.logValues[entry] ?? Number.NEGATIVE_INFINITY
-        for (let j = 0; j < k; j++) v -= lambda[es[j] ?? 0]?.[f.digits[entry * k + j] ?? 0] ?? 0
+        for (let j = 0; j < k; j++) {
+          const l = lambda[es[j] ?? 0]?.[f.digits[entry * k + j] ?? 0] ?? 0
+          // An impossible state takes no part in the maximum.
+          v = l === Number.NEGATIVE_INFINITY ? l : v - l
+          if (v === Number.NEGATIVE_INFINITY) break
+        }
         if (v > best) best = v
       }
       d += best
@@ -163,6 +169,7 @@ export function mplpAlgorithm(model: DiscreteModel, options: MplpOptions = {}): 
         dual: { description: 'dual objective (upper bound on the MAP log value)', direction: 'lower' },
         primal: { description: 'log value of the best decoded assignment', direction: 'higher' },
         gap: { description: 'integrality gap', direction: 'lower' },
+        change: { description: 'the fall of the dual objective in the pass', direction: 'lower', quantity: 'change' },
       },
     }),
     init: () => {
@@ -187,7 +194,8 @@ export function mplpAlgorithm(model: DiscreteModel, options: MplpOptions = {}): 
             const x = f.digits[entry * k + p] ?? 0
             if (v > (out[x] ?? Number.NEGATIVE_INFINITY)) out[x] = v
           }
-          lambda[e] = out.map((v, x) => v / k - (minus[p]?.[x] ?? 0))
+          // A state that is impossible stays impossible: minus infinity less minus infinity is not a number.
+          lambda[e] = out.map((v, x) => (v === Number.NEGATIVE_INFINITY ? v : v / k - (minus[p]?.[x] ?? 0)))
         }
       }
       const dual = dualOf(lambda)
@@ -202,8 +210,25 @@ export function mplpAlgorithm(model: DiscreteModel, options: MplpOptions = {}): 
         decrease: s.dual - dual,
       }
     },
-    done: (s, t) => (t > 0 && (s.dual - s.bestValue <= gapTol || s.decrease <= tol) ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { dual: s.dual, primal: s.bestValue, gap: s.dual - s.bestValue } }),
+    done: (s, t) => {
+      if (t === 0) return undefined
+      if (!Number.isFinite(s.dual)) return 'diverged'
+      return s.dual - s.bestValue <= gapTol || s.decrease <= tol ? 'converged' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status !== 'converged') return undefined
+      return s.dual - s.bestValue <= gapTol
+        ? toleranceStop('integrality gap below tolerance', s.dual - s.bestValue, gapTol)
+        : toleranceStop('fall of the dual below tolerance', s.decrease, tol)
+    },
+    observe: (s) => ({
+      metrics: {
+        ...(Number.isNaN(s.dual) ? {} : { dual: s.dual }),
+        ...(Number.isNaN(s.bestValue) ? {} : { primal: s.bestValue }),
+        ...(Number.isNaN(s.dual - s.bestValue) ? {} : { gap: s.dual - s.bestValue }),
+        ...(Number.isFinite(s.decrease) ? { change: s.decrease } : {}),
+      } as Record<string, number>,
+    }),
   }
 }
 
@@ -293,8 +318,8 @@ export function iteratedConditionalModes(
     config: { variables: [...c.names] } as Json,
     schema: channels({
       metrics: {
-        logValue: { description: 'unnormalised log probability', direction: 'higher' },
-        changed: { description: 'variables changed in the sweep' },
+        logValue: { description: 'unnormalised log probability', direction: 'higher', quantity: 'objective' },
+        changed: { description: 'variables changed in the sweep', quantity: 'change' },
       },
     }),
     init: () => ({ x: start, logValue: logValueOf(c, start), changed: -1 }),
@@ -322,8 +347,16 @@ export function iteratedConditionalModes(
       }
       return { x, logValue: logValueOf(c, x), changed }
     },
-    done: (s, t) => (t > 0 && s.changed === 0 ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { logValue: s.logValue, changed: s.changed } }),
+    done: (s, t) => {
+      if (Number.isNaN(s.logValue)) return 'diverged'
+      return t > 0 && s.changed === 0 ? 'converged' : undefined
+    },
+    observe: (s) => ({
+      metrics: {
+        ...(Number.isNaN(s.logValue) ? {} : { logValue: s.logValue }),
+        ...(s.changed < 0 ? {} : { changed: s.changed }),
+      } as Record<string, number>,
+    }),
   }
 }
 

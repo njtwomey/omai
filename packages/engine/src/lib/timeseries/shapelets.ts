@@ -8,8 +8,15 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, type TraceTarget } from '../trace/index.ts'
-import { targetOf } from './_series.ts'
+import {
+  type Algorithm,
+  channels,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 
 /** The distance from a series to a shapelet, and where it is attained. */
 export interface ShapeletMatch {
@@ -300,7 +307,7 @@ export function findShapelets(
   options: ShapeletDiscoveryOptions & TraceTarget = {},
 ): Shapelet[] {
   const { algorithm, candidates } = shapeletDiscoveryAlgorithm(series, labels, options)
-  const { state } = runAlgorithm(algorithm, { maxSteps: candidates, ...targetOf(options) })
+  const { state } = runAlgorithm(algorithm, { maxSteps: candidates, ...traceTarget(options) })
   return [...state.best]
 }
 

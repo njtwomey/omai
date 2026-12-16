@@ -19,6 +19,7 @@ import {
   stateFromJson,
   stateToJson,
   type TraceTarget,
+  traceTarget,
   withContract,
 } from '../trace/index.ts'
 import { JOHANSEN_MAX_EIGENVALUE, JOHANSEN_TRACE } from './_johansen-tables.ts'
@@ -33,7 +34,6 @@ import {
   transpose,
 } from './_matrix.ts'
 import { leastSquares } from './_ml.ts'
-import { targetOf } from './_series.ts'
 
 /** The regressors of a series as rows (`[time][series]`), or a single series as a flat array. */
 export type SeriesColumns = ArrayLike<number> | ArrayLike<ArrayLike<number>>
@@ -386,7 +386,7 @@ export function selectCointegrationRank(
   const algorithm = cointegrationRankAlgorithm(y, detOrder, kArDiff, method, signif)
   const state = runAlgorithm(algorithm, {
     maxSteps: algorithm.init(makeKey(0)).statistics.length + 1,
-    ...targetOf(options),
+    ...traceTarget(options),
   }).state
   return { rank: state.rank ?? state.statistics.length, statistics: state.statistics, critical: state.critical }
 }

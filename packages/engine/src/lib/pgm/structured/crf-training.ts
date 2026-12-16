@@ -17,7 +17,7 @@ import { OmaiError } from '../../base/index.ts'
 import { familySolvers, type SmoothProblem, slotAlgorithm, type VectorParams } from '../../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
 import type { SpaceValue } from '../../space/index.ts'
-import { type Algorithm, type ModeTable, runAlgorithm } from '../../trace/index.ts'
+import { type Algorithm, type ModeTable, runAlgorithm, type TraceTarget, traceTarget } from '../../trace/index.ts'
 import { type ChainInput, type ChainLabels, chainOracle } from './chain-oracle.ts'
 import { compileChainData } from './compiled.ts'
 import { type CrfPenalty, crfParameters, type LabelledSequence, type LinearChainCrf, withCrfParameters } from './crf.ts'
@@ -112,7 +112,7 @@ export const crfSolvers: ModeTable<CrfTrainingProblem, VectorParams> = familySol
 )
 
 /** Options of {@link crfTrainAlgorithm} and {@link trainCrf}. */
-export interface CrfTrainOptions extends CrfPenalty {
+export interface CrfTrainOptions extends CrfPenalty, TraceTarget {
   /** The solver, a value of `crfSolvers.space` (default L-BFGS, or OWL-QN when `c1` is given). */
   readonly solver?: SpaceValue
   /** Stop when the largest gradient entry falls below this (default 1e-6; the online modes stop at zero mistakes). */
@@ -236,6 +236,7 @@ export function trainCrf(
   const run = runAlgorithm(crfTrainAlgorithm({ crf, data, penalty }, options), {
     maxSteps,
     key: options.key ?? foldIn(makeKey(0), 1),
+    ...traceTarget(options),
   })
   return {
     crf: withCrfParameters(crf, run.state.weights),

@@ -10,12 +10,16 @@ import { maximalCliques as cliques } from '../graph/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   message,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
+  traceTarget,
+  withContract,
 } from '../trace/index.ts'
 import { copyGraph, indexedGraph, link } from './_graph.ts'
 import { connectedComponents, type UndirectedGraph, undirectedGraph } from './graphs.ts'
@@ -192,6 +196,7 @@ export function eliminationOrderAlgorithm(
       heuristic: given !== undefined ? 'given' : typeof heuristic === 'function' ? 'custom' : heuristic,
       variables: todo.length,
     },
+    schema: withContract(channels({}), eliminationOrderContract),
     init: () => {
       const g = copyGraph(graph)
       for (const v of todo) if (!g.has(v)) g.set(v, new Set())
@@ -256,9 +261,10 @@ export function eliminationOrder(
   variables: readonly string[],
   heuristic: EliminationHeuristic = 'minFill',
   cardinality: Readonly<Record<string, number>> = {},
+  trace: TraceTarget = {},
 ): string[] {
   const alg = eliminationOrderAlgorithm(graph, variables, { heuristic, cardinality })
-  return [...runAlgorithm(alg, { maxSteps: new Set(variables).size }).state.order]
+  return [...runAlgorithm(alg, { maxSteps: new Set(variables).size, ...traceTarget(trace) }).state.order]
 }
 
 /** The result of {@link triangulate}. */
@@ -351,6 +357,7 @@ export function maximumCardinalitySearchAlgorithm(
   return {
     name: 'maximum-cardinality-search',
     config: { vertices: graph.size },
+    schema: withContract(channels({}), cardinalitySearchContract),
     init: () => ({ weight: Object.fromEntries([...graph.keys()].map((v) => [v, 0])), order: [] }),
     step: (s, ctx) => {
       let best = ''
@@ -388,8 +395,9 @@ export function maximumCardinalitySearchAlgorithm(
  * maximumCardinalitySearch(undirectedGraph([['a', 'b'], ['b', 'c']])) // => ['a', 'b', 'c']
  * ```
  */
-export function maximumCardinalitySearch(graph: UndirectedGraph): string[] {
-  return [...runAlgorithm(maximumCardinalitySearchAlgorithm(graph), { maxSteps: graph.size }).state.order]
+export function maximumCardinalitySearch(graph: UndirectedGraph, trace: TraceTarget = {}): string[] {
+  const alg = maximumCardinalitySearchAlgorithm(graph)
+  return [...runAlgorithm(alg, { maxSteps: graph.size, ...traceTarget(trace) }).state.order]
 }
 
 /**

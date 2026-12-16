@@ -29,7 +29,7 @@ import {
 } from '../../learn/index.ts'
 import type { SpaceValue } from '../../space/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike } from '../../tensor/index.ts'
-import { type ChannelChoices, type Chosen, type StandardChannels, steps } from '../../trace/index.ts'
+import { type ChannelChoices, type Chosen, type StandardChannels, steps, traceTarget } from '../../trace/index.ts'
 import { type CrfAnswers, GRAPH_CRF_PREDICT, type GraphCrfPredictChannels } from './channels.ts'
 import { type GraphCrf, type GraphInput, graphCrf, graphParameterNames } from './graph-crf.ts'
 import { type GraphOracleOptions, graphOracle } from './graph-oracle.ts'
@@ -310,7 +310,12 @@ function fit(h: GraphCrfHyper, data: LearnData, options: FitOptions): GraphCrfPa
       penalty: { c2: h.c2, ...(h.c1 > 0 ? { c1: h.c1 } : {}) },
       start: model.weights,
     },
-    { ...(h.solver === undefined ? {} : { solver: h.solver }), tol: h.tol, key: resolveKey(options, 'pgm/graph-crf') },
+    {
+      ...(h.solver === undefined ? {} : { solver: h.solver }),
+      tol: h.tol,
+      key: resolveKey(options, 'pgm/graph-crf'),
+      ...traceTarget(options),
+    },
     h.maxIterations,
   )
   const params: GraphCrfParams = {

@@ -14,8 +14,9 @@ import {
   stateFromJson,
   stateToJson,
   type TraceTarget,
+  traceTarget,
 } from '../trace/index.ts'
-import { asSeries, targetOf } from './_series.ts'
+import { asSeries } from './_series.ts'
 import type { DecompositionResult } from './decomposition.ts'
 
 /** Options of {@link stl}; the names follow statsmodels' `STL`. */
@@ -398,7 +399,7 @@ export function stl(y: ArrayLike<number>, options: StlOptions & TraceTarget): De
   const { algorithm, steps } = stlAlgorithm(x, options)
   const { state } = runAlgorithm(algorithm, {
     maxSteps: steps,
-    ...targetOf(options),
+    ...traceTarget(options),
   })
   return {
     observed: Array.from(x),
@@ -551,7 +552,7 @@ export function mstl(y: ArrayLike<number>, options: MstlOptions & TraceTarget): 
   const { algorithm, steps, periods } = mstlAlgorithm(y, options)
   const { state } = runAlgorithm(algorithm, {
     maxSteps: steps,
-    ...targetOf(options),
+    ...traceTarget(options),
   })
   const observed = Array.from(asSeries(Float64Array.from(y), 'mstl'))
   return {

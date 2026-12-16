@@ -27,6 +27,7 @@ import {
   stateFromJson,
   stateToJson,
   type TraceTarget,
+  traceTarget,
 } from '../trace/index.ts'
 import {
   add,
@@ -41,7 +42,6 @@ import {
   transpose,
 } from './_matrix.ts'
 import { leastSquares } from './_ml.ts'
-import { targetOf } from './_series.ts'
 import { reducedRankEigen } from './cointegration.ts'
 
 /** The deterministic terms of a VECM: none, or a constant / linear trend outside or inside the cointegration relation. */
@@ -441,7 +441,7 @@ export function vecmAlgorithm(problem: VecmProblem, options: VecmSolveOptions = 
  */
 export function vecmFit(y: ArrayLike<ArrayLike<number>>, options: VecmSolveOptions & TraceTarget = {}): VecmFit {
   const problem = vecmProblem(y, options)
-  const run = runAlgorithm(vecmAlgorithm(problem, options), { maxSteps: 500, key: makeKey(0), ...targetOf(options) })
+  const run = runAlgorithm(vecmAlgorithm(problem, options), { maxSteps: 500, key: makeKey(0), ...traceTarget(options) })
   return assemble(problem, run.state.u, vecmSolvers.modeOf(options.solver ?? { kind: 'johansen' }).name)
 }
 

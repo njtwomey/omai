@@ -9,12 +9,16 @@ import { OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   tensor,
+  traceTarget,
+  withContract,
 } from '../../trace/index.ts'
 import { type Dag, type DirectedModel, dag, dagEdges, type UndirectedGraph, undirectedGraph } from '../graphs.ts'
 
@@ -352,6 +356,11 @@ export function meekRulesAlgorithm(p: Pdag, options: { readonly r4?: boolean } =
   return {
     name: 'pgm/meek-rules',
     config: { nodes: p.nodes.length, r4: options.r4 === true },
+    schema: withContract(channels({}), {
+      'meek/rule': meekContract['meek/rule'],
+      'meek/oriented': meekContract['meek/oriented'],
+      'meek/undirected': meekContract['meek/undirected'],
+    }),
     init: () => ({
       nodes: p.nodes,
       directed: p.directed,
@@ -411,9 +420,10 @@ export function meekRulesAlgorithm(p: Pdag, options: { readonly r4?: boolean } =
  * meekRules(pdag([], [['a', 'b']], [['b', 'c']])).directed // => [['a', 'b'], ['b', 'c']]
  * ```
  */
-export function meekRules(p: Pdag, options: { readonly r4?: boolean } = {}): Pdag {
+export function meekRules(p: Pdag, options: TraceTarget & { readonly r4?: boolean } = {}): Pdag {
   const { state } = runAlgorithm(meekRulesAlgorithm(p, options), {
     maxSteps: 4 * (p.undirected.length + 2) + 4,
+    ...traceTarget(options),
   })
   return pdag(state.nodes, state.directed, state.undirected)
 }
@@ -506,6 +516,11 @@ export function pdagToDagAlgorithm(p: Pdag): Algorithm<DagExtensionState, MeekPa
   return {
     name: 'pgm/pdag-to-dag',
     config: { nodes: p.nodes.length },
+    schema: withContract(channels({}), {
+      'meek/node': meekContract['meek/node'],
+      'meek/oriented': meekContract['meek/oriented'],
+      'meek/undirected': meekContract['meek/undirected'],
+    }),
     init: () => ({
       nodes: p.nodes,
       remaining: [...p.nodes].sort(),
@@ -572,8 +587,8 @@ export function pdagToDagAlgorithm(p: Pdag): Algorithm<DagExtensionState, MeekPa
  * dagEdges(pdagToDag(pdag([], [], [['a', 'b'], ['b', 'c']]))).length // => 2
  * ```
  */
-export function pdagToDag(p: Pdag): Dag {
-  const { state } = runAlgorithm(pdagToDagAlgorithm(p), { maxSteps: p.nodes.length + 1 })
+export function pdagToDag(p: Pdag, trace: TraceTarget = {}): Dag {
+  const { state } = runAlgorithm(pdagToDagAlgorithm(p), { maxSteps: p.nodes.length + 1, ...traceTarget(trace) })
   return dag(
     state.directed.map(([a, b]): [string, string] => [a, b]),
     state.nodes,

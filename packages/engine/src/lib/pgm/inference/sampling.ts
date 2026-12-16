@@ -16,6 +16,9 @@ import {
   scalar,
   type TracePolicy,
   type Tracer,
+  type TraceTarget,
+  traceTarget,
+  withContract,
 } from '../../trace/index.ts'
 import { type Factor, logFactor } from '../factor.ts'
 import { type BayesNet, bayesNode, cptRow, forwardSample } from '../models/bayes-net.ts'
@@ -140,6 +143,7 @@ export function rejectionSampleAlgorithm(
       return next
     },
     done: (s) => (s.drawn >= n ? 'converged' : undefined),
+    schema: withContract(channels({}), importanceContract),
     ...importanceCodec(),
   }
 }
@@ -167,8 +171,10 @@ export function rejectionSample(
   key: Key,
   n: number,
   evidence: Readonly<Record<string, string | number>> = {},
+  trace: TraceTarget = {},
 ): { readonly samples: Sample[]; readonly acceptance: number } {
-  const { samples } = runAlgorithm(rejectionSampleAlgorithm(bn, key, n, evidence), { maxSteps: n }).state
+  const alg = rejectionSampleAlgorithm(bn, key, n, evidence)
+  const { samples } = runAlgorithm(alg, { maxSteps: n, ...traceTarget(trace) }).state
   return { samples: [...samples], acceptance: n === 0 ? 0 : samples.length / n }
 }
 
@@ -241,6 +247,7 @@ export function likelihoodWeightingAlgorithm(
       return next
     },
     done: (s) => (s.drawn >= n ? 'converged' : undefined),
+    schema: withContract(channels({}), importanceContract),
     ...importanceCodec(),
   }
 }
@@ -318,9 +325,11 @@ export function likelihoodWeighting(
   key: Key,
   n: number,
   evidence: Readonly<Record<string, string | number>> = {},
+  trace: TraceTarget = {},
 ): { readonly samples: Sample[]; readonly logWeights: number[]; readonly effectiveSampleSize: number } {
   const { samples, logWeights } = runAlgorithm(likelihoodWeightingAlgorithm(bn, key, n, evidence), {
     maxSteps: n,
+    ...traceTarget(trace),
   }).state
   return { samples: [...samples], logWeights: [...logWeights], effectiveSampleSize: effectiveSampleSize(logWeights) }
 }
@@ -500,7 +509,12 @@ export function gibbsSamplingAlgorithm(model: DiscreteModel, options: GibbsOptio
       }
       return { x, logProbability: logProbabilityOf(c, x) }
     },
-    observe: (state) => ({ metrics: { logProbability: state.logProbability } }),
+    done: (state) => (Number.isNaN(state.logProbability) ? 'diverged' : undefined),
+    observe: (state) => ({
+      metrics: Number.isNaN(state.logProbability)
+        ? ({} as Record<string, number>)
+        : { logProbability: state.logProbability },
+    }),
   }
 }
 
@@ -589,7 +603,7 @@ export function approximateQuery(
   if (model.kind !== 'bayesNet') throw new OmaiError('value', `approximateQuery: ${method} needs a Bayes network`)
   for (const q of query) bayesNode(model, q)
   if (method === 'rejection')
-    return sampleMarginal(model, rejectionSample(model, options.key, n, evidence).samples, query)
-  const lw = likelihoodWeighting(model, options.key, n, evidence)
+    return sampleMarginal(model, rejectionSample(model, options.key, n, evidence, options).samples, query)
+  const lw = likelihoodWeighting(model, options.key, n, evidence, options)
   return sampleMarginal(model, lw.samples, query, lw.logWeights)
 }
