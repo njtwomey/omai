@@ -676,6 +676,7 @@ the import graph between them has no cycles (section 2). Each domain's own summa
 - `heap.ts`: `heap`, a binary heap with a comparator (the priority queue of neighbour searches, shortest paths and
   best-first search; `ordered: true` rebuilds a heap from a stored `toArray` without sifting it, as prioritised sweeping
   does at every update).
+- `once.ts`: `once(make)`, a value computed when first asked for and then kept (the steps of a prediction).
 - `fenwick.ts`: `fenwick`, a Fenwick (binary indexed) tree: point updates, prefix sums and the search for where a running
   total passes a value, each in logarithmic time (the cumulative counts of the adaptive stream coders, the ranks seen so
   far in the concordance index).
@@ -1020,7 +1021,9 @@ oracle: jax and torch for derivative values; finite differences in property test
   window forgets later is gone from every view that reads through the index; an `events` array a view has built keeps its
   events. `tapeOf(run)` gives the tape behind a view, and `tape.since(cursor)`, `tape.forgotten` and `tape.version` serve code that wants only what is new. `_tape.ts` is
   the implementation (`EventTape`, the view class, `readerOf`), not exported.
-- `algorithm.ts`: `Algorithm<S, K>` (`init`, `step`, `done`, `observe`, `schema`, `serialise`), `StepContext<K>`,
+- `algorithm.ts`: `Algorithm<S, K>` (`init`, `step`, `done`, `observe`, `schema`, `serialise`; `conclude(state, ctx)` logs
+  what is reported once, before the `end` event of a session's run, and `init` is told which paths the session watches),
+  `StepContext<K>`,
   `runAlgorithm`, `iterate` (a generator for live views), `runFor` (budgeted slices that continue exactly; the budget
   is a step count or milliseconds of an injected clock, since published code reads no clocks).
   The three drivers are loops over one internal stepper (keys, the rule that ends a run, observe and checkpoint order):
@@ -1094,6 +1097,13 @@ oracle: jax and torch for derivative values; finite differences in property test
   change (typed arrays and containers rebuilt, tensors shared), which refuses what `stateToJson` refuses; `numberToJson`/`numbersToJson` and their inverses keep `NaN` and infinities through a JSON round trip
   (as the strings of `encodeNumber`; the strings `Infinity`, `-Infinity` and `NaN` still read).
 - `replay.ts`: `exportRun`, `parseRun`, `replay`, `mergeRuns`, `isRun`.
+- `shapes.ts`: the value types of typed channels (`valueTypes`: int32, float64 and bool tensors with named dimensions,
+  numbers, records, a choice by a flag, nullable, optional, and the record itself for a recursive one), `ChannelDecl`
+  (`onceChannel`, `stepChannel`), `ChannelTable<V>` (the table that declares the channels of an interface `V`), and
+  `valueProblem` (what is wrong with a value for its declared type).
+- `channels.ts`: a channel table as contract sources (`channelSources`), as a catalogue (`channelInfo`), as a
+  subscription from a choice (`channelLogs`), written (`channelWriter`, which builds a value only when it is wanted) and
+  read back with its type (`readChannel`, `observedOn`). `docs/observability/channels.md`.
 - `query.ts`: `metricSeries`, `tensorSeries`, `messages`, `subSteps` (the message events of a step in order, numbered
   within it: what happened inside a step, `docs/design/sub-step-events.md`), `episodes`, `frames`, `runTree`, `summary`,
   `diffRuns`, `metricsOfQuantity` (the metric names that carry a quantity, from a schema, a `run` event or a trace).
@@ -4585,7 +4595,10 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
 
 ### 4.33 `learn/`: the toolkit around models (scikit-learn's non-model modules)
 
-- `bases/` (inlined; `docs/methods_port/bases.md`): the bases methods are built on. `iterative.ts`: the iterative base
+- `bases/` (inlined; `docs/methods_port/bases.md`): the bases methods are built on. `observable.ts`: the iterative base
+  with typed, opt-in channels (`observable(particular)`: `catalogue`, `withObservables`, `observed` on a fitted model and
+  `query(x)`, prediction described once as a chain of memoised steps; `docs/observability/channels.md`). The neighbour
+  learners and the CART and extra trees are on it. `iterative.ts`: the iterative base
   (`iterative(particular)`: a library `Algorithm` over the data run as a session behind scikit-learn's `fit`, with the
   solver's channels as `solver/...` paths, `fit/iteration/end`, `model/params`, restarts, the records' rows, and
   `method(data)` and `session(data)` to drive the same fit live: an `IterativeSession`, whose `fittedAt(t)` is the
@@ -6742,7 +6755,9 @@ kept per node in `FittedTree.surrogates` and read by `routesLeft`), sample weigh
 every candidate evaluated and the best few per feature (or every one) recorded; each feature is sorted once per feature
 matrix (the index is keyed by the matrix's storage, so members that read the matrix into views of their own share it) and a
 node orders its rows by their ranks, or keeps the order its parent had (with every feature searched and the best splitter
-a split hands the sorted rows of each feature to the children that will be searched). `grow.ts` is the grower as an `Algorithm`, one node decided per step, depth-first
+a split hands the sorted rows of each feature to the children that will be searched); a caller can hand it a `CutSink`
+to be told the score of every valid cut. `search.ts` collects those scores into `SplitSearchNode`, the split search
+following the tree, and `channels.ts` declares what the CART trees can report. `grow.ts` is the grower as an `Algorithm`, one node decided per step, depth-first
 (ids in preorder, as scikit-learn), breadth-first or best-first under a leaf limit, with depth, samples, minimum impurity
 decrease and a per-split feature subset (`maxFeatures`, for forests); a state, even a partial one, gives a `FittedTree`
 (`treeOfState`) and a `TreeRecord` (`treeRecordOf`) with every node's candidates, the best five per feature unless
@@ -6758,9 +6773,9 @@ categories), growing multiway `ClassicTree`s one node per step; their records li
 `hoeffding.ts` is the Hoeffding tree (`hoeffdingTreeAlgorithm`, one stream example per step, Gaussian and categorical leaf
 statistics, the Hoeffding bound, prequential accuracy). `decision-tree.ts` holds the estimators on the iterative base,
 `decisionTreeClassifier`, `decisionTreeRegressor`, `extraTreeClassifier` and `extraTreeRegressor`: `.method(data)` and
-`.session(data)` beside `.fit`, `fittedAt(t)` the tree after t nodes, logging `tree/split`, `tree/candidates`,
-`tree/leaves`, `tree/depth`, `tree/impurity` and `eval/accuracy` (or `eval/r2`), probes `model/structure` and
-`model/importances`. `surrogateTree` in `explain` is the depth-first grower on a model's predictions.
+`.session(data)` beside `.fit`, `fittedAt(t)` the tree after t nodes, with the typed channels `tree/split`,
+`tree/candidates`, `tree/leaves`, `tree/depth`, `tree/impurity`, `eval/accuracy` (or `eval/r2`), `tree/search`,
+`query/path` and `query/leaf`, none logged unless switched on; probes `model/structure` and `model/importances`. `surrogateTree` in `explain` is the depth-first grower on a model's predictions.
 `oblique.ts` is the oblique tree: `ObliqueTree` holds a unit direction and a threshold per node (a row goes left when `w.x <= t`), with
 `applyOblique`, `obliquePredict`, `obliqueProbabilities`, `obliquePath` and `exportObliqueText`; `obliqueGrowAlgorithm` decides one
 node per step, breadth-first, by the `'logistic'` splitter (a linear model at the node, on two super-classes by 2-means of the class
