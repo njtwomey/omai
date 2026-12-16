@@ -5,7 +5,14 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TensorChannel, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  type TensorChannel,
+  type TraceSchema,
+} from '../trace/index.ts'
 import {
   actionValues,
   correlatedGains,
@@ -58,6 +65,15 @@ function schemaFor(game: NormalFormGame): TraceSchema {
     },
     tensors,
   })
+}
+
+// The end of a run that has left the finite numbers: a payoff, or a regret that overflowed.
+function endsOf(game: NormalFormGame): Pick<Algorithm<NoRegretState>, 'done' | 'reason'> {
+  const broken = divergedIfNotFinite(...game.payoffs)
+  return {
+    done: (s) => broken ?? divergedIfNotFinite(...s.regrets),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a payoff or a regret is not finite' : undefined),
+  }
 }
 
 function averages(s: NoRegretState): number[][] {
@@ -182,6 +198,7 @@ export function regretMatchingAlgorithm(
     name: 'regret-matching',
     config: { gamma, plus, linearAveraging: linear, initialRegret },
     schema: schemaFor(game),
+    ...endsOf(game),
     init: () => initialState(game, start, initialRegret),
     step: (s) => {
       const regrets: number[][] = []
@@ -273,6 +290,7 @@ export function multiplicativeWeightsAlgorithm(
     name: 'multiplicative-weights',
     config: { learningRate: options.learningRate ?? null, horizon, optimistic: options.optimistic === true },
     schema: schemaFor(game),
+    ...endsOf(game),
     init: () => ({ ...initialState(game, start, 0), regrets: logs }),
     step: (s) => {
       const values = s.strategies.map((_, p) => actionValues(game, p, s.strategies))

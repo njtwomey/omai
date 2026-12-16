@@ -11,12 +11,16 @@ import { stridesOf } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
 import { actionRows, decodeProfile, profileCount } from './_profiles.ts'
 import type { NormalFormGame } from './game.ts'
@@ -298,9 +302,12 @@ export function iteratedEliminationAlgorithm(
   game: NormalFormGame,
   options: DominanceOptions = {},
 ): Algorithm<EliminationState, EliminationPath> {
+  // No comparison with a payoff that is not finite holds, so nothing would be removed: it is looked for first.
+  const broken = divergedIfNotFinite(...game.payoffs)
   return {
     name: 'iterated-elimination',
     config: { players: game.shape.length, strict: options.strict ?? true, mixed: options.mixed ?? false },
+    schema: withContract(channels({}), eliminationContract),
     init: () => ({
       round: 0,
       actions: game.shape.map((k) => Array.from({ length: k }, (_, a) => a)),
@@ -324,7 +331,11 @@ export function iteratedEliminationAlgorithm(
         )
       return { round, actions, eliminated: [...s.eliminated, ...removed], finished: removed.length === 0 }
     },
-    done: (s) => (s.finished ? 'converged' : undefined),
+    done: (s) => broken ?? (s.finished ? 'converged' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'a payoff is not finite'
+      return status === 'converged' ? 'a round removes no action' : undefined
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as EliminationState,
   }
@@ -345,9 +356,16 @@ export function iteratedEliminationAlgorithm(
  * iteratedElimination(prisonersDilemma()).actions // => [[1], [1]]
  * ```
  */
-export function iteratedElimination(game: NormalFormGame, options: DominanceOptions = {}): EliminationResult {
+export function iteratedElimination(
+  game: NormalFormGame,
+  options: DominanceOptions & TraceTarget = {},
+): EliminationResult {
+  const { tracer, policy, parent } = options
   const { state } = runAlgorithm(iteratedEliminationAlgorithm(game, options), {
     maxSteps: profileCount(game.shape) + 2,
+    ...(tracer === undefined ? {} : { tracer }),
+    ...(policy === undefined ? {} : { policy }),
+    ...(parent === undefined ? {} : { parent }),
   })
   const removedAny = state.eliminated.length > 0
   return {

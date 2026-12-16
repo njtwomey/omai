@@ -4,24 +4,24 @@
 
 Game theory: normal-form games and their equilibria (Nash, correlated, evolutionary), learning in games, extensive-form games solved by counterfactual regret minimisation, cooperative games (Shapley value, core), auctions and voting. The normal-form and extensive-form folders are part of this entry point.
 
-- function `psro`: Policy-space response oracles, run for a number of rounds. `src/lib/games/psro.ts:173` `omai-engine/games`
+- function `psro`: Policy-space response oracles, run for a number of rounds. `src/lib/games/psro.ts:181` `omai-engine/games`
 
-- algorithm `asymmetricReplicatorDynamicsAlgorithm`: Two-population replicator dynamics. `src/lib/games/evolutionary.ts:307` `omai-engine/games`
-- algorithm `bestResponseDynamicsAlgorithm`: Best-response dynamics. `src/lib/games/learning.ts:277` `omai-engine/games`
-- algorithm `fictitiousPlayAlgorithm`: Fictitious play. `src/lib/games/learning.ts:90` `omai-engine/games`
-- algorithm `multiplicativeWeightsAlgorithm`: Multiplicative weights (Hedge) in a matrix game. `src/lib/games/no-regret.ts:263` `omai-engine/games`
-- algorithm `projectedReplicatorDynamicsAlgorithm`: Projected replicator dynamics. `src/lib/games/evolutionary.ts:403` `omai-engine/games`
+- algorithm `asymmetricReplicatorDynamicsAlgorithm`: Two-population replicator dynamics. `src/lib/games/evolutionary.ts:314` `omai-engine/games`
+- algorithm `bestResponseDynamicsAlgorithm`: Best-response dynamics. `src/lib/games/learning.ts:288` `omai-engine/games`
+- algorithm `fictitiousPlayAlgorithm`: Fictitious play. `src/lib/games/learning.ts:97` `omai-engine/games`
+- algorithm `multiplicativeWeightsAlgorithm`: Multiplicative weights (Hedge) in a matrix game. `src/lib/games/no-regret.ts:280` `omai-engine/games`
+- algorithm `projectedReplicatorDynamicsAlgorithm`: Projected replicator dynamics. `src/lib/games/evolutionary.ts:410` `omai-engine/games`
 - algorithm `psroAlgorithm`: Policy-space response oracles with a meta-solver and an oracle, on normal-form games. `src/lib/games/psro.ts:106` `omai-engine/games`
-- algorithm `regretMatchingAlgorithm`: Regret matching. `src/lib/games/no-regret.ts:172` `omai-engine/games`
-- algorithm `replicatorDynamicsAlgorithm`: Replicator dynamics of a symmetric game. `src/lib/games/evolutionary.ts:248` `omai-engine/games`
-- algorithm `sampledShapleyAlgorithm`: Shapley values of a game by sampling. `src/lib/games/cooperative.ts:424` `omai-engine/games`
-- algorithm `stochasticFictitiousPlayAlgorithm`: Stochastic fictitious play. `src/lib/games/learning.ts:184` `omai-engine/games`
+- algorithm `regretMatchingAlgorithm`: Regret matching. `src/lib/games/no-regret.ts:188` `omai-engine/games`
+- algorithm `replicatorDynamicsAlgorithm`: Replicator dynamics of a symmetric game. `src/lib/games/evolutionary.ts:255` `omai-engine/games`
+- algorithm `sampledShapleyAlgorithm`: Shapley values of a game by sampling. `src/lib/games/cooperative.ts:428` `omai-engine/games`
+- algorithm `stochasticFictitiousPlayAlgorithm`: Stochastic fictitious play. `src/lib/games/learning.ts:195` `omai-engine/games`
 
 ## games/extensive-form
 
 Extensive-form games: sequential games with chance and hidden information, represented as trees with information sets in OpenSpiel's style. Here are the tree and policy contracts, backward induction, best responses and exploitability, counterfactual regret minimisation (full and Monte Carlo), the sequence form, and Kuhn and Leduc poker. Part of `omai-engine/games`.
 
-- function `cfr`: Counterfactual regret minimisation for imperfect-information games. `src/lib/games/extensive-form/cfr.ts:199` `omai-engine/games`
+- function `cfr`: Counterfactual regret minimisation for imperfect-information games. `src/lib/games/extensive-form/cfr.ts:201` `omai-engine/games`
 
 - algorithm `mccfrAlgorithm`: Monte Carlo counterfactual regret minimisation. `src/lib/games/extensive-form/mccfr.ts:80` `omai-engine/games`
 
@@ -29,9 +29,9 @@ Extensive-form games: sequential games with chance and hidden information, repre
 
 Normal-form games, where players choose actions simultaneously: game construction and the classic examples, Nash equilibria by enumeration, Lemke-Howson and linear programming for zero-sum games, correlated equilibria, and dominance and iterated elimination. Part of `omai-engine/games`.
 
-- function `lemkeHowson`: Nash equilibrium of a bimatrix game by Lemke-Howson. `src/lib/games/normal-form/lemke-howson.ts:247` `omai-engine/games`
+- function `lemkeHowson`: Nash equilibrium of a bimatrix game by Lemke-Howson. `src/lib/games/normal-form/lemke-howson.ts:253` `omai-engine/games`
 - function `supportEnumeration`: All Nash equilibria of a small game by support enumeration. `src/lib/games/normal-form/enumeration.ts:76` `omai-engine/games`
 
-- algorithm `iteratedEliminationAlgorithm`: Iterated elimination of dominated strategies. `src/lib/games/normal-form/dominance.ts:297` `omai-engine/games`
+- algorithm `iteratedEliminationAlgorithm`: Iterated elimination of dominated strategies. `src/lib/games/normal-form/dominance.ts:301` `omai-engine/games`
 
 - structure `normalFormGame`: A normal-form game from payoff tensors. `src/lib/games/normal-form/game.ts:64` `omai-engine/games`

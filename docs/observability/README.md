@@ -17,6 +17,7 @@ it where a finding overlaps and does not repeat it). Started 2026-12-15 with a p
 | [sampling.md](sampling.md)           | the `sampling` round: the gaps (SA-F01 to SA-F08), the bug (SA-B1), the judgements and the open questions |
 | [rl.md](rl.md)                       | the `rl` round: the gaps (RL-F01 to RL-F06), the bug (RL-B1), the judgements and the open questions |
 | [agents.md](agents.md)               | the `agents` round: the gaps (AG-F01 to AG-F07), the judgements and the open questions |
+| [games.md](games.md)                 | the `games` round: the gaps (GA-F01 to GA-F04), the judgements and the open questions |
 
 ## 1. What an observable is here
 
@@ -476,4 +477,4 @@ None of those fitted throws for a default outside its space now. Open:
 
 **The gaps round** (2026-12-16, branch `agent-o17b-gaps`, one commit for each of optim and linear, cluster and decomposition, dynamics, and nn). It went through the ranked findings of the six audits and fixed those that needed no decision: non-finite states end `diverged`, ends say why, one-call fits and paths leave a tape, the values stop tests read and the missing objectives are recorded, tensors have shapes and names are declared, and `nn` has layer activations and update sizes. What is left of the six domains in the exemption files: `R3.objective` for `consensusAdmmAlgorithm` (optim) and `metaLearnAlgorithm` (nn), `R1.never-emitted` for `langtonsAnt` and `R3.stop` for the two shooting methods, Kepler and Pontryagin (dynamics); linear, cluster and decomposition have none. The rest waits on the owner: see the status line of each finding.
 
-**The areas not yet covered** (2026-12-16, branch `agent-o19-gaps`, one commit for each area, audit and fix in one pass). `sampling`: 27 cases and no exemption left; see [sampling.md](sampling.md). `rl`: 28 cases and no exemption left; see [rl.md](rl.md). `agents`: 30 cases and no exemption left; see [agents.md](agents.md).
+**The areas not yet covered** (2026-12-16, branch `agent-o19-gaps`, one commit for each area, audit and fix in one pass). `sampling`: 27 cases and no exemption left; see [sampling.md](sampling.md). `rl`: 28 cases and no exemption left; see [rl.md](rl.md). `agents`: 30 cases and no exemption left; see [agents.md](agents.md). `games`: 28 cases and no exemption left; see [games.md](games.md).

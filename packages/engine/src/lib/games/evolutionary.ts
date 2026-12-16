@@ -13,11 +13,13 @@ import {
   type Contract,
   channels,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 import { actionValues, type GameRunOptions, type NormalFormGame, nashConv } from './normal-form/index.ts'
 
@@ -204,6 +206,7 @@ function integration(
   return {
     name,
     config: { maxStep, points: times.length, integrator },
+    schema: withContract(channels({}), replicatorContract),
     init: () => ({ index: 0, time: times[0] ?? 0, x: x0, path: [[...x0]] }),
     step: (s, ctx) => {
       const target = times[s.index + 1] ?? s.time
@@ -220,7 +223,11 @@ function integration(
       }
       return { index: s.index + 1, time: target, x, path: [...s.path, x] }
     },
-    done: (s) => (s.index >= times.length - 1 ? 'completed' : undefined),
+    done: (s) => divergedIfNotFinite(s.x) ?? (s.index >= times.length - 1 ? 'completed' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'the population state is not finite'
+      return status === 'completed' ? `all ${times.length} time points are integrated` : undefined
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ReplicatorState,
   }
@@ -409,9 +416,12 @@ export function projectedReplicatorDynamicsAlgorithm(
   if (game.shape.some((k) => k * gamma > 1))
     throw new OmaiError('value', 'projectedReplicatorDynamics: gamma too large')
   const start = game.shape.map((k, p) => [...(options.initialStrategies?.[p] ?? new Array<number>(k).fill(1 / k))])
+  const broken = divergedIfNotFinite(...game.payoffs)
   return {
     name: 'projected-replicator-dynamics',
     config: { dt, gamma },
+    done: (s) => broken ?? divergedIfNotFinite(...s.strategies),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a payoff or a strategy is not finite' : undefined),
     schema: channels({
       metrics: { nashConv: { description: 'NashConv of the average strategies', direction: 'lower' } },
       tensors: Object.fromEntries(

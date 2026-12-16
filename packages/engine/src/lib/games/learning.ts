@@ -6,7 +6,14 @@
 
 import { maxOf, OmaiError } from '../base/index.ts'
 import { uniformStream } from '../random/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TensorChannel, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  type TensorChannel,
+  type TraceSchema,
+} from '../trace/index.ts'
 import { actionValues, type GameRunOptions, type NormalFormGame, nashConv } from './normal-form/index.ts'
 
 /** Options shared by the fictitious-play variants. */
@@ -99,10 +106,14 @@ export function fictitiousPlayAlgorithm(
     tensors: playerTensors(game, 'strategy', 'the empirical strategy'),
     messages: { plays: { description: 'the actions played this round' } },
   })
+  // A payoff that is not finite would not show in the counts, so it is looked for once, before the first round.
+  const broken = divergedIfNotFinite(...game.payoffs)
   return {
     name: 'fictitious-play',
     config: { alternating, tieBreak },
     schema,
+    done: () => broken,
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a payoff is not finite' : undefined),
     init: () => ({ t: 0, counts: counts0, plays: [] }),
     step: (s, ctx) => {
       const next = uniformStream(ctx.key)
@@ -295,9 +306,15 @@ export function bestResponseDynamicsAlgorithm(
     }
     return undefined
   }
+  const broken = divergedIfNotFinite(...game.payoffs)
   return {
     name: 'best-response-dynamics',
     config: { start },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'a payoff is not finite'
+      if (status === 'stopped') return 'the best responses cycle: a profile is visited twice'
+      return status === 'converged' ? `no player can improve after ${s.path.length - 1} switches` : undefined
+    },
     schema: channels({ messages: { switch: { description: 'the profile after a unilateral improvement' } } }),
     init: () => ({ profile: start, path: [start], status: improve(start) === undefined ? 'equilibrium' : 'running' }),
     step: (s) => {
@@ -308,7 +325,7 @@ export function bestResponseDynamicsAlgorithm(
       const status = improve(next) === undefined ? 'equilibrium' : seen ? 'cycle' : 'running'
       return { profile: next, path, status }
     },
-    done: (s) => (s.status === 'equilibrium' ? 'converged' : s.status === 'cycle' ? 'stopped' : undefined),
+    done: (s) => broken ?? (s.status === 'equilibrium' ? 'converged' : s.status === 'cycle' ? 'stopped' : undefined),
     observe: (s) => ({ messages: [{ kind: 'switch', payload: [...s.profile] }] }),
   }
 }
