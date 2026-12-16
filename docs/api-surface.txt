@@ -28,7 +28,7 @@ omai-engine/ensembles	200	862ef3a32848
 omai-engine/environments	277	587078ebd86f
 omai-engine/explain	420	ab6c3bd3988c
 omai-engine/exposition	318	b526e4d26117
-omai-engine/fairness	201	a880db9b6b90
+omai-engine/fairness	205	5baf75b43776
 omai-engine/fields	117	c5cfdddb8334
 omai-engine/foundations	360	ba6e6ecf1cfd
 omai-engine/gam	182	372c43c791d2
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	23376	dd21c128510c
+total	23380	ba432cc19ba8

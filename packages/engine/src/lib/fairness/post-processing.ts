@@ -8,6 +8,7 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
+import { type TraceTarget, traceGrid } from '../trace/index.ts'
 
 /** The fairness constraint a threshold optimiser equalises across groups. */
 export type ThresholdConstraint =
@@ -208,8 +209,24 @@ export function optimiseThresholds(
   scores: readonly number[],
   labels: readonly number[],
   groups: readonly number[],
-  options: OptimiseThresholdsOptions = {},
+  options: OptimiseThresholdsOptions & TraceTarget = {},
 ): OptimisedThresholds {
+  // One step per point of the grid of the constrained rate, for a caller who is recording.
+  const traced = (result: OptimisedThresholds): OptimisedThresholds =>
+    traceGrid(
+      'threshold-optimiser',
+      options,
+      {
+        rate: { description: 'the value of the constrained rate at the grid point' },
+        objective: {
+          description: 'the objective when every group takes that rate',
+          direction: 'higher',
+          quantity: 'objective',
+        },
+      },
+      () => result,
+      (r) => ({ rate: r.grid, objective: r.overall }),
+    )
   const constraint = options.constraint ?? 'demographicParity'
   const objective = options.objective ?? 'accuracy'
   const size = options.gridSize ?? 1000
@@ -253,7 +270,7 @@ export function optimiseThresholds(
     )
     let best = 0
     for (const [j, v] of overall.entries()) if (v > (overall[best] ?? 0)) best = j
-    return {
+    return traced({
       constraint,
       objective,
       rules: curves.map((c) => mix(c, best)),
@@ -263,7 +280,7 @@ export function optimiseThresholds(
       curves: curves.map((c) => c.y),
       overall,
       rulesAt: (x) => curves.map((c) => mix(c, at(x))),
-    }
+    })
   }
   const pos = labels.reduce((s, v) => s + (v === 1 ? 1 : 0), 0)
   const neg = n - pos
@@ -284,7 +301,7 @@ export function optimiseThresholds(
       return { ...mix(c, j), pIgnore: y === xj ? 0 : (y - shared) / (y - xj), constant: xj }
     })
   }
-  return {
+  return traced({
     constraint,
     objective,
     rules: rulesOf(best),
@@ -294,7 +311,7 @@ export function optimiseThresholds(
     curves: curves.map((c) => c.y),
     overall,
     rulesAt: (x) => rulesOf(at(x)),
-  }
+  })
 }
 
 const applies = (r: ThresholdRule, s: number): number =>
@@ -555,7 +572,7 @@ export function rejectOptionClassification(
   scores: readonly number[],
   labels: readonly number[],
   groups: readonly number[],
-  options: RejectOptionOptions = {},
+  options: RejectOptionOptions & TraceTarget = {},
 ): RejectOption {
   if (scores.length !== labels.length || scores.length !== groups.length)
     throw new OmaiError('shape', 'rejectOptionClassification: inputs differ in length')
@@ -610,7 +627,7 @@ export function rejectOptionClassification(
     if (best < 0) best = i
     else if (anyFeasible ? (baccs[i] ?? 0) > (baccs[best] ?? 0) : (metrics[i] ?? 0) < (metrics[best] ?? 0)) best = i
   }
-  return {
+  const result: RejectOption = {
     privileged,
     threshold: thresholds[best] ?? 0.5,
     margin: margins[best] ?? 0,
@@ -619,4 +636,25 @@ export function rejectOptionClassification(
     feasible: anyFeasible,
     grid: { thresholds, margins, balancedAccuracy: baccs, metric: metrics },
   }
+  return traceGrid(
+    'reject-option',
+    options,
+    {
+      threshold: { description: 'the decision threshold of the point' },
+      margin: { description: 'the half-width of the critical region of the point' },
+      balancedAccuracy: {
+        description: 'the balanced accuracy of the decisions (maximised within the fairness bounds)',
+        direction: 'higher',
+        quantity: 'objective',
+      },
+      fairness: { description: 'the fairness metric, unprivileged minus privileged' },
+    },
+    () => result,
+    (r) => ({
+      threshold: r.grid.thresholds,
+      margin: r.grid.margins,
+      balancedAccuracy: r.grid.balancedAccuracy,
+      fairness: r.grid.metric,
+    }),
+  )
 }

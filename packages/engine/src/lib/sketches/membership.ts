@@ -296,6 +296,7 @@ export function bloomFilterAlgorithm(options: BloomFilterAlgorithmOptions): Algo
       return measure(words, s.inserted + 1)
     },
     done: (s) => (s.inserted >= items.length ? 'completed' : undefined),
+    reason: () => `every item of the stream has been inserted (${items.length})`,
     observe: (s) => ({
       metrics: { fillRatio: s.fillRatio, theoreticalFpr: s.theoreticalFpr, empiricalFpr: s.empiricalFpr },
     }),
@@ -663,6 +664,10 @@ export function cuckooFilterAlgorithm(options: CuckooFilterAlgorithmOptions): Al
       }
     },
     done: (s) => (s.offered >= items.length ? 'completed' : undefined),
+    reason: (s) =>
+      s.failures === 0
+        ? `every item of the stream has been offered (${items.length})`
+        : `every item of the stream has been offered (${items.length}): ${s.failures} found no slot`,
     observe: (s) => ({ metrics: { loadFactor: s.size / total, kicks: s.kicks, failures: s.failures } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as CuckooStepState,

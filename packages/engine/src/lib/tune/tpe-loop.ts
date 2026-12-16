@@ -208,7 +208,7 @@ export function tpeAlgorithm(
     schema: channels({
       metrics: {
         best: { description: 'the smallest loss so far', direction: 'lower' },
-        loss: { description: 'the loss of the last evaluation' },
+        loss: { description: 'the loss of the last evaluation', direction: 'lower', quantity: 'objective' },
         threshold: { description: 'the largest loss in the good group' },
       },
     }),

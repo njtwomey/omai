@@ -360,6 +360,12 @@ function foilMachine(task: FoilTask, options: FoilOptions): Algorithm<FoilMachin
       return s
     },
     done: (s) => (s.status === 'running' ? undefined : s.status === 'done' ? 'converged' : 'stopped'),
+    reason: (s) =>
+      s.status !== 'stuck'
+        ? undefined
+        : s.clauses.length >= maxClauses
+          ? `${maxClauses} clauses learned and positive examples still uncovered`
+          : 'no literal improves the clause',
     observe: (s) => ({
       metrics: {
         positiveTuples: s.positiveTuples,

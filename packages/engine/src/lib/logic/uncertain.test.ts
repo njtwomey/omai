@@ -21,6 +21,12 @@ import {
   triangular,
 } from './index.ts'
 
+describe('mass functions', () => {
+  it('refuses a mass that is not a number', () => {
+    expect(() => massFunction(['a', 'b'], [[['a'], Number.NaN]])).toThrow(/non-negative/)
+  })
+})
+
 describe('certainty factors', () => {
   it('combine as MYCIN defines, commutatively and associatively', () => {
     expect(combineCertainty(0.6, 0.4)).toBeCloseTo(0.76, 12)

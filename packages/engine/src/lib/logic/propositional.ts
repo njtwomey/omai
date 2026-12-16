@@ -8,6 +8,7 @@ import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
   type Contract,
+  contractSchema,
   defineContract,
   runAlgorithm,
   scalar,
@@ -890,6 +891,7 @@ export function quineMcCluskeyAlgorithm(
   })
   return {
     name: 'logic/quine-mccluskey',
+    schema: contractSchema(qmContract),
     config: { variables: [...variables], cover },
     init: () =>
       after(

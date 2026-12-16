@@ -310,8 +310,8 @@ export interface ProbLogEmState {
 
 const EM_SCHEMA: TraceSchema = channels({
   metrics: {
-    logLikelihood: { description: 'log likelihood of the observations', direction: 'higher' },
-    change: { description: 'largest change in a fact’s probability in this iteration' },
+    logLikelihood: { description: 'log likelihood of the observations', direction: 'higher', quantity: 'objective' },
+    change: { description: 'largest change in a fact’s probability in this iteration', quantity: 'change' },
   },
   tensors: { parameters: { role: 'param', description: 'the probabilistic facts’ probabilities', shape: ['facts'] } },
 })

@@ -5,12 +5,12 @@
 Probabilistic data structures for streams: Bloom, counting Bloom and cuckoo filters, the Count-Min and Count sketches, Misra-Gries and Space-Saving heavy hitters, HyperLogLog distinct counting, MinHash with banded LSH, reservoir sampling, the Greenwald-Khanna, t-digest and KLL quantile sketches, and the skip list. Each has the guarantee it is known for stated and tested, every hash is seeded by a number or a `Key`, and the ones worth watching are algorithms.
 
 - algorithm `countMinAlgorithm`: Count-Min sketch over a stream. `src/lib/sketches/frequency.ts:214` `omai-engine/sketches`
-- algorithm `cuckooFilterAlgorithm`: Cuckoo filter insertion. `src/lib/sketches/membership.ts:629` `omai-engine/sketches`
-- algorithm `gkSummaryAlgorithm`: Greenwald-Khanna quantile summary. `src/lib/sketches/quantiles.ts:607` `omai-engine/sketches`
-- algorithm `kllSketchAlgorithm`: KLL quantile sketch. `src/lib/sketches/quantiles.ts:671` `omai-engine/sketches`
-- algorithm `p2Algorithm`: P-squared streaming quantile estimate. `src/lib/sketches/quantiles.ts:745` `omai-engine/sketches`
+- algorithm `cuckooFilterAlgorithm`: Cuckoo filter insertion. `src/lib/sketches/membership.ts:630` `omai-engine/sketches`
+- algorithm `gkSummaryAlgorithm`: Greenwald-Khanna quantile summary. `src/lib/sketches/quantiles.ts:608` `omai-engine/sketches`
+- algorithm `kllSketchAlgorithm`: KLL quantile sketch. `src/lib/sketches/quantiles.ts:674` `omai-engine/sketches`
+- algorithm `p2Algorithm`: P-squared streaming quantile estimate. `src/lib/sketches/quantiles.ts:750` `omai-engine/sketches`
 - algorithm `skipListAlgorithm`: Skip list construction. `src/lib/sketches/skiplist.ts:298` `omai-engine/sketches`
-- algorithm `spaceSavingAlgorithm`: Space-Saving heavy hitters. `src/lib/sketches/frequency.ts:528` `omai-engine/sketches`
+- algorithm `spaceSavingAlgorithm`: Space-Saving heavy hitters. `src/lib/sketches/frequency.ts:529` `omai-engine/sketches`
 
 - structure `bloomFilter`: Bloom filter for approximate set membership. `src/lib/sketches/membership.ts:219` `omai-engine/sketches`
 - structure `countMinSketch`: Count-Min sketch for stream frequencies. `src/lib/sketches/frequency.ts:170` `omai-engine/sketches`

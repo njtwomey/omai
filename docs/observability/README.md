@@ -29,6 +29,12 @@ it where a finding overlaps and does not repeat it). Started 2026-12-15 with a p
 | [vision.md](vision.md)                   | the `vision` round: the gaps (VS-F01 to VS-F07), the judgements and the open questions                                                                                                                               |
 | [text.md](text.md)                       | the `text` round: the gaps (TX-F01 to TX-F05), the judgements and the open questions                                                                                                                                 |
 | [trees.md](trees.md)                     | the `trees` round: the gaps (TR-F01 to TR-F06), the judgements and the open questions                                                                                                                                |
+| [fairness.md](fairness.md)               | the `fairness` round: the gaps (FA-F01 to FA-F06), the judgements and the open questions                                                                                                                             |
+| [fields.md](fields.md)                   | the `fields` round: the gaps (FD-F01 to FD-F03)                                                                                                                                                                      |
+| [sketches.md](sketches.md)               | the `sketches` round: the gaps (SK-F01, SK-F02)                                                                                                                                                                      |
+| [tune.md](tune.md)                       | the `tune` round: the gaps (TU-F01 to TU-F05) and the open questions                                                                                                                                                 |
+| [information.md](information.md)         | the `information` round: the gaps (IN-F01 to IN-F06) and the open question                                                                                                                                           |
+| [logic.md](logic.md)                     | the `logic` round: the gaps (LG-F01 to LG-F07) and the open questions                                                                                                                                                |
 
 ## 1. What an observable is here
 

@@ -926,6 +926,8 @@ function machine(db0: Database, query: string | Term, options: SolveOptions): Al
       return s
     },
     done: (s) => (s.status === 'running' ? undefined : s.status === 'error' ? 'stopped' : 'converged'),
+    reason: (s) =>
+      s.error === null ? undefined : `an error no goal caught: ${termToString(s.error, { operators: ops })}`,
     observe: (s) => {
       const messages: { kind: string; payload: Json }[] = []
       for (const e of s.events) {

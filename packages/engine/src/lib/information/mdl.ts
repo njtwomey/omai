@@ -517,6 +517,7 @@ export function mdlSelectionAlgorithm(rows: readonly MdlRow[]): Algorithm<MdlSel
       return { index: s.index + 1, table, best }
     },
     done: (s) => (s.index >= rows.length ? 'completed' : undefined),
+    reason: () => `every candidate is scored (${rows.length})`,
     observe: (s) => {
       const i = Math.max(s.table.length - 4, 0)
       return {

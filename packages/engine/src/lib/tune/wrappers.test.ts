@@ -48,6 +48,27 @@ const data = xy(
 )
 
 describe('search wrappers', () => {
+  it('a search whose every candidate fails still ends its run, and says why', () => {
+    const broken = defineEstimator(
+      {
+        name: 'broken',
+        kind: 'regressor',
+        fit: () => {
+          throw new Error('no fit')
+        },
+        methods: () => ({}),
+      },
+      { c: 0 },
+    )
+    const rec = recorder()
+    const search = gridSearchCv(broken, { c: [1, 2] }, { metric: meanSquaredError, cv: 2 })
+    expect(() => search.fit(data, { tracer: rec })).toThrow(/every candidate failed/)
+    const root = rec.events[0]?.runId
+    expect(rec.events.find((e) => e.type === 'end' && e.runId === root)).toMatchObject({
+      status: 'failed',
+      reason: 'search: every candidate failed',
+    })
+  })
   it('grid search ranks every candidate and refits the best', () => {
     const fitted = gridSearchCv(constant, { c: [0, 1, 2, 3] }, { metric: meanSquaredError, cv: 3 }).fit(data)
     expect(fitted.bestParams).toEqual({ c: 2 })

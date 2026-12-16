@@ -8,6 +8,7 @@ import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
   type Contract,
+  contractSchema,
   defineContract,
   runAlgorithm,
   scalar,
@@ -96,6 +97,7 @@ export function lz77Algorithm(input: SymbolInput, options: Lz77Options = {}): Al
   if (!(window >= 1 && maxLength >= 1)) throw new OmaiError('value', 'lz77Encode: window and maxLength must be >= 1')
   return {
     name: 'information/lz77',
+    schema: contractSchema(lzContract),
     config: { window, maxLength, n: xs.length },
     init: () => ({ position: 0, tokens: [] }),
     step: (s, ctx) => {

@@ -243,30 +243,43 @@ function searchEstimator(
     fit: (data, _hyper, fit, report): Json => {
       const key = fit.key ?? makeKey(0)
       const handle = openRun(name, fit, { kind })
-      const outcome = report.span('search', () => run(data, fit, handle, key))
-      const { cv, bestIndex, trials } = results(outcome)
-      reportCandidates(report, cv)
-      const bestParams = trials[bestIndex]?.params as SpaceValue
-      const best =
-        options.refit === false
-          ? null
-          : report.span(
-              'refit',
-              () =>
-                estimatorFor(source, bestParams).fit(data, { key: foldIn(key, 1), parent: handle, explain: false })
-                  .params,
-            )
-      handle.end('completed', outcome.studies.length, { bestScore: cv.meanTestScore[bestIndex] ?? Number.NaN })
-      return toJson({
-        bestParams,
-        bestScore: cv.meanTestScore[bestIndex] ?? Number.NaN,
-        bestIndex,
-        cvResults: cv,
-        studies: outcome.studies.map((s) => studyToJson(s.study)),
-        best,
-        ...(outcome.nCandidates === undefined ? {} : { nCandidates: outcome.nCandidates }),
-        ...(outcome.nResources === undefined ? {} : { nResources: outcome.nResources }),
-      } as unknown as Encodable)
+      try {
+        const outcome = report.span('search', () => run(data, fit, handle, key))
+        const { cv, bestIndex, trials } = results(outcome)
+        reportCandidates(report, cv)
+        const bestParams = trials[bestIndex]?.params as SpaceValue
+        const best =
+          options.refit === false
+            ? null
+            : report.span(
+                'refit',
+                () =>
+                  estimatorFor(source, bestParams).fit(data, { key: foldIn(key, 1), parent: handle, explain: false })
+                    .params,
+              )
+        const json = toJson({
+          bestParams,
+          bestScore: cv.meanTestScore[bestIndex] ?? Number.NaN,
+          bestIndex,
+          cvResults: cv,
+          studies: outcome.studies.map((s) => studyToJson(s.study)),
+          best,
+          ...(outcome.nCandidates === undefined ? {} : { nCandidates: outcome.nCandidates }),
+          ...(outcome.nResources === undefined ? {} : { nResources: outcome.nResources }),
+        } as unknown as Encodable)
+        const failed = trials.filter((t) => t.state !== 'complete').length
+        handle.end(
+          'completed',
+          outcome.studies.length,
+          { bestScore: cv.meanTestScore[bestIndex] ?? Number.NaN },
+          `every candidate of the search is evaluated (${trials.length})${failed === 0 ? '' : `: ${failed} failed`}`,
+        )
+        return json
+      } catch (error) {
+        // Every candidate failing, or a refit that throws, still ends the search's own run.
+        handle.end('failed', 0, {}, error instanceof Error ? error.message : String(error))
+        throw error
+      }
     },
     chain: (params) => {
       const p = read(params)

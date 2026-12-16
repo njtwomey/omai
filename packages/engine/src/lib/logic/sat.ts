@@ -199,32 +199,50 @@ interface DpllMachine extends DpllState {
   readonly stack: DpllFrame[]
 }
 
-const SAT_SCHEMA: TraceSchema = channels({
+const SEARCH_METRICS = {
+  decisions: { description: 'branching decisions' },
+  propagations: { description: 'literals assigned by unit propagation' },
+  conflicts: { description: 'clauses falsified' },
+  learned: { description: 'clauses learned' },
+  level: { description: 'decision level' },
+  assigned: { description: 'variables assigned' },
+}
+
+const SAT_MESSAGES = {
+  decide: { description: 'a branching decision', payload: { literals: 'the decided literal', level: 'level' } },
+  propagate: { description: 'unit propagation', payload: { literals: 'literals implied' } },
+  pure: { description: 'pure literal elimination', payload: { literals: 'literals assigned' } },
+  conflict: { description: 'a falsified clause', payload: { literals: 'the clause' } },
+  backtrack: {
+    description: 'undo to a decision and flip it',
+    payload: { literals: 'the flipped literal', level: 'level' },
+  },
+  learn: {
+    description: 'a learned clause and the level jumped back to',
+    payload: { literals: 'clause', level: 'backjump level' },
+  },
+  restart: { description: 'a restart', payload: { literals: '[]' } },
+  flip: { description: 'a local-search flip', payload: { literals: 'the variable flipped (signed new value)' } },
+  solution: { description: 'a satisfying assignment', payload: { literals: 'the model' } },
+}
+
+const { decide, propagate, pure, conflict, backtrack, learn, restart, flip, solution } = SAT_MESSAGES
+
+// Each solver declares what it can emit.
+const DPLL_SCHEMA: TraceSchema = channels({
+  metrics: SEARCH_METRICS,
+  messages: { decide, propagate, pure, conflict, backtrack, solution },
+})
+const CDCL_SCHEMA: TraceSchema = channels({
+  metrics: SEARCH_METRICS,
+  messages: { decide, propagate, conflict, learn, restart, solution },
+})
+const WALKSAT_SCHEMA: TraceSchema = channels({
   metrics: {
-    decisions: { description: 'branching decisions' },
-    propagations: { description: 'literals assigned by unit propagation' },
-    conflicts: { description: 'clauses falsified' },
-    learned: { description: 'clauses learned' },
-    level: { description: 'decision level' },
-    assigned: { description: 'variables assigned' },
+    flips: { description: 'variables flipped' },
+    unsatisfied: { description: 'clauses the assignment leaves false', direction: 'lower', quantity: 'objective' },
   },
-  messages: {
-    decide: { description: 'a branching decision', payload: { literals: 'the decided literal', level: 'level' } },
-    propagate: { description: 'unit propagation', payload: { literals: 'literals implied' } },
-    pure: { description: 'pure literal elimination', payload: { literals: 'literals assigned' } },
-    conflict: { description: 'a falsified clause', payload: { literals: 'the clause' } },
-    backtrack: {
-      description: 'undo to a decision and flip it',
-      payload: { literals: 'the flipped literal', level: 'level' },
-    },
-    learn: {
-      description: 'a learned clause and the level jumped back to',
-      payload: { literals: 'clause', level: 'backjump level' },
-    },
-    restart: { description: 'a restart', payload: { literals: '[]' } },
-    flip: { description: 'a local-search flip', payload: { literals: 'the variable flipped (signed new value)' } },
-    solution: { description: 'a satisfying assignment', payload: { literals: 'the model' } },
-  },
+  messages: { flip, solution },
 })
 
 function observeSat(
@@ -377,7 +395,7 @@ function dpllMachine(f: Cnf, options: DpllOptions): Algorithm<DpllMachine> {
   return {
     name: 'dpll',
     config: { branching, pureLiterals: pure },
-    schema: SAT_SCHEMA,
+    schema: DPLL_SCHEMA,
     init: () => {
       const s: DpllMachine = {
         status: 'running',
@@ -413,6 +431,7 @@ function dpllMachine(f: Cnf, options: DpllOptions): Algorithm<DpllMachine> {
       return s
     },
     done: (s) => (s.status !== 'running' ? 'converged' : s.stats.decisions >= maxDecisions ? 'stopped' : undefined),
+    reason: (_, __, status) => (status === 'stopped' ? `${maxDecisions} decisions made without an answer` : undefined),
     observe: (s) => observeSat(s, s.level, s.assigned),
   }
 }
@@ -530,7 +549,7 @@ function cdclMachine(f: Cnf, options: CdclOptions): Algorithm<CdclMachine> {
       decay: options.decay ?? 0.95,
       assumptions: options.assumptions?.length ?? 0,
     },
-    schema: SAT_SCHEMA,
+    schema: CDCL_SCHEMA,
     init: () => {
       const core = new CdclCore(f.numVars, f.clauses, options.decay ?? 0.95)
       const s: CdclMachine = {
@@ -618,6 +637,7 @@ function cdclMachine(f: Cnf, options: CdclOptions): Algorithm<CdclMachine> {
     },
     done: (s) =>
       s.status !== 'running' ? 'converged' : s.core.stats.conflicts >= maxConflicts ? 'stopped' : undefined,
+    reason: (_, __, status) => (status === 'stopped' ? `${maxConflicts} conflicts met without an answer` : undefined),
     observe: (s) => observeSat(s, s.level, s.assigned),
   }
 }
@@ -738,7 +758,7 @@ function walksatMachine(f: Cnf, options: WalksatOptions): Algorithm<WalksatMachi
   return {
     name: 'walksat',
     config: { noise, maxFlips },
-    schema: SAT_SCHEMA,
+    schema: WALKSAT_SCHEMA,
     init: (key) => {
       const u = new Generator(key).uniform([n + 1]).data
       const assignment = Array.from({ length: n + 1 }, (_, i) => i > 0 && (u[i] ?? 0) < 0.5)
@@ -775,6 +795,7 @@ function walksatMachine(f: Cnf, options: WalksatOptions): Algorithm<WalksatMachi
       return s
     },
     done: (s) => (s.status === 'sat' ? 'converged' : s.stats.flips >= maxFlips ? 'stopped' : undefined),
+    reason: (_, __, status) => (status === 'stopped' ? `${maxFlips} flips made without a model` : undefined),
     observe: (s) => ({
       metrics: { flips: s.stats.flips, unsatisfied: s.unsatisfied } as Record<string, number>,
       messages: s.events.map((e) => ({ kind: e.kind, payload: { literals: [...e.literals] } as Json })),

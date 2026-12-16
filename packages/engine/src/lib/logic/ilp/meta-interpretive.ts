@@ -377,6 +377,8 @@ function metagolMachine(task: MilTask, options: MetagolOptions): Algorithm<Metag
       return s
     },
     done: (s) => (s.status === 'running' ? undefined : s.status === 'learned' ? 'converged' : 'stopped'),
+    reason: (s) =>
+      s.status === 'failed' ? `no program of at most ${maxClauses} clauses covers the examples` : undefined,
     observe: (s) => ({
       metrics: { bound: s.bound, candidates: s.candidates },
       messages:
@@ -689,6 +691,12 @@ function failureMachine(task: FailureTask, options: FailureOptions): Algorithm<F
     },
     done: (s) =>
       s.status === 'learned' ? 'converged' : s.status === 'failed' || s.tested >= maxHypotheses ? 'stopped' : undefined,
+    reason: (s, _, status) =>
+      status !== 'stopped'
+        ? undefined
+        : s.status === 'failed'
+          ? 'every program of the hypothesis space fails'
+          : `${maxHypotheses} hypotheses tested`,
     observe: (s) => ({
       metrics: { tested: s.tested, pruned: s.pruned, constraints: s.constraints },
       messages: s.last === null ? [] : [{ kind: 'test', payload: s.last as unknown as Json }],

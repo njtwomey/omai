@@ -201,17 +201,22 @@ export const bottleneckContract: Contract<BottleneckState, BottleneckPath> = def
     description: 'the bottleneck functional I(X; T) - beta I(T; Y) in bits',
     unit: 'bits',
     direction: 'lower',
+    quantity: 'objective',
   }),
   'solver/change': scalar({
     description: 'the largest change of an encoder entry in the iteration',
     direction: 'lower',
+    quantity: 'change',
   }),
   'solver/encoder': tensor({
     role: 'state',
     shape: ['x', 't'],
     description: 'the encoder q(t | x), one row per value of X',
   }),
-  'solver/converged': event({ context: { iteration: 'the iteration at which the encoder stopped changing' } }),
+  'solver/converged': event({
+    description: 'the encoder stopped changing',
+    context: { iteration: 'the iteration at which the encoder stopped changing' },
+  }),
 })
 
 /**
@@ -401,6 +406,7 @@ export function bottleneckCurveAlgorithm(
       }
     },
     done: (s) => (s.index >= betas.length ? 'completed' : undefined),
+    reason: () => `every beta of the curve is solved (${betas.length})`,
     observe: (s) => {
       const k = s.points.length / 2
       return {
@@ -587,6 +593,7 @@ export function agglomerativeBottleneckAlgorithm(joint: TensorLike): Algorithm<A
       return describe(clusters, { pair: best, cost })
     },
     done: (s) => (s.clusters.length <= 1 ? 'completed' : undefined),
+    reason: (_, t) => `every value is merged into one cluster (${t} merges)`,
     observe: (s) => ({
       metrics: {
         'merge/cost': s.last?.cost ?? 0,

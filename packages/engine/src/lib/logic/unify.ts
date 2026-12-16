@@ -10,6 +10,7 @@ import {
   type Algorithm,
   type Contract,
   channels,
+  contractSchema,
   defineContract,
   message,
   runAlgorithm,
@@ -639,6 +640,7 @@ export function unifyAlgorithm(a: Term, b: Term, options: UnifyOptions = {}): Al
   })
   return {
     name: 'logic/unify',
+    schema: contractSchema(unifyContract),
     config: { occursCheck },
     init: () => ({ equations: [[a, b]], bindings: {}, failed: false, rule: 'start' }),
     step: (s, ctx) => {
@@ -691,6 +693,12 @@ export function unifyAlgorithm(a: Term, b: Term, options: UnifyOptions = {}): Al
       return { equations: s.equations, bindings: s.bindings, failed, rule }
     },
     done: (s) => (s.failed ? 'failed' : s.equations.length === 0 ? 'converged' : undefined),
+    reason: (s) =>
+      s.rule === 'occurs'
+        ? 'a variable occurs in its own binding'
+        : s.failed
+          ? 'two terms cannot be made equal'
+          : undefined,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as UnifyState,
   }
@@ -1067,6 +1075,8 @@ export function unificationAlgorithm(equations: readonly Equation[], options: MM
     init: () => ({ pending: [...equations], solved: [], status: 'running', last: null }),
     step: (s, ctx) => mmStep(s, occursCheck, (event) => ctx.emit(event.event, event)),
     done: (s) => (s.status === 'unified' ? 'converged' : s.status === 'running' ? undefined : 'stopped'),
+    reason: (s) =>
+      s.status === 'clash' ? 'two symbols clash' : s.status === 'occurs' ? 'the occurs check failed' : undefined,
     observe: (s) => ({ metrics: { pending: s.pending.length, solved: s.solved.length } }),
   }
 }
