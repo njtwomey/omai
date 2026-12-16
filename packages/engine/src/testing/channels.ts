@@ -1,8 +1,9 @@
 /**
  * The checks every estimator with typed observables is held to, one row per model. With everything switched on each
  * declared channel is written and has its declared dtype, rank and dimensions; with nothing switched on nothing is; the
- * channels of a fit and of a query never share a tape; timing and the channels change no answer; a verb and the channel
- * that holds its answer agree; and contributions add up, with the intercept, to the score.
+ * channels of a fit and of a query never share a tape; timing and the channels change no answer; every answer of a query
+ * is what its verb returns, and a verb and the channel that holds its answer agree; and contributions add up, with the
+ * intercept, to the score.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -23,6 +24,16 @@ import {
   valueProblem,
 } from '../lib/trace/index.ts'
 
+/** The answers a query can have, each with the verb that returns it. */
+const ANSWERS: readonly (readonly [answer: string, verb: string])[] = [
+  ['predicted', 'predict'],
+  ['proba', 'predictProba'],
+  ['transformed', 'transform'],
+  ['logDensity', 'scoreSamples'],
+  ['lowRank', 'lowRank'],
+  ['sparsePart', 'sparsePart'],
+]
+
 /** What the checks read of an estimator, whatever its channels. */
 interface Model {
   readonly channels: {
@@ -40,21 +51,22 @@ interface Fitted {
   readonly run: Run
   readonly params: Readonly<Record<string, unknown>>
   readonly observed: Readonly<Record<string, unknown>>
-  predict(x: TensorLike): TensorLike
-  predictProba?(x: TensorLike): TensorLike
   query(x: TensorLike): Readonly<Record<string, unknown>> & {
-    readonly predicted: TensorLike
-    readonly proba?: TensorLike
     readonly observed: Readonly<Record<string, unknown>>
     readonly run: Run
   }
 }
 
+/** A verb of a fitted model by name, when it has it. */
+const verbOf = (fitted: Fitted, verb: string): ((x: TensorLike) => TensorLike) | undefined =>
+  (fitted as unknown as Readonly<Record<string, ((x: TensorLike) => TensorLike) | undefined>>)[verb]
+
 /** Contributions that must add up, with an intercept, to a score. */
 export interface Sum {
   readonly contributions: string
   readonly score: string
-  /** From the fitted parameters: one number, or one per output (default `params.intercept`, else 0). */
+  /** From the fitted parameters: one number, or one per output (default `params.intercept`, else 0).
+   * `score` is a predict channel or an answer of the query. */
   readonly intercept: (params: Readonly<Record<string, unknown>>) => number | readonly number[]
 }
 
@@ -119,13 +131,13 @@ function seriesOf(value: unknown): unknown[] {
 const numbers = (v: unknown): number[] => toFlat(asTensor(v as TensorLike))
 
 /** `contributions` summed over the features, plus the intercept, against the score. */
-function checkSum(sum: Sum, observed: Readonly<Record<string, unknown>>, params: Fitted['params']): void {
-  const contributions = observed[sum.contributions]
+function checkSum(sum: Sum, q: ReturnType<Fitted['query']>, params: Fitted['params']): void {
+  const contributions = q.observed[sum.contributions]
   if (contributions === null || contributions === undefined) return
   const { shape } = contributions as { readonly shape: readonly number[] }
   const [queries = 0, features = 0, outputs = 1] = shape
   const values = numbers(contributions)
-  const score = numbers(observed[sum.score])
+  const score = numbers(q.observed[sum.score] ?? q[sum.score])
   const given = sum.intercept(params)
   expect(score.length, sum.score).toBe(queries * outputs)
   for (let q = 0; q < queries; q++)
@@ -156,10 +168,15 @@ export function describeChannels(rows: readonly ChannelRow[]): void {
       Object.values(model.channels[phase]).filter((c) => c.name !== 'timing')
     const on = model.withObservables({ fit: 'all', predict: 'all' })
 
+    /** The answers of this model's queries: those whose verb it has. */
+    const answersOf = (fitted: Fitted): (readonly [string, string])[] =>
+      ANSWERS.filter(([, verb]) => typeof verbOf(fitted, verb) === 'function')
+
     it('are listed by name, each with its phase and a description', () => {
       // `timing` is the one name both phases have.
       expect(new Set([...fitNames, ...predictNames]).size).toBe(catalogue.length - 1)
-      expect(own('predict').length).toBeGreaterThan(0)
+      // A model that answers about new rows says what lies behind the answer; one that does not has nothing to list.
+      expect(own('predict').length > 0).toBe(answersOf(model.fit(data, { key: key(3) })).length > 0)
       expect([fitNames.includes('timing'), predictNames.includes('timing')]).toEqual([true, true])
       for (const phase of ['fit', 'predict'] as const)
         for (const [name, channel] of Object.entries(model.channels[phase])) {
@@ -227,11 +244,14 @@ export function describeChannels(rows: readonly ChannelRow[]): void {
       if (model.session !== undefined)
         expect(spansOf(fitted.observed).map((s) => s.label)).toEqual(expect.arrayContaining(['init', 'step']))
       const labels = spansOf(q.observed).map((s) => s.label)
-      expect(labels).toContain('predicted')
+      const answers = answersOf(off)
+      for (const [answer] of answers) expect(labels).toContain(answer)
       // What only a channel needs is not computed while the channel is off.
-      expect(labels).not.toContain('query/contributions')
+      for (const only of ['query/contributions', 'query/scoreContributions', 'query/reconstruction'])
+        expect(labels).not.toContain(only)
       // The answers, and the rest of the tape, are those of the untimed model.
-      expect(numbers(q.predicted)).toEqual(numbers(off.predict(queries)))
+      for (const [answer, verb] of answers)
+        expect(numbers(q[answer]), answer).toEqual(numbers(verbOf(off, verb)?.(queries)))
       const traced = (run: Run): number => run.events.filter((e) => e.type === 'metric' || e.type === 'tensor').length
       expect(traced(fitted.run)).toBe(traced(off.run))
     })
@@ -254,11 +274,14 @@ export function describeChannels(rows: readonly ChannelRow[]): void {
       const off = model.fit(data, { key: key(3) })
       const fitted = on.fit(data, { key: key(3) })
       const q = fitted.query(queries)
-      expect(numbers(q.predicted)).toEqual(numbers(off.predict(queries)))
-      expect(numbers(fitted.predict(queries))).toEqual(numbers(off.predict(queries)))
-      const proba = off.predictProba?.(queries)
-      expect(q.proba === undefined).toBe(proba === undefined)
-      if (proba !== undefined) expect(numbers(q.proba)).toEqual(numbers(proba))
+      for (const [answer, verb] of ANSWERS) {
+        const ask = verbOf(off, verb)
+        expect(answer in q, answer).toBe(typeof ask === 'function')
+        if (ask === undefined) continue
+        const expected = numbers(ask(queries))
+        expect(numbers(q[answer]), answer).toEqual(expected)
+        expect(numbers(verbOf(fitted, verb)?.(queries)), verb).toEqual(expected)
+      }
       for (const [verb, channel] of Object.entries(row.same ?? {})) {
         const answer = (off as unknown as Record<string, (x: unknown) => unknown>)[verb]
         expect(answer, verb).toBeTypeOf('function')
@@ -267,7 +290,7 @@ export function describeChannels(rows: readonly ChannelRow[]): void {
         )
       }
       const sums = row.sums ?? ('query/contributions' in model.channels.predict ? [DEFAULT_SUM] : [])
-      for (const sum of sums) checkSum(sum, q.observed, fitted.params)
+      for (const sum of sums) checkSum(sum, q, fitted.params)
     })
   })
 }

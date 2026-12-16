@@ -330,6 +330,51 @@ export function onlyWhen<C extends ChannelDecl>(when: string, channel: C): C & {
   return { ...channel, when }
 }
 
+/** A real number written at each step. */
+export type RealSteps = Stepped<Tensor<'float64'>>
+
+/** A whole number written at each step. */
+export type CountSteps = Stepped<Tensor<'int32'>>
+
+/** A tensor written at each step. */
+export type TensorSteps<D extends DType = 'float64'> = Stepped<readonly Tensor<D>[]>
+
+/** The declaration of a channel written at every step, with values of type `W`. */
+export type StepDecl<W extends ValueType> = ReturnType<typeof stepChannel<W>>
+
+/** The builders of {@link stepChannels}. */
+export interface StepChannelBuilders {
+  /** A real number at each step ({@link RealSteps}). */
+  real(description: string, direction?: MetricDirection): StepDecl<NumberType<'float64'>>
+  /** A whole number at each step ({@link CountSteps}). */
+  integer(description: string, direction?: MetricDirection): StepDecl<NumberType<'int32'>>
+  /** A float64 tensor with the named axes at each step ({@link TensorSteps}). */
+  float64(description: string, ...axes: string[]): StepDecl<TensorType<'float64'>>
+  /** An int32 tensor (indices, labels, counts) with the named axes at each step. */
+  int32(description: string, ...axes: string[]): StepDecl<TensorType<'int32'>>
+  /** A boolean tensor with the named axes at each step. */
+  bool(description: string, ...axes: string[]): StepDecl<TensorType<'bool'>>
+}
+
+/**
+ * The declarations of what a fit writes at every step, one builder per kind of value: {@link stepChannel} with its
+ * value type filled in.
+ *
+ * @example
+ * ```ts
+ * import { stepChannels } from 'omai-engine/trace'
+ * stepChannels.int32('the cluster of each row', 'rows').type.dtype // => 'int32'
+ * stepChannels.real('the loss', 'lower').direction // => 'lower'
+ * ```
+ */
+export const stepChannels: StepChannelBuilders = {
+  real: (description, direction) => stepChannel(description, valueTypes.real(), direction),
+  integer: (description, direction) => stepChannel(description, valueTypes.integer(), direction),
+  float64: (description, ...axes) => stepChannel(description, valueTypes.float64(axes)),
+  int32: (description, ...axes) => stepChannel(description, valueTypes.int32(axes)),
+  bool: (description, ...axes) => stepChannel(description, valueTypes.bool(axes)),
+}
+
 /**
  * Whether a value type holds a tensor anywhere, so a value of it needs the tensor codec to go on a tape.
  *
