@@ -10,7 +10,7 @@
 
 import { hessian, valueAndGrad } from '../autodiff/index.ts'
 import { OmaiError, type TestResult } from '../base/index.ts'
-import { loggedSolver, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
+import { declaredSolver, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
@@ -197,9 +197,9 @@ export function coxAlgorithm(
   data: CoxData,
   hyper: Partial<CoxHyper> = {},
   key: Key = makeKey(0),
-): ReturnType<typeof loggedSolver> {
+): ReturnType<typeof declaredSolver> {
   const h = { ...coxDefaults, ...hyper }
-  return loggedSolver(coxProblem(data, { ties: h.ties, ridge: h.ridge }), h.solver, key)
+  return declaredSolver(coxProblem(data, { ties: h.ties, ridge: h.ridge }), h.solver, key)
 }
 
 /** One coefficient of a fitted Cox model. */
@@ -269,7 +269,7 @@ export function coxPh(
   const h = { ...coxDefaults, ...hyper }
   const problem = coxProblem(data, { ties: h.ties, ridge: h.ridge })
   const key = run.key ?? makeKey(0)
-  const algorithm = loggedSolver(problem, h.solver, key)
+  const algorithm = declaredSolver(problem, h.solver, key)
   const result = runAlgorithm(algorithm, { ...run, key, maxSteps: h.maxIter })
   const beta = smoothSolvers.params(h.solver, result.state).x
   const p = problem.p
