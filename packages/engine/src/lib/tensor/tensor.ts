@@ -123,7 +123,10 @@ function inferDType(values: NestedArray): DType {
  * t.dtype // => 'float64'
  * ```
  */
-export function tensor<D extends DType = 'float64'>(values: NestedArray, options: CreateOptions<D> = {}): Tensor<D> {
+export function tensor<D extends DType = 'float64'>(
+  values: NestedArray,
+  options: CreateOptions<D> = {},
+): Tensor<NoInfer<D>> {
   // A shape in the place of the options (`tensor(data, [2, 3])`, as torch.tensor never takes and numpy.reshape does) was read as no
   // options and gave the shape of the nesting, silently; say what to call.
   if (Array.isArray(options) || ArrayBuffer.isView(options))

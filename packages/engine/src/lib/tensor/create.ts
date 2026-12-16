@@ -48,7 +48,7 @@ export function full<D extends DType = 'float64'>(
   shape: Shape,
   value: number,
   options: CreateOptions<D> = {},
-): Tensor<D> {
+): Tensor<NoInfer<D>> {
   const dtype = (options.dtype ?? 'float64') as D
   const data = allocate(dtype, sizeOf(checkShape(shape)))
   data.fill(dtype === 'int32' ? toInt32(value) : dtype === 'bool' ? toBool(value) : value)
@@ -68,7 +68,7 @@ export function full<D extends DType = 'float64'>(
  * zeros([2, 3]).shape // => [2, 3]
  * ```
  */
-export function zeros<D extends DType = 'float64'>(shape: Shape, options: CreateOptions<D> = {}): Tensor<D> {
+export function zeros<D extends DType = 'float64'>(shape: Shape, options: CreateOptions<D> = {}): Tensor<NoInfer<D>> {
   return full(shape, 0, options)
 }
 
@@ -85,7 +85,7 @@ export function zeros<D extends DType = 'float64'>(shape: Shape, options: Create
  * toArray(ones([3])) // => [1, 1, 1]
  * ```
  */
-export function ones<D extends DType = 'float64'>(shape: Shape, options: CreateOptions<D> = {}): Tensor<D> {
+export function ones<D extends DType = 'float64'>(shape: Shape, options: CreateOptions<D> = {}): Tensor<NoInfer<D>> {
   return full(shape, 1, options)
 }
 
@@ -159,7 +159,7 @@ export function arange<D extends DType = 'float64'>(
   stop?: number,
   step = 1,
   options: CreateOptions<D> = {},
-): Tensor<D> {
+): Tensor<NoInfer<D>> {
   const [lo, hi] = stop === undefined ? [0, start] : [start, stop]
   if (!Number.isFinite(lo) || !Number.isFinite(hi) || !Number.isFinite(step)) {
     throw new OmaiError('value', `arange: start, stop and step must be finite, got ${lo}, ${hi} and ${step}`)
@@ -192,7 +192,7 @@ export function linspace<D extends DType = 'float64'>(
   stop: number,
   num: number,
   options: CreateOptions<D> = {},
-): Tensor<D> {
+): Tensor<NoInfer<D>> {
   if (!Number.isInteger(num) || num < 1) throw new OmaiError('value', 'linspace: num must be a positive integer')
   const data = new Float64Array(num)
   const step = num === 1 ? 0 : (stop - start) / (num - 1)
@@ -223,7 +223,7 @@ export function logspace<D extends DType = 'float64'>(
   num: number,
   base = 10,
   options: CreateOptions<D> = {},
-): Tensor<D> {
+): Tensor<NoInfer<D>> {
   const exps = linspace(start, stop, num)
   return finish(
     'float64',
@@ -252,7 +252,7 @@ export function geomspace<D extends DType = 'float64'>(
   stop: number,
   num: number,
   options: CreateOptions<D> = {},
-): Tensor<D> {
+): Tensor<NoInfer<D>> {
   if (start === 0 || stop === 0 || Math.sign(start) !== Math.sign(stop)) {
     throw new OmaiError('value', 'geomspace: endpoints must be non-zero with the same sign')
   }
@@ -283,7 +283,7 @@ export function eye<D extends DType = 'float64'>(
   m: number = n,
   k = 0,
   options: CreateOptions<D> = {},
-): Tensor<D> {
+): Tensor<NoInfer<D>> {
   const data = allocate('float64', sizeOf(checkShape([n, m])))
   for (let i = 0; i < n; i++) if (i + k >= 0 && i + k < m) data[i * m + i + k] = 1
   return finish('float64', [n, m], data, options)
@@ -332,7 +332,7 @@ export function tri<D extends DType = 'float64'>(
   m: number = n,
   k = 0,
   options: CreateOptions<D> = {},
-): Tensor<D> {
+): Tensor<NoInfer<D>> {
   const data = allocate('float64', sizeOf(checkShape([n, m])))
   for (let i = 0; i < n; i++) for (let j = 0; j <= Math.min(m - 1, i + k); j++) data[i * m + j] = 1
   return finish('float64', [n, m], data, options)
@@ -356,7 +356,7 @@ export function meshgrid<D extends DType = 'float64'>(
   axes: readonly TensorLike[],
   indexing: 'xy' | 'ij' = 'xy',
   options: CreateOptions<D> = {},
-): Tensor<D>[] {
+): Tensor<NoInfer<D>>[] {
   const values = axes.map((a) => {
     const v = asTensor(a)
     if (v.kind !== 'tensor') throw new OmaiError('value', 'meshgrid: expects concrete inputs')
@@ -428,7 +428,7 @@ export function triu(x: TensorLike, k = 0): Value {
  * toArray(indices([2, 3])) // => [[[0, 0, 0], [1, 1, 1]], [[0, 1, 2], [0, 1, 2]]]
  * ```
  */
-export function indices<D extends DType = 'int32'>(shape: Shape, options: CreateOptions<D> = {}): Tensor<D> {
+export function indices<D extends DType = 'int32'>(shape: Shape, options: CreateOptions<D> = {}): Tensor<NoInfer<D>> {
   const size = sizeOf(shape)
   const data = new Int32Array(shape.length * size)
   for (const [a, n] of shape.entries()) {
