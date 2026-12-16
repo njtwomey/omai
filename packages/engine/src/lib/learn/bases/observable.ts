@@ -314,8 +314,16 @@ export function observable<
       ...p,
       logs: recorded as unknown as Subscription<IterativePath<K>>,
       ...(chosen.timing === undefined ? {} : { timing: chosen.timing }),
-      contract: (data, h) =>
-        ({ ...channelSources(p.channels.fit), ...p.contract?.(data, h) }) as unknown as Contract<S, K>,
+      contract: (data, h) => {
+        const typed = channelSources(p.channels.fit) as unknown as Record<string, { readonly declared?: unknown }>
+        const own = (p.contract?.(data, h) ?? {}) as unknown as Record<string, object>
+        // A particular's own source for a channel keeps the channel's declared type.
+        const kept = Object.entries(own).map(([path, source]) => {
+          const declared = typed[path]?.declared
+          return [path, declared === undefined ? source : { ...source, declared }]
+        })
+        return { ...typed, ...Object.fromEntries(kept) } as unknown as Contract<S, K>
+      },
       verbs: (params, h): Verbs_ => {
         const chain = chainOf(params)
         return {

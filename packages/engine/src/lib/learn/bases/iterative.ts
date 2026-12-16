@@ -310,6 +310,14 @@ export function iterative<
     for (const [path, source] of Object.entries(
       p.contract?.(data, h) ?? ({} as Record<string, Source<S> | EventSource>),
     )) {
+      // A particular that names one of the solver's quantities as its own (`filter/mean`, the solver's
+      // `solver/filter/mean`) declares the same record: it has that path alone, so that a declared path is written.
+      const solved = out[`solver/${path}`]
+      if (out[path] === undefined && solved !== undefined && source.kind !== 'derived' && source.kind !== 'event') {
+        out[path] = { ...source, ...solved, description: source.description } as Source<S>
+        delete out[`solver/${path}`]
+        continue
+      }
       const own = out[path]
       out[path] =
         own !== undefined && 'declared' in source && source.declared !== undefined
