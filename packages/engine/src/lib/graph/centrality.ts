@@ -10,12 +10,17 @@ import { dasum, daxpy, dnrm2 } from '../numerics/linalg/index.ts'
 import { type Key, subsample } from '../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   type StopReason,
   scalar,
+  stepChannels,
+  type TensorSteps,
   tensor,
   toleranceStop,
 } from '../trace/index.ts'
@@ -483,17 +488,39 @@ export interface PowerState {
   readonly authorities?: Float64Array
 }
 
+/** What the power iterations (eigenvector centrality, Katz, PageRank and HITS) write. */
+export interface PowerChannels {
+  /** The l1 change of the vector, from the first step on. */
+  readonly error: RealSteps
+  /** The scores (the hubs for HITS), the start included. */
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of the power iterations, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cycleGraph, pagerankAlgorithm, powerChannels } from 'omai-engine/graph'
+ * import { observedRun } from 'omai-engine/trace'
+ * const out = observedRun(pagerankAlgorithm(cycleGraph(4)), powerChannels, { x: true }, { maxSteps: 100 })
+ * out.observed.x.values.length // => 2
+ * ```
+ */
+export const powerChannels: ChannelTable<PowerChannels> = {
+  error: stepChannels.real('l1 change of the vector in the last step', 'lower'),
+  x: stepChannels.float64('the current scores', 'nodes'),
+}
+
 const POWER_SCHEMA = channels({
-  metrics: {
-    error: { description: 'l1 change of the vector in the last step', direction: 'lower', quantity: 'change' },
-  },
-  tensors: { x: { role: 'state', description: 'the current scores', shape: ['nodes'] } },
+  metrics: { error: { description: powerChannels.error.description, direction: 'lower', quantity: 'change' } },
+  tensors: { x: { role: 'state', description: powerChannels.x.description, shape: ['nodes'] } },
 })
 
-function observePower(s: PowerState) {
+function observePower(s: PowerState): ObservationOf<PowerChannels> {
   // No step has been taken at the start, so there is no change to report.
-  const metrics: Record<string, number> = s.error === Number.POSITIVE_INFINITY ? {} : { error: s.error }
-  return { metrics, tensors: { x: { role: 'state' as const, value: s.x } } }
+  const metrics = s.error === Number.POSITIVE_INFINITY ? {} : { error: s.error }
+  return { metrics, tensors: { x: { role: 'state', value: s.x } } }
 }
 
 // A change that is not a number means the vector has left the finite numbers, and no later step brings it back.
@@ -559,7 +586,7 @@ export interface PowerOptions extends GraphRunOptions {
 export function eigenvectorCentralityAlgorithm(
   g: Graph,
   options: { readonly tol?: number; readonly weighted?: boolean; readonly start?: ArrayLike<number> } = {},
-): Algorithm<PowerState> {
+): Algorithm<PowerState, keyof PowerChannels> {
   const tol = options.tol ?? 1e-6
   const weights = options.weighted === true ? g.out.weights : null
   return {
@@ -640,7 +667,7 @@ export interface KatzOptions extends PowerOptions {
 export function katzCentralityAlgorithm(
   g: Graph,
   options: Omit<KatzOptions, 'maxIter' | 'normalized'> = {},
-): Algorithm<PowerState> {
+): Algorithm<PowerState, keyof PowerChannels> {
   const alpha = options.alpha ?? 0.1
   const tol = options.tol ?? 1e-6
   const beta = options.beta ?? 1
@@ -728,7 +755,10 @@ function distribution(n: number, v: ArrayLike<number> | undefined, name: string)
  * pagerankAlgorithm(cycleGraph(3)).name // => 'pagerank'
  * ```
  */
-export function pagerankAlgorithm(g: Graph, options: Omit<PagerankOptions, 'maxIter'> = {}): Algorithm<PowerState> {
+export function pagerankAlgorithm(
+  g: Graph,
+  options: Omit<PagerankOptions, 'maxIter'> = {},
+): Algorithm<PowerState, keyof PowerChannels> {
   const alpha = options.alpha ?? 0.85
   const tol = options.tol ?? 1e-6
   const weighted = options.weighted ?? true
@@ -830,7 +860,7 @@ export interface HitsResult {
 export function hitsAlgorithm(
   g: Graph,
   options: { readonly tol?: number; readonly weighted?: boolean; readonly start?: ArrayLike<number> } = {},
-): Algorithm<PowerState> {
+): Algorithm<PowerState, keyof PowerChannels> {
   const tol = options.tol ?? 1e-8
   const weights = (options.weighted ?? true) ? g.out.weights : null
   const pull = (a: Float64Array): Float64Array => {

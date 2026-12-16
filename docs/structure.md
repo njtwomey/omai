@@ -1114,6 +1114,10 @@ oracle: jax and torch for derivative values; finite differences in property test
 - `channels.ts`: a channel table as contract sources (`channelSources`), listed by name (`channelInfo`), as a
   subscription from a choice (`channelLogs`), written (`channelWriter`, which builds a value only when it is wanted) and
   read back with its type (`readChannel`, `observedOn`). `docs/observability/channels.md`.
+- `observed-run.ts`: typed channels on a plain `Algorithm`, one with no estimator or method. `observedRun` runs it with
+  the chosen channels and returns them typed; `ObservationOf<V>` types its `observe`, and `SameChannels` holds a table
+  to the names the algorithm declares (`Algorithm<S, keyof V>`). The tables stand beside their algorithms in the
+  domains. `docs/observability/channels.md`, section 1.4.
 - `timing.ts`: the standard `timing` channel of every model (a label, a start and a duration in milliseconds), switched
   on with the caller's clock, and the recorder that measures spans (`ctx.span`); nothing is measured without a clock.
 - `query.ts`: `metricSeries`, `tensorSeries`, `messages`, `subSteps` (the message events of a step in order, numbered
@@ -9937,6 +9941,9 @@ implicit, optuna).
 - `packages/engine/src/testing/channels.ts` (not published): `describeChannels`, the conformance tests of typed channels
   (listed, written with their types live and from a saved tape, timed with a counting clock, nothing when off, answers
   unchanged, contributions adding up to the score).
+- `packages/engine/src/testing/algorithm-channels.ts` (not published): `describeAlgorithmChannels` and `algorithmRow`,
+  the checks of a plain algorithm with a channel table (writes its names and no others, reads each back with its type,
+  records nothing when nothing is chosen, leaves a caller's tape as it was).
 - `packages/engine/src/testing/untyped-estimators.ts` (not published): the estimators of the index without typed
   channels; the list only shrinks.
 - `packages/engine/src/testing/editor.ts` (not published): `completionsAt`, the names the TypeScript language server offers at
