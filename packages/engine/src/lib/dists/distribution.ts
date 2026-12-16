@@ -24,6 +24,7 @@ import {
   greaterEqual,
   isfinite,
   isnan,
+  isRecorded,
   isTensor,
   less,
   lessEqual,
@@ -32,6 +33,7 @@ import {
   logicalAnd,
   neg,
   primalOf,
+  recordCheck,
   shapesEqual,
   sliceAxis,
   sqrt,
@@ -39,6 +41,7 @@ import {
   stopGradient,
   sub,
   sum,
+  type Tensor,
   type TensorLike,
   toFlat,
   tril,
@@ -490,6 +493,12 @@ const CHECKS: Readonly<Record<ParameterConstraint, (v: number) => boolean>> = {
   positiveInteger: (v) => Number.isInteger(v) && v > 0,
 }
 
+// Whether any element fails, read in place: a recorded check runs on every replayed call.
+function someFails(data: ArrayLike<number>, ok: (v: number) => boolean): boolean {
+  for (let i = 0; i < data.length; i++) if (!ok(data[i] as number)) return true
+  return false
+}
+
 /**
  * Check distribution parameters against their constraints (torch's `validate_args`), throwing on the first violation.
  * Traced parameters are checked through their concrete values; values with none (inside `vmap`) are skipped.
@@ -510,9 +519,11 @@ export function validateParams(
   checks: Readonly<Record<string, readonly [Value, ParameterConstraint]>>,
 ): void {
   for (const [name, [v, constraint]] of Object.entries(checks)) {
+    const ok = CHECKS[constraint]
+    // In a recording (compiled gradients) the value may not be read: the check becomes a step of the recording.
+    if (isRecorded(v) && recordCheck([v], ([t]) => someFails((t as Tensor).data, ok))) continue
     const values = concreteFlat(v)
     if (values === undefined) continue
-    const ok = CHECKS[constraint]
     const bad = values.find((x) => !ok(x))
     if (bad !== undefined)
       throw new OmaiError('value', `${family}: ${name} must be ${constraint} (got ${bad})`, { parameter: name })

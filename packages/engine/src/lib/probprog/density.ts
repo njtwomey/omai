@@ -229,6 +229,11 @@ export interface PotentialOptions {
    * prototype run that fixes the layout, and any other error, still throw.
    */
   readonly invalidIsImpossible?: boolean
+  /**
+   * Whether the target's `valueAndGrad` records the array operations of its first call and replays them
+   * (`compileValueAndGrad`; default false). The program must then be a function of its latents and data alone.
+   */
+  readonly compile?: boolean
 }
 
 /** Whether an error is a distribution refusing a parameter (the `OmaiError` of `validateParams`, which names it). */
@@ -395,7 +400,7 @@ export function potentialEnergy<D = void>(
     throw new OmaiError('value', 'potentialEnergy: the program has no continuous latent sites', {
       enumerated: enumerated.length,
     })
-  const base = target(fn, dim, { names: coordinateNames(layout) })
+  const base = target(fn, dim, { names: coordinateNames(layout), compile: options.compile === true })
   const logDensity: LogDensity = { ...base, constrain: constrainFlat, unconstrain: unconstrainFlat }
   return {
     dim,

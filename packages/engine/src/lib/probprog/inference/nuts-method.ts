@@ -160,6 +160,11 @@ export const nutsKnobs: DictSpace = dict({
   maxTreeDepth: int(1, 15, { default: 10, label: 'maximum tree depth' }),
   targetAcceptance: real(0.5, 0.99, { default: 0.8, label: 'target acceptance' }),
   dense: bool({ default: false, label: 'dense mass matrix' }),
+  compile: bool({
+    default: false,
+    label: 'compile the gradient',
+    description: 'record the array operations of the first gradient and replay them: the same draws, sooner',
+  }),
   inferDiscrete: bool({
     default: true,
     label: 'recover enumerated sites',
@@ -177,6 +182,7 @@ interface Settings {
   readonly maxTreeDepth: number
   readonly targetAcceptance: number
   readonly dense: boolean
+  readonly compile: boolean
   readonly inferDiscrete: boolean
 }
 
@@ -190,6 +196,7 @@ const settings = (config: Config): Settings => ({
   maxTreeDepth: num(config, 'maxTreeDepth'),
   targetAcceptance: num(config, 'targetAcceptance'),
   dense: flag(config, 'dense'),
+  compile: flag(config, 'compile'),
   inferDiscrete: flag(config, 'inferDiscrete'),
 })
 
@@ -441,7 +448,8 @@ export function nutsMethod(
     make: (config) => {
       ensure()
       const c = settings(config)
-      const um = unconstrained()
+      // A recording of the gradient belongs to one run: a compiled run gets a model of its own, and drops it at the end.
+      const um = c.compile ? potentialEnergy(program, undefined, { compile: true }) : unconstrained()
       const dim = um.dim
       const target = um.logDensity
       const kernelFor = (p: HamiltonianParameters): MCMCKernel<HMCState> =>

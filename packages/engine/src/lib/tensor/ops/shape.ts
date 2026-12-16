@@ -15,12 +15,14 @@ import { broadcastShapes, formatShape, normaliseAxis, type Shape, shapesEqual, s
 import type { Tensor, TensorLike } from '../tensor.ts'
 import type { Value } from '../traced.ts'
 import { asDtype, coerce2, integerOrThrow, val } from './_coerce.ts'
+import { fixedReshape } from './_fixed.ts'
 import { slice, take } from './indexing.ts'
 import { sum } from './reduce.ts'
 
 const reshapePrimitive: Primitive<{ readonly shape: Shape }> = definePrimitive<{ readonly shape: Shape }>({
   name: 'reshape',
   linear: true,
+  fixed: fixedReshape,
   abstractEval: (xs, p) => [{ shape: p.shape, dtype: arg(xs, 0).dtype }],
   impl: (xs, p) => [arg(xs, 0).backend.wrap(arg(xs, 0).dtype, p.shape, arg(xs, 0).data)],
   jvp: (_xs, ts, p) => {

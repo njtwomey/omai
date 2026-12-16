@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { numericalGradient } from '../autodiff/index.ts'
 import { bijectors, dirichlet, gamma, multivariateNormal, normal } from '../dists/index.ts'
 import { key } from '../random/index.ts'
-import { item, mul, neg, square, sum, tensor, toFlat } from '../tensor/index.ts'
+import { add, item, log, mul, neg, square, sum, tensor, toFlat, type Value } from '../tensor/index.ts'
 import {
   banana,
   nealsFunnel,
@@ -31,6 +31,25 @@ describe('target', () => {
     expect(Array.from(r.grad)).toEqual([0])
     const u = numericTarget(() => 1, 1, { grad: () => [Number.POSITIVE_INFINITY] })
     expect(u.valueAndGrad([0]).value).toBe(Number.NEGATIVE_INFINITY)
+  })
+
+  it('compiled, gives the same numbers to the bit, outside the support too', () => {
+    const fn = (x: Value): Value => add(sum(log(x)), mul(-0.5, sum(square(x))))
+    const plain = target(fn, 3)
+    const compiled = target(fn, 3, { compile: true })
+    for (const x of [
+      [1, 2, 3],
+      [0.4, 0.1, 5],
+      [-1, 2, 3],
+      [0, 1, 1],
+      [Number.NaN, 1, 1],
+      [1e200, 1, 1],
+      [2, 1, 4],
+    ]) {
+      expect(compiled.valueAndGrad(x)).toEqual(plain.valueAndGrad(x))
+    }
+    expect(compiled.compileReport?.()).toMatchObject({ state: 'compiled', refusal: null })
+    expect(plain.compileReport).toBeUndefined()
   })
 
   it('checks dimensions, names and gradients', () => {

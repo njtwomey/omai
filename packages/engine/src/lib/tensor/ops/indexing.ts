@@ -16,6 +16,7 @@ import { formatShape, normaliseAxis, type Shape, sizeOf } from '../shape.ts'
 import { isTensor, type Tensor, type TensorLike } from '../tensor.ts'
 import { concreteOrThrow, primalOf, type Value } from '../traced.ts'
 import { asDtype, coerce2, integerOrThrow, val } from './_coerce.ts'
+import { fixedSlice, fixedSliceScatter, fixedTake, fixedTakeScatter } from './_fixed.ts'
 import { add, cast, mul } from './arithmetic.ts'
 import { equal, where } from './compare.ts'
 import { broadcastTo, expandDims, moveaxis, reshape } from './shape.ts'
@@ -39,6 +40,7 @@ function sliceShape(p: SliceParams): number[] {
 const slicePrimitive: Primitive<SliceParams> = definePrimitive<SliceParams>({
   name: 'slice',
   linear: true,
+  fixed: fixedSlice,
   abstractEval: (xs, p) => [{ shape: sliceShape(p), dtype: arg(xs, 0).dtype }],
   impl: (xs, p) => [arg(xs, 0).backend.slice(arg(xs, 0), p.starts, p.stops, p.steps)],
   jvp: (_xs, ts, p) => {
@@ -67,6 +69,7 @@ const slicePrimitive: Primitive<SliceParams> = definePrimitive<SliceParams>({
 
 const sliceScatterPrimitive: Primitive<SliceScatterParams> = definePrimitive<SliceScatterParams>({
   name: 'sliceScatter',
+  fixed: fixedSliceScatter,
   abstractEval: (xs, p) => [{ shape: p.shape, dtype: arg(xs, 0).dtype }],
   impl: (xs, p) => [arg(xs, 0).backend.sliceScatter(arg(xs, 0), p.shape, p.starts, p.steps)],
   jvp: (_xs, ts, p) => {
@@ -98,6 +101,7 @@ const sliceScatterPrimitive: Primitive<SliceScatterParams> = definePrimitive<Sli
 const takePrimitive: Primitive<{ readonly axis: number }> = definePrimitive<{ readonly axis: number }>({
   name: 'take',
   linear: true,
+  fixed: fixedTake,
   abstractEval: (xs, p) => [
     { shape: arg(xs, 0).shape.map((n, a) => (a === p.axis ? (arg(xs, 1).shape[0] ?? 0) : n)), dtype: arg(xs, 0).dtype },
   ],
@@ -160,6 +164,7 @@ const takeScatterPrimitive: Primitive<{ readonly axis: number; readonly size: nu
 }>({
   name: 'takeScatter',
   linear: true,
+  fixed: fixedTakeScatter,
   abstractEval: (xs, p) => [
     { shape: arg(xs, 0).shape.map((n, a) => (a === p.axis ? p.size : n)), dtype: arg(xs, 0).dtype },
   ],

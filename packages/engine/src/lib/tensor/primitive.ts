@@ -9,6 +9,9 @@ import { OmaiError } from '../base/index.ts'
 import type { Tensor } from './tensor.ts'
 import { type Aval, isTraced, lift, type Trace, type Traced, type Value } from './traced.ts'
 
+/** A kernel for one set of input shapes: the outputs of one step of a recording, from that step's inputs of a later call. */
+export type FixedKernel = (inputs: readonly Tensor[]) => readonly Tensor[]
+
 /** A cotangent or tangent that may be a symbolic zero (`null`), so zeros are never materialised needlessly. */
 export type MaybeZero = Value | null
 
@@ -33,6 +36,9 @@ export interface BatchResult {
  *   (a cotangent returned for an input that needs none is discarded).
  * - A primitive without `jvp`/`vjp` is not differentiable: differentiating through it raises `not-differentiable`,
  *   unless `zeroDerivative` says its derivative is zero everywhere it exists (comparisons, rounding, argmax).
+ * - `fixed` is for compiled gradients: from the inputs of one recorded step (`constant[j]` says that input `j` is the
+ *   same on every call) it returns a kernel for those shapes, which gives what `impl` gives, to the bit, and may write
+ *   into storage of its own that its next call overwrites; `null` where it has none. A recording then calls `impl`.
  * - `batch` applies the primitive to a whole batch at once inside `vmap`: it receives the underlying inputs, the batch
  *   axis of each (`null` for inputs shared by every example; at least one is batched), the parameters and the batch
  *   size. Without it, `vmap` falls back to a loop over the examples (slice, apply, stack), which is always correct.
@@ -57,6 +63,7 @@ export interface Primitive<P> {
     needs?: readonly boolean[],
   ) => readonly MaybeZero[]
   readonly batch?: (inputs: readonly Value[], dims: readonly BatchDim[], params: P, size: number) => BatchResult
+  readonly fixed?: (inputs: readonly Tensor[], params: P, constant: readonly boolean[]) => FixedKernel | null
   readonly zeroDerivative?: boolean
   /**
    * Whether the primitive is linear (or affine) in its inputs jointly, as `add`, `sum`, `reshape` or `slice` are:

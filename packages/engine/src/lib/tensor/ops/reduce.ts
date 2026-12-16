@@ -14,6 +14,7 @@ import { normaliseAxes, normaliseAxis, sizeOf } from '../shape.ts'
 import type { Tensor, TensorLike } from '../tensor.ts'
 import { isTraced, type Value } from '../traced.ts'
 import { floatify, val } from './_coerce.ts'
+import { fixedSum } from './_fixed.ts'
 import { abs, add, cast, clip, div, mul, neg, pow, square, stopGradient, sub } from './arithmetic.ts'
 import { equal, greater, isfinite, isnan, less, logicalAnd, logicalOr, where } from './compare.ts'
 import { exp, floor, log, log2, sqrt } from './math.ts'
@@ -184,7 +185,7 @@ function powZeroGradient(s: Value, exponent: number): Value {
 function reducePrimitive(op: ReduceKernel): Primitive<ReduceParams> {
   const primitive: Primitive<ReduceParams> = definePrimitive<ReduceParams>({
     name: `reduce_${op}`,
-    ...(op === 'sum' ? { linear: true } : {}),
+    ...(op === 'sum' ? { linear: true, fixed: fixedSum } : {}),
     abstractEval: (xs, p) => [{ shape: reducedShape(arg(xs, 0).shape, p), dtype: arg(xs, 0).dtype }],
     impl: (xs, p) => [arg(xs, 0).backend.reduce(op, arg(xs, 0), p.axes, p.keepDims)],
     jvp: (xs, ts, p, outs) => {

@@ -4,10 +4,12 @@
 
 Differentiation as function transforms, JAX style: reverse mode (`grad`, `vjp`, `valueAndGrad`), forward mode (`jvp`), Taylor mode for higher derivatives, Jacobians and Hessians, vectorisation (`vmap`), and the conformance checks (`checkPrimitive`, finite-difference gradient checks) every primitive passes. Differentiation is opt-in per call: outside a transform, tensors carry no graph. The transforms that finish before they return run inside the arena of small tensors (`arena: false` turns it off for a call; a function that keeps a temporary past its call uses `retain`).
 
+- function `compile.ts` (file): Record a gradient's array operations once and replay them. `src/lib/autodiff/compile.ts:1` `omai-engine/autodiff`
 - function `transforms.ts` (file): JAX-style grad, vjp, jvp, Jacobians and Hessians. `src/lib/autodiff/transforms.ts:1` `omai-engine/autodiff`
 
 - function `checkPrimitive`: Conformance test every primitive's jvp and vjp must pass. `src/lib/autodiff/check.ts:301` `omai-engine/autodiff`
 - function `checkpoint`: Gradient checkpointing: recompute the forward pass instead of storing it. `src/lib/autodiff/custom.ts:413` `omai-engine/autodiff`
+- function `compileValueAndGrad`: A value and gradient that records its operations once and replays them. `src/lib/autodiff/compile.ts:328` `omai-engine/autodiff`
 - function `computationGraph`: Record the computation graph of a function. `src/lib/autodiff/graph.ts:69` `omai-engine/autodiff`
 - function `customJvp`: Function with a custom forward rule. `src/lib/autodiff/custom.ts:282` `omai-engine/autodiff`
 - function `customVjp`: Define a function with a hand-written reverse rule. `src/lib/autodiff/custom.ts:169` `omai-engine/autodiff`
