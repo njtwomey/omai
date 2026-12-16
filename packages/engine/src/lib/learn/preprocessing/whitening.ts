@@ -30,9 +30,11 @@ import {
   type Value,
 } from '../../tensor/index.ts'
 import { inputNames } from '../_shared.ts'
-import { defineEstimator, type Estimator } from '../estimator.ts'
+import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
+import { observableEstimator } from '../bases/observable-direct.ts'
 import { fromView, matrixView } from '../validation.ts'
-import type { FittedScaler } from './scalers.ts'
+import { WHITENING_PREDICT, type WhiteningPredictChannels } from './channels.ts'
+import type { ScalerEstimator, ScalerVerbs } from './scalers.ts'
 
 /** Hyperparameters of {@link whitening}. */
 export interface WhiteningHyper {
@@ -74,11 +76,25 @@ export type WhiteningParams = {
  */
 export function whitening(
   hyper: Partial<WhiteningHyper> = {},
-): Estimator<WhiteningHyper, FittedScaler<WhiteningParams>> {
-  return defineEstimator(
+): ScalerEstimator<WhiteningHyper, WhiteningParams, WhiteningPredictChannels> {
+  const chosen = {
+    method: hyper.method ?? 'zca',
+    epsilon: hyper.epsilon ?? 0,
+    ...(hyper.nComponents === undefined ? {} : { nComponents: hyper.nComponents }),
+  } as WhiteningHyper & Readonly<Record<string, unknown>>
+  return observableEstimator<
+    WhiteningHyper & Readonly<Record<string, unknown>>,
+    WhiteningParams,
+    ScalerVerbs,
+    TransformerAnswers,
+    NoChannels,
+    WhiteningPredictChannels
+  >(
     {
       name: 'whitening',
       kind: 'transformer',
+      defaults: chosen,
+      channels: { fit: NO_CHANNELS, predict: WHITENING_PREDICT },
       hyperSpace: (): Space =>
         dict({
           method: choice(['zca', 'pca', 'cholesky']),
@@ -126,15 +142,25 @@ export function whitening(
           eigenvalues: toFlat(values),
         }
       },
-      methods: (p) => {
+      chain: (p) => {
+        const d = p.mean.length
+        const mu = tensor(p.mean)
+        const w = tensor(p.matrix)
+        return (x, step) => {
+          const centred = step('centred', () => sub(fromView(matrixView(x, 'whitening', { nFeatures: d })), mu))
+          return {
+            answers: { transformed: step('transformed', () => matmul(centred(), w) as Tensor) },
+            channels: { 'query/centred': step('query/centred', () => centred() as Tensor<'float64'>) },
+          }
+        }
+      },
+      verbs: (p, _h, chain) => {
         const d = p.mean.length
         const k = p.matrix[0]?.length ?? d
         const mu = tensor(p.mean)
-        const w = tensor(p.matrix)
         const back = tensor(p.inverse)
         return {
-          transform: (x: TensorLike): Tensor =>
-            matmul(sub(fromView(matrixView(x, 'whitening', { nFeatures: d })), mu), w) as Tensor,
+          transform: (x: TensorLike): Tensor => chain(x).answers.transformed(),
           inverseTransform: (z: TensorLike): Tensor =>
             add(matmul(fromView(matrixView(z, 'whitening', { nFeatures: k })), back), mu) as Tensor,
           nFeaturesIn: d,
@@ -145,10 +171,6 @@ export function whitening(
         }
       },
     },
-    {
-      method: hyper.method ?? 'zca',
-      epsilon: hyper.epsilon ?? 0,
-      ...(hyper.nComponents === undefined ? {} : { nComponents: hyper.nComponents }),
-    },
+    chosen,
   )
 }

@@ -6,36 +6,38 @@ Data preprocessing, the `learn.preprocessing` namespace, scikit-learn and imbala
 
 Part of [learn](../learn.md).
 
+- structure `channels.ts` (file): The typed channels of the preprocessing transformers. `src/lib/learn/preprocessing/channels.ts:1` `omai-engine/learn/preprocessing`
+
 - function `hartCondensing`: Hart's condensed nearest neighbour: a consistent store and the walk that built it. `src/lib/learn/preprocessing/hart-condensing.ts:186` `omai-engine/learn/preprocessing`
 - function `orderedTargetStatistics`: CatBoost's ordered target statistics: encode a category from the earlier rows only. `src/lib/learn/preprocessing/ordered-target.ts:80` `omai-engine/learn/preprocessing`
 
-- estimator `binarizer`: Threshold features to 0 or 1. `src/lib/learn/preprocessing/features.ts:569` `omai-engine/learn/preprocessing`
+- estimator `binarizer`: Threshold features to 0 or 1. `src/lib/learn/preprocessing/features.ts:652` `omai-engine/learn/preprocessing`
 - estimator `editedNearestNeighbours`: Edited nearest neighbours under-sampling; repeated and all-k variants beside it. `src/lib/learn/preprocessing/undersampling.ts:125` `omai-engine/learn/preprocessing`
-- estimator `functionTransformer`: Wrap a function of the feature matrix as a transformer. `src/lib/learn/preprocessing/features.ts:643` `omai-engine/learn/preprocessing`
-- estimator `interactionFeatures`: Pairwise product features. `src/lib/learn/preprocessing/features.ts:154` `omai-engine/learn/preprocessing`
-- estimator `iterativeImputer`: Impute missing values by chained equations. `src/lib/learn/preprocessing/imputation.ts:493` `omai-engine/learn/preprocessing`
-- estimator `kBinsDiscretizer`: Discretise continuous features into bins. `src/lib/learn/preprocessing/features.ts:425` `omai-engine/learn/preprocessing`
+- estimator `functionTransformer`: Wrap a function of the feature matrix as a transformer. `src/lib/learn/preprocessing/features.ts:726` `omai-engine/learn/preprocessing`
+- estimator `interactionFeatures`: Pairwise product features. `src/lib/learn/preprocessing/features.ts:169` `omai-engine/learn/preprocessing`
+- estimator `iterativeImputer`: Impute missing values by chained equations. `src/lib/learn/preprocessing/imputation.ts:610` `omai-engine/learn/preprocessing`
+- estimator `kBinsDiscretizer`: Discretise continuous features into bins. `src/lib/learn/preprocessing/features.ts:474` `omai-engine/learn/preprocessing`
 - estimator `kMeansSmote`: SMOTE within k-means clusters of the class. `src/lib/learn/preprocessing/oversampling.ts:447` `omai-engine/learn/preprocessing`
-- estimator `knnImputer`: Impute missing values from the nearest rows. `src/lib/learn/preprocessing/imputation.ts:302` `omai-engine/learn/preprocessing`
-- estimator `labelBinarizer`: One-vs-all indicator coding of labels. `src/lib/learn/preprocessing/encoders.ts:452` `omai-engine/learn/preprocessing`
-- estimator `labelEncoder`: Code target labels as 0 to k-1. `src/lib/learn/preprocessing/encoders.ts:388` `omai-engine/learn/preprocessing`
-- estimator `maxAbsScaler`: Scale features by their largest absolute value. `src/lib/learn/preprocessing/scalers.ts:235` `omai-engine/learn/preprocessing`
-- estimator `minMaxScaler`: Scale features to a range. `src/lib/learn/preprocessing/scalers.ts:179` `omai-engine/learn/preprocessing`
-- estimator `missingIndicator`: Binary indicators of missing entries. `src/lib/learn/preprocessing/imputation.ts:91` `omai-engine/learn/preprocessing`
-- estimator `normalizer`: Scale each row to unit norm. `src/lib/learn/preprocessing/scalers.ts:353` `omai-engine/learn/preprocessing`
-- estimator `oneHotEncoder`: One-hot encode categorical columns. `src/lib/learn/preprocessing/encoders.ts:176` `omai-engine/learn/preprocessing`
-- estimator `ordinalEncoder`: Code categories as integers. `src/lib/learn/preprocessing/encoders.ts:304` `omai-engine/learn/preprocessing`
-- estimator `polynomialFeatures`: Polynomial basis expansion of the features. `src/lib/learn/preprocessing/features.ts:77` `omai-engine/learn/preprocessing`
-- estimator `powerTransformer`: Box-Cox or Yeo-Johnson transform towards Gaussian features. `src/lib/learn/preprocessing/scalers.ts:588` `omai-engine/learn/preprocessing`
-- estimator `quantileTransformer`: Map features to uniform or normal through their ranks. `src/lib/learn/preprocessing/scalers.ts:493` `omai-engine/learn/preprocessing`
-- estimator `robustScaler`: Centre by the median and scale by quantiles. `src/lib/learn/preprocessing/scalers.ts:288` `omai-engine/learn/preprocessing`
-- estimator `simpleImputer`: Fill missing values by mean, median or most frequent. `src/lib/learn/preprocessing/imputation.ts:186` `omai-engine/learn/preprocessing`
+- estimator `knnImputer`: Impute missing values from the nearest rows. `src/lib/learn/preprocessing/imputation.ts:378` `omai-engine/learn/preprocessing`
+- estimator `labelBinarizer`: One-vs-all indicator coding of labels. `src/lib/learn/preprocessing/encoders.ts:535` `omai-engine/learn/preprocessing`
+- estimator `labelEncoder`: Code target labels as 0 to k-1. `src/lib/learn/preprocessing/encoders.ts:471` `omai-engine/learn/preprocessing`
+- estimator `maxAbsScaler`: Scale features by their largest absolute value. `src/lib/learn/preprocessing/scalers.ts:317` `omai-engine/learn/preprocessing`
+- estimator `minMaxScaler`: Scale features to a range. `src/lib/learn/preprocessing/scalers.ts:266` `omai-engine/learn/preprocessing`
+- estimator `missingIndicator`: Binary indicators of missing entries. `src/lib/learn/preprocessing/imputation.ts:124` `omai-engine/learn/preprocessing`
+- estimator `normalizer`: Scale each row to unit norm. `src/lib/learn/preprocessing/scalers.ts:434` `omai-engine/learn/preprocessing`
+- estimator `oneHotEncoder`: One-hot encode categorical columns. `src/lib/learn/preprocessing/encoders.ts:211` `omai-engine/learn/preprocessing`
+- estimator `ordinalEncoder`: Code categories as integers. `src/lib/learn/preprocessing/encoders.ts:364` `omai-engine/learn/preprocessing`
+- estimator `polynomialFeatures`: Polynomial basis expansion of the features. `src/lib/learn/preprocessing/features.ts:92` `omai-engine/learn/preprocessing`
+- estimator `powerTransformer`: Box-Cox or Yeo-Johnson transform towards Gaussian features. `src/lib/learn/preprocessing/scalers.ts:706` `omai-engine/learn/preprocessing`
+- estimator `quantileTransformer`: Map features to uniform or normal through their ranks. `src/lib/learn/preprocessing/scalers.ts:606` `omai-engine/learn/preprocessing`
+- estimator `robustScaler`: Centre by the median and scale by quantiles. `src/lib/learn/preprocessing/scalers.ts:370` `omai-engine/learn/preprocessing`
+- estimator `simpleImputer`: Fill missing values by mean, median or most frequent. `src/lib/learn/preprocessing/imputation.ts:237` `omai-engine/learn/preprocessing`
 - estimator `smoteEnn`: SMOTE then edited nearest neighbours. `src/lib/learn/preprocessing/combined.ts:83` `omai-engine/learn/preprocessing`
 - estimator `smoteTomek`: SMOTE then Tomek link removal. `src/lib/learn/preprocessing/combined.ts:114` `omai-engine/learn/preprocessing`
 - estimator `smoten`: SMOTE for categorical features, by the value difference metric. `src/lib/learn/preprocessing/oversampling.ts:175` `omai-engine/learn/preprocessing`
 - estimator `smotenc`: SMOTE for mixed continuous and categorical features. `src/lib/learn/preprocessing/oversampling.ts:237` `omai-engine/learn/preprocessing`
-- estimator `splineFeatures`: B-spline basis expansion of each feature. `src/lib/learn/preprocessing/features.ts:232` `omai-engine/learn/preprocessing`
-- estimator `standardScaler`: Standardise features to zero mean and unit variance. `src/lib/learn/preprocessing/scalers.ts:85` `omai-engine/learn/preprocessing`
+- estimator `splineFeatures`: B-spline basis expansion of each feature. `src/lib/learn/preprocessing/features.ts:247` `omai-engine/learn/preprocessing`
+- estimator `standardScaler`: Standardise features to zero mean and unit variance. `src/lib/learn/preprocessing/scalers.ts:173` `omai-engine/learn/preprocessing`
 - estimator `svmSmote`: SMOTE around the support vectors of an SVM. `src/lib/learn/preprocessing/oversampling.ts:345` `omai-engine/learn/preprocessing`
-- estimator `targetEncoder`: Encode categories by shrunk target means. `src/lib/learn/preprocessing/encoders.ts:657` `omai-engine/learn/preprocessing`
-- estimator `whitening`: Whitening transformer: ZCA, PCA or Cholesky, with an epsilon. `src/lib/learn/preprocessing/whitening.ts:75` `omai-engine/learn/preprocessing`
+- estimator `targetEncoder`: Encode categories by shrunk target means. `src/lib/learn/preprocessing/encoders.ts:769` `omai-engine/learn/preprocessing`
+- estimator `whitening`: Whitening transformer: ZCA, PCA or Cholesky, with an epsilon. `src/lib/learn/preprocessing/whitening.ts:77` `omai-engine/learn/preprocessing`

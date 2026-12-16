@@ -106,7 +106,10 @@ counter.
 ## 2. The rules
 
 1. Nothing is observed by default. A converted model with nothing switched on writes no channel and computes nothing
-   for one. `model.run` is empty, and so is a metric read from it.
+   for one. `model.run` is empty, and so is a metric read from it. The one exception is a network trainer
+   (`observableTrainer`): a fit with nothing switched on records its training curves (`train/loss`, and with validation
+   rows `eval/loss` and the `eval/` metrics once an epoch), so the `curves` record is always in its exposition.
+   `observed` is still empty, and a channel switched on is recorded beside the curves. `explain: false` records none.
 2. A channel is declared once, in the table of its model: its name, whether it is written once or at every step, a
    description and its value type. `estimator.channels` lists them by name (section 1.1).
 3. Fit and predict have separate tables. A fit channel is on the fit tape (`model.run`), a predict channel on the tape
@@ -516,8 +519,9 @@ A query places new rows in the embedding from their neighbours among the fitted 
 
 ### Additive models
 
-The additive networks are on the trainer base (`lib/learn/bases/observable-trainer.ts`): their training curves come
-from the `train/` and `eval/` channels, so the `curves` exposition record needs them switched on.
+The additive networks are on the trainer base (`lib/learn/bases/observable-trainer.ts`). Their training curves
+(`train/loss` and `eval/`) are recorded whether or not a channel is on (rule 1); `train/gradNorm` and `train/lr` only
+when switched on.
 
 | estimators           | fit channels                                                                                                                                          | predict channels                                         |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
@@ -570,49 +574,97 @@ that have them.
 | -------------------- | ------------------------------- | ------------------------------- |
 | randomSurvivalForest | 'forest/trees', 'forest/leaves' | 'query/leaves', 'query/members' |
 
+### Preprocessing
+
+`query(x)` answers `transformed`, what `transform` returns. The transformers are fitted in one call, so only the
+iterative imputer has a fit channel. A value that stays missing where the input was missing is a record holding one
+tensor, `values` `[queries, features]`: a saved tape keeps its NaN (7.1).
+
+| estimators                                   | fit channels | predict channels                                                      |
+| -------------------------------------------- | ------------ | --------------------------------------------------------------------- |
+| standardScaler, robustScaler                 | none         | 'query/centred' (record)                                              |
+| minMaxScaler                                 | none         | 'query/unclipped' (record)                                            |
+| quantileTransformer                          | none         | 'query/uniform' (record)                                              |
+| powerTransformer                             | none         | 'query/power' (record)                                                |
+| normalizer                                   | none         | 'query/norms' `[queries]`                                             |
+| whitening                                    | none         | 'query/centred' `[queries, features]`                                 |
+| oneHotEncoder, ordinalEncoder, targetEncoder | none         | 'query/codes' `[queries, features]`, -1 for an unseen category        |
+| labelBinarizer                               | none         | 'query/codes' `[queries]`                                             |
+| kBinsDiscretizer                             | none         | 'query/bins' `[queries, features]`                                    |
+| splineFeatures                               | none         | 'query/inside' `[queries, features]`                                  |
+| simpleImputer, missingIndicator              | none         | 'query/missing' `[queries, features]`                                 |
+| knnImputer                                   | none         | 'query/missing', 'query/neighbours' `[queries, features, neighbours]` |
+| iterativeImputer                             | 'change'     | 'query/missing', 'query/initial' `[queries, kept]`                    |
+
+### Learning estimators
+
+A wrapper that selects features answers `predicted`, `proba` and `transformed`; `query/selected` is the columns its
+final model is asked about. A sequential selector's query only keeps columns, so it has an answer and no channel.
+
+An estimator made of others (a pipeline, a calibrated or thresholded classifier) is built on `observableComposite` or
+`observableEstimator` and reports what lies between its parts. Its parts are fitted with their own channels as they
+were given, on their own runs.
+
+| estimators                | fit channels                                                      | predict channels          |
+| ------------------------- | ----------------------------------------------------------------- | ------------------------- |
+| rfe                       | 'solver/nFeatures', 'rfe/remaining', 'rfe/dropped', 'rfe/ranking' | 'query/selected' (record) |
+| rfecv                     | 'solver/nFeatures', 'rfecv/fold', 'rfecv/best', 'rfecv/remaining' | 'query/selected' (record) |
+| sequentialFeatureSelector | 'score'                                                           | none                      |
+
+| estimators                                           | fit channels              | predict channels                        |
+| ---------------------------------------------------- | ------------------------- | --------------------------------------- |
+| pipeline, makePipeline                               | 'step', 'output' (record) | 'query/outputs' (record)                |
+| transformedTargetRegressor                           | none                      | 'query/score'                           |
+| calibratedClassifierCV                               | none                      | 'query/score' (record), 'query/members' |
+| fixedThresholdClassifier, tunedThresholdClassifierCV | none                      | 'query/score'                           |
+
 ## 6. What is converted
 
-The counts are of the estimators in the agent index: 203 of 398 are converted.
+The counts are of the estimators in the agent index: 229 of 398 are converted.
 
-| domain         | estimators | converted | converted names                                                                                            |
-| -------------- | ---------- | --------- | ---------------------------------------------------------------------------------------------------------- |
-| learn          | 100        | 4         | `kNeighboursClassifier`, `kNeighboursRegressor`, `radiusNeighboursClassifier`, `radiusNeighboursRegressor` |
-| probprog       | 79         | 0         |                                                                                                            |
-| linear         | 40         | 40        | all of them                                                                                                |
-| ensembles      | 27         | 27        | all of them                                                                                                |
-| decomposition  | 23         | 22        | all but `convolutionalDictionaryMethod`                                                                    |
-| cluster        | 19         | 19        | all of them                                                                                                |
-| kernel-methods | 14         | 14        | all of them                                                                                                |
-| covariance     | 12         | 10        | all but `mEstimatorScatter`, `tylerScatter`                                                                |
-| manifold       | 10         | 10        | all of them                                                                                                |
-| trees          | 10         | 10        | all of them                                                                                                |
-| anomaly        | 9          | 9         | all of them                                                                                                |
-| svm            | 8          | 8         | all of them                                                                                                |
-| pgm            | 7          | 2         | all but `generalCrfOracle`, `graphOracle`, `hiddenStateOracle`, `partialLabelOracle`, `semiMarkovOracle`   |
-| rules          | 7          | 7         | all of them                                                                                                |
-| gam            | 5          | 5         | all of them                                                                                                |
-| gp             | 5          | 5         | all of them                                                                                                |
-| tune           | 4          | 4         | all of them                                                                                                |
-| fields         | 3          | 0         | none                                                                                                       |
-| timeseries     | 3          | 3         | all of them                                                                                                |
-| agents         | 2          | 0         | none                                                                                                       |
-| embedding      | 2          | 0         | none                                                                                                       |
-| mixture        | 2          | 2         | all of them                                                                                                |
-| nn             | 2          | 0         | none                                                                                                       |
-| stats          | 2          | 0         | none                                                                                                       |
-| optim          | 1          | 0         | none                                                                                                       |
-| survival       | 1          | 1         | all of them                                                                                                |
-| vision         | 1          | 1         | all of them                                                                                                |
+| domain         | estimators | converted | converted names                                                                                          |
+| -------------- | ---------- | --------- | -------------------------------------------------------------------------------------------------------- |
+| learn          | 100        | 30        | the four neighbour learners, 17 transformers of `preprocessing`, 3 wrappers and 6 composers              |
+| probprog       | 79         | 0         |                                                                                                          |
+| linear         | 40         | 40        | all of them                                                                                              |
+| ensembles      | 27         | 27        | all of them                                                                                              |
+| decomposition  | 23         | 22        | all but `convolutionalDictionaryMethod`                                                                  |
+| cluster        | 19         | 19        | all of them                                                                                              |
+| kernel-methods | 14         | 14        | all of them                                                                                              |
+| covariance     | 12         | 10        | all but `mEstimatorScatter`, `tylerScatter`                                                              |
+| manifold       | 10         | 10        | all of them                                                                                              |
+| trees          | 10         | 10        | all of them                                                                                              |
+| anomaly        | 9          | 9         | all of them                                                                                              |
+| svm            | 8          | 8         | all of them                                                                                              |
+| pgm            | 7          | 2         | all but `generalCrfOracle`, `graphOracle`, `hiddenStateOracle`, `partialLabelOracle`, `semiMarkovOracle` |
+| rules          | 7          | 7         | all of them                                                                                              |
+| gam            | 5          | 5         | all of them                                                                                              |
+| gp             | 5          | 5         | all of them                                                                                              |
+| tune           | 4          | 4         | all of them                                                                                              |
+| fields         | 3          | 0         | none                                                                                                     |
+| timeseries     | 3          | 3         | all of them                                                                                              |
+| agents         | 2          | 0         | none                                                                                                     |
+| embedding      | 2          | 0         | none                                                                                                     |
+| mixture        | 2          | 2         | all of them                                                                                              |
+| nn             | 2          | 0         | none                                                                                                     |
+| stats          | 2          | 0         | none                                                                                                     |
+| optim          | 1          | 0         | none                                                                                                     |
+| survival       | 1          | 1         | all of them                                                                                              |
+| vision         | 1          | 1         | all of them                                                                                              |
 
 `learn` and `probprog` are still to be done. The others named here stay on the ratchet:
 
-| estimators                                                                                                                                                                     | why                                                                                                            |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `mEstimatorScatter`, `tylerScatter`, `node2vecEmbedding`, `poincareEmbedding`, `esnFit`, `lastLayerLaplace`, `noiseContrastiveEstimation`, `rankingNce`, `fitDynamicsEnsemble` | plain functions that return the result: they log nothing today and there is no estimator to switch channels on |
-| `preferenceRewardModel`                                                                                                                                                        | the observable bases are in `learn`, which imports `agents`, so `agents` cannot import them without a cycle    |
-| `convolutionalDictionaryMethod`, `fitFieldMethod`, `fitNerfMethod`, `fitSplatsMethod`                                                                                          | methods with a demonstration of their own: no dataset in, no fitted model, no query                            |
-| `generalCrfOracle`, `graphOracle`, `hiddenStateOracle`, `partialLabelOracle`, `semiMarkovOracle`                                                                               | oracles that a structured learner calls: nothing is fitted                                                     |
-| `hutchinsonDiagonal`                                                                                                                                                           | a curvature estimate an optimiser calls: nothing is fitted                                                     |
+| estimators                                                                                                                                                                     | why                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `columnTransformer`, `featureUnion`                                                                                                                                            | the answer is the outputs of their parts side by side: nothing lies between, and `namedTransformers` holds the parts |
+| `mEstimatorScatter`, `tylerScatter`, `node2vecEmbedding`, `poincareEmbedding`, `esnFit`, `lastLayerLaplace`, `noiseContrastiveEstimation`, `rankingNce`, `fitDynamicsEnsemble` | plain functions that return the result: they log nothing today and there is no estimator to switch channels on       |
+| `preferenceRewardModel`                                                                                                                                                        | the observable bases are in `learn`, which imports `agents`, so `agents` cannot import them without a cycle          |
+| `convolutionalDictionaryMethod`, `fitFieldMethod`, `fitNerfMethod`, `fitSplatsMethod`                                                                                          | methods with a demonstration of their own: no dataset in, no fitted model, no query                                  |
+| `generalCrfOracle`, `graphOracle`, `hiddenStateOracle`, `partialLabelOracle`, `semiMarkovOracle`                                                                               | oracles that a structured learner calls: nothing is fitted                                                           |
+| `hutchinsonDiagonal`                                                                                                                                                           | a curvature estimate an optimiser calls: nothing is fitted                                                           |
+| `maxAbsScaler`, `binarizer`, `functionTransformer`, `interactionFeatures`, `polynomialFeatures`, `labelEncoder`                                                                | closed-form fits that log nothing, with nothing between the input and the answer                                     |
+| `kMeansSmote`, `smoten`, `smotenc`, `svmSmote`, `editedNearestNeighbours`, `smoteEnn`, `smoteTomek`                                                                            | resamplers: no fit and no query; what they made, and from which rows, is in the result                               |
+| `varianceThreshold`, `selectKBest`, `selectPercentile`, `selectByPValue`, `selectFromModel`, `stabilitySelection`                                                              | selectors that log nothing of their own, and a query only keeps columns                                              |
 
 The class form `LinearModel` has no surface of its own, and its `estimator` field does not show the channels in its
 type. An unconverted estimator behaves as before: a fit records its method's default paths.

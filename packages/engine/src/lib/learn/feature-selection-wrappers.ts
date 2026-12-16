@@ -9,7 +9,7 @@
 import { type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { foldIn, type Key, subsample } from '../random/index.ts'
 import { dict, int, type SpaceValue } from '../space/index.ts'
-import { type TensorLike, toFlat } from '../tensor/index.ts'
+import { type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -22,7 +22,25 @@ import {
   tensor,
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
-import { type IterativeEstimator, iterative } from './bases/index.ts'
+import {
+  type Chain,
+  NO_CHANNELS,
+  type NoChannels,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+} from './bases/observable.ts'
+import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from './bases/observable-direct.ts'
+import {
+  RFE_FIT,
+  RFECV_FIT,
+  type RfecvFitChannels,
+  type RfeFitChannels,
+  SELECTED_PREDICT,
+  SEQUENTIAL_FIT,
+  type SelectedPredictChannels,
+  type SequentialFitChannels,
+} from './channels.ts'
 import {
   defineEstimator,
   type Estimator,
@@ -71,6 +89,48 @@ function delegate(final: Fitted | undefined, sel: SelectorVerbs, on: SelectorVer
     const score = final.score
     if (score !== undefined) out['score'] = (data: LearnData) => score({ ...data, x: on.transform(data.x) })
   }
+  return out as unknown as WrapperVerbs
+}
+
+/** The answers of a query of a wrapper: what its verbs return. */
+export interface WrapperAnswers {
+  /** The class or value of each query, when the final model predicts. */
+  readonly predicted?: Tensor
+  /** The probability of every class, when the final model gives them. */
+  readonly proba?: Tensor
+  /** The selected columns of each query, what `transform` returns. */
+  readonly transformed: Tensor
+}
+
+/** The queries of a wrapper: the columns its final model reads, asked once, and each answer from them. */
+function selectedChain(
+  final: Fitted | undefined,
+  selection: SelectorVerbs,
+  on: SelectorVerbs,
+): Chain<WrapperAnswers, SelectedPredictChannels> {
+  return (x, step) => {
+    const selected = step('selected', () => on.transform(x))
+    const predict = final?.predict
+    const proba = final?.predictProba
+    return {
+      answers: {
+        ...(typeof predict === 'function' ? { predicted: step('predicted', () => predict(selected())) } : {}),
+        ...(typeof proba === 'function' ? { proba: step('proba', () => proba(selected())) } : {}),
+        transformed: step('transformed', () => selection.transform(x)),
+      },
+      channels: {
+        'query/selected': step('query/selected', () => ({ values: selected() as Tensor<'float64'> })),
+      },
+    }
+  }
+}
+
+/** A wrapper's verbs with its answers read from the chain. */
+function answered(verbs: WrapperVerbs, chain: (x: TensorLike) => PredictChain<WrapperAnswers, unknown>): WrapperVerbs {
+  const out = { ...verbs } as unknown as Record<string, unknown>
+  out['transform'] = (x: TensorLike) => chain(x).answers.transformed()
+  if (typeof verbs.predict === 'function') out['predict'] = (x: TensorLike) => chain(x).answers.predicted?.()
+  if (typeof verbs.predictProba === 'function') out['predictProba'] = (x: TensorLike) => chain(x).answers.proba?.()
   return out as unknown as WrapperVerbs
 }
 
@@ -293,8 +353,30 @@ const rfeVerbs = (p: RfeParams, h: { readonly estimator: Estimator }, who: strin
  * rfe({ estimator: byColumnSum, nFeaturesToSelect: 1 }).fit({ x: [[1, 5, 2], [1, 5, 2]], y: [0, 0] }).params.ranking // => [3, 1, 2]
  * ```
  */
-export function rfe(options: RfeOptions): IterativeEstimator<RfeOptions, RfeState, RfeParams, WrapperVerbs, RfePath> {
-  return iterative<RfeOptions, RfeState, RfeParams, WrapperVerbs, RfePath>({
+export function rfe(
+  options: RfeOptions,
+): ObservableEstimator<
+  RfeOptions,
+  RfeState,
+  RfeParams,
+  WrapperVerbs,
+  RfePath,
+  WrapperAnswers,
+  RfeFitChannels,
+  SelectedPredictChannels
+> {
+  return observable<
+    RfeOptions,
+    RfeState,
+    RfeParams,
+    WrapperVerbs,
+    RfePath,
+    WrapperAnswers,
+    RfeFitChannels,
+    SelectedPredictChannels
+  >({
+    channels: { fit: RFE_FIT, predict: SELECTED_PREDICT },
+    chain: (p, h) => wrapperChain(p, h),
     name: 'rfe',
     kind: options.estimator.kind,
     defaults: options,
@@ -322,9 +404,21 @@ export function rfe(options: RfeOptions): IterativeEstimator<RfeOptions, RfeStat
       estimator: s.estimator ?? h.estimator.fit(data).params,
       estimatorSupport: [...s.fittedOn],
     }),
-    verbs: (p, h) => rfeVerbs(p, h, 'rfe'),
+    verbs: (p, h, chain) => answered(rfeVerbs(p, h, 'rfe'), chain),
     contract: () => rfeContract as Contract<RfeState, RfePath>,
   })
+}
+
+/** The queries of a fitted `rfe` or `rfecv`. */
+function wrapperChain(
+  p: RfeParams,
+  h: { readonly estimator: Estimator },
+): Chain<WrapperAnswers, SelectedPredictChannels> {
+  return selectedChain(
+    p.estimator === null ? undefined : h.estimator.revive(p.estimator),
+    selectorVerbs(p.support, 'featureSelection'),
+    selectorVerbs(p.estimatorSupport ?? p.support, 'featureSelection'),
+  )
 }
 
 /** Options of {@link rfecv}. */
@@ -506,8 +600,28 @@ export function rfecvAlgorithm(
  */
 export function rfecv(
   options: RfecvOptions,
-): IterativeEstimator<RfecvOptions, RfecvState, RfecvParams, WrapperVerbs, RfecvPath> {
-  return iterative<RfecvOptions, RfecvState, RfecvParams, WrapperVerbs, RfecvPath>({
+): ObservableEstimator<
+  RfecvOptions,
+  RfecvState,
+  RfecvParams,
+  WrapperVerbs,
+  RfecvPath,
+  WrapperAnswers,
+  RfecvFitChannels,
+  SelectedPredictChannels
+> {
+  return observable<
+    RfecvOptions,
+    RfecvState,
+    RfecvParams,
+    WrapperVerbs,
+    RfecvPath,
+    WrapperAnswers,
+    RfecvFitChannels,
+    SelectedPredictChannels
+  >({
+    channels: { fit: RFECV_FIT, predict: SELECTED_PREDICT },
+    chain: (p, h) => wrapperChain(p, h),
     name: 'rfecv',
     kind: options.estimator.kind,
     defaults: options,
@@ -546,7 +660,7 @@ export function rfecv(
         splitScores,
       }
     },
-    verbs: (p, h) => rfeVerbs(p, h, 'rfecv'),
+    verbs: (p, h, chain) => answered(rfeVerbs(p, h, 'rfecv'), chain),
     contract: () => rfecvContract as Contract<RfecvState, RfecvPath>,
   })
 }
@@ -590,12 +704,28 @@ export type SequentialParams = { readonly support: boolean[]; readonly order: nu
  */
 export function sequentialFeatureSelector(
   options: SequentialOptions,
-): Estimator<SequentialOptions, Fitted<SequentialParams> & SelectorVerbs> {
-  return defineEstimator(
+): ObservableDirectEstimator<
+  SequentialOptions & Readonly<Record<string, unknown>>,
+  DirectValue<SequentialParams, SelectorVerbs>,
+  { readonly transformed: Tensor },
+  SequentialFitChannels,
+  NoChannels
+> {
+  const chosen = options as SequentialOptions & Readonly<Record<string, unknown>>
+  return observableEstimator<
+    SequentialOptions & Readonly<Record<string, unknown>>,
+    SequentialParams,
+    SelectorVerbs,
+    { readonly transformed: Tensor },
+    SequentialFitChannels,
+    NoChannels
+  >(
     {
       name: 'sequential-feature-selector',
       kind: 'transformer',
-      fit: (data, h, fitOptions) => {
+      defaults: chosen,
+      channels: { fit: SEQUENTIAL_FIT, predict: NO_CHANNELS },
+      fit: (data, h, fitOptions, report) => {
         const d = matrixView(data.x, 'sequentialFeatureSelector', { allowNaN: true }).d
         const forward = (h.direction ?? 'forward') === 'forward'
         const auto = h.nFeaturesToSelect === undefined || h.nFeaturesToSelect === 'auto'
@@ -644,10 +774,15 @@ export function sequentialFeatureSelector(
               }
             }
             const previous = s.scores[s.scores.length - 1] ?? Number.NEGATIVE_INFINITY
-            if (auto && h.tol !== undefined && bestScore - previous < h.tol) return { ...s, stop: true }
             const mask = [...s.mask]
-            mask[bestJ] = true
-            return { mask, order: [...s.order, bestJ], scores: [...s.scores, bestScore], stop: false }
+            const stop = auto && h.tol !== undefined && bestScore - previous < h.tol
+            if (!stop) mask[bestJ] = true
+            const next = stop
+              ? { ...s, stop: true }
+              : { mask, order: [...s.order, bestJ], scores: [...s.scores, bestScore], stop: false }
+            const reached = next.scores[next.scores.length - 1]
+            if (reached !== undefined) report.at(ctx.t + 1)('score', () => reached)
+            return next
           },
           done: (s) => (s.stop || s.order.length >= iterations ? 'completed' : undefined),
           observe: (s) => ({ metrics: s.scores.length === 0 ? {} : { score: s.scores[s.scores.length - 1] ?? 0 } }),
@@ -658,9 +793,19 @@ export function sequentialFeatureSelector(
         })
         return { support: forward ? state.mask : state.mask.map((v) => !v), order: state.order, scores: state.scores }
       },
-      methods: (p) => selectorVerbs(p.support, 'sequentialFeatureSelector'),
+      chain: (p) => {
+        const selection = selectorVerbs(p.support, 'sequentialFeatureSelector')
+        return (x, step) => ({
+          answers: { transformed: step('transformed', () => selection.transform(x)) },
+          channels: {},
+        })
+      },
+      verbs: (p, _h, chain) => ({
+        ...selectorVerbs(p.support, 'sequentialFeatureSelector'),
+        transform: (x) => chain(x).answers.transformed(),
+      }),
     },
-    options,
+    chosen,
   )
 }
 
