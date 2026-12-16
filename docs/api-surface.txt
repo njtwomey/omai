@@ -75,7 +75,7 @@ omai-engine/problems	55	af621d373b9a
 omai-engine/probprog	592	ef0ed1e43746
 omai-engine/probprog/ep	68	3e9bedc20e6a
 omai-engine/probprog/inference	211	6401c2079e28
-omai-engine/probprog/methods	86	4e1269a88a9f
+omai-engine/probprog/methods	99	ab94511f4097
 omai-engine/probprog/model	166	3fa8e69f6299
 omai-engine/probprog/model/dists	43	104c99efc22b
 omai-engine/probprog/models	171	d8da49db38db
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	23344	24d102296e24
+total	23357	b2066dc58271

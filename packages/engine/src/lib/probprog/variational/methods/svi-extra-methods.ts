@@ -9,21 +9,18 @@
  */
 
 import { choice } from '../../../space/index.ts'
-import type { Config } from '../../../trace/index.ts'
-import type { MethodModel, ModelAnalysis } from '../../inference/_support.ts'
-import type { InferenceMethod } from '../../inference/method.ts'
-import type { SviState } from '../engines/svi.ts'
+import type { MethodModel } from '../../inference/_support.ts'
 import { exposeKnobs } from '../registry/define.ts'
 import { estimators } from '../registry/estimators.ts'
 import {
   type EstimatorSpec,
+  type VariationalMethod,
   type VariationalOptions,
-  type VariationalPath,
   type VariationalSpec,
   variationalMethod,
 } from './variational-method.ts'
 
-type Made = InferenceMethod<SviState, Config, VariationalPath, ModelAnalysis>
+type Made = VariationalMethod
 
 /**
  * The spec of `svi-trace-graph`: the `standard` guides, the `traceGraph` estimator and its knobs (the control variate, its

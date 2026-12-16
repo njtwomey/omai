@@ -191,6 +191,26 @@ describe('lists, maps and tensors of any shape', () => {
     expect(valueProblem(map, [1])).toMatch(/expected a map/)
   })
 
+  it('reads the metrics under a pattern as one map of numbers a step', () => {
+    interface Diagnostics {
+      'diag/*': Stepped<readonly Readonly<Record<string, number>>[]>
+    }
+    const diagnostics: ChannelTable<Diagnostics> = {
+      'diag/*': stepChannel('what an estimator reports', valueTypes.map(valueTypes.real())),
+    }
+    expect(channelSources(diagnostics)['diag/*'].kind).toBe('scalar')
+    const resolved = resolve(channelSources(diagnostics), channelLogs(diagnostics, 'all', 'sites'))
+    const sink = recorder()
+    const sched = scheduler(resolved)
+    const run = startRun(gated(sink, resolved, sched), { name: 'sites', seed: 0, config: {}, policy: resolved.policy })
+    const ctx = logContext(run, resolved, sched, 0, { stop: () => {} })
+    ctx.log('diag/ess' as never, 2)
+    ctx.log('diag/cells' as never, 3)
+    run.end('completed', 1)
+    const tape: Run = { schema: 'omai.run/1', events: sink.events }
+    expect(readChannel(tape, diagnostics, 'diag/*').values).toEqual([{ ess: 2, cells: 3 }])
+  })
+
   it('takes any plain data for a json value, and nothing that is not data', () => {
     const any = valueTypes.json()
     for (const value of [1, 'a', true, null, [1, [2]], { a: { b: 1 } }])

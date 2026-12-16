@@ -1,25 +1,14 @@
-/**
- * Stochastic variational inference with a semi-implicit guide (Yin and Zhou 2018), as a method of its own: the guide of the
- * `semiImplicit` group (a Gaussian whose mean is a learned map of noise), the plain `trace` estimator, and the knobs of the
- * guide (`mixing`, `inner`, `mixingScale`). It is a spec given to `variationalMethod`, so it has the tape, the state, the
- * posterior and the safeguards of every `svi` kind. It is not a variant of `svi-structured`: that method defaults to sticking
- * the landing, which drops a term of the gradient that the density of a mixture needs.
- */
-
-import type { Config } from '../../../trace/index.ts'
-import type { MethodModel, ModelAnalysis } from '../../inference/_support.ts'
-import type { InferenceMethod } from '../../inference/method.ts'
-import type { SviState } from '../engines/svi.ts'
+import type { MethodModel } from '../../inference/_support.ts'
 import { exposeKnobs } from '../registry/define.ts'
 import { estimators } from '../registry/estimators.ts'
 import {
+  type VariationalMethod,
   type VariationalOptions,
-  type VariationalPath,
   type VariationalSpec,
   variationalMethod,
 } from './variational-method.ts'
 
-type Made = InferenceMethod<SviState, Config, VariationalPath, ModelAnalysis>
+type Made = VariationalMethod
 
 /**
  * The spec of `svi-semi-implicit`: the semi-implicit guide, the `trace` estimator and its particles (default 4).

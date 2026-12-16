@@ -3,10 +3,10 @@
 
 import { describeMethodChannels, type MethodRow } from '../../../testing/method-channels.ts'
 import { DISCRETE, MODELS } from '../../../testing/probprog.ts'
-import { categorical, normal } from '../../dists/index.ts'
+import { bernoulli, categorical, compose, normal } from '../../dists/index.ts'
 import { filtering } from '../../dynamics/index.ts'
 import { key, normal as noise } from '../../random/index.ts'
-import { mul, take, toFlat, type Value } from '../../tensor/index.ts'
+import { add, mul, take, tensor, toFlat, type Value } from '../../tensor/index.ts'
 import * as priors from '../model/dists/index.ts'
 import { defineModel, ops } from '../model/index.ts'
 import { ar1CoefficientFamily, ar1Observations } from '../models/ar1-parameters.ts'
@@ -46,6 +46,34 @@ import { particleGibbsMethod, pmmhMethod } from './pmcmc-methods.ts'
 import { particleFilterMethod, temperedSmcMethod } from './smc-methods.ts'
 import { stateSpaceFilterMethod } from './state-space-methods.ts'
 import { temperingMethod } from './tempering-method.ts'
+import {
+  amortisedSviMethod,
+  boostedSviMethod,
+  collapsedSviMethod,
+  conjugateNaturalSviMethod,
+  cuboSviMethod,
+  deterministicSviMethod,
+  discreteSviMethod,
+  fDivergenceSviMethod,
+  forwardKlSviMethod,
+  graphSviMethod,
+  laplaceMethod,
+  mixtureSviMethod,
+  naturalGradientSviMethod,
+  pathfinderMethod,
+  relaxedSviMethod,
+  renyiSviMethod,
+  semiImplicitSviMethod,
+  stickingTheLandingMethod,
+  straightThroughSviMethod,
+  structuredSviMethod,
+  svgdMethod,
+  sviMethod,
+  tailAdaptiveSviMethod,
+  traceEnumSviMethod,
+  traceGraphSviMethod,
+  vimcoSviMethod,
+} from './variational-methods.ts'
 
 const model = MODELS['normalMean'] as never
 const small = { numChains: 2, numWarmup: 40, numDraws: 10 }
@@ -159,6 +187,77 @@ const messages: readonly MethodRow[] = [
   { name: 'ep multi-start', make: () => epMultiStartMethod(squared), steps: 100 },
 ]
 
+const binary = () => {
+  const c = sample('c', bernoulli({ probs: 0.4 }))
+  observe('y', normal(mul(c, 3), 1), 2)
+}
+const binaryGuide = () => {
+  sample('c', bernoulli({ logits: param('l', tensor(0)) }))
+}
+const explaining = () => {
+  const a = sample('a', normal(0, 1))
+  const b = sample('b', normal(0, 1))
+  observe('y', normal(add(a, b), 0.5), 1)
+}
+const bimodal = () => {
+  sample('z', compose.mixtureSameFamily({ probs: [0.5, 0.5] }, normal([-3, 3], 0.5)))
+}
+const inputs = [0.2, 1.3, 1.6, 0.5, -0.5, -1.2]
+const local = () =>
+  plate('n', inputs.length, () => {
+    const z = sample('z', normal(0, 1))
+    observe('x', normal(add(mul(z, 1.5), 0.2), 0.6), inputs)
+  })
+const hierarchy = defineModel('hierarchy', (b) => {
+  const group = b.range('group')
+  const obs = b.range('obs')
+  const mu = b.latent('mu', priors.normal(0, 4))
+  const theta = b.latent('theta', priors.normal(mu, 0.8), { dims: [group] })
+  b.observe('y', priors.normal(theta, 0.5), b.data('y', { dims: [group, obs] }))
+}).bind({
+  y: [
+    [1, 2, 1.5],
+    [0.2, 0.4, -0.1],
+    [2, 2.5, 2.2],
+  ],
+})
+
+const brief = (name: string, make: MethodRow['make'], config: MethodRow['config'] = {}, steps = 30): MethodRow => ({
+  name,
+  make,
+  config,
+  steps,
+})
+
+const variational: readonly MethodRow[] = [
+  brief('svi', () => sviMethod(model), { restarts: 2, restartSteps: 10, varianceEvery: 5 }, 40),
+  brief('svi trace graph', () => traceGraphSviMethod(binary, { guide: binaryGuide })),
+  brief('svi trace enum', () => traceEnumSviMethod(model)),
+  brief('svi stl', () => stickingTheLandingMethod(model)),
+  brief('svi renyi', () => renyiSviMethod(model)),
+  brief('svi structured', () => structuredSviMethod(explaining)),
+  brief('svi mixture', () => mixtureSviMethod(bimodal)),
+  brief('svi amortised', () => amortisedSviMethod(local, { sites: ['z'], input: () => tensor(inputs) })),
+  brief('svi discrete', () => discreteSviMethod(binary)),
+  brief('svi vimco', () => vimcoSviMethod(binary), { numParticles: 5 }),
+  brief('svi relaxed', () => relaxedSviMethod(binary), { numParticles: 4 }),
+  brief('svi straight through', () => straightThroughSviMethod(binary)),
+  brief('svi forward kl', () => forwardKlSviMethod(model)),
+  brief('svi cubo', () => cuboSviMethod(model)),
+  brief('svi f divergence', () => fDivergenceSviMethod(model)),
+  brief('svi tail adaptive', () => tailAdaptiveSviMethod(model)),
+  brief('svi semi implicit', () => semiImplicitSviMethod(model)),
+  brief('svi natural', () => naturalGradientSviMethod(model), { numParticles: 4 }),
+  brief('svi conjugate natural', () => conjugateNaturalSviMethod(MODELS['gammaPoisson'] as never)),
+  brief('svi graph', () => graphSviMethod(hierarchy)),
+  brief('svi collapsed', () => collapsedSviMethod(benchmarkModel('lda-lite').bound())),
+  brief('boosted', () => boostedSviMethod(bimodal), {}, 60),
+  brief('dadvi', () => deterministicSviMethod(model), { linearResponse: 'yes' }, 60),
+  brief('svgd', () => svgdMethod(model)),
+  brief('pathfinder', () => pathfinderMethod(model), { maxIterations: 10 }, 60),
+  brief('laplace', () => laplaceMethod(model), {}, 60),
+]
+
 /** The one-step methods: the evidence is the one thing they write. */
 const oneStep: readonly MethodRow[] = [
   { name: 'conjugate', make: () => conjugateMethod(model) },
@@ -173,6 +272,7 @@ describeMethodChannels([
   ...weighted,
   ...oneStep,
   ...messages,
+  ...variational,
   { name: 'mclmc', make: () => mclmcMethod(MODELS['mvn'] as never), config: small },
   { name: 'aies', make: () => aiesMethod(model), config: { ...small, numWalkers: 6 } },
   { name: 'ensemble slice', make: () => ensembleSliceMethod(model), config: { ...small, numWalkers: 6 } },

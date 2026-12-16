@@ -1,27 +1,14 @@
-/**
- * Stochastic variational inference on objectives other than the ELBO, each a spec given to `variationalMethod` and so a
- * steppable, resumable method with the guide choice, the optimiser knobs and the tape of every `svi` kind: the forward KL by
- * self-normalised importance weighting (`svi-forward-kl`, the wake-phi step of reweighted wake-sleep), the chi upper bound
- * CUBO (`svi-cubo`), the f-divergence objective with a table of generators (`svi-f-divergence`) and the tail-adaptive
- * importance-weighted gradient (`svi-tail-adaptive`). What the number `svi/elbo` is differs by kind and is said by the
- * contract of the method from the `bound` the estimator entry declares: a forward-KL fit reports the importance estimate of the
- * log evidence and is not a bound, a CUBO fit reports minus the upper bound (so `svi/loss` is the bound itself).
- */
-
-import type { Config } from '../../../trace/index.ts'
-import type { MethodModel, ModelAnalysis } from '../../inference/_support.ts'
-import type { InferenceMethod } from '../../inference/method.ts'
-import type { SviState } from '../engines/svi.ts'
+import type { MethodModel } from '../../inference/_support.ts'
 import { exposeKnobs } from '../registry/define.ts'
 import { estimators } from '../registry/estimators.ts'
 import {
+  type VariationalMethod,
   type VariationalOptions,
-  type VariationalPath,
   type VariationalSpec,
   variationalMethod,
 } from './variational-method.ts'
 
-type Made = InferenceMethod<SviState, Config, VariationalPath, ModelAnalysis>
+type Made = VariationalMethod
 
 /**
  * The spec of `svi-forward-kl`: the `standard` guides that have a density, the `forwardKl` estimator and its knobs (the

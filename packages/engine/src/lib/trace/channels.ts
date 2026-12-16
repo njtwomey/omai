@@ -163,6 +163,9 @@ const sourceOf = (d: ChannelDecl): ScalarSource | TensorSource | MessageSource =
   if (type.kind === 'tensor') return tensor({ ...own, role: 'output', shape: type.dims })
   // A map of tensors is written one path per name, under a pattern (`gibbs/value/*`).
   if (type.kind === 'map' && type.of.kind === 'tensor') return tensor({ ...own, role: 'output' })
+  // And a map of numbers one metric per name (`svi/diag/*`).
+  if (type.kind === 'map' && (type.of.kind === 'number' || type.of.kind === 'boolean'))
+    return scalar({ ...own, ...(d.direction === undefined ? {} : { direction: d.direction }) })
   const fields = type.kind === 'record' ? type.fields : type.kind === 'either' ? type.whenFalse.fields : undefined
   const payload =
     fields === undefined
@@ -368,17 +371,20 @@ function recordedByName(
   type: ValueType,
   root: string | undefined,
 ): { readonly steps: readonly number[]; readonly values: readonly unknown[] } {
+  const numbers = type.kind === 'number' || type.kind === 'boolean'
   const dtype = type.kind === 'tensor' ? type.dtype : 'float64'
   const prefix = pattern.slice(0, pattern.indexOf('*'))
   const steps: number[] = []
-  const values: Record<string, Tensor>[] = []
+  const values: Record<string, unknown>[] = []
   for (const e of run.events) {
-    if (e.type !== 'tensor' || (root !== undefined && e.runId !== root) || !matchesPath(pattern, e.name)) continue
+    if ((e.type !== 'metric' && e.type !== 'tensor') || (e.type === 'metric') !== numbers) continue
+    if ((root !== undefined && e.runId !== root) || !matchesPath(pattern, e.name)) continue
     if (steps.at(-1) !== e.step) {
       steps.push(e.step)
       values.push({})
     }
-    ;(values.at(-1) as Record<string, Tensor>)[e.name.slice(prefix.length)] = tensorAt(e, dtype)
+    const value = e.type === 'tensor' ? tensorAt(e, dtype) : type.kind === 'boolean' ? e.value !== 0 : e.value
+    ;(values.at(-1) as Record<string, unknown>)[e.name.slice(prefix.length)] = value
   }
   return { steps, values }
 }

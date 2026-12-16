@@ -15,15 +15,24 @@ import { choice, type DictSpace, dict, int, real } from '../../../space/index.ts
 import { fromStorage, sliceAxis, type Tensor, type Value, zeros } from '../../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
+  channelSources,
   defineContract,
   derived,
   Log,
-  scalar,
+  type ObservableMethod,
+  observableMethod,
+  onlyWhen,
+  type RealSteps,
+  type Stepped,
   stateFromJson,
   stateToJson,
-  tensor,
+  stepChannel,
+  stepChannels,
+  valueTypes,
 } from '../../../trace/index.ts'
 import {
   findInitialParams,
@@ -44,7 +53,7 @@ import {
   posteriorJson,
   programOf,
 } from '../../inference/_support.ts'
-import { defineInferenceMethod, type InferenceMethod } from '../../inference/method.ts'
+import { defineInferenceMethod, type InferenceMethod, type SiteValues } from '../../inference/method.ts'
 import type { Posterior } from '../../posterior.ts'
 import {
   baseDraws,
@@ -161,6 +170,68 @@ export const deterministicKnobs: DictSpace = dict({
   }),
 })
 
+/** The part of the report of deterministic ADVI that every variational method has. */
+export interface GaussianFitChannels {
+  readonly 'svi/elbo': RealSteps
+  readonly 'svi/loss': RealSteps
+  readonly 'svi/gradNorm': RealSteps
+  readonly 'svi/params/*': Stepped<readonly SiteValues[]>
+}
+
+const fitChannels: ChannelTable<GaussianFitChannels> = {
+  'svi/elbo': stepChannels.real(
+    'the sample-average ELBO of the Gaussian on the S fixed draws at the iterate: not a bound (the fit maximises it on its own draws, so it exceeds the ELBO of the same Gaussian on fresh draws by about dadvi/bias)',
+    'higher',
+  ),
+  'svi/loss': stepChannels.real('minus svi/elbo, the number L-BFGS lowers', 'lower'),
+  'svi/gradNorm': stepChannels.real('the infinity norm of the gradient of the objective at the iterate', 'lower'),
+  'svi/params/*': stepChannel(
+    'the mean of the Gaussian on the unconstrained scale at the iterate',
+    valueTypes.map(valueTypes.float64(['...'])),
+  ),
+}
+
+/** What deterministic ADVI reports of its own optimiser and of the fit record. */
+export interface DadviChannels {
+  readonly 'dadvi/stage': CountSteps
+  readonly 'dadvi/iteration': CountSteps
+  readonly 'dadvi/standardError': RealSteps
+  readonly 'dadvi/freshElbo': RealSteps
+  readonly 'dadvi/bias': RealSteps
+  readonly 'dadvi/linearResponse': RealSteps
+}
+
+const dadviChannels: ChannelTable<DadviChannels> = {
+  'dadvi/stage': stepChannels.integer('1 while optimising, 2 at the fit record'),
+  'dadvi/iteration': stepChannels.integer('L-BFGS iterations done'),
+  'dadvi/standardError': stepChannels.real(
+    'the standard error of the objective at the solution, sd / sqrt(S) of the S terms',
+  ),
+  'dadvi/freshElbo': onlyWhen(
+    'a finite fresh-draw estimate at the fit record',
+    stepChannels.real(
+      'the ELBO of the fitted Gaussian on fresh draws: unbiased, a lower bound on the log evidence in expectation',
+    ),
+  ),
+  'dadvi/bias': onlyWhen(
+    'a finite fresh-draw estimate at the fit record',
+    stepChannels.real(
+      'the finite-S optimism of the objective: the sample-average ELBO minus the fresh-draw ELBO at the solution',
+    ),
+  ),
+  'dadvi/linearResponse': onlyWhen(
+    'linearResponse: yes',
+    stepChannels.real(
+      'the largest change of a standard deviation by the linear-response correction, |sd / sd of the Gaussian - 1|',
+    ),
+  ),
+}
+
+/** What deterministic ADVI can report. */
+export interface DeterministicChannels extends GaussianFitChannels, DadviChannels {}
+
+const deterministicChannels: ChannelTable<DeterministicChannels> = { ...fitChannels, ...dadviChannels }
+
 /**
  * Deterministic ADVI on a model as a method with a fine step: L-BFGS on the sample-average ELBO of a mean-field or full-rank Gaussian
  * guide, one iteration per step, then one step that makes the fit record: the objective at the solution, its standard error, the ELBO on
@@ -191,7 +262,10 @@ export const deterministicKnobs: DictSpace = dict({
 export function deterministicSviMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<DeterministicState, Config, DeterministicPath, ModelAnalysis> {
+): ObservableMethod<
+  InferenceMethod<DeterministicState, Config, DeterministicPath, ModelAnalysis>,
+  DeterministicChannels
+> {
   const program = programOf(model)
   let umCache: UnconstrainedModel | undefined
   const unconstrained = (): UnconstrainedModel => {
@@ -235,7 +309,7 @@ export function deterministicSviMethod(
     const run = { gradNorm: infNorm(state.opt.grad), iterations: state.iteration, converged: false }
     return dadviPosterior(um, dadviFit(problem, eta, run, { draws: 0, key: makeKey(0) }))
   }
-  return defineInferenceMethod<DeterministicState, Config, DeterministicPath, ModelAnalysis>({
+  const method = defineInferenceMethod<DeterministicState, Config, DeterministicPath, ModelAnalysis>({
     name: options.name ?? 'svi-deterministic',
     family: 'variational',
     description:
@@ -246,43 +320,14 @@ export function deterministicSviMethod(
     defaults: { 'svi/elbo': Log(), 'svi/loss': Log() },
     contract: (config): Contract<DeterministicState, DeterministicPath> =>
       defineContract({
-        'svi/elbo': scalar({
-          description:
-            'the sample-average ELBO of the Gaussian on the S fixed draws at the iterate: not a bound (the fit maximises it on its own draws, so it exceeds the ELBO of the same Gaussian on fresh draws by about dadvi/bias)',
-          direction: 'higher',
-        }),
-        'svi/loss': scalar({ description: 'minus svi/elbo, the number L-BFGS lowers', direction: 'lower' }),
-        'svi/gradNorm': scalar({
-          description: 'the infinity norm of the gradient of the objective at the iterate',
-          direction: 'lower',
-        }),
-        'svi/params/*': tensor({
-          role: 'param',
-          description: 'the mean of the Gaussian on the unconstrained scale at the iterate',
-        }),
+        ...channelSources(fitChannels, { 'svi/params/*': { role: 'param' } }),
         'svi/snapshot': derived<DeterministicState>({
           cost: 'dear',
           description:
             'the posterior of the state as JSON: the Gaussian at the iterate, or the fit (with the corrected covariance) at the end',
           compute: (s) => posteriorJson(posterior(s, config)),
         }),
-        'dadvi/stage': scalar({ description: '1 while optimising, 2 at the fit record' }),
-        'dadvi/iteration': scalar({ description: 'L-BFGS iterations done' }),
-        'dadvi/standardError': scalar({
-          description: 'the standard error of the objective at the solution, sd / sqrt(S) of the S terms',
-        }),
-        'dadvi/freshElbo': scalar({
-          description:
-            'the ELBO of the fitted Gaussian on fresh draws: unbiased, a lower bound on the log evidence in expectation',
-        }),
-        'dadvi/bias': scalar({
-          description:
-            'the finite-S optimism of the objective: the sample-average ELBO minus the fresh-draw ELBO at the solution',
-        }),
-        'dadvi/linearResponse': scalar({
-          description:
-            'the largest change of a standard deviation by the linear-response correction, |sd / sd of the Gaussian - 1|',
-        }),
+        ...channelSources(dadviChannels),
       }),
     make: (config): Algorithm<DeterministicState, DeterministicPath> => {
       ensure()
@@ -401,4 +446,5 @@ export function deterministicSviMethod(
       }
     },
   })
+  return observableMethod(method, deterministicChannels)
 }

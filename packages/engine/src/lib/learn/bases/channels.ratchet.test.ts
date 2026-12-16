@@ -15,7 +15,7 @@ import { ar1CoefficientFamily, ar1Observations } from '../../probprog/models/ar1
 import { decisionTreeClassifier, decisionTreeRegressor } from '../../trees/index.ts'
 
 /** How many names the list holds: lower it when a name goes; it never rises. */
-const CEILING = 83
+const CEILING = 57
 
 interface Entry {
   readonly kind: string
@@ -82,6 +82,9 @@ const onModels = [
 
 const ARGUMENTS: Readonly<Record<string, () => readonly unknown[]>> = {
   ...Object.fromEntries(onModels.map((name) => [`probprog/inference/${name}Method`, programmed])),
+  'probprog/variational/methods/amortisedSviMethod': () => [MODELS['normalMean'], { sites: ['mu'], input: () => 0 }],
+  'probprog/variational/methods/collapsedSviMethod': programmed,
+  'probprog/variational/methods/graphSviMethod': programmed,
   'probprog/inference/hybridMethod': () => [MODELS['normalMean'], { blocks: [] }],
   'probprog/inference/particleGibbsMethod': () => [ar1CoefficientFamily, ar1Observations],
   'probprog/inference/pmmhMethod': () => [ar1CoefficientFamily, ar1Observations],

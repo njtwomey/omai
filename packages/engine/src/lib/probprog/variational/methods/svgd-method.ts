@@ -9,7 +9,21 @@
 import { optimisers, schedules } from '../../../optim/index.ts'
 import { foldIn } from '../../../random/index.ts'
 import { choice, completeOption, dict, int, real } from '../../../space/index.ts'
-import { type Config, type Contract, defineContract, derived, Log, scalar, tensor } from '../../../trace/index.ts'
+import {
+  type ChannelTable,
+  type Config,
+  type Contract,
+  channelSources,
+  defineContract,
+  derived,
+  Log,
+  type ObservableMethod,
+  observableMethod,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  tensor,
+} from '../../../trace/index.ts'
 import {
   guard,
   type MethodModel,
@@ -28,6 +42,24 @@ import { failedPosterior } from './variational-posterior.ts'
 
 /** The paths the SVGD method logs. */
 export type SvgdPath = 'svgd/logDensity' | 'svgd/bandwidth' | 'svgd/change' | 'svgd/particles' | 'svgd/snapshot'
+
+/** What Stein variational gradient descent can report. */
+export interface SvgdChannels {
+  readonly 'svgd/logDensity': RealSteps
+  readonly 'svgd/bandwidth': RealSteps
+  readonly 'svgd/change': RealSteps
+  readonly 'svgd/particles': TensorSteps
+}
+
+const svgdChannels: ChannelTable<SvgdChannels> = {
+  'svgd/logDensity': stepChannels.real(
+    'the mean log density of the particles on the unconstrained scale (not a bound on the evidence)',
+    'higher',
+  ),
+  'svgd/bandwidth': stepChannels.real('the squared length scale of the kernel at the step'),
+  'svgd/change': stepChannels.real('the largest move of a coordinate of any particle in the step', 'lower'),
+  'svgd/particles': stepChannels.float64('the particles on the unconstrained scale, [n, D]', 'particles', 'dim'),
+}
 
 /**
  * Stein variational gradient descent (Liu and Wang 2016) on a program as a steppable, resumable method: particles in the
@@ -54,7 +86,7 @@ export type SvgdPath = 'svgd/logDensity' | 'svgd/bandwidth' | 'svgd/change' | 's
 export function svgdMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<SvgdState, Config, SvgdPath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<SvgdState, Config, SvgdPath, ModelAnalysis>, SvgdChannels> {
   const program = programOf(model)
   const name = options.name ?? 'svgd'
   const check = latentsVerdict
@@ -71,7 +103,7 @@ export function svgdMethod(
       return failedPosterior('svgd', e instanceof Error ? e.message : String(e))
     }
   }
-  return defineInferenceMethod<SvgdState, Config, SvgdPath, ModelAnalysis>({
+  const method = defineInferenceMethod<SvgdState, Config, SvgdPath, ModelAnalysis>({
     name,
     family: 'variational',
     description: 'Stein variational gradient descent: particles moved along the Stein direction of a kernel',
@@ -107,16 +139,9 @@ export function svgdMethod(
     defaults: { 'svgd/logDensity': Log(), 'svgd/change': Log() },
     contract: (): Contract<SvgdState, SvgdPath> =>
       defineContract({
-        'svgd/logDensity': scalar({
-          description: 'the mean log density of the particles on the unconstrained scale (not a bound on the evidence)',
-          direction: 'higher',
-        }),
-        'svgd/bandwidth': scalar({ description: 'the squared length scale of the kernel at the step' }),
-        'svgd/change': scalar({
-          description: 'the largest move of a coordinate of any particle in the step',
-          direction: 'lower',
-        }),
-        'svgd/particles': tensor({ role: 'state', description: 'the particles on the unconstrained scale, [n, D]' }),
+        ...channelSources(svgdChannels),
+        // The tape declares no shape for the particles.
+        'svgd/particles': tensor({ role: 'state', description: svgdChannels['svgd/particles'].description }),
         'svgd/snapshot': derived<SvgdState>({
           cost: 'dear',
           description: 'the particles as a posterior as JSON: means, sds, quantiles',
@@ -156,4 +181,5 @@ export function svgdMethod(
       }
     },
   })
+  return observableMethod(method, svgdChannels)
 }
