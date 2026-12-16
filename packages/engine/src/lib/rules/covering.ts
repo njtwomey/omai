@@ -320,6 +320,13 @@ export function coveringAlgorithm(data: LearnData, options: CoveringOptions = {}
       }
     },
     done: (s) => (s.done ? 'converged' : undefined),
+    reason: (s) => {
+      if (s.rules.length >= maxRules) return `the most rules allowed (${maxRules}) are learned`
+      if (mode !== 'ordered') return `every class (${rd.k}) has been searched for rules`
+      if (s.remaining.length === 0) return 'every row is covered by a rule'
+      const left = countClasses(rd, Int32Array.from(s.remaining)).filter((c) => c > 0).length
+      return left <= 1 ? 'the rows left are of one class' : 'no further rule passes the test'
+    },
     observe: (s) => {
       const model = modelOf(rd, s, mode)
       const counts = predictCounts(model, rd.x)

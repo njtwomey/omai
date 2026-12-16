@@ -69,6 +69,7 @@ const RIPPER_SCHEMA: TraceSchema = channels({
       description: 'description length of the current class’s rule set in bits',
       unit: 'bits',
       direction: 'lower',
+      quantity: 'objective',
     },
     minDescriptionLength: {
       description: 'the shortest description length seen for this class',
@@ -485,6 +486,7 @@ export function ripperAlgorithm(data: LearnData, options: RipperOptions = {}): A
       return s
     },
     done: (s) => (s.phase === 'done' ? 'converged' : undefined),
+    reason: () => 'every class but the default has its rules',
     observe: (s) => ({
       metrics: {
         rules: s.rules.length,

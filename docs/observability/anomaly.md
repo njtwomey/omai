@@ -26,7 +26,7 @@ Fixed.
 - **ANO-F03.** No detector gave a reason for its end.
 
 Left.
-- **ANO-F04.** On the two isolation forest estimators the tape declares `solver/trees` and `solver/scoreChange` and never writes them: `forest/trees` and `forest/scoreChange` read the same observations. The fix is in the iterative base (`lib/learn/bases/iterative.ts`), where a particular that renames a solver channel would take its place, and it touches every estimator that renames one.
+- **ANO-F04.** On the two isolation forest estimators `solver/trees` and `forest/trees` are two names for one observation, and so are `solver/scoreChange` and `forest/scoreChange`. A tape that subscribes both, as `'all'` does, records only the `forest/` path; the `solver/` path records when it is asked for alone.
 
 ## Behaviour changes
 
