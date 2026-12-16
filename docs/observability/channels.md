@@ -525,12 +525,12 @@ The additive networks are on the trainer base (`lib/learn/bases/observable-train
 (`train/loss` and `eval/`) are recorded whether or not a channel is on (rule 1); `train/gradNorm` and `train/lr` only
 when switched on.
 
-| estimators           | fit channels                                                                                                                                          | predict channels                                         |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| additiveClassifier   | 'train/loss', 'train/gradNorm', 'train/lr', 'eval/loss', 'eval/accuracy'                                                                              | 'query/contributions', 'query/score'                     |
-| additiveDistribution | 'train/loss', 'train/gradNorm', 'train/lr', 'eval/loss'                                                                                               | 'query/contributions', 'query/score', 'query/parameters' |
-| additiveRegressor    | 'train/loss', 'train/gradNorm', 'train/lr', 'eval/loss', 'eval/rmse'                                                                                  | 'query/contributions', 'query/score'                     |
-| gam, gamClassifier   | 'solver/deviance', 'solver/penalisedDeviance', 'solver/edf', 'solver/criterion', 'solver/scale', 'solver/gradNorm', 'solver/coef', 'solver/logLambda' | 'query/contributions', 'query/score', 'query/std'        |
+| estimators           | fit channels                                                                                                                                                           | predict channels                                         |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| additiveClassifier   | 'train/loss', 'train/gradNorm', 'train/lr', 'eval/loss', 'eval/accuracy'                                                                                               | 'query/contributions', 'query/score'                     |
+| additiveDistribution | 'train/loss', 'train/gradNorm', 'train/lr', 'eval/loss'                                                                                                                | 'query/contributions', 'query/score', 'query/parameters' |
+| additiveRegressor    | 'train/loss', 'train/gradNorm', 'train/lr', 'eval/loss', 'eval/rmse'                                                                                                   | 'query/contributions', 'query/score'                     |
+| gam, gamClassifier   | 'solver/deviance', 'solver/penalisedDeviance', 'solver/edf', 'solver/criterion', 'solver/scale', 'solver/gradNorm', 'solver/change', 'solver/coef', 'solver/logLambda' | 'query/contributions', 'query/score', 'query/std'        |
 
 ### Searches
 

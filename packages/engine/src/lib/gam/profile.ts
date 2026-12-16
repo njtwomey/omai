@@ -9,6 +9,7 @@
 import type { DispersionFamily } from '../dists/families/index.ts'
 import { fminbound } from '../optim/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
+import type { TraceTarget } from '../trace/index.ts'
 import { fitGamOuter, type OuterState } from './outer.ts'
 import { type GamHyper, type GamProblem, gamProblem } from './pirls.ts'
 
@@ -32,7 +33,8 @@ export interface ProfiledFit {
  * @param y - The response.
  * @param hyper - The hyperparameters; the family is replaced by `make(parameter)`, the iteration is `outer`, the method `reml`.
  * @param options - `make` (the family at a parameter), `bounds` (the search interval), `log` (search the logarithm,
- *   default false), `tol` (on the parameter, or its logarithm; default 1e-3) and the prior `weights`.
+ *   default false), `tol` (on the parameter, or its logarithm; default 1e-3) and the prior `weights`; `tracer`, `policy`
+ *   and `parent` record the outer fit of every parameter tried.
  * @returns The fit at the estimated parameter and the evaluations made.
  * @concept generalized-additive-models
  * @example
@@ -59,7 +61,7 @@ export function profileFamilyParameter(
     readonly log?: boolean
     readonly tol?: number
     readonly weights?: TensorLike
-  },
+  } & TraceTarget,
 ): ProfiledFit {
   const evaluations: { parameter: number; criterion: number }[] = []
   let warm: number[] | undefined
@@ -72,7 +74,7 @@ export function profileFamilyParameter(
       sp: warm === undefined ? hyper.sp : warm.map(Math.exp),
     }
     const problem = gamProblem(x, y, h, options.weights)
-    const { state } = fitGamOuter(problem, h)
+    const { state } = fitGamOuter(problem, h, undefined, options)
     warm = state.logLambda
     return { problem, state }
   }
