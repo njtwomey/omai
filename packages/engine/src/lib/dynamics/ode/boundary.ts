@@ -310,6 +310,8 @@ export function solveBvpAlgorithm(
     },
     done: (s) =>
       s.status === null ? undefined : s.status === 0 ? 'converged' : s.status === 2 ? 'diverged' : 'failed',
+    reason: (_s, _t, status) =>
+      status === 'converged' ? 'the residuals and the boundary conditions are within their tolerances' : undefined,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as BvpState,
   }
@@ -459,6 +461,10 @@ function shootingAlgorithm(
       ctx.log('shoot/slope', Float64Array.from(next.x))
       return next
     },
+    reason: (s, t, status) =>
+      status === 'converged'
+        ? `the boundary miss or the Newton step fell below its tolerance (iteration ${t})`
+        : inner.reason?.(s, t, status),
   }
 }
 

@@ -52,6 +52,7 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  toleranceStop,
 } from '../trace/index.ts'
 import { flatOf, matrixOf, vectorOf } from './_vector.ts'
 import { analyticObjective } from './analytic.ts'
@@ -686,6 +687,10 @@ export function convolutionalDictionaryLearningAlgorithm(
       return next
     },
     done: (s) => (!Number.isFinite(s.objective) ? 'diverged' : s.change < tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the relative change of the objective fell below tol', s.change, tol)
+        : undefined,
     observe: (s) => ({
       metrics: {
         objective: s.objective,

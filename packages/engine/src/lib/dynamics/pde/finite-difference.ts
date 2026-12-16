@@ -21,6 +21,7 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  toleranceStop,
   withContract,
 } from '../../trace/index.ts'
 import { csrApply, rowOf, shiftedLu, sparseLuSolve } from './_linear.ts'
@@ -712,6 +713,8 @@ function sweepAlgorithm(
       return advancePoisson(s, next, residualOf, ctx)
     },
     done: (s) => (s.residual <= tol ? 'converged' : Number.isFinite(s.residual) ? undefined : 'diverged'),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('the relative residual fell to tol', s.residual, tol) : undefined,
     observe: (s) => ({ metrics: { residual: s.residual } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PoissonState,
@@ -1008,6 +1011,8 @@ function multigridPoisson(
       return advancePoisson(s, u, residualOf, ctx)
     },
     done: (s) => (s.residual <= tol ? 'converged' : Number.isFinite(s.residual) ? undefined : 'diverged'),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('the relative residual fell to tol', s.residual, tol) : undefined,
     observe: (s) => ({ metrics: { residual: s.residual } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PoissonState,

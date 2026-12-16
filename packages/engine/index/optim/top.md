@@ -13,9 +13,9 @@ Part of [optim](../optim.md).
 - function `cagrad`: CAGrad: the direction maximising the worst task's improvement near the average gradient. `src/lib/optim/multitask.ts:204` `omai-engine/optim`
 - function `coinBettingRegretBound`: Regret bound of the KT coin-betting learner. `src/lib/optim/coin-betting.ts:110` `omai-engine/optim`
 - function `combineGradients`: Combine several task gradients by a named rule. `src/lib/optim/multitask.ts:261` `omai-engine/optim`
-- function `convolutionalDictionaryLearning`: Learn filters and sparse activation maps from a signal. `src/lib/optim/convolutional-sparse.ts:754` `omai-engine/optim`
-- function `convolutionalSparseCode`: Sparse activations of known filters in a signal: where does each occur? `src/lib/optim/convolutional-sparse.ts:298` `omai-engine/optim`
-- function `convolutionalSynthesis`: Sum of filters convolved with sparse activation maps: the signal they make. `src/lib/optim/convolutional-sparse.ts:144` `omai-engine/optim`
+- function `convolutionalDictionaryLearning`: Learn filters and sparse activation maps from a signal. `src/lib/optim/convolutional-sparse.ts:759` `omai-engine/optim`
+- function `convolutionalSparseCode`: Sparse activations of known filters in a signal: where does each occur? `src/lib/optim/convolutional-sparse.ts:299` `omai-engine/optim`
+- function `convolutionalSynthesis`: Sum of filters convolved with sparse activation maps: the signal they make. `src/lib/optim/convolutional-sparse.ts:145` `omai-engine/optim`
 - function `fista`: Accelerated proximal gradient for composite objectives. `src/lib/optim/splitting.ts:256` `omai-engine/optim`
 - function `fitBezierCurve`: Fit the control point of a Bezier curve that connects two minima. `src/lib/optim/landscape.ts:386` `omai-engine/optim`
 - function `gradNormWeights`: GradNorm: steer the task weights so the gradient norms follow their targets. `src/lib/optim/multitask.ts:418` `omai-engine/optim`
@@ -52,8 +52,8 @@ Part of [optim](../optim.md).
 - algorithm `coinBetting`: Parameter-free online learner by coin betting (KT bettor, no step size). `src/lib/optim/coin-betting.ts:61` `omai-engine/optim`
 - algorithm `conicBarrierAlgorithm`: Barrier method for conic programs. `src/lib/optim/conic.ts:296` `omai-engine/optim`
 - algorithm `consensusAdmmAlgorithm`: Consensus ADMM. `src/lib/optim/admm.ts:423` `omai-engine/optim`
-- algorithm `convolutionalDictionaryLearningAlgorithm`: Learn shift-invariant filters and their sparse activations from one signal. `src/lib/optim/convolutional-sparse.ts:590` `omai-engine/optim`
-- algorithm `convolutionalSparseCodeAlgorithm`: Convolutional lasso over filters by proximal gradient, FISTA or ISTA. `src/lib/optim/convolutional-sparse.ts:213` `omai-engine/optim`
+- algorithm `convolutionalDictionaryLearningAlgorithm`: Learn shift-invariant filters and their sparse activations from one signal. `src/lib/optim/convolutional-sparse.ts:591` `omai-engine/optim`
+- algorithm `convolutionalSparseCodeAlgorithm`: Convolutional lasso over filters by proximal gradient, FISTA or ISTA. `src/lib/optim/convolutional-sparse.ts:214` `omai-engine/optim`
 - algorithm `cosampAlgorithm`: CoSaMP sparse recovery. `src/lib/optim/sparse.ts:389` `omai-engine/optim`
 - algorithm `emdAlgorithm`: Exact optimal transport between histograms. `src/lib/optim/transport.ts:198` `omai-engine/optim`
 - algorithm `entropicGromovWassersteinAlgorithm`: Entropic Gromov-Wasserstein transport. `src/lib/optim/gromov.ts:279` `omai-engine/optim`

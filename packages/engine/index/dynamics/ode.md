@@ -18,7 +18,7 @@ Part of [dynamics](../dynamics.md).
 - function `radau`: The three-stage Radau IIA method of order 5 for stiff problems. `src/lib/dynamics/ode/implicit.ts:97` `omai-engine/dynamics/ode`
 - function `rk4`: The classical fourth-order Runge-Kutta stepper. `src/lib/dynamics/ode/explicit.ts:326` `omai-engine/dynamics/ode`
 - function `rk45`: scipy's RK45 (Dormand-Prince 5/4). `src/lib/dynamics/ode/adaptive.ts:496` `omai-engine/dynamics/ode`
-- function `solveBvp`: Boundary value problems by collocation. `src/lib/dynamics/ode/boundary.ts:378` `omai-engine/dynamics/ode`
+- function `solveBvp`: Boundary value problems by collocation. `src/lib/dynamics/ode/boundary.ts:380` `omai-engine/dynamics/ode`
 - function `solveDae`: Solve a differential-algebraic equation. `src/lib/dynamics/ode/dae.ts:104` `omai-engine/dynamics/ode`
 - function `solveIvp`: Solve an initial value problem with scipy's solve_ivp semantics. `src/lib/dynamics/ode/solve-ivp.ts:674` `omai-engine/dynamics/ode`
 - function `stabilityRegion`: Stability region of a Runge-Kutta method. `src/lib/dynamics/ode/convergence.ts:293` `omai-engine/dynamics/ode`
@@ -26,8 +26,8 @@ Part of [dynamics](../dynamics.md).
 - function `workPrecision`: A work-precision diagram. `src/lib/dynamics/ode/convergence.ts:595` `omai-engine/dynamics/ode`
 
 - algorithm `flowAlgorithm`: Integrate a vector field step by step. `src/lib/dynamics/ode/flow.ts:76` `omai-engine/dynamics/ode`
-- algorithm `multipleShootingAlgorithm`: Boundary-value problem by multiple shooting. `src/lib/dynamics/ode/boundary.ts:592` `omai-engine/dynamics/ode`
-- algorithm `singleShootingAlgorithm`: Boundary-value problem by single shooting. `src/lib/dynamics/ode/boundary.ts:503` `omai-engine/dynamics/ode`
+- algorithm `multipleShootingAlgorithm`: Boundary-value problem by multiple shooting. `src/lib/dynamics/ode/boundary.ts:598` `omai-engine/dynamics/ode`
+- algorithm `singleShootingAlgorithm`: Boundary-value problem by single shooting. `src/lib/dynamics/ode/boundary.ts:509` `omai-engine/dynamics/ode`
 - algorithm `solveBvpAlgorithm`: Boundary-value problem solver, stepped. `src/lib/dynamics/ode/boundary.ts:144` `omai-engine/dynamics/ode`
 - algorithm `solveIvpAlgorithm`: An ODE solve stepped one accepted step at a time. `src/lib/dynamics/ode/solve-ivp.ts:416` `omai-engine/dynamics/ode`
 - algorithm `symplecticAlgorithm`: Symplectic integration of a separable Hamiltonian system. `src/lib/dynamics/ode/symplectic.ts:213` `omai-engine/dynamics/ode`

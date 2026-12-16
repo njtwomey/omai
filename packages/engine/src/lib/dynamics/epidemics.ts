@@ -241,6 +241,8 @@ export function epidemicAlgorithm(options: EpidemicOptions = {}): Algorithm<Epid
       return { x, y, vx, vy, still: s.still, state }
     },
     done: (s) => (s.state.some((v) => v === 1 || v === 2) ? undefined : 'converged'),
+    reason: (_s, t, status) =>
+      status === 'converged' ? `nobody is exposed or infectious after ${t} steps` : undefined,
     observe: (s) => {
       const [sus, exp, inf, rec] = seirCounts(s)
       return { metrics: { susceptible: sus, exposed: exp, infectious: inf, recovered: rec } }

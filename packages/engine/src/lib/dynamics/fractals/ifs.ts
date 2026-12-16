@@ -359,6 +359,7 @@ export function ifsDeterministic(
       return { mask, lit, changed, iteration: s.iteration + 1 }
     },
     done: (s) => (s.iteration > 0 && s.changed === 0 ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? 'no pixel changed in the last iteration' : undefined),
     observe: (s) => ({
       metrics: { 'set/pixels': s.lit, 'set/changed': s.changed, 'ifs/dimension': safeDimension(ifs) },
       tensors: { 'set/mask': { role: 'state', value: s.mask, shape: [N, N] } },
