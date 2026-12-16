@@ -410,6 +410,10 @@
                   "left": 1,
                   "right": 2,
                   "order": 0,
+                  "drawn": {
+                    "kind": "key",
+                    "words": [40670922,2425768738]
+                  },
                   "split": {
                     "feature": 0,
                     "threshold": 2.45,
@@ -532,6 +536,10 @@
                   "left": 3,
                   "right": 4,
                   "order": 2,
+                  "drawn": {
+                    "kind": "key",
+                    "words": [1357276996,2629569054]
+                  },
                   "split": {
                     "feature": 1,
                     "threshold": 1.75,
@@ -630,6 +638,10 @@
                   "left": 5,
                   "right": 6,
                   "order": 3,
+                  "drawn": {
+                    "kind": "key",
+                    "words": [3849303556,2503896026]
+                  },
                   "split": {
                     "feature": 0,
                     "threshold": 4.95,

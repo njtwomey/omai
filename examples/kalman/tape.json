@@ -15,7 +15,8 @@
         "metrics": {
           "logLikelihood": {
             "description": "log p(z_1..t)",
-            "direction": "higher"
+            "direction": "higher",
+            "quantity": "evidence"
           },
           "nis": {
             "description": "normalised innovation squared of this step"
@@ -24,7 +25,8 @@
         "tensors": {
           "x": {
             "role": "state",
-            "description": "the filtered mean"
+            "description": "the filtered mean",
+            "shape": ["state"]
           }
         },
         "messages": {},
@@ -779,7 +781,8 @@
       "summary": {
         "logLikelihood": -475.3924431742779,
         "nis": 1.9843193169506188
-      }
+      },
+      "reason": "all 150 observations filtered"
     }
   ]
 }
