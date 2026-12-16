@@ -38,10 +38,13 @@ import {
   type Contract,
   channels,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  toleranceStop,
+  withContract,
 } from '../trace/index.ts'
 import { positiveInteger, primalNumbers, traceOf } from './_shared.ts'
 import { type CovarianceFunction, sampleGaussianProcess } from './gaussian-processes.ts'
@@ -77,6 +80,9 @@ export const pointProcessContract: Contract<EventState, PointProcessPath> = defi
   'pp/count': scalar({ description: 'events so far', direction: 'higher' }),
 })
 
+/** The contract of the processes that have no intensity at a candidate. */
+const { 'pp/intensity': _intensity, ...unmarkedContract } = pointProcessContract
+
 /** One proposal of an event simulation: the candidate time, whether it is accepted, and the memory after it. */
 interface EventProposal {
   readonly t: number
@@ -91,14 +97,16 @@ function eventAlgorithm(
   config: Record<string, number>,
   horizon: number,
   propose: (s: EventState, key: Key) => EventProposal,
+  { intensity: hasIntensity = true }: { readonly intensity?: boolean } = {},
 ): Algorithm<EventState, PointProcessPath> {
   if (!(horizon > 0 && Number.isFinite(horizon))) throw new OmaiError('value', `${name}: the horizon must be > 0`)
   return {
     name,
     config: { ...config, horizon },
-    schema: channels({
-      metrics: { t: { description: 'the clock' }, count: { description: 'events so far' } },
-    }),
+    schema: withContract(
+      channels({ metrics: { t: { description: 'the clock' }, count: { description: 'events so far' } } }),
+      hasIntensity ? pointProcessContract : unmarkedContract,
+    ),
     init: () => ({
       t: 0,
       events: undefined,
@@ -134,6 +142,7 @@ function eventAlgorithm(
         : { ...s, t: p.t, memory: p.memory, candidate, intensity, accepted }
     },
     done: (s) => (s.finished ? 'completed' : undefined),
+    reason: () => 'the horizon was reached',
     observe: (s) => ({ metrics: { t: s.t, count: s.count } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as EventState,
@@ -334,12 +343,18 @@ export function renewalProcessAlgorithm(
   interarrival: Distribution,
   horizon: number,
 ): Algorithm<EventState, PointProcessPath> {
-  return eventAlgorithm('renewal-process', {}, horizon, (s, k) => {
-    const gap = primalNumbers(interarrival.sample(k, [1]))[0] ?? Number.NaN
-    if (!(gap >= 0)) throw new OmaiError('value', 'renewalProcess: gaps must be non-negative')
-    // a zero gap would not advance the clock: nudge by the smallest step
-    return { t: s.t + Math.max(gap, Number.MIN_VALUE), accept: true, memory: 0 }
-  })
+  return eventAlgorithm(
+    'renewal-process',
+    {},
+    horizon,
+    (s, k) => {
+      const gap = primalNumbers(interarrival.sample(k, [1]))[0] ?? Number.NaN
+      if (!(gap >= 0)) throw new OmaiError('value', 'renewalProcess: gaps must be non-negative')
+      // a zero gap would not advance the clock: nudge by the smallest step
+      return { t: s.t + Math.max(gap, Number.MIN_VALUE), accept: true, memory: 0 }
+    },
+    { intensity: false },
+  )
 }
 
 /**
@@ -612,7 +627,10 @@ export function hawkesEmAlgorithm(
     name: 'hawkes-em',
     config: { events: n, horizon },
     schema: channels({
-      metrics: { logLikelihood: { description: 'log-likelihood', direction: 'higher' } },
+      metrics: {
+        logLikelihood: { description: 'log-likelihood', quantity: 'objective', direction: 'higher' },
+        change: { description: 'the largest relative change of a parameter', quantity: 'change', direction: 'lower' },
+      },
     }),
     init: () => ({ ...init, logLikelihood: ll(init.mu, init.alpha, init.beta), change: Number.POSITIVE_INFINITY }),
     step: (s) => {
@@ -662,8 +680,18 @@ export function hawkesEmAlgorithm(
       )
       return { mu, alpha, beta, logLikelihood: value, change }
     },
-    done: (s) => (s.change <= tol ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { logLikelihood: s.logLikelihood } }),
+    done: (s) => divergedIfNotFinite(s.logLikelihood) ?? (s.change <= tol ? 'converged' : undefined),
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the log-likelihood is not finite'
+      return toleranceStop('relative parameter change below tolerance', s.change, tol)
+    },
+    // Before the first iteration nothing has changed yet, so there is no change to show.
+    observe: (s) => ({
+      metrics: {
+        logLikelihood: s.logLikelihood,
+        ...(s.change === Number.POSITIVE_INFINITY ? {} : { change: s.change }),
+      },
+    }),
   }
 }
 

@@ -40,17 +40,22 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   Log,
   type LogSpec,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../trace/index.ts'
 import { sampleColumn } from './_columns.ts'
+import { traceOf } from './_shared.ts'
 import type { ScoreNetwork } from './diffusion-training.ts'
 import { type FlowPath, flowPathCoefficients } from './flow-paths.ts'
+import type { TraceOptions } from './paths.ts'
 
 /**
  * A velocity model of a flow: the predicted velocity for a batch `[N, ...]` of points at one time or a time per row.
@@ -236,8 +241,16 @@ export type FlowTrainPath = 'flow/loss' | 'flow/gradNorm'
 
 /** The contract of the trainer. */
 export const flowTrainContract: Contract<TrainState, FlowTrainPath> = defineContract({
-  'flow/loss': scalar({ description: 'the flow-matching loss of the minibatch', direction: 'lower' }),
-  'flow/gradNorm': scalar({ description: 'the norm of the gradient of the minibatch loss' }),
+  'flow/loss': scalar({
+    description: 'the flow-matching loss of the minibatch',
+    quantity: 'objective',
+    direction: 'lower',
+  }),
+  'flow/gradNorm': scalar({
+    description: 'the norm of the gradient of the minibatch loss',
+    quantity: 'stationarity',
+    direction: 'lower',
+  }),
 })
 
 /** What the trainer's paths keep by default. */
@@ -317,7 +330,12 @@ export function flowMatchingTrainer(options: FlowTrainerOptions): Algorithm<Trai
       ctx.log('flow/gradNorm', next.gradNorm)
       return next
     },
-    done: (state) => (state.step >= steps ? 'completed' : undefined),
+    schema: withContract(channels({}), flowTrainContract),
+    done: (state) =>
+      (state.step > 0 ? divergedIfNotFinite(state.loss, state.gradNorm) : undefined) ??
+      (state.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the loss or its gradient is not finite' : 'every training step has been taken',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as TrainState,
   }
@@ -325,7 +343,8 @@ export function flowMatchingTrainer(options: FlowTrainerOptions): Algorithm<Trai
 
 /** Options of {@link trainFlowMatching}. */
 export interface TrainFlowOptions
-  extends Omit<FlowTrainerOptions, 'data' | 'network' | 'optimizer' | 'steps' | 'batchSize'> {
+  extends Omit<FlowTrainerOptions, 'data' | 'network' | 'optimizer' | 'steps' | 'batchSize'>,
+    TraceOptions {
   readonly steps: number
   /** Adam's learning rate (default 2e-3), unless an optimiser is given. */
   readonly rate?: number
@@ -348,11 +367,12 @@ export interface TrainedFlow {
 
 /**
  * Train a velocity network by flow matching and return it as a model: {@link flowMatchingTrainer} run for `steps` steps
- * with Adam (or the optimiser given).
+ * with Adam (or the optimiser given). A loss or gradient that is not finite ends the run at once, as `diverged`.
  *
  * @param network - The velocity network (`scoreNetwork({ dim })`).
  * @param data - The training data `[M, D]`.
- * @param options - Steps, learning rate, batch size, key, path, coupling, time density, paired noise and a progress callback.
+ * @param options - Steps, learning rate, batch size, key, path, coupling, time density, paired noise, a progress callback
+ *   and the tracer and policy of the run.
  * @returns The final parameters, the velocity model, the losses and the training state.
  * @concept flow-matching
  * @index function Train a velocity network by flow matching and get it back as a FlowModel.
@@ -364,9 +384,9 @@ export interface TrainedFlow {
  * ```
  */
 export function trainFlowMatching(network: ScoreNetwork, data: TensorLike, options: TrainFlowOptions): TrainedFlow {
-  const { steps, rate, optimizer, batch, key, onProgress, ...rest } = options
+  const { steps, rate, optimizer, batch, key, onProgress, tracer, policy, parent, runId, ...path } = options
   const algorithm = flowMatchingTrainer({
-    ...rest,
+    ...path,
     data,
     network,
     optimizer: optimizer ?? adam({ learningRate: rate ?? 2e-3 }),
@@ -383,7 +403,7 @@ export function trainFlowMatching(network: ScoreNetwork, data: TensorLike, optio
       return next
     },
   }
-  const { state } = runAlgorithm(tracked, { maxSteps: steps, key: key ?? makeKey(0) })
+  const { state } = runAlgorithm(tracked, { ...traceOf(options), maxSteps: steps, key: key ?? makeKey(0) })
   return { params: state.params, model: networkFlow(network, state.params), losses, state }
 }
 

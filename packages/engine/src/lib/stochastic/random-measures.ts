@@ -316,6 +316,7 @@ export function polyaUrnAlgorithm(alpha: number, base: Distribution): Algorithm<
   return {
     name: 'polya-urn',
     config: { alpha },
+    schema: channels({ metrics: { value: { description: 'the value drawn' } } }),
     init: () => ({ draws: undefined, count: 0 }),
     step: (s, ctx) => {
       const u = (uniform(foldIn(ctx.key, 0), [1]).data[0] ?? 0) * (alpha + s.count)
@@ -330,6 +331,7 @@ export function polyaUrnAlgorithm(alpha: number, base: Distribution): Algorithm<
       }
       return { draws: { item: value, previous: s.draws }, count: s.count + 1 }
     },
+    observe: (s) => ({ metrics: s.draws === undefined ? {} : { value: s.draws.item } }),
   }
 }
 
