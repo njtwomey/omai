@@ -1,5 +1,5 @@
 omai-engine/agents	463	3361af7bb437
-omai-engine/anomaly	91	24c755e00558
+omai-engine/anomaly	117	e6dbbf7ce39e
 omai-engine/autodiff	62	03028cbffb14
 omai-engine/base	89	ede79f773557
 omai-engine/causal	145	d7654979b881
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	22941	60f41a4b53bb
+total	22967	9812e5c20a01

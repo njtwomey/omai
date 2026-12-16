@@ -1,0 +1,221 @@
+/**
+ * What the outlier detectors can report: while fitting, what each records at every step; for a query, what lies behind
+ * its anomaly score (the path lengths in the trees, the neighbourhood and its densities, the tail probabilities of each
+ * feature, the projection onto the principal axes). The interfaces give the type each channel is read as, and the tables
+ * beside them are what the estimators declare.
+ *
+ * @index structure The typed channels of the outlier detectors.
+ */
+
+import type { Tensor } from '../tensor/index.ts'
+import {
+  type ChannelTable,
+  type CountSteps,
+  onceChannel,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../trace/index.ts'
+
+const { real, integer, float64 } = stepChannels
+
+const perQuery = (description: string) => onceChannel(description, valueTypes.float64(['queries']))
+const perFeature = (description: string) => onceChannel(description, valueTypes.float64(['queries', 'features']))
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Isolation forests.
+
+/** What a fit of an isolation forest can report, tree by tree. */
+export interface IsolationFitChannels {
+  readonly 'forest/trees': CountSteps
+  readonly 'forest/scoreChange': RealSteps
+  readonly 'solver/scores': TensorSteps
+  readonly 'solver/meanPaths': TensorSteps
+}
+
+/** The fit channels of the isolation forests. */
+export const ISOLATION_FIT: ChannelTable<IsolationFitChannels> = {
+  'forest/trees': integer('the isolation trees grown so far'),
+  'forest/scoreChange': real('the mean absolute change in the anomaly scores', 'lower'),
+  'solver/scores': float64('the anomaly score of each training row', 'rows'),
+  'solver/meanPaths': float64('the mean path length of each training row', 'rows'),
+}
+
+/** What lies behind a score of an isolation forest. */
+export interface IsolationPredictChannels {
+  /** The path length of each query in each tree `[queries, trees]`. */
+  readonly 'query/paths': Tensor<'float64'>
+  /** The path length averaged over the trees `[queries]`; the score is `2^(-meanPath / c)`. */
+  readonly 'query/meanPath': Tensor<'float64'>
+}
+
+/** The predict channels of the isolation forests. */
+export const ISOLATION_PREDICT: ChannelTable<IsolationPredictChannels> = {
+  'query/paths': onceChannel('the path length of each query in each tree', valueTypes.float64(['queries', 'trees'])),
+  'query/meanPath': perQuery('the path length of each query averaged over the trees'),
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Neighbour detectors.
+
+/** What a fit of the local outlier factor can report. */
+export interface LofFitChannels {
+  readonly 'solver/stage': CountSteps
+  readonly 'solver/maxFactor': RealSteps
+  readonly 'solver/kDistance': TensorSteps
+  readonly 'solver/lrd': TensorSteps
+  readonly 'solver/lof': TensorSteps
+}
+
+const stage = integer('the stage reached')
+const maxFactor = real('the largest factor among the training rows')
+
+/** The fit channels of `localOutlierFactor`. */
+export const LOF_FIT: ChannelTable<LofFitChannels> = {
+  'solver/stage': stage,
+  'solver/maxFactor': maxFactor,
+  'solver/kDistance': float64('the distance to the k-th neighbour of each row', 'rows'),
+  'solver/lrd': float64('the local reachability density of each row', 'rows'),
+  'solver/lof': float64('the local outlier factor of each row', 'rows'),
+}
+
+/** What a fit of the connectivity-based outlier factor can report. */
+export interface CofFitChannels {
+  readonly 'solver/stage': CountSteps
+  readonly 'solver/maxFactor': RealSteps
+  readonly 'solver/acDist': TensorSteps
+  readonly 'solver/cof': TensorSteps
+}
+
+/** The fit channels of `connectivityOutlierFactor`. */
+export const COF_FIT: ChannelTable<CofFitChannels> = {
+  'solver/stage': stage,
+  'solver/maxFactor': maxFactor,
+  'solver/acDist': float64('the average chaining distance of each row', 'rows'),
+  'solver/cof': float64('the connectivity-based outlier factor of each row', 'rows'),
+}
+
+/** What a fit of the neighbour-distance detector can report. */
+export interface KnnDetectorFitChannels {
+  readonly 'solver/stage': CountSteps
+  readonly 'solver/maxScore': RealSteps
+  readonly 'solver/scores': TensorSteps
+}
+
+/** The fit channels of `knnDetector`. */
+export const KNN_DETECTOR_FIT: ChannelTable<KnnDetectorFitChannels> = {
+  'solver/stage': stage,
+  'solver/maxScore': real('the largest score among the training rows'),
+  'solver/scores': float64('the neighbour-distance score of each row', 'rows'),
+}
+
+/** The neighbourhood behind a neighbour detector's score. */
+export interface NeighbourPredictChannels {
+  /** The nearest training rows of each query `[queries, neighbours]`, nearest first. */
+  readonly 'query/neighbours': Tensor<'int32'>
+  /** Their distances `[queries, neighbours]`. */
+  readonly 'query/distances': Tensor<'float64'>
+}
+
+/** The predict channels of `knnDetector`. */
+export const NEIGHBOUR_PREDICT: ChannelTable<NeighbourPredictChannels> = {
+  'query/neighbours': onceChannel(
+    'the nearest training rows of each query',
+    valueTypes.int32(['queries', 'neighbours']),
+  ),
+  'query/distances': onceChannel('their distances', valueTypes.float64(['queries', 'neighbours'])),
+}
+
+/** What lies behind a local outlier factor. */
+export interface LofPredictChannels extends NeighbourPredictChannels {
+  /** The reachability distance of each query from each neighbour `[queries, neighbours]`. */
+  readonly 'query/reach': Tensor<'float64'>
+  /** The local reachability density of each query `[queries]`. */
+  readonly 'query/lrd': Tensor<'float64'>
+}
+
+/** The predict channels of `localOutlierFactor`. */
+export const LOF_PREDICT: ChannelTable<LofPredictChannels> = {
+  ...NEIGHBOUR_PREDICT,
+  'query/reach': onceChannel(
+    'the reachability distance of each query from each neighbour',
+    valueTypes.float64(['queries', 'neighbours']),
+  ),
+  'query/lrd': perQuery('the local reachability density of each query'),
+}
+
+/** What lies behind a connectivity-based outlier factor. */
+export interface CofPredictChannels extends NeighbourPredictChannels {
+  /** The average chaining distance of each query with its neighbours `[queries]`. */
+  readonly 'query/chaining': Tensor<'float64'>
+}
+
+/** The predict channels of `connectivityOutlierFactor`. */
+export const COF_PREDICT: ChannelTable<CofPredictChannels> = {
+  ...NEIGHBOUR_PREDICT,
+  'query/chaining': perQuery('the average chaining distance of each query with its neighbours'),
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Marginal detectors.
+
+/** What each feature adds to an HBOS score. */
+export interface HbosPredictChannels {
+  /** Minus the log of the height of each value's bin `[queries, features]`; a row's terms add up to its score. */
+  readonly 'query/contributions': Tensor<'float64'>
+}
+
+/** The predict channels of `hbos`. */
+export const HBOS_PREDICT: ChannelTable<HbosPredictChannels> = {
+  'query/contributions': perFeature('minus the log of the height of the bin each value falls in'),
+}
+
+/** The tail terms behind an ECOD score. */
+export interface EcodPredictChannels {
+  /** Minus the log of each value's left-tail probability `[queries, features]`. */
+  readonly 'query/left': Tensor<'float64'>
+  /** Minus the log of its right-tail probability `[queries, features]`. */
+  readonly 'query/right': Tensor<'float64'>
+  /** The tail on the side each feature's skewness points away from `[queries, features]`. */
+  readonly 'query/skewed': Tensor<'float64'>
+  /** The terms of the largest of the three sums `[queries, features]`; a row's terms add up to its score. */
+  readonly 'query/contributions': Tensor<'float64'>
+}
+
+/** The predict channels of `ecod` and `copod`. */
+export const ECOD_PREDICT: ChannelTable<EcodPredictChannels> = {
+  'query/left': perFeature('minus the log of the left-tail probability of each value'),
+  'query/right': perFeature('minus the log of the right-tail probability of each value'),
+  'query/skewed': perFeature('the tail term on the side the skewness of the feature chooses'),
+  'query/contributions': perFeature('the terms of the largest of the three sums, which add up to the score'),
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The principal-component detector.
+
+/** What lies behind a score of the principal-component detector. */
+export interface PcaDetectorPredictChannels {
+  /** The coordinates of each query on the kept axes `[queries, components]`. */
+  readonly 'query/projections': Tensor<'float64'>
+  /** Each query rebuilt from them `[queries, features]`. */
+  readonly 'query/reconstruction': Tensor<'float64'>
+  /** The squared residual of each feature `[queries, features]`; a row's terms add up to Q. */
+  readonly 'query/contributions': Tensor<'float64'>
+  /** The squared reconstruction residual `[queries]`. */
+  readonly 'query/q': Tensor<'float64'>
+  /** Hotelling's T-squared `[queries]`. */
+  readonly 'query/t2': Tensor<'float64'>
+}
+
+/** The predict channels of `pcaDetector`. */
+export const PCA_DETECTOR_PREDICT: ChannelTable<PcaDetectorPredictChannels> = {
+  'query/projections': onceChannel(
+    'the coordinates of each query on the kept principal axes',
+    valueTypes.float64(['queries', 'components']),
+  ),
+  'query/reconstruction': perFeature('each query rebuilt from the kept axes'),
+  'query/contributions': perFeature('the squared residual of each feature, which add up to Q'),
+  'query/q': perQuery('the squared reconstruction residual Q'),
+  'query/t2': perQuery('Hotelling’s T-squared'),
+}

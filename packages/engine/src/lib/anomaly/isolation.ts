@@ -8,14 +8,17 @@
 
 import { EULER_GAMMA, type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
 import {
+  type Chain,
   ExplainedEstimatorClass,
   type Fitted,
-  type IterativeEstimator,
   type IterativeFitted,
   isMatrixView,
-  iterative,
   type MatrixView,
   matrixView,
+  type ObservableEstimator,
+  type OutlierAnswers,
+  observable,
+  type PredictChain,
 } from '../learn/index.ts'
 import { foldIn, type Key, normal, subsample, uniformStream } from '../random/index.ts'
 import { bool, dict, int, real } from '../space/index.ts'
@@ -26,11 +29,17 @@ import {
   channels,
   defineContract,
   derived,
-  Log,
   scalar,
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
+import { chainVerbs, matrix, outlierAnswers, plain, vector } from './_chains.ts'
+import {
+  ISOLATION_FIT,
+  ISOLATION_PREDICT,
+  type IsolationFitChannels,
+  type IsolationPredictChannels,
+} from './channels.ts'
 import { contaminationThreshold, type OutlierVerbs, outlierExposition, outlierVerbs } from './combine.ts'
 
 /**
@@ -399,17 +408,46 @@ export type IsolationForestParams = {
 /** A fitted isolation forest. */
 export type FittedIsolationForest = IterativeFitted<IsolationForestParams, OutlierVerbs>
 
-function forestVerbs(p: IsolationForestParams): OutlierVerbs {
+/** The query chain of an isolation forest: each query's path length in every tree, their mean and the score of it. */
+function forestChain(p: IsolationForestParams): Chain<OutlierAnswers, IsolationPredictChannels> {
   const c = Math.max(averagePathLength(p.maxSamples), 1e-12)
-  const paths = (x: TensorLike): number[] => {
-    const m = matrixView(x, 'isolationForest', { nFeatures: p.nFeaturesIn })
-    if (p.trees.length === 0) return new Array<number>(m.n).fill(c)
-    return Array.from({ length: m.n }, (_, i) => {
-      const point = Array.from(m.data.subarray(i * m.d, (i + 1) * m.d))
-      return p.trees.reduce((a, t) => a + pathLength(t, point), 0) / p.trees.length
+  const trees = p.trees.length
+  return (x, step) => {
+    const rows = step('rows', () => matrixView(x, 'isolationForest', { nFeatures: p.nFeaturesIn }))
+    const paths = step('paths', () => {
+      const m = rows()
+      const out = new Float64Array(m.n * trees)
+      for (let i = 0; i < m.n; i++) {
+        const point = Array.from(m.data.subarray(i * m.d, (i + 1) * m.d))
+        for (let k = 0; k < trees; k++) out[i * trees + k] = pathLength(p.trees[k] as IsolationTree, point)
+      }
+      return out
     })
+    const means = step('mean', () => {
+      const all = paths()
+      return Array.from({ length: rows().n }, (_, i) => {
+        if (trees === 0) return c
+        let s = 0
+        for (let k = 0; k < trees; k++) s += all[i * trees + k] ?? 0
+        return s / trees
+      })
+    })
+    const scores = step('score', () => means().map((h) => 2 ** (-h / c)))
+    return {
+      answers: outlierAnswers(step, scores, p.threshold),
+      channels: {
+        'query/paths': step('query/paths', () => matrix(paths(), rows().n, trees)),
+        'query/meanPath': step('query/meanPath', () => vector(means())),
+      },
+    }
   }
-  return outlierVerbs((x) => paths(x).map((h) => 2 ** (-h / c)), p.threshold, p.nFeaturesIn)
+}
+
+function forestVerbs(
+  p: IsolationForestParams,
+  query: (x: TensorLike) => PredictChain<OutlierAnswers, IsolationPredictChannels> = plain(forestChain(p)),
+): OutlierVerbs {
+  return chainVerbs(query, p.threshold, p.nFeaturesIn)
 }
 
 /**
@@ -423,6 +461,18 @@ function forestVerbs(p: IsolationForestParams): OutlierVerbs {
  * ```
  */
 export type IsolationForestPath = 'forest/trees' | 'forest/scoreChange' | 'model/isolationPath'
+
+/** An isolation forest on the observable base. */
+export type IsolationModel = ObservableEstimator<
+  IsolationForestHyper,
+  ForestState,
+  IsolationForestParams,
+  OutlierVerbs,
+  IsolationForestPath,
+  OutlierAnswers,
+  IsolationFitChannels,
+  IsolationPredictChannels
+>
 
 /**
  * The isolation forest (sklearn.ensemble.IsolationForest; extended trees optionally) on the iterative base: trees
@@ -442,9 +492,7 @@ export type IsolationForestPath = 'forest/trees' | 'forest/scoreChange' | 'model
  * toFlat(isolationForest({ nEstimators: 30, contamination: 0.2 }).fit({ x }, { key: key(0) }).predict([[0], [20]])) // => [1, -1]
  * ```
  */
-export function isolationForest(
-  hyper: Partial<IsolationForestHyper> = {},
-): IterativeEstimator<IsolationForestHyper, ForestState, IsolationForestParams, OutlierVerbs, IsolationForestPath> {
+export function isolationForest(hyper: Partial<IsolationForestHyper> = {}): IsolationModel {
   const defaults: IsolationForestHyper = {
     nEstimators: hyper.nEstimators ?? 100,
     maxSamples: hyper.maxSamples ?? 256,
@@ -452,7 +500,16 @@ export function isolationForest(
     extended: hyper.extended ?? false,
     ...(hyper.extensionLevel === undefined ? {} : { extensionLevel: hyper.extensionLevel }),
   }
-  return iterative<IsolationForestHyper, ForestState, IsolationForestParams, OutlierVerbs, IsolationForestPath>({
+  return observable<
+    IsolationForestHyper,
+    ForestState,
+    IsolationForestParams,
+    OutlierVerbs,
+    IsolationForestPath,
+    OutlierAnswers,
+    IsolationFitChannels,
+    IsolationPredictChannels
+  >({
     name: defaults.extended ? 'extended-isolation-forest' : 'isolation-forest',
     kind: 'outlier',
     defaults,
@@ -500,7 +557,9 @@ export function isolationForest(
         nFeaturesIn: m.d,
       }
     },
-    verbs: forestVerbs,
+    channels: { fit: ISOLATION_FIT, predict: ISOLATION_PREDICT },
+    chain: forestChain,
+    verbs: (p, _h, query) => forestVerbs(p, query),
     contract: (data): Contract<ForestState, IsolationForestPath> => {
       const m = matrixView(data.x, 'isolationForest', { minSamples: 2 })
       return defineContract({
@@ -548,7 +607,6 @@ export function isolationForest(
         s.scores,
       )
     },
-    logs: { 'solver/trees': Log(), 'solver/scoreChange': Log() },
   })
 }
 
@@ -568,9 +626,7 @@ export function isolationForest(
  * toFlat(extendedIsolationForest({ nEstimators: 30, contamination: 0.2 }).fit({ x }, { key: key(0) }).predict([[0, 0], [20, 20]])) // => [1, -1]
  * ```
  */
-export function extendedIsolationForest(
-  hyper: Partial<Omit<IsolationForestHyper, 'extended'>> = {},
-): IterativeEstimator<IsolationForestHyper, ForestState, IsolationForestParams, OutlierVerbs, IsolationForestPath> {
+export function extendedIsolationForest(hyper: Partial<Omit<IsolationForestHyper, 'extended'>> = {}): IsolationModel {
   return isolationForest({ ...hyper, extended: true })
 }
 

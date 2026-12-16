@@ -9,7 +9,17 @@
 
 import { OmaiError } from '../base/index.ts'
 import { chi2, fDistribution } from '../dists/index.ts'
-import { defineEstimator, type Estimator, type Fitted, type LearnData, matrixView } from '../learn/index.ts'
+import {
+  type Chain,
+  type DirectValue,
+  type LearnData,
+  matrixView,
+  NO_CHANNELS,
+  type NoChannels,
+  type ObservableDirectEstimator,
+  type OutlierAnswers,
+  observableEstimator,
+} from '../learn/index.ts'
 import { svd } from '../numerics/linalg/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { dict, real } from '../space/index.ts'
@@ -38,7 +48,9 @@ import {
   toFlat,
   where,
 } from '../tensor/index.ts'
-import { contaminationThreshold, type OutlierVerbs, outlierVerbs } from './combine.ts'
+import { chainVerbs, outlierAnswers } from './_chains.ts'
+import { PCA_DETECTOR_PREDICT, type PcaDetectorPredictChannels } from './channels.ts'
+import { contaminationThreshold, type OutlierVerbs } from './combine.ts'
 
 /** The statistic scored: the residual `'q'`, Hotelling's `'t2'`, or `'both'` (the larger of the two over their control limits). */
 export type PcaStatistic = 'q' | 't2' | 'both'
@@ -186,7 +198,7 @@ function statisticsOf(
   p: PcaDetectorParams,
   x: TensorLike,
   who: string,
-): { q: Tensor; t2: Tensor; residual: Tensor; fitted: Tensor } {
+): { q: Tensor; t2: Tensor; residual: Tensor; fitted: Tensor; projections: Tensor } {
   const view = matrixView(x, who, { nFeatures: p.mean.length })
   const rows = fromStorage(view.data, [view.n, view.d], 'float64')
   const centred = sub(rows, asTensor(p.mean))
@@ -199,6 +211,7 @@ function statisticsOf(
     t2: sum(div(mul(scores, scores), asTensor(p.variances)), 1) as Tensor,
     residual: residual as Tensor,
     fitted: projected as Tensor,
+    projections: scores as Tensor,
   }
 }
 
@@ -211,11 +224,49 @@ function componentsFor(variances: readonly number[], request: number): number {
   return index < 0 ? variances.length : index + 1
 }
 
-function scoresOf(p: PcaDetectorParams, x: TensorLike): number[] {
-  const { q, t2 } = statisticsOf(p, x, WHO)
+/** The score of each row from its two statistics. */
+function combined(p: PcaDetectorParams, q: Tensor, t2: Tensor): number[] {
   if (p.statistic === 'q') return Array.from(toFlat(q))
   if (p.statistic === 't2') return Array.from(toFlat(t2))
   return Array.from(toFlat(maximum(div(q, Math.max(p.limits.q, 1e-300)), div(t2, p.limits.t2))))
+}
+
+function scoresOf(p: PcaDetectorParams, x: TensorLike): number[] {
+  const { q, t2 } = statisticsOf(p, x, WHO)
+  return combined(p, q, t2)
+}
+
+/** `pcaDetector` on the observable base. */
+export type PcaDetectorModel = ObservableDirectEstimator<
+  PcaDetectorHyper,
+  DirectValue<PcaDetectorParams, PcaDetectorVerbs>,
+  OutlierAnswers,
+  NoChannels,
+  PcaDetectorPredictChannels
+>
+
+/** The query chain of the detector: the projection onto the kept axes, the residual and the two statistics. */
+function pcaChain(p: PcaDetectorParams): Chain<OutlierAnswers, PcaDetectorPredictChannels> {
+  return (x, step) => {
+    const found = step('statistics', () => statisticsOf(p, x, WHO))
+    const scores = step('score', () => combined(p, found().q, found().t2))
+    return {
+      answers: outlierAnswers(step, scores, p.threshold),
+      channels: {
+        'query/projections': step('query/projections', () => found().projections as Tensor<'float64'>),
+        'query/reconstruction': step(
+          'query/reconstruction',
+          () => add(found().fitted, asTensor(p.mean)) as Tensor<'float64'>,
+        ),
+        'query/contributions': step(
+          'query/contributions',
+          () => mul(found().residual, found().residual) as Tensor<'float64'>,
+        ),
+        'query/q': step('query/q', () => found().q as Tensor<'float64'>),
+        'query/t2': step('query/t2', () => found().t2 as Tensor<'float64'>),
+      },
+    }
+  }
 }
 
 /**
@@ -239,9 +290,7 @@ function scoresOf(p: PcaDetectorParams, x: TensorLike): number[] {
  * toArray(f.predict([[2.5, 2.5], [2.5, -2.5]])) // => [1, -1]
  * ```
  */
-export function pcaDetector(
-  hyper: Partial<PcaDetectorHyper> = {},
-): Estimator<PcaDetectorHyper, Fitted<PcaDetectorParams> & PcaDetectorVerbs> {
+export function pcaDetector(hyper: Partial<PcaDetectorHyper> = {}): PcaDetectorModel {
   const full: PcaDetectorHyper = {
     nComponents: hyper.nComponents ?? 0.95,
     statistic: hyper.statistic ?? 'q',
@@ -255,10 +304,19 @@ export function pcaDetector(
     throw new OmaiError('value', `${WHO}: confidence must be in (0, 1), got ${full.confidence}`)
   if (!['q', 't2', 'both'].includes(full.statistic))
     throw new OmaiError('value', `${WHO}: statistic must be 'q', 't2' or 'both', got ${full.statistic}`)
-  return defineEstimator<PcaDetectorHyper, PcaDetectorParams, PcaDetectorVerbs>(
+  return observableEstimator<
+    PcaDetectorHyper,
+    PcaDetectorParams,
+    PcaDetectorVerbs,
+    OutlierAnswers,
+    NoChannels,
+    PcaDetectorPredictChannels
+  >(
     {
       name: 'pca-detector',
       kind: 'outlier',
+      defaults: full,
+      channels: { fit: NO_CHANNELS, predict: PCA_DETECTOR_PREDICT },
       hyperSpace: (h) =>
         dict({
           ...(h.nComponents < 1
@@ -312,20 +370,15 @@ export function pcaDetector(
             : contaminationThreshold(scoresOf(params, data.x), h.contamination)
         return { ...params, threshold }
       },
-      methods: (p): PcaDetectorVerbs => ({
-        ...outlierVerbs((x) => scoresOf(p, x), p.threshold, p.mean.length),
+      chain: pcaChain,
+      verbs: (p, _h, query): PcaDetectorVerbs => ({
+        ...chainVerbs(query, p.threshold, p.mean.length),
         statistics: (x) => {
-          const { q, t2 } = statisticsOf(p, x, WHO)
-          return { q, t2 }
+          const { channels } = query(x)
+          return { q: channels['query/q'](), t2: channels['query/t2']() }
         },
-        contributions: (x) => {
-          const { residual } = statisticsOf(p, x, WHO)
-          return mul(residual, residual) as Tensor
-        },
-        reconstruct: (x) => {
-          const { fitted } = statisticsOf(p, x, WHO)
-          return add(fitted, asTensor(p.mean)) as Tensor
-        },
+        contributions: (x) => query(x).channels['query/contributions'](),
+        reconstruct: (x) => query(x).channels['query/reconstruction'](),
       }),
     },
     full,

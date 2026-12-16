@@ -8,7 +8,17 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { defineEstimator, type Estimator, type Fitted, type LearnData, matrixView } from '../learn/index.ts'
+import {
+  type Chain,
+  type DirectValue,
+  type LearnData,
+  matrixView,
+  NO_CHANNELS,
+  type NoChannels,
+  type ObservableDirectEstimator,
+  type OutlierAnswers,
+  observableEstimator,
+} from '../learn/index.ts'
 import { bool, dict, int, real } from '../space/index.ts'
 import { type BinRule, histogram, histogramBinEdges, skewness } from '../stats/index.ts'
 import {
@@ -40,7 +50,9 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { contaminationThreshold, type OutlierVerbs, outlierVerbs } from './combine.ts'
+import { chainVerbs, matrix, outlierAnswers } from './_chains.ts'
+import { ECOD_PREDICT, type EcodPredictChannels, HBOS_PREDICT, type HbosPredictChannels } from './channels.ts'
+import { contaminationThreshold, type OutlierVerbs } from './combine.ts'
 
 /** The data as a float matrix `[n, d]`, checking the feature count when it is known. */
 function matrixOf(x: TensorLike, who: string, features?: number): Tensor {
@@ -139,6 +151,27 @@ function hbosFeatureScores(tables: HbosTables, x: TensorLike): Tensor {
   return stack(columns, 1) as Tensor
 }
 
+/** `hbos` on the observable base. */
+export type HbosModel = ObservableDirectEstimator<
+  HbosHyper,
+  DirectValue<HbosParams, HbosVerbs>,
+  OutlierAnswers,
+  NoChannels,
+  HbosPredictChannels
+>
+
+/** The query chain of HBOS: what each feature adds and the sum of it. */
+function hbosChain(p: HbosParams): Chain<OutlierAnswers, HbosPredictChannels> {
+  return (x, step) => {
+    const terms = step('terms', () => hbosFeatureScores(p, x) as Tensor<'float64'>)
+    const scores = step('score', () => flat(sum(terms(), 1)))
+    return {
+      answers: outlierAnswers(step, scores, p.threshold),
+      channels: { 'query/contributions': step('query/contributions', () => terms()) },
+    }
+  }
+}
+
 /**
  * The histogram-based outlier score (HBOS, Goldstein and Dengel 2012): a histogram per feature, its heights divided by the
  * tallest bin, and the score of a row is the sum over features of minus the log of the height of the bin its value falls
@@ -162,7 +195,7 @@ function hbosFeatureScores(tables: HbosTables, x: TensorLike): Tensor {
  * toArray(fitted.predict([[1.5], [9]])) // => [1, -1]
  * ```
  */
-export function hbos(hyper: Partial<HbosHyper> = {}): Estimator<HbosHyper, Fitted<HbosParams> & HbosVerbs> {
+export function hbos(hyper: Partial<HbosHyper> = {}): HbosModel {
   const full: HbosHyper = {
     bins: hyper.bins ?? 'sqrt',
     dynamic: hyper.dynamic ?? false,
@@ -170,10 +203,12 @@ export function hbos(hyper: Partial<HbosHyper> = {}): Estimator<HbosHyper, Fitte
     contamination: hyper.contamination ?? 0.1,
   }
   if (!(full.floor > 0)) throw new OmaiError('value', `hbos: floor must be positive, got ${full.floor}`)
-  return defineEstimator<HbosHyper, HbosParams, HbosVerbs>(
+  return observableEstimator<HbosHyper, HbosParams, HbosVerbs, OutlierAnswers, NoChannels, HbosPredictChannels>(
     {
       name: 'hbos',
       kind: 'outlier',
+      defaults: full,
+      channels: { fit: NO_CHANNELS, predict: HBOS_PREDICT },
       hyperSpace: (h) =>
         dict({
           ...(typeof h.bins === 'number' ? { bins: int(2, 200, { default: h.bins }) } : {}),
@@ -187,13 +222,11 @@ export function hbos(hyper: Partial<HbosHyper> = {}): Estimator<HbosHyper, Fitte
         const training = flat(sum(hbosFeatureScores(tables, x), 1))
         return { ...tables, threshold: contaminationThreshold(training, h.contamination) }
       },
-      methods: (p): HbosVerbs => {
-        const features = (x: TensorLike): Tensor => hbosFeatureScores(p, x)
-        return {
-          ...outlierVerbs((x) => flat(sum(features(x), 1)), p.threshold, p.edges.length),
-          featureScores: features,
-        }
-      },
+      chain: hbosChain,
+      verbs: (p, _h, query): HbosVerbs => ({
+        ...chainVerbs(query, p.threshold, p.edges.length),
+        featureScores: (x) => query(x).channels['query/contributions'](),
+      }),
     },
     full,
   )
@@ -260,9 +293,66 @@ function tailTerms(p: Pick<EcodParams, 'sorted' | 'negativeSkew'>, x: TensorLike
   return { left: stack(left, 1) as Tensor, right: stack(right, 1) as Tensor, skewed: stack(skewed, 1) as Tensor }
 }
 
-function ecodScores(p: Pick<EcodParams, 'sorted' | 'negativeSkew'>, x: TensorLike, inSample = false): number[] {
-  const t = tailTerms(p, x, inSample)
+/** The score of each row from its tail terms: the largest of the three sums over features. */
+function largestSum(t: TailTerms): number[] {
   return flat(maximum(maximum(sum(t.left, 1), sum(t.right, 1)), sum(t.skewed, 1)))
+}
+
+function ecodScores(p: Pick<EcodParams, 'sorted' | 'negativeSkew'>, x: TensorLike, inSample = false): number[] {
+  return largestSum(tailTerms(p, x, inSample))
+}
+
+/** The terms of the side that gives each row its score. */
+function winningTerms(t: TailTerms): Tensor<'float64'> {
+  const sides = [t.left, t.right, t.skewed]
+  const sums = sides.map((side) => flat(sum(side, 1)))
+  const values = sides.map((side) => flat(side))
+  const [rows = 0, features = 0] = t.left.shape
+  const out = new Float64Array(rows * features)
+  for (let i = 0; i < rows; i++) {
+    let best = 0
+    for (let s = 1; s < sides.length; s++) if ((sums[s]?.[i] ?? 0) > (sums[best]?.[i] ?? 0)) best = s
+    for (let j = 0; j < features; j++) out[i * features + j] = values[best]?.[i * features + j] ?? 0
+  }
+  return matrix(out, rows, features)
+}
+
+/** The options of a query of `ecod`: whether the rows are training rows. */
+type EcodQuery = { readonly inSample?: boolean }
+
+/** `ecod` (and `copod`) on the observable base. */
+export type EcodModel = ObservableDirectEstimator<
+  EcodHyper,
+  DirectValue<EcodParams, EcodVerbs>,
+  OutlierAnswers,
+  NoChannels,
+  EcodPredictChannels,
+  NoChannels,
+  NoChannels,
+  EcodQuery
+>
+
+/** The query chain of ECOD: the three tail terms of each value and the terms of the sum that is the score. */
+function ecodChain(p: EcodParams): Chain<OutlierAnswers, EcodPredictChannels, EcodQuery> {
+  return (x, step, options) => {
+    const inSample = options?.inSample ?? false
+    const terms = step('terms', () => tailTerms(p, x, inSample))
+    const scores = step('score', () => largestSum(terms()))
+    // `predict` takes no options: a row's side of the threshold is that of its score as a new row.
+    const asNew = step('score/new', () => (inSample ? ecodScores(p, x) : scores()))
+    return {
+      answers: {
+        predicted: outlierAnswers(step, asNew, p.threshold).predicted,
+        scores: outlierAnswers(step, scores, p.threshold).scores,
+      },
+      channels: {
+        'query/left': step('query/left', () => terms().left as Tensor<'float64'>),
+        'query/right': step('query/right', () => terms().right as Tensor<'float64'>),
+        'query/skewed': step('query/skewed', () => terms().skewed as Tensor<'float64'>),
+        'query/contributions': step('query/contributions', () => winningTerms(terms())),
+      },
+    }
+  }
 }
 
 /**
@@ -289,12 +379,22 @@ function ecodScores(p: Pick<EcodParams, 'sorted' | 'negativeSkew'>, x: TensorLik
  * toArray(fitted.scoreSamples([[2], [10]])).map((v) => Math.round(v * 1e4) / 1e4) // => [0.4055, 1.7918]
  * ```
  */
-export function ecod(hyper: Partial<EcodHyper> = {}): Estimator<EcodHyper, Fitted<EcodParams> & EcodVerbs> {
+export function ecod(hyper: Partial<EcodHyper> = {}): EcodModel {
   const full: EcodHyper = { contamination: hyper.contamination ?? 0.1 }
-  return defineEstimator<EcodHyper, EcodParams, EcodVerbs>(
+  return observableEstimator<
+    EcodHyper,
+    EcodParams,
+    EcodVerbs,
+    OutlierAnswers,
+    NoChannels,
+    EcodPredictChannels,
+    EcodQuery
+  >(
     {
       name: 'ecod',
       kind: 'outlier',
+      defaults: full,
+      channels: { fit: NO_CHANNELS, predict: ECOD_PREDICT },
       hyperSpace: (h) => dict({ contamination: real(0.01, 0.5, { default: h.contamination }) }),
       fit: (data: LearnData, h): EcodParams => {
         const x = matrixOf(data.x, 'ecod')
@@ -305,10 +405,18 @@ export function ecod(hyper: Partial<EcodHyper> = {}): Estimator<EcodHyper, Fitte
         const shape = { sorted, negativeSkew }
         return { ...shape, threshold: contaminationThreshold(ecodScores(shape, x, true), h.contamination) }
       },
-      methods: (p): EcodVerbs => ({
-        ...outlierVerbs((x) => ecodScores(p, x), p.threshold, p.sorted.length),
-        scoreSamples: (x, options) => tensor(ecodScores(p, x, options?.inSample ?? false)),
-        dimensionalScores: (x) => tailTerms(p, x),
+      chain: ecodChain,
+      verbs: (p, _h, query): EcodVerbs => ({
+        ...chainVerbs(query, p.threshold, p.sorted.length),
+        scoreSamples: (x, options) => query(x, options).answers.scores(),
+        dimensionalScores: (x) => {
+          const { channels } = query(x)
+          return {
+            left: channels['query/left'](),
+            right: channels['query/right'](),
+            skewed: channels['query/skewed'](),
+          }
+        },
       }),
     },
     full,
