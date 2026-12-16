@@ -102,8 +102,8 @@ omai-engine/svm	62	0d38827f12a9
 omai-engine/symbolic	171	ea1b7caa7ab7
 omai-engine/systems	123	554bc10ec83e
 omai-engine/tensor	263	cbfc4a8636d0
-omai-engine/text	366	79c2199d3d63
-omai-engine/text/subword	32	544e2a9ad3ce
+omai-engine/text	366	0a33f6a69e76
+omai-engine/text/subword	32	434bef8f6be7
 omai-engine/timeseries	313	8b3857af9a46
 omai-engine/trace	259	6af4d6fa527e
 omai-engine/trees	267	b34d81d9b7d9
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	23304	67fe17a29b0a
+total	23304	fd1d6c911ba1

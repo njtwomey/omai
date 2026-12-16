@@ -6,7 +6,7 @@
  */
 
 import { heap, type Json, OmaiError } from '../base/index.ts'
-import { type Algorithm, runAlgorithm, type TracePolicy, type Tracer } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, type TracePolicy, type Tracer } from '../trace/index.ts'
 import { type ApproximateOccurrence, dpTable } from './dp-tables.ts'
 import { levenshtein } from './similarity.ts'
 
@@ -393,6 +393,19 @@ export function topKFuzzyAlgorithm(
   return {
     name: 'topKFuzzy',
     config: { query, k, candidates: candidates.length } as Json,
+    schema: channels({
+      metrics: {
+        prunedByLength: { description: 'candidates skipped because their length differs too much' },
+        prunedEarly: { description: 'candidates abandoned part way through the edit distance' },
+        verified: { description: 'candidates whose edit distance was computed' },
+      },
+      messages: {
+        candidate: {
+          description: 'the candidate examined and what became of it',
+          payload: { value: 'string', outcome: 'string', distance: 'number' },
+        },
+      },
+    }),
     init: () => ({
       next: 0,
       best: heap<FuzzyMatch & { i: number }>((a, b) => b.distance - a.distance || b.i - a.i),
@@ -427,6 +440,7 @@ export function topKFuzzyAlgorithm(
       return { ...s, next: i + 1, verified: s.verified + 1, last: { value, outcome: 'kept', distance: d } }
     },
     done: (s) => (s.next >= candidates.length ? 'converged' : undefined),
+    reason: () => 'every candidate has been checked',
     observe: (s) => ({
       metrics: { prunedByLength: s.prunedByLength, prunedEarly: s.prunedEarly, verified: s.verified },
       ...(s.last === undefined ? {} : { messages: [{ kind: 'candidate', payload: { ...s.last } as Json }] }),

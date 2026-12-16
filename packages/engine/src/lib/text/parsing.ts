@@ -8,11 +8,15 @@ import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
+  traceTarget,
+  withContract,
 } from '../trace/index.ts'
 
 /** A grammar symbol on a right-hand side: a nonterminal or a terminal word. */
@@ -224,6 +228,11 @@ export function cykAlgorithm(g: Grammar, tokens: readonly string[]): Algorithm<C
   return {
     name: 'text/cyk',
     config: { n, productions: g.productions.length },
+    schema: withContract(channels({}), {
+      'chart/span': parseContract['chart/span'],
+      'chart/cell': parseContract['chart/cell'],
+      'chart/derivations': parseContract['chart/derivations'],
+    }),
     init: () => ({
       n,
       cells: Array.from({ length: n + 1 }, () => Array.from({ length: n + 1 }, () => ({}))),
@@ -261,6 +270,7 @@ export function cykAlgorithm(g: Grammar, tokens: readonly string[]): Algorithm<C
       return s
     },
     done: (s) => (s.span > n ? 'converged' : undefined),
+    reason: () => 'every span length is filled',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as CykState,
   }
@@ -340,9 +350,9 @@ export function cykResult(
 export function cyk(
   g: Grammar,
   tokens: readonly string[],
-  options: ParseOptions = {},
+  options: ParseOptions & TraceTarget = {},
 ): { readonly recognised: boolean; readonly count: number; readonly trees: ParseTree[] } {
-  const run = runAlgorithm(cykAlgorithm(g, tokens), { maxSteps: Number.MAX_SAFE_INTEGER })
+  const run = runAlgorithm(cykAlgorithm(g, tokens), { maxSteps: Number.MAX_SAFE_INTEGER, ...traceTarget(options) })
   return cykResult(g, tokens, run.state, options)
 }
 
@@ -420,6 +430,12 @@ export function earleyAlgorithm(g: Grammar, tokens: readonly string[]): Algorith
   return {
     name: 'text/earley',
     config: { n, productions: prods.length },
+    schema: withContract(channels({}), {
+      'earley/column': parseContract['earley/column'],
+      'earley/predict': parseContract['earley/predict'],
+      'earley/scan': parseContract['earley/scan'],
+      'earley/complete': parseContract['earley/complete'],
+    }),
     init: () => {
       const s: EarleyState = {
         chart: Array.from({ length: n + 1 }, () => []),
@@ -459,6 +475,7 @@ export function earleyAlgorithm(g: Grammar, tokens: readonly string[]): Algorith
       return s
     },
     done: (s) => (s.k >= n && s.q >= (s.chart[n]?.length ?? 0) ? 'converged' : undefined),
+    reason: () => 'no item is left to process',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as EarleyState,
   }
@@ -561,9 +578,9 @@ export function earleyResult(
 export function earley(
   g: Grammar,
   tokens: readonly string[],
-  options: ParseOptions = {},
+  options: ParseOptions & TraceTarget = {},
 ): { readonly recognised: boolean; readonly items: number; readonly trees: ParseTree[] } {
-  const run = runAlgorithm(earleyAlgorithm(g, tokens), { maxSteps: Number.MAX_SAFE_INTEGER })
+  const run = runAlgorithm(earleyAlgorithm(g, tokens), { maxSteps: Number.MAX_SAFE_INTEGER, ...traceTarget(options) })
   return earleyResult(g, tokens, run.state, options)
 }
 
