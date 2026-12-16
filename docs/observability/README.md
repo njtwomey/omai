@@ -14,11 +14,11 @@ it where a finding overlaps and does not repeat it). Started 2026-12-15 with a p
 | [dynamics.md](dynamics.md)           | the `dynamics` round: the ranked gaps (D-F01 to D-F12), the bugs (D-B1, D-B2), what "converged" and a failure mean in each sub-folder, the `simulation` kind of the helper and the status of its conformance test    |
 | [cluster.md](cluster.md)             | the `cluster` round: the ranked gaps (C-F01 to C-F07), the bugs (C-B1 to C-B3), the quantities tagged, the shared schemas that one tag serves and the status of its conformance test                                 |
 | [decomposition.md](decomposition.md) | the `decomposition` round: the ranked gaps (P-F01 to P-F08), the bugs (P-B1 to P-B3), the closed-form methods that skip R3, the quantities tagged and the status of its conformance test                             |
-| [sampling.md](sampling.md)           | the `sampling` round: the gaps (SA-F01 to SA-F08), the bug (SA-B1), the judgements and the open questions |
-| [rl.md](rl.md)                       | the `rl` round: the gaps (RL-F01 to RL-F06), the bug (RL-B1), the judgements and the open questions |
-| [agents.md](agents.md)               | the `agents` round: the gaps (AG-F01 to AG-F07), the judgements and the open questions |
-| [games.md](games.md)                 | the `games` round: the gaps (GA-F01 to GA-F04), the judgements and the open questions |
-| [timeseries.md](timeseries.md)       | the `timeseries` round: the gaps (TS-F01 to TS-F10), the judgements and the open questions |
+| [sampling.md](sampling.md)           | the `sampling` round: the gaps (SA-F01 to SA-F08), the bug (SA-B1), the judgements and the open questions                                                                                                            |
+| [rl.md](rl.md)                       | the `rl` round: the gaps (RL-F01 to RL-F06), the bug (RL-B1), the judgements and the open questions                                                                                                                  |
+| [agents.md](agents.md)               | the `agents` round: the gaps (AG-F01 to AG-F07), the judgements and the open questions                                                                                                                               |
+| [games.md](games.md)                 | the `games` round: the gaps (GA-F01 to GA-F04), the judgements and the open questions                                                                                                                                |
+| [timeseries.md](timeseries.md)       | the `timeseries` round: the gaps (TS-F01 to TS-F10), the judgements and the open questions                                                                                                                           |
 
 ## 1. What an observable is here
 
