@@ -8,12 +8,19 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { dict, knobOption, type OptionTable, optionTable } from '../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
   runAlgorithm,
+  type Stepped,
   scalar,
+  stepChannel,
+  stepChannels,
   tensor,
+  valueTypes,
 } from '../trace/index.ts'
 import { loggedSchema, runFields } from './_run.ts'
 import type { Adjacency, Graph, GraphRunOptions, NodeId } from './graph.ts'
@@ -93,6 +100,43 @@ export interface BfsResult {
   readonly layers: readonly (readonly number[])[]
 }
 
+/** One layer of a breadth-first search, as its `layer` channel holds it. */
+export type BfsLayer = {
+  /** Hops from the sources. */
+  readonly depth: number
+  readonly nodes: readonly number[]
+}
+
+/** What {@link bfsAlgorithm} writes. */
+export interface BfsChannels {
+  readonly visited: CountSteps
+  readonly frontier: CountSteps
+  readonly layer: Stepped<readonly BfsLayer[]>
+}
+
+/**
+ * The channels of breadth-first search, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bfsAlgorithm, bfsChannels, pathGraph } from 'omai-engine/graph'
+ * import { observedRun } from 'omai-engine/trace'
+ * const out = observedRun(bfsAlgorithm(pathGraph(3), 0), bfsChannels, { layer: true }, { maxSteps: 10 })
+ * out.observed.layer.values.map((l) => l.nodes) // => [[0], [1], [2], []]
+ * ```
+ */
+export const bfsChannels: ChannelTable<BfsChannels> = {
+  visited: stepChannels.integer('nodes discovered so far'),
+  frontier: stepChannels.integer('size of the newest layer'),
+  layer: stepChannel(
+    'the newest layer',
+    valueTypes.record({
+      depth: valueTypes.integer('hops'),
+      nodes: valueTypes.list(valueTypes.integer(), 'node indices'),
+    }),
+  ),
+}
+
 /**
  * Breadth-first search as a traced algorithm: each step expands one layer, discovering neighbours in adjacency order
  * (ascending index), so the order matches scipy's `breadth_first_order`.
@@ -113,17 +157,19 @@ export function bfsAlgorithm(
   g: Graph,
   sources: NodeId | readonly NodeId[],
   options: { readonly direction?: EdgeDirection; readonly maxDepth?: number } = {},
-): Algorithm<BfsState> {
+): Algorithm<BfsState, keyof BfsChannels> {
   const { starts, adj, maxDepth } = bfsSetup(g, sources, options)
   return {
     name: 'bfs',
     config: { sources: starts, direction: options.direction ?? 'out' } as Json,
     schema: channels({
       metrics: {
-        visited: { description: 'nodes discovered so far' },
-        frontier: { description: 'size of the newest layer' },
+        visited: { description: bfsChannels.visited.description },
+        frontier: { description: bfsChannels.frontier.description },
       },
-      messages: { layer: { description: 'the newest layer', payload: { depth: 'hops', nodes: 'node indices' } } },
+      messages: {
+        layer: { description: bfsChannels.layer.description, payload: { depth: 'hops', nodes: 'node indices' } },
+      },
     }),
     init: () => {
       const distance = new Int32Array(g.n).fill(-1)
@@ -148,7 +194,7 @@ export function bfsAlgorithm(
       layers: [...s.layers],
     }),
     done: (s) => (s.frontier.length === 0 || s.layers.length - 1 >= maxDepth ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<BfsChannels> => ({
       metrics: { visited: s.order.length, frontier: s.frontier.length },
       messages: [{ kind: 'layer', payload: { depth: s.layers.length - 1, nodes: [...s.frontier] } }],
     }),
@@ -235,11 +281,45 @@ export interface DfsState {
   readonly nextRoot: number
   readonly time: number
   /** What the last step did. */
-  readonly event?: {
-    readonly kind: DfsEdgeKind | 'discover' | 'finish'
-    readonly source: number
-    readonly target: number
-  }
+  readonly event?: DfsStepEvent
+}
+
+/** What one step of a depth-first search did: it discovered or finished a node, or examined an edge. */
+export type DfsStepEvent = {
+  readonly kind: DfsEdgeKind | 'discover' | 'finish'
+  readonly source: number
+  readonly target: number
+}
+
+/** What {@link dfsAlgorithm} writes. */
+export interface DfsChannels {
+  readonly visited: CountSteps
+  readonly depth: CountSteps
+  readonly event: Stepped<readonly DfsStepEvent[]>
+}
+
+/**
+ * The channels of depth-first search, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { dfsAlgorithm, dfsChannels, pathGraph } from 'omai-engine/graph'
+ * import { observedRun } from 'omai-engine/trace'
+ * const out = observedRun(dfsAlgorithm(pathGraph(2)), dfsChannels, { event: true }, { maxSteps: 9 })
+ * out.observed.event.values.map((e) => e.kind) // => ['discover', 'tree', 'finish', 'finish']
+ * ```
+ */
+export const dfsChannels: ChannelTable<DfsChannels> = {
+  visited: stepChannels.integer('nodes discovered so far'),
+  depth: stepChannels.integer('stack depth'),
+  event: stepChannel(
+    'what the step did',
+    valueTypes.record({
+      kind: valueTypes.text('event'),
+      source: valueTypes.integer('node'),
+      target: valueTypes.integer('node'),
+    }),
+  ),
 }
 
 /** The result of {@link dfs}. */
@@ -270,7 +350,7 @@ export interface DfsResult {
  * dfsAlgorithm(pathGraph(3)).name // => 'dfs'
  * ```
  */
-export function dfsAlgorithm(g: Graph, source?: NodeId): Algorithm<DfsState> {
+export function dfsAlgorithm(g: Graph, source?: NodeId): Algorithm<DfsState, keyof DfsChannels> {
   const only = source === undefined ? undefined : nodeIndex(g, source)
   const a = g.out
   const pushNode = (s: DfsState, v: number, from: number, time: number): number => {
@@ -285,9 +365,15 @@ export function dfsAlgorithm(g: Graph, source?: NodeId): Algorithm<DfsState> {
     name: 'dfs',
     config: { source: only ?? null } as Json,
     schema: channels({
-      metrics: { visited: { description: 'nodes discovered so far' }, depth: { description: 'stack depth' } },
+      metrics: {
+        visited: { description: dfsChannels.visited.description },
+        depth: { description: dfsChannels.depth.description },
+      },
       messages: {
-        event: { description: 'what the step did', payload: { kind: 'event', source: 'node', target: 'node' } },
+        event: {
+          description: dfsChannels.event.description,
+          payload: { kind: 'event', source: 'node', target: 'node' },
+        },
       },
     }),
     init: () => ({
@@ -347,9 +433,9 @@ export function dfsAlgorithm(g: Graph, source?: NodeId): Algorithm<DfsState> {
       while (r < g.n && s.colour[r] !== 0) r++
       return r >= g.n ? 'converged' : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<DfsChannels> => ({
       metrics: { visited: s.preorder.length, depth: s.stack.length },
-      ...(s.event === undefined ? {} : { messages: [{ kind: 'event', payload: { ...s.event } }] }),
+      messages: s.event === undefined ? [] : [{ kind: 'event', payload: { ...s.event } }],
     }),
   }
 }
