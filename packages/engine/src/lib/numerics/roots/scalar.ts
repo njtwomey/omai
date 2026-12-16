@@ -6,6 +6,7 @@
 
 import { customVjp, jvp as forward, grad } from '../../autodiff/index.ts'
 import { div, item, mul, neg, primalOf, tensor, type Value } from '../../tensor/index.ts'
+import { type TraceOptions, tracingOf } from '../_trace.ts'
 import {
   type BracketOptions,
   bisectAlgorithm,
@@ -26,6 +27,7 @@ import {
  * @param a - One end of the bracket.
  * @param b - The other end (f(a) and f(b) of opposite signs).
  * @param options - Tolerances and iteration cap.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The root with its history.
  * @concept root-finding
  * @example
@@ -34,8 +36,13 @@ import {
  * Math.abs(bisect((x) => x * x - 2, 0, 2).root - Math.SQRT2) < 1e-11 // => true
  * ```
  */
-export function bisect(f: (x: number) => number, a: number, b: number, options: BracketOptions = {}): RootResult {
-  return solveRoot(bisectAlgorithm(f, a, b, options), options.maxIterations ?? 100)
+export function bisect(
+  f: (x: number) => number,
+  a: number,
+  b: number,
+  options: BracketOptions & TraceOptions = {},
+): RootResult {
+  return solveRoot(bisectAlgorithm(f, a, b, options), options.maxIterations ?? 100, tracingOf(options))
 }
 
 /**
@@ -46,6 +53,7 @@ export function bisect(f: (x: number) => number, a: number, b: number, options: 
  * @param a - One end of the bracket.
  * @param b - The other end.
  * @param options - Tolerances and iteration cap.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The root with its history.
  * @concept root-finding
  * @index function Brent's bracketing root finder for a scalar function.
@@ -55,8 +63,13 @@ export function bisect(f: (x: number) => number, a: number, b: number, options: 
  * Math.abs(brentq(Math.cos, 0, 2).root - Math.PI / 2) < 1e-12 // => true
  * ```
  */
-export function brentq(f: (x: number) => number, a: number, b: number, options: BracketOptions = {}): RootResult {
-  return solveRoot(brentqAlgorithm(f, a, b, options), options.maxIterations ?? 100)
+export function brentq(
+  f: (x: number) => number,
+  a: number,
+  b: number,
+  options: BracketOptions & TraceOptions = {},
+): RootResult {
+  return solveRoot(brentqAlgorithm(f, a, b, options), options.maxIterations ?? 100, tracingOf(options))
 }
 
 /**
@@ -66,6 +79,7 @@ export function brentq(f: (x: number) => number, a: number, b: number, options: 
  * @param a - One end of the bracket.
  * @param b - The other end.
  * @param options - Tolerances and iteration cap.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The root with its history.
  * @example
  * ```ts
@@ -73,8 +87,13 @@ export function brentq(f: (x: number) => number, a: number, b: number, options: 
  * Math.abs(ridder((x) => Math.exp(x) - 2, 0, 1).root - Math.LN2) < 1e-11 // => true
  * ```
  */
-export function ridder(f: (x: number) => number, a: number, b: number, options: BracketOptions = {}): RootResult {
-  return solveRoot(ridderAlgorithm(f, a, b, options), options.maxIterations ?? 100)
+export function ridder(
+  f: (x: number) => number,
+  a: number,
+  b: number,
+  options: BracketOptions & TraceOptions = {},
+): RootResult {
+  return solveRoot(ridderAlgorithm(f, a, b, options), options.maxIterations ?? 100, tracingOf(options))
 }
 
 /**
@@ -86,6 +105,7 @@ export function ridder(f: (x: number) => number, a: number, b: number, options: 
  * @param a - One end of the bracket.
  * @param b - The other end.
  * @param options - Tolerances and iteration cap.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The root with its history.
  * @example
  * ```ts
@@ -93,8 +113,13 @@ export function ridder(f: (x: number) => number, a: number, b: number, options: 
  * Math.abs(toms748((x) => x ** 3 - x - 1, 1, 2).root - 1.324717957244746) < 1e-12 // => true
  * ```
  */
-export function toms748(f: (x: number) => number, a0: number, b0: number, options: BracketOptions = {}): RootResult {
-  return solveRoot(toms748Algorithm(f, a0, b0, options), options.maxIterations ?? 100)
+export function toms748(
+  f: (x: number) => number,
+  a0: number,
+  b0: number,
+  options: BracketOptions & TraceOptions = {},
+): RootResult {
+  return solveRoot(toms748Algorithm(f, a0, b0, options), options.maxIterations ?? 100, tracingOf(options))
 }
 
 /**
@@ -104,6 +129,7 @@ export function toms748(f: (x: number) => number, a0: number, b0: number, option
  * @param f - The function.
  * @param x0 - Starting point.
  * @param options - Derivatives, a second start, tolerances and iteration cap.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The root with its history.
  * @concept root-finding
  * @example
@@ -112,8 +138,8 @@ export function toms748(f: (x: number) => number, a0: number, b0: number, option
  * Math.abs(newton((x) => x * x - 2, 1, { fprime: (x) => 2 * x }).root - Math.SQRT2) < 1e-12 // => true
  * ```
  */
-export function newton(f: (x: number) => number, x0: number, options: NewtonOptions = {}): RootResult {
-  return solveRoot(newtonAlgorithm(f, x0, options), options.maxIterations ?? 50)
+export function newton(f: (x: number) => number, x0: number, options: NewtonOptions & TraceOptions = {}): RootResult {
+  return solveRoot(newtonAlgorithm(f, x0, options), options.maxIterations ?? 50, tracingOf(options))
 }
 
 /**
@@ -123,6 +149,7 @@ export function newton(f: (x: number) => number, x0: number, options: NewtonOpti
  * @param x0 - First point.
  * @param x1 - Second point.
  * @param options - Tolerances and iteration cap.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The root with its history.
  * @example
  * ```ts
@@ -134,7 +161,7 @@ export function secant(
   f: (x: number) => number,
   x0: number,
   x1: number,
-  options: Omit<NewtonOptions, 'fprime' | 'fprime2' | 'x1'> = {},
+  options: Omit<NewtonOptions, 'fprime' | 'fprime2' | 'x1'> & TraceOptions = {},
 ): RootResult {
   return newton(f, x0, { ...options, x1 })
 }
@@ -147,6 +174,7 @@ export function secant(
  * @param fprime - First derivative.
  * @param fprime2 - Second derivative.
  * @param options - Tolerances and iteration cap.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The root with its history.
  * @example
  * ```ts
@@ -159,7 +187,7 @@ export function halley(
   x0: number,
   fprime: (x: number) => number,
   fprime2: (x: number) => number,
-  options: Omit<NewtonOptions, 'fprime' | 'fprime2' | 'x1'> = {},
+  options: Omit<NewtonOptions, 'fprime' | 'fprime2' | 'x1'> & TraceOptions = {},
 ): RootResult {
   return newton(f, x0, { ...options, fprime, fprime2 })
 }

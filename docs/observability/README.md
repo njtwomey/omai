@@ -41,6 +41,10 @@ it where a finding overlaps and does not repeat it). Started 2026-12-15 with a p
 | [ensembles.md](ensembles.md)             | the `ensembles` round: the gaps, the judgements and the open questions                                                                                                                                               |
 | [gam.md](gam.md)                         | the `gam` round: the gaps, the judgements and the open questions                                                                                                                                                     |
 | [mixture.md](mixture.md)                 | the `mixture` round: the gaps, the judgements and the open questions                                                                                                                                                 |
+| [data.md](data.md)                       | the `data` round: the gap (DA-F01)                                                                                                                                                                                   |
+| [graphics.md](graphics.md)               | the `graphics` round: the gaps (GR-F01 to GR-F04) and the open questions                                                                                                                                             |
+| [numerics.md](numerics.md)               | the `numerics` round: the gaps (NU-F01 to NU-F07) and the open questions                                                                                                                                             |
+| [worlds.md](worlds.md)                   | the `worlds` round: the gap (WO-F01) and one open question                                                                                                                                                           |
 
 ## 1. What an observable is here
 

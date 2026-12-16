@@ -7,7 +7,15 @@
 import { type Json, maxOf, OmaiError } from '../../base/index.ts'
 import { type Key, normal } from '../../random/index.ts'
 import { concreteOrThrow, fromStorage, promoteFloat, type Tensor, type TensorLike } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type RunOptions,
+  type RunStatus,
+  runAlgorithm,
+  type TraceSchema,
+} from '../../trace/index.ts'
 import { eighKernel, qrKernel } from './_kernels.ts'
 import { dgemv, dnrm2 } from './blas.ts'
 
@@ -93,17 +101,18 @@ function ritz(q: Float64Array, aq: Float64Array, n: number, k: number): { values
   return { values, residuals }
 }
 
-const SCHEMA = channels({
-  metrics: {
-    maxResidual: { description: 'largest residual norm of a Ritz pair', direction: 'lower' },
-    leadingRitzValue: { description: 'the Ritz value of largest magnitude' },
-  },
-  tensors: {
-    ritzValues: { role: 'state', description: 'the Ritz values, by decreasing magnitude' },
-    residuals: { role: 'state', description: 'the residual norm of each Ritz pair' },
-    basis: { role: 'state', description: 'the orthonormal block, n by k' },
-  },
-})
+const schemaOf = (n: number, k: number): TraceSchema =>
+  channels({
+    metrics: {
+      maxResidual: { description: 'largest residual norm of a Ritz pair', direction: 'lower' },
+      leadingRitzValue: { description: 'the Ritz value of largest magnitude' },
+    },
+    tensors: {
+      ritzValues: { role: 'state', description: 'the Ritz values, by decreasing magnitude', shape: [k] },
+      residuals: { role: 'state', description: 'the residual norm of each Ritz pair', shape: [k] },
+      basis: { role: 'state', description: 'the orthonormal block, n by k', shape: [n, k] },
+    },
+  })
 
 /**
  * Subspace iteration as a traced algorithm: Z = A Q, Q = qr(Z), one block product per step. The k-dimensional span of
@@ -149,13 +158,16 @@ export function subspaceIterationAlgorithm(
   return {
     name: 'subspace-iteration',
     config: { n, k, tol } as Json,
-    schema: SCHEMA,
+    schema: schemaOf(n, k),
     init: (key) => stateOf(orthonormalise(start(key)), 0),
     step: (s) => stateOf(orthonormalise(Float64Array.from(s.aq)), s.iteration + 1),
     done: (s) => {
+      const lost = divergedIfNotFinite(s.ritzValues, s.residuals)
+      if (lost !== undefined) return lost
       const scale = Math.max(Math.abs(s.ritzValues[0] ?? 0), Number.MIN_VALUE)
       return maxOf(s.residuals) <= tol * scale ? 'converged' : undefined
     },
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a Ritz value or residual is not finite' : undefined),
     observe: (s) => ({
       metrics: { maxResidual: maxOf(s.residuals), leadingRitzValue: s.ritzValues[0] ?? Number.NaN },
       tensors: {

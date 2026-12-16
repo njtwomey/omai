@@ -27,6 +27,7 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   type RunStatus,
   runAlgorithm,
@@ -35,7 +36,9 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
+import { type TraceOptions, tracingOf } from '../_trace.ts'
 import { lstsq, dnrm2 as norm, solve } from '../linalg/index.ts'
 
 /** A vector function F: R^n -> R^n, written with operations (so its Jacobian comes from autodiff). */
@@ -99,6 +102,7 @@ export type SystemPath =
   | 'system/step-length'
   | 'system/backtracks'
   | 'system/jacobian-age'
+  | 'system/change'
 
 /**
  * What the system solvers log, by path: the iterate, the residual norm, the line-search step length and the number of
@@ -110,11 +114,17 @@ export const systemContract: Contract<SystemState, SystemPath> = defineContract(
   'system/step-length': scalar({ description: 'the line-search step length (1 = the full Newton step)' }),
   'system/backtracks': scalar({ description: 'halvings of the step by the line search' }),
   'system/jacobian-age': scalar({ description: 'iterations since the Jacobian was computed exactly' }),
+  'system/change': scalar({
+    description: 'the norm of the move of the iterate in this step, which the xtol test reads',
+    quantity: 'change',
+    direction: 'lower',
+  }),
 })
 
 const asVector = (v: readonly number[]): Tensor => fromStorage(Float64Array.from(v), [v.length], 'float64')
 
-function logSystem(ctx: StepContext<SystemPath>, s: SystemState): void {
+function logSystem(ctx: StepContext<SystemPath>, s: SystemState, moved: number): void {
+  ctx.log('system/change', moved)
   if (ctx.wants('system/x')) ctx.log('system/x', Float64Array.from(s.x))
   if (ctx.wants('system/residual')) ctx.log('system/residual', s.history[s.history.length - 1] ?? 0)
   if (ctx.wants('system/step-length')) ctx.log('system/step-length', s.stepLength)
@@ -130,6 +140,12 @@ const statusOfSystem = (
   max: number,
 ): RunStatus | undefined =>
   s.converged ? 'converged' : lostFinite(s) ? 'diverged' : s.iteration >= max ? 'completed' : undefined
+
+/** Why a system iteration stopped without meeting its test. */
+const systemReason = (status: RunStatus, max: number): string | undefined => {
+  if (status === 'diverged') return 'the residual or the Jacobian is not finite'
+  return status === 'completed' ? `maximum number of iterations (${max}) reached` : undefined
+}
 
 /**
  * The step of an iteration that cannot be taken because the Jacobian or the residual has a non-finite entry: the
@@ -226,6 +242,7 @@ export function fsolveAlgorithm(
   return {
     name: 'fsolve',
     config: { xtol, ftol, maxIterations: max },
+    schema: withContract(channels({}), systemContract),
     init: () => {
       const x = vec(x0)
       const fx = vec(f(x))
@@ -263,10 +280,11 @@ export function fsolveAlgorithm(
         jacobianAge: 0,
         converged: fnorm <= ftol * Math.min(1, s.history[0] ?? 1) || moved <= xtol * (norm(nx) + xtol),
       }
-      logSystem(ctx, next)
+      logSystem(ctx, next, moved)
       return next
     },
     done: (s) => statusOfSystem(s, max),
+    reason: (_s, _t, status) => systemReason(status, max),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SystemState,
   }
@@ -279,6 +297,7 @@ export function fsolveAlgorithm(
  * @param f - The system, built from operations.
  * @param x0 - Starting point `[n]`.
  * @param options - Tolerances, iteration cap and an optional Jacobian.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The solution with its residual history. A non-finite residual or Jacobian ends the run with status
  *   `diverged` (no throw); a singular Jacobian throws `value` from the linear solve.
  * @concept root-finding
@@ -291,9 +310,10 @@ export function fsolveAlgorithm(
  * toArray(fsolve(F, [1, 1]).x).map((v) => Math.round(v * 1e10) / 1e10) // => [2, 1]
  * ```
  */
-export function fsolve(f: VectorFunction, x0: TensorLike, options: SystemOptions = {}): SystemResult {
+export function fsolve(f: VectorFunction, x0: TensorLike, options: SystemOptions & TraceOptions = {}): SystemResult {
   const max = options.maxIterations ?? 100
-  return systemResult(runAlgorithm(fsolveAlgorithm(f, x0, options), { maxSteps: max }).state, max)
+  const run = runAlgorithm(fsolveAlgorithm(f, x0, options), { ...tracingOf(options), maxSteps: max })
+  return systemResult(run.state, max)
 }
 
 /**
@@ -325,6 +345,7 @@ export function broydenAlgorithm(
   return {
     name: 'broyden',
     config: { xtol, ftol, maxIterations: max },
+    schema: withContract(channels({}), systemContract),
     init: () => {
       const x = vec(x0)
       const fx = vec(f(x))
@@ -375,10 +396,11 @@ export function broydenAlgorithm(
         jacobianAge: s.jacobianAge + 1,
         converged: fnorm <= ftol * Math.min(1, s.history[0] ?? 1) || Math.sqrt(denom) <= xtol * (norm(nx) + xtol),
       }
-      logSystem(ctx, next)
+      logSystem(ctx, next, Math.sqrt(denom))
       return next
     },
     done: (s) => statusOfSystem(s, max),
+    reason: (_s, _t, status) => systemReason(status, max),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SystemState,
   }
@@ -391,6 +413,7 @@ export function broydenAlgorithm(
  * @param f - The system.
  * @param x0 - Starting point.
  * @param options - Tolerances, iteration cap and an optional initial Jacobian.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The solution with its residual history. A non-finite residual or Jacobian ends the run with status
  *   `diverged` (no throw).
  * @example
@@ -400,9 +423,10 @@ export function broydenAlgorithm(
  * toArray(broyden((v) => sub(mul(v, 2), tensor([2, 4])), [0, 0]).x) // => [1, 2]
  * ```
  */
-export function broyden(f: VectorFunction, x0: TensorLike, options: SystemOptions = {}): SystemResult {
+export function broyden(f: VectorFunction, x0: TensorLike, options: SystemOptions & TraceOptions = {}): SystemResult {
   const max = options.maxIterations ?? 200
-  return systemResult(runAlgorithm(broydenAlgorithm(f, x0, options), { maxSteps: max }).state, max)
+  const run = runAlgorithm(broydenAlgorithm(f, x0, options), { ...tracingOf(options), maxSteps: max })
+  return systemResult(run.state, max)
 }
 
 /** Options of {@link fixedPoint}. */
@@ -442,6 +466,7 @@ export const fixedPointContract: Contract<FixedPointState, FixedPointPath> = def
   'fixed-point/residual': scalar({ description: 'the norm of x - g(x)', direction: 'lower' }),
   'fixed-point/change': scalar({
     description: 'the largest relative change of a coordinate in this step',
+    quantity: 'change',
     direction: 'lower',
   }),
 })
@@ -483,6 +508,7 @@ export function fixedPointAlgorithm(
   return {
     name: 'fixed-point',
     config: { method, xtol, maxIterations: max, memory: options.memory ?? 5 },
+    schema: withContract(channels({}), fixedPointContract),
     init: () => ({
       x: start,
       residual: [],
@@ -559,6 +585,7 @@ export function fixedPointAlgorithm(
       }
     },
     done: (s): RunStatus | undefined => statusOfSystem(s, max),
+    reason: (_s, _t, status) => systemReason(status, max),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as FixedPointState,
   }
@@ -571,6 +598,7 @@ export function fixedPointAlgorithm(
  * @param g - The map.
  * @param x0 - Starting point `[n]`.
  * @param options - Method, tolerance, iteration cap and Anderson memory.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The fixed point; the residual is x - g(x), and the history holds its norms. As {@link fsolve} and
  *   {@link broyden}, a run that reaches the iteration cap returns `converged: false` with status `completed` (it does
  *   not throw).
@@ -582,9 +610,14 @@ export function fixedPointAlgorithm(
  * Math.abs(toArray(fixedPoint((x) => cos(x), [1]).x)[0] - 0.7390851332151607) < 1e-10 // => true
  * ```
  */
-export function fixedPoint(g: VectorFunction, x0: TensorLike, options: FixedPointOptions = {}): SystemResult {
+export function fixedPoint(
+  g: VectorFunction,
+  x0: TensorLike,
+  options: FixedPointOptions & TraceOptions = {},
+): SystemResult {
   const max = options.maxIterations ?? 500
-  return systemResult(runAlgorithm(fixedPointAlgorithm(g, x0, options), { maxSteps: max }).state, max)
+  const run = runAlgorithm(fixedPointAlgorithm(g, x0, options), { ...tracingOf(options), maxSteps: max })
+  return systemResult(run.state, max)
 }
 
 /**

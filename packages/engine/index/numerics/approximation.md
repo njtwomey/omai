@@ -6,6 +6,6 @@ Approximating functions and sequences: Chebyshev expansions and adaptive chebfun
 
 Part of [numerics](../numerics.md).
 
-- function `chebfun`: Adaptive Chebyshev approximation of a smooth function. `src/lib/numerics/approximation/chebyshev.ts:341` `omai-engine/numerics/approximation`
+- function `chebfun`: Adaptive Chebyshev approximation of a smooth function. `src/lib/numerics/approximation/chebyshev.ts:357` `omai-engine/numerics/approximation`
 
-- algorithm `remezAlgorithm`: Remez exchange for minimax approximation. `src/lib/numerics/approximation/best.ts:107` `omai-engine/numerics/approximation`
+- algorithm `remezAlgorithm`: Remez exchange for minimax approximation. `src/lib/numerics/approximation/best.ts:118` `omai-engine/numerics/approximation`

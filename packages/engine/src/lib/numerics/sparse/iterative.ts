@@ -20,7 +20,14 @@ import {
   toFlat,
   type Value,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  type RunOptions,
+  type RunStatus,
+  runAlgorithm,
+  type TraceSchema,
+} from '../../trace/index.ts'
 import { assertFinite } from '../_vector.ts'
 import { daxpy, ddot as dot, dnrm2 as norm } from '../linalg/index.ts'
 import { assertFiniteOperand } from './_finite.ts'
@@ -132,10 +139,20 @@ export interface KrylovResult {
   readonly history: readonly number[]
 }
 
-const SCHEMA = channels({
-  metrics: { residualNorm: { description: 'norm of the residual b - A x' } },
-  tensors: { x: { role: 'state', description: 'current iterate' } },
-})
+const schemaOf = (n: number): TraceSchema =>
+  channels({
+    metrics: { residualNorm: { description: 'norm of the residual b - A x', direction: 'lower' } },
+    tensors: { x: { role: 'state', description: 'current iterate', shape: [n] } },
+  })
+
+/** Why a solve ended short of its tolerance, where the run's own words for the budget do not apply. */
+const reasonOf = (s: KrylovState, _t: number, status: RunStatus): string | undefined => {
+  if (status === 'diverged')
+    return (s.internal as { breakdown?: boolean }).breakdown === true
+      ? 'breakdown: the residual is orthogonal to the shadow residual'
+      : 'the residual is not finite'
+  return status === 'failed' ? 'the Krylov space stopped growing above the tolerance' : undefined
+}
 
 function setup(name: string, a: CsrMatrix | TensorLike | LinearOperator, b: TensorLike, options: KrylovOptions) {
   const op = asOperator(a)
@@ -200,7 +217,7 @@ export function cgAlgorithm(
   return {
     name: 'cg',
     config: { rtol: options.rtol ?? 1e-5, atol: options.atol ?? 0 } as Json,
-    schema: SCHEMA,
+    schema: schemaOf(bv.length),
     init: () => {
       const r = daxpy(-1, apply(x0), bv)
       const z = precondition(r)
@@ -220,6 +237,7 @@ export function cgAlgorithm(
       return stateOf(x, rn, s, { r: rNext, p: pNext, rz: rzNext })
     },
     done: (s) => (s.residualNorm <= tol ? 'converged' : Number.isFinite(s.residualNorm) ? undefined : 'diverged'),
+    reason: reasonOf,
     observe,
   }
 }
@@ -284,7 +302,7 @@ export function bicgstabAlgorithm(
   return {
     name: 'bicgstab',
     config: { rtol: options.rtol ?? 1e-5, atol: options.atol ?? 0 } as Json,
-    schema: SCHEMA,
+    schema: schemaOf(bv.length),
     init: () => {
       const r = daxpy(-1, apply(x0), bv)
       const rn = norm(r)
@@ -309,7 +327,7 @@ export function bicgstabAlgorithm(
         omega: number
       }
       const rho = dot(st.rhat, st.r)
-      if (rho === 0) return keepHistory(s, Number.NaN, s.internal)
+      if (rho === 0) return keepHistory(s, Number.NaN, { ...st, breakdown: true })
       const beta = (rho / st.rho) * (st.alpha / st.omega)
       const p = st.r.map((ri, i) => ri + beta * ((st.p[i] ?? 0) - st.omega * (st.v[i] ?? 0)))
       const phat = precondition(p)
@@ -330,6 +348,7 @@ export function bicgstabAlgorithm(
       return stateOf(x, rn, s, { r, rhat: st.rhat, p, v, rho, alpha, omega })
     },
     done: (s) => (s.residualNorm <= tol ? 'converged' : Number.isFinite(s.residualNorm) ? undefined : 'diverged'),
+    reason: reasonOf,
     observe,
   }
 }
@@ -418,7 +437,7 @@ export function gmresAlgorithm(
   return {
     name: 'gmres',
     config: { rtol: options.rtol ?? 1e-5, atol: options.atol ?? 0, restart: m } as Json,
-    schema: SCHEMA,
+    schema: schemaOf(rawB.length),
     init: () => {
       const { cycle, rn } = begin(x0)
       return stateOf(x0, rn, null, { cycle })
@@ -483,6 +502,7 @@ export function gmresAlgorithm(
           : Number.isFinite(s.residualNorm)
             ? undefined
             : 'diverged',
+    reason: reasonOf,
     observe,
   }
 }
@@ -582,7 +602,7 @@ export function minresAlgorithm(
   return {
     name: 'minres',
     config: { rtol: options.rtol ?? 1e-5, atol: options.atol ?? 0 } as Json,
-    schema: SCHEMA,
+    schema: schemaOf(bv.length),
     init: () => {
       const r = daxpy(-1, apply(x0), bv)
       const { z, length: beta } = measure(r)
@@ -649,6 +669,7 @@ export function minresAlgorithm(
           : Number.isFinite(s.residualNorm)
             ? undefined
             : 'diverged',
+    reason: reasonOf,
     observe,
   }
 }

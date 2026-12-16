@@ -9,7 +9,15 @@
 import { type Json, OmaiError } from '../../base/index.ts'
 import { type Key, normal, permutation } from '../../random/index.ts'
 import { concreteOrThrow, fromStorage, promoteFloat, type Tensor, type TensorLike } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type RunOptions,
+  type RunStatus,
+  runAlgorithm,
+  type TraceSchema,
+} from '../../trace/index.ts'
 import { solveKernel, svdKernel } from './_kernels.ts'
 
 /** Observed entries of an `m x n` matrix in coordinate form: entry `k` is `values[k]` at `(rows[k], cols[k])`. */
@@ -118,16 +126,22 @@ function fit(
 
 const squares = (x: readonly number[]): number => x.reduce((t, v) => t + v * v, 0)
 
-const SCHEMA = channels({
-  metrics: {
-    objective: { description: 'the regularised objective', direction: 'lower' },
-    rmse: { description: 'root mean squared error on the observed entries', direction: 'lower' },
-  },
-  tensors: {
-    userFactors: { role: 'state', description: 'the row factors, m by rank' },
-    itemFactors: { role: 'state', description: 'the column factors, n by rank' },
-  },
-})
+const schemaOf = (rows: number, cols: number, r: number): TraceSchema =>
+  channels({
+    metrics: {
+      objective: { description: 'the regularised objective', quantity: 'objective', direction: 'lower' },
+      rmse: { description: 'root mean squared error on the observed entries', direction: 'lower' },
+    },
+    tensors: {
+      userFactors: { role: 'state', description: 'the row factors, m by rank', shape: [rows, r] },
+      itemFactors: { role: 'state', description: 'the column factors, n by rank', shape: [cols, r] },
+    },
+  })
+
+// A sweep count has no stopping test, so the one verdict a factorisation reaches by itself is that it has lost its way.
+const factorStatus = (s: FactorState): 'diverged' | undefined => divergedIfNotFinite(s.objective)
+const lostReason = (_s: unknown, _t: number, status: RunStatus): string | undefined =>
+  status === 'diverged' ? 'the objective is not finite' : undefined
 
 function observeFactors(rows: number, cols: number, r: number) {
   return (s: FactorState) => ({
@@ -207,7 +221,7 @@ export function alsCompletionAlgorithm(obs: ObservedEntries, options: FactorOpti
   return {
     name: 'als-completion',
     config: { rank: r, lambda, shape: [m, n], observed: obs.values.length } as Json,
-    schema: SCHEMA,
+    schema: schemaOf(m, n, r),
     init: (key) => {
       const { u, v } = startFactors(options, m, n, key)
       return stateOf(u, v, 0, 'rows')
@@ -216,6 +230,8 @@ export function alsCompletionAlgorithm(obs: ObservedEntries, options: FactorOpti
       if (s.next === 'rows') return stateOf(solveSide(rowsOf, s.v, obs.cols, m), [...s.v], s.iteration + 1, 'cols')
       return stateOf([...s.u], solveSide(colsOf, s.u, obs.rows, n), s.iteration + 1, 'rows')
     },
+    done: factorStatus,
+    reason: lostReason,
     observe: observeFactors(m, n, r),
     serialise: serialiseFactors,
     deserialise: deserialiseFactors,
@@ -279,7 +295,7 @@ export function sgdCompletionAlgorithm(obs: ObservedEntries, options: SgdComplet
       shape: [m, n],
       observed: count,
     } as Json,
-    schema: SCHEMA,
+    schema: schemaOf(m, n, r),
     init: (key) => {
       const { u, v } = startFactors(options, m, n, key)
       const base = {
@@ -321,6 +337,8 @@ export function sgdCompletionAlgorithm(obs: ObservedEntries, options: SgdComplet
       const base = { u, v, rowBias: bi, colBias: bj, mean, iteration: s.iteration + 1, next: 'rows' as const }
       return { ...base, ...objectiveOf(base) }
     },
+    done: factorStatus,
+    reason: lostReason,
     observe: observeFactors(m, n, r),
     serialise: serialiseFactors,
     deserialise: deserialiseFactors,
@@ -425,7 +443,7 @@ export function implicitAlsAlgorithm(obs: ObservedEntries, options: ImplicitAlsO
   return {
     name: 'implicit-als',
     config: { rank: r, lambda, alpha, shape: [m, n], observed: count } as Json,
-    schema: SCHEMA,
+    schema: schemaOf(m, n, r),
     init: (key) => {
       const { u, v } = startFactors(options, m, n, key)
       return stateOf(u, v, 0, 'rows')
@@ -434,6 +452,8 @@ export function implicitAlsAlgorithm(obs: ObservedEntries, options: ImplicitAlsO
       if (s.next === 'rows') return stateOf(solveSide(rowsOf, s.v, obs.cols, m, n), [...s.v], s.iteration + 1, 'cols')
       return stateOf([...s.u], solveSide(colsOf, s.u, obs.rows, n, m), s.iteration + 1, 'rows')
     },
+    done: factorStatus,
+    reason: lostReason,
     observe: observeFactors(m, n, r),
     serialise: serialiseFactors,
     deserialise: deserialiseFactors,
@@ -545,13 +565,18 @@ export function softImputeAlgorithm(obs: ObservedEntries, options: SoftImputeOpt
       metrics: {
         objective: {
           description: 'half the squared error on the observed entries plus lambda times the nuclear norm',
+          quantity: 'objective',
           direction: 'lower',
         },
         rmse: { description: 'root mean squared error on the observed entries', direction: 'lower' },
         rank: { description: 'the number of singular values above the threshold' },
-        relativeChange: { description: 'relative change of the completed matrix in the last step', direction: 'lower' },
+        relativeChange: {
+          description: 'relative change of the completed matrix in the last step',
+          quantity: 'change',
+          direction: 'lower',
+        },
       },
-      tensors: { completed: { role: 'state', description: 'the completed matrix' } },
+      tensors: { completed: { role: 'state', description: 'the completed matrix', shape: [m, n] } },
     }),
     init: () => {
       const z = new Array<number>(m * n).fill(0)
@@ -586,7 +611,8 @@ export function softImputeAlgorithm(obs: ObservedEntries, options: SoftImputeOpt
         ...measure(z, kept),
       }
     },
-    done: (s) => (s.relativeChange <= tol ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.objective) ?? (s.relativeChange <= tol ? 'converged' : undefined),
+    reason: lostReason,
     observe: (s) => ({
       metrics: {
         objective: s.objective,
