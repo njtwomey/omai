@@ -164,9 +164,18 @@ describe('expectation propagation on the Bayesian GAM', () => {
 
   it('agrees with a sampler on ARD: the curve, the band and which bases are in use', () => {
     const model = bayesianGam(x, y, { k: 10, prior: 'ard' })
-    const ep = fitOf('ep', model)
-    const nuts = fitOf('nuts', model, { numChains: 1, numWarmup: 100, numDraws: 200, maxTreeDepth: 5 })
-    const sweeps = session(bayesianGamMethod('ep', model, { fit: { gridSize: 20 } }), { steps: 3000, mode: 'eager' }).t
+    const run = session(bayesianGamMethod('ep', model, { fit: { gridSize: 20 } }), { steps: 3000, mode: 'eager' })
+    const sweeps = run.t
+    const ep = run.probe(run.t, 'gam/fit') as unknown as ReturnType<typeof bayesianGamFit>
+    // The sampler's own error has to be small beside the bounds: with 200 draws 3 of 8 seeds were outside them. 500 draws
+    // on a compiled gradient take 0.4 s and pass on 32 seeds of 32.
+    const nuts = fitOf('nuts', model, {
+      numChains: 1,
+      numWarmup: 150,
+      numDraws: 500,
+      maxTreeDepth: 5,
+      compile: true,
+    })
     // The posterior of the coefficients is one Gaussian vector (the likelihood's dense message), which settles in few sweeps (64 as scalars).
     expect(sweeps).toBeLessThan(40)
     const sd = model.standardisation.sd
