@@ -12,6 +12,7 @@ import {
   type Algorithm,
   type Contract,
   defineContract,
+  divergedIfNotFinite,
   event,
   scalar,
   stateFromJson,
@@ -388,7 +389,7 @@ export function nBodyAlgorithm(
       if (inside && !s.inside) ctx.emit('bodies/close', { i: nearest.i, j: nearest.j, distance: nearest.distance })
       return { ...s, t, step: s.step + 1, q: next.q, p: next.p, inside }
     },
-    done: (s) => (s.step >= steps ? 'completed' : undefined),
+    done: (s) => divergedIfNotFinite(s.q, s.p) ?? (s.step >= steps ? 'completed' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as NBodyState,
   }

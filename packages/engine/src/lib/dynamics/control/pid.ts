@@ -13,6 +13,7 @@ import {
   type Contract,
   channels,
   defineContract,
+  divergedIfNotFinite,
   type RunOptions,
   runAlgorithm,
   scalar,
@@ -242,7 +243,8 @@ export function pidLoopAlgorithm(
       if (ctx.wants('plant/x')) ctx.log('plant/x', x)
       return { step: s.step + 1, x, ctrl: state, samples: [...s.samples, { t, y: yMeas, u, r }] }
     },
-    done: (s) => (s.step >= steps ? 'converged' : undefined),
+    done: (s) =>
+      divergedIfNotFinite(s.x, s.ctrl.integral, s.ctrl.derivative) ?? (s.step >= steps ? 'converged' : undefined),
     observe: (s) => {
       const last = s.samples.at(-1)
       return { metrics: { y: last?.y ?? 0, u: last?.u ?? 0, error: (last?.r ?? 0) - (last?.y ?? 0) } }

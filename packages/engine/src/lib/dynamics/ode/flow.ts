@@ -8,7 +8,14 @@
 
 import { type Json, OmaiError } from '../../base/index.ts'
 import type { TensorLike } from '../../tensor/index.ts'
-import { type Algorithm, type RunStatus, type StepContext, stateFromJson, stateToJson } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  divergedIfNotFinite,
+  type RunStatus,
+  type StepContext,
+  stateFromJson,
+  stateToJson,
+} from '../../trace/index.ts'
 import { floatState, fromNumbers, numbersOf } from './_vec.ts'
 import { type ButcherTableau, RK4, rkStep } from './explicit.ts'
 import type { OdeVectorField } from './problem.ts'
@@ -87,7 +94,7 @@ export function flowAlgorithm<K extends string = string>(
       options.observe?.(t, next, ctx)
       return { t, step, y: next }
     },
-    done: (s) => (s.step >= steps ? 'completed' : options.stop?.(s.t, s.y)),
+    done: (s) => divergedIfNotFinite(s.t, s.y) ?? (s.step >= steps ? 'completed' : options.stop?.(s.t, s.y)),
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as FlowState,
   }

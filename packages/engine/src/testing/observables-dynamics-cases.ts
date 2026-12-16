@@ -301,6 +301,8 @@ export const cases: readonly ObservableCase[] = [
   contractCase('simulation', 'lightRayAlgorithm', () => celestial.lightRayAlgorithm(1, 8), celestial.rayContract, {
     steps: 20,
     skip: conditional('ray/captured', 'lightRayAlgorithm:captured'),
+    // A step so large that the integration overflows.
+    failure: failureFixture(() => celestial.lightRayAlgorithm(1, 8, { dphi: 1e300 })),
   }),
   contractCase(
     'simulation',
@@ -438,7 +440,7 @@ export const cases: readonly ObservableCase[] = [
     () => control.pidLoopAlgorithm(lag, control.pid({ kp: 2, ki: 2, dt: 0.05 }), { duration: 0.5 }),
     {
       failure: failureFixture(() =>
-        control.pidLoopAlgorithm(tf([1], [1, -1]), control.pid({ kp: 1e30, ki: 0, dt: 0.5 }), { duration: 5 }),
+        control.pidLoopAlgorithm(tf([1], [1, -1]), control.pid({ kp: 1e300, ki: 0, dt: 0.5 }), { duration: 5 }),
       ),
     },
   ),
@@ -530,7 +532,8 @@ export const cases: readonly ObservableCase[] = [
   ),
   contractCase('solver', 'peltAlgorithm', () => filtering.peltAlgorithm(jump, 1), filtering.peltContract, {
     skip: neither('an exact dynamic programme over the end of the series: it has no iterate to be stationary at'),
-    failure: failureFixture(() => filtering.peltAlgorithm([0, 0, nan, 5, 5, 5], 1)),
+    // A finite series whose squares overflow (a NaN in the series is invalid input and throws at construction).
+    failure: failureFixture(() => filtering.peltAlgorithm([0, 0, 1e200, 1e200, 0, 0], 1)),
   }),
   contractCase(
     'solver',
@@ -540,7 +543,7 @@ export const cases: readonly ObservableCase[] = [
     {
       skip: neither('a greedy splitting of the series: it has no iterate to be stationary at'),
       failure: failureFixture(() =>
-        filtering.binarySegmentationAlgorithm([0, 0, nan, 5, 5, 5, 5, 5], { changepoints: 1 }),
+        filtering.binarySegmentationAlgorithm([0, 0, 1e200, 1e200, 0, 0, 0, 0], { changepoints: 1 }),
       ),
     },
   ),
