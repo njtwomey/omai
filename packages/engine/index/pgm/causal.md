@@ -6,7 +6,7 @@ Causal inference on graphical models, the `pgm.causal` namespace: structural cau
 
 Part of [pgm](../pgm.md).
 
-- algorithm `directLingamAlgorithm`: DirectLiNGAM causal ordering. `src/lib/pgm/causal/discovery.ts:462` `omai-engine/pgm/causal`
-- algorithm `fciAlgorithm`: Fast causal inference (FCI). `src/lib/pgm/causal/fci.ts:456` `omai-engine/pgm/causal`
-- algorithm `gesAlgorithm`: Greedy equivalence search structure learning. `src/lib/pgm/causal/discovery.ts:95` `omai-engine/pgm/causal`
-- algorithm `notearsAlgorithm`: NOTEARS continuous structure learning. `src/lib/pgm/causal/discovery.ts:620` `omai-engine/pgm/causal`
+- algorithm `directLingamAlgorithm`: DirectLiNGAM causal ordering. `src/lib/pgm/causal/discovery.ts:468` `omai-engine/pgm/causal`
+- algorithm `fciAlgorithm`: Fast causal inference (FCI). `src/lib/pgm/causal/fci.ts:458` `omai-engine/pgm/causal`
+- algorithm `gesAlgorithm`: Greedy equivalence search structure learning. `src/lib/pgm/causal/discovery.ts:99` `omai-engine/pgm/causal`
+- algorithm `notearsAlgorithm`: NOTEARS continuous structure learning. `src/lib/pgm/causal/discovery.ts:625` `omai-engine/pgm/causal`

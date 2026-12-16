@@ -9,6 +9,7 @@ import { digraph, dijkstra } from '../graph/index.ts'
 import type { Algorithm } from '../trace/index.ts'
 import { type BestFirstOptions, bestFirstEngine } from './_best-first.ts'
 import {
+  BOUNDED_PATH_SCHEMA,
   beginStep,
   budgetOf,
   type Core,
@@ -18,6 +19,7 @@ import {
   noteFrontier,
   observer,
   PATH_SCHEMA,
+  pathReason,
   runSearch,
   solved,
   stopper,
@@ -231,7 +233,7 @@ function ida<S, A>(
   return {
     name: 'ida-star',
     config: {},
-    schema: PATH_SCHEMA,
+    schema: BOUNDED_PATH_SCHEMA,
     init: () => {
       const s: IdaState<S, A> = {
         ...core<S, A>(options.recordTree === true),
@@ -294,6 +296,7 @@ function ida<S, A>(
       }
     },
     done: stopper(maxExpansions),
+    reason: pathReason(maxExpansions),
     observe: observer(problem),
   }
 }
@@ -427,6 +430,7 @@ function rbfs<S, A>(
       }
     },
     done: stopper(maxExpansions),
+    reason: pathReason(maxExpansions),
     observe: observer(problem),
   }
 }
@@ -571,6 +575,7 @@ function beam<S, A>(
       return s
     },
     done: stopper(maxExpansions),
+    reason: pathReason(maxExpansions),
     observe: observer(problem),
   }
 }

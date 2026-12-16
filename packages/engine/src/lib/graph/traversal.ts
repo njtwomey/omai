@@ -15,6 +15,7 @@ import {
   scalar,
   tensor,
 } from '../trace/index.ts'
+import { loggedSchema, runFields } from './_run.ts'
 import type { Adjacency, Graph, GraphRunOptions, NodeId } from './graph.ts'
 import { nodeIndex } from './graph.ts'
 import { IndexedQueue } from './structures.ts'
@@ -504,6 +505,7 @@ export function topologicalSortAlgorithm(
   return {
     name: 'graph/topological-sort',
     config: { nodes: g.n, rule },
+    schema: loggedSchema(orderContract),
     init: () => {
       const indegree = Int32Array.from({ length: g.n }, (_, v) => (g.in.indptr[v + 1] ?? 0) - (g.in.indptr[v] ?? 0))
       const ready = new IndexedQueue(g.n)
@@ -531,6 +533,7 @@ export function topologicalSortAlgorithm(
       return { ...s, arrivals }
     },
     done: (s) => (s.ready.size > 0 ? undefined : s.order.length < g.n ? 'diverged' : 'converged'),
+    reason: (s) => (s.order.length < g.n ? 'the graph has a cycle: its nodes have no order' : undefined),
     serialise: (s) => ({
       indegree: Array.from(s.indegree),
       ready: readyOf(s.ready),
@@ -556,6 +559,7 @@ export function topologicalSortAlgorithm(
  * always taking the smallest available node, so the order is unique.
  *
  * @param g - A directed graph.
+ * @param options - Tracing.
  * @returns The nodes in topological order.
  * @throws OmaiError with code `value` when the graph is undirected or has a cycle.
  * @concept topological-sort
@@ -566,8 +570,9 @@ export function topologicalSortAlgorithm(
  * topologicalSort(digraph([[2, 0], [1, 0], [2, 1]])) // => [2, 1, 0]
  * ```
  */
-export function topologicalSort(g: Graph): number[] {
-  const { order } = runAlgorithm(topologicalSortAlgorithm(g), { maxSteps: g.n + 1 }).state
+export function topologicalSort(g: Graph, options: GraphRunOptions = {}): number[] {
+  const run = { ...runFields(options), maxSteps: g.n + 1 }
+  const { order } = runAlgorithm(topologicalSortAlgorithm(g), run).state
   if (order.length < g.n) throw new OmaiError('value', 'topologicalSort: the graph has a cycle')
   return [...order]
 }

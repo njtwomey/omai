@@ -16,7 +16,10 @@ import {
   scalar,
   type TracePolicy,
   type Tracer,
+  type TraceTarget,
   tensor,
+  traceTarget,
+  withContract,
 } from '../../trace/index.ts'
 import { type Dag, type DirectedModel, dag } from '../graphs.ts'
 import { code, type DataRow, dataVariables } from './_data.ts'
@@ -121,7 +124,7 @@ export const mutualInformationEstimators: OptionTable<MutualInformationEstimator
 const mutualInformation: MutualInformationEstimator = (x, y, kx, ky, rows) => countedInformation(x, y, kx, ky, rows).mi
 
 /** Options of {@link chowLiu}. */
-export interface ChowLiuOptions {
+export interface ChowLiuOptions extends TraceTarget {
   /** The root of the tree (default: the variable with the largest total mutual information, as pgmpy). */
   readonly root?: string
   /** Learn a tree-augmented naive Bayes model with this class variable instead (edges weighted by I(X; Y | class)). */
@@ -198,6 +201,7 @@ export function chowLiuAlgorithm(
   return {
     name: 'pgm/chow-liu',
     config: { variables: names.length, estimator: options.estimator ?? 'plug-in' },
+    schema: withContract(channels({}), chowLiuContract),
     init: () => ({
       variables: all,
       root,
@@ -331,7 +335,10 @@ function chowLiuSetup(
  * ```
  */
 export function chowLiu(data: readonly DataRow[], options: ChowLiuOptions = {}): Dag {
-  const { state } = runAlgorithm(chowLiuAlgorithm(data, options), { maxSteps: dataVariables(data).length + 1 })
+  const { state } = runAlgorithm(chowLiuAlgorithm(data, options), {
+    maxSteps: dataVariables(data).length + 1,
+    ...traceTarget(options),
+  })
   const { variables: all, root, classVariable: cls } = state
   const names = all.filter((v) => v !== cls)
   const tree = new Map(names.map((v) => [v, [] as string[]]))
@@ -630,7 +637,7 @@ export function hillClimbAlgorithm(
     name: 'hillClimb',
     config: { score, maxIndegree: Number.isFinite(maxIndegree) ? maxIndegree : -1, tabuLength, epsilon } as Json,
     schema: channels({
-      metrics: { score: { description: 'structure score', direction: 'higher' } },
+      metrics: { score: { description: 'structure score', direction: 'higher', quantity: 'objective' } },
       messages: { move: { description: 'the edge operation applied' } },
     }),
     init: () => {

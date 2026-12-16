@@ -6,8 +6,9 @@
 
 import { kahanSum, OmaiError } from '../base/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
+import { runFields } from './_run.ts'
 import { connectedComponents } from './components.ts'
-import { type Edge, type Graph, graph, type NodeId, nodeIndex } from './graph.ts'
+import { type Edge, type Graph, type GraphRunOptions, graph, type NodeId, nodeIndex } from './graph.ts'
 import { type SpanningTreeAlgorithm, spanningTreeMethods } from './spanning-trees.ts'
 
 /** A minimum (or maximum) spanning forest: its edges, their total weight and the forest as a graph. */
@@ -40,11 +41,12 @@ export interface SpanningTree {
  */
 export function minimumSpanningTree(
   g: Graph,
-  options: { readonly algorithm?: SpanningTreeAlgorithm; readonly maximum?: boolean } = {},
+  options: { readonly algorithm?: SpanningTreeAlgorithm; readonly maximum?: boolean } & GraphRunOptions = {},
 ): SpanningTree {
   if (g.directed) throw new OmaiError('value', 'minimumSpanningTree: the graph must be undirected')
   const maximum = options.maximum ?? false
   const run = runAlgorithm(spanningTreeMethods.make({ kind: options.algorithm ?? 'kruskal' })(g, { maximum }), {
+    ...runFields(options),
     maxSteps: g.edges.length + 2 * g.n + 1,
   })
   const chosen = run.state.chosen

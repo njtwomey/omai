@@ -24,12 +24,15 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   Log,
   type LogSpec,
   scalar,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../trace/index.ts'
 import {
   type DiffusionModel,
@@ -127,8 +130,16 @@ export type DiffusionTrainPath = 'diffusion/loss' | 'diffusion/gradNorm' | 'diff
 
 /** The contract of the trainer. */
 export const diffusionTrainContract: Contract<TrainState, DiffusionTrainPath> = defineContract({
-  'diffusion/loss': scalar({ description: 'the weighted denoising loss of the minibatch', direction: 'lower' }),
-  'diffusion/gradNorm': scalar({ description: 'the norm of the gradient of the minibatch loss' }),
+  'diffusion/loss': scalar({
+    description: 'the weighted denoising loss of the minibatch',
+    quantity: 'objective',
+    direction: 'lower',
+  }),
+  'diffusion/gradNorm': scalar({
+    description: 'the norm of the gradient of the minibatch loss',
+    quantity: 'stationarity',
+    direction: 'lower',
+  }),
   'diffusion/noiseLevel': scalar({ description: 'the mean noise scale sigma(t) of the minibatch' }),
 })
 
@@ -206,7 +217,12 @@ export function diffusionTrainer(options: DiffusionTrainerOptions): Algorithm<Tr
       )
       return next
     },
-    done: (state) => (state.step >= options.steps ? 'completed' : undefined),
+    schema: withContract(channels({}), diffusionTrainContract),
+    done: (state) =>
+      (state.step > 0 ? divergedIfNotFinite(state.loss, state.gradNorm) : undefined) ??
+      (state.step >= options.steps ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the loss or its gradient is not finite' : 'every training step has been taken',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as TrainState,
   }

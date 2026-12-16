@@ -496,6 +496,7 @@ export function birthDeathAlgorithm(rates: BirthDeathRates, n0: number, horizon:
       return { t, n, events: { item: { t, n }, previous: s.events }, finished: false }
     },
     done: (s) => (s.finished ? 'completed' : undefined),
+    reason: () => 'the horizon was reached, or no further event can happen',
     observe: (s) => ({ metrics: { t: s.t, n: s.n } }),
   }
 }

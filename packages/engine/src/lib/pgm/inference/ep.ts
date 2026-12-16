@@ -16,6 +16,7 @@ import {
   runAlgorithm,
   type TracePolicy,
   type Tracer,
+  toleranceStop,
 } from '../../trace/index.ts'
 import { dotVec, inverse, matVec, type Rows, symmetrise } from '../_dense.ts'
 import type { Factor } from '../factor.ts'
@@ -104,7 +105,7 @@ export function expectationPropagationAlgorithm(
     name: 'expectationPropagation',
     config: { power: alpha, damping, tol } as Json,
     schema: channels({
-      metrics: { change: { description: 'largest change of a site (log)', direction: 'lower' } },
+      metrics: { change: { description: 'largest change of a site (log)', direction: 'lower', quantity: 'change' } },
       messages: { site: { description: 'a factor site approximation on one variable (log values)' } },
     }),
     init: () => ({
@@ -160,9 +161,15 @@ export function expectationPropagationAlgorithm(
       }
       return { sites, change }
     },
-    done: (state, t) => (t > 0 && state.change <= tol ? 'converged' : undefined),
+    done: (state, t) => {
+      if (t === 0) return undefined
+      if (Number.isNaN(state.change)) return 'diverged'
+      return state.change <= tol ? 'converged' : undefined
+    },
+    reason: (state, _t, status) =>
+      status === 'converged' ? toleranceStop('largest site change below tolerance', state.change, tol) : undefined,
     observe: (state) => ({
-      metrics: { change: Number.isFinite(state.change) ? state.change : -1 },
+      metrics: Number.isFinite(state.change) ? { change: state.change } : ({} as Record<string, number>),
       messages: c.edges.map((e, k) => ({
         kind: 'site',
         payload: { factor: e.factor, variable: c.names[e.variable] ?? '', values: Array.from(state.sites[k] ?? []) },
@@ -411,7 +418,9 @@ export function gaussianEpAlgorithm(
     name: 'gaussianEp',
     config: { power: alpha, damping, tol, sites: sites.length } as Json,
     schema: channels({
-      metrics: { change: { description: 'largest change of a site parameter', direction: 'lower' } },
+      metrics: {
+        change: { description: 'largest change of a site parameter', direction: 'lower', quantity: 'change' },
+      },
     }),
     init: () => {
       const tau = new Float64Array(sites.length)
@@ -458,8 +467,16 @@ export function gaussianEpAlgorithm(
       }
       return { tau, nu, ...post, logZ, cavity, change }
     },
-    done: (state, t) => (t > 0 && state.change <= tol ? 'converged' : undefined),
-    observe: (state) => ({ metrics: { change: Number.isFinite(state.change) ? state.change : -1 } }),
+    done: (state, t) => {
+      if (t === 0) return undefined
+      if (!Number.isFinite(state.change)) return 'diverged'
+      return state.change <= tol ? 'converged' : undefined
+    },
+    reason: (state, _t, status) =>
+      status === 'converged' ? toleranceStop('largest site change below tolerance', state.change, tol) : undefined,
+    observe: (state) => ({
+      metrics: Number.isFinite(state.change) ? { change: state.change } : ({} as Record<string, number>),
+    }),
   }
 }
 

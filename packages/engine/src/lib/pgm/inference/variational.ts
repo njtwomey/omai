@@ -14,6 +14,7 @@ import {
   runAlgorithm,
   type TracePolicy,
   type Tracer,
+  toleranceStop,
 } from '../../trace/index.ts'
 import { inverse } from '../_dense.ts'
 import { type Factor, logFactor } from '../factor.ts'
@@ -146,8 +147,8 @@ function meanFieldLike(model: DiscreteModel, options: MeanFieldOptions, parallel
     config: { damping, tol, schedule: parallel ? 'parallel' : 'sequential' } as Json,
     schema: channels({
       metrics: {
-        elbo: { description: 'evidence lower bound on log Z', direction: 'higher' },
-        change: { description: 'largest change of a marginal', direction: 'lower' },
+        elbo: { description: 'evidence lower bound on log Z', direction: 'higher', quantity: 'objective' },
+        change: { description: 'largest change of a marginal', direction: 'lower', quantity: 'change' },
       },
       messages: parallel ? { vmp: { description: 'a factor-to-variable message E[log f]' } } : {},
     }),
@@ -165,9 +166,18 @@ function meanFieldLike(model: DiscreteModel, options: MeanFieldOptions, parallel
       }
       return { q, change: maxChange(q, s.q), elbo: elboOf(c, q) }
     },
-    done: (s, t) => (t > 0 && s.change <= tol ? 'converged' : undefined),
+    done: (s, t) => {
+      if (t === 0) return undefined
+      if (Number.isNaN(s.elbo) || Number.isNaN(s.change)) return 'diverged'
+      return s.change <= tol ? 'converged' : undefined
+    },
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('largest change of a marginal below tolerance', s.change, tol) : undefined,
     observe: (s) => ({
-      metrics: { elbo: s.elbo, change: Number.isFinite(s.change) ? s.change : -1 },
+      metrics: {
+        ...(Number.isNaN(s.elbo) ? {} : { elbo: s.elbo }),
+        ...(Number.isFinite(s.change) ? { change: s.change } : {}),
+      } as Record<string, number>,
       ...(parallel
         ? {
             messages: c.edges.map((e) => ({
@@ -544,7 +554,7 @@ export function treeReweightedAlgorithm(
     schema: channels({
       metrics: {
         bound: { description: 'TRW upper bound on log Z at the current messages', direction: 'lower' },
-        change: { description: 'largest message change', direction: 'lower' },
+        change: { description: 'largest message change', direction: 'lower', quantity: 'change' },
       },
     }),
     init: () => ({
@@ -557,10 +567,22 @@ export function treeReweightedAlgorithm(
       const toT = p.edges.map((_, k) => dampMsg(trwMessage(p, st, k, false), st.toT[k] as Float64Array))
       return { toS, toT, change: Math.max(maxChange(toS, st.toS), maxChange(toT, st.toT)) }
     },
-    done: (st, t) => (t > 0 && st.change <= tol ? 'converged' : undefined),
-    observe: (st) => ({
-      metrics: { bound: trwBound(p, st).bound, change: Number.isFinite(st.change) ? st.change : -1 },
-    }),
+    done: (st, t) => {
+      if (t === 0) return undefined
+      if (Number.isNaN(st.change)) return 'diverged'
+      return st.change <= tol ? 'converged' : undefined
+    },
+    reason: (st, _t, status) =>
+      status === 'converged' ? toleranceStop('largest message change below tolerance', st.change, tol) : undefined,
+    observe: (st) => {
+      const { bound } = trwBound(p, st)
+      return {
+        metrics: {
+          ...(Number.isNaN(bound) ? {} : { bound }),
+          ...(Number.isFinite(st.change) ? { change: st.change } : {}),
+        } as Record<string, number>,
+      }
+    },
   }
 }
 

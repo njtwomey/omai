@@ -15,6 +15,7 @@ import {
   runAlgorithm,
   type TracePolicy,
   type Tracer,
+  toleranceStop,
 } from '../../trace/index.ts'
 import type { DiscreteModel } from '../models/factor-graph.ts'
 import { stateNames } from '../models/factor-graph.ts'
@@ -415,19 +416,28 @@ export function ad3Algorithm(model: DiscreteModel, options: Ad3Options = {}): Al
         integral: isIntegral(u),
       }
     },
-    done: (s, t) =>
-      t > 0 && (s.bestBound - s.bestValue <= gapTol || (s.primalResidual <= tol && s.dualResidual <= tol))
+    done: (s, t) => {
+      if (t === 0) return undefined
+      if (Number.isNaN(s.bound) || Number.isNaN(s.primalResidual)) return 'diverged'
+      return s.bestBound - s.bestValue <= gapTol || (s.primalResidual <= tol && s.dualResidual <= tol)
         ? 'converged'
-        : undefined,
+        : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status !== 'converged') return undefined
+      return s.bestBound - s.bestValue <= gapTol
+        ? toleranceStop('integrality gap below tolerance', s.bestBound - s.bestValue, gapTol)
+        : toleranceStop('ADMM residuals below tolerance', Math.max(s.primalResidual, s.dualResidual), tol)
+    },
     observe: (s) => ({
       metrics: {
-        bound: s.bound,
-        primal: s.bestValue,
-        gap: s.bestBound - s.bestValue,
-        primalResidual: s.primalResidual,
-        dualResidual: s.dualResidual,
+        ...(Number.isNaN(s.bound) ? {} : { bound: s.bound }),
+        ...(Number.isNaN(s.bestValue) ? {} : { primal: s.bestValue }),
+        ...(Number.isNaN(s.bestBound - s.bestValue) ? {} : { gap: s.bestBound - s.bestValue }),
+        ...(Number.isFinite(s.primalResidual) ? { primalResidual: s.primalResidual } : {}),
+        ...(Number.isFinite(s.dualResidual) ? { dualResidual: s.dualResidual } : {}),
         rho: s.rho,
-      },
+      } as Record<string, number>,
     }),
   }
 }

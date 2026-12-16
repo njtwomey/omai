@@ -13,7 +13,7 @@ import { brentq } from '../../numerics/roots/index.ts'
 import { fminbound } from '../../optim/index.ts'
 import { foldIn, type Key, normal, uniform } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../../trace/index.ts'
 import { choleskyLower } from '../_dense.ts'
 import { hmmChain } from '../models/state-space.ts'
 import {
@@ -427,7 +427,9 @@ export function hsmmAlgorithm(
         logLikelihood: {
           description: 'log likelihood of the sequences under the parameters the step started from',
           direction: 'higher',
+          quantity: 'objective',
         },
+        change: { description: 'the gain over the previous step', direction: 'lower', quantity: 'change' },
       },
       tensors: {
         transition: { role: 'param', description: 'the transition matrix between distinct states', shape: [K, K] },
@@ -475,9 +477,17 @@ export function hsmmAlgorithm(
       const params = { ...s.params, ...emission, start: norm(first), transition, duration } as HsmmParameters
       return { params, sizes, logLikelihood, gain: s.logLikelihood === null ? null : logLikelihood - s.logLikelihood }
     },
-    done: (s) => (s.gain !== null && s.gain < tol ? 'converged' : undefined),
+    done: (s) => {
+      if (s.logLikelihood !== null && Number.isNaN(s.logLikelihood)) return 'diverged'
+      return s.gain !== null && s.gain < tol ? 'converged' : undefined
+    },
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('gain in log-likelihood below tolerance', s.gain ?? 0, tol) : undefined,
     observe: (s) => ({
-      metrics: s.logLikelihood === null ? {} : { logLikelihood: s.logLikelihood },
+      metrics: {
+        ...(s.logLikelihood === null ? {} : { logLikelihood: s.logLikelihood }),
+        ...(s.gain === null || !Number.isFinite(s.gain) ? {} : { change: s.gain }),
+      } as Record<string, number>,
       tensors: {
         transition: { role: 'param', value: s.params.transition.flat(), shape: [K, K] },
         duration: { role: 'param', value: s.params.duration.flat(), shape: [K, D] },

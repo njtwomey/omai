@@ -1,5 +1,12 @@
 import { type Json, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, type Observation, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  type Observation,
+  type RunStatus,
+  runAlgorithm,
+  type TraceSchema,
+} from '../trace/index.ts'
 import {
   effectiveBranchingFactor,
   type GeneratedNode,
@@ -59,22 +66,31 @@ export function core<S, A>(record: boolean): Core<S, A> {
 /** The default expansion budget. */
 export const DEFAULT_EXPANSIONS = 100_000
 
-/** The trace channels of a path search. */
-export const PATH_SCHEMA: TraceSchema = channels({
-  metrics: {
-    expanded: { description: 'nodes expanded so far' },
-    generated: { description: 'nodes generated so far' },
-    frontier: { description: 'nodes on the frontier' },
-    explored: { description: 'states in the explored set' },
+const PATH_METRICS = {
+  expanded: { description: 'nodes expanded so far' },
+  generated: { description: 'nodes generated so far' },
+  frontier: { description: 'nodes on the frontier' },
+  explored: { description: 'states in the explored set' },
+}
+
+const PATH_MESSAGES = {
+  expand: {
+    description: 'the node expanded in this step',
+    payload: { node: 'state label', parent: 'parent label', g: 'path cost', h: 'heuristic', depth: 'depth' },
   },
+  generate: { description: 'the children generated', payload: { nodes: 'children with labels, costs and added' } },
+  solution: { description: 'the solution found', payload: { path: 'state labels', cost: 'path cost' } },
+}
+
+/** The trace channels of a path search. */
+export const PATH_SCHEMA: TraceSchema = channels({ metrics: PATH_METRICS, messages: PATH_MESSAGES })
+
+/** The trace channels of a path search that deepens a depth or cost bound. */
+export const BOUNDED_PATH_SCHEMA: TraceSchema = channels({
+  metrics: PATH_METRICS,
   messages: {
-    expand: {
-      description: 'the node expanded in this step',
-      payload: { node: 'state label', parent: 'parent label', g: 'path cost', h: 'heuristic', depth: 'depth' },
-    },
-    generate: { description: 'the children generated', payload: { nodes: 'children with labels, costs and added' } },
+    ...PATH_MESSAGES,
     bound: { description: 'a new depth or cost bound of an iterative deepening search', payload: { bound: 'bound' } },
-    solution: { description: 'the solution found', payload: { path: 'state labels', cost: 'path cost' } },
   },
 })
 
@@ -139,6 +155,18 @@ export function stopper<S, A>(maxExpansions: number): (s: SearchState<S, A>) => 
     if (s.status === 'solved') return 'converged'
     if (s.status !== 'running') return 'stopped'
     return s.stats.expanded >= maxExpansions ? 'stopped' : undefined
+  }
+}
+
+/** Why a path search stopped without a solution, in words, for the `end` event. */
+export function pathReason<S, A>(
+  maxExpansions: number,
+): (s: SearchState<S, A>, t: number, status: RunStatus) => string | undefined {
+  return (s, _t, status) => {
+    if (status !== 'stopped') return undefined
+    if (s.status === 'failure') return 'the search space is exhausted and no goal was found'
+    if (s.status === 'cutoff') return 'no goal within the depth limit'
+    return `maximum number of node expansions (${maxExpansions}) reached`
   }
 }
 

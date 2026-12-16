@@ -19,6 +19,7 @@ import {
   stateFromJson,
   stateToJson,
   type TraceTarget,
+  traceTarget,
 } from '../trace/index.ts'
 import {
   inverseDiagonalRoots,
@@ -28,7 +29,7 @@ import {
   NO_LIKELIHOOD,
   numericalHessian,
 } from './_ml.ts'
-import { asSeries, targetOf } from './_series.ts'
+import { asSeries } from './_series.ts'
 import { backcastOf, studentConstant } from './_volatility.ts'
 
 /** The structure of a GARCH model; the names are the `arch` package's. */
@@ -506,7 +507,7 @@ export function garchFitSlot(
       ...(options.key === undefined ? {} : { key: options.key }),
     },
   )
-  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300, ...targetOf(options) })
+  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300, ...traceTarget(options) })
   return { algorithm, fit: prepared.fit(run.state.u, run.steps, run.status === 'converged') }
 }
 
@@ -529,7 +530,7 @@ export function garchFitSlot(
 export function garchFit(y: ArrayLike<number>, spec: GarchSpec = {}, options: GarchFitOptions = {}): GarchFit {
   if (options.solver !== undefined) return garchFitSlot(y, spec, options).fit
   const { algorithm, fit } = garchFitAlgorithm(y, spec, options)
-  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300, ...targetOf(options) })
+  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300, ...traceTarget(options) })
   return fit(run.state, run.steps, run.status === 'converged')
 }
 

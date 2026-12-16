@@ -2,8 +2,37 @@
 // codec for checkpoints, the nodes a process starts from, and argument checks. Not re-exported.
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Key, subsample } from '../random/index.ts'
-import { stateFromJson, stateToJson } from '../trace/index.ts'
-import { type Graph, type NodeId, nodeIndex } from './graph.ts'
+import { type Contract, channels, stateFromJson, stateToJson, type TraceSchema, withContract } from '../trace/index.ts'
+import { type Graph, type GraphRunOptions, type NodeId, nodeIndex } from './graph.ts'
+
+/** The entries of a contract that one algorithm writes, so that its schema declares no path it never logs. */
+export function pathsOf<S, K extends string>(contract: Contract<S, K>, paths: readonly K[]): Contract<S, K> {
+  return Object.fromEntries(paths.map((p) => [p, contract[p]])) as Contract<S, K>
+}
+
+/**
+ * The schema, for a run outside a session, of an algorithm that logs these paths of a contract through `ctx.log`
+ * (every path of the contract when none are named).
+ */
+export function loggedSchema<S, K extends string>(
+  contract: Contract<S, K>,
+  paths: readonly K[] = Object.keys(contract) as K[],
+): TraceSchema {
+  return withContract(channels({}), pathsOf(contract, paths))
+}
+
+/** The run fields of an options object, for a function that runs one algorithm in a single call. */
+export function runFields(options: GraphRunOptions): GraphRunOptions {
+  const { tracer, policy, parent, runId, seed, key } = options
+  return {
+    ...(tracer === undefined ? {} : { tracer }),
+    ...(policy === undefined ? {} : { policy }),
+    ...(parent === undefined ? {} : { parent }),
+    ...(runId === undefined ? {} : { runId }),
+    ...(seed === undefined ? {} : { seed }),
+    ...(key === undefined ? {} : { key }),
+  }
+}
 
 /** The `serialise` and `deserialise` of an algorithm whose state is plain objects, arrays and typed arrays. */
 export function codec<S>(): { serialise: (s: S) => Json; deserialise: (j: Json) => S } {

@@ -18,7 +18,15 @@ import {
 } from '../optim/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import { dict, type SpaceValue } from '../space/index.ts'
-import { type Algorithm, type ModeSpec, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ModeSpec,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 
 /** Rankings of items, each listing some items from best to worst. */
 export interface ChoiceProblem {
@@ -176,7 +184,7 @@ export type ChoiceState = SlotState & {
 }
 
 /** Options of {@link choiceAlgorithm} and {@link fitPlackettLuce}. */
-export interface ChoiceOptions {
+export interface ChoiceOptions extends TraceTarget {
   /** A value of `choiceSolvers.space` (default `mm`). */
   readonly solver?: SpaceValue
   /** The gradient tolerance (default 1e-9). */
@@ -206,8 +214,12 @@ export function choiceAlgorithm(problem: ChoiceProblem, options: ChoiceOptions =
     config: { nItems: problem.nItems, nRankings: problem.rankings.length, solver } as never,
     schema: {
       metrics: {
-        objective: { description: 'the negative log-likelihood per ranking', direction: 'lower' },
-        gradient: { description: 'the largest gradient entry', direction: 'lower' },
+        objective: {
+          description: 'the negative log-likelihood per ranking',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
       },
       tensors: { logStrength: { role: 'param', description: 'the free log strengths', shape: [problem.nItems - 1] } },
     },
@@ -255,7 +267,11 @@ export interface ChoiceFit {
  */
 export function fitPlackettLuce(problem: ChoiceProblem, options: ChoiceOptions = {}): ChoiceFit {
   const algorithm = choiceAlgorithm(problem, options)
-  const run = runAlgorithm(algorithm, { maxSteps: options.maxSteps ?? 2000, key: makeKey(0) })
+  const run = runAlgorithm(algorithm, {
+    maxSteps: options.maxSteps ?? 2000,
+    key: makeKey(0),
+    ...traceTarget(options),
+  })
   const theta = thetaOf(run.state.u)
   return {
     theta,

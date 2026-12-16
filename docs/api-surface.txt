@@ -34,7 +34,7 @@ omai-engine/foundations	360	ba6e6ecf1cfd
 omai-engine/gam	182	372c43c791d2
 omai-engine/games	204	4c228966d899
 omai-engine/gp	104	782192df6927
-omai-engine/graph	447	f0ba40c9dbc4
+omai-engine/graph	447	80de56270ac6
 omai-engine/graphics	188	b447cf8b60eb
 omai-engine/information	252	c561507fa0f0
 omai-engine/kernel-methods	162	ffee1daf6789
@@ -68,9 +68,9 @@ omai-engine/numerics/spatial	59	436ba082df4e
 omai-engine/numerics/special	81	07a615ede25e
 omai-engine/optim	890	570a80f99db0
 omai-engine/patterns	63	d3340c16b350
-omai-engine/pgm	626	91818d8c0bf7
-omai-engine/pgm/causal	59	1dc2cc4bcf4f
-omai-engine/pgm/learning	123	a9e76fe66003
+omai-engine/pgm	626	ec03e147b6d1
+omai-engine/pgm/causal	59	45147991bdf7
+omai-engine/pgm/learning	123	bc09798f8798
 omai-engine/problems	55	af621d373b9a
 omai-engine/probprog	592	ef0ed1e43746
 omai-engine/probprog/ep	68	3e9bedc20e6a
@@ -87,7 +87,7 @@ omai-engine/rl	350	65b4e12e92d4
 omai-engine/rules	112	7876e7ee176b
 omai-engine/sampling	342	2af93e5cc42c
 omai-engine/scene	101	8b415eb6e52c
-omai-engine/search	290	7e73a8de1318
+omai-engine/search	290	67a3ca08131d
 omai-engine/signal	376	95ddf321720e
 omai-engine/signal/audio	86	fe25e9b7c0f3
 omai-engine/signal/image	104	cf318be31d8c
@@ -96,7 +96,7 @@ omai-engine/space	52	64cd6a08e840
 omai-engine/stats	331	05011fca1580
 omai-engine/stats/smoothing	45	2f2ffeb56546
 omai-engine/stats/tests	175	30ba9d1446c3
-omai-engine/stochastic	453	9e5d5b3be4d2
+omai-engine/stochastic	453	0b212868b34e
 omai-engine/survival	121	8497125abae1
 omai-engine/svm	62	0d38827f12a9
 omai-engine/symbolic	171	ea1b7caa7ab7
@@ -105,7 +105,7 @@ omai-engine/tensor	263	cbfc4a8636d0
 omai-engine/text	366	79c2199d3d63
 omai-engine/text/subword	32	544e2a9ad3ce
 omai-engine/timeseries	313	8b3857af9a46
-omai-engine/trace	258	b56f9d4745dd
+omai-engine/trace	259	6af4d6fa527e
 omai-engine/trees	267	b34d81d9b7d9
 omai-engine/tune	177	dfe0ffcb90ec
 omai-engine/vision	350	6437bbd7733e
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	23303	b60479612a1a
+total	23304	de5af3e52015

@@ -78,17 +78,32 @@ export interface LocalSearchOptions extends SearchRunOptions {
   readonly maxIterations?: number
 }
 
-const LOCAL_SCHEMA: TraceSchema = channels({
-  metrics: {
-    value: { description: 'value of the current state', direction: 'higher' },
-    best: { description: 'best value so far', direction: 'higher' },
-    temperature: { description: 'annealing temperature' },
-    evaluations: { description: 'value evaluations so far' },
-  },
-  messages: {
-    move: { description: 'a candidate move', payload: { value: 'candidate value', accepted: 'whether it was taken' } },
-  },
+const LOCAL_METRICS = {
+  value: { description: 'value of the current state', quantity: 'objective', direction: 'higher' },
+  best: { description: 'best value so far', direction: 'higher' },
+  evaluations: { description: 'value evaluations so far' },
+} as const
+
+const LOCAL_MESSAGES = {
+  move: { description: 'a candidate move', payload: { value: 'candidate value', accepted: 'whether it was taken' } },
+}
+
+const LOCAL_SCHEMA: TraceSchema = channels({ metrics: LOCAL_METRICS, messages: LOCAL_MESSAGES })
+
+const ANNEALING_SCHEMA: TraceSchema = channels({
+  metrics: { ...LOCAL_METRICS, temperature: { description: 'annealing temperature' } },
+  messages: LOCAL_MESSAGES,
 })
+
+/** Why a search that got stuck stopped, by algorithm. */
+const STUCK: Readonly<Record<string, string>> = {
+  'hill-climbing': 'no move improves on the current state',
+  'simulated-annealing': 'the state has no neighbour',
+  'late-acceptance': 'the state has no neighbour',
+  tabu: 'every neighbour is tabu, or there is none',
+}
+
+const UNDEFINED_VALUE = 'the value of a state is not a number'
 
 function startState<S>(problem: LocalSearchProblem<S>, key: Key, name: string): S {
   if (problem.initial !== undefined) return problem.initial
@@ -143,7 +158,13 @@ function observeLocal<S>(s: LocalSearchState<S>): {
   messages: { kind: string; payload: Json }[]
 } {
   return {
-    metrics: { value: s.value, best: s.bestValue, temperature: s.temperature, evaluations: s.evaluations },
+    metrics: {
+      value: s.value,
+      best: s.bestValue,
+      evaluations: s.evaluations,
+      // Only annealing has a temperature, and only once it has taken a step.
+      ...(Number.isNaN(s.temperature) ? {} : { temperature: s.temperature }),
+    },
     messages: s.move === null ? [] : [{ kind: 'move', payload: { value: s.move.value, accepted: s.move.accepted } }],
   }
 }
@@ -163,7 +184,7 @@ function localAlgorithm<S, X>(
   const algorithm: Algorithm<WithMemory<S, X>> = {
     name,
     config,
-    schema: LOCAL_SCHEMA,
+    schema: name === 'simulated-annealing' ? ANNEALING_SCHEMA : LOCAL_SCHEMA,
     init: (key) => {
       const s = begin(problem, startState(problem, key, name))
       return { ...s, memory: memory(s) }
@@ -175,7 +196,17 @@ function localAlgorithm<S, X>(
       s.history.push(s.value)
       return s
     },
-    done: (s) => (s.status === 'running' ? undefined : s.status === 'goal' ? 'converged' : 'stopped'),
+    done: (s, t) => {
+      if (s.status === 'goal') return 'converged'
+      // After the first step, so that the search has made the move (or found none) that its result reports.
+      if (t > 0 && (Number.isNaN(s.value) || Number.isNaN(s.bestValue))) return 'diverged'
+      return s.status === 'running' ? undefined : 'stopped'
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return UNDEFINED_VALUE
+      if (status !== 'stopped') return undefined
+      return s.status === 'frozen' ? 'the temperature reached zero' : STUCK[name]
+    },
     observe: observeLocal,
   }
   return algorithm
@@ -380,8 +411,13 @@ export function randomRestartHillClimbingAlgorithm<S>(
         evaluations: s.evaluations + r.evaluations,
       }
     },
-    done: (s) => (s.best?.status === 'goal' ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { best: s.best?.value ?? Number.NaN, restarts: s.restarts } }),
+    done: (s) => {
+      if (s.best?.status === 'goal') return 'converged'
+      // A best that is not a number is never replaced, so no later restart can be reported.
+      return s.best !== null && Number.isNaN(s.best.value) ? 'diverged' : undefined
+    },
+    reason: (_s, _t, status) => (status === 'diverged' ? UNDEFINED_VALUE : undefined),
+    observe: (s) => ({ metrics: { ...(s.best === null ? {} : { best: s.best.value }), restarts: s.restarts } }),
   }
 }
 
@@ -754,7 +790,15 @@ export function localBeamSearchAlgorithm<S>(
       }
       return s
     },
-    done: (s) => (s.status === 'running' ? undefined : s.status === 'goal' ? 'converged' : 'stopped'),
+    done: (s, t) => {
+      if (s.status === 'goal') return 'converged'
+      if (t > 0 && Number.isNaN(s.bestValue)) return 'diverged'
+      return s.status === 'running' ? undefined : 'stopped'
+    },
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return UNDEFINED_VALUE
+      return status === 'stopped' ? 'no neighbour of the beam is better than the best state found' : undefined
+    },
     observe: (s) => ({ metrics: { best: s.bestValue, evaluations: s.evaluations } }),
   }
 }

@@ -17,9 +17,9 @@ import {
   stateFromJson,
   stateToJson,
   type TraceTarget,
+  traceTarget,
 } from '../trace/index.ts'
 import { arToPacf } from './_params.ts'
-import { targetOf } from './_series.ts'
 
 /**
  * The weights psi_j of the moving-average representation x_t = sum_(j>=0) psi_j e_(t-j) of a causal ARMA (statsmodels'
@@ -337,7 +337,7 @@ export function innovations(
 ): { readonly theta: number[][]; readonly v: number[] } {
   const { state } = runAlgorithm(innovationsAlgorithm(gamma), {
     maxSteps: gamma.length - 1,
-    ...targetOf(options),
+    ...traceTarget(options),
   })
   return { theta: state.theta, v: state.v }
 }

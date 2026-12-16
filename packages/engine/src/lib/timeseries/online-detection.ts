@@ -15,8 +15,9 @@ import {
   stateFromJson,
   stateToJson,
   type TraceTarget,
+  traceTarget,
 } from '../trace/index.ts'
-import { asSeries, targetOf } from './_series.ts'
+import { asSeries } from './_series.ts'
 
 /** Options of {@link cusumAlgorithm}. */
 export interface CusumOptions {
@@ -152,7 +153,7 @@ export interface DetectionRun {
 export function cusum(x: ArrayLike<number>, options: CusumOptions & TraceTarget = {}): DetectionRun {
   const run = runAlgorithm(cusumAlgorithm(x, options), {
     maxSteps: Number.MAX_SAFE_INTEGER,
-    ...targetOf(options),
+    ...traceTarget(options),
   })
   return { alarms: run.state.alarms }
 }
@@ -290,7 +291,7 @@ export function pageHinkleyAlgorithm(
 export function pageHinkley(x: ArrayLike<number>, options: PageHinkleyOptions & TraceTarget = {}): DetectionRun {
   const run = runAlgorithm(pageHinkleyAlgorithm(x, options), {
     maxSteps: Number.MAX_SAFE_INTEGER,
-    ...targetOf(options),
+    ...traceTarget(options),
   })
   return { alarms: run.state.alarms }
 }

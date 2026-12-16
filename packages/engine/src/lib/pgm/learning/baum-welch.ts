@@ -10,7 +10,14 @@
 import { OmaiError } from '../../base/index.ts'
 import { initialCentres } from '../../cluster/index.ts'
 import { type Key, uniform } from '../../random/index.ts'
-import { type Algorithm, channels, iterate } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  runAlgorithm,
+  type TraceTarget,
+  toleranceStop,
+  traceTarget,
+} from '../../trace/index.ts'
 import { forwardBackward, viterbi } from '../inference/chain.ts'
 import { type HiddenMarkovModel, hiddenMarkovModel, hmmChain } from '../models/state-space.ts'
 
@@ -346,7 +353,9 @@ export function baumWelchAlgorithm(
         logLikelihood: {
           description: 'log likelihood of the sequences under the parameters the step started from',
           direction: 'higher',
+          quantity: 'objective',
         },
+        change: { description: 'the gain over the previous step', direction: 'lower', quantity: 'change' },
       },
       tensors: {
         start: { role: 'param', description: 'the start distribution', shape: [K] },
@@ -374,9 +383,19 @@ export function baumWelchAlgorithm(
         gain: s.logLikelihood === null ? null : next.logLikelihood - s.logLikelihood,
       }
     },
-    done: (s) => (s.gain !== null && s.gain < opts.tol ? 'converged' : undefined),
+    done: (s) => {
+      if (s.logLikelihood !== null && Number.isNaN(s.logLikelihood)) return 'diverged'
+      return s.gain !== null && s.gain < opts.tol ? 'converged' : undefined
+    },
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('gain in log-likelihood below tolerance', s.gain ?? 0, opts.tol)
+        : undefined,
     observe: (s) => ({
-      metrics: s.logLikelihood === null ? {} : { logLikelihood: s.logLikelihood },
+      metrics: {
+        ...(s.logLikelihood === null ? {} : { logLikelihood: s.logLikelihood }),
+        ...(s.gain === null || !Number.isFinite(s.gain) ? {} : { change: s.gain }),
+      } as Record<string, number>,
       tensors: {
         start: { role: 'param', value: s.params.start, shape: [K] },
         transition: { role: 'param', value: s.params.transition.flat(), shape: [K, K] },
@@ -393,7 +412,10 @@ export function baumWelchAlgorithm(
 }
 
 /** Options of {@link baumWelch}: the start, the algorithm and the budget. */
-export interface BaumWelchFitOptions extends BaumWelchOptions, Omit<HmmInitOptions, 'states' | 'emission'> {
+export interface BaumWelchFitOptions
+  extends BaumWelchOptions,
+    Omit<HmmInitOptions, 'states' | 'emission'>,
+    TraceTarget {
   readonly states: number
   readonly emission: 'categorical' | 'gaussian'
   readonly key: Key
@@ -429,13 +451,15 @@ export function baumWelch(
   const start = initialHmmParameters(sequences, options, options.key)
   const algorithm = baumWelchAlgorithm(sequences, start, options)
   const logLikelihoods: number[] = []
-  let last: { readonly t: number; readonly state: BaumWelchState; readonly status?: string } = {
-    t: 0,
-    state: algorithm.init(options.key),
+  const collect = (state: BaumWelchState): BaumWelchState => {
+    if (state.logLikelihood !== null) logLikelihoods.push(state.logLikelihood)
+    return state
   }
-  for (const item of iterate(algorithm, { key: options.key, maxSteps: options.maxIter ?? 100 })) {
-    last = item
-    if (item.state.logLikelihood !== null) logLikelihoods.push(item.state.logLikelihood)
+  const collecting: typeof algorithm = {
+    ...algorithm,
+    init: (k) => collect(algorithm.init(k)),
+    step: (state, ctx) => collect(algorithm.step(state, ctx)),
   }
-  return { params: last.state.params, logLikelihoods, iterations: last.t, converged: last.status === 'converged' }
+  const run = runAlgorithm(collecting, { key: options.key, maxSteps: options.maxIter ?? 100, ...traceTarget(options) })
+  return { params: run.state.params, logLikelihoods, iterations: run.steps, converged: run.status === 'converged' }
 }

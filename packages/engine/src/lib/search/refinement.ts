@@ -253,6 +253,8 @@ interface Internal<P> extends RefinementState<P> {
   current: string | null
   readonly results: TopK<P>
   readonly seen: Set<StateKey>
+  /** Whether some pattern's quality was not a number. */
+  undefinedQuality: boolean
   readonly stack: Entry<P>[]
   readonly heap: BinaryHeap<Entry<P>>
   beam: Entry<P>[]
@@ -270,6 +272,7 @@ function refinementEngine<P>(
   const maxDepth = options.maxDepth ?? 3
   const minQuality = options.minQuality ?? Number.NEGATIVE_INFINITY
   const width = options.width ?? 10
+  const maxExpansions = options.maxExpansions ?? 100_000
   if (strategy === 'beam' && !(Number.isInteger(width) && width >= 1)) {
     throw new OmaiError('value', `refinementBeamSearch: width ${width} must be a positive integer`)
   }
@@ -282,6 +285,7 @@ function refinementEngine<P>(
   const visit = (s: Internal<P>, pattern: P, depth: number): Entry<P> => {
     const quality = problem.quality(pattern)
     s.evaluated += 1
+    if (Number.isNaN(quality)) s.undefinedQuality = true
     if (quality >= minQuality && (depth > 0 || options.includeRoot === true)) {
       const coverage = problem.coverage?.(pattern)
       s.results.add({ pattern, quality, depth, ...(coverage === undefined ? {} : { coverage }) })
@@ -326,6 +330,7 @@ function refinementEngine<P>(
         pruned: 0,
         frontier: 0,
         done: false,
+        undefinedQuality: false,
         current: null,
         results: new TopK<P>(k, options.maxSimilarity === undefined ? {} : { maxSimilarity: options.maxSimilarity }),
         seen: new Set([key(problem.root)]),
@@ -372,11 +377,21 @@ function refinementEngine<P>(
       sync(s)
       return s
     },
-    done: (s) => (s.done ? 'converged' : s.expanded >= (options.maxExpansions ?? 100_000) ? 'stopped' : undefined),
+    done: (s) => {
+      if (!(s.done || s.expanded >= maxExpansions)) return undefined
+      // One quality of 0/0 among numbers is passed over; a search that could keep nothing for that reason has failed.
+      if (s.undefinedQuality && s.results.items.length === 0) return 'diverged'
+      return s.done ? 'converged' : 'stopped'
+    },
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'no pattern has a quality that is a number'
+      return status === 'stopped' ? `maximum number of expansions (${maxExpansions}) reached` : undefined
+    },
     observe: (s) => ({
       metrics: {
-        threshold: s.threshold,
-        best: s.top[0]?.quality ?? Number.NEGATIVE_INFINITY,
+        // Until k patterns are held there is no quality to beat, and until one is held there is no best.
+        ...(s.threshold === Number.NEGATIVE_INFINITY ? {} : { threshold: s.threshold }),
+        ...(s.top[0] === undefined ? {} : { best: s.top[0].quality }),
         expanded: s.expanded,
         pruned: s.pruned,
         frontier: s.frontier,

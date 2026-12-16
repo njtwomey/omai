@@ -6,8 +6,9 @@
 
 import { runAlgorithm } from '../trace/index.ts'
 import { edgeFlows, type ResidualNetwork, residualNetwork, sourceSide } from './_residual.ts'
+import { runFields } from './_run.ts'
 import { type FlowOptions, maxFlowAlgorithm, minCostFlowAlgorithm } from './flow-algorithms.ts'
-import { type Graph, type NodeId, nodeIndex } from './graph.ts'
+import { type Graph, type GraphRunOptions, type NodeId, nodeIndex } from './graph.ts'
 import { hopcroftKarpAlgorithm } from './hopcroft-karp.ts'
 
 /** The result of {@link maxFlow}. */
@@ -24,10 +25,10 @@ function solveMaxFlow(
   g: Graph,
   source: NodeId,
   sink: NodeId,
-  options: FlowOptions & { readonly method?: 'edmonds-karp' | 'dinic' },
+  options: FlowOptions & GraphRunOptions & { readonly method?: 'edmonds-karp' | 'dinic' },
 ): { r: ResidualNetwork; s: number; value: number; augmentations: number } {
   const alg = maxFlowAlgorithm(g, source, sink, options)
-  const run = runAlgorithm(alg, { maxSteps: Number.MAX_SAFE_INTEGER })
+  const run = runAlgorithm(alg, { ...runFields(options), maxSteps: Number.MAX_SAFE_INTEGER })
   const r = { ...residualNetwork(g, options.capacity), residual: run.state.residual }
   return { r, s: nodeIndex(g, source), value: run.state.value, augmentations: run.state.augmentations }
 }
@@ -40,7 +41,7 @@ function solveMaxFlow(
  * @param g - The graph.
  * @param source - The source.
  * @param sink - The sink.
- * @param options - Capacities (default the weights) and `method`.
+ * @param options - Capacities (default the weights), `method` and tracing.
  * @returns The flow value, the flow on each edge and the number of augmenting paths.
  * @throws OmaiError with code `value` for a negative capacity, an unbounded flow or source equal to sink.
  * @concept network-flows
@@ -57,7 +58,7 @@ export function maxFlow(
   g: Graph,
   source: NodeId,
   sink: NodeId,
-  options: FlowOptions & { readonly method?: 'edmonds-karp' | 'dinic' } = {},
+  options: FlowOptions & GraphRunOptions & { readonly method?: 'edmonds-karp' | 'dinic' } = {},
 ): MaxFlow {
   const { r, value, augmentations } = solveMaxFlow(g, source, sink, options)
   return { value, flow: edgeFlows(r), augmentations }
@@ -79,7 +80,7 @@ export interface MinCut {
  * @param g - The graph.
  * @param source - The source.
  * @param sink - The sink.
- * @param options - Capacities (default the weights).
+ * @param options - Capacities (default the weights) and tracing.
  * @returns The cut value, the two sides and the cut edges.
  * @concept network-flows
  * @index function A minimum s-t cut.
@@ -90,7 +91,7 @@ export interface MinCut {
  * [c.value, c.partition[0]] // => [5, [0]]
  * ```
  */
-export function minCut(g: Graph, source: NodeId, sink: NodeId, options: FlowOptions = {}): MinCut {
+export function minCut(g: Graph, source: NodeId, sink: NodeId, options: FlowOptions & GraphRunOptions = {}): MinCut {
   const { r, s, value } = solveMaxFlow(g, source, sink, options)
   const side = sourceSide(r, s)
   const left: number[] = []
@@ -119,8 +120,8 @@ export interface MinCostFlow {
  *
  * @param g - A directed graph.
  * @param demand - The demand of each node.
- * @param options - Capacities (default the weights; Infinity allowed when the cost is non-negative) and the `cost` per
- *   edge (default 1).
+ * @param options - Capacities (default the weights; Infinity allowed when the cost is non-negative), the `cost` per
+ *   edge (default 1) and tracing.
  * @returns The total cost and the flow on each edge.
  * @throws OmaiError with code `value` for an undirected graph, unbalanced demands, an unbounded negative-cost edge
  *   or infeasible demands.
@@ -136,9 +137,12 @@ export interface MinCostFlow {
 export function minCostFlow(
   g: Graph,
   demand: ArrayLike<number>,
-  options: FlowOptions & { readonly cost?: ArrayLike<number> } = {},
+  options: FlowOptions & GraphRunOptions & { readonly cost?: ArrayLike<number> } = {},
 ): MinCostFlow {
-  const run = runAlgorithm(minCostFlowAlgorithm(g, demand, options), { maxSteps: Number.MAX_SAFE_INTEGER })
+  const run = runAlgorithm(minCostFlowAlgorithm(g, demand, options), {
+    ...runFields(options),
+    maxSteps: Number.MAX_SAFE_INTEGER,
+  })
   return { cost: run.state.cost, flow: run.state.flow }
 }
 
@@ -148,7 +152,7 @@ export function minCostFlow(
  * @param g - A directed graph.
  * @param source - The source.
  * @param sink - The sink.
- * @param options - Capacities (default the weights) and costs (default 1).
+ * @param options - Capacities (default the weights), costs (default 1) and tracing (each of the two solves is a run).
  * @returns The flow value, its cost and the flow on each edge.
  * @concept network-flows
  * @example
@@ -163,7 +167,7 @@ export function maxFlowMinCost(
   g: Graph,
   source: NodeId,
   sink: NodeId,
-  options: FlowOptions & { readonly cost?: ArrayLike<number> } = {},
+  options: FlowOptions & GraphRunOptions & { readonly cost?: ArrayLike<number> } = {},
 ): MaxFlow & { readonly cost: number } {
   const s = nodeIndex(g, source)
   const t = nodeIndex(g, sink)
@@ -190,7 +194,7 @@ export interface Matching {
  * shortest augmenting paths by depth-first search, in O(m sqrt(n)).
  *
  * @param g - A bipartite graph (edge directions are ignored).
- * @param options - The left nodes (default: colour 0 of {@link bipartiteColouring}).
+ * @param options - The left nodes (default: colour 0 of {@link bipartiteColouring}) and tracing.
  * @returns The matching size, the partners and the pairs.
  * @throws OmaiError with code `value` when the graph is not bipartite or an edge joins two left nodes.
  * @concept matching
@@ -203,8 +207,12 @@ export interface Matching {
  * bipartiteMatching(graph([[0, 3], [0, 4], [1, 3], [2, 5]])).size // => 3
  * ```
  */
-export function bipartiteMatching(g: Graph, options: { readonly left?: readonly NodeId[] } = {}): Matching {
-  const { left, mate, size } = runAlgorithm(hopcroftKarpAlgorithm(g, options), { maxSteps: g.n + 1 }).state
+export function bipartiteMatching(
+  g: Graph,
+  options: { readonly left?: readonly NodeId[] } & GraphRunOptions = {},
+): Matching {
+  const run = { ...runFields(options), maxSteps: g.n + 1 }
+  const { left, mate, size } = runAlgorithm(hopcroftKarpAlgorithm(g, options), run).state
   const pairs: [number, number][] = left.filter((u) => mate[u] !== -1).map((u) => [u, mate[u] ?? -1])
   return { size, mate, pairs }
 }

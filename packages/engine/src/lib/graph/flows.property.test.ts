@@ -73,6 +73,8 @@ describe('flows (properties)', () => {
     expect(() => minCostFlow(digraph([[0, 1]]), [-1, 2])).toThrow()
     expect(() => minCostFlow(digraph([[0, 1]]), [-2, 2])).toThrow()
     expect(() => minCostFlow(digraph([[0, 1]]), [1])).toThrow()
+    // A demand that is not a number passes the sum test, and used to give a flow that met nothing.
+    expect(() => minCostFlow(digraph([[0, 1]]), [Number.NaN, 0])).toThrow()
     expect(() =>
       minCostFlow(digraph([[0, 1]]), [-1, 1], { cost: [-1], capacity: [Number.POSITIVE_INFINITY] }),
     ).toThrow()

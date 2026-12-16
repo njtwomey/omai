@@ -27,12 +27,15 @@ import { bool, choice, dict, real, type SpaceValue } from '../../space/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type MetricChannel,
   type ModeSpec,
   type ModeTable,
   modes,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
+  traceTarget,
 } from '../../trace/index.ts'
 import type { StructuredExample, StructuredOracle, StructuredPenalty, StructuredProblem } from './oracle.ts'
 import {
@@ -84,6 +87,8 @@ function separate<X, Y>(oracle: StructuredOracle<X, Y>, example: StructuredExamp
   const guess = oracle.features(x, found.y)
   for (let q = 0; q < psi.length; q++) psi[q] = (psi[q] ?? 0) - (guess[q] ?? 0)
   const hinge = loss - ddot(w, psi)
+  // A score that is not a number (a feature that is not one) is kept, so the run ends diverged, not converged at no loss.
+  if (Number.isNaN(hinge)) return { psi: new Float64Array(psi.length), loss: 0, hinge }
   if (!(hinge > 0)) return { psi: new Float64Array(psi.length), loss: 0, hinge: 0 }
   return { psi, loss, hinge }
 }
@@ -680,7 +685,7 @@ export const structuredSvmSolvers: ModeTable<AnyStructuredProblem, VectorParams>
 })
 
 /** Options of {@link structuredSvmAlgorithm} and {@link trainStructuredSvm}. */
-export interface StructuredSvmOptions {
+export interface StructuredSvmOptions extends TraceTarget {
   /** The solver, a value of `structuredSvmSolvers.space` (default block-coordinate Frank-Wolfe). */
   readonly solver?: SpaceValue
   /** Stop when the largest entry of the subgradient falls below this (default 1e-9; each solver has its own criterion). */
@@ -736,22 +741,36 @@ export function structuredSvmAlgorithm<X, Y>(
     name: 'error',
     description: 'the fraction of training examples not decoded exactly right',
   })
+  // Only the solvers that keep a dual record it, and only the cutting planes have a working set.
+  const { kind } = solver as { readonly kind: string }
+  const cuts = kind === 'one-slack' || kind === 'n-slack'
+  const dualMetrics: Record<string, MetricChannel> = {
+    ...(kind === 'subgradient'
+      ? {}
+      : {
+          dual: {
+            description: 'the dual objective (a lower bound of the optimum; bcfw and the cutting planes)',
+            direction: 'higher' as const,
+          },
+          gap: { description: 'the primal objective minus the dual objective', direction: 'lower' as const },
+        }),
+    ...(cuts ? { constraints: { description: 'the size of the working set of a cutting-plane method' } } : {}),
+  }
   return slotAlgorithm<StructuredSvmTrainState, AnyStructuredProblem>({
     name: 'structured-svm-training',
     config: { solver, examples: problem.data.length, c2: problem.penalty?.c2 ?? 0 } as Json,
     schema: {
       metrics: {
         ...metrics,
-        objective: { description: 'the penalised structured hinge loss (margin rescaling)', direction: 'lower' },
+        objective: {
+          description: 'the penalised structured hinge loss (margin rescaling)',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         gradient: { description: 'the largest entry of a subgradient of the objective', direction: 'lower' },
         hinge: { description: 'the summed hinge losses at the weights', direction: 'lower' },
         violated: { description: 'the examples whose margin constraint is violated', direction: 'lower' },
-        dual: {
-          description: 'the dual objective (a lower bound of the optimum; bcfw and the cutting planes)',
-          direction: 'higher',
-        },
-        gap: { description: 'the primal objective minus the dual objective', direction: 'lower' },
-        constraints: { description: 'the size of the working set of a cutting-plane method' },
+        ...dualMetrics,
       },
       tensors: { weights: { role: 'param', description: 'the model weights, in the oracle layout', shape: [P] } },
     },
@@ -828,6 +847,7 @@ export function trainStructuredSvm<X, Y>(
   const run = runAlgorithm(structuredSvmAlgorithm(problem, options), {
     maxSteps,
     key: options.key ?? foldIn(makeKey(0), 1),
+    ...traceTarget(options),
   })
   const s = run.state
   return {

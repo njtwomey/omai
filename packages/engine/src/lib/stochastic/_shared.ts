@@ -16,6 +16,7 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
+import { divergedIfNotFinite, type TraceSchema } from '../trace/index.ts'
 import type { TraceOptions } from './paths.ts'
 
 /** A grid of times: an increasing list of numbers. */
@@ -88,6 +89,21 @@ export function traceOf(o: TraceOptions): TraceOptions {
 /** The concrete value of a state for trace events, or undefined while it is traced. */
 export function observable(x: Value): Value | undefined {
   return isTraced(x) ? undefined : x
+}
+
+/** A trace schema with the shapes of this run's tensors filled in: a contract shared by runs of any size has none. */
+export function withShapes(schema: TraceSchema, shapes: Readonly<Record<string, readonly number[]>>): TraceSchema {
+  const tensors = Object.entries(schema.tensors).map(([path, spec]) => {
+    const shape = shapes[path]
+    return [path, shape === undefined ? spec : { ...spec, shape: [...shape] }]
+  })
+  return { ...schema, tensors: Object.fromEntries(tensors) }
+}
+
+/** `'diverged'` when some number of a state is not finite, else `undefined`. A traced state is not looked at. */
+export function divergedState(x: Value): 'diverged' | undefined {
+  const v = observable(x)
+  return v === undefined ? undefined : divergedIfNotFinite(toFlat(v))
 }
 
 /** Path values `[paths, n, ...state]` from paths or a value (a single path `[n]` gains the paths axis). */

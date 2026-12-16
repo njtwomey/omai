@@ -22,7 +22,7 @@ import {
   type Value,
 } from '../tensor/index.ts'
 import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
-import { asTimes, observable, positiveInteger, stepsOf, type TimesLike } from './_shared.ts'
+import { asTimes, divergedState, observable, positiveInteger, stepsOf, type TimesLike } from './_shared.ts'
 
 export type { TimesLike } from './_shared.ts'
 
@@ -126,14 +126,17 @@ export function pathAlgorithm(spec: PathSpec): Algorithm<PathState> {
         t: { description: 'the time reached' },
         mean: { description: 'the mean of the state over paths and coordinates' },
       },
-      tensors: { state: { role: 'state', description: 'the state of every path' } },
+      tensors: { state: { role: 'state', description: 'the state of every path', shape: [...x0.shape] } },
     }),
     init: () => ({ i: 0, x: x0, history: { item: x0, previous: undefined } }),
     step: (s, ctx) => {
       const x = spec.step(s.x, { i: s.i, t: times[s.i] ?? 0, dt: dts[s.i] ?? 0, key: ctx.key })
       return { i: s.i + 1, x, history: { item: x, previous: s.history } }
     },
-    done: (s) => (s.i >= dts.length ? 'completed' : undefined),
+    // Judged at the end of the grid, so that the paths always cover it; a number that is lost stays lost in a recursion.
+    done: (s) => (s.i >= dts.length ? (divergedState(s.x) ?? 'completed') : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a path left the finite numbers' : 'the end of the time grid was reached',
     observe: (s) => {
       const value = isTraced(s.x) ? primalOf(s.x) : s.x
       const shown = observable(s.x)

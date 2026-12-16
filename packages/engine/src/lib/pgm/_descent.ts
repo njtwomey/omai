@@ -4,7 +4,7 @@ import type { Json } from '../base/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { applyUpdates, type GradientTransformation } from '../optim/index.ts'
 import { fromStorage, type Tensor, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels } from '../trace/index.ts'
+import { type Algorithm, channels, toleranceStop } from '../trace/index.ts'
 
 /** The state of a descent: the parameters, the optimiser state, the objective and its gradient. */
 export interface DescentState {
@@ -38,8 +38,12 @@ export function gradientDescent(
     config,
     schema: channels({
       metrics: {
-        objective: { description: 'penalised negative conditional log-likelihood', direction: 'lower' },
-        gradNorm: { description: 'gradient norm', direction: 'lower' },
+        objective: {
+          description: 'penalised negative conditional log-likelihood',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        gradNorm: { description: 'gradient norm', direction: 'lower', quantity: 'stationarity' },
       },
     }),
     init: () => evaluate(start, method.init(vector(start))),
@@ -49,6 +53,8 @@ export function gradientDescent(
       return evaluate(next, state)
     },
     done: (s) => (s.gradNorm <= gradTol ? 'converged' : !Number.isFinite(s.value) ? 'diverged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('gradient norm below tolerance', s.gradNorm, gradTol) : undefined,
     observe: (s) => ({ metrics: { objective: s.value, gradNorm: s.gradNorm } }),
   }
 }

@@ -17,7 +17,7 @@ import {
   scalar,
   tensor,
 } from '../trace/index.ts'
-import { codec } from './_run.ts'
+import { codec, loggedSchema, runFields } from './_run.ts'
 import { degree, type Graph, type GraphRunOptions } from './graph.ts'
 
 /** A 64-bit FNV-1a hash of a string as 16 hex digits (two 32-bit lanes with different offsets). */
@@ -483,6 +483,7 @@ export function vf2Algorithm(
   return {
     name: 'graph/vf2',
     config: { mode, pattern: np, host: nh, limit: Number.isFinite(limit) ? limit : null },
+    schema: loggedSchema(vf2Contract),
     init: () => {
       const s: Vf2State = {
         stack: [],
@@ -685,10 +686,12 @@ export function isIsomorphic(g1: Graph, g2: Graph, options: Omit<MatchOptions, '
 export function subgraphIsomorphisms(
   host: Graph,
   pattern: Graph,
-  options: MatchOptions & { readonly induced?: boolean } = {},
+  options: MatchOptions & GraphRunOptions & { readonly induced?: boolean } = {},
 ): number[][] {
   const { induced = true, ...rest } = options
-  return [...vf2(host, pattern, induced ? 'subgraph' : 'monomorphism', rest)]
+  const search = vf2Algorithm(host, pattern, induced ? 'subgraph' : 'monomorphism', rest)
+  const { state } = runAlgorithm(search, { ...runFields(options), maxSteps: Number.MAX_SAFE_INTEGER })
+  return [...state.mappings]
 }
 
 /**

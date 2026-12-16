@@ -20,10 +20,11 @@ import {
   stateFromJson,
   stateToJson,
   type TraceTarget,
+  traceTarget,
   withContract,
 } from '../trace/index.ts'
 import { leastSquares } from './_ml.ts'
-import { asSeries, targetOf } from './_series.ts'
+import { asSeries } from './_series.ts'
 import { autocovariance } from './acf.ts'
 import { type ArimaOptions, type ArimaProblem, arimaFit, arimaFitAlgorithm } from './arima.ts'
 import { innovations, isInvertible, isStationary } from './arma.ts'
@@ -246,7 +247,7 @@ export function selectArOrder(
 ): { readonly order: number; readonly scores: readonly number[] } {
   const state = runAlgorithm(arOrderAlgorithm(y, maxOrder, criterion), {
     maxSteps: maxOrder + 1,
-    ...targetOf(options),
+    ...traceTarget(options),
   }).state
   return { order: state.best, scores: state.scores }
 }

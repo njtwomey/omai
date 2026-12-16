@@ -36,6 +36,7 @@ import {
   neg,
   reshape,
   sum,
+  type Tensor,
   take,
   tensor,
   toFlat,
@@ -43,7 +44,15 @@ import {
   treePaths,
   type Value,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+} from '../../trace/index.ts'
 import { NeuralCrf, type NeuralCrfAllowed, neuralCrfDecode, neuralCrfNegLogLikelihood } from './neural-crf.ts'
 
 /** A tagged sequence: token ids and one tag id per token. */
@@ -342,7 +351,7 @@ export function evaluateTagger(
 }
 
 /** Options of {@link taggerAlgorithm} and {@link fitTagger}. */
-export interface TaggerTrainOptions {
+export interface TaggerTrainOptions extends TraceTarget {
   /** The optimiser (for example `adam({ learningRate: 0.05 })`). */
   readonly optimizer: GradientTransformation
   readonly epochs: number
@@ -416,15 +425,25 @@ export function taggerAlgorithm(
     } as Json,
     schema: channels({
       metrics: {
-        loss: { description: 'minibatch loss per token' },
-        gradNorm: { description: 'global gradient norm' },
-        epochLoss: { description: 'mean minibatch loss of the epoch' },
+        loss: { description: 'minibatch loss per token', direction: 'lower', quantity: 'objective' },
+        gradNorm: { description: 'global gradient norm', direction: 'lower', quantity: 'stationarity' },
+        epochLoss: { description: 'mean minibatch loss of the epoch', direction: 'lower' },
         tokenAccuracy: { description: 'token accuracy on the evaluation sequences, at the epoch end' },
-        entityF1: { description: 'entity-level F1 on the evaluation sequences (with tag names)' },
-        violations: { description: 'predicted tags that break the BIO scheme (with tag names)' },
+        ...(options.tagNames === undefined
+          ? {}
+          : {
+              entityF1: { description: 'entity-level F1 on the evaluation sequences' },
+              violations: { description: 'predicted tags that break the BIO scheme' },
+            }),
       },
-      tensors: { params: { role: 'param', description: 'parameters by layer' } },
+      tensors: Object.fromEntries(
+        Object.entries(treePaths(model.params)).map(([path, v]) => [
+          `params.${path}`,
+          { role: 'param' as const, description: `the parameter ${path}`, shape: [...(v as Tensor).shape] },
+        ]),
+      ),
     }),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${options.epochs} epochs done` : undefined),
     init: () => ({ ...trainState(model, optimizer, base) }),
     step: (s, ctx) => {
       const epoch = Math.floor(s.step / perEpoch)
@@ -462,8 +481,11 @@ export function taggerAlgorithm(
         epochLossSum,
       }
     },
-    done: (s) =>
-      s.step >= total ? 'completed' : !Number.isNaN(s.loss) && !Number.isFinite(s.loss) ? 'diverged' : undefined,
+    done: (s) => {
+      // The loss is NaN before the first step only.
+      if (s.step > 0 && !Number.isFinite(s.loss)) return 'diverged'
+      return s.step >= total ? 'completed' : undefined
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as TrainState,
     observe: (s) => ({
@@ -517,6 +539,7 @@ export function fitTagger(
   const run = runAlgorithm(taggerAlgorithm(model, data, options), {
     maxSteps: options.epochs * perEpoch,
     key: options.key ?? makeKey(0),
+    ...traceTarget(options),
   })
   model.setParams(run.state.params)
   return {

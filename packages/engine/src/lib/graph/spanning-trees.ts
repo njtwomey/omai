@@ -16,6 +16,7 @@ import {
   stateToJson,
   tensor,
 } from '../trace/index.ts'
+import { loggedSchema } from './_run.ts'
 import type { Edge, Graph } from './graph.ts'
 import { IndexedQueue, UnionFind } from './structures.ts'
 
@@ -157,6 +158,7 @@ function base(
   return {
     name,
     config: { nodes: g.n, edges: g.edges.length, maximum },
+    schema: loggedSchema(spanningTreeContract),
     ...parts,
     serialise: (s) => serialiseState(s, g.n),
     deserialise: (j) => deserialiseState(j, g.n),

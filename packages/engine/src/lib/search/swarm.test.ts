@@ -74,6 +74,17 @@ describe('ant colony optimisation', () => {
 })
 
 describe('binary particle swarm', () => {
+  it('keeps improving after a score that is not a number', () => {
+    // The 31st score (the first of the first move) is not a number; the particle that drew it keeps its old best.
+    let calls = 0
+    const fitness = (bits: readonly number[]): number => {
+      calls += 1
+      return calls === 31 ? Number.NaN : bits.reduce((s, x) => s + x, 0)
+    }
+    const run = discreteParticleSwarm(fitness, 16, { iterations: 100, seed: 0 })
+    expect(run.fitness).toBeGreaterThan(run.history[0] as number)
+  })
+
   it('solves OneMax and a knapsack, reproducibly', () => {
     const onemax = (b: readonly number[]): number => b.reduce((s, x) => s + x, 0)
     const r = discreteParticleSwarm(onemax, 24, { iterations: 200, target: 24, seed: 3 })

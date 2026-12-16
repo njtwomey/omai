@@ -12,7 +12,7 @@ import { type Key, permutation } from '../random/index.ts'
 import { dict, knobOption, type Option, type OptionTable, optionTable } from '../space/index.ts'
 import { type Algorithm, type Contract, defineContract, scalar, tensor } from '../trace/index.ts'
 import { neighbourSets } from './_neighbours.ts'
-import { codec } from './_run.ts'
+import { codec, loggedSchema } from './_run.ts'
 import { connectedComponents } from './components.ts'
 import { degree, type Graph, type NodeId, nodeIndex } from './graph.ts'
 import { BinaryHeap } from './structures.ts'
@@ -326,6 +326,7 @@ export function greedyColouringAlgorithm(
   return {
     name: 'graph/greedy-colouring',
     config: { nodes: g.n, strategy: name },
+    schema: loggedSchema(colouringContract),
     init: () => ({
       colours: new Int32Array(g.n).fill(-1),
       order: order ?? [],
@@ -475,6 +476,7 @@ export function maximalIndependentSetAlgorithm(
   return {
     name: 'graph/maximal-independent-set',
     config: { nodes: g.n, rule: options.key === undefined ? 'min-degree' : 'random', forced: forced.length },
+    schema: loggedSchema(independentSetContract),
     init: () => ({ chosen: [...chosen].sort((p, q) => p - q), free: [...free], order, cursor: 0, node: -1 }),
     step: (s, ctx) => {
       if (s.free.length === 0) return s
@@ -728,6 +730,7 @@ export function bronKerboschAlgorithm(
   return {
     name: 'graph/bron-kerbosch',
     config: { nodes: g.n, pivot: options.pivot ?? 'tomita' },
+    schema: loggedSchema(cliqueContract),
     init: () => {
       const stack: CliqueFrame[] = []
       const cliques: (readonly number[])[] = []

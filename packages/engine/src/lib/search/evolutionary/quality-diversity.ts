@@ -152,6 +152,9 @@ export function mapElitesAlgorithm<G>(
       }
       return { archive, evaluations: s.evaluations + batch, iteration: s.iteration + 1 }
     },
+    done: (s) =>
+      s.archive.size > 0 && [...s.archive.values()].every((e) => Number.isNaN(e.fitness)) ? 'diverged' : undefined,
+    reason: (_s, _t, status) => (status === 'diverged' ? 'no elite has a fitness that is a number' : undefined),
     observe: (s) => {
       let qd = 0
       let best = Number.NEGATIVE_INFINITY
@@ -159,7 +162,8 @@ export function mapElitesAlgorithm<G>(
         qd += e.fitness
         if (e.fitness > best) best = e.fitness
       }
-      return { metrics: { coverage: s.archive.size / cells, qdScore: qd, best } }
+      const held = best === Number.NEGATIVE_INFINITY ? {} : { best }
+      return { metrics: { coverage: s.archive.size / cells, qdScore: qd, ...held } }
     },
   }
 }

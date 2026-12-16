@@ -15,7 +15,7 @@ import {
   stateToJson,
   tensor,
 } from '../trace/index.ts'
-import { floatsFromJson, floatsToJson } from './_run.ts'
+import { floatsFromJson, floatsToJson, loggedSchema } from './_run.ts'
 import { type Graph, type NodeId, nodeIndex } from './graph.ts'
 import { bipartiteColouring } from './traversal.ts'
 
@@ -124,6 +124,7 @@ export function hopcroftKarpAlgorithm(
   return {
     name: 'graph/hopcroft-karp',
     config: { nodes: g.n, left: left.length },
+    schema: loggedSchema(matchingContract),
     init: () => {
       const mate = new Int32Array(g.n).fill(-1)
       const layer = new Float64Array(g.n).fill(INF)

@@ -79,7 +79,10 @@ export const networkEpidemicContract: Contract<NetworkEpidemicState, NetworkEpid
   'epidemic/infected': scalar({ description: 'the share of nodes infectious now' }),
   'epidemic/attackRate': scalar({ description: 'the share of nodes that have ever been infected' }),
   'epidemic/peak': scalar({ description: 'the largest share infectious so far' }),
-  'epidemic/over': event({ context: { t: 'the time at which no event could happen any more' } }),
+  'epidemic/over': event({
+    description: 'no further event is possible',
+    context: { t: 'the time at which no event could happen any more' },
+  }),
 })
 
 const SUSCEPTIBLE = 0
@@ -217,6 +220,10 @@ export function networkEpidemicAlgorithm(
       }
     },
     done: (s) => (s.finished ? 'converged' : undefined),
+    reason: (s) => {
+      if (!s.finished) return undefined
+      return s.t >= horizon ? `the horizon ${horizon} was reached` : 'no further event is possible'
+    },
     observe: (s) => ({
       metrics: {
         'epidemic/t': s.t,
@@ -497,7 +504,10 @@ export const cascadeContract: Contract<CascadeState, CascadePath> = defineContra
   'cascade/adopted': scalar({ description: 'nodes active now' }),
   'cascade/new': scalar({ description: 'nodes activated by the wave' }),
   'cascade/states': tensor({ role: 'state', shape: ['nodes'], description: '0 inactive, 1 newly active, 2 active' }),
-  'cascade/over': event({ context: { wave: 'the wave after which nothing more activated' } }),
+  'cascade/over': event({
+    description: 'the cascade ended',
+    context: { wave: 'the wave after which nothing more activated' },
+  }),
 })
 
 function cascadeStart(g: Graph, seeds: readonly number[]): CascadeState {
@@ -593,6 +603,7 @@ export function independentCascadeAlgorithm(
       }
     },
     done: (s) => (s.wave > 0 && s.fresh === 0 ? 'converged' : undefined),
+    reason: (s) => (s.wave > 0 && s.fresh === 0 ? `wave ${s.wave} activated no node` : undefined),
     observe: cascadeObserve,
     ...codec<CascadeState>(),
   }
@@ -684,6 +695,7 @@ export function linearThresholdAlgorithm(
       return { ...s, status, pressure, wave, adopted: s.adopted + fresh, fresh, sizes: [...s.sizes, fresh] }
     },
     done: (s) => (s.wave > 0 && s.fresh === 0 ? 'converged' : undefined),
+    reason: (s) => (s.wave > 0 && s.fresh === 0 ? `wave ${s.wave} activated no node` : undefined),
     observe: cascadeObserve,
     ...codec<CascadeState>(),
   }

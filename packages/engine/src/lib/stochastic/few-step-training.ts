@@ -31,15 +31,19 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   Log,
   type LogSpec,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../trace/index.ts'
 import { sampleColumn } from './_columns.ts'
+import { traceOf } from './_shared.ts'
 import { edmPreconditioning } from './diffusion-models.ts'
 import {
   type ConsistencyDistance,
@@ -53,6 +57,7 @@ import {
   preconditionedDenoiser,
   progressiveDistillationTarget,
 } from './few-step.ts'
+import type { TraceOptions } from './paths.ts'
 
 /**
  * A network for few-step generation of `[N, dim]` data: an MLP of SiLU layers over [c_in x, c_noise], wrapped in the
@@ -149,8 +154,16 @@ export type ConsistencyTrainPath = 'consistency/loss' | 'consistency/gradNorm'
 
 /** The contract of the consistency trainer. */
 export const consistencyTrainContract: Contract<ConsistencyState, ConsistencyTrainPath> = defineContract({
-  'consistency/loss': scalar({ description: 'the consistency loss of the minibatch', direction: 'lower' }),
-  'consistency/gradNorm': scalar({ description: 'the norm of the gradient of the minibatch loss' }),
+  'consistency/loss': scalar({
+    description: 'the consistency loss of the minibatch',
+    quantity: 'objective',
+    direction: 'lower',
+  }),
+  'consistency/gradNorm': scalar({
+    description: 'the norm of the gradient of the minibatch loss',
+    quantity: 'stationarity',
+    direction: 'lower',
+  }),
 })
 
 /** What the consistency trainer's paths keep by default. */
@@ -272,7 +285,12 @@ export function consistencyTrainer(
       ctx.log('consistency/gradNorm', next.gradNorm)
       return next
     },
-    done: (state) => (state.step >= options.steps ? 'completed' : undefined),
+    schema: withContract(channels({}), consistencyTrainContract),
+    done: (state) =>
+      (state.step > 0 ? divergedIfNotFinite(state.loss, state.gradNorm) : undefined) ??
+      (state.step >= options.steps ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the loss or its gradient is not finite' : 'every training step has been taken',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ConsistencyState,
   }
@@ -295,8 +313,16 @@ export type ProgressiveTrainPath = 'distill/loss' | 'distill/gradNorm' | 'distil
 
 /** The contract of progressive distillation. */
 export const progressiveTrainContract: Contract<ProgressiveState, ProgressiveTrainPath> = defineContract({
-  'distill/loss': scalar({ description: 'the squared error to the two-step teacher target', direction: 'lower' }),
-  'distill/gradNorm': scalar({ description: 'the norm of the gradient of the minibatch loss' }),
+  'distill/loss': scalar({
+    description: 'the squared error to the two-step teacher target',
+    quantity: 'objective',
+    direction: 'lower',
+  }),
+  'distill/gradNorm': scalar({
+    description: 'the norm of the gradient of the minibatch loss',
+    quantity: 'stationarity',
+    direction: 'lower',
+  }),
   'distill/round': scalar({ description: 'the round: round r has a student with half the steps of its teacher' }),
 })
 
@@ -411,14 +437,19 @@ export function progressiveDistillation(
         optState: optimizer.init(base.params),
       }
     },
-    done: (state) => (state.round >= rounds ? 'completed' : undefined),
+    schema: withContract(channels({}), progressiveTrainContract),
+    done: (state) =>
+      (state.step > 0 ? divergedIfNotFinite(state.loss, state.gradNorm) : undefined) ??
+      (state.round >= rounds ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the loss or its gradient is not finite' : 'every round of distillation is done',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ProgressiveState,
   }
 }
 
 /** Options of {@link distilProgressive}. */
-export interface DistilProgressiveOptions {
+export interface DistilProgressiveOptions extends TraceOptions {
   /** The training data `[M, dim]`, sampled with replacement. Give this or `sample`. */
   readonly data?: TensorLike
   /** Fresh clean data for each minibatch, in place of a fixed set. */
@@ -445,11 +476,13 @@ export interface DistilledRound {
 
 /**
  * Progressive distillation, run: {@link progressiveDistillation} for `rounds` rounds with the student at the end of each
- * round kept, so every halving of the step count is a sampler to compare ({@link ddimSample} on the round's grid).
+ * round kept, so every halving of the step count is a sampler to compare ({@link ddimSample} on the round's grid). A
+ * loss or gradient that is not finite ends the run at once, as `diverged`, and the rounds after it are missing.
  *
  * @param teacher - The teacher's denoiser.
  * @param student - The student network.
- * @param options - Data, grid, rounds, steps per round, learning rate or optimiser, batch size and key.
+ * @param options - Data, grid, rounds, steps per round, learning rate or optimiser, batch size, key and the tracer and
+ *   policy of the run.
  * @returns The students by round, and the loss of every step.
  * @concept diffusion-models
  * @index function Run progressive distillation and keep the student of every round.
@@ -488,6 +521,7 @@ export function distilProgressive(
       return next
     },
   }
-  runAlgorithm(tracked, { maxSteps: options.rounds * options.steps, key: options.key ?? makeKey(0) })
+  const run = { ...traceOf(options), maxSteps: options.rounds * options.steps, key: options.key ?? makeKey(0) }
+  runAlgorithm(tracked, run)
   return { rounds, losses }
 }

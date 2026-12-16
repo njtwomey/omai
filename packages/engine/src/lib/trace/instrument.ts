@@ -156,6 +156,29 @@ export interface TraceTarget {
 }
 
 /**
+ * The tracer, policy and parent run of a call's options and nothing else, leaving out what was not given: what a
+ * one-call function spreads into the run options of its algorithm.
+ *
+ * @param options - Any options that name a trace target, among other things.
+ * @returns The trace target.
+ * @concept tracing
+ * @example
+ * ```ts
+ * import { recorder, traceTarget } from 'omai-engine/trace'
+ * const rec = recorder()
+ * Object.keys(traceTarget({ tracer: rec })) // => ['tracer']
+ * traceTarget({}) // => {}
+ * ```
+ */
+export function traceTarget({ tracer, policy, parent }: TraceTarget): TraceTarget {
+  return {
+    ...(tracer === undefined ? {} : { tracer }),
+    ...(policy === undefined ? {} : { policy }),
+    ...(parent === undefined ? {} : { parent }),
+  }
+}
+
+/**
  * A one-call fit under the caller's tracer. Such a fit has no algorithm to record it, so when it writes nothing itself
  * the tape gets a run of its own, `<name>/fit`, with its end: a tape then says that the fit ran and how it ended. A fit
  * that does record (its solver runs under the tracer) is left as it is. With no tracer, and as a child of a parent run,

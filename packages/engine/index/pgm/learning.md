@@ -6,17 +6,17 @@ Learning graphical models from data, the `pgm.learning` namespace: parameter est
 
 Part of [pgm](../pgm.md).
 
-- function `pc`: PC algorithm for structure learning. `src/lib/pgm/learning/structure.ts:505` `omai-engine/pgm/learning`
+- function `pc`: PC algorithm for structure learning. `src/lib/pgm/learning/structure.ts:512` `omai-engine/pgm/learning`
 
-- algorithm `baumWelchAlgorithm`: Baum-Welch (HMM EM). `src/lib/pgm/learning/baum-welch.ts:328` `omai-engine/pgm/learning`
-- algorithm `chowLiuAlgorithm`: Chow-Liu tree structure learning. `src/lib/pgm/learning/structure.ts:187` `omai-engine/pgm/learning`
-- algorithm `cpdagAlgorithm`: Completed partially directed graph of a DAG. `src/lib/pgm/learning/equivalence.ts:451` `omai-engine/pgm/learning`
-- algorithm `emAlgorithm`: EM for Bayesian-network parameters with missing data. `src/lib/pgm/learning/parameters.ts:271` `omai-engine/pgm/learning`
+- algorithm `baumWelchAlgorithm`: Baum-Welch (HMM EM). `src/lib/pgm/learning/baum-welch.ts:335` `omai-engine/pgm/learning`
+- algorithm `chowLiuAlgorithm`: Chow-Liu tree structure learning. `src/lib/pgm/learning/structure.ts:190` `omai-engine/pgm/learning`
+- algorithm `cpdagAlgorithm`: Completed partially directed graph of a DAG. `src/lib/pgm/learning/equivalence.ts:461` `omai-engine/pgm/learning`
+- algorithm `emAlgorithm`: EM for Bayesian-network parameters with missing data. `src/lib/pgm/learning/parameters.ts:272` `omai-engine/pgm/learning`
 - algorithm `factorialHmmAlgorithm`: EM for a factorial HMM. `src/lib/pgm/learning/factorial-hmm.ts:328` `omai-engine/pgm/learning`
 - algorithm `gmmHmmAlgorithm`: EM for a Gaussian-mixture HMM. `src/lib/pgm/learning/gmm-hmm.ts:148` `omai-engine/pgm/learning`
-- algorithm `hillClimbAlgorithm`: Greedy hill climbing over DAGs. `src/lib/pgm/learning/structure.ts:607` `omai-engine/pgm/learning`
+- algorithm `hillClimbAlgorithm`: Greedy hill climbing over DAGs. `src/lib/pgm/learning/structure.ts:614` `omai-engine/pgm/learning`
 - algorithm `hsmmAlgorithm`: EM for a hidden semi-Markov model. `src/lib/pgm/learning/hsmm.ts:404` `omai-engine/pgm/learning`
 - algorithm `ioHmmAlgorithm`: EM for an input-output HMM. `src/lib/pgm/learning/io-hmm.ts:292` `omai-engine/pgm/learning`
-- algorithm `meekRulesAlgorithm`: Meek orientation rules. `src/lib/pgm/learning/equivalence.ts:349` `omai-engine/pgm/learning`
-- algorithm `pdagToDagAlgorithm`: Consistent DAG extension of a PDAG. `src/lib/pgm/learning/equivalence.ts:504` `omai-engine/pgm/learning`
+- algorithm `meekRulesAlgorithm`: Meek orientation rules. `src/lib/pgm/learning/equivalence.ts:353` `omai-engine/pgm/learning`
+- algorithm `pdagToDagAlgorithm`: Consistent DAG extension of a PDAG. `src/lib/pgm/learning/equivalence.ts:514` `omai-engine/pgm/learning`
 - algorithm `viterbiTrainingAlgorithm`: Viterbi (hard EM) training. `src/lib/pgm/learning/hmm-variants.ts:82` `omai-engine/pgm/learning`
