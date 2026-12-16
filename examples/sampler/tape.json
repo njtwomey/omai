@@ -32,7 +32,8 @@
       "channels": {
         "metrics": {
           "stepSize": {
-            "description": "step size used in the transition"
+            "description": "step size used in the transition",
+            "quantity": "step"
           },
           "acceptanceRate": {
             "description": "acceptance rate of the transition",
@@ -47,12 +48,46 @@
           },
           "treeDepth": {
             "description": "NUTS tree depth"
+          },
+          "adapt/stepSize": {
+            "description": "the step size (or proposal scale) of the transition",
+            "quantity": "step"
+          },
+          "adapt/accept": {
+            "description": "the acceptance probability of the transition",
+            "direction": "higher"
+          },
+          "adapt/window": {
+            "description": "the slow window the iteration is in, 0 in a fast buffer"
+          },
+          "adapt/logDensity": {
+            "description": "the log density at the current position"
+          },
+          "adapt/divergent": {
+            "description": "1 when the transition diverged",
+            "direction": "lower"
+          },
+          "adapt/treeDepth": {
+            "description": "the NUTS tree depth"
           }
         },
-        "tensors": {},
+        "tensors": {
+          "adapt/massMatrix": {
+            "role": "output",
+            "description": "the inverse mass matrix in force",
+            "shape": ["mass"]
+          }
+        },
         "messages": {
           "windowEnd": {
             "description": "a slow window ended: new mass matrix and restarted dual averaging",
+            "payload": {
+              "stepSize": "number",
+              "inverseMassMatrix": "number[]"
+            }
+          },
+          "adapt/windowEnd": {
+            "description": "a slow window ended: the new step size and inverse mass matrix",
             "payload": {
               "stepSize": "number",
               "inverseMassMatrix": "number[]"
@@ -781,7 +816,8 @@
         "acceptanceRate": 0.9957886098196942,
         "divergent": 0,
         "treeDepth": 3
-      }
+      },
+      "reason": "the warm-up of 500 iterations is done"
     },
     {
       "type": "run",
@@ -822,7 +858,8 @@
             "description": "Hamiltonian at the new state"
           },
           "stepSize": {
-            "description": "integrator or proposal step size"
+            "description": "integrator or proposal step size",
+            "quantity": "step"
           }
         },
         "tensors": {
@@ -1278,7 +1315,8 @@
       "channels": {
         "metrics": {
           "stepSize": {
-            "description": "step size used in the transition"
+            "description": "step size used in the transition",
+            "quantity": "step"
           },
           "acceptanceRate": {
             "description": "acceptance rate of the transition",
@@ -1293,12 +1331,46 @@
           },
           "treeDepth": {
             "description": "NUTS tree depth"
+          },
+          "adapt/stepSize": {
+            "description": "the step size (or proposal scale) of the transition",
+            "quantity": "step"
+          },
+          "adapt/accept": {
+            "description": "the acceptance probability of the transition",
+            "direction": "higher"
+          },
+          "adapt/window": {
+            "description": "the slow window the iteration is in, 0 in a fast buffer"
+          },
+          "adapt/logDensity": {
+            "description": "the log density at the current position"
+          },
+          "adapt/divergent": {
+            "description": "1 when the transition diverged",
+            "direction": "lower"
+          },
+          "adapt/treeDepth": {
+            "description": "the NUTS tree depth"
           }
         },
-        "tensors": {},
+        "tensors": {
+          "adapt/massMatrix": {
+            "role": "output",
+            "description": "the inverse mass matrix in force",
+            "shape": ["mass"]
+          }
+        },
         "messages": {
           "windowEnd": {
             "description": "a slow window ended: new mass matrix and restarted dual averaging",
+            "payload": {
+              "stepSize": "number",
+              "inverseMassMatrix": "number[]"
+            }
+          },
+          "adapt/windowEnd": {
+            "description": "a slow window ended: the new step size and inverse mass matrix",
             "payload": {
               "stepSize": "number",
               "inverseMassMatrix": "number[]"
@@ -2027,7 +2099,8 @@
         "acceptanceRate": 9.247018587539579e-12,
         "divergent": 0,
         "treeDepth": 1
-      }
+      },
+      "reason": "the warm-up of 500 iterations is done"
     },
     {
       "type": "run",
@@ -2068,7 +2141,8 @@
             "description": "Hamiltonian at the new state"
           },
           "stepSize": {
-            "description": "integrator or proposal step size"
+            "description": "integrator or proposal step size",
+            "quantity": "step"
           }
         },
         "tensors": {
@@ -2524,7 +2598,8 @@
       "channels": {
         "metrics": {
           "stepSize": {
-            "description": "step size used in the transition"
+            "description": "step size used in the transition",
+            "quantity": "step"
           },
           "acceptanceRate": {
             "description": "acceptance rate of the transition",
@@ -2539,12 +2614,46 @@
           },
           "treeDepth": {
             "description": "NUTS tree depth"
+          },
+          "adapt/stepSize": {
+            "description": "the step size (or proposal scale) of the transition",
+            "quantity": "step"
+          },
+          "adapt/accept": {
+            "description": "the acceptance probability of the transition",
+            "direction": "higher"
+          },
+          "adapt/window": {
+            "description": "the slow window the iteration is in, 0 in a fast buffer"
+          },
+          "adapt/logDensity": {
+            "description": "the log density at the current position"
+          },
+          "adapt/divergent": {
+            "description": "1 when the transition diverged",
+            "direction": "lower"
+          },
+          "adapt/treeDepth": {
+            "description": "the NUTS tree depth"
           }
         },
-        "tensors": {},
+        "tensors": {
+          "adapt/massMatrix": {
+            "role": "output",
+            "description": "the inverse mass matrix in force",
+            "shape": ["mass"]
+          }
+        },
         "messages": {
           "windowEnd": {
             "description": "a slow window ended: new mass matrix and restarted dual averaging",
+            "payload": {
+              "stepSize": "number",
+              "inverseMassMatrix": "number[]"
+            }
+          },
+          "adapt/windowEnd": {
+            "description": "a slow window ended: the new step size and inverse mass matrix",
             "payload": {
               "stepSize": "number",
               "inverseMassMatrix": "number[]"
@@ -3273,7 +3382,8 @@
         "acceptanceRate": 0.9954274882198648,
         "divergent": 0,
         "treeDepth": 5
-      }
+      },
+      "reason": "the warm-up of 500 iterations is done"
     },
     {
       "type": "run",
@@ -3314,7 +3424,8 @@
             "description": "Hamiltonian at the new state"
           },
           "stepSize": {
-            "description": "integrator or proposal step size"
+            "description": "integrator or proposal step size",
+            "quantity": "step"
           }
         },
         "tensors": {
@@ -3770,7 +3881,8 @@
       "channels": {
         "metrics": {
           "stepSize": {
-            "description": "step size used in the transition"
+            "description": "step size used in the transition",
+            "quantity": "step"
           },
           "acceptanceRate": {
             "description": "acceptance rate of the transition",
@@ -3785,12 +3897,46 @@
           },
           "treeDepth": {
             "description": "NUTS tree depth"
+          },
+          "adapt/stepSize": {
+            "description": "the step size (or proposal scale) of the transition",
+            "quantity": "step"
+          },
+          "adapt/accept": {
+            "description": "the acceptance probability of the transition",
+            "direction": "higher"
+          },
+          "adapt/window": {
+            "description": "the slow window the iteration is in, 0 in a fast buffer"
+          },
+          "adapt/logDensity": {
+            "description": "the log density at the current position"
+          },
+          "adapt/divergent": {
+            "description": "1 when the transition diverged",
+            "direction": "lower"
+          },
+          "adapt/treeDepth": {
+            "description": "the NUTS tree depth"
           }
         },
-        "tensors": {},
+        "tensors": {
+          "adapt/massMatrix": {
+            "role": "output",
+            "description": "the inverse mass matrix in force",
+            "shape": ["mass"]
+          }
+        },
         "messages": {
           "windowEnd": {
             "description": "a slow window ended: new mass matrix and restarted dual averaging",
+            "payload": {
+              "stepSize": "number",
+              "inverseMassMatrix": "number[]"
+            }
+          },
+          "adapt/windowEnd": {
+            "description": "a slow window ended: the new step size and inverse mass matrix",
             "payload": {
               "stepSize": "number",
               "inverseMassMatrix": "number[]"
@@ -4519,7 +4665,8 @@
         "acceptanceRate": 0.9999999999999999,
         "divergent": 0,
         "treeDepth": 2
-      }
+      },
+      "reason": "the warm-up of 500 iterations is done"
     },
     {
       "type": "run",
@@ -4560,7 +4707,8 @@
             "description": "Hamiltonian at the new state"
           },
           "stepSize": {
-            "description": "integrator or proposal step size"
+            "description": "integrator or proposal step size",
+            "quantity": "step"
           }
         },
         "tensors": {
@@ -5004,7 +5152,8 @@
       "runId": "sampleChains:none",
       "status": "completed",
       "steps": 4,
-      "summary": {}
+      "summary": {},
+      "reason": "4 chains of 500 draws"
     }
   ]
 }

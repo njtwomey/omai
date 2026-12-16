@@ -28,10 +28,6 @@
           "return": {
             "description": "return of the current episode so far"
           },
-          "evalReturn": {
-            "description": "mean return of the greedy policy",
-            "direction": "higher"
-          },
           "epsilon": {
             "description": "exploration rate"
           },
@@ -40,7 +36,17 @@
           }
         },
         "tensors": {},
-        "messages": {},
+        "messages": {
+          "rl/episode/end": {
+            "description": "an episode ended",
+            "payload": {
+              "episode": "its index",
+              "return": "its return",
+              "length": "its steps",
+              "terminated": "whether the environment ended it, and not the time limit"
+            }
+          }
+        },
         "episodes": true,
         "frames": true
       }
@@ -352,7 +358,8 @@
       "steps": 6983,
       "summary": {
         "return": 0
-      }
+      },
+      "reason": "all 300 episodes are done"
     }
   ]
 }
