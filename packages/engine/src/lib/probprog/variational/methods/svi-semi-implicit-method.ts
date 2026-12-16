@@ -16,8 +16,6 @@ import {
   variationalMethod,
 } from './variational-method.ts'
 
-type Made = VariationalMethod
-
 /**
  * The spec of `svi-semi-implicit`: the semi-implicit guide, the `trace` estimator and its particles (default 4).
  *
@@ -56,6 +54,6 @@ export const semiImplicitSpec: VariationalSpec = {
  * session(semiImplicitSviMethod(model), { steps: 10, mode: 'eager' }).status // => 'completed'
  * ```
  */
-export function semiImplicitSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function semiImplicitSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, semiImplicitSpec, options)
 }

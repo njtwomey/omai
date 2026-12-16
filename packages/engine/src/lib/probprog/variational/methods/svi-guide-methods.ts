@@ -19,8 +19,6 @@ import {
   variationalMethod,
 } from './variational-method.ts'
 
-type Made = VariationalMethod
-
 // The `estimator` knob of `svi-structured` and of the amortised method: the names it has always had, each an entry of the table.
 const STRUCTURED = { stl: 'stl', trace: 'trace', meanField: 'traceMeanField' } as const
 const AMORTISED = { stl: 'stl', trace: 'trace' } as const
@@ -104,7 +102,7 @@ export const amortisedSpec: VariationalSpec = {
  * session(structuredSviMethod(model), { steps: 10, mode: 'eager' }).status // => 'completed'
  * ```
  */
-export function structuredSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function structuredSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, structuredSpec, options)
 }
 
@@ -131,7 +129,7 @@ export function structuredSviMethod(model: MethodModel, options: VariationalOpti
  * session(mixtureSviMethod(model), { steps: 10, mode: 'eager' }).status // => 'completed'
  * ```
  */
-export function mixtureSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function mixtureSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, mixtureSpec, options)
 }
 
@@ -166,7 +164,7 @@ export interface AmortisedMethodOptions {
  * session(amortisedSviMethod(model, { sites: ['z'], input: () => x }), { steps: 5, mode: 'eager' }).status // => 'completed'
  * ```
  */
-export function amortisedSviMethod(model: MethodModel, options: AmortisedMethodOptions): Made {
+export function amortisedSviMethod(model: MethodModel, options: AmortisedMethodOptions): VariationalMethod {
   const program = programOf(model)
   const guide = guides.get('amortised')
   return variationalMethod(model, amortisedSpec, {
