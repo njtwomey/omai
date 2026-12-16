@@ -35,7 +35,7 @@ import {
   type Value,
 } from '../tensor/index.ts'
 import type { RunOptions } from '../trace/index.ts'
-import { gradientStepWithTerms, optimiserOf, type Spaces, vectorTensor } from './_common.ts'
+import { gradientNormMetric, gradientStepWithTerms, optimiserOf, type Spaces, vectorTensor } from './_common.ts'
 import { type Net, network, type OfflineSpaces, offlineSpaces, squashToBox } from './_offline.ts'
 import {
   datasetEpisodes,
@@ -95,6 +95,7 @@ export interface DecisionTransformerState {
   readonly optState: unknown
   readonly updates: number
   readonly loss: number
+  readonly gradientNorm: number
   readonly data: DecisionTransformerData
   readonly targetReturn: number
   readonly returnScale: number
@@ -352,7 +353,10 @@ export function decisionTransformerLearner<O, A>(
   return {
     name: 'decisionTransformer',
     config: { context: K, embedding: h, heads, layers },
-    metrics: { loss: { description: 'action prediction loss of the last minibatch', direction: 'lower' } },
+    metrics: {
+      loss: { description: 'action prediction loss of the last minibatch', direction: 'lower', quantity: 'objective' },
+      gradientNorm: gradientNormMetric,
+    },
     init: (_k, dataset) => {
       const data = trajectories(sp, dataset)
       const returns = data.returnsToGo.map((r) => r[0] ?? 0)
@@ -371,6 +375,7 @@ export function decisionTransformerLearner<O, A>(
         optState: opt.init(params),
         updates: 0,
         loss: 0,
+        gradientNorm: 0,
         data,
         targetReturn: options.targetReturn ?? (Number.isFinite(best) ? best : 0),
         returnScale: options.returnScale ?? (largest > 0 ? largest : 1),
@@ -413,9 +418,16 @@ export function decisionTransformerLearner<O, A>(
         return [l, reshape(l, [1])]
       }
       const step = gradientStepWithTerms(loss, s.params, opt, s.optState)
-      return { ...s, params: step.params, optState: step.optState, updates: s.updates + 1, loss: step.loss }
+      return {
+        ...s,
+        params: step.params,
+        optState: step.optState,
+        updates: s.updates + 1,
+        loss: step.loss,
+        gradientNorm: step.gradientNorm,
+      }
     },
-    stats: (s) => ({ loss: s.loss }),
+    stats: (s) => ({ loss: s.loss, gradientNorm: s.gradientNorm }),
     greedy: (s, o) => predict(model(s.maxTimestep), sp, s, [], o, s.targetReturn, 0, K),
   }
 }

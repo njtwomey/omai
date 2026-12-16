@@ -32,6 +32,7 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
+import { channels, nullTracer, startRun, type TraceTarget } from '../trace/index.ts'
 
 /** The input and target scaling a network was fitted with: inputs become `(x - inputMean) / inputScale`, outputs `y * outputScale + outputMean`. */
 export interface DynamicsNormaliser {
@@ -212,7 +213,10 @@ const columnScale = (x: Value): Value => maximum(std(x, 0), 1e-6)
  * fitted.params.length // => 2
  * ```
  */
-export function fitDynamicsEnsemble(data: DynamicsTransitions, options: FitDynamicsOptions): DynamicsEnsemble {
+export function fitDynamicsEnsemble(
+  data: DynamicsTransitions,
+  options: FitDynamicsOptions & TraceTarget,
+): DynamicsEnsemble {
   const { base } = options
   const states = primalOf(asTensor(data.states))
   const actions = primalOf(asTensor(data.actions))
@@ -250,6 +254,22 @@ export function fitDynamicsEnsemble(data: DynamicsTransitions, options: FitDynam
   const nets: Module[] = []
   const params: Params[] = []
   const losses: number[] = []
+  // One run for the ensemble, each member's training a child of it.
+  const info = {
+    name: 'fitDynamicsEnsemble',
+    seed: null,
+    config: { members, steps: options.steps ?? 200 },
+    schema: channels({
+      metrics: {
+        memberLoss: { description: 'last training loss of the member', direction: 'lower', quantity: 'objective' },
+      },
+    }),
+  }
+  const { tracer, policy, parent } = options
+  const run =
+    parent === undefined
+      ? startRun(tracer ?? nullTracer, { ...info, ...(policy === undefined ? {} : { policy }) })
+      : parent.child(info)
   for (let m = 0; m < members; m++) {
     const net = mlp([width, ...hidden, base.stateSize], {
       activation: options.activation ?? ((): Module => new Tanh()),
@@ -258,16 +278,31 @@ export function fitDynamicsEnsemble(data: DynamicsTransitions, options: FitDynam
     const rows = options.bootstrap === true ? randint(foldIn(k0, 500 + m), [n], 0, n) : undefined
     const x = rows === undefined ? inputs : take(inputs, rows, 0)
     const y = rows === undefined ? outputs : take(outputs, rows, 0)
-    const result = fit(net, xy(x, y), {
-      loss: (p, t) => mse(p, t),
-      phases: [{ optimizer: adam({ learningRate: options.learningRate ?? 0.01 }), steps: options.steps ?? 200 }],
-      batchSize: Math.min(options.batchSize ?? 64, n),
-      key: foldIn(k0, 1000 + m),
-    })
+    let result: ReturnType<typeof fit>
+    try {
+      result = fit(net, xy(x, y), {
+        loss: (p, t) => mse(p, t),
+        phases: [{ optimizer: adam({ learningRate: options.learningRate ?? 0.01 }), steps: options.steps ?? 200 }],
+        batchSize: Math.min(options.batchSize ?? 64, n),
+        key: foldIn(k0, 1000 + m),
+        ...(run.enabled ? { parent: run } : {}),
+      })
+    } catch (error) {
+      run.end('failed', m, {}, error instanceof Error ? error.message : String(error))
+      throw error
+    }
     nets.push(net)
     params.push(result.params)
     losses.push(result.losses[result.losses.length - 1] ?? Number.NaN)
+    run.metric(m + 1, 'memberLoss', losses[m] as number)
   }
+  const finite = losses.every((l) => Number.isFinite(l))
+  run.end(
+    finite ? 'completed' : 'diverged',
+    members,
+    {},
+    finite ? `all ${members} members are fitted` : 'the training loss of a member is not finite',
+  )
   const model = controlModelFromNetworks(nets, params, {
     base,
     encode,

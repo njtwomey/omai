@@ -29,7 +29,14 @@ import {
   where,
 } from '../tensor/index.ts'
 import type { RunOptions } from '../trace/index.ts'
-import { gradientStepWithTerms, optimiserOf, rowsTensor, type Spaces, vectorTensor } from './_common.ts'
+import {
+  gradientNormMetric,
+  gradientStepWithTerms,
+  optimiserOf,
+  rowsTensor,
+  type Spaces,
+  vectorTensor,
+} from './_common.ts'
 import { network, type OfflineBatch, offlineBatch, offlineSpaces } from './_offline.ts'
 
 import {
@@ -69,6 +76,7 @@ export interface OfflineQState {
   readonly optState: unknown
   readonly updates: number
   readonly loss: number
+  readonly gradientNorm: number
   readonly tdLoss: number
   /** CQL's regulariser `E[logsumexp Q(s, .) - Q(s, a)]`, or BCQ's imitation loss. */
   readonly regulariser: number
@@ -129,7 +137,8 @@ function offlineQLearner<O>(
     name,
     config: { hidden: [...hidden], gamma, targetUpdateInterval: interval, tau, ...(name === 'cql' ? { alpha } : {}) },
     metrics: {
-      loss: { description: 'total loss of the last minibatch', direction: 'lower' },
+      loss: { description: 'total loss of the last minibatch', direction: 'lower', quantity: 'objective' },
+      gradientNorm: gradientNormMetric,
       tdLoss: { description: 'Huber TD loss', direction: 'lower' },
       ...(alpha > 0 ? { regulariser: { description: 'logsumexp Q(s, .) - Q(s, a) on the data' } } : {}),
       qValue: { description: 'mean Q value of the data actions' },
@@ -140,6 +149,7 @@ function offlineQLearner<O>(
       optState: opt.init(net.params),
       updates: 0,
       loss: 0,
+      gradientNorm: 0,
       tdLoss: 0,
       regulariser: 0,
       qValue: 0,
@@ -168,6 +178,7 @@ function offlineQLearner<O>(
         optState: step.optState,
         updates: s.updates + 1,
         loss: step.loss,
+        gradientNorm: step.gradientNorm,
         tdLoss,
         regulariser,
         qValue,
@@ -175,6 +186,7 @@ function offlineQLearner<O>(
     },
     stats: (s) => ({
       loss: s.loss,
+      gradientNorm: s.gradientNorm,
       tdLoss: s.tdLoss,
       ...(alpha > 0 ? { regulariser: s.regulariser } : {}),
       qValue: s.qValue,
@@ -294,7 +306,8 @@ export function bcqLearner<O>(env: Spaces, options: BcqOptions = {}): OfflineLea
     name: 'bcq',
     config: { hidden: [...hidden], gamma, targetUpdateInterval: interval, tau, threshold },
     metrics: {
-      loss: { description: 'total loss of the last minibatch', direction: 'lower' },
+      loss: { description: 'total loss of the last minibatch', direction: 'lower', quantity: 'objective' },
+      gradientNorm: gradientNormMetric,
       tdLoss: { description: 'Huber TD loss', direction: 'lower' },
       regulariser: { description: 'imitation (cross-entropy) loss of the generative model', direction: 'lower' },
       qValue: { description: 'mean Q value of the data actions' },
@@ -305,6 +318,7 @@ export function bcqLearner<O>(env: Spaces, options: BcqOptions = {}): OfflineLea
       optState: opt.init(params),
       updates: 0,
       loss: 0,
+      gradientNorm: 0,
       tdLoss: 0,
       regulariser: 0,
       qValue: 0,
@@ -332,12 +346,19 @@ export function bcqLearner<O>(env: Spaces, options: BcqOptions = {}): OfflineLea
         optState: step.optState,
         updates: s.updates + 1,
         loss: step.loss,
+        gradientNorm: step.gradientNorm,
         tdLoss,
         regulariser,
         qValue,
       })
     },
-    stats: (s) => ({ loss: s.loss, tdLoss: s.tdLoss, regulariser: s.regulariser, qValue: s.qValue }),
+    stats: (s) => ({
+      loss: s.loss,
+      gradientNorm: s.gradientNorm,
+      tdLoss: s.tdLoss,
+      regulariser: s.regulariser,
+      qValue: s.qValue,
+    }),
     greedy: (s, o) => argmaxOf(toFlat(masked(s.params, rowsTensor([sp.features(o)], sp.obsSize)))),
   }
 }

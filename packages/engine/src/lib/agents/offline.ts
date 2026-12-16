@@ -12,8 +12,22 @@ import type { ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, normal, randint } from '../random/index.ts'
 import { type Agent, categoricalPolicy, type Env, type Policy, runEpisode, type Transition } from '../rl/index.ts'
 import { exp, mul, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, type MetricChannel, type RunOptions, runAlgorithm } from '../trace/index.ts'
-import { gradientStepWithTerms, optimiserOf, rowsTensor, type Spaces, vectorTensor } from './_common.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type MetricChannel,
+  type RunOptions,
+  runAlgorithm,
+} from '../trace/index.ts'
+import {
+  gradientNormMetric,
+  gradientStepWithTerms,
+  optimiserOf,
+  rowsTensor,
+  type Spaces,
+  vectorTensor,
+} from './_common.ts'
 import { clipToBox, network, type OfflineSpaces, offlineBatch, offlineSpaces, squashToBox } from './_offline.ts'
 
 // ------------------------------------------------------------------------------------------------- datasets
@@ -176,8 +190,15 @@ export function offlineAlgorithm<G, O, A>(
       const batch = Array.from(idx, (i) => dataset[i] as Transition<O, A>)
       return { learner: learner.update(s.learner, batch, foldIn(ctx.key, 1)), step: s.step + 1 }
     },
-    done: (s) => (s.step >= steps ? 'completed' : undefined),
-    observe: (s) => ({ metrics: learner.stats(s.learner) }),
+    // Before the first minibatch the statistics are the zeros of the start, not values.
+    done: (s) =>
+      (s.step === 0 ? undefined : divergedIfNotFinite(...Object.values(learner.stats(s.learner)))) ??
+      (s.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'a statistic of the learner is not finite'
+      return status === 'completed' ? `all ${steps} minibatches are done` : undefined
+    },
+    observe: (s) => (s.step === 0 ? {} : { metrics: learner.stats(s.learner) }),
   }
 }
 
@@ -286,6 +307,7 @@ export interface BehaviourCloningState {
   readonly params: ParamTree
   readonly optState: unknown
   readonly loss: number
+  readonly gradientNorm: number
   readonly updates: number
 }
 
@@ -332,8 +354,11 @@ export function behaviourCloningLearner<O, A>(
   return {
     name: 'behaviourCloning',
     config: { hidden: [...hidden], ...(sp.discrete ? {} : { loss: kind }) },
-    metrics: { loss: { description: 'imitation loss of the last minibatch', direction: 'lower' } },
-    init: () => ({ params: init, optState: opt.init(init), loss: 0, updates: 0 }),
+    metrics: {
+      loss: { description: 'imitation loss of the last minibatch', direction: 'lower', quantity: 'objective' },
+      gradientNorm: gradientNormMetric,
+    },
+    init: () => ({ params: init, optState: opt.init(init), loss: 0, gradientNorm: 0, updates: 0 }),
     update: (s, batch) => {
       const b = offlineBatch(sp, batch)
       const loss = (p: ParamTree): readonly [Value, Value] => {
@@ -348,9 +373,10 @@ export function behaviourCloningLearner<O, A>(
         return [l, l]
       }
       const step = gradientStepWithTerms(loss, s.params, opt, s.optState)
-      return { params: step.params, optState: step.optState, loss: step.loss, updates: s.updates + 1 }
+      const { gradientNorm } = step
+      return { params: step.params, optState: step.optState, loss: step.loss, gradientNorm, updates: s.updates + 1 }
     },
-    stats: (s) => ({ loss: s.loss }),
+    stats: (s) => ({ loss: s.loss, gradientNorm: s.gradientNorm }),
     greedy: (s, o) => toAction(out(s, o)),
     act: (s, o, k) => {
       const y = out(s, o)

@@ -28,7 +28,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { runAlgorithm, type TraceTarget } from '../trace/index.ts'
 
 /** Options of {@link preferenceRewardModel}. */
 export interface PreferenceRewardOptions {
@@ -62,7 +62,7 @@ export interface PreferenceRewardEstimator {
    * @param differences - One row per answered pair: the first segment's summed features minus the second's.
    * @param preferred - 1 when the first segment was preferred, 0 when the second was.
    */
-  fit(differences: readonly (readonly number[])[], preferred: readonly number[]): PreferenceModel
+  fit(differences: readonly (readonly number[])[], preferred: readonly number[], options?: TraceTarget): PreferenceModel
 }
 
 const modelOf = (
@@ -155,12 +155,18 @@ export function preferenceRewardModel(options: PreferenceRewardOptions = {}): Pr
   return {
     alpha,
     prior: (dimension) => modelOf(toFlat(zeros([dimension])), alpha, []),
-    fit: (differences, preferred) => {
+    fit: (differences, preferred, target = {}) => {
       if (differences.length === 0 || differences.length !== preferred.length) {
         throw new OmaiError('value', 'preferenceRewardModel: need one preference per difference, and at least one')
       }
       const problem = preferenceProblem(differences, preferred, alpha)
-      const run = runAlgorithm(smoothSolvers.make(problem, solver, makeKey(0)), { maxSteps: 200 })
+      const { tracer, policy, parent } = target
+      const run = runAlgorithm(smoothSolvers.make(problem, solver, makeKey(0)), {
+        maxSteps: 200,
+        ...(tracer === undefined ? {} : { tracer }),
+        ...(policy === undefined ? {} : { policy }),
+        ...(parent === undefined ? {} : { parent }),
+      })
       return modelOf(Array.from((run.state as SolverReached).x), alpha, differences)
     },
   }

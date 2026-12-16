@@ -27,8 +27,8 @@ import {
 } from '../rl/index.ts'
 import type { Space } from '../space/index.ts'
 import { fromStorage, softmax, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
-import { actionCount, gradientStep, rowsTensor } from './_common.ts'
+import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import { actionCount, gradientNormMetric, gradientStep, rowsTensor } from './_common.ts'
 import {
   encodedSize,
   encodeObservation,
@@ -377,6 +377,8 @@ export function selfPlayAlgorithm<G, S, O, A>(
         opponent: { description: 'pool index of the generation opponent' },
       },
     }),
+    done: (s) => divergedIfNotFinite(s.meanReturn),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'the mean return of a generation is not finite' : undefined),
     init: (k) => {
       const g = learner.init(foldIn(k, 0))
       return { learner: g, pool: [g], generation: 0, meanReturn: 0, opponent: 0 }
@@ -402,11 +404,14 @@ export function selfPlayAlgorithm<G, S, O, A>(
         learner: trained.agent,
         pool: [...s.pool, trained.agent].slice(-poolSize),
         generation: s.generation + 1,
-        meanReturn: trained.returns.length === 0 ? 0 : meanOf(trained.returns),
+        // A generation whose training left the finite numbers has no mean return, whatever episodes it finished.
+        meanReturn:
+          trained.status === 'diverged' ? Number.NaN : trained.returns.length === 0 ? 0 : meanOf(trained.returns),
         opponent: index,
       }
     },
-    observe: (s) => ({ metrics: { meanReturn: s.meanReturn, opponent: s.opponent } }),
+    // Before the first generation nothing has been played.
+    observe: (s) => ({ metrics: s.generation === 0 ? {} : { meanReturn: s.meanReturn, opponent: s.opponent } }),
   }
 }
 
@@ -479,6 +484,8 @@ export interface FspPlayer {
   readonly averageOpt: unknown
   readonly reservoir: Reservoir<{ readonly observation: readonly number[]; readonly action: number }>
   readonly averageLoss: number
+  /** The gradient norm of the average policy's last minibatch. */
+  readonly averageGradientNorm: number
 }
 
 /** The state of {@link fictitiousSelfPlayAlgorithm}. */
@@ -573,7 +580,12 @@ export function fictitiousSelfPlayAlgorithm<S>(
     config: { env: env.spec.id, eta, reservoirSize: capacity, averageBatchSize: batch } as Json,
     schema: channels({
       metrics: {
-        averageLoss: { description: 'cross-entropy of the average policy on the reservoir', direction: 'lower' },
+        averageLoss: {
+          description: 'cross-entropy of the average policy on the reservoir',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        gradientNorm: gradientNormMetric,
         firstPlayerReturn: { description: 'return of player_0 in the episode' },
       },
     }),
@@ -587,6 +599,7 @@ export function fictitiousSelfPlayAlgorithm<S>(
             averageOpt: opt.init(model.averageParams),
             reservoir: reservoir(capacity),
             averageLoss: 0,
+            averageGradientNorm: 0,
           },
         ]),
       ),
@@ -660,17 +673,36 @@ export function fictitiousSelfPlayAlgorithm<S>(
           )
           const y = fromStorage(Float64Array.from(items.map((it) => it.action)), [items.length], 'float64')
           const step = gradientStep((p) => crossEntropy(model.averageApply(p, x), y), pl.average, opt, pl.averageOpt)
-          pl = { ...pl, average: step.params, averageOpt: step.optState, averageLoss: step.loss }
+          pl = {
+            ...pl,
+            average: step.params,
+            averageOpt: step.optState,
+            averageLoss: step.loss,
+            averageGradientNorm: step.gradientNorm,
+          }
         }
         players[a] = pl
       }
       return { players, episodes: s.episodes + 1, returns }
     },
+    done: (s) =>
+      divergedIfNotFinite(
+        ...agents.map((a) => s.players[a]?.averageLoss ?? 0),
+        ...agents.map((a) => s.players[a]?.averageGradientNorm ?? 0),
+        ...Object.values(s.returns),
+      ),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a loss, a gradient norm or a return is not finite' : undefined,
+    // Before the first episode nothing has been played or trained.
     observe: (s) => ({
-      metrics: {
-        averageLoss: meanOf(agents.map((a) => s.players[a]?.averageLoss ?? 0)),
-        firstPlayerReturn: s.returns[agents[0] ?? 'player_0'] ?? 0,
-      },
+      metrics:
+        s.episodes === 0
+          ? {}
+          : {
+              averageLoss: meanOf(agents.map((a) => s.players[a]?.averageLoss ?? 0)),
+              gradientNorm: meanOf(agents.map((a) => s.players[a]?.averageGradientNorm ?? 0)),
+              firstPlayerReturn: s.returns[agents[0] ?? 'player_0'] ?? 0,
+            },
     }),
   }
 }

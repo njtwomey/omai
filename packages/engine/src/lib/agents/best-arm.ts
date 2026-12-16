@@ -14,12 +14,17 @@ import { type Env, isBandit } from '../rl/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   event,
   type RunStatus,
   runAlgorithm,
   scalar,
+  type TraceSchema,
+  type TraceTarget,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 
 /** The paths the algorithms of this module log, for a method's contract. */
@@ -184,11 +189,15 @@ export const bestArmContract: Contract<BestArmState, BestArmPath> = defineContra
   'arms/lower': tensor({ role: 'state', description: 'the lower confidence bound of every arm', shape: ['arms'] }),
   'arms/upper': tensor({ role: 'state', description: 'the upper confidence bound of every arm', shape: ['arms'] }),
   'arm/eliminated': event({
+    description: 'an arm is dropped from play',
     context: { arm: 'the arm dropped', pulls: 'the pulls so far', mean: 'its empirical mean' },
   }),
   'stop/statistic': scalar({ description: 'the stopping statistic (the gap between the leaders in confidence units)' }),
   'stop/threshold': scalar({ description: 'what the statistic must exceed to stop' }),
-  'stop/decision': event({ context: { arm: 'the arm recommended', pulls: 'the stopping time' } }),
+  'stop/decision': event({
+    description: 'the strategy stops and recommends an arm',
+    context: { arm: 'the arm recommended', pulls: 'the stopping time' },
+  }),
 })
 
 function drop(ctx: Ctx, s: BestArmState, arm: number): BestArmState {
@@ -206,7 +215,33 @@ function stop(ctx: Ctx, s: BestArmState, arm: number): BestArmState {
 const doneOf =
   (budget: number) =>
   (s: BestArmState): RunStatus | undefined =>
-    s.recommendation >= 0 ? 'completed' : s.pulls >= budget ? 'stopped' : undefined
+    (s.pulls === 0 ? undefined : divergedIfNotFinite(s.sums)) ??
+    (s.recommendation >= 0 ? 'completed' : s.pulls >= budget ? 'stopped' : undefined)
+
+const reasonOf =
+  (budget: number) =>
+  (s: BestArmState, _t: number, status: RunStatus): string | undefined => {
+    if (status === 'diverged') return 'a reward is not finite'
+    if (status === 'completed') return `arm ${s.recommendation} is recommended after ${s.pulls} pulls`
+    return status === 'stopped' ? `the budget of ${budget} pulls is spent with no arm recommended` : undefined
+  }
+
+// Each strategy declares the paths of the shared contract that it writes.
+function schemaOf(...paths: readonly BestArmPath[]): TraceSchema {
+  const written = [
+    'pull/arm',
+    'pull/reward',
+    'arms/active',
+    'arms/estimates',
+    'arms/counts',
+    'stop/statistic',
+    'stop/threshold',
+    'stop/decision',
+    ...paths,
+  ] as const
+  const part = Object.fromEntries(written.map((p) => [p, bestArmContract[p]]))
+  return withContract(channels({}), part as typeof bestArmContract)
+}
 
 // ----------------------------------------------------------------------------------------- successive elimination
 
@@ -249,6 +284,7 @@ export function successiveEliminationAlgorithm<S, O>(
   return {
     name: 'successive-elimination',
     config: { arms, delta, sigma },
+    schema: schemaOf('arms/lower', 'arms/upper', 'arm/eliminated'),
     init: (k) => initialState(env, k, arms),
     step: (s0, ctx) => {
       // The next pull goes to the active arm with the fewest pulls (round-robin in index order).
@@ -288,6 +324,7 @@ export function successiveEliminationAlgorithm<S, O>(
       return s
     },
     done: doneOf(options.maxPulls ?? 1_000_000),
+    reason: reasonOf(options.maxPulls ?? 1_000_000),
   }
 }
 
@@ -336,6 +373,7 @@ export function medianEliminationAlgorithm<S, O>(
   return {
     name: 'median-elimination',
     config: { arms, delta, epsilon, sigma },
+    schema: schemaOf('arm/eliminated'),
     init: (k) => ({ ...initialState(env, k, arms), stage: 1, stageEpsilon: epsilon / 4, stageDelta: delta / 2 }),
     step: (s0, ctx) => {
       const need = stagePulls(s0.stageEpsilon, s0.stageDelta)
@@ -369,6 +407,7 @@ export function medianEliminationAlgorithm<S, O>(
       return s
     },
     done: doneOf(options.maxPulls ?? 10_000_000),
+    reason: reasonOf(options.maxPulls ?? 10_000_000),
   }
 }
 
@@ -417,6 +456,7 @@ export function lucbAlgorithm<S, O>(
   return {
     name: 'lucb',
     config: { arms, delta, sigma, epsilon: slack },
+    schema: schemaOf('arms/lower', 'arms/upper'),
     init: (k) => initialState(env, k, arms),
     step: (s0, ctx) => {
       // The first K steps pull each arm once; afterwards a round is two steps, the leader then the challenger.
@@ -464,6 +504,7 @@ export function lucbAlgorithm<S, O>(
       return s
     },
     done: doneOf(options.maxPulls ?? 1_000_000),
+    reason: reasonOf(options.maxPulls ?? 1_000_000),
   }
 }
 
@@ -619,6 +660,7 @@ export function trackAndStopAlgorithm<S, O>(
   return {
     name: 'track-and-stop',
     config: { arms, delta, sigma },
+    schema: schemaOf(),
     init: (k) => initialState(env, k, arms),
     step: (s0, ctx) => {
       const t = s0.pulls
@@ -646,6 +688,7 @@ export function trackAndStopAlgorithm<S, O>(
       return s
     },
     done: doneOf(options.maxPulls ?? 1_000_000),
+    reason: reasonOf(options.maxPulls ?? 1_000_000),
   }
 }
 
@@ -670,12 +713,16 @@ export function trackAndStopAlgorithm<S, O>(
 export function runBestArm<S, O>(
   env: Env<S, O, number>,
   algorithm: Algorithm<BestArmState, BestArmPath>,
-  options: { readonly seed?: number; readonly key?: Key; readonly maxSteps?: number } = {},
+  options: { readonly seed?: number; readonly key?: Key; readonly maxSteps?: number } & TraceTarget = {},
 ): BestArmResult {
+  const { tracer, policy, parent } = options
   const result = runAlgorithm(algorithm, {
     maxSteps: options.maxSteps ?? 10_000_000,
     ...(options.seed === undefined ? {} : { seed: options.seed }),
     ...(options.key === undefined ? {} : { key: options.key }),
+    ...(tracer === undefined ? {} : { tracer }),
+    ...(policy === undefined ? {} : { policy }),
+    ...(parent === undefined ? {} : { parent }),
   })
   const s = result.state
   const recommendation = s.recommendation >= 0 ? s.recommendation : leader(s)

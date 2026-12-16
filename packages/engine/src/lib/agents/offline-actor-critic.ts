@@ -27,7 +27,14 @@ import {
   type Value,
 } from '../tensor/index.ts'
 import type { RunOptions } from '../trace/index.ts'
-import { gradientStepWithTerms, optimiserOf, rowsTensor, type Spaces, vectorTensor } from './_common.ts'
+import {
+  gradientNormMetric,
+  gradientStepWithTerms,
+  optimiserOf,
+  rowsTensor,
+  type Spaces,
+  vectorTensor,
+} from './_common.ts'
 import {
   clipToBox,
   type Net,
@@ -85,6 +92,9 @@ export interface IqlState {
   readonly target: ParamTree
   readonly optState: unknown
   readonly updates: number
+  /** The sum of the three losses, which is what one gradient step descends. */
+  readonly loss: number
+  readonly gradientNorm: number
   readonly valueLoss: number
   readonly criticLoss: number
   readonly actorLoss: number
@@ -174,6 +184,8 @@ export function iqlLearner<O, A>(env: Spaces, options: IqlOptions = {}): Offline
     name: 'iql',
     config: { hidden: [...hidden], gamma, expectile: tauE, temperature: beta, maxWeight, targetTau: polyak } as Json,
     metrics: {
+      loss: { description: 'sum of the three losses of the last minibatch', direction: 'lower', quantity: 'objective' },
+      gradientNorm: gradientNormMetric,
       valueLoss: { description: 'expectile loss of V', direction: 'lower' },
       criticLoss: { description: 'TD loss of the twin critics', direction: 'lower' },
       actorLoss: { description: 'advantage-weighted negative log-likelihood' },
@@ -184,6 +196,8 @@ export function iqlLearner<O, A>(env: Spaces, options: IqlOptions = {}): Offline
       target: targetOf(params),
       optState: opt.init(params),
       updates: 0,
+      loss: 0,
+      gradientNorm: 0,
       valueLoss: 0,
       criticLoss: 0,
       actorLoss: 0,
@@ -215,6 +229,8 @@ export function iqlLearner<O, A>(env: Spaces, options: IqlOptions = {}): Offline
         target: incrementalUpdate(targetOf(step.params), s.target, polyak),
         optState: step.optState,
         updates: s.updates + 1,
+        loss: step.loss,
+        gradientNorm: step.gradientNorm,
         valueLoss,
         criticLoss,
         actorLoss,
@@ -222,6 +238,8 @@ export function iqlLearner<O, A>(env: Spaces, options: IqlOptions = {}): Offline
       }
     },
     stats: (s) => ({
+      loss: s.loss,
+      gradientNorm: s.gradientNorm,
       valueLoss: s.valueLoss,
       criticLoss: s.criticLoss,
       actorLoss: s.actorLoss,
@@ -293,6 +311,8 @@ export interface Td3BcState {
   readonly criticOpt: unknown
   readonly updates: number
   readonly criticLoss: number
+  /** The gradient norm of the critics' last step (the actor is stepped less often). */
+  readonly gradientNorm: number
   readonly actorLoss: number
   /** The normalised weight `lambda = alpha / mean |Q|` of the last actor update. */
   readonly lambda: number
@@ -354,7 +374,11 @@ export function td3bcLearner<O>(
     name: 'td3bc',
     config: { hidden: [...hidden], gamma, tau, policyNoise, noiseClip, policyFrequency: frequency, alpha, normalize },
     metrics: {
-      criticLoss: { description: 'TD loss of the twin critics', direction: 'lower' },
+      criticLoss: { description: 'TD loss of the twin critics', direction: 'lower', quantity: 'objective' },
+      gradientNorm: {
+        ...gradientNormMetric,
+        description: "global norm of the critics' gradient on the last minibatch",
+      },
       actorLoss: { description: '-lambda Q + behaviour-cloning loss of the last actor update', direction: 'lower' },
       lambda: { description: 'normalised Q weight alpha / mean |Q|' },
       qValue: { description: 'mean Q1 of the data actions' },
@@ -384,6 +408,7 @@ export function td3bcLearner<O>(
         criticOpt: criticOpt.init(criticParams),
         updates: 0,
         criticLoss: 0,
+        gradientNorm: 0,
         actorLoss: 0,
         lambda: 0,
         qValue: 0,
@@ -421,6 +446,7 @@ export function td3bcLearner<O>(
         criticOpt: criticStep.optState,
         updates: s.updates + 1,
         criticLoss: criticStep.loss,
+        gradientNorm: criticStep.gradientNorm,
         qValue: criticStep.terms[0] ?? 0,
       }
       if (next.updates % frequency !== 0) return next
@@ -450,7 +476,13 @@ export function td3bcLearner<O>(
       }
       return next
     },
-    stats: (s) => ({ criticLoss: s.criticLoss, actorLoss: s.actorLoss, lambda: s.lambda, qValue: s.qValue }),
+    stats: (s) => ({
+      criticLoss: s.criticLoss,
+      gradientNorm: s.gradientNorm,
+      actorLoss: s.actorLoss,
+      lambda: s.lambda,
+      qValue: s.qValue,
+    }),
     greedy: (s, o) => clipToBox(sp, toFlat(pi(s.actor, rowsTensor([norm(s)(sp.features(o))], sp.obsSize)))),
   }
 }

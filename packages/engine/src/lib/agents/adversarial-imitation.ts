@@ -10,7 +10,7 @@ import { OmaiError, toRows } from '../base/index.ts'
 import { jensenShannonDivergence } from '../information/index.ts'
 import { occupancyMeasure, policyEvaluation, qFromV, type TabularMdp, type TabularPolicy } from '../rl/index.ts'
 import { full, item, oneHot, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, type TraceSchema } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, type TraceSchema } from '../trace/index.ts'
 
 /** The action probabilities of a tabular policy as a table `[state][action]`. */
 function policyTable(mdp: TabularMdp, policy: TabularPolicy): number[][] {
@@ -191,6 +191,7 @@ export function tabularAdversarialImitation(
       divergence: {
         description: 'Jensen-Shannon divergence between the learner and the expert occupancies',
         direction: 'lower',
+        quantity: 'objective',
       },
       value: { description: "the learner's return under the MDP's own rewards", direction: 'higher' },
     },
@@ -210,7 +211,11 @@ export function tabularAdversarialImitation(
     init: () =>
       state(0, toRows(toFlat(full([mdp.nStates, mdp.nActions], 1 / mdp.nActions)), mdp.nStates, mdp.nActions)),
     step: (s) => state(s.round + 1, mirrorDescentPolicyStep(mdp, s.policy, s.reward, eta)),
-    done: (s) => (s.round >= rounds ? 'completed' : undefined),
+    done: (s) => divergedIfNotFinite(s.divergence, s.value) ?? (s.round >= rounds ? 'completed' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'the divergence or the return is not finite'
+      return status === 'completed' ? `all ${rounds} rounds are done` : undefined
+    },
     observe: (s) => ({
       metrics: { divergence: s.divergence, value: s.value },
       tensors: {
