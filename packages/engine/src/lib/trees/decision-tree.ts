@@ -102,7 +102,7 @@ function testsOf(
   walk: { readonly offsets: Int32Array; readonly nodes: Int32Array },
   x: TensorLike,
 ): TreePathTests {
-  const m = matrixView(x, 'treeChain', { nFeatures: tree.nFeatures, allowNaN: true })
+  const m = matrixView(x, 'applyTree', { nFeatures: tree.nFeatures, allowNaN: true })
   const offsets = new Int32Array(m.n + 1)
   const node: number[] = []
   const feature: number[] = []
@@ -152,7 +152,7 @@ export function treeChain(tree: FittedTree): (x: TensorLike) => TreeSteps {
   return (x) => {
     // The query is read once, whatever is then asked of it.
     const input = once(() => {
-      const m = matrixView(x, 'treeChain', { nFeatures: tree.nFeatures, allowNaN: true })
+      const m = matrixView(x, 'applyTree', { nFeatures: tree.nFeatures, allowNaN: true })
       return fromStorage(m.data as Float64Array<ArrayBuffer>, [m.n, m.d], 'float64')
     })
     let walked: ReturnType<typeof walkTree> | undefined
