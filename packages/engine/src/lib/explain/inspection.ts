@@ -19,7 +19,18 @@ import {
 } from '../learn/validation.ts'
 import { foldIn, permutation, subsample } from '../random/index.ts'
 import { arange, div, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, type Contract, channels, defineContract, runAlgorithm, scalar, stateFromJson, stateToJson, divergedIfNotFinite, withContract } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channels,
+  defineContract,
+  divergedIfNotFinite,
+  runAlgorithm,
+  scalar,
+  stateFromJson,
+  stateToJson,
+  withContract,
+} from '../trace/index.ts'
 
 /** Options of {@link permutationImportance}. */
 export interface PermutationImportanceOptions extends FitOptions {
@@ -111,8 +122,7 @@ function permutationImportanceRun(
       ctx.log('importance/baseline', baseline)
       return { drops: [...s.drops, drops] }
     },
-    done: (s) =>
-      s.drops.length >= groups.length ? (divergedIfNotFinite(s.drops.flat()) ?? 'completed') : undefined,
+    done: (s) => (s.drops.length >= groups.length ? (divergedIfNotFinite(s.drops.flat()) ?? 'completed') : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a drop in score is not finite' : 'every feature has been permuted',
     observe: (s) => ({

@@ -10,7 +10,19 @@ import { columnOf, type MatrixView, matrixView, takeColumns, targetVector } from
 import { pinv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, permutation, randint } from '../random/index.ts'
 import { asTensor, fromStorage, matmul, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, type Contract, channels, defineContract, runAlgorithm, scalar, stateFromJson, stateToJson, tensor, divergedIfNotFinite, withContract } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channels,
+  defineContract,
+  divergedIfNotFinite,
+  runAlgorithm,
+  scalar,
+  stateFromJson,
+  stateToJson,
+  tensor,
+  withContract,
+} from '../trace/index.ts'
 import { growTree, treeData } from '../trees/grow.ts'
 import { treeModel } from '../trees/tree.ts'
 import type { PredictFunction, TreeModel } from './shapley.ts'
@@ -547,9 +559,7 @@ function anchorsRun(
     done: (s) => (s.done ? (divergedIfNotFinite(target) ?? 'completed') : undefined),
     reason: (s, _t, status) => {
       if (status === 'diverged') return "the model's output at the point is not finite"
-      return s.best === undefined
-        ? 'no rule reached the precision threshold'
-        : 'a rule reached the precision threshold'
+      return s.best === undefined ? 'no rule reached the precision threshold' : 'a rule reached the precision threshold'
     },
     observe: (s) => ({
       metrics: {

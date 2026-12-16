@@ -14,8 +14,24 @@ import { solve } from '../numerics/linalg/index.ts'
 import { lgamma as logGamma } from '../numerics/special/_kernels.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { add, asTensor, fromStorage, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, divergedIfNotFinite, withContract } from '../trace/index.ts'
-import { logShapley, type ShapleyPath, type ShapleyState, shapleyAccumulate, shapleyEstimates, shapleyStart, shapleyContract } from './permutation-estimates.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  withContract,
+} from '../trace/index.ts'
+import {
+  logShapley,
+  type ShapleyPath,
+  type ShapleyState,
+  shapleyAccumulate,
+  shapleyContract,
+  shapleyEstimates,
+  shapleyStart,
+} from './permutation-estimates.ts'
 
 /** A per-example loss of flat parameters `[p]`, one input row `[d]` and its target. */
 export type ExampleLoss = (params: Value, x: Value, y: number) => Value

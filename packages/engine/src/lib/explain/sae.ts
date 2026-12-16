@@ -11,10 +11,38 @@ import { valueAndGrad } from '../autodiff/index.ts'
 import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { matrixView } from '../learn/validation.ts'
-import { adam, applyUpdates, type LearningRate, globalNorm } from '../optim/index.ts'
+import { adam, applyUpdates, globalNorm, type LearningRate } from '../optim/index.ts'
 import { type Key, normal, permutation } from '../random/index.ts'
-import { add, asTensor, fromStorage, matmul, mean, mul, primalOf, relu, square, sub, sum, type Tensor, type TensorLike, toFlat, type Value, item } from '../tensor/index.ts'
-import { type Algorithm, type Contract, defineContract, scalar, stateFromJson, stateToJson, tensor as tensorSource, channels, divergedIfNotFinite, withContract } from '../trace/index.ts'
+import {
+  add,
+  asTensor,
+  fromStorage,
+  item,
+  matmul,
+  mean,
+  mul,
+  primalOf,
+  relu,
+  square,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  type Value,
+} from '../tensor/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channels,
+  defineContract,
+  divergedIfNotFinite,
+  scalar,
+  stateFromJson,
+  stateToJson,
+  tensor as tensorSource,
+  withContract,
+} from '../trace/index.ts'
 import { topkMask } from './_sparse-code.ts'
 
 /** The parameters of a sparse autoencoder: an encoder `[d, h]` with bias `[h]`, a decoder (the dictionary) `[h, d]` and `[d]`. */
@@ -308,7 +336,9 @@ export function saeAlgorithm(activations: TensorLike, options: SaeOptions): Algo
       if (ctx.wants('sae/dictionary')) ctx.log('sae/dictionary', asTensor(params.decoder) as Tensor)
       return { params, optimiser: opt, step: t, loss, ...stats }
     },
-    done: (s) => (s.step > 0 ? divergedIfNotFinite(s.loss, s.reconstruction) : undefined) ?? (s.step >= steps ? 'completed' : undefined),
+    done: (s) =>
+      (s.step > 0 ? divergedIfNotFinite(s.loss, s.reconstruction) : undefined) ??
+      (s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss is not finite' : 'every training step has been taken',
     schema: withContract(
@@ -319,7 +349,13 @@ export function saeAlgorithm(activations: TensorLike, options: SaeOptions): Algo
           l0: { description: 'the mean number of active features per vector' },
           dead: { description: 'the number of features that fire on no input' },
         },
-        tensors: { dictionary: { role: 'param', description: 'the dictionary directions, one per row' } },
+        tensors: {
+          dictionary: {
+            role: 'param',
+            shape: ['features', 'dim'],
+            description: 'the dictionary directions, one per row',
+          },
+        },
       }),
       saeContract,
     ),

@@ -10,7 +10,21 @@ import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key, normal, permutation } from '../random/index.ts'
 import { asTensor, mul, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, type Contract, defineContract, scalar, stateFromJson, stateToJson, tensor as tensorSource, channels, divergedIfNotFinite, runAlgorithm, type TraceTarget, traceTarget, withContract } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channels,
+  defineContract,
+  divergedIfNotFinite,
+  runAlgorithm,
+  scalar,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  tensor as tensorSource,
+  traceTarget,
+  withContract,
+} from '../trace/index.ts'
 import { explanationSimilarity, type SimilarityMetric } from './evaluation.ts'
 
 /** An explainer of a model given as per-layer parameters (input to output): the attribution map of one fixed input. */
@@ -118,14 +132,19 @@ export function randomisationTestAlgorithm(
         step: s.step + 1,
       }
     },
-    done: (s) =>
-      s.step >= layers ? (divergedIfNotFinite(toFlat(asTensor(s.map))) ?? 'completed') : undefined,
+    done: (s) => (s.step >= layers ? (divergedIfNotFinite(toFlat(asTensor(s.map))) ?? 'completed') : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'an entry of the saliency map is not finite' : 'every layer has been randomised',
     schema: withContract(
       channels({
         metrics: { similarity: { description: 'the similarity of the map to the trained model’s' } },
-        tensors: { map: { role: 'output', description: 'the saliency map of the model as randomised so far' } },
+        tensors: {
+          map: {
+            role: 'output',
+            shape: ['features'],
+            description: 'the saliency map of the model as randomised so far',
+          },
+        },
       }),
       randomisationContract,
     ),

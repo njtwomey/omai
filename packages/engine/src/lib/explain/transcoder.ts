@@ -11,10 +11,49 @@ import { valueAndGrad } from '../autodiff/index.ts'
 import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { matrixView } from '../learn/validation.ts'
-import { adam, applyUpdates, type LearningRate, globalNorm } from '../optim/index.ts'
+import { adam, applyUpdates, globalNorm, type LearningRate } from '../optim/index.ts'
 import { foldIn, type Key, normal, permutation } from '../random/index.ts'
-import { add, asTensor, cast, concat, div, full, greater, less, matmul, mean, mul, primalOf, relu, reshape, sliceAxis, sqrt, square, sub, sum, type Tensor, type TensorLike, take, toFlat, type Value, where, zeros, item } from '../tensor/index.ts'
-import { type Algorithm, type Contract, defineContract, scalar, stateFromJson, stateToJson, tensor as tensorSource, channels, divergedIfNotFinite, withContract } from '../trace/index.ts'
+import {
+  add,
+  asTensor,
+  cast,
+  concat,
+  div,
+  full,
+  greater,
+  item,
+  less,
+  matmul,
+  mean,
+  mul,
+  primalOf,
+  relu,
+  reshape,
+  sliceAxis,
+  sqrt,
+  square,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  take,
+  toFlat,
+  type Value,
+  where,
+  zeros,
+} from '../tensor/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channels,
+  defineContract,
+  divergedIfNotFinite,
+  scalar,
+  stateFromJson,
+  stateToJson,
+  tensor as tensorSource,
+  withContract,
+} from '../trace/index.ts'
 import { jumpRelu, type SparseMode, topkMask, unitRows } from './_sparse-code.ts'
 import type { ResidualModel, TokenRows } from './residual.ts'
 
@@ -303,13 +342,17 @@ export function transcoderAlgorithm(
       if (ctx.wants('transcoder/dictionary')) ctx.log('transcoder/dictionary', asTensor(params.decoder) as Tensor)
       return { params, optimiser: state, step: s.step + 1, loss, ...stats }
     },
-    done: (s) => (s.step > 0 ? divergedIfNotFinite(s.loss, s.reconstruction) : undefined) ?? (s.step >= steps ? 'completed' : undefined),
+    done: (s) =>
+      (s.step > 0 ? divergedIfNotFinite(s.loss, s.reconstruction) : undefined) ??
+      (s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss is not finite' : 'every training step has been taken',
     schema: withContract(
       channels({
         metrics: transcoderMetrics,
-        tensors: { dictionary: { role: 'param', description: 'the decoder directions, one per row' } },
+        tensors: {
+          dictionary: { role: 'param', shape: ['features', 'dim'], description: 'the decoder directions, one per row' },
+        },
       }),
       transcoderContract,
     ),
@@ -608,7 +651,9 @@ export function crossLayerTranscoderAlgorithm(
       ctx.log('crosslayer/dead', stats.dead)
       return { params, optimiser: state, step: s.step + 1, loss, ...stats }
     },
-    done: (s) => (s.step > 0 ? divergedIfNotFinite(s.loss, s.reconstruction) : undefined) ?? (s.step >= steps ? 'completed' : undefined),
+    done: (s) =>
+      (s.step > 0 ? divergedIfNotFinite(s.loss, s.reconstruction) : undefined) ??
+      (s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss is not finite' : 'every training step has been taken',
     schema: withContract(channels({ metrics: transcoderMetrics }), crossLayerTranscoderContract),

@@ -14,8 +14,48 @@ import type { FitOptions } from '../learn/estimator.ts'
 import { columnOf, matrixView } from '../learn/validation.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { add, asTensor, div, fromStorage, log, maximum, mul, relu, reshape, sliceAxis, sqrt, square, squeeze, sub, sum, type Tensor, type TensorLike, toFlat, type Value, abs, item, max, tensor } from '../tensor/index.ts'
-import { type Algorithm, type Contract, channels, defineContract, runAlgorithm, type StepContext, scalar, stateFromJson, stateToJson, tensor as tensorSource, divergedIfNotFinite, toleranceStop, traceTarget, type TraceTarget, withContract } from '../trace/index.ts'
+import {
+  abs,
+  add,
+  asTensor,
+  div,
+  fromStorage,
+  item,
+  log,
+  max,
+  maximum,
+  mul,
+  relu,
+  reshape,
+  sliceAxis,
+  sqrt,
+  square,
+  squeeze,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  tensor,
+  toFlat,
+  type Value,
+} from '../tensor/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channels,
+  defineContract,
+  divergedIfNotFinite,
+  runAlgorithm,
+  type StepContext,
+  scalar,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  tensor as tensorSource,
+  toleranceStop,
+  traceTarget,
+  withContract,
+} from '../trace/index.ts'
 import { lambdaSchedules } from './counterfactual-options.ts'
 import type { DifferentiableModel } from './gradients.ts'
 
@@ -126,7 +166,11 @@ export interface WachterState {
 
 /** What a stepped Wachter search logs: the point, the model's output, the objective, the distance, validity and lambda. */
 export const counterfactualContract: Contract<WachterState, CounterfactualPath> = defineContract({
-  'cf/x': tensorSource({ role: 'state', shape: ['features'], description: 'the counterfactual point after the iteration' }),
+  'cf/x': tensorSource({
+    role: 'state',
+    shape: ['features'],
+    description: 'the counterfactual point after the iteration',
+  }),
   'cf/prediction': scalar({ description: "the model's output at the point" }),
   'cf/loss': scalar({
     description: 'lambda (f(x) - target)^2 + the weighted L1 distance',
@@ -713,9 +757,7 @@ function faceRun(
       if (inner.done?.(s.search, 0) === undefined) {
         const u = s.search.current
         const past =
-          s.best >= 0 &&
-          u >= 0 &&
-          (s.search.distance[u] ?? 0) > (s.search.distance[s.best] ?? Number.POSITIVE_INFINITY)
+          s.best >= 0 && u >= 0 && (s.search.distance[u] ?? 0) > (s.search.distance[s.best] ?? Number.POSITIVE_INFINITY)
         return past ? 'converged' : undefined
       }
       if (s.best >= 0) return 'converged'
@@ -1400,8 +1442,7 @@ function elasticSearchAlgorithm(
       ctx.log('search/round', s.round)
       ctx.log('search/valid', ok ? 1 : 0)
       ctx.log('search/best', bestSize)
-      if (ctx.wants('search/change'))
-        ctx.log('search/change', item(max(abs(sub(tensor(dv), tensor([...s.delta]))))))
+      if (ctx.wants('search/change')) ctx.log('search/change', item(max(abs(sub(tensor(dv), tensor([...s.delta]))))))
       const found = s.found || ok
       const advanced: ElasticSearchState = {
         round: s.round,

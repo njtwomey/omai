@@ -12,11 +12,43 @@ import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { affineGrid, gridSample } from '../nn/index.ts'
 import { ifft2 } from '../numerics/fourier/index.ts'
-import { adam, applyUpdates, type LearningRate, sgd, globalNorm } from '../optim/index.ts'
+import { adam, applyUpdates, globalNorm, type LearningRate, sgd } from '../optim/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { gaussianFilter } from '../signal/image/index.ts'
-import { abs, add, asTensor, complex, fromStorage, mean, mul, primalOf, real, reshape, roll, sigmoid, sliceAxis, sub, sum, type Tensor, tensor, toFlat, type Value, item } from '../tensor/index.ts'
-import { type Algorithm, type Contract, defineContract, scalar, stateFromJson, stateToJson, tensor as tensorSource, channels, divergedIfNotFinite, withContract } from '../trace/index.ts'
+import {
+  abs,
+  add,
+  asTensor,
+  complex,
+  fromStorage,
+  item,
+  mean,
+  mul,
+  primalOf,
+  real,
+  reshape,
+  roll,
+  sigmoid,
+  sliceAxis,
+  sub,
+  sum,
+  type Tensor,
+  tensor,
+  toFlat,
+  type Value,
+} from '../tensor/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channels,
+  defineContract,
+  divergedIfNotFinite,
+  scalar,
+  stateFromJson,
+  stateToJson,
+  tensor as tensorSource,
+  withContract,
+} from '../trace/index.ts'
 
 /** A network seen through an image: `[1, C, H, W]` in, anything out (logits `[1, K]`, a feature map `[1, C', h, w]`). */
 export type ImageModel = (image: Value) => Value
@@ -286,7 +318,9 @@ export function featureVisualisation(
     schema: withContract(
       channels({
         metrics: { activation: { description: 'the objective on the current image', direction: 'higher' } },
-        tensors: { image: { role: 'state', description: 'the image so far, in [0, 1]' } },
+        tensors: {
+          image: { role: 'state', shape: ['channels', 'height', 'width'], description: 'the image so far, in [0, 1]' },
+        },
       }),
       featureVisualisationContract,
     ),

@@ -12,10 +12,41 @@ import { valueAndGrad } from '../autodiff/index.ts'
 import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { concreteTree } from '../nn/index.ts'
-import { adam, applyUpdates, type LearningRate, globalNorm } from '../optim/index.ts'
+import { adam, applyUpdates, globalNorm, type LearningRate } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
-import { add, argmax, asTensor, div, exp, fromStorage, logSoftmax, matmul, mul, reshape, softmax, stack, sub, sum, type Tensor, toFlat, type Value, zeros, item } from '../tensor/index.ts'
-import { type Algorithm, type Contract, defineContract, scalar, stateFromJson, stateToJson, tensor as tensorSource, channels, divergedIfNotFinite, withContract } from '../trace/index.ts'
+import {
+  add,
+  argmax,
+  asTensor,
+  div,
+  exp,
+  fromStorage,
+  item,
+  logSoftmax,
+  matmul,
+  mul,
+  reshape,
+  softmax,
+  stack,
+  sub,
+  sum,
+  type Tensor,
+  toFlat,
+  type Value,
+  zeros,
+} from '../tensor/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channels,
+  defineContract,
+  divergedIfNotFinite,
+  scalar,
+  stateFromJson,
+  stateToJson,
+  tensor as tensorSource,
+  withContract,
+} from '../trace/index.ts'
 import type { ResidualModel, TokenRows } from './residual.ts'
 
 /** The tuned lens's translators: an affine map `r + r W_l + b_l` for each block before the last. */
@@ -273,7 +304,13 @@ export function tunedLensAlgorithm(
     schema: withContract(
       channels({
         metrics: { loss: { description: 'the summed KL over the depths', direction: 'lower', quantity: 'objective' } },
-        tensors: { layerDivergence: { role: 'state', description: 'the KL from the final distribution at each depth' } },
+        tensors: {
+          layerDivergence: {
+            role: 'state',
+            shape: ['depth'],
+            description: 'the KL from the final distribution at each depth',
+          },
+        },
       }),
       tunedLensContract,
     ),

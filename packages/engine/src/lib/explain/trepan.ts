@@ -27,7 +27,17 @@ import {
   take,
   toFlat,
 } from '../tensor/index.ts'
-import { type Algorithm, type Contract, defineContract, runAlgorithm, scalar, stateFromJson, stateToJson, channels, withContract } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channels,
+  defineContract,
+  runAlgorithm,
+  scalar,
+  stateFromJson,
+  stateToJson,
+  withContract,
+} from '../trace/index.ts'
 import { searchSplits, splitProblem, treeData } from '../trees/index.ts'
 import type { PredictFunction, TreeModel } from './shapley.ts'
 

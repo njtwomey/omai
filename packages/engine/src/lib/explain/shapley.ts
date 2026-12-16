@@ -13,9 +13,25 @@ import { type MatrixView, matrixView } from '../learn/validation.ts'
 import { choleskyJitter, pinv, solve } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, permutation, randint } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, divergedIfNotFinite, withContract } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  withContract,
+} from '../trace/index.ts'
 import type { TreeModel } from '../trees/tree.ts'
-import { logShapley, type ShapleyPath, type ShapleyState, shapleyAccumulate, shapleyEstimates, shapleyStart, shapleyContract } from './permutation-estimates.ts'
+import {
+  logShapley,
+  type ShapleyPath,
+  type ShapleyState,
+  shapleyAccumulate,
+  shapleyContract,
+  shapleyEstimates,
+  shapleyStart,
+} from './permutation-estimates.ts'
 
 /** A cooperative game: the value of each coalition (a membership mask over the players). */
 export type CoalitionValue = (coalition: readonly boolean[]) => number

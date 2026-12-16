@@ -151,18 +151,14 @@ export const cases: readonly ObservableCase[] = [
     'samplingShapleyAlgorithm',
     () => explain.samplingShapleyAlgorithm(linear, [1, 1], [[0, 0]], { nPermutations: 10 }),
     {
-      failure: failureFixture(() =>
-        explain.samplingShapleyAlgorithm(lost, [1, 1], [[0, 0]], { nPermutations: 4 }),
-      ),
+      failure: failureFixture(() => explain.samplingShapleyAlgorithm(lost, [1, 1], [[0, 0]], { nPermutations: 4 })),
     },
   ),
   simulationCase(
     'sageAlgorithm',
     () => explain.sageAlgorithm(firstOfTwo, { x: pairs, y: [0, 2] }, pairs, { nPermutations: 8 }),
     {
-      failure: failureFixture(() =>
-        explain.sageAlgorithm(lost, { x: pairs, y: [0, 2] }, pairs, { nPermutations: 4 }),
-      ),
+      failure: failureFixture(() => explain.sageAlgorithm(lost, { x: pairs, y: [0, 2] }, pairs, { nPermutations: 4 })),
     },
   ),
   simulationCase('dataShapleyAlgorithm', () => explain.dataShapleyAlgorithm(meanModel, valued, judged, valuation), {
@@ -179,13 +175,15 @@ export const cases: readonly ObservableCase[] = [
   simulationCase('trepanAlgorithm', () => explain.trepanAlgorithm(half, unit, { sMin: 20 }), {
     failure: failureFixture(() => explain.trepanAlgorithm(lost, unit, { sMin: 20 })),
   }),
-  simulationCase('randomisationTestAlgorithm', () => explain.randomisationTestAlgorithm(maps, layers, { key: key(0) }), {
-    failure: failureFixture(() => explain.randomisationTestAlgorithm(lostMaps, layers, { key: key(0) })),
-  }),
+  simulationCase(
+    'randomisationTestAlgorithm',
+    () => explain.randomisationTestAlgorithm(maps, layers, { key: key(0) }),
+    {
+      failure: failureFixture(() => explain.randomisationTestAlgorithm(lostMaps, layers, { key: key(0) })),
+    },
+  ),
   trainerCase('superpositionAlgorithm', () => explain.superpositionAlgorithm(amounts, { hidden: 1, steps: 5 }), {
-    failure: failureFixture(() =>
-      explain.superpositionAlgorithm(amounts, { hidden: 1, steps: 5, learningRate: wild }),
-    ),
+    failure: failureFixture(() => explain.superpositionAlgorithm(amounts, { hidden: 1, steps: 5, learningRate: wild })),
   }),
   trainerCase('saeAlgorithm', () => explain.saeAlgorithm(sparse, { features: 2, steps: 5 }), {
     failure: failureFixture(() => explain.saeAlgorithm(sparse, { features: 2, steps: 5, learningRate: wild })),
@@ -209,9 +207,7 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   trainerCase('tunedLensAlgorithm', () => explain.tunedLensAlgorithm(transformer, corpus, { steps: 4 }), {
-    failure: failureFixture(() =>
-      explain.tunedLensAlgorithm(transformer, corpus, { steps: 4, learningRate: wild }),
-    ),
+    failure: failureFixture(() => explain.tunedLensAlgorithm(transformer, corpus, { steps: 4, learningRate: wild })),
   }),
   solverCase('featureVisualisation', () => explain.featureVisualisation(brightness, picture), {
     failure: failureFixture(() => explain.featureVisualisation((x) => mul(brightness(x), nan), picture)),
@@ -259,7 +255,18 @@ export const cases: readonly ObservableCase[] = [
     explain.modelRandomisationTest(maps, layers, { key: key(0), tracer, policy }),
   ),
   pathCase('trainProbe', (tracer, policy) =>
-    explain.trainProbe(sparse, sparse.map((_, i) => i % 2), { classes: 2, key: key(0), tracer, policy }),
+    explain.trainProbe(
+      sparse,
+      sparse.map((_, i) => i % 2),
+      { classes: 2, key: key(0), tracer, policy },
+    ),
+  ),
+  pathCase('onlineCodelength', (tracer, policy) =>
+    explain.onlineCodelength(
+      sparse,
+      sparse.map((_, i) => i % 2),
+      { classes: 2, key: key(0), tracer, policy },
+    ),
   ),
 ]
 

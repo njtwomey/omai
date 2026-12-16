@@ -12,10 +12,48 @@ import { OmaiError } from '../base/index.ts'
 import { generate } from '../data/index.ts'
 import { toySuperposition } from '../datasets/index.ts'
 import { matrixView } from '../learn/validation.ts'
-import { adam, applyUpdates, type LearningRate, globalNorm } from '../optim/index.ts'
+import { adam, applyUpdates, globalNorm, type LearningRate } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, normal } from '../random/index.ts'
-import { add, arange, asTensor, div, less, matmul, mean, mul, pow, primalOf, relu, sqrt, square, sub, sum, type Tensor, type TensorLike, toFlat, transpose, type Value, where, zeros, item } from '../tensor/index.ts'
-import { type Algorithm, type Contract, defineContract, runAlgorithm, scalar, stateFromJson, stateToJson, tensor as tensorSource, channels, divergedIfNotFinite, type TraceTarget, traceTarget, withContract } from '../trace/index.ts'
+import {
+  add,
+  arange,
+  asTensor,
+  div,
+  item,
+  less,
+  matmul,
+  mean,
+  mul,
+  pow,
+  primalOf,
+  relu,
+  sqrt,
+  square,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  transpose,
+  type Value,
+  where,
+  zeros,
+} from '../tensor/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channels,
+  defineContract,
+  divergedIfNotFinite,
+  runAlgorithm,
+  scalar,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  tensor as tensorSource,
+  traceTarget,
+  withContract,
+} from '../trace/index.ts'
 
 /** The parameters of the toy model: the projection `[hidden, features]` (column i is feature i's direction) and the bias `[features]`. */
 export interface SuperpositionParams {
@@ -148,8 +186,10 @@ export function superpositionAlgorithm(
       status === 'diverged' ? 'the loss is not finite' : 'every training step has been taken',
     schema: withContract(
       channels({
-        metrics: { loss: { description: 'the weighted reconstruction error', direction: 'lower', quantity: 'objective' } },
-        tensors: { weights: { role: 'param', description: 'the projection W' } },
+        metrics: {
+          loss: { description: 'the weighted reconstruction error', direction: 'lower', quantity: 'objective' },
+        },
+        tensors: { weights: { role: 'param', shape: ['hidden', 'features'], description: 'the projection W' } },
       }),
       superpositionContract,
     ),
@@ -267,7 +307,13 @@ export function superpositionToy(options: SuperpositionOptions): SuperpositionRe
   let best: { loss: number; params: SuperpositionParams } | undefined
   const restartLosses: number[] = []
   for (let r = 0; r < restarts; r++) {
-    const run = runAlgorithm(algorithm, { maxSteps: steps, key: foldIn(base, 1 + r), ...traceTarget(options) })
+    // The seed only names the run on the tape: each restart is a run of its own.
+    const run = runAlgorithm(algorithm, {
+      maxSteps: steps,
+      key: foldIn(base, 1 + r),
+      seed: 1 + r,
+      ...traceTarget(options),
+    })
     const loss = toFlat(primalOf(weightedLoss(run.state.params, asTensor(data), importance)))[0] ?? Number.NaN
     restartLosses.push(loss)
     if (best === undefined || loss < best.loss) best = { loss, params: run.state.params }
