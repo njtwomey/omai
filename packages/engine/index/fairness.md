@@ -6,31 +6,33 @@ Fairness and bias: group, individual and intersectional fairness measures, bias 
 
 - function `fair-classifiers.ts` (file): Classifiers trained with a fairness term or constraint. `src/lib/fairness/fair-classifiers.ts:1` `omai-engine/fairness`
 
-- function `adversarialDebiasing`: Adversarial debiasing. `src/lib/fairness/fair-classifiers.ts:243` `omai-engine/fairness`
+- function `adversarialDebiasing`: Adversarial debiasing. `src/lib/fairness/fair-classifiers.ts:418` `omai-engine/fairness`
 - function `biasAmplification`: Bias amplification. `src/lib/fairness/data-bias.ts:317` `omai-engine/fairness`
 - function `bootstrapDisparity`: A bootstrap confidence interval for any fairness statistic. `src/lib/fairness/inference.ts:74` `omai-engine/fairness`
-- function `calibratedEqualisedOdds`: Calibrated equalised odds. `src/lib/fairness/post-processing.ts:398` `omai-engine/fairness`
+- function `calibratedEqualisedOdds`: Calibrated equalised odds. `src/lib/fairness/post-processing.ts:415` `omai-engine/fairness`
 - function `counterfactualFairness`: Counterfactual fairness. `src/lib/fairness/causal.ts:87` `omai-engine/fairness`
 - function `delayedImpact`: Delayed impact of three lending policies. `src/lib/fairness/dynamics.ts:134` `omai-engine/fairness`
 - function `demographicParityDifference`: Demographic parity gap; equalized odds and others beside it. `src/lib/fairness/group-metrics.ts:234` `omai-engine/fairness`
 - function `detGreedyRerank`: Deterministic re-ranking to minimum shares. `src/lib/fairness/ranking.ts:201` `omai-engine/fairness`
-- function `exponentiatedGradientReduction`: Fair classification by reduction to a sequence of cost-sensitive problems. `src/lib/fairness/in-processing.ts:635` `omai-engine/fairness`
+- function `exponentiatedGradientReduction`: Fair classification by reduction to a sequence of cost-sensitive problems. `src/lib/fairness/in-processing.ts:651` `omai-engine/fairness`
 - function `fairTopK`: FA*IR fair top-k re-ranking. `src/lib/fairness/ranking.ts:144` `omai-engine/fairness`
-- function `gridReduction`: Fair classification by a grid of multipliers, a port of fairlearn's GridSearch. `src/lib/fairness/in-processing.ts:859` `omai-engine/fairness`
+- function `gridReduction`: Fair classification by a grid of multipliers, a port of fairlearn's GridSearch. `src/lib/fairness/in-processing.ts:890` `omai-engine/fairness`
 - function `impossibilityAt`: Calibration and error-rate trade-off between groups. `src/lib/fairness/frontiers.ts:230` `omai-engine/fairness`
 - function `labelShiftSweep`: Fairness under label shift. `src/lib/fairness/dynamics.ts:316` `omai-engine/fairness`
-- function `learnFairRepresentation`: Learning fair representations. `src/lib/fairness/preprocessing.ts:642` `omai-engine/fairness`
+- function `learnFairRepresentation`: Learning fair representations. `src/lib/fairness/preprocessing.ts:643` `omai-engine/fairness`
 - function `metricFrame`: Any metric disaggregated by group. `src/lib/fairness/group-metrics.ts:723` `omai-engine/fairness`
-- function `optimiseThresholds`: Per-group thresholds satisfying a fairness constraint. `src/lib/fairness/post-processing.ts:207` `omai-engine/fairness`
+- function `optimiseThresholds`: Per-group thresholds satisfying a fairness constraint. `src/lib/fairness/post-processing.ts:208` `omai-engine/fairness`
 - function `optimisedLabelMapping`: Optimised pre-processing of the labels. `src/lib/fairness/preprocessing.ts:336` `omai-engine/fairness`
 - function `paretoFrontier`: The accuracy–fairness Pareto frontier. `src/lib/fairness/frontiers.ts:32` `omai-engine/fairness`
-- function `prejudiceRemover`: The prejudice remover. `src/lib/fairness/fair-classifiers.ts:124` `omai-engine/fairness`
-- function `rejectOptionClassification`: Reject-option classification. `src/lib/fairness/post-processing.ts:554` `omai-engine/fairness`
+- function `prejudiceRemover`: The prejudice remover. `src/lib/fairness/fair-classifiers.ts:133` `omai-engine/fairness`
+- function `rejectOptionClassification`: Reject-option classification. `src/lib/fairness/post-processing.ts:571` `omai-engine/fairness`
 - function `repairFeatures`: Disparate-impact repair. `src/lib/fairness/preprocessing.ts:138` `omai-engine/fairness`
 - function `reweighingWeights`: Reweighing weights that remove group-label dependence. `src/lib/fairness/preprocessing.ts:72` `omai-engine/fairness`
 - function `richSubgroupAudit`: Rich-subgroup auditing. `src/lib/fairness/intersectional.ts:212` `omai-engine/fairness`
 - function `thresholdFrontier`: The accuracy–fairness trade-off after training. `src/lib/fairness/frontiers.ts:168` `omai-engine/fairness`
 
-- algorithm `exponentiatedGradientAlgorithm`: Fair classification by exponentiated gradient. `src/lib/fairness/in-processing.ts:593` `omai-engine/fairness`
+- algorithm `adversarialDebiasingAlgorithm`: Debias a classifier against an adversary. `src/lib/fairness/fair-classifiers.ts:265` `omai-engine/fairness`
+- algorithm `exponentiatedGradientAlgorithm`: Fair classification by exponentiated gradient. `src/lib/fairness/in-processing.ts:609` `omai-engine/fairness`
 - algorithm `fairRepresentationAlgorithm`: Learn fair representations. `src/lib/fairness/preprocessing.ts:580` `omai-engine/fairness`
-- algorithm `gridReductionAlgorithm`: Fair classification over a grid of multipliers. `src/lib/fairness/in-processing.ts:822` `omai-engine/fairness`
+- algorithm `gerryFairAlgorithm`: Fictitious play against rich subgroups. `src/lib/fairness/fair-classifiers.ts:692` `omai-engine/fairness`
+- algorithm `gridReductionAlgorithm`: Fair classification over a grid of multipliers. `src/lib/fairness/in-processing.ts:853` `omai-engine/fairness`

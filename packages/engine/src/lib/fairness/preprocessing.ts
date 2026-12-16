@@ -40,7 +40,7 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, runAlgorithm, type TraceTarget, traceTarget } from '../trace/index.ts'
 
 /** One cell of {@link reweighingWeights}: a group and a label, how many rows it has and expects, and its weight. */
 export interface ReweighingCell {
@@ -594,8 +594,9 @@ export function fairRepresentationAlgorithm(
         objective: {
           description: 'the weighted sum of the reconstruction, prediction and parity losses',
           direction: 'lower',
+          quantity: 'objective',
         },
-        gradient: { description: 'the largest gradient entry', direction: 'lower' },
+        gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
       },
       tensors: { parameters: { role: 'param', description: 'prototypes row-major, then label logits', shape: [m] } },
     },
@@ -643,13 +644,14 @@ export function learnFairRepresentation(
   x: readonly (readonly number[])[],
   labels: readonly number[],
   groups: readonly number[],
-  options: FairRepresentationOptions = {},
+  options: FairRepresentationOptions & TraceTarget = {},
 ): FairRepresentation {
   const problem = fairRepresentationProblem(x, labels, groups, options)
   const { prototypes: K, features: d } = problem
   const r = runAlgorithm(fairRepresentationAlgorithm(x, labels, groups, options), {
     maxSteps: options.maxIterations ?? 300,
     ...(options.key === undefined ? {} : { key: options.key }),
+    ...traceTarget(options),
   })
   const flat = r.state.x
   return {

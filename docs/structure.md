@@ -5898,7 +5898,7 @@ Aequitas (group bias); goldens where cheap
   (one round of the game per step, `eg/*` paths) and `gridReductionAlgorithm` (one grid point per step, `grid/*`); the functions
   are those runs, and `reduction-options.ts` has the `reductionConstraints` table.
   `fair-classifiers.ts`: the prejudice remover (`prejudiceRemover`), adversarial debiasing (`adversarialDebiasing`,
-  Zhang et al.'s projected update), fairness-constrained logistic regression (`fairConstrainedLogistic`, Zafar et al.,
+  Zhang et al.'s projected update; stepped as `adversarialDebiasingAlgorithm`, as GerryFair is by `gerryFairAlgorithm`), fairness-constrained logistic regression (`fairConstrainedLogistic`, Zafar et al.,
   by SLSQP), the meta fair classifier for the statistical rate (`metaFairClassifier`, Celis et al.), GerryFair
   (`gerryFairClassifier`, fictitious play against `richSubgroupAudit`; AIF360's `update_costs` charges every row the
   first member's indicator, a bug this does not copy, so no golden). Built.

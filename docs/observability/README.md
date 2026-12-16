@@ -23,6 +23,7 @@ it where a finding overlaps and does not repeat it). Started 2026-12-15 with a p
 | [graph.md](graph.md)                 | the `graph` round: the gaps (GR-F01 to GR-F06), the bug (GR-B1), the judgements and the open questions                                                                                                               |
 | [search.md](search.md)               | the `search` round: the gaps (SR-F01 to SR-F07), the bug (SR-B1), the judgements and the open questions                                                                                                              |
 | [stochastic.md](stochastic.md)       | the `stochastic` round: the gaps (ST-F01 to ST-F08), the judgements and the open questions                                                                                                                           |
+| [fairness.md](fairness.md)           | the `fairness` round: the gaps (FA-F01 to FA-F06), the judgements and the open questions                                                                                                                             |
 
 ## 1. What an observable is here
 

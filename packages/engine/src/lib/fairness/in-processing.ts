@@ -16,10 +16,15 @@ import {
   type Contract,
   channels,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
+  toleranceStop,
+  traceTarget,
+  withContract,
 } from '../trace/index.ts'
 
 /**
@@ -257,6 +262,7 @@ export const exponentiatedGradientContract: Contract<unknown, ExponentiatedGradi
   'eg/error': scalar({
     description: 'the error of the mixture (the randomised classifier) this iteration',
     direction: 'lower',
+    quantity: 'objective',
   }),
   'eg/violation': scalar({
     description: 'the largest constraint violation of the mixture this iteration',
@@ -357,7 +363,10 @@ function exponentiatedGradientRun(
   const algorithm: Algorithm<ExponentiatedGradientState, ExponentiatedGradientPath> = {
     name: 'exponentiated-gradient-reduction',
     config: { constraint, epsilon, iterations: maxIter, rows: n },
-    schema: channels({ metrics: { gap: { description: 'the duality gap of the mixture', direction: 'lower' } } }),
+    schema: withContract(
+      channels({ metrics: { gap: { description: 'the duality gap of the mixture', direction: 'lower' } } }),
+      exponentiatedGradientContract,
+    ),
     init: () => empty,
     step: (s, ctx) => {
       const t = s.t
@@ -523,7 +532,14 @@ function exponentiatedGradientRun(
         stopped,
       }
     },
-    done: (s) => (s.stopped ? 'converged' : s.t >= maxIter ? 'completed' : undefined),
+    done: (s) =>
+      divergedIfNotFinite(s.gaps[s.gaps.length - 1] ?? 0) ??
+      (s.stopped ? 'converged' : s.t >= maxIter ? 'completed' : undefined),
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the duality gap is not finite'
+      if (status === 'completed') return `${maxIter} iterations done`
+      return toleranceStop('duality gap below nu', s.gaps[s.gaps.length - 1] ?? 0, s.nu ?? 0)
+    },
     observe: (s) => ({ metrics: s.gaps.length === 0 ? {} : { gap: s.gaps[s.gaps.length - 1] ?? 0 } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ExponentiatedGradientState,
@@ -635,10 +651,10 @@ export function exponentiatedGradientAlgorithm(
 export function exponentiatedGradientReduction(
   estimator: Estimator,
   data: ReductionData,
-  options: ExponentiatedGradientReductionOptions = {},
+  options: ExponentiatedGradientReductionOptions & TraceTarget = {},
 ): ExponentiatedGradientReduction {
   const { algorithm, maxIter, finish } = exponentiatedGradientRun(estimator, data, options)
-  return finish(runAlgorithm(algorithm, { maxSteps: maxIter, seed: 0 }).state)
+  return finish(runAlgorithm(algorithm, { maxSteps: maxIter, seed: 0, ...traceTarget(options) }).state)
 }
 
 /** Options of {@link gridReduction}. */
@@ -693,7 +709,7 @@ export const gridReductionContract: Contract<unknown, GridReductionPath> = defin
   'grid/point': scalar({ description: 'the grid point just fitted (from 0)' }),
   'grid/error': scalar({ description: 'the classifier’s error', direction: 'lower' }),
   'grid/violation': scalar({ description: 'its largest moment (the worst gap of a group)', direction: 'lower' }),
-  'grid/loss': scalar({ description: '(1 - w) error + w violation', direction: 'lower' }),
+  'grid/loss': scalar({ description: '(1 - w) error + w violation', direction: 'lower', quantity: 'objective' }),
   'grid/best': scalar({ description: 'the index of the point with the smallest loss so far' }),
 })
 
@@ -737,7 +753,14 @@ function gridReductionRun(
   const algorithm: Algorithm<GridReductionState, GridReductionPath> = {
     name: 'grid-reduction',
     config: { constraint: options.constraint ?? 'demographicParity', gridSize: size, bound: limit },
-    schema: channels({ metrics: { loss: { description: 'the trade-off loss of the point', direction: 'lower' } } }),
+    schema: withContract(
+      channels({
+        metrics: {
+          loss: { description: 'the trade-off loss of the point', direction: 'lower', quantity: 'objective' },
+        },
+      }),
+      gridReductionContract,
+    ),
     init: () => ({ points: [] }),
     step: (s, ctx) => {
       const index = s.points.length
@@ -774,7 +797,15 @@ function gridReductionRun(
       ctx.log('grid/best', losses.indexOf(minOf(losses)))
       return { points }
     },
-    done: (s) => (s.points.length >= size ? 'completed' : undefined),
+    done: (s) => {
+      const last = s.points[s.points.length - 1]
+      return (
+        divergedIfNotFinite(last === undefined ? 0 : lossOf(last)) ??
+        (s.points.length >= size ? 'completed' : undefined)
+      )
+    },
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the loss of a grid point is not finite' : `every point of the grid is fitted (${size})`,
     observe: (s) => {
       const last = s.points[s.points.length - 1]
       return { metrics: last === undefined ? {} : { loss: lossOf(last) } }
@@ -859,8 +890,8 @@ export function gridReductionAlgorithm(
 export function gridReduction(
   estimator: Estimator,
   data: ReductionData,
-  options: GridReductionOptions = {},
+  options: GridReductionOptions & TraceTarget = {},
 ): GridPoint[] {
   const { algorithm, size, finish } = gridReductionRun(estimator, data, options)
-  return finish(runAlgorithm(algorithm, { maxSteps: size, seed: 0 }).state)
+  return finish(runAlgorithm(algorithm, { maxSteps: size, seed: 0, ...traceTarget(options) }).state)
 }
