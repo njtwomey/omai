@@ -387,6 +387,7 @@ export interface OrbitState {
  * @param x0 - The initial state.
  * @param options - How many points to keep and how many transient iterations to drop.
  * @returns The algorithm and the number of steps to run.
+ * @index algorithm Iterate a map: the orbit of a point.
  * @example
  * ```ts
  * import { logisticMap, orbitAlgorithm } from 'omai-engine/dynamics'
@@ -404,7 +405,7 @@ export function orbitAlgorithm(
   const algorithm: Algorithm<OrbitState> = {
     name: 'orbit',
     config: { n: options.n, transient },
-    schema: channels({ tensors: { x: { role: 'state', description: 'the iterate' } } }),
+    schema: channels({ tensors: { x: { role: 'state', description: 'the iterate', shape: ['dim'] } } }),
     init: () => ({ x: start, points: transient === 0 ? [Float64Array.from(numbersOf(start))] : [], diverged: false }),
     step: (s, ctx) => {
       const x = map(s.x)
@@ -413,7 +414,8 @@ export function orbitAlgorithm(
       if (ctx.t + 1 >= transient && s.points.length < options.n) s.points.push(Float64Array.from(v))
       return { x, points: s.points, diverged }
     },
-    done: (s) => (s.diverged ? 'diverged' : undefined),
+    done: (s, t) => (s.diverged ? 'diverged' : t >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `the last of ${steps} iterates was taken` : undefined),
     observe: (s) => ({ tensors: { x: { role: 'state', value: numbersOf(s.x), shape: s.x.shape } } }),
   }
   return { algorithm, steps }

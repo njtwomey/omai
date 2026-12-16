@@ -18,7 +18,7 @@ the pilot, learn and nn case tables, `divergedIfNotFinite` (`trace/algorithm.ts`
 | indexed, not covered                                    | 0: every indexed method runs under a tracer                                                                                                                                                                                                                                                                                                                                                                                          |
 | rows with a skip (a judgement, with its reason)         | 23: 5 skip R3, 5 skip R3.objective, 7 skip R3.stop, 6 skip R1.never-emitted (section 3)                                                                                                                                                                                                                                                                                                                                              |
 | rows with a failure fixture                             | 21: 19 end `diverged` and 2 end `failed` (`solveIvp`, the L-system), each with a reason. Before the fixes 13 of the first 19 did not (D-F01, D-F03); the light ray and the L-system rows are new                                                                                                                                                                                                                                     |
-| rows exempt today                                       | 37 of 65, 49 entries over 6 rule parts (section 10; before the fixes 45 of 65, 76 entries over 9)                                                                                                                                                                                                                                                                                                                                    |
+| rows exempt today                                       | 5 of 65, over 2 rule parts (section 10; at the audit 45 of 65, 76 entries over 9)                                                                                                                                                                                                                                                                                                                                                  |
 | metrics declared in the 65 runs                         | 197, all described; 35 with a direction, 1 with a unit; 19 declarations tagged with a quantity (14 in source, in 13 methods)                                                                                                                                                                                                                                                                                                         |
 | tensors declared                                        | 71, 53 with a shape                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | messages declared                                       | 17 (events); four of them have no description (D-F06)                                                                                                                                                                                                                                                                                                                                                                                |
@@ -125,6 +125,7 @@ Status: fixed in "dynamics: the runs that end by their own rule say why, and sol
 
 ### D-F04. The generic integrator records nothing (no rule; checklist M1)
 
+Status: fixed. With no `observe` the bare integrator declares and records `t` and `y`.
 - **Value** medium (every wrapper logs its own contract, so a viewer of those is served; a caller of `flowAlgorithm` itself gets an end event and nothing else). **Cost** S. **Size** one base.
 - **Evidence.** `flowAlgorithm` has no `schema` and no `observe` (`ode/flow.ts:68-92`); the time and state reach the tape only through `options.observe` (`:87`), which the four wrappers set. The conformance test passes it (declared equals emitted: nothing equals nothing): it is a gap no rule sees, and the row is the only one of 65 with no metric, tensor or message.
 - **Fix.** A default schema (the time `t` and the state `y` with its shape) filled when no `observe` is given.
@@ -132,6 +133,7 @@ Status: fixed in "dynamics: the runs that end by their own rule say why, and sol
 
 ### D-F05. Declared twice under two name sets (O-F12; R1.undeclared 17 rows)
 
+Status: partly. Both name sets are now declared (`withContract`), so the tape matches its schema. Whether to drop one set of each pair is a question for the owner: a consumer may read either.
 - **Value** medium. **Cost** S per method, M for the PDE base. **Size** 17 rows.
 - **Evidence.** Seventeen algorithms fill a native schema through `observe` and also log the paths of an exported contract through `ctx.log`, so a native run carries both. The time-stepping PDE base: `t`, `norm`, `max`, `u` native (`finite-difference.ts:74-101,129`) and `pde/t`, `pde/norm`, `pde/max`, `pde/u`, `pde/failed` by contract;
   the same in `conservationLaw`, Fokker-Planck, finite element, spectral, the PID loop, MPC and the relay, the three Kalman filters (`filter/*` against `logLikelihood`, `x`), the two particle filters (`pf/*` against `ess`, `logEvidence`) and `poisson` (`poisson/residual` against `residual`).
@@ -141,6 +143,7 @@ Status: fixed in "dynamics: the runs that end by their own rule say why, and sol
 
 ### D-F06. Events that say a run is over do not end it, and four events are undescribed (O-F09, O-F06; R2.description 5 rows, R1.never-emitted 1 row)
 
+Status: fixed for the descriptions. Whether a board that has stopped changing (or a species that has died out) should end the run is left to the owner; `ant/highway` is still not reached by the case.
 - **Value** medium. **Cost** S. **Size** 5 methods.
 - **Evidence.** `life/stabilised` fires at step 35 of a run of 60 (`automata/life.ts:369`), `city/settled` at round 5 of 60 (`schelling.ts:222`) and `world/extinct` at step 2 of 30 (`wa-tor.ts:188-189`), and each run goes on to its budget: the code already knows the board has
   stopped changing and has no `done`. Langton's ant fires `ant/highway` once (`ant.ts:186`); a run of 12,000 steps on a 40 by 40 board (335 ms) does not reach it, so the one R1.never-emitted exemption stays until a row can. The four events have no description (R2.description).
@@ -149,6 +152,7 @@ Status: fixed in "dynamics: the runs that end by their own rule say why, and sol
 
 ### D-F07. Shapes missing, and two declared shapes that the tape does not follow (O-F09; R2.shape 17 rows, R1.schema 3 rows)
 
+Status: fixed. Every tensor has a shape; n-body and placement log the shapes their contracts declare.
 - **Value** medium. **Cost** S. **Size** 17 rows.
 - **Evidence.** 17 rows declare a tensor with no shape (`u` of the PDE steppers, `y` of `solveIvp`, `x` of the filters, `q` and `p` of the symplectic integrator). The contract of n-body declares `bodies/positions` and `bodies/momenta` as `[n, dim]` (`nbody.ts:283-284`) and logs them flat (`:381-382`, shape `[4]`);
   `place/poles` declares `[poles, 2]` (`placement.ts:309`) and logs a flat list (`:516`).
@@ -157,6 +161,7 @@ Status: fixed in "dynamics: the runs that end by their own rule say why, and sol
 
 ### D-F08. No stop value on the tape for six methods, and a decision on residuals (O-F02; R3.stop 6 rows)
 
+Status: fixed for iLQR and EM, which log the relative change they test. The four root-finders wait on the owner: a quantity `residual`.
 - **Value** medium. **Cost** S per method. **Size** 6 rows; the residual decision touches four of them and two skips.
 - **Evidence.** iLQR stops on the relative reduction of `cost` below a tolerance (`trajectory.ts:353,372`), logs `cost` and the predicted `expected` (untagged) and no change; EM stops on `s.converged` (`em.ts:181-186`) and logs only `logLikelihood`; the two shootings log the boundary residual (`shoot/miss`, `boundary.ts:458`),
   Kepler on `kepler/error` (`kepler.ts:427-432`), Pontryagin on `shot/miss` (`indirect.ts:334,342`). The last four log the value the test reads, and it is a residual norm, which README 2.8 leaves untagged.
@@ -165,6 +170,7 @@ Status: fixed in "dynamics: the runs that end by their own rule say why, and sol
 
 ### D-F09. What a simulation conserves has no quantity (no rule; checklist M4; owner decision)
 
+Status: left for the owner: a quantity `invariant`.
 - **Value** medium (energy drift is the first thing a viewer of an integrator reads). **Cost** S once the name exists. **Size** 6 methods.
 - **Evidence.** `bodies/energyDrift` (`nbody.ts:286`), `mass/jacobiDrift` (`three-body.ts:268`), the mass of `conservationLaw` (`finite-volume.ts:263`) and of Fokker-Planck (`fokker-planck.ts:243`), `flow/mass` of the lattice Boltzmann run and `lattice/mass` of the lattice gas are each the drift or the total of an invariant.
   The closed set of README 2.8 has no word for it, so a viewer must know the names.
@@ -182,6 +188,7 @@ Status: fixed in "trace: a run whose step throws ends its tape failed with the m
 
 ### D-F11. Methods that return `{ algorithm, steps }` have no `done` (no rule)
 
+Status: fixed. The four end `completed` after their own number of steps.
 - **Value** low. **Cost** S. **Size** 4 methods.
 - **Evidence.** `kalmanFilterAlgorithm` (`kalman.ts:226-284`), `orbitAlgorithm` (`maps.ts:396`), `symplecticAlgorithm` (`symplectic.ts:209`) and `continuationAlgorithm` (`nonlinear.ts:730`) return the number of steps for the caller to use as its budget. A run with a larger budget does not end: the case with 30 steps
   ended at 30, not at the 5, 15, 10 and 5 of the methods. The Kalman filter then predicts without an observation and logs a NaN `nis` from step 6 (`logLikelihood` stays at -7.342); the other three also ran to the budget. The nonlinear Kalman filters stop at their last observation.
@@ -190,6 +197,7 @@ Status: fixed in "trace: a run whose step throws ends its tape failed with the m
 
 ### D-F12. Five exported algorithms are not indexed (O-F04, N-F12; no exemption)
 
+Status: fixed. The five are indexed.
 - **Value** low. **Cost** S (one tag each). **Size** 5.
 - **Evidence.** `poissonAlgorithm` (`pde/finite-difference.ts:661`), `heatAlgorithm` (`:226`), `symplecticAlgorithm`, `orbitAlgorithm` and `continuationAlgorithm` return an `Algorithm` and have no `@index` tag. The test covers them, but R9 does not require it.
 - **Fix.** An `@index algorithm` line each, then `make agent-index`. Not done: outside this round's remit.
@@ -249,16 +257,12 @@ The data are built with the tensor library: a decay and an oscillator for the in
 a literal start point is used where the API wants one. A row that needs more than the defaults says why in its options: the light ray starts at 50 with a step of 0.1 for the capture row, `waTor` with no fish for the extinction row, the stiff decay of `:rejects` rejects steps,
 `pontryagin` takes 20 steps (164 ms at its default), the failure fixtures of the loops use a gain of 1e300 (PID: a gain of 1e30 only grew the output to 1e298, which is finite), a large adaptation gain (MRAC) and a field that multiplies by 1e6 (`flow`), a step of 1e300 (the light ray), a series whose squares overflow (the changepoint methods) and a limit of 100 characters (the L-system, which ends `failed`).
 
-**Exemptions by rule** (65 cases, 49 entries over 6 rule parts, 37 cases exempt; R0, R5, R6, R8, R9 and R10 pass. Before the fixes: 76 entries over 9 rule parts, 45 cases exempt; the three rules that went are R4.reason with 11, R7.budget with 3 and R7.failure with 13 entries):
+**Exemptions by rule** (65 cases, 2 rule parts, since the gaps were filled; at the audit 76 entries over 9 rule parts and 45 cases exempt):
 
-| rule             | cases | what it is                                                       | id    |
-| ---------------- | ----- | ---------------------------------------------------------------- | ----- |
-| R1.never-emitted | 1     | declared and never emitted (`ant/highway`)                       | D-F06 |
-| R1.schema        | 3     | the tape differs from the declared shape (n-body twice, `place`) | D-F07 |
-| R1.undeclared    | 17    | emitted under a second name set                                  | D-F05 |
-| R2.description   | 5     | an event with no description                                     | D-F06 |
-| R2.shape         | 17    | a tensor with no shape                                           | D-F07 |
-| R3.stop          | 6     | no stop value on the tape                                        | D-F08 |
+| rule             | cases | what it is                                                                                                  | id    |
+| ---------------- | ----- | ----------------------------------------------------------------------------------------------------------- | ----- |
+| R1.never-emitted | 1     | `ant/highway`, which the case's board is too small to reach                                                 | D-F06 |
+| R3.stop          | 4     | the two shootings, Kepler and Pontryagin test a residual norm, which has no quantity (the owner's decision) | D-F08 |
 
 **Shared edits.** (1) The helper's `simulation` kind and `simulationCase` (section 8), with one more name in `docs/api-surface.txt`. (2) Quantity tags in nine source files (section 4), which touch no value and no name. The agent index is regenerated and checked and the `@example`s of the touched files pass.
 

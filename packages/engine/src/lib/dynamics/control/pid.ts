@@ -20,6 +20,7 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
 
 /** Gains and implementation details of a PID controller. */
@@ -216,13 +217,16 @@ export function pidLoopAlgorithm(
   return {
     name,
     config: { kp: controller.options.kp, ki: controller.options.ki ?? 0, kd: controller.options.kd ?? 0, dt, steps },
-    schema: channels({
-      metrics: {
-        y: { description: 'plant output' },
-        u: { description: 'control input' },
-        error: { description: 'setpoint minus output' },
-      },
-    }),
+    schema: withContract(
+      channels({
+        metrics: {
+          y: { description: 'plant output' },
+          u: { description: 'control input' },
+          error: { description: 'setpoint minus output' },
+        },
+      }),
+      pidLoopContract,
+    ),
     init: () => ({ step: 0, x: new Array<number>(n).fill(0), ctrl: controller.init(), samples: [] }),
     step: (s, ctx) => {
       const t = ctx.t * dt

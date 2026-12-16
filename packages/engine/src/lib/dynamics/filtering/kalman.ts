@@ -26,7 +26,7 @@ import {
   transpose,
   type Value,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../../trace/index.ts'
 import { fromNumbers, numbersOf } from '../ode/_vec.ts'
 
 /**
@@ -231,7 +231,7 @@ export function kalmanFilterAlgorithm(
         logLikelihood: { description: 'log p(z_1..t)', direction: 'higher', quantity: 'evidence' },
         nis: { description: 'normalised innovation squared of this step' },
       },
-      tensors: { x: { role: 'state', description: 'the filtered mean' } },
+      tensors: { x: { role: 'state', description: 'the filtered mean', shape: ['state'] } },
     }),
     init: () => ({
       x: m.x0,
@@ -276,10 +276,19 @@ export function kalmanFilterAlgorithm(
       s.observed.push(obs.length)
       return { ...s, x: up.x, P: up.P, logLik: add(s.logLik, up.logLikelihood) }
     },
-    observe: (s) => ({
-      metrics: { logLikelihood: numbersOf(s.logLik)[0] ?? 0, nis: s.nis.at(-1) ?? 0 },
-      tensors: { x: { role: 'state', value: numbersOf(s.x) } },
-    }),
+    done: (s, t) => divergedIfNotFinite(numbersOf(s.logLik), numbersOf(s.x)) ?? (t >= T ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${T} observations filtered` : undefined),
+    observe: (s) => {
+      // A step with no observation (and the start) has no innovation.
+      const nis = s.nis.at(-1)
+      return {
+        metrics: {
+          logLikelihood: numbersOf(s.logLik)[0] ?? 0,
+          ...(nis === undefined || Number.isNaN(nis) ? {} : { nis }),
+        },
+        tensors: { x: { role: 'state', value: numbersOf(s.x) } },
+      }
+    },
   }
   return { algorithm, steps: T }
 }

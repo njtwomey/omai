@@ -379,8 +379,8 @@ export function nBodyAlgorithm(
       const nearest = system.closest(next.q)
       const inside = options.closeBelow !== undefined && nearest.distance < options.closeBelow
       ctx.log('bodies/t', t)
-      ctx.log('bodies/positions', next.q)
-      ctx.log('bodies/momenta', next.p)
+      if (ctx.wants('bodies/positions')) ctx.log('bodies/positions', fromNumbers(next.q, [n, system.dim]))
+      if (ctx.wants('bodies/momenta')) ctx.log('bodies/momenta', fromNumbers(next.p, [n, system.dim]))
       ctx.log('bodies/energy', energy)
       ctx.log('bodies/energyDrift', drift(energy, s.energy0))
       ctx.log('bodies/angularMomentum', norm(system.angularMomentum(next.q, next.p)))

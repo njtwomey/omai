@@ -207,7 +207,10 @@ export const lifeContract: Contract<LifeState, LifePath> = defineContract({
   'life/births': scalar({ description: 'cells that came alive this generation' }),
   'life/deaths': scalar({ description: 'cells that died this generation' }),
   'life/period': scalar({ description: 'the period of the cycle the board is in (0 until it repeats)' }),
-  'life/stabilised': event({ context: { period: 'the cycle length', generation: 'when it was found' } }),
+  'life/stabilised': event({
+    description: 'the board came round to an earlier one',
+    context: { period: 'the cycle length', generation: 'when it was found' },
+  }),
 })
 
 /**

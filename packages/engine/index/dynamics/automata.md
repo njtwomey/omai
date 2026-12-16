@@ -7,17 +7,17 @@ Emergence on lattices and among agents, simulated step by step: cellular automat
 Part of [dynamics](../dynamics.md).
 
 - function `elementaryStep`: One generation of an elementary automaton. `src/lib/dynamics/automata/elementary.ts:93` `omai-engine/dynamics/automata`
-- function `lifeStep`: One generation of a life-like rule. `src/lib/dynamics/automata/life.ts:232` `omai-engine/dynamics/automata`
+- function `lifeStep`: One generation of a life-like rule. `src/lib/dynamics/automata/life.ts:235` `omai-engine/dynamics/automata`
 - function `trafficDiagram`: Fundamental diagram of a traffic ring. `src/lib/dynamics/automata/traffic.ts:188` `omai-engine/dynamics/automata`
 
 - algorithm `elementaryAutomaton`: Elementary cellular automaton. `src/lib/dynamics/automata/elementary.ts:315` `omai-engine/dynamics/automata`
 - algorithm `forestFire`: Drossel-Schwabl forest fire model. `src/lib/dynamics/automata/forest-fire.ts:88` `omai-engine/dynamics/automata`
-- algorithm `langtonsAnt`: Langton's ant. `src/lib/dynamics/automata/ant.ts:115` `omai-engine/dynamics/automata`
+- algorithm `langtonsAnt`: Langton's ant. `src/lib/dynamics/automata/ant.ts:118` `omai-engine/dynamics/automata`
 - algorithm `latticeBoltzmann`: Lattice Boltzmann fluid simulation. `src/lib/dynamics/automata/boltzmann.ts:210` `omai-engine/dynamics/automata`
 - algorithm `latticeGas`: Lattice gas automaton. `src/lib/dynamics/automata/lattice-gas.ts:323` `omai-engine/dynamics/automata`
-- algorithm `lifeAutomaton`: Life-like cellular automaton (Conway and variants). `src/lib/dynamics/automata/life.ts:321` `omai-engine/dynamics/automata`
+- algorithm `lifeAutomaton`: Life-like cellular automaton (Conway and variants). `src/lib/dynamics/automata/life.ts:324` `omai-engine/dynamics/automata`
 - algorithm `nagelSchreckenberg`: Nagel-Schreckenberg traffic model. `src/lib/dynamics/automata/traffic.ts:120` `omai-engine/dynamics/automata`
 - algorithm `sandpileAlgorithm`: Abelian sandpile. `src/lib/dynamics/automata/sandpile.ts:207` `omai-engine/dynamics/automata`
-- algorithm `schelling`: Schelling's segregation model. `src/lib/dynamics/automata/schelling.ts:151` `omai-engine/dynamics/automata`
+- algorithm `schelling`: Schelling's segregation model. `src/lib/dynamics/automata/schelling.ts:154` `omai-engine/dynamics/automata`
 - algorithm `sugarscape`: Sugarscape agent economy. `src/lib/dynamics/automata/sugarscape.ts:119` `omai-engine/dynamics/automata`
-- algorithm `waTor`: Wa-Tor predator-prey world. `src/lib/dynamics/automata/wa-tor.ts:83` `omai-engine/dynamics/automata`
+- algorithm `waTor`: Wa-Tor predator-prey world. `src/lib/dynamics/automata/wa-tor.ts:86` `omai-engine/dynamics/automata`

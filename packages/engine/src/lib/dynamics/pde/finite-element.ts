@@ -19,6 +19,7 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
 import { sparseLu, sparseLuSolve } from '../ode/_sparse-lu.ts'
 import { csrApply } from './_linear.ts'
@@ -429,10 +430,13 @@ export function heatFemAlgorithm(
   return {
     name: 'heat-fem',
     config: { dt, theta, tEnd: options.tEnd, steps },
-    schema: channels({
-      metrics: { t: { description: 'time' } },
-      tensors: { u: { role: 'state', description: 'nodal values' } },
-    }),
+    schema: withContract(
+      channels({
+        metrics: { t: { description: 'time' } },
+        tensors: { u: { role: 'state', description: 'nodal values', shape: ['node'] } },
+      }),
+      heatFemContract,
+    ),
     init: () => ({ step: 0, u: start, t: 0, ts: [0], us: [start] }),
     step: (s, ctx) => {
       const rhs = csrApply(explicitPart, s.u)

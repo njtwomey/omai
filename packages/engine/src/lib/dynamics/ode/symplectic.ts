@@ -7,7 +7,7 @@
 import { grad } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
 import { item, mul, reshape, sliceAxis, stack, sum, type TensorLike, type Value } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../../trace/index.ts'
 import { combine, floatState, numbersOf } from './_vec.ts'
 import type { OdeVectorField } from './problem.ts'
 
@@ -185,7 +185,10 @@ const SCHEMA = channels({
     t: { description: 'time' },
     energy: { description: 'the Hamiltonian H(q, p)' },
   },
-  tensors: { q: { role: 'state', description: 'positions' }, p: { role: 'state', description: 'momenta' } },
+  tensors: {
+    q: { role: 'state', description: 'positions', shape: ['dim'] },
+    p: { role: 'state', description: 'momenta', shape: ['dim'] },
+  },
 })
 
 /**
@@ -199,6 +202,7 @@ const SCHEMA = channels({
  * @param options - Step, method and thinning.
  * @returns The algorithm and its step count.
  * @throws OmaiError with code `value` for a non-positive step.
+ * @index algorithm Symplectic integration of a separable Hamiltonian system.
  * @example
  * ```ts
  * import { separableHamiltonian, symplecticAlgorithm } from 'omai-engine/dynamics/ode'
@@ -238,6 +242,8 @@ export function symplecticAlgorithm(
       }
       return { ...s, t, q, p }
     },
+    done: (s, t) => divergedIfNotFinite(numbersOf(s.q), numbersOf(s.p)) ?? (t >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `the last of ${steps} steps was taken` : undefined),
     observe: (s) => ({
       metrics: { t: s.t, ...(system.energy === undefined ? {} : { energy: system.energy(s.q, s.p) }) },
       tensors: {

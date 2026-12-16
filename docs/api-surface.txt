@@ -18,8 +18,8 @@ omai-engine/dists/families	56	68e30859b2a0
 omai-engine/dynamics	131	0cece43256d0
 omai-engine/dynamics/automata	98	4ba661e847d2
 omai-engine/dynamics/celestial	91	9aca0cac03a1
-omai-engine/dynamics/control	122	cf7c2b88ec1b
-omai-engine/dynamics/filtering	137	c5c94a1f3bd2
+omai-engine/dynamics/control	122	c4b9a86b3d9e
+omai-engine/dynamics/filtering	137	5c8ea7de85a9
 omai-engine/dynamics/fractals	60	fe6dff890d23
 omai-engine/dynamics/ode	196	4946dee59be8
 omai-engine/dynamics/pde	142	b420e2fd302d
@@ -105,7 +105,7 @@ omai-engine/tensor	263	cbfc4a8636d0
 omai-engine/text	366	79c2199d3d63
 omai-engine/text/subword	32	544e2a9ad3ce
 omai-engine/timeseries	307	1985fc660de6
-omai-engine/trace	257	ab1f11c093b7
+omai-engine/trace	258	d4eb9f27abf1
 omai-engine/trees	243	4dfb6ee79f92
 omai-engine/tune	172	635c26ee3445
 omai-engine/vision	347	d064cb45a23c
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	22806	fc867c398ac1
+total	22807	619fa3cf291c

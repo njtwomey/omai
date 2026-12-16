@@ -514,7 +514,10 @@ export function placeAlgorithm(
         const res = placementFinish(S, X, st.iterations + 1, curRtol)
         ctx.log(
           'place/poles',
-          res.computedPoles.flatMap((p) => [p.re, p.im]),
+          fromNumbers(
+            res.computedPoles.flatMap((p) => [p.re, p.im]),
+            [res.computedPoles.length, 2],
+          ),
         )
       }
       return { X, iterations: st.iterations + 1, rtol: curRtol, stop }

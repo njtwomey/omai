@@ -368,7 +368,7 @@ const SCHEMA = channels({
     order: { description: 'the order in use' },
     nfev: { description: 'vector field evaluations so far', quantity: 'evaluations' },
   },
-  tensors: { y: { role: 'state', description: 'the state at t' } },
+  tensors: { y: { role: 'state', description: 'the state at t', shape: ['n'] } },
   messages: {
     rejected: { description: 'a rejected step attempt', payload: { h: 'attempted step', error: 'scaled error norm' } },
     event: { description: 'an event located in the last step', payload: { index: 'event index', t: 'event time' } },
