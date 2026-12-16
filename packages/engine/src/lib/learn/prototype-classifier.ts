@@ -19,6 +19,7 @@ import {
   mul,
   neg,
   oneHot,
+  primalOf,
   reshape,
   sliceAxis,
   softmax,
@@ -31,16 +32,11 @@ import {
   toArray,
   toFlat,
   transpose,
-  type Value,
 } from '../tensor/index.ts'
-import {
-  defineEstimator,
-  type Estimator,
-  type Fitted,
-  type FittedFacts,
-  type LearnData,
-  type Verbs,
-} from './estimator.ts'
+import { type ClassifierAnswers, NO_CHANNELS, type NoChannels } from './bases/observable.ts'
+import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from './bases/observable-direct.ts'
+import { PROTOTYPE_PREDICT, type PrototypePredictChannels } from './channels.ts'
+import type { FittedFacts, LearnData, Verbs } from './estimator.ts'
 import { encodeLabels, matrixView } from './validation.ts'
 
 /** The hyperparameters of {@link prototypeClassifier}. */
@@ -70,6 +66,18 @@ export interface PrototypeClassifierVerbs extends Verbs, FittedFacts {
 }
 
 /**
+ * `prototypeClassifier` with typed observables: a query reports the distance to each prototype and each class's score.
+ * Nothing is recorded unless switched on.
+ */
+export type PrototypeClassifierEstimator = ObservableDirectEstimator<
+  PrototypeClassifierHyper,
+  DirectValue<PrototypeClassifierParams, PrototypeClassifierVerbs>,
+  ClassifierAnswers,
+  NoChannels,
+  PrototypePredictChannels
+>
+
+/**
  * The prototype classifier: the class means and a softmax over minus the scaled distance to them.
  *
  * @param hyper - The metric and the scale.
@@ -85,14 +93,21 @@ export interface PrototypeClassifierVerbs extends Verbs, FittedFacts {
  * toArray(f.predict([[3, 0], [9, 1]])) // => [0, 1]
  * ```
  */
-export function prototypeClassifier(
-  hyper: Partial<PrototypeClassifierHyper> = {},
-): Estimator<PrototypeClassifierHyper, Fitted<PrototypeClassifierParams> & PrototypeClassifierVerbs> {
+export function prototypeClassifier(hyper: Partial<PrototypeClassifierHyper> = {}): PrototypeClassifierEstimator {
   const full: PrototypeClassifierHyper = { metric: hyper.metric ?? 'sqeuclidean', scale: hyper.scale ?? 1 }
-  return defineEstimator<PrototypeClassifierHyper, PrototypeClassifierParams, PrototypeClassifierVerbs>(
+  return observableEstimator<
+    PrototypeClassifierHyper,
+    PrototypeClassifierParams,
+    PrototypeClassifierVerbs,
+    ClassifierAnswers,
+    NoChannels,
+    PrototypePredictChannels
+  >(
     {
       name: 'prototype-classifier',
       kind: 'classifier',
+      defaults: full,
+      channels: { fit: NO_CHANNELS, predict: PROTOTYPE_PREDICT },
       hyperSpace: (h) =>
         dict({
           metric: choice(['sqeuclidean', 'cosine'] as const, { default: h.metric }),
@@ -109,21 +124,39 @@ export function prototypeClassifier(
         const prototypes = div(matmul(transpose(weighted), x), transpose(totals))
         return { classes: [...classes], prototypes: toArray(prototypes) as number[][] }
       },
-      methods: (p) => {
+      chain: (p, h) => {
         const protos = tensor(p.prototypes)
         const d = protos.shape[1] ?? 0
-        const k = p.classes.length
-        const logits = (x: TensorLike): Value => {
-          const m = matrixView(x, 'prototypeClassifier', { nFeatures: d })
-          return neg(
-            mul(prototypeDistances(fromStorage(m.data, [m.n, m.d], 'float64'), protos, full.metric), full.scale),
-          )
+        return (x, step) => {
+          const distances = step('distances', () => {
+            const m = matrixView(x, 'prototypeClassifier', { nFeatures: d })
+            return prototypeDistances(fromStorage(m.data, [m.n, m.d], 'float64'), protos, h.metric)
+          })
+          const logits = step('score', () => neg(mul(distances(), h.scale)))
+          return {
+            answers: {
+              predicted: step('predicted', () => take(tensor(p.classes), argmax(logits(), 1)) as Tensor),
+              proba: step('proba', () => softmax(logits(), 1) as Tensor),
+            },
+            channels: {
+              'query/distances': step('query/distances', () => ({
+                values: primalOf(distances()) as Tensor<'float64'>,
+              })),
+              'query/score': step('query/score', () => ({ values: primalOf(logits()) as Tensor<'float64'> })),
+            },
+          }
         }
+      },
+      verbs: (p, _h, chain) => {
+        const d = tensor(p.prototypes).shape[1] ?? 0
+        const k = p.classes.length
+        // The verbs that have no answer of their own read the logits behind the answer.
+        const logits = (x: TensorLike): Tensor => chain(x).channels['query/score']().values
         return {
           classes: p.classes,
           nFeaturesIn: d,
-          predict: (x) => take(tensor(p.classes), argmax(logits(x), 1)) as Tensor,
-          predictProba: (x) => softmax(logits(x), 1) as Tensor,
+          predict: (x) => chain(x).answers.predicted(),
+          predictProba: (x) => chain(x).answers.proba(),
           predictLogProba: (x) => logSoftmax(logits(x), 1) as Tensor,
           decisionFunction: (x) => {
             const z = logits(x)

@@ -20,25 +20,26 @@ import { ballTree, kdTree, nearestColumns, type SpatialTree } from '../numerics/
 import { choice, type DictSpace, dict, int, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { type ChannelTable, onceChannel, type Stepped, type Steps, stepChannel, valueTypes } from '../trace/index.ts'
 import {
-  type ChannelTable,
-  Log,
-  onceChannel,
-  type Stepped,
-  type Steps,
-  stepChannel,
-  valueTypes,
-} from '../trace/index.ts'
-import { accuracyOf, classifierFromScores, prefixOf, type RowsState, r2Of, rowsAlgorithm } from './_classify.ts'
+  accuracyOf,
+  classifierFromScores,
+  labelsFromScores,
+  prefixOf,
+  probaFromScores,
+  type RowsState,
+  r2Of,
+  rowsAlgorithm,
+} from './_classify.ts'
 import {
+  type Chain,
   type ClassifierAnswers,
-  type IterativeEstimator,
-  iterative,
   type ObservableEstimator,
   observable,
   type PredictChain,
   type RegressorAnswers,
 } from './bases/index.ts'
+import { CENTROID_PREDICT, type CentroidPredictChannels, ROWS_FIT, type RowsFitChannels } from './channels.ts'
 import type { FittedFacts, LearnData, Verbs } from './estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, rowsOf, targetVector } from './validation.ts'
 
@@ -1003,12 +1004,20 @@ function centroidFit(
   return { centroids: shrunkCentroids, datasetCentroid, withinStd, deviations: shrunk, priors }
 }
 
-function centroidVerbs(p: NearestCentroidParams, h: NearestCentroidHyper): NearestCentroidVerbs {
+/** The verbs of a fitted nearest centroid, and its queries as steps: the distances, the scores, the answers. */
+function centroidReading(
+  p: NearestCentroidParams,
+  h: NearestCentroidHyper,
+): {
+  readonly verbs: NearestCentroidVerbs
+  readonly chain: Chain<ClassifierAnswers, CentroidPredictChannels>
+} {
   const k = p.classes.length
   const d = p.datasetCentroid.length
   const uniform = p.priors.every((v) => Math.abs(v - 1 / k) <= 1e-8 + 1e-5 * (1 / k))
-  const discriminant = (x: TensorLike): { readonly n: number; readonly s: Float64Array } => {
-    const m = matrixView(x, 'nearestCentroid', { nFeatures: d })
+  const rowsOfQuery = (x: TensorLike): MatrixView => matrixView(x, 'nearestCentroid', { nFeatures: d })
+  /** The discriminant of each class: the scaled distance with the prior, which the probabilities are read from. */
+  const discriminant = (m: MatrixView): Float64Array => {
     const s = new Float64Array(m.n * k)
     for (let i = 0; i < m.n; i++)
       for (let c = 0; c < k; c++) {
@@ -1021,30 +1030,44 @@ function centroidVerbs(p: NearestCentroidParams, h: NearestCentroidHyper): Neare
         }
         s[i * k + c] = -(h.metric === 'manhattan' ? dist * dist : dist) + 2 * Math.log(p.priors[c] ?? 0)
       }
-    return { n: m.n, s }
+    return s
   }
-  const viaScores = classifierFromScores(
-    p.classes,
-    d,
-    (m) => discriminant(fromStorage(m.data, [m.n, m.d], 'float64')).s,
-    'nearestCentroid',
-  )
-  const predict = (x: TensorLike): Tensor => {
-    if (!uniform) return viaScores.predict(x)
-    const m = matrixView(x, 'nearestCentroid', { nFeatures: d })
-    const dist = pairwiseDistances(fromStorage(m.data, [m.n, m.d], 'float64'), arraysToTensor(p.centroids), h.metric)
-    const flat = toFlat(primalOf(dist))
+  const distances = (m: MatrixView): Tensor =>
+    primalOf(pairwiseDistances(fromStorage(m.data, [m.n, m.d], 'float64'), arraysToTensor(p.centroids), h.metric))
+  const nearest = (dist: Tensor): Tensor => {
+    const flat = toFlat(dist)
+    const n = dist.shape[0] ?? 0
     return fromStorage(
-      Float64Array.from({ length: m.n }, (_, i) => {
+      Float64Array.from({ length: n }, (_, i) => {
         let best = 0
         for (let c = 1; c < k; c++) if ((flat[i * k + c] ?? 0) < (flat[i * k + best] ?? 0)) best = c
         return p.classes[best] ?? Number.NaN
       }),
-      [m.n],
+      [n],
       'float64',
     )
   }
-  return {
+  const viaScores = classifierFromScores(p.classes, d, discriminant, 'nearestCentroid')
+  const predict = (x: TensorLike): Tensor => (uniform ? nearest(distances(rowsOfQuery(x))) : viaScores.predict(x))
+  const chain: Chain<ClassifierAnswers, CentroidPredictChannels> = (x, step) => {
+    const rows = step('rows', () => rowsOfQuery(x))
+    const apart = step('distances', () => distances(rows()))
+    const scored = step('score', () => discriminant(rows()))
+    return {
+      answers: {
+        // With equal priors the label is the nearest centroid in the metric itself, as scikit-learn's.
+        predicted: step('predicted', () => (uniform ? nearest(apart()) : labelsFromScores(p.classes, scored()))),
+        proba: step('proba', () => probaFromScores(scored(), k)),
+      },
+      channels: {
+        'query/distances': step('query/distances', () => apart() as Tensor<'float64'>),
+        'query/score': step('query/score', () => ({
+          values: fromStorage(scored(), [rows().n, k], 'float64') as Tensor<'float64'>,
+        })),
+      },
+    }
+  }
+  const verbs: NearestCentroidVerbs = {
     classes: p.classes,
     nFeaturesIn: d,
     predict,
@@ -1052,7 +1075,23 @@ function centroidVerbs(p: NearestCentroidParams, h: NearestCentroidHyper): Neare
     decisionFunction: viaScores.decisionFunction,
     score: accuracyOf(predict),
   }
+  return { verbs, chain }
 }
+
+/**
+ * `nearestCentroid` with typed observables: a query reports the distance to each centroid and each class's score.
+ * Nothing is recorded unless switched on.
+ */
+export type NearestCentroidEstimator = ObservableEstimator<
+  NearestCentroidHyper,
+  RowsState,
+  NearestCentroidParams,
+  NearestCentroidVerbs,
+  never,
+  ClassifierAnswers,
+  RowsFitChannels,
+  CentroidPredictChannels
+>
 
 /**
  * The nearest centroid classifier with shrinkage (`sklearn.neighbors.NearestCentroid`, Tibshirani et al.'s nearest
@@ -1074,12 +1113,21 @@ function centroidVerbs(p: NearestCentroidParams, h: NearestCentroidHyper): Neare
  * toFlat(c.predict([[1, 1], [8, 8]])) // => [0, 1]
  * ```
  */
-export function nearestCentroid(
-  hyper: Partial<NearestCentroidHyper> = {},
-): IterativeEstimator<NearestCentroidHyper, RowsState, NearestCentroidParams, NearestCentroidVerbs> {
+export function nearestCentroid(hyper: Partial<NearestCentroidHyper> = {}): NearestCentroidEstimator {
   const defaults: NearestCentroidHyper = { metric: 'euclidean', priors: 'uniform', shrinkThreshold: 0 }
-  return iterative<NearestCentroidHyper, RowsState, NearestCentroidParams, NearestCentroidVerbs>(
+  return observable<
+    NearestCentroidHyper,
+    RowsState,
+    NearestCentroidParams,
+    NearestCentroidVerbs,
+    never,
+    ClassifierAnswers,
+    RowsFitChannels,
+    CentroidPredictChannels
+  >(
     {
+      channels: { fit: ROWS_FIT, predict: CENTROID_PREDICT },
+      chain: (p, h) => centroidReading(p, h).chain,
       name: 'nearest-centroid',
       kind: 'classifier',
       defaults,
@@ -1090,7 +1138,6 @@ export function nearestCentroid(
         }),
       algorithm: (data) => rowsAlgorithm('nearest-centroid', rowsOf(data.x)),
       maxSteps: (_h, data) => rowsOf(data.x),
-      logs: { 'solver/rows': Log() },
       params: (s, data, h) => {
         const { classes } = encodeLabels(data.y ?? [], 'nearestCentroid', rowsOf(data.x))
         const { m, head } = memoryOf(data, s.n, 'nearestCentroid')
@@ -1107,7 +1154,7 @@ export function nearestCentroid(
         )
         return { classes: keep, ...fit }
       },
-      verbs: (p, h) => centroidVerbs(p, h),
+      verbs: (p, h) => centroidReading(p, h).verbs,
     },
     { ...defaults, ...hyper },
   )

@@ -9,10 +9,10 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Key, permutation } from '../random/index.ts'
-import { type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { Log } from '../trace/index.ts'
+import { fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { confidence, matrix, type StagedState, stagedAlgorithm } from './_staged.ts'
-import { type IterativeEstimator, iterative } from './bases/index.ts'
+import { type Chain, type ObservableEstimator, observable } from './bases/observable.ts'
+import { OUTPUTS_PREDICT, PROBLEM_FIT, type ProblemFitChannels, type ProblemPredictChannels } from './channels.ts'
 import type { Estimator, EstimatorKind, Fitted, LearnData } from './estimator.ts'
 import { fromView, hstackViews, type MatrixView, matrixView } from './validation.ts'
 
@@ -42,6 +42,27 @@ export type OutputsParams = {
   readonly plan: OutputsPlan
   readonly models: Json[]
 }
+
+/** The answers of a multi-output model's query: the outputs, and the probabilities when every model gives them. */
+export interface OutputsAnswers {
+  readonly predicted: Tensor
+  readonly proba?: Tensor
+}
+
+/**
+ * A multi-output model with typed observables: its fit reports the problems solved, a query what each model gives the
+ * next. Nothing is recorded unless switched on.
+ */
+export type OutputsEstimator = ObservableEstimator<
+  OutputsHyper,
+  StagedState<OutputsPlan>,
+  OutputsParams,
+  OutputsVerbs,
+  never,
+  OutputsAnswers,
+  ProblemFitChannels,
+  ProblemPredictChannels
+>
 
 /** What a fitted output wrapper offers. */
 export interface OutputsVerbs {
@@ -130,13 +151,30 @@ function featureOf(f: Fitted | ConstantModel, x: TensorLike, n: number, method: 
  * toArray(est.fit({ x: [[0], [1]], y: [[0, 5], [1, 6]] }).predict([[0.9]])) // => [[1, 6]]
  * ```
  */
-export function outputsEstimator(
-  name: string,
-  hyper: OutputsHyper,
-  kind: EstimatorKind = 'other',
-): IterativeEstimator<OutputsHyper, StagedState<OutputsPlan>, OutputsParams, OutputsVerbs> {
-  return iterative<OutputsHyper, StagedState<OutputsPlan>, OutputsParams, OutputsVerbs>(
+export function outputsEstimator(name: string, hyper: OutputsHyper, kind: EstimatorKind = 'other'): OutputsEstimator {
+  // The queries and the verbs of one set of parameters read the same revived models.
+  const readings = new WeakMap<OutputsParams, OutputsReading>()
+  const readingOf = (p: OutputsParams, h: OutputsHyper): OutputsReading => {
+    let reading = readings.get(p)
+    if (reading === undefined) {
+      reading = outputsReading(p, h)
+      readings.set(p, reading)
+    }
+    return reading
+  }
+  return observable<
+    OutputsHyper,
+    StagedState<OutputsPlan>,
+    OutputsParams,
+    OutputsVerbs,
+    never,
+    OutputsAnswers,
+    ProblemFitChannels,
+    ProblemPredictChannels
+  >(
     {
+      channels: { fit: PROBLEM_FIT, predict: OUTPUTS_PREDICT },
+      chain: (p, h) => readingOf(p, h).chain,
       name,
       kind,
       defaults: hyper,
@@ -166,14 +204,26 @@ export function outputsEstimator(
         plan: s.plan,
         models: s.models,
       }),
-      verbs: (p, h) => outputsVerbs(p, h),
-      logs: { 'solver/problems': Log() },
+      verbs: (p, h, chain) => {
+        const { verbs } = readingOf(p, h)
+        return {
+          ...verbs,
+          predict: (x) => chain(x).answers.predicted(),
+          ...(verbs.predictProba === undefined ? {} : { predictProba: (x) => chain(x).answers.proba?.() as Tensor }),
+        }
+      },
     },
     hyper,
   )
 }
 
-function outputsVerbs(p: OutputsParams, h: OutputsHyper): OutputsVerbs {
+/** The verbs of a fitted multi-output model, and its queries as steps. */
+interface OutputsReading {
+  readonly verbs: OutputsVerbs
+  readonly chain: Chain<OutputsAnswers, ProblemPredictChannels>
+}
+
+function outputsReading(p: OutputsParams, h: OutputsHyper): OutputsReading {
   const T = p.nOutputs
   const fits: (Fitted | ConstantModel)[] = p.models.map((m) => (isConstant(m) ? m : h.estimator.revive(m)))
   const method = h.chain ? h.chainMethod : 'predict'
@@ -181,9 +231,12 @@ function outputsVerbs(p: OutputsParams, h: OutputsHyper): OutputsVerbs {
    * One pass over the fits on rows: each sees the features and, in a chain, the earlier fits' contributions; `visit`
    * is given the fit and the rows it saw.
    */
-  const pass = (x: TensorLike, visit: (f: Fitted | ConstantModel, rows: Tensor, i: number) => void): number => {
+  const pass = (
+    x: TensorLike,
+    visit: (f: Fitted | ConstantModel, rows: Tensor, i: number) => void,
+    features: Float64Array[] = [],
+  ): number => {
     const m = matrixView(x, 'outputs', { nFeatures: p.nFeatures })
-    const features: Float64Array[] = []
     fits.forEach((f, i) => {
       const earlier = h.chain ? features.slice(0, i) : []
       const view = earlier.length === 0 ? m : hstackViews([m, ...earlier.map((c) => ({ n: m.n, d: 1, data: c }))])
@@ -201,16 +254,28 @@ function outputsVerbs(p: OutputsParams, h: OutputsHyper): OutputsVerbs {
     })
     return matrix(out, [n, T])
   }
+  /** Each model's prediction and what it passes to the next, in the plan's order. */
+  const forward = (
+    x: TensorLike,
+  ): { readonly n: number; readonly predictions: Float64Array[]; readonly features: Float64Array[] } => {
+    const predictions: Float64Array[] = []
+    const features: Float64Array[] = []
+    const n = pass(
+      x,
+      (f, rows) => {
+        predictions.push(
+          isConstantFit(f)
+            ? new Float64Array(matrixView(rows, 'outputs').n).fill(f.constant)
+            : Float64Array.from(toFlat((f.predict as (x: TensorLike) => Tensor)(rows))),
+        )
+      },
+      features,
+    )
+    return { n, predictions, features }
+  }
   const predict = (x: TensorLike): Tensor => {
-    const cols: Float64Array[] = []
-    const n = pass(x, (f, rows) => {
-      cols.push(
-        isConstantFit(f)
-          ? new Float64Array(matrixView(rows, 'outputs').n).fill(f.constant)
-          : Float64Array.from(toFlat((f.predict as (x: TensorLike) => Tensor)(rows))),
-      )
-    })
-    return unordered(cols, n)
+    const q = forward(x)
+    return unordered(q.predictions, q.n)
   }
   const respond = (x: TensorLike, verb: 'predictProba' | 'decisionFunction') => {
     const cols: Float64Array[] = []
@@ -258,15 +323,33 @@ function outputsVerbs(p: OutputsParams, h: OutputsHyper): OutputsVerbs {
     }
     return total / T
   }
-  return {
+  const predictProba = (x: TensorLike): Tensor => {
+    const { n, cols } = respond(x, 'predictProba')
+    return unordered(cols, n)
+  }
+  const chain: Chain<OutputsAnswers, ProblemPredictChannels> = (x, step) => {
+    const q = step('problems', () => forward(x))
+    return {
+      answers: {
+        predicted: step('predicted', () => unordered(q().predictions, q().n)),
+        ...(everyHas('predictProba') ? { proba: step('proba', () => predictProba(x)) } : {}),
+      },
+      channels: {
+        'query/problems': step('query/problems', () => ({
+          values: stack(
+            q().features.map((col) => fromStorage(col, [q().n], 'float64')),
+            1,
+          ) as Tensor<'float64'>,
+        })),
+      },
+    }
+  }
+  const verbs: OutputsVerbs = {
     nFeaturesIn: p.nFeatures,
     predict,
     ...(everyHas('predictProba')
       ? {
-          predictProba: (x: TensorLike): Tensor => {
-            const { n, cols } = respond(x, 'predictProba')
-            return unordered(cols, n)
-          },
+          predictProba,
           predictProbaEach: (x: TensorLike): Tensor[] => {
             const { raw } = respond(x, 'predictProba')
             const byOriginal = new Array<Tensor>(T)
@@ -289,6 +372,7 @@ function outputsVerbs(p: OutputsParams, h: OutputsHyper): OutputsVerbs {
     score,
     nProblems: p.models.length,
   }
+  return { verbs, chain }
 }
 
 /**
@@ -307,11 +391,7 @@ function outputsVerbs(p: OutputsParams, h: OutputsHyper): OutputsVerbs {
  * toArray(est.fit({ x: [[0], [1]], y: [[0, 5], [1, 6]] }).predict([[0.1]])) // => [[0, 5]]
  * ```
  */
-export function independentOutputs(
-  name: string,
-  estimator: Estimator,
-  task: OutputsHyper['task'],
-): IterativeEstimator<OutputsHyper, StagedState<OutputsPlan>, OutputsParams, OutputsVerbs> {
+export function independentOutputs(name: string, estimator: Estimator, task: OutputsHyper['task']): OutputsEstimator {
   return outputsEstimator(name, { estimator, chain: false, chainMethod: 'predict', task })
 }
 
@@ -336,7 +416,7 @@ export function outputChain(
   estimator: Estimator,
   task: OutputsHyper['task'],
   options: { readonly order?: OutputsHyper['order']; readonly chainMethod?: ChainMethod } = {},
-): IterativeEstimator<OutputsHyper, StagedState<OutputsPlan>, OutputsParams, OutputsVerbs> {
+): OutputsEstimator {
   return outputsEstimator(name, {
     estimator,
     chain: true,
@@ -362,9 +442,7 @@ export function outputChain(
  * toArray(f.predict([[1.1]])) // => [[1, 11]]
  * ```
  */
-export function multiOutputRegressor(
-  estimator: Estimator,
-): IterativeEstimator<OutputsHyper, StagedState<OutputsPlan>, OutputsParams, OutputsVerbs> {
+export function multiOutputRegressor(estimator: Estimator): OutputsEstimator {
   return independentOutputs('multi-output-regressor', estimator, 'regression')
 }
 
@@ -385,9 +463,7 @@ export function multiOutputRegressor(
  * toArray(f.predict([[0.4], [10.6]])) // => [[0, 5], [1, 7]]
  * ```
  */
-export function multiOutputClassifier(
-  estimator: Estimator,
-): IterativeEstimator<OutputsHyper, StagedState<OutputsPlan>, OutputsParams, OutputsVerbs> {
+export function multiOutputClassifier(estimator: Estimator): OutputsEstimator {
   return independentOutputs('multi-output-classifier', estimator, 'classification')
 }
 
@@ -414,6 +490,6 @@ export function multiOutputClassifier(
 export function regressorChain(
   estimator: Estimator,
   options: { readonly order?: OutputsHyper['order'] } = {},
-): IterativeEstimator<OutputsHyper, StagedState<OutputsPlan>, OutputsParams, OutputsVerbs> {
+): OutputsEstimator {
   return outputChain('regressor-chain', estimator, 'regression', options)
 }

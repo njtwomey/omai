@@ -28,10 +28,10 @@ import {
   type Subscription,
   stepChannels,
 } from '../../trace/index.ts'
-import type { FitOptions, LearnData, Verbs } from '../estimator.ts'
+import type { FitOptions, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { answering, cached, EMPTY_RUN, fitChoice, listing, queries, withStandard } from './_observed.ts'
 import { curveLogs, networkVerbs } from './_trainer.ts'
-import type { IterativeSessionOptions } from './iterative.ts'
+import type { IterativeSession, IterativeSessionOptions } from './iterative.ts'
 import type {
   ChannelListing,
   ModelChannels,
@@ -44,6 +44,7 @@ import {
   defineTrainer,
   type TrainerEstimator,
   type TrainerFitted,
+  type TrainerParams,
   type TrainerParticular,
   type TrainerPath,
 } from './trainer.ts'
@@ -125,6 +126,8 @@ export type NetworkSteps<Q> = (
 /** What a particular declares over the observable trainer base. */
 export interface ObservableTrainerParticular<H extends object, K extends string, F, Q>
   extends Omit<TrainerParticular<H, K>, 'logs' | 'timing'> {
+  /** The hyperparameters after `with(changes)`, when an option among them has to be completed. */
+  update?(hyper: H, changes: Partial<H>): H
   /** What a training and a query can report. The loop writes the fit ones by path; `query` gives the others. */
   readonly channels: ModelChannels<F, Q>
   /** The predict channels over the network's parameters and buffers, made with `step('label', compute)`. */
@@ -153,7 +156,12 @@ export interface ObservableTrainerEstimator<
   Q,
   FC = NoChannels,
   C = NoChannels,
-> extends Omit<TrainerEstimator<H, K>, 'fit' | 'revive' | 'with'> {
+> extends Omit<TrainerEstimator<H, K>, 'fit' | 'revive' | 'with' | 'session'> {
+  /** The training as a session, whose fitted values have the particular's verbs. */
+  session(
+    data: LearnData,
+    options?: IterativeSessionOptions<TrainerPath<K>>,
+  ): IterativeSession<TrainState, TrainerParams, Verbs & FittedFacts & B, TrainerPath<K>>
   /** What this model can report: name, phase, how often, description and type of each channel, by phase and name. */
   readonly channels: ChannelListing<F & StandardChannels, Q & StandardChannels>
   /** The same estimator with these channels switched on and every other off: a new model. */
@@ -292,7 +300,8 @@ export function observableTrainer<H extends object, K extends string, B, A, F, Q
       return finish(fitted, observedOn(fitted.run, tables.fit, chosen.names, logs))
     },
     revive: (params: Json) => finish(base.revive(params), observedOn(EMPTY_RUN, tables.fit, chosen.names, 'off')),
-    with: (changes: Partial<H>) => observableTrainer(p, { ...hyper, ...changes }, choices),
+    with: (changes: Partial<H>) =>
+      observableTrainer(p, p.update?.(hyper, changes) ?? { ...hyper, ...changes }, choices),
     session: (data: LearnData, options: IterativeSessionOptions<TrainerPath<K>> = {}) =>
       base.session(data, withLogs(options)),
   } as unknown as ObservableTrainerEstimator<H, K, B, A, F, Q, FC, C>

@@ -17,16 +17,24 @@ import {
 import { dgemm, dgemv, eigh } from '../numerics/linalg/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { ledoitWolf } from '../stats/index.ts'
-import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { Log } from '../trace/index.ts'
+import { fromStorage, mul, primalOf, type Tensor, type TensorLike, tensor, toFlat, transpose } from '../tensor/index.ts'
 import {
   classifierFromScores,
   prefixOf,
   type RowsState,
   rowsAlgorithm,
   type ScoreClassifierVerbs,
+  scoredAnswers,
 } from './_classify.ts'
-import { type IterativeEstimator, iterative } from './bases/index.ts'
+import { type Chain, type ObservableEstimator, observable } from './bases/observable.ts'
+import {
+  DISCRIMINANT_PREDICT,
+  type DiscriminantPredictChannels,
+  KERNEL_FISHER_PREDICT,
+  type KernelFisherPredictChannels,
+  ROWS_FIT,
+  type RowsFitChannels,
+} from './channels.ts'
 import type { LearnData } from './estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, rowsOf, targetVector } from './validation.ts'
 
@@ -77,6 +85,13 @@ export type DiscriminantParams = {
   readonly scalings: number[][]
   /** The share of the between-class variance along each of the `k - 1` axes. */
   readonly explainedVarianceRatio: number[]
+}
+
+/** The answers of a discriminant's query. */
+export interface DiscriminantAnswers {
+  readonly predicted: Tensor
+  readonly proba: Tensor
+  readonly transformed: Tensor
 }
 
 /** What a fitted discriminant offers. */
@@ -287,45 +302,94 @@ export function fitDiscriminant(
   }
 }
 
-function discriminantVerbs(p: DiscriminantParams): DiscriminantVerbs {
+/** The squared distance of each row to each class mean under that class's covariance, row-major `[n, k]`. */
+function mahalanobis(p: DiscriminantParams, m: MatrixView): Float64Array {
   const k = p.classes.length
   const d = p.xbar.length
-  const logPriors = p.priors.map((v) => Math.log(v))
-  const scores = (m: MatrixView): Float64Array => {
-    const out = new Float64Array(m.n * k)
-    if (p.coef.length > 0) {
-      for (let i = 0; i < m.n; i++)
-        for (let c = 0; c < k; c++) {
-          let s = p.intercept[c] ?? 0
-          const w = p.coef[c] ?? []
-          for (let j = 0; j < d; j++) s += (w[j] ?? 0) * (m.data[i * d + j] ?? 0)
-          out[i * k + c] = s
-        }
-      return out
+  const out = new Float64Array(m.n * k)
+  for (let c = 0; c < k; c++) {
+    const wh = p.whiteners[c]
+    const w = Float64Array.from((wh?.w ?? []).flat())
+    const r = wh?.w[0]?.length ?? 0
+    for (let i = 0; i < m.n; i++) {
+      const z = new Float64Array(d)
+      for (let j = 0; j < d; j++) z[j] = (m.data[i * d + j] ?? 0) - (p.means[c]?.[j] ?? 0)
+      const t = dgemv(w, d, r, z, true)
+      out[i * k + c] = t.reduce((s, v) => s + v * v, 0)
     }
-    for (let c = 0; c < k; c++) {
-      const wh = p.whiteners[c]
-      const w = Float64Array.from((wh?.w ?? []).flat())
-      const r = wh?.w[0]?.length ?? 0
-      for (let i = 0; i < m.n; i++) {
-        const z = new Float64Array(d)
-        for (let j = 0; j < d; j++) z[j] = (m.data[i * d + j] ?? 0) - (p.means[c]?.[j] ?? 0)
-        const t = dgemv(w, d, r, z, true)
-        out[i * k + c] =
-          -0.5 * (t.reduce((s, v) => s + v * v, 0) + (wh?.logdet ?? 0)) + (logPriors[c] ?? Number.NEGATIVE_INFINITY)
+  }
+  return out
+}
+
+/**
+ * The score of each class for each row, row-major `[n, k]`: linear under a pooled covariance, else from the distances
+ * under each class's own.
+ */
+function discriminantScores(p: DiscriminantParams, m: MatrixView, distances = () => mahalanobis(p, m)): Float64Array {
+  const k = p.classes.length
+  const d = p.xbar.length
+  const out = new Float64Array(m.n * k)
+  if (p.coef.length > 0) {
+    for (let i = 0; i < m.n; i++)
+      for (let c = 0; c < k; c++) {
+        let s = p.intercept[c] ?? 0
+        const w = p.coef[c] ?? []
+        for (let j = 0; j < d; j++) s += (w[j] ?? 0) * (m.data[i * d + j] ?? 0)
+        out[i * k + c] = s
       }
-    }
     return out
   }
-  const base = classifierFromScores(p.classes, d, scores, 'discriminantAnalysis')
-  return {
-    ...base,
-    transform: (x) => {
-      const m = matrixView(x, 'discriminantAnalysis', { nFeatures: d })
-      const q = p.scalings[0]?.length ?? 0
-      const centred = Float64Array.from(m.data, (v, i) => v - (p.xbar[i % d] ?? 0))
-      return fromStorage(dgemm(centred, Float64Array.from(p.scalings.flat()), m.n, d, q), [m.n, q], 'float64')
-    },
+  const squared = distances()
+  for (let i = 0; i < m.n; i++)
+    for (let c = 0; c < k; c++) {
+      const prior = Math.log(p.priors[c] ?? 0)
+      out[i * k + c] = -0.5 * ((squared[i * k + c] ?? 0) + (p.whiteners[c]?.logdet ?? 0)) + prior
+    }
+  return out
+}
+
+/** The rows on Fisher's axes, `[n, q]`. */
+function onAxes(p: DiscriminantParams, m: MatrixView): Tensor {
+  const d = p.xbar.length
+  const q = p.scalings[0]?.length ?? 0
+  const centred = Float64Array.from(m.data, (v, i) => v - (p.xbar[i % d] ?? 0))
+  return fromStorage(dgemm(centred, Float64Array.from(p.scalings.flat()), m.n, d, q), [m.n, q], 'float64')
+}
+
+function discriminantVerbs(p: DiscriminantParams): DiscriminantVerbs {
+  const d = p.xbar.length
+  const base = classifierFromScores(p.classes, d, (m) => discriminantScores(p, m), 'discriminantAnalysis')
+  return { ...base, transform: (x) => onAxes(p, matrixView(x, 'discriminantAnalysis', { nFeatures: d })) }
+}
+
+/** A query of a fitted discriminant: the class scores, what they are made of, and the answers read from them. */
+function discriminantChain(p: DiscriminantParams): Chain<DiscriminantAnswers, DiscriminantPredictChannels> {
+  const k = p.classes.length
+  const d = p.xbar.length
+  const pooled = p.coef.length > 0
+  return (x, step) => {
+    const rows = step('rows', () => matrixView(x, 'discriminantAnalysis', { nFeatures: d }))
+    const distances = step('distances', () => mahalanobis(p, rows()))
+    const scored = step('score', () => discriminantScores(p, rows(), distances))
+    return {
+      answers: {
+        ...scoredAnswers(p.classes, step, scored),
+        transformed: step('transformed', () => onAxes(p, rows())),
+      },
+      channels: {
+        'query/score': step('query/score', () => ({
+          values: fromStorage(scored(), [rows().n, k], 'float64') as Tensor<'float64'>,
+        })),
+        'query/distances': step('query/distances', () =>
+          pooled ? null : (fromStorage(distances(), [rows().n, k], 'float64') as Tensor<'float64'>),
+        ),
+        'query/contributions': step('query/contributions', () => {
+          if (!pooled) return null
+          const values = fromStorage(rows().data, [rows().n, d, 1], 'float64')
+          return primalOf(mul(values, transpose(tensor(p.coef)))) as Tensor<'float64'>
+        }),
+      },
+    }
   }
 }
 
@@ -355,6 +419,21 @@ function training(
 }
 
 /**
+ * `discriminantAnalysis` with typed observables: a query reports each class's score and what it is made of. Nothing is
+ * recorded unless switched on.
+ */
+export type DiscriminantEstimator = ObservableEstimator<
+  DiscriminantHyper,
+  RowsState,
+  DiscriminantParams,
+  DiscriminantVerbs & { readonly explainedVarianceRatio: number[] },
+  never,
+  DiscriminantAnswers,
+  RowsFitChannels,
+  DiscriminantPredictChannels
+>
+
+/**
  * Discriminant analysis (`sklearn.discriminant_analysis`): classes are Gaussians, scored by `log prior + log
  * density`. With one pooled covariance the scores are linear in `x` (LDA); with one covariance per class they are
  * quadratic (QDA); `mix` interpolates (Friedman's RDA), `shrinkage` pulls each covariance towards `(trace / d) I`
@@ -378,21 +457,20 @@ function training(
  * lda.explainedVarianceRatio // => [1]
  * ```
  */
-export function discriminantAnalysis(
-  hyper: Partial<DiscriminantHyper> = {},
-): IterativeEstimator<
-  DiscriminantHyper,
-  RowsState,
-  DiscriminantParams,
-  DiscriminantVerbs & { readonly explainedVarianceRatio: number[] }
-> {
-  return iterative<
+export function discriminantAnalysis(hyper: Partial<DiscriminantHyper> = {}): DiscriminantEstimator {
+  return observable<
     DiscriminantHyper,
     RowsState,
     DiscriminantParams,
-    DiscriminantVerbs & { readonly explainedVarianceRatio: number[] }
+    DiscriminantVerbs & { readonly explainedVarianceRatio: number[] },
+    never,
+    DiscriminantAnswers,
+    RowsFitChannels,
+    DiscriminantPredictChannels
   >(
     {
+      channels: { fit: ROWS_FIT, predict: DISCRIMINANT_PREDICT },
+      chain: discriminantChain,
       name: 'discriminant-analysis',
       kind: 'classifier',
       defaults: DEFAULTS,
@@ -405,7 +483,6 @@ export function discriminantAnalysis(
         }),
       algorithm: (data) => rowsAlgorithm('discriminant-analysis', rowsOf(data.x)),
       maxSteps: (_h, data) => rowsOf(data.x),
-      logs: { 'solver/rows': Log() },
       params: (s, data, h) => {
         const t = training(data, s.n, 'discriminantAnalysis')
         return fitDiscriminant(t.m, t.codes, t.classes, h)
@@ -568,18 +645,30 @@ function kernelFisherFit(
   return { classes: [...classes], x: nested(m.data, n, d), alpha, offset, projected }
 }
 
-function kernelFisherVerbs(p: KernelFisherParams, h: KernelFisherHyper): KernelFisherVerbs {
+/** A query of a fitted kernel Fisher discriminant, and its verbs: the kernel, the projection, the scores. */
+function kernelFisherReading(
+  p: KernelFisherParams,
+  h: KernelFisherHyper,
+): {
+  readonly verbs: KernelFisherVerbs
+  readonly chain: Chain<DiscriminantAnswers, KernelFisherPredictChannels>
+} {
   const d = p.x[0]?.length ?? 0
   const q = p.offset.length
   const train = fromStorage(Float64Array.from(p.x.flat()), [p.x.length, d], 'float64')
   const alpha = Float64Array.from(p.alpha.flat())
+  const rowsOfQuery = (x: TensorLike): MatrixView => matrixView(x, 'kernelFisherDiscriminant', { nFeatures: d })
+  const kernelOf = (m: MatrixView): Float64Array => {
+    const rows = fromStorage(m.data, [m.n, d], 'float64')
+    return Float64Array.from(toFlat(primalOf(pairwiseKernels(rows, train, h.kernel, h.kernelOptions))))
+  }
+  const onAlpha = (cross: Float64Array, n: number): MatrixView => {
+    const z = dgemm(cross, alpha, n, p.x.length, q)
+    return { n, d: q, data: z.map((v, i) => v - (p.offset[i % q] ?? 0)) }
+  }
   const project = (x: TensorLike): MatrixView => {
-    const m = matrixView(x, 'kernelFisherDiscriminant', { nFeatures: d })
-    const cross = Float64Array.from(
-      toFlat(primalOf(pairwiseKernels(fromStorage(m.data, [m.n, d], 'float64'), train, h.kernel, h.kernelOptions))),
-    )
-    const z = dgemm(cross, alpha, m.n, p.x.length, q)
-    return { n: m.n, d: q, data: z.map((v, i) => v - (p.offset[i % q] ?? 0)) }
+    const m = rowsOfQuery(x)
+    return onAlpha(kernelOf(m), m.n)
   }
   const classifier = classifierFromScores(
     p.classes,
@@ -590,13 +679,29 @@ function kernelFisherVerbs(p: KernelFisherParams, h: KernelFisherHyper): KernelF
     },
     'kernelFisherDiscriminant',
   )
-  return {
-    ...classifier,
-    transform: (x) => {
-      const z = project(x)
-      return fromStorage(z.data, [z.n, q], 'float64')
-    },
+  const coordinates = (z: MatrixView): Tensor => fromStorage(z.data, [z.n, q], 'float64')
+  const chain: Chain<DiscriminantAnswers, KernelFisherPredictChannels> = (x, step) => {
+    const rows = step('rows', () => rowsOfQuery(x))
+    const cross = step('kernel', () => kernelOf(rows()))
+    const projected = step('project', () => onAlpha(cross(), rows().n))
+    const scored = step('score', () => scoreProjected(p.projected, projected()))
+    return {
+      answers: {
+        ...scoredAnswers(p.classes, step, scored),
+        transformed: step('transformed', () => coordinates(projected())),
+      },
+      channels: {
+        'query/kernel': step(
+          'query/kernel',
+          () => fromStorage(cross(), [rows().n, p.x.length], 'float64') as Tensor<'float64'>,
+        ),
+        'query/score': step('query/score', () => ({
+          values: fromStorage(scored(), [rows().n, p.classes.length], 'float64') as Tensor<'float64'>,
+        })),
+      },
+    }
   }
+  return { verbs: { ...classifier, transform: (x) => coordinates(project(x)) }, chain }
 }
 
 function scoreProjected(p: DiscriminantParams, z: MatrixView): Float64Array {
@@ -612,6 +717,21 @@ function scoreProjected(p: DiscriminantParams, z: MatrixView): Float64Array {
     }
   return out
 }
+
+/**
+ * `kernelFisherDiscriminant` with typed observables: a query reports the kernel values and each class's score. Nothing
+ * is recorded unless switched on.
+ */
+export type KernelFisherEstimator = ObservableEstimator<
+  KernelFisherHyper,
+  RowsState,
+  KernelFisherParams,
+  KernelFisherVerbs,
+  never,
+  DiscriminantAnswers,
+  RowsFitChannels,
+  KernelFisherPredictChannels
+>
 
 /**
  * The kernel Fisher discriminant (Mika et al.): Fisher's discriminant in the feature space of a kernel. The axes are
@@ -635,11 +755,30 @@ function scoreProjected(p: DiscriminantParams, z: MatrixView): Float64Array {
  * toFlat(f.predict([[0.05, 0.05], [1.9, 0.3]])) // => [0, 1]
  * ```
  */
-export function kernelFisherDiscriminant(
-  hyper: Partial<KernelFisherHyper> = {},
-): IterativeEstimator<KernelFisherHyper, RowsState, KernelFisherParams, KernelFisherVerbs> {
-  return iterative<KernelFisherHyper, RowsState, KernelFisherParams, KernelFisherVerbs>(
+export function kernelFisherDiscriminant(hyper: Partial<KernelFisherHyper> = {}): KernelFisherEstimator {
+  // The queries and the verbs of one set of parameters read the same training rows.
+  const readings = new WeakMap<KernelFisherParams, ReturnType<typeof kernelFisherReading>>()
+  const reading = (p: KernelFisherParams, h: KernelFisherHyper): ReturnType<typeof kernelFisherReading> => {
+    let found = readings.get(p)
+    if (found === undefined) {
+      found = kernelFisherReading(p, h)
+      readings.set(p, found)
+    }
+    return found
+  }
+  return observable<
+    KernelFisherHyper,
+    RowsState,
+    KernelFisherParams,
+    KernelFisherVerbs,
+    never,
+    DiscriminantAnswers,
+    RowsFitChannels,
+    KernelFisherPredictChannels
+  >(
     {
+      channels: { fit: ROWS_FIT, predict: KERNEL_FISHER_PREDICT },
+      chain: (p, h) => reading(p, h).chain,
       name: 'kernel-fisher-discriminant',
       kind: 'classifier',
       defaults: FISHER_DEFAULTS,
@@ -655,12 +794,11 @@ export function kernelFisherDiscriminant(
         }),
       algorithm: (data) => rowsAlgorithm('kernel-fisher-discriminant', rowsOf(data.x)),
       maxSteps: (_h, data) => rowsOf(data.x),
-      logs: { 'solver/rows': Log() },
       params: (s, data, h) => {
         const t = training(data, s.n, 'kernelFisherDiscriminant')
         return kernelFisherFit(t.m, t.codes, t.classes, h)
       },
-      verbs: kernelFisherVerbs,
+      verbs: (p, h) => reading(p, h).verbs,
     },
     { ...FISHER_DEFAULTS, ...hyper },
   )

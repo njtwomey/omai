@@ -618,13 +618,79 @@ were given, on their own runs.
 | calibratedClassifierCV                               | none                      | 'query/score' (record), 'query/members' |
 | fixedThresholdClassifier, tunedThresholdClassifierCV | none                      | 'query/score'                           |
 
+A reduction solves one problem per step, so its fit channel is `solver/problems`. A query reports what each model
+says (`query/problems`), before the votes, code words or products that make the answer of them.
+
+| estimators                                        | predict channels                                         |
+| ------------------------------------------------- | -------------------------------------------------------- |
+| oneVsRest, nestedDichotomies                      | 'query/problems' (record)                                |
+| oneVsOne                                          | 'query/problems', 'query/votes', 'query/score' (records) |
+| outputCode                                        | 'query/problems', 'query/distances' (records)            |
+| binaryRelevance, classifierChain, regressorChain, | 'query/problems' (record)                                |
+| independentOutputs, multiOutputClassifier,        |                                                          |
+| multiOutputRegressor                              |                                                          |
+| labelPowerset                                     | 'query/combination', 'query/combinations'                |
+| ensembleOfChains                                  | 'query/members'                                          |
+| rakel                                             | 'query/members', 'query/votes'                           |
+| mlKnn (fit: 'solver/rows')                        | 'query/neighbours', 'query/counts'                       |
+
+The classifiers that are not reductions, and the metric learners, report what their answer is read from.
+
+| estimators                      | fit channels                                 | predict channels                                        |
+| ------------------------------- | -------------------------------------------- | ------------------------------------------------------- |
+| discriminantAnalysis            | 'solver/rows'                                | 'query/score', 'query/distances', 'query/contributions' |
+| kernelFisherDiscriminant        | 'solver/rows'                                | 'query/kernel', 'query/score'                           |
+| naiveBayes                      | 'solver/rows', 'solver/accuracy', and more   | 'query/contributions', 'query/score'                    |
+| treeAugmentedNaiveBayes         | 'solver/edges', 'solver/edge', and more      | 'query/contributions', 'query/score'                    |
+| aode                            | those of naiveBayes                          | 'query/parents', 'query/terms', 'query/score'           |
+| nearestCentroid                 | 'solver/rows'                                | 'query/distances', 'query/score'                        |
+| prototypeClassifier             | none                                         | 'query/distances', 'query/score'                        |
+| attributeClassifier             | none                                         | 'query/attributes', 'query/score'                       |
+| largeMarginNearestNeighbour     | 'solver/objective', 'solver/impostors', more | 'query/contributions'                                   |
+| neighbourhoodComponentsAnalysis | 'solver/objective', 'solver/gradNorm', more  | 'query/contributions'                                   |
+
+The networks, and co-teaching. A fit of a network records its curves with nothing switched on: the loss and the
+validation metrics, and for `progressiveKan` the loss, the size of the network and the stage, as before.
+`coTeaching` records nothing until a channel is switched on.
+
+| estimators           | fit channels, beside the trainer's           | predict channels                                  |
+| -------------------- | -------------------------------------------- | ------------------------------------------------- |
+| mlp                  | none                                         | 'query/score', 'query/activations'                |
+| kan                  | 'kan/penalty', 'kan/l1', 'kan/entropy', more | 'query/score', 'query/activations', 'query/edges' |
+| bayesByBackprop      | 'bnn/kl', 'bnn/nll', 'bnn/elbo', more        | 'query/score', 'query/predictive'                 |
+| sequenceModelTrainer | none                                         | 'query/hidden'                                    |
+| progressiveKan       | 'solver/parameters', 'solver/grid', and more | 'query/score', 'query/activations', 'query/edges' |
+| coTeaching           | 'solver/agreement', 'solver/lossA', and more | 'query/peer'                                      |
+
+The semi-supervised estimators. A fit reports its rounds; a fit with nothing switched on records nothing.
+
+| estimators                                    | fit channels                                               | predict channels               |
+| --------------------------------------------- | ---------------------------------------------------------- | ------------------------------ |
+| selfTraining                                  | 'solver/labelled', 'solver/added', 'solver/meanConfidence' | 'query/confidence'             |
+| coTraining                                    | 'solver/labelled', 'solver/added', 'solver/disagreement'   | 'query/views'                  |
+| triTraining                                   | 'solver/updated', 'solver/errorA', and more                | 'query/members', 'query/score' |
+| labelPropagation, labelSpreading              | 'solver/change', 'solver/clampedMass'                      | 'query/weights', 'query/score' |
+| laplacianRlsClassifier, laplacianRlsRegressor | 'solver/labelledError', 'solver/smoothness'                | 'query/kernel', 'query/score'  |
+| s3vm                                          | 'solver/unlabelledWeight', 'solver/switches', and more     | 'query/score'                  |
+
+The models over weak labels. A fit reports its steps; a fit with nothing switched on records nothing.
+
+| estimators                | fit channels                            | predict channels                     |
+| ------------------------- | --------------------------------------- | ------------------------------------ |
+| dawidSkene                | 'solver/logLikelihood', 'solver/change' | 'query/contributions', 'query/score' |
+| labelModel                | 'solver/objective', 'solver/change'     | 'query/contributions', 'query/score' |
+| puClassifier              | 'solver/loss', 'solver/gradNorm'        | 'query/score', 'query/contributions' |
+| labelProportionClassifier | 'solver/loss', 'solver/gradNorm'        | 'query/score', 'query/contributions' |
+| elkanNoto                 | 'solver/labelFrequency', 'solver/prior' | 'query/score'                        |
+| multipleInstanceSvm       | 'solver/changes', 'solver/positives'    | 'query/score'                        |
+
 ## 6. What is converted
 
-The counts are of the estimators in the agent index: 229 of 398 are converted.
+The counts are of the estimators in the agent index: 276 of 398 are converted.
 
 | domain         | estimators | converted | converted names                                                                                          |
 | -------------- | ---------- | --------- | -------------------------------------------------------------------------------------------------------- |
-| learn          | 100        | 30        | the four neighbour learners, 17 transformers of `preprocessing`, 3 wrappers and 6 composers              |
+| learn          | 100        | 77        | all but the 23 named below                                                                               |
 | probprog       | 79         | 0         |                                                                                                          |
 | linear         | 40         | 40        | all of them                                                                                              |
 | ensembles      | 27         | 27        | all of them                                                                                              |
@@ -652,11 +718,12 @@ The counts are of the estimators in the agent index: 229 of 398 are converted.
 | survival       | 1          | 1         | all of them                                                                                              |
 | vision         | 1          | 1         | all of them                                                                                              |
 
-`learn` and `probprog` are still to be done. The others named here stay on the ratchet:
+`probprog` is still to be done. The others named here stay on the ratchet:
 
 | estimators                                                                                                                                                                     | why                                                                                                                  |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
 | `columnTransformer`, `featureUnion`                                                                                                                                            | the answer is the outputs of their parts side by side: nothing lies between, and `namedTransformers` holds the parts |
+| `dummyClassifier`, `dummyRegressor`                                                                                                                                            | the answer is the fitted constant repeated, and the fit is closed form: nothing is logged and nothing lies behind it |
 | `mEstimatorScatter`, `tylerScatter`, `node2vecEmbedding`, `poincareEmbedding`, `esnFit`, `lastLayerLaplace`, `noiseContrastiveEstimation`, `rankingNce`, `fitDynamicsEnsemble` | plain functions that return the result: they log nothing today and there is no estimator to switch channels on       |
 | `preferenceRewardModel`                                                                                                                                                        | the observable bases are in `learn`, which imports `agents`, so `agents` cannot import them without a cycle          |
 | `convolutionalDictionaryMethod`, `fitFieldMethod`, `fitNerfMethod`, `fitSplatsMethod`                                                                                          | methods with a demonstration of their own: no dataset in, no fitted model, no query                                  |

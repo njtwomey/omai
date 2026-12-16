@@ -48,8 +48,20 @@ import {
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
-import { tabular } from './bases/_trainer.ts'
-import { type IterativeEstimator, iterative } from './bases/iterative.ts'
+import { sideBySideLayers, tabular } from './bases/_trainer.ts'
+import {
+  type Chain,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+} from './bases/observable.ts'
+import {
+  KAN_PREDICT,
+  type KanPredictChannels,
+  PROGRESSIVE_KAN_FIT,
+  type ProgressiveKanFitChannels,
+} from './channels.ts'
 import type { FittedFacts, LearnData, Verbs } from './estimator.ts'
 import { completeOption, type KanVerbs, kanVerbs, referenceRows } from './kan.ts'
 
@@ -364,13 +376,40 @@ const rebuiltNetwork = (p: ProgressiveKanParams): { kan: KAN; state: KanState } 
   state: { params: stateFromJson(p.params) as Params, buffers: stateFromJson(p.buffers) as Params },
 })
 
-function progressiveVerbs(p: ProgressiveKanParams, h: ProgressiveKanHyper): ProgressiveKanVerbs {
+/** A query of the final network: the prediction, the values at the hidden nodes and the value on every edge. */
+function progressiveChain(p: ProgressiveKanParams): Chain<RegressorAnswers, KanPredictChannels> {
+  const { kan, state } = rebuiltNetwork(p)
+  return (x, step) => {
+    const forward = step(
+      'forward',
+      () => kan.apply(state.params, asTensor(x), { buffers: state.buffers, train: false }) as Tensor<'float64'>,
+    )
+    const traced = step('layers', () => kan.trace(state.params, x, state.buffers))
+    const rows = (): number => asTensor(x).shape[0] ?? 0
+    return {
+      answers: {
+        predicted: step('predicted', () => {
+          const out = forward()
+          return (out.shape[1] === 1 ? reshape(out, [out.shape[0] ?? 0]) : out) as Tensor<'float64'>
+        }),
+      },
+      channels: {
+        'query/score': step('query/score', () => forward()),
+        'query/activations': step('query/activations', () => sideBySideLayers(traced().inputs.slice(1), rows())),
+        'query/edges': step('query/edges', () => sideBySideLayers(traced().activations, rows())),
+      },
+    }
+  }
+}
+
+function progressiveVerbs(
+  p: ProgressiveKanParams,
+  h: ProgressiveKanHyper,
+  chain: (x: TensorLike) => PredictChain<RegressorAnswers, KanPredictChannels>,
+): ProgressiveKanVerbs {
   const { kan, state } = rebuiltNetwork(p)
   const reference = asTensor(p.reference) as Value
-  const predict = (x: TensorLike): Tensor => {
-    const out = kan.apply(state.params, asTensor(x), { buffers: state.buffers, train: false })
-    return (out.shape[1] === 1 ? reshape(out, [out.shape[0] ?? 0]) : out) as Tensor
-  }
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
     ...kanVerbs(kan, state, { reference, training: reference }, h),
     predict,
@@ -396,31 +435,43 @@ function progressiveVerbs(p: ProgressiveKanParams, h: ProgressiveKanHyper): Prog
  */
 export const progressiveKan: ProgressiveKanEstimator = progressiveEstimator()
 
-/** The progressive KAN's estimator type. */
-export type ProgressiveKanEstimator = IterativeEstimator<
+/**
+ * The progressive KAN's estimator type: the iterative base's with typed observables. A fit records its curves (the
+ * loss, the size of the network and the stage); everything else is off unless switched on.
+ */
+export type ProgressiveKanEstimator = ObservableEstimator<
   ProgressiveKanHyper,
   ProgressiveKanState,
   ProgressiveKanParams,
   ProgressiveKanVerbs,
-  ProgressiveKanPath
+  ProgressiveKanPath,
+  RegressorAnswers,
+  ProgressiveKanFitChannels,
+  KanPredictChannels
 >
 
-function progressiveEstimator(changes: Partial<ProgressiveKanHyper> = {}): ProgressiveKanEstimator {
-  const hyper: ProgressiveKanHyper = {
+function progressiveEstimator(): ProgressiveKanEstimator {
+  const completed = (changes: Partial<ProgressiveKanHyper>): ProgressiveKanHyper => ({
     ...PROGRESSIVE_KAN_DEFAULTS,
     ...changes,
     basis: completeOption(kanBases, changes.basis ?? PROGRESSIVE_KAN_DEFAULTS.basis),
     base: completeOption(kanBaseFunctions, changes.base ?? PROGRESSIVE_KAN_DEFAULTS.base),
     optimiser: completeOption(optimisers, changes.optimiser ?? PROGRESSIVE_KAN_DEFAULTS.optimiser),
-  }
-  const base = iterative<
+  })
+  return observable<
     ProgressiveKanHyper,
     ProgressiveKanState,
     ProgressiveKanParams,
     ProgressiveKanVerbs,
-    ProgressiveKanPath
+    ProgressiveKanPath,
+    RegressorAnswers,
+    ProgressiveKanFitChannels,
+    KanPredictChannels
   >(
     {
+      channels: { fit: PROGRESSIVE_KAN_FIT, predict: KAN_PREDICT },
+      chain: (p) => progressiveChain(p),
+      update: (h, changes) => completed({ ...h, ...changes }),
       name: 'progressive-kan',
       kind: 'regressor',
       defaults: PROGRESSIVE_KAN_DEFAULTS,
@@ -449,7 +500,7 @@ function progressiveEstimator(changes: Partial<ProgressiveKanHyper> = {}): Progr
           ),
         }
       },
-      verbs: (p, h) => progressiveVerbs(p, h),
+      verbs: (p, h, chain) => progressiveVerbs(p, h, chain),
       maxSteps: (h) =>
         totalSteps(progressivePlan(h)) +
         progressivePlan(h).reduce((n, p) => n + (p.kind === 'train' ? p.steps - 1 : 0), 0),
@@ -506,7 +557,7 @@ function progressiveEstimator(changes: Partial<ProgressiveKanHyper> = {}): Progr
           'kan/refine': ev('the grid was refined', { grid: 'the new grid size', drift: 'rms change of the output' }),
         } as unknown as Contract<ProgressiveKanState, ProgressiveKanPath>
       },
-      logs: {
+      curves: {
         'solver/loss': Log(),
         'solver/parameters': Log(),
         'solver/activeEdges': Log(),
@@ -515,7 +566,6 @@ function progressiveEstimator(changes: Partial<ProgressiveKanHyper> = {}): Progr
         'kan/curves': Log({ every: 10 }),
       },
     },
-    hyper,
+    completed({}),
   )
-  return { ...base, with: (more) => progressiveEstimator({ ...hyper, ...more }) }
 }

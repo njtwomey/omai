@@ -8,22 +8,11 @@ import type { ObservableExemptions } from '../lib/trace/index.ts'
 
 /** A case is listed under a rule while it fails it; the test says to remove it once it passes. */
 export const exemptions: ObservableExemptions = {
-  rules: [
-    {
-      rule: 'R1.never-emitted',
-      why: 'day one: declared and never emitted (O-F06)',
-      cases: ['nonlinearFilter', 'particleFilter'],
-    },
-    {
-      rule: 'R1.schema',
-      why: 'day one: the tape differs from the declaration, or there is none',
-      cases: ['nonlinearFilter', 'particleFilter'],
-    },
-  ],
+  rules: [],
   floors: [
     ['bocpdDetector', 1, 0, 1, 1],
-    ['nonlinearFilter', 3, 0, 12, 1],
-    ['particleFilter', 3, 0, 8, 1],
+    ['nonlinearFilter', 2, 0, 7, 1],
+    ['particleFilter', 2, 0, 4, 1],
     ['arOrderAlgorithm', 1, 0, 0, 0],
     ['cointegrationRankAlgorithm', 0, 0, 0, 0],
     ['cusumAlgorithm', 0, 0, 0, 0],

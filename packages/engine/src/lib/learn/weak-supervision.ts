@@ -15,13 +15,20 @@ import { choice, dict, int, real } from '../space/index.ts'
 import {
   add,
   asTensor,
+  concat,
+  div,
+  einsum,
+  eye,
   fromStorage,
+  full,
   item,
   log,
   matmul,
   maximum,
+  minimum,
   mul,
   neg,
+  oneHot,
   reshape,
   sigmoid,
   softmax,
@@ -32,10 +39,37 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
 import { confidence } from './_staged.ts'
-import { type IterativeEstimator, iterative } from './bases/index.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+} from './bases/observable.ts'
+import {
+  type BaseScorePredictChannels,
+  DAWID_SKENE_FIT,
+  type DawidSkeneFitChannels,
+  ELKAN_NOTO_FIT,
+  ELKAN_NOTO_PREDICT,
+  type ElkanNotoFitChannels,
+  LABEL_MODEL_FIT,
+  type LabelModelFitChannels,
+  LINEAR_LOSS_FIT,
+  type LinearLossFitChannels,
+  MULTIPLE_INSTANCE_FIT,
+  MULTIPLE_INSTANCE_PREDICT,
+  type MultipleInstanceFitChannels,
+  PROPORTION_PREDICT,
+  type ProportionPredictChannels,
+  PU_PREDICT,
+  type PuPredictChannels,
+  VOTE_PREDICT,
+  type VotePredictChannels,
+} from './channels.ts'
 import { type Estimator, type Fitted, type LearnData, requireTargets } from './estimator.ts'
 import { matrixView, takeData } from './validation.ts'
 
@@ -615,23 +649,58 @@ const argmaxIndex = (a: ArrayLike<number>, from: number, k: number): number => {
   return best
 }
 
-function dawidSkeneVerbs(p: DawidSkeneParams): DawidSkeneVerbs {
+/**
+ * A query of a model over votes: what the vote of each source says of each class, that added to the log prior, and the
+ * answers, which are read from the posterior.
+ */
+function voteChain(
+  who: string,
+  p: { readonly classes: readonly number[]; readonly priors: readonly number[] },
+  /** The log probability of each vote `[sources, classes, votes]` under the model. */
+  logTable: (sources: number) => Value,
+  posterior: (x: TensorLike) => Float64Array,
+): Chain<ClassifierAnswers, VotePredictChannels> {
   const k = p.classes.length
-  const predict = (x: TensorLike): Tensor => {
-    const post = posteriorFor(p, x)
-    const n = post.length / k
-    return fromStorage(
-      Float64Array.from({ length: n }, (_, i) => p.classes[argmaxIndex(post, i * k, k)] ?? 0),
-      [n],
-      'float64',
-    )
+  return (x, step) => {
+    const post = step('posterior', () => posterior(x))
+    const contributions = step('contributions', () => {
+      const vt = readVotes(x, who, p.classes)
+      // An abstention is a row of zeros, so it adds nothing to any class.
+      const votes = oneHot(fromStorage(vt.v, [vt.n, vt.m], 'int32'), k)
+      return einsum('ijv,jcv->ijc', votes, logTable(vt.m)) as Tensor<'float64'>
+    })
+    return {
+      answers: {
+        predicted: step('predicted', () => {
+          const q = post()
+          return fromStorage(
+            Float64Array.from({ length: q.length / k }, (_, i) => p.classes[argmaxIndex(q, i * k, k)] ?? 0),
+            [q.length / k],
+            'float64',
+          )
+        }),
+        proba: step('proba', () => fromStorage(post(), [post().length / k, k], 'float64')),
+      },
+      channels: {
+        'query/contributions': step('query/contributions', () => contributions()),
+        'query/score': step(
+          'query/score',
+          () => add(log(maximum(asTensor(p.priors), 1e-300)), sum(contributions(), 1)) as Tensor<'float64'>,
+        ),
+      },
+    }
   }
+}
+
+function dawidSkeneVerbs(
+  p: DawidSkeneParams,
+  chain: (x: TensorLike) => PredictChain<ClassifierAnswers, VotePredictChannels>,
+): DawidSkeneVerbs {
+  const k = p.classes.length
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
     predict,
-    predictProba: (x) => {
-      const post = posteriorFor(p, x)
-      return fromStorage(post, [post.length / k, k], 'float64')
-    },
+    predictProba: (x) => chain(x).answers.proba(),
     score: (data) => {
       const truth = toFlat(asTensor(requireTargets(data, 'dawidSkene.score')))
       const got = toFlat(predict(data.x))
@@ -658,6 +727,18 @@ const DS_DEFAULTS: DawidSkeneHyper = {
   mSteps: 5,
 }
 
+/** `dawidSkene` with typed observables: nothing is recorded unless switched on. */
+export type DawidSkeneEstimator = ObservableEstimator<
+  DawidSkeneHyper,
+  DawidSkeneState,
+  DawidSkeneParams,
+  DawidSkeneVerbs,
+  never,
+  ClassifierAnswers,
+  DawidSkeneFitChannels,
+  VotePredictChannels
+>
+
 /**
  * The Dawid-Skene label model as an estimator whose `x` is the votes matrix (`-1` abstains): EM over the unknown true
  * labels and the reliability of the sources, in three modes (`full` confusion matrices, `one-coin`, `glad`). The fitted
@@ -677,12 +758,27 @@ const DS_DEFAULTS: DawidSkeneHyper = {
  * toFlat(f.predict([[0, 0, 0], [1, 1, 1]])) // => [0, 1]
  * ```
  */
-export function dawidSkene(
-  hyper: Partial<DawidSkeneHyper> = {},
-): IterativeEstimator<DawidSkeneHyper, DawidSkeneState, DawidSkeneParams, DawidSkeneVerbs> {
+export function dawidSkene(hyper: Partial<DawidSkeneHyper> = {}): DawidSkeneEstimator {
   const h = { ...DS_DEFAULTS, ...hyper }
-  return iterative<DawidSkeneHyper, DawidSkeneState, DawidSkeneParams, DawidSkeneVerbs>(
+  return observable<
+    DawidSkeneHyper,
+    DawidSkeneState,
+    DawidSkeneParams,
+    DawidSkeneVerbs,
+    never,
+    ClassifierAnswers,
+    DawidSkeneFitChannels,
+    VotePredictChannels
+  >(
     {
+      channels: { fit: DAWID_SKENE_FIT, predict: VOTE_PREDICT },
+      chain: (p) =>
+        voteChain(
+          'dawidSkene',
+          p,
+          () => log(maximum(asTensor(p.confusions), 1e-300)),
+          (x) => posteriorFor(p, x),
+        ),
       name: 'dawid-skene',
       kind: 'other',
       defaults: h,
@@ -711,8 +807,7 @@ export function dawidSkene(
           iterations: s.iter,
         }
       },
-      verbs: (p) => dawidSkeneVerbs(p),
-      logs: { 'solver/logLikelihood': Log(), 'solver/change': Log() },
+      verbs: (p, _c, chain) => dawidSkeneVerbs(p, chain),
     },
     h,
   )
@@ -916,6 +1011,36 @@ export interface LabelModelVerbs {
 
 const LM_DEFAULTS: LabelModelHyper = { classes: null, ignore: [], classBalance: null, maxIter: 200, tol: 1e-10 }
 
+/** A query of the label model: each source adds the log probability of its vote under its one accuracy. */
+function labelModelChain(p: LabelModelParams): Chain<ClassifierAnswers, VotePredictChannels> {
+  const k = p.classes.length
+  const logTable = (sources: number): Value => {
+    // A source the model was not fitted on counts as a coin, as in the posterior.
+    const extra = sources - p.accuracies.length
+    const known = asTensor(p.accuracies.slice(0, sources))
+    const given = extra > 0 ? concat([known, full([extra], 0.5)], 0) : known
+    const a = minimum(maximum(given, 1e-9), 1 - 1e-9)
+    const right = reshape(log(a), [sources, 1, 1])
+    const wrong = reshape(log(div(sub(1, a), k - 1)), [sources, 1, 1])
+    return add(wrong, mul(eye(k), sub(right, wrong)))
+  }
+  return voteChain('labelModel', p, logTable, (x) =>
+    accuracyPosterior(readVotes(x, 'labelModel', p.classes), p.accuracies, p.priors),
+  )
+}
+
+/** `labelModel` with typed observables: nothing is recorded unless switched on. */
+export type LabelModelEstimator = ObservableEstimator<
+  LabelModelHyper,
+  LabelModelState,
+  LabelModelParams,
+  LabelModelVerbs,
+  never,
+  ClassifierAnswers,
+  LabelModelFitChannels,
+  VotePredictChannels
+>
+
 /**
  * The data-programming label model as an estimator whose `x` is the votes of labelling functions (`-1` abstains): the
  * accuracy of each function learnt from the agreements alone (see {@link labelModelAlgorithm}), then the probabilistic
@@ -934,12 +1059,21 @@ const LM_DEFAULTS: LabelModelHyper = { classes: null, ignore: [], classBalance: 
  * f.posterior.length // => 8
  * ```
  */
-export function labelModel(
-  hyper: Partial<LabelModelHyper> = {},
-): IterativeEstimator<LabelModelHyper, LabelModelState, LabelModelParams, LabelModelVerbs> {
+export function labelModel(hyper: Partial<LabelModelHyper> = {}): LabelModelEstimator {
   const h = { ...LM_DEFAULTS, ...hyper }
-  return iterative<LabelModelHyper, LabelModelState, LabelModelParams, LabelModelVerbs>(
+  return observable<
+    LabelModelHyper,
+    LabelModelState,
+    LabelModelParams,
+    LabelModelVerbs,
+    never,
+    ClassifierAnswers,
+    LabelModelFitChannels,
+    VotePredictChannels
+  >(
     {
+      channels: { fit: LABEL_MODEL_FIT, predict: VOTE_PREDICT },
+      chain: labelModelChain,
       name: 'label-model',
       kind: 'other',
       defaults: h,
@@ -997,24 +1131,11 @@ export function labelModel(
           iterations: s.iter,
         }
       },
-      verbs: (p) => {
-        const k = p.classes.length
-        const post = (x: TensorLike): Float64Array =>
-          accuracyPosterior(readVotes(x, 'labelModel', p.classes), p.accuracies, p.priors)
-        const predict = (x: TensorLike): Tensor => {
-          const q = post(x)
-          return fromStorage(
-            Float64Array.from({ length: q.length / k }, (_, i) => p.classes[argmaxIndex(q, i * k, k)] ?? 0),
-            [q.length / k],
-            'float64',
-          )
-        }
+      verbs: (p, _c, chain) => {
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
         return {
           predict,
-          predictProba: (x) => {
-            const q = post(x)
-            return fromStorage(q, [q.length / k, k], 'float64')
-          },
+          predictProba: (x) => chain(x).answers.proba(),
           score: accuracyOf(predict),
           classes: p.classes,
           nFeaturesIn: p.accuracies.length,
@@ -1024,7 +1145,6 @@ export function labelModel(
           posterior: p.posterior,
         }
       },
-      logs: { 'solver/objective': Log(), 'solver/change': Log() },
     },
     h,
   )
@@ -1406,6 +1526,49 @@ const augmented = (
   return { aug: fromStorage(data, [m.n, m.d + 1], 'float64'), n: m.n, d: m.d }
 }
 
+/** A query of the PU classifier: the linear score, what each feature adds to it, and the answer read from its sign. */
+function puChain(p: PuClassifierParams): Chain<Pick<ClassifierAnswers, 'predicted'>, PuPredictChannels> {
+  return (x, step) => {
+    const m = step('rows', () => matrixView(x, 'puClassifier', { nFeatures: p.d }))
+    const scores = step('score', () => {
+      const { n, data } = m()
+      return Float64Array.from({ length: n }, (_, i) =>
+        p.weights.reduce((a, w, j) => a + w * (data[i * p.d + j] ?? 0), p.bias),
+      )
+    })
+    return {
+      answers: {
+        predicted: step('predicted', () =>
+          fromStorage(
+            Float64Array.from(scores(), (v) => (v > 0 ? 1 : 0)),
+            [m().n],
+            'float64',
+          ),
+        ),
+      },
+      channels: {
+        'query/score': step('query/score', () => fromStorage(scores(), [m().n], 'float64')),
+        'query/contributions': step(
+          'query/contributions',
+          () => mul(fromStorageView(m()), asTensor(p.weights)) as Tensor<'float64'>,
+        ),
+      },
+    }
+  }
+}
+
+/** `puClassifier` with typed observables: nothing is recorded unless switched on. */
+export type PuClassifierEstimator = ObservableEstimator<
+  PuClassifierHyper,
+  LbfgsState,
+  PuClassifierParams,
+  PuClassifierVerbs,
+  never,
+  Pick<ClassifierAnswers, 'predicted'>,
+  LinearLossFitChannels,
+  PuPredictChannels
+>
+
 /**
  * A linear classifier trained on positive-unlabelled data by minimising {@link puRisk} (uPU, or nnPU with
  * `nonNegative`) with L-BFGS, one iteration per step; the targets are 1 for a labelled positive and 0 for an unlabelled
@@ -1424,9 +1587,7 @@ const augmented = (
  * toFlat(f.predict([[2.8], [-2.8]])) // => [1, 0]
  * ```
  */
-export function puClassifier(
-  hyper: Partial<PuClassifierHyper> = {},
-): IterativeEstimator<PuClassifierHyper, LbfgsState, PuClassifierParams, PuClassifierVerbs> {
+export function puClassifier(hyper: Partial<PuClassifierHyper> = {}): PuClassifierEstimator {
   const h: PuClassifierHyper = { prior: 0.5, loss: 'logistic', nonNegative: true, l2: 1e-3, maxIter: 200, ...hyper }
   const build = (data: LearnData, c: PuClassifierHyper): { alg: Algorithm<LbfgsState>; aug: Tensor; d: number } => {
     const { aug, d } = augmented(data.x, 'puClassifier')
@@ -1439,8 +1600,19 @@ export function puClassifier(
     }
     return { alg: lbfgsAlgorithm(objective, new Float64Array(d + 1), { maxIterations: c.maxIter }), aug, d }
   }
-  return iterative<PuClassifierHyper, LbfgsState, PuClassifierParams, PuClassifierVerbs>(
+  return observable<
+    PuClassifierHyper,
+    LbfgsState,
+    PuClassifierParams,
+    PuClassifierVerbs,
+    never,
+    Pick<ClassifierAnswers, 'predicted'>,
+    LinearLossFitChannels,
+    PuPredictChannels
+  >(
     {
+      channels: { fit: LINEAR_LOSS_FIT, predict: PU_PREDICT },
+      chain: puChain,
       name: 'pu-classifier',
       kind: 'classifier',
       defaults: h,
@@ -1467,28 +1639,11 @@ export function puClassifier(
           negativeRisk: item(r.negativeRisk),
         }
       },
-      verbs: (p) => {
-        const decide = (x: TensorLike): Tensor => {
-          const m = matrixView(x, 'puClassifier', { nFeatures: p.d })
-          return fromStorage(
-            Float64Array.from({ length: m.n }, (_, i) =>
-              p.weights.reduce((a, w, j) => a + w * (m.data[i * p.d + j] ?? 0), p.bias),
-            ),
-            [m.n],
-            'float64',
-          )
-        }
-        const predict = (x: TensorLike): Tensor => {
-          const z = toFlat(decide(x))
-          return fromStorage(
-            Float64Array.from(z, (v) => (v > 0 ? 1 : 0)),
-            [z.length],
-            'float64',
-          )
-        }
+      verbs: (p, _c, chain) => {
+        const decide = (x: TensorLike): Tensor => chain(x).channels['query/score']()
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
         return { predict, decisionFunction: decide, score: accuracyOf(predict), classes: [0, 1], nFeaturesIn: p.d }
       },
-      logs: { 'solver/loss': Log(), 'solver/gradNorm': Log() },
     },
     h,
   )
@@ -1528,6 +1683,61 @@ export interface ElkanNotoVerbs {
   readonly prior: number
 }
 
+/** A query of an Elkan-Noto classifier: the base's probability of being labelled, divided by the label frequency. */
+function elkanNotoChain(p: ElkanNotoParams, base: Estimator): Chain<ClassifierAnswers, BaseScorePredictChannels> {
+  // At step 0 the base estimator is not fitted yet (there is no model to revive): every row is unlabelled.
+  const f = p.model === null ? undefined : base.revive(p.model)
+  const pos = (f?.classes ?? []).indexOf(1)
+  return (x, step) => {
+    const labelled = step('base', () => {
+      if (f === undefined) return new Float64Array(matrixView(x, 'elkanNoto').n)
+      const pr = Float64Array.from(toFlat((f.predictProba as NonNullable<typeof f.predictProba>)(x)))
+      const k = (f.classes ?? []).length
+      return Float64Array.from({ length: pr.length / k }, (_, i) => pr[i * k + (pos < 0 ? k - 1 : pos)] ?? 0)
+    })
+    const proba = step('proba', () => {
+      const g = labelled()
+      const out = new Float64Array(g.length * 2)
+      for (let i = 0; i < g.length; i++) {
+        const q = Math.min(1, (g[i] ?? 0) / Math.max(p.labelFrequency, 1e-12))
+        out[i * 2] = 1 - q
+        out[i * 2 + 1] = q
+      }
+      return out
+    })
+    return {
+      answers: {
+        predicted: step('predicted', () => {
+          const q = proba()
+          return fromStorage(
+            Float64Array.from({ length: q.length / 2 }, (_, i) => ((q[i * 2 + 1] ?? 0) >= 0.5 ? 1 : 0)),
+            [q.length / 2],
+            'float64',
+          )
+        }),
+        proba: step('probabilities', () => fromStorage(proba(), [proba().length / 2, 2], 'float64')),
+      },
+      channels: {
+        'query/score': step('query/score', () => ({
+          values: fromStorage(labelled(), [labelled().length], 'float64'),
+        })),
+      },
+    }
+  }
+}
+
+/** `elkanNoto` with typed observables: nothing is recorded unless switched on. */
+export type ElkanNotoEstimator = ObservableEstimator<
+  { readonly base: Estimator; readonly holdout: number },
+  ElkanNotoState,
+  ElkanNotoParams,
+  ElkanNotoVerbs,
+  never,
+  ClassifierAnswers,
+  ElkanNotoFitChannels,
+  BaseScorePredictChannels
+>
+
 /**
  * Positive-unlabelled learning by the method of Elkan and Noto (2008): a base classifier `g` is trained to tell labelled
  * rows from unlabelled ones, `c` is its mean score on the labelled positives of a held-out part of the data (the label frequency), and
@@ -1546,19 +1756,22 @@ export interface ElkanNotoVerbs {
  * f.prior > 0 && f.prior < 1 // => true
  * ```
  */
-export function elkanNoto(
-  base: Estimator,
-  hyper: { readonly holdout?: number } = {},
-): IterativeEstimator<
-  { readonly base: Estimator; readonly holdout: number },
-  ElkanNotoState,
-  ElkanNotoParams,
-  ElkanNotoVerbs
-> {
+export function elkanNoto(base: Estimator, hyper: { readonly holdout?: number } = {}): ElkanNotoEstimator {
   const h = { base, holdout: hyper.holdout ?? 0.2 }
   type H = typeof h
-  return iterative<H, ElkanNotoState, ElkanNotoParams, ElkanNotoVerbs>(
+  return observable<
+    H,
+    ElkanNotoState,
+    ElkanNotoParams,
+    ElkanNotoVerbs,
+    never,
+    ClassifierAnswers,
+    ElkanNotoFitChannels,
+    BaseScorePredictChannels
+  >(
     {
+      channels: { fit: ELKAN_NOTO_FIT, predict: ELKAN_NOTO_PREDICT },
+      chain: (p, c) => elkanNotoChain(p, c.base),
       name: 'elkan-noto',
       kind: 'classifier',
       defaults: h,
@@ -1630,37 +1843,11 @@ export function elkanNoto(
         prior: s.prior,
         d: matrixView(data.x, 'elkanNoto').d,
       }),
-      verbs: (p, c) => {
-        // At step 0 the base estimator is not fitted yet (there is no model to revive): every row is unlabelled.
-        const f = p.model === null ? undefined : c.base.revive(p.model)
-        const pos = (f?.classes ?? []).indexOf(1)
-        const proba = (x: TensorLike): Float64Array => {
-          if (f === undefined)
-            return Float64Array.from({ length: matrixView(x, 'elkanNoto').n * 2 }, (_, i) => 1 - (i % 2))
-          const pr = Float64Array.from(toFlat((f.predictProba as NonNullable<typeof f.predictProba>)(x)))
-          const k = (f.classes ?? []).length
-          const out = new Float64Array((pr.length / k) * 2)
-          for (let i = 0; i < pr.length / k; i++) {
-            const q = Math.min(1, (pr[i * k + (pos < 0 ? k - 1 : pos)] ?? 0) / Math.max(p.labelFrequency, 1e-12))
-            out[i * 2] = 1 - q
-            out[i * 2 + 1] = q
-          }
-          return out
-        }
-        const predict = (x: TensorLike): Tensor => {
-          const q = proba(x)
-          return fromStorage(
-            Float64Array.from({ length: q.length / 2 }, (_, i) => ((q[i * 2 + 1] ?? 0) >= 0.5 ? 1 : 0)),
-            [q.length / 2],
-            'float64',
-          )
-        }
+      verbs: (p, _c, chain) => {
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
         return {
           predict,
-          predictProba: (x) => {
-            const q = proba(x)
-            return fromStorage(q, [q.length / 2, 2], 'float64')
-          },
+          predictProba: (x) => chain(x).answers.proba(),
           score: accuracyOf(predict),
           classes: [0, 1],
           nFeaturesIn: p.d,
@@ -1668,7 +1855,6 @@ export function elkanNoto(
           prior: p.prior,
         }
       },
-      logs: { 'solver/labelFrequency': Log(), 'solver/prior': Log() },
     },
     h,
   )
@@ -1742,6 +1928,51 @@ export interface LabelProportionVerbs {
   readonly nFeaturesIn: number
 }
 
+/** A query of the proportion classifier: the linear score of each class, what each feature adds to it, the softmax. */
+function proportionChain(p: LabelProportionParams): Chain<ClassifierAnswers, ProportionPredictChannels> {
+  const k = p.classes.length
+  const w = fromStorage(Float64Array.from(p.weights), [p.d + 1, k], 'float64')
+  return (x, step) => {
+    const design = step('design', () => augmented(x, 'labelProportions', p.d))
+    const scores = step('score', () => matmul(design().aug, w) as Tensor<'float64'>)
+    const proba = step('proba', () => asTensor(softmax(scores(), -1)) as Tensor)
+    return {
+      answers: {
+        predicted: step('predicted', () => {
+          const pr = toFlat(proba())
+          return fromStorage(
+            Float64Array.from({ length: pr.length / k }, (_, i) => p.classes[argmaxIndex(pr, i * k, k)] ?? 0),
+            [pr.length / k],
+            'float64',
+          )
+        }),
+        proba,
+      },
+      channels: {
+        'query/score': step('query/score', () => scores()),
+        'query/contributions': step('query/contributions', () => {
+          const m = matrixView(x, 'labelProportions', { nFeatures: p.d })
+          // The last row of the weights is the bias, which no feature multiplies.
+          const slopes = fromStorage(Float64Array.from(p.weights.slice(0, p.d * k)), [p.d, k], 'float64')
+          return mul(reshape(fromStorageView(m), [m.n, p.d, 1]), slopes) as Tensor<'float64'>
+        }),
+      },
+    }
+  }
+}
+
+/** `labelProportionClassifier` with typed observables: nothing is recorded unless switched on. */
+export type LabelProportionEstimator = ObservableEstimator<
+  LabelProportionHyper,
+  LbfgsState,
+  LabelProportionParams,
+  LabelProportionVerbs,
+  never,
+  ClassifierAnswers,
+  LinearLossFitChannels,
+  ProportionPredictChannels
+>
+
 /**
  * Learning from label proportions (Quadrianto et al. 2009; the proportion loss of Ardehaly and Culotta): only the class
  * proportions of bags of instances are known, and a softmax-linear model is trained so that its predicted class
@@ -1760,9 +1991,7 @@ export interface LabelProportionVerbs {
  * labelProportionClassifier().with({ l2: 0.01 }).fit(data).classes // => [0, 1]
  * ```
  */
-export function labelProportionClassifier(
-  hyper: Partial<LabelProportionHyper> = {},
-): IterativeEstimator<LabelProportionHyper, LbfgsState, LabelProportionParams, LabelProportionVerbs> {
+export function labelProportionClassifier(hyper: Partial<LabelProportionHyper> = {}): LabelProportionEstimator {
   const h: LabelProportionHyper = { l2: 1e-3, maxIter: 300, ...hyper }
   const read = (
     data: LearnData,
@@ -1805,8 +2034,19 @@ export function labelProportionClassifier(
     const cross = neg(sum(mul(weights, mul(r.target, logq))))
     return add(cross, mul(sum(mul(w, w)), l2 / 2))
   }
-  return iterative<LabelProportionHyper, LbfgsState, LabelProportionParams, LabelProportionVerbs>(
+  return observable<
+    LabelProportionHyper,
+    LbfgsState,
+    LabelProportionParams,
+    LabelProportionVerbs,
+    never,
+    ClassifierAnswers,
+    LinearLossFitChannels,
+    ProportionPredictChannels
+  >(
     {
+      channels: { fit: LINEAR_LOSS_FIT, predict: PROPORTION_PREDICT },
+      chain: proportionChain,
       name: 'label-proportions',
       kind: 'classifier',
       defaults: h,
@@ -1827,24 +2067,11 @@ export function labelProportionClassifier(
           loss: item(lossOf(r, w, 0)),
         }
       },
-      verbs: (p) => {
-        const k = p.classes.length
-        const w = fromStorage(Float64Array.from(p.weights), [p.d + 1, k], 'float64')
-        const proba = (x: TensorLike): Tensor => {
-          const { aug } = augmented(x, 'labelProportions', p.d)
-          return asTensor(softmax(matmul(aug, w), -1)) as Tensor
-        }
-        const predict = (x: TensorLike): Tensor => {
-          const pr = toFlat(proba(x))
-          return fromStorage(
-            Float64Array.from({ length: pr.length / k }, (_, i) => p.classes[argmaxIndex(pr, i * k, k)] ?? 0),
-            [pr.length / k],
-            'float64',
-          )
-        }
+      verbs: (p, _c, chain) => {
+        const proba = (x: TensorLike): Tensor => chain(x).answers.proba()
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
         return { predict, predictProba: proba, score: accuracyOf(predict), classes: p.classes, nFeaturesIn: p.d }
       },
-      logs: { 'solver/loss': Log(), 'solver/gradNorm': Log() },
     },
     h,
   )
@@ -1995,6 +2222,40 @@ export function multipleInstanceAlgorithm(
 const fromStorageView = (m: { n: number; d: number; data: Float64Array }): Tensor =>
   fromStorage(m.data, [m.n, m.d], 'float64')
 
+/** A query of a multiple-instance classifier: the base model's decision value of each instance and its sign. */
+function instanceChain(f: Fitted): Chain<Pick<ClassifierAnswers, 'predicted'>, BaseScorePredictChannels> {
+  return (x, step) => {
+    const values = step('values', () => confidence(f, x))
+    return {
+      answers: {
+        predicted: step('predicted', () => {
+          const z = values()
+          return fromStorage(
+            Float64Array.from(z, (v) => (v > 0 ? 1 : 0)),
+            [z.length],
+            'float64',
+          )
+        }),
+      },
+      channels: {
+        'query/score': step('query/score', () => ({ values: fromStorage(values(), [values().length], 'float64') })),
+      },
+    }
+  }
+}
+
+/** `multipleInstanceSvm` with typed observables: nothing is recorded unless switched on. */
+export type MultipleInstanceEstimator = ObservableEstimator<
+  MultipleInstanceHyper,
+  MultipleInstanceState,
+  MultipleInstanceParams,
+  MultipleInstanceVerbs,
+  never,
+  Pick<ClassifierAnswers, 'predicted'>,
+  MultipleInstanceFitChannels,
+  BaseScorePredictChannels
+>
+
 /**
  * Multiple-instance learning with an SVM (or any binary classifier with a decision function) as the base: the mi-SVM and
  * MI-SVM of Andrews et al. 2002 (see {@link multipleInstanceAlgorithm}). Instances are classified by the base, bags by
@@ -2016,10 +2277,21 @@ const fromStorageView = (m: { n: number; d: number; data: Float64Array }): Tenso
 export function multipleInstanceSvm(
   base: Estimator,
   hyper: Partial<Omit<MultipleInstanceHyper, 'base'>> = {},
-): IterativeEstimator<MultipleInstanceHyper, MultipleInstanceState, MultipleInstanceParams, MultipleInstanceVerbs> {
+): MultipleInstanceEstimator {
   const h: MultipleInstanceHyper = { base, mode: 'instance', maxIter: 30, ...hyper }
-  return iterative<MultipleInstanceHyper, MultipleInstanceState, MultipleInstanceParams, MultipleInstanceVerbs>(
+  return observable<
+    MultipleInstanceHyper,
+    MultipleInstanceState,
+    MultipleInstanceParams,
+    MultipleInstanceVerbs,
+    never,
+    Pick<ClassifierAnswers, 'predicted'>,
+    MultipleInstanceFitChannels,
+    BaseScorePredictChannels
+  >(
     {
+      channels: { fit: MULTIPLE_INSTANCE_FIT, predict: MULTIPLE_INSTANCE_PREDICT },
+      chain: (p, c) => instanceChain(c.base.revive(p.model)),
       name: 'multiple-instance-svm',
       kind: 'classifier',
       defaults: h,
@@ -2031,25 +2303,14 @@ export function multipleInstanceSvm(
       algorithm: (data, c) => multipleInstanceAlgorithm(data, c),
       maxSteps: (c) => c.maxIter + 2,
       params: (s, data) => ({ ...s, d: matrixView(data.x, 'multipleInstanceSvm').d }),
-      verbs: (p, c) => {
-        const f: Fitted = c.base.revive(p.model)
-        const decide = (x: TensorLike): Float64Array => confidence(f, x)
-        const predict = (x: TensorLike): Tensor => {
-          const z = decide(x)
-          return fromStorage(
-            Float64Array.from(z, (v) => (v > 0 ? 1 : 0)),
-            [z.length],
-            'float64',
-          )
-        }
+      verbs: (p, _c, chain) => {
+        const decide = (x: TensorLike): Tensor => chain(x).channels['query/score']().values
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
         return {
           predict,
-          decisionFunction: (x) => {
-            const z = decide(x)
-            return fromStorage(z, [z.length], 'float64')
-          },
+          decisionFunction: decide,
           predictBags: (x, bags) => {
-            const z = decide(x)
+            const z = toFlat(decide(x))
             const ids = Array.from(new Set(bags)).sort((a, b) => a - b)
             return fromStorage(
               Float64Array.from(ids, (b) =>
@@ -2069,7 +2330,6 @@ export function multipleInstanceSvm(
           nFeaturesIn: p.d,
         }
       },
-      logs: { 'solver/changes': Log(), 'solver/positives': Log() },
     },
     h,
   )

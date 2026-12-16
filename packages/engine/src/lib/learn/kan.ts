@@ -45,15 +45,21 @@ import { completeOption, dict, int, real, type SpaceValue } from '../space/index
 export { completeOption }
 
 import { asTensor, item, reshape, type Tensor, toFlat, type Value } from '../tensor/index.ts'
-import { type Contract, type DerivedSource, derived } from '../trace/index.ts'
-import type { IterativeSession, IterativeSessionOptions } from './bases/iterative.ts'
+import { type ChannelTable, type Contract, type DerivedSource, derived } from '../trace/index.ts'
+import { sideBySideLayers } from './bases/_trainer.ts'
+import type { IterativeSession } from './bases/iterative.ts'
+import type { ClassifierAnswers, RegressorAnswers } from './bases/observable.ts'
 import {
-  defineTrainer,
-  type TrainerEstimator,
-  type TrainerFitted,
-  type TrainerParams,
-  type TrainerPath,
-} from './bases/trainer.ts'
+  CLASSIFIER_TRAINER_FIT,
+  type ClassifierTrainerFitChannels,
+  type NetworkSteps,
+  type ObservableTrainerEstimator,
+  observableTrainer,
+  REGRESSOR_TRAINER_FIT,
+  type RegressorTrainerFitChannels,
+} from './bases/observable-trainer.ts'
+import type { TrainerFitted, TrainerParams, TrainerPath } from './bases/trainer.ts'
+import { KAN_FIT, KAN_PREDICT, type KanFitChannels, type KanPredictChannels } from './channels.ts'
 import type { FittedFacts, LearnData, Verbs } from './estimator.ts'
 
 /** The paths a KAN trainer's session adds to the trainer base's. */
@@ -163,13 +169,17 @@ export type KanSession = IterativeSession<
   TrainerPath<KanPath>
 >
 
-/** A KAN estimator: the trainer base's, with the KAN verbs on what it fits. */
-export interface KanEstimator extends Omit<TrainerEstimator<KanHyper, KanPath>, 'fit' | 'with' | 'revive' | 'session'> {
-  session(data: LearnData, options?: IterativeSessionOptions<TrainerPath<KanPath>>): KanSession
-  fit(...args: Parameters<TrainerEstimator<KanHyper, KanPath>['fit']>): KanFitted
-  revive(params: Json): KanFitted
-  with(changes: Partial<KanHyper>): KanEstimator
-}
+/**
+ * A KAN estimator: the trainer base's with typed observables and the KAN verbs on what it fits. The defaults are those
+ * of the regressor; the classifier's has a classifier's answers and curves.
+ */
+export type KanEstimator<
+  A = RegressorAnswers,
+  F = RegressorTrainerFitChannels & KanFitChannels,
+> = ObservableTrainerEstimator<KanHyper, KanPath, KanVerbs, A, F, KanPredictChannels>
+
+/** The classifier's {@link KanEstimator}. */
+export type KanClassifierEstimator = KanEstimator<ClassifierAnswers, ClassifierTrainerFitChannels & KanFitChannels>
 
 /** About `count` rows spread evenly over the data, as `[m, d]`. */
 export function referenceRows(x: Value, count: number): Value {
@@ -266,21 +276,45 @@ function verbsOf(
 
 const targetLike = (t: Value, shapeOf: Value): Value => reshape(t, shapeOf.shape)
 
-function kanTrainer(kind: 'regressor' | 'classifier', changes: Partial<KanHyper> = {}): KanEstimator {
-  const hyper: KanHyper = {
+/** A query of a KAN: the output, the values at the hidden nodes and the value on every edge. */
+function kanQuery(
+  model: Module,
+  state: { readonly params: Params; readonly buffers: Params },
+): NetworkSteps<KanPredictChannels> {
+  const kan = model as KAN
+  return (x, step, forward) => {
+    const traced = step('layers', () => kan.trace(state.params, x, state.buffers))
+    const rows = (): number => asTensor(x).shape[0] ?? 0
+    return {
+      'query/score': step('query/score', () => forward() as Tensor<'float64'>),
+      'query/activations': step('query/activations', () => sideBySideLayers(traced().inputs.slice(1), rows())),
+      'query/edges': step('query/edges', () => sideBySideLayers(traced().activations, rows())),
+    }
+  }
+}
+
+function kanTrainer<A, F>(kind: 'regressor' | 'classifier'): KanEstimator<A, F> {
+  const completed = (changes: Partial<KanHyper>): KanHyper => ({
     ...KAN_DEFAULTS,
     ...changes,
     basis: completeOption(kanBases, changes.basis ?? KAN_DEFAULTS.basis),
     base: completeOption(kanBaseFunctions, changes.base ?? KAN_DEFAULTS.base),
     optimiser: completeOption(optimisers, changes.optimiser ?? KAN_DEFAULTS.optimiser),
-  }
+  })
+  const curves = kind === 'classifier' ? CLASSIFIER_TRAINER_FIT : REGRESSOR_TRAINER_FIT
   const outputsOf = (data: LearnData): number => {
     if (kind === 'classifier') return Math.max(2, new Set(toFlat(asTensor(data.y ?? [0, 1]))).size)
     const y = data.y === undefined ? undefined : asTensor(data.y)
     return y === undefined || y.shape.length < 2 ? 1 : (y.shape[1] ?? 1)
   }
-  const base = defineTrainer<KanHyper, KanPath>(
+  return observableTrainer<KanHyper, KanPath, KanVerbs, A, F, KanPredictChannels>(
     {
+      channels: {
+        fit: { ...curves, ...KAN_FIT } as unknown as ChannelTable<F>,
+        predict: KAN_PREDICT,
+      },
+      query: kanQuery,
+      update: (h, changes) => completed({ ...h, ...changes }),
       name: kind === 'regressor' ? 'kan-regressor' : 'kan-classifier',
       kind,
       defaults: KAN_DEFAULTS,
@@ -372,15 +406,8 @@ function kanTrainer(kind: 'regressor' | 'classifier', changes: Partial<KanHyper>
         return out as unknown as Contract<TrainState, KanPath>
       },
     },
-    hyper,
+    completed({}),
   )
-  return {
-    ...base,
-    fit: (data, options) => base.fit(data, options) as KanFitted,
-    revive: (params) => base.revive(params) as KanFitted,
-    session: (data, options) => base.session(data, options) as unknown as KanSession,
-    with: (more) => kanTrainer(kind, { ...hyper, ...more }),
-  }
 }
 
 /**
@@ -413,4 +440,4 @@ export const kanRegressor: KanEstimator = kanTrainer('regressor')
  * kanClassifier.name // => 'kan-classifier'
  * ```
  */
-export const kanClassifier: KanEstimator = kanTrainer('classifier')
+export const kanClassifier: KanClassifierEstimator = kanTrainer('classifier')
