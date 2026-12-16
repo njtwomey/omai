@@ -521,6 +521,7 @@ change. "Searched" says what was looked for before proposing, and what the fix r
   `contract()` entries for the likelihood models (`fit/logLikelihood`, `fit/aic`). No new numerical code.
 - **Searched.** `rg "export function (residuals|leverage|hatValues|cooksDistance|influence|vif|conditionNumber|effectiveDegrees...)"`
   over `linear`, `stats`, `learn`, `numerics`, `exposition`: the list above. `exposition/linear.ts` has `coefficientTable` only.
+- **Status (2026-12-16, branch `agent-o17b-gaps`).** Open. Every route to it goes through the estimator bases of `learn`, which another agent is changing, and it adds channel names to some 40 estimators. Question for the owner: should every linear regressor offer `fit/residuals`, `fit/leverage`, `fit/dof` and `fit/rank` as fit channels, off unless switched on?
 
 ### O-F04. The central estimator has no session, and closed-form fits leave no tape (C1, E1, E8)
 
@@ -538,6 +539,7 @@ change. "Searched" says what was looked for before proposing, and what the fix r
   state that their observables are the result and the O-F03 probes (cheaper, no replay). Decision for the owner.
 - **Searched.** `learn/bases/` holds `iterative`, `trainer`, `agent`, `sweep`; no closed-form base. `defineEstimator` and
   `defineExplainedEstimator` accept `tracer` and `policy` through `FitOptions` (so the iterative solvers inside `linearModel` do log).
+- **Status (2026-12-16, branch `agent-o17b-gaps`).** Partly. A one-call fit given a tracer leaves a `<name>/fit` run with its end. A session for closed-form fits is the decision named above.
 
 ### O-F05. Path functions leave no tape (P1 to P5)
 
@@ -552,6 +554,7 @@ change. "Searched" says what was looked for before proposing, and what the fix r
   method over a grid of knobs, one trial per step" (`sweep` at :424). Per step: scalars `deviance`, `df`, `active`; tensor `coefficients`;
   the `event` message kinds LARS already uses; the `regularisationPath` record from the existing builder.
 - **Searched.** The record builders `regularisationPath(` and `crossValidationCurve(` in `optim`, `linear` and `learn`; the bases in `learn/bases/`.
+- **Status (2026-12-16, branch `agent-o17b-gaps`).** Fixed. `glmPath`, `cvGlmPath` and `larsPath` take `tracer`, `policy` and `parent` and record one step per point.
 
 ### O-F06. Declared and never emitted: 18 methods (C9)
 
@@ -563,6 +566,7 @@ change. "Searched" says what was looked for before proposing, and what the fix r
 - **What is missing.** Honest declarations: a viewer that builds its panels from the schema draws empty channels.
 - **Fix.** `vectorSchema` takes whether the method has a gradient and declares `gradNorm` and `grad` only then (one edit, 13
   methods); the other five are a line each (emit it or stop declaring it). Rule R1 of the conformance test keeps it fixed.
+- **Status (2026-12-16, branch `agent-o17b-gaps`).** Fixed. Nothing is declared that cannot be emitted (R1 has no exemption in `optim` or `linear`).
 
 ### O-F07. Counters are partial (C3, S5)
 
@@ -572,6 +576,7 @@ change. "Searched" says what was looked for before proposing, and what the fix r
   `lineSearch` message payload.
 - **Fix.** `ngev` and `nhev` into `vectorSchema` (the state already counts them); `epoch` for the stochastic methods that pass
   over data; tag all of them `quantity: 'evaluations'` (O-F02) so the names stop mattering.
+- **Status (2026-12-16, branch `agent-o17b-gaps`).** Open. `ngev` and `nhev` are on `MinimizeResult`. Putting them on the tape would record two more series on every traced minimiser run, so it waits for the owner's word.
 
 ### O-F08. Failure leaves different traces per method (F1 to F4)
 
@@ -594,6 +599,7 @@ change. "Searched" says what was looked for before proposing, and what the fix r
 - **Fix.** A ratchet in the conformance test: a method may not lose metadata; new methods must declare a direction for scalars
   with a quantity of `objective` or `stationarity` and a shape for tensors; the day-one list is generated and only shrinks. Describe
   `fit/iteration/end` once, in `learn/bases/iterative.ts` (31 estimators at once).
+- **Status (2026-12-16, branch `agent-o17b-gaps`).** Fixed as far as the rules go: quantities, directions, shapes and descriptions, with no exemption left. No metric declares a unit; few have one.
 
 ### O-F10. Contract-based methods end with an empty summary (C5)
 
@@ -603,6 +609,7 @@ change. "Searched" says what was looked for before proposing, and what the fix r
   bfgs); the 116 schema-based methods end with the last observed metrics. A direct run of a contract method also lacks `channels` on
   its run event (a session fills it).
 - **Fix.** When an algorithm has no `observe`, close the run with the last value of each logged scalar (the last logged value is on the tape), or build `schema` from the contract. A core change in `runAlgorithm`'s `close` (`trace/algorithm.ts:240`).
+- **Status (2026-12-16, branch `agent-o17b-gaps`).** Open. The values are on the tape; the end event of a session is empty for every method, contract or not. Question for the owner: should it carry the last value of each logged number?
 
 ### O-F11. No record or view for a solver's convergence (C10)
 
@@ -612,6 +619,7 @@ change. "Searched" says what was looked for before proposing, and what the fix r
   `metricSeries` by name (O-F02).
 - **Fix.** A small `solverRun` record, read from a tape by `quantity` (O-F02), with the pattern of `modelRunFromTape`
   (`exposition/model-run-tape.ts:310`: reads documented paths under any prefix). Not before O-F02.
+- **Status (2026-12-16, branch `agent-o17b-gaps`).** Fixed earlier in 0.1.18: `modelRunFromTape` admits any metric with a quantity and `modelRunConvergence` draws a panel per quantity. There is no separate solver-run record.
 
 ### O-F12. Emitted and undeclared, or logged twice (C9)
 
@@ -621,6 +629,7 @@ change. "Searched" says what was looked for before proposing, and what the fix r
   second set is undeclared; `maximiseEvidenceAlgorithm` emits `evidence/alpha`, `beta`, `gamma`, `logEvidence` (`linear/bayesian.ts:406-409`)
   beside the native `logEvidence`; `minimizer(sgd)` (O-F06).
 - **Fix.** Drop the second set, or declare it. Rule R1.
+- **Status (2026-12-16, branch `agent-o17b-gaps`).** Partly. Both sets are declared now. Dropping one of them changes the names a viewer reads: a question for the owner.
 
 ### O-F13. Eager work in logging paths (C8)
 
@@ -630,6 +639,7 @@ change. "Searched" says what was looked for before proposing, and what the fix r
   already reported). Measured effect at pilot sizes: none for `loggedSolver` at 100,000 parameters, at most 1.2 to 1.9 times for `observe` in
   the minimise family at 2,000 to 5,000 parameters.
 - **Fix.** `if (ctx.wants('solver/gradNorm')) ctx.log('solver/gradNorm', dnrm2(r.grad))` on the 12 calls; AT-3's fix for `observe`.
+- **Status (2026-12-16, branch `agent-o17b-gaps`).** Left: the audit measured no effect at 100,000 parameters, and a guard would ask every hand-built step context for `wants`.
 
 ### O-F14. The default tape of an online learner grows with the stream (O1 to O4)
 
@@ -640,6 +650,7 @@ change. "Searched" says what was looked for before proposing, and what the fix r
   paths with shapes and directions, dear probes, `logs` defaults.
 - **Fix.** Default `logs` with a `Log({ budget })` or `every` for the per-sample paths (the `budget` option exists, `trace/contract.ts`);
   keep the full tape behind `logs: 'all'`.
+- **Status (2026-12-16, branch `agent-o17b-gaps`).** Fixed by the typed channels: a default fit of `perceptron`, `passiveAggressive` or `kernelPerceptron` records its run and end events alone.
 
 ## 7. Conformance test sketch
 

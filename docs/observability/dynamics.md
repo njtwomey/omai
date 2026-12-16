@@ -140,6 +140,7 @@ Status: partly. Both name sets are now declared (`withContract`), so the tape ma
   `pde/failed` exists only in the contract. The harness runs the native side; the contract side of these rows is not checked for never-emitted paths (a session row per method would, 17 more rows).
 - **Fix.** One name set per method: derive the native metrics from the contract (the richer one), or drop the `observe` of a method that has a contract.
 - **Same as the pilot.** O-F12, L-F04 and N-F04.
+- **Status (2026-12-16, branch `agent-o17b-gaps`).** Open. Both name sets are declared; which to drop is a question for the owner.
 
 ### D-F06. Events that say a run is over do not end it, and four events are undescribed (O-F09, O-F06; R2.description 5 rows, R1.never-emitted 1 row)
 
@@ -176,6 +177,7 @@ Status: left for the owner: a quantity `invariant`.
   The closed set of README 2.8 has no word for it, so a viewer must know the names.
 - **Fix.** A quantity `invariant` ("a quantity the system should conserve, or its drift from the start value"), tagged where a metric is exactly it. Not done: the set is closed.
 - **Same as the pilot.** Nothing: no earlier domain conserves anything.
+- **Status (2026-12-16, branch `agent-o17b-gaps`).** Open, a question for the owner (a quantity `invariant`).
 
 ### D-F10. A step that throws leaves a tape with no end (D-B2; no rule; R0 cannot give it a fixture)
 

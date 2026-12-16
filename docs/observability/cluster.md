@@ -113,6 +113,7 @@ Status: fixed, by the decision taken for dynamics (D-F02): HDBSCAN ends `complet
 Status: left: whether these names should become one is a naming decision for the owner. They are different counts, each the natural axis of its method.
 - **Value** low. **Cost** S. **Size** 8 names.
 - **Evidence.** `clusters` (agglomerative, DBSCAN, HDBSCAN), `subclusters` (BIRCH), `unlabelled` (DBSCAN), `exemplars` (affinity propagation), `height` (agglomerative), `stage` and `hdbscan/phase` (biclustering, HDBSCAN). Each is the natural x-axis of its method and none is a quantity of README 2.8.
+- **Status (2026-12-16, branch `agent-o17b-gaps`).** Open, a question for the owner (one name, or a `progress` quantity, for the position in the work).
 
 ## 6. Bugs the harness found, or found on the way
 
