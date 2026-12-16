@@ -41,4 +41,4 @@ Recording what algorithms do and running them as sessions: the `Algorithm` contr
 - function `toleranceStop`: The reason of a run that stopped at a tolerance, with its numbers. `src/lib/trace/algorithm.ts:113` `omai-engine/trace`
 
 - table `observableRules`: The observability rules, by kind of method: required, optional or not applicable. `src/lib/trace/observables.ts:73` `omai-engine/trace`
-- table `valueTypes`: Builders of the value types of channels. `src/lib/trace/shapes.ts:239` `omai-engine/trace`
+- table `valueTypes`: Builders of the value types of channels. `src/lib/trace/shapes.ts:251` `omai-engine/trace`

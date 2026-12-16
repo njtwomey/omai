@@ -5,17 +5,18 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { key } from '../lib/random/index.ts'
 import type { SpaceValue } from '../lib/space/index.ts'
 import {
   type Config,
   type Method,
+  matchesPath,
   type ObservableMethod,
   type Run,
   resolve,
   type Session,
   type Subscription,
   session,
-  stateToJson,
 } from '../lib/trace/index.ts'
 
 /** One method to check. */
@@ -98,16 +99,21 @@ export function describeMethodChannels(rows: readonly MethodRow[]): void {
       const on = method.withObservables({ fit: 'all' }) as unknown as Made
       const s = open(on)
       expect([s.status, s.t]).toEqual([plain.status, plain.t])
-      expect(stateToJson(s.state)).toEqual(stateToJson(plain.state))
+      // As the algorithm saves it: a state may hold closures, which compare by reference.
+      const saved = (state: unknown): unknown => method.make(plain.config, key(3)).serialise?.(state) ?? state
+      expect(saved(s.state)).toEqual(saved(plain.state))
       const observed = (on.observed as (run: Run) => Readonly<Record<string, unknown>>)(s.run())
       const paths = written(s.run())
+      // A channel with a name ending in `*` stands for every path under it.
+      const onTape = (name: string): boolean => paths.some((path) => matchesPath(name, path))
       const missing = catalogue.filter(
-        (c) => c.when === undefined && !paths.includes(c.name) && !(row.never ?? []).includes(c.name),
+        (c) => c.when === undefined && !onTape(c.name) && !(row.never ?? []).includes(c.name),
       )
       expect(missing.map((c) => c.name)).toEqual([])
       // Reading checks every value against the declared type.
-      for (const name of paths.filter((p) => names.includes(p))) expect(observed[name], name).toBeDefined()
-      expect(paths.filter((p) => !names.includes(p) && !subscribed(plain).includes(p))).toEqual([])
+      for (const name of names.filter(onTape)) expect(observed[name], name).toBeDefined()
+      const listed = (path: string): boolean => names.some((name) => matchesPath(name, path))
+      expect(paths.filter((p) => !listed(p) && !subscribed(plain).includes(p))).toEqual([])
     })
   })
 }

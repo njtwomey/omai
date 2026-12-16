@@ -9,7 +9,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type DType, fromStorage, isTensor, type Tensor } from '../tensor/index.ts'
+import { cast, type DType, fromStorage, isTensor, type Tensor } from '../tensor/index.ts'
 import {
   Log,
   type LogSpec,
@@ -22,7 +22,7 @@ import {
   type TensorSource,
   tensor,
 } from './contract.ts'
-import type { Run, TensorRole } from './events.ts'
+import type { Run, TensorEvent, TensorRole } from './events.ts'
 import type { LogContext } from './logging.ts'
 import { messages, metricSeries, tensorSeries } from './query.ts'
 import { stateFromJson, stateToJson } from './serialise.ts'
@@ -161,6 +161,8 @@ const sourceOf = (d: ChannelDecl): ScalarSource | TensorSource | MessageSource =
   if (type.kind === 'number' || type.kind === 'boolean')
     return scalar({ ...own, ...(d.direction === undefined ? {} : { direction: d.direction }) })
   if (type.kind === 'tensor') return tensor({ ...own, role: 'output', shape: type.dims })
+  // A map of tensors is written one path per name, under a pattern (`gibbs/value/*`).
+  if (type.kind === 'map' && type.of.kind === 'tensor') return tensor({ ...own, role: 'output' })
   const fields = type.kind === 'record' ? type.fields : type.kind === 'either' ? type.whenFalse.fields : undefined
   const payload =
     fields === undefined
@@ -348,6 +350,39 @@ function tensorOf(values: readonly number[], shape: readonly number[], dtype: DT
   return fromStorage(Float32Array.from(values), [...shape], 'float32') as unknown as Tensor
 }
 
+/** The tensor of an event, as it was recorded in full. */
+function tensorAt(e: TensorEvent, dtype: DType): Tensor {
+  if (isTensor(e.values)) return e.values.dtype === dtype ? e.values : (cast(e.values, dtype) as Tensor)
+  if (e.values === undefined || e.indices !== undefined)
+    throw new OmaiError(
+      'value',
+      `${e.name}: the tape holds a summary, not the values; ask for it with Log({ detail: 'full' })`,
+    )
+  return tensorOf(e.values, e.shape, dtype, e.name)
+}
+
+/** The tensors written under a pattern, gathered step by step under the part of each path that `*` matched. */
+function recordedByName(
+  run: Run,
+  pattern: string,
+  type: ValueType,
+  root: string | undefined,
+): { readonly steps: readonly number[]; readonly values: readonly unknown[] } {
+  const dtype = type.kind === 'tensor' ? type.dtype : 'float64'
+  const prefix = pattern.slice(0, pattern.indexOf('*'))
+  const steps: number[] = []
+  const values: Record<string, Tensor>[] = []
+  for (const e of run.events) {
+    if (e.type !== 'tensor' || (root !== undefined && e.runId !== root) || !matchesPath(pattern, e.name)) continue
+    if (steps.at(-1) !== e.step) {
+      steps.push(e.step)
+      values.push({})
+    }
+    ;(values.at(-1) as Record<string, Tensor>)[e.name.slice(prefix.length)] = tensorAt(e, dtype)
+  }
+  return { steps, values }
+}
+
 /** The values a channel's path holds on a run, each with its step. */
 function recorded(
   run: Run,
@@ -355,6 +390,7 @@ function recorded(
   type: ValueType,
 ): { readonly steps: readonly number[]; readonly values: readonly unknown[] } {
   const root = run.events.find((e) => e.type === 'run')?.runId
+  if (type.kind === 'map') return recordedByName(run, name, type.of, root)
   if (type.kind === 'number' || type.kind === 'boolean') {
     const series = metricSeries(run, name, root)
     return { steps: series.steps, values: type.kind === 'number' ? series.values : series.values.map((v) => v !== 0) }
@@ -363,15 +399,7 @@ function recorded(
     const events = tensorSeries(run, name, root)
     return {
       steps: events.map((e) => e.step),
-      values: events.map((e) => {
-        if (isTensor(e.values)) return e.values
-        if (e.values === undefined || e.indices !== undefined)
-          throw new OmaiError(
-            'value',
-            `${name}: the tape holds a summary, not the values; ask for it with Log({ detail: 'full' })`,
-          )
-        return tensorOf(e.values, e.shape, type.dtype, name)
-      }),
+      values: events.map((e) => tensorAt(e, type.dtype)),
     }
   }
   const events = messages(run, name).filter((e) => e.runId === root)
