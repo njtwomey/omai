@@ -20,7 +20,11 @@ import {
   scalar,
   type TracePolicy,
   type Tracer,
+  type TraceTarget,
   tensor,
+  toleranceStop,
+  traceTarget,
+  withContract,
 } from '../../trace/index.ts'
 import { type Dag, dag } from '../graphs.ts'
 import { type DataRow, dataVariables, numericColumns } from '../learning/_data.ts'
@@ -139,7 +143,9 @@ export function gesAlgorithm(data: readonly DataRow[], options: GesOptions = {})
     name: 'ges',
     config: { score, maxParents: Number.isFinite(maxParents) ? maxParents : -1 } as Json,
     schema: channels({
-      metrics: { score: { description: 'score of the current equivalence class', direction: 'higher' } },
+      metrics: {
+        score: { description: 'score of the current equivalence class', direction: 'higher', quantity: 'objective' },
+      },
       messages: { move: { description: 'an Insert or Delete operation' } },
     }),
     init: () => {
@@ -469,6 +475,7 @@ export function directLingamAlgorithm(
   return {
     name: 'pgm/direct-lingam',
     config: { variables: names.length, rows: data.length, measure: options.measure ?? 'pwling' },
+    schema: withContract(channels({}), lingamContract),
     init: () => ({
       work: X.map((c) => Float64Array.from(c)),
       remaining: names.map((_, i) => i),
@@ -538,16 +545,14 @@ export function directLingamAlgorithm(
  */
 export function directLingam(
   data: readonly DataRow[],
-  options: { readonly threshold?: number; readonly measure?: 'pwling' | 'nonlinear-correlation' } = {},
+  options: TraceTarget & { readonly threshold?: number; readonly measure?: 'pwling' | 'nonlinear-correlation' } = {},
 ): LingamResult {
   const names = dataVariables(data)
   const X = numericColumns(data, names)
   const d = names.length
   const { order } = runAlgorithm(
     directLingamAlgorithm(data, options.measure === undefined ? {} : { measure: options.measure }),
-    {
-      maxSteps: d + 1,
-    },
+    { maxSteps: d + 1, ...traceTarget(options) },
   ).state
   const threshold = options.threshold ?? 0
   const n = data.length
@@ -753,8 +758,20 @@ export function notearsAlgorithm(data: readonly DataRow[], options: NotearsOptio
       }
       return { W, h, rho, alpha: s.alpha + rho * h, loss: lossAndGrad(W).loss }
     },
-    done: (s, t) => (t > 0 && (s.h <= hTol || s.rho >= rhoMax) ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { h: Number.isFinite(s.h) ? s.h : -1, loss: s.loss, rho: s.rho } }),
+    done: (s, t) => {
+      if (t === 0) return undefined
+      if (Number.isNaN(s.h) || !Number.isFinite(s.loss)) return 'diverged'
+      return s.h <= hTol || s.rho >= rhoMax ? 'converged' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status !== 'converged') return undefined
+      return s.h <= hTol
+        ? toleranceStop('acyclicity constraint below tolerance', s.h, hTol)
+        : toleranceStop('penalty coefficient at its cap, the constraint still above tolerance: h', s.h, hTol)
+    },
+    observe: (s) => ({
+      metrics: { ...(Number.isFinite(s.h) ? { h: s.h } : {}), loss: s.loss, rho: s.rho } as Record<string, number>,
+    }),
   }
 }
 

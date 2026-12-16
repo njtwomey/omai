@@ -8,12 +8,14 @@ import { type Json, OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   message,
   runAlgorithm,
   scalar,
   type TracePolicy,
   type Tracer,
+  withContract,
 } from '../../trace/index.ts'
 import {
   type Factor,
@@ -204,6 +206,17 @@ function eliminationAlgorithm(
   return {
     name: sr.name === 'sum' ? 'variable-elimination' : 'max-product-elimination',
     config: { query: [...query], order: [...p.order], semiring: sr.name },
+    schema: withContract(
+      channels({
+        metrics: { largestFactor: { description: 'entries of the largest intermediate factor so far' } },
+        messages: {
+          [sr.name === 'sum' ? 'eliminate' : 'maxEliminate']: {
+            description: 'the factor left by eliminating a variable',
+          },
+        },
+      }),
+      eliminationRunContract,
+    ),
     init: () => ({ order: p.order, factors: p.factors, eliminated: [], products: [], largest: 0, width: 0 }),
     step: (s, ctx) => {
       const v = s.order[s.eliminated.length] as string

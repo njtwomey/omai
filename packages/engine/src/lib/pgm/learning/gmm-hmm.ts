@@ -11,7 +11,7 @@ import { maxOf, OmaiError } from '../../base/index.ts'
 import { initialCentres } from '../../cluster/index.ts'
 import { foldIn, type Key, normal } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../../trace/index.ts'
 import { choleskyLower } from '../_dense.ts'
 import { type ChainModel, forwardBackward } from '../inference/chain.ts'
 import type { HmmSequence } from './baum-welch.ts'
@@ -170,7 +170,9 @@ export function gmmHmmAlgorithm(
         logLikelihood: {
           description: 'log likelihood of the sequences under the parameters the step started from',
           direction: 'higher',
+          quantity: 'objective',
         },
+        change: { description: 'the gain over the previous step', direction: 'lower', quantity: 'change' },
       },
       tensors: { weights: { role: 'param', description: 'the mixture weights of each state', shape: [K, M] } },
     }),
@@ -229,9 +231,17 @@ export function gmmHmmAlgorithm(
       }
       return { params, logLikelihood, gain: s.logLikelihood === null ? null : logLikelihood - s.logLikelihood }
     },
-    done: (s) => (s.gain !== null && s.gain < tol ? 'converged' : undefined),
+    done: (s) => {
+      if (s.logLikelihood !== null && Number.isNaN(s.logLikelihood)) return 'diverged'
+      return s.gain !== null && s.gain < tol ? 'converged' : undefined
+    },
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('gain in log-likelihood below tolerance', s.gain ?? 0, tol) : undefined,
     observe: (s) => ({
-      metrics: s.logLikelihood === null ? {} : { logLikelihood: s.logLikelihood },
+      metrics: {
+        ...(s.logLikelihood === null ? {} : { logLikelihood: s.logLikelihood }),
+        ...(s.gain === null || !Number.isFinite(s.gain) ? {} : { change: s.gain }),
+      } as Record<string, number>,
       tensors: { weights: { role: 'param', value: s.params.weights.flat(), shape: [K, M] } },
     }),
     serialise: (s) => stateToJson(s),

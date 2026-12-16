@@ -18,7 +18,7 @@ import {
   tensor,
 } from '../trace/index.ts'
 import { augment, EPS, type ResidualNetwork, residualNetwork, sourceSide } from './_residual.ts'
-import { floatsFromJson, floatsToJson } from './_run.ts'
+import { floatsFromJson, floatsToJson, loggedSchema } from './_run.ts'
 import { type Graph, type NodeId, nodeIndex } from './graph.ts'
 import { IndexedQueue } from './structures.ts'
 
@@ -214,6 +214,14 @@ export function maxFlowAlgorithm(
   return {
     name: `graph/max-flow-${method}`,
     config: { nodes: g.n, edges: g.edges.length, source: s, sink: t, method },
+    schema: loggedSchema(flowContract, [
+      'flow/augment',
+      'flow/value',
+      'flow/phase',
+      'flow/residual',
+      'flow/path',
+      'flow/cut',
+    ]),
     init: () => {
       const st: Mutable<MaxFlowState> = {
         residual: Float64Array.from(net.residual),
@@ -385,6 +393,8 @@ export function minCostFlowAlgorithm(
 ): Algorithm<MinCostFlowState, FlowPath> {
   if (!g.directed) throw new OmaiError('value', 'minCostFlow: the graph must be directed')
   if (demand.length !== g.n) throw new OmaiError('value', 'minCostFlow: give one demand per node')
+  for (let v = 0; v < g.n; v++)
+    if (!Number.isFinite(demand[v])) throw new OmaiError('value', `minCostFlow: the demand of node ${v} is not finite`)
   const total = kahanSum(demand)
   if (Math.abs(total) > 1e-9) throw new OmaiError('value', 'minCostFlow: the demands do not sum to zero')
   const m = g.edges.length
@@ -442,6 +452,14 @@ export function minCostFlowAlgorithm(
   return {
     name: 'graph/min-cost-flow',
     config: { nodes: g.n, edges: m, required },
+    schema: loggedSchema(flowContract, [
+      'flow/augment',
+      'flow/value',
+      'flow/cost',
+      'flow/residual',
+      'flow/path',
+      'flow/potential',
+    ]),
     init: () => ({
       residual: Float64Array.from(residual0),
       potential: new Float64Array(nodes),

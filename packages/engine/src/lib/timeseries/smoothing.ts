@@ -20,9 +20,10 @@ import {
   stateFromJson,
   stateToJson,
   type TraceTarget,
+  traceTarget,
 } from '../trace/index.ts'
 import { likelihoodAlgorithm, NO_LIKELIHOOD } from './_ml.ts'
-import { asSeries, targetOf } from './_series.ts'
+import { asSeries } from './_series.ts'
 
 /** The structure of an ETS model: the error, trend and seasonal types. */
 export interface EtsSpec {
@@ -538,7 +539,7 @@ function etsFilterQuick(x: Float64Array, r: Resolved, params: EtsParameters): nu
  */
 export function etsFit(y: ArrayLike<number>, spec: EtsSpec, options: EtsFitOptions = {}): EtsFit {
   const { algorithm, fit } = etsFitAlgorithm(y, spec, options)
-  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300, ...targetOf(options) })
+  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300, ...traceTarget(options) })
   return fit(run.state, run.steps, run.status === 'converged')
 }
 

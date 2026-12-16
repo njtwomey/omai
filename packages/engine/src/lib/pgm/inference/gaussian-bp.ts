@@ -15,6 +15,7 @@ import {
   runAlgorithm,
   type TracePolicy,
   type Tracer,
+  toleranceStop,
 } from '../../trace/index.ts'
 import { matVec, sub } from '../_dense.ts'
 import {
@@ -175,8 +176,10 @@ export function gaussianBpAlgorithm(model: GaussianModel, options: GaussianBpOpt
     name: 'gaussianBeliefPropagation',
     config: { schedule: sequential ? 'sequential' : 'flooding', damping, tol } as Json,
     schema: channels({
-      metrics: { change: { description: 'largest change of a posterior mean', direction: 'lower' } },
-      tensors: { means: { role: 'state', description: 'current posterior means' } },
+      metrics: {
+        change: { description: 'largest change of a posterior mean', direction: 'lower', quantity: 'change' },
+      },
+      tensors: { means: { role: 'state', description: 'current posterior means', shape: [p.variables.length] } },
     }),
     init: () => {
       const P = new Float64Array(m)
@@ -209,8 +212,12 @@ export function gaussianBpAlgorithm(model: GaussianModel, options: GaussianBpOpt
         : t > 0 && s.change <= tol
           ? 'converged'
           : undefined,
+    reason: (s, _t, status) => {
+      if (status === 'converged') return toleranceStop('largest change of a mean below tolerance', s.change, tol)
+      return status === 'diverged' && s.diverged ? 'a message had a precision that is not positive' : undefined
+    },
     observe: (s) => ({
-      metrics: { change: Number.isFinite(s.change) ? s.change : -1 },
+      metrics: Number.isFinite(s.change) ? { change: s.change } : ({} as Record<string, number>),
       tensors: { means: { role: 'state', value: s.means } },
     }),
   }

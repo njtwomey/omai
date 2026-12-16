@@ -69,7 +69,10 @@ describe('local search on eight queens', () => {
     const rec2 = recorder()
     simulatedAnnealing(queensLocal(6, [0, 1, 2, 3, 4, 5]), { tracer: rec2, policy: policies.teaching, seed: 1 })
     expect(validateAgainstSchema(rec2.events, algorithm.schema ?? (undefined as never))).toEqual([])
-    expect(metricSeries(rec2.run(), 'temperature').values[1]).toBeCloseTo(20, 12)
+    // The series starts at step 1: there is no temperature before the first step, so no point for it.
+    const temperature = metricSeries(rec2.run(), 'temperature')
+    expect(temperature.steps[0]).toBe(1)
+    expect(temperature.values[0]).toBeCloseTo(20, 12)
     expect(hillClimbingAlgorithm(queensLocal(4, [0, 0, 0, 0])).schema).toBeDefined()
   })
 

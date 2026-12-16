@@ -15,6 +15,7 @@ import {
   runAlgorithm,
   type TracePolicy,
   type Tracer,
+  toleranceStop,
 } from '../../trace/index.ts'
 import { factorValues, permuteFactor } from '../factor.ts'
 import type { DirectedModel } from '../graphs.ts'
@@ -340,8 +341,12 @@ export function emAlgorithm(
     config: { variables: names, latent: Object.keys(latent), tol, pseudoCount: pseudo } as Json,
     schema: channels({
       metrics: {
-        logLikelihood: { description: 'log-likelihood of the observed data', direction: 'higher' },
-        change: { description: 'largest change of a CPT entry', direction: 'lower' },
+        logLikelihood: {
+          description: 'log-likelihood of the observed data',
+          direction: 'higher',
+          quantity: 'objective',
+        },
+        change: { description: 'largest change of a CPT entry', direction: 'lower', quantity: 'change' },
       },
     }),
     init: (k) => ({
@@ -356,12 +361,20 @@ export function emAlgorithm(
         for (const [k, v] of n.cpt.entries()) change = Math.max(change, Math.abs(v - (s.network.nodes[i]?.cpt[k] ?? 0)))
       return { network, logLikelihood, change }
     },
-    done: (s, t) => (t > 0 && s.change <= tol ? 'converged' : undefined),
+    done: (s, t) => {
+      if (t === 0) return undefined
+      if (Number.isNaN(s.logLikelihood) || Number.isNaN(s.change)) return 'diverged'
+      return s.change <= tol ? 'converged' : undefined
+    },
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('largest change of a CPT entry below tolerance', s.change, tol)
+        : undefined,
     observe: (s) => ({
       metrics: {
-        logLikelihood: Number.isFinite(s.logLikelihood) ? s.logLikelihood : -1,
-        change: Number.isFinite(s.change) ? s.change : -1,
-      },
+        ...(Number.isFinite(s.logLikelihood) ? { logLikelihood: s.logLikelihood } : {}),
+        ...(Number.isFinite(s.change) ? { change: s.change } : {}),
+      } as Record<string, number>,
     }),
   }
 }

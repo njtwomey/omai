@@ -272,6 +272,12 @@ function graphplanEngine(
       return s
     },
     done: (s) => (s.status === 'solved' ? 'converged' : s.status === 'running' ? undefined : 'stopped'),
+    reason: (s, _t, status) => {
+      if (status !== 'stopped') return undefined
+      return s.status === 'failure'
+        ? 'no plan exists: the planning graph has levelled off'
+        : `the search budget ran out (at most ${maxLevels} levels and ${maxNodes} search nodes)`
+    },
     observe: (s) => {
       const top = s.layers[s.layers.length - 1] as Layer
       return { metrics: { levels: s.levels, facts: top.facts.size, mutexes: top.factMutex.size, nogoods: s.nogoods } }

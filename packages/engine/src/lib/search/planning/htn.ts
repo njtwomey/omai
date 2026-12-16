@@ -142,6 +142,7 @@ function htnEngine(domain: HtnDomain, initial: readonly string[], tasks: readonl
       return s
     },
     done: (s) => (s.status === 'solved' ? 'converged' : s.status === 'failure' ? 'stopped' : undefined),
+    reason: (_s, _t, status) => (status === 'stopped' ? 'no decomposition accomplishes the tasks' : undefined),
     observe: (s) => {
       const last = s.tree[s.tree.length - 1]
       return {

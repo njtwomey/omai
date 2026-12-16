@@ -239,6 +239,7 @@ export function ctmcAlgorithm(q: TensorLike, x0: number, horizon: number): Algor
       return { t, x: next, jumps: { item: { t, x: next }, previous: s.jumps }, finished: false }
     },
     done: (s) => (s.finished ? 'completed' : undefined),
+    reason: (s) => ((rates[s.x] ?? 0) <= 0 ? 'the chain reached an absorbing state' : 'the horizon was reached'),
     observe: (s) => ({ metrics: { t: s.t, state: s.x } }),
   }
 }

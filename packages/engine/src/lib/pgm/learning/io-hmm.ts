@@ -14,7 +14,7 @@ import { analyticObjective, newtonAt, type SmoothProblem, smoothSolvers } from '
 import { foldIn, type Key, normal, uniform } from '../../random/index.ts'
 import type { SpaceValue } from '../../space/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, toleranceStop } from '../../trace/index.ts'
 import { solveVector } from '../_dense.ts'
 import { type ChainModel, forwardBackward } from '../inference/chain.ts'
 import type { HmmObservation } from './baum-welch.ts'
@@ -313,7 +313,9 @@ export function ioHmmAlgorithm(
         objective: {
           description: 'penalised log likelihood under the parameters the step started from',
           direction: 'higher',
+          quantity: 'objective',
         },
+        change: { description: 'the gain over the previous step', direction: 'lower', quantity: 'change' },
         logLikelihood: {
           description: 'log likelihood under the parameters the step started from',
           direction: 'higher',
@@ -409,12 +411,19 @@ export function ioHmmAlgorithm(
       const objective = logLikelihood - penalty(s.params, ridge)
       return { params, objective, logLikelihood, gain: s.objective === null ? null : objective - s.objective }
     },
-    done: (s) => (s.gain !== null && s.gain < tol ? 'converged' : undefined),
+    done: (s) => {
+      if (s.objective !== null && Number.isNaN(s.objective)) return 'diverged'
+      return s.gain !== null && s.gain < tol ? 'converged' : undefined
+    },
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('gain in the objective below tolerance', s.gain ?? 0, tol) : undefined,
     observe: (s) => ({
-      metrics:
-        s.objective === null || s.logLikelihood === null
+      metrics: {
+        ...(s.objective === null || s.logLikelihood === null
           ? {}
-          : { objective: s.objective, logLikelihood: s.logLikelihood },
+          : { objective: s.objective, logLikelihood: s.logLikelihood }),
+        ...(s.gain === null || !Number.isFinite(s.gain) ? {} : { change: s.gain }),
+      } as Record<string, number>,
       tensors: { start: { role: 'param', value: s.params.start, shape: [K] } },
     }),
     serialise: (s) => stateToJson(s),

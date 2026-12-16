@@ -445,9 +445,12 @@ export function ratingAlgorithm(
       }
       return { t: s.t + 1, rating, deviation, volatility, logLoss }
     },
-    done: (s) => (s.t >= groups.length ? 'converged' : undefined),
+    done: (s) => {
+      if (Number.isNaN(s.logLoss)) return 'diverged'
+      return s.t >= groups.length ? 'converged' : undefined
+    },
     observe: (s) => ({
-      metrics: { logLoss: s.logLoss },
+      metrics: Number.isNaN(s.logLoss) ? ({} as Record<string, number>) : { logLoss: s.logLoss },
       tensors: { rating: { role: 'state', value: [...s.rating], shape: [nPlayers] } },
     }),
     serialise: (s) => stateToJson(s),

@@ -205,10 +205,11 @@ export function antColonyAlgorithm(distances: TensorLike, options: AntColonyOpti
       return { pheromone: next, best, bestLength, tours, iteration: s.iteration + 1 }
     },
     observe: (s) => ({
-      metrics: {
-        best: s.bestLength,
-        mean: s.tours.length === 0 ? Number.NaN : s.tours.reduce((a, t) => a + tourLength(d, n, t), 0) / s.tours.length,
-      },
+      // Before the first iteration there is no tour, so neither length.
+      metrics:
+        s.tours.length === 0
+          ? {}
+          : { best: s.bestLength, mean: s.tours.reduce((a, t) => a + tourLength(d, n, t), 0) / s.tours.length },
       tensors: { pheromone: { role: 'state', value: s.pheromone, shape: [n, n] } },
     }),
   }
@@ -360,7 +361,11 @@ export function discreteParticleSwarmAlgorithm(
       const positions = velocities.map((v) => v.map((vi) => (d.uniform() < sigmoid(vi) ? 1 : 0)))
       const f = positions.map(fitness)
       const personal = s.personal.map((p, i) => ((f[i] ?? 0) > (s.personalFitness[i] ?? 0) ? (positions[i] ?? p) : p))
-      const personalFitness = s.personalFitness.map((pf, i) => Math.max(pf, f[i] ?? pf))
+      // By the same comparison as the positions above, so that a score that is not a number replaces neither.
+      const personalFitness = s.personalFitness.map((pf, i) => {
+        const now = f[i] ?? pf
+        return now > pf || Number.isNaN(pf) ? now : pf
+      })
       const b = argmaxOf(personalFitness)
       const improved = (personalFitness[b] ?? Number.NEGATIVE_INFINITY) > s.bestFitness
       return {
@@ -374,7 +379,11 @@ export function discreteParticleSwarmAlgorithm(
         evaluations: s.evaluations + particles,
       }
     },
-    done: (s) => (options.target !== undefined && s.bestFitness >= options.target ? 'converged' : undefined),
+    done: (s) => {
+      if (Number.isNaN(s.bestFitness)) return 'diverged'
+      return options.target !== undefined && s.bestFitness >= options.target ? 'converged' : undefined
+    },
+    reason: (_s, _t, status) => (status === 'diverged' ? 'the best fitness is not a number' : undefined),
     observe: (s) => ({
       metrics: {
         best: s.bestFitness,

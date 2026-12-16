@@ -7,8 +7,8 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type Algorithm, type Contract, defineContract, runAlgorithm, scalar, tensor } from '../trace/index.ts'
-import { codec, weightFunction } from './_run.ts'
-import { type Graph, type NodeId, nodeIndex } from './graph.ts'
+import { codec, loggedSchema, runFields, weightFunction } from './_run.ts'
+import { type Graph, type GraphRunOptions, type NodeId, nodeIndex } from './graph.ts'
 import { type PathOptions, reconstructPath, type WeightedPath } from './paths.ts'
 import { dijkstraAlgorithm } from './shortest-paths.ts'
 
@@ -115,6 +115,7 @@ export function yenAlgorithm(
   return {
     name: 'graph/yen',
     config: { nodes: g.n, source: s, target: t, k },
+    schema: loggedSchema(yenContract),
     init: () => {
       const first = shortest(s)
       const p0 = reconstructPath(first.predecessor, s, t)
@@ -208,10 +209,11 @@ export function kShortestPaths(
   source: NodeId,
   target: NodeId,
   k: number,
-  options: PathOptions = {},
+  options: PathOptions & GraphRunOptions = {},
 ): WeightedPath[] {
   if (!Number.isFinite(k)) throw new OmaiError('value', 'kShortestPaths: k must be finite')
   const { found } = runAlgorithm(yenAlgorithm(g, source, target, k, options), {
+    ...runFields(options),
     maxSteps: Number.MAX_SAFE_INTEGER,
   }).state
   return [...found]

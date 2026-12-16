@@ -40,7 +40,7 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, toleranceStop } from '../trace/index.ts'
 import { type Graph, type GraphRunOptions, isGraph } from './graph.ts'
 import { adjacencyMatrix, laplacian, laplacianCsr, normalisedAdjacency, normalisedLaplacian } from './matrices.ts'
 
@@ -667,8 +667,14 @@ export function spectralEmbeddingAlgorithm(
     name: 'spectral-subspace-iteration',
     config: { k, tol } as Json,
     schema: channels({
-      metrics: { residual: { description: 'largest Ritz residual |L v - lambda v|', direction: 'lower' } },
-      tensors: { values: { role: 'state', description: 'Ritz values of the normalised Laplacian' } },
+      metrics: {
+        residual: {
+          description: 'largest Ritz residual |L v - lambda v|',
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
+      },
+      tensors: { values: { role: 'state', description: 'Ritz values of the normalised Laplacian', shape: [k] } },
     }),
     init: (key) => rayleighRitz(orthonormal(Float64Array.from(normal(foldIn(key, 0), [n * k]).data))),
     step: (s) => {
@@ -676,7 +682,9 @@ export function spectralEmbeddingAlgorithm(
       const m = Float64Array.from(s.basis, (b, i) => 2 * b - (lb[i] ?? 0))
       return rayleighRitz(orthonormal(m))
     },
-    done: (s) => (s.residual <= tol ? 'converged' : undefined),
+    done: (s) => (s.residual <= tol ? 'converged' : Number.isNaN(s.residual) ? 'diverged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('the Ritz residual below tolerance', s.residual, tol) : undefined,
     observe: (s) => ({ metrics: { residual: s.residual }, tensors: { values: { role: 'state', value: s.values } } }),
   }
 }

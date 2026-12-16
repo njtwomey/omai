@@ -25,14 +25,17 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../trace/index.ts'
-import { primalNumbers } from './_shared.ts'
+import { primalNumbers, traceOf } from './_shared.ts'
+import type { TraceOptions } from './paths.ts'
 
 function kernelOf(l: TensorLike, where: string): { l: Value; n: number } {
   const v = asFloat(asTensor(l))
@@ -280,6 +283,7 @@ function dppSteps(
   return {
     name,
     config: { ...config, n },
+    schema: withContract(channels({}), dppContract),
     init: () => {
       const basis = initialBasis()
       return { basis, chosen: [], kept: basis.length }
@@ -289,10 +293,13 @@ function dppSteps(
       if (ctx.wants('dpp/kept')) ctx.log('dpp/kept', s.kept)
       if (ctx.wants('dpp/item')) ctx.log('dpp/item', r.pick)
       if (ctx.wants('dpp/probability')) ctx.log('dpp/probability', r.probability)
-      if (ctx.wants('dpp/basis')) ctx.log('dpp/basis', Float64Array.from(r.basis.flat()))
+      if (ctx.wants('dpp/basis')) {
+        ctx.log('dpp/basis', fromStorage(Float64Array.from(r.basis.flat()), [r.basis.length, n], 'float64'))
+      }
       return { basis: r.basis, chosen: [...s.chosen, r.pick], kept: s.kept }
     },
     done: (s) => (s.basis.length === 0 ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? 'every kept eigenvector has given an item' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as DppState,
   }
@@ -348,9 +355,9 @@ export function dppAlgorithm(key: Key, l: TensorLike, k?: number): Algorithm<Dpp
   })
 }
 
-function runDpp(key: Key, l: TensorLike, k: number | undefined): number[] {
+function runDpp(key: Key, l: TensorLike, k: number | undefined, options: TraceOptions): number[] {
   const { n } = kernelOf(l, k === undefined ? 'sampleDpp' : 'sampleKDpp')
-  const s = runAlgorithm(dppAlgorithm(key, l, k), { maxSteps: n + 1 }).state
+  const s = runAlgorithm(dppAlgorithm(key, l, k), { ...traceOf(options), maxSteps: n + 1 }).state
   return [...s.chosen].sort((a, b) => a - b)
 }
 
@@ -371,8 +378,8 @@ function runDpp(key: Key, l: TensorLike, k: number | undefined): number[] {
  * sampleDpp(key(0), [[1e9, 0], [0, 1e9]]) // => [0, 1]
  * ```
  */
-export function sampleDpp(key: Key, l: TensorLike): number[] {
-  return runDpp(key, l, undefined)
+export function sampleDpp(key: Key, l: TensorLike, options: TraceOptions = {}): number[] {
+  return runDpp(key, l, undefined, options)
 }
 
 /**
@@ -392,8 +399,8 @@ export function sampleDpp(key: Key, l: TensorLike): number[] {
  * sampleKDpp(key(0), [[2, 0.5, 0], [0.5, 1, 0.2], [0, 0.2, 1]], 2).length // => 2
  * ```
  */
-export function sampleKDpp(key: Key, l: TensorLike, k: number): number[] {
-  return runDpp(key, l, k)
+export function sampleKDpp(key: Key, l: TensorLike, k: number, options: TraceOptions = {}): number[] {
+  return runDpp(key, l, k, options)
 }
 
 /**

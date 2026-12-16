@@ -17,6 +17,7 @@ import {
   noteFrontier,
   observer,
   PATH_SCHEMA,
+  pathReason,
   solved,
   stopper,
 } from './_engine.ts'
@@ -160,6 +161,7 @@ export function bestFirstEngine<S, A>(
       return s
     },
     done: stopper(maxExpansions),
+    reason: pathReason(maxExpansions),
     observe: observer(problem),
   }
 }

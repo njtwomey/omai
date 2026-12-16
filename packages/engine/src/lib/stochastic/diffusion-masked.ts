@@ -42,6 +42,7 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   Log,
   type LogSpec,
@@ -49,7 +50,9 @@ import {
   stateFromJson,
   stateToJson,
   tensor as tensorSource,
+  withContract,
 } from '../trace/index.ts'
+import { divergedState, withShapes } from './_shared.ts'
 
 // --- The masking schedule ----------------------------------------------------------------------------------------------
 
@@ -303,6 +306,8 @@ export interface UnmaskState {
   /** The diffusion time: 1 before the first step, 0 after the last. */
   readonly t: number
   readonly step: number
+  /** Whether the model gave a probability that was not finite, which ends the run. */
+  readonly undefinedProbabilities?: boolean
 }
 
 /** The paths an unmasking run logs. */
@@ -330,6 +335,11 @@ export const unmaskDefaults: Readonly<Record<UnmaskPath, LogSpec>> = {
   'unmask/masked': Log(),
   'unmask/time': Log(),
   'unmask/step': Log(),
+}
+
+/** Whether the model gave a probability that is not finite at a position that was still hidden. */
+function lostProbabilities(probs: Value, masked: Tensor): boolean {
+  return divergedState(where(reshape(masked, [masked.shape[0] ?? 0, 1]), probs, 0)) !== undefined
 }
 
 /** Options of {@link unmaskSampler}. */
@@ -392,6 +402,10 @@ export function unmaskSampler(options: UnmaskSamplerOptions): Algorithm<UnmaskSt
   return {
     name: options.name ?? 'unmask',
     config: { length, steps, schedule: schedule.name, order, maskId, rounding },
+    schema: withShapes(withContract(channels({}), unmaskContract), {
+      'unmask/tokens': [length],
+      'unmask/revealedAt': [length],
+    }),
     init: () => ({
       tokens: cast(full([length], maskId), 'int32') as Tensor,
       masked: cast(ones([length]), 'bool') as Tensor,
@@ -419,6 +433,9 @@ export function unmaskSampler(options: UnmaskSamplerOptions): Algorithm<UnmaskSt
         revealedAt: where(reveal, s.step + 1, s.revealedAt) as Tensor,
         t: 1 - (s.step + 1) / steps,
         step: s.step + 1,
+        ...(s.undefinedProbabilities === true || lostProbabilities(probs, s.masked)
+          ? { undefinedProbabilities: true }
+          : {}),
       }
       ctx.log('unmask/tokens', next.tokens)
       ctx.log('unmask/revealedAt', next.revealedAt)
@@ -427,7 +444,13 @@ export function unmaskSampler(options: UnmaskSamplerOptions): Algorithm<UnmaskSt
       ctx.log('unmask/step', next.step)
       return next
     },
-    done: (s) => (s.step >= steps ? 'completed' : undefined),
+    // Judged after the last round, so that every position is revealed whatever the model gave.
+    done: (s) => {
+      if (s.step < steps) return undefined
+      return s.undefinedProbabilities === true ? 'diverged' : 'completed'
+    },
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the model gave a probability that is not finite' : 'every round has been made',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as UnmaskState,
   }

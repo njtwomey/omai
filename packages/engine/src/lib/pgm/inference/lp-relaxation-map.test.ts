@@ -117,6 +117,22 @@ describe('ad3Map', () => {
     expect(Object.keys(ev.indices)).toEqual(['a', 'b'])
   })
 
+  it('MPLP keeps an impossible state impossible under a deterministic factor', () => {
+    const states = ['0', '1']
+    const gate = P.bayesNet([
+      { name: 'a', states, parents: [], cpt: [0.5, 0.5] },
+      { name: 'b', states, parents: [], cpt: [0.7, 0.3] },
+      { name: 'c', states, parents: ['a', 'b'], cpt: [1, 0, 0, 1, 0, 1, 0, 1] },
+      { name: 'd', states, parents: ['c'], cpt: [1, 0, 0.2, 0.8] },
+    ])
+    const found = P.mplp(gate, { evidence: { d: '1' } })
+    // c must be 1 for d to be 1, so the best is a = 1, b = 0: 0.5 * 0.7 * 0.8.
+    expect(found.indices).toEqual({ a: 1, b: 0, c: 1 })
+    expect(found.logValue).toBeCloseTo(Math.log(0.5 * 0.7 * 0.8), 12)
+    expect(found.integralityGap).toBeCloseTo(0, 10)
+    expect(found.status).toBe('converged')
+  })
+
   it('traces the bound, the primal value, the gap and the residuals; the bound never undercuts the primal', () => {
     const model = randomPairwise({ seed: 3, shape: 'grid', size: 2, cols: 3, kind: 'any' })
     const rec = recorder()

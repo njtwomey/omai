@@ -7,6 +7,7 @@
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   runAlgorithm,
   scalar,
@@ -15,6 +16,7 @@ import {
   type TracePolicy,
   type Tracer,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
 import { type DataRow, dataVariables } from '../learning/_data.ts'
 import { type CiTest, type IndependenceOptions, independenceOracle } from '../learning/independence.ts'
@@ -395,7 +397,7 @@ export const fciContract: Contract<unknown, FciPath> = defineContract({
   'fci/oriented': scalar({ description: 'edge marks the step changed' }),
   'fci/removed': tensor({
     role: 'state',
-    shape: [2],
+    shape: ['ends'],
     description: 'the edge a pruning step removed, as node indices (empty: none)',
   }),
   'fci/sepset': tensor({ role: 'state', shape: ['sepset'], description: 'its separating set, as node indices' }),
@@ -473,6 +475,7 @@ export function fciAlgorithm(
   return {
     name: 'pgm/fci',
     config: { variables: names.length, test: typeof test === 'string' ? test : 'custom', maxConditioning: maxCond },
+    schema: withContract(channels({}), fciContract),
     init: () => {
       const skeleton =
         options.skeleton ??

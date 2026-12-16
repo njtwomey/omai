@@ -253,7 +253,11 @@ export const influenceContract: Contract<InfluenceState, InfluencePath> = define
     description: 'the marginal gain of the seed just chosen, in expected nodes',
     direction: 'lower',
   }),
-  'seeding/spread': scalar({ description: 'the expected spread of the seeds so far' }),
+  'seeding/spread': scalar({
+    description: 'the expected spread of the seeds so far',
+    direction: 'higher',
+    quantity: 'objective',
+  }),
   'seeding/evaluations': scalar({
     description: 'spread evaluations so far (greedy needs about n per seed, CELF far fewer)',
   }),
@@ -370,11 +374,13 @@ export function influenceMaximisationAlgorithm(
       }
     },
     done: (s) => (s.seeds.length >= k ? 'completed' : undefined),
+    reason: (s) => (s.seeds.length >= k ? `all ${k} seeds chosen` : undefined),
     observe: (s) => {
       const node = s.seeds[s.seeds.length - 1]
       return {
         metrics: {
-          'seeding/gain': s.gains[s.gains.length - 1] ?? 0,
+          // No seed is chosen at the start, so there is no gain to report.
+          ...(s.gains.length === 0 ? {} : { 'seeding/gain': s.gains[s.gains.length - 1] ?? 0 }),
           'seeding/spread': s.total / s.sampled.length,
           'seeding/evaluations': s.evaluations,
         },

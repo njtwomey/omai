@@ -15,13 +15,15 @@ import {
   contractSchema,
   defineContract,
   event,
-  iterate,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   tensor,
+  traceTarget,
 } from '../trace/index.ts'
+import { pathsOf } from './_run.ts'
 import { connectedComponents } from './components.ts'
 import { gridGraph } from './generators.ts'
 import type { Graph } from './graph.ts'
@@ -91,7 +93,10 @@ export const percolationContract: Contract<PercolationState, PercolationPath> = 
   'lattice/p': scalar({ description: 'the share of sites (or bonds) switched on' }),
   'lattice/largestCluster': scalar({ description: 'the largest cluster as a share of the nodes' }),
   'lattice/clusters': scalar({ description: 'the number of clusters' }),
-  'lattice/spans': event({ context: { p: 'the occupation probability at which a cluster first spans' } }),
+  'lattice/spans': event({
+    description: 'a cluster first touched both sides',
+    context: { p: 'the occupation probability at which a cluster first spans' },
+  }),
   'lattice/board': tensor({
     role: 'state',
     shape: ['nodes'],
@@ -154,7 +159,16 @@ export function percolationAlgorithm(
       spanning: sides,
       stopAtSpanning: options.stopAtSpanning ?? false,
     },
-    schema: contractSchema(percolationContract),
+    // The spanning event is declared only when there are two sides a cluster could join.
+    schema: contractSchema(
+      pathsOf(percolationContract, [
+        'lattice/p',
+        'lattice/largestCluster',
+        'lattice/clusters',
+        'lattice/board',
+        ...(sides ? (['lattice/spans'] as const) : []),
+      ]),
+    ),
     init: (key) => {
       const flags = new Uint8Array(g.n)
       const occupied = new Uint8Array(g.n)
@@ -227,6 +241,12 @@ export function percolationAlgorithm(
           ? 'completed'
           : 'converged'
         : undefined,
+    reason: (s) =>
+      s.added >= total
+        ? `every ${mode === 'site' ? 'site' : 'bond'} is on`
+        : s.spans
+          ? 'a cluster spans the two sides'
+          : undefined,
     observe: (s) => {
       const board = new Int32Array(g.n)
       for (let v = 0; v < g.n; v++) board[v] = s.occupied[v] === 1 ? s.uf.find(v) : -1
@@ -435,7 +455,7 @@ export interface PercolationSweep {
  *
  * @param g - The graph.
  * @param key - The random key.
- * @param options - As for {@link percolationAlgorithm}.
+ * @param options - As for {@link percolationAlgorithm}, and tracing.
  * @returns The curves.
  * @concept percolation
  * @index function One whole percolation run as curves.
@@ -447,19 +467,27 @@ export interface PercolationSweep {
  * [s.p.length, s.largest[s.largest.length - 1]] // => [41, 1]
  * ```
  */
-export function percolationSweep(g: Graph, key: Key, options: PercolationOptions = {}): PercolationSweep {
+export function percolationSweep(g: Graph, key: Key, options: PercolationOptions & TraceTarget = {}): PercolationSweep {
   const alg = percolationAlgorithm(g, options)
   const total = (options.mode ?? 'site') === 'site' ? g.n : g.edges.length
   const p: number[] = []
   const largest: number[] = []
   const clusters: number[] = []
   let spanningP: number | null = null
-  for (const { state } of iterate(alg, { key, maxSteps: total })) {
+  const record = (state: PercolationState): PercolationState => {
     p.push(state.added / Math.max(total, 1))
     largest.push(state.largest / Math.max(g.n, 1))
     clusters.push(state.clusters)
     if (spanningP === null && state.spans) spanningP = state.added / Math.max(total, 1)
+    return state
   }
+  // The curves are read off the states as the run makes them.
+  const collecting = {
+    ...alg,
+    init: (k: Key) => record(alg.init(k)),
+    step: (s: PercolationState, ctx: Parameters<typeof alg.step>[1]) => record(alg.step(s, ctx)),
+  }
+  runAlgorithm(collecting, { ...traceTarget(options), key, maxSteps: total })
   return {
     p: Float64Array.from(p),
     largest: Float64Array.from(largest),

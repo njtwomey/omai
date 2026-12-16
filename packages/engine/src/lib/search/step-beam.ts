@@ -6,11 +6,21 @@
  * likes and a step writes children from a random key. The run can record the whole tree with what was kept.
  */
 import { OmaiError } from '../base/index.ts'
-import { foldIn, type Key, key as makeKey } from '../random/index.ts'
-import { type Algorithm, type Contract, defineContract, runAlgorithm, scalar } from '../trace/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channels,
+  defineContract,
+  runAlgorithm,
+  scalar,
+  type TraceSchema,
+  withContract,
+} from '../trace/index.ts'
+import type { SearchRunOptions } from './problem.ts'
 
 /** Options of {@link stepBeamSearch}. */
-export interface StepBeamOptions<S> {
+export interface StepBeamOptions<S> extends SearchRunOptions {
   /**
    * Write `count` candidate next states from a state, using `key` for any randomness. Fewer may be returned (a
    * dead end returns none).
@@ -81,6 +91,17 @@ export const stepBeamContract: Contract<StepBeamState<unknown>, StepBeamPath> = 
   'stepBeam/candidates': scalar({ description: 'the candidates written at the step' }),
 })
 
+/** The channels of a run: the observed score and count, and the same pair logged under the contract's paths. */
+const STEP_BEAM_SCHEMA: TraceSchema = withContract(
+  channels({
+    metrics: {
+      score: { description: 'the best score on the frontier', direction: 'higher' },
+      candidates: { description: 'the candidates written at the step' },
+    },
+  }),
+  stepBeamContract,
+)
+
 /**
  * Step-level beam search as an algorithm: each step writes candidates from every unfinished kept prefix (the first
  * step `width * branching` from the root, later steps `branching` from each), scores them, and keeps the `width`
@@ -123,6 +144,7 @@ export function stepBeamSearchAlgorithm<S>(
   return {
     name: 'stepBeamSearch',
     config: { width, branching, depth },
+    schema: STEP_BEAM_SCHEMA,
     init: () => ({
       frontier: [{ state: root, score: Number.NEGATIVE_INFINITY, node: -1, finished: false }],
       step: 0,
@@ -183,10 +205,20 @@ export function stepBeamSearchAlgorithm<S>(
       ctx.log('stepBeam/candidates', fresh)
       return { frontier, step: s.step + 1, tree, candidates: fresh }
     },
-    done: (s) => (s.step >= depth || s.frontier.every((l) => l.finished) ? 'completed' : undefined),
-    observe: (s) => ({
-      metrics: { score: (s.frontier[0] as Live<S>).score, candidates: s.candidates },
-    }),
+    done: (s) => {
+      if (s.step > 0 && Number.isNaN((s.frontier[0] as Live<S>).score)) return 'diverged'
+      return s.step >= depth || s.frontier.every((l) => l.finished) ? 'completed' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the best score on the frontier is not a number'
+      return s.step >= depth ? `the depth of ${depth} steps was reached` : 'every kept state is finished'
+    },
+    observe: (s) => {
+      const { score } = s.frontier[0] as Live<S>
+      // The root has no score: it holds -Infinity until a candidate takes its place.
+      const unscored = s.step === 0 || (s.candidates === 0 && score === Number.NEGATIVE_INFINITY)
+      return { metrics: { ...(unscored ? {} : { score }), candidates: s.candidates } }
+    },
   }
 }
 
@@ -218,7 +250,16 @@ export function stepBeamSearchAlgorithm<S>(
  */
 export function stepBeamSearch<S>(root: S, options: StepBeamOptions<S>): StepBeamResult<S> {
   const algorithm = stepBeamSearchAlgorithm(root, options)
-  const run = runAlgorithm(algorithm, { maxSteps: options.depth, key: options.key ?? makeKey(0) })
+  const { tracer, policy, parent, runId, seed, key } = options
+  const run = runAlgorithm(algorithm, {
+    ...(tracer === undefined ? {} : { tracer }),
+    ...(policy === undefined ? {} : { policy }),
+    ...(parent === undefined ? {} : { parent }),
+    ...(runId === undefined ? {} : { runId }),
+    ...(seed === undefined ? {} : { seed }),
+    ...(key === undefined ? {} : { key }),
+    maxSteps: options.depth,
+  })
   const frontier = run.state.frontier
   const result = {
     best: (frontier[0] as Live<S>).state,

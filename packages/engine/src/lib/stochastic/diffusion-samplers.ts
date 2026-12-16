@@ -29,6 +29,7 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   derived,
   Log,
@@ -38,7 +39,9 @@ import {
   stateFromJson,
   stateToJson,
   tensor as tensorSource,
+  withContract,
 } from '../trace/index.ts'
+import { divergedState, traceOf, withShapes } from './_shared.ts'
 import {
   type DiffusionModel,
   type DiffusionPrediction,
@@ -49,6 +52,7 @@ import {
   toX0AndNoise,
 } from './diffusion-models.ts'
 import { type ClipX0, thresholdX0 } from './diffusion-thresholding.ts'
+import type { TraceOptions } from './paths.ts'
 
 /** The reverse samplers. */
 export type SamplerMethod = 'ddpm' | 'ddim' | 'euler' | 'heun' | 'dpm2'
@@ -301,6 +305,10 @@ export function diffusionSampler(options: DiffusionSamplerOptions): Algorithm<Sa
   return {
     name: options.name ?? `diffusion-${method}`,
     config: { method, eta, steps, schedule: schedule.name, prediction },
+    schema: withShapes(withContract(channels({}), diffusionSamplerContract), {
+      'sampler/xt': options.shape,
+      'sampler/x0Hat': options.shape,
+    }),
     init: (key) => {
       const top = times[0] ?? schedule.tMax
       const noise = mul(normal(foldIn(key, 0), [...options.shape]), schedule.sigma(top))
@@ -331,7 +339,10 @@ export function diffusionSampler(options: DiffusionSamplerOptions): Algorithm<Sa
       ctx.log('sampler/step', i + 1)
       return nextState
     },
-    done: (state) => (state.step >= steps ? 'completed' : undefined),
+    done: (state) =>
+      (state.step > 0 ? divergedState(state.x) : undefined) ?? (state.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the samples left the finite numbers' : 'the last time of the schedule was reached',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SamplerState,
   }
@@ -378,7 +389,7 @@ export function ddimSampler(
 /**
  * Run a sampler to the end.
  *
- * @param options - As {@link diffusionSampler}.
+ * @param options - As {@link diffusionSampler}, with the tracer and policy of the run.
  * @param key - The random key (default key 0).
  * @returns The final cloud (at zero noise) and the last clean-sample estimate.
  * @index function Run a diffusion sampler to the end and return the samples.
@@ -392,11 +403,12 @@ export function ddimSampler(
  * ```
  */
 export function sampleDiffusion(
-  options: DiffusionSamplerOptions,
+  options: DiffusionSamplerOptions & TraceOptions,
   key?: Key,
 ): { readonly x: Tensor; readonly x0Hat: Tensor } {
   const algorithm = diffusionSampler(options)
   const result = runAlgorithm(algorithm, {
+    ...traceOf(options),
     maxSteps: options.steps + 1,
     ...(key === undefined ? { seed: 0 } : { key }),
   })

@@ -26,11 +26,14 @@ import { bool, dict, real, type SpaceValue } from '../../space/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type MetricChannel,
   type ModeSpec,
   type ModeTable,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
+  traceTarget,
 } from '../../trace/index.ts'
 import { structuredObjective, structuredSmoothProblem } from './objective.ts'
 import type { StructuredProblem } from './oracle.ts'
@@ -356,10 +359,18 @@ export function structuredTrainView(problem: AnyStructuredProblem, r: SolverReac
 export function structuredTrainMetrics(error: {
   readonly name: string
   readonly description: string
-}): Readonly<Record<string, { readonly description: string; readonly direction?: 'lower' | 'higher' }>> {
+}): Readonly<Record<string, MetricChannel>> {
   return {
-    objective: { description: 'the penalised negative conditional log-likelihood', direction: 'lower' },
-    gradient: { description: 'the largest gradient entry (pseudo-gradient for OWL-QN)', direction: 'lower' },
+    objective: {
+      description: 'the penalised negative conditional log-likelihood',
+      direction: 'lower',
+      quantity: 'objective',
+    },
+    gradient: {
+      description: 'the largest gradient entry (pseudo-gradient for OWL-QN)',
+      direction: 'lower',
+      quantity: 'stationarity',
+    },
     loss: { description: 'the mean task loss of decoding the training examples', direction: 'lower' },
     [error.name]: { description: error.description, direction: 'lower' },
     nonzeros: { description: 'the weights away from zero', direction: 'lower' },
@@ -368,7 +379,7 @@ export function structuredTrainMetrics(error: {
 }
 
 /** Options of {@link structuredTrainAlgorithm} and {@link trainStructured}. */
-export interface StructuredTrainOptions {
+export interface StructuredTrainOptions extends TraceTarget {
   /**
    * The solver, a value of `structuredSolvers.space` (default L-BFGS, or `owlqn` when the problem has an L1 penalty
    * `c1`).
@@ -483,6 +494,7 @@ export function trainStructured<X, Y>(
   const run = runAlgorithm(structuredTrainAlgorithm(problem, options), {
     maxSteps,
     key: options.key ?? foldIn(makeKey(0), 1),
+    ...traceTarget(options),
   })
   const s = run.state
   return {

@@ -13,7 +13,7 @@
 import { maxOf, OmaiError } from '../../base/index.ts'
 import { foldIn, type Key, key as makeKey, normal, uniform } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../../trace/index.ts'
 import { solveVector } from '../_dense.ts'
 import { forwardBackward } from '../inference/chain.ts'
 
@@ -355,7 +355,9 @@ export function factorialHmmAlgorithm(
             ? 'evidence lower bound under the parameters the step started from'
             : 'log likelihood under the parameters the step started from',
           direction: 'higher',
+          quantity: 'objective',
         },
+        change: { description: 'the gain over the previous step', direction: 'lower', quantity: 'change' },
       },
       tensors: { bias: { role: 'param', description: 'the bias of the observation mean', shape: [D] } },
     }),
@@ -442,9 +444,17 @@ export function factorialHmmAlgorithm(
         gain: s.objective === null ? null : objective - s.objective,
       }
     },
-    done: (s) => (s.gain !== null && s.gain < tol ? 'converged' : undefined),
+    done: (s) => {
+      if (s.objective !== null && Number.isNaN(s.objective)) return 'diverged'
+      return s.gain !== null && s.gain < tol ? 'converged' : undefined
+    },
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('gain in the objective below tolerance', s.gain ?? 0, tol) : undefined,
     observe: (s) => ({
-      metrics: s.objective === null ? {} : { objective: s.objective },
+      metrics: {
+        ...(s.objective === null ? {} : { objective: s.objective }),
+        ...(s.gain === null || !Number.isFinite(s.gain) ? {} : { change: s.gain }),
+      } as Record<string, number>,
       tensors: { bias: { role: 'param', value: s.params.bias, shape: [D] } },
     }),
     serialise: (s) => stateToJson(s),

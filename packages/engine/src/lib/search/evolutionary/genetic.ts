@@ -323,7 +323,11 @@ export function geneticAlgorithmAlgorithm<G>(
         evaluations: s.evaluations + size - elitism,
       }
     },
-    done: (s) => (target !== undefined && s.bestFitness >= target ? 'converged' : undefined),
+    done: (s) => {
+      if (Number.isNaN(s.bestFitness)) return 'diverged'
+      return target !== undefined && s.bestFitness >= target ? 'converged' : undefined
+    },
+    reason: (_s, _t, status) => (status === 'diverged' ? 'the best fitness is not a number' : undefined),
     observe: (s) => {
       const { mean, worst } = stats(s.fitness)
       return { metrics: { best: s.bestFitness, mean, worst, evaluations: s.evaluations } }
@@ -525,7 +529,11 @@ export function evolutionStrategyAlgorithm(
         evaluations: s.evaluations + lambda,
       }
     },
-    done: (s) => (options.target !== undefined && s.bestFitness >= options.target ? 'converged' : undefined),
+    done: (s) => {
+      if (Number.isNaN(s.bestFitness)) return 'diverged'
+      return options.target !== undefined && s.bestFitness >= options.target ? 'converged' : undefined
+    },
+    reason: (_s, _t, status) => (status === 'diverged' ? 'the best fitness is not a number' : undefined),
     observe: (s) => {
       const { mean, worst } = stats(s.fitness)
       return { metrics: { best: s.bestFitness, mean, worst, evaluations: s.evaluations } }

@@ -22,7 +22,15 @@ import {
 import { type Key, key as makeKey, uniform } from '../random/index.ts'
 import { dict, type SpaceValue } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { type Algorithm, type ModeSpec, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ModeSpec,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 
 /** The item response model: which item parameters are free. */
 export type IrtModel = '1pl' | '2pl' | '3pl'
@@ -360,7 +368,7 @@ export type IrtState = SlotState & {
 }
 
 /** Options of {@link irtAlgorithm} and {@link fitIrt}. */
-export interface IrtOptions {
+export interface IrtOptions extends TraceTarget {
   /** A value of `irtSolvers.space` (default `em`). */
   readonly solver?: SpaceValue
   /** The gradient tolerance (default 1e-5). */
@@ -392,8 +400,12 @@ export function irtAlgorithm(problem: IrtProblem, options: IrtOptions = {}): Alg
     config: { model: problem.model, solver } as never,
     schema: {
       metrics: {
-        objective: { description: 'the negative marginal log-likelihood per respondent', direction: 'lower' },
-        gradient: { description: 'the largest gradient entry', direction: 'lower' },
+        objective: {
+          description: 'the negative marginal log-likelihood per respondent',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
       },
       tensors: {
         items: {
@@ -449,7 +461,11 @@ export interface IrtFit {
  */
 export function fitIrt(problem: IrtProblem, options: IrtOptions = {}): IrtFit {
   const algorithm = irtAlgorithm(problem, options)
-  const run = runAlgorithm(algorithm, { maxSteps: options.maxSteps ?? 500, key: options.key ?? makeKey(0) })
+  const run = runAlgorithm(algorithm, {
+    maxSteps: options.maxSteps ?? 500,
+    key: options.key ?? makeKey(0),
+    ...traceTarget(options),
+  })
   const items = itemsOf(problem.model, run.state.u)
   const N = problem.responses.length
   const k = run.state.u.length

@@ -568,6 +568,7 @@ export function gamblersRuinAlgorithm(i: number, n: number, p: number, gamblers:
       return { fortunes, rounds }
     },
     done: (s) => (s.fortunes.every((f) => !playing(f)) ? 'completed' : undefined),
+    reason: () => 'every gambler has finished',
     observe: (s) => ({
       metrics: {
         playing: s.fortunes.filter(playing).length,

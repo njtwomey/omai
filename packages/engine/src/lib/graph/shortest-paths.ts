@@ -16,7 +16,7 @@ import {
   stateToJson,
   tensor,
 } from '../trace/index.ts'
-import { floatsFromJson, floatsToJson, weightFunction } from './_run.ts'
+import { floatsFromJson, floatsToJson, loggedSchema, weightFunction } from './_run.ts'
 import { type Graph, type NodeId, nodeIndex } from './graph.ts'
 import { IndexedQueue } from './structures.ts'
 
@@ -62,7 +62,10 @@ export const shortestPathContract: Contract<unknown, ShortestPathPath> = defineC
   'sp/round': scalar({ description: 'the round of Bellman-Ford relaxations, counting from 1' }),
   'sp/pivot': scalar({ description: 'the intermediate node Floyd-Warshall allows at this step' }),
   'sp/improved': scalar({ description: 'pairs whose distance the pivot improved' }),
-  'sp/negative-cycle': event({ context: { step: 'the step at which the cycle showed' } }),
+  'sp/negative-cycle': event({
+    description: 'a negative cycle was found',
+    context: { step: 'the step at which the cycle showed' },
+  }),
 })
 
 /** What every single-source shortest-path state holds: the distances and predecessors found so far. */
@@ -161,6 +164,13 @@ interface PathSearchSpec {
 
 const INF = Number.POSITIVE_INFINITY
 
+const NEGATIVE_CYCLE = 'a negative cycle: the distances have no lower bound'
+
+/** The negative-cycle event, declared only when a negative weight makes a cycle of negative length possible. */
+function negativeCyclePath(g: Graph, weighted: boolean | undefined): ShortestPathPath[] {
+  return weighted !== false && g.edges.some((e) => e.weight < 0) ? ['sp/negative-cycle'] : []
+}
+
 /** The queued nodes in the order they will come out: by priority, ties by node index. */
 function frontierOf(queue: IndexedQueue, n: number): number[] {
   const nodes: number[] = []
@@ -176,6 +186,14 @@ function pathSearch(spec: PathSearchSpec): Algorithm<PathSearchState, ShortestPa
   return {
     name: spec.name,
     config: { nodes: n, source, target, heuristicWeight: hw },
+    schema: loggedSchema(shortestPathContract, [
+      'sp/settled',
+      'sp/priority',
+      'sp/relaxed',
+      'sp/frontier',
+      'sp/distance',
+      'sp/predecessor',
+    ]),
     init: () => {
       const distance = new Float64Array(n).fill(INF)
       distance[source] = 0
@@ -369,6 +387,13 @@ export function bellmanFordAlgorithm(
   return {
     name: 'graph/bellman-ford',
     config: { nodes: g.n, source: s0 },
+    schema: loggedSchema(shortestPathContract, [
+      'sp/round',
+      'sp/relaxed',
+      'sp/distance',
+      'sp/predecessor',
+      ...negativeCyclePath(g, options.weighted),
+    ]),
     init: () => {
       const distance = new Float64Array(g.n).fill(INF)
       distance[s0] = 0
@@ -408,6 +433,7 @@ export function bellmanFordAlgorithm(
       return { distance, predecessor, relaxed, rounds, stable: relaxed === 0, negativeCycle }
     },
     done: (s) => (s.negativeCycle ? 'diverged' : s.stable ? 'converged' : undefined),
+    reason: (s) => (s.negativeCycle ? NEGATIVE_CYCLE : undefined),
     serialise: (s) => ({
       distance: floatsToJson(s.distance),
       predecessor: stateToJson(s.predecessor),
@@ -459,6 +485,13 @@ export function floydWarshallAlgorithm(
   return {
     name: 'graph/floyd-warshall',
     config: { nodes: n },
+    schema: loggedSchema(shortestPathContract, [
+      'sp/pivot',
+      'sp/improved',
+      'sp/distance',
+      'sp/predecessor',
+      ...negativeCyclePath(g, options.weighted),
+    ]),
     init: () => {
       const d = new Float64Array(n * n).fill(INF)
       const p = new Int32Array(n * n).fill(-1)
@@ -506,6 +539,7 @@ export function floydWarshallAlgorithm(
       return { n, distance: d, predecessor: p, pivot: k + 1, improved, negativeCycle }
     },
     done: (s) => (s.negativeCycle ? 'diverged' : s.pivot >= n ? 'converged' : undefined),
+    reason: (s) => (s.negativeCycle ? NEGATIVE_CYCLE : undefined),
     serialise: (s) => ({
       n: s.n,
       distance: floatsToJson(s.distance),

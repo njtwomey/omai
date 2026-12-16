@@ -7,8 +7,9 @@
 import { OmaiError } from '../base/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
 import { partitionFromLabels } from './_build.ts'
+import { runFields } from './_run.ts'
 import { biconnectivityAlgorithm, componentMethods } from './component-algorithms.ts'
-import { type Graph, graph } from './graph.ts'
+import { type Graph, type GraphRunOptions, graph } from './graph.ts'
 
 /**
  * A partition of the nodes into components: a label per node and the members of each component. Components are
@@ -84,7 +85,7 @@ export function isConnected(g: Graph): boolean {
  * same canonical partition. An undirected graph's strong components are its connected components.
  *
  * @param g - The graph.
- * @param options - `method`: `'tarjan'` (default) or `'kosaraju'`.
+ * @param options - `method`: `'tarjan'` (default) or `'kosaraju'`, and tracing.
  * @returns The canonical partition.
  * @concept connected-components
  * @reference R. Tarjan, Depth-first search and linear graph algorithms, SIAM J. Computing 1 (1972).
@@ -99,11 +100,12 @@ export function isConnected(g: Graph): boolean {
  */
 export function stronglyConnectedComponents(
   g: Graph,
-  options: { readonly method?: 'tarjan' | 'kosaraju' } = {},
+  options: { readonly method?: 'tarjan' | 'kosaraju' } & GraphRunOptions = {},
 ): Components {
   if (!g.directed) return connectedComponents(g)
   const alg = componentMethods.make({ kind: options.method ?? 'tarjan' })(g)
-  const { state } = runAlgorithm(alg, { maxSteps: 4 * g.n + 2 * g.out.indices.length + 8 })
+  const run = { ...runFields(options), maxSteps: 4 * g.n + 2 * g.out.indices.length + 8 }
+  const { state } = runAlgorithm(alg, run)
   return partitionFromLabels(state.component)
 }
 
@@ -175,9 +177,10 @@ interface Biconnectivity {
   readonly blocks: [number, number][][]
 }
 
-function biconnectivity(g: Graph, where: string): Biconnectivity {
+function biconnectivity(g: Graph, where: string, options: GraphRunOptions): Biconnectivity {
   if (g.directed) throw new OmaiError('value', `${where}: the graph must be undirected`)
-  const { state } = runAlgorithm(biconnectivityAlgorithm(g), { maxSteps: 4 * g.n + 4 * g.out.indices.length + 8 })
+  const run = { ...runFields(options), maxSteps: 4 * g.n + 4 * g.out.indices.length + 8 }
+  const { state } = runAlgorithm(biconnectivityAlgorithm(g), run)
   return { cut: state.cut, bridges: state.bridges, blocks: state.blocks }
 }
 
@@ -186,6 +189,7 @@ function biconnectivity(g: Graph, where: string): Biconnectivity {
  * (NetworkX articulation_points), by the Hopcroft-Tarjan lowpoint search.
  *
  * @param g - An undirected graph.
+ * @param options - Tracing.
  * @returns The articulation points, ascending.
  * @throws OmaiError with code `value` for a directed graph.
  * @concept biconnectivity
@@ -195,8 +199,8 @@ function biconnectivity(g: Graph, where: string): Biconnectivity {
  * articulationPoints(barbellGraph(3, 1)) // => [2, 3, 4]
  * ```
  */
-export function articulationPoints(g: Graph): number[] {
-  const { cut } = biconnectivity(g, 'articulationPoints')
+export function articulationPoints(g: Graph, options: GraphRunOptions = {}): number[] {
+  const { cut } = biconnectivity(g, 'articulationPoints', options)
   return Array.from({ length: g.n }, (_, v) => v).filter((v) => cut[v] === 1)
 }
 
@@ -204,6 +208,7 @@ export function articulationPoints(g: Graph): number[] {
  * The bridges of an undirected graph: the edges whose removal disconnects their component (NetworkX bridges).
  *
  * @param g - An undirected graph.
+ * @param options - Tracing.
  * @returns The bridges as `[u, v]` with `u < v`, sorted.
  * @throws OmaiError with code `value` for a directed graph.
  * @concept biconnectivity
@@ -213,8 +218,8 @@ export function articulationPoints(g: Graph): number[] {
  * bridges(barbellGraph(3, 1)) // => [[2, 3], [3, 4]]
  * ```
  */
-export function bridges(g: Graph): [number, number][] {
-  return biconnectivity(g, 'bridges').bridges.sort((p, q) => p[0] - q[0] || p[1] - q[1])
+export function bridges(g: Graph, options: GraphRunOptions = {}): [number, number][] {
+  return biconnectivity(g, 'bridges', options).bridges.sort((p, q) => p[0] - q[0] || p[1] - q[1])
 }
 
 /** A biconnected component: its nodes and its edges. */
@@ -229,6 +234,7 @@ export interface BiconnectedComponent {
  * a bridge is a block of its own; isolated nodes and self-loops belong to none.
  *
  * @param g - An undirected graph.
+ * @param options - Tracing.
  * @returns The blocks, each with sorted nodes and sorted `[u, v]` (`u < v`) edges, ordered by their node lists.
  * @throws OmaiError with code `value` for a directed graph.
  * @concept biconnectivity
@@ -238,8 +244,8 @@ export interface BiconnectedComponent {
  * biconnectedComponents(barbellGraph(3, 1)).map((b) => b.nodes) // => [[0, 1, 2], [2, 3], [3, 4], [4, 5, 6]]
  * ```
  */
-export function biconnectedComponents(g: Graph): BiconnectedComponent[] {
-  const { blocks } = biconnectivity(g, 'biconnectedComponents')
+export function biconnectedComponents(g: Graph, options: GraphRunOptions = {}): BiconnectedComponent[] {
+  const { blocks } = biconnectivity(g, 'biconnectedComponents', options)
   const out = blocks.map((block) => {
     const edges = block
       .map(([u, v]): [number, number] => [Math.min(u, v), Math.max(u, v)])

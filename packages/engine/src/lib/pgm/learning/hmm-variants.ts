@@ -152,8 +152,16 @@ export function viterbiTrainingAlgorithm(
     config: { states: K, emission: start.kind, smoothing },
     schema: channels({
       metrics: {
-        score: { description: 'joint log probability of the data and the best paths', direction: 'higher' },
-        changed: { description: 'whether any path changed in the step (1) or not (0)', direction: 'lower' },
+        score: {
+          description: 'joint log probability of the data and the best paths',
+          direction: 'higher',
+          quantity: 'objective',
+        },
+        changed: {
+          description: 'whether any path changed in the step (1) or not (0)',
+          direction: 'lower',
+          quantity: 'change',
+        },
       },
       tensors: { transition: { role: 'param', description: 'the transition matrix', shape: [K, K] } },
     }),
@@ -163,7 +171,10 @@ export function viterbiTrainingAlgorithm(
       const changed = JSON.stringify(paths) !== JSON.stringify(s.paths)
       return { params: reestimate(s.params, paths), paths, score, changed }
     },
-    done: (s) => (!s.changed ? 'converged' : undefined),
+    done: (s) => {
+      if (s.score !== null && Number.isNaN(s.score)) return 'diverged'
+      return !s.changed ? 'converged' : undefined
+    },
     observe: (s) => ({
       metrics: s.score === null ? {} : { score: s.score, changed: s.changed ? 1 : 0 },
       tensors: { transition: { role: 'param', value: s.params.transition.flat(), shape: [K, K] } },

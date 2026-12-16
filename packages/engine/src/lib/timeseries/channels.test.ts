@@ -46,7 +46,10 @@ it('has a row for every indexed estimator', () => {
 })
 
 /** The paths a contract declares that a tape of it does not hold, leaving out the channels of one configuration. */
-function unwritten(session: { readonly contract: unknown; run(): { readonly events: readonly TraceEvent[] } }): string[] {
+function unwritten(session: {
+  readonly contract: unknown
+  run(): { readonly events: readonly TraceEvent[] }
+}): string[] {
   const contract = session.contract as Readonly<Record<string, { readonly declared?: { readonly when?: string } }>>
   const schema = contractSchema(session.contract as Contract<unknown>)
   const { events } = session.run()

@@ -13,6 +13,7 @@ import {
   runAlgorithm,
   type TracePolicy,
   type Tracer,
+  toleranceStop,
 } from '../../trace/index.ts'
 import { type Factor, logFactor } from '../factor.ts'
 import type { DiscreteModel } from '../models/factor-graph.ts'
@@ -236,10 +237,11 @@ export function beliefPropagationAlgorithm(
     config: { mode, schedule, damping, tol, granularity } as Json,
     schema: channels({
       metrics: {
-        residual: { description: 'largest message change in the iteration', direction: 'lower' },
+        residual: { description: 'largest message change in the iteration', direction: 'lower', quantity: 'change' },
         betheFreeEnergy: { description: 'Bethe free energy of the current beliefs' },
       },
       messages: { factorToVariable: { description: 'a factor-to-variable message (log values)' } },
+      frames: true,
     }),
     init: () => {
       const f2v = c.edges.map((e) => uniform(c.card[e.variable] ?? 1))
@@ -359,10 +361,17 @@ export function beliefPropagationAlgorithm(
         sent: [],
       }
     },
-    done: (state, t) =>
-      t > 0 && state.cursor === 0 && (schedule === 'tree' || state.residual <= tol) ? 'converged' : undefined,
+    done: (state, t) => {
+      if (t === 0 || state.cursor !== 0) return undefined
+      if (Number.isNaN(state.residual)) return 'diverged'
+      return schedule === 'tree' || state.residual <= tol ? 'converged' : undefined
+    },
+    reason: (state, _t, status) =>
+      status === 'converged' && schedule !== 'tree'
+        ? toleranceStop('largest message change below tolerance', state.residual, tol)
+        : undefined,
     observe: (state) => {
-      const metrics: Record<string, number> = { residual: Number.isFinite(state.residual) ? state.residual : -1 }
+      const metrics: Record<string, number> = Number.isFinite(state.residual) ? { residual: state.residual } : {}
       const current = bethe(c, state, mode)
       if (mode === 'sum') metrics['betheFreeEnergy'] = current.free
       // The current belief of every variable (probabilities, or max-marginals scaled to 1 at the largest), so a view

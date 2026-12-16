@@ -14,9 +14,9 @@ import { lgamma } from '../numerics/special/index.ts'
 import { type Key, normal, studentT } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { item, toFlat } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm, type TraceTarget } from '../trace/index.ts'
+import { type Algorithm, runAlgorithm, type TraceTarget, traceTarget } from '../trace/index.ts'
 import { type LikelihoodState, likelihoodSlot, NO_LIKELIHOOD } from './_ml.ts'
-import { asSeries, targetOf } from './_series.ts'
+import { asSeries } from './_series.ts'
 import { backcastOf, studentConstant } from './_volatility.ts'
 import type { GarchFit, GarchParameters, GarchSpec } from './volatility.ts'
 
@@ -352,7 +352,7 @@ export function asymmetricFit(
   options: AsymmetricFitOptions = {},
 ): AsymmetricFit {
   const { algorithm, fit } = asymmetricFitAlgorithm(y, spec, options)
-  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300, ...targetOf(options) })
+  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300, ...traceTarget(options) })
   return fit(run.state.u, run.steps, run.status === 'converged')
 }
 

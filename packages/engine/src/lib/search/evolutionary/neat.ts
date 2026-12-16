@@ -9,7 +9,16 @@
 
 import { maxOf, OmaiError } from '../../base/index.ts'
 import { type Key, uniformStream } from '../../random/index.ts'
-import { type Algorithm, type Contract, defineContract, event, scalar, tensor } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channels,
+  defineContract,
+  event,
+  scalar,
+  tensor,
+  withContract,
+} from '../../trace/index.ts'
 
 /** A node gene. */
 export interface NeatNode {
@@ -50,7 +59,10 @@ export const neatContract: Contract<NeatState, NeatPath> = defineContract({
   'generation/species': tensor({ role: 'state', description: 'the size of each species', shape: ['species'] }),
   'generation/nodes': scalar({ description: 'the mean number of nodes per genome' }),
   'generation/connections': scalar({ description: 'the mean number of enabled connections per genome' }),
-  'structure/added': event({ context: { kind: "'node' or 'connection'", innovation: 'its innovation number' } }),
+  'structure/added': event({
+    description: 'a structural mutation',
+    context: { kind: "'node' or 'connection'", innovation: 'its innovation number' },
+  }),
 })
 
 /** The state of a NEAT run: the population, the innovation record and the species. */
@@ -285,6 +297,8 @@ export function neatAlgorithm(options: NeatOptions = {}): Algorithm<NeatState, N
   return {
     name: 'neat',
     config: { inputs: nIn, outputs: nOut, populationSize: size, threshold, survival, crossover: pCrossover },
+    // Everything is logged from the step, under the contract's paths.
+    schema: withContract(channels({}), neatContract),
     init: (key) => {
       const rng = rngOf(key)
       const book = { innovations: [] as [number, number, number][], next: 0 }
@@ -453,6 +467,11 @@ export function neatAlgorithm(options: NeatOptions = {}): Algorithm<NeatState, N
         solved: best.fitness >= target,
       }
     },
-    done: (s) => (s.solved ? 'completed' : undefined),
+    done: (s) => {
+      if (Number.isNaN(s.bestFitness)) return 'diverged'
+      return s.solved ? 'completed' : undefined
+    },
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the best fitness is not a number' : 'the target fitness was reached',
   }
 }

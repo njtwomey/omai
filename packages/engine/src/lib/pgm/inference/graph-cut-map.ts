@@ -337,8 +337,12 @@ function moveMaking(
     config: { variables: [...p.names], labels: K } as Json,
     schema: channels({
       metrics: {
-        energy: { description: 'energy (minus the log value) after the cycle', direction: 'lower' },
-        moves: { description: 'moves accepted in the cycle' },
+        energy: {
+          description: 'energy (minus the log value) after the cycle',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        moves: { description: 'moves accepted in the cycle', quantity: 'change' },
       },
     }),
     init: () => {
@@ -351,7 +355,9 @@ function moveMaking(
       return { x: r.x, energy: r.energy, moves: r.moves, history: [...s.history, r.energy] }
     },
     done: (s, t) => (t > 0 && s.moves === 0 ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { energy: s.energy, moves: s.moves } }),
+    observe: (s) => ({
+      metrics: { energy: s.energy, ...(s.moves < 0 ? {} : { moves: s.moves }) } as Record<string, number>,
+    }),
   }
 }
 

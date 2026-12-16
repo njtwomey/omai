@@ -8,8 +8,8 @@
 import { OmaiError } from '../base/index.ts'
 import { fromStorage, type Tensor } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
-import { weightFunction } from './_run.ts'
-import { type Graph, type NodeId, nodeIndex } from './graph.ts'
+import { runFields, weightFunction } from './_run.ts'
+import { type Graph, type GraphRunOptions, type NodeId, nodeIndex } from './graph.ts'
 import { aStarAlgorithm, bellmanFordAlgorithm, dijkstraAlgorithm, floydWarshallAlgorithm } from './shortest-paths.ts'
 
 /** Single-source shortest paths: distances (Infinity when unreachable) and the predecessor of each node on a shortest
@@ -45,6 +45,7 @@ function dijkstraCore(
   target = -1,
   blockedEdges?: ReadonlySet<number>,
   blockedNodes?: ReadonlySet<number>,
+  run: GraphRunOptions = {},
 ): ShortestPaths {
   const algorithm = dijkstraAlgorithm(g, s, {
     ...(target >= 0 ? { target } : {}),
@@ -52,7 +53,7 @@ function dijkstraCore(
     ...(blockedEdges === undefined ? {} : { blockedEdges }),
     ...(blockedNodes === undefined ? {} : { blockedNodes }),
   })
-  const { distance, predecessor } = runAlgorithm(algorithm, { maxSteps: g.n + 1 }).state
+  const { distance, predecessor } = runAlgorithm(algorithm, { ...run, maxSteps: g.n + 1 }).state
   return { source: s, distance, predecessor }
 }
 
@@ -62,7 +63,7 @@ function dijkstraCore(
  *
  * @param g - The graph.
  * @param source - The source.
- * @param options - `weighted` (default true), and a `target` to stop at once it is settled.
+ * @param options - `weighted` (default true), a `target` to stop at once it is settled, and tracing.
  * @returns Distances and predecessors.
  * @throws OmaiError with code `domain` when a negative weight is reached.
  * @concept shortest-paths
@@ -78,10 +79,11 @@ function dijkstraCore(
 export function dijkstra(
   g: Graph,
   source: NodeId,
-  options: PathOptions & { readonly target?: NodeId } = {},
+  options: PathOptions & GraphRunOptions & { readonly target?: NodeId } = {},
 ): ShortestPaths {
   const target = options.target === undefined ? -1 : nodeIndex(g, options.target)
-  return dijkstraCore(g, nodeIndex(g, source), weightOf(g, options), target)
+  const s = nodeIndex(g, source)
+  return dijkstraCore(g, s, weightOf(g, options), target, undefined, undefined, runFields(options))
 }
 
 /**
@@ -101,8 +103,9 @@ export function dijkstra(
  * Array.from(bellmanFord(digraph([[0, 1, 4], [0, 2, 5], [2, 1, -3]]), 0).distance) // => [0, 2, 5]
  * ```
  */
-export function bellmanFord(g: Graph, source: NodeId, options: PathOptions = {}): ShortestPaths {
-  const { state } = runAlgorithm(bellmanFordAlgorithm(g, source, options), { maxSteps: g.n + 1 })
+export function bellmanFord(g: Graph, source: NodeId, options: PathOptions & GraphRunOptions = {}): ShortestPaths {
+  const run = { ...runFields(options), maxSteps: g.n + 1 }
+  const { state } = runAlgorithm(bellmanFordAlgorithm(g, source, options), run)
   if (state.negativeCycle) throw new OmaiError('value', 'bellmanFord: the graph has a negative cycle')
   return { source: nodeIndex(g, source), distance: state.distance, predecessor: state.predecessor }
 }
@@ -142,11 +145,11 @@ export function aStar(
   g: Graph,
   source: NodeId,
   target: NodeId,
-  options: PathOptions & { readonly heuristic?: (v: number) => number } = {},
+  options: PathOptions & GraphRunOptions & { readonly heuristic?: (v: number) => number } = {},
 ): AStarResult {
   const s = nodeIndex(g, source)
   const t = nodeIndex(g, target)
-  const { state } = runAlgorithm(aStarAlgorithm(g, s, t, options), { maxSteps: g.n + 1 })
+  const { state } = runAlgorithm(aStarAlgorithm(g, s, t, options), { ...runFields(options), maxSteps: g.n + 1 })
   const distance = state.distance[t] ?? Number.POSITIVE_INFINITY
   return { path: reconstructPath(state.predecessor, s, t), distance, expanded: state.expanded }
 }
@@ -167,8 +170,9 @@ export function aStar(
  * toArray(floydWarshall(pathGraph(3)).distance) // => [[0, 1, 2], [1, 0, 1], [2, 1, 0]]
  * ```
  */
-export function floydWarshall(g: Graph, options: PathOptions = {}): AllPairsShortestPaths {
-  const { state } = runAlgorithm(floydWarshallAlgorithm(g, options), { maxSteps: g.n + 1 })
+export function floydWarshall(g: Graph, options: PathOptions & GraphRunOptions = {}): AllPairsShortestPaths {
+  const run = { ...runFields(options), maxSteps: g.n + 1 }
+  const { state } = runAlgorithm(floydWarshallAlgorithm(g, options), run)
   if (state.negativeCycle) throw new OmaiError('value', 'floydWarshall: the graph has a negative cycle')
   const n = g.n
   return {
