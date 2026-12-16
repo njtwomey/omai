@@ -233,8 +233,12 @@ export function kernelExpectileRegression(
           config: { tau: h.tau, alpha: h.alpha, kernel: resolved.kernel },
           schema: {
             metrics: {
-              objective: { description: 'the asymmetric squared loss plus the penalty', direction: 'lower' },
-              gradient: { description: 'the largest gradient entry', direction: 'lower' },
+              objective: {
+                description: 'the asymmetric squared loss plus the penalty',
+                direction: 'lower',
+                quantity: 'objective',
+              },
+              gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
             },
             tensors: {},
           },

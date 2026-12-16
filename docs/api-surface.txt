@@ -37,7 +37,7 @@ omai-engine/gp	104	782192df6927
 omai-engine/graph	447	80de56270ac6
 omai-engine/graphics	188	b447cf8b60eb
 omai-engine/information	252	c561507fa0f0
-omai-engine/kernel-methods	162	ffee1daf6789
+omai-engine/kernel-methods	162	7f3419d59a19
 omai-engine/kernels	143	a1eda9cf86d6
 omai-engine/learn	1135	d1ea254ab09d
 omai-engine/learn/model-selection	166	f8f8b43d3c89
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	23304	de5af3e52015
+total	23304	c0c288c317aa

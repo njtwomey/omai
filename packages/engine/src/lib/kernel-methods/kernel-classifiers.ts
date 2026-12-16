@@ -251,8 +251,16 @@ const LOGISTIC_DEFAULTS: KernelLogisticHyper = {
 
 const logisticSchema = {
   metrics: {
-    objective: { description: 'the regularised negative log likelihood', direction: 'lower' as const },
-    gradient: { description: 'the largest gradient entry', direction: 'lower' as const },
+    objective: {
+      description: 'the regularised negative log likelihood',
+      direction: 'lower' as const,
+      quantity: 'objective' as const,
+    },
+    gradient: {
+      description: 'the largest gradient entry',
+      direction: 'lower' as const,
+      quantity: 'stationarity' as const,
+    },
   },
   tensors: {},
 }
@@ -510,7 +518,11 @@ export function importVectorMachine(
           config: { lambda: h.lambda, nImport: h.nImport, kernel: s.resolved.kernel, gamma: s.resolved.gamma },
           schema: channels({
             metrics: {
-              objective: { description: 'the regularised negative log likelihood', direction: 'lower' },
+              objective: {
+                description: 'the regularised negative log likelihood',
+                direction: 'lower',
+                quantity: 'objective',
+              },
               imports: { description: 'the number of import vectors' },
             },
           }),
@@ -544,6 +556,12 @@ export function importVectorMachine(
             }
           },
           done: (st) => (st.stopped || st.imports.length >= h.nImport ? 'converged' : undefined),
+          reason: (st, _t, status) => {
+            if (status !== 'converged') return undefined
+            return st.stopped
+              ? `no further row lowers the objective by the fraction ${h.tol}`
+              : `all ${h.nImport} import vectors chosen`
+          },
           observe: (st) => ({ metrics: { objective: st.objective, imports: st.imports.length } }),
           serialise: (st) => stateToJson(st),
           deserialise: (j) => stateFromJson(j) as ImportVectorState,
