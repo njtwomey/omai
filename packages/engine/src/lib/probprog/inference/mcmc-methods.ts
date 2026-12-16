@@ -250,7 +250,8 @@ export function barkerMethod(model: MethodModel, options: { readonly name?: stri
 /**
  * Hamiltonian Monte Carlo with a fixed number of leapfrog steps as a method (the fixed-trajectory sibling of NUTS): the
  * step size and mass matrix are tuned by Stan's window adaptation towards `targetAcceptance` (0.8), the trajectory is
- * `numSteps` steps of the tuned size. One transition of every chain per step.
+ * `numSteps` steps of the tuned size. One transition of every chain per step. The `compile` setting records the
+ * gradient once and replays it: the same draws, sooner.
  *
  * @param model - A bound spec, or a program closed over its data.
  * @param options - The method's name (default `hmc`).
@@ -274,6 +275,7 @@ export function hmcMethod(model: MethodModel, options: { readonly name?: string 
       name: 'hmc',
       description:
         'Hamiltonian Monte Carlo with a fixed trajectory and window adaptation, one transition of every chain per step',
+      compiles: true,
       knobs: dict({
         ...windowKnobs(0.8, true).spaces,
         numSteps: int(1, 1000, { default: 10, label: 'leapfrog steps' }),
