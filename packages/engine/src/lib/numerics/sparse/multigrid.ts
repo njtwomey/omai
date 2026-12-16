@@ -15,7 +15,7 @@ import {
   toFlat,
   toVector,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
+import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../../trace/index.ts'
 import { vectorOf } from '../_vector.ts'
 import { solveKernel } from '../linalg/_kernels.ts'
 import { dnrm2 as norm } from '../linalg/blas.ts'
@@ -362,15 +362,16 @@ function settingsOf(options: MultigridOptions): CycleSettings {
   return { smoother, omega, pre, post, corrections: options.cycle === 'w' ? 2 : 1 }
 }
 
-const SCHEMA = channels({
-  metrics: {
-    residualNorm: { description: 'norm of the residual b - A x after the cycle', direction: 'lower' },
-    preSmooth: { description: 'residual norm after the pre-smoothing', direction: 'lower' },
-    coarseCorrection: { description: 'residual norm after the coarse-grid correction' },
-    postSmooth: { description: 'residual norm after the post-smoothing', direction: 'lower' },
-  },
-  tensors: { x: { role: 'state', description: 'current iterate' } },
-})
+const schemaOf = (n: number): TraceSchema =>
+  channels({
+    metrics: {
+      residualNorm: { description: 'norm of the residual b - A x after the cycle', direction: 'lower' },
+      preSmooth: { description: 'residual norm after the pre-smoothing', direction: 'lower' },
+      coarseCorrection: { description: 'residual norm after the coarse-grid correction' },
+      postSmooth: { description: 'residual norm after the post-smoothing', direction: 'lower' },
+    },
+    tensors: { x: { role: 'state', description: 'current iterate', shape: [n] } },
+  })
 
 /**
  * A multigrid method as a traced algorithm, one cycle per step: smooth, restrict the residual, correct on the coarser
@@ -420,7 +421,7 @@ export function multigridAlgorithm(
       rtol,
       atol,
     } as Json,
-    schema: SCHEMA,
+    schema: schemaOf(top.rows.n),
     init: () => {
       const rn = residualNormOf(top.rows, x0, bv)
       return { x: x0, residualNorm: rn, history: [rn], stages: [rn, rn, rn] }
@@ -437,6 +438,7 @@ export function multigridAlgorithm(
       }
     },
     done: (s) => (s.residualNorm <= tol ? 'converged' : Number.isFinite(s.residualNorm) ? undefined : 'diverged'),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'the residual is not finite' : undefined),
     observe: (s) => ({
       metrics: {
         residualNorm: s.residualNorm,

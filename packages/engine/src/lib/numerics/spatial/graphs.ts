@@ -13,13 +13,17 @@ import {
   type Contract,
   channels,
   defineContract,
+  divergedIfNotFinite,
   type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
   tensor,
+  toleranceStop,
+  withContract,
 } from '../../trace/index.ts'
+import { type TraceOptions, tracingOf } from '../_trace.ts'
 import { type DistanceMetric, metricFunction } from '../geometry/index.ts'
 
 type Scored = readonly [distance: number, node: number]
@@ -222,6 +226,7 @@ export function hnswAlgorithm(data: TensorLike, options: HnswOptions): Algorithm
   return {
     name: 'numerics/hnsw',
     config: { n, d, m: options.m ?? 16, efConstruction: options.efConstruction ?? 200 },
+    schema: withContract(channels({}), hnswContract),
     init: () => emptyHnsw(),
     step: (s, ctx) => {
       const { id, level } = hnswKernel(d, options, s).insert(flat.slice(s.inserted * d, s.inserted * d + d))
@@ -232,7 +237,9 @@ export function hnswAlgorithm(data: TensorLike, options: HnswOptions): Algorithm
       ctx.log('hnsw/evaluations', s.evaluations)
       return s
     },
-    done: (s) => (s.inserted >= n ? 'converged' : undefined),
+    // Every point goes in either way, so the index is whole; a graph over non-finite points is reported at the end.
+    done: (s) => (s.inserted >= n ? (divergedIfNotFinite(flat) ?? 'converged') : undefined),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a point has a coordinate that is not finite' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as HnswState,
   }
@@ -247,6 +254,7 @@ export function hnswAlgorithm(data: TensorLike, options: HnswOptions): Algorithm
  *
  * @param data - Points `[n, d]` to insert (more can be added later).
  * @param options - M, efConstruction, level multiplier, metric and key.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The index.
  * @concept approximate-nearest-neighbours
  * @example
@@ -257,10 +265,13 @@ export function hnswAlgorithm(data: TensorLike, options: HnswOptions): Algorithm
  * index.search([4.8, 5.1], 1).indices // => [3]
  * ```
  */
-export function hnswIndex(data: TensorLike, options: HnswOptions): HnswIndex {
+export function hnswIndex(data: TensorLike, options: HnswOptions & TraceOptions): HnswIndex {
   const first = concreteOrThrow(promoteFloat(data)[0] as Tensor, 'hnswIndex')
   const d = first.shape[1] ?? 0
-  const state = runAlgorithm(hnswAlgorithm(first, options), { maxSteps: Number.MAX_SAFE_INTEGER }).state
+  const state = runAlgorithm(hnswAlgorithm(first, options), {
+    ...tracingOf(options),
+    maxSteps: Number.MAX_SAFE_INTEGER,
+  }).state
   const { searchLayer, pd, insert } = hnswKernel(d, options, state)
   const { levels, links } = state
 
@@ -393,8 +404,10 @@ export function nnDescentAlgorithm(
     config: { k, rho, delta } as Json,
     schema: channels({
       metrics: {
-        updates: { description: 'neighbour-list updates this iteration' },
-        recall: { description: 'recall against the true neighbours, when given' },
+        updates: { description: 'neighbour-list updates this iteration', quantity: 'change', direction: 'lower' },
+        ...(options.truth === undefined
+          ? {}
+          : { recall: { description: 'recall against the true neighbours', direction: 'higher' as const } }),
       },
     }),
     init: () => {
@@ -470,7 +483,11 @@ export function nnDescentAlgorithm(
       }
       return { ...st, updates, recall: recallOf(st.indices) }
     },
-    done: (s) => (s.updates < delta * n * k ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.distances) ?? (s.updates < delta * n * k ? 'converged' : undefined),
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'a neighbour distance is not finite'
+      return status === 'converged' ? toleranceStop('updates below the threshold', s.updates, delta * n * k) : undefined
+    },
     observe: (s) => ({ metrics: { updates: s.updates, ...(Number.isNaN(s.recall) ? {} : { recall: s.recall }) } }),
   }
 }

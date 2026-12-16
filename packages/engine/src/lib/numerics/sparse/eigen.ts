@@ -19,13 +19,17 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
+import { type TraceOptions, tracingOf } from '../_trace.ts'
 import { vectorOf } from '../_vector.ts'
 import { ddot as dot, eigh, eigvals, dnrm2 as norm } from '../linalg/index.ts'
 import { assertFiniteOperand } from './_finite.ts'
@@ -188,6 +192,9 @@ export const krylovContract: Contract<unknown, KrylovPath> = defineContract({
   'krylov/locked': scalar({ description: 'eigenpairs converged and locked so far' }),
 })
 
+// An Arnoldi run is not restarted and locks nothing, so it declares neither path.
+const { 'krylov/restart': _restart, 'krylov/locked': _locked, ...arnoldiPaths } = krylovContract
+
 /**
  * The state of {@link arnoldiAlgorithm}: the orthonormal basis so far and the columns of the Hessenberg matrix (column
  * `j` has `j + 2` entries, the last the norm of the new vector).
@@ -234,6 +241,7 @@ export function arnoldiAlgorithm(
   return {
     name: 'numerics/arnoldi',
     config: { m, n },
+    schema: withContract(channels({}), arnoldiPaths),
     init: () => {
       const q = startVector(n, options.v0, options.key)
       return { basis: [q.map((v) => v / norm(q))], columns: [], breakdown: false }
@@ -265,7 +273,16 @@ export function arnoldiAlgorithm(
       }
       return { basis, columns, breakdown: hn < 1e-14 }
     },
-    done: (s) => (s.breakdown ? 'converged' : s.columns.length >= steps ? 'completed' : undefined),
+    done: (s) => {
+      const lost = divergedIfNotFinite(s.columns[s.columns.length - 1] ?? [])
+      if (lost !== undefined) return lost
+      return s.breakdown ? 'converged' : s.columns.length >= steps ? 'completed' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'a column of the Hessenberg matrix is not finite'
+      if (status === 'converged') return 'the Krylov space is invariant'
+      return status === 'completed' ? `took ${s.columns.length} Krylov vectors` : undefined
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ArnoldiState,
   }
@@ -279,6 +296,7 @@ export function arnoldiAlgorithm(
  * @param a - Matrix or operator.
  * @param m - Number of steps.
  * @param options - Start vector `[n]` (a tensor-like; migration, D-009: was `ArrayLike<number>`) or key.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The Hessenberg matrix `[m + 1, m]` and the basis (a `[k, n]` matrix, was a list of `Float64Array`s).
  * @throws OmaiError with code `value` when the matrix has a NaN or infinite entry (an operator is not scanned).
  * @throws OmaiError with code `shape` unless the start vector is a vector, and `not-differentiable` for a traced value.
@@ -291,11 +309,12 @@ export function arnoldiAlgorithm(
 export function arnoldi(
   a: CsrMatrix | TensorLike | LinearOperator,
   m: number,
-  options: { readonly v0?: TensorLike; readonly key?: Key } = {},
+  options: { readonly v0?: TensorLike; readonly key?: Key } & TraceOptions = {},
 ): ArnoldiResult {
   const n = asOperator(a).shape[0]
   const steps = Math.min(m, n)
-  const { basis, columns } = runAlgorithm(arnoldiAlgorithm(a, m, options), { maxSteps: steps }).state
+  const run = { ...tracingOf(options), maxSteps: steps }
+  const { basis, columns } = runAlgorithm(arnoldiAlgorithm(a, m, options), run).state
   const h = new Float64Array((steps + 1) * steps)
   columns.forEach((col, j) => {
     col.forEach((v, i) => {
@@ -419,6 +438,7 @@ export function eigshAlgorithm(
   return {
     name: 'numerics/eigsh',
     config: { k, which, tol, ncv: m, maxRestarts },
+    schema: withContract(channels({}), krylovContract),
     init: () => ({
       locked: [],
       lockedValues: [],
@@ -495,7 +515,15 @@ export function eigshAlgorithm(
         failed,
       }
     },
-    done: (s) => (s.failed ? 'failed' : s.locked.length >= k ? 'converged' : undefined),
+    done: (s) => {
+      const lost = divergedIfNotFinite(s.ritzValues, s.ritzResiduals)
+      if (lost !== undefined) return lost
+      return s.failed ? 'failed' : s.locked.length >= k ? 'converged' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'a Ritz value or residual is not finite'
+      return status === 'failed' ? `${s.locked.length} of ${k} pairs locked after ${maxRestarts} restarts` : undefined
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as EigshState,
   }
@@ -511,6 +539,7 @@ export function eigshAlgorithm(
  * @param k - Number of eigenpairs.
  * @param options - Which end (default LM), tolerance (default 1e-10), Krylov size m (default max(2k + 1, 20)), restart
  *   cap and start vector.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns Eigenvalues (ascending), eigenvectors and residuals.
  * @throws OmaiError with code `value` when the matrix has a NaN or infinite entry (an operator is not scanned).
  * @throws OmaiError with code `convergence` past the restart limit. The pairs are a bare result of k columns, so a run
@@ -524,9 +553,17 @@ export function eigshAlgorithm(
  * Array.from(eigsh(diagCsr([1, 5, 3, 9, 2]), 2).values.data).map((v) => Math.round(v * 1e10) / 1e10) // => [5, 9]
  * ```
  */
-export function eigsh(a: CsrMatrix | TensorLike | LinearOperator, k: number, options: EigshOptions = {}): EigshResult {
+export function eigsh(
+  a: CsrMatrix | TensorLike | LinearOperator,
+  k: number,
+  options: EigshOptions & TraceOptions = {},
+): EigshResult {
   const n = asOperator(a).shape[0]
-  const run = runAlgorithm(eigshAlgorithm(a, k, options), { maxSteps: Number.MAX_SAFE_INTEGER })
+  const run = runAlgorithm(eigshAlgorithm(a, k, options), {
+    ...tracingOf(options),
+    maxSteps: Number.MAX_SAFE_INTEGER,
+  })
+  if (run.status === 'diverged') throw new OmaiError('convergence', 'eigsh: a Ritz value or residual is not finite')
   if (run.state.failed) throw new OmaiError('convergence', 'eigsh: no convergence within the restart limit')
   const { locked, lockedValues, lockedResiduals, restarts } = run.state
   const order = lockedValues.map((_, i) => i).sort((p, q) => (lockedValues[p] ?? 0) - (lockedValues[q] ?? 0))
@@ -603,6 +640,7 @@ export function svdsAlgorithm(
  * @param a - Matrix or operator with a transpose product.
  * @param k - Number of triplets.
  * @param options - Tolerance.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns Singular values (ascending, as scipy), left and right vectors.
  * @throws OmaiError with code `value` when the matrix has a NaN or infinite entry (an operator is not scanned).
  * @example
@@ -614,11 +652,11 @@ export function svdsAlgorithm(
 export function svds(
   a: CsrMatrix | TensorLike | LinearOperator,
   k: number,
-  options: { readonly tol?: number } = {},
+  options: { readonly tol?: number } & TraceOptions = {},
 ): { s: Tensor; u: Tensor; vt: Tensor } {
   assertFiniteOperand('svds', a)
   const { gram, apply, m, n } = gramOf(asOperator(a))
-  const { values, vectors } = eigsh(gram, k, { which: 'LA', tol: options.tol ?? 1e-12 })
+  const { values, vectors } = eigsh(gram, k, { ...tracingOf(options), which: 'LA', tol: options.tol ?? 1e-12 })
   const lambdas = toFlat(values)
   const v = toFlat(vectors)
   const s = lambdas.map((l) => Math.sqrt(Math.max(l, 0)))

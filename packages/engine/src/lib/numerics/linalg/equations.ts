@@ -31,6 +31,7 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   numberFromJson,
   numberToJson,
@@ -39,7 +40,9 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
+import type { TraceOptions } from '../_trace.ts'
 import { identity, mT, namingSingular, squareSize, sym } from './_matrix.ts'
 import { schurFormsOf, steinFactored, sylvesterFactored } from './_sylvester.ts'
 import { slogdet } from './basics.ts'
@@ -243,9 +246,17 @@ export type EquationPath = 'dare/residual' | 'dare/iterate' | 'dare/solution'
 
 /** What the doubling iteration for the discrete Riccati equation logs: the relative change, the iteration and the iterate. */
 export const dareContract: Contract<unknown, EquationPath> = defineContract({
-  'dare/residual': scalar({ description: 'the relative change of H in this doubling step', direction: 'lower' }),
+  'dare/residual': scalar({
+    description: 'the relative change of H in this doubling step',
+    quantity: 'change',
+    direction: 'lower',
+  }),
   'dare/iterate': scalar({ description: 'doubling steps taken' }),
-  'dare/solution': tensor({ role: 'state', shape: ['n', 'n'], description: 'the current H, flat (it converges to X)' }),
+  'dare/solution': tensor({
+    role: 'state',
+    shape: ['entries'],
+    description: 'the current H, flat (it converges to X)',
+  }),
 })
 
 /**
@@ -304,6 +315,7 @@ export function solveDareAlgorithm(
   return {
     name: 'numerics/dare',
     config: { n, tol, maxIterations },
+    schema: withContract(channels({}), dareContract),
     init: () => ({
       ak: av,
       gk: matmul(bv, solve(rv, mT(bv))),
@@ -325,7 +337,16 @@ export function solveDareAlgorithm(
       if (ctx.wants('dare/solution')) ctx.log('dare/solution', toFlat(primalOf(nextH)))
       return { ak: nextA, gk: nextG, hk: nextH, change, iterations: s.iterations + 1 }
     },
-    done: (s) => (s.change <= tol ? 'converged' : s.iterations >= maxIterations ? 'failed' : undefined),
+    done: (s) => {
+      if (Number.isNaN(s.change)) return 'diverged'
+      return s.change <= tol ? 'converged' : s.iterations >= maxIterations ? 'failed' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the doubling iterates are not finite'
+      return status === 'failed'
+        ? `H was still changing by ${s.change.toPrecision(3)} after ${maxIterations} doubling steps`
+        : undefined
+    },
     serialise: (s) => ({
       ak: stateToJson(s.ak),
       gk: stateToJson(s.gk),
@@ -355,6 +376,7 @@ export function solveDareAlgorithm(
  * @param b - `[n, m]`.
  * @param q - `[n, n]`.
  * @param r - `[m, m]`.
+ * @param trace - Where to record the run: a tracer and its policy, or a parent run.
  * @returns X (symmetric).
  * @throws OmaiError with code `convergence` when the doubling does not converge (the return is a bare matrix; use
  *   {@link solveDareAlgorithm} for a run that ends with a status).
@@ -365,8 +387,8 @@ export function solveDareAlgorithm(
  * Math.abs(item(solveDare([[1]], [[1]], [[1]], [[1]])) - (1 + Math.sqrt(5)) / 2) < 1e-12 // => true
  * ```
  */
-export function solveDare(a: TensorLike, b: TensorLike, q: TensorLike, r: TensorLike): Value {
-  const run = runAlgorithm(solveDareAlgorithm(a, b, q, r), { maxSteps: 100 })
+export function solveDare(a: TensorLike, b: TensorLike, q: TensorLike, r: TensorLike, trace: TraceOptions = {}): Value {
+  const run = runAlgorithm(solveDareAlgorithm(a, b, q, r), { ...trace, maxSteps: 100 })
   if (run.status !== 'converged')
     throw new OmaiError('convergence', 'solveDare: the doubling iteration did not converge')
   return sym(run.state.hk)

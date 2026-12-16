@@ -31,6 +31,7 @@ it where a finding overlaps and does not repeat it). Started 2026-12-15 with a p
 | [logic.md](logic.md)                 | the `logic` round: the gaps (LG-F01 to LG-F07) and the open questions                                                                                                                                                |
 | [data.md](data.md)                   | the `data` round: the gap (DA-F01)                                                                                                                                                                                   |
 | [graphics.md](graphics.md)           | the `graphics` round: the gaps (GR-F01 to GR-F04) and the open questions                                                                                                                                             |
+| [numerics.md](numerics.md)           | the `numerics` round: the gaps (NU-F01 to NU-F07) and the open questions                                                                                                                                                |
 
 ## 1. What an observable is here
 

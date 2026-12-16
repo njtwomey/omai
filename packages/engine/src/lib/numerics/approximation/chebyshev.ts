@@ -19,17 +19,29 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  channels,
   numberFromJson,
   numbersFromJson,
   numbersToJson,
   numberToJson,
   runAlgorithm,
+  withContract,
 } from '../../trace/index.ts'
+import { type TraceOptions, tracingOf } from '../_trace.ts'
 import { vectorOf } from '../_vector.ts'
 import { dct } from '../fourier/index.ts'
 import { eigvals } from '../linalg/index.ts'
 import { orthoval } from '../polynomial/index.ts'
-import type { ApproximationPath } from './approximation-contract.ts'
+import { type ApproximationPath, approximationContract } from './approximation-contract.ts'
+
+// A chebfun run declares only its own half of the shared contract.
+const {
+  'remez/reference': _reference,
+  'remez/error': _error,
+  'remez/maxError': _maxError,
+  'remez/alternation': _alternation,
+  ...chebfunPaths
+} = approximationContract
 
 /**
  * A Chebyshev expansion sum_k c_k T_k(t) of a function on [a, b], with t = (2x - a - b) / (b - a). Holds tensors
@@ -279,6 +291,7 @@ export function chebfunAlgorithm(
   return {
     name: 'numerics/chebfun',
     config: { domain: [a, b], tol, maxPoints },
+    schema: withContract(channels({}), chebfunPaths),
     init: () => ({ points: 17, coefficients: [], tail: Number.POSITIVE_INFINITY, converged: false }),
     step: (s, ctx) => {
       const n = s.points
@@ -298,6 +311,8 @@ export function chebfunAlgorithm(
       return { points: converged ? n : 2 * n - 1, coefficients: c, tail, converged }
     },
     done: (s) => (s.converged ? 'converged' : s.points > maxPoints ? 'failed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'failed' ? `the coefficients did not decay within ${maxPoints} points` : undefined,
     serialise: (s) => ({
       points: s.points,
       coefficients: numbersToJson(s.coefficients),
@@ -325,6 +340,7 @@ export function chebfunAlgorithm(
  * @param f - The function, vectorised over a 1-D value.
  * @param domain - The interval (default [-1, 1]).
  * @param options - Tolerance (default 2^-52 times 10) and the largest sample size (default 2^16 + 1).
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The expansion (a record of tensors); its coefficients show the decay.
  * @throws OmaiError with code `convergence` when the coefficients do not decay within the largest sample size (the
  *   return is a fitted polynomial, a bare value; use {@link chebfunAlgorithm} for a run that ends with a status).
@@ -341,11 +357,14 @@ export function chebfunAlgorithm(
 export function chebfun(
   f: (x: Value) => Value,
   domain: readonly [number, number] = [-1, 1],
-  options: ChebfunOptions = {},
+  options: ChebfunOptions & TraceOptions = {},
 ): Chebyshev {
   const tol = options.tol ?? 10 * 2.220446049250313e-16
   const maxPoints = options.maxPoints ?? 65537
-  const s = runAlgorithm(chebfunAlgorithm(f, domain, options), { maxSteps: Number.MAX_SAFE_INTEGER }).state
+  const s = runAlgorithm(chebfunAlgorithm(f, domain, options), {
+    ...tracingOf(options),
+    maxSteps: Number.MAX_SAFE_INTEGER,
+  }).state
   if (!s.converged)
     throw new OmaiError('convergence', `chebfun: no convergence with ${maxPoints} points (is the function smooth?)`)
   const c = s.coefficients

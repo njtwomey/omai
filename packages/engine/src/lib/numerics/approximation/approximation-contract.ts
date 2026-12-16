@@ -19,7 +19,11 @@ export type ApproximationPath =
 export const approximationContract: Contract<unknown, ApproximationPath> = defineContract({
   'remez/reference': tensor({ role: 'state', shape: ['reference'], description: 'the reference points on [a, b]' }),
   'remez/error': scalar({ description: 'the levelled error E of the solve on the reference' }),
-  'remez/maxError': scalar({ description: 'the largest error of the approximation on the grid', direction: 'lower' }),
+  'remez/maxError': scalar({
+    description: 'the largest error of the approximation on the grid, which the exchange minimises',
+    quantity: 'objective',
+    direction: 'lower',
+  }),
   'remez/alternation': scalar({
     description: 'the alternating extrema of the error found (the reference needs m + n + 2)',
   }),

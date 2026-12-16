@@ -30,6 +30,7 @@ import {
   zeros,
 } from '../../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../../trace/index.ts'
+import { type TraceOptions, tracingOf } from '../_trace.ts'
 import { eigh } from '../linalg/eigh.ts'
 
 /** The matrix as its product with a block of columns: a function `[n, t] -> [n, t]`, or a dense matrix. */
@@ -185,6 +186,7 @@ export function batchedCgAlgorithm(
     },
     done: (s) =>
       Number.isFinite(s.residual) ? (toFlat(s.active).some((v) => v !== 0) ? undefined : 'converged') : 'diverged',
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a residual norm is not finite' : undefined),
     observe: (s) => ({
       metrics: { residual: s.residual, active: Array.from(toFlat(s.active)).reduce((acc, v) => acc + v, 0) },
       tensors: { x: { role: 'state', value: s.x } },
@@ -201,6 +203,7 @@ export function batchedCgAlgorithm(
  * @param a - A symmetric positive-definite matrix, or a function applying it to a block `[n, t]`.
  * @param b - Right-hand sides `[n, t]`.
  * @param options - Tolerance, iteration cap and preconditioner.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The solutions, the iteration count, the residuals, the tridiagonal of each column and the weights.
  * @throws OmaiError with code `shape` when `b` is not a matrix or the operator's size does not match.
  * @index function Block conjugate gradients returning each column's Lanczos tridiagonal.
@@ -212,14 +215,19 @@ export function batchedCgAlgorithm(
  * toArray(r.x).map((row) => row.map((v) => Math.round(v * 1e10) / 1e10)) // => [[0.0909090909, -0.0909090909], [0.6363636364, 0.3636363636]]
  * ```
  */
-export function batchedCg(a: BlockOperator, b: TensorLike, options: BatchedCgOptions = {}): BatchedCgResult {
+export function batchedCg(
+  a: BlockOperator,
+  b: TensorLike,
+  options: BatchedCgOptions & TraceOptions = {},
+): BatchedCgResult {
   const algorithm = batchedCgAlgorithm(a, b, {
     ...(options.rtol === undefined ? {} : { rtol: options.rtol }),
     ...(options.preconditioner === undefined ? {} : { preconditioner: options.preconditioner }),
   })
   const rhs = asTensor(b) as Tensor
   const [n, t] = rhs.shape as [number, number]
-  const s = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? Math.min(n, 1000) }).state
+  const run = { ...tracingOf(options), maxSteps: options.maxIterations ?? Math.min(n, 1000) }
+  const s = runAlgorithm(algorithm, run).state
   const columns = Array.from({ length: t }, (_, c) => c)
   const lanczos = columns.map((c) => {
     const used = s.alphaLog.map(

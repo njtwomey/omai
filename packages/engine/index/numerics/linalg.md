@@ -11,7 +11,7 @@ Part of [numerics](../numerics.md).
 
 - function `choInverse`: Inverse of an SPD matrix from its Cholesky factor (LAPACK potri). `src/lib/numerics/linalg/cholesky.ts:222` `omai-engine/numerics/linalg`
 - function `cholesky`: Cholesky factor of a symmetric positive-definite matrix. `src/lib/numerics/linalg/cholesky.ts:146` `omai-engine/numerics/linalg`
-- function `eig`: Eigenvalues and eigenvectors of a general real matrix. `src/lib/numerics/linalg/eig.ts:124` `omai-engine/numerics/linalg`
+- function `eig`: Eigenvalues and eigenvectors of a general real matrix. `src/lib/numerics/linalg/eig.ts:127` `omai-engine/numerics/linalg`
 - function `eigh`: Symmetric eigendecomposition with derivatives. `src/lib/numerics/linalg/eigh.ts:161` `omai-engine/numerics/linalg`
 - function `expm`: Matrix exponential by Pade scaling and squaring. `src/lib/numerics/linalg/functions.ts:77` `omai-engine/numerics/linalg`
 - function `haarOrthogonal`: Haar-distributed random orthogonal matrix or orthonormal frame. `src/lib/numerics/linalg/randomized.ts:165` `omai-engine/numerics/linalg`
@@ -24,14 +24,14 @@ Part of [numerics](../numerics.md).
 - function `subspaceAngles`: Principal angles between two column spaces, accurate for small angles. `src/lib/numerics/linalg/orthogonalisation.ts:160` `omai-engine/numerics/linalg`
 - function `svd`: Reduced singular value decomposition, differentiable. `src/lib/numerics/linalg/svd.ts:195` `omai-engine/numerics/linalg`
 
-- algorithm `alsCompletionAlgorithm`: Matrix completion by alternating least squares. `src/lib/numerics/linalg/completion.ts:168` `omai-engine/numerics/linalg`
+- algorithm `alsCompletionAlgorithm`: Matrix completion by alternating least squares. `src/lib/numerics/linalg/completion.ts:182` `omai-engine/numerics/linalg`
 - algorithm `eigenIteration`: Eigenvalue iteration as configured. `src/lib/numerics/linalg/eig-options.ts:129` `omai-engine/numerics/linalg`
-- algorithm `implicitAlsAlgorithm`: Implicit-feedback ALS recommender factorisation. `src/lib/numerics/linalg/completion.ts:353` `omai-engine/numerics/linalg`
-- algorithm `inverseIterationAlgorithm`: Inverse iteration for an eigenpair. `src/lib/numerics/linalg/eig.ts:298` `omai-engine/numerics/linalg`
-- algorithm `jacobiSvdAlgorithm`: One-sided Jacobi SVD. `src/lib/numerics/linalg/svd-steps.ts:107` `omai-engine/numerics/linalg`
-- algorithm `powerIterationAlgorithm`: Power iteration for the leading eigenpair. `src/lib/numerics/linalg/eig.ts:254` `omai-engine/numerics/linalg`
-- algorithm `rayleighQuotientIterationAlgorithm`: Rayleigh quotient iteration. `src/lib/numerics/linalg/eig.ts:343` `omai-engine/numerics/linalg`
-- algorithm `sgdCompletionAlgorithm`: Matrix factorisation by SGD. `src/lib/numerics/linalg/completion.ts:254` `omai-engine/numerics/linalg`
-- algorithm `softImputeAlgorithm`: Soft-impute matrix completion. `src/lib/numerics/linalg/completion.ts:528` `omai-engine/numerics/linalg`
-- algorithm `solveDareAlgorithm`: Discrete algebraic Riccati equation by doubling. `src/lib/numerics/linalg/equations.ts:293` `omai-engine/numerics/linalg`
-- algorithm `subspaceIterationAlgorithm`: Subspace iteration for leading eigenvectors. `src/lib/numerics/linalg/subspace.ts:124` `omai-engine/numerics/linalg`
+- algorithm `implicitAlsAlgorithm`: Implicit-feedback ALS recommender factorisation. `src/lib/numerics/linalg/completion.ts:371` `omai-engine/numerics/linalg`
+- algorithm `inverseIterationAlgorithm`: Inverse iteration for an eigenpair. `src/lib/numerics/linalg/eig.ts:324` `omai-engine/numerics/linalg`
+- algorithm `jacobiSvdAlgorithm`: One-sided Jacobi SVD. `src/lib/numerics/linalg/svd-steps.ts:116` `omai-engine/numerics/linalg`
+- algorithm `powerIterationAlgorithm`: Power iteration for the leading eigenpair. `src/lib/numerics/linalg/eig.ts:278` `omai-engine/numerics/linalg`
+- algorithm `rayleighQuotientIterationAlgorithm`: Rayleigh quotient iteration. `src/lib/numerics/linalg/eig.ts:371` `omai-engine/numerics/linalg`
+- algorithm `sgdCompletionAlgorithm`: Matrix factorisation by SGD. `src/lib/numerics/linalg/completion.ts:270` `omai-engine/numerics/linalg`
+- algorithm `softImputeAlgorithm`: Soft-impute matrix completion. `src/lib/numerics/linalg/completion.ts:548` `omai-engine/numerics/linalg`
+- algorithm `solveDareAlgorithm`: Discrete algebraic Riccati equation by doubling. `src/lib/numerics/linalg/equations.ts:304` `omai-engine/numerics/linalg`
+- algorithm `subspaceIterationAlgorithm`: Subspace iteration for leading eigenvectors. `src/lib/numerics/linalg/subspace.ts:133` `omai-engine/numerics/linalg`
