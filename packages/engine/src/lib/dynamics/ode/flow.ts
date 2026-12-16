@@ -95,6 +95,7 @@ export function flowAlgorithm<K extends string = string>(
       return { t, step, y: next }
     },
     done: (s) => divergedIfNotFinite(s.t, s.y) ?? (s.step >= steps ? 'completed' : options.stop?.(s.t, s.y)),
+    reason: (_s, _t, status) => (status === 'completed' ? `the last of ${steps} steps was taken` : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as FlowState,
   }

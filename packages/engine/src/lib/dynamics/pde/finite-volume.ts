@@ -285,6 +285,7 @@ export function conservationLawAlgorithm(
       return { t: now, u, ts: keep ? [...s.ts, now] : s.ts, us: keep ? [...s.us, u] : s.us, failed }
     },
     done: (s) => (s.failed ? 'diverged' : s.t >= options.tEnd ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `the end time ${options.tEnd} was reached` : undefined),
     observe: (s) => ({
       metrics: { t: s.t, mass: s.u.reduce((acc, v) => acc + v * dx, 0), totalVariation: totalVariation(s.u, periodic) },
       tensors: { u: { role: 'state', value: s.u } },

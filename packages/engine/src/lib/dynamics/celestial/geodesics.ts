@@ -315,6 +315,12 @@ export function lightRayAlgorithm(M: number, b: number, options: RayOptions = {}
     done: (s) =>
       divergedIfNotFinite(s.y) ??
       (s.fate === 'travelling' ? undefined : s.fate === 'captured' ? 'stopped' : 'completed'),
+    reason: (_s, _t, status) =>
+      status === 'stopped'
+        ? `the ray was captured: it crossed the horizon at r = ${2 * M}`
+        : status === 'completed'
+          ? `the ray escaped: it returned to the start radius ${rStart}`
+          : undefined,
     serialise: (s) => inner.serialise?.(s) as never,
     deserialise: (j) => inner.deserialise?.(j) as RayState,
   }

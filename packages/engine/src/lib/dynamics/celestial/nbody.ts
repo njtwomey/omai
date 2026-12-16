@@ -390,6 +390,7 @@ export function nBodyAlgorithm(
       return { ...s, t, step: s.step + 1, q: next.q, p: next.p, inside }
     },
     done: (s) => divergedIfNotFinite(s.q, s.p) ?? (s.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `the last of ${steps} steps was taken` : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as NBodyState,
   }
