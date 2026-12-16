@@ -49,7 +49,10 @@ export function run(): Outcome<Result> {
     ['small-c', 0.2],
     ['large-c', 50],
   ] as const) {
-    const fit = svc.with({ kernel: 'rbf', C }).session(data, { key: key(1) })
+    const fit = svc
+      .with({ kernel: 'rbf', C })
+      .withObservables({ fit: { 'solver/dual': true, 'solver/gap': true } })
+      .session(data, { key: key(1) })
     fit.advance()
     const model = fit.fittedAt(fit.t)
     const support = (fit.probe(fit.t, 'model/support-vectors') as MarginRecord).support

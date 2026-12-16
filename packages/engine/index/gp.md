@@ -4,20 +4,22 @@
 
 Gaussian processes: regression over any kernel with the exact log marginal likelihood and its gradient, fitted by L-BFGS-B with restarts as a stepped algorithm, predictive means, variances and posterior samples; classification by the Laplace and expectation-propagation approximations; sparse approximations with inducing points; the stochastic variational GP (whitened, minibatched, with Gaussian, Bernoulli, Poisson, Student-t and ordinal likelihoods and natural-gradient steps); and the relevance vector machine.
 
+- structure `channels.ts` (file): The typed channels of the Gaussian-process models. `src/lib/gp/channels.ts:1` `omai-engine/gp`
+
 - function `gpConjugateGradient`: GP log marginal likelihood and gradient by conjugate gradients and Lanczos quadrature. `src/lib/gp/conjugate-gradient.ts:163` `omai-engine/gp`
 - function `stateSpaceGp`: Exact Matern Gaussian-process regression in linear time by Kalman filter and smoother. `src/lib/gp/state-space.ts:70` `omai-engine/gp`
 - function `svgpElbo`: The evidence lower bound of a variational Gaussian process at given parameters. `src/lib/gp/svgp-bound.ts:334` `omai-engine/gp`
 - function `svgpViFitter`: Fit the variational GP to a suite target: marginals of the function values. `src/lib/gp/svgp-vi-fit.ts:38` `omai-engine/gp`
 
-- estimator `gpClassifier`: Gaussian process classification by Laplace or EP. `src/lib/gp/classification.ts:356` `omai-engine/gp`
-- estimator `gpRegression`: Gaussian process regression with exact marginal likelihood. `src/lib/gp/regression.ts:309` `omai-engine/gp`
-- estimator `relevanceVectorMachine`: Relevance vector machine: sparse Bayesian kernel regression. `src/lib/gp/relevance-vector.ts:301` `omai-engine/gp`
-- estimator `sparseGp`: Sparse Gaussian process with inducing points. `src/lib/gp/sparse.ts:400` `omai-engine/gp`
-- estimator `svgp`: Stochastic variational GP: whitened, minibatch, any likelihood, Adam or natural gradient. `src/lib/gp/svgp.ts:597` `omai-engine/gp`
+- estimator `gpClassifier`: Gaussian process classification by Laplace or EP. `src/lib/gp/classification.ts:401` `omai-engine/gp`
+- estimator `gpRegression`: Gaussian process regression with exact marginal likelihood. `src/lib/gp/regression.ts:374` `omai-engine/gp`
+- estimator `relevanceVectorMachine`: Relevance vector machine: sparse Bayesian kernel regression. `src/lib/gp/relevance-vector.ts:348` `omai-engine/gp`
+- estimator `sparseGp`: Sparse Gaussian process with inducing points. `src/lib/gp/sparse.ts:441` `omai-engine/gp`
+- estimator `svgp`: Stochastic variational GP: whitened, minibatch, any likelihood, Adam or natural gradient. `src/lib/gp/svgp.ts:641` `omai-engine/gp`
 
 - algorithm `epAlgorithm`: GP classification by expectation propagation. `src/lib/gp/approximations.ts:390` `omai-engine/gp`
 - algorithm `laplaceAlgorithm`: GP classification by the Laplace approximation. `src/lib/gp/approximations.ts:152` `omai-engine/gp`
-- algorithm `svgpAlgorithm`: Stochastic variational Gaussian process: minibatch bound, Adam or natural-gradient steps on q. `src/lib/gp/svgp.ts:285` `omai-engine/gp`
+- algorithm `svgpAlgorithm`: Stochastic variational Gaussian process: minibatch bound, Adam or natural-gradient steps on q. `src/lib/gp/svgp.ts:295` `omai-engine/gp`
 
 - table `svgpLikelihoods`: Likelihoods of the variational GP: Gaussian, Bernoulli, Poisson, Student-t, ordinal. `src/lib/gp/svgp-likelihood.ts:317` `omai-engine/gp`
-- table `tippingRvm`: Tipping's flat-hyperprior settings for the relevance vector machine. `src/lib/gp/relevance-vector.ts:273` `omai-engine/gp`
+- table `tippingRvm`: Tipping's flat-hyperprior settings for the relevance vector machine. `src/lib/gp/relevance-vector.ts:316` `omai-engine/gp`

@@ -12,30 +12,41 @@ import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import type { ResolvedKernel } from '../kernels/index.ts'
 import { kernelSpace } from '../kernels/index.ts'
-import type { IterativeEstimator, LearnData } from '../learn/index.ts'
-import { encodeLabels, iterative } from '../learn/index.ts'
+import { type Chain, type ClassifierAnswers, encodeLabels, type LearnData, observable } from '../learn/index.ts'
+import type { LabelAnswers } from '../linear/index.ts'
 import { dgemm, solve } from '../numerics/linalg/index.ts'
 import { type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import { permutation } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
-import { asTensor, fromStorage, primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import type { Algorithm } from '../trace/index.ts'
-import { channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { channels, stateFromJson, stateToJson } from '../trace/index.ts'
 import {
   type ClassificationSetup,
   classificationSetup,
   classifierVerbs,
-  crossKernel,
   KERNEL_DEFAULTS,
   type KernelClassifierVerbs,
   type KernelOptions,
   type KernelProbabilityVerbs,
-  probabilityVerbs,
-  queryView,
+  labelsOfValues,
+  probaOfValues,
   sigmoid,
   softplus,
 } from './_classifier.ts'
 import { infNorm, problemOf, type SlotState, type Smooth, type SolverChoice, slotted } from './_slot.ts'
+import {
+  EXPANSION_PREDICT,
+  type ExpansionPredictChannels,
+  IMPORT_VECTOR_FIT,
+  type ImportVectorFitChannels,
+  KERNEL_SLOT_FIT,
+  type KernelEstimator,
+  type KernelSlotFitChannels,
+  OUTPUTS_PREDICT,
+  type OutputsPredictChannels,
+} from './channels.ts'
+import { expansionSteps } from './expansion.ts'
 
 const solveDense = (a: Float64Array, n: number, b: Float64Array, k: number): Float64Array =>
   Float64Array.from(toFlat(primalOf(solve(fromStorage(a, [n, n], 'float64'), fromStorage(b, [n, k], 'float64')))))
@@ -170,25 +181,47 @@ export type ExpansionClassifierParams = {
   readonly nFeaturesIn: number
 }
 
-function expansionVerbs(p: ExpansionClassifierParams, h: KernelOptions, who: string): KernelProbabilityVerbs {
-  return probabilityVerbs(
-    p.classes,
-    p.nFeaturesIn,
-    who,
-    (x) => {
-      const q = queryView(x, p.nFeaturesIn, who)
-      const m = p.centres.length
-      const cross = m === 0 ? new Float64Array(0) : crossKernel(h, p.kernel, x, p.centres)
-      const values = new Float64Array(q.n)
-      for (let i = 0; i < q.n; i++) {
-        let s = p.intercept
-        for (let j = 0; j < m; j++) s += (cross[i * m + j] ?? 0) * (p.coef[j] ?? 0)
-        values[i] = s
-      }
-      return { m: q.n, k: 1, values }
-    },
-    sigmoid,
-  )
+/** The query chain of a binary expansion classifier. */
+function expansionChain(
+  p: ExpansionClassifierParams,
+  h: KernelOptions,
+  who: string,
+): Chain<ClassifierAnswers, ExpansionPredictChannels> {
+  return (x, step) => {
+    const e = expansionSteps(
+      x,
+      step,
+      {
+        who,
+        options: h,
+        kernel: p.kernel,
+        d: p.nFeaturesIn,
+        centres: p.centres,
+        coef: p.coef,
+        intercept: [p.intercept],
+      },
+      false,
+    )
+    return {
+      answers: {
+        predicted: step('predicted', () => labelsOfValues(p.classes, e.values(), 1)),
+        proba: step('proba', () => probaOfValues(e.values(), sigmoid)),
+      },
+      channels: {
+        'query/kernel': e.kernel,
+        'query/support': e.support,
+        'query/score': step('query/score', () => fromStorage(e.values(), [e.rows().n], 'float64') as Tensor<'float64'>),
+      },
+    }
+  }
+}
+
+/** The verbs of a binary expansion classifier, read from its chain. */
+function expansionVerbs(
+  p: ExpansionClassifierParams,
+  chain: (x: TensorLike) => ReturnType<Chain<ClassifierAnswers, ExpansionPredictChannels>>,
+): KernelProbabilityVerbs {
+  return { ...classifierVerbs(p.classes, p.nFeaturesIn, chain), predictProba: (x) => chain(x).answers.proba() }
 }
 
 /** The hyperparameters of {@link kernelLogisticRegression}. */
@@ -246,9 +279,26 @@ const logisticSchema = {
  */
 export function kernelLogisticRegression(
   hyper: Partial<KernelLogisticHyper> = {},
-): IterativeEstimator<KernelLogisticHyper, KernelLogisticState, ExpansionClassifierParams, KernelProbabilityVerbs> {
+): KernelEstimator<
+  KernelLogisticHyper,
+  KernelLogisticState,
+  ExpansionClassifierParams,
+  KernelProbabilityVerbs,
+  KernelSlotFitChannels,
+  ExpansionPredictChannels,
+  ClassifierAnswers
+> {
   const who = 'kernelLogisticRegression'
-  return iterative<KernelLogisticHyper, KernelLogisticState, ExpansionClassifierParams, KernelProbabilityVerbs>(
+  return observable<
+    KernelLogisticHyper,
+    KernelLogisticState,
+    ExpansionClassifierParams,
+    KernelProbabilityVerbs,
+    never,
+    ClassifierAnswers,
+    KernelSlotFitChannels,
+    ExpansionPredictChannels
+  >(
     {
       name: 'kernel-methods/kernel-logistic-regression',
       kind: 'classifier',
@@ -294,8 +344,9 @@ export function kernelLogisticRegression(
           nFeaturesIn: s.d,
         }
       },
-      verbs: (p, h) => expansionVerbs(p, h, who),
-      logs: { 'solver/objective': Log(), 'solver/gradient': Log() },
+      channels: { fit: KERNEL_SLOT_FIT, predict: EXPANSION_PREDICT },
+      chain: (p, h) => expansionChain(p, h, who),
+      verbs: (p, _h, chain) => expansionVerbs(p, chain),
     },
     { ...LOGISTIC_DEFAULTS, ...hyper },
   )
@@ -393,7 +444,8 @@ function importFit(
  * The import vector machine (Zhu and Hastie), the sparse greedy variant of kernel logistic regression: the expansion
  * `f = sum_{j in S} alpha_j k(x_j, .) + b` is grown one import vector at a time, each step adding the training row whose
  * inclusion (after a few Newton steps of the refit) lowers the penalised negative log likelihood most, and stopping at
- * `nImport` vectors or when the gain falls below `tol`. The tape logs the objective and the number of imports.
+ * `nImport` vectors or when the gain falls below `tol`. `withObservables` switches on the objective and the number of
+ * imports of a fit, and for a query the kernel values with the import vectors, what each adds and the decision value.
  *
  * @param hyper - The kernel options, `lambda`, `nImport`, `candidates`, `tol`.
  * @returns The estimator.
@@ -410,9 +462,26 @@ function importFit(
  */
 export function importVectorMachine(
   hyper: Partial<ImportVectorHyper> = {},
-): IterativeEstimator<ImportVectorHyper, ImportVectorState, ExpansionClassifierParams, KernelProbabilityVerbs> {
+): KernelEstimator<
+  ImportVectorHyper,
+  ImportVectorState,
+  ExpansionClassifierParams,
+  KernelProbabilityVerbs,
+  ImportVectorFitChannels,
+  ExpansionPredictChannels,
+  ClassifierAnswers
+> {
   const who = 'importVectorMachine'
-  return iterative<ImportVectorHyper, ImportVectorState, ExpansionClassifierParams, KernelProbabilityVerbs>(
+  return observable<
+    ImportVectorHyper,
+    ImportVectorState,
+    ExpansionClassifierParams,
+    KernelProbabilityVerbs,
+    never,
+    ClassifierAnswers,
+    ImportVectorFitChannels,
+    ExpansionPredictChannels
+  >(
     {
       name: 'kernel-methods/import-vector-machine',
       kind: 'classifier',
@@ -492,8 +561,9 @@ export function importVectorMachine(
           nFeaturesIn: s.d,
         }
       },
-      verbs: (p, h) => expansionVerbs(p, h, who),
-      logs: { 'solver/objective': Log(), 'solver/imports': Log() },
+      channels: { fit: IMPORT_VECTOR_FIT, predict: EXPANSION_PREDICT },
+      chain: (p, h) => expansionChain(p, h, who),
+      verbs: (p, _h, chain) => expansionVerbs(p, chain),
     },
     { ...IVM_DEFAULTS, ...hyper },
   )
@@ -637,21 +707,33 @@ export type LeastSquaresParams = {
   readonly nFeaturesIn: number
 }
 
-function leastSquaresVerbs(p: LeastSquaresParams, h: KernelOptions, who: string): KernelClassifierVerbs {
+/** The query chain of a least-squares classifier: one decision value per column of the targets. */
+function leastSquaresChain(
+  p: LeastSquaresParams,
+  h: KernelOptions,
+  who: string,
+): Chain<LabelAnswers, OutputsPredictChannels> {
   const cols = p.intercept.length
-  return classifierVerbs(p.classes, p.nFeaturesIn, who, (x) => {
-    const q = queryView(x, p.nFeaturesIn, who)
-    const m = p.centres.length
-    const cross = crossKernel(h, p.kernel, x, p.centres)
-    const values = new Float64Array(q.n * cols)
-    for (let i = 0; i < q.n; i++)
-      for (let c = 0; c < cols; c++) {
-        let s = p.intercept[c] ?? 0
-        for (let j = 0; j < m; j++) s += (cross[i * m + j] ?? 0) * (p.dualCoef[j]?.[c] ?? 0)
-        values[i * cols + c] = s
-      }
-    return { m: q.n, k: cols, values }
-  })
+  const coef = Float64Array.from(p.dualCoef.flat())
+  return (x, step) => {
+    const e = expansionSteps(
+      x,
+      step,
+      { who, options: h, kernel: p.kernel, d: p.nFeaturesIn, centres: p.centres, coef, intercept: p.intercept },
+      true,
+    )
+    return {
+      answers: { predicted: step('predicted', () => labelsOfValues(p.classes, e.values(), cols)) },
+      channels: {
+        'query/kernel': e.kernel,
+        'query/support': e.support,
+        'query/score': step(
+          'query/score',
+          () => fromStorage(e.values(), [e.rows().n, cols], 'float64') as Tensor<'float64'>,
+        ),
+      },
+    }
+  }
 }
 
 function leastSquaresEstimator<
@@ -664,7 +746,15 @@ function leastSquaresEstimator<
   weightOf: (h: H) => number,
   label: string,
   hyper: Partial<H>,
-): IterativeEstimator<H, LeastSquaresState, LeastSquaresParams, KernelClassifierVerbs> {
+): KernelEstimator<
+  H,
+  LeastSquaresState,
+  LeastSquaresParams,
+  KernelClassifierVerbs,
+  KernelSlotFitChannels,
+  OutputsPredictChannels,
+  LabelAnswers
+> {
   const fitOf = (data: LearnData, h: H): { s: ClassificationSetup; t: Float64Array; cols: number; c: number } => {
     const s = classificationSetup(data, h, who)
     const c = weightOf(h)
@@ -674,7 +764,16 @@ function leastSquaresEstimator<
     const { t, cols } = signTargets(s.codes, s.classes.length)
     return { s, t, cols, c }
   }
-  return iterative<H, LeastSquaresState, LeastSquaresParams, KernelClassifierVerbs>(
+  return observable<
+    H,
+    LeastSquaresState,
+    LeastSquaresParams,
+    KernelClassifierVerbs,
+    never,
+    LabelAnswers,
+    KernelSlotFitChannels,
+    OutputsPredictChannels
+  >(
     {
       name,
       kind: 'classifier',
@@ -715,8 +814,9 @@ function leastSquaresEstimator<
           nFeaturesIn: s.d,
         }
       },
-      verbs: (p, h) => leastSquaresVerbs(p, h, who),
-      logs: { 'solver/objective': Log(), 'solver/gradient': Log() },
+      channels: { fit: KERNEL_SLOT_FIT, predict: OUTPUTS_PREDICT },
+      chain: (p, h) => leastSquaresChain(p, h, who),
+      verbs: (p, _h, chain) => classifierVerbs(p.classes, p.nFeaturesIn, chain),
     },
     { ...defaults, ...hyper },
   )
@@ -745,7 +845,15 @@ function leastSquaresEstimator<
  */
 export function lssvm(
   hyper: Partial<LeastSquaresSvmHyper> = {},
-): IterativeEstimator<LeastSquaresSvmHyper, LeastSquaresState, LeastSquaresParams, KernelClassifierVerbs> {
+): KernelEstimator<
+  LeastSquaresSvmHyper,
+  LeastSquaresState,
+  LeastSquaresParams,
+  KernelClassifierVerbs,
+  KernelSlotFitChannels,
+  OutputsPredictChannels,
+  LabelAnswers
+> {
   return leastSquaresEstimator<LeastSquaresSvmHyper>(
     'kernel-methods/lssvm',
     'lssvm',
@@ -788,7 +896,15 @@ export interface KernelRidgeClassifierHyper extends KernelOptions {
  */
 export function kernelRidgeClassifier(
   hyper: Partial<KernelRidgeClassifierHyper> = {},
-): IterativeEstimator<KernelRidgeClassifierHyper, LeastSquaresState, LeastSquaresParams, KernelClassifierVerbs> {
+): KernelEstimator<
+  KernelRidgeClassifierHyper,
+  LeastSquaresState,
+  LeastSquaresParams,
+  KernelClassifierVerbs,
+  KernelSlotFitChannels,
+  OutputsPredictChannels,
+  LabelAnswers
+> {
   return leastSquaresEstimator<KernelRidgeClassifierHyper>(
     'kernel-methods/kernel-ridge-classifier',
     'kernelRidgeClassifier',

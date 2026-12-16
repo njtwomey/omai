@@ -4,6 +4,8 @@
 
 Survival analysis of right-censored data: Kaplan-Meier and Nelson-Aalen estimates, the weighted log-rank tests, Cox proportional hazards regression with Breslow and Efron ties, accelerated failure time models (Weibull, log-normal, log-logistic), and the concordance index. Models that maximise a likelihood expose it as a smooth problem and take their solver from the shared slot.
 
+- structure `channels.ts` (file): The typed channels of the random survival forest. `src/lib/survival/channels.ts:1` `omai-engine/survival`
+
 - function `aft`: Fit an accelerated failure time model by maximum likelihood. `src/lib/survival/aft.ts:315` `omai-engine/survival`
 - function `aftLocationDerivatives`: Censored accelerated-failure-time log-likelihood with derivatives. `src/lib/survival/aft-loss.ts:59` `omai-engine/survival`
 - function `baselineHazardAt`: The baseline cumulative hazard of a stratum at a time. `src/lib/survival/cox.ts:363` `omai-engine/survival`
@@ -35,10 +37,10 @@ Survival analysis of right-censored data: Kaplan-Meier and Nelson-Aalen estimate
 - function `personPeriod`: Person-period rows from right-censored survival data. `src/lib/survival/person-period.ts:79` `omai-engine/survival`
 - function `restrictedMeanSurvival`: The restricted mean survival time up to a horizon. `src/lib/survival/kaplan-meier.ts:197` `omai-engine/survival`
 - function `schoenfeldResiduals`: Schoenfeld residuals of a fitted Cox model. `src/lib/survival/cox.ts:418` `omai-engine/survival`
-- function `survivalForestFromState`: Rebuild a fitted random survival forest from its trees. `src/lib/survival/random-survival-forest.ts:512` `omai-engine/survival`
+- function `survivalForestFromState`: Rebuild a fitted random survival forest from its trees. `src/lib/survival/random-survival-forest.ts:537` `omai-engine/survival`
 - function `unoConcordance`: Uno's censoring-weighted concordance index of a risk score. `src/lib/survival/uno-concordance.ts:60` `omai-engine/survival`
 
-- estimator `randomSurvivalForest`: Random survival forest with log-rank splits, out-of-bag scores and permutation importance. `src/lib/survival/random-survival-forest.ts:551` `omai-engine/survival`
+- estimator `randomSurvivalForest`: Random survival forest with log-rank splits, out-of-bag scores and permutation importance. `src/lib/survival/random-survival-forest.ts:675` `omai-engine/survival`
 
 - algorithm `kaplanMeierAlgorithm`: Kaplan-Meier as an algorithm that takes one subject per step. `src/lib/survival/kaplan-meier.ts:321` `omai-engine/survival`
-- algorithm `survivalForestAlgorithm`: Random survival forest, one tree per step. `src/lib/survival/random-survival-forest.ts:328` `omai-engine/survival`
+- algorithm `survivalForestAlgorithm`: Random survival forest, one tree per step. `src/lib/survival/random-survival-forest.ts:351` `omai-engine/survival`

@@ -10,14 +10,25 @@
 import { OmaiError } from '../base/index.ts'
 import { binomial } from '../dists/families/index.ts'
 import type { Distribution } from '../dists/index.ts'
-import { encodeLabels, type IterativeEstimator, iterative, type LearnData, matrixView } from '../learn/index.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  encodeLabels,
+  type LearnData,
+  matrixView,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+} from '../learn/index.ts'
 import { accuracyScore, r2Score } from '../metrics/index.ts'
 import { dgemm } from '../numerics/linalg/index.ts'
 import { glmSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, item, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, defineContract, derived, Log } from '../trace/index.ts'
+import { type Algorithm, defineContract, derived, type Steps, steps } from '../trace/index.ts'
+import { GAM_FIT, GAM_PREDICT, type GamFitChannels, type GamPredictChannels } from './channels.ts'
 import {
   type DerivativeOptions,
   predictTermsSe,
@@ -128,6 +139,9 @@ export interface GamVerbs {
 
 const WHO = 'gam'
 
+/** The design matrix at some rows. */
+type Rows = { readonly X: Float64Array; readonly n: number }
+
 interface Prepared {
   readonly problem: GamProblem
   readonly classes: number[]
@@ -141,25 +155,109 @@ function prepare(data: LearnData, h: GamHyper, kind: 'regressor' | 'classifier')
   return { problem: gamProblem(data.x, Array.from(codes), h, data.weights), classes: [...classes] }
 }
 
-function verbsOf(p: GamParams, h: GamHyper, kind: 'regressor' | 'classifier'): GamVerbs {
+/** A fitted model: its design, its link and the pieces a prediction is made of. */
+function fittedGam(p: GamParams, h: GamHyper) {
   const design: GamDesign = buildDesign(p.xFit, h.terms)
   const pCols = design.p
   const link = h.link ?? h.family.defaultLink
   const coef = Float64Array.from(p.coef)
   const V = Float64Array.from(p.covariance.flat())
-  const rowsOf = (x: TensorLike): { X: Float64Array; n: number } => evaluateDesign(design, x)
-  const linearPredictor = (x: TensorLike): Tensor => {
-    const { X, n } = rowsOf(x)
-    return fromStorage(dgemm(X, coef, n, pCols, 1), [n], 'float64')
-  }
-  const mean = (x: TensorLike): Tensor => primalOf(link.inverse(linearPredictor(x))) as Tensor
-  const labelsOf = (mu: Tensor): Tensor =>
+  const rowsOf = (x: TensorLike): Rows => evaluateDesign(design, x)
+  const score = ({ X, n }: Rows): Tensor<'float64'> =>
+    fromStorage(dgemm(X, coef, n, pCols, 1), [n], 'float64') as Tensor<'float64'>
+  const meanOf = (eta: Tensor): Tensor<'float64'> => primalOf(link.inverse(eta)) as Tensor<'float64'>
+  const labelsOf = (mu: Tensor): Tensor<'float64'> =>
     fromStorage(
       Float64Array.from(toFlat(mu), (v) => p.classes[v > 0.5 ? 1 : 0] ?? Number.NaN),
       [...mu.shape],
       'float64',
-    )
-  const predict = (x: TensorLike): Tensor => (kind === 'classifier' ? labelsOf(mean(x)) : mean(x))
+    ) as Tensor<'float64'>
+  const terms = ({ X, n }: Rows): Tensor<'float64'> => {
+    const k = design.terms.length
+    const out = new Float64Array(n * k)
+    design.terms.forEach((t, j) => {
+      for (let i = 0; i < n; i++) {
+        let s = 0
+        for (let c = 0; c < t.width; c++) s += (X[i * pCols + t.offset + c] ?? 0) * (coef[t.offset + c] ?? 0)
+        out[i * k + j] = s
+      }
+    })
+    return fromStorage(out, [n, k], 'float64') as Tensor<'float64'>
+  }
+  const errors = ({ X, n }: Rows): Tensor<'float64'> => {
+    const vx = dgemm(X, V, n, pCols, pCols)
+    return fromStorage(
+      Float64Array.from({ length: n }, (_, i) => {
+        let s = 0
+        for (let j = 0; j < pCols; j++) s += (vx[i * pCols + j] ?? 0) * (X[i * pCols + j] ?? 0)
+        return Math.sqrt(Math.max(s, 0))
+      }),
+      [n],
+      'float64',
+    ) as Tensor<'float64'>
+  }
+  return { design, rowsOf, score, meanOf, labelsOf, terms, errors }
+}
+
+/** A prediction as steps: the design at the query rows, the linear predictor, then the mean and what follows from it. */
+function gamSteps(model: ReturnType<typeof fittedGam>, x: TensorLike, step: Steps) {
+  const rows = step('design', () => model.rowsOf(x))
+  const eta = step('eta', () => model.score(rows()))
+  const mean = step('mean', () => model.meanOf(eta()))
+  const channels = {
+    'query/contributions': step('contributions', () => model.terms(rows())),
+    'query/score': step('score', () => eta()),
+    'query/std': step('std', () => model.errors(rows())),
+  }
+  return { mean, channels }
+}
+
+function regressorChain(p: GamParams, h: GamHyper): Chain<RegressorAnswers, GamPredictChannels> {
+  const model = fittedGam(p, h)
+  return (x, step) => {
+    const { mean, channels } = gamSteps(model, x, step)
+    return { answers: { predicted: step('predicted', () => mean()) }, channels }
+  }
+}
+
+function classifierChain(p: GamParams, h: GamHyper): Chain<ClassifierAnswers, GamPredictChannels> {
+  const model = fittedGam(p, h)
+  return (x, step) => {
+    const { mean, channels } = gamSteps(model, x, step)
+    return {
+      answers: {
+        predicted: step('predicted', () => model.labelsOf(mean())),
+        proba: step('proba', () => {
+          const mu = toFlat(mean())
+          return fromStorage(Float64Array.from(mu.flatMap((v) => [1 - v, v])), [mu.length, 2], 'float64')
+        }),
+      },
+      channels,
+    }
+  }
+}
+
+type GamChain<A> = (x: TensorLike) => PredictChain<A, GamPredictChannels>
+
+function verbsOf(
+  p: GamParams,
+  h: GamHyper,
+  kind: 'regressor' | 'classifier',
+  chain?: GamChain<RegressorAnswers> | GamChain<ClassifierAnswers>,
+): GamVerbs {
+  const { design, rowsOf, score, meanOf } = fittedGam(p, h)
+  const built =
+    kind === 'classifier'
+      ? undefined
+      : ((chain ?? ((x) => regressorChain(p, h)(x, steps()))) as GamChain<RegressorAnswers>)
+  const classified =
+    kind === 'classifier'
+      ? ((chain ?? ((x) => classifierChain(p, h)(x, steps()))) as GamChain<ClassifierAnswers>)
+      : undefined
+  const read = (built ?? classified) as GamChain<RegressorAnswers>
+  const linearPredictor = (x: TensorLike): Tensor => read(x).channels['query/score']()
+  const mean = (x: TensorLike): Tensor => meanOf(score(rowsOf(x)))
+  const predict = (x: TensorLike): Tensor => read(x).answers.predicted()
   const fitted = fromStorage(Float64Array.from(p.yFit), [p.yFit.length], 'float64')
   const trainMu = (): Tensor => mean(p.xFit)
   const logLik = item(
@@ -204,32 +302,8 @@ function verbsOf(p: GamParams, h: GamHyper, kind: 'regressor' | 'classifier'): G
     simulateCurves: (x, count, key, options) => simulateCurves(ctx(), x, count, key, options),
     predict,
     linearPredictor,
-    predictTerms: (x) => {
-      const { X, n } = rowsOf(x)
-      const k = design.terms.length
-      const out = new Float64Array(n * k)
-      design.terms.forEach((t, j) => {
-        for (let i = 0; i < n; i++) {
-          let s = 0
-          for (let c = 0; c < t.width; c++) s += (X[i * pCols + t.offset + c] ?? 0) * (coef[t.offset + c] ?? 0)
-          out[i * k + j] = s
-        }
-      })
-      return fromStorage(out, [n, k], 'float64')
-    },
-    standardErrors: (x) => {
-      const { X, n } = rowsOf(x)
-      const vx = dgemm(X, V, n, pCols, pCols)
-      return fromStorage(
-        Float64Array.from({ length: n }, (_, i) => {
-          let s = 0
-          for (let j = 0; j < pCols; j++) s += (vx[i * pCols + j] ?? 0) * (X[i * pCols + j] ?? 0)
-          return Math.sqrt(Math.max(s, 0))
-        }),
-        [n],
-        'float64',
-      )
-    },
+    predictTerms: (x) => read(x).channels['query/contributions'](),
+    standardErrors: (x) => read(x).channels['query/std'](),
     predictDistribution: (x) => h.family.distribution(mean(x), p.scale),
     score: (data) =>
       kind === 'classifier'
@@ -244,14 +318,11 @@ function verbsOf(p: GamParams, h: GamHyper, kind: 'regressor' | 'classifier'): G
     deviance: p.deviance,
     aic: -2 * logLik + 2 * (p.edf + (scaleEstimated ? 1 : 0)),
   }
-  if (kind === 'regressor') return base
+  if (classified === undefined) return base
   return {
     ...base,
     classes: p.classes,
-    predictProba: (x) => {
-      const mu = toFlat(mean(x))
-      return fromStorage(Float64Array.from(mu.flatMap((v) => [1 - v, v])), [mu.length, 2], 'float64')
-    },
+    predictProba: (x) => classified(x).answers.proba(),
     decisionFunction: linearPredictor,
   }
 }
@@ -279,7 +350,11 @@ function paramsOf(kind: 'regressor' | 'classifier', s: GamState, data: LearnData
   }
 }
 
-function particular(kind: 'regressor' | 'classifier') {
+// What the two estimators share: everything but what they answer about new rows.
+function particular<A>(
+  kind: 'regressor' | 'classifier',
+  chain: (p: GamParams, h: GamHyper) => Chain<A, GamPredictChannels>,
+) {
   const defaults: GamHyper = kind === 'classifier' ? { ...GAM_DEFAULTS, family: binomial() } : GAM_DEFAULTS
   return {
     name: kind === 'classifier' ? 'gam/classifier' : 'gam/regressor',
@@ -315,8 +390,10 @@ function particular(kind: 'regressor' | 'classifier') {
       }),
     params: (s: GamState, data: LearnData, h: GamHyper): GamParams => paramsOf(kind, s, data, h),
     paramsPlaceholder: undefined,
-    verbs: (p: GamParams, h: GamHyper): GamVerbs => verbsOf(p, h, kind),
-    logs: { 'solver/deviance': Log(), 'solver/edf': Log() },
+    channels: { fit: GAM_FIT, predict: GAM_PREDICT },
+    chain,
+    verbs: (p: GamParams, h: GamHyper, read: (x: TensorLike) => PredictChain<A, GamPredictChannels>): GamVerbs =>
+      verbsOf(p, h, kind, read as unknown as GamChain<RegressorAnswers>),
   }
 }
 
@@ -338,12 +415,18 @@ function particular(kind: 'regressor' | 'classifier') {
  * fitted.score({ x, y }) > 0.99 // => true
  * ```
  */
-export const gam: IterativeEstimator<GamHyper, GamState, GamParams, GamVerbs> = iterative<
+export const gam: ObservableEstimator<
   GamHyper,
   GamState,
   GamParams,
-  GamVerbs
->(particular('regressor'))
+  GamVerbs,
+  string,
+  RegressorAnswers,
+  GamFitChannels,
+  GamPredictChannels
+> = observable<GamHyper, GamState, GamParams, GamVerbs, string, RegressorAnswers, GamFitChannels, GamPredictChannels>(
+  particular('regressor', regressorChain),
+)
 
 /**
  * A generalised additive model for two classes (the binomial family with the logit link): smooth effects of the
@@ -359,9 +442,15 @@ export const gam: IterativeEstimator<GamHyper, GamState, GamParams, GamVerbs> = 
  * gamClassifier.with({ terms: [s(0, { k: 5 })], method: 'gcv' }).fit({ x, y }).classes // => [0, 1]
  * ```
  */
-export const gamClassifier: IterativeEstimator<GamHyper, GamState, GamParams, GamVerbs> = iterative<
+export const gamClassifier: ObservableEstimator<
   GamHyper,
   GamState,
   GamParams,
-  GamVerbs
->(particular('classifier'))
+  GamVerbs,
+  string,
+  ClassifierAnswers,
+  GamFitChannels,
+  GamPredictChannels
+> = observable<GamHyper, GamState, GamParams, GamVerbs, string, ClassifierAnswers, GamFitChannels, GamPredictChannels>(
+  particular('classifier', classifierChain),
+)

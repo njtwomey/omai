@@ -4,14 +4,16 @@
 
 Support vector machines over the duals of `optim/smo.ts`: classification (C and nu forms, one-versus-one, Platt probabilities) and regression (epsilon and nu forms) as estimators whose fit is the stepped dual solve, with the kernel expansion over the support vectors as the decision function, the one-class machine and the support vector data description for novelty detection, and the linear machines of liblinear (`linearSvc`, `linearSvr`) in the primal, by dual coordinate descent, OWL-QN for the L1 penalty, or any smooth solver.
 
-- estimator `linearSvc`: Linear support vector classifier by dual coordinate descent or any smooth solver. `src/lib/svm/linear.ts:331` `omai-engine/svm`
-- estimator `linearSvr`: Linear support vector regressor by dual coordinate descent or any smooth solver. `src/lib/svm/linear.ts:460` `omai-engine/svm`
-- estimator `nuSvc`: nu-support vector classification. `src/lib/svm/classifier.ts:671` `omai-engine/svm`
-- estimator `nuSvr`: nu-support vector regression. `src/lib/svm/regressor.ts:357` `omai-engine/svm`
-- estimator `oneClassSvm`: One-class SVM for novelty detection. `src/lib/svm/one-class.ts:337` `omai-engine/svm`
-- estimator `svc`: Support vector classifier by SMO over any kernel. `src/lib/svm/classifier.ts:478` `omai-engine/svm`
-- estimator `svdd`: Support vector data description for novelty detection. `src/lib/svm/one-class.ts:359` `omai-engine/svm`
-- estimator `svr`: Support vector regression. `src/lib/svm/regressor.ts:186` `omai-engine/svm`
+- structure `channels.ts` (file): The typed channels of the support vector machines. `src/lib/svm/channels.ts:1` `omai-engine/svm`
+
+- estimator `linearSvc`: Linear support vector classifier by dual coordinate descent or any smooth solver. `src/lib/svm/linear.ts:372` `omai-engine/svm`
+- estimator `linearSvr`: Linear support vector regressor by dual coordinate descent or any smooth solver. `src/lib/svm/linear.ts:544` `omai-engine/svm`
+- estimator `nuSvc`: nu-support vector classification. `src/lib/svm/classifier.ts:750` `omai-engine/svm`
+- estimator `nuSvr`: nu-support vector regression. `src/lib/svm/regressor.ts:381` `omai-engine/svm`
+- estimator `oneClassSvm`: One-class SVM for novelty detection. `src/lib/svm/one-class.ts:398` `omai-engine/svm`
+- estimator `svc`: Support vector classifier by SMO over any kernel. `src/lib/svm/classifier.ts:553` `omai-engine/svm`
+- estimator `svdd`: Support vector data description for novelty detection. `src/lib/svm/one-class.ts:428` `omai-engine/svm`
+- estimator `svr`: Support vector regression. `src/lib/svm/regressor.ts:211` `omai-engine/svm`
 
 - table `linearSvcSolvers`: Solvers for the linear SVC. `src/lib/svm/_linear.ts:250` `omai-engine/svm`
 - table `linearSvrSolvers`: Solvers for the linear SVR. `src/lib/svm/_linear.ts:277` `omai-engine/svm`

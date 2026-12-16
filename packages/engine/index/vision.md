@@ -4,7 +4,7 @@
 
 Classical computer vision, OpenCV-shaped, available as `omai-engine/vision`: colour spaces and balance, histograms and equalisation, thresholds, contours and shape descriptors, drawing, keypoints and descriptors with matching, multi-view geometry and camera models, stereo disparity, boxes and non-maximum suppression, tracking, denoising, segmentation, pyramids and sliding-window features. Images are `[H, W]` or `[H, W, C]` tensors (channels last, RGB) in [0, 1]; points are (x, y). It builds on the scipy.ndimage-style operators of `signal/image`.
 
-106 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+107 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## vision
@@ -14,6 +14,7 @@ Files in `src/lib/vision/`; import from `omai-engine/vision`. One line per name:
 - `boxes.ts`: Detection boxes: format conversions, IoU and non-maximum suppression. Names: `encodeBoxes`, `generateAnchors`, `matchAnchors`, `nms`, `softNms`, `softNmsAlgorithm`
 - `calibration.ts`: Zhang's camera calibration and stereo rectification. Names: `calibrateCamera`, `stereoRectify`, `calibrationAlgorithm`
 - `camera.ts`: Pinhole camera with lens distortion: project, undistort, Rodrigues. Names: `solvePnP`, `solvePnPRansac`, `undistortImage`
+- `channels.ts`: The typed channels of the patch extractor.
 - `sfm.ts`: Structure from motion in steps: RANSAC two-view start, bundle adjustment. Names: `bundleAdjustmentAlgorithm`, `essentialRansacAlgorithm`
 - `tracking.ts`: SORT tracking, mean shift and pyramidal point tracking over frames. Names: `calcOpticalFlowPyrLK`, `camShift`, `meanShift`, `sortTrack`, `camShiftAlgorithm`, `kltAlgorithm`, `meanShiftAlgorithm`, `sortAlgorithm`
 - `augmentations.ts`: `augmentedViews`, `withColourJitter`, `withGaussianBlur`, `withRandomGreyscale`, `withRandomResizedCrop`, `withSolarize`

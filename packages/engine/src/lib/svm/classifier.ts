@@ -20,11 +20,12 @@ import {
   resolveKernel,
 } from '../kernels/index.ts'
 import {
+  type Chain,
   encodeLabels,
-  type IterativeEstimator,
-  iterative,
   type LearnData,
   matrixView,
+  observable,
+  type PredictChain,
   plattScaling,
   sampleWeightsOf,
 } from '../learn/index.ts'
@@ -38,7 +39,6 @@ import {
   channels,
   defineContract,
   derived,
-  Log,
   scalar,
   stateFromJson,
   stateToJson,
@@ -52,6 +52,14 @@ import {
   squaredHingePrimal,
   svcSolvers,
 } from './_squared.ts'
+import {
+  SVC_FIT,
+  SVC_PREDICT,
+  type SvcAnswers,
+  type SvcFitChannels,
+  type SvcPredictChannels,
+  type SvmEstimator,
+} from './channels.ts'
 import { pairwiseCoupling } from './probability.ts'
 
 export { type SvcLoss, svcSolvers } from './_squared.ts'
@@ -316,82 +324,145 @@ function paramsOf(state: SvcState, data: LearnData, h: SvcHyper): SvcParams {
 
 const vector = (v: ArrayLike<number>): Tensor => fromStorage(Float64Array.from(v), [v.length], 'float64')
 
-function verbsOf(p: SvcParams, h: SvcHyper): SvcVerbs {
+/**
+ * The query chain of a support vector classifier: the kernel values with the support vectors, the decision value of every
+ * pair of classes (summed over the pair's own support), the votes and, with Platt maps, the probabilities.
+ */
+function svcChain(p: SvcParams, h: SvcHyper): Chain<SvcAnswers, SvcPredictChannels> {
   const k = p.classes.length
   const d = p.vectors[0]?.length ?? 0
-  const decisions = (x: TensorLike): { m: number; f: Float64Array[] } => {
-    const m = matrixView(x, WHO, d > 0 ? { nFeatures: d } : {})
-    if (p.vectors.length === 0) return { m: m.n, f: p.pairs.map((pair) => new Float64Array(m.n).fill(pair.intercept)) }
-    const nv = p.vectors.length
-    const K = kernelMatrix(h, p.kernel, x, p.vectors)
-    return {
-      m: m.n,
-      f: p.pairs.map((pair) =>
-        Float64Array.from({ length: m.n }, (_, i) => {
-          let s = pair.intercept
-          for (let t = 0; t < pair.support.length; t++)
-            s += (pair.coef[t] ?? 0) * (K[i * nv + (pair.support[t] ?? 0)] ?? 0)
-          return s
-        }),
-      ),
-    }
-  }
-  const votes = (x: TensorLike): { m: number; v: Float64Array; confidence: Float64Array } => {
-    const { m, f } = decisions(x)
-    const v = new Float64Array(m * k)
-    const confidence = new Float64Array(m * k)
-    p.pairs.forEach((pair, s) => {
-      for (let i = 0; i < m; i++) {
-        const dec = f[s]?.[i] ?? 0
-        const winner = dec > 0 ? pair.positive : pair.negative
-        v[i * k + winner] = (v[i * k + winner] ?? 0) + 1
-        confidence[i * k + pair.positive] = (confidence[i * k + pair.positive] ?? 0) + dec
-        confidence[i * k + pair.negative] = (confidence[i * k + pair.negative] ?? 0) - dec
-      }
+  const nv = p.vectors.length
+  const pairs = p.pairs.length
+  return (x, step) => {
+    const rows = step('rows', () => matrixView(x, WHO, d > 0 ? { nFeatures: d } : {}))
+    const cross = step('kernel', () => {
+      rows()
+      return nv === 0 ? new Float64Array(0) : kernelMatrix(h, p.kernel, x, p.vectors)
     })
-    return { m, v, confidence }
-  }
-  const probabilities = (x: TensorLike): Tensor => {
-    const { m, f } = decisions(x)
-    const out = new Float64Array(m * k)
-    for (let i = 0; i < m; i++) {
-      const r = Array.from({ length: k }, () => new Array<number>(k).fill(0))
+    const scores = step('score', () => {
+      const m = rows().n
+      const K = cross()
+      const f = new Float64Array(m * pairs)
+      for (let s = 0; s < pairs; s++) {
+        const pair = p.pairs[s] as SvcPair
+        for (let i = 0; i < m; i++) {
+          let v = pair.intercept
+          if (nv > 0)
+            for (let t = 0; t < pair.support.length; t++)
+              v += (pair.coef[t] ?? 0) * (K[i * nv + (pair.support[t] ?? 0)] ?? 0)
+          f[i * pairs + s] = v
+        }
+      }
+      return f
+    })
+    const votes = step('votes', () => {
+      const m = rows().n
+      const f = scores()
+      const v = new Float64Array(m * k)
+      const confidence = new Float64Array(m * k)
       p.pairs.forEach((pair, s) => {
-        const platt = pair.platt ?? { a: -1, b: 0 }
-        const z = platt.a * (f[s]?.[i] ?? 0) + platt.b
-        const q = z >= 0 ? Math.exp(-z) / (1 + Math.exp(-z)) : 1 / (1 + Math.exp(z))
-        const clipped = Math.min(Math.max(q, 1e-7), 1 - 1e-7)
-        ;(r[pair.positive] as number[])[pair.negative] = clipped
-        ;(r[pair.negative] as number[])[pair.positive] = 1 - clipped
+        for (let i = 0; i < m; i++) {
+          const dec = f[i * pairs + s] ?? 0
+          const winner = dec > 0 ? pair.positive : pair.negative
+          v[i * k + winner] = (v[i * k + winner] ?? 0) + 1
+          confidence[i * k + pair.positive] = (confidence[i * k + pair.positive] ?? 0) + dec
+          confidence[i * k + pair.negative] = (confidence[i * k + pair.negative] ?? 0) - dec
+        }
       })
-      const probs = k === 2 ? [r[0]?.[1] ?? 0.5, r[1]?.[0] ?? 0.5] : pairwiseCoupling(r)
-      for (let c = 0; c < k; c++) out[i * k + c] = probs[c] ?? 0
+      return { v, confidence }
+    })
+    const predicted = step('predicted', () => {
+      const m = rows().n
+      const { v } = votes()
+      return vector(
+        Float64Array.from({ length: m }, (_, i) => {
+          let best = 0
+          for (let c = 1; c < k; c++) if ((v[i * k + c] ?? 0) > (v[i * k + best] ?? 0)) best = c
+          return p.classes[best] ?? 0
+        }),
+      )
+    })
+    const fitted = probabilistic(p)
+    const pairwise = step('pairwise', () => {
+      const f = scores()
+      return Float64Array.from(f, (v, at) => {
+        const platt = p.pairs[at % pairs]?.platt ?? { a: -1, b: 0 }
+        const z = platt.a * v + platt.b
+        const q = z >= 0 ? Math.exp(-z) / (1 + Math.exp(-z)) : 1 / (1 + Math.exp(z))
+        return Math.min(Math.max(q, 1e-7), 1 - 1e-7)
+      })
+    })
+    const proba = step('proba', () => {
+      const m = rows().n
+      const q = pairwise()
+      const out = new Float64Array(m * k)
+      for (let i = 0; i < m; i++) {
+        const r = Array.from({ length: k }, () => new Array<number>(k).fill(0))
+        p.pairs.forEach((pair, s) => {
+          const clipped = q[i * pairs + s] ?? 0
+          ;(r[pair.positive] as number[])[pair.negative] = clipped
+          ;(r[pair.negative] as number[])[pair.positive] = 1 - clipped
+        })
+        const probs = k === 2 ? [r[0]?.[1] ?? 0.5, r[1]?.[0] ?? 0.5] : pairwiseCoupling(r)
+        for (let c = 0; c < k; c++) out[i * k + c] = probs[c] ?? 0
+      }
+      return fromStorage(out, [m, k], 'float64')
+    })
+    const matrix = (values: Float64Array, columns: number): Tensor<'float64'> =>
+      fromStorage(values, [rows().n, columns], 'float64') as Tensor<'float64'>
+    return {
+      answers: { predicted, ...(fitted ? { proba } : {}) },
+      channels: {
+        'query/kernel': step('query/kernel', () => matrix(cross(), nv)),
+        'query/support': step('query/support', () => {
+          const m = rows().n
+          const K = cross()
+          const out = new Float64Array(m * nv * pairs)
+          p.pairs.forEach((pair, s) => {
+            for (let i = 0; i < m; i++)
+              for (let t = 0; t < pair.support.length; t++) {
+                const at = pair.support[t] ?? 0
+                out[(i * nv + at) * pairs + s] = (pair.coef[t] ?? 0) * (K[i * nv + at] ?? 0)
+              }
+          })
+          return fromStorage(out, [m, nv, pairs], 'float64') as Tensor<'float64'>
+        }),
+        'query/score': step('query/score', () => matrix(scores(), pairs)),
+        'query/votes': step('query/votes', () => matrix(votes().v, k)),
+        'query/pairwise': step('query/pairwise', () => (fitted ? matrix(pairwise(), pairs) : null)),
+      },
     }
-    return fromStorage(out, [m, k], 'float64')
   }
-  const predict = (x: TensorLike): Tensor => {
-    const { m, v } = votes(x)
-    return vector(
-      Float64Array.from({ length: m }, (_, i) => {
-        let best = 0
-        for (let c = 1; c < k; c++) if ((v[i * k + c] ?? 0) > (v[i * k + best] ?? 0)) best = c
-        return p.classes[best] ?? 0
-      }),
-    )
-  }
+}
+
+function verbsOf(
+  p: SvcParams,
+  h: SvcHyper,
+  chain: (x: TensorLike) => PredictChain<SvcAnswers, SvcPredictChannels>,
+): SvcVerbs {
+  const k = p.classes.length
+  const d = p.vectors[0]?.length ?? 0
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
     predict,
     decisionFunction: (x) => {
-      if (k === 2 || h.decisionShape === 'ovo') {
-        const { m, f } = decisions(x)
-        if (k === 2) return vector(f[0] ?? new Float64Array(m))
-        const out = new Float64Array(m * f.length)
-        for (let s = 0; s < f.length; s++) for (let i = 0; i < m; i++) out[i * f.length + s] = f[s]?.[i] ?? 0
-        return fromStorage(out, [m, f.length], 'float64')
-      }
-      const { m, v, confidence } = votes(x)
+      const chained = chain(x)
+      const score = chained.channels['query/score']()
+      const m = score.shape[0] ?? 0
+      if (k === 2) return vector(toFlat(score))
+      if (h.decisionShape === 'ovo') return score
+      const votes = toFlat(chained.channels['query/votes']())
+      const confidence = new Float64Array(m * k)
+      const f = toFlat(score)
+      p.pairs.forEach((pair, s) => {
+        for (let i = 0; i < m; i++) {
+          const dec = f[i * p.pairs.length + s] ?? 0
+          confidence[i * k + pair.positive] = (confidence[i * k + pair.positive] ?? 0) + dec
+          confidence[i * k + pair.negative] = (confidence[i * k + pair.negative] ?? 0) - dec
+        }
+      })
       return fromStorage(
-        Float64Array.from(v, (vote, idx) => {
+        Float64Array.from(votes, (vote, idx) => {
           const c = confidence[idx] ?? 0
           return vote + c / (3 * (Math.abs(c) + 1))
         }),
@@ -404,7 +475,9 @@ function verbsOf(p: SvcParams, h: SvcHyper): SvcVerbs {
       const truth = toFlat(asTensor(data.y ?? []))
       return predicted.reduce((s, v, i) => s + (v === truth[i] ? 1 : 0), 0) / Math.max(1, predicted.length)
     },
-    ...(probabilistic(p) ? { predictProba: probabilities } : {}),
+    ...(probabilistic(p)
+      ? { predictProba: (x: TensorLike): Tensor => (chain(x).answers.proba as () => Tensor)() }
+      : {}),
     classes: p.classes,
     nFeaturesIn: d,
   }
@@ -457,8 +530,10 @@ function prepare(
 
 /**
  * Support vector classification (scikit-learn `SVC`, libsvm's C-SVC; `form: 'nu'` is `NuSVC`). The dual is solved by
- * the library's SMO, one working-pair update per step: `solver/dual` rises and `solver/gap` falls to zero, `smo/alphaChanged`
- * says how far the pair moved, `solver/pair` names it, and `model/support-vectors` is the model so far. More than two
+ * the library's SMO, one working-pair update per step. With the channels switched on (`withObservables`), `solver/dual`
+ * rises and `solver/gap` falls to zero, `smo/alphaChanged` says how far the pair moved and `solver/pair` names it; a
+ * query reports the kernel values, what each support vector adds, the pairs' decision values and votes. A session's
+ * `model/support-vectors` is the model so far. More than two
  * classes are solved one pair at a time (one-versus-one); `probability: true` adds a last step fitting Platt maps by
  * internal cross-validation. The fitted value's parameters hold the support vectors, their dual coefficients and the
  * intercepts, so it predicts by the kernel expansion alone.
@@ -475,13 +550,16 @@ function prepare(
  * fitted.params.nSupport // => [1, 1]
  * ```
  */
-export const svc: IterativeEstimator<SvcHyper, SvcState, SvcParams, SvcVerbs, SvmPath> = iterative<
+export const svc: SvmEstimator<
   SvcHyper,
   SvcState,
   SvcParams,
   SvcVerbs,
+  SvcFitChannels,
+  SvcPredictChannels,
+  SvcAnswers,
   SvmPath
->({
+> = observable<SvcHyper, SvcState, SvcParams, SvcVerbs, SvmPath, SvcAnswers, SvcFitChannels, SvcPredictChannels>({
   name: 'svm/svc',
   kind: 'classifier',
   defaults: {
@@ -629,6 +707,8 @@ export const svc: IterativeEstimator<SvcHyper, SvcState, SvcParams, SvcVerbs, Sv
   },
   maxSteps: (h) => h.maxIter,
   params: paramsOf,
+  channels: { fit: SVC_FIT, predict: SVC_PREDICT },
+  chain: svcChain,
   verbs: verbsOf,
   contract: (data, h): Contract<SvcState, SvmPath> => {
     const layout = layoutOf(data, h)
@@ -655,7 +735,6 @@ export const svc: IterativeEstimator<SvcHyper, SvcState, SvcParams, SvcVerbs, Sv
       }),
     })
   },
-  logs: { 'solver/dual': Log(), 'solver/gap': Log() },
 })
 
 /**
@@ -668,4 +747,13 @@ export const svc: IterativeEstimator<SvcHyper, SvcState, SvcParams, SvcVerbs, Sv
  * nuSvc.fit({ x: [[0], [1], [2], [3]], y: [0, 0, 1, 1] }).classes // => [0, 1]
  * ```
  */
-export const nuSvc: IterativeEstimator<SvcHyper, SvcState, SvcParams, SvcVerbs, SvmPath> = svc.with({ form: 'nu' })
+export const nuSvc: SvmEstimator<
+  SvcHyper,
+  SvcState,
+  SvcParams,
+  SvcVerbs,
+  SvcFitChannels,
+  SvcPredictChannels,
+  SvcAnswers,
+  SvmPath
+> = svc.with({ form: 'nu' })

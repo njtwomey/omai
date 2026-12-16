@@ -23,19 +23,44 @@ export type CoveringPath =
  * of the learner's algorithm (one rule, one prefix, one proposal or one feature per step), so `.method(data)` and
  * `.session(data)` exist beside `.fit` and `fittedAt(t)` is the rule model as it stood at step t. The fitted value
  * predicts, gives Laplace-smoothed class probabilities from the rules' class counts, and carries the model (rules,
- * default, text, the rule-set record).
+ * default, text, the rule-set record). Nothing is recorded unless its channels are switched on; `query` also tells which
+ * rules fire, which one decides and the class counts the answer is read from.
  */
 
 import type { Json } from '../base/index.ts'
 import type { Exposition } from '../exposition/index.ts'
-import { type IterativeEstimator, iterative } from '../learn/bases/iterative.ts'
-import type { FittedFacts, LearnData, Verbs } from '../learn/estimator.ts'
-import { classNamesOf, featureNamesOf } from '../learn/explained.ts'
-import { matrixView } from '../learn/validation.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  classNamesOf,
+  type FittedFacts,
+  featureNamesOf,
+  type LearnData,
+  matrixView,
+  type ObservableEstimator,
+  observable,
+  type Verbs,
+} from '../learn/index.ts'
 import { accuracyScore } from '../metrics/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Contract, defineContract, derived, Log, message, scalar } from '../trace/index.ts'
+import { type Contract, defineContract, derived, message, scalar } from '../trace/index.ts'
+import {
+  BAYESIAN_RULE_LIST_FIT,
+  type BayesianRuleListFitChannels,
+  CORELS_FIT,
+  COVERING_FIT,
+  type CorelsFitChannels,
+  type CoveringFitChannels,
+  DECISION_TABLE_FIT,
+  type DecisionTableFitChannels,
+  ONE_R_FIT,
+  type OneRFitChannels,
+  RIPPER_FIT,
+  type RipperFitChannels,
+  RULE_PREDICT,
+  type RulePredictChannels,
+} from './channels.ts'
 import { type CoveringOptions, type CoveringState, coveringAlgorithm, coveringModel } from './covering.ts'
 import {
   type BayesianRuleListOptions,
@@ -48,7 +73,16 @@ import {
   corelsModel,
 } from './lists.ts'
 import { type RipperOptions, type RipperState, ripperAlgorithm, ripperModel } from './ripper.ts'
-import { argmaxOf, modelRecord, modelText, predictCounts, type RuleModel, smoothedProbabilities } from './rule.ts'
+import {
+  argmaxOf,
+  coverageOf,
+  firingRule,
+  modelRecord,
+  modelText,
+  predictCounts,
+  type RuleModel,
+  smoothedProbabilities,
+} from './rule.ts'
 import {
   type DecisionTableOptions,
   type DecisionTableState,
@@ -76,51 +110,81 @@ export interface RuleVerbs extends Verbs, FittedFacts {
   readonly apply: (x: TensorLike) => Int32Array
 }
 
-/** A rule learner's estimator type. */
-export type RuleEstimator<H extends object, S, K extends string = string> = IterativeEstimator<
+/** A rule learner's estimator type: `K` its paths and `F` its fit channels. */
+export type RuleEstimator<H extends object, S, K extends string, F> = ObservableEstimator<
   H,
   S,
   RuleModel,
   RuleVerbs,
-  K
+  K,
+  ClassifierAnswers,
+  F,
+  RulePredictChannels
 >
 
-function ruleVerbs(model: RuleModel, method: string): RuleVerbs {
+/** The query chain of a rule model: which rules fire, the class counts that follow, and the answers read from them. */
+function ruleChain(model: RuleModel, method: string): Chain<ClassifierAnswers, RulePredictChannels> {
   const k = model.classes.length
   const d = model.nFeatures
-  const counts = (x: TensorLike): { n: number; c: Float64Array } => {
-    const m = matrixView(x, method, { nFeatures: d })
-    return { n: m.n, c: predictCounts(model, m.data) }
-  }
-  const proba = (x: TensorLike): Tensor => {
-    const { n, c } = counts(x)
-    const out = new Float64Array(n * k)
-    for (let i = 0; i < n; i++) out.set(smoothedProbabilities(c.subarray(i * k, (i + 1) * k)), i * k)
-    return fromStorage(out, [n, k], 'float64')
-  }
-  const predict = (x: TensorLike): Tensor => {
-    const { n, c } = counts(x)
-    const out = new Float64Array(n)
-    for (let i = 0; i < n; i++) out[i] = model.classes[argmaxOf(c.subarray(i * k, (i + 1) * k))] ?? Number.NaN
-    return fromStorage(out, [n], 'float64')
-  }
-  return {
-    classes: model.classes,
-    nFeaturesIn: d,
-    model,
-    predict,
-    predictProba: proba,
-    score: (data) => accuracyScore(data.y ?? [], predict(data.x)).estimate.value,
-    text: (features, classNames) => modelText(model, features, classNames),
-    record: (features, classNames, name = method) => modelRecord(model, features, classNames, name),
-    apply: (x) => {
-      const m = matrixView(x, method, { nFeatures: d })
-      return Int32Array.from(firing(model, m.data))
-    },
+  return (x, step) => {
+    const rows = step('rows', () => matrixView(x, method, { nFeatures: d }))
+    const counts = step('counts', () => predictCounts(model, rows().data))
+    const ofRow = (i: number): Float64Array => counts().subarray(i * k, (i + 1) * k)
+    return {
+      answers: {
+        predicted: step('predicted', () => {
+          const out = new Float64Array(rows().n)
+          for (let i = 0; i < out.length; i++) out[i] = model.classes[argmaxOf(ofRow(i))] ?? Number.NaN
+          return fromStorage(out, [out.length], 'float64')
+        }),
+        proba: step('proba', () => {
+          const out = new Float64Array(rows().n * k)
+          for (let i = 0; i < rows().n; i++) out.set(smoothedProbabilities(ofRow(i)), i * k)
+          return fromStorage(out, [rows().n, k], 'float64')
+        }),
+      },
+      channels: {
+        'query/matches': step('query/matches', () => {
+          const { n, data } = rows()
+          const rules = model.rules.length
+          const out = new Uint8Array(n * rules)
+          for (const [r, rule] of model.rules.entries()) {
+            const covered = coverageOf(rule.literals, data, d)
+            for (let i = 0; i < n; i++) out[i * rules + r] = covered[i] ?? 0
+          }
+          return fromStorage(out, [n, rules], 'bool') as Tensor<'bool'>
+        }),
+        'query/rule': step('query/rule', () => {
+          const out = Int32Array.from(firingRule(model, rows().data))
+          return fromStorage(out, [out.length], 'int32') as Tensor<'int32'>
+        }),
+        'query/counts': step(
+          'query/counts',
+          () => fromStorage(Float64Array.from(counts()), [rows().n, k], 'float64') as Tensor<'float64'>,
+        ),
+      },
+    }
   }
 }
 
-import { firingRule as firing } from './rule.ts'
+function ruleVerbs(
+  model: RuleModel,
+  method: string,
+  query: (x: TensorLike) => ReturnType<Chain<ClassifierAnswers, RulePredictChannels>>,
+): RuleVerbs {
+  const predict = (x: TensorLike): Tensor => query(x).answers.predicted()
+  return {
+    classes: model.classes,
+    nFeaturesIn: model.nFeatures,
+    model,
+    predict,
+    predictProba: (x) => query(x).answers.proba(),
+    score: (data) => accuracyScore(data.y ?? [], predict(data.x)).estimate.value,
+    text: (features, classNames) => modelText(model, features, classNames),
+    record: (features, classNames, name = method) => modelRecord(model, features, classNames, name),
+    apply: (x) => Int32Array.from(query(x).channels['query/rule']().data),
+  }
+}
 
 /** The standard probes of a rule learner: the model as a record at any step. */
 function ruleContract<S, K extends string>(
@@ -159,8 +223,17 @@ export interface CoveringHyper
 function coveringEstimator(
   name: string,
   defaults: CoveringHyper,
-): RuleEstimator<CoveringHyper, CoveringState, CoveringPath> {
-  return iterative<CoveringHyper, CoveringState, RuleModel, RuleVerbs, CoveringPath>({
+): RuleEstimator<CoveringHyper, CoveringState, CoveringPath, CoveringFitChannels> {
+  return observable<
+    CoveringHyper,
+    CoveringState,
+    RuleModel,
+    RuleVerbs,
+    CoveringPath,
+    ClassifierAnswers,
+    CoveringFitChannels,
+    RulePredictChannels
+  >({
     name,
     kind: 'classifier',
     defaults,
@@ -176,7 +249,9 @@ function coveringEstimator(
       }),
     algorithm: (learn, h) => coveringAlgorithm(learn, h),
     params: (state, learn, h) => coveringModel(learn, state, h),
-    verbs: (model) => ruleVerbs(model, name),
+    channels: { fit: COVERING_FIT, predict: RULE_PREDICT },
+    chain: (model) => ruleChain(model, name),
+    verbs: (model, _h, query) => ruleVerbs(model, name, query),
     maxSteps: (h) => h.maxRules + 50,
     contract: (learn, h) =>
       ruleContract<CoveringState, Exclude<CoveringPath, 'model/rules'>>(
@@ -202,7 +277,6 @@ function coveringEstimator(
         },
         name,
       ),
-    logs: { 'rule/literal': Log(), 'rule/coverage': Log(), 'ruleset/rules': Log(), 'ruleset/accuracy': Log() },
   })
 }
 
@@ -244,7 +318,7 @@ function coveringDefaults(mode: CoveringOptions['mode'], hyper: Partial<Covering
  */
 export function cn2Classifier(
   hyper: Partial<CoveringHyper> = {},
-): RuleEstimator<CoveringHyper, CoveringState, CoveringPath> {
+): RuleEstimator<CoveringHyper, CoveringState, CoveringPath, CoveringFitChannels> {
   const h = coveringDefaults(hyper.mode === 'unordered' ? 'unordered' : 'ordered', hyper)
   return coveringEstimator(h.mode === 'unordered' ? 'cn2-unordered-classifier' : 'cn2-classifier', h)
 }
@@ -266,7 +340,7 @@ export function cn2Classifier(
  */
 export function prismClassifier(
   hyper: Partial<CoveringHyper> = {},
-): RuleEstimator<CoveringHyper, CoveringState, CoveringPath> {
+): RuleEstimator<CoveringHyper, CoveringState, CoveringPath, CoveringFitChannels> {
   return coveringEstimator(
     'prism-classifier',
     coveringDefaults('prism', { ...hyper, minCovered: hyper.minCovered ?? 1 }),
@@ -310,7 +384,7 @@ export type RipperPath = 'rule/descriptionLength' | 'pass/revision' | 'ruleset/s
  */
 export function ripperClassifier(
   hyper: Partial<RipperHyper> = {},
-): RuleEstimator<RipperHyper, RipperState, RipperPath> {
+): RuleEstimator<RipperHyper, RipperState, RipperPath, RipperFitChannels> {
   const mode = hyper.mode ?? 'ripper'
   const defaults: RipperHyper = {
     mode,
@@ -322,7 +396,16 @@ export function ripperClassifier(
     nominal: hyper.nominal ?? [],
   }
   const name = `${mode}-classifier`
-  return iterative<RipperHyper, RipperState, RuleModel, RuleVerbs, RipperPath>({
+  return observable<
+    RipperHyper,
+    RipperState,
+    RuleModel,
+    RuleVerbs,
+    RipperPath,
+    ClassifierAnswers,
+    RipperFitChannels,
+    RulePredictChannels
+  >({
     name,
     kind: 'classifier',
     defaults,
@@ -334,7 +417,9 @@ export function ripperClassifier(
       }),
     algorithm: (learn, h) => ripperAlgorithm(learn, h),
     params: (state, learn, h) => ripperModel(learn, state, h),
-    verbs: (model) => ruleVerbs(model, name),
+    channels: { fit: RIPPER_FIT, predict: RULE_PREDICT },
+    chain: (model) => ruleChain(model, name),
+    verbs: (model, _h, query) => ruleVerbs(model, name, query),
     maxSteps: () => 5000,
     contract: (learn, h) =>
       ruleContract<RipperState, Exclude<RipperPath, 'model/rules'>>(
@@ -354,7 +439,6 @@ export function ripperClassifier(
         },
         name,
       ),
-    logs: { 'rule/descriptionLength': Log(), 'pass/revision': Log(), 'ruleset/size': Log() },
   })
 }
 
@@ -395,7 +479,7 @@ export type CorelsPath = 'search/bound' | 'search/incumbent' | 'search/nodes' | 
  */
 export function corelsClassifier(
   hyper: Partial<CorelsHyper> = {},
-): RuleEstimator<CorelsHyper, CorelsState, CorelsPath> {
+): RuleEstimator<CorelsHyper, CorelsState, CorelsPath, CorelsFitChannels> {
   const defaults: CorelsHyper = {
     lambda: hyper.lambda ?? 0.01,
     maxNodes: hyper.maxNodes ?? 200_000,
@@ -404,7 +488,16 @@ export function corelsClassifier(
     maxThresholds: hyper.maxThresholds ?? 6,
     nominal: hyper.nominal ?? [],
   }
-  return iterative<CorelsHyper, CorelsState, RuleModel, RuleVerbs, CorelsPath>({
+  return observable<
+    CorelsHyper,
+    CorelsState,
+    RuleModel,
+    RuleVerbs,
+    CorelsPath,
+    ClassifierAnswers,
+    CorelsFitChannels,
+    RulePredictChannels
+  >({
     name: 'corels-classifier',
     kind: 'classifier',
     defaults,
@@ -416,7 +509,9 @@ export function corelsClassifier(
       }),
     algorithm: (learn, h) => corelsAlgorithm(learn, h),
     params: (state, learn, h) => corelsModel(learn, state, h),
-    verbs: (model) => ruleVerbs(model, 'corels-classifier'),
+    channels: { fit: CORELS_FIT, predict: RULE_PREDICT },
+    chain: (model) => ruleChain(model, 'corels-classifier'),
+    verbs: (model, _h, query) => ruleVerbs(model, 'corels-classifier', query),
     maxSteps: (h) => Math.min(h.maxNodes, 20_000),
     contract: (learn, h) =>
       ruleContract<CorelsState, Exclude<CorelsPath, 'model/rules'>>(
@@ -437,7 +532,6 @@ export function corelsClassifier(
         },
         'corels',
       ),
-    logs: { 'search/bound': Log(), 'search/incumbent': Log(), 'search/nodes': Log() },
   })
 }
 
@@ -476,7 +570,7 @@ export type BayesianRuleListPath = 'chain/logPosterior' | 'chain/accepted' | 'ch
  */
 export function bayesianRuleListClassifier(
   hyper: Partial<BayesianRuleListHyper> = {},
-): RuleEstimator<BayesianRuleListHyper, BayesianRuleListState, BayesianRuleListPath> {
+): RuleEstimator<BayesianRuleListHyper, BayesianRuleListState, BayesianRuleListPath, BayesianRuleListFitChannels> {
   const defaults: BayesianRuleListHyper = {
     listLength: hyper.listLength ?? 3,
     ruleSize: hyper.ruleSize ?? 1,
@@ -487,7 +581,16 @@ export function bayesianRuleListClassifier(
     nominal: hyper.nominal ?? [],
     steps: hyper.steps ?? 2000,
   }
-  return iterative<BayesianRuleListHyper, BayesianRuleListState, RuleModel, RuleVerbs, BayesianRuleListPath>({
+  return observable<
+    BayesianRuleListHyper,
+    BayesianRuleListState,
+    RuleModel,
+    RuleVerbs,
+    BayesianRuleListPath,
+    ClassifierAnswers,
+    BayesianRuleListFitChannels,
+    RulePredictChannels
+  >({
     name: 'bayesian-rule-list-classifier',
     kind: 'classifier',
     defaults,
@@ -499,7 +602,9 @@ export function bayesianRuleListClassifier(
       }),
     algorithm: (learn, h) => bayesianRuleListAlgorithm(learn, h),
     params: (state, learn, h) => bayesianRuleListModel(learn, state, h),
-    verbs: (model) => ruleVerbs(model, 'bayesian-rule-list-classifier'),
+    channels: { fit: BAYESIAN_RULE_LIST_FIT, predict: RULE_PREDICT },
+    chain: (model) => ruleChain(model, 'bayesian-rule-list-classifier'),
+    verbs: (model, _h, query) => ruleVerbs(model, 'bayesian-rule-list-classifier', query),
     maxSteps: (h) => h.steps,
     contract: (learn, h) =>
       ruleContract<BayesianRuleListState, Exclude<BayesianRuleListPath, 'model/rules'>>(
@@ -519,7 +624,6 @@ export function bayesianRuleListClassifier(
         },
         'bayesian-rule-list',
       ),
-    logs: { 'chain/logPosterior': Log(), 'chain/accepted': Log() },
   })
 }
 
@@ -557,16 +661,29 @@ export type OneRPath = 'ruleset/errors' | 'ruleset/bestErrors' | 'model/rules'
  * toFlat(oneRClassifier({ nominal: [0, 1] }).fit(data).predict([[0, 6], [1, 5]])) // => [0, 1]
  * ```
  */
-export function oneRClassifier(hyper: Partial<OneRHyper> = {}): RuleEstimator<OneRHyper, OneRState, OneRPath> {
+export function oneRClassifier(
+  hyper: Partial<OneRHyper> = {},
+): RuleEstimator<OneRHyper, OneRState, OneRPath, OneRFitChannels> {
   const defaults: OneRHyper = { minBucket: hyper.minBucket ?? 6, nominal: hyper.nominal ?? [] }
-  return iterative<OneRHyper, OneRState, RuleModel, RuleVerbs, OneRPath>({
+  return observable<
+    OneRHyper,
+    OneRState,
+    RuleModel,
+    RuleVerbs,
+    OneRPath,
+    ClassifierAnswers,
+    OneRFitChannels,
+    RulePredictChannels
+  >({
     name: 'one-r-classifier',
     kind: 'classifier',
     defaults,
     hyperSpace: (h) => dict({ minBucket: int(1, 30, { default: h.minBucket, label: 'minimum bucket' }) }),
     algorithm: (learn, h) => oneRAlgorithm(learn, h),
     params: (state, learn, h) => oneRModel(learn, state, h),
-    verbs: (model) => ruleVerbs(model, 'one-r-classifier'),
+    channels: { fit: ONE_R_FIT, predict: RULE_PREDICT },
+    chain: (model) => ruleChain(model, 'one-r-classifier'),
+    verbs: (model, _h, query) => ruleVerbs(model, 'one-r-classifier', query),
     maxSteps: () => 10_000,
     contract: (learn, h) =>
       ruleContract<OneRState, Exclude<OneRPath, 'model/rules'>>(
@@ -586,7 +703,6 @@ export function oneRClassifier(hyper: Partial<OneRHyper> = {}): RuleEstimator<On
         },
         'one-r',
       ),
-    logs: { 'ruleset/errors': Log(), 'ruleset/bestErrors': Log() },
   })
 }
 
@@ -625,20 +741,31 @@ export type DecisionTablePath = 'ruleset/accuracy' | 'features/chosen' | 'model/
  */
 export function decisionTableClassifier(
   hyper: Partial<DecisionTableHyper> = {},
-): RuleEstimator<DecisionTableHyper, DecisionTableState, DecisionTablePath> {
+): RuleEstimator<DecisionTableHyper, DecisionTableState, DecisionTablePath, DecisionTableFitChannels> {
   const defaults: DecisionTableHyper = {
     bins: hyper.bins ?? 5,
     nominal: hyper.nominal ?? [],
     maxFeatures: hyper.maxFeatures ?? 1000,
   }
-  return iterative<DecisionTableHyper, DecisionTableState, RuleModel, RuleVerbs, DecisionTablePath>({
+  return observable<
+    DecisionTableHyper,
+    DecisionTableState,
+    RuleModel,
+    RuleVerbs,
+    DecisionTablePath,
+    ClassifierAnswers,
+    DecisionTableFitChannels,
+    RulePredictChannels
+  >({
     name: 'decision-table-classifier',
     kind: 'classifier',
     defaults,
     hyperSpace: (h) => dict({ bins: int(2, 20, { default: h.bins, label: 'bins per numeric feature' }) }),
     algorithm: (learn, h) => decisionTableAlgorithm(learn, h),
     params: (state, learn, h) => decisionTableModel(learn, state, h),
-    verbs: (model) => ruleVerbs(model, 'decision-table-classifier'),
+    channels: { fit: DECISION_TABLE_FIT, predict: RULE_PREDICT },
+    chain: (model) => ruleChain(model, 'decision-table-classifier'),
+    verbs: (model, _h, query) => ruleVerbs(model, 'decision-table-classifier', query),
     maxSteps: () => 1000,
     contract: (learn, h) =>
       ruleContract<DecisionTableState, Exclude<DecisionTablePath, 'model/rules'>>(
@@ -657,6 +784,5 @@ export function decisionTableClassifier(
         },
         'decision-table',
       ),
-    logs: { 'ruleset/accuracy': Log() },
   })
 }

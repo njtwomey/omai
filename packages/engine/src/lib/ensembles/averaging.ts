@@ -8,10 +8,12 @@
 
 import type { Json } from '../base/index.ts'
 import { argmaxOf } from '../base/index.ts'
+import type { EnsembleStages } from '../exposition/index.ts'
 import { foldIn, type Key, randint, subsample } from '../random/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { fromStorage, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  channelWriter,
   type ScalarSource,
   type StepContext,
   scalar,
@@ -20,7 +22,8 @@ import {
   type TensorSource,
   tensor,
 } from '../trace/index.ts'
-import { scoreOfSum } from './_stages.ts'
+import { scoreOfSum, stagesOf } from './_stages.ts'
+import { averagingChannels } from './channels.ts'
 
 /**
  * The paths an averaging ensemble logs (`ensemble/member` ... `ensemble/bootstrap`): those of {@link averagingAlgorithm}
@@ -94,6 +97,38 @@ export interface AveragingTarget {
 }
 
 /**
+ * The `ensemble/stages` record of an averaging ensemble from its state: each member weighs one, the training and
+ * out-of-bag scores after each, and the rows each was fitted on.
+ *
+ * @param method - The estimator's name.
+ * @param classifier - Whether the scores are accuracies.
+ * @param state - The state after the last member.
+ * @returns The record, or `undefined` when there is no member.
+ * @example
+ * ```ts
+ * import { averagingStages } from 'omai-engine/ensembles'
+ * const state = { members: [{}], bags: [new Int32Array([2, 0])], trainScores: [1], oobScores: [0] }
+ * const empty = { sum: new Float64Array(), oobSum: new Float64Array(), oobCount: new Float64Array() }
+ * averagingStages('bagging', true, { ...state, ...empty })?.bootstraps // => [[0]]
+ * ```
+ */
+export function averagingStages<P extends Json>(
+  method: string,
+  classifier: boolean,
+  state: AveragingState<P>,
+): EnsembleStages | undefined {
+  return stagesOf({
+    method,
+    scoreName: classifier ? 'accuracy' : 'R²',
+    higherIsBetter: true,
+    train: state.trainScores,
+    // A score that is not finite is not one (fewer than two rows out of bag), and the column is then incomplete.
+    valid: state.oobScores.filter(Number.isFinite),
+    bags: state.bags,
+  })
+}
+
+/**
  * Members added one per step, each on a bootstrap sample. Logs, when subscribed: `ensemble/member` (members so far),
  * `ensemble/weight` (the member's weight in the average, 1), `ensemble/trainScore` and `ensemble/oobScore` (accuracy for
  * classifiers, R^2 for regressors, of the average so far), `ensemble/oobError` (the out-of-bag error rate, or mean
@@ -131,6 +166,7 @@ export function averagingAlgorithm<P extends Json, K extends string = never>(
   const k = target.k
   const width = Math.max(k, 1)
   const size = options.maxSamples === undefined ? n : Math.min(n, Math.max(1, Math.round(options.maxSamples)))
+  const channels = averagingChannels(k > 0)
   return {
     name,
     config: { nEstimators: options.nEstimators, bootstrap: options.bootstrap, maxSamples: size },
@@ -170,15 +206,14 @@ export function averagingAlgorithm<P extends Json, K extends string = never>(
         options.bootstrap || size < n || options.balance !== undefined
           ? scoreOfSum(oobSum, oobCount, target.y, k, covered)
           : Number.NaN
-      if (ctx.wants('ensemble/member')) ctx.log('ensemble/member', members)
-      if (ctx.wants('ensemble/weight')) ctx.log('ensemble/weight', 1)
-      if (ctx.wants('ensemble/trainScore')) ctx.log('ensemble/trainScore', trainScore)
-      if (ctx.wants('ensemble/oobScore') && Number.isFinite(oobScore)) ctx.log('ensemble/oobScore', oobScore)
-      if (ctx.wants('ensemble/bootstrap')) ctx.log('ensemble/bootstrap', counts)
-      if (ctx.wants('ensemble/oobError') && covered.length > 0)
-        ctx.log('ensemble/oobError', errorOf(oobSum, oobCount, target, covered))
-      if (ctx.wants('ensemble/memberError') && left.length > 0)
-        ctx.log('ensemble/memberError', errorOf(out, 1, target, left))
+      const write = channelWriter(ctx, channels)
+      write('ensemble/member', () => members)
+      write('ensemble/weight', () => 1)
+      write('ensemble/trainScore', () => trainScore)
+      if (Number.isFinite(oobScore)) write('ensemble/oobScore', () => oobScore)
+      write('ensemble/bootstrap', () => fromStorage(counts, [n], 'float64'))
+      if (covered.length > 0) write('ensemble/oobError', () => errorOf(oobSum, oobCount, target, covered))
+      if (left.length > 0) write('ensemble/memberError', () => errorOf(out, 1, target, left))
       const all = [...s.members, fitted]
       member.after?.(all, ctx)
       return {

@@ -8,9 +8,14 @@
  */
 
 import { decisionTreeClassifier } from '../trees/decision-tree.ts'
-import { type AdaBoostEstimator, type AdaBoostHyper, adaBoostClassifier, adaBoostEstimator } from './adaboost.ts'
-import { type BaggingEstimator, type BaggingHyper, baggingEstimator } from './bagging.ts'
-import { type ForestEstimator, type ForestHyper, forestEstimator } from './forest.ts'
+import {
+  type AdaBoostClassifierEstimator,
+  type AdaBoostHyper,
+  adaBoostClassifier,
+  adaBoostEstimator,
+} from './adaboost.ts'
+import { type BaggingClassifierEstimator, type BaggingHyper, baggingEstimator } from './bagging.ts'
+import { type ForestClassifierEstimator, type ForestHyper, forestEstimator } from './forest.ts'
 
 /**
  * Balanced bagging (imblearn BalancedBaggingClassifier): bagging in which each member sees a bootstrap sample whose
@@ -33,7 +38,7 @@ import { type ForestEstimator, type ForestHyper, forestEstimator } from './fores
  * toFlat(fitted.predict([[0.1], [1.05]])) // => [0, 1]
  * ```
  */
-export function balancedBaggingClassifier(hyper: Partial<BaggingHyper> = {}): BaggingEstimator {
+export function balancedBaggingClassifier(hyper: Partial<BaggingHyper> = {}): BaggingClassifierEstimator {
   return baggingEstimator('balanced-bagging-classifier', true, {
     estimator: hyper.estimator ?? decisionTreeClassifier({ record: 0 }),
     nEstimators: hyper.nEstimators ?? 10,
@@ -41,7 +46,7 @@ export function balancedBaggingClassifier(hyper: Partial<BaggingHyper> = {}): Ba
     maxFeatures: hyper.maxFeatures ?? 1,
     bootstrap: hyper.bootstrap ?? true,
     balance: hyper.balance ?? {},
-  })
+  }) as BaggingClassifierEstimator
 }
 
 /**
@@ -64,7 +69,7 @@ export function balancedBaggingClassifier(hyper: Partial<BaggingHyper> = {}): Ba
  * toFlat(fitted.predict([[0.1], [1.05]])) // => [0, 1]
  * ```
  */
-export function balancedRandomForestClassifier(hyper: Partial<ForestHyper> = {}): ForestEstimator {
+export function balancedRandomForestClassifier(hyper: Partial<ForestHyper> = {}): ForestClassifierEstimator {
   return forestEstimator('balanced-random-forest-classifier', true, {
     nEstimators: 100,
     criterion: 'gini',
@@ -77,7 +82,7 @@ export function balancedRandomForestClassifier(hyper: Partial<ForestHyper> = {})
     ...hyper,
     categorical: hyper.categorical ?? [],
     balance: hyper.balance ?? { samplingStrategy: 'all', replacement: true },
-  })
+  }) as ForestClassifierEstimator
 }
 
 /**
@@ -101,7 +106,7 @@ export function balancedRandomForestClassifier(hyper: Partial<ForestHyper> = {})
  * toFlat(fitted.predict([[0.1], [1.05]])) // => [0, 1]
  * ```
  */
-export function easyEnsembleClassifier(hyper: Partial<BaggingHyper> = {}): BaggingEstimator {
+export function easyEnsembleClassifier(hyper: Partial<BaggingHyper> = {}): BaggingClassifierEstimator {
   return baggingEstimator('easy-ensemble-classifier', true, {
     estimator: hyper.estimator ?? adaBoostClassifier(),
     nEstimators: hyper.nEstimators ?? 10,
@@ -109,7 +114,7 @@ export function easyEnsembleClassifier(hyper: Partial<BaggingHyper> = {}): Baggi
     maxFeatures: 1,
     bootstrap: false,
     balance: hyper.balance ?? {},
-  })
+  }) as BaggingClassifierEstimator
 }
 
 /**
@@ -133,7 +138,7 @@ export function easyEnsembleClassifier(hyper: Partial<BaggingHyper> = {}): Baggi
  * toFlat(fitted.predict([[0.1], [1.05]])) // => [0, 1]
  * ```
  */
-export function rusBoostClassifier(hyper: Partial<AdaBoostHyper> = {}): AdaBoostEstimator {
+export function rusBoostClassifier(hyper: Partial<AdaBoostHyper> = {}): AdaBoostClassifierEstimator {
   return adaBoostEstimator('rus-boost-classifier', true, {
     estimator: hyper.estimator ?? decisionTreeClassifier({ maxDepth: 1, record: 0 }),
     nEstimators: hyper.nEstimators ?? 50,
@@ -141,5 +146,5 @@ export function rusBoostClassifier(hyper: Partial<AdaBoostHyper> = {}): AdaBoost
     algorithm: hyper.algorithm ?? 'SAMME',
     loss: hyper.loss ?? 'linear',
     balance: hyper.balance ?? {},
-  })
+  }) as AdaBoostClassifierEstimator
 }

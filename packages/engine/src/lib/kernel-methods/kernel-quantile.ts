@@ -9,16 +9,22 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type KernelChoice, kernelMatrix, kernelSpace, type ResolvedKernel, resolveKernel } from '../kernels/index.ts'
-import { type IterativeEstimator, iterative, matrixView, targetVector } from '../learn/index.ts'
+import { matrixView, observable, type RegressorAnswers, targetVector } from '../learn/index.ts'
 import { quantileRegression } from '../linear/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import { dict, real } from '../space/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { Log } from '../trace/index.ts'
 import { KERNEL_DEFAULTS, type KernelOptions, queryView } from './_classifier.ts'
 import { infNorm, problemOf, type SlotState, type Smooth, type SolverChoice, slotted } from './_slot.ts'
-import { type ExpansionParams, type OnlineRegressorVerbs, regressorVerbs } from './online-learners.ts'
+import {
+  EXPANSION_PREDICT,
+  type ExpansionPredictChannels,
+  KERNEL_SLOT_FIT,
+  type KernelEstimator,
+  type KernelSlotFitChannels,
+} from './channels.ts'
+import { type ExpansionParams, type OnlineRegressorVerbs, regressorChain, regressorVerbs } from './online-learners.ts'
 
 /** The asymmetric squared loss `2 |tau - 1[r < 0]| r^2` of the residuals `y - K c`, and the RKHS penalty `alpha c' K c`. */
 function expectileSmooth(k: Float64Array, y: Float64Array, n: number, tau: number, alpha: number): Smooth {
@@ -178,7 +184,13 @@ const EXPECTILE_DEFAULTS: KernelExpectileHyper = {
  */
 export function kernelExpectileRegression(
   hyper: Partial<KernelExpectileHyper> = {},
-): IterativeEstimator<KernelExpectileHyper, KernelExpectileState, ExpansionParams, OnlineRegressorVerbs> {
+): KernelEstimator<
+  KernelExpectileHyper,
+  KernelExpectileState,
+  ExpansionParams,
+  OnlineRegressorVerbs,
+  KernelSlotFitChannels
+> {
   const who = 'kernelExpectileRegression'
   const setup = (data: { readonly x: TensorLike; readonly y?: TensorLike }, h: KernelExpectileHyper) => {
     checkTau(h.tau, who)
@@ -188,7 +200,16 @@ export function kernelExpectileRegression(
     const resolved = resolveKernel(h as KernelChoice, data.x)
     return { m, y, resolved, k: kernelMatrix(h, resolved, data.x) }
   }
-  return iterative<KernelExpectileHyper, KernelExpectileState, ExpansionParams, OnlineRegressorVerbs>(
+  return observable<
+    KernelExpectileHyper,
+    KernelExpectileState,
+    ExpansionParams,
+    OnlineRegressorVerbs,
+    never,
+    RegressorAnswers,
+    KernelSlotFitChannels,
+    ExpansionPredictChannels
+  >(
     {
       name: 'kernel-methods/kernel-expectile-regression',
       kind: 'regressor',
@@ -241,8 +262,9 @@ export function kernelExpectileRegression(
           meanLoss: s.objective / m.n,
         }
       },
-      verbs: (p, h) => regressorVerbs(p, h, who),
-      logs: { 'solver/objective': Log(), 'solver/gradient': Log() },
+      channels: { fit: KERNEL_SLOT_FIT, predict: EXPANSION_PREDICT },
+      chain: (p, h) => regressorChain(p, h, who),
+      verbs: (p, h, chain) => regressorVerbs(p, h, who, chain),
     },
     { ...EXPECTILE_DEFAULTS, ...hyper },
   )

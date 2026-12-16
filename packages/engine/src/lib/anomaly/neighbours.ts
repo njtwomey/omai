@@ -10,23 +10,41 @@
 import { maxOf, OmaiError, toRows } from '../base/index.ts'
 import { pairwiseDistances } from '../distances/index.ts'
 import {
+  type Chain,
   ExplainedEstimatorClass,
   type Fitted,
-  type IterativeEstimator,
   type IterativeFitted,
-  iterative,
   type MatrixView,
   matrixView,
   type NeighbourHits,
   type NeighbourIndex,
   type NeighbourSearch,
   neighbourIndex,
+  type ObservableEstimator,
+  type OutlierAnswers,
+  observable,
+  type PredictChain,
 } from '../learn/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
-import { contaminationThreshold, type OutlierVerbs, outlierExposition, outlierVerbs } from './combine.ts'
+import { type Algorithm, channels, type Step, type Steps, stateFromJson, stateToJson } from '../trace/index.ts'
+import { chainVerbs, matrix, outlierAnswers, plain, vector } from './_chains.ts'
+import {
+  COF_FIT,
+  COF_PREDICT,
+  type CofFitChannels,
+  type CofPredictChannels,
+  KNN_DETECTOR_FIT,
+  type KnnDetectorFitChannels,
+  LOF_FIT,
+  LOF_PREDICT,
+  type LofFitChannels,
+  type LofPredictChannels,
+  NEIGHBOUR_PREDICT,
+  type NeighbourPredictChannels,
+} from './channels.ts'
+import { contaminationThreshold, type OutlierVerbs, outlierExposition } from './combine.ts'
 
 const DEFAULT_SEARCH: NeighbourSearch = { metric: 'euclidean', metricOptions: {}, algorithm: 'auto', leafSize: 30 }
 
@@ -226,22 +244,51 @@ function lofThreshold(scores: readonly number[], contamination: number | 'auto')
   return contamination === 'auto' ? AUTO_LOF_THRESHOLD : contaminationThreshold(scores, contamination)
 }
 
-function lofVerbs(p: LofParams, h: LofHyper): LofVerbs {
-  let index: NeighbourIndex | undefined
-  const find = (x: TensorLike): NeighbourHits[] => {
-    index ??= neighbourIndex(p.x, searchOf(h))
-    matrixView(x, 'localOutlierFactor', { nFeatures: p.x[0]?.length ?? 0 })
-    return index.nearest(x, p.k)
-  }
-  const scores = (x: TensorLike): number[] =>
-    find(x).map((hit) => {
-      const reach = hit.indices.map((o, j) => Math.max(p.kDistance[o] ?? 0, hit.distances[j] ?? 0))
-      const lrdQuery = 1 / (mean(reach) + LRD_EPSILON)
-      return mean(hit.indices.map((o) => (p.lrd[o] ?? 0) / lrdQuery))
+/** The query chain of the local outlier factor: the neighbourhood, the reachability, the density and the factor. */
+function lofChain(p: LofParams, h: LofHyper): Chain<OutlierAnswers, LofPredictChannels> {
+  const find = searchIn(h, p)
+  return (x, step) => {
+    const hits = step('neighbourhoods', () => {
+      matrixView(x, 'localOutlierFactor', { nFeatures: p.x[0]?.length ?? 0 })
+      return find(x)
     })
+    const reach = step('reach', () =>
+      hits().map((hit) => hit.indices.map((o, j) => Math.max(p.kDistance[o] ?? 0, hit.distances[j] ?? 0))),
+    )
+    const densities = step('density', () => reach().map((r) => 1 / (mean(r) + LRD_EPSILON)))
+    const scores = step('score', () => {
+      const own = densities()
+      return hits().map((hit, i) => mean(hit.indices.map((o) => (p.lrd[o] ?? 0) / (own[i] as number))))
+    })
+    return {
+      answers: outlierAnswers(step, scores, p.threshold),
+      channels: {
+        ...neighbourhood(step, hits, p.k),
+        'query/reach': step('query/reach', () =>
+          matrix(
+            reach().flatMap((r) => Array.from(r)),
+            hits().length,
+            p.k,
+          ),
+        ),
+        'query/lrd': step('query/lrd', () => vector(densities())),
+      },
+    }
+  }
+}
+
+function lofVerbs(
+  p: LofParams,
+  h: LofHyper,
+  query: (x: TensorLike) => PredictChain<OutlierAnswers, LofPredictChannels> = plain(lofChain(p, h)),
+): LofVerbs {
+  const find = searchIn(h, p)
   return {
-    ...outlierVerbs(scores, p.threshold, p.x[0]?.length ?? 0),
-    kneighbors: find,
+    ...chainVerbs(query, p.threshold, p.x[0]?.length ?? 0),
+    kneighbors: (x) => {
+      matrixView(x, 'localOutlierFactor', { nFeatures: p.x[0]?.length ?? 0 })
+      return find(x)
+    },
   }
 }
 
@@ -267,60 +314,72 @@ function lofVerbs(p: LofParams, h: LofHyper): LofVerbs {
  */
 export function localOutlierFactor(
   hyper: Partial<LofHyper> = {},
-): IterativeEstimator<LofHyper, LofState, LofParams, LofVerbs> {
-  return iterative<LofHyper, LofState, LofParams, LofVerbs>({
-    name: 'local-outlier-factor',
-    kind: 'outlier',
-    defaults: { ...DEFAULT_SEARCH, nNeighbors: 20, contamination: 'auto', ...hyper },
-    hyperSpace: (h) =>
-      dict({
-        nNeighbors: int(1, 200, {
-          default: h.nNeighbors,
-          label: 'neighbours',
-          description: 'The size k of the neighbourhood.',
+): ObservableEstimator<
+  LofHyper,
+  LofState,
+  LofParams,
+  LofVerbs,
+  never,
+  OutlierAnswers,
+  LofFitChannels,
+  LofPredictChannels
+> {
+  return observable<LofHyper, LofState, LofParams, LofVerbs, never, OutlierAnswers, LofFitChannels, LofPredictChannels>(
+    {
+      name: 'local-outlier-factor',
+      kind: 'outlier',
+      defaults: { ...DEFAULT_SEARCH, nNeighbors: 20, contamination: 'auto', ...hyper },
+      hyperSpace: (h) =>
+        dict({
+          nNeighbors: int(1, 200, {
+            default: h.nNeighbors,
+            label: 'neighbours',
+            description: 'The size k of the neighbourhood.',
+          }),
+          ...(typeof h.contamination === 'number'
+            ? {
+                contamination: real(0.01, 0.5, {
+                  default: h.contamination,
+                  label: 'contamination',
+                  description: 'The expected fraction of outliers: sets the threshold on the factor.',
+                }),
+              }
+            : {}),
         }),
-        ...(typeof h.contamination === 'number'
-          ? {
-              contamination: real(0.01, 0.5, {
-                default: h.contamination,
-                label: 'contamination',
-                description: 'The expected fraction of outliers: sets the threshold on the factor.',
-              }),
-            }
-          : {}),
-      }),
-    algorithm: (data, h) => lofAlgorithm(data.x, { ...searchOf(h), nNeighbors: h.nNeighbors }),
-    maxSteps: () => 3,
-    params: (s, data, h) => ({
-      k: s.k,
-      x: rowsOf(matrixView(data.x, 'localOutlierFactor', { minSamples: 2 })),
-      kDistance: s.kDistance,
-      lrd: s.lrd,
-      scores: s.lof,
-      threshold: s.stage >= 3 ? lofThreshold(s.lof, h.contamination) : AUTO_LOF_THRESHOLD,
-    }),
-    verbs: lofVerbs,
-    records: (s, data, h) => {
-      const params: LofParams = {
+      algorithm: (data, h) => lofAlgorithm(data.x, { ...searchOf(h), nNeighbors: h.nNeighbors }),
+      maxSteps: () => 3,
+      params: (s, data, h) => ({
         k: s.k,
         x: rowsOf(matrixView(data.x, 'localOutlierFactor', { minSamples: 2 })),
         kDistance: s.kDistance,
         lrd: s.lrd,
         scores: s.lof,
-        threshold: lofThreshold(s.lof, h.contamination),
-      }
-      const fitted = { estimator: 'local-outlier-factor', kind: 'outlier' as const, params, ...lofVerbs(params, h) }
-      return outlierExposition(
-        fitted,
-        data.x,
-        'localOutlierFactor',
-        params.threshold,
-        { name: 'localReachabilityDensity', values: s.lrd },
-        s.lof,
-      )
+        threshold: s.stage >= 3 ? lofThreshold(s.lof, h.contamination) : AUTO_LOF_THRESHOLD,
+      }),
+      channels: { fit: LOF_FIT, predict: LOF_PREDICT },
+      chain: lofChain,
+      verbs: lofVerbs,
+      records: (s, data, h) => {
+        const params: LofParams = {
+          k: s.k,
+          x: rowsOf(matrixView(data.x, 'localOutlierFactor', { minSamples: 2 })),
+          kDistance: s.kDistance,
+          lrd: s.lrd,
+          scores: s.lof,
+          threshold: lofThreshold(s.lof, h.contamination),
+        }
+        const fitted = { estimator: 'local-outlier-factor', kind: 'outlier' as const, params, ...lofVerbs(params, h) }
+        return outlierExposition(
+          fitted,
+          data.x,
+          'localOutlierFactor',
+          params.threshold,
+          { name: 'localReachabilityDensity', values: s.lrd },
+          s.lof,
+        )
+      },
     },
-    logs: { 'solver/stage': Log(), 'solver/maxFactor': Log() },
-  })
+  )
 }
 
 /**
@@ -408,6 +467,53 @@ export function averageChainingDistance(within: readonly (readonly number[])[]):
 }
 
 /** The distances among a point (first) and its neighbours, by the metric of the search. */
+const searches = new WeakMap<object, WeakMap<object, (x: TensorLike) => NeighbourHits[]>>()
+
+/** The search of a model's training rows for the `k` nearest of each query, its index built once on first use. */
+function searchIn(
+  h: Partial<NeighbourSearch>,
+  p: { readonly x: number[][]; readonly k: number },
+): (x: TensorLike) => NeighbourHits[] {
+  let byParams = searches.get(h)
+  if (byParams === undefined) {
+    byParams = new WeakMap()
+    searches.set(h, byParams)
+  }
+  let found = byParams.get(p)
+  if (found === undefined) {
+    let index: NeighbourIndex | undefined
+    found = (x) => {
+      index ??= neighbourIndex(p.x, searchOf(h))
+      return index.nearest(x, p.k)
+    }
+    byParams.set(p, found)
+  }
+  return found
+}
+
+/** The neighbourhood of each query as the two channels every neighbour detector has. */
+function neighbourhood(
+  step: Steps,
+  hits: () => readonly NeighbourHits[],
+  k: number,
+): { readonly [N in keyof NeighbourPredictChannels]: Step<NeighbourPredictChannels[N]> } {
+  return {
+    'query/neighbours': step('query/neighbours', () => {
+      const found = hits()
+      const flat = Int32Array.from(found.flatMap((h) => Array.from(h.indices)))
+      return fromStorage(flat, [found.length, k], 'int32') as Tensor<'int32'>
+    }),
+    'query/distances': step('query/distances', () => {
+      const found = hits()
+      return matrix(
+        found.flatMap((h) => Array.from(h.distances)),
+        found.length,
+        k,
+      )
+    }),
+  }
+}
+
 function groupDistances(
   point: readonly number[],
   neighbours: readonly (readonly number[])[],
@@ -545,16 +651,18 @@ export type CofParams = {
 /** A fitted connectivity-based outlier factor model. */
 export type FittedCof = IterativeFitted<CofParams, NeighbourDetectorVerbs>
 
-function cofVerbs(p: CofParams, h: CofHyper): NeighbourDetectorVerbs {
-  let index: NeighbourIndex | undefined
-  const find = (x: TensorLike): NeighbourHits[] => {
-    index ??= neighbourIndex(p.x, searchOf(h))
-    return index.nearest(x, p.k)
-  }
-  const scores = (x: TensorLike): number[] => {
-    const q = matrixView(x, 'connectivityOutlierFactor', { nFeatures: p.x[0]?.length ?? 0 })
-    return find(x).map((hit, i) =>
-      connectivity(
+/** The query chain of the connectivity-based outlier factor: the neighbourhood, the chaining distance and the factor. */
+function cofChain(p: CofParams, h: CofHyper): Chain<OutlierAnswers, CofPredictChannels> {
+  const find = searchIn(h, p)
+  return (x, step) => {
+    const rows = step('rows', () => matrixView(x, 'connectivityOutlierFactor', { nFeatures: p.x[0]?.length ?? 0 }))
+    const hits = step('neighbourhoods', () => {
+      rows()
+      return find(x)
+    })
+    const chaining = step('chaining', () => {
+      const q = rows()
+      return hits().map((hit, i) =>
         averageChainingDistance(
           groupDistances(
             Array.from(q.data.subarray(i * q.d, (i + 1) * q.d)),
@@ -562,11 +670,33 @@ function cofVerbs(p: CofParams, h: CofHyper): NeighbourDetectorVerbs {
             h,
           ),
         ),
-        hit.indices.map((o) => p.acDist[o] ?? 0),
-      ),
-    )
+      )
+    })
+    const scores = step('score', () => {
+      const own = chaining()
+      return hits().map((hit, i) =>
+        connectivity(
+          own[i] as number,
+          hit.indices.map((o) => p.acDist[o] ?? 0),
+        ),
+      )
+    })
+    return {
+      answers: outlierAnswers(step, scores, p.threshold),
+      channels: {
+        ...neighbourhood(step, hits, p.k),
+        'query/chaining': step('query/chaining', () => vector(chaining())),
+      },
+    }
   }
-  return { ...outlierVerbs(scores, p.threshold, p.x[0]?.length ?? 0), kneighbors: find }
+}
+
+function cofVerbs(
+  p: CofParams,
+  h: CofHyper,
+  query: (x: TensorLike) => PredictChain<OutlierAnswers, CofPredictChannels> = plain(cofChain(p, h)),
+): NeighbourDetectorVerbs {
+  return { ...chainVerbs(query, p.threshold, p.x[0]?.length ?? 0), kneighbors: searchIn(h, p) }
 }
 
 /**
@@ -588,7 +718,16 @@ function cofVerbs(p: CofParams, h: CofHyper): NeighbourDetectorVerbs {
  */
 export function connectivityOutlierFactor(
   hyper: Partial<CofHyper> = {},
-): IterativeEstimator<CofHyper, CofState, CofParams, NeighbourDetectorVerbs> {
+): ObservableEstimator<
+  CofHyper,
+  CofState,
+  CofParams,
+  NeighbourDetectorVerbs,
+  never,
+  OutlierAnswers,
+  CofFitChannels,
+  CofPredictChannels
+> {
   const paramsOf = (s: CofState, data: { readonly x: TensorLike }, h: CofHyper): CofParams => ({
     k: s.k,
     x: rowsOf(matrixView(data.x, 'connectivityOutlierFactor', { minSamples: 2 })),
@@ -596,7 +735,16 @@ export function connectivityOutlierFactor(
     scores: s.cof,
     threshold: s.stage >= 3 ? contaminationThreshold(s.cof, h.contamination) : Number.POSITIVE_INFINITY,
   })
-  return iterative<CofHyper, CofState, CofParams, NeighbourDetectorVerbs>({
+  return observable<
+    CofHyper,
+    CofState,
+    CofParams,
+    NeighbourDetectorVerbs,
+    never,
+    OutlierAnswers,
+    CofFitChannels,
+    CofPredictChannels
+  >({
     name: 'connectivity-outlier-factor',
     kind: 'outlier',
     defaults: { ...DEFAULT_SEARCH, nNeighbors: 20, contamination: 0.1, ...hyper },
@@ -616,6 +764,8 @@ export function connectivityOutlierFactor(
     algorithm: (data, h) => cofAlgorithm(data.x, { ...searchOf(h), nNeighbors: h.nNeighbors }),
     maxSteps: () => 3,
     params: paramsOf,
+    channels: { fit: COF_FIT, predict: COF_PREDICT },
+    chain: cofChain,
     verbs: cofVerbs,
     records: (s, data, h) => {
       const params = paramsOf(s, data, h)
@@ -634,7 +784,6 @@ export function connectivityOutlierFactor(
         s.cof,
       )
     },
-    logs: { 'solver/stage': Log(), 'solver/maxFactor': Log() },
   })
 }
 
@@ -771,14 +920,22 @@ export type KnnDetectorParams = {
 /** A fitted k-nearest-neighbour distance detector. */
 export type FittedKnnDetector = IterativeFitted<KnnDetectorParams, NeighbourDetectorVerbs>
 
-function knnVerbs(p: KnnDetectorParams, h: KnnDetectorHyper): NeighbourDetectorVerbs {
-  let index: NeighbourIndex | undefined
-  const find = (x: TensorLike): NeighbourHits[] => {
-    index ??= neighbourIndex(p.x, searchOf(h))
-    return index.nearest(x, p.k)
+/** The query chain of the neighbour-distance detector: the neighbourhood and the aggregate of its distances. */
+function knnChain(p: KnnDetectorParams, h: KnnDetectorHyper): Chain<OutlierAnswers, NeighbourPredictChannels> {
+  const find = searchIn(h, p)
+  return (x, step) => {
+    const hits = step('neighbourhoods', () => find(x))
+    const scores = step('score', () => hits().map((hit) => aggregateDistances(hit.distances, p.aggregation)))
+    return { answers: outlierAnswers(step, scores, p.threshold), channels: neighbourhood(step, hits, p.k) }
   }
-  const scores = (x: TensorLike): number[] => find(x).map((hit) => aggregateDistances(hit.distances, p.aggregation))
-  return { ...outlierVerbs(scores, p.threshold, p.x[0]?.length ?? 0), kneighbors: find }
+}
+
+function knnVerbs(
+  p: KnnDetectorParams,
+  h: KnnDetectorHyper,
+  query: (x: TensorLike) => PredictChain<OutlierAnswers, NeighbourPredictChannels> = plain(knnChain(p, h)),
+): NeighbourDetectorVerbs {
+  return { ...chainVerbs(query, p.threshold, p.x[0]?.length ?? 0), kneighbors: searchIn(h, p) }
 }
 
 /**
@@ -800,7 +957,16 @@ function knnVerbs(p: KnnDetectorParams, h: KnnDetectorHyper): NeighbourDetectorV
  */
 export function knnDetector(
   hyper: Partial<KnnDetectorHyper> = {},
-): IterativeEstimator<KnnDetectorHyper, KnnState, KnnDetectorParams, NeighbourDetectorVerbs> {
+): ObservableEstimator<
+  KnnDetectorHyper,
+  KnnState,
+  KnnDetectorParams,
+  NeighbourDetectorVerbs,
+  never,
+  OutlierAnswers,
+  KnnDetectorFitChannels,
+  NeighbourPredictChannels
+> {
   const paramsOf = (s: KnnState, data: { readonly x: TensorLike }, h: KnnDetectorHyper): KnnDetectorParams => ({
     k: s.k,
     x: rowsOf(matrixView(data.x, 'knnDetector', { minSamples: 2 })),
@@ -808,7 +974,16 @@ export function knnDetector(
     scores: s.scores,
     threshold: s.stage >= 2 ? contaminationThreshold(s.scores, h.contamination) : Number.POSITIVE_INFINITY,
   })
-  return iterative<KnnDetectorHyper, KnnState, KnnDetectorParams, NeighbourDetectorVerbs>({
+  return observable<
+    KnnDetectorHyper,
+    KnnState,
+    KnnDetectorParams,
+    NeighbourDetectorVerbs,
+    never,
+    OutlierAnswers,
+    KnnDetectorFitChannels,
+    NeighbourPredictChannels
+  >({
     name: 'knn-distance',
     kind: 'outlier',
     defaults: { ...DEFAULT_SEARCH, nNeighbors: 5, aggregation: 'largest', contamination: 0.1, ...hyper },
@@ -834,6 +1009,8 @@ export function knnDetector(
       knnAlgorithm(data.x, { ...searchOf(h), nNeighbors: h.nNeighbors, aggregation: h.aggregation }),
     maxSteps: () => 2,
     params: paramsOf,
+    channels: { fit: KNN_DETECTOR_FIT, predict: NEIGHBOUR_PREDICT },
+    chain: knnChain,
     verbs: knnVerbs,
     records: (s, data, h) => {
       const params = paramsOf(s, data, h)
@@ -847,7 +1024,6 @@ export function knnDetector(
         s.scores,
       )
     },
-    logs: { 'solver/stage': Log(), 'solver/maxScore': Log() },
   })
 }
 

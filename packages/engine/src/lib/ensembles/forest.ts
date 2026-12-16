@@ -10,23 +10,28 @@
 import { argmaxOf, OmaiError } from '../base/index.ts'
 import { categorical, type Distribution, normal } from '../dists/index.ts'
 import type { Exposition } from '../exposition/index.ts'
-import { type IterativeEstimator, iterative } from '../learn/bases/iterative.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+  type TransformerAnswers,
+} from '../learn/bases/observable.ts'
 import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../learn/estimator.ts'
 import { type BalancedBagOptions, balancedBag } from '../learn/preprocessing/resampling.ts'
 import { matrixView, sampleWeightsOf, takeRows } from '../learn/validation.ts'
 import { foldIn, uniform } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, stack, type Tensor, type TensorLike, take, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channelWriter,
   defineContract,
   derived,
-  Log,
-  scalar,
   stateFromJson,
   stateToJson,
-  tensor,
 } from '../trace/index.ts'
 import type { Criterion, RegressionCriterion } from '../trees/criteria.ts'
 import { type GrowOptions, growTree, type MaxFeatures, type TreeData, treeData } from '../trees/grow.ts'
@@ -37,8 +42,19 @@ import {
   type AveragingPath,
   type AveragingState,
   averagingAlgorithm,
-  averagingSources,
+  averagingStages,
 } from './averaging.ts'
+import {
+  EMBEDDING_FIT,
+  EMBEDDING_PREDICT,
+  type EmbeddingFitChannels,
+  type EnsembleAnswers,
+  type ForestFitChannels,
+  type ForestPredictChannels,
+  forestChannels,
+  forestPredictChannels,
+  type LeavesChannels,
+} from './channels.ts'
 
 /** Hyperparameters of the forests. */
 export interface ForestHyper {
@@ -103,74 +119,127 @@ export interface ForestVerbs extends Verbs, FittedFacts {
  */
 export type ForestPath = AveragingPath | 'ensemble/importances' | 'model/proximity' | 'model/importances'
 
-/** A forest estimator. */
-export type ForestEstimator = IterativeEstimator<
+/** A forest estimator of either task. */
+export type ForestEstimator = ObservableEstimator<
   ForestHyper,
   AveragingState<FittedTree>,
   ForestParams,
   ForestVerbs,
-  ForestPath
+  ForestPath,
+  EnsembleAnswers,
+  ForestFitChannels,
+  ForestPredictChannels
 >
 
-function forestVerbs(p: ForestParams): ForestVerbs {
+/** A forest classifier: its queries answer `proba` as well. */
+export type ForestClassifierEstimator = ObservableEstimator<
+  ForestHyper,
+  AveragingState<FittedTree>,
+  ForestParams,
+  ForestVerbs,
+  ForestPath,
+  ClassifierAnswers,
+  ForestFitChannels,
+  ForestPredictChannels
+>
+
+/** The mean and standard deviation across trees of their outputs. */
+function acrossTrees(outs: readonly Float64Array[]): { readonly mean: Float64Array; readonly sd: Float64Array } {
+  const len = outs[0]?.length ?? 0
+  const mean = new Float64Array(len)
+  for (const o of outs) for (let i = 0; i < len; i++) mean[i] = (mean[i] ?? 0) + (o[i] ?? 0) / outs.length
+  const sd = new Float64Array(len)
+  for (const o of outs)
+    for (let i = 0; i < len; i++) sd[i] = (sd[i] ?? 0) + ((o[i] ?? 0) - (mean[i] ?? 0)) ** 2 / outs.length
+  return { mean, sd: sd.map(Math.sqrt) }
+}
+
+/** Prediction of a fitted forest: what each tree says, the leaf it puts each query in, and the average. */
+function forestChain(p: ForestParams): Chain<EnsembleAnswers, ForestPredictChannels> {
   const classifier = p.classes.length > 0
   const k = p.classes.length
-  const outputs = (x: TensorLike): Float64Array[] => p.trees.map((t) => Float64Array.from(toFlat(treeOutputs(t, x))))
-  const average = (x: TensorLike): { readonly mean: Float64Array; readonly sd: Float64Array } => {
-    const outs = outputs(x)
-    const len = outs[0]?.length ?? 0
-    const mean = new Float64Array(len)
-    for (const o of outs) for (let i = 0; i < len; i++) mean[i] = (mean[i] ?? 0) + (o[i] ?? 0) / outs.length
-    const sd = new Float64Array(len)
-    for (const o of outs)
-      for (let i = 0; i < len; i++) sd[i] = (sd[i] ?? 0) + ((o[i] ?? 0) - (mean[i] ?? 0)) ** 2 / outs.length
-    return { mean, sd: sd.map(Math.sqrt) }
+  return (x, step) => {
+    const outputs = step('trees', () => p.trees.map((t) => Float64Array.from(toFlat(treeOutputs(t, x)))))
+    const average = step('mean', () => acrossTrees(outputs()))
+    const reached = step('leaves', () => p.trees.map((t) => applyTree(t, x)))
+    const members = step(
+      'table',
+      () =>
+        stack(
+          outputs().map((o) => fromStorage(o, classifier ? [o.length / k, k] : [o.length], 'float64')),
+          1,
+        ) as Tensor<'float64'>,
+    )
+    const leaves = step(
+      'leaf table',
+      () =>
+        stack(
+          reached().map((l) => fromStorage(Int32Array.from(l), [l.length], 'int32')),
+          1,
+        ) as Tensor<'int32'>,
+    )
+    const channels = { 'query/members': members, 'query/leaves': leaves }
+    if (!classifier) {
+      const predicted = step('predicted', () => {
+        const { mean } = average()
+        return fromStorage(mean, [mean.length], 'float64')
+      })
+      return { answers: { predicted }, channels }
+    }
+    const proba = step('proba', () => {
+      const { mean } = average()
+      return fromStorage(mean, [mean.length / k, k], 'float64')
+    })
+    const predicted = step('predicted', () => {
+      const pr = proba()
+      const m = pr.shape[0] ?? 0
+      return fromStorage(
+        Float64Array.from({ length: m }, (_, i) => p.classes[argmaxOf(pr.data.subarray(i * k, (i + 1) * k))] ?? 0),
+        [m],
+        'float64',
+      )
+    })
+    return { answers: { predicted, proba }, channels }
   }
-  const proba = (x: TensorLike): Tensor => {
-    const { mean } = average(x)
-    return fromStorage(mean, [mean.length / k, k], 'float64')
-  }
+}
+
+function forestVerbs(
+  p: ForestParams,
+  chain: (x: TensorLike) => PredictChain<EnsembleAnswers, ForestPredictChannels>,
+): ForestVerbs {
+  const classifier = p.classes.length > 0
   const importances = new Array<number>(p.nFeatures).fill(0)
   for (const t of p.trees)
     for (const [j, v] of treeFeatureImportances(t).entries())
       importances[j] = (importances[j] ?? 0) + v / p.trees.length
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   const common = {
     apply: (x: TensorLike) => {
-      const leaves = p.trees.map((t) => applyTree(t, x))
-      const m = leaves[0]?.length ?? 0
-      const out = new Float64Array(m * p.trees.length)
-      leaves.forEach((l, t) => {
-        for (let i = 0; i < m; i++) out[i * p.trees.length + t] = l[i] ?? 0
-      })
-      return fromStorage(out, [m, p.trees.length], 'float64')
+      const leaves = chain(x).channels['query/leaves']()
+      return fromStorage(Float64Array.from(toFlat(leaves)), leaves.shape, 'float64')
     },
     nFeaturesIn: p.nFeatures,
     featureImportances: importances,
   }
-  if (classifier)
+  if (classifier) {
+    const proba = (x: TensorLike): Tensor => chain(x).answers.proba?.() as Tensor
     return withDefaultScore('classifier', {
       ...common,
-      predict: (x: TensorLike) => {
-        const pr = proba(x)
-        const m = pr.shape[0] ?? 0
-        return fromStorage(
-          Float64Array.from({ length: m }, (_, i) => p.classes[argmaxOf(pr.data.subarray(i * k, (i + 1) * k))] ?? 0),
-          [m],
-          'float64',
-        )
-      },
+      predict,
       predictProba: proba,
       predictDistribution: (x: TensorLike) => categorical({ probs: proba(x) }),
       classes: p.classes,
     })
+  }
   return withDefaultScore('regressor', {
     ...common,
-    predict: (x: TensorLike) => {
-      const { mean } = average(x)
-      return fromStorage(mean, [mean.length], 'float64')
-    },
+    predict,
     predictDistribution: (x: TensorLike) => {
-      const { mean, sd } = average(x)
+      const members = chain(x).channels['query/members']()
+      const [, trees = 0] = members.shape
+      const { mean, sd } = acrossTrees(
+        Array.from({ length: trees }, (_, t) => Float64Array.from(toFlat(take(members, t, 1) as Tensor))),
+      )
       return normal(
         fromStorage(mean, [mean.length], 'float64'),
         fromStorage(
@@ -233,8 +302,19 @@ export function forestEstimator(name: string, classifier: boolean, defaults: For
     ...(h.maxSurrogates === undefined ? {} : { maxSurrogates: h.maxSurrogates }),
     record: 0,
   })
-  return iterative<ForestHyper, AveragingState<FittedTree>, ForestParams, ForestVerbs, ForestPath>(
+  const fitChannels = forestChannels(classifier)
+  return observable<
+    ForestHyper,
+    AveragingState<FittedTree>,
+    ForestParams,
+    ForestVerbs,
+    ForestPath,
+    EnsembleAnswers,
+    ForestFitChannels,
+    ForestPredictChannels
+  >(
     {
+      channels: { fit: fitChannels, predict: forestPredictChannels(classifier) },
       name,
       kind: classifier ? 'classifier' : 'regressor',
       defaults,
@@ -279,11 +359,12 @@ export function forestEstimator(name: string, classifier: boolean, defaults: For
           outputs: (tree) =>
             Float64Array.from(toFlat(treeOutputs(tree, fromStorage(data.x.data, [n, data.x.d], 'float64')))),
           after: (trees, ctx) => {
-            if (!ctx.wants('ensemble/importances')) return
-            const total = new Array<number>(data.x.d).fill(0)
-            for (const t of trees)
-              for (const [j, v] of treeFeatureImportances(t).entries()) total[j] = (total[j] ?? 0) + v / trees.length
-            ctx.log('ensemble/importances', total)
+            channelWriter(ctx, fitChannels)('ensemble/importances', () => {
+              const total = new Float64Array(data.x.d)
+              for (const t of trees)
+                for (const [j, v] of treeFeatureImportances(t).entries()) total[j] = (total[j] ?? 0) + v / trees.length
+              return fromStorage(total, [data.x.d], 'float64')
+            })
           },
         }
         return averagingAlgorithm(
@@ -318,16 +399,12 @@ export function forestEstimator(name: string, classifier: boolean, defaults: For
           bags: state.bags.map((b) => Array.from(b)),
         }
       },
-      verbs: (p) => forestVerbs(p),
+      chain: (p) => forestChain(p),
+      verbs: (p, _h, chain) => forestVerbs(p, chain),
       maxSteps: (h) => h.nEstimators,
       contract: (learn): Contract<AveragingState<FittedTree>, ForestPath> =>
+        // The fit channels are declared in `channels`; here is what is computed from the state when asked for.
         defineContract({
-          ...averagingSources(classifier),
-          'ensemble/importances': tensor({
-            role: 'output',
-            shape: ['features'],
-            description: 'the impurity importance of each feature, averaged over the trees so far',
-          }),
           'model/proximity': derived<AveragingState<FittedTree>>({
             description: 'the fraction of trees in which each pair of training rows share a leaf',
             cost: 'dear',
@@ -343,26 +420,20 @@ export function forestEstimator(name: string, classifier: boolean, defaults: For
               return total
             },
           }),
-        }),
+        }) as unknown as Contract<AveragingState<FittedTree>, ForestPath>,
       projections: {
-        'ensemble/stages': (run) =>
-          stagesFromRun(run, {
-            method: name,
-            scoreName: classifier ? 'accuracy' : 'R²',
-            higherIsBetter: true,
-            weight: 'ensemble/weight',
-            train: 'ensemble/trainScore',
-            valid: 'ensemble/oobScore',
-            bootstrap: 'ensemble/bootstrap',
-          }) as Exposition | undefined,
-      },
-      logs: {
-        'ensemble/member': Log(),
-        'ensemble/weight': Log(),
-        'ensemble/trainScore': Log(),
-        'ensemble/oobScore': Log(),
-        'ensemble/oobError': Log(),
-        'ensemble/bootstrap': Log({ detail: 'full' }),
+        'ensemble/stages': (run, _data, _h, state) =>
+          (state === undefined
+            ? stagesFromRun(run, {
+                method: name,
+                scoreName: classifier ? 'accuracy' : 'R²',
+                higherIsBetter: true,
+                weight: 'ensemble/weight',
+                train: 'ensemble/trainScore',
+                valid: 'ensemble/oobScore',
+                bootstrap: 'ensemble/bootstrap',
+              })
+            : averagingStages(name, classifier, state)) as Exposition | undefined,
       },
     },
     defaults,
@@ -396,9 +467,10 @@ const base = (
 
 /**
  * A random forest classifier (sklearn.ensemble.RandomForestClassifier): trees grown on keyed bootstrap samples with
- * sqrt(d) features per split, probabilities averaged. A session adds one tree per step and logs `ensemble/member`,
- * `ensemble/oobError`, `ensemble/memberError`, `ensemble/bootstrap`, `ensemble/importances` and the training and
- * out-of-bag scores; the probes are `model/proximity` and `model/importances`, and the fit records the stages.
+ * sqrt(d) features per split, probabilities averaged. A session adds one tree per step, the probes are
+ * `model/proximity` and `model/importances`, and the fit records the stages. `withObservables` switches on the fit
+ * channels (`ensemble/oobError`, `ensemble/importances`, `ensemble/bootstrap`, the scores) and the predict channels
+ * `query/members` and `query/leaves`, what each tree says of a query and the leaf it puts it in.
  *
  * @param hyper - Trees (default 100), criterion (default gini), depth and leaf limits, features per split, bootstrap.
  * @returns The estimator.
@@ -413,8 +485,12 @@ const base = (
  * randomForestClassifier({ nEstimators: 8 }).fit({ x, y }, { key: key(0) }).params.trees.length // => 8
  * ```
  */
-export function randomForestClassifier(hyper: Partial<ForestHyper> = {}): ForestEstimator {
-  return forestEstimator('random-forest-classifier', true, forestDefaults(hyper, base('gini', 'sqrt', true, 'best')))
+export function randomForestClassifier(hyper: Partial<ForestHyper> = {}): ForestClassifierEstimator {
+  return forestEstimator(
+    'random-forest-classifier',
+    true,
+    forestDefaults(hyper, base('gini', 'sqrt', true, 'best')),
+  ) as ForestClassifierEstimator
 }
 
 /**
@@ -460,8 +536,12 @@ export function randomForestRegressor(
  * extraTreesClassifier({ nEstimators: 6 }).fit({ x, y }, { key: key(0) }).params.oobScore // => null
  * ```
  */
-export function extraTreesClassifier(hyper: Partial<ForestHyper> = {}): ForestEstimator {
-  return forestEstimator('extra-trees-classifier', true, forestDefaults(hyper, base('gini', 'sqrt', false, 'random')))
+export function extraTreesClassifier(hyper: Partial<ForestHyper> = {}): ForestClassifierEstimator {
+  return forestEstimator(
+    'extra-trees-classifier',
+    true,
+    forestDefaults(hyper, base('gini', 'sqrt', false, 'random')),
+  ) as ForestClassifierEstimator
 }
 
 /**
@@ -528,12 +608,15 @@ export interface EmbeddingVerbs extends Verbs, FittedFacts {
 export type EmbeddingPath = 'ensemble/member' | 'ensemble/leaves'
 
 /** An embedding estimator. */
-export type EmbeddingEstimator = IterativeEstimator<
+export type EmbeddingEstimator = ObservableEstimator<
   EmbeddingHyper,
   EmbeddingState,
   EmbeddingParams,
   EmbeddingVerbs,
-  EmbeddingPath
+  EmbeddingPath,
+  TransformerAnswers,
+  EmbeddingFitChannels,
+  LeavesChannels
 >
 
 /**
@@ -580,17 +663,52 @@ export function randomTreesEmbeddingAlgorithm(
       const y = toFlat(uniform(foldIn(ctx.key, 0), [m.n]))
       const tree = growTree({ x: m, y: Float64Array.from(y), w, classes: [] }, grow, { key: foldIn(ctx.key, 1) }).tree
       const trees = [...s.trees, tree]
-      if (ctx.wants('ensemble/member')) ctx.log('ensemble/member', trees.length)
-      if (ctx.wants('ensemble/leaves'))
-        ctx.log(
-          'ensemble/leaves',
-          trees.reduce((a, t) => a + leafCount(t), 0),
-        )
+      const write = channelWriter(ctx, EMBEDDING_FIT)
+      write('ensemble/member', () => trees.length)
+      write('ensemble/leaves', () => trees.reduce((a, t) => a + leafCount(t), 0))
       return { trees }
     },
     done: (s) => (s.trees.length >= options.nEstimators ? 'completed' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as EmbeddingState,
+  }
+}
+
+/** The column of each leaf of each tree, in node order. */
+function leafColumns(p: EmbeddingParams): Map<number, number>[] {
+  return p.trees.map((t, i) => {
+    const at = new Map<number, number>()
+    t.left.forEach((l, node) => {
+      if (l < 0) at.set(node, (p.offsets[i] ?? 0) + at.size)
+    })
+    return at
+  })
+}
+
+/** The embedding of some rows: the leaf each reaches in every tree, and a one in that leaf's column. */
+function embeddingChain(p: EmbeddingParams): Chain<TransformerAnswers, LeavesChannels> {
+  const columns = leafColumns(p)
+  return (x, step) => {
+    const reached = step('leaves', () => p.trees.map((t) => applyTree(t, x)))
+    const transformed = step('transformed', () => {
+      const leaves = reached()
+      const m = leaves[0]?.length ?? 0
+      const width = p.offsets.at(-1) ?? 0
+      const out = new Float64Array(m * width)
+      leaves.forEach((l, t) => {
+        for (let i = 0; i < m; i++) out[i * width + (columns[t]?.get(l[i] ?? 0) ?? 0)] = 1
+      })
+      return fromStorage(out, [m, width], 'float64')
+    })
+    const leaves = step(
+      'leaf table',
+      () =>
+        stack(
+          reached().map((l) => fromStorage(Int32Array.from(l), [l.length], 'int32')),
+          1,
+        ) as Tensor<'int32'>,
+    )
+    return { answers: { transformed }, channels: { 'query/leaves': leaves } }
   }
 }
 
@@ -620,8 +738,18 @@ export function randomTreesEmbedding(hyper: Partial<EmbeddingHyper> = {}): Embed
     maxDepth: hyper.maxDepth ?? 5,
     minSamplesSplit: hyper.minSamplesSplit ?? 2,
   }
-  return iterative<EmbeddingHyper, EmbeddingState, EmbeddingParams, EmbeddingVerbs, EmbeddingPath>(
+  return observable<
+    EmbeddingHyper,
+    EmbeddingState,
+    EmbeddingParams,
+    EmbeddingVerbs,
+    EmbeddingPath,
+    TransformerAnswers,
+    EmbeddingFitChannels,
+    LeavesChannels
+  >(
     {
+      channels: { fit: EMBEDDING_FIT, predict: EMBEDDING_PREDICT },
       name: 'random-trees-embedding',
       kind: 'transformer',
       defaults,
@@ -640,37 +768,13 @@ export function randomTreesEmbedding(hyper: Partial<EmbeddingHyper> = {}): Embed
           nFeatures: matrixView(data.x, 'randomTreesEmbedding', { allowNaN: true }).d,
         }
       },
-      verbs: (p) => {
-        // The column of each leaf of each tree, in node order.
-        const columns = p.trees.map((t, i) => {
-          const at = new Map<number, number>()
-          t.left.forEach((l, node) => {
-            if (l < 0) at.set(node, (p.offsets[i] ?? 0) + at.size)
-          })
-          return at
-        })
-        return {
-          transform: (x: TensorLike) => {
-            const leaves = p.trees.map((t) => applyTree(t, x))
-            const m = leaves[0]?.length ?? 0
-            const width = p.offsets.at(-1) ?? 0
-            const out = new Float64Array(m * width)
-            leaves.forEach((l, t) => {
-              for (let i = 0; i < m; i++) out[i * width + (columns[t]?.get(l[i] ?? 0) ?? 0)] = 1
-            })
-            return fromStorage(out, [m, width], 'float64')
-          },
-          nFeaturesIn: p.nFeatures,
-          featureNamesOut: () => columns.flatMap((c, i) => [...c.keys()].map((node) => `tree${i}_leaf${node}`)),
-        }
-      },
+      chain: (p) => embeddingChain(p),
+      verbs: (p, _h, chain) => ({
+        transform: (x: TensorLike) => chain(x).answers.transformed(),
+        nFeaturesIn: p.nFeatures,
+        featureNamesOut: () => leafColumns(p).flatMap((c, i) => [...c.keys()].map((node) => `tree${i}_leaf${node}`)),
+      }),
       maxSteps: (h) => h.nEstimators,
-      contract: (): Contract<EmbeddingState, EmbeddingPath> =>
-        defineContract({
-          'ensemble/member': scalar({ description: 'trees so far' }),
-          'ensemble/leaves': scalar({ description: 'leaves in all the trees so far (the embedding’s width)' }),
-        }),
-      logs: { 'ensemble/member': Log(), 'ensemble/leaves': Log() },
     },
     defaults,
   )

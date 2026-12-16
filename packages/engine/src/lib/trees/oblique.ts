@@ -12,11 +12,16 @@
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import {
+  type Chain,
+  type ClassifierAnswers,
   type FittedFacts,
-  type IterativeEstimator,
-  iterative,
   type LearnData,
+  type MatrixView,
   matrixView,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
   type Verbs,
   withDefaultScore,
 } from '../learn/index.ts'
@@ -24,7 +29,8 @@ import { linearModel } from '../linear/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson, steps } from '../trace/index.ts'
+import { OBLIQUE_FIT, OBLIQUE_PREDICT, type ObliqueFitChannels, type ObliquePredictChannels } from './channels.ts'
 import { type TreeData, treeData } from './grow.ts'
 
 /** How a node's hyperplane is found. */
@@ -76,11 +82,21 @@ const dot = (a: ArrayLike<number>, x: ArrayLike<number>, offset: number): number
  * ```
  */
 export function applyOblique(tree: ObliqueTree, x: TensorLike): Int32Array {
-  const m = matrixView(x, 'applyOblique', { nFeatures: tree.nFeatures })
+  return walkOblique(tree, matrixView(x, 'applyOblique', { nFeatures: tree.nFeatures }))
+}
+
+/** The leaf each row reaches; `visit` is told each hyperplane test a row passes. */
+function walkOblique(
+  tree: ObliqueTree,
+  m: MatrixView,
+  visit?: (row: number, node: number, margin: number, goesLeft: boolean) => void,
+): Int32Array {
   return Int32Array.from({ length: m.n }, (_, i) => {
     let node = 0
     while ((tree.left[node] as number) >= 0) {
-      const goesLeft = dot(tree.direction[node] as number[], m.data, i * m.d) <= (tree.threshold[node] as number)
+      const along = dot(tree.direction[node] as number[], m.data, i * m.d)
+      const goesLeft = along <= (tree.threshold[node] as number)
+      visit?.(i, node, along - (tree.threshold[node] as number), goesLeft)
       node = (goesLeft ? tree.left[node] : tree.right[node]) as number
     }
     return node
@@ -139,13 +155,24 @@ export function obliqueStump(split: {
 export function obliqueProbabilities(tree: ObliqueTree, x: TensorLike): Tensor {
   if (tree.task !== 'classification')
     throw new OmaiError('value', 'obliqueProbabilities: a regression tree has no class probabilities')
-  const leaves = applyOblique(tree, x)
+  return probaOfLeaves(tree, applyOblique(tree, x))
+}
+
+/** The class probabilities of the leaf each row reached. */
+function probaOfLeaves(tree: ObliqueTree, leaves: Int32Array): Tensor {
   const k = tree.classes.length
   const flat = new Float64Array(leaves.length * k)
   leaves.forEach((leaf, i) => {
     flat.set(tree.value[leaf] as number[], i * k)
   })
   return fromStorage(flat, [leaves.length, k], 'float64')
+}
+
+/** The label or mean of the leaf each row reached. */
+function predictionsOfLeaves(tree: ObliqueTree, leaves: Int32Array): Float64Array {
+  return tree.task === 'classification'
+    ? Float64Array.from(leaves, (leaf) => tree.classes[argmaxOf(tree.value[leaf] as number[])] as number)
+    : Float64Array.from(leaves, (leaf) => (tree.value[leaf] as number[])[0] as number)
 }
 
 /**
@@ -163,11 +190,7 @@ export function obliqueProbabilities(tree: ObliqueTree, x: TensorLike): Tensor {
  * ```
  */
 export function obliquePredict(tree: ObliqueTree, x: TensorLike): Tensor {
-  const leaves = applyOblique(tree, x)
-  const out =
-    tree.task === 'classification'
-      ? Float64Array.from(leaves, (leaf) => tree.classes[argmaxOf(tree.value[leaf] as number[])] as number)
-      : Float64Array.from(leaves, (leaf) => (tree.value[leaf] as number[])[0] as number)
+  const out = predictionsOfLeaves(tree, applyOblique(tree, x))
   return fromStorage(out, [out.length], 'float64')
 }
 
@@ -883,6 +906,62 @@ export interface ObliqueTreeVerbs extends Verbs, FittedFacts {
   readonly nFeaturesIn: number
 }
 
+/** The chain of a tree with timing off, for verbs made outside an estimator. */
+function chainOfTree(tree: ObliqueTree): (x: TensorLike) => PredictChain<ClassifierAnswers, ObliquePredictChannels> {
+  const chain = obliqueChain<ClassifierAnswers>(tree)
+  return (x) => chain(x, steps())
+}
+
+/** The steps of an oblique tree's prediction: one walk, its tests and leaf, then the answers. */
+function obliqueChain<A>(tree: ObliqueTree): Chain<A, ObliquePredictChannels> {
+  return (x, step) => {
+    const walk = step('walk', () => {
+      const m = matrixView(x, 'applyOblique', { nFeatures: tree.nFeatures })
+      const offsets = new Int32Array(m.n + 1)
+      const node: number[] = []
+      const margin: number[] = []
+      const goesLeft: boolean[] = []
+      const leaves = walkOblique(tree, m, (row, at, distance, left) => {
+        offsets[row + 1] = (offsets[row + 1] ?? 0) + 1
+        node.push(at)
+        margin.push(distance)
+        goesLeft.push(left)
+      })
+      for (let i = 0; i < m.n; i++) offsets[i + 1] = (offsets[i + 1] ?? 0) + (offsets[i] ?? 0)
+      return { leaves, offsets, node, margin, goesLeft }
+    })
+    const predicted = step('predicted', () => {
+      const out = predictionsOfLeaves(tree, walk().leaves)
+      return fromStorage(out, [out.length], 'float64') as Tensor<'float64'>
+    })
+    const ints = (values: ArrayLike<number>): Tensor<'int32'> =>
+      fromStorage(Int32Array.from(values), [values.length], 'int32') as Tensor<'int32'>
+    const answers =
+      tree.task === 'classification'
+        ? { predicted, proba: step('proba', () => probaOfLeaves(tree, walk().leaves)) }
+        : { predicted }
+    return {
+      answers: answers as unknown as PredictChain<A, ObliquePredictChannels>['answers'],
+      channels: {
+        'query/leaf': step('query/leaf', () => ints(walk().leaves)),
+        'query/path': step('query/path', () => {
+          const w = walk()
+          return {
+            offsets: ints(w.offsets),
+            node: ints(w.node),
+            margin: fromStorage(Float64Array.from(w.margin), [w.margin.length], 'float64') as Tensor<'float64'>,
+            goesLeft: fromStorage(
+              Uint8Array.from(w.goesLeft, Number),
+              [w.goesLeft.length],
+              'bool',
+            ) as unknown as Tensor<'bool'>,
+          }
+        }),
+      },
+    }
+  }
+}
+
 /**
  * The verbs of an oblique tree from its arrays.
  *
@@ -895,12 +974,15 @@ export interface ObliqueTreeVerbs extends Verbs, FittedFacts {
  * toFlat(obliqueTreeVerbs(obliqueStump({ direction: [1, 0], threshold: 0, left: 0, right: 1 })).predict([[-1, 0], [1, 0]])) // => [0, 1]
  * ```
  */
-export function obliqueTreeVerbs(tree: ObliqueTree): ObliqueTreeVerbs {
+export function obliqueTreeVerbs(
+  tree: ObliqueTree,
+  chain: (x: TensorLike) => PredictChain<ClassifierAnswers, ObliquePredictChannels> = chainOfTree(tree),
+): ObliqueTreeVerbs {
   const classifier = tree.task === 'classification'
   return {
-    predict: (x) => obliquePredict(tree, x),
-    ...(classifier ? { predictProba: (x: TensorLike) => obliqueProbabilities(tree, x), classes: tree.classes } : {}),
-    apply: (x) => applyOblique(tree, x),
+    predict: (x) => chain(x).answers.predicted(),
+    ...(classifier ? { predictProba: (x: TensorLike) => chain(x).answers.proba(), classes: tree.classes } : {}),
+    apply: (x) => chain(x).channels['query/leaf']().data as Int32Array,
     decisionPath: (x) => obliquePath(tree, x),
     margins: (x) => {
       const m = matrixView(x, 'obliqueTree', { nFeatures: tree.nFeatures })
@@ -935,10 +1017,28 @@ export const obliqueTreeDefaults: ObliqueTreeHyper = {
   cycles: 20,
 }
 
-/** The tree estimators' type: the iterative base over the grower's states, with an oblique tree as parameters. */
-export type ObliqueTreeEstimator = IterativeEstimator<ObliqueTreeHyper, ObliqueGrowState, ObliqueTree, ObliqueTreeVerbs>
+/** An oblique tree estimator over its answers `A`: nothing is observed until `withObservables` switches it on. */
+type ObservableOblique<A> = ObservableEstimator<
+  ObliqueTreeHyper,
+  ObliqueGrowState,
+  ObliqueTree,
+  ObliqueTreeVerbs,
+  never,
+  A,
+  ObliqueFitChannels,
+  ObliquePredictChannels
+>
 
-function obliqueEstimator(name: string, classifier: boolean, defaults: ObliqueTreeHyper): ObliqueTreeEstimator {
+/** The oblique classification tree's type. */
+export type ObliqueClassifierEstimator = ObservableOblique<ClassifierAnswers>
+
+/** The oblique regression tree's type. */
+export type ObliqueRegressorEstimator = ObservableOblique<RegressorAnswers>
+
+/** Either oblique tree estimator. */
+export type ObliqueTreeEstimator = ObliqueClassifierEstimator | ObliqueRegressorEstimator
+
+function obliqueEstimator<A>(name: string, classifier: boolean, defaults: ObliqueTreeHyper): ObservableOblique<A> {
   const prepared = new WeakMap<LearnData, { data: TreeData; info: ObliqueInfo }>()
   const prepare = (learn: LearnData): { data: TreeData; info: ObliqueInfo } => {
     let p = prepared.get(learn)
@@ -954,7 +1054,16 @@ function obliqueEstimator(name: string, classifier: boolean, defaults: ObliqueTr
     }
     return p
   }
-  return iterative<ObliqueTreeHyper, ObliqueGrowState, ObliqueTree, ObliqueTreeVerbs>({
+  return observable<
+    ObliqueTreeHyper,
+    ObliqueGrowState,
+    ObliqueTree,
+    ObliqueTreeVerbs,
+    never,
+    A,
+    ObliqueFitChannels,
+    ObliquePredictChannels
+  >({
     name,
     kind: classifier ? 'classifier' : 'regressor',
     defaults,
@@ -983,8 +1092,16 @@ function obliqueEstimator(name: string, classifier: boolean, defaults: ObliqueTr
     algorithm: (learn, h) => obliqueGrowAlgorithm(prepare(learn).data, h),
     maxSteps: (h) => 2 ** (h.maxDepth + 1),
     params: (state, learn) => obliqueTreeOfState(state, prepare(learn).info),
-    verbs: (tree) => withDefaultScore(classifier ? 'classifier' : 'regressor', obliqueTreeVerbs(tree)),
-    logs: { 'solver/leaves': Log(), 'solver/depth': Log(), 'solver/impurity': Log() },
+    channels: { fit: OBLIQUE_FIT, predict: OBLIQUE_PREDICT },
+    chain: (tree) => obliqueChain<A>(tree),
+    verbs: (tree, _h, chain) =>
+      withDefaultScore(
+        classifier ? 'classifier' : 'regressor',
+        obliqueTreeVerbs(
+          tree,
+          chain as unknown as (x: TensorLike) => PredictChain<ClassifierAnswers, ObliquePredictChannels>,
+        ),
+      ),
   })
 }
 
@@ -994,6 +1111,10 @@ function obliqueEstimator(name: string, classifier: boolean, defaults: ObliqueTr
  * the threshold of least impurity; `'oc1'` climbs the impurity of the hyperplane coefficient by coefficient with random
  * restarts and perturbations (Murthy, Kasif and Salzberg 1994). Both also try the best axis-parallel cut. A fit is a
  * session of the grower, one node per step, so `.method(data)` and `.session(data)` exist beside `.fit`.
+ *
+ * Nothing is logged unless switched on with `withObservables`. A fit can report `solver/leaves`, `solver/depth`,
+ * `solver/impurity` and `solver/decrease`; a query `query/path` (the hyperplane tests each row passed, with the signed
+ * distance) and `query/leaf`.
  *
  * @param hyper - `splitter`, `maxDepth` (3), leaf and split sizes, `criterion`, `alpha` and OC1's `restarts`, `jumps`, `cycles`.
  * @returns The estimator; a fitted value is an {@link ObliqueTree} with {@link ObliqueTreeVerbs}.
@@ -1010,8 +1131,8 @@ function obliqueEstimator(name: string, classifier: boolean, defaults: ObliqueTr
  * toFlat(fitted.predict([[0.5, 0.5], [3, 3], [0.5, 3.5]])) // => [0, 1, 1]
  * ```
  */
-export function obliqueTreeClassifier(hyper: Partial<ObliqueTreeHyper> = {}): ObliqueTreeEstimator {
-  return obliqueEstimator('oblique-tree-classifier', true, { ...obliqueTreeDefaults, ...hyper })
+export function obliqueTreeClassifier(hyper: Partial<ObliqueTreeHyper> = {}): ObliqueClassifierEstimator {
+  return obliqueEstimator<ClassifierAnswers>('oblique-tree-classifier', true, { ...obliqueTreeDefaults, ...hyper })
 }
 
 /**
@@ -1031,8 +1152,8 @@ export function obliqueTreeClassifier(hyper: Partial<ObliqueTreeHyper> = {}): Ob
  * toFlat(fitted.predict([[0.5, 0.5], [3, 3], [0.5, 3.5]])) // => [0, 5, 5]
  * ```
  */
-export function obliqueTreeRegressor(hyper: Partial<ObliqueTreeHyper> = {}): ObliqueTreeEstimator {
-  return obliqueEstimator('oblique-tree-regressor', false, {
+export function obliqueTreeRegressor(hyper: Partial<ObliqueTreeHyper> = {}): ObliqueRegressorEstimator {
+  return obliqueEstimator<RegressorAnswers>('oblique-tree-regressor', false, {
     ...obliqueTreeDefaults,
     criterion: 'squared_error',
     ...hyper,

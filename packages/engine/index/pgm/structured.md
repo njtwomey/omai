@@ -6,6 +6,8 @@ Structured prediction: conditional random fields and their neighbours, in one pl
 
 Part of [pgm](../pgm.md).
 
+- structure `channels.ts` (file): The typed channels of the conditional random fields. `src/lib/pgm/structured/channels.ts:1` `omai-engine/pgm`
+
 - function `allowedTransitions`: Allowed transitions, starts and ends of a tagging scheme (BIO, IOB1, BIOES, BILOU, BMES) over labels. `src/lib/pgm/structured/decoding.ts:84` `omai-engine/pgm`
 - function `attributeExtractor`: CRFsuite attribute templates (bias, BOS/EOS, boundary options) as a feature extractor. `src/lib/pgm/structured/features.ts:245` `omai-engine/pgm`
 - function `combineExtractors`: Several feature extractors merged into one over the same input. `src/lib/pgm/structured/features.ts:364` `omai-engine/pgm`
@@ -28,9 +30,9 @@ Part of [pgm](../pgm.md).
 - function `trainStructuredSvm`: Train a structured SVM by subgradient, Frank-Wolfe or cutting planes, with duality gap. `src/lib/pgm/structured/structured-svm.ts:812` `omai-engine/pgm`
 - function `wapitiExtractor`: Wapiti patterns (with regular-expression tests) as a feature extractor. `src/lib/pgm/structured/features.ts:171` `omai-engine/pgm`
 
-- estimator `crf`: Linear-chain CRF estimator over feature dictionaries or templates, sklearn-crfsuite shape. `src/lib/pgm/structured/crf-estimator.ts:830` `omai-engine/pgm`
+- estimator `crf`: Linear-chain CRF estimator over feature dictionaries or templates, sklearn-crfsuite shape. `src/lib/pgm/structured/crf-estimator.ts:943` `omai-engine/pgm`
 - estimator `generalCrfOracle`: The structured-model oracle of a general CRF with per-assignment feature tables. `src/lib/pgm/structured/general-crf-oracle.ts:55` `omai-engine/pgm`
-- estimator `graphCrfEstimator`: Graph CRF estimator: trees, grids and any graph, trained through the structured solver slot. `src/lib/pgm/structured/graph-crf-estimator.ts:262` `omai-engine/pgm`
+- estimator `graphCrfEstimator`: Graph CRF estimator: trees, grids and any graph, trained through the structured solver slot. `src/lib/pgm/structured/graph-crf-estimator.ts:354` `omai-engine/pgm`
 - estimator `graphOracle`: The structured-model oracle of a CRF on trees, grids and arbitrary graphs. `src/lib/pgm/structured/graph-oracle.ts:284` `omai-engine/pgm`
 - estimator `hiddenStateOracle`: Hidden-state and latent-dynamic CRF oracle: substates per label, clamped sums over hidden paths. `src/lib/pgm/structured/latent-crf.ts:226` `omai-engine/pgm`
 - estimator `partialLabelOracle`: Linear-chain CRF oracle for partial labels: per-position label sets, clamped forward-backward. `src/lib/pgm/structured/latent-crf.ts:95` `omai-engine/pgm`
@@ -51,7 +53,7 @@ Part of [pgm](../pgm.md).
 - structure `skipChainCrf`: Skip-chain CRF: a chain plus edges between repeated tokens. `src/lib/pgm/structured/graph-structures.ts:256` `omai-engine/pgm`
 - structure `treeCrf`: Tree and forest CRF, exact by sum-product on the tree. `src/lib/pgm/structured/graph-structures.ts:91` `omai-engine/pgm`
 
-- table `crfEstimatorSolvers`: CRF estimator solvers: L-BFGS, OWL-QN, SGD, perceptron family and structured SVMs over free features. `src/lib/pgm/structured/crf-estimator.ts:346` `omai-engine/pgm`
+- table `crfEstimatorSolvers`: CRF estimator solvers: L-BFGS, OWL-QN, SGD, perceptron family and structured SVMs over free features. `src/lib/pgm/structured/crf-estimator.ts:357` `omai-engine/pgm`
 - table `crfSolvers`: CRF training solvers: L-BFGS, OWL-QN for L1, SGD, perceptron, passive-aggressive, AROW. `src/lib/pgm/structured/crf-training.ts:104` `omai-engine/pgm`
 - table `structuredSolvers`: Structured-model solvers: L-BFGS, OWL-QN for L1, SGD, perceptron, passive-aggressive, AROW. `src/lib/pgm/structured/solvers.ts:312` `omai-engine/pgm`
 - table `structuredSvmSolvers`: Structured-SVM solvers: subgradient, block-coordinate Frank-Wolfe, one-slack and n-slack cutting planes. `src/lib/pgm/structured/structured-svm.ts:673` `omai-engine/pgm`

@@ -7,7 +7,7 @@
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
 import { spectralEmbedding as graphSpectralEmbedding } from '../graph/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
 import { curveFit } from '../optim/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -24,7 +24,15 @@ import {
   type Value,
 } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
-import { type EmbeddingParams, type EmbeddingVerbs, embeddingVerbs, trainingRows } from './_support.ts'
+import { embeddingChain, embeddingVerbs } from './_chains.ts'
+import { type EmbeddingParams, type EmbeddingVerbs, trainingRows } from './_support.ts'
+import {
+  EMBEDDING_PREDICT,
+  type EmbeddingPredictChannels,
+  type EmbeddingSolver,
+  UMAP_FIT,
+  type UmapFitChannels,
+} from './channels.ts'
 import { neighbourEdges } from './isomap.ts'
 
 /**
@@ -342,14 +350,19 @@ export function umapSetup(
  * umap.with({ nNeighbors: 4, nEpochs: 20 }).fit({ x }).params.embedding.length // => 12
  * ```
  */
-export const umap: IterativeEstimator<UmapHyper, UmapState, EmbeddingParams, EmbeddingVerbs> = iterative<
+export const umap: EmbeddingSolver<UmapHyper, UmapState, UmapFitChannels> = observable<
   UmapHyper,
   UmapState,
   EmbeddingParams,
-  EmbeddingVerbs
+  EmbeddingVerbs,
+  never,
+  TransformerAnswers,
+  UmapFitChannels,
+  EmbeddingPredictChannels
 >({
   name: 'manifold/umap',
   kind: 'transformer',
+  channels: { fit: UMAP_FIT, predict: EMBEDDING_PREDICT },
   defaults: {
     nNeighbors: 15,
     nComponents: 2,
@@ -383,7 +396,8 @@ export const umap: IterativeEstimator<UmapHyper, UmapState, EmbeddingParams, Emb
     const { a, b } = findAbParams(h.spread, h.minDist)
     return { embedding: s.y, data: trainingRows(data.x, 'umap'), objective: fuzzyCrossEntropy(weights, s.y, a, b) }
   },
-  verbs: (p) => embeddingVerbs(p, 'umap'),
+  chain: (p) => embeddingChain(p),
+  verbs: (p, _h, query) => embeddingVerbs(p, 'umap', query),
 })
 
 const graphs = new WeakMap<object, { readonly key: string; readonly weights: number[][] }>()

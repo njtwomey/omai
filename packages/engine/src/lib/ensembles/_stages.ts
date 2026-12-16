@@ -1,5 +1,5 @@
 // Scores and records shared by the ensembles: the score of a running sum of member outputs, class alignment of a
-// member's probabilities, and the `ensemble/stages` projection built from what a fit logged.
+// member's probabilities, and the `ensemble/stages` record, made from the state of a fit or from a tape.
 import { argmaxOf } from '../base/index.ts'
 import { type EnsembleStages, ensembleStages } from '../exposition/index.ts'
 import { type Fitted, requireVerb } from '../learn/estimator.ts'
@@ -63,29 +63,58 @@ export interface StagesSource {
   readonly target?: string
 }
 
+/** What the stages of a fit are made of. A column that does not have one entry per stage is left out. */
+export interface StageColumns {
+  readonly method: string
+  readonly scoreName: string
+  readonly higherIsBetter: boolean
+  /** The training score after each stage. */
+  readonly train: readonly number[]
+  /** Member weights (all one when not given). */
+  readonly weights?: readonly number[]
+  /** The validation or out-of-bag score after each stage. */
+  readonly valid?: readonly number[]
+  /** How often each member saw each row. */
+  readonly bags?: readonly ArrayLike<number>[]
+  /** What each member was fitted to (weights or residuals). */
+  readonly targets?: readonly ArrayLike<number>[]
+}
+
+/** The `ensembleStages` record of some columns, or `undefined` when there is no stage. */
+export function stagesOf(columns: StageColumns): EnsembleStages | undefined {
+  const { train, weights = [], valid = [], bags = [], targets = [] } = columns
+  const n = train.length
+  if (n === 0) return undefined
+  return ensembleStages({
+    method: columns.method,
+    weights: weights.length === n ? [...weights] : train.map(() => 1),
+    trainScores: [...train],
+    scoreName: columns.scoreName,
+    higherIsBetter: columns.higherIsBetter,
+    ...(valid.length === n ? { validationScores: [...valid] } : {}),
+    ...(bags.length === n
+      ? { bootstraps: bags.map((counts) => Array.from(counts).flatMap((c, i) => (c > 0 ? [i] : []))) }
+      : {}),
+    ...(targets.length === n ? { targets: targets.map((t) => Array.from(t)) } : {}),
+  })
+}
+
 /**
- * The `ensembleStages` record of a fit from the paths it logged, or `undefined` when the tape holds no training score.
+ * The `ensembleStages` record of a live tape from the channels switched on, or `undefined` when it holds no training
+ * score.
  */
 export function stagesFromRun(run: Run, source: StagesSource): EnsembleStages | undefined {
-  const train = metricSeries(run, source.train).values
-  if (train.length === 0) return undefined
-  const weights = source.weight === undefined ? [] : metricSeries(run, source.weight).values
-  const valid = source.valid === undefined ? [] : metricSeries(run, source.valid).values
-  const bags = source.bootstrap === undefined ? [] : tensorSeries(run, source.bootstrap)
-  const targets = source.target === undefined ? [] : tensorSeries(run, source.target)
-  const bootstraps = bags.flatMap((e) =>
-    e.values === undefined ? [] : [e.values.flatMap((c, i) => (c > 0 ? [i] : []))],
-  )
-  const fitted = targets.flatMap((e) => (e.values === undefined ? [] : [[...e.values]]))
-  const n = train.length
-  return ensembleStages({
+  const series = (path: string | undefined): number[] => (path === undefined ? [] : metricSeries(run, path).values)
+  const tensors = (path: string | undefined): (readonly number[])[] =>
+    path === undefined ? [] : tensorSeries(run, path).flatMap((e) => (e.values === undefined ? [] : [e.values]))
+  return stagesOf({
     method: source.method,
-    weights: weights.length === n ? weights : train.map(() => 1),
-    trainScores: train,
     scoreName: source.scoreName,
     higherIsBetter: source.higherIsBetter,
-    ...(valid.length === n ? { validationScores: valid } : {}),
-    ...(bootstraps.length === n ? { bootstraps } : {}),
-    ...(fitted.length === n ? { targets: fitted } : {}),
+    train: series(source.train),
+    weights: series(source.weight),
+    valid: series(source.valid),
+    bags: tensors(source.bootstrap),
+    targets: tensors(source.target),
   })
 }

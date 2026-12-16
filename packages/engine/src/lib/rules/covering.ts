@@ -9,7 +9,15 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import type { LearnData } from '../learn/estimator.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import { fromStorage } from '../tensor/index.ts'
+import {
+  type Algorithm,
+  channels,
+  type RunOptions,
+  runAlgorithm,
+  stateToJson,
+  type TraceSchema,
+} from '../trace/index.ts'
 import {
   conflicts,
   conjunctionMask,
@@ -85,7 +93,7 @@ const COVERING_SCHEMA: TraceSchema = channels({
   messages: {
     rule: {
       description: 'a rule found',
-      payload: { literals: 'the literals in the order added', trail: 'rows covered after each' },
+      payload: { literals: 'the literals in the order added, joined by AND', trail: 'rows covered after each' },
     },
   },
 })
@@ -339,7 +347,10 @@ export function coveringAlgorithm(data: LearnData, options: CoveringOptions = {}
             : [
                 {
                   kind: 'rule',
-                  payload: { literals: s.last.literals.map((l) => literalText(l)), trail: [...s.last.trail] } as Json,
+                  payload: stateToJson({
+                    literals: s.last.literals.map((l) => literalText(l)).join(' AND '),
+                    trail: fromStorage(Int32Array.from(s.last.trail), [s.last.trail.length], 'int32'),
+                  }),
                 },
               ],
       }

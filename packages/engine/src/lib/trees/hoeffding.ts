@@ -8,22 +8,27 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative } from '../learn/bases/iterative.ts'
+import {
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+} from '../learn/bases/observable.ts'
 import { type LearnData, withDefaultScore } from '../learn/estimator.ts'
 import { encodeLabels, matrixView, rowsOf } from '../learn/validation.ts'
 import { choice, dict, int, real } from '../space/index.ts'
+import type { TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
-  defineContract,
+  channelWriter,
   derived,
-  Log,
-  message,
-  scalar,
+  type Steps,
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
-import { type TreeVerbs, treeVerbs } from './decision-tree.ts'
+import { HOEFFDING_FIT, type HoeffdingFitChannels, TREE_PREDICT, type TreePredictChannels } from './channels.ts'
+import { type TreeSteps, type TreeVerbs, treeChain, treeVerbs } from './decision-tree.ts'
 import { type FittedTree, treeFeatureImportances } from './tree.ts'
 
 /** Options of the Hoeffding tree. */
@@ -339,23 +344,23 @@ export function hoeffdingTreeAlgorithm(
             right: right.id,
           }
           nodes.push(left, right)
-          if (ctx.wants('tree/split'))
-            ctx.log('tree/split', {
-              node: id,
-              depth: leaf.depth,
-              samples: n,
-              feature: best.feature,
-              threshold: best.threshold,
-              merit: best.merit,
-              runnerUp,
-              bound,
-            })
+          channelWriter(ctx, HOEFFDING_FIT)('tree/split', () => ({
+            node: id,
+            depth: leaf.depth,
+            samples: n,
+            feature: best.feature,
+            threshold: best.threshold,
+            merit: best.merit,
+            runnerUp,
+            bound,
+          }))
         } else nodes[id] = { ...leaf, counts: learnt.counts, stats: learnt }
       }
       const seen = s.seen + 1
-      if (ctx.wants('tree/leaves')) ctx.log('tree/leaves', nodes.filter((x) => x.left < 0).length)
-      if (ctx.wants('tree/depth')) ctx.log('tree/depth', maxOf(nodes.map((x) => x.depth)))
-      if (ctx.wants('eval/accuracy')) ctx.log('eval/accuracy', correct / seen)
+      const write = channelWriter(ctx, HOEFFDING_FIT)
+      write('tree/leaves', () => nodes.filter((x) => x.left < 0).length)
+      write('tree/depth', () => maxOf(nodes.map((x) => x.depth)))
+      write('eval/accuracy', () => correct / seen)
       return { nodes, seen, correct }
     },
     done: (s) => (s.seen >= options.passes * m.n ? 'completed' : undefined),
@@ -401,19 +406,25 @@ export function hoeffdingTreeOf(
   }
 }
 
-/** A Hoeffding tree estimator on the iterative base. */
-export type HoeffdingEstimator = IterativeEstimator<
+/** A Hoeffding tree estimator on the observable base: nothing is observed until `withObservables` switches it on. */
+export type HoeffdingEstimator = ObservableEstimator<
   HoeffdingOptions,
   HoeffdingState,
   FittedTree,
   TreeVerbs,
-  HoeffdingPath
+  HoeffdingPath,
+  ClassifierAnswers,
+  HoeffdingFitChannels,
+  TreePredictChannels
 >
 
 /**
  * A Hoeffding tree classifier (river's HoeffdingTreeClassifier) on the iterative base: a fit streams the rows once in
- * order, one example per step; the session's `fittedAt(t)` is the tree after t examples. The paths are `tree/split`,
- * `tree/leaves`, `tree/depth` and the prequential `eval/accuracy`, and the probe `model/importances`.
+ * order, one example per step; the session's `fittedAt(t)` is the tree after t examples, with the probe
+ * `model/importances`.
+ *
+ * Nothing is logged unless switched on with `withObservables`. A fit can report `tree/split`, `tree/leaves`,
+ * `tree/depth` and the prequential `eval/accuracy`; a query `query/path` and `query/leaf`.
  *
  * @param hyper - Grace period (default 200), delta (1e-7), tie threshold (0.05), criterion (entropy), split points (10),
  *   depth limit, categorical features and passes.
@@ -443,7 +454,16 @@ export function hoeffdingTreeClassifier(hyper: Partial<HoeffdingOptions> = {}): 
     passes: hyper.passes ?? 1,
   }
   const classesOf = (data: LearnData): readonly number[] => encodeLabels(data.y ?? [], 'hoeffdingTree').classes
-  return iterative<HoeffdingOptions, HoeffdingState, FittedTree, TreeVerbs, HoeffdingPath>(
+  return observable<
+    HoeffdingOptions,
+    HoeffdingState,
+    FittedTree,
+    TreeVerbs,
+    HoeffdingPath,
+    ClassifierAnswers,
+    HoeffdingFitChannels,
+    TreePredictChannels
+  >(
     {
       name: 'hoeffding-tree-classifier',
       kind: 'classifier',
@@ -461,19 +481,18 @@ export function hoeffdingTreeClassifier(hyper: Partial<HoeffdingOptions> = {}): 
           classes: classesOf(data),
           nFeatures: matrixView(data.x, 'hoeffdingTree', { allowNaN: true }).d,
         }),
-      verbs: (tree) => withDefaultScore('classifier', treeVerbs(tree)),
+      channels: { fit: HOEFFDING_FIT, predict: TREE_PREDICT },
+      chain: (tree) =>
+        treeChain(tree) as unknown as (
+          x: TensorLike,
+          step: Steps,
+        ) => PredictChain<ClassifierAnswers, TreePredictChannels>,
+      verbs: (tree, _h, chain) =>
+        withDefaultScore('classifier', treeVerbs(tree, chain as unknown as (x: TensorLike) => TreeSteps)),
       maxSteps: (h, data) => h.passes * rowsOf(data.x),
+      // The stream's paths are declared in `channels`; here is the record derived from the state.
       contract: (data): Contract<HoeffdingState, HoeffdingPath> =>
-        defineContract({
-          'tree/split': message({
-            description: 'a leaf split: its feature and threshold, the merit, the runner-up and the bound',
-          }),
-          'tree/leaves': scalar({ description: 'leaves so far' }),
-          'tree/depth': scalar({ description: 'depth of the deepest node' }),
-          'eval/accuracy': scalar({
-            description: 'prequential accuracy: each example classified before it is learnt',
-            direction: 'higher',
-          }),
+        ({
           'model/importances': derived<HoeffdingState>({
             description: 'impurity importance of each feature in the tree so far',
             compute: (state) =>
@@ -484,8 +503,7 @@ export function hoeffdingTreeClassifier(hyper: Partial<HoeffdingOptions> = {}): 
                 }),
               ),
           }),
-        }),
-      logs: { 'tree/split': Log(), 'tree/leaves': Log(), 'eval/accuracy': Log() },
+        }) as unknown as Contract<HoeffdingState, HoeffdingPath>,
     },
     defaults,
   )

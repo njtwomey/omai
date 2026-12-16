@@ -11,23 +11,27 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { categorical, type Distribution } from '../dists/index.ts'
-import { type IterativeEstimator, iterative } from '../learn/bases/iterative.ts'
-import { type Estimator, type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../learn/estimator.ts'
+import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
+import {
+  type Estimator,
+  type Fitted,
+  type FittedFacts,
+  type LearnData,
+  type Verbs,
+  withDefaultScore,
+} from '../learn/estimator.ts'
 import { encodeLabels, matrixView, rowsOf } from '../learn/validation.ts'
 import { foldIn } from '../random/index.ts'
 import { bool, dict, int, real } from '../space/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type Contract,
-  defineContract,
-  Log,
-  scalar,
-  stateFromJson,
-  stateToJson,
-  tensor,
-} from '../trace/index.ts'
+import { asTensor, fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { type Algorithm, channelWriter, stateFromJson, stateToJson } from '../trace/index.ts'
 import { decisionTreeClassifier } from '../trees/decision-tree.ts'
+import {
+  TRADABOOST_FIT,
+  TRADABOOST_PREDICT,
+  type TrAdaBoostFitChannels,
+  type TrAdaBoostPredictChannels,
+} from './channels.ts'
 
 /** Rows of two domains in one table: `domain[i]` is 0 for a source row and 1 for a labelled target row. */
 export interface TransferData extends LearnData {
@@ -112,12 +116,15 @@ export interface TrAdaBoostVerbs extends Verbs, FittedFacts {
 export type TrAdaBoostPath = 'transfer/targetError' | 'transfer/beta' | 'transfer/sourceShare' | 'transfer/weights'
 
 /** A TrAdaBoost estimator. */
-export type TrAdaBoostEstimator = IterativeEstimator<
+export type TrAdaBoostEstimator = ObservableEstimator<
   TrAdaBoostHyper,
   TrAdaBoostState,
   TrAdaBoostParams,
   TrAdaBoostVerbs,
-  TrAdaBoostPath
+  TrAdaBoostPath,
+  ClassifierAnswers,
+  TrAdaBoostFitChannels,
+  TrAdaBoostPredictChannels
 >
 
 const who = 'trAdaBoostClassifier'
@@ -173,6 +180,45 @@ function labelsOf(score: Float64Array, classes: readonly number[]): Tensor {
   return fromStorage(out, [m], 'float64')
 }
 
+/** Each member's labels for some rows. */
+function memberLabels(fitted: readonly Fitted[], x: TensorLike): Float64Array[] {
+  return fitted.map((f) => Float64Array.from(toFlat((f.predict as NonNullable<Verbs['predict']>)(x))))
+}
+
+/** Prediction of a fitted ensemble: each member's label, the weighted votes of the second half, and their winner. */
+function transferChain(
+  p: TrAdaBoostParams,
+  fitted: readonly Fitted[],
+): Chain<ClassifierAnswers, TrAdaBoostPredictChannels> {
+  const rounds = p.members.length
+  const k = p.classes.length
+  return (x, step) => {
+    const predictions = step('members', () => memberLabels(fitted, x))
+    const score = step('votes', () => votes(predictions(), p.alphas, p.classes, Math.ceil(rounds / 2) - 1, rounds))
+    const predicted = step('predicted', () => labelsOf(score(), p.classes))
+    const proba = step('proba', () => {
+      const s = score()
+      const out = new Float64Array(s.length)
+      for (let i = 0; i < s.length / k; i++) {
+        let row = 0
+        for (let c = 0; c < k; c++) row += s[i * k + c] ?? 0
+        for (let c = 0; c < k; c++) out[i * k + c] = (s[i * k + c] ?? 0) / (row || 1)
+      }
+      return fromStorage(out, [s.length / k, k], 'float64')
+    })
+    const members = step(
+      'table',
+      () =>
+        stack(
+          predictions().map((o) => fromStorage(o, [o.length], 'float64')),
+          1,
+        ) as Tensor<'float64'>,
+    )
+    const table = step('vote table', () => fromStorage(score(), [score().length / k, k], 'float64'))
+    return { answers: { predicted, proba }, channels: { 'query/members': members, 'query/score': table } }
+  }
+}
+
 function defaultsOf(hyper: Partial<TrAdaBoostHyper>): TrAdaBoostHyper {
   return {
     estimator: hyper.estimator ?? decisionTreeClassifier({ maxDepth: 3, record: 0 }),
@@ -189,9 +235,10 @@ function defaultsOf(hyper: Partial<TrAdaBoostHyper>): TrAdaBoostHyper {
  * its error `e` is measured on the target rows only and `beta = e / (1 - e)`; target rows it misses are multiplied by
  * `1 / beta`, source rows it misses by the fixed `1 / (1 + sqrt(2 ln n / rounds))`, and the vote is over the second half
  * of the rounds, weighted by `ln(1 / beta)`. With `dynamic` every source weight is also multiplied by `2 (1 - e)` each
- * round. The session logs `transfer/targetError`, `transfer/beta`, `transfer/sourceShare` and `transfer/weights` (the row
- * weights each member was fitted to); the fit keeps them all in its parameters, and `stagedPredict` gives the vote a run
- * of any shorter length would have given. Rows are marked by `domain` in the data (see {@link transferData}).
+ * round. The fit keeps each round's error, factor and row weights in its parameters, and `stagedPredict` gives the
+ * vote a run of any shorter length would have given; `withObservables` switches the same on as channels
+ * (`transfer/targetError`, `transfer/beta`, `transfer/sourceShare`, `transfer/weights`) and reports each member's label
+ * and the weighted votes of a query. Rows are marked by `domain` in the data (see {@link transferData}).
  *
  * @param hyper - The weak `estimator`, `rounds` (20), `targetShare` of the starting weight, `dynamic` (false) and `minError`.
  * @returns The estimator.
@@ -266,10 +313,11 @@ export function trAdaBoostClassifier(hyper: Partial<TrAdaBoostHyper> = {}): TrAd
           domain[i] === 1 ? v * beta ** -(miss[i] ?? 0) : correction * v * betaSource ** (miss[i] ?? 0),
         )
         const sourceShare = 1 - targetWeight
-        if (ctx.wants('transfer/targetError')) ctx.log('transfer/targetError', raw)
-        if (ctx.wants('transfer/beta')) ctx.log('transfer/beta', beta)
-        if (ctx.wants('transfer/sourceShare')) ctx.log('transfer/sourceShare', sourceShare)
-        if (ctx.wants('transfer/weights')) ctx.log('transfer/weights', p)
+        const write = channelWriter(ctx, TRADABOOST_FIT)
+        write('transfer/targetError', () => raw)
+        write('transfer/beta', () => beta)
+        write('transfer/sourceShare', () => sourceShare)
+        write('transfer/weights', () => fromStorage(p, [n], 'float64'))
         return {
           weights: next,
           members: [...s.members, fitted.params],
@@ -284,8 +332,18 @@ export function trAdaBoostClassifier(hyper: Partial<TrAdaBoostHyper> = {}): TrAd
       deserialise: (j) => stateFromJson(j) as TrAdaBoostState,
     }
   }
-  return iterative<TrAdaBoostHyper, TrAdaBoostState, TrAdaBoostParams, TrAdaBoostVerbs, TrAdaBoostPath>(
+  return observable<
+    TrAdaBoostHyper,
+    TrAdaBoostState,
+    TrAdaBoostParams,
+    TrAdaBoostVerbs,
+    TrAdaBoostPath,
+    ClassifierAnswers,
+    TrAdaBoostFitChannels,
+    TrAdaBoostPredictChannels
+  >(
     {
+      channels: { fit: TRADABOOST_FIT, predict: TRADABOOST_PREDICT },
       name: 'tr-ada-boost-classifier',
       kind: 'classifier',
       defaults,
@@ -306,30 +364,20 @@ export function trAdaBoostClassifier(hyper: Partial<TrAdaBoostHyper> = {}): TrAd
         classes: [...encodeLabels(data.y ?? [], who).classes],
         nFeatures: matrixView(data.x, who, { allowNaN: true }).d,
       }),
-      verbs: (p, h) => {
+      chain: (p, h) =>
+        transferChain(
+          p,
+          p.members.map((m) => h.estimator.revive(m)),
+        ),
+      verbs: (p, h, chain) => {
         const fitted = p.members.map((m) => h.estimator.revive(m))
-        const predictions = (x: TensorLike): Float64Array[] =>
-          fitted.map((f) => Float64Array.from(toFlat((f.predict as NonNullable<Verbs['predict']>)(x))))
-        const rounds = p.members.length
-        const vote = (x: TensorLike, upTo: number): Float64Array =>
-          votes(predictions(x), p.alphas, p.classes, Math.ceil(upTo / 2) - 1, upTo)
-        const proba = (x: TensorLike): Tensor => {
-          const score = vote(x, rounds)
-          const k = p.classes.length
-          const out = new Float64Array(score.length)
-          for (let i = 0; i < score.length / k; i++) {
-            let row = 0
-            for (let c = 0; c < k; c++) row += score[i * k + c] ?? 0
-            for (let c = 0; c < k; c++) out[i * k + c] = (score[i * k + c] ?? 0) / (row || 1)
-          }
-          return fromStorage(out, [score.length / k, k], 'float64')
-        }
+        const proba = (x: TensorLike): Tensor => chain(x).answers.proba()
         return withDefaultScore('classifier', {
-          predict: (x: TensorLike) => labelsOf(vote(x, rounds), p.classes),
+          predict: (x: TensorLike) => chain(x).answers.predicted(),
           predictProba: proba,
           predictDistribution: (x: TensorLike) => categorical({ probs: proba(x) }),
           stagedPredict: (x: TensorLike) => {
-            const preds = predictions(x)
+            const preds = memberLabels(fitted, x)
             return preds.map((_, t) =>
               labelsOf(votes(preds, p.alphas, p.classes, Math.ceil((t + 1) / 2) - 1, t + 1), p.classes),
             )
@@ -339,26 +387,6 @@ export function trAdaBoostClassifier(hyper: Partial<TrAdaBoostHyper> = {}): TrAd
         })
       },
       maxSteps: (h) => h.rounds,
-      contract: (): Contract<TrAdaBoostState, TrAdaBoostPath> =>
-        defineContract({
-          'transfer/targetError': scalar({
-            description: 'the weighted error of the member just fitted, on the target rows only',
-            direction: 'lower',
-          }),
-          'transfer/beta': scalar({ description: 'the factor error / (1 - error) of the round' }),
-          'transfer/sourceShare': scalar({ description: 'the share of the weight on the source rows in the round' }),
-          'transfer/weights': tensor({
-            role: 'output',
-            shape: ['n'],
-            description: 'the row weights the member was fitted to (summing to one)',
-          }),
-        }),
-      logs: {
-        'transfer/targetError': Log(),
-        'transfer/beta': Log(),
-        'transfer/sourceShare': Log(),
-        'transfer/weights': Log({ detail: 'full' }),
-      },
     },
     defaults,
   )

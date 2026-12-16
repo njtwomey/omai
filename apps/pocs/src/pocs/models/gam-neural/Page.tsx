@@ -149,7 +149,10 @@ function Training(props: {
               ],
             }),
     })
-    return model.method({ x: curve.x.map((v) => [v]), y: [...curve.y] })
+    // The loss curve below is what is switched on here: nothing is recorded otherwise.
+    return model
+      .withObservables({ fit: { 'train/loss': true } })
+      .method({ x: curve.x.map((v) => [v]), y: [...curve.y] })
   }, [curve, controls])
   const live = useSession(
     method,

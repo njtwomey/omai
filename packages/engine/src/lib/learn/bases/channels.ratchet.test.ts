@@ -9,9 +9,10 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { untyped } from '../../../testing/untyped-estimators.ts'
+import { decisionTreeClassifier, decisionTreeRegressor } from '../../trees/index.ts'
 
 /** How many names the list holds: lower it when a name goes; it never rises. */
-const CEILING = 309
+const CEILING = 195
 
 interface Entry {
   readonly kind: string
@@ -25,13 +26,29 @@ const index = JSON.parse(readFileSync(new URL('../../../../index/index.json', im
 }
 const estimators = index.entries.filter((e) => e.kind === 'estimator' && e.level === 'symbol')
 
-/** Whether what an export makes (or is) lists typed channels. A factory that needs arguments counts as not. */
-function typed(exported: unknown): boolean {
+/** What the factories that cannot be called bare are called with, so that one with channels is seen to have them. */
+const searched = (): readonly unknown[] => [decisionTreeClassifier(), { maxDepth: [1, 2] }]
+
+const ARGUMENTS: Readonly<Record<string, () => readonly unknown[]>> = {
+  'ensembles/stackingClassifier': () => [{ estimators: [['tree', decisionTreeClassifier()]] }],
+  'ensembles/stackingRegressor': () => [{ estimators: [['tree', decisionTreeRegressor()]] }],
+  'ensembles/votingClassifier': () => [{ estimators: [['tree', decisionTreeClassifier()]] }],
+  'ensembles/votingRegressor': () => [{ estimators: [['tree', decisionTreeRegressor()]] }],
+  'tune/gridSearchCv': searched,
+  'tune/halvingGridSearchCv': searched,
+  'tune/halvingRandomSearchCv': searched,
+  'tune/randomizedSearchCv': searched,
+}
+
+/** Whether what an export makes (or is) lists typed channels. A factory that needs arguments not given counts as not. */
+function typed(exported: unknown, given?: () => readonly unknown[]): boolean {
   let made = exported
   if (typeof exported === 'function') {
     const isClass = /^class\b/.test(Function.prototype.toString.call(exported))
     try {
-      made = isClass ? new (exported as new () => unknown)() : (exported as () => unknown)()
+      made = isClass
+        ? new (exported as new () => unknown)()
+        : (exported as (...args: readonly unknown[]) => unknown)(...(given?.() ?? []))
     } catch {
       return false
     }
@@ -51,7 +68,7 @@ const modules = new Map<string, Readonly<Record<string, unknown>>>(
 )
 
 const without = estimators
-  .filter((e) => !typed(modules.get(e.folder)?.[e.name]))
+  .filter((e) => !typed(modules.get(e.folder)?.[e.name], ARGUMENTS[`${e.folder}/${e.name}`]))
   .map((e) => `${e.folder}/${e.name}`)
   .sort()
 

@@ -7,13 +7,21 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type DistanceAlias, type DistanceName, distanceMatrix, type MetricSlot } from '../distances/index.ts'
-import { type IterativeEstimator, iterative, matrixView, poolAdjacentViolators } from '../learn/index.ts'
+import { matrixView, observable, poolAdjacentViolators, type TransformerAnswers } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { uniform } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
-import { type Embedding, type EmbeddingParams, type EmbeddingVerbs, embeddingVerbs, trainingRows } from './_support.ts'
+import { embeddingChain, embeddingVerbs } from './_chains.ts'
+import { type Embedding, type EmbeddingParams, type EmbeddingVerbs, trainingRows } from './_support.ts'
+import {
+  EMBEDDING_PREDICT,
+  type EmbeddingPredictChannels,
+  type EmbeddingSolver,
+  MDS_FIT,
+  type MdsFitChannels,
+} from './channels.ts'
 
 /**
  * Classical (Torgerson) MDS: the top eigenvectors of the double-centred squared dissimilarities -1/2 J D^2 J, scaled
@@ -276,14 +284,19 @@ export interface MdsHyper {
  * mds.with({ variant: 'classical' }).fit({ x: [[0, 0], [3, 0], [0, 4]] }).params.embedding.length // => 3
  * ```
  */
-export const mds: IterativeEstimator<MdsHyper, SmacofState, EmbeddingParams, EmbeddingVerbs> = iterative<
+export const mds: EmbeddingSolver<MdsHyper, SmacofState, MdsFitChannels> = observable<
   MdsHyper,
   SmacofState,
   EmbeddingParams,
-  EmbeddingVerbs
+  EmbeddingVerbs,
+  never,
+  TransformerAnswers,
+  MdsFitChannels,
+  EmbeddingPredictChannels
 >({
   name: 'manifold/mds',
   kind: 'transformer',
+  channels: { fit: MDS_FIT, predict: EMBEDDING_PREDICT },
   defaults: { nComponents: 2, variant: 'metric', dissimilarity: 'euclidean', maxIter: 300, eps: 1e-6, init: null },
   hyperSpace: (h) =>
     dict({
@@ -304,5 +317,6 @@ export const mds: IterativeEstimator<MdsHyper, SmacofState, EmbeddingParams, Emb
     data: trainingRows(data.x, 'mds'),
     objective: s.stress === Number.MAX_VALUE ? 0 : s.stress,
   }),
-  verbs: (p) => embeddingVerbs(p, 'mds'),
+  chain: (p) => embeddingChain(p),
+  verbs: (p, _h, query) => embeddingVerbs(p, 'mds', query),
 })

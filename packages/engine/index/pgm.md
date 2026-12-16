@@ -4,7 +4,7 @@
 
 Probabilistic graphical models, pgmpy style: factors, Bayesian and Markov networks, factor graphs, structure learning and causal graphs, and inference both exact (variable elimination, junction trees) and approximate (belief propagation, sampling). The models and inference folders are part of this entry point.
 
-95 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+96 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## pgm
@@ -73,6 +73,7 @@ Structured prediction: conditional random fields and their neighbours, in one pl
 
 Files in `src/lib/pgm/structured/`; import from `omai-engine/pgm`. One line per name: [pgm/structured.md](pgm/structured.md).
 
+- `channels.ts`: The typed channels of the conditional random fields.
 - `chain-oracle.ts`: `chainOracle`
 - `crf-estimator.ts`: `crf`, `crfEstimatorSolvers`
 - `crf-training.ts`: `crfTrainAlgorithm`, `crfSolvers`

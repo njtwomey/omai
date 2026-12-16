@@ -126,6 +126,7 @@ describe('learnable knots', { timeout: 30000 }, () => {
       const final = (knots: { kind: string }): number => {
         const fit = additiveRegressor
           .with({ knots, interiorKnots: 6, epochs: 300, learningRate: 0.05, schedule: cosine(300) })
+          .withObservables({ fit: { 'train/loss': true } })
           .fit(data, { key: key(2) })
         return metricSeries(fit.run, 'train/loss').values.at(-1) as number
       }
@@ -278,7 +279,13 @@ describe('the session', () => {
 
   it('keeps the penalty inside the loss (a larger lambda gives a larger training loss) and revives from its parameters', () => {
     const loss = (lambda: number): number =>
-      metricSeries(est.with({ lambda }).fit(data, { key: key(2) }).run, 'train/loss').values.at(-1) as number
+      metricSeries(
+        est
+          .with({ lambda })
+          .withObservables({ fit: { 'train/loss': true } })
+          .fit(data, { key: key(2) }).run,
+        'train/loss',
+      ).values.at(-1) as number
     expect(loss(50)).toBeGreaterThan(loss(0))
     const fit = est.fit(data, { key: key(2) })
     const revived = est.revive(JSON.parse(JSON.stringify(fit.params)))

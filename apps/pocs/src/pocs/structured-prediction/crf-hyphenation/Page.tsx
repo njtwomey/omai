@@ -130,7 +130,17 @@ export default function CrfHyphenationPage(): ReactNode {
       c2: controls.c2,
       maxIterations: steps,
     })
-    const made = estimator.method(data)
+    // The curves of the player are the paths switched on here: nothing is recorded otherwise.
+    const made = estimator
+      .withObservables({
+        fit: {
+          'solver/objective': true,
+          'solver/gradient': true,
+          'solver/sequenceError': true,
+          'solver/nonzeros': true,
+        },
+      })
+      .method(data)
     estimators.set(made, estimator)
     return made
   }, [extractor, data, controls.algorithm, controls.c1, controls.c2, steps])

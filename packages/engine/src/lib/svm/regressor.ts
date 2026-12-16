@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { marginRecord } from '../exposition/index.ts'
+import { type ExpansionPredictChannels, expansionSteps } from '../kernel-methods/index.ts'
 import {
   type Kernel,
   type KernelChoice,
@@ -19,10 +20,12 @@ import {
   resolveKernel,
 } from '../kernels/index.ts'
 import {
-  type IterativeEstimator,
-  iterative,
+  type Chain,
   type LearnData,
   matrixView,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
   sampleWeightsOf,
   targetVector,
 } from '../learn/index.ts'
@@ -37,13 +40,13 @@ import {
   channels,
   defineContract,
   derived,
-  Log,
   scalar,
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
 import { type Dual, nuSvrDual, plainNumbers, svrDual, toLive } from './_dual.ts'
 import { checkSmoothSolver, type SvrLoss, squaredSvrDualFor, squaredSvrPrimal, svrSolvers } from './_squared-slack.ts'
+import { SVR_FIT, SVR_PREDICT, type SvmEstimator, type SvrFitChannels } from './channels.ts'
 import type { SvmPath } from './classifier.ts'
 
 export { type SvrLoss, svrSolvers } from './_squared-slack.ts'
@@ -161,10 +164,32 @@ const snapshot = (dual: Dual, smo: SmoState): Pick<SvrState, 'smo' | 'live' | 'r
   tube: dual.tube?.(smo) ?? 0,
 })
 
+/** The query chain of a support vector regression: the kernel values with the support vectors, what each adds and their sum. */
+function svrChain(p: SvrParams, h: SvrHyper): Chain<RegressorAnswers, ExpansionPredictChannels> {
+  const expansion = {
+    who: WHO,
+    options: h,
+    kernel: p.kernel,
+    d: p.vectors[0]?.length,
+    centres: p.vectors,
+    coef: p.coef,
+    intercept: [p.intercept],
+  }
+  return (x, step) => {
+    const e = expansionSteps(x, step, expansion, false)
+    const score = step('query/score', () => fromStorage(e.values(), [e.rows().n], 'float64') as Tensor<'float64'>)
+    return {
+      answers: { predicted: step('predicted', () => score()) },
+      channels: { 'query/kernel': e.kernel, 'query/support': e.support, 'query/score': score },
+    }
+  }
+}
+
 /**
  * Support vector regression (scikit-learn `SVR`, libsvm's epsilon-SVR; `form: 'nu'` is `NuSVR`). One SMO working pair
- * per step on the dual over (alpha, alpha*): `solver/dual` rises, `solver/gap` falls to zero, `smo/alphaChanged` says
- * how far the pair moved, and `model/support-vectors` is the tube so far, with each point's residual. The fitted
+ * per step on the dual over (alpha, alpha*). With the channels switched on (`withObservables`), `solver/dual` rises,
+ * `solver/gap` falls to zero and `smo/alphaChanged` says how far the pair moved; a query reports the kernel values and
+ * what each support vector adds. A session's `model/support-vectors` is the tube so far, with each point's residual. The fitted
  * value's parameters hold the support vectors, their coefficients, the intercept and the tube width.
  *
  * The solver is a hyperparameter (`solver`, from `svrSolvers`): `smo` (default) solves the dual and reaches both losses;
@@ -183,12 +208,24 @@ const snapshot = (dual: Dual, smo: SmoState): Pick<SvrState, 'smo' | 'live' | 'r
  * toFlat(fitted.predict([[4]])).map((v) => Math.round(v * 10) / 10) // => [9]
  * ```
  */
-export const svr: IterativeEstimator<SvrHyper, SvrState, SvrParams, SvrVerbs, SvmPath> = iterative<
+export const svr: SvmEstimator<
   SvrHyper,
   SvrState,
   SvrParams,
   SvrVerbs,
-  SvmPath
+  SvrFitChannels,
+  ExpansionPredictChannels,
+  RegressorAnswers,
+  SvmPath | 'solver/pair'
+> = observable<
+  SvrHyper,
+  SvrState,
+  SvrParams,
+  SvrVerbs,
+  SvmPath | 'solver/pair',
+  RegressorAnswers,
+  SvrFitChannels,
+  ExpansionPredictChannels
 >({
   name: 'svm/svr',
   kind: 'regressor',
@@ -217,7 +254,7 @@ export const svr: IterativeEstimator<SvrHyper, SvrState, SvrParams, SvrVerbs, Sv
         : { nu: real(0.01, 1, { default: Math.min(Math.max(h.nu, 0.01), 1), label: 'nu' }) }),
       ...kernelSpace(h),
     }),
-  algorithm: (data, h): Algorithm<SvrState, SvmPath> => {
+  algorithm: (data, h): Algorithm<SvrState, SvmPath | 'solver/pair'> => {
     const { kernel, dualOf } = prepare(data, h)
     return {
       name: 'svr',
@@ -285,23 +322,11 @@ export const svr: IterativeEstimator<SvrHyper, SvrState, SvrParams, SvrVerbs, Sv
       tube: s.tube,
     }
   },
-  verbs: (p, h) => {
+  channels: { fit: SVR_FIT, predict: SVR_PREDICT },
+  chain: svrChain,
+  verbs: (p, _h, chain: (x: TensorLike) => PredictChain<RegressorAnswers, ExpansionPredictChannels>) => {
     const d = p.vectors[0]?.length ?? 0
-    const predict = (x: TensorLike): Tensor => {
-      const m = matrixView(x, WHO, d > 0 ? { nFeatures: d } : {})
-      if (p.vectors.length === 0) return fromStorage(new Float64Array(m.n).fill(p.intercept), [m.n], 'float64')
-      const nv = p.vectors.length
-      const K = kernelMatrix(h, p.kernel, x, p.vectors)
-      return fromStorage(
-        Float64Array.from({ length: m.n }, (_, i) => {
-          let s = p.intercept
-          for (let t = 0; t < nv; t++) s += (p.coef[t] ?? 0) * (K[i * nv + t] ?? 0)
-          return s
-        }),
-        [m.n],
-        'float64',
-      )
-    }
+    const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
     return {
       predict,
       score: (data) => {
@@ -319,7 +344,7 @@ export const svr: IterativeEstimator<SvrHyper, SvrState, SvrParams, SvrVerbs, Sv
       nFeaturesIn: d,
     }
   },
-  contract: (): Contract<SvrState, SvmPath> =>
+  contract: () =>
     defineContract({
       'smo/alphaChanged': scalar({
         description: 'the change of the two dual variables updated in the step, |da_i| + |da_j|',
@@ -339,8 +364,7 @@ export const svr: IterativeEstimator<SvrHyper, SvrState, SvrParams, SvrVerbs, Sv
           return marginRecord({ support, dualCoefficients, intercept: -s.live.rho, margins: s.residuals })
         },
       }),
-    }),
-  logs: { 'solver/dual': Log(), 'solver/gap': Log() },
+    }) as unknown as Contract<SvrState, SvmPath | 'solver/pair'>,
 })
 
 /**
@@ -354,4 +378,13 @@ export const svr: IterativeEstimator<SvrHyper, SvrState, SvrParams, SvrVerbs, Sv
  * nuSvr.fit({ x: [[0], [1], [2], [3]], y: [1, 3, 5, 7] }).params.tube >= 0 // => true
  * ```
  */
-export const nuSvr: IterativeEstimator<SvrHyper, SvrState, SvrParams, SvrVerbs, SvmPath> = svr.with({ form: 'nu' })
+export const nuSvr: SvmEstimator<
+  SvrHyper,
+  SvrState,
+  SvrParams,
+  SvrVerbs,
+  SvrFitChannels,
+  ExpansionPredictChannels,
+  RegressorAnswers,
+  SvmPath | 'solver/pair'
+> = svr.with({ form: 'nu' })

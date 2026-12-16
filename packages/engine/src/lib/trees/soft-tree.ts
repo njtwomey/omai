@@ -11,11 +11,16 @@
 
 import { OmaiError } from '../base/index.ts'
 import {
+  type Chain,
+  type ClassifierAnswers,
   type FittedFacts,
-  type IterativeEstimator,
-  iterative,
   type LearnData,
   matrixView,
+  type NoChannels,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
   type Verbs,
   withDefaultScore,
 } from '../learn/index.ts'
@@ -59,7 +64,8 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import { type Algorithm, Log, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, runAlgorithm, steps } from '../trace/index.ts'
+import { SOFT_TREE_FIT, SOFT_TREE_PREDICT, type SoftTreeFitChannels, type SoftTreePredictChannels } from './channels.ts'
 import { type TreeData, treeData } from './grow.ts'
 import { type ObliqueTree, obliqueTreeClassifier, obliqueTreeDefaults, obliqueTreeRegressor } from './oblique.ts'
 
@@ -560,6 +566,42 @@ function hardened(p: SoftTreeParams): ObliqueTree {
   }
 }
 
+/** The steps of a soft tree's prediction: one pass through the gates, then the answers. */
+function softChain<A>(p: SoftTreeParams): Chain<A, SoftTreePredictChannels, number> {
+  const classifier = p.task === 'classification'
+  const outputs = classifier ? p.classes.length : 1
+  const theta = asTensor([...p.direction.flat(), ...p.threshold, ...p.leaves.flat()]) as Tensor
+  return (x, step, temperature) => {
+    const pass = step('gates', () => {
+      const view = matrixView(x, 'softTree', { nFeatures: p.nFeatures })
+      const xs = fromStorage(view.data, [view.n, view.d], 'float64')
+      const { w, t } = unpack(theta, p.depth, p.nFeatures, outputs)
+      const T = (temperature ?? p.temperature) * p.scale
+      const out = outputsOf(xs, theta, p.depth, p.nFeatures, outputs, classifier, T, view.n)
+      return { ...out, g: gatesOf(xs, w, t, T) }
+    })
+    const predicted = step('predicted', () =>
+      classifier ? (take(asTensor(p.classes), argmax(pass().prediction, 1)) as Tensor) : (pass().prediction as Tensor),
+    )
+    const answers = classifier ? { predicted, proba: step('proba', () => pass().prediction as Tensor) } : { predicted }
+    return {
+      answers: answers as unknown as PredictChain<A, SoftTreePredictChannels>['answers'],
+      channels: {
+        'query/gates': step('query/gates', () => pass().g as Tensor<'float64'>),
+        'query/reach': step('query/reach', () => pass().reach as Tensor<'float64'>),
+      },
+    }
+  }
+}
+
+/** A soft tree's chain with timing off, for verbs made outside an estimator. */
+function chainOfSoft(
+  p: SoftTreeParams,
+): (x: TensorLike, temperature?: number) => PredictChain<ClassifierAnswers, SoftTreePredictChannels> {
+  const chain = softChain<ClassifierAnswers>(p)
+  return (x, temperature) => chain(x, steps(), temperature)
+}
+
 /**
  * The verbs of a soft tree from its parameters.
  *
@@ -573,42 +615,55 @@ function hardened(p: SoftTreeParams): ObliqueTree {
  * Array.from(toFlat(softTreeVerbs(p).predict([[-5], [5]])), Math.round) // => [-1, 1]
  * ```
  */
-export function softTreeVerbs(p: SoftTreeParams): SoftTreeVerbs {
+export function softTreeVerbs(
+  p: SoftTreeParams,
+  chain: (
+    x: TensorLike,
+    temperature?: number,
+  ) => PredictChain<ClassifierAnswers, SoftTreePredictChannels> = chainOfSoft(p),
+): SoftTreeVerbs {
   const classifier = p.task === 'classification'
-  const outputs = classifier ? p.classes.length : 1
-  const theta = asTensor([...p.direction.flat(), ...p.threshold, ...p.leaves.flat()]) as Tensor
-  const run = (x: TensorLike, temperature: number | undefined): { prediction: Value; reach: Value; g: Value } => {
-    const view = matrixView(x, 'softTree', { nFeatures: p.nFeatures })
-    const xs = fromStorage(view.data, [view.n, view.d], 'float64')
-    const { w, t } = unpack(theta, p.depth, p.nFeatures, outputs)
-    const T = (temperature ?? p.temperature) * p.scale
-    const out = outputsOf(xs, theta, p.depth, p.nFeatures, outputs, classifier, T, view.n)
-    return { ...out, g: gatesOf(xs, w, t, T) }
-  }
   return {
-    predict: (x, temperature) => {
-      const { prediction } = run(x, temperature)
-      if (!classifier) return prediction as Tensor
-      return take(asTensor(p.classes), argmax(prediction, 1)) as Tensor
-    },
+    predict: (x, temperature) => chain(x, temperature).answers.predicted(),
     ...(classifier
       ? {
-          predictProba: (x: TensorLike, temperature?: number) => run(x, temperature).prediction as Tensor,
+          predictProba: (x: TensorLike, temperature?: number) => chain(x, temperature).answers.proba(),
           classes: p.classes,
         }
       : {}),
-    gates: (x, temperature) => run(x, temperature).g as Tensor,
-    reach: (x, temperature) => run(x, temperature).reach as Tensor,
+    gates: (x, temperature) => chain(x, temperature).channels['query/gates'](),
+    reach: (x, temperature) => chain(x, temperature).channels['query/reach'](),
     harden: () => hardened(p),
     depth: p.depth,
     nFeaturesIn: p.nFeatures,
   }
 }
 
-/** The soft tree estimators' type: the iterative base over the solver slot's states. */
-export type SoftTreeEstimator = IterativeEstimator<SoftTreeHyper, SoftTreeState, SoftTreeParams, SoftTreeVerbs>
+/** A soft tree estimator over its answers `A`; its queries take a temperature. */
+type ObservableSoft<A> = ObservableEstimator<
+  SoftTreeHyper,
+  SoftTreeState,
+  SoftTreeParams,
+  SoftTreeVerbs,
+  never,
+  A,
+  SoftTreeFitChannels,
+  SoftTreePredictChannels,
+  NoChannels,
+  NoChannels,
+  number
+>
 
-function softEstimator(name: string, classifier: boolean, hyper: Partial<SoftTreeHyper>): SoftTreeEstimator {
+/** The soft classification tree's type. */
+export type SoftClassifierEstimator = ObservableSoft<ClassifierAnswers>
+
+/** The soft regression tree's type. */
+export type SoftRegressorEstimator = ObservableSoft<RegressorAnswers>
+
+/** Either soft tree estimator. */
+export type SoftTreeEstimator = SoftClassifierEstimator | SoftRegressorEstimator
+
+function softEstimator<A>(name: string, classifier: boolean, hyper: Partial<SoftTreeHyper>): ObservableSoft<A> {
   const prepared = new WeakMap<LearnData, Prepared>()
   const prepare = (learn: LearnData): Prepared => {
     const cached = prepared.get(learn)
@@ -618,7 +673,19 @@ function softEstimator(name: string, classifier: boolean, hyper: Partial<SoftTre
     return p
   }
   const defaults = soft(hyper)
-  return iterative<SoftTreeHyper, SoftTreeState, SoftTreeParams, SoftTreeVerbs>({
+  return observable<
+    SoftTreeHyper,
+    SoftTreeState,
+    SoftTreeParams,
+    SoftTreeVerbs,
+    never,
+    A,
+    SoftTreeFitChannels,
+    SoftTreePredictChannels,
+    NoChannels,
+    NoChannels,
+    number
+  >({
     name,
     kind: classifier ? 'classifier' : 'regressor',
     defaults,
@@ -660,13 +727,19 @@ function softEstimator(name: string, classifier: boolean, hyper: Partial<SoftTre
         objective: s.value,
       }
     },
-    verbs: (params) => withDefaultScore(classifier ? 'classifier' : 'regressor', softTreeVerbs(params)),
-    logs: {
-      'solver/objective': Log(),
-      'solver/gradNorm': Log(),
-      'solver/gates': Log({ detail: 'full' }),
-      'solver/leaves': Log({ detail: 'full' }),
-    },
+    channels: { fit: SOFT_TREE_FIT, predict: SOFT_TREE_PREDICT },
+    chain: (params) => softChain<A>(params),
+    verbs: (params, _h, chain) =>
+      withDefaultScore(
+        classifier ? 'classifier' : 'regressor',
+        softTreeVerbs(
+          params,
+          chain as unknown as (
+            x: TensorLike,
+            temperature?: number,
+          ) => PredictChain<ClassifierAnswers, SoftTreePredictChannels>,
+        ),
+      ),
   })
 }
 
@@ -676,6 +749,10 @@ function softEstimator(name: string, classifier: boolean, hyper: Partial<SoftTre
  * oblique tree, so it can only improve on it as a smooth model, and it solves problems no greedy tree starts well on (the
  * exclusive-or needs a first split with no gain of its own). `predict`, `predictProba`, `gates` and `reach` take a
  * temperature to evaluate the same tree sharper or softer, down to 0, and `harden` returns the oblique tree of the hard gates.
+ *
+ * Nothing is logged unless switched on with `withObservables`. A fit can report the solver's `solver/objective`,
+ * `solver/gradNorm`, `solver/step` and `solver/lr`, and the `solver/gates` and `solver/leaves` of each iterate; a query
+ * `query/gates` and `query/reach`. `query(x, temperature)` takes the temperature the verbs take.
  *
  * @param hyper - `depth` (2), `temperature` (0.25, a number or a cooling schedule), `ridge`, `init`, `solver`, `maxIter`, `tol`.
  * @returns The estimator, with `.method(data)` and `.session(data)` beside `.fit`.
@@ -691,8 +768,8 @@ function softEstimator(name: string, classifier: boolean, hyper: Partial<SoftTre
  * toFlat(fitted.predict([[0.5, 0.5], [3, 3], [0.5, 3.5]])) // => [0, 1, 1]
  * ```
  */
-export function softTreeClassifier(hyper: Partial<SoftTreeHyper> = {}): SoftTreeEstimator {
-  return softEstimator('soft-tree-classifier', true, hyper)
+export function softTreeClassifier(hyper: Partial<SoftTreeHyper> = {}): SoftClassifierEstimator {
+  return softEstimator<ClassifierAnswers>('soft-tree-classifier', true, hyper)
 }
 
 /**
@@ -711,6 +788,6 @@ export function softTreeClassifier(hyper: Partial<SoftTreeHyper> = {}): SoftTree
  * Array.from(toFlat(fitted.predict([[0.5, 0.5], [3, 3]])), Math.round) // => [0, 5]
  * ```
  */
-export function softTreeRegressor(hyper: Partial<SoftTreeHyper> = {}): SoftTreeEstimator {
-  return softEstimator('soft-tree-regressor', false, hyper)
+export function softTreeRegressor(hyper: Partial<SoftTreeHyper> = {}): SoftRegressorEstimator {
+  return softEstimator<RegressorAnswers>('soft-tree-regressor', false, hyper)
 }

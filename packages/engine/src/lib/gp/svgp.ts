@@ -13,7 +13,16 @@ import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError } from '../base/index.ts'
 import type { PosteriorGrid } from '../exposition/index.ts'
 import { hyperparameters, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, matrixView, targetVector } from '../learn/index.ts'
+import {
+  type Chain,
+  type LearnData,
+  matrixView,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+  targetVector,
+} from '../learn/index.ts'
 import { cholesky } from '../numerics/linalg/index.ts'
 import { gaussHermite, type QuadratureRule } from '../numerics/quadrature/index.ts'
 import { applyUpdates, globalNorm, optimisers, schedules } from '../optim/index.ts'
@@ -51,13 +60,14 @@ import {
   channels,
   defineContract,
   derived,
-  Log,
   scalar,
   stateFromJson,
   stateToJson,
+  steps,
   tensor as tensorSource,
 } from '../trace/index.ts'
 import { posteriorOverFirstFeature } from './_grid.ts'
+import { SVGP_FIT, SVGP_PREDICT, type SvgpFitChannels, type SvgpPredictChannels } from './channels.ts'
 import {
   type SvgpProblem,
   type SvgpTerms,
@@ -536,32 +546,62 @@ function fittedProblem(
   }
 }
 
-function verbsOf(params: SvgpParams, h: SvgpHyper): SvgpVerbs {
+/** The moments of the latent function and of a new observation at any rows of a fitted model. */
+function fittedMoments(params: SvgpParams, h: SvgpHyper) {
   const { problem, q, d } = fittedProblem(params, h)
-  const { kernel, likelihood, likelihoodParams: lik, rule } = problem
-  const latent = (x: TensorLike): SvgpMoments => {
-    const r = svgpMarginals(problem, q, rowsOf(x, d))
-    return {
-      mean: primalOf(add(mul(r.mean, params.yStd), params.yMean)) as Tensor,
-      variance: primalOf(mul(r.variance, params.yStd ** 2)) as Tensor,
-    }
-  }
-  const observation = (x: TensorLike): SvgpMoments => {
-    const r = svgpMarginals(problem, q, rowsOf(x, d))
+  const { likelihood, likelihoodParams: lik, rule } = problem
+  const marginals = (x: TensorLike): ReturnType<typeof svgpMarginals> => svgpMarginals(problem, q, rowsOf(x, d))
+  const latent = (r: ReturnType<typeof svgpMarginals>): SvgpMoments => ({
+    mean: primalOf(add(mul(r.mean, params.yStd), params.yMean)) as Tensor,
+    variance: primalOf(mul(r.variance, params.yStd ** 2)) as Tensor,
+  })
+  const observation = (r: ReturnType<typeof svgpMarginals>): SvgpMoments => {
     const o = observationMoments(likelihood, r.mean, r.variance, lik, rule)
     return {
       mean: primalOf(add(mul(o.mean, params.yStd), params.yMean)) as Tensor,
       variance: primalOf(mul(o.variance, params.yStd ** 2)) as Tensor,
     }
   }
+  return { problem, q, d, marginals, latent, observation }
+}
+
+/** A prediction as steps: the marginals of the latent function, then the mean of a new observation. */
+function svgpChain(params: SvgpParams, h: SvgpHyper): Chain<RegressorAnswers, SvgpPredictChannels> {
+  const { problem, d, marginals, latent, observation } = fittedMoments(params, h)
+  return (x, step) => {
+    const at = step('marginals', () => marginals(x))
+    const moments = step('latent', () => latent(at()))
+    return {
+      answers: { predicted: step('predicted', () => observation(at()).mean as Tensor<'float64'>) },
+      channels: {
+        'query/kernel': step('kernel', () => primalOf(problem.kernel.k(rowsOf(x, d), problem.z)) as Tensor<'float64'>),
+        'query/score': step('score', () => moments().mean as Tensor<'float64'>),
+        'query/variance': step('variance', () => moments().variance as Tensor<'float64'>),
+      },
+    }
+  }
+}
+
+function verbsOf(
+  params: SvgpParams,
+  h: SvgpHyper,
+  chain: (x: TensorLike) => PredictChain<RegressorAnswers, SvgpPredictChannels> = (x) =>
+    svgpChain(params, h)(x, steps()),
+): SvgpVerbs {
+  const { problem, q, d, marginals, observation } = fittedMoments(params, h)
+  const { kernel, likelihood } = problem
+  const latent = (x: TensorLike): SvgpMoments => {
+    const c = chain(x)
+    return { mean: c.channels['query/score'](), variance: c.channels['query/variance']() }
+  }
   return {
-    predict: (x) => observation(x).mean,
+    predict: (x) => chain(x).answers.predicted(),
     predictWithStd: (x) => {
       const r = latent(x)
       return { mean: r.mean, std: primalOf(sqrt(r.variance)) as Tensor }
     },
     latent,
-    observation,
+    observation: (x) => observation(marginals(x)),
     bound: (data) => {
       const p = prepare(data, h, likelihood, { yMean: params.yMean, yStd: params.yStd })
       return svgpFullBound(problem, q, p.x, p.y)
@@ -582,6 +622,10 @@ function verbsOf(params: SvgpParams, h: SvgpHyper): SvgpVerbs {
  * `svgp/hyper` (the kernel's hyperparameters in natural units), `svgp/likelihood` and `svgp/inducing`, and offers
  * `model/posterior` (the latent function over the first feature).
  *
+ * Nothing is recorded unless switched on with `withObservables`. `query(x)` answers `predicted` and reports the kernel
+ * with the inducing points (`query/kernel`) and the latent function’s mean (`query/score`) and variance
+ * (`query/variance`).
+ *
  * @concept sparse-gaussian-processes
  * @index estimator Stochastic variational GP: whitened, minibatch, any likelihood, Adam or natural gradient.
  * @example
@@ -594,12 +638,24 @@ function verbsOf(params: SvgpParams, h: SvgpHyper): SvgpVerbs {
  * Math.abs((toFlat(fitted.predict([[2.5]]))[0] as number) - Math.sin(2.5)) < 0.15 // => true
  * ```
  */
-export const svgp: IterativeEstimator<SvgpHyper, SvgpState, SvgpParams, SvgpVerbs, SvgpPath> = iterative<
+export const svgp: ObservableEstimator<
   SvgpHyper,
   SvgpState,
   SvgpParams,
   SvgpVerbs,
-  SvgpPath
+  SvgpPath,
+  RegressorAnswers,
+  SvgpFitChannels,
+  SvgpPredictChannels
+> = observable<
+  SvgpHyper,
+  SvgpState,
+  SvgpParams,
+  SvgpVerbs,
+  SvgpPath,
+  RegressorAnswers,
+  SvgpFitChannels,
+  SvgpPredictChannels
 >({
   name: 'gp/svgp',
   kind: 'regressor',
@@ -626,6 +682,8 @@ export const svgp: IterativeEstimator<SvgpHyper, SvgpState, SvgpParams, SvgpVerb
     const { problem, q } = fittedProblem(fitted, h)
     return { ...fitted, elbo: svgpFullBound(problem, q, p.x, p.y) }
   },
+  channels: { fit: SVGP_FIT, predict: SVGP_PREDICT },
+  chain: svgpChain,
   verbs: verbsOf,
   contract: (data, h): Contract<SvgpState, SvgpPath> => {
     const likelihood = likelihoodOf(h)
@@ -655,5 +713,4 @@ export const svgp: IterativeEstimator<SvgpHyper, SvgpState, SvgpParams, SvgpVerb
       }),
     })
   },
-  logs: { 'svgp/elbo': Log(), 'svgp/hyper': Log() },
 })

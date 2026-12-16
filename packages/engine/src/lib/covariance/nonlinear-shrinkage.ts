@@ -9,18 +9,21 @@
 
 import { OmaiError } from '../base/index.ts'
 import { curveSet, type Exposition } from '../exposition/index.ts'
-import {
-  ExplainedEstimatorClass,
-  type Fitted,
-  type IterativeEstimator,
-  iterative,
-  type LearnData,
-} from '../learn/index.ts'
+import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { bool, dict } from '../space/index.ts'
 import { type TensorLike, toArray } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { covarianceChain } from './_chains.ts'
 import { conditionOf, fromEigen, moments, symmetricEigen } from './_matrix.ts'
+import {
+  type CovarianceModel,
+  MAHALANOBIS_PREDICT,
+  type MahalanobisAnswers,
+  type MahalanobisPredictChannels,
+  NONLINEAR_SHRINKAGE_FIT,
+  type NonlinearShrinkageFitChannels,
+} from './channels.ts'
 import { type CovarianceParams, type CovarianceVerbs, covarianceVerbs, mahalanobisRecord } from './shrinkage.ts'
 
 /** Options of {@link quadraticInverseShrinkage}. */
@@ -261,17 +264,22 @@ function spectrumRecord(s: NonlinearShrinkageState): Exposition {
  */
 export function nonlinearShrinkageEstimator(
   hyper: NonlinearShrinkageHyper = {},
-): IterativeEstimator<
+): CovarianceModel<
   Required<NonlinearShrinkageHyper>,
   NonlinearShrinkageState,
   NonlinearShrinkageParams,
-  CovarianceVerbs
+  CovarianceVerbs,
+  NonlinearShrinkageFitChannels
 > {
-  return iterative<
+  return observable<
     Required<NonlinearShrinkageHyper>,
     NonlinearShrinkageState,
     NonlinearShrinkageParams,
-    CovarianceVerbs
+    CovarianceVerbs,
+    never,
+    MahalanobisAnswers,
+    NonlinearShrinkageFitChannels,
+    MahalanobisPredictChannels
   >({
     name: 'nonlinear-shrinkage',
     kind: 'density',
@@ -294,6 +302,8 @@ export function nonlinearShrinkageEstimator(
       ratio: s.ratio,
       bandwidth: s.bandwidth,
     }),
+    channels: { fit: NONLINEAR_SHRINKAGE_FIT, predict: MAHALANOBIS_PREDICT },
+    chain: covarianceChain,
     verbs: covarianceVerbs,
     records: (s, data) => [
       spectrumRecord(s),
@@ -304,7 +314,6 @@ export function nonlinearShrinkageEstimator(
         shrinkage: 0,
       }),
     ],
-    logs: { 'solver/conditionAfter': Log() },
   })
 }
 

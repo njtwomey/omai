@@ -3,15 +3,24 @@
  * restarts) and `bayesianGaussianMixture` (`BayesianGaussianMixture`, variational inference), over the traced
  * algorithms of `gaussian.ts` and `variational.ts`. A fitted mixture predicts the most responsible component, gives the
  * responsibilities, the per-row log density (`scoreSamples`) and its mean (`score`), and for the maximum-likelihood
- * mixture the information criteria (`bic`, `aic`).
+ * mixture the information criteria (`bic`, `aic`). Nothing is recorded unless switched on (`withObservables`).
  */
 
-import { type IterativeEstimator, iterative, type LearnData } from '../learn/index.ts'
+import { type Chain, type LearnData, type ObservableEstimator, observable, type PredictChain } from '../learn/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
 import {
+  BAYESIAN_MIXTURE_FIT,
+  type BayesianMixtureFitChannels,
+  GAUSSIAN_MIXTURE_FIT,
+  type GaussianMixtureFitChannels,
+  MIXTURE_PREDICT,
+  type MixturePredictChannels,
+} from './channels.ts'
+import {
   type CovarianceType,
   componentLabels,
+  componentLogDensities,
   type GaussianEmState,
   gaussianEmAlgorithm,
   initialMixture,
@@ -19,10 +28,12 @@ import {
   type MixtureInit,
   mixtureParameterCount,
   mixturePosterior,
+  normaliseLogDensities,
 } from './gaussian.ts'
 import {
   expectedWeights,
   type VariationalState,
+  variationalLogJoint,
   variationalMixtureAlgorithm,
   variationalPriors,
   variationalResponsibilities,
@@ -31,8 +42,41 @@ import {
 
 const argmaxRows = (resp: readonly (readonly number[])[]): Tensor => tensor(componentLabels(resp))
 
-const matrixOf = (rows: readonly (readonly number[])[], k: number): Tensor =>
-  fromStorage(Float64Array.from(rows.flat()), [rows.length, k], 'float64')
+const matrixOf = (rows: readonly (readonly number[])[], k: number): Tensor<'float64'> =>
+  fromStorage(Float64Array.from(rows.flat()), [rows.length, k], 'float64') as Tensor<'float64'>
+
+/** The answers of a mixture's query. */
+export interface MixtureAnswers {
+  /** The most responsible component of each query `[queries]`, what `predict` returns. */
+  readonly predicted: Tensor
+  /** The responsibilities `[queries, components]`, what `predictProba` returns. */
+  readonly proba: Tensor
+  /** The log density of each query `[queries]`, what `scoreSamples` returns. */
+  readonly logDensity: Tensor
+}
+
+/** The chain of a mixture: the log joint of the components, normalised into the answers. */
+const chainOf =
+  (components: number, logJoint: (x: TensorLike) => number[][]): Chain<MixtureAnswers, MixturePredictChannels> =>
+  (x, step) => {
+    const joint = step('logJoint', () => logJoint(x))
+    const posterior = step('posterior', () => normaliseLogDensities(joint()))
+    return {
+      answers: {
+        predicted: step('predicted', () => argmaxRows(posterior().resp)),
+        proba: step('proba', () => matrixOf(posterior().resp, components)),
+        logDensity: step('logDensity', () => tensor(posterior().logNorm)),
+      },
+      channels: { 'query/logJoint': step('logJointMatrix', () => matrixOf(joint(), components)) },
+    }
+  }
+
+/** The answers of a chain as the verbs that return them. */
+const answersOf = (chain: (x: TensorLike) => PredictChain<MixtureAnswers, MixturePredictChannels>) => ({
+  predict: (x: TensorLike): Tensor => chain(x).answers.predicted(),
+  predictProba: (x: TensorLike): Tensor => chain(x).answers.proba(),
+  scoreSamples: (x: TensorLike): Tensor => chain(x).answers.logDensity(),
+})
 
 /** The fitted parameters of {@link gaussianMixture}: weights, means and covariances as full matrices, and the fit's summary. */
 export type GaussianMixtureParams = {
@@ -62,7 +106,10 @@ export interface GaussianMixtureVerbs {
   readonly nFeaturesIn: number
 }
 
-const gaussianMixtureVerbs = (p: GaussianMixtureParams): GaussianMixtureVerbs => {
+const gaussianMixtureVerbs = (
+  p: GaussianMixtureParams,
+  chain: (x: TensorLike) => PredictChain<MixtureAnswers, MixturePredictChannels>,
+): GaussianMixtureVerbs => {
   const d = p.means[0]?.length ?? 0
   const k = p.weights.length
   const post = (x: TensorLike): { readonly resp: number[][]; readonly logNorm: number[] } => mixturePosterior(x, p)
@@ -73,9 +120,7 @@ const gaussianMixtureVerbs = (p: GaussianMixtureParams): GaussianMixtureVerbs =>
     return -2 * total + mixtureParameterCount(k, d, p.covarianceType) * penalty(n)
   }
   return {
-    predict: (x) => argmaxRows(post(x).resp),
-    predictProba: (x) => matrixOf(post(x).resp, k),
-    scoreSamples: (x) => tensor(post(x).logNorm),
+    ...answersOf(chain),
     score: (data) => {
       const { logNorm } = post(data.x)
       return logNorm.reduce((a, v) => a + v, 0) / logNorm.length
@@ -121,14 +166,29 @@ export interface GaussianMixtureHyper {
  * f.bic(x) < gaussianMixture.with({ nComponents: 1 }).fit({ x }).bic(x) // => true
  * ```
  */
-export const gaussianMixture: IterativeEstimator<
+export const gaussianMixture: ObservableEstimator<
   GaussianMixtureHyper,
   GaussianEmState,
   GaussianMixtureParams,
-  GaussianMixtureVerbs
-> = iterative<GaussianMixtureHyper, GaussianEmState, GaussianMixtureParams, GaussianMixtureVerbs>({
+  GaussianMixtureVerbs,
+  string,
+  MixtureAnswers,
+  GaussianMixtureFitChannels,
+  MixturePredictChannels
+> = observable<
+  GaussianMixtureHyper,
+  GaussianEmState,
+  GaussianMixtureParams,
+  GaussianMixtureVerbs,
+  string,
+  MixtureAnswers,
+  GaussianMixtureFitChannels,
+  MixturePredictChannels
+>({
   name: 'mixture/gaussian',
   kind: 'clusterer',
+  channels: { fit: GAUSSIAN_MIXTURE_FIT, predict: MIXTURE_PREDICT },
+  chain: (p) => chainOf(p.weights.length, (x) => componentLogDensities(x, p.weights, p.means, p.covariances)),
   defaults: {
     nComponents: 1,
     covarianceType: 'full',
@@ -163,7 +223,7 @@ export const gaussianMixture: IterativeEstimator<
     const { logNorm } = mixturePosterior(data.x, p)
     return { ...p, logLikelihood: logNorm.reduce((a, v) => a + v, 0) / logNorm.length }
   },
-  verbs: gaussianMixtureVerbs,
+  verbs: (p, _h, chain) => gaussianMixtureVerbs(p, chain),
 })
 
 /** The variational posterior as plain data (the fields of `VariationalPosterior`, as a type with the shape JSON needs). */
@@ -196,12 +256,12 @@ export interface BayesianMixtureVerbs {
   readonly nFeaturesIn: number
 }
 
-const bayesianMixtureVerbs = (p: BayesianMixtureParams): BayesianMixtureVerbs => {
-  const k = p.weights.length
+const bayesianMixtureVerbs = (
+  p: BayesianMixtureParams,
+  chain: (x: TensorLike) => PredictChain<MixtureAnswers, MixturePredictChannels>,
+): BayesianMixtureVerbs => {
   return {
-    predict: (x) => argmaxRows(variationalResponsibilities(x, p.posterior).resp),
-    predictProba: (x) => matrixOf(variationalResponsibilities(x, p.posterior).resp, k),
-    scoreSamples: (x) => tensor(variationalResponsibilities(x, p.posterior).logNorm),
+    ...answersOf(chain),
     score: (data) => {
       const { logNorm } = variationalResponsibilities(data.x, p.posterior)
       return logNorm.reduce((a, v) => a + v, 0) / logNorm.length
@@ -246,14 +306,29 @@ export interface BayesianMixtureHyper {
  * f.params.weights.length // => 3
  * ```
  */
-export const bayesianGaussianMixture: IterativeEstimator<
+export const bayesianGaussianMixture: ObservableEstimator<
   BayesianMixtureHyper,
   VariationalState,
   BayesianMixtureParams,
-  BayesianMixtureVerbs
-> = iterative<BayesianMixtureHyper, VariationalState, BayesianMixtureParams, BayesianMixtureVerbs>({
+  BayesianMixtureVerbs,
+  string,
+  MixtureAnswers,
+  BayesianMixtureFitChannels,
+  MixturePredictChannels
+> = observable<
+  BayesianMixtureHyper,
+  VariationalState,
+  BayesianMixtureParams,
+  BayesianMixtureVerbs,
+  string,
+  MixtureAnswers,
+  BayesianMixtureFitChannels,
+  MixturePredictChannels
+>({
   name: 'mixture/bayesian-gaussian',
   kind: 'clusterer',
+  channels: { fit: BAYESIAN_MIXTURE_FIT, predict: MIXTURE_PREDICT },
+  chain: (p) => chainOf(p.weights.length, (x) => variationalLogJoint(x, p.posterior)),
   defaults: {
     nComponents: 1,
     covarianceType: 'full',
@@ -291,5 +366,5 @@ export const bayesianGaussianMixture: IterativeEstimator<
     weightPrior: h.weightPrior,
     posterior: s.posterior,
   }),
-  verbs: bayesianMixtureVerbs,
+  verbs: (p, _h, chain) => bayesianMixtureVerbs(p, chain),
 })

@@ -1,13 +1,26 @@
 /**
- * What the CART trees can report: while growing, each node's decision and candidates, the size, impurity and training
- * score of the tree so far, and the whole split search; for a query, the tests each row passed and the leaf it reached.
+ * What the trees can report: while growing, each node's decision and candidates, the size, impurity and training
+ * score of the tree so far, and the whole split search of CART; for a query, the tests each row passed and the leaf it
+ * reached. The classic (ID3, C4.5, CHAID), Hoeffding, oblique and soft trees have their own tables below.
  * The interfaces give the type each channel is read as, and the tables beside them are what the estimators declare.
  *
  * @index structure The channels of the decision trees.
  */
 
+import { type SolverChannels, solverChannels } from '../optim/index.ts'
 import type { Tensor } from '../tensor/index.ts'
-import { type ChannelTable, onceChannel, type Stepped, stepChannel, valueTypes } from '../trace/index.ts'
+import {
+  type ChannelTable,
+  type CountSteps,
+  onceChannel,
+  onlyWhen,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../trace/index.ts'
 import type { SplitSearchNode } from './search.ts'
 
 /** The node just decided, as `tree/split` reports it: a leaf, or its test and children. */
@@ -179,4 +192,245 @@ export const TREE_PREDICT: ChannelTable<TreePredictChannels> = {
     }),
   ),
   'query/leaf': onceChannel('the leaf each query reaches', valueTypes.int32(['queries'])),
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The classic multiway trees.
+
+const real = stepChannels.real
+const count = stepChannels.integer
+
+/** The node just decided by a classic tree: a leaf, or the feature it splits and how good the split is. */
+export type ClassicSplit =
+  | {
+      readonly node: number
+      readonly depth: number
+      readonly samples: number
+      readonly impurity: number
+      readonly leaf: true
+    }
+  | {
+      readonly node: number
+      readonly depth: number
+      readonly samples: number
+      readonly impurity: number
+      readonly leaf: false
+      readonly feature: number
+      readonly branches: number
+      readonly gain: number
+      /** CHAID's adjusted p-value (the other growers leave it at 1). */
+      readonly pValue: number
+    }
+
+/** The category groups CHAID formed at a node: group `g` is `categories[offsets[g]]` up to `offsets[g + 1]`. */
+export interface ClassicMerge {
+  readonly node: number
+  readonly feature: number
+  /** Where each group starts, and the total `[groups + 1]`. */
+  readonly offsets: Tensor<'int32'>
+  /** The category codes of the groups, one after another `[categories]`. */
+  readonly categories: Tensor<'float64'>
+  readonly pValue: number
+}
+
+/** What the fit of a classic tree can report. */
+export interface ClassicFitChannels {
+  readonly 'tree/split': Stepped<readonly ClassicSplit[]>
+  readonly 'tree/leaves': CountSteps
+  readonly 'tree/merge': Stepped<readonly ClassicMerge[]>
+}
+
+/** The fit channels of `classicTreeClassifier`. */
+export const CLASSIC_FIT: ChannelTable<ClassicFitChannels> = {
+  'tree/split': stepChannel(
+    'the node just decided: its feature, how many branches, the gain',
+    valueTypes.either(
+      'leaf',
+      valueTypes.record(COMMON),
+      valueTypes.record({
+        ...COMMON,
+        feature: valueTypes.integer('feature index'),
+        branches: valueTypes.integer('number of branches'),
+        gain: valueTypes.real('gain of the split'),
+        pValue: valueTypes.real('adjusted p-value'),
+      }),
+    ),
+  ),
+  'tree/leaves': count('leaves so far'),
+  'tree/merge': onlyWhen(
+    'mode chaid',
+    stepChannel(
+      'the category groups CHAID formed at the node and the adjusted p-value',
+      valueTypes.record({
+        node: valueTypes.integer('node id'),
+        feature: valueTypes.integer('feature index'),
+        offsets: valueTypes.int32(['groups + 1'], 'where each group starts'),
+        categories: valueTypes.float64(['categories'], 'category codes, group by group'),
+        pValue: valueTypes.real('adjusted p-value'),
+      }),
+    ),
+  ),
+}
+
+/** The nodes of a multiway or hyperplane tree each query passed, one row after another. */
+export interface NodeTests {
+  /** Where each query's tests start, and the total `[queries + 1]`. */
+  readonly offsets: Tensor<'int32'>
+  /** The node of each test `[tests]`. */
+  readonly node: Tensor<'int32'>
+}
+
+/** The tests of a classic tree: the feature read, the query's value and the child it went to. */
+export interface ClassicPathTests extends NodeTests {
+  readonly feature: Tensor<'int32'>
+  /** The query's value of the feature `[tests]`. */
+  readonly value: Tensor<'float64'>
+  /** The node the query went to `[tests]`. */
+  readonly child: Tensor<'int32'>
+}
+
+/** What a query of a classic tree can report. */
+export interface ClassicPredictChannels {
+  /** The tests passed; a query stops early at a missing value or a category no branch holds. */
+  readonly 'query/path': ClassicPathTests
+  /** The node each query stops at `[queries]`. */
+  readonly 'query/leaf': Tensor<'int32'>
+}
+
+const OFFSETS = valueTypes.int32(['queries + 1'], 'where the tests of each query start')
+const LEAVES = valueTypes.int32(['queries'])
+
+/** The predict channels of `classicTreeClassifier`. */
+export const CLASSIC_PREDICT: ChannelTable<ClassicPredictChannels> = {
+  'query/path': onceChannel(
+    'the tests each query passed, root first',
+    valueTypes.record({
+      offsets: OFFSETS,
+      node: valueTypes.int32(['tests'], 'node of each test'),
+      feature: valueTypes.int32(['tests'], 'feature tested'),
+      value: valueTypes.float64(['tests'], 'the value of the query'),
+      child: valueTypes.int32(['tests'], 'the node the query went to'),
+    }),
+  ),
+  'query/leaf': onceChannel('the node each query stops at', LEAVES),
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The Hoeffding tree.
+
+/** A leaf the Hoeffding tree split: the test, its merit, the runner-up and the bound that separated them. */
+export interface HoeffdingSplit {
+  readonly node: number
+  readonly depth: number
+  readonly samples: number
+  readonly feature: number
+  readonly threshold: number
+  readonly merit: number
+  readonly runnerUp: number
+  readonly bound: number
+}
+
+/** What the fit of a Hoeffding tree can report. */
+export interface HoeffdingFitChannels {
+  readonly 'tree/split': Stepped<readonly HoeffdingSplit[]>
+  readonly 'tree/leaves': CountSteps
+  readonly 'tree/depth': CountSteps
+  readonly 'eval/accuracy': RealSteps
+}
+
+/** The fit channels of `hoeffdingTreeClassifier`. */
+export const HOEFFDING_FIT: ChannelTable<HoeffdingFitChannels> = {
+  'tree/split': stepChannel(
+    'a leaf split: its feature and threshold, the merit, the runner-up and the bound',
+    valueTypes.record({
+      node: valueTypes.integer('node id'),
+      depth: valueTypes.integer('depth of the node'),
+      // Not whole: a split hands each child its share of the Gaussian summaries.
+      samples: valueTypes.real('examples at the leaf, shared out by earlier splits'),
+      feature: valueTypes.integer('feature index'),
+      threshold: valueTypes.real('cut'),
+      merit: valueTypes.real('merit of the best split'),
+      runnerUp: valueTypes.real('merit of the second best'),
+      bound: valueTypes.real('Hoeffding bound'),
+    }),
+  ),
+  'tree/leaves': count('leaves so far'),
+  'tree/depth': count('depth of the deepest node'),
+  'eval/accuracy': real('prequential accuracy: each example classified before it is learnt', 'higher'),
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The oblique tree.
+
+/** What the fit of an oblique tree can report. */
+export interface ObliqueFitChannels {
+  readonly 'solver/leaves': CountSteps
+  readonly 'solver/depth': CountSteps
+  readonly 'solver/impurity': RealSteps
+  readonly 'solver/decrease': RealSteps
+}
+
+/** The fit channels of the oblique trees. */
+export const OBLIQUE_FIT: ChannelTable<ObliqueFitChannels> = {
+  'solver/leaves': count('leaves so far, counting the nodes not yet decided'),
+  'solver/depth': count('the depth of the deepest node so far'),
+  'solver/impurity': real('the weighted impurity of the leaves so far', 'lower'),
+  'solver/decrease': real('the weighted impurity decrease of the node just split', 'higher'),
+}
+
+/** The tests of an oblique tree: the signed distance to the node's hyperplane and the side taken. */
+export interface ObliquePathTests extends NodeTests {
+  /** `w.x - threshold` of the query at the node `[tests]`. */
+  readonly margin: Tensor<'float64'>
+  readonly goesLeft: Tensor<'bool'>
+}
+
+/** What a query of an oblique tree can report. */
+export interface ObliquePredictChannels {
+  readonly 'query/path': ObliquePathTests
+  readonly 'query/leaf': Tensor<'int32'>
+}
+
+/** The predict channels of the oblique trees. */
+export const OBLIQUE_PREDICT: ChannelTable<ObliquePredictChannels> = {
+  'query/path': onceChannel(
+    'the hyperplane tests each query passed, root first',
+    valueTypes.record({
+      offsets: OFFSETS,
+      node: valueTypes.int32(['tests'], 'node of each test'),
+      margin: valueTypes.float64(['tests'], 'signed distance to the hyperplane'),
+      goesLeft: valueTypes.bool(['tests'], 'the side taken'),
+    }),
+  ),
+  'query/leaf': onceChannel('the leaf each query reaches', LEAVES),
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The soft tree.
+
+/** What the fit of a soft tree can report: the solver's channels, and the gates and leaves of each iterate. */
+export interface SoftTreeFitChannels extends SolverChannels {
+  readonly 'solver/gates': TensorSteps
+  readonly 'solver/leaves': TensorSteps
+}
+
+/** The fit channels of the soft trees. */
+export const SOFT_TREE_FIT: ChannelTable<SoftTreeFitChannels> = {
+  ...solverChannels,
+  'solver/gates': stepChannels.float64('each gate: its unit direction then its threshold', 'gates', 'parameters'),
+  'solver/leaves': stepChannels.float64('the value of each leaf', 'leaves', 'outputs'),
+}
+
+/** What a query of a soft tree can report. */
+export interface SoftTreePredictChannels {
+  /** The probability of going right at every gate `[queries, gates]`, what `gates` returns. */
+  readonly 'query/gates': Tensor<'float64'>
+  /** The probability of reaching every leaf `[queries, leaves]`, what `reach` returns. */
+  readonly 'query/reach': Tensor<'float64'>
+}
+
+/** The predict channels of the soft trees. */
+export const SOFT_TREE_PREDICT: ChannelTable<SoftTreePredictChannels> = {
+  'query/gates': onceChannel('the value of every gate', valueTypes.float64(['queries', 'gates'])),
+  'query/reach': onceChannel('the probability of reaching every leaf', valueTypes.float64(['queries', 'leaves'])),
 }

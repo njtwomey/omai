@@ -7,6 +7,8 @@ Time-series models and mining, statsmodels and stumpy style: differencing and sa
 - function `arma-fit.ts` (file): AR, MA and ARMA estimators: Yule-Walker, Burg, innovations. `src/lib/timeseries/arma-fit.ts:1` `omai-engine/timeseries`
 - function `matrix-profile.ts` (file): Exact matrix profile and anytime relatives (STUMP, STOMP, STAMP). `src/lib/timeseries/matrix-profile.ts:1` `omai-engine/timeseries`
 
+- structure `channels.ts` (file): The typed channels of the time series estimators. `src/lib/timeseries/channels.ts:1` `omai-engine/timeseries`
+
 - function `acf`: The sample autocorrelation function. `src/lib/timeseries/acf.ts:77` `omai-engine/timeseries`
 - function `arimaFit`: Fit ARIMA or seasonal ARIMA by exact Gaussian likelihood. `src/lib/timeseries/arima.ts:261` `omai-engine/timeseries`
 - function `arimaForecast`: Forecast steps ahead on the original scale with normal prediction intervals. `src/lib/timeseries/arima.ts:343` `omai-engine/timeseries`
@@ -59,9 +61,9 @@ Time-series models and mining, statsmodels and stumpy style: differencing and sa
 - function `vecmForecast`: Forecast steps ahead. `src/lib/timeseries/vecm.ts:477` `omai-engine/timeseries`
 - function `windowPairs`: Anchor and neighbouring windows of a series for temporal contrastive learning. `src/lib/timeseries/window-pairs.ts:82` `omai-engine/timeseries`
 
-- estimator `bocpdDetector`: Bayesian online changepoint detection. `src/lib/timeseries/bocpd-detector.ts:151` `omai-engine/timeseries`
-- estimator `nonlinearFilter`: Extended or unscented Kalman filter over a state-space model. `src/lib/timeseries/state-filters.ts:157` `omai-engine/timeseries`
-- estimator `particleFilter`: Particle filter over a state-space model. `src/lib/timeseries/state-filters.ts:260` `omai-engine/timeseries`
+- estimator `bocpdDetector`: Bayesian online changepoint detection. `src/lib/timeseries/bocpd-detector.ts:166` `omai-engine/timeseries`
+- estimator `nonlinearFilter`: Extended or unscented Kalman filter over a state-space model. `src/lib/timeseries/state-filters.ts:176` `omai-engine/timeseries`
+- estimator `particleFilter`: Particle filter over a state-space model. `src/lib/timeseries/state-filters.ts:281` `omai-engine/timeseries`
 
 - algorithm `arOrderAlgorithm`: Choose an autoregressive order. `src/lib/timeseries/arma-fit.ts:165` `omai-engine/timeseries`
 - algorithm `cointegrationRankAlgorithm`: Johansen tests for the cointegration rank. `src/lib/timeseries/cointegration.ts:321` `omai-engine/timeseries`

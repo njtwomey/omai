@@ -7,11 +7,19 @@
 
 import { OmaiError } from '../base/index.ts'
 import { floydWarshall, graph as makeGraph } from '../graph/index.ts'
-import { defineEstimator, type Estimator, type Fitted, matrixView } from '../learn/index.ts'
+import {
+  matrixView,
+  NO_CHANNELS,
+  type NoChannels,
+  observableEstimator,
+  type TransformerAnswers,
+} from '../learn/index.ts'
 import { kNearest } from '../numerics/spatial/index.ts'
 import { dict, int } from '../space/index.ts'
 import { type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import { type EmbeddingParams, type EmbeddingVerbs, embeddingVerbs, trainingRows } from './_support.ts'
+import { embeddingChain, embeddingVerbs } from './_chains.ts'
+import { type EmbeddingParams, type EmbeddingVerbs, trainingRows } from './_support.ts'
+import { EMBEDDING_PREDICT, type EmbeddingModel, type EmbeddingPredictChannels } from './channels.ts'
 import { classicalMds } from './mds.ts'
 
 /** A k-nearest-neighbour graph as weighted edges [i, j, distance] (each row to its k nearest, itself excluded). */
@@ -93,13 +101,21 @@ export interface IsomapHyper {
  * isomap({ nNeighbors: 2 }).fit({ x: [[0, 0], [1, 0], [2, 0], [3, 0]] }).params.embedding.length // => 4
  * ```
  */
-export function isomap(
-  hyper: Partial<IsomapHyper> = {},
-): Estimator<IsomapHyper, Fitted<EmbeddingParams> & EmbeddingVerbs> {
-  return defineEstimator<IsomapHyper, EmbeddingParams, EmbeddingVerbs>(
+export function isomap(hyper: Partial<IsomapHyper> = {}): EmbeddingModel<IsomapHyper> {
+  const full: IsomapHyper = { nNeighbors: 5, nComponents: 2, ...hyper }
+  return observableEstimator<
+    IsomapHyper,
+    EmbeddingParams,
+    EmbeddingVerbs,
+    TransformerAnswers,
+    NoChannels,
+    EmbeddingPredictChannels
+  >(
     {
       name: 'manifold/isomap',
       kind: 'transformer',
+      defaults: full,
+      channels: { fit: NO_CHANNELS, predict: EMBEDDING_PREDICT },
       hyperSpace: (h) =>
         dict({
           nNeighbors: int(2, 50, { default: h.nNeighbors, label: 'neighbours' }),
@@ -115,8 +131,9 @@ export function isomap(
           objective: eigenvalues.reduce((a, v) => a + v, 0),
         }
       },
-      methods: (p) => embeddingVerbs(p, 'isomap'),
+      chain: (p) => embeddingChain(p),
+      verbs: (p, _h, query) => embeddingVerbs(p, 'isomap', query),
     },
-    { nNeighbors: 5, nComponents: 2, ...hyper },
+    full,
   )
 }

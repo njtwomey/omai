@@ -108,7 +108,9 @@ describe('kernel partial least squares', () => {
   }
 
   it('fits better as components are added, each step of the tape lowering the remaining targets', () => {
-    const fit = kernelPlsRegression({ kernel: 'rbf', gamma: 0.5, nComponents: 5 }).fit({ x, y: y1 })
+    const fit = kernelPlsRegression({ kernel: 'rbf', gamma: 0.5, nComponents: 5 })
+      .withObservables({ fit: { 'solver/residual': true } })
+      .fit({ x, y: y1 })
     const residual = metricSeries(fit.run, 'solver/residual').values
     for (let i = 1; i < residual.length; i++) expect(residual[i] ?? 0).toBeLessThan((residual[i - 1] ?? 0) + 1e-9)
     const one = kernelPlsRegression({ kernel: 'rbf', gamma: 0.5, nComponents: 1 }).fit({ x, y: y1 })

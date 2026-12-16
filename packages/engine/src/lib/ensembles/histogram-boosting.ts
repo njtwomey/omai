@@ -14,6 +14,7 @@ import type { FittedTree } from '../trees/tree.ts'
 import {
   type BoostEnv,
   boostingEstimator,
+  type GradientBoostingClassifierEstimator,
   type GradientBoostingEstimator,
   type GradientBoostingHyper,
   type RegressionLoss,
@@ -368,9 +369,9 @@ const histDefaults = (
 /**
  * Histogram gradient boosting for regression (sklearn.ensemble.HistGradientBoostingRegressor): features binned once,
  * leaf-wise trees from gradient histograms with the subtraction trick, missing values sent to the better side, losses
- * squared, absolute, quantile (`alpha`) and Poisson. A session adds one tree per step; the logs and probes are those of
- * {@link gradientBoostingRegressor} (`boost/trainLoss`, `eval/loss`, `boost/residuals`, `boost/stopped`, ...) and
- * `boost/bins`, the number of bins per feature.
+ * squared, absolute, quantile (`alpha`) and Poisson. A session adds one tree per step; the channels and probes are
+ * those of {@link gradientBoostingRegressor} (`boost/trainLoss`, `eval/loss`, `boost/residuals`, `boost/stopped`, ...)
+ * and `boost/bins`, the number of bins per feature.
  *
  * @param hyper - Iterations (default 100), learning rate (0.1), leaf limit (31), minimum leaf size (20), L2
  *   penalty, bins (255), loss and early stopping.
@@ -415,6 +416,13 @@ export function histGradientBoostingRegressor(
  * toFlat(histGradientBoostingClassifier({ nEstimators: 20, minSamplesLeaf: 5 }).fit({ x, y }).predict([[0.1], [0.9]])) // => [0, 1]
  * ```
  */
-export function histGradientBoostingClassifier(hyper: Partial<GradientBoostingHyper> = {}): GradientBoostingEstimator {
-  return boostingEstimator('hist-gradient-boosting-classifier', true, histDefaults(hyper, 'log_loss'), histogramGrower)
+export function histGradientBoostingClassifier(
+  hyper: Partial<GradientBoostingHyper> = {},
+): GradientBoostingClassifierEstimator {
+  return boostingEstimator(
+    'hist-gradient-boosting-classifier',
+    true,
+    histDefaults(hyper, 'log_loss'),
+    histogramGrower,
+  ) as GradientBoostingClassifierEstimator
 }
