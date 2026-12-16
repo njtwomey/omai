@@ -137,9 +137,9 @@ export function networkVerbs(
   model: Module,
   state: { readonly params: Params; readonly buffers: Params },
   classes: readonly number[] | undefined,
+  forward: (x: TensorLike) => Tensor = (x) =>
+    model.apply(state.params, asTensor(x), { train: false, buffers: state.buffers }) as Tensor,
 ): Verbs & FittedFacts {
-  const forward = (x: TensorLike): Tensor =>
-    model.apply(state.params, asTensor(x), { train: false, buffers: state.buffers }) as Tensor
   const scored = (v: Verbs & FittedFacts): Verbs & FittedFacts => {
     const predict = v.predict
     // Only a classifier or regressor has a default score; a network of another kind (a sequence model whose targets

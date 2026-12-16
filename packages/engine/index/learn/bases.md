@@ -9,14 +9,16 @@ Part of [learn](../learn.md).
 - structure `agent.ts` (file): Agent base: an RL agent learning in an environment, as a session. `src/lib/learn/bases/agent.ts:1` `omai-engine/learn`
 - structure `iterative.ts` (file): Iterative base: an estimator whose fit is an Algorithm run live. `src/lib/learn/bases/iterative.ts:1` `omai-engine/learn`
 - structure `observable-direct.ts` (file): Observable surface for one-call estimators: typed, opt-in channels. `src/lib/learn/bases/observable-direct.ts:1` `omai-engine/learn`
+- structure `observable-trainer.ts` (file): Observable trainer base: network training with typed, opt-in channels. `src/lib/learn/bases/observable-trainer.ts:1` `omai-engine/learn`
 - structure `observable.ts` (file): Observable base: an estimator with typed, opt-in channels. `src/lib/learn/bases/observable.ts:1` `omai-engine/learn`
 - structure `sweep.ts` (file): Sweep and race: run an inner method over a grid of knobs. `src/lib/learn/bases/sweep.ts:1` `omai-engine/learn`
 - structure `trainer.ts` (file): Trainer base: minibatch training of an nn module as a session. `src/lib/learn/bases/trainer.ts:1` `omai-engine/learn`
 
-- function `defineTrainer`: Build an estimator over the trainer base. `src/lib/learn/bases/trainer.ts:277` `omai-engine/learn`
+- function `defineTrainer`: Build an estimator over the trainer base. `src/lib/learn/bases/trainer.ts:280` `omai-engine/learn`
 - function `iterative`: Build an estimator over the iterative base. `src/lib/learn/bases/iterative.ts:235` `omai-engine/learn`
 - function `observable`: Build an estimator with typed, opt-in observables. `src/lib/learn/bases/observable.ts:277` `omai-engine/learn`
 - function `observableEstimator`: Build a one-call estimator with typed observables. `src/lib/learn/bases/observable-direct.ts:293` `omai-engine/learn`
 - function `observableExplained`: Build a one-call estimator with exposition and typed observables. `src/lib/learn/bases/observable-direct.ts:332` `omai-engine/learn`
+- function `observableTrainer`: Build a network estimator with typed, opt-in observables. `src/lib/learn/bases/observable-trainer.ts:211` `omai-engine/learn`
 
 - algorithm `sweep`: Run a method over a grid of knobs, one trial per step. `src/lib/learn/bases/sweep.ts:424` `omai-engine/learn`

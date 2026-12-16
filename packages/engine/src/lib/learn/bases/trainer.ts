@@ -43,6 +43,7 @@ import {
   session,
   stateFromJson,
   stateToJson,
+  type TimingChoice,
   tensor,
 } from '../../trace/index.ts'
 import type { Estimator, EstimatorKind, FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
@@ -188,6 +189,8 @@ export interface TrainerParticular<H extends object, K extends string = string> 
   readonly projections?: Readonly<Record<string, (run: Run, data: LearnData, hyper: H) => Exposition | undefined>>
   /** What `fit` keeps by default (default the loss, gradient norm and learning rate, and `eval/` when validating). */
   readonly logs?: Subscription<NoInfer<TrainerPath<K>>>
+  /** Time every fit and session, as the `timing` of a session (a model switches it on with its channels). */
+  readonly timing?: TimingChoice
 }
 
 /** The parameters of a trained network as data, with what rebuilds its architecture. */
@@ -460,8 +463,19 @@ export function defineTrainer<H extends object, K extends string = string>(
     const params = (s: TrainState): Json => ({ params: stateToJson(s.params), buffers: stateToJson(s.buffers) })
     out['model/params'] = derived<TrainState>({ description: 'the network’s parameters at this step', compute: params })
     Object.assign(out, kindProbes<TrainState>(p.kind, { data, fitted: (s) => fittedOf(b, s, data) }))
+    // A particular that types a channel the base already records adds its type and keeps the base's own source.
+    for (const [path, source] of Object.entries(p.contract?.(data, h) ?? {}) as [
+      string,
+      Contract<TrainState>[string],
+    ][]) {
+      const own = out[path]
+      out[path] =
+        own !== undefined && 'declared' in source && source.declared !== undefined
+          ? ({ ...own, declared: source.declared } as Contract<TrainState>[string])
+          : source
+    }
     // The layers and the validation metrics depend on the data, so `out` is a plain record of `TrainerPath` keys.
-    return { ...out, ...(p.contract?.(data, h) ?? {}) } as Contract<TrainState, TrainerPath<K>>
+    return out as Contract<TrainState, TrainerPath<K>>
   }
   // What a trainer logs by default follows the paths of the contract the session is made with (a validation set adds
   // `eval/` paths, the settings' readouts `readout/` ones), so the contract that is read is the session's own.
@@ -514,6 +528,7 @@ export function defineTrainer<H extends object, K extends string = string>(
         steps,
         ...(options.past === undefined ? {} : { past: options.past }),
         checkpointEvery: Math.max(1, Math.floor(steps / 100)),
+        ...(p.timing === undefined ? {} : { timing: p.timing }),
       }),
     )
   }

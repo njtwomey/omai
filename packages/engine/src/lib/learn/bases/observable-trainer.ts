@@ -1,0 +1,284 @@
+/**
+ * The observable trainer base: the trainer base with typed, opt-in channels. A particular declares what its training and
+ * its predictions can report (a `ChannelTable` each) and, for a query, the steps behind the answer over the network's
+ * output; the base gives the estimator `withObservables`, the fitted value `observed` and `query(x)`, and records nothing
+ * that was not switched on. The answers of a query are the verbs' own, computed over one forward pass, so a query and a
+ * verb cannot disagree. `TRAINER_FIT` and its two forms by kind are what the trainer base itself records.
+ *
+ * @index structure Observable trainer base: network training with typed, opt-in channels.
+ */
+
+import type { Json } from '../../base/index.ts'
+import type { Module, Params, TrainState } from '../../nn/index.ts'
+import { asTensor, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import {
+  type ChannelChoices,
+  type ChannelTable,
+  type Contract,
+  channelLogs,
+  channelSources,
+  observedOn,
+  onlyWhen,
+  type RealSteps,
+  type StandardChannels,
+  type Step,
+  type Steps,
+  type Subscription,
+  stepChannels,
+} from '../../trace/index.ts'
+import type { FitOptions, LearnData, Verbs } from '../estimator.ts'
+import { answering, cached, EMPTY_RUN, fitChoice, listing, queries, withStandard } from './_observed.ts'
+import { networkVerbs } from './_trainer.ts'
+import type { IterativeSessionOptions } from './iterative.ts'
+import type {
+  ChannelListing,
+  ModelChannels,
+  NoChannels,
+  ObservableValue,
+  PredictChain,
+  WrittenChoices,
+} from './observable.ts'
+import {
+  defineTrainer,
+  type TrainerEstimator,
+  type TrainerFitted,
+  type TrainerParticular,
+  type TrainerPath,
+} from './trainer.ts'
+
+/** What every training on the trainer base can report. */
+export interface TrainerFitChannels {
+  readonly 'train/loss': RealSteps
+  readonly 'train/gradNorm': RealSteps
+  readonly 'train/lr': RealSteps
+  readonly 'eval/loss': RealSteps
+}
+
+const VALIDATED = 'with validation rows'
+
+/**
+ * The fit channels of a training on the trainer base.
+ *
+ * @example
+ * ```ts
+ * import { TRAINER_FIT } from 'omai-engine/learn'
+ * Object.keys(TRAINER_FIT) // => ['train/loss', 'train/gradNorm', 'train/lr', 'eval/loss']
+ * ```
+ */
+export const TRAINER_FIT: ChannelTable<TrainerFitChannels> = {
+  'train/loss': stepChannels.real('minibatch loss (the epoch’s mean per epoch step)', 'lower'),
+  'train/gradNorm': stepChannels.real('global gradient norm'),
+  'train/lr': stepChannels.real('learning rate (times the plateau scale)'),
+  'eval/loss': onlyWhen(VALIDATED, stepChannels.real('the objective on the validation rows', 'lower')),
+}
+
+/** {@link TrainerFitChannels} of a regressor, with the error on the validation rows. */
+export interface RegressorTrainerFitChannels extends TrainerFitChannels {
+  readonly 'eval/rmse': RealSteps
+}
+
+/**
+ * The fit channels of a regressor on the trainer base.
+ *
+ * @example
+ * ```ts
+ * import { REGRESSOR_TRAINER_FIT } from 'omai-engine/learn'
+ * REGRESSOR_TRAINER_FIT['eval/rmse'].when // => 'with validation rows'
+ * ```
+ */
+export const REGRESSOR_TRAINER_FIT: ChannelTable<RegressorTrainerFitChannels> = {
+  ...TRAINER_FIT,
+  'eval/rmse': onlyWhen(VALIDATED, stepChannels.real('rmse on the validation rows', 'lower')),
+}
+
+/** {@link TrainerFitChannels} of a classifier, with the accuracy on the validation rows. */
+export interface ClassifierTrainerFitChannels extends TrainerFitChannels {
+  readonly 'eval/accuracy': RealSteps
+}
+
+/**
+ * The fit channels of a classifier on the trainer base.
+ *
+ * @example
+ * ```ts
+ * import { CLASSIFIER_TRAINER_FIT } from 'omai-engine/learn'
+ * CLASSIFIER_TRAINER_FIT['eval/accuracy'].written // => 'perStep'
+ * ```
+ */
+export const CLASSIFIER_TRAINER_FIT: ChannelTable<ClassifierTrainerFitChannels> = {
+  ...TRAINER_FIT,
+  'eval/accuracy': onlyWhen(VALIDATED, stepChannels.real('accuracy on the validation rows', 'higher')),
+}
+
+/**
+ * The predict channels of a network as steps over one input: `forward` is the network's output there, computed once and
+ * shared with the answers.
+ */
+export type NetworkSteps<Q> = (
+  x: TensorLike,
+  step: Steps,
+  forward: Step<Tensor>,
+) => { readonly [N in keyof Q]: Step<Q[N]> }
+
+/** What a particular declares over the observable trainer base. */
+export interface ObservableTrainerParticular<H extends object, K extends string, F, Q>
+  extends Omit<TrainerParticular<H, K>, 'logs' | 'timing'> {
+  /** What a training and a query can report. The loop writes the fit ones by path; `query` gives the others. */
+  readonly channels: ModelChannels<F, Q>
+  /** The predict channels over the network's parameters and buffers, made with `step('label', compute)`. */
+  query(
+    model: Module,
+    state: { readonly params: Params; readonly buffers: Params },
+    data: LearnData,
+    hyper: H,
+  ): NetworkSteps<Q>
+}
+
+/** A fitted value of the observable trainer base: the trainer's, with `observed` and `query(x)`. */
+export type ObservableTrainerFitted<B, A, F, Q, FC, C> = ObservableValue<TrainerFitted & B, A, F, Q, FC, C>
+
+/**
+ * An estimator on the observable trainer base: the trainer's with its channels listed and `withObservables`. `B` is what
+ * the particular's verbs add to a fitted value; `FC` and `C` are the fit and predict channels switched on (none by
+ * default).
+ */
+export interface ObservableTrainerEstimator<
+  H extends object,
+  K extends string,
+  B,
+  A,
+  F,
+  Q,
+  FC = NoChannels,
+  C = NoChannels,
+> extends Omit<TrainerEstimator<H, K>, 'fit' | 'revive' | 'with'> {
+  /** What this model can report: name, phase, how often, description and type of each channel, by phase and name. */
+  readonly channels: ChannelListing<F & StandardChannels, Q & StandardChannels>
+  /** The same estimator with these channels switched on and every other off: a new model. */
+  withObservables<
+    const U extends ChannelChoices<F & StandardChannels> = NoChannels,
+    const W extends ChannelChoices<Q & StandardChannels> = NoChannels,
+  >(choices: {
+    readonly fit?: WrittenChoices<U, F & StandardChannels>
+    readonly predict?: WrittenChoices<W, Q & StandardChannels>
+  }): ObservableTrainerEstimator<H, K, B, A, F, Q, U, W>
+  fit(data: LearnData, options?: FitOptions): ObservableTrainerFitted<B, A, F, Q, FC, C>
+  revive(params: Json): ObservableTrainerFitted<B, A, F, Q, FC, C>
+  with(changes: Partial<H>): ObservableTrainerEstimator<H, K, B, A, F, Q, FC, C>
+}
+
+/** The class labels of the rows a network was fitted to, as the trainer base takes them. */
+const classesOf = (kind: string, data: LearnData): number[] | undefined =>
+  kind === 'classifier' && data.y !== undefined
+    ? [...new Set(toFlat(asTensor(data.y)))].sort((a, b) => a - b)
+    : undefined
+
+/**
+ * An estimator over the observable trainer base.
+ *
+ * @param p - The particular.
+ * @param hyper - Its hyperparameters (default the particular's defaults).
+ * @param choices - The channels switched on (default none).
+ * @returns The estimator, with `channels` and `withObservables` beside the trainer base's surface.
+ * @concept log-contract
+ * @index function Build a network estimator with typed, opt-in observables.
+ * @example
+ * ```ts
+ * import { observableTrainer, TRAINER_FIT } from 'omai-engine/learn'
+ * import { crossEntropy } from 'omai-engine/losses'
+ * import { mlp } from 'omai-engine/nn'
+ * import { adam } from 'omai-engine/optim'
+ * import { toFlat } from 'omai-engine/tensor'
+ * import { onceChannel, valueTypes } from 'omai-engine/trace'
+ * const net = observableTrainer({
+ *   name: 'tiny-mlp', kind: 'classifier', defaults: {},
+ *   channels: {
+ *     fit: TRAINER_FIT,
+ *     predict: { 'query/logits': onceChannel('the output of the network', valueTypes.float64(['queries', 'classes'])) },
+ *   },
+ *   model: (_d, _h, key) => mlp([2, 4, 2], { key }),
+ *   objective: () => (p, t) => crossEntropy(p, t),
+ *   optimiser: (lr) => adam({ learningRate: lr }),
+ *   settings: () => ({ learningRate: 0.05, epochs: 2, batchSize: 2 }),
+ *   query: () => (_x, _step, forward) => ({ 'query/logits': forward }),
+ * })
+ * const data = { x: [[0, 0], [1, 1], [0, 1], [1, 0]], y: [0, 1, 0, 1] }
+ * const fitted = net.withObservables({ fit: { 'train/loss': true }, predict: 'all' }).fit(data)
+ * toFlat(fitted.observed['train/loss'].values).length // => 4
+ * toFlat(fitted.query([[0, 0]]).observed['query/logits']).length // => 2
+ * ```
+ */
+export function observableTrainer<H extends object, K extends string, B, A, F, Q, FC = NoChannels, C = NoChannels>(
+  p: ObservableTrainerParticular<H, K, F, Q>,
+  hyper: H = p.defaults,
+  choices: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> } = {},
+): ObservableTrainerEstimator<H, K, B, A, F, Q, FC, C> {
+  const tables = withStandard(p.channels)
+  type FitChoices = ChannelChoices<F & StandardChannels> | undefined
+  type PredictChoices = ChannelChoices<Q & StandardChannels> | undefined
+  const predictChosen = choices.predict as unknown as PredictChoices
+  const chosen = fitChoice(tables.fit, choices.fit as unknown as FitChoices, p.name)
+  // A wrong predict choice is refused here, when the model is made, not at its first query.
+  channelLogs(tables.predict, predictChosen, p.name)
+  type Chained = (x: TensorLike, step: Steps) => PredictChain<A, Q>
+  // The chain behind each query handed out, so that `withObservables` on a fitted value can ask it again.
+  const chains = new WeakMap<object, Chained>()
+  const build = cached((made: { params: Params; model: Module; buffers: Params; data: LearnData }): Chained => {
+    const { model, data } = made
+    const state = { params: made.params, buffers: made.buffers }
+    const own: Verbs = p.verbs?.(model, state, data, hyper) ?? {}
+    const channels = p.query(model, state, data, hyper)
+    const classes = classesOf(p.kind, data)
+    return (x, step) => {
+      const forward = step(
+        'forward',
+        () => model.apply(state.params, asTensor(x), { train: false, buffers: state.buffers }) as Tensor,
+      )
+      const verbs: Verbs = { ...networkVerbs(p.kind, model, state, classes, () => forward()), ...own }
+      const answers: Record<string, Step<unknown>> = {}
+      const { predict, predictProba } = verbs
+      if (predict !== undefined) answers['predicted'] = step('predicted', () => predict(x))
+      if (predictProba !== undefined) answers['proba'] = step('proba', () => predictProba(x))
+      return { answers: answers as PredictChain<A, Q>['answers'], channels: channels(x, step, forward) }
+    }
+  })
+  const base = defineTrainer<H, K>(
+    {
+      ...p,
+      logs: chosen.logs as unknown as Subscription<TrainerPath<K>>,
+      ...(chosen.timing === undefined ? {} : { timing: chosen.timing }),
+      contract: (data, h) =>
+        ({ ...channelSources(p.channels.fit), ...p.contract?.(data, h) }) as unknown as Contract<TrainState, K>,
+      verbs: (model, state, data, h) => {
+        const chain = build({ params: state.params, buffers: state.buffers, model, data })
+        const query = queries<A, Q, C, never>(p.name, tables.predict, predictChosen, chain)
+        chains.set(query, chain)
+        return { ...p.verbs?.(model, state, data, h), query }
+      },
+    },
+    hyper,
+  )
+  type Value_ = ObservableTrainerFitted<B, A, F, Q, FC, C>
+  const finish = (fitted: TrainerFitted, observed: Readonly<Record<string, unknown>>): Value_ => {
+    const chain = chains.get((fitted as unknown as { readonly query: object }).query) as Chained
+    return answering(fitted, observed, p.name, tables.predict, predictChosen, chain) as Value_
+  }
+  const withLogs = <T extends { readonly logs?: unknown }>(options: T): T =>
+    options.logs === undefined && chosen.names.length > 0 ? { ...options, logs: chosen.logs } : options
+  return {
+    ...base,
+    channels: listing(tables),
+    withObservables: (next: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> }) =>
+      observableTrainer(p, hyper, next),
+    fit: (data: LearnData, options: FitOptions = {}) => {
+      const given: FitOptions = withLogs(options)
+      const fitted = base.fit(data, given)
+      const logs = chosen.readUnder(given.logs ?? chosen.logs)
+      return finish(fitted, observedOn(fitted.run, tables.fit, chosen.names, logs))
+    },
+    revive: (params: Json) => finish(base.revive(params), observedOn(EMPTY_RUN, tables.fit, chosen.names, 'off')),
+    with: (changes: Partial<H>) => observableTrainer(p, { ...hyper, ...changes }, choices),
+    session: (data: LearnData, options: IterativeSessionOptions<TrainerPath<K>> = {}) =>
+      base.session(data, withLogs(options)),
+  } as unknown as ObservableTrainerEstimator<H, K, B, A, F, Q, FC, C>
+}
