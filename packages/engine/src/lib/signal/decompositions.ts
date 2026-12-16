@@ -11,11 +11,13 @@ import { cubicSpline } from '../numerics/interpolate/index.ts'
 import { ddot } from '../numerics/linalg/blas.ts'
 import { svd } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
-import { primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   type RunOptions,
   runAlgorithm,
   type StepContext,
@@ -23,6 +25,7 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 import { constant, samples } from './_shared.ts'
 
@@ -254,7 +257,10 @@ function logEmd(
   if (ctx.wants('emd/residue')) ctx.log('emd/residue', Float64Array.from(residue))
   if (ctx.wants('emd/count')) ctx.log('emd/count', count)
   if (envelopes !== undefined && ctx.wants('emd/envelope'))
-    ctx.log('emd/envelope', Float64Array.from([...envelopes[0], ...envelopes[1]]))
+    ctx.log(
+      'emd/envelope',
+      fromStorage(Float64Array.from([...envelopes[0], ...envelopes[1]]), [2, imf.length], 'float64'),
+    )
 }
 
 /**
@@ -285,6 +291,14 @@ export function emdAlgorithm(x: TensorLike, options: EmdOptions = {}): Algorithm
   return {
     name: 'emd',
     config: { n: signal.length, stopping: rule.name, maxSifts, maxImfs: Number.isFinite(maxImfs) ? maxImfs : -1 },
+    schema: withContract(channels({}), {
+      'emd/imf': emdContract['emd/imf'],
+      'emd/sift': emdContract['emd/sift'],
+      'emd/sd': emdContract['emd/sd'],
+      'emd/residue': emdContract['emd/residue'],
+      'emd/envelope': emdContract['emd/envelope'],
+      'emd/count': emdContract['emd/count'],
+    }),
     init: () => ({
       imfs: [],
       residue: Array.from(signal),
@@ -334,6 +348,7 @@ export function emdAlgorithm(x: TensorLike, options: EmdOptions = {}): Algorithm
       }
     },
     done: (s) => (s.finished ? 'converged' : undefined),
+    reason: (s) => `${s.imfs.length} modes extracted: the asked number, or a monotone residue is left`,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as EmdState,
   }
@@ -433,6 +448,11 @@ export function eemdAlgorithm(x: TensorLike, options: EnsembleEmdOptions): Algor
   return {
     name: 'eemd',
     config: { n, trials, noiseWidth: options.noiseWidth ?? 0.2, maxImfs: options.maxImfs ?? -1 },
+    schema: withContract(channels({}), {
+      'emd/trial': emdContract['emd/trial'],
+      'emd/count': emdContract['emd/count'],
+      'emd/modes': emdContract['emd/modes'],
+    }),
     init: () => ({ trial: 0, count: options.maxImfs ?? -1, sum: [] }),
     step: (st, ctx) => {
       const w = toFlat(normal(foldIn(options.key, st.trial), [n]))
@@ -450,10 +470,12 @@ export function eemdAlgorithm(x: TensorLike, options: EnsembleEmdOptions): Algor
       }
       if (ctx.wants('emd/trial')) ctx.log('emd/trial', st.trial + 1)
       if (ctx.wants('emd/count')) ctx.log('emd/count', imfs.length)
-      if (ctx.wants('emd/modes')) ctx.log('emd/modes', Float64Array.from(sum.flat()))
+      if (ctx.wants('emd/modes'))
+        ctx.log('emd/modes', fromStorage(Float64Array.from(sum.flat()), [sum.length, n], 'float64'))
       return { trial: st.trial + 1, count, sum }
     },
     done: (st) => (st.trial >= trials ? 'converged' : undefined),
+    reason: () => `all ${trials} noisy members decomposed`,
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as EemdState,
   }
@@ -540,6 +562,11 @@ export function ceemdanAlgorithm(x: TensorLike, options: EnsembleEmdOptions): Al
   return {
     name: 'ceemdan',
     config: { n, trials, noiseWidth: eps, maxImfs: Number.isFinite(maxImfs) ? maxImfs : -1 },
+    schema: withContract(channels({}), {
+      'emd/imf': emdContract['emd/imf'],
+      'emd/residue': emdContract['emd/residue'],
+      'emd/count': emdContract['emd/count'],
+    }),
     init: () => ({ imfs: [], residue: Array.from(s), finished: maxImfs <= 0 || isMonotone(s) }),
     step: (st, ctx) => {
       const { noise, noiseModes } = realisations()
@@ -562,6 +589,7 @@ export function ceemdanAlgorithm(x: TensorLike, options: EnsembleEmdOptions): Al
       return { imfs, residue: Array.from(next), finished: imfs.length >= maxImfs || isMonotone(next) }
     },
     done: (st) => (st.finished ? 'converged' : undefined),
+    reason: (st) => `${st.imfs.length} modes extracted: the asked number, or a monotone residue is left`,
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as CeemdanState,
   }
@@ -697,6 +725,16 @@ export function vmdAlgorithm(x: TensorLike, options: VmdOptions): Algorithm<VmdS
   return {
     name: 'vmd',
     config: { k, alpha, tau, dc, init: options.init ?? 'uniform' } as Json,
+    schema: channels({
+      metrics: {
+        update: {
+          description: 'the mean squared change of the mode spectra in the iteration',
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
+      tensors: { omega: { role: 'state', description: 'the centre frequency of each mode', shape: ['k'] } },
+    }),
     init: () => ({
       uRe: Array.from({ length: k }, () => new Float64Array(t)),
       uIm: Array.from({ length: k }, () => new Float64Array(t)),
@@ -780,9 +818,16 @@ export function vmdAlgorithm(x: TensorLike, options: VmdOptions): Algorithm<VmdS
         prevOmega: st.omega,
       }
     },
-    done: (st) => (st.diff <= (options.tol ?? 1e-7) ? 'converged' : undefined),
+    // There is no change before the first iteration.
+    done: (st, t) =>
+      (t > 0 ? divergedIfNotFinite(st.diff) : undefined) ??
+      (st.diff <= (options.tol ?? 1e-7) ? 'converged' : undefined),
+    reason: (st, _t, status) =>
+      status === 'diverged'
+        ? 'the change of the modes is not finite'
+        : `the change of the modes, ${st.diff}, is at most ${options.tol ?? 1e-7}`,
     observe: (st) => ({
-      metrics: { update: st.diff },
+      metrics: Number.isFinite(st.diff) ? { update: st.diff } : {},
       tensors: { omega: { role: 'state', value: st.omega } },
     }),
     snapshot: (st) => copyVmdState(st),
