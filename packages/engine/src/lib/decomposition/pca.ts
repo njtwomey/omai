@@ -6,13 +6,41 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
-import { type Fitted, type IterativeEstimator, iterative, type LearnData, matrixView } from '../learn/index.ts'
+import {
+  type Chain,
+  type Fitted,
+  type LearnData,
+  matrixView,
+  observable,
+  type PredictChain,
+  type TransformerAnswers,
+} from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { normal } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
-import { centred, columnMeans, flipSigns, mm, project, reconstruct, thinSvd, tr } from './_linear.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type Step,
+  stateFromJson,
+  stateToJson,
+  steps,
+} from '../trace/index.ts'
+import { projectionChain, projectionSteps } from './_chains.ts'
+import { centred, columnMeans, flipSigns, mm, reconstruct, thinSvd, tr } from './_linear.ts'
+import {
+  INCREMENTAL_PCA_FIT,
+  type IncrementalPcaFitChannels,
+  type ObservableTransformer,
+  PCA_FIT,
+  type PcaFitChannels,
+  PROJECTION_PREDICT,
+  type ProjectionPredictChannels,
+  SPARSE_PCA_PREDICT,
+  type SparsePcaPredictChannels,
+} from './channels.ts'
 
 /** The state of the PCA algorithms: the mean and the components found so far, with their variances. */
 export interface PcaState {
@@ -110,6 +138,17 @@ export function pcaLogLikelihood(p: PcaParams, x: TensorLike): number {
   return total / m.n
 }
 
+/** The steps behind a PCA score: the centred row, what each feature added and their sum (divided if whitened). */
+export function pcaChain(p: PcaParams): Chain<TransformerAnswers, ProjectionPredictChannels> {
+  const scale = p.whiten ? p.explainedVariance.map(Math.sqrt) : undefined
+  return projectionChain({
+    weights: p.components,
+    d: p.mean.length,
+    mean: p.mean,
+    ...(scale === undefined ? {} : { scale }),
+  })
+}
+
 /**
  * The verbs of a PCA-like model: projection (whitened if asked), reconstruction and the probabilistic score.
  *
@@ -124,10 +163,15 @@ export function pcaLogLikelihood(p: PcaParams, x: TensorLike): number {
  * toArray(pcaVerbs(p).transform([[3, 5]])) // => [[2]]
  * ```
  */
-export function pcaVerbs(p: PcaParams, prefix = 'pca'): ProjectionVerbs {
+export function pcaVerbs(
+  p: PcaParams,
+  prefix = 'pca',
+  chain?: (x: TensorLike) => PredictChain<TransformerAnswers, ProjectionPredictChannels>,
+): ProjectionVerbs {
   const scale = p.whiten ? p.explainedVariance.map(Math.sqrt) : undefined
+  const run = chain ?? ((x: TensorLike) => pcaChain(p)(x, steps()))
   return {
-    transform: (x) => project(x, p.mean, p.components, scale),
+    transform: (x) => run(x).answers.transformed(),
     inverseTransform: (z) => reconstruct(z, p.mean, p.components, scale),
     score: (data) => pcaLogLikelihood(p, data.x),
     nFeaturesIn: p.mean.length,
@@ -378,11 +422,15 @@ const paramsOf = (s: PcaState, whiten: boolean): PcaParams => ({
  * fit.params.explainedVarianceRatio[0] // => 0.998404
  * ```
  */
-export const pca: IterativeEstimator<PcaHyper, PcaState, PcaParams, ProjectionVerbs> = iterative<
+export const pca: ObservableTransformer<PcaHyper, PcaState, PcaParams, ProjectionVerbs, PcaFitChannels> = observable<
   PcaHyper,
   PcaState,
   PcaParams,
-  ProjectionVerbs
+  ProjectionVerbs,
+  never,
+  TransformerAnswers,
+  PcaFitChannels,
+  ProjectionPredictChannels
 >({
   name: 'decomposition/pca',
   kind: 'transformer',
@@ -402,7 +450,9 @@ export const pca: IterativeEstimator<PcaHyper, PcaState, PcaParams, ProjectionVe
   },
   maxSteps: (h, data) => (h.solver === 'power' ? kOf(h, data, 'pca') : 1),
   params: (s, _data, h) => paramsOf(s, h.whiten),
-  verbs: (p) => pcaVerbs(p),
+  channels: { fit: PCA_FIT, predict: PROJECTION_PREDICT },
+  chain: (p) => pcaChain(p),
+  verbs: (p, _h, chain) => pcaVerbs(p, 'pca', chain),
 })
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -560,33 +610,49 @@ export interface IncrementalPcaHyper {
  * incrementalPca.with({ nComponents: 1, batchSize: 3 }).fit({ x }).params.components.length // => 1
  * ```
  */
-export const incrementalPca: IterativeEstimator<IncrementalPcaHyper, IncrementalPcaState, PcaParams, ProjectionVerbs> =
-  iterative<IncrementalPcaHyper, IncrementalPcaState, PcaParams, ProjectionVerbs>({
-    name: 'decomposition/incremental-pca',
-    kind: 'transformer',
-    defaults: { nComponents: 2, batchSize: null, whiten: false },
-    // With `batchSize: null` (5 d rows, the default) the batch size is not a knob of the space.
-    hyperSpace: (h) =>
-      dict({
-        nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
-        ...(h.batchSize === null
-          ? {}
-          : { batchSize: int(2, Math.max(1000, h.batchSize), { default: h.batchSize, label: 'batch size' }) }),
-      }),
-    algorithm: (data, h) => {
-      const m = matrixView(data.x, 'incrementalPca', { minSamples: 2 })
-      const batches = batchRanges(m.n, h.batchSize ?? 5 * m.d, h.nComponents)
-      if (batches.some(([a, b]) => b - a < h.nComponents))
-        throw new OmaiError('value', 'incrementalPca: every batch needs at least nComponents rows')
-      return incrementalPcaAlgorithm(data.x, h.nComponents, batches)
-    },
-    maxSteps: (h, data) => {
-      const m = matrixView(data.x, 'incrementalPca', { minSamples: 2 })
-      return batchRanges(m.n, h.batchSize ?? 5 * m.d, h.nComponents).length
-    },
-    params: (s, _data, h) => paramsOf(s, h.whiten),
-    verbs: (p) => pcaVerbs(p, 'incrementalpca'),
-  })
+export const incrementalPca: ObservableTransformer<
+  IncrementalPcaHyper,
+  IncrementalPcaState,
+  PcaParams,
+  ProjectionVerbs,
+  IncrementalPcaFitChannels
+> = observable<
+  IncrementalPcaHyper,
+  IncrementalPcaState,
+  PcaParams,
+  ProjectionVerbs,
+  never,
+  TransformerAnswers,
+  IncrementalPcaFitChannels,
+  ProjectionPredictChannels
+>({
+  name: 'decomposition/incremental-pca',
+  kind: 'transformer',
+  defaults: { nComponents: 2, batchSize: null, whiten: false },
+  // With `batchSize: null` (5 d rows, the default) the batch size is not a knob of the space.
+  hyperSpace: (h) =>
+    dict({
+      nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
+      ...(h.batchSize === null
+        ? {}
+        : { batchSize: int(2, Math.max(1000, h.batchSize), { default: h.batchSize, label: 'batch size' }) }),
+    }),
+  algorithm: (data, h) => {
+    const m = matrixView(data.x, 'incrementalPca', { minSamples: 2 })
+    const batches = batchRanges(m.n, h.batchSize ?? 5 * m.d, h.nComponents)
+    if (batches.some(([a, b]) => b - a < h.nComponents))
+      throw new OmaiError('value', 'incrementalPca: every batch needs at least nComponents rows')
+    return incrementalPcaAlgorithm(data.x, h.nComponents, batches)
+  },
+  maxSteps: (h, data) => {
+    const m = matrixView(data.x, 'incrementalPca', { minSamples: 2 })
+    return batchRanges(m.n, h.batchSize ?? 5 * m.d, h.nComponents).length
+  },
+  params: (s, _data, h) => paramsOf(s, h.whiten),
+  channels: { fit: INCREMENTAL_PCA_FIT, predict: PROJECTION_PREDICT },
+  chain: (p) => pcaChain(p),
+  verbs: (p, _h, chain) => pcaVerbs(p, 'incrementalpca', chain),
+})
 
 // ---------------------------------------------------------------------------------------------------------------
 // Sparse PCA
@@ -755,6 +821,37 @@ export interface SparsePcaVerbs {
 }
 
 /**
+ * The steps behind a sparse PCA score: the centred row, its projections on the sparse components and the ridge solve
+ * that shares them out among components that overlap, `(C C' + ridge I)^-1 C (x - mean)`.
+ */
+function sparseProjectionChain(p: PcaParams, ridge: number): Chain<TransformerAnswers, SparsePcaPredictChannels> {
+  const c = p.components
+  const k = c.length
+  const gram = mm(c, tr(c)).map((row, i) => row.map((v, j) => v + (i === j ? ridge : 0)))
+  const solve = k === 0 ? [] : (toFlat(linalg.inv(gram)) as number[])
+  const gramInv = Array.from({ length: k }, (_, i) => solve.slice(i * k, (i + 1) * k))
+  return (x, step) => {
+    const projection = { weights: c, d: p.mean.length, mean: p.mean }
+    const { centred: inputs, transformed: projections } = projectionSteps(x, step, projection, 'query/projections')
+    return {
+      answers: {
+        transformed: step('transformed', () => {
+          const raw = projections()
+          const n = raw.shape[0] ?? 0
+          const flat = toFlat(raw)
+          const rows = Array.from({ length: n }, (_, i) => flat.slice(i * k, (i + 1) * k))
+          return fromStorage(Float64Array.from(mm(rows, gramInv).flat()), [n, k], 'float64')
+        }),
+      },
+      channels: {
+        'query/centred': inputs,
+        'query/projections': projections as Step<Tensor<'float64'>>,
+      },
+    }
+  }
+}
+
+/**
  * Sparse PCA on the iterative base: one sparse component per step, reported in the params in order of explained
  * variance. Scores are the ridge least-squares coefficients
  * of the centred rows on the (non-orthogonal) components, as scikit-learn's `SparsePCA.transform`.
@@ -767,11 +864,22 @@ export interface SparsePcaVerbs {
  * sparsePca.with({ nComponents: 1, alpha: 0.6 }).fit({ x }).params.components.length // => 1
  * ```
  */
-export const sparsePca: IterativeEstimator<SparsePcaHyper, PcaState, PcaParams, SparsePcaVerbs> = iterative<
+export const sparsePca: ObservableTransformer<
   SparsePcaHyper,
   PcaState,
   PcaParams,
-  SparsePcaVerbs
+  SparsePcaVerbs,
+  PcaFitChannels,
+  SparsePcaPredictChannels
+> = observable<
+  SparsePcaHyper,
+  PcaState,
+  PcaParams,
+  SparsePcaVerbs,
+  never,
+  TransformerAnswers,
+  PcaFitChannels,
+  SparsePcaPredictChannels
 >({
   name: 'decomposition/sparse-pca',
   kind: 'transformer',
@@ -784,23 +892,14 @@ export const sparsePca: IterativeEstimator<SparsePcaHyper, PcaState, PcaParams, 
   algorithm: (data, h) => sparsePcaAlgorithm(data.x, h.nComponents, { alpha: h.alpha }),
   maxSteps: (h) => h.nComponents,
   params: (s, data) => byVariance(paramsOf(s, false), data.x),
-  verbs: (p, h) => {
+  channels: { fit: PCA_FIT, predict: SPARSE_PCA_PREDICT },
+  chain: (p, h) => sparseProjectionChain(p, h.ridgeAlpha),
+  verbs: (p, _h, chain) => {
     const c = p.components
-    const d = p.mean.length
-    const k = c.length
-    // Scores: (C C^T + ridge I)^-1 C (x - mean)^T.
-    const gram = mm(c, tr(c)).map((row, i) => row.map((v, j) => v + (i === j ? h.ridgeAlpha : 0)))
-    const solve = k === 0 ? [] : (toFlat(linalg.inv(gram)) as number[])
-    const gramInv = Array.from({ length: k }, (_, i) => solve.slice(i * k, (i + 1) * k))
     return {
-      transform: (x) => {
-        const raw = project(x, p.mean, c)
-        const n = raw.shape[0] ?? 0
-        const rows = Array.from({ length: n }, (_, i) => toFlat(raw).slice(i * k, (i + 1) * k))
-        return fromStorage(Float64Array.from(mm(rows, gramInv).flat()), [n, k], 'float64')
-      },
+      transform: (x) => chain(x).answers.transformed(),
       inverseTransform: (z) => reconstruct(z, p.mean, c),
-      nFeaturesIn: d,
+      nFeaturesIn: p.mean.length,
       featureNamesOut: () => c.map((_, i) => `sparsepca${i}`),
     }
   },

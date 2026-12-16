@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { normal } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
@@ -40,7 +40,14 @@ import {
 } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
 import { flipSigns } from './_linear.ts'
-import { batchRanges, type PcaParams, type ProjectionVerbs, pcaVerbs } from './pca.ts'
+import {
+  type ObservableTransformer,
+  OJA_FIT,
+  type OjaFitChannels,
+  PROJECTION_PREDICT,
+  type ProjectionPredictChannels,
+} from './channels.ts'
+import { batchRanges, type PcaParams, type ProjectionVerbs, pcaChain, pcaVerbs } from './pca.ts'
 
 /** The two forms of the rule: the subspace rule (any basis of the principal subspace) and Sanger's rule (the axes, in order). */
 export type OjaRule = 'subspace' | 'sanger'
@@ -298,54 +305,62 @@ function paramsOf(s: OjaState, x: TensorLike, whiten: boolean): PcaParams {
  * ojaPca.with({ nComponents: 1, batchSize: 4, epochs: 40 }).fit({ x }, { key: key(0) }).params.components.length // => 1
  * ```
  */
-export const ojaPca: IterativeEstimator<OjaPcaHyper, OjaState, PcaParams, ProjectionVerbs> = iterative<
-  OjaPcaHyper,
-  OjaState,
-  PcaParams,
-  ProjectionVerbs
->({
-  name: 'decomposition/oja-pca',
-  kind: 'transformer',
-  defaults: {
-    nComponents: 2,
-    rate: 0.2,
-    decay: 0,
-    batchSize: 10,
-    epochs: 5,
-    rule: 'subspace',
-    orthonormalise: 'qr',
-    normalise: true,
-    centre: true,
-    update: 'batch',
-    whiten: false,
-  },
-  hyperSpace: (h) =>
-    dict({
-      nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
-      rate: real(1e-3, 2, { default: h.rate, log: true, label: 'rate' }),
-      decay: real(0, 1, { default: h.decay, label: 'decay' }),
-      batchSize: int(1, 1000, { default: h.batchSize, label: 'batch size' }),
-      epochs: int(1, 100, { default: h.epochs, label: 'passes' }),
-      rule: choice(['subspace', 'sanger'] as const, { default: h.rule, label: 'rule' }),
-      orthonormalise: choice(['qr', 'none'] as const, { default: h.orthonormalise, label: 'orthonormalise' }),
-      normalise: bool({ default: h.normalise, label: 'scale the step' }),
-      centre: bool({ default: h.centre, label: 'centre' }),
-      update: choice(['batch', 'row'] as const, { default: h.update, label: 'update' }),
-    }),
-  algorithm: (data, h) =>
-    ojaPcaAlgorithm(data.x, {
-      nComponents: h.nComponents,
-      rate: h.rate,
-      decay: h.decay,
-      batchSize: h.batchSize,
-      epochs: h.epochs,
-      rule: h.rule,
-      orthonormalise: h.orthonormalise,
-      normalise: h.normalise,
-      centre: h.centre,
-      update: h.update,
-    }),
-  maxSteps: (h, data) => batchRanges(matrixView(data.x, 'ojaPca', { minSamples: 2 }).n, h.batchSize).length * h.epochs,
-  params: (s, data, h) => paramsOf(s, data.x, h.whiten),
-  verbs: (p) => pcaVerbs(p, 'oja'),
-})
+export const ojaPca: ObservableTransformer<OjaPcaHyper, OjaState, PcaParams, ProjectionVerbs, OjaFitChannels> =
+  observable<
+    OjaPcaHyper,
+    OjaState,
+    PcaParams,
+    ProjectionVerbs,
+    never,
+    TransformerAnswers,
+    OjaFitChannels,
+    ProjectionPredictChannels
+  >({
+    name: 'decomposition/oja-pca',
+    kind: 'transformer',
+    defaults: {
+      nComponents: 2,
+      rate: 0.2,
+      decay: 0,
+      batchSize: 10,
+      epochs: 5,
+      rule: 'subspace',
+      orthonormalise: 'qr',
+      normalise: true,
+      centre: true,
+      update: 'batch',
+      whiten: false,
+    },
+    hyperSpace: (h) =>
+      dict({
+        nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
+        rate: real(1e-3, 2, { default: h.rate, log: true, label: 'rate' }),
+        decay: real(0, 1, { default: h.decay, label: 'decay' }),
+        batchSize: int(1, 1000, { default: h.batchSize, label: 'batch size' }),
+        epochs: int(1, 100, { default: h.epochs, label: 'passes' }),
+        rule: choice(['subspace', 'sanger'] as const, { default: h.rule, label: 'rule' }),
+        orthonormalise: choice(['qr', 'none'] as const, { default: h.orthonormalise, label: 'orthonormalise' }),
+        normalise: bool({ default: h.normalise, label: 'scale the step' }),
+        centre: bool({ default: h.centre, label: 'centre' }),
+        update: choice(['batch', 'row'] as const, { default: h.update, label: 'update' }),
+      }),
+    algorithm: (data, h) =>
+      ojaPcaAlgorithm(data.x, {
+        nComponents: h.nComponents,
+        rate: h.rate,
+        decay: h.decay,
+        batchSize: h.batchSize,
+        epochs: h.epochs,
+        rule: h.rule,
+        orthonormalise: h.orthonormalise,
+        normalise: h.normalise,
+        centre: h.centre,
+        update: h.update,
+      }),
+    maxSteps: (h, data) =>
+      batchRanges(matrixView(data.x, 'ojaPca', { minSamples: 2 }).n, h.batchSize).length * h.epochs,
+    params: (s, data, h) => paramsOf(s, data.x, h.whiten),
+    channels: { fit: OJA_FIT, predict: PROJECTION_PREDICT },
+    chain: (p) => pcaChain(p),
+    verbs: (p, _h, chain) => pcaVerbs(p, 'oja', chain),
+  })

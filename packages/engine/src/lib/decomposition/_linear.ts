@@ -59,18 +59,28 @@ export function project(
   components: readonly (readonly number[])[],
   scale?: readonly number[],
 ): Tensor {
-  const d = mean.length
-  const m = matrixView(x, 'transform', { nFeatures: d })
+  const m = matrixView(x, 'transform', { nFeatures: mean.length })
+  return projectCentred(centred(m, mean), m.n, mean.length, components, scale)
+}
+
+/** Projections `[n, k]` of already centred rows (flat `[n, d]`) on `[k, d]` components, optionally divided by `scale`. */
+export function projectCentred(
+  rows: ArrayLike<number>,
+  n: number,
+  d: number,
+  components: readonly (readonly number[])[],
+  scale?: readonly number[],
+): Tensor {
   const k = components.length
-  const out = new Float64Array(m.n * k)
-  for (let i = 0; i < m.n; i++)
+  const out = new Float64Array(n * k)
+  for (let i = 0; i < n; i++)
     for (let c = 0; c < k; c++) {
       let s = 0
       const w = components[c] ?? []
-      for (let j = 0; j < d; j++) s += ((m.data[i * d + j] ?? 0) - (mean[j] ?? 0)) * (w[j] ?? 0)
+      for (let j = 0; j < d; j++) s += (rows[i * d + j] ?? 0) * (w[j] ?? 0)
       out[i * k + c] = s / (scale?.[c] ?? 1)
     }
-  return fromStorage(out, [m.n, k], 'float64')
+  return fromStorage(out, [n, k], 'float64')
 }
 
 /** Reconstructions Z W + mean, optionally scaling the scores back per component. */

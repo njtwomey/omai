@@ -7,21 +7,35 @@
 
 import { OmaiError } from '../base/index.ts'
 import {
-  defineEstimator,
-  type Estimator,
-  type Fitted,
-  type IterativeEstimator,
-  iterative,
+  type Chain,
   type LearnData,
   matrixView,
+  NO_CHANNELS,
+  type NoChannels,
+  observable,
+  observableEstimator,
+  type PredictChain,
   requireTargets,
+  type TransformerAnswers,
 } from '../learn/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { dict, int } from '../space/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike, toArray, toFlat, zeros } from '../tensor/index.ts'
+import { type Algorithm, type ChannelTable, channels, type Steps, stateFromJson, stateToJson } from '../trace/index.ts'
+import { contributionsOf, matrixTensor } from './_chains.ts'
 import { mm, pinvRows, thinSvd, tr } from './_linear.ts'
+import {
+  type DirectTransformer,
+  type ObservableTransformer,
+  PLS_FIT,
+  PLS_PREDICT,
+  PLS_REGRESSION_PREDICT,
+  type PlsFitChannels,
+  type PlsPredictChannels,
+  type ScoreRegressorAnswers,
+  type StandardisedRegressorPredictChannels,
+} from './channels.ts'
 
 /** Which PLS: regression (PLS2), canonical (PLS mode A), CCA (mode B), or the SVD of the cross-covariance. */
 export type PlsVariant = 'regression' | 'canonical' | 'cca' | 'svd'
@@ -294,62 +308,102 @@ function paramsOf(variant: PlsVariant, s: PlsState, b: Blocks): PlsParams {
   return { ...base, xWeights: xW, yWeights: yW, xLoadings: xL, yLoadings: yL, xRotations, yRotations, coef }
 }
 
-function plsVerbs(p: PlsParams): PlsVerbs {
+/**
+ * The steps every PLS model takes with new rows: read them, centre and scale them as in the fit, and project them on the
+ * x rotations. `rows` are the rows as they came, for a regressor whose coefficients are on their own scale.
+ */
+function plsSteps(x: TensorLike, step: Steps, p: PlsParams) {
   const d = p.xMean.length
-  const rows = (x: TensorLike): number[][] => {
+  const k = p.xRotations[0]?.length ?? 0
+  const rows = step('design', () => {
     const m = matrixView(x, 'pls', { nFeatures: d })
     return Array.from({ length: m.n }, (_, i) => Array.from(m.data.subarray(i * d, (i + 1) * d)))
-  }
-  const toTensor = (r: number[][], k: number): Tensor =>
-    fromStorage(Float64Array.from(r.flat()), [r.length, k], 'float64')
-  const predict = (x: TensorLike): number[][] =>
-    rows(x).map((r) =>
-      p.yMean.map(
-        (mu, t) =>
-          (p.coef[t] === undefined
-            ? 0
-            : ddot(
-                p.coef[t],
-                r.map((v, f) => v - (p.xMean[f] ?? 0)),
-              )) + mu,
-      ),
-    )
-  const regression = p.variant === 'regression'
+  })
+  const scaled = step('scaled', () => rows().map((r) => r.map((v, f) => (v - (p.xMean[f] ?? 0)) / (p.xStd[f] ?? 1))))
   return {
-    transform: (x) =>
-      toTensor(
-        p.xRotations.length === 0
-          ? rows(x).map(() => [])
-          : mm(
-              rows(x).map((r) => r.map((v, f) => (v - (p.xMean[f] ?? 0)) / (p.xStd[f] ?? 1))),
-              p.xRotations,
-            ),
-        p.xRotations[0]?.length ?? 0,
-      ),
-    ...(regression
-      ? {
-          predict: (x: TensorLike) => {
-            const y = predict(x)
-            return p.yMean.length === 1
-              ? fromStorage(Float64Array.from(y.map((r) => r[0] ?? 0)), [y.length], 'float64')
-              : toTensor(y, p.yMean.length)
-          },
-          score: (data: LearnData) => {
-            const y = predict(data.x)
-            const truth = toFlat(asTensor(requireTargets(data, 'pls score')))
-            return r2Score(truth, y.flat()).estimate.value
-          },
-        }
-      : {}),
-    nFeaturesIn: d,
+    rows,
+    standardised: step('query/standardised', () => matrixTensor(scaled(), d)),
+    transformed: step('transformed', (): Tensor => {
+      const scores = p.xRotations.length === 0 ? rows().map(() => []) : mm(scaled(), p.xRotations)
+      return matrixTensor(scores, k)
+    }),
   }
 }
 
-const plsEstimator = (
+/** The chain of a PLS transformer: the scores and what each feature added to them. */
+function plsChain(p: PlsParams): Chain<TransformerAnswers, PlsPredictChannels> {
+  const weights = tr(p.xRotations)
+  return (x, step) => {
+    const { standardised, transformed } = plsSteps(x, step, p)
+    return {
+      answers: { transformed },
+      channels: {
+        'query/standardised': standardised,
+        'query/contributions': step('query/contributions', () =>
+          contributionsOf(standardised(), weights, p.xMean.length),
+        ),
+      },
+    }
+  }
+}
+
+/** The chain of PLS regression: the scores, the prediction through the coefficients, and both breakdowns. */
+function plsRegressionChain(p: PlsParams): Chain<ScoreRegressorAnswers, StandardisedRegressorPredictChannels> {
+  const d = p.xMean.length
+  const targets = p.yMean.length
+  const weights = tr(p.xRotations)
+  // A model with no components yet predicts the mean: nothing is added to it.
+  const coef = p.coef.length === targets ? p.coef : (toArray(zeros([targets, d])) as number[][])
+  return (x, step) => {
+    const { rows, standardised, transformed } = plsSteps(x, step, p)
+    const about = step('centred', () => rows().map((r) => r.map((v, f) => v - (p.xMean[f] ?? 0))))
+    const predicted = step('predicted', (): Tensor => {
+      const y = about().map((c) => p.yMean.map((mu, t) => (p.coef[t] === undefined ? 0 : ddot(p.coef[t], c)) + mu))
+      return targets === 1
+        ? fromStorage(Float64Array.from(y.map((r) => r[0] ?? 0)), [y.length], 'float64')
+        : matrixTensor(y, targets)
+    })
+    return {
+      answers: { predicted, transformed },
+      channels: {
+        'query/standardised': standardised,
+        'query/contributions': step('query/contributions', () => contributionsOf(matrixTensor(about(), d), coef, d)),
+        'query/scoreContributions': step('query/scoreContributions', () => contributionsOf(standardised(), weights, d)),
+      },
+    }
+  }
+}
+
+function plsVerbs(
+  p: PlsParams,
+  chain: (x: TensorLike) => PredictChain<TransformerAnswers, unknown>,
+  predict?: (x: TensorLike) => Tensor,
+): PlsVerbs {
+  return {
+    transform: (x) => chain(x).answers.transformed(),
+    ...(predict === undefined
+      ? {}
+      : {
+          predict,
+          score: (data: LearnData) => {
+            const y = toFlat(predict(data.x))
+            const truth = toFlat(asTensor(requireTargets(data, 'pls score')))
+            return r2Score(truth, y).estimate.value
+          },
+        }),
+    nFeaturesIn: p.xMean.length,
+  }
+}
+
+/** A PLS model on the observable base: its predict channels and answers differ between regression and the others. */
+const plsEstimator = <A, Q>(
   variant: 'regression' | 'canonical' | 'cca',
   name: string,
-): IterativeEstimator<PlsHyper, PlsState, PlsParams, PlsVerbs> =>
-  iterative<PlsHyper, PlsState, PlsParams, PlsVerbs>({
+  predict: ChannelTable<Q>,
+  chain: (p: PlsParams) => Chain<A, Q>,
+  verbs: (p: PlsParams, chain: (x: TensorLike) => PredictChain<A, Q>) => PlsVerbs,
+): ObservableTransformer<PlsHyper, PlsState, PlsParams, PlsVerbs, PlsFitChannels, Q, A> =>
+  observable<PlsHyper, PlsState, PlsParams, PlsVerbs, never, A, PlsFitChannels, Q>({
     name,
     kind: variant === 'regression' ? 'regressor' : 'transformer',
     defaults: { nComponents: 2, scale: true, maxIter: 500, tol: 1e-6 },
@@ -360,7 +414,9 @@ const plsEstimator = (
     },
     maxSteps: (h) => h.nComponents,
     params: (s, data, h) => paramsOf(variant, s, blocksOf(data, h.scale)),
-    verbs: plsVerbs,
+    channels: { fit: PLS_FIT, predict },
+    chain: (p) => chain(p),
+    verbs: (p, _h, bound) => verbs(p, bound),
   })
 
 /**
@@ -376,9 +432,20 @@ const plsEstimator = (
  * plsRegression.with({ nComponents: 1 }).fit({ x, y }).params.xWeights.length // => 2
  * ```
  */
-export const plsRegression: IterativeEstimator<PlsHyper, PlsState, PlsParams, PlsVerbs> = plsEstimator(
+export const plsRegression: ObservableTransformer<
+  PlsHyper,
+  PlsState,
+  PlsParams,
+  PlsVerbs,
+  PlsFitChannels,
+  StandardisedRegressorPredictChannels,
+  ScoreRegressorAnswers
+> = plsEstimator<ScoreRegressorAnswers, StandardisedRegressorPredictChannels>(
   'regression',
   'decomposition/pls-regression',
+  PLS_REGRESSION_PREDICT,
+  plsRegressionChain,
+  (p, chain) => plsVerbs(p, chain, (x) => chain(x).answers.predicted()),
 )
 
 /**
@@ -393,9 +460,19 @@ export const plsRegression: IterativeEstimator<PlsHyper, PlsState, PlsParams, Pl
  * plsCanonical.with({ nComponents: 1 }).fit({ x, y }).params.correlations.length // => 1
  * ```
  */
-export const plsCanonical: IterativeEstimator<PlsHyper, PlsState, PlsParams, PlsVerbs> = plsEstimator(
+export const plsCanonical: ObservableTransformer<
+  PlsHyper,
+  PlsState,
+  PlsParams,
+  PlsVerbs,
+  PlsFitChannels,
+  PlsPredictChannels
+> = plsEstimator<TransformerAnswers, PlsPredictChannels>(
   'canonical',
   'decomposition/pls-canonical',
+  PLS_PREDICT,
+  plsChain,
+  plsVerbs,
 )
 
 /**
@@ -411,7 +488,8 @@ export const plsCanonical: IterativeEstimator<PlsHyper, PlsState, PlsParams, Pls
  * cca.with({ nComponents: 1 }).fit({ x, y }).params.correlations.length // => 1
  * ```
  */
-export const cca: IterativeEstimator<PlsHyper, PlsState, PlsParams, PlsVerbs> = plsEstimator('cca', 'decomposition/cca')
+export const cca: ObservableTransformer<PlsHyper, PlsState, PlsParams, PlsVerbs, PlsFitChannels, PlsPredictChannels> =
+  plsEstimator<TransformerAnswers, PlsPredictChannels>('cca', 'decomposition/cca', PLS_PREDICT, plsChain, plsVerbs)
 
 /** Hyperparameters of {@link plsSvd}. */
 export interface PlsSvdHyper {
@@ -433,11 +511,15 @@ export interface PlsSvdHyper {
  * plsSvd({ nComponents: 1 }).fit({ x, y }).params.xWeights.length // => 2
  * ```
  */
-export function plsSvd(hyper: Partial<PlsSvdHyper> = {}): Estimator<PlsSvdHyper, Fitted<PlsParams> & PlsVerbs> {
-  return defineEstimator<PlsSvdHyper, PlsParams, PlsVerbs>(
+export function plsSvd(
+  hyper: Partial<PlsSvdHyper> = {},
+): DirectTransformer<PlsSvdHyper, PlsParams, PlsVerbs, PlsPredictChannels> {
+  return observableEstimator<PlsSvdHyper, PlsParams, PlsVerbs, TransformerAnswers, NoChannels, PlsPredictChannels>(
     {
       name: 'decomposition/pls-svd',
       kind: 'transformer',
+      defaults: { nComponents: 2, scale: true },
+      channels: { fit: NO_CHANNELS, predict: PLS_PREDICT },
       hyperSpace: (h) => dict({ nComponents: int(1, 20, { default: h.nComponents, label: 'components' }) }),
       fit: (data, h) => {
         const b = blocksOf(data, h.scale)
@@ -476,7 +558,8 @@ export function plsSvd(hyper: Partial<PlsSvdHyper> = {}): Estimator<PlsSvdHyper,
           coef: [],
         }
       },
-      methods: plsVerbs,
+      chain: plsChain,
+      verbs: (p, _h, chain) => plsVerbs(p, chain),
     },
     { nComponents: 2, scale: true, ...hyper },
   )

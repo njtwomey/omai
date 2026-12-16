@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { matrixView, observable } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { proxL1 } from '../optim/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -36,6 +36,15 @@ import {
   zeros,
 } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
+import { contributionsOf } from './_chains.ts'
+import {
+  CONTRIBUTION_PREDICT,
+  type ContributionPredictChannels,
+  type ObservableTransformer,
+  ROBUST_PCA_FIT,
+  type RobustPcaAnswers,
+  type RobustPcaFitChannels,
+} from './channels.ts'
 
 /** The two solvers: Candès' fixed penalty (ADMM) and the inexact augmented Lagrange multiplier method of Lin et al., which grows it. */
 export type RobustPcaSolver = 'admm' | 'alm'
@@ -258,6 +267,11 @@ export interface RobustPcaVerbs {
   readonly featureNamesOut: (input?: readonly string[]) => string[]
 }
 
+/** The axes of the low-rank part `[rank, features]`. */
+function subspaceOf(p: RobustPcaParams): Tensor {
+  return (p.components.length === 0 ? zeros([0, p.low[0]?.length ?? 0]) : tensor(p.components)) as Tensor
+}
+
 function paramsOf(s: RobustPcaState, h: RobustPcaHyper, rows: number, cols: number): RobustPcaParams {
   const lambda = h.lambda ?? 1 / Math.sqrt(Math.max(rows, cols))
   const components = s.rank === 0 ? [] : (toArray(linalg.svd(s.low).vh) as number[][]).slice(0, s.rank)
@@ -288,11 +302,23 @@ function paramsOf(s: RobustPcaState, h: RobustPcaHyper, rows: number, cols: numb
  * robustPca.with({ solver: 'alm' }).fit({ x }).params.rank // => 1
  * ```
  */
-export const robustPca: IterativeEstimator<RobustPcaHyper, RobustPcaState, RobustPcaParams, RobustPcaVerbs> = iterative<
+export const robustPca: ObservableTransformer<
   RobustPcaHyper,
   RobustPcaState,
   RobustPcaParams,
-  RobustPcaVerbs
+  RobustPcaVerbs,
+  RobustPcaFitChannels,
+  ContributionPredictChannels,
+  RobustPcaAnswers
+> = observable<
+  RobustPcaHyper,
+  RobustPcaState,
+  RobustPcaParams,
+  RobustPcaVerbs,
+  never,
+  RobustPcaAnswers,
+  RobustPcaFitChannels,
+  ContributionPredictChannels
 >({
   name: 'decomposition/robust-pca',
   kind: 'transformer',
@@ -315,15 +341,34 @@ export const robustPca: IterativeEstimator<RobustPcaHyper, RobustPcaState, Robus
     const m = matrixView(data.x, 'robustPca')
     return paramsOf(s, h, m.n, m.d)
   },
-  verbs: (p) => {
+  channels: { fit: ROBUST_PCA_FIT, predict: CONTRIBUTION_PREDICT },
+  chain: (p) => {
     const d = p.low[0]?.length ?? 0
-    const vt = (p.components.length === 0 ? zeros([0, d]) : tensor(p.components)) as Tensor
-    const project = (x: TensorLike): Tensor => matmul(matrixOf(x, 'robustPca'), swapaxes(vt, 0, 1)) as Tensor
+    const vt = subspaceOf(p)
+    return (x, step) => {
+      const rows = step('design', () => matrixOf(x, 'robustPca') as Tensor)
+      const transformed = step('transformed', () => matmul(rows(), swapaxes(vt, 0, 1)) as Tensor)
+      const lowRank = step('lowRank', () => matmul(transformed(), vt) as Tensor)
+      return {
+        answers: { transformed, lowRank, sparsePart: step('sparsePart', () => sub(rows(), lowRank()) as Tensor) },
+        channels: {
+          // The projection checks the width of the rows, which the broadcast below would let through.
+          'query/contributions': step('query/contributions', () => {
+            transformed()
+            return contributionsOf(rows(), p.components, d)
+          }),
+        },
+      }
+    }
+  },
+  verbs: (p, _h, chain) => {
+    const d = p.low[0]?.length ?? 0
+    const vt = subspaceOf(p)
     return {
-      transform: project,
+      transform: (x) => chain(x).answers.transformed(),
       inverseTransform: (z) => matmul(z, vt) as Tensor,
-      lowRank: (x) => matmul(project(x), vt) as Tensor,
-      sparsePart: (x) => sub(matrixOf(x, 'robustPca'), matmul(project(x), vt)) as Tensor,
+      lowRank: (x) => chain(x).answers.lowRank(),
+      sparsePart: (x) => chain(x).answers.sparsePart(),
       nFeaturesIn: d,
       featureNamesOut: () => p.components.map((_, i) => `robustpca${i}`),
     }

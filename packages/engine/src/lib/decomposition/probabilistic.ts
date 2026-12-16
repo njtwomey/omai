@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, matrixView } from '../learn/index.ts'
+import { type Chain, type LearnData, matrixView, observable, type PredictChain } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import {
@@ -33,9 +33,20 @@ import {
   divergedIfNotFinite,
   stateFromJson,
   stateToJson,
+  steps,
   toleranceStop,
 } from '../trace/index.ts'
-import { centred, columnMeans, thinSvd } from './_linear.ts'
+import { centred, columnMeans, projectCentred, thinSvd } from './_linear.ts'
+import {
+  FACTOR_ANALYSIS_FIT,
+  type FactorAnalysisFitChannels,
+  LATENT_PREDICT,
+  type LatentAnswers,
+  type LatentPredictChannels,
+  type ObservableTransformer,
+  PCA_FIT,
+  type PcaFitChannels,
+} from './channels.ts'
 import { type PcaState, pcaSvdAlgorithm } from './pca.ts'
 
 /** A linear-Gaussian latent model x = W^T z + mean + noise, z ~ N(0, I), noise ~ N(0, diag(psi)). */
@@ -77,19 +88,8 @@ export function latentCovariance(p: LatentGaussianParams): number[][] {
   )
 }
 
-/**
- * The verbs of a latent-Gaussian model: E[z | x] = (I + W Psi^-1 W^T)^-1 W Psi^-1 (x - mean) and Gaussian log
- * densities under the model covariance.
- *
- * @param p - The parameters.
- * @returns The verbs.
- * @example
- * ```ts
- * import { latentVerbs } from 'omai-engine/decomposition'
- * latentVerbs({ mean: [0], components: [[1]], noiseVariance: [1] }).nFeaturesIn // => 1
- * ```
- */
-export function latentVerbs(p: LatentGaussianParams): LatentVerbs {
+/** The steps behind a latent variable model's posterior mean and log density. */
+function latentChain(p: LatentGaussianParams): Chain<LatentAnswers, LatentPredictChannels> {
   const d = p.mean.length
   const k = p.components.length
   const wpsi = p.components.map((w) => w.map((v, j) => v / (p.noiseVariance[j] ?? 1)))
@@ -108,43 +108,91 @@ export function latentVerbs(p: LatentGaussianParams): LatentVerbs {
   // A model with no components, such as the empty first state of a session, may have no noise either and so no density:
   // its covariance is inverted only when a score is asked for, and its transform is the empty [n, 0].
   const known = k === 0 ? undefined : density()
-  const logpdf = (x: TensorLike): number[] => {
-    const m = matrixView(x, 'latent score', { nFeatures: d })
-    const { precision, logdet } = known ?? density()
-    return Array.from({ length: m.n }, (_, i) => {
-      let q = 0
-      for (let a = 0; a < d; a++)
-        for (let b = 0; b < d; b++)
-          q +=
-            ((m.data[i * d + a] ?? 0) - (p.mean[a] ?? 0)) *
-            (precision[a * d + b] ?? 0) *
-            ((m.data[i * d + b] ?? 0) - (p.mean[b] ?? 0))
-      return -0.5 * (q + d * Math.log(2 * Math.PI) + logdet)
+  return (x, step) => {
+    // Each answer refuses bad rows under the name of its verb; the centred rows are computed once for both.
+    const read = step('design', () => matrixView(x, 'transform', { nFeatures: d }))
+    const scored = step('design/score', () => matrixView(x, 'latent score', { nFeatures: d }))
+    const inputs = step('query/centred', () => {
+      const m = read()
+      return fromStorage(centred(m, p.mean), [m.n, d], 'float64') as Tensor<'float64'>
     })
-  }
-  return {
-    transform: (x) => {
-      const m = matrixView(x, 'transform', { nFeatures: d })
-      const out = new Float64Array(m.n * k)
-      for (let i = 0; i < m.n; i++) {
-        const proj = wpsi.map((w) => w.reduce((s, v, j) => s + v * ((m.data[i * d + j] ?? 0) - (p.mean[j] ?? 0)), 0))
-        for (let a = 0; a < k; a++) {
-          let s = 0
-          for (let b = 0; b < k; b++) s += (proj[b] ?? 0) * (covZ[b * k + a] ?? 0)
-          out[i * k + a] = s
-        }
+    const projections = step('query/projections', () => {
+      const rows = inputs()
+      return projectCentred(rows.data as Float64Array, rows.shape[0] as number, d, wpsi) as Tensor<'float64'>
+    })
+    const dens = step('density', () => known ?? density())
+    const mahalanobis = step('query/mahalanobis', () => {
+      scored()
+      const { precision } = dens()
+      const rows = inputs()
+      const c = rows.data as Float64Array
+      const out = new Float64Array(rows.shape[0] as number)
+      for (let i = 0; i < out.length; i++) {
+        let q = 0
+        for (let a = 0; a < d; a++)
+          for (let b = 0; b < d; b++) q += (c[i * d + a] ?? 0) * (precision[a * d + b] ?? 0) * (c[i * d + b] ?? 0)
+        out[i] = q
       }
-      return fromStorage(out, [m.n, k], 'float64')
-    },
-    scoreSamples: (x) => {
-      const v = logpdf(x)
-      return fromStorage(Float64Array.from(v), [v.length], 'float64')
-    },
+      return fromStorage(out, [out.length], 'float64') as Tensor<'float64'>
+    })
+    return {
+      answers: {
+        transformed: step('transformed', () => {
+          const proj = projections()
+          const n = proj.shape[0] as number
+          const flat = proj.data as Float64Array
+          const out = new Float64Array(n * k)
+          for (let i = 0; i < n; i++)
+            for (let a = 0; a < k; a++) {
+              let s = 0
+              for (let b = 0; b < k; b++) s += (flat[i * k + b] ?? 0) * (covZ[b * k + a] ?? 0)
+              out[i * k + a] = s
+            }
+          return fromStorage(out, [n, k], 'float64')
+        }),
+        logDensity: step('logDensity', () => {
+          const q = mahalanobis()
+          const { logdet } = dens()
+          const out = Float64Array.from(q.data as Float64Array, (v) => -0.5 * (v + d * Math.log(2 * Math.PI) + logdet))
+          return fromStorage(out, [out.length], 'float64')
+        }),
+      },
+      channels: { 'query/centred': inputs, 'query/projections': projections, 'query/mahalanobis': mahalanobis },
+    }
+  }
+}
+
+/**
+ * The verbs of a latent-Gaussian model: E[z | x] = (I + W Psi^-1 W^T)^-1 W Psi^-1 (x - mean) and Gaussian log
+ * densities under the model covariance.
+ *
+ * @param p - The parameters.
+ * @returns The verbs.
+ * @example
+ * ```ts
+ * import { latentVerbs } from 'omai-engine/decomposition'
+ * latentVerbs({ mean: [0], components: [[1]], noiseVariance: [1] }).nFeaturesIn // => 1
+ * ```
+ */
+export function latentVerbs(
+  p: LatentGaussianParams,
+  chain?: (x: TensorLike) => PredictChain<LatentAnswers, LatentPredictChannels>,
+): LatentVerbs {
+  let made: Chain<LatentAnswers, LatentPredictChannels> | undefined
+  const run =
+    chain ??
+    ((x: TensorLike) => {
+      made ??= latentChain(p)
+      return made(x, steps())
+    })
+  return {
+    transform: (x) => run(x).answers.transformed(),
+    scoreSamples: (x) => run(x).answers.logDensity(),
     score: (data) => {
-      const v = logpdf(data.x)
+      const v = toFlat(run(data.x).answers.logDensity())
       return v.reduce((a, b) => a + b, 0) / v.length
     },
-    nFeaturesIn: d,
+    nFeaturesIn: p.mean.length,
   }
 }
 
@@ -170,31 +218,49 @@ export interface ProbabilisticPcaHyper {
  * probabilisticPca.with({ nComponents: 1 }).fit({ x }).params.components.length // => 1
  * ```
  */
-export const probabilisticPca: IterativeEstimator<ProbabilisticPcaHyper, PcaState, LatentGaussianParams, LatentVerbs> =
-  iterative<ProbabilisticPcaHyper, PcaState, LatentGaussianParams, LatentVerbs>({
-    name: 'decomposition/probabilistic-pca',
-    kind: 'transformer',
-    defaults: { nComponents: null },
-    // With `nComponents: null` (min(n, d) - 1, the default) the count is not a knob of the space.
-    hyperSpace: (h) =>
-      dict(h.nComponents === null ? {} : { nComponents: int(1, 50, { default: h.nComponents, label: 'components' }) }),
-    algorithm: (data, h) => {
-      const m = matrixView(data.x, 'probabilisticPca', { minSamples: 2 })
-      return pcaSvdAlgorithm(data.x, h.nComponents ?? Math.max(1, Math.min(m.n, m.d) - 1))
-    },
-    maxSteps: () => 1,
-    params: (s) => {
-      const s2 = s.noiseVariance
-      return {
-        mean: s.mean,
-        components: s.components.map((w, c) =>
-          w.map((v) => v * Math.sqrt(Math.max(0, (s.explainedVariance[c] ?? 0) - s2))),
-        ),
-        noiseVariance: s.mean.map(() => s2),
-      }
-    },
-    verbs: latentVerbs,
-  })
+export const probabilisticPca: ObservableTransformer<
+  ProbabilisticPcaHyper,
+  PcaState,
+  LatentGaussianParams,
+  LatentVerbs,
+  PcaFitChannels,
+  LatentPredictChannels,
+  LatentAnswers
+> = observable<
+  ProbabilisticPcaHyper,
+  PcaState,
+  LatentGaussianParams,
+  LatentVerbs,
+  never,
+  LatentAnswers,
+  PcaFitChannels,
+  LatentPredictChannels
+>({
+  name: 'decomposition/probabilistic-pca',
+  kind: 'transformer',
+  defaults: { nComponents: null },
+  // With `nComponents: null` (min(n, d) - 1, the default) the count is not a knob of the space.
+  hyperSpace: (h) =>
+    dict(h.nComponents === null ? {} : { nComponents: int(1, 50, { default: h.nComponents, label: 'components' }) }),
+  algorithm: (data, h) => {
+    const m = matrixView(data.x, 'probabilisticPca', { minSamples: 2 })
+    return pcaSvdAlgorithm(data.x, h.nComponents ?? Math.max(1, Math.min(m.n, m.d) - 1))
+  },
+  maxSteps: () => 1,
+  params: (s) => {
+    const s2 = s.noiseVariance
+    return {
+      mean: s.mean,
+      components: s.components.map((w, c) =>
+        w.map((v) => v * Math.sqrt(Math.max(0, (s.explainedVariance[c] ?? 0) - s2))),
+      ),
+      noiseVariance: s.mean.map(() => s2),
+    }
+  },
+  channels: { fit: PCA_FIT, predict: LATENT_PREDICT },
+  chain: latentChain,
+  verbs: (p, _h, chain) => latentVerbs(p, chain),
+})
 
 // ---------------------------------------------------------------------------------------------------------------
 // Rotations
@@ -504,12 +570,24 @@ export interface FactorAnalysisHyper {
  * factorAnalysis.with({ nComponents: 1 }).fit({ x }).params.components.length // => 1
  * ```
  */
-export const factorAnalysis: IterativeEstimator<
+export const factorAnalysis: ObservableTransformer<
   FactorAnalysisHyper,
   FactorAnalysisState,
   LatentGaussianParams,
-  LatentVerbs
-> = iterative<FactorAnalysisHyper, FactorAnalysisState, LatentGaussianParams, LatentVerbs>({
+  LatentVerbs,
+  FactorAnalysisFitChannels,
+  LatentPredictChannels,
+  LatentAnswers
+> = observable<
+  FactorAnalysisHyper,
+  FactorAnalysisState,
+  LatentGaussianParams,
+  LatentVerbs,
+  never,
+  LatentAnswers,
+  FactorAnalysisFitChannels,
+  LatentPredictChannels
+>({
   name: 'decomposition/factor-analysis',
   kind: 'transformer',
   defaults: { nComponents: 2, tol: 1e-2, maxIter: 1000, rotation: 'none' },
@@ -530,5 +608,7 @@ export const factorAnalysis: IterativeEstimator<
     }
     return { mean: columnMeans(m), components, noiseVariance: s.psi }
   },
-  verbs: latentVerbs,
+  channels: { fit: FACTOR_ANALYSIS_FIT, predict: LATENT_PREDICT },
+  chain: latentChain,
+  verbs: (p, _h, chain) => latentVerbs(p, chain),
 })

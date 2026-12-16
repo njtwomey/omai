@@ -11,7 +11,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { componentsRecord } from '../exposition/index.ts'
-import { type IterativeEstimator, iterative } from '../learn/index.ts'
+import { observable, type TransformerAnswers } from '../learn/index.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
@@ -19,6 +19,7 @@ import {
   asRows,
   coherenceOf,
   type DictionaryVerbs,
+  dictionaryChain,
   dictionaryContract,
   dictionaryVerbs,
   encode,
@@ -33,6 +34,14 @@ import {
   updateAtoms,
 } from './_dictionary.ts'
 import { mm, tr } from './_linear.ts'
+import {
+  CODING_PREDICT,
+  type CodingPredictChannels,
+  type DictionaryPath,
+  MINI_BATCH_DICTIONARY_FIT,
+  type MiniBatchDictionaryFitChannels,
+  type ObservableTransformer,
+} from './channels.ts'
 import type { DictionaryInit } from './dictionary-learning.ts'
 import { type SparseCodeAlgorithm, sparseCode } from './sparse-coding.ts'
 
@@ -316,12 +325,25 @@ export type MiniBatchDictionaryLearningParams = {
  * f.params.components.length // => 2
  * ```
  */
-export const miniBatchDictionaryLearning: IterativeEstimator<
+export const miniBatchDictionaryLearning: ObservableTransformer<
   MiniBatchDictionaryLearningHyper,
   MiniBatchState,
   MiniBatchDictionaryLearningParams,
-  DictionaryVerbs
-> = iterative<MiniBatchDictionaryLearningHyper, MiniBatchState, MiniBatchDictionaryLearningParams, DictionaryVerbs>({
+  DictionaryVerbs,
+  MiniBatchDictionaryFitChannels,
+  CodingPredictChannels,
+  TransformerAnswers,
+  DictionaryPath
+> = observable<
+  MiniBatchDictionaryLearningHyper,
+  MiniBatchState,
+  MiniBatchDictionaryLearningParams,
+  DictionaryVerbs,
+  DictionaryPath,
+  TransformerAnswers,
+  MiniBatchDictionaryFitChannels,
+  CodingPredictChannels
+>({
   name: 'decomposition/mini-batch-dictionary-learning',
   kind: 'transformer',
   defaults: {
@@ -393,7 +415,9 @@ export const miniBatchDictionaryLearning: IterativeEstimator<
       components: s.dictionary,
     }),
   ],
-  verbs: (p, h) => dictionaryVerbs(p.components, h),
+  channels: { fit: MINI_BATCH_DICTIONARY_FIT, predict: CODING_PREDICT },
+  chain: (p, h) => dictionaryChain(p.components, h),
+  verbs: (p, h, chain) => dictionaryVerbs(p.components, h, chain),
 })
 
 /** The result of {@link dictLearningOnline}. */

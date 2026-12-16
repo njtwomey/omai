@@ -6,7 +6,7 @@
  */
 
 import { OmaiError, toRows } from '../base/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { type Key, normal } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
@@ -19,7 +19,15 @@ import {
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
+import { solveChain } from './_chains.ts'
 import { mm, thinSvd, tr } from './_linear.ts'
+import {
+  NMF_FIT,
+  NMF_PREDICT,
+  type NmfFitChannels,
+  type NmfPredictChannels,
+  type ObservableTransformer,
+} from './channels.ts'
 
 /** The divergence NMF minimises: squared Frobenius (beta = 2) or generalised Kullback-Leibler (beta = 1). */
 export type NmfLoss = 'frobenius' | 'kullback-leibler'
@@ -371,49 +379,45 @@ const toTensor = (rows: number[][]): Tensor =>
  * nmf.with({ nComponents: 2, maxIter: 100 }).fit({ x }).params.components.length // => 2
  * ```
  */
-export const nmf: IterativeEstimator<NmfHyper, NmfState, NmfParams, NmfVerbs> = iterative<
-  NmfHyper,
-  NmfState,
-  NmfParams,
-  NmfVerbs
->({
-  name: 'decomposition/nmf',
-  kind: 'transformer',
-  defaults: {
-    nComponents: 2,
-    betaLoss: 'frobenius',
-    solver: 'mu',
-    init: 'nndsvda',
-    wInit: null,
-    hInit: null,
-    maxIter: 200,
-    tol: 1e-4,
-  },
-  hyperSpace: (h) =>
-    dict({
-      nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
-      betaLoss: choice(['frobenius', 'kullback-leibler'] as const, { default: h.betaLoss, label: 'beta divergence' }),
-      solver: choice(['mu', 'hals'] as const, { default: h.solver }),
-      maxIter: int(1, 1000, { default: h.maxIter, label: 'updates' }),
+export const nmf: ObservableTransformer<NmfHyper, NmfState, NmfParams, NmfVerbs, NmfFitChannels, NmfPredictChannels> =
+  observable<NmfHyper, NmfState, NmfParams, NmfVerbs, never, TransformerAnswers, NmfFitChannels, NmfPredictChannels>({
+    name: 'decomposition/nmf',
+    kind: 'transformer',
+    defaults: {
+      nComponents: 2,
+      betaLoss: 'frobenius',
+      solver: 'mu',
+      init: 'nndsvda',
+      wInit: null,
+      hInit: null,
+      maxIter: 200,
+      tol: 1e-4,
+    },
+    hyperSpace: (h) =>
+      dict({
+        nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
+        betaLoss: choice(['frobenius', 'kullback-leibler'] as const, { default: h.betaLoss, label: 'beta divergence' }),
+        solver: choice(['mu', 'hals'] as const, { default: h.solver }),
+        maxIter: int(1, 1000, { default: h.maxIter, label: 'updates' }),
+      }),
+    algorithm: (data, h, key) => {
+      const x = asRows(data.x, 'nmf')
+      const { w: w0, h: h0 } = initialNmfFactors(x, h, key)
+      return nmfAlgorithm(x, w0, h0, { loss: h.betaLoss, solver: h.solver, tol: h.tol })
+    },
+    maxSteps: (h) => h.maxIter,
+    params: (s, _data, h) => ({
+      components: s.h,
+      weights: s.w,
+      reconstructionErr: s.error,
+      betaLoss: h.betaLoss,
+      solver: h.solver,
     }),
-  algorithm: (data, h, key) => {
-    const x = asRows(data.x, 'nmf')
-    const { w: w0, h: h0 } = initialNmfFactors(x, h, key)
-    return nmfAlgorithm(x, w0, h0, { loss: h.betaLoss, solver: h.solver, tol: h.tol })
-  },
-  maxSteps: (h) => h.maxIter,
-  params: (s, _data, h) => ({
-    components: s.h,
-    weights: s.w,
-    reconstructionErr: s.error,
-    betaLoss: h.betaLoss,
-    solver: h.solver,
-  }),
-  verbs: (p) => {
-    const d = p.components[0]?.length ?? 0
-    const k = p.components.length
-    return {
-      transform: (x) => {
+    channels: { fit: NMF_FIT, predict: NMF_PREDICT },
+    chain: (p) => {
+      const d = p.components[0]?.length ?? 0
+      const k = p.components.length
+      return solveChain((x) => {
         const rows = asRows(x, 'nmf transform', d)
         const avg = Math.sqrt(rows.flat().reduce((a, v) => a + v, 0) / Math.max(1, rows.length * d) / k)
         const w0 = rows.map(() => new Array<number>(k).fill(avg || 1e-3))
@@ -421,10 +425,16 @@ export const nmf: IterativeEstimator<NmfHyper, NmfState, NmfParams, NmfVerbs> = 
           nmfAlgorithm(rows, w0, p.components, { loss: p.betaLoss, solver: p.solver, fixH: true }),
           { maxSteps: 200 },
         )
-        return toTensor(out.state.w)
-      },
-      inverseTransform: (w) => toTensor(mm(asRows(w, 'nmf inverseTransform', k), p.components)),
-      nFeaturesIn: d,
-    }
-  },
-})
+        return { weights: out.state.w, iterations: out.steps }
+      }, p.components)
+    },
+    verbs: (p, _h, chain) => {
+      const d = p.components[0]?.length ?? 0
+      const k = p.components.length
+      return {
+        transform: (x) => chain(x).answers.transformed(),
+        inverseTransform: (w) => toTensor(mm(asRows(w, 'nmf inverseTransform', k), p.components)),
+        nFeaturesIn: d,
+      }
+    },
+  })

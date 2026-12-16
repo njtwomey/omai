@@ -6,12 +6,20 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import { linearMapChain } from './_chains.ts'
 import { flipSigns, project, reconstruct, thinSvd } from './_linear.ts'
+import {
+  CONTRIBUTION_PREDICT,
+  type ContributionPredictChannels,
+  type ObservableTransformer,
+  TRUNCATED_SVD_FIT,
+  type TruncatedSvdFitChannels,
+} from './channels.ts'
 
 /** The state of {@link truncatedSvdAlgorithm}: the axes and their spectrum; empty before the step. */
 export type TruncatedSvdState = {
@@ -172,12 +180,23 @@ export interface TruncatedSvdVerbs {
  * toArray(f.transform([[3, 0]])) // => [[3]]
  * ```
  */
-export const truncatedSvd: IterativeEstimator<
+export const truncatedSvd: ObservableTransformer<
   TruncatedSvdHyper,
   TruncatedSvdState,
   TruncatedSvdState,
-  TruncatedSvdVerbs
-> = iterative<TruncatedSvdHyper, TruncatedSvdState, TruncatedSvdState, TruncatedSvdVerbs>({
+  TruncatedSvdVerbs,
+  TruncatedSvdFitChannels,
+  ContributionPredictChannels
+> = observable<
+  TruncatedSvdHyper,
+  TruncatedSvdState,
+  TruncatedSvdState,
+  TruncatedSvdVerbs,
+  never,
+  TransformerAnswers,
+  TruncatedSvdFitChannels,
+  ContributionPredictChannels
+>({
   name: 'decomposition/truncated-svd',
   kind: 'transformer',
   defaults: { nComponents: 2, solver: 'randomized', nIter: 5, nOversamples: 10 },
@@ -190,11 +209,13 @@ export const truncatedSvd: IterativeEstimator<
     truncatedSvdAlgorithm(data.x, h.nComponents, { solver: h.solver, nIter: h.nIter, nOversamples: h.nOversamples }),
   maxSteps: () => 1,
   params: (s) => s,
-  verbs: (p) => {
+  channels: { fit: TRUNCATED_SVD_FIT, predict: CONTRIBUTION_PREDICT },
+  chain: (p) => linearMapChain({ weights: p.components, d: p.nFeatures }),
+  verbs: (p, _h, chain) => {
     const d = p.nFeatures
     const zero = new Array<number>(d).fill(0)
     return {
-      transform: (x) => project(x, zero, p.components),
+      transform: (x) => chain(x).answers.transformed(),
       inverseTransform: (z) => reconstruct(z, zero, p.components),
       nFeaturesIn: d,
       featureNamesOut: () => p.components.map((_, c) => `truncatedsvd${c}`),

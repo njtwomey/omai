@@ -7,13 +7,15 @@
 
 import { toRows } from '../base/index.ts'
 import { curveSet } from '../exposition/index.ts'
-import { matrixView } from '../learn/index.ts'
+import { type Chain, matrixView, type PredictChain, type TransformerAnswers } from '../learn/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { mutualCoherence } from '../optim/index.ts'
 import { foldIn, type Key, normal, permutation } from '../random/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
 import { type Contract, defineContract, derived } from '../trace/index.ts'
+import { codingChain } from './_chains.ts'
 import { mm, rowsOf, thinSvd, tr } from './_linear.ts'
+import type { CodingPredictChannels } from './channels.ts'
 import {
   coderOptions,
   type SparseCodeAlgorithm,
@@ -208,16 +210,31 @@ export interface DictionaryVerbs {
   readonly nFeaturesIn: number
 }
 
-/** The verbs of a dictionary under the hyperparameters of its transform. */
-export function dictionaryVerbs(components: number[][], h: TransformHyper): DictionaryVerbs {
+/** The steps behind a dictionary's codes: the signed codes, their split if asked and what they rebuild. */
+export function dictionaryChain(
+  components: number[][],
+  h: TransformHyper,
+): Chain<TransformerAnswers, CodingPredictChannels> {
+  const d = components[0]?.length ?? 0
+  return codingChain({
+    code: (x) =>
+      sparseCode(asRows(x, 'dictionary transform', d), components, {
+        ...coderOptions({ ...h, transformAlpha: h.transformAlpha ?? h.alpha }),
+      }),
+    transformed: (code) => (h.splitSign ? splitSign(code) : code),
+    reconstruct: (code) => synthesise(code, components),
+  })
+}
+
+/** The verbs of a dictionary under the hyperparameters of its transform, read from its chain. */
+export function dictionaryVerbs(
+  components: number[][],
+  h: TransformHyper,
+  chain: (x: TensorLike) => PredictChain<TransformerAnswers, CodingPredictChannels>,
+): DictionaryVerbs {
   const d = components[0]?.length ?? 0
   return {
-    transform: (x) => {
-      const code = sparseCode(asRows(x, 'dictionary transform', d), components, {
-        ...coderOptions({ ...h, transformAlpha: h.transformAlpha ?? h.alpha }),
-      })
-      return h.splitSign ? splitSign(code) : code
-    },
+    transform: (x) => chain(x).answers.transformed(),
     inverseTransform: (code) => synthesise(code, components, h.splitSign),
     nFeaturesIn: d,
   }

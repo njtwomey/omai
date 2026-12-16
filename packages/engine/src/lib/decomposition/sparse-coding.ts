@@ -7,12 +7,20 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { defineEstimator, type Estimator, type Fitted, matrixView } from '../learn/index.ts'
+import {
+  matrixView,
+  NO_CHANNELS,
+  type NoChannels,
+  observableEstimator,
+  type TransformerAnswers,
+} from '../learn/index.ts'
 import { coefficientsAt, larsPath } from '../linear/index.ts'
 import { sparseEncode } from '../optim/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { codingChain } from './_chains.ts'
 import { tr } from './_linear.ts'
+import { CODING_PREDICT, type CodingPredictChannels, type DirectTransformer } from './channels.ts'
 
 /**
  * How a signal is coded over the atoms. scikit-learn's names are `omp`, `lars`, `lasso_lars`, `lasso_cd` and
@@ -244,11 +252,29 @@ export function synthesise(code: TensorLike, dictionary: readonly (readonly numb
  */
 export function sparseCoder(
   hyper: Pick<SparseCoderHyper, 'dictionary'> & Partial<SparseCoderHyper>,
-): Estimator<SparseCoderHyper, Fitted<SparseCoderParams> & SparseCoderVerbs> {
-  return defineEstimator<SparseCoderHyper, SparseCoderParams, SparseCoderVerbs>(
+): DirectTransformer<SparseCoderHyper, SparseCoderParams, SparseCoderVerbs, CodingPredictChannels> {
+  const defaults = {
+    transformAlgorithm: 'omp',
+    transformNonzeroCoefs: null,
+    transformAlpha: null,
+    splitSign: false,
+    positiveCode: false,
+    transformMaxIter: 1000,
+    ...hyper,
+  } as const
+  return observableEstimator<
+    SparseCoderHyper,
+    SparseCoderParams,
+    SparseCoderVerbs,
+    TransformerAnswers,
+    NoChannels,
+    CodingPredictChannels
+  >(
     {
       name: 'decomposition/sparse-coder',
       kind: 'transformer',
+      defaults,
+      channels: { fit: NO_CHANNELS, predict: CODING_PREDICT },
       hyperSpace: (h) =>
         dict({
           transformAlgorithm: choice(['omp', 'lars', 'lassoLars', 'lassoCd', 'threshold'] as const, {
@@ -259,23 +285,18 @@ export function sparseCoder(
           transformNonzeroCoefs: int(1, 50, { default: h.transformNonzeroCoefs ?? 1, label: 'atoms per signal' }),
         }),
       fit: (_data, h) => ({ components: h.dictionary, transformAlgorithm: h.transformAlgorithm }),
-      methods: (p, h) => ({
-        transform: (x) => {
-          const code = sparseCode(x, p.components, coderOptions(h))
-          return h.splitSign ? splitSign(code) : code
-        },
+      chain: (p, h) =>
+        codingChain({
+          code: (x) => sparseCode(x, p.components, coderOptions(h)),
+          transformed: (code) => (h.splitSign ? splitSign(code) : code),
+          reconstruct: (code) => synthesise(code, p.components),
+        }),
+      verbs: (p, h, chain) => ({
+        transform: (x) => chain(x).answers.transformed(),
         inverseTransform: (code) => synthesise(code, p.components, h.splitSign),
         nFeaturesIn: p.components[0]?.length ?? 0,
       }),
     },
-    {
-      transformAlgorithm: 'omp',
-      transformNonzeroCoefs: null,
-      transformAlpha: null,
-      splitSign: false,
-      positiveCode: false,
-      transformMaxIter: 1000,
-      ...hyper,
-    },
+    defaults,
   )
 }

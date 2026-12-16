@@ -6,13 +6,21 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, matrixView } from '../learn/index.ts'
+import { type LearnData, matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { normal } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { type TensorLike, toArray, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
-import { centred, columnMeans, mm, pinvRows, project, reconstruct, thinSvd, tr } from './_linear.ts'
+import { projectionChain } from './_chains.ts'
+import { centred, columnMeans, mm, pinvRows, reconstruct, thinSvd, tr } from './_linear.ts'
+import {
+  FAST_ICA_FIT,
+  type FastIcaFitChannels,
+  type ObservableTransformer,
+  PROJECTION_PREDICT,
+  type ProjectionPredictChannels,
+} from './channels.ts'
 import type { ProjectionVerbs } from './pca.ts'
 
 /** The contrast function G of FastICA: its derivative g and the mean of g' per component. */
@@ -270,46 +278,53 @@ export type IcaVerbs = Omit<ProjectionVerbs, 'score'>
  * fastIca.with({ nComponents: 2 }).fit({ x }).params.components.length // => 2
  * ```
  */
-export const fastIca: IterativeEstimator<FastIcaHyper, FastIcaState, IcaParams, IcaVerbs> = iterative<
-  FastIcaHyper,
-  FastIcaState,
-  IcaParams,
-  IcaVerbs
->({
-  name: 'decomposition/fast-ica',
-  kind: 'transformer',
-  defaults: { nComponents: 2, fun: 'logcosh', algorithm: 'parallel', tol: 1e-4, maxIter: 200, wInit: null },
-  hyperSpace: (h) =>
-    dict({
-      nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
-      fun: choice(['logcosh', 'exp', 'cube'] as const, { default: h.fun, label: 'contrast function' }),
-      algorithm: choice(['parallel', 'deflation'] as const, { default: h.algorithm }),
+export const fastIca: ObservableTransformer<FastIcaHyper, FastIcaState, IcaParams, IcaVerbs, FastIcaFitChannels> =
+  observable<
+    FastIcaHyper,
+    FastIcaState,
+    IcaParams,
+    IcaVerbs,
+    never,
+    TransformerAnswers,
+    FastIcaFitChannels,
+    ProjectionPredictChannels
+  >({
+    name: 'decomposition/fast-ica',
+    kind: 'transformer',
+    defaults: { nComponents: 2, fun: 'logcosh', algorithm: 'parallel', tol: 1e-4, maxIter: 200, wInit: null },
+    hyperSpace: (h) =>
+      dict({
+        nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
+        fun: choice(['logcosh', 'exp', 'cube'] as const, { default: h.fun, label: 'contrast function' }),
+        algorithm: choice(['parallel', 'deflation'] as const, { default: h.algorithm }),
+      }),
+    algorithm: (data, h, key) => {
+      const { z } = whiten(data, h.nComponents)
+      const wInit = h.wInit ?? (toArray(normal(key, [h.nComponents, h.nComponents])) as number[][])
+      return h.algorithm === 'deflation'
+        ? fastIcaDeflationAlgorithm(z, wInit, { fun: h.fun, tol: h.tol, maxIter: h.maxIter })
+        : fastIcaAlgorithm(z, wInit, { fun: h.fun, tol: h.tol })
+    },
+    maxSteps: (h) => (h.algorithm === 'deflation' ? h.nComponents : h.maxIter),
+    params: (s, data, h) => {
+      const { mean, whitening, xRows } = whiten(data, h.nComponents)
+      let components = mm(s.w, whitening)
+      if (components.length === 0) return { mean, components: [], mixing: [] }
+      const sources = mm(xRows, tr(components))
+      const sd = Array.from({ length: components.length }, (_, c) => {
+        const col = sources.map((r) => r[c] ?? 0)
+        const mu = col.reduce((a, v) => a + v, 0) / col.length
+        return Math.sqrt(col.reduce((a, v) => a + (v - mu) ** 2, 0) / col.length)
+      })
+      components = components.map((row, c) => row.map((v) => v / (sd[c] || 1)))
+      return { mean, components, mixing: pinvRows(components) }
+    },
+    channels: { fit: FAST_ICA_FIT, predict: PROJECTION_PREDICT },
+    chain: (p) => projectionChain({ weights: p.components, d: p.mean.length, mean: p.mean }),
+    verbs: (p, _h, chain) => ({
+      transform: (x: TensorLike) => chain(x).answers.transformed(),
+      inverseTransform: (z: TensorLike) => reconstruct(z, p.mean, tr(p.mixing)),
+      nFeaturesIn: p.mean.length,
+      featureNamesOut: () => p.components.map((_, c) => `fastica${c}`),
     }),
-  algorithm: (data, h, key) => {
-    const { z } = whiten(data, h.nComponents)
-    const wInit = h.wInit ?? (toArray(normal(key, [h.nComponents, h.nComponents])) as number[][])
-    return h.algorithm === 'deflation'
-      ? fastIcaDeflationAlgorithm(z, wInit, { fun: h.fun, tol: h.tol, maxIter: h.maxIter })
-      : fastIcaAlgorithm(z, wInit, { fun: h.fun, tol: h.tol })
-  },
-  maxSteps: (h) => (h.algorithm === 'deflation' ? h.nComponents : h.maxIter),
-  params: (s, data, h) => {
-    const { mean, whitening, xRows } = whiten(data, h.nComponents)
-    let components = mm(s.w, whitening)
-    if (components.length === 0) return { mean, components: [], mixing: [] }
-    const sources = mm(xRows, tr(components))
-    const sd = Array.from({ length: components.length }, (_, c) => {
-      const col = sources.map((r) => r[c] ?? 0)
-      const mu = col.reduce((a, v) => a + v, 0) / col.length
-      return Math.sqrt(col.reduce((a, v) => a + (v - mu) ** 2, 0) / col.length)
-    })
-    components = components.map((row, c) => row.map((v) => v / (sd[c] || 1)))
-    return { mean, components, mixing: pinvRows(components) }
-  },
-  verbs: (p) => ({
-    transform: (x: TensorLike) => project(x, p.mean, p.components),
-    inverseTransform: (z: TensorLike) => reconstruct(z, p.mean, tr(p.mixing)),
-    nFeaturesIn: p.mean.length,
-    featureNamesOut: () => p.components.map((_, c) => `fastica${c}`),
-  }),
-})
+  })
