@@ -24,11 +24,13 @@ import {
   fromStorage,
   greater,
   matmul,
+  max,
   maximum,
   mul,
   oneHot,
   reshape,
   sqrt,
+  stack,
   sub,
   sum,
   type Tensor,
@@ -40,10 +42,42 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
 import { accuracyOf, r2Of } from './_classify.ts'
 import { confidence, predicted } from './_staged.ts'
-import { type IterativeEstimator, iterative } from './bases/index.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+} from './bases/observable.ts'
+import {
+  CO_TRAINING_FIT,
+  CO_TRAINING_PREDICT,
+  type CoTrainingFitChannels,
+  type CoTrainingPredictChannels,
+  GRAPH_LABEL_FIT,
+  GRAPH_LABEL_PREDICT,
+  type GraphLabelFitChannels,
+  type GraphLabelPredictChannels,
+  LAPLACIAN_RLS_FIT,
+  LAPLACIAN_RLS_PREDICT,
+  type LaplacianRlsFitChannels,
+  type LaplacianRlsPredictChannels,
+  S3VM_FIT,
+  S3VM_PREDICT,
+  type S3vmFitChannels,
+  type S3vmPredictChannels,
+  SELF_TRAINING_FIT,
+  SELF_TRAINING_PREDICT,
+  type SelfTrainingFitChannels,
+  type SelfTrainingPredictChannels,
+  TRI_TRAINING_FIT,
+  TRI_TRAINING_PREDICT,
+  type TriTrainingFitChannels,
+  type TriTrainingPredictChannels,
+} from './channels.ts'
 import { type Estimator, type Fitted, type LearnData, requireTargets, requireVerb } from './estimator.ts'
 import { fromView, type MatrixView, matrixView, takeColumns, takeData, takeRows } from './validation.ts'
 
@@ -142,17 +176,31 @@ export type PseudoLabelStop = 'running' | 'all-labelled' | 'no-change' | 'max-it
 const doneOf = (stop: PseudoLabelStop): 'converged' | 'completed' | undefined =>
   stop === 'running' ? undefined : stop === 'max-iter' ? 'completed' : 'converged'
 
+/** The answers of a semi-supervised classifier's query. */
+export interface PseudoLabelAnswers {
+  /** The class of each query `[queries]`. */
+  readonly predicted: Tensor
+  /** The probability of every class `[queries, classes]`, where the model has probabilities. */
+  readonly proba?: Tensor
+}
+
+/** A chain over the queries of a semi-supervised classifier. */
+type PseudoChain<Q> = Chain<PseudoLabelAnswers, Q>
+
+/** What a chain of this file answers, as the verbs read it. */
+type Read<A, Q> = (x: TensorLike) => PredictChain<A, Q>
+
 function delegated(
   f: Fitted,
+  chain: Read<PseudoLabelAnswers, unknown>,
   d: number,
-  who: string,
   transduction: readonly number[],
   iter: readonly number[],
 ): PseudoLabelVerbs {
-  const predict = requireVerb(f, 'predict', who)
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
     predict,
-    ...(f.predictProba === undefined ? {} : { predictProba: f.predictProba }),
+    ...(f.predictProba === undefined ? {} : { predictProba: (x) => chain(x).answers.proba?.() as Tensor }),
     ...(f.decisionFunction === undefined ? {} : { decisionFunction: f.decisionFunction }),
     score: accuracyOf(predict),
     classes: f.classes ?? [],
@@ -348,6 +396,18 @@ const SELF_DEFAULTS = {
   maxIter: 10,
 } as const satisfies Omit<SelfTrainingHyper, 'base'>
 
+/** `selfTraining` with typed observables: nothing is recorded unless switched on. */
+export type SelfTrainingEstimator = ObservableEstimator<
+  SelfTrainingHyper,
+  SelfTrainingState,
+  SelfTrainingParams,
+  PseudoLabelVerbs,
+  never,
+  PseudoLabelAnswers,
+  SelfTrainingFitChannels,
+  SelfTrainingPredictChannels
+>
+
 /**
  * Self-training over any probabilistic classifier (`sklearn.semi_supervised.SelfTrainingClassifier`). The fitted value
  * predicts with the base refitted on the given and pseudo-labelled rows, and keeps `transduction` (the label of every
@@ -370,10 +430,21 @@ const SELF_DEFAULTS = {
 export function selfTraining(
   base: Estimator,
   hyper: Partial<Omit<SelfTrainingHyper, 'base'>> = {},
-): IterativeEstimator<SelfTrainingHyper, SelfTrainingState, SelfTrainingParams, PseudoLabelVerbs> {
+): SelfTrainingEstimator {
   const h: SelfTrainingHyper = { base, ...SELF_DEFAULTS, ...hyper }
-  return iterative<SelfTrainingHyper, SelfTrainingState, SelfTrainingParams, PseudoLabelVerbs>(
+  return observable<
+    SelfTrainingHyper,
+    SelfTrainingState,
+    SelfTrainingParams,
+    PseudoLabelVerbs,
+    never,
+    PseudoLabelAnswers,
+    SelfTrainingFitChannels,
+    SelfTrainingPredictChannels
+  >(
     {
+      channels: { fit: SELF_TRAINING_FIT, predict: SELF_TRAINING_PREDICT },
+      chain: (p, c) => selfTrainingChain(c.base.revive(p.model)),
       name: 'self-training',
       kind: 'classifier',
       defaults: h,
@@ -389,11 +460,25 @@ export function selfTraining(
         classes: readPartial(data, 'selfTraining').classes,
         d: matrixView(data.x, 'selfTraining').d,
       }),
-      verbs: (p, c) => delegated(c.base.revive(p.model), p.d, 'selfTraining', p.labels, p.iter),
-      logs: { 'solver/labelled': Log(), 'solver/added': Log(), 'solver/meanConfidence': Log() },
+      verbs: (p, c, chain) => delegated(c.base.revive(p.model), chain, p.d, p.labels, p.iter),
     },
     h,
   )
+}
+
+/** A query of a self-trained classifier: the final model's answers, and how sure it is of each row. */
+function selfTrainingChain(f: Fitted): PseudoChain<SelfTrainingPredictChannels> {
+  const predict = requireVerb(f, 'predict', 'selfTraining')
+  const predictProba = requireVerb(f, 'predictProba', 'selfTraining')
+  return (x, step) => {
+    const proba = step('proba', () => predictProba(x))
+    return {
+      answers: { predicted: step('predicted', () => predict(x)), proba },
+      channels: {
+        'query/confidence': step('query/confidence', () => ({ values: max(proba(), 1) as Tensor<'float64'> })),
+      },
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -569,17 +654,23 @@ export function coTrainingAlgorithm(data: LearnData, hyper: CoTrainingHyper): Al
   }
 }
 
-/** The product of the two views' probabilities, normalised (Blum and Mitchell's combination). */
-function coVerbs(p: CoTrainingParams, h: CoTrainingHyper): PseudoLabelVerbs {
+/**
+ * A query of a co-trained pair: each view's probabilities, and their normalised product (Blum and Mitchell's
+ * combination), which the answers are read from.
+ */
+function coChain(p: CoTrainingParams, h: CoTrainingHyper): PseudoChain<CoTrainingPredictChannels> {
   const fa = h.base.revive(p.modelA)
   const fb = h.base.revive(p.modelB)
   const classes = p.classes
-  const joint = (x: TensorLike): { readonly out: Float64Array; readonly n: number; readonly k: number } => {
+  const viewsAt = (x: TensorLike) => {
     const m = matrixView(x, 'coTraining', { nFeatures: p.d })
     const a = probaOf(fa, fromView(takeColumns(m, p.viewA)), 'coTraining')
     const b = probaOf(fb, fromView(takeColumns(m, p.viewB)), 'coTraining')
+    return { a, b, n: m.n }
+  }
+  const jointOf = ({ a, b, n }: ReturnType<typeof viewsAt>) => {
     const out = new Float64Array(a.p.length)
-    for (let r = 0; r < m.n; r++) {
+    for (let r = 0; r < n; r++) {
       let z = 0
       for (let c = 0; c < a.k; c++) {
         const v = (a.p[r * a.k + c] ?? 0) * (b.p[r * a.k + c] ?? 0)
@@ -588,26 +679,52 @@ function coVerbs(p: CoTrainingParams, h: CoTrainingHyper): PseudoLabelVerbs {
       }
       for (let c = 0; c < a.k; c++) out[r * a.k + c] = z > 0 ? (out[r * a.k + c] ?? 0) / z : 1 / a.k
     }
-    return { out, n: m.n, k: a.k }
+    return { out, n, k: a.k }
   }
-  const predict = (x: TensorLike): Tensor => {
-    const { out, n, k } = joint(x)
-    return rowsTensor(
-      Array.from(
-        { length: n },
-        (_, r) => fa.classes?.[argmaxRow(out, r * k, k)] ?? classes[argmaxRow(out, r * k, k)] ?? 0,
-      ),
-      [n],
-    )
+  return (x, step) => {
+    const views = step('views', () => viewsAt(x))
+    const joint = step('joint', () => jointOf(views()))
+    return {
+      answers: {
+        predicted: step('predicted', () => {
+          const { out, n, k } = joint()
+          return rowsTensor(
+            Array.from(
+              { length: n },
+              (_, r) => fa.classes?.[argmaxRow(out, r * k, k)] ?? classes[argmaxRow(out, r * k, k)] ?? 0,
+            ),
+            [n],
+          )
+        }),
+        proba: step('proba', () => {
+          const { out, n, k } = joint()
+          return rowsTensor(out, [n, k])
+        }),
+      },
+      channels: {
+        'query/views': step('query/views', () => {
+          const { a, b, n } = views()
+          return {
+            a: rowsTensor(a.p, [n, a.k]) as Tensor<'float64'>,
+            b: rowsTensor(b.p, [n, b.k]) as Tensor<'float64'>,
+          }
+        }),
+      },
+    }
   }
+}
+
+function coVerbs(
+  p: CoTrainingParams,
+  h: CoTrainingHyper,
+  chain: Read<PseudoLabelAnswers, CoTrainingPredictChannels>,
+): PseudoLabelVerbs {
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
     predict,
-    predictProba: (x) => {
-      const { out, n, k } = joint(x)
-      return rowsTensor(out, [n, k])
-    },
+    predictProba: (x) => chain(x).answers.proba?.() as Tensor,
     score: accuracyOf(predict),
-    classes: fa.classes ?? classes,
+    classes: h.base.revive(p.modelA).classes ?? p.classes,
     nFeaturesIn: p.d,
     transduction: p.labels,
     labelledIter: p.iter,
@@ -622,6 +739,18 @@ const CO_DEFAULTS = {
   threshold: 0.5,
   maxRounds: 30,
 } as const satisfies Omit<CoTrainingHyper, 'base'>
+
+/** `coTraining` with typed observables: nothing is recorded unless switched on. */
+export type CoTrainingEstimator = ObservableEstimator<
+  CoTrainingHyper,
+  CoTrainingState,
+  CoTrainingParams,
+  PseudoLabelVerbs,
+  never,
+  PseudoLabelAnswers,
+  CoTrainingFitChannels,
+  CoTrainingPredictChannels
+>
 
 /**
  * Co-training over any probabilistic classifier (Blum and Mitchell 1998): the features split into two views, a
@@ -641,13 +770,21 @@ const CO_DEFAULTS = {
  * toFlat(f.predict([[0.1, 0.1], [5.1, 5.2]])) // => [0, 1]
  * ```
  */
-export function coTraining(
-  base: Estimator,
-  hyper: Partial<Omit<CoTrainingHyper, 'base'>> = {},
-): IterativeEstimator<CoTrainingHyper, CoTrainingState, CoTrainingParams, PseudoLabelVerbs> {
+export function coTraining(base: Estimator, hyper: Partial<Omit<CoTrainingHyper, 'base'>> = {}): CoTrainingEstimator {
   const h: CoTrainingHyper = { base, ...CO_DEFAULTS, ...hyper }
-  return iterative<CoTrainingHyper, CoTrainingState, CoTrainingParams, PseudoLabelVerbs>(
+  return observable<
+    CoTrainingHyper,
+    CoTrainingState,
+    CoTrainingParams,
+    PseudoLabelVerbs,
+    never,
+    PseudoLabelAnswers,
+    CoTrainingFitChannels,
+    CoTrainingPredictChannels
+  >(
     {
+      channels: { fit: CO_TRAINING_FIT, predict: CO_TRAINING_PREDICT },
+      chain: coChain,
       name: 'co-training',
       kind: 'classifier',
       defaults: h,
@@ -664,7 +801,6 @@ export function coTraining(
         return { ...s, classes: readPartial(data, 'coTraining').classes, d: mm.d, viewA: va, viewB: vb }
       },
       verbs: coVerbs,
-      logs: { 'solver/labelled': Log(), 'solver/added': Log(), 'solver/disagreement': Log() },
     },
     h,
   )
@@ -847,14 +983,21 @@ export function triTrainingAlgorithm(data: LearnData, hyper: TriTrainingHyper): 
   }
 }
 
-function triVerbs(p: TriTrainingParams, h: TriTrainingHyper): PseudoLabelVerbs {
+/** The three members: their votes, their mean probability where the base has one, and the majority vote. */
+function triVoting(p: { readonly models: readonly Json[]; readonly classes: readonly number[] }, h: TriTrainingHyper) {
   const fits = p.models.map((q) => h.base.revive(q))
   const classes = p.classes
-  const vote = (x: TensorLike): Tensor => {
-    const votes = fits.map((f) => predicted(f, x))
+  const canProba = fits.every((f) => f.predictProba !== undefined)
+  const votesAt = (x: TensorLike) => fits.map((f) => predicted(f, x))
+  const meanAt = (x: TensorLike): { readonly p: Float64Array; readonly k: number } => {
+    const parts = fits.map((f) => probaOf(f, x, 'triTraining'))
+    const k = parts[0]?.k ?? 1
+    const out = new Float64Array(parts[0]?.p.length ?? 0)
+    for (const q of parts) for (let i = 0; i < out.length; i++) out[i] = (out[i] ?? 0) + (q.p[i] ?? 0) / parts.length
+    return { p: out, k }
+  }
+  const majority = (votes: ReturnType<typeof votesAt>, mean: ReturnType<typeof meanAt> | undefined): Tensor => {
     const n = votes[0]?.length ?? 0
-    const proba = fits.every((f) => f.predictProba !== undefined)
-    const mean = proba ? meanProba(x) : undefined
     return rowsTensor(
       Array.from({ length: n }, (_, r) => {
         const tally = new Map<number, number>()
@@ -874,31 +1017,69 @@ function triVerbs(p: TriTrainingParams, h: TriTrainingHyper): PseudoLabelVerbs {
       [n],
     )
   }
-  const meanProba = (x: TensorLike): { readonly p: Float64Array; readonly k: number } => {
-    const parts = fits.map((f) => probaOf(f, x, 'triTraining'))
-    const k = parts[0]?.k ?? 1
-    const out = new Float64Array(parts[0]?.p.length ?? 0)
-    for (const q of parts) for (let i = 0; i < out.length; i++) out[i] = (out[i] ?? 0) + (q.p[i] ?? 0) / parts.length
-    return { p: out, k }
+  return { fits, canProba, votesAt, meanAt, majority }
+}
+
+/** A query of a tri-trained classifier: the three votes, the mean probability and the majority. */
+function triChain(p: TriTrainingParams, h: TriTrainingHyper): PseudoChain<TriTrainingPredictChannels> {
+  const { canProba, votesAt, meanAt, majority } = triVoting(p, h)
+  return (x, step) => {
+    const votes = step('votes', () => votesAt(x))
+    const mean = step('mean', () => (canProba ? meanAt(x) : undefined))
+    const proba = step('proba', () => {
+      const { p: out, k } = meanAt(x)
+      return rowsTensor(out, [out.length / k, k])
+    })
+    return {
+      answers: {
+        predicted: step('predicted', () => majority(votes(), mean())),
+        ...(canProba ? { proba } : {}),
+      },
+      channels: {
+        'query/members': step('query/members', () => ({
+          values: stack(
+            votes().map((v) => rowsTensor(v, [v.length])),
+            1,
+          ) as Tensor<'float64'>,
+        })),
+        'query/score': step('query/score', () => {
+          const m = mean()
+          return m === undefined ? null : { values: rowsTensor(m.p, [m.p.length / m.k, m.k]) as Tensor<'float64'> }
+        }),
+      },
+    }
   }
-  const canProba = fits.every((f) => f.predictProba !== undefined)
+}
+
+function triVerbs(
+  p: TriTrainingParams,
+  h: TriTrainingHyper,
+  chain: Read<PseudoLabelAnswers, TriTrainingPredictChannels>,
+): PseudoLabelVerbs {
+  const { fits, canProba } = triVoting(p, h)
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
-    predict: vote,
-    ...(canProba
-      ? {
-          predictProba: (x: TensorLike): Tensor => {
-            const { p: out, k } = meanProba(x)
-            return rowsTensor(out, [out.length / k, k])
-          },
-        }
-      : {}),
-    score: accuracyOf(vote),
-    classes: fits[0]?.classes ?? classes,
+    predict,
+    ...(canProba ? { predictProba: (x: TensorLike): Tensor => chain(x).answers.proba?.() as Tensor } : {}),
+    score: accuracyOf(predict),
+    classes: fits[0]?.classes ?? p.classes,
     nFeaturesIn: p.d,
     transduction: p.transduction,
     labelledIter: p.transduction.map(() => 0),
   }
 }
+
+/** `triTraining` with typed observables: nothing is recorded unless switched on. */
+export type TriTrainingEstimator = ObservableEstimator<
+  TriTrainingHyper,
+  TriTrainingState,
+  TriTrainingParams,
+  PseudoLabelVerbs,
+  never,
+  PseudoLabelAnswers,
+  TriTrainingFitChannels,
+  TriTrainingPredictChannels
+>
 
 /**
  * Tri-training over any classifier (Zhou and Li 2005): three members that label unlabelled rows for one another when
@@ -921,10 +1102,21 @@ function triVerbs(p: TriTrainingParams, h: TriTrainingHyper): PseudoLabelVerbs {
 export function triTraining(
   base: Estimator,
   hyper: Partial<Omit<TriTrainingHyper, 'base'>> = {},
-): IterativeEstimator<TriTrainingHyper, TriTrainingState, TriTrainingParams, PseudoLabelVerbs> {
+): TriTrainingEstimator {
   const h: TriTrainingHyper = { base, maxRounds: 30, ...hyper }
-  return iterative<TriTrainingHyper, TriTrainingState, TriTrainingParams, PseudoLabelVerbs>(
+  return observable<
+    TriTrainingHyper,
+    TriTrainingState,
+    TriTrainingParams,
+    PseudoLabelVerbs,
+    never,
+    PseudoLabelAnswers,
+    TriTrainingFitChannels,
+    TriTrainingPredictChannels
+  >(
     {
+      channels: { fit: TRI_TRAINING_FIT, predict: TRI_TRAINING_PREDICT },
+      chain: triChain,
       name: 'tri-training',
       kind: 'classifier',
       defaults: h,
@@ -932,8 +1124,10 @@ export function triTraining(
       maxSteps: (c) => c.maxRounds + 2,
       params: (s, data, c) => {
         const { m, y, classes } = readPartial(data, 'triTraining')
-        const votes = triVerbs({ ...s, classes, d: m.d, transduction: [] }, c).predict(fromView(m))
-        const v = toFlat(votes)
+        const voting = triVoting({ models: s.models, classes }, c)
+        const all = fromView(m)
+        const mean = voting.canProba ? voting.meanAt(all) : undefined
+        const v = toFlat(voting.majority(voting.votesAt(all), mean))
         return {
           ...s,
           classes,
@@ -942,7 +1136,6 @@ export function triTraining(
         }
       },
       verbs: triVerbs,
-      logs: { 'solver/updated': Log(), 'solver/errorA': Log(), 'solver/errorB': Log(), 'solver/errorC': Log() },
     },
     h,
   )
@@ -1121,46 +1314,71 @@ function normaliseRows(f: ArrayLike<number>, k: number): Float64Array {
   return out
 }
 
-function graphVerbs(p: GraphLabelParams): GraphLabelVerbs {
+/**
+ * A query of a graph labelling: the weight of each training row, their label distributions summed with those weights,
+ * and the normalised sum, which is the probability.
+ */
+function graphChain(p: GraphLabelParams): Chain<ClassifierAnswers, GraphLabelPredictChannels> {
   const k = p.classes.length
   const train = rowsTensor(p.x, [p.n, p.d])
-  const proba = (x: TensorLike): Float64Array => {
-    const q = matrixView(x, 'labelPropagation', { nFeatures: p.d })
-    const out = new Float64Array(q.n * k)
-    if (p.kernel === 'rbf') {
-      const w = kernelMatrix(
-        { kernel: 'rbf' },
-        { kernel: 'rbf', gamma: p.gamma, degree: 3, coef0: 1 },
-        fromView(q),
-        train,
-      )
-      for (let r = 0; r < q.n; r++)
-        for (let i = 0; i < p.n; i++)
-          for (let c = 0; c < k; c++)
-            out[r * k + c] = (out[r * k + c] ?? 0) + (w[r * p.n + i] ?? 0) * (p.distributions[i * k + c] ?? 0)
-    } else {
-      const kk = Math.min(p.nNeighbors, p.n)
-      const idx = kNearest(train, fromView(q), kk).indices.data
-      for (let r = 0; r < q.n; r++)
-        for (let j = 0; j < kk; j++)
-          for (let c = 0; c < k; c++)
-            out[r * k + c] = (out[r * k + c] ?? 0) + (p.distributions[(idx[r * kk + j] ?? 0) * k + c] ?? 0)
+  const kk = Math.min(p.nNeighbors, p.n)
+  return (x, step) => {
+    const near = step('near', () => {
+      const q = matrixView(x, 'labelPropagation', { nFeatures: p.d })
+      if (p.kernel === 'rbf') {
+        const resolved: ResolvedKernel = { kernel: 'rbf', gamma: p.gamma, degree: 3, coef0: 1 }
+        return { m: q.n, weights: kernelMatrix({ kernel: 'rbf' }, resolved, fromView(q), train), neighbours: undefined }
+      }
+      return { m: q.n, weights: undefined, neighbours: kNearest(train, fromView(q), kk).indices.data }
+    })
+    const mass = step('mass', () => {
+      const { m, weights, neighbours } = near()
+      const out = new Float64Array(m * k)
+      if (weights !== undefined) {
+        for (let r = 0; r < m; r++)
+          for (let i = 0; i < p.n; i++)
+            for (let c = 0; c < k; c++)
+              out[r * k + c] = (out[r * k + c] ?? 0) + (weights[r * p.n + i] ?? 0) * (p.distributions[i * k + c] ?? 0)
+      } else {
+        for (let r = 0; r < m; r++)
+          for (let j = 0; j < kk; j++)
+            for (let c = 0; c < k; c++)
+              out[r * k + c] = (out[r * k + c] ?? 0) + (p.distributions[(neighbours?.[r * kk + j] ?? 0) * k + c] ?? 0)
+      }
+      return out
+    })
+    const proba = step('normalised', () => normaliseRows(mass(), k))
+    return {
+      answers: {
+        predicted: step('predicted', () => {
+          const pr = proba()
+          return rowsTensor(
+            Array.from({ length: pr.length / k }, (_, r) => p.classes[argmaxRow(pr, r * k, k)] ?? 0),
+            [pr.length / k],
+          )
+        }),
+        proba: step('proba', () => rowsTensor(proba(), [near().m, k])),
+      },
+      channels: {
+        'query/weights': step('query/weights', () => {
+          const { m, weights, neighbours } = near()
+          if (weights !== undefined) return rowsTensor(weights, [m, p.n]) as Tensor<'float64'>
+          // The neighbour graph weighs each of a query's neighbours by one.
+          const chosen = fromStorage(Int32Array.from(neighbours ?? []), [m, kk], 'int32')
+          return sum(oneHot(chosen, p.n), 1) as Tensor<'float64'>
+        }),
+        'query/score': step('query/score', () => rowsTensor(mass(), [near().m, k]) as Tensor<'float64'>),
+      },
     }
-    return normaliseRows(out, k)
   }
-  const predict = (x: TensorLike): Tensor => {
-    const pr = proba(x)
-    return rowsTensor(
-      Array.from({ length: pr.length / k }, (_, r) => p.classes[argmaxRow(pr, r * k, k)] ?? 0),
-      [pr.length / k],
-    )
-  }
+}
+
+function graphVerbs(p: GraphLabelParams, chain: Read<ClassifierAnswers, GraphLabelPredictChannels>): GraphLabelVerbs {
+  const k = p.classes.length
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
     predict,
-    predictProba: (x) => {
-      const pr = proba(x)
-      return rowsTensor(pr, [pr.length / k, k])
-    },
+    predictProba: (x) => chain(x).answers.proba(),
     score: accuracyOf(predict),
     classes: p.classes,
     nFeaturesIn: p.d,
@@ -1173,10 +1391,21 @@ function graphEstimator(
   variant: 'propagation' | 'spreading',
   defaults: GraphLabelHyper,
   hyper: Partial<GraphLabelHyper>,
-): IterativeEstimator<GraphLabelHyper, GraphLabelState, GraphLabelParams, GraphLabelVerbs> {
+): GraphLabelEstimator {
   const name = variant === 'propagation' ? 'label-propagation' : 'label-spreading'
-  return iterative<GraphLabelHyper, GraphLabelState, GraphLabelParams, GraphLabelVerbs>(
+  return observable<
+    GraphLabelHyper,
+    GraphLabelState,
+    GraphLabelParams,
+    GraphLabelVerbs,
+    never,
+    ClassifierAnswers,
+    GraphLabelFitChannels,
+    GraphLabelPredictChannels
+  >(
     {
+      channels: { fit: GRAPH_LABEL_FIT, predict: GRAPH_LABEL_PREDICT },
+      chain: graphChain,
       name,
       kind: 'classifier',
       defaults: { ...defaults, ...hyper },
@@ -1202,8 +1431,7 @@ function graphEstimator(
           iter: s.iter,
         }
       },
-      verbs: (p) => graphVerbs(p),
-      logs: { 'solver/change': Log(), 'solver/clampedMass': Log() },
+      verbs: (p, _c, chain) => graphVerbs(p, chain),
     },
     { ...defaults, ...hyper },
   )
@@ -1249,6 +1477,18 @@ export function labelSpreadingAlgorithm(data: LearnData, hyper: GraphLabelHyper)
   return graphAlgorithm('spreading', data, hyper)
 }
 
+/** `labelPropagation` and `labelSpreading` with typed observables: nothing is recorded unless switched on. */
+export type GraphLabelEstimator = ObservableEstimator<
+  GraphLabelHyper,
+  GraphLabelState,
+  GraphLabelParams,
+  GraphLabelVerbs,
+  never,
+  ClassifierAnswers,
+  GraphLabelFitChannels,
+  GraphLabelPredictChannels
+>
+
 /**
  * Label propagation (`sklearn.semi_supervised.LabelPropagation`): labels diffuse over an RBF or neighbour graph with the
  * given labels clamped. Predicting a new row averages the training rows' distributions with its graph weights. The
@@ -1266,9 +1506,7 @@ export function labelSpreadingAlgorithm(data: LearnData, hyper: GraphLabelHyper)
  * toFlat(f.predict([[1.5], [10.5]])) // => [0, 1]
  * ```
  */
-export function labelPropagation(
-  hyper: Partial<GraphLabelHyper> = {},
-): IterativeEstimator<GraphLabelHyper, GraphLabelState, GraphLabelParams, GraphLabelVerbs> {
+export function labelPropagation(hyper: Partial<GraphLabelHyper> = {}): GraphLabelEstimator {
   return graphEstimator(
     'propagation',
     { kernel: 'rbf', gamma: 20, nNeighbors: 7, alpha: 0.2, maxIter: 1000, tol: 1e-3 },
@@ -1291,9 +1529,7 @@ export function labelPropagation(
  * toFlat(f.predict([[1.5], [10.5]])) // => [0, 1]
  * ```
  */
-export function labelSpreading(
-  hyper: Partial<GraphLabelHyper> = {},
-): IterativeEstimator<GraphLabelHyper, GraphLabelState, GraphLabelParams, GraphLabelVerbs> {
+export function labelSpreading(hyper: Partial<GraphLabelHyper> = {}): GraphLabelEstimator {
   return graphEstimator(
     'spreading',
     { kernel: 'rbf', gamma: 20, nNeighbors: 7, alpha: 0.2, maxIter: 30, tol: 1e-3 },
@@ -1615,33 +1851,55 @@ export function laplacianRlsAlgorithm(
   }
 }
 
-function laplacianRlsVerbs(
+/** A query of the expansion: the kernel to every training row, its value, and the answer read from it. */
+function laplacianRlsChain(
   task: 'classification' | 'regression',
   p: LaplacianRlsParams,
   h: LaplacianRlsHyper,
-): LaplacianRlsVerbs {
+): Chain<PseudoLabelAnswers, LaplacianRlsPredictChannels> {
   const train = rowsTensor(p.x, [p.n, p.d])
-  const values = (x: TensorLike): { readonly f: Float64Array; readonly n: number } => {
-    const q = matrixView(x, 'laplacianRls', { nFeatures: p.d })
-    const kq = kernelMatrix(h, p.kernel, fromView(q), train)
-    return { f: dgemm(kq, p.alpha, q.n, p.n, p.outputs), n: q.n }
+  return (x, step) => {
+    const kq = step('kernel', () => {
+      const q = matrixView(x, 'laplacianRls', { nFeatures: p.d })
+      return { k: kernelMatrix(h, p.kernel, fromView(q), train), n: q.n }
+    })
+    const values = step('values', () => {
+      const { k, n } = kq()
+      return { f: dgemm(k, p.alpha, n, p.n, p.outputs), n }
+    })
+    return {
+      answers: {
+        predicted: step('predicted', () => {
+          const { f, n } = values()
+          if (task === 'regression') return rowsTensor(f, [n])
+          return rowsTensor(
+            Array.from({ length: n }, (_, r) =>
+              p.outputs === 1
+                ? (p.classes[(f[r] ?? 0) > 0 ? 1 : 0] ?? 0)
+                : (p.classes[argmaxRow(f, r * p.outputs, p.outputs)] ?? 0),
+            ),
+            [n],
+          )
+        }),
+      },
+      channels: {
+        'query/kernel': step('query/kernel', () => rowsTensor(kq().k, [kq().n, p.n]) as Tensor<'float64'>),
+        'query/score': step('query/score', () => rowsTensor(values().f, [values().n, p.outputs]) as Tensor<'float64'>),
+      },
+    }
   }
+}
+
+function laplacianRlsVerbs(
+  task: 'classification' | 'regression',
+  p: LaplacianRlsParams,
+  chain: Read<PseudoLabelAnswers, LaplacianRlsPredictChannels>,
+): LaplacianRlsVerbs {
   const decisionFunction = (x: TensorLike): Tensor => {
-    const { f, n } = values(x)
-    return rowsTensor(f, p.outputs === 1 ? [n] : [n, p.outputs])
+    const score = chain(x).channels['query/score']()
+    return p.outputs === 1 ? (reshape(score, [score.shape[0] ?? 0]) as Tensor) : score
   }
-  const predict = (x: TensorLike): Tensor => {
-    const { f, n } = values(x)
-    if (task === 'regression') return rowsTensor(f, [n])
-    return rowsTensor(
-      Array.from({ length: n }, (_, r) =>
-        p.outputs === 1
-          ? (p.classes[(f[r] ?? 0) > 0 ? 1 : 0] ?? 0)
-          : (p.classes[argmaxRow(f, r * p.outputs, p.outputs)] ?? 0),
-      ),
-      [n],
-    )
-  }
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
     predict,
     decisionFunction,
@@ -1663,13 +1921,21 @@ const LAP_DEFAULTS: LaplacianRlsHyper = {
   normalised: false,
 }
 
-function laplacianRls(
-  task: 'classification' | 'regression',
-  hyper: Partial<LaplacianRlsHyper>,
-): IterativeEstimator<LaplacianRlsHyper, LaplacianRlsState, LaplacianRlsParams, LaplacianRlsVerbs> {
+function laplacianRls(task: 'classification' | 'regression', hyper: Partial<LaplacianRlsHyper>): LaplacianRlsEstimator {
   const name = task === 'classification' ? 'laplacian-rls-classifier' : 'laplacian-rls-regressor'
-  return iterative<LaplacianRlsHyper, LaplacianRlsState, LaplacianRlsParams, LaplacianRlsVerbs>(
+  return observable<
+    LaplacianRlsHyper,
+    LaplacianRlsState,
+    LaplacianRlsParams,
+    LaplacianRlsVerbs,
+    never,
+    PseudoLabelAnswers,
+    LaplacianRlsFitChannels,
+    LaplacianRlsPredictChannels
+  >(
     {
+      channels: { fit: LAPLACIAN_RLS_FIT, predict: LAPLACIAN_RLS_PREDICT },
+      chain: (p, c) => laplacianRlsChain(task, p, c),
       name,
       kind: task === 'classification' ? 'classifier' : 'regressor',
       defaults: { ...LAP_DEFAULTS, ...hyper },
@@ -1698,12 +1964,23 @@ function laplacianRls(
           outputs: task === 'regression' || classes.length === 2 ? 1 : classes.length,
         }
       },
-      verbs: (p, c) => laplacianRlsVerbs(task, p, c),
-      logs: { 'solver/labelledError': Log(), 'solver/smoothness': Log() },
+      verbs: (p, _c, chain) => laplacianRlsVerbs(task, p, chain),
     },
     { ...LAP_DEFAULTS, ...hyper },
   )
 }
+
+/** The Laplacian RLS estimators with typed observables: nothing is recorded unless switched on. */
+export type LaplacianRlsEstimator = ObservableEstimator<
+  LaplacianRlsHyper,
+  LaplacianRlsState,
+  LaplacianRlsParams,
+  LaplacianRlsVerbs,
+  never,
+  PseudoLabelAnswers,
+  LaplacianRlsFitChannels,
+  LaplacianRlsPredictChannels
+>
 
 /**
  * Laplacian-regularised least-squares classification (Belkin, Niyogi and Sindhwani 2006, LapRLS): the kernel expansion
@@ -1723,9 +2000,7 @@ function laplacianRls(
  * toFlat(f.predict([[0.2], [7.2]])) // => [0, 1]
  * ```
  */
-export function laplacianRlsClassifier(
-  hyper: Partial<LaplacianRlsHyper> = {},
-): IterativeEstimator<LaplacianRlsHyper, LaplacianRlsState, LaplacianRlsParams, LaplacianRlsVerbs> {
+export function laplacianRlsClassifier(hyper: Partial<LaplacianRlsHyper> = {}): LaplacianRlsEstimator {
   return laplacianRls('classification', hyper)
 }
 
@@ -1745,9 +2020,7 @@ export function laplacianRlsClassifier(
  * toFlat(f.predict([[2]]))[0].toFixed(1) // => '2.0'
  * ```
  */
-export function laplacianRlsRegressor(
-  hyper: Partial<LaplacianRlsHyper> = {},
-): IterativeEstimator<LaplacianRlsHyper, LaplacianRlsState, LaplacianRlsParams, LaplacianRlsVerbs> {
+export function laplacianRlsRegressor(hyper: Partial<LaplacianRlsHyper> = {}): LaplacianRlsEstimator {
   return laplacianRls('regression', hyper)
 }
 
@@ -1928,6 +2201,18 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
   }
 }
 
+/** `s3vm` with typed observables: nothing is recorded unless switched on. */
+export type S3vmEstimator = ObservableEstimator<
+  S3vmHyper,
+  S3vmState,
+  S3vmParams,
+  S3vmVerbs,
+  never,
+  PseudoLabelAnswers,
+  S3vmFitChannels,
+  S3vmPredictChannels
+>
+
 /**
  * The transductive SVM over any weighted binary classifier (Joachims 1999; Bennett and Demiriz 1998 for the idea): the
  * margin pushed through the low-density gap by labelling the unlabelled rows and improving the labelling pair by pair.
@@ -1945,13 +2230,21 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
  * f.transduction // => [0, 0, 0, 1, 1, 1]
  * ```
  */
-export function s3vm(
-  base: Estimator,
-  hyper: Partial<Omit<S3vmHyper, 'base'>> = {},
-): IterativeEstimator<S3vmHyper, S3vmState, S3vmParams, S3vmVerbs> {
+export function s3vm(base: Estimator, hyper: Partial<Omit<S3vmHyper, 'base'>> = {}): S3vmEstimator {
   const h: S3vmHyper = { base, unlabelledWeight: 1, startWeight: 0.01, positiveFraction: null, maxSteps: 200, ...hyper }
-  return iterative<S3vmHyper, S3vmState, S3vmParams, S3vmVerbs>(
+  return observable<
+    S3vmHyper,
+    S3vmState,
+    S3vmParams,
+    S3vmVerbs,
+    never,
+    PseudoLabelAnswers,
+    S3vmFitChannels,
+    S3vmPredictChannels
+  >(
     {
+      channels: { fit: S3VM_FIT, predict: S3VM_PREDICT },
+      chain: (p, c) => s3vmChain(c.base.revive(p.model)),
       name: 's3vm',
       kind: 'classifier',
       defaults: h,
@@ -1962,25 +2255,35 @@ export function s3vm(
       algorithm: (data, c) => s3vmAlgorithm(data, c),
       maxSteps: (c) => c.maxSteps + 1,
       params: (s, data) => ({ ...s, classes: readPartial(data, 's3vm').classes, d: matrixView(data.x, 's3vm').d }),
-      verbs: (p, c) => {
+      verbs: (p, c, chain) => {
         const f = c.base.revive(p.model)
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
         return {
-          predict: requireVerb(f, 'predict', 's3vm'),
+          predict,
           decisionFunction: requireVerb(f, 'decisionFunction', 's3vm'),
-          ...(f.predictProba === undefined ? {} : { predictProba: f.predictProba }),
-          score: accuracyOf(requireVerb(f, 'predict', 's3vm')),
+          ...(f.predictProba === undefined ? {} : { predictProba: (x) => chain(x).answers.proba?.() as Tensor }),
+          score: accuracyOf(predict),
           classes: f.classes ?? p.classes,
           nFeaturesIn: p.d,
           transduction: p.codes.map((code) => p.classes[code] ?? 0),
         }
       },
-      logs: {
-        'solver/unlabelledWeight': Log(),
-        'solver/switches': Log(),
-        'solver/slackLabelled': Log(),
-        'solver/slackUnlabelled': Log(),
-      },
     },
     h,
   )
+}
+
+/** A query of the transductive SVM: the final model’s answers and its decision function. */
+function s3vmChain(f: Fitted): PseudoChain<S3vmPredictChannels> {
+  const predict = requireVerb(f, 'predict', 's3vm')
+  const decisionFunction = requireVerb(f, 'decisionFunction', 's3vm')
+  return (x, step) => ({
+    answers: {
+      predicted: step('predicted', () => predict(x)),
+      ...(f.predictProba === undefined ? {} : { proba: step('proba', () => f.predictProba?.(x) as Tensor) }),
+    },
+    channels: {
+      'query/score': step('query/score', () => ({ values: decisionFunction(x) as Tensor<'float64'> })),
+    },
+  })
 }

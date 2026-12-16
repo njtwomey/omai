@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { type ChannelRow, describeChannels, type Sum } from '../../../testing/channels.ts'
-import { leastSquares } from '../../../testing/learn.ts'
+import { leastSquares, logisticRegression } from '../../../testing/learn.ts'
 import { untyped } from '../../../testing/untyped-estimators.ts'
 import { key, normal } from '../../random/index.ts'
 import { type Tensor, toArray, toFlat } from '../../tensor/index.ts'
@@ -59,6 +59,18 @@ const ATTRIBUTES = [
 const tokenRows = x.map((_, i) => [1 + (i % 3), 1 + ((i + 1) % 3), 1 + ((i + 2) % 3), 1 + (i % 2)])
 const tokens: learn.LearnData = { x: tokenRows, y: tokenRows.map((t) => [...t.slice(1), 0]) }
 const tokenQueries = tokenRows.slice(0, 3)
+
+/** The same rows with most labels hidden (-1, or NaN for a real target), for the semi-supervised estimators. */
+const hidden = (y: readonly number[], mark: number): number[] => y.map((v, i) => (i % 3 === 0 ? v : mark))
+const partly: learn.LearnData = { x, y: hidden(classes.y as number[], -1) }
+const partlyTwo: learn.LearnData = {
+  x,
+  y: hidden(
+    x.map(([a = 0, b = 0]) => (a + b > 0 ? 1 : 0)),
+    -1,
+  ),
+}
+const partlyValued: learn.LearnData = { x, y: hidden(values.y as number[], Number.NaN) }
 
 /** The score of each class is its intercept plus what each feature adds. */
 const scoreSum = (intercept: Sum['intercept']): Sum => ({
@@ -167,6 +179,15 @@ const ROWS: readonly ChannelRow[] = [
     defaults: ['train/loss'],
   }),
   row('coTeaching', () => learn.coTeaching(learn.gaussianNaiveBayes(), { maxRounds: 3 }), classes),
+  // The semi-supervised estimators.
+  row('selfTraining', () => learn.selfTraining(learn.gaussianNaiveBayes()), partly),
+  row('coTraining', () => learn.coTraining(learn.gaussianNaiveBayes(), { growth: 2 }), partly),
+  row('triTraining', () => learn.triTraining(learn.gaussianNaiveBayes()), partly),
+  row('labelPropagation', () => learn.labelPropagation({ gamma: 0.5, maxIter: 20 }), partly),
+  row('labelSpreading', () => learn.labelSpreading({ kernel: 'knn', nNeighbors: 5, maxIter: 5 }), partly),
+  row('laplacianRlsClassifier', () => learn.laplacianRlsClassifier({ nNeighbors: 3 }), partly),
+  row('laplacianRlsRegressor', () => learn.laplacianRlsRegressor({ nNeighbors: 3 }), partlyValued),
+  row('s3vm', () => learn.s3vm(logisticRegression({ C: 1 }), { maxSteps: 6 }), partlyTwo),
   // A selector's query only keeps columns, so it has an answer and no channel behind it.
   row(
     'sequentialFeatureSelector',

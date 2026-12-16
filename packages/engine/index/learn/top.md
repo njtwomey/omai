@@ -23,13 +23,13 @@ Part of [learn](../learn.md).
 - function `defineEstimator`: Build an estimator from a spec and hyperparameters. `src/lib/learn/estimator.ts:230` `omai-engine/learn`
 - function `defineExplainedEstimator`: Build an estimator whose fits carry exposition records. `src/lib/learn/explained.ts:87` `omai-engine/learn`
 - function `generalisedZeroShot`: Generalised zero-shot accuracy: per-class accuracy on seen and unseen classes and its harmonic mean. `src/lib/learn/zero-shot.ts:306` `omai-engine/learn`
-- function `harmonicLabels`: The exact harmonic solution of graph label propagation. `src/lib/learn/semi-supervised.ts:1371` `omai-engine/learn`
+- function `harmonicLabels`: The exact harmonic solution of graph label propagation. `src/lib/learn/semi-supervised.ts:1607` `omai-engine/learn`
 - function `isotonicRegression2d`: Isotonic regression of a table along orders of its rows and columns. `src/lib/learn/isotonic-2d.ts:91` `omai-engine/learn`
 - function `labelsets`: Label subsets of a RAkEL multilabel ensemble. `src/lib/learn/multilabel-ensembles.ts:350` `omai-engine/learn`
 - function `procrustesSimilarity`: Orthogonal Procrustes similarity between two representations. `src/lib/learn/similarity.ts:229` `omai-engine/learn`
 - function `pwcca`: Projection-weighted CCA similarity. `src/lib/learn/similarity.ts:187` `omai-engine/learn`
 - function `scoreEpisode`: Score a few-shot episode. `src/lib/learn/prototype-classifier.ts:207` `omai-engine/learn`
-- function `spreadLabels`: The closed form of label spreading on a given affinity. `src/lib/learn/semi-supervised.ts:1432` `omai-engine/learn`
+- function `spreadLabels`: The closed form of label spreading on a given affinity. `src/lib/learn/semi-supervised.ts:1668` `omai-engine/learn`
 - function `svcca`: SVCCA similarity: mean CCA after keeping the top singular directions. `src/lib/learn/similarity.ts:158` `omai-engine/learn`
 
 - estimator `aode`: Averaged one-dependence Bayesian classifier. `src/lib/learn/naive-bayes.ts:1208` `omai-engine/learn`
@@ -40,7 +40,7 @@ Part of [learn](../learn.md).
 - estimator `calibratedClassifierCV`: Calibrate a classifier's probabilities by cross-validation. `src/lib/learn/calibration.ts:795` `omai-engine/learn`
 - estimator `classifierChain`: Multilabel: a chain of classifiers over the labels. `src/lib/learn/multilabel.ts:67` `omai-engine/learn`
 - estimator `coTeaching`: Noisy-label training with two models that teach each other. `src/lib/learn/noisy-labels.ts:308` `omai-engine/learn`
-- estimator `coTraining`: Semi-supervised co-training over two feature views. `src/lib/learn/semi-supervised.ts:644` `omai-engine/learn`
+- estimator `coTraining`: Semi-supervised co-training over two feature views. `src/lib/learn/semi-supervised.ts:773` `omai-engine/learn`
 - estimator `columnTransformer`: Apply different transformers to different columns. `src/lib/learn/compose.ts:837` `omai-engine/learn`
 - estimator `dawidSkene`: Dawid-Skene aggregation of noisy annotator votes. `src/lib/learn/weak-supervision.ts:680` `omai-engine/learn`
 - estimator `discriminantAnalysis`: Linear and quadratic discriminant analysis. `src/lib/learn/discriminant.ts:460` `omai-engine/learn`
@@ -57,11 +57,11 @@ Part of [learn](../learn.md).
 - estimator `kernelFisherDiscriminant`: Fisher discriminant in a kernel's feature space. `src/lib/learn/discriminant.ts:758` `omai-engine/learn`
 - estimator `labelModel`: Data-programming label model over labelling-function votes. `src/lib/learn/weak-supervision.ts:937` `omai-engine/learn`
 - estimator `labelPowerset`: Multilabel: each label combination as one class. `src/lib/learn/multilabel.ts:235` `omai-engine/learn`
-- estimator `labelPropagation`: Semi-supervised labelling by propagation over a neighbour graph. `src/lib/learn/semi-supervised.ts:1269` `omai-engine/learn`
+- estimator `labelPropagation`: Semi-supervised labelling by propagation over a neighbour graph. `src/lib/learn/semi-supervised.ts:1509` `omai-engine/learn`
 - estimator `labelProportionClassifier`: Learning from label proportions of bags. `src/lib/learn/weak-supervision.ts:1763` `omai-engine/learn`
-- estimator `labelSpreading`: Semi-supervised label spreading on a graph. `src/lib/learn/semi-supervised.ts:1294` `omai-engine/learn`
-- estimator `laplacianRlsClassifier`: Manifold-regularised least-squares classification. `src/lib/learn/semi-supervised.ts:1726` `omai-engine/learn`
-- estimator `laplacianRlsRegressor`: Manifold-regularised least-squares regression. `src/lib/learn/semi-supervised.ts:1748` `omai-engine/learn`
+- estimator `labelSpreading`: Semi-supervised label spreading on a graph. `src/lib/learn/semi-supervised.ts:1532` `omai-engine/learn`
+- estimator `laplacianRlsClassifier`: Manifold-regularised least-squares classification. `src/lib/learn/semi-supervised.ts:2003` `omai-engine/learn`
+- estimator `laplacianRlsRegressor`: Manifold-regularised least-squares regression. `src/lib/learn/semi-supervised.ts:2023` `omai-engine/learn`
 - estimator `largeMarginNearestNeighbour`: Metric learning for k-nearest neighbours (LMNN). `src/lib/learn/metric-learning.ts:777` `omai-engine/learn`
 - estimator `makePipeline`: Pipeline from unnamed steps. `src/lib/learn/compose.ts:675` `omai-engine/learn`
 - estimator `mlKnn`: ML-kNN: multilabel k-nearest neighbours with Bayesian count posteriors. `src/lib/learn/ml-knn.ts:274` `omai-engine/learn`
@@ -87,18 +87,18 @@ Part of [learn](../learn.md).
 - estimator `regressorChain`: A chain of regressors over several targets. `src/lib/learn/multioutput.ts:490` `omai-engine/learn`
 - estimator `rfe`: Recursive feature elimination. `src/lib/learn/feature-selection-wrappers.ts:356` `omai-engine/learn`
 - estimator `rfecv`: Recursive feature elimination with the size chosen by cross-validation. `src/lib/learn/feature-selection-wrappers.ts:601` `omai-engine/learn`
-- estimator `s3vm`: Transductive support vector machine. `src/lib/learn/semi-supervised.ts:1948` `omai-engine/learn`
+- estimator `s3vm`: Transductive support vector machine. `src/lib/learn/semi-supervised.ts:2233` `omai-engine/learn`
 - estimator `selectByPValue`: Feature selection by p-values. `src/lib/learn/feature-selection.ts:443` `omai-engine/learn`
 - estimator `selectFromModel`: Keep the features a fitted model finds important. `src/lib/learn/feature-selection.ts:511` `omai-engine/learn`
 - estimator `selectKBest`: Keep the k features with the best univariate scores. `src/lib/learn/feature-selection.ts:368` `omai-engine/learn`
 - estimator `selectPercentile`: Keep the top percentile of scored features. `src/lib/learn/feature-selection.ts:400` `omai-engine/learn`
-- estimator `selfTraining`: Semi-supervised self-training around a probabilistic classifier. `src/lib/learn/semi-supervised.ts:370` `omai-engine/learn`
+- estimator `selfTraining`: Semi-supervised self-training around a probabilistic classifier. `src/lib/learn/semi-supervised.ts:430` `omai-engine/learn`
 - estimator `sequenceModelTrainer`: Train a next-token or sequence-to-sequence model. `src/lib/learn/sequence-model.ts:148` `omai-engine/learn`
 - estimator `sequentialFeatureSelector`: Greedy forward or backward feature selection. `src/lib/learn/feature-selection-wrappers.ts:705` `omai-engine/learn`
 - estimator `stabilitySelection`: Feature selection stable across subsamples. `src/lib/learn/feature-selection-wrappers.ts:843` `omai-engine/learn`
 - estimator `transformedTargetRegressor`: Regression on a transformed target. `src/lib/learn/compose.ts:996` `omai-engine/learn`
 - estimator `treeAugmentedNaiveBayes`: Naive Bayes with a tree of feature dependencies. `src/lib/learn/naive-bayes.ts:965` `omai-engine/learn`
-- estimator `triTraining`: Semi-supervised tri-training. `src/lib/learn/semi-supervised.ts:921` `omai-engine/learn`
+- estimator `triTraining`: Semi-supervised tri-training. `src/lib/learn/semi-supervised.ts:1102` `omai-engine/learn`
 - estimator `varianceThreshold`: Drop low-variance features. `src/lib/learn/feature-selection.ts:321` `omai-engine/learn`
 
 - algorithm `adaptiveConformalAlgorithm`: Adaptive conformal inference for drifting streams. `src/lib/learn/conformal.ts:809` `omai-engine/learn`

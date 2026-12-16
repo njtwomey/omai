@@ -649,3 +649,175 @@ export const KAN_PREDICT: ChannelTable<KanPredictChannels> = {
   'query/activations': layerValues('the values at the hidden nodes', 'units'),
   'query/edges': layerValues('the value on every edge', 'edges'),
 }
+
+/** What `selfTraining` can report round by round. */
+export interface SelfTrainingFitChannels {
+  readonly 'solver/labelled': CountSteps
+  readonly 'solver/added': CountSteps
+  readonly 'solver/meanConfidence': RealSteps
+}
+
+/** The fit channels of `selfTraining`. */
+export const SELF_TRAINING_FIT: ChannelTable<SelfTrainingFitChannels> = {
+  'solver/labelled': integer('rows with a label, given or pseudo'),
+  'solver/added': integer('pseudo-labels added this round'),
+  'solver/meanConfidence': real('mean top probability of the pseudo-labels added this round'),
+}
+
+/** What a query of `selfTraining` can report. */
+export interface SelfTrainingPredictChannels {
+  /** The top probability of each row under the final model, what the selection rule compares. */
+  readonly 'query/confidence': { readonly values: Tensor<'float64'> }
+}
+
+/** The predict channels of `selfTraining`. */
+export const SELF_TRAINING_PREDICT: ChannelTable<SelfTrainingPredictChannels> = {
+  'query/confidence': onceChannel(
+    'the top probability of each row under the final model',
+    valueTypes.record({ values: valueTypes.float64(['queries']) }),
+  ),
+}
+
+/** What `coTraining` can report round by round. */
+export interface CoTrainingFitChannels {
+  readonly 'solver/labelled': CountSteps
+  readonly 'solver/added': CountSteps
+  readonly 'solver/disagreement': RealSteps
+}
+
+/** The fit channels of `coTraining`. */
+export const CO_TRAINING_FIT: ChannelTable<CoTrainingFitChannels> = {
+  'solver/labelled': integer('rows with a label, given or pseudo'),
+  'solver/added': integer('pseudo-labels added this round'),
+  'solver/disagreement': real('the fraction of the pool the two views label differently'),
+}
+
+/** What a query of `coTraining` can report: each view's probabilities, which the answer multiplies. */
+export interface CoTrainingPredictChannels {
+  readonly 'query/views': { readonly a: Tensor<'float64'>; readonly b: Tensor<'float64'> }
+}
+
+const byClass = valueTypes.float64(['queries', 'classes'])
+
+/** The predict channels of `coTraining`. */
+export const CO_TRAINING_PREDICT: ChannelTable<CoTrainingPredictChannels> = {
+  'query/views': onceChannel('the class probabilities of the two views', valueTypes.record({ a: byClass, b: byClass })),
+}
+
+/** What `triTraining` can report round by round. */
+export interface TriTrainingFitChannels {
+  readonly 'solver/updated': CountSteps
+  readonly 'solver/errorA': RealSteps
+  readonly 'solver/errorB': RealSteps
+  readonly 'solver/errorC': RealSteps
+}
+
+/** The fit channels of `triTraining`. */
+export const TRI_TRAINING_FIT: ChannelTable<TriTrainingFitChannels> = {
+  'solver/updated': integer('members refitted this round'),
+  'solver/errorA': real('estimated error of members B and C agreeing, on the labelled rows', 'lower'),
+  'solver/errorB': real('estimated error of members A and C agreeing, on the labelled rows', 'lower'),
+  'solver/errorC': real('estimated error of members A and B agreeing, on the labelled rows', 'lower'),
+}
+
+/** What a query of `triTraining` can report. */
+export interface TriTrainingPredictChannels {
+  /** The label each of the three members gives each row `[queries, members]`: the votes. */
+  readonly 'query/members': { readonly values: Tensor<'float64'> }
+  /** The mean probability of the members, which breaks ties, or `null` for a base without probabilities. */
+  readonly 'query/score': { readonly values: Tensor<'float64'> } | null
+}
+
+/** The predict channels of `triTraining`. */
+export const TRI_TRAINING_PREDICT: ChannelTable<TriTrainingPredictChannels> = {
+  'query/members': onceChannel(
+    'the label each of the three members gives each row',
+    valueTypes.record({ values: valueTypes.float64(['queries', 'members']) }),
+  ),
+  'query/score': onceChannel(
+    'the mean probability of the members, which breaks ties',
+    valueTypes.nullable(valueTypes.record({ values: byClass })),
+  ),
+}
+
+/** What a diffusion of labels over a graph can report step by step. */
+export interface GraphLabelFitChannels {
+  readonly 'solver/change': RealSteps
+  readonly 'solver/clampedMass': RealSteps
+}
+
+/** The fit channels of `labelPropagation` and `labelSpreading`. */
+export const GRAPH_LABEL_FIT: ChannelTable<GraphLabelFitChannels> = {
+  'solver/change': real('total absolute change of the label distributions this step', 'lower'),
+  'solver/clampedMass': real('label mass on the labelled rows'),
+}
+
+/** What a query of a graph labelling can report. */
+export interface GraphLabelPredictChannels {
+  /** The weight of each training row for each query `[queries, rows]`: the kernel, or 1 for a neighbour. */
+  readonly 'query/weights': Tensor<'float64'>
+  /** The training rows' distributions summed with those weights `[queries, classes]`, before normalisation. */
+  readonly 'query/score': Tensor<'float64'>
+}
+
+/** The predict channels of `labelPropagation` and `labelSpreading`. */
+export const GRAPH_LABEL_PREDICT: ChannelTable<GraphLabelPredictChannels> = {
+  'query/weights': onceChannel('the weight of each training row', valueTypes.float64(['queries', 'rows'])),
+  'query/score': onceChannel("the training rows' label distributions summed with those weights", byClass),
+}
+
+/** What a Laplacian RLS fit can report: nothing at the start, then the solution's error and smoothness. */
+export interface LaplacianRlsFitChannels {
+  readonly 'solver/labelledError': RealSteps
+  readonly 'solver/smoothness': RealSteps
+}
+
+/** The fit channels of `laplacianRlsClassifier` and `laplacianRlsRegressor`. */
+export const LAPLACIAN_RLS_FIT: ChannelTable<LaplacianRlsFitChannels> = {
+  'solver/labelledError': real('mean squared error of the expansion on the labelled rows', 'lower'),
+  'solver/smoothness': real('the graph penalty f^T L f of the expansion over all rows', 'lower'),
+}
+
+/** What a query of a kernel expansion over the training rows can report. */
+export interface LaplacianRlsPredictChannels {
+  /** The kernel between each query and each training row `[queries, rows]`. */
+  readonly 'query/kernel': Tensor<'float64'>
+  /** The expansion's value `[queries, outputs]`, which the answer is read from. */
+  readonly 'query/score': Tensor<'float64'>
+}
+
+/** The predict channels of `laplacianRlsClassifier` and `laplacianRlsRegressor`. */
+export const LAPLACIAN_RLS_PREDICT: ChannelTable<LaplacianRlsPredictChannels> = {
+  'query/kernel': onceChannel('the kernel to each training row', valueTypes.float64(['queries', 'rows'])),
+  'query/score': onceChannel('the value of the expansion', valueTypes.float64(['queries', 'outputs'])),
+}
+
+/** What `s3vm` can report as it switches labels. */
+export interface S3vmFitChannels {
+  readonly 'solver/unlabelledWeight': RealSteps
+  readonly 'solver/switches': CountSteps
+  readonly 'solver/slackLabelled': RealSteps
+  readonly 'solver/slackUnlabelled': RealSteps
+}
+
+/** The fit channels of `s3vm`. */
+export const S3VM_FIT: ChannelTable<S3vmFitChannels> = {
+  'solver/unlabelledWeight': real('the weight of the unlabelled rows’ margin violations'),
+  'solver/switches': integer('label switches so far'),
+  'solver/slackLabelled': real('margin slack of the labelled rows', 'lower'),
+  'solver/slackUnlabelled': real('margin slack of the unlabelled rows under their current labels', 'lower'),
+}
+
+/** What a query of `s3vm` can report. */
+export interface S3vmPredictChannels {
+  /** The final model's decision function `[queries]`, whose sign is the answer. */
+  readonly 'query/score': { readonly values: Tensor<'float64'> }
+}
+
+/** The predict channels of `s3vm`. */
+export const S3VM_PREDICT: ChannelTable<S3vmPredictChannels> = {
+  'query/score': onceChannel(
+    "the final model's decision function",
+    valueTypes.record({ values: valueTypes.float64(['queries']) }),
+  ),
+}
