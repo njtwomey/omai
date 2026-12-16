@@ -8,8 +8,8 @@
 import { maxOf, OmaiError } from '../base/index.ts'
 import {
   analyticObjective,
+  declaredSolver,
   type GradientPath,
-  loggedSolver,
   type SmoothProblem,
   type SolverPath,
 } from '../optim/index.ts'
@@ -126,7 +126,7 @@ export function entropyBalancingAlgorithm(
   solver: SpaceValue = newtonSolver(1e-10),
   key: Key = makeKey(0),
 ): Algorithm<unknown, SolverPath | GradientPath> {
-  return loggedSolver(entropyBalancingProblem(moments, q, target), solver, key)
+  return declaredSolver(entropyBalancingProblem(moments, q, target), solver, key)
 }
 
 /** Options of {@link entropyBalancing}. */

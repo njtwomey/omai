@@ -197,6 +197,7 @@ export function causalForestAlgorithm(
       return { ...s, grown: s.grown + 1, trees: [...s.trees, record] }
     },
     done: (s) => (s.grown >= total ? 'converged' : undefined),
+    reason: () => `all ${total} trees grown`,
     observe: (s) => ({ metrics: { grown: s.grown } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as CausalForestState,
