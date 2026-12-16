@@ -3,6 +3,7 @@ import { generate } from '../data/index.ts'
 import { blobs, moons } from '../datasets/index.ts'
 import { adjustedRandScore } from '../metrics/index.ts'
 import { key } from '../random/index.ts'
+import type { DictSpace } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { metricSeries, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import {
@@ -91,7 +92,7 @@ describe('density clustering', () => {
     expect(f.params.centres.length).toBe(3)
     expect(ari(blobData.y, f.params.labels)).toBeGreaterThan(0.99)
     expect(meanShift.hyperSpace).toBeUndefined()
-    expect(Object.keys(meanShift.with({ bandwidth: 2 }).hyperSpace?.spaces ?? {})).toEqual(['bandwidth'])
+    expect(Object.keys((meanShift.with({ bandwidth: 2 }).hyperSpace as DictSpace).spaces)).toEqual(['bandwidth'])
   })
 
   it('mean shift finds the blob modes and runs one move per step', () => {

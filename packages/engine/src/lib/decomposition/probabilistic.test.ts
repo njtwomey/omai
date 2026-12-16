@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { blobs } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
+import type { DictSpace } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { metricSeries, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import { pca } from './pca.ts'
@@ -97,7 +98,9 @@ describe('probabilistic PCA', () => {
     expect(p.components.length).toBe(4)
     expect(p.noiseVariance.every((v) => v > 0)).toBe(true)
     expect(probabilisticPca.hyperSpace).toBeUndefined()
-    expect(Object.keys(probabilisticPca.with({ nComponents: 2 }).hyperSpace?.spaces ?? {})).toEqual(['nComponents'])
+    expect(Object.keys((probabilisticPca.with({ nComponents: 2 }).hyperSpace as DictSpace).spaces)).toEqual([
+      'nComponents',
+    ])
   })
 
   it('a session runs from its empty first state with every path subscribed', () => {

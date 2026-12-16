@@ -3,6 +3,7 @@ import { generate } from '../data/index.ts'
 import { blobs, circles, moons } from '../datasets/index.ts'
 import { adjustedRandScore } from '../metrics/index.ts'
 import { key } from '../random/index.ts'
+import type { DictSpace } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { metricSeries, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import { initialCentres, lloydAlgorithm } from './kmeans.ts'
@@ -74,8 +75,11 @@ describe('kernel k-means', () => {
     expect(new Set(f.params.labels).size).toBe(2)
     expect(kernelKMeans.session(ring, { key: key(6), logs: 'all' }).run()).toBeDefined()
     // A width that is given is a knob of the space; the default width is not.
-    expect(Object.keys(kernelKMeans.hyperSpace?.spaces ?? {})).toEqual(['nClusters'])
-    expect(Object.keys(kernelKMeans.with({ gamma: 5 }).hyperSpace?.spaces ?? {})).toEqual(['nClusters', 'gamma'])
+    expect(Object.keys((kernelKMeans.hyperSpace as DictSpace).spaces)).toEqual(['nClusters'])
+    expect(Object.keys((kernelKMeans.with({ gamma: 5 }).hyperSpace as DictSpace).spaces)).toEqual([
+      'nClusters',
+      'gamma',
+    ])
   })
 
   it('feature-space distances are zero at the cluster mean of a point alone', () => {
