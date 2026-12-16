@@ -203,8 +203,5 @@ export const untyped: readonly string[] = [
   'stats/noiseContrastiveEstimation',
   'stats/rankingNce',
   'survival/randomSurvivalForest',
-  'timeseries/bocpdDetector',
-  'timeseries/nonlinearFilter',
-  'timeseries/particleFilter',
   'vision/patchExtractor',
 ]

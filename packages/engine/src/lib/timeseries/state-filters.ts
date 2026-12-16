@@ -25,10 +25,26 @@ import {
   resamplers,
   stateSpaceModels,
 } from '../dynamics/filtering/index.ts'
-import { type FittedFacts, type IterativeEstimator, iterative, type LearnData, type Verbs } from '../learn/index.ts'
+import {
+  type Chain,
+  type FittedFacts,
+  type LearnData,
+  NO_CHANNELS,
+  type NoAnswers,
+  type NoChannels,
+  type ObservableEstimator,
+  observable,
+  type Verbs,
+} from '../learn/index.ts'
 import { completeOption, dict, int, type SpaceValue } from '../space/index.ts'
 import { asTensor, reshape, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Contract, defineContract, Log, tensor } from '../trace/index.ts'
+import { type Contract, defineContract, tensor } from '../trace/index.ts'
+import {
+  NONLINEAR_FILTER_FIT,
+  type NonlinearFilterFitChannels,
+  PARTICLE_FILTER_FIT,
+  type ParticleFilterFitChannels,
+} from './channels.ts'
 
 /** Observations for a filter, and the model they come from when it is not one of the table's. */
 export interface StateSpaceData extends LearnData {
@@ -59,6 +75,9 @@ export function stateSpaceData(
   const t = asTensor(observations, 'float64')
   return { x: t.shape.length === 1 ? reshape(t, [t.shape[0] ?? 0, 1]) : t, ...extra }
 }
+
+/** A filter answers nothing about new rows: what it says is of the observations it was fitted to. */
+const noRows: Chain<NoAnswers, NoChannels> = () => ({ answers: {}, channels: {} })
 
 function modelOf(data: LearnData, slot: SpaceValue): NonlinearModel {
   return (data as StateSpaceData).model ?? stateSpaceModels.make(slot)
@@ -154,21 +173,29 @@ const filterContract = (): Contract<NonlinearFilterState, AnyNonlinearFilterPath
  * fitted.fit(stateSpaceData(observations)).params.steps // => 6
  * ```
  */
-export const nonlinearFilter: IterativeEstimator<
+export const nonlinearFilter: ObservableEstimator<
   NonlinearFilterHyper,
   NonlinearFilterState,
   NonlinearFilterParams,
   NonlinearFilterVerbs,
-  NonlinearFilterEstimatorPath
-> = iterative<
+  NonlinearFilterEstimatorPath,
+  NoAnswers,
+  NonlinearFilterFitChannels,
+  NoChannels
+> = observable<
   NonlinearFilterHyper,
   NonlinearFilterState,
   NonlinearFilterParams,
   NonlinearFilterVerbs,
-  NonlinearFilterEstimatorPath
+  NonlinearFilterEstimatorPath,
+  NoAnswers,
+  NonlinearFilterFitChannels,
+  NoChannels
 >({
   name: 'timeseries/nonlinear-filter',
   kind: 'other',
+  channels: { fit: NONLINEAR_FILTER_FIT, predict: NO_CHANNELS },
+  chain: () => noRows,
   defaults: { model: completeOption(stateSpaceModels, { kind: 'random-walk' }), filter: { kind: 'extended' } },
   hyperSpace: () => dict({ model: stateSpaceModels.space, filter: nonlinearFilters.space }),
   algorithm: (data, h, key) => nonlinearFilters.make(h.filter)(modelOf(data, h.model), data.x, key),
@@ -190,12 +217,6 @@ export const nonlinearFilter: IterativeEstimator<
   }),
   contract: () => filterContract(),
   records: () => [],
-  logs: {
-    'filter/mean': Log(),
-    'filter/cov': Log(),
-    'filter/innovation': Log(),
-    'filter/log-likelihood': Log(),
-  },
 })
 
 /** The hyperparameters of {@link particleFilter}. */
@@ -257,15 +278,29 @@ const particleExtras: Contract<PfState, PfPath> = pfContract
  * particleFilter.with({ particles: 50 }).fit(stateSpaceData(observations), { key: key(1) }).params.steps // => 5
  * ```
  */
-export const particleFilter: IterativeEstimator<
+export const particleFilter: ObservableEstimator<
   ParticleFilterHyper,
   PfState,
   ParticleFilterParams,
   ParticleFilterVerbs,
-  PfPath
-> = iterative<ParticleFilterHyper, PfState, ParticleFilterParams, ParticleFilterVerbs, PfPath>({
+  PfPath,
+  NoAnswers,
+  ParticleFilterFitChannels,
+  NoChannels
+> = observable<
+  ParticleFilterHyper,
+  PfState,
+  ParticleFilterParams,
+  ParticleFilterVerbs,
+  PfPath,
+  NoAnswers,
+  ParticleFilterFitChannels,
+  NoChannels
+>({
   name: 'timeseries/particle-filter',
   kind: 'other',
+  channels: { fit: PARTICLE_FILTER_FIT, predict: NO_CHANNELS },
+  chain: () => noRows,
   defaults: {
     model: completeOption(stateSpaceModels, { kind: 'random-walk' }),
     proposal: { kind: 'bootstrap', essThreshold: 0.5 },
@@ -305,11 +340,4 @@ export const particleFilter: IterativeEstimator<
     resamplingSteps: () => p.resampled.flatMap((r, t) => (r ? [t] : [])),
   }),
   contract: () => particleExtras,
-  logs: {
-    'pf/ess': Log(),
-    'pf/log-evidence': Log(),
-    'pf/resampled': Log(),
-    'pf/mean': Log(),
-    'pf/weights': Log(),
-  },
 })

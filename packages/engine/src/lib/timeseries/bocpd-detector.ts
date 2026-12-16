@@ -5,7 +5,7 @@
  * through a series one observation at a time, so its `session` runs live and `fittedAt(t)` is the detector after t
  * observations. The fitted value carries the change probabilities, the MAP run lengths, the evidence and the
  * thresholded changepoints, and its exposition is the run-length posterior over time with the true changepoints
- * overlaid when the data carries them.
+ * overlaid when the data carries them. Nothing is recorded unless switched on (`withObservables`).
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
@@ -22,11 +22,22 @@ import {
   segmentModels,
 } from '../dynamics/filtering/index.ts'
 import { runLengthStrip } from '../exposition/index.ts'
-import { type FittedFacts, type IterativeEstimator, iterative, type LearnData, type Verbs } from '../learn/index.ts'
+import {
+  type Chain,
+  type FittedFacts,
+  type LearnData,
+  NO_CHANNELS,
+  type NoAnswers,
+  type NoChannels,
+  type ObservableEstimator,
+  observable,
+  type Verbs,
+} from '../learn/index.ts'
 import { dict, type RealSpace, real, type SpaceValue } from '../space/index.ts'
 import { asTensor, type Tensor, toFlat } from '../tensor/index.ts'
-import { defineContract, derived, Log } from '../trace/index.ts'
+import { defineContract, derived } from '../trace/index.ts'
 import { asSeries } from './_series.ts'
+import { BOCPD_FIT, type BocpdFitChannels } from './channels.ts'
 
 /** A series for the detector: the observations as `x`, and what is known of its truth. */
 export interface ChangepointData extends LearnData {
@@ -124,6 +135,9 @@ function seriesOf(data: LearnData, model: ConjugateModel): readonly number[] {
   return y
 }
 
+/** The detector answers nothing about new rows: what it says is of the series it was fitted to. */
+const noRows: Chain<NoAnswers, NoChannels> = () => ({ answers: {}, channels: {} })
+
 const pruning: RealSpace = real(-100, -2, { default: -40, label: 'pruning threshold (log probability)' })
 
 /**
@@ -131,10 +145,11 @@ const pruning: RealSpace = real(-100, -2, { default: -40, label: 'pruning thresh
  * mean, the variance, both, the rate of counts, bits, an AR(1) coefficient, a linear trend, each with its prior), the
  * prior on segment lengths (`hazard`: constant, minimum segment, Weibull, gamma, negative binomial), the pruning
  * `threshold` and the `changeThreshold` at which the most probable run length declares a changepoint. `fit` takes a
- * series (see {@link changepointData}); `session` steps through it live, logging the paths of `bocpdContract` and, as
- * derived paths, the run-length posterior so far and the detections. The fitted value has the change probabilities, MAP
- * run lengths, predictives and evidence per step and `changepoints()`; its exposition is the run-length posterior as a
- * strip with the true changepoints marked when the data carries them.
+ * series (see {@link changepointData}); `session` steps through it live, logging the paths of `bocpdContract` that are
+ * switched on (`withObservables`, channels of `BOCPD_FIT`; nothing is recorded otherwise) and offering, as derived
+ * paths, the run-length posterior so far and the detections. The fitted value has the change probabilities, MAP run
+ * lengths, predictives and evidence per step and `changepoints()`; its exposition is the run-length posterior as a strip
+ * with the true changepoints marked when the data carries them.
  *
  * @concept bayesian-changepoint-detection
  * @index estimator Bayesian online changepoint detection.
@@ -148,15 +163,29 @@ const pruning: RealSpace = real(-100, -2, { default: -40, label: 'pruning thresh
  * fitted.changepoints() // => [5]
  * ```
  */
-export const bocpdDetector: IterativeEstimator<
+export const bocpdDetector: ObservableEstimator<
   BocpdDetectorHyper,
   BocpdState,
   BocpdParams,
   BocpdVerbs,
-  BocpdDetectorPath
-> = iterative<BocpdDetectorHyper, BocpdState, BocpdParams, BocpdVerbs, BocpdDetectorPath>({
+  BocpdDetectorPath,
+  NoAnswers,
+  BocpdFitChannels,
+  NoChannels
+> = observable<
+  BocpdDetectorHyper,
+  BocpdState,
+  BocpdParams,
+  BocpdVerbs,
+  BocpdDetectorPath,
+  NoAnswers,
+  BocpdFitChannels,
+  NoChannels
+>({
   name: 'timeseries/bocpd-detector',
   kind: 'other',
+  channels: { fit: BOCPD_FIT, predict: NO_CHANNELS },
+  chain: () => noRows,
   defaults: {
     model: { kind: 'mean', sigma: 1, priorMean: 0, priorStd: 3 },
     hazard: { kind: 'constant', rate: 0.01 },
@@ -205,15 +234,6 @@ export const bocpdDetector: IterativeEstimator<
       }),
     }),
   records: (s, data) => [runLengthStrip(stripOf(s, truthOf(data)))],
-  logs: {
-    'bocpd/change-probability': Log(),
-    'bocpd/map-run-length': Log(),
-    'bocpd/map-probability': Log(),
-    'bocpd/log-evidence': Log(),
-    'bocpd/predictive-mean': Log(),
-    'bocpd/predictive-std': Log(),
-    'bocpd/run-length': Log({ detail: 'full' }),
-  },
 })
 
 function stripOf(s: BocpdState, truth: readonly number[] | undefined): Parameters<typeof runLengthStrip>[0] {
