@@ -8,7 +8,7 @@ import { type BoundedProblem, boundedSolvers, infNorm, solverConfigOf } from '..
 import type { Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { fromStorage, mul, toFlat, type Value } from '../tensor/index.ts'
-import type { Algorithm, StepContext } from '../trace/index.ts'
+import type { Algorithm, RunStatus, StepContext, StopReason } from '../trace/index.ts'
 
 /** The box of the free hyperparameters in theta (log) coordinates: positive ones within `bounds`, real ones free. */
 export function thetaBox(kernel: Kernel, bounds: readonly [number, number]): { lower: number[]; upper: number[] } {
@@ -48,9 +48,20 @@ export interface SearchState {
   readonly inner: SearchInner | null
   /** Steps taken in the run in progress (for solvers that do not count iterations themselves). */
   readonly steps?: number
-  readonly best: { readonly x: number[]; readonly value: number } | null
+  readonly best: SearchPoint | null
   readonly finished: boolean
 }
+
+/** The point a run of a search ended at: its value, and how and why the solver stopped there. */
+export interface SearchPoint {
+  readonly x: number[]
+  readonly value: number
+  readonly status?: RunStatus
+  readonly why?: string | StopReason
+}
+
+/** The value {@link negatedObjective} gives where the function is not finite. */
+const PENALTY = 1e25
 
 /** What a search needs. */
 export interface SearchSpec {
@@ -84,6 +95,24 @@ export function currentOf(s: SearchState): { readonly x: number[]; readonly valu
   if (s.best === null) return running ?? { x: [], value: Number.NaN }
   if (running === null || s.best.value <= running.value) return s.best
   return running
+}
+
+const lostValue = (value: number): boolean => !Number.isFinite(value) || value >= PENALTY
+
+/**
+ * How a finished search stands: the verdict of the solver run that gave the best point, `converged` for hyperparameters
+ * that were held, `diverged` when no point had a finite value, and `undefined` while it runs.
+ */
+export function searchStatus(s: SearchState): RunStatus | undefined {
+  if (!s.finished) return undefined
+  return lostValue(currentOf(s).value) ? 'diverged' : (s.best?.status ?? 'converged')
+}
+
+/** Why a finished search stands as it does: the words of the solver run that gave the best point. */
+export function searchReason(s: SearchState): string | StopReason | undefined {
+  if (!s.finished) return undefined
+  if (lostValue(currentOf(s).value)) return 'the likelihood is not finite at any point tried'
+  return s.best?.status === undefined ? 'the hyperparameters are held: evaluated once' : s.best.why
 }
 
 /** A stepped multi-start search with a solver of the bounded slot (L-BFGS-B unless `spec.solver` names another). */
@@ -123,9 +152,16 @@ export function lbfgsbSearch(spec: SearchSpec): Search {
       const alg = algorithmFor(s.run, s.starts[s.run] as number[], ctx.key)
       const inner = alg.step(s.inner, ctx) as SearchInner
       const steps = (s.steps ?? 0) + 1
-      const stopped = alg.done?.(inner, 0) !== undefined || (inner.iterations ?? steps) >= spec.maxIter
-      if (!stopped) return { ...s, inner, steps }
-      const ended = { x: Array.from(inner.x), value: inner.value }
+      const status = alg.done?.(inner, 0)
+      if (status === undefined && (inner.iterations ?? steps) < spec.maxIter) return { ...s, inner, steps }
+      const why =
+        status === undefined ? `the cap of ${spec.maxIter} iterations reached` : alg.reason?.(inner, steps, status)
+      const ended: SearchPoint = {
+        x: Array.from(inner.x),
+        value: inner.value,
+        status: status ?? 'completed',
+        ...(why === undefined ? {} : { why }),
+      }
       const best = s.best === null || ended.value < s.best.value ? ended : s.best
       if (s.run + 1 < s.starts.length) {
         const next = algorithmFor(s.run + 1, s.starts[s.run + 1] as number[], ctx.key).init(ctx.key) as SearchInner
@@ -158,7 +194,7 @@ export function negatedObjective(
     name,
     forward: (x) => {
       const value = -at(x).value
-      return fromStorage(Float64Array.of(Number.isFinite(value) ? value : 1e25), [], 'float64')
+      return fromStorage(Float64Array.of(Number.isFinite(value) ? value : PENALTY), [], 'float64')
     },
     vjp: (g, [x]) => {
       const gradient = at(x as Value).gradient

@@ -64,7 +64,10 @@ import {
   stateFromJson,
   stateToJson,
   steps,
+  type TraceSchema,
   tensor as tensorSource,
+  toleranceStop,
+  withContract,
 } from '../trace/index.ts'
 import { posteriorOverFirstFeature } from './_grid.ts'
 import { SVGP_FIT, SVGP_PREDICT, type SvgpFitChannels, type SvgpPredictChannels } from './channels.ts'
@@ -265,6 +268,34 @@ const likelihoodOf = (h: SvgpHyper): SvgpLikelihood =>
 const naturalHyper = (kernel: Kernel, theta: Tensor, p0: number): number[] =>
   hyperparameters(p0 === 0 ? kernel : withTheta(kernel, theta)).flatMap((hp) => [...hp.value])
 
+/** What a step of the variational GP logs: the bound of its batch and the two parts, and what is being fitted. */
+const SVGP_LOGS = {
+  'svgp/elbo': scalar({
+    description: "the bound on the step's batch (scaled to all the points)",
+    direction: 'higher',
+    quantity: 'evidence',
+  }),
+  'svgp/expectedLogLik': scalar({
+    description: 'the expected log likelihood part of the bound (scaled to all the points)',
+  }),
+  'svgp/kl': scalar({ description: 'KL(q(u) || p(u))', direction: 'lower' }),
+  'svgp/hyper': tensorSource({
+    role: 'param',
+    description: 'the kernel hyperparameters in natural units',
+    shape: ['hyperparameters'],
+  }),
+  'svgp/likelihood': tensorSource({
+    role: 'param',
+    description: "the likelihood's parameters in natural units",
+    shape: ['parameters'],
+  }),
+  'svgp/inducing': tensorSource({
+    role: 'param',
+    description: 'the inducing inputs [m, d]',
+    shape: ['inducing', 'features'],
+  }),
+}
+
 /**
  * The stochastic variational Gaussian process as an algorithm over data: one step draws a minibatch (without replacement,
  * from the step's key), forms the bound with the expected log likelihood scaled by N / B and moves the parameters.
@@ -293,7 +324,13 @@ const naturalHyper = (kernel: Kernel, theta: Tensor, p0: number): number[] =>
  * ```
  */
 export function svgpAlgorithm(data: LearnData, options: Partial<SvgpHyper> = {}): Algorithm<SvgpState, SvgpPath> {
-  const h: SvgpHyper = { ...svgpDefaults, ...options }
+  const run = svgpSteps(data, { ...svgpDefaults, ...options })
+  // The estimator declares what a step logs by its contract; the algorithm run on its own declares it in its schema.
+  return { ...run, schema: withContract(run.schema, defineContract(SVGP_LOGS)) }
+}
+
+/** The steps of {@link svgpAlgorithm}, with the schema of what is read off the state. */
+function svgpSteps(data: LearnData, h: SvgpHyper): Algorithm<SvgpState, SvgpPath> & { readonly schema: TraceSchema } {
   const likelihood = likelihoodOf(h)
   const p = prepare(data, h, likelihood)
   const rule = gaussHermite(h.points)
@@ -341,9 +378,15 @@ export function svgpAlgorithm(data: LearnData, options: Partial<SvgpHyper> = {})
       metrics: {
         gradNorm: {
           description: 'the norm of the gradient of the minibatch bound in the parameters the optimiser moves',
+          direction: 'lower',
+          quantity: 'stationarity',
         },
-        lengthScale: { description: 'the first length scale of the kernel, in natural units' },
-        noiseVariance: { description: 'the noise variance of the Gaussian likelihood' },
+        ...(hyperparameters(h.kernel).some((hp) => hp.name.endsWith('lengthScale'))
+          ? { lengthScale: { description: 'the first length scale of the kernel, in natural units' } }
+          : {}),
+        ...(likelihood.natural(likelihood.initial())['variance'] === undefined
+          ? {}
+          : { noiseVariance: { description: 'the noise variance of the Gaussian likelihood' } }),
       },
     }),
     init: (key) => {
@@ -447,8 +490,9 @@ export function svgpAlgorithm(data: LearnData, options: Partial<SvgpHyper> = {})
         previous: s.smoothed,
       }
     },
-    done: (s) => {
-      if (Number.isNaN(s.elbo)) return undefined
+    done: (s, t) => {
+      // The state before the first step has no bound yet; after a step, a bound that is not a number is a lost run.
+      if (t === 0) return undefined
       if (!Number.isFinite(s.elbo)) return 'diverged'
       if (
         h.tol > 0 &&
@@ -457,6 +501,16 @@ export function svgpAlgorithm(data: LearnData, options: Partial<SvgpHyper> = {})
       )
         return 'converged'
       return undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the bound is not finite'
+      return status === 'converged'
+        ? toleranceStop(
+            'change of the smoothed bound below tolerance',
+            Math.abs(s.smoothed - s.previous),
+            h.tol * Math.max(1, Math.abs(s.smoothed)),
+          )
+        : undefined
     },
     observe: (s) => {
       const hyper = hyperparameters(p0 === 0 ? h.kernel : withTheta(h.kernel, s.theta)).find((hp) =>
@@ -674,7 +728,7 @@ export const svgp: ObservableEstimator<
       natural: bool({ default: h.natural, label: 'natural-gradient steps on q' }),
       naturalRate: real(1e-3, 1, { log: true, default: h.naturalRate, label: 'natural-gradient step' }),
     }),
-  algorithm: (data, h): Algorithm<SvgpState, SvgpPath> => svgpAlgorithm(data, h),
+  algorithm: (data, h): Algorithm<SvgpState, SvgpPath> => svgpSteps(data, h),
   maxSteps: (h) => h.maxIter,
   params: (s, data, h) => {
     const p = prepare(data, h, likelihoodOf(h))
@@ -689,17 +743,7 @@ export const svgp: ObservableEstimator<
     const likelihood = likelihoodOf(h)
     const p = prepare(data, h, likelihood)
     return defineContract({
-      'svgp/elbo': scalar({
-        description: "the bound on the step's batch (scaled to all the points)",
-        direction: 'higher',
-      }),
-      'svgp/expectedLogLik': scalar({
-        description: 'the expected log likelihood part of the bound (scaled to all the points)',
-      }),
-      'svgp/kl': scalar({ description: 'KL(q(u) || p(u))', direction: 'lower' }),
-      'svgp/hyper': tensorSource({ role: 'param', description: 'the kernel hyperparameters in natural units' }),
-      'svgp/likelihood': tensorSource({ role: 'param', description: "the likelihood's parameters in natural units" }),
-      'svgp/inducing': tensorSource({ role: 'param', description: 'the inducing inputs [m, d]' }),
+      ...SVGP_LOGS,
       'model/posterior': derived<SvgpState>({
         description: 'the latent function over the first feature with the training data (args: resolution)',
         cost: 'dear',

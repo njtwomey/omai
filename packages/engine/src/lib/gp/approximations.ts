@@ -11,7 +11,14 @@ import { gramGradient, type Kernel, withTheta } from '../kernels/index.ts'
 import { cholesky, choSolve, dgemv, solveTriangular } from '../numerics/linalg/index.ts'
 import { expit, log1pexp, logNdtr, normalLogPdf } from '../numerics/special/index.ts'
 import { asTensor, fromStorage, primalOf, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  stateFromJson,
+  stateToJson,
+  toleranceStop,
+} from '../trace/index.ts'
 
 /** The likelihoods of the classifier: the logistic sigmoid and the normal CDF (probit) of the latent function. */
 export type ClassLikelihood = 'logit' | 'probit'
@@ -115,6 +122,8 @@ export interface LaplaceState {
   readonly a: Float64Array
   /** The log marginal likelihood of the approximation at this iterate (minus infinity before the first step). */
   readonly logMarginalLikelihood: number
+  /** The improvement of the log marginal likelihood in the last step (none before the first). */
+  readonly change?: number
   readonly iterations: number
   readonly converged: boolean
 }
@@ -166,8 +175,13 @@ export function laplaceAlgorithm(
         logMarginalLikelihood: {
           description: 'the Laplace approximation of the log marginal likelihood',
           direction: 'higher',
+          quantity: 'evidence',
         },
-        change: { description: 'the improvement of the log marginal likelihood in the step' },
+        change: {
+          description: 'the improvement of the log marginal likelihood in the step',
+          direction: 'lower',
+          quantity: 'change',
+        },
       },
       tensors: { latent: { role: 'param', description: 'the latent function at the training points', shape: ['n'] } },
     }),
@@ -195,14 +209,25 @@ export function laplaceAlgorithm(
         f,
         a,
         logMarginalLikelihood: lml,
+        change: lml - s.logMarginalLikelihood,
         iterations: s.iterations + 1,
         converged: lml - s.logMarginalLikelihood < tol,
       }
     },
-    done: (s) => (s.converged ? 'converged' : undefined),
+    done: (s) =>
+      s.iterations === 0
+        ? undefined
+        : (divergedIfNotFinite(s.logMarginalLikelihood) ?? (s.converged ? 'converged' : undefined)),
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the log marginal likelihood is not finite'
+      return status === 'converged'
+        ? toleranceStop('improvement of the log marginal likelihood below tolerance', s.change ?? 0, tol)
+        : undefined
+    },
     observe: (s) => ({
       metrics: {
         ...(Number.isFinite(s.logMarginalLikelihood) ? { logMarginalLikelihood: s.logMarginalLikelihood } : {}),
+        ...(Number.isFinite(s.change) ? { change: s.change as number } : {}),
       },
       tensors: { latent: { role: 'param', value: s.f } },
     }),
@@ -324,7 +349,7 @@ export interface EpState {
   readonly site: number
   /** Completed sweeps over all sites. */
   readonly sweeps: number
-  /** The largest change of a site parameter in the sweep so far. */
+  /** The largest change of a site parameter in the sweep so far (at its end, the value the stop test read). */
   readonly change: number
   /** The EP approximation of the log marginal likelihood after the last completed sweep (minus infinity before). */
   readonly logMarginalLikelihood: number
@@ -402,8 +427,13 @@ export function epAlgorithm(gram: TensorLike, labels: TensorLike, options: EpOpt
         logMarginalLikelihood: {
           description: 'the EP approximation of the log marginal likelihood after a sweep',
           direction: 'higher',
+          quantity: 'evidence',
         },
-        change: { description: 'the largest change of a site parameter in the sweep so far' },
+        change: {
+          description: 'the largest change of a site parameter in the sweep so far',
+          direction: 'lower',
+          quantity: 'change',
+        },
         sweeps: { description: 'completed sweeps over the sites' },
       },
       tensors: {
@@ -434,7 +464,7 @@ export function epAlgorithm(gram: TensorLike, labels: TensorLike, options: EpOpt
       let nu = s.nu
       let sigma = s.sigma
       let mu = s.mu
-      let change = s.change
+      let change = i === 0 ? 0 : s.change
       let last = s.last
       if (tauCavity > 0) {
         const vCav = 1 / tauCavity
@@ -466,13 +496,22 @@ export function epAlgorithm(gram: TensorLike, labels: TensorLike, options: EpOpt
       }
       if (i + 1 < n) return { ...s, tau, nu, sigma, mu, site: i + 1, change, last }
       // The end of a sweep: Sigma and mu recomputed exactly, the likelihood recorded, and the stopping rule tested.
-      const swept: EpState = { ...s, tau, nu, sigma, mu, site: 0, sweeps: s.sweeps + 1, change: 0, last }
+      const swept: EpState = { ...s, tau, nu, sigma, mu, site: 0, sweeps: s.sweeps + 1, change, last }
       const exact = epMoments(swept, K, n)
       const full: EpState = { ...swept, sigma: exact.sigma, mu: exact.mu }
       const lml = epLogEvidence(full, K, n, t)
       return { ...full, logMarginalLikelihood: lml, converged: change < tol }
     },
-    done: (s) => (s.converged ? 'converged' : undefined),
+    done: (s) =>
+      s.sweeps === 0
+        ? undefined
+        : (divergedIfNotFinite(s.logMarginalLikelihood) ?? (s.converged ? 'converged' : undefined)),
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the log marginal likelihood is not finite'
+      return status === 'converged'
+        ? toleranceStop('largest change of a site parameter in a sweep below tolerance', s.change, tol)
+        : undefined
+    },
     observe: (s) => ({
       metrics: {
         ...(Number.isFinite(s.logMarginalLikelihood) ? { logMarginalLikelihood: s.logMarginalLikelihood } : {}),

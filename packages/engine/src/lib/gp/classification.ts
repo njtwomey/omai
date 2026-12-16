@@ -51,6 +51,7 @@ import {
   channels,
   defineContract,
   derived,
+  type RunStatus,
   scalar,
   stateFromJson,
   stateToJson,
@@ -64,6 +65,8 @@ import {
   lbfgsbSearch,
   negatedObjective,
   type SearchState,
+  searchReason,
+  searchStatus,
   thetaBox,
 } from './_search.ts'
 import {
@@ -119,6 +122,8 @@ export interface GpcState {
   readonly laplace: LaplaceState | null
   /** The EP sweeps at the fitted hyperparameters. */
   readonly ep: EpState | null
+  /** How the posterior's iteration ended, once it has. */
+  readonly ended?: RunStatus
 }
 
 /** The fitted parameters of {@link gpClassifier}: plain JSON. */
@@ -505,6 +510,8 @@ export const gpClassifier: ObservableEstimator<
         metrics: {
           gradNorm: {
             description: 'the infinity norm of the projected gradient of the approximate likelihood in theta',
+            direction: 'lower',
+            quantity: 'stationarity',
           },
           run: { description: 'the optimiser run in progress' },
         },
@@ -526,18 +533,31 @@ export const gpClassifier: ObservableEstimator<
           const next = lap.step(s.laplace, ctx)
           ctx.log('gp/logMarginalLikelihood', next.logMarginalLikelihood)
           ctx.log('gp/latent', next.f)
-          return { ...s, laplace: next, phase: next.converged || next.iterations >= h.maxInner ? 'done' : 'posterior' }
+          const ended = lap.done?.(next, next.iterations) ?? (next.iterations >= h.maxInner ? 'completed' : undefined)
+          return ended === undefined ? { ...s, laplace: next } : { ...s, laplace: next, phase: 'done', ended }
         }
         if (ep !== undefined && s.ep !== null) {
           const next = ep.step(s.ep, ctx)
           if (Number.isFinite(next.logMarginalLikelihood))
             ctx.log('gp/logMarginalLikelihood', next.logMarginalLikelihood)
           ctx.log('gp/latent', next.mu)
-          return { ...s, ep: next, phase: next.converged || next.sweeps >= h.maxInner ? 'done' : 'posterior' }
+          const ended = ep.done?.(next, next.sweeps) ?? (next.sweeps >= h.maxInner ? 'completed' : undefined)
+          return ended === undefined ? { ...s, ep: next } : { ...s, ep: next, phase: 'done', ended }
         }
         return { ...s, phase: 'done' }
       },
-      done: (s) => (s.phase === 'done' ? 'converged' : undefined),
+      done: (s) => {
+        if (s.phase !== 'done') return undefined
+        // A search that stopped short stands before the posterior's own verdict.
+        const searched = searchStatus(s.search) ?? 'converged'
+        return searched === 'converged' ? (s.ended ?? 'converged') : searched
+      },
+      reason: (s, _t, status) => {
+        const searched = searchStatus(s.search) ?? 'converged'
+        if (searched !== 'converged' || status === 'converged') return searchReason(s.search)
+        if (status === 'diverged') return 'the approximate log marginal likelihood is not finite'
+        return `the posterior reached the cap of ${h.maxInner} ${h.method === 'ep' ? 'sweeps' : 'Newton steps'}`
+      },
       observe: (s) => ({
         metrics: {
           run: s.search.run,
@@ -579,11 +599,17 @@ export const gpClassifier: ObservableEstimator<
       'gp/logMarginalLikelihood': scalar({
         description: 'the approximate log marginal likelihood',
         direction: 'higher',
+        quantity: 'evidence',
       }),
-      'gp/hyper': tensor({ role: 'param', description: 'the kernel hyperparameters in natural units' }),
+      'gp/hyper': tensor({
+        role: 'param',
+        description: 'the kernel hyperparameters in natural units',
+        shape: ['hyperparameters'],
+      }),
       'gp/latent': tensor({
         role: 'state',
         description: 'the latent function at the training points (the mode, or the EP mean)',
+        shape: ['rows'],
       }),
       'model/posterior': derived<GpcState>({
         description: 'the latent mean and variance over the first feature, with the training labels (args: resolution)',
