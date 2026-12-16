@@ -247,8 +247,17 @@ export function observableTrainer<H extends object, K extends string, B, A, F, Q
       ...p,
       logs: chosen.logs as unknown as Subscription<TrainerPath<K>>,
       ...(chosen.timing === undefined ? {} : { timing: chosen.timing }),
+      // The base declares the `eval/` paths itself when there are validation rows, so a run without them declares one
+      // only when its channel is switched on: the run's header stays what it was before the channel existed.
       contract: (data, h) =>
-        ({ ...channelSources(p.channels.fit), ...p.contract?.(data, h) }) as unknown as Contract<TrainState, K>,
+        ({
+          ...Object.fromEntries(
+            Object.entries(channelSources(p.channels.fit)).filter(
+              ([path]) => !path.startsWith('eval/') || chosen.names.includes(path as keyof F & string),
+            ),
+          ),
+          ...p.contract?.(data, h),
+        }) as unknown as Contract<TrainState, K>,
       verbs: (model, state, data, h) => {
         const chain = build({ params: state.params, buffers: state.buffers, model, data })
         const query = queries<A, Q, C, never>(p.name, tables.predict, predictChosen, chain)

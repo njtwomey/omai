@@ -84,6 +84,19 @@ describe('what a training of an additive network records', () => {
     expect(toFlat(on.query(queries).predicted)).toEqual(toFlat(off.query(queries).predicted))
   })
 
+  it('declares a validation path without validation rows only when it is switched on', () => {
+    const plain = additive.additiveRegressor.with({ ...small, validationFraction: 0 })
+    const declared = (fitted: ReturnType<typeof plain.fit>): string[] => {
+      const head = fitted.run.events.find((e) => e.type === 'run') as { channels?: { metrics?: object } } | undefined
+      return Object.keys(head?.channels?.metrics ?? {}).filter((k) => k.startsWith('eval/'))
+    }
+    const on = plain.withObservables({ fit: { 'train/loss': true } }).fit(data, { key: key(3) })
+    expect(declared(on)).toEqual([])
+    const asked = plain.withObservables({ fit: { 'eval/loss': true } }).fit(data, { key: key(3) })
+    expect(declared(asked as unknown as ReturnType<typeof plain.fit>)).toEqual(['eval/loss'])
+    expect(toFlat(asked.observed['eval/loss'].values)).toEqual([])
+  })
+
   it('answers with the terms and the parameters the verbs give', () => {
     const fitted = additive.additiveDistribution
       .with(small)
