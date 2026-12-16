@@ -13,7 +13,7 @@ import { leastSquaresSolve, matrixTensor, vectorTensor } from '../linear/index.t
 import { cholesky, choSolve, ddot } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { normaliseLogDensities } from './gaussian.ts'
 
 /**
@@ -387,8 +387,9 @@ const emSchema = channels({
     logLikelihood: {
       description: 'mean log likelihood per row under the parameters before this step',
       direction: 'higher',
+      quantity: 'objective',
     },
-    change: { description: 'how much the mean log likelihood moved this step' },
+    change: { description: 'how much the mean log likelihood moved this step', direction: 'lower', quantity: 'change' },
   },
   tensors: {
     responsibilities: { role: 'state', description: 'the posterior of each expert for each row', shape: ['n', 'k'] },
@@ -473,7 +474,11 @@ export function mixtureOfExpertsAlgorithm(
         resp,
       }
     },
-    done: (s) => (s.change < tol ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.logLikelihood) ?? (s.change < tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'diverged'
+        ? 'the log likelihood is not finite'
+        : `the mean log likelihood moved ${s.change}, below tol ${tol}`,
     observe: (s) => ({
       metrics:
         s.logLikelihood === -Number.MAX_VALUE

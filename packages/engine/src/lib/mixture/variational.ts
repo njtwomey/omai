@@ -11,7 +11,7 @@ import { type MatrixView, matrixView } from '../learn/index.ts'
 import { slogdet } from '../numerics/linalg/index.ts'
 import { digamma, lgamma } from '../numerics/special/index.ts'
 import { item, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { type CovarianceType, componentLogDensities, gaussianMStep, normaliseLogDensities } from './gaussian.ts'
 
 /** The prior on the mixing weights: a finite Dirichlet, or the stick-breaking Dirichlet process. */
@@ -312,8 +312,12 @@ export interface VariationalOptions {
 const variationalSchema = (k: number, d: number, n: number): ReturnType<typeof channels> =>
   channels({
     metrics: {
-      lowerBound: { description: 'the variational lower bound (up to a constant)', direction: 'higher' },
-      change: { description: 'how much the lower bound moved this step' },
+      lowerBound: {
+        description: 'the variational lower bound (up to a constant)',
+        direction: 'higher',
+        quantity: 'evidence',
+      },
+      change: { description: 'how much the lower bound moved this step', direction: 'lower', quantity: 'change' },
     },
     tensors: {
       responsibilities: { role: 'state', description: 'the posterior of each component for each row', shape: [n, k] },
@@ -376,7 +380,9 @@ export function variationalMixtureAlgorithm(
       const change = s.lowerBound === -Number.MAX_VALUE ? Number.MAX_VALUE : Math.abs(lowerBound - s.lowerBound)
       return { posterior, lowerBound, change, resp }
     },
-    done: (s) => (s.change < tol ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.lowerBound) ?? (s.change < tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'diverged' ? 'the lower bound is not finite' : `the lower bound moved ${s.change}, below tol ${tol}`,
     observe: (s) => ({
       metrics:
         s.lowerBound === -Number.MAX_VALUE
