@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, type LearnData } from '../learn/index.ts'
+import { iterative, type LearnData, observable } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import {
@@ -23,8 +23,17 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { covarianceChain } from './_chains.ts'
 import { moments, type Rows } from './_matrix.ts'
+import {
+  type CovarianceModel,
+  MAHALANOBIS_PREDICT,
+  type MahalanobisAnswers,
+  type MahalanobisPredictChannels,
+  POET_FIT,
+  type PoetFitChannels,
+} from './channels.ts'
 import { regulariseCovariance } from './regularise.ts'
 import { type CovarianceParams, type CovarianceVerbs, covarianceVerbs, mahalanobisRecord } from './shrinkage.ts'
 import { eigenSpectrum } from './spectral.ts'
@@ -291,8 +300,17 @@ export function poetAlgorithm(x: TensorLike, options: PoetHyper = {}): Algorithm
  */
 export function poetEstimator(
   hyper: PoetHyper = {},
-): IterativeEstimator<Required<PoetHyper>, PoetState, PoetParams, CovarianceVerbs> {
-  return iterative<Required<PoetHyper>, PoetState, PoetParams, CovarianceVerbs>({
+): CovarianceModel<Required<PoetHyper>, PoetState, PoetParams, CovarianceVerbs, PoetFitChannels> {
+  return observable<
+    Required<PoetHyper>,
+    PoetState,
+    PoetParams,
+    CovarianceVerbs,
+    never,
+    MahalanobisAnswers,
+    PoetFitChannels,
+    MahalanobisPredictChannels
+  >({
     name: 'poet',
     kind: 'density',
     defaults: resolved(hyper),
@@ -336,6 +354,8 @@ export function poetEstimator(
       threshold: s.threshold,
       eigenvalues: s.eigenvalues,
     }),
+    channels: { fit: POET_FIT, predict: MAHALANOBIS_PREDICT },
+    chain: covarianceChain,
     verbs: covarianceVerbs,
     records: (s, data: LearnData) => [
       mahalanobisRecord('poet', data.x, {
@@ -345,6 +365,5 @@ export function poetEstimator(
         shrinkage: 0,
       }),
     ],
-    logs: { 'solver/factors': Log() },
   })
 }

@@ -5,7 +5,7 @@ omai-engine/base	89	ede79f773557
 omai-engine/causal	145	d7654979b881
 omai-engine/cluster	232	e38b01a4e8c7
 omai-engine/context	11	172aca3d0e69
-omai-engine/covariance	183	7032e304bb0b
+omai-engine/covariance	205	3829bde19565
 omai-engine/data	253	0c9813a43cc0
 omai-engine/datasets	384	0fdfcb3508ce
 omai-engine/datasets/outlines	14	320562518bb3
@@ -39,7 +39,7 @@ omai-engine/graphics	188	b447cf8b60eb
 omai-engine/information	252	c561507fa0f0
 omai-engine/kernel-methods	162	ffee1daf6789
 omai-engine/kernels	143	a1eda9cf86d6
-omai-engine/learn	948	10d2ad7275a8
+omai-engine/learn	949	9862ac23ac0d
 omai-engine/learn/model-selection	164	437cf9b61454
 omai-engine/learn/preprocessing	143	5bfaec7734c0
 omai-engine/linear	520	3a7a98ecd19d
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	22918	73bd61ed813a
+total	22941	60f41a4b53bb

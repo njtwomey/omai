@@ -10,19 +10,22 @@
 
 import { OmaiError } from '../base/index.ts'
 import { curveSet, type Exposition } from '../exposition/index.ts'
-import {
-  ExplainedEstimatorClass,
-  type Fitted,
-  type IterativeEstimator,
-  iterative,
-  type LearnData,
-} from '../learn/index.ts'
+import { ExplainedEstimatorClass, type Fitted, iterative, type LearnData, observable } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { bool, choice, dict, real } from '../space/index.ts'
 import { ledoitWolf, oas } from '../stats/index.ts'
 import { type TensorLike, toArray } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { covarianceChain } from './_chains.ts'
 import { conditionOf, gaussianLogLikelihood, moments, type Rows, symmetricEigen } from './_matrix.ts'
+import {
+  type CovarianceModel,
+  MAHALANOBIS_PREDICT,
+  type MahalanobisAnswers,
+  type MahalanobisPredictChannels,
+  SHRINKAGE_FIT,
+  type ShrinkageFitChannels,
+} from './channels.ts'
 import { type CovarianceParams, type CovarianceVerbs, covarianceVerbs, mahalanobisRecord } from './shrinkage.ts'
 
 /** What the sample covariance is shrunk towards. */
@@ -613,8 +616,23 @@ function pathRecord(data: LearnData, h: Required<TargetShrinkageHyper>, chosen: 
  */
 export function targetShrinkageEstimator(
   hyper: TargetShrinkageHyper = {},
-): IterativeEstimator<Required<TargetShrinkageHyper>, TargetShrinkageState, TargetShrinkageParams, CovarianceVerbs> {
-  return iterative<Required<TargetShrinkageHyper>, TargetShrinkageState, TargetShrinkageParams, CovarianceVerbs>({
+): CovarianceModel<
+  Required<TargetShrinkageHyper>,
+  TargetShrinkageState,
+  TargetShrinkageParams,
+  CovarianceVerbs,
+  ShrinkageFitChannels
+> {
+  return observable<
+    Required<TargetShrinkageHyper>,
+    TargetShrinkageState,
+    TargetShrinkageParams,
+    CovarianceVerbs,
+    never,
+    MahalanobisAnswers,
+    ShrinkageFitChannels,
+    MahalanobisPredictChannels
+  >({
     name: 'target-shrinkage',
     kind: 'density',
     defaults: resolveHyper(hyper),
@@ -644,6 +662,8 @@ export function targetShrinkageEstimator(
     algorithm: (data, h) => targetShrinkageAlgorithm(data.x, h),
     maxSteps: () => 1,
     params: (s) => ({ location: s.location, covariance: s.covariance, precision: s.precision, shrinkage: s.shrinkage }),
+    channels: { fit: SHRINKAGE_FIT, predict: MAHALANOBIS_PREDICT },
+    chain: covarianceChain,
     verbs: covarianceVerbs,
     records: (s, data, h) => [
       pathRecord(data, h, s.shrinkage),
@@ -654,7 +674,6 @@ export function targetShrinkageEstimator(
         shrinkage: s.shrinkage,
       }),
     ],
-    logs: { 'solver/shrinkage': Log() },
   })
 }
 

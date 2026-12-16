@@ -12,7 +12,7 @@ import { untyped } from '../../../testing/untyped-estimators.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../../trees/index.ts'
 
 /** How many names the list holds: lower it when a name goes; it never rises. */
-const CEILING = 254
+const CEILING = 244
 
 interface Entry {
   readonly kind: string

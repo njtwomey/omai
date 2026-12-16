@@ -20,10 +20,10 @@ import {
   ExplainedEstimatorClass,
   type Fitted,
   featureNamesOf,
-  type IterativeEstimator,
   type IterativeFitted,
   iterative,
   matrixView,
+  observable,
 } from '../learn/index.ts'
 import { kFold, type Splitter, splitIndices } from '../learn/model-selection/index.ts'
 import { linalg } from '../numerics/index.ts'
@@ -31,7 +31,16 @@ import { foldIn, type Key, permutation } from '../random/index.ts'
 import { bool, choice, dict, int } from '../space/index.ts'
 import { empiricalCovariance } from '../stats/index.ts'
 import { asTensor, item, type TensorLike, toArray } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { covarianceChain } from './_chains.ts'
+import {
+  type CovarianceModel,
+  MAHALANOBIS_PREDICT,
+  type MahalanobisAnswers,
+  type MahalanobisPredictChannels,
+  PENALTY_SELECTION_FIT,
+  type PenaltySelectionFitChannels,
+} from './channels.ts'
 import { precisionGraph } from './evaluation.ts'
 import { graphicalLasso } from './graphical-lasso.ts'
 import { type CovarianceParams, type CovarianceVerbs, covarianceVerbs } from './shrinkage.ts'
@@ -728,61 +737,70 @@ function optionsOf(h: GraphicalLassoSelectionHyper): PenaltySelectionOptions {
  */
 export function graphicalLassoSelectionEstimator(
   hyper: GraphicalLassoSelectionHyper = {},
-): IterativeEstimator<
+): CovarianceModel<
   GraphicalLassoSelectionHyper,
   PenaltySelectionState,
   GraphicalLassoSelectionParams,
-  CovarianceVerbs
+  CovarianceVerbs,
+  PenaltySelectionFitChannels
 > {
-  return iterative<GraphicalLassoSelectionHyper, PenaltySelectionState, GraphicalLassoSelectionParams, CovarianceVerbs>(
-    {
-      name: 'graphical-lasso-selection',
-      kind: 'density',
-      defaults: {
-        ...hyper,
-        method: hyper.method ?? 'cv',
-        folds: hyper.folds ?? 5,
-        shuffle: hyper.shuffle ?? false,
-        maxIter: hyper.maxIter ?? 100,
-      },
-      hyperSpace: (h) =>
-        dict({
-          method: choice(['cv', 'ebic', 'stars'], { default: h.method ?? 'cv', label: 'rule' }),
-          folds: int(2, 20, { default: h.folds ?? 5, label: 'folds' }),
-          shuffle: bool({ default: h.shuffle ?? false, label: 'shuffle the folds' }),
-        }),
-      algorithm: (data, h) => graphicalLassoSelectionAlgorithm(data.x, optionsOf(h)),
-      maxSteps: () => 10_000,
-      params: (st, data, h) => {
-        const m = matrixView(data.x, 'graphicalLassoSelection', { minSamples: 4 })
-        const location = Array.from({ length: m.d }, (_, j) => {
-          let t = 0
-          for (let i = 0; i < m.n; i++) t += m.data[i * m.d + j] ?? 0
-          return t / m.n
-        })
-        const sel = penaltySelectionOf(st, optionsOf(h))
-        return {
-          location,
-          covariance: st.covariance,
-          precision: st.precision,
-          shrinkage: 0,
-          method: sel.method,
-          alpha: sel.alpha,
-          alphas: sel.alphas,
-          criterion: sel.criterion,
-          edges: sel.edges,
-          gap: st.gap,
-          objective: st.objective,
-        }
-      },
-      verbs: covarianceVerbs,
-      records: (st, data, h) => {
-        const names = featureNamesOf(data, st.precision.length)
-        return selectionRecords(penaltySelectionOf(st, optionsOf(h)), names)
-      },
-      logs: { 'solver/alpha': Log(), 'solver/criterion': Log(), 'solver/edges': Log(), 'solver/gap': Log() },
+  return observable<
+    GraphicalLassoSelectionHyper,
+    PenaltySelectionState,
+    GraphicalLassoSelectionParams,
+    CovarianceVerbs,
+    never,
+    MahalanobisAnswers,
+    PenaltySelectionFitChannels,
+    MahalanobisPredictChannels
+  >({
+    name: 'graphical-lasso-selection',
+    kind: 'density',
+    defaults: {
+      ...hyper,
+      method: hyper.method ?? 'cv',
+      folds: hyper.folds ?? 5,
+      shuffle: hyper.shuffle ?? false,
+      maxIter: hyper.maxIter ?? 100,
     },
-  )
+    hyperSpace: (h) =>
+      dict({
+        method: choice(['cv', 'ebic', 'stars'], { default: h.method ?? 'cv', label: 'rule' }),
+        folds: int(2, 20, { default: h.folds ?? 5, label: 'folds' }),
+        shuffle: bool({ default: h.shuffle ?? false, label: 'shuffle the folds' }),
+      }),
+    algorithm: (data, h) => graphicalLassoSelectionAlgorithm(data.x, optionsOf(h)),
+    maxSteps: () => 10_000,
+    params: (st, data, h) => {
+      const m = matrixView(data.x, 'graphicalLassoSelection', { minSamples: 4 })
+      const location = Array.from({ length: m.d }, (_, j) => {
+        let t = 0
+        for (let i = 0; i < m.n; i++) t += m.data[i * m.d + j] ?? 0
+        return t / m.n
+      })
+      const sel = penaltySelectionOf(st, optionsOf(h))
+      return {
+        location,
+        covariance: st.covariance,
+        precision: st.precision,
+        shrinkage: 0,
+        method: sel.method,
+        alpha: sel.alpha,
+        alphas: sel.alphas,
+        criterion: sel.criterion,
+        edges: sel.edges,
+        gap: st.gap,
+        objective: st.objective,
+      }
+    },
+    channels: { fit: PENALTY_SELECTION_FIT, predict: MAHALANOBIS_PREDICT },
+    chain: covarianceChain,
+    verbs: covarianceVerbs,
+    records: (st, data, h) => {
+      const names = featureNamesOf(data, st.precision.length)
+      return selectionRecords(penaltySelectionOf(st, optionsOf(h)), names)
+    },
+  })
 }
 
 /**
