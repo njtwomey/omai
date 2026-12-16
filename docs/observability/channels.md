@@ -45,9 +45,10 @@ const quiet = model.withObservables({ predict: {} })
    reads.
 
 What the compiler checks: the names, the phase, the type of what is read, that a model's table and its prediction steps
-cover every declared channel, and that a value written does not miss a field or give one a wrong type. What it does not
-check: a value with an extra field, tensor shapes and tensor dtypes inside a chain or a writer. The conformance test
-(`lib/learn/bases/observable.conformance.test.ts`) checks those at run time.
+cover every declared channel with the declared dtype, and that a value written or returned by a step has the right dtype
+and every field. What it does not check: the rank and dimensions of a tensor, and a record with an extra field. The
+conformance test (`lib/learn/bases/observable.conformance.test.ts`) checks the shapes, and reading a channel rejects an
+extra field.
 
 ## 3. Adding a channel
 
