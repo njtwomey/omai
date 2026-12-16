@@ -45,9 +45,14 @@ function flowers() {
   }
 }
 
+/** The tree the example grows, with the channels its tape records switched on. */
+const estimator = decisionTreeClassifier({ maxDepth: 3, record: 5 }).withObservables({
+  fit: { 'tree/split': true, 'tree/leaves': true, 'tree/impurity': true, 'eval/accuracy': true },
+})
+
 export function run(): Outcome<Result> {
   const { all, data } = flowers()
-  const fit = decisionTreeClassifier({ maxDepth: 3, record: 5 }).session(data as never, { key: key(1) })
+  const fit = estimator.session(data as never, { key: key(1) })
   fit.advance() // one node decided per step
   const steps = Array.from({ length: fit.t + 1 }, (_, i) => i)
   const trees = steps.map((t) => fit.probe(t, 'model/structure') as Exposition)
@@ -65,7 +70,7 @@ export function run(): Outcome<Result> {
  */
 export function live(): Live<Result> {
   const { data } = flowers()
-  const fit = decisionTreeClassifier({ maxDepth: 3, record: 5 }).session(data as never, { key: key(1) })
+  const fit = estimator.session(data as never, { key: key(1) })
   const trees: Exposition[] = []
   const regions: Exposition[] = []
   const snapshot = (): void => {

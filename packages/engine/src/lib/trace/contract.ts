@@ -13,6 +13,7 @@ import type { Value } from '../tensor/index.ts'
 import type { TensorRole } from './events.ts'
 import { policies, type TracePolicy } from './policy.ts'
 import { channels, type MetricChannel, type MetricQuantity, type TraceSchema } from './schema.ts'
+import type { ChannelDecl } from './shapes.ts'
 import type { RunHandle } from './tracer.ts'
 
 /** A path in the contract's hierarchy: segments joined by `/`. */
@@ -43,6 +44,8 @@ interface SourceBase {
    * becomes `smo/dual-objective`). Without it the path is the channel name, and the algorithm logs to it by path.
    */
   readonly from?: string
+  /** The declared type of the value, for a path of a typed channel (`channelSources`). */
+  readonly declared?: ChannelDecl
 }
 
 /** A scalar per step (a loss, a return, a duality gap). */

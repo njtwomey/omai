@@ -7,7 +7,7 @@
  * rows. `neighbourIndex` is the search itself, usable by anything that needs the neighbours of a point.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { type Json, OmaiError, once } from '../base/index.ts'
 import {
   type DistanceAlias,
   type DistanceName,
@@ -20,10 +20,18 @@ import { ballTree, kdTree, nearestColumns, type SpatialTree } from '../numerics/
 import { choice, type DictSpace, dict, int, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { Log } from '../trace/index.ts'
+import { type ChannelTable, Log, onceChannel, type Stepped, stepChannel, valueTypes } from '../trace/index.ts'
 import { accuracyOf, classifierFromScores, prefixOf, type RowsState, r2Of, rowsAlgorithm } from './_classify.ts'
-import { type IterativeEstimator, iterative } from './bases/index.ts'
-import type { LearnData } from './estimator.ts'
+import {
+  type ClassifierAnswers,
+  type IterativeEstimator,
+  iterative,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+} from './bases/index.ts'
+import type { FittedFacts, LearnData, Verbs } from './estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, rowsOf, targetVector } from './validation.ts'
 
 /** How a neighbour's vote or value is weighted. */
@@ -309,6 +317,99 @@ export interface RadiusNeighboursHyper extends NeighbourSearch {
   readonly outlierLabel?: number | 'most-frequent'
 }
 
+/** The `k` nearest training rows of each query, nearest first. */
+export interface Neighbours {
+  /** The training rows `[queries, k]` (fewer than `k` columns while the memory holds fewer rows). */
+  readonly indices: Tensor<'int32'>
+  /** Their distances to the query `[queries, k]`. */
+  readonly distances: Tensor<'float64'>
+}
+
+/**
+ * The training rows within the radius of each query, nearest first. Queries have different numbers of them, so they lie
+ * one after another: those of query `i` are the entries `offsets[i]` up to `offsets[i + 1]`.
+ */
+export interface RadiusNeighbours {
+  /** Where each query's entries start, and the total `[queries + 1]`. */
+  readonly offsets: Tensor<'int32'>
+  /** The training rows `[hits]`. */
+  readonly indices: Tensor<'int32'>
+  /** Their distances to their query `[hits]`. */
+  readonly distances: Tensor<'float64'>
+}
+
+/** What the fit of a neighbour learner can report. */
+export interface NeighbourFitChannels {
+  /** The training rows held in memory after each step. */
+  readonly 'solver/rows': Stepped<Tensor<'int32'>>
+}
+
+/** What a query of the k-nearest classifier can report. */
+export interface KNeighboursClassifierChannels {
+  readonly 'query/neighbours': Neighbours
+  /** The summed weight of the neighbours of each class `[queries, classes]`. */
+  readonly 'query/votes': Tensor<'float64'>
+}
+
+/** What a query of the k-nearest regressor can report. */
+export interface KNeighboursRegressorChannels {
+  readonly 'query/neighbours': Neighbours
+  /** The weight of each neighbour in the mean `[queries, k]`. */
+  readonly 'query/weights': Tensor<'float64'>
+}
+
+/** What a query of the radius classifier can report. */
+export interface RadiusNeighboursClassifierChannels {
+  readonly 'query/neighbours': RadiusNeighbours
+  /** The summed weight of the neighbours of each class `[queries, classes]`; all zero with no neighbour. */
+  readonly 'query/votes': Tensor<'float64'>
+}
+
+/** What a query of the radius regressor can report. */
+export interface RadiusNeighboursRegressorChannels {
+  readonly 'query/neighbours': RadiusNeighbours
+  /** The weight of each neighbour in the mean `[hits]`, in the order of `query/neighbours`. */
+  readonly 'query/weights': Tensor<'float64'>
+}
+
+const FIT_CHANNELS: ChannelTable<NeighbourFitChannels> = {
+  'solver/rows': stepChannel('training rows held in memory', valueTypes.integer(), 'higher'),
+}
+
+const kNeighbourType = valueTypes.record({
+  indices: valueTypes.int32(['queries', 'k'], 'training rows, nearest first'),
+  distances: valueTypes.float64(['queries', 'k'], 'their distances to the query'),
+})
+
+const radiusNeighbourType = valueTypes.record({
+  offsets: valueTypes.int32(['queries + 1'], 'where the entries of each query start'),
+  indices: valueTypes.int32(['hits'], 'training rows, nearest first within a query'),
+  distances: valueTypes.float64(['hits'], 'their distances to their query'),
+})
+
+const VOTES = onceChannel('summed weight of the neighbours of each class', valueTypes.float64(['queries', 'classes']))
+
+/** The channels a query of the k-nearest classifier can report. */
+export const K_CLASSIFIER_CHANNELS: ChannelTable<KNeighboursClassifierChannels> = {
+  'query/neighbours': onceChannel('the k nearest training rows of each query', kNeighbourType),
+  'query/votes': VOTES,
+}
+
+const K_REGRESSOR_CHANNELS: ChannelTable<KNeighboursRegressorChannels> = {
+  'query/neighbours': onceChannel('the k nearest training rows of each query', kNeighbourType),
+  'query/weights': onceChannel('weight of each neighbour in the mean', valueTypes.float64(['queries', 'k'])),
+}
+
+const RADIUS_CLASSIFIER_CHANNELS: ChannelTable<RadiusNeighboursClassifierChannels> = {
+  'query/neighbours': onceChannel('the training rows within the radius of each query', radiusNeighbourType),
+  'query/votes': VOTES,
+}
+
+const RADIUS_REGRESSOR_CHANNELS: ChannelTable<RadiusNeighboursRegressorChannels> = {
+  'query/neighbours': onceChannel('the training rows within the radius of each query', radiusNeighbourType),
+  'query/weights': onceChannel('weight of each neighbour in the mean', valueTypes.float64(['hits'])),
+}
+
 /** The fitted parameters of the neighbour classifiers: the memory. */
 export type NeighbourClassifierParams = {
   readonly classes: number[]
@@ -323,13 +424,13 @@ export type NeighbourRegressorParams = {
 }
 
 /** What a fitted neighbour learner offers beyond the regression or classification verbs. */
-export interface NeighboursVerbs {
-  /** The neighbours of each query (the `k` nearest, or those within the radius). */
-  readonly neighbours: (x: TensorLike) => NeighbourHits[]
+export interface NeighboursVerbs<N = Neighbours> {
+  /** The neighbours of each query as tensors: the `k` nearest, or those within the radius (`RadiusNeighbours`). */
+  readonly neighbours: (x: TensorLike) => N
 }
 
 /** The verbs of a fitted neighbour classifier. */
-export interface NeighbourClassifierVerbs extends NeighboursVerbs {
+export interface NeighbourClassifierVerbs<N = Neighbours> extends NeighboursVerbs<N> {
   readonly classes: readonly number[]
   readonly nFeaturesIn: number
   readonly predict: (x: TensorLike) => Tensor
@@ -338,7 +439,7 @@ export interface NeighbourClassifierVerbs extends NeighboursVerbs {
 }
 
 /** The verbs of a fitted neighbour regressor. */
-export interface NeighbourRegressorVerbs extends NeighboursVerbs {
+export interface NeighbourRegressorVerbs<N = Neighbours> extends NeighboursVerbs<N> {
   readonly nFeaturesIn: number
   readonly predict: (x: TensorLike) => Tensor
   readonly score: (data: LearnData) => number
@@ -371,105 +472,203 @@ function memoryOf(data: LearnData, n: number, who: string): { readonly m: Matrix
 
 type Finder = (queries: TensorLike) => NeighbourHits[]
 
-function finderOf(x: number[][], h: KNeighboursHyper | RadiusNeighboursHyper, who: string): Finder {
-  if (x.length === 0) throw new OmaiError('value', `${who}: no training rows yet`)
-  const index = neighbourIndex(arraysToTensor(x), readSearch(h))
-  if ('nNeighbors' in h) return (q) => index.nearest(q, h.nNeighbors)
-  return (q) => index.within(q, h.radius)
+/** A search over the memory: the hits of each query, and how hits and one value per hit become tensors. */
+interface Search<N> {
+  readonly find: Finder
+  readonly neighbours: (hits: readonly NeighbourHits[]) => N
+  readonly values: (hits: readonly NeighbourHits[], rows: readonly (readonly number[])[]) => Tensor<'float64'>
 }
 
-function classifierVerbs(
+function memoryIndex(x: number[][], h: NeighbourSearch, who: string): NeighbourIndex {
+  if (x.length === 0) throw new OmaiError('value', `${who}: no training rows yet`)
+  return neighbourIndex(arraysToTensor(x), readSearch(h))
+}
+
+const int32s = <S extends number[]>(values: readonly number[], shape: S): Tensor<'int32'> =>
+  fromStorage(Int32Array.from(values), shape, 'int32')
+
+const float64s = <S extends number[]>(values: readonly number[], shape: S): Tensor<'float64'> =>
+  fromStorage(Float64Array.from(values), shape, 'float64')
+
+/** The `k` nearest: every query has the same number of hits, `k` or the whole memory when it is smaller. */
+function kSearch(x: number[][], h: KNeighboursHyper, who: string): Search<Neighbours> {
+  const index = memoryIndex(x, h, who)
+  const k = Math.min(h.nNeighbors, index.size)
+  return {
+    find: (q) => index.nearest(q, h.nNeighbors),
+    neighbours: (hits) => ({
+      indices: int32s(
+        hits.flatMap((hit) => hit.indices),
+        [hits.length, k],
+      ),
+      distances: float64s(
+        hits.flatMap((hit) => hit.distances),
+        [hits.length, k],
+      ),
+    }),
+    values: (hits, rows) => float64s(rows.flat(), [hits.length, k]),
+  }
+}
+
+/** Those within the radius: queries differ in how many, so the hits lie one after another with offsets. */
+function radiusSearch(x: number[][], h: RadiusNeighboursHyper, who: string): Search<RadiusNeighbours> {
+  const index = memoryIndex(x, h, who)
+  return {
+    find: (q) => index.within(q, h.radius),
+    neighbours: (hits) => {
+      const offsets = [0]
+      for (const hit of hits) offsets.push((offsets[offsets.length - 1] as number) + hit.indices.length)
+      const total = offsets[offsets.length - 1] as number
+      return {
+        offsets: int32s(offsets, [offsets.length]),
+        indices: int32s(
+          hits.flatMap((hit) => hit.indices),
+          [total],
+        ),
+        distances: float64s(
+          hits.flatMap((hit) => hit.distances),
+          [total],
+        ),
+      }
+    },
+    values: (_hits, rows) => {
+      const flat = rows.flat()
+      return float64s(flat, [flat.length])
+    },
+  }
+}
+
+/**
+ * How a classifier answers a query, once: search, neighbours, weighted votes, probabilities, label. The verbs and
+ * `query` read these steps.
+ */
+function classifierChain<N>(
   p: NeighbourClassifierParams,
   h: KNeighboursHyper | RadiusNeighboursHyper,
+  search: Search<N>,
   who: string,
-): NeighbourClassifierVerbs {
+): (x: TensorLike) => PredictChain<ClassifierAnswers, { 'query/neighbours': N; 'query/votes': Tensor<'float64'> }> {
   const k = p.classes.length
-  const find = finderOf(p.x, h, who)
   const outlier = 'outlierLabel' in h ? h.outlierLabel : undefined
   const mostFrequent = ((): number => {
     const counts = new Array<number>(k).fill(0)
     for (const c of p.codes) counts[c] = (counts[c] ?? 0) + 1
     return counts.reduce((best, v, c) => (v > (counts[best] ?? 0) ? c : best), 0)
   })()
-  const proba = (x: TensorLike): Float64Array => {
-    const hits = find(x)
-    const out = new Float64Array(hits.length * k)
-    hits.forEach((hit, i) => {
-      if (hit.indices.length === 0) {
-        if (outlier === undefined) {
-          throw new OmaiError(
-            'value',
-            `${who}: no neighbours within radius ${'radius' in h ? h.radius : ''}; set outlierLabel`,
-          )
-        }
-        const c = outlier === 'most-frequent' ? mostFrequent : p.classes.indexOf(outlier)
-        if (c >= 0) out[i * k + c] = 1
-        return
-      }
-      const w = neighbourWeights(hit.distances, h.weights)
-      const total = w.reduce((a, b) => a + b, 0)
-      hit.indices.forEach((j, r) => {
-        const c = p.codes[j] ?? 0
-        out[i * k + c] = (out[i * k + c] ?? 0) + (w[r] ?? 0) / total
+  return (x) => {
+    const hits = once(() => search.find(x))
+    const votes = once(() => {
+      const found = hits()
+      const out = new Float64Array(found.length * k)
+      found.forEach((hit, i) => {
+        const w = neighbourWeights(hit.distances, h.weights)
+        hit.indices.forEach((j, r) => {
+          const c = p.codes[j] ?? 0
+          out[i * k + c] = (out[i * k + c] ?? 0) + (w[r] ?? 0)
+        })
       })
+      return fromStorage(out, [found.length, k], 'float64')
     })
-    return out
-  }
-  const predict = (x: TensorLike): Tensor => {
-    const pr = proba(x)
-    const n = pr.length / k
-    const labels = new Float64Array(n)
-    const hits =
-      outlier !== undefined && typeof outlier === 'number' && !p.classes.includes(outlier) ? find(x) : undefined
-    for (let i = 0; i < n; i++) {
-      if (hits !== undefined && (hits[i]?.indices.length ?? 0) === 0) {
-        labels[i] = outlier as number
-        continue
-      }
-      let best = 0
-      for (let c = 1; c < k; c++) if ((pr[i * k + c] ?? 0) > (pr[i * k + best] ?? 0)) best = c
-      labels[i] = p.classes[best] ?? Number.NaN
+    const proba = once(() => {
+      const found = hits()
+      const cast = votes().data
+      const out = new Float64Array(found.length * k)
+      found.forEach((hit, i) => {
+        if (hit.indices.length === 0) {
+          if (outlier === undefined) {
+            throw new OmaiError(
+              'value',
+              `${who}: no neighbours within radius ${'radius' in h ? h.radius : ''}; set outlierLabel`,
+            )
+          }
+          const c = outlier === 'most-frequent' ? mostFrequent : p.classes.indexOf(outlier)
+          if (c >= 0) out[i * k + c] = 1
+          return
+        }
+        let total = 0
+        for (let c = 0; c < k; c++) total += cast[i * k + c] as number
+        for (let c = 0; c < k; c++) out[i * k + c] = (cast[i * k + c] as number) / total
+      })
+      return fromStorage(out, [found.length, k], 'float64')
+    })
+    const label = once(() => {
+      const pr = proba().data
+      // A label outside the classes has no probability column: it is put on the queries with no neighbour.
+      const stranger = typeof outlier === 'number' && !p.classes.includes(outlier) ? outlier : undefined
+      const labels = Float64Array.from(hits(), (hit, i) => {
+        if (stranger !== undefined && hit.indices.length === 0) return stranger
+        let best = 0
+        for (let c = 1; c < k; c++) if ((pr[i * k + c] as number) > (pr[i * k + best] as number)) best = c
+        return p.classes[best] ?? Number.NaN
+      })
+      return fromStorage(labels, [labels.length], 'float64')
+    })
+    return {
+      answers: { predicted: label, proba },
+      channels: { 'query/neighbours': once(() => search.neighbours(hits())), 'query/votes': votes },
     }
-    return fromStorage(labels, [n], 'float64')
   }
+}
+
+/** How a regressor answers a query, once: search, neighbours, weights, mean. */
+function regressorChain<N>(
+  p: NeighbourRegressorParams,
+  h: KNeighboursHyper | RadiusNeighboursHyper,
+  search: Search<N>,
+): (x: TensorLike) => PredictChain<RegressorAnswers, { 'query/neighbours': N; 'query/weights': Tensor<'float64'> }> {
+  return (x) => {
+    const hits = once(() => search.find(x))
+    const weights = once(() => hits().map((hit) => neighbourWeights(hit.distances, h.weights)))
+    const mean = once(() => {
+      const w = weights()
+      const values = Float64Array.from(hits(), (hit, i) => {
+        if (hit.indices.length === 0) return Number.NaN
+        let s = 0
+        let t = 0
+        hit.indices.forEach((j, r) => {
+          s += (w[i]?.[r] ?? 0) * (p.y[j] ?? 0)
+          t += w[i]?.[r] ?? 0
+        })
+        return s / t
+      })
+      return fromStorage(values, [values.length], 'float64')
+    })
+    return {
+      answers: { predicted: mean },
+      channels: {
+        'query/neighbours': once(() => search.neighbours(hits())),
+        'query/weights': once(() => search.values(hits(), weights())),
+      },
+    }
+  }
+}
+
+function classifierVerbs<N>(
+  p: NeighbourClassifierParams,
+  chain: (x: TensorLike) => PredictChain<ClassifierAnswers, { 'query/neighbours': N }>,
+): NeighbourClassifierVerbs<N> {
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
     classes: p.classes,
     nFeaturesIn: p.x[0]?.length ?? 0,
     predict,
-    predictProba: (x) => {
-      const pr = proba(x)
-      return fromStorage(pr, [pr.length / k, k], 'float64')
-    },
-    neighbours: find,
+    predictProba: (x) => chain(x).answers.proba(),
+    neighbours: (x) => chain(x).channels['query/neighbours'](),
     score: accuracyOf(predict),
   }
 }
 
-function regressorVerbs(
+function regressorVerbs<N>(
   p: NeighbourRegressorParams,
-  h: KNeighboursHyper | RadiusNeighboursHyper,
-  who: string,
-): NeighbourRegressorVerbs {
-  const find = finderOf(p.x, h, who)
-  const predict = (x: TensorLike): Tensor => {
-    const hits = find(x)
-    return fromStorage(
-      Float64Array.from(hits, (hit) => {
-        if (hit.indices.length === 0) return Number.NaN
-        const w = neighbourWeights(hit.distances, h.weights)
-        let s = 0
-        let t = 0
-        hit.indices.forEach((j, r) => {
-          s += (w[r] ?? 0) * (p.y[j] ?? 0)
-          t += w[r] ?? 0
-        })
-        return s / t
-      }),
-      [hits.length],
-      'float64',
-    )
+  chain: (x: TensorLike) => PredictChain<RegressorAnswers, { 'query/neighbours': N }>,
+): NeighbourRegressorVerbs<N> {
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+  return {
+    nFeaturesIn: p.x[0]?.length ?? 0,
+    predict,
+    neighbours: (x) => chain(x).channels['query/neighbours'](),
+    score: r2Of(predict),
   }
-  return { nFeaturesIn: p.x[0]?.length ?? 0, predict, neighbours: find, score: r2Of(predict) }
 }
 
 const K_DEFAULTS: KNeighboursHyper = { ...SEARCH, nNeighbors: 5, weights: 'uniform' }
@@ -502,11 +701,61 @@ function regressorParams(data: LearnData, n: number, who: string): NeighbourRegr
   return { x: rowsToArrays(m), y: Array.from(targetVector(head.y ?? [], who)) }
 }
 
+/** An estimator of the neighbour learners: the iterative base over the rows read, with typed channels. */
+type NeighbourEstimator<H extends object, P extends Json, V extends Verbs & FittedFacts, A, Q> = ObservableEstimator<
+  H,
+  RowsState,
+  P,
+  V,
+  string,
+  A,
+  NeighbourFitChannels,
+  Q
+>
+
+/** The k-nearest classifier's type: nothing is observed until `withObservables` switches it on. */
+export type KNeighboursClassifierEstimator = NeighbourEstimator<
+  KNeighboursHyper,
+  NeighbourClassifierParams,
+  NeighbourClassifierVerbs,
+  ClassifierAnswers,
+  KNeighboursClassifierChannels
+>
+
+/** The k-nearest regressor's type. */
+export type KNeighboursRegressorEstimator = NeighbourEstimator<
+  KNeighboursHyper,
+  NeighbourRegressorParams,
+  NeighbourRegressorVerbs,
+  RegressorAnswers,
+  KNeighboursRegressorChannels
+>
+
+/** The radius classifier's type. */
+export type RadiusNeighboursClassifierEstimator = NeighbourEstimator<
+  RadiusNeighboursHyper,
+  NeighbourClassifierParams,
+  NeighbourClassifierVerbs<RadiusNeighbours>,
+  ClassifierAnswers,
+  RadiusNeighboursClassifierChannels
+>
+
+/** The radius regressor's type. */
+export type RadiusNeighboursRegressorEstimator = NeighbourEstimator<
+  RadiusNeighboursHyper,
+  NeighbourRegressorParams,
+  NeighbourRegressorVerbs<RadiusNeighbours>,
+  RegressorAnswers,
+  RadiusNeighboursRegressorChannels
+>
+
 /**
  * The k-nearest-neighbour classifier (`sklearn.neighbors.KNeighborsClassifier`): the vote of the `k` nearest training
  * rows, uniform or weighted by inverse distance, under any metric of `distances`. The probability of a class is its
- * share of the weight. On the iterative base the training rows arrive one per step (logging `solver/rows`), so a
- * session's `fittedAt(t)` is the classifier on the first `t` rows; the neighbours of a query are the `neighbours` verb.
+ * share of the weight. On the iterative base the training rows arrive one per step, so a session's `fittedAt(t)` is
+ * the classifier on the first `t` rows. Nothing is observed unless switched on with `withObservables`: the fit can
+ * report `solver/rows`, a query `query/neighbours` and `query/votes`; `query(x)` gives the answers and those in one
+ * pass.
  *
  * @param hyper - `nNeighbors`, `weights`, `metric`, `metricOptions`, `algorithm`, `leafSize`.
  * @returns The estimator.
@@ -515,24 +764,30 @@ function regressorParams(data: LearnData, n: number, who: string): NeighbourRegr
  * ```ts
  * import { kNeighboursClassifier } from 'omai-engine/learn'
  * import { toFlat } from 'omai-engine/tensor'
- * const knn = kNeighboursClassifier({ nNeighbors: 3 }).fit({ x: [[0], [1], [2], [10], [11], [12]], y: [0, 0, 0, 1, 1, 1] })
+ * const data = { x: [[0], [1], [2], [10], [11], [12]], y: [0, 0, 0, 1, 1, 1] }
+ * const knn = kNeighboursClassifier({ nNeighbors: 3 }).fit(data)
  * toFlat(knn.predict([[1.5], [10.5]])) // => [0, 1]
+ * const watched = knn.withObservables({ predict: { 'query/neighbours': true, 'query/votes': true } })
+ * const q = watched.query([[1.5]])
+ * toFlat(q.predicted) // => [0]
+ * toFlat(q.observed['query/neighbours'].indices) // => [1, 2, 0]
+ * toFlat(q.observed['query/votes']) // => [3, 0]
  * ```
  */
-export function kNeighboursClassifier(
-  hyper: Partial<KNeighboursHyper> = {},
-): IterativeEstimator<KNeighboursHyper, RowsState, NeighbourClassifierParams, NeighbourClassifierVerbs> {
-  return iterative<KNeighboursHyper, RowsState, NeighbourClassifierParams, NeighbourClassifierVerbs>(
+export function kNeighboursClassifier(hyper: Partial<KNeighboursHyper> = {}): KNeighboursClassifierEstimator {
+  const who = 'kNeighboursClassifier'
+  return observable(
     {
       name: 'k-neighbours-classifier',
       kind: 'classifier',
       defaults: K_DEFAULTS,
       hyperSpace: kSpace,
+      channels: { fit: FIT_CHANNELS, predict: K_CLASSIFIER_CHANNELS },
       algorithm: (data, h) => rowsAlgorithm('k-neighbours', rowsOf(data.x), { k: h.nNeighbors }),
       maxSteps: (_h, data) => rowsOf(data.x),
-      logs: { 'solver/rows': Log() },
-      params: (s, data) => classifierParams(data, s.n, 'kNeighboursClassifier'),
-      verbs: (p, h) => classifierVerbs(p, h, 'kNeighboursClassifier'),
+      params: (s, data) => classifierParams(data, s.n, who),
+      chain: (p, h) => classifierChain(p, h, kSearch(p.x, h, who), who),
+      verbs: (p, _h, chain) => classifierVerbs(p, chain),
     },
     { ...K_DEFAULTS, ...hyper },
   )
@@ -540,7 +795,8 @@ export function kNeighboursClassifier(
 
 /**
  * The k-nearest-neighbour regressor (`sklearn.neighbors.KNeighborsRegressor`): the mean of the `k` nearest targets,
- * uniform or weighted by inverse distance.
+ * uniform or weighted by inverse distance. Its channels are those of {@link kNeighboursClassifier}, with
+ * `query/weights` (the weight of each neighbour in the mean) where the classifier has votes.
  *
  * @param hyper - As {@link kNeighboursClassifier}.
  * @returns The estimator.
@@ -553,20 +809,20 @@ export function kNeighboursClassifier(
  * toFlat(knn.predict([[1.4]])) // => [3]
  * ```
  */
-export function kNeighboursRegressor(
-  hyper: Partial<KNeighboursHyper> = {},
-): IterativeEstimator<KNeighboursHyper, RowsState, NeighbourRegressorParams, NeighbourRegressorVerbs> {
-  return iterative<KNeighboursHyper, RowsState, NeighbourRegressorParams, NeighbourRegressorVerbs>(
+export function kNeighboursRegressor(hyper: Partial<KNeighboursHyper> = {}): KNeighboursRegressorEstimator {
+  const who = 'kNeighboursRegressor'
+  return observable(
     {
       name: 'k-neighbours-regressor',
       kind: 'regressor',
       defaults: K_DEFAULTS,
       hyperSpace: kSpace,
+      channels: { fit: FIT_CHANNELS, predict: K_REGRESSOR_CHANNELS },
       algorithm: (data, h) => rowsAlgorithm('k-neighbours', rowsOf(data.x), { k: h.nNeighbors }),
       maxSteps: (_h, data) => rowsOf(data.x),
-      logs: { 'solver/rows': Log() },
-      params: (s, data) => regressorParams(data, s.n, 'kNeighboursRegressor'),
-      verbs: (p, h) => regressorVerbs(p, h, 'kNeighboursRegressor'),
+      params: (s, data) => regressorParams(data, s.n, who),
+      chain: (p, h) => regressorChain(p, h, kSearch(p.x, h, who)),
+      verbs: (p, _h, chain) => regressorVerbs(p, chain),
     },
     { ...K_DEFAULTS, ...hyper },
   )
@@ -575,7 +831,8 @@ export function kNeighboursRegressor(
 /**
  * The radius-neighbour classifier (`sklearn.neighbors.RadiusNeighborsClassifier`): the vote of every training row
  * within `radius`. A query with none takes `outlierLabel` (a class, a label outside the classes which gives a zero
- * probability row, or `'most-frequent'`), and raises without one.
+ * probability row, or `'most-frequent'`), and raises without one. Channels as {@link kNeighboursClassifier}, with the
+ * neighbours as values and offsets ({@link RadiusNeighbours}).
  *
  * @param hyper - `radius`, `outlierLabel`, `weights`, and the search settings.
  * @returns The estimator.
@@ -586,22 +843,25 @@ export function kNeighboursRegressor(
  * import { toFlat } from 'omai-engine/tensor'
  * const c = radiusNeighboursClassifier({ radius: 1.5, outlierLabel: -1 }).fit({ x: [[0], [1], [10]], y: [0, 0, 1] })
  * toFlat(c.predict([[0.5], [10.2], [50]])) // => [0, 1, -1]
+ * toFlat(c.neighbours([[0.5], [50]]).offsets) // => [0, 2, 2]
  * ```
  */
 export function radiusNeighboursClassifier(
   hyper: Partial<RadiusNeighboursHyper> = {},
-): IterativeEstimator<RadiusNeighboursHyper, RowsState, NeighbourClassifierParams, NeighbourClassifierVerbs> {
-  return iterative<RadiusNeighboursHyper, RowsState, NeighbourClassifierParams, NeighbourClassifierVerbs>(
+): RadiusNeighboursClassifierEstimator {
+  const who = 'radiusNeighboursClassifier'
+  return observable(
     {
       name: 'radius-neighbours-classifier',
       kind: 'classifier',
       defaults: RADIUS_DEFAULTS,
       hyperSpace: radiusSpace,
+      channels: { fit: FIT_CHANNELS, predict: RADIUS_CLASSIFIER_CHANNELS },
       algorithm: (data, h) => rowsAlgorithm('radius-neighbours', rowsOf(data.x), { radius: h.radius }),
       maxSteps: (_h, data) => rowsOf(data.x),
-      logs: { 'solver/rows': Log() },
-      params: (s, data) => classifierParams(data, s.n, 'radiusNeighboursClassifier'),
-      verbs: (p, h) => classifierVerbs(p, h, 'radiusNeighboursClassifier'),
+      params: (s, data) => classifierParams(data, s.n, who),
+      chain: (p, h) => classifierChain(p, h, radiusSearch(p.x, h, who), who),
+      verbs: (p, _h, chain) => classifierVerbs(p, chain),
     },
     { ...RADIUS_DEFAULTS, ...hyper },
   )
@@ -624,18 +884,20 @@ export function radiusNeighboursClassifier(
  */
 export function radiusNeighboursRegressor(
   hyper: Partial<RadiusNeighboursHyper> = {},
-): IterativeEstimator<RadiusNeighboursHyper, RowsState, NeighbourRegressorParams, NeighbourRegressorVerbs> {
-  return iterative<RadiusNeighboursHyper, RowsState, NeighbourRegressorParams, NeighbourRegressorVerbs>(
+): RadiusNeighboursRegressorEstimator {
+  const who = 'radiusNeighboursRegressor'
+  return observable(
     {
       name: 'radius-neighbours-regressor',
       kind: 'regressor',
       defaults: RADIUS_DEFAULTS,
       hyperSpace: radiusSpace,
+      channels: { fit: FIT_CHANNELS, predict: RADIUS_REGRESSOR_CHANNELS },
       algorithm: (data, h) => rowsAlgorithm('radius-neighbours', rowsOf(data.x), { radius: h.radius }),
       maxSteps: (_h, data) => rowsOf(data.x),
-      logs: { 'solver/rows': Log() },
-      params: (s, data) => regressorParams(data, s.n, 'radiusNeighboursRegressor'),
-      verbs: (p, h) => regressorVerbs(p, h, 'radiusNeighboursRegressor'),
+      params: (s, data) => regressorParams(data, s.n, who),
+      chain: (p, h) => regressorChain(p, h, radiusSearch(p.x, h, who)),
+      verbs: (p, _h, chain) => regressorVerbs(p, chain),
     },
     { ...RADIUS_DEFAULTS, ...hyper },
   )

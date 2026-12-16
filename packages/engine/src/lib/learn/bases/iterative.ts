@@ -299,7 +299,16 @@ export function iterative<
       compute: (s) => p.params(s, data, h) as Json,
     })
     Object.assign(out, kindProbes<S>(p.kind, { data, fitted: (s) => build(p.params(s, data, h), h) }))
-    Object.assign(out, p.contract?.(data, h) ?? {})
+    // A particular that types a channel the solver already records adds its type and keeps the solver's own source.
+    for (const [path, source] of Object.entries(
+      p.contract?.(data, h) ?? ({} as Record<string, Source<S> | EventSource>),
+    )) {
+      const own = out[path]
+      out[path] =
+        own !== undefined && 'declared' in source && source.declared !== undefined
+          ? ({ ...own, declared: source.declared } as Source<S>)
+          : (source as Source<S> | EventSource)
+    }
     // The base's paths are computed from the algorithm's schema, so `out` is a plain record; its keys are `IterativePath<K>`.
     return out as Contract<S, IterativePath<K>>
   }

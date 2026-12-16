@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest'
+import { full, isTensor, tensor, toArray } from '../tensor/index.ts'
+import {
+  asksFor,
+  channelInfo,
+  channelLogs,
+  channelSources,
+  channelWriter,
+  observedOn,
+  readChannel,
+} from './channels.ts'
+import { Log, resolve } from './contract.ts'
+import type { Run } from './events.ts'
+import { gated, logContext, scheduler } from './logging.ts'
+import { exportRun, parseRun } from './replay.ts'
+import { type ChannelTable, onceChannel, type Stepped, stepChannel, valueProblem, valueTypes } from './shapes.ts'
+import { recorder, startRun } from './tracer.ts'
+
+interface Node {
+  readonly rows: ReturnType<typeof rows>
+  readonly score: number
+  readonly left: Node | null
+}
+type Split =
+  | { readonly node: number; readonly leaf: true }
+  | { readonly node: number; readonly leaf: false; readonly feature: number }
+interface Values {
+  'a/tree': Node
+  'a/split': Stepped<readonly Split[]>
+  'a/leaves': Stepped<ReturnType<typeof rows>>
+  'a/weights': ReturnType<typeof weights>
+}
+
+const rows = (values: number[]) => tensor(values, { dtype: 'int32' })
+const weights = () => full([2, 2], Number.NaN)
+
+const table: ChannelTable<Values> = {
+  'a/tree': onceChannel(
+    'a tree',
+    valueTypes.record({
+      rows: valueTypes.int32(['n']),
+      score: valueTypes.real(),
+      left: valueTypes.nullable(valueTypes.self()),
+    }),
+  ),
+  'a/split': stepChannel(
+    'a node',
+    valueTypes.either(
+      'leaf',
+      valueTypes.record({ node: valueTypes.integer(), leaf: valueTypes.flag() }),
+      valueTypes.record({ node: valueTypes.integer(), leaf: valueTypes.flag(), feature: valueTypes.integer() }),
+    ),
+  ),
+  'a/leaves': stepChannel('leaves', valueTypes.integer()),
+  'a/weights': onceChannel('weights', valueTypes.float64(['n', 2])),
+}
+
+const tree: Node = { rows: rows([0, 1, 2]), score: Number.NaN, left: { rows: rows([1]), score: -0, left: null } }
+
+/** A run of three steps that writes every channel through the writer, under a subscription. */
+function record(logs: ReturnType<typeof channelLogs>, seen: string[] = []): Run {
+  const resolved = resolve(channelSources(table), logs)
+  const rec = recorder()
+  const sched = scheduler(resolved)
+  const run = startRun(gated(rec, resolved, sched), { name: 'x', seed: 0, config: {}, policy: resolved.policy })
+  for (let t = 0; t < 3; t++) {
+    const write = channelWriter(logContext(run, resolved, sched, t, { stop: () => {} }), table)
+    write('a/leaves', () => {
+      seen.push('a/leaves')
+      return t + 1
+    })
+    write('a/split', () => (t < 2 ? { node: t, leaf: false, feature: 1 } : { node: t, leaf: true }))
+    if (t === 2) {
+      write('a/tree', () => {
+        seen.push('a/tree')
+        return tree
+      })
+      write('a/weights', () => weights())
+    }
+  }
+  run.end('completed', 3)
+  return { schema: 'omai.run/1', events: rec.events }
+}
+
+describe('typed channels', () => {
+  it('computes and records nothing for a channel that is off', () => {
+    const seen: string[] = []
+    const run = record(channelLogs(table, undefined, 'test'), seen)
+    expect(seen).toEqual([])
+    expect(run.events.map((e) => e.type)).toEqual(['run', 'end'])
+    record(channelLogs(table, { 'a/tree': true, 'a/leaves': false }, 'test'), seen)
+    expect(seen).toEqual(['a/tree'])
+  })
+
+  it('reads every channel back with its type, after a trip through JSON text', () => {
+    const run = record(channelLogs(table, { 'a/tree': true, 'a/split': true, 'a/leaves': true }, 'test'))
+    const back = parseRun(exportRun(run))
+    const got = readChannel(back, table, 'a/tree')
+    expect(isTensor(got.rows) && got.rows.dtype).toBe('int32')
+    expect(toArray(got.rows)).toEqual([0, 1, 2])
+    expect(got.score).toBeNaN()
+    expect(Object.is(got.left?.score, -0)).toBe(true)
+    expect(got.left?.left).toBeNull()
+    const leaves = readChannel(back, table, 'a/leaves')
+    expect([toArray(leaves.steps), toArray(leaves.values)]).toEqual([
+      [0, 1, 2],
+      [1, 2, 3],
+    ])
+    expect(leaves.values.dtype).toBe('int32')
+    expect(readChannel(back, table, 'a/split').values).toEqual([
+      { node: 0, leaf: false, feature: 1 },
+      { node: 1, leaf: false, feature: 1 },
+      { node: 2, leaf: true },
+    ])
+  })
+
+  it('thins a series with its Log and keeps tensors in full', () => {
+    const run = record(channelLogs(table, { 'a/leaves': Log({ every: 2 }), 'a/weights': true }, 'test'))
+    expect(toArray(readChannel(run, table, 'a/leaves').steps)).toEqual([0, 2])
+    expect(toArray(readChannel(run, table, 'a/weights'))).toEqual([
+      [Number.NaN, Number.NaN],
+      [Number.NaN, Number.NaN],
+    ])
+  })
+
+  it('says why a channel cannot be read', () => {
+    const none = record({})
+    expect(() => readChannel(none, table, 'a/tree')).toThrow(/does not hold/)
+    expect(toArray(readChannel(none, table, 'a/leaves').values)).toEqual([])
+    const summary = record({ 'a/weights': Log() })
+    expect(() => readChannel(summary, table, 'a/weights')).toThrow(/summary/)
+    const bad: Run = {
+      schema: 'omai.run/1',
+      events: [{ type: 'message', runId: 'x:0', step: 0, kind: 'a/tree', payload: { rows: 1 } }],
+    }
+    const withRun: Run = { ...bad, events: [...none.events.slice(0, 1), ...bad.events] }
+    expect(() => readChannel(withRun, table, 'a/tree')).toThrow(/a\/tree at step 0.rows: expected a int32 tensor/)
+    const observed = observedOn(none, table, ['a/tree'], 'off')
+    expect(Object.keys(observed)).toEqual(['a/tree'])
+    expect(() => observed['a/tree']).toThrow(/switched on/)
+    expect(asksFor({ 'a/*': Log() }, 'a/tree')).toBe(true)
+  })
+
+  it('refuses a name the table does not have', () => {
+    expect(() => channelLogs(table, { 'a/nothing': true } as never, 'test')).toThrow(/no channel 'a\/nothing'/)
+  })
+
+  it('gives the catalogue and the contract sources of a table', () => {
+    expect(channelInfo('fit', table).map((c) => [c.name, c.phase, c.written, c.type.kind])).toEqual([
+      ['a/tree', 'fit', 'once', 'record'],
+      ['a/split', 'fit', 'perStep', 'either'],
+      ['a/leaves', 'fit', 'perStep', 'number'],
+      ['a/weights', 'fit', 'once', 'tensor'],
+    ])
+    const sources = channelSources(table)
+    expect(Object.values(sources).map((s) => s.kind)).toEqual(['message', 'message', 'scalar', 'tensor'])
+    expect(sources['a/tree'].kind === 'message' && sources['a/tree'].declared).toBe(table['a/tree'])
+  })
+
+  it('checks dtype, rank, sizes, fields and whole numbers', () => {
+    const pair = valueTypes.record({ i: valueTypes.int32(['n']), d: valueTypes.float64(['n']) })
+    expect(valueProblem(pair, { i: rows([1]), d: tensor([0.5]) })).toBeUndefined()
+    expect(valueProblem(pair, { i: rows([1]), d: tensor([0.5, 1]) })).toMatch(/'n' is 2 here and 1/)
+    expect(valueProblem(pair, { i: tensor([1]), d: tensor([0.5]) })).toMatch(/dtype int32/)
+    expect(valueProblem(pair, { i: rows([1]), d: tensor([[0.5]]) })).toMatch(/rank 1/)
+    expect(valueProblem(pair, { i: rows([1]) })).toMatch(/'d' is missing/)
+    expect(valueProblem(pair, { i: rows([1]), d: tensor([0.5]), e: 1 })).toMatch(/'e' is not declared/)
+    expect(valueProblem(valueTypes.integer(), 1.5)).toMatch(/whole/)
+    expect(valueProblem(valueTypes.float64(['n', 3]), tensor([[1, 2]]))).toMatch(/size 3 on axis 1/)
+  })
+})

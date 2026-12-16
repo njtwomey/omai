@@ -75,6 +75,37 @@ export interface ChosenSplit extends SplitCandidate {
   readonly rightOrders?: NodeOrders
 }
 
+/**
+ * What the splitter tells of the cuts it scores, for a caller that wants every one. The numbers are the splitter's own:
+ * it calls `scored` from the place that ranks a cut, and not for a cut that the leaf limits refuse.
+ */
+export interface CutSink {
+  /** The rows the next numeric cut is at: those holding the largest values that it sends left. */
+  at(rows: ArrayLike<number>): void
+  /**
+   * A valid cut was scored: a split by the codes in `categories`, or else the numeric cut last placed by `at`. A cut is
+   * scored twice when the node has missing values (on either side).
+   */
+  scored(feature: number, categories: readonly number[] | undefined, decrease: number, rank: number): void
+}
+
+/** The rows of `present` holding the largest value that is at most `bound`. */
+function rowsAtLargest(present: ArrayLike<number>, value: (row: number) => number, bound: number): number[] {
+  let largest = Number.NEGATIVE_INFINITY
+  let rows: number[] = []
+  for (let i = 0; i < present.length; i++) {
+    const r = present[i] ?? 0
+    const v = value(r)
+    if (v > bound || v < largest) continue
+    if (v > largest) {
+      largest = v
+      rows = []
+    }
+    rows.push(r)
+  }
+  return rows
+}
+
 /** A node's split search: the best split (if any valid one exists) and the candidates evaluated. */
 export interface SplitSearch {
   readonly best?: ChosenSplit
@@ -280,6 +311,8 @@ export interface SearchOptions {
   readonly missing?: 'direction' | 'surrogate'
   /** The most surrogate splits kept per node with `missing: 'surrogate'` (default 5). */
   readonly maxSurrogates?: number
+  /** Told every valid cut and its score, for a caller that records the whole search. */
+  readonly cuts?: CutSink
 }
 
 /**
@@ -467,6 +500,7 @@ class NodeSearch {
   /** A `record` that is neither 'all' nor a count (a fraction, a negative number): kept, then sorted and sliced. */
   readonly legacy: number | undefined
   readonly candidates: SplitCandidate[] = []
+  readonly cuts: CutSink | undefined
   /** The current feature's candidates kept so far (best first when limited). */
   kept: SplitCandidate[] = []
   /** The current feature's missing rows, their statistics and whether there are any. */
@@ -485,7 +519,8 @@ class NodeSearch {
   bestRight = 0
   bestDecrease = 0
 
-  constructor(problem: SplitProblem, all: Stats, parent: number, record: number | 'all' | undefined) {
+  constructor(problem: SplitProblem, all: Stats, parent: number, record: number | 'all' | undefined, cuts?: CutSink) {
+    this.cuts = cuts
     this.problem = problem
     this.parent = parent
     this.wNode = all.weight
@@ -598,6 +633,7 @@ class NodeSearch {
       if (!(info > 1e-12)) return
       score = gain / info
     }
+    this.cuts?.scored(feature, categories, decrease, score)
     if (this.limit !== 0) this.keep(feature, threshold, categories, missingLeft, il, ir, decrease, score)
     if (!this.hasBest || score > this.bestScore) {
       this.hasBest = true
@@ -718,6 +754,7 @@ export function searchSplits(
     all,
     all.impurity(problem, () => rows),
     options.record,
+    options.cuts,
   )
   const { needRows } = search
   const poisson = problem.criterion === 'poisson'
@@ -763,6 +800,7 @@ export function searchSplits(
             if (needRows) rr.push(r)
           }
         }
+        options.cuts?.at(rowsAtLargest(present, value, threshold))
         search.split(
           j,
           threshold,
@@ -779,6 +817,8 @@ export function searchSplits(
       const left = new Stats(problem.k, poisson)
       const right = statsOf(problem, sorted)
       let b = value(sorted[0] ?? 0)
+      // Where the rows of the next cut start: they are those since the last one, equal up to the feature threshold.
+      let start = 0
       for (let p = 1; p < sorted.length; p++) {
         const prev = sorted[p - 1] ?? 0
         left.add(problem, prev)
@@ -788,6 +828,10 @@ export function searchSplits(
         if (b <= a + FEATURE_THRESHOLD) continue
         let threshold = a / 2 + b / 2
         if (threshold === b || !Number.isFinite(threshold)) threshold = a
+        if (options.cuts !== undefined) {
+          options.cuts.at(sorted.subarray(start, p))
+          start = p
+        }
         if (needRows)
           search.split(
             j,
@@ -802,7 +846,8 @@ export function searchSplits(
       }
     }
     // Every present value left, only the missing ones right.
-    if (search.hasMissing && present.length > 0 && problem.categorical?.[j] !== true)
+    if (search.hasMissing && present.length > 0 && problem.categorical?.[j] !== true) {
+      options.cuts?.at(rowsAtLargest(present, value, Number.POSITIVE_INFINITY))
       search.consider(
         j,
         ALL_PRESENT,
@@ -814,6 +859,7 @@ export function searchSplits(
         () => missing,
         'none',
       )
+    }
     search.endFeature()
   }
   const { candidates } = search

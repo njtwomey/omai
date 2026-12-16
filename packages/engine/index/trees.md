@@ -4,6 +4,9 @@
 
 Decision trees: the fitted tree as arrays (prediction, decision paths, node regions, importances, drawing and text), the split criteria and split search, the grower as a stepped algorithm that records the best candidate splits, pruning (cost-complexity and reduced-error), the CART estimators on the iterative base, and the streaming Hoeffding tree.
 
+- structure `channels.ts` (file): The channels of the decision trees. `src/lib/trees/channels.ts:1` `omai-engine/trees`
+- structure `search.ts` (file): The split search of a tree, recorded node by node. `src/lib/trees/search.ts:1` `omai-engine/trees`
+
 - function `applyOblique`: Leaf each row reaches in an oblique tree. `src/lib/trees/oblique.ts:78` `omai-engine/trees`
 - function `exportObliqueText`: Oblique tree as indented text. `src/lib/trees/oblique.ts:237` `omai-engine/trees`
 - function `obliquePath`: Nodes each row passes through in an oblique tree. `src/lib/trees/oblique.ts:209` `omai-engine/trees`
@@ -13,17 +16,17 @@ Decision trees: the fitted tree as arrays (prediction, decision paths, node regi
 - function `surrogateSplits`: CART surrogate splits: other features that mimic a split, to place missing values. `src/lib/trees/surrogate.ts:70` `omai-engine/trees`
 
 - estimator `classicTreeClassifier`: ID3, C4.5 or CHAID decision tree. `src/lib/trees/classic.ts:747` `omai-engine/trees`
-- estimator `decisionTreeClassifier`: CART classification tree with split criteria and pruning. `src/lib/trees/decision-tree.ts:286` `omai-engine/trees`
-- estimator `decisionTreeRegressor`: CART regression tree. `src/lib/trees/decision-tree.ts:309` `omai-engine/trees`
-- estimator `extraTreeClassifier`: One extremely randomised classification tree. `src/lib/trees/decision-tree.ts:330` `omai-engine/trees`
-- estimator `extraTreeRegressor`: One extremely randomised regression tree. `src/lib/trees/decision-tree.ts:353` `omai-engine/trees`
+- estimator `decisionTreeClassifier`: CART classification tree with split criteria and pruning. `src/lib/trees/decision-tree.ts:423` `omai-engine/trees`
+- estimator `decisionTreeRegressor`: CART regression tree. `src/lib/trees/decision-tree.ts:446` `omai-engine/trees`
+- estimator `extraTreeClassifier`: One extremely randomised classification tree. `src/lib/trees/decision-tree.ts:467` `omai-engine/trees`
+- estimator `extraTreeRegressor`: One extremely randomised regression tree. `src/lib/trees/decision-tree.ts:491` `omai-engine/trees`
 - estimator `hoeffdingTreeClassifier`: Streaming decision tree with the Hoeffding bound. `src/lib/trees/hoeffding.ts:433` `omai-engine/trees`
 - estimator `obliqueTreeClassifier`: Oblique classification tree: hyperplane splits by logistic fits or OC1 hill climbing. `src/lib/trees/oblique.ts:1013` `omai-engine/trees`
 - estimator `obliqueTreeRegressor`: Oblique regression tree: hyperplane splits by least squares or OC1. `src/lib/trees/oblique.ts:1034` `omai-engine/trees`
 - estimator `softTreeClassifier`: Soft decision tree classifier: gates and leaves fitted jointly, hardens to an oblique tree. `src/lib/trees/soft-tree.ts:694` `omai-engine/trees`
 - estimator `softTreeRegressor`: Soft decision tree regressor: smooth gates over constant leaves, fitted jointly. `src/lib/trees/soft-tree.ts:714` `omai-engine/trees`
 
-- algorithm `growTreeAlgorithm`: Grow a decision tree node by node. `src/lib/trees/grow.ts:190` `omai-engine/trees`
+- algorithm `growTreeAlgorithm`: Grow a decision tree node by node. `src/lib/trees/grow.ts:197` `omai-engine/trees`
 - algorithm `hoeffdingTreeAlgorithm`: Hoeffding tree on a stream. `src/lib/trees/hoeffding.ts:250` `omai-engine/trees`
 - algorithm `obliqueGrowAlgorithm`: Grow an oblique tree. `src/lib/trees/oblique.ts:763` `omai-engine/trees`
 - algorithm `reducedErrorAlgorithm`: Reduced-error pruning. `src/lib/trees/prune.ts:433` `omai-engine/trees`
