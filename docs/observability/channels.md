@@ -686,7 +686,7 @@ The models over weak labels. A fit reports its steps; a fit with nothing switche
 
 ## 6. What is converted
 
-The counts are of the estimators in the agent index: 277 of 398 are converted.
+The counts are of the estimators in the agent index: 276 of 398 are converted.
 
 | domain         | estimators | converted | converted names                                                                                          |
 | -------------- | ---------- | --------- | -------------------------------------------------------------------------------------------------------- |
