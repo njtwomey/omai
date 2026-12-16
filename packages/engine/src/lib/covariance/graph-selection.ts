@@ -21,7 +21,6 @@ import {
   type Fitted,
   featureNamesOf,
   type IterativeFitted,
-  iterative,
   matrixView,
   observable,
 } from '../learn/index.ts'

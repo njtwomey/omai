@@ -40,7 +40,7 @@ import {
   type IsolationFitChannels,
   type IsolationPredictChannels,
 } from './channels.ts'
-import { contaminationThreshold, type OutlierVerbs, outlierExposition, outlierVerbs } from './combine.ts'
+import { contaminationThreshold, type OutlierVerbs, outlierExposition } from './combine.ts'
 
 /**
  * An isolation tree node, flat: a split (feature index, or a hyperplane normal for extended trees, and threshold) or a

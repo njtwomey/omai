@@ -12,7 +12,6 @@ import {
   type Fitted,
   featureNamesOf,
   type IterativeFitted,
-  iterative,
   type LearnData,
   matrixView,
   observable,

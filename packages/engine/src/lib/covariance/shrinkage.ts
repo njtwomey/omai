@@ -11,7 +11,6 @@ import {
   ExplainedEstimatorClass,
   type Fitted,
   type IterativeFitted,
-  iterative,
   type LearnData,
   matrixView,
   observable,

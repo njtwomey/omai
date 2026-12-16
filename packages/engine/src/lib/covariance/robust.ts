@@ -14,7 +14,6 @@ import {
   type Fitted,
   type IterativeFitted,
   isMatrixView,
-  iterative,
   type MatrixView,
   matrixView,
   type ObservableEstimator,

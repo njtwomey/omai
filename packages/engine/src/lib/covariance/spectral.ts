@@ -11,7 +11,7 @@
 import { OmaiError } from '../base/index.ts'
 import { marchenkoPastur, marchenkoPasturEdges } from '../dists/index.ts'
 import { curveSet, type Exposition, type ValueGrids, valueGrids } from '../exposition/index.ts'
-import { ExplainedEstimatorClass, type Fitted, iterative, type LearnData, observable } from '../learn/index.ts'
+import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import { item, type TensorLike, tensor, toArray, toFlat } from '../tensor/index.ts'
