@@ -18,6 +18,7 @@ import {
   type Contract,
   channels,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
@@ -296,6 +297,7 @@ export function bayesianLinearAlgorithm(
       return bayesianUpdate(s, x.data.subarray(i * p, (i + 1) * p), y[i] ?? 0, prior.beta)
     },
     done: (s) => (s.n >= order.length ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? `every row is conditioned on (${order.length})` : undefined),
     observe: (s) => {
       const { variance } = predictiveRows(s, x, prior.beta)
       return {
@@ -315,13 +317,23 @@ export function bayesianLinearAlgorithm(
 }
 
 /** The paths {@link maximiseEvidenceAlgorithm} logs. */
-export type EvidencePath = 'evidence/alpha' | 'evidence/beta' | 'evidence/gamma' | 'evidence/logEvidence'
+export type EvidencePath =
+  | 'evidence/alpha'
+  | 'evidence/beta'
+  | 'evidence/gamma'
+  | 'evidence/change'
+  | 'evidence/logEvidence'
 
 /** What a stepped evidence maximisation logs: the precisions, the effective parameters and the log evidence. */
 export const evidenceContract: Contract<unknown, EvidencePath> = defineContract({
   'evidence/alpha': scalar({ description: 'the prior precision alpha used in the iteration' }),
   'evidence/beta': scalar({ description: 'the noise precision beta used in the iteration' }),
   'evidence/gamma': scalar({ description: 'the effective number of well-determined weights at alpha and beta' }),
+  'evidence/change': scalar({
+    description: 'the larger relative change of alpha and beta in the iteration, what the run stops on',
+    direction: 'lower',
+    quantity: 'change',
+  }),
   'evidence/logEvidence': scalar({
     description: 'the log marginal likelihood at alpha and beta',
     direction: 'higher',
@@ -416,6 +428,10 @@ export function maximiseEvidenceAlgorithm(
       ctx.log('evidence/alpha', alpha)
       ctx.log('evidence/beta', beta)
       ctx.log('evidence/gamma', gamma)
+      ctx.log(
+        'evidence/change',
+        Math.max(Math.abs(updated.alpha - alpha) / alpha, Math.abs(updated.beta - beta) / beta),
+      )
       ctx.log('evidence/logEvidence', posterior.logEvidence)
       return {
         alpha: updated.alpha,
@@ -426,7 +442,9 @@ export function maximiseEvidenceAlgorithm(
         converged,
       }
     },
-    done: (s) => (s.converged ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.alpha, s.beta) ?? (s.converged ? 'converged' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'converged' ? `alpha and beta stopped moving (relative changes within ${tol})` : undefined,
     observe: (s) => ({ metrics: Number.isNaN(s.logEvidence) ? {} : { logEvidence: s.logEvidence } }),
     serialise: (s) => stateToJson({ ...s, logEvidence: Number.isNaN(s.logEvidence) ? null : s.logEvidence }),
     deserialise: (j) => {

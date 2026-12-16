@@ -16,6 +16,7 @@ import {
   runStatusOf,
   type StepContext,
   subRun,
+  toleranceStop,
 } from '../trace/index.ts'
 import { vectorFrom, vectorTensor } from './_programming.ts'
 import { lpInteriorPointAlgorithm } from './lp-interior-point.ts'
@@ -316,7 +317,7 @@ export function milpAlgorithm(problem: MixedIntegerProgram, options: MilpOptions
       metrics: {
         incumbent: { description: 'best integer objective found', direction: 'lower', quantity: 'objective' },
         bound: { description: 'best bound on the optimum over open nodes' },
-        gap: { description: 'relative gap between incumbent and bound' },
+        gap: { description: 'relative gap between incumbent and bound', direction: 'lower', quantity: 'stationarity' },
         open: { description: 'open nodes' },
       },
       messages: { node: { description: 'a processed node of the branch-and-bound tree' } },
@@ -415,8 +416,11 @@ export function milpAlgorithm(problem: MixedIntegerProgram, options: MilpOptions
       return s.incumbent !== undefined && gapOf(s) <= gapTol ? 'converged' : undefined
     },
     reason: (s, _t, status) => {
-      if (status !== 'failed') return undefined
-      return s.unbounded ? 'the relaxation is unbounded' : 'the problem is infeasible'
+      if (status === 'failed') return s.unbounded ? 'the relaxation is unbounded' : 'the problem is infeasible'
+      if (status !== 'converged') return undefined
+      return s.open.length === 0
+        ? 'every node is explored or pruned: the incumbent is optimal'
+        : toleranceStop('gap between the incumbent and the bound below tolerance', gapOf(s), gapTol)
     },
     observe: (s) => {
       const last = s.tree[s.tree.length - 1]
@@ -674,6 +678,8 @@ export function knapsackAlgorithm(
       }
     },
     done: (s) => (s.stack.length === 0 ? 'converged' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'converged' ? 'every node is explored or pruned: the best packing is optimal' : undefined,
     observe: (s) => ({
       metrics: {
         incumbent: s.bestValue,

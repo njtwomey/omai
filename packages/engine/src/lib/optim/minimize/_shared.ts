@@ -51,25 +51,38 @@ export function gradientStop(
   return { status: 'converged', message, value: infNorm(grad), tolerance }
 }
 
-/** The schema of a vector method: loss, gradient norm and step, the iterate and gradient, plus extra channels. */
+/**
+ * The schema of a vector method: loss, gradient norm and step, the iterate and gradient, plus extra channels. A method
+ * that evaluates no gradient passes `gradient: false`, and declares neither the gradient nor its norm.
+ */
 export function vectorSchema(
   extra: {
+    readonly gradient?: boolean
     readonly metrics?: Readonly<Record<string, MetricChannel>>
     readonly tensors?: Readonly<Record<string, TensorChannel>>
     readonly messages?: Readonly<Record<string, MessageChannel>>
   } = {},
 ): TraceSchema {
+  const gradient = extra.gradient ?? true
   return channels({
     metrics: {
       loss: { description: 'objective value', direction: 'lower', quantity: 'objective' },
-      gradNorm: { description: 'infinity norm of the gradient', quantity: 'stationarity' },
+      ...(gradient
+        ? {
+            gradNorm: {
+              description: 'infinity norm of the gradient',
+              direction: 'lower' as const,
+              quantity: 'stationarity' as const,
+            },
+          }
+        : {}),
       step: { description: 'length of the last accepted step', quantity: 'step' },
       nfev: { description: 'objective evaluations so far', quantity: 'evaluations' },
       ...extra.metrics,
     },
     tensors: {
-      x: { role: 'param', description: 'current iterate' },
-      grad: { role: 'grad', description: 'gradient at the iterate' },
+      x: { role: 'param', description: 'current iterate', shape: ['n'] },
+      ...(gradient ? { grad: { role: 'grad' as const, description: 'gradient at the iterate', shape: ['n'] } } : {}),
       ...extra.tensors,
     },
     messages: extra.messages ?? {},

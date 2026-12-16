@@ -17,6 +17,7 @@ import {
 import { geometry, linalg } from '../numerics/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
+import { traceFit } from '../trace/index.ts'
 import { linearMapChain } from './_chains.ts'
 import { project, reconstruct } from './_linear.ts'
 import { CONTRIBUTION_PREDICT, type ContributionPredictChannels, type DirectTransformer } from './channels.ts'
@@ -92,27 +93,28 @@ export function randomProjection(
           kind: choice(['gaussian', 'sparse'] as const, { default: h.kind, label: 'projection' }),
           eps: real(0.01, 0.99, { default: h.eps, label: 'distortion' }),
         }),
-      fit: (data, h, options) => {
-        const m = matrixView(data.x, 'randomProjection', { minSamples: 2 })
-        const k = h.nComponents === 'auto' ? linalg.johnsonLindenstraussDim(m.n, h.eps) : h.nComponents
-        const r = linalg.randomProjectionMatrix(resolveKey(options, 'random-projection'), k, m.d, {
-          kind: h.kind,
-          ...(h.density === null ? {} : { density: h.density }),
-        })
-        const components = toArray(r) as number[][]
-        const projected = project(data.x, new Array<number>(m.d).fill(0), components)
-        const before = toFlat(geometry.pdist(data.x))
-        const after = toFlat(geometry.pdist(projected))
-        const ratios = before.flatMap((v, i) => (v > 0 ? [(after[i] ?? 0) / v] : []))
-        return {
-          components,
-          distortion: {
-            min: minOf(ratios),
-            mean: ratios.reduce((a, v) => a + v, 0) / Math.max(1, ratios.length),
-            max: maxOf(ratios),
-          },
-        }
-      },
+      fit: (data, h, options) =>
+        traceFit('decomposition/random-projection', options, (options) => {
+          const m = matrixView(data.x, 'randomProjection', { minSamples: 2 })
+          const k = h.nComponents === 'auto' ? linalg.johnsonLindenstraussDim(m.n, h.eps) : h.nComponents
+          const r = linalg.randomProjectionMatrix(resolveKey(options, 'random-projection'), k, m.d, {
+            kind: h.kind,
+            ...(h.density === null ? {} : { density: h.density }),
+          })
+          const components = toArray(r) as number[][]
+          const projected = project(data.x, new Array<number>(m.d).fill(0), components)
+          const before = toFlat(geometry.pdist(data.x))
+          const after = toFlat(geometry.pdist(projected))
+          const ratios = before.flatMap((v, i) => (v > 0 ? [(after[i] ?? 0) / v] : []))
+          return {
+            components,
+            distortion: {
+              min: minOf(ratios),
+              mean: ratios.reduce((a, v) => a + v, 0) / Math.max(1, ratios.length),
+              max: maxOf(ratios),
+            },
+          }
+        }),
       chain: (p) => linearMapChain({ weights: p.components, d: p.components[0]?.length ?? 0 }),
       verbs: (p, _h, chain) => {
         const zero = new Array<number>(p.components[0]?.length ?? 0).fill(0)

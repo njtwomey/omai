@@ -262,6 +262,16 @@ export function spectralBiclusteringAlgorithm(
           direction: 'lower',
         },
         stage: { description: '0 while the rows are being clustered, 1 while the columns are' },
+        inertia: {
+          description: 'the inertia of the side being clustered at this stage',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        shift: {
+          description: 'squared distance the centres of that side moved in this step',
+          direction: 'lower',
+          quantity: 'change',
+        },
       },
       tensors: {
         rowLabels: { role: 'state', description: 'the row cluster of each row', shape: ['n'] },
@@ -278,13 +288,23 @@ export function spectralBiclusteringAlgorithm(
     },
     done: (s, t) => (s.stage === 1 ? columnAlg.done?.(s.columns, t) : undefined),
     reason: (s, t, status) => columnAlg.reason?.(s.columns, t, status),
-    observe: (s) => ({
-      metrics: { rowInertia: s.rows.inertia, columnInertia: s.columns.inertia, stage: s.stage },
-      tensors: {
-        rowLabels: { role: 'state', value: s.rows.labels, shape: [n] },
-        columnLabels: { role: 'state', value: s.columns.labels, shape: [d] },
-      },
-    }),
+    observe: (s) => {
+      // Until the columns have taken a step of their own, the stage that was just worked on is the rows'.
+      const active = s.stage === 1 && Number.isFinite(s.columns.shift) ? s.columns : s.rows
+      return {
+        metrics: {
+          rowInertia: s.rows.inertia,
+          columnInertia: s.columns.inertia,
+          stage: s.stage,
+          inertia: active.inertia,
+          ...(Number.isFinite(active.shift) ? { shift: active.shift } : {}),
+        },
+        tensors: {
+          rowLabels: { role: 'state', value: s.rows.labels, shape: [n] },
+          columnLabels: { role: 'state', value: s.columns.labels, shape: [d] },
+        },
+      }
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as BiclusteringState,
   }

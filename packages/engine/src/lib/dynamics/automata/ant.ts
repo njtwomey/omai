@@ -58,7 +58,10 @@ export const antContract: Contract<AntState, AntPath> = defineContract({
   'ant/position': tensor({ role: 'state', shape: ['ants', 3], description: 'column, row and heading of every ant' }),
   'ant/heading': scalar({ description: "the first ant's heading, 0 up, 1 right, 2 down, 3 left" }),
   'ant/blackCells': scalar({ description: 'cells that are not the first colour' }),
-  'ant/highway': event({ context: { move: 'the move the highway was recognised at' } }),
+  'ant/highway': event({
+    description: 'the first ant was recognised as building its highway',
+    context: { move: 'the move the highway was recognised at' },
+  }),
 })
 
 /**

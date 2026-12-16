@@ -24,18 +24,38 @@ export function basisMatrix(form: StandardForm, basis: Int32Array, rowIds: Int32
   return bmat
 }
 
-/** The trace schema of the linear-programming algorithms. */
-export const LP_SCHEMA: TraceSchema = channels({
+const LP_OBJECTIVE = {
+  description: 'objective value of the current point',
+  direction: 'lower',
+  quantity: 'objective',
+} as const
+const LP_POINT = { role: 'param', description: 'current point in the original variables', shape: ['n'] } as const
+
+/** The trace schema of the simplex method. */
+export const SIMPLEX_SCHEMA: TraceSchema = channels({
   metrics: {
-    objective: { description: 'objective value of the current point', direction: 'lower', quantity: 'objective' },
+    objective: LP_OBJECTIVE,
     phase: { description: 'simplex phase (1 finds a feasible vertex, 2 optimises)' },
     infeasibility: { description: 'phase-1 objective: total artificial infeasibility' },
-    primalResidual: { description: 'relative primal residual (interior point)' },
-    dualResidual: { description: 'relative dual residual (interior point)' },
-    gap: { description: 'relative duality gap (interior point)' },
+    optimality: {
+      description: 'the most negative reduced cost of the current phase, negated: zero at its optimum',
+      direction: 'lower',
+      quantity: 'stationarity',
+    },
   },
-  tensors: { x: { role: 'param', description: 'current point in the original variables' } },
+  tensors: { x: LP_POINT },
   messages: { pivot: { description: 'a simplex pivot: entering and leaving columns, ratio' } },
+})
+
+/** The trace schema of the interior-point method for linear programs. */
+export const LP_INTERIOR_SCHEMA: TraceSchema = channels({
+  metrics: {
+    objective: LP_OBJECTIVE,
+    primalResidual: { description: 'relative primal residual', direction: 'lower' },
+    dualResidual: { description: 'relative dual residual', direction: 'lower' },
+    gap: { description: 'relative duality gap', direction: 'lower', quantity: 'stationarity' },
+  },
+  tensors: { x: LP_POINT },
 })
 
 /** JSON configuration of a run. */

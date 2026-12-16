@@ -45,12 +45,14 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   divergedIfNotFinite,
   metricSeries,
   recorder,
   runAlgorithm,
   scalar,
+  withContract,
 } from '../../trace/index.ts'
 import { concreteTree, type Module, type Params } from '../module/module.ts'
 import type { RecurrentInput, RecurrentOutput } from '../module/recurrent.ts'
@@ -386,8 +388,16 @@ export type TruncatedBpttPath = 'bptt/loss' | 'bptt/gradNorm' | 'bptt/windowStar
 
 /** What a truncated BPTT run logs. */
 export const truncatedBpttContract: Contract<TruncatedBpttState<unknown>, TruncatedBpttPath> = defineContract({
-  'bptt/loss': scalar({ description: 'the mean loss of the steps of the update', quantity: 'objective' }),
-  'bptt/gradNorm': scalar({ description: 'the norm of the update’s gradient', quantity: 'stationarity' }),
+  'bptt/loss': scalar({
+    description: 'the mean loss of the steps of the update',
+    direction: 'lower',
+    quantity: 'objective',
+  }),
+  'bptt/gradNorm': scalar({
+    description: 'the norm of the update’s gradient',
+    direction: 'lower',
+    quantity: 'stationarity',
+  }),
   'bptt/windowStart': scalar({ description: 'the first step the update backpropagates to (1-based)' }),
   'bptt/windowEnd': scalar({ description: 'the step the update is taken after (1-based)' }),
 })
@@ -451,6 +461,9 @@ export function truncatedBpttAlgorithm<S>(
     done: (s) =>
       (s.update > 0 ? divergedIfNotFinite(s.loss) : undefined) ??
       (s.update >= epochs * perPass ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'completed' ? `all ${epochs} epochs done (${epochs * perPass} updates)` : undefined,
+    schema: withContract(channels({}), truncatedBpttContract),
     step: (s, ctx) => {
       const j = s.update % perPass
       const previousEnd = j * k1

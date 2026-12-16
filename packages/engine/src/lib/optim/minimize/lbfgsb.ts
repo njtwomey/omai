@@ -405,12 +405,16 @@ function lbfgsbOn(obj: FlatObjective, options: LbfgsbOptions): Algorithm<LbfgsbS
     config: configOf({ ...options, gradTol: pgtol, ftol }),
     schema: vectorSchema({
       metrics: {
-        projectedGradNorm: { description: 'infinity norm of the projected gradient', quantity: 'stationarity' },
+        projectedGradNorm: {
+          description: 'infinity norm of the projected gradient',
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
         free: { description: 'variables free at the Cauchy point' },
         segments: { description: 'segments of the Cauchy search' },
         pairs: { description: 'curvature pairs held' },
       },
-      tensors: { cauchy: { role: 'state', description: 'the generalized Cauchy point' } },
+      tensors: { cauchy: { role: 'state', description: 'the generalized Cauchy point', shape: ['n'] } },
       messages: { ...LINE_SEARCH_CHANNEL, ...CURVATURE_CHANNEL },
     }),
     init: () => {

@@ -111,7 +111,7 @@ export function elkanAlgorithm(
           quantity: 'objective',
         },
         moved: {
-          description: 'squared distance the centres moved this step (-1 before the first step)',
+          description: 'squared distance the centres moved this step (none before the first step)',
           quantity: 'change',
         },
         computed: { description: 'point-to-centre distances computed this step' },
@@ -225,7 +225,7 @@ export function elkanAlgorithm(
     observe: (s) => ({
       metrics: {
         inertia: inertiaOf(s),
-        moved: s.shift === Number.MAX_VALUE ? -1 : s.shift,
+        ...(s.shift === Number.MAX_VALUE ? {} : { moved: s.shift }),
         computed: s.computed,
         skipped: s.skipped,
       },
@@ -491,6 +491,8 @@ export interface KernelKMeansState {
   readonly labels: number[]
   readonly objective: number
   readonly changed: boolean
+  /** Rows that changed cluster in the last step (absent before the first). */
+  readonly moved?: number
 }
 
 /**
@@ -567,6 +569,7 @@ export function kernelKMeansAlgorithm(
           direction: 'lower',
           quantity: 'objective',
         },
+        moved: { description: 'rows that changed cluster in this step', direction: 'lower', quantity: 'change' },
       },
       tensors: { labels: { role: 'state', description: 'the cluster of each row', shape: ['n'] } },
     }),
@@ -580,12 +583,16 @@ export function kernelKMeansAlgorithm(
         objective += d[i * k + best] ?? 0
         return best
       })
-      return { labels, objective, changed: labels.some((l, i) => l !== s.labels[i]) }
+      const moved = labels.reduce((a, l, i) => a + (l === s.labels[i] ? 0 : 1), 0)
+      return { labels, objective, changed: moved > 0, moved }
     },
     done: (s, t) => divergedIfNotFinite(s.objective) ?? (t > 0 && !s.changed ? 'converged' : undefined),
     reason: (_s, _t, status) => (status === 'converged' ? 'no point changed cluster' : undefined),
     observe: (s) => ({
-      metrics: s.objective === Number.MAX_VALUE ? {} : { inertia: s.objective },
+      metrics: {
+        ...(s.objective === Number.MAX_VALUE ? {} : { inertia: s.objective }),
+        ...(s.moved === undefined ? {} : { moved: s.moved }),
+      },
       tensors: { labels: { role: 'state', value: s.labels, shape: [n] } },
     }),
     serialise: (s) => stateToJson(s),

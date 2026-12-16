@@ -498,7 +498,8 @@ export function miniBatchNmfAlgorithm(
           ? {}
           : {
               batchCost: s.batchCost,
-              hChange: s.hChange === Number.MAX_VALUE ? -1 : s.hChange,
+              // The first batch has no components before it to compare with.
+              ...(s.hChange === Number.MAX_VALUE ? {} : { hChange: s.hChange }),
               noImprovement: s.noImprovement,
             },
       tensors: {

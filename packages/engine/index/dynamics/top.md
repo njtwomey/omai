@@ -8,11 +8,11 @@ Part of [dynamics](../dynamics.md).
 - function `maps.ts` (file): Iterated maps and chaos: logistic, Henon, standard map. `src/lib/dynamics/maps.ts:1` `omai-engine/dynamics`
 
 - function `armax`: ARMAX identification by the prediction-error method. `src/lib/dynamics/identification.ts:163` `omai-engine/dynamics`
-- function `bifurcationDiagram`: A bifurcation diagram: for each parameter, the points visited after a transient. `src/lib/dynamics/maps.ts:538` `omai-engine/dynamics`
+- function `bifurcationDiagram`: A bifurcation diagram: for each parameter, the points visited after a transient. `src/lib/dynamics/maps.ts:540` `omai-engine/dynamics`
 - function `circleMap`: Sine circle map. `src/lib/dynamics/maps.ts:366` `omai-engine/dynamics`
 - function `classifyFixedPoint`: Classify an equilibrium from the eigenvalues of its Jacobian. `src/lib/dynamics/fields.ts:126` `omai-engine/dynamics`
-- function `cobweb`: The cobweb diagram of a 1-D map. `src/lib/dynamics/maps.ts:497` `omai-engine/dynamics`
-- function `continueEquilibria`: Continue equilibria in a parameter, finding folds and Hopf points. `src/lib/dynamics/nonlinear.ts:863` `omai-engine/dynamics`
+- function `cobweb`: The cobweb diagram of a 1-D map. `src/lib/dynamics/maps.ts:499` `omai-engine/dynamics`
+- function `continueEquilibria`: Continue equilibria in a parameter, finding folds and Hopf points. `src/lib/dynamics/nonlinear.ts:869` `omai-engine/dynamics`
 - function `correlationDimension`: The correlation dimension of a time series by Grassberger and Procaccia. `src/lib/dynamics/nonlinear.ts:339` `omai-engine/dynamics`
 - function `dampedPendulumField`: Damped pendulum vector field. `src/lib/dynamics/named-systems.ts:127` `omai-engine/dynamics`
 - function `delayEmbedding`: Delay embedding of a scalar series. `src/lib/dynamics/nonlinear.ts:285` `omai-engine/dynamics`
@@ -28,11 +28,11 @@ Part of [dynamics](../dynamics.md).
 - function `logisticMap`: The logistic map x -> r x (1 - x). `src/lib/dynamics/maps.ts:125` `omai-engine/dynamics`
 - function `lorenzField`: Lorenz system vector field. `src/lib/dynamics/named-systems.ts:76` `omai-engine/dynamics`
 - function `lotkaVolterraField`: Lotka-Volterra predator-prey vector field. `src/lib/dynamics/named-systems.ts:43` `omai-engine/dynamics`
-- function `lyapunovExponents`: The Lyapunov exponents of a map by Benettin's QR method. `src/lib/dynamics/maps.ts:576` `omai-engine/dynamics`
+- function `lyapunovExponents`: The Lyapunov exponents of a map by Benettin's QR method. `src/lib/dynamics/maps.ts:578` `omai-engine/dynamics`
 - function `lyapunovSpectrum`: The Lyapunov spectrum of a flow by Benettin's method. `src/lib/dynamics/nonlinear.ts:218` `omai-engine/dynamics`
 - function `n4sid`: Subspace identification in the manner of N4SID. `src/lib/dynamics/identification.ts:256` `omai-engine/dynamics`
 - function `nullclines`: The nullclines of a 2-D field. `src/lib/dynamics/fields.ts:234` `omai-engine/dynamics`
-- function `orbit`: The orbit of a map. `src/lib/dynamics/maps.ts:439` `omai-engine/dynamics`
+- function `orbit`: The orbit of a map. `src/lib/dynamics/maps.ts:441` `omai-engine/dynamics`
 - function `poincareSection`: A Poincare section. `src/lib/dynamics/nonlinear.ts:67` `omai-engine/dynamics`
 - function `rosslerField`: Rössler system vector field. `src/lib/dynamics/named-systems.ts:161` `omai-engine/dynamics`
 - function `sindy`: SINDy, sparse identification of nonlinear dynamics. `src/lib/dynamics/identification.ts:584` `omai-engine/dynamics`
@@ -45,8 +45,10 @@ Part of [dynamics](../dynamics.md).
 - function `withKernel`: Give an iterated map a plain-number form, for speed. `src/lib/dynamics/maps.ts:100` `omai-engine/dynamics`
 
 - algorithm `boidsAlgorithm`: Reynolds' boids flocking. `src/lib/dynamics/flocking.ts:86` `omai-engine/dynamics`
+- algorithm `continuationAlgorithm`: Continue a branch of equilibria in a parameter. `src/lib/dynamics/nonlinear.ts:731` `omai-engine/dynamics`
 - algorithm `epidemicAlgorithm`: Agents moving in a room spreading a disease. `src/lib/dynamics/epidemics.ts:151` `omai-engine/dynamics`
 - algorithm `kuramotoAlgorithm`: Kuramoto coupled oscillators. `src/lib/dynamics/synchronisation.ts:289` `omai-engine/dynamics`
+- algorithm `orbitAlgorithm`: Iterate a map: the orbit of a point. `src/lib/dynamics/maps.ts:397` `omai-engine/dynamics`
 - algorithm `rlsAlgorithm`: Recursive least squares. `src/lib/dynamics/identification.ts:789` `omai-engine/dynamics`
 
 - table `namedSystems`: Lorenz, Van der Pol, Lotka-Volterra and other systems with start and span. `src/lib/dynamics/named-systems.ts:287` `omai-engine/dynamics`

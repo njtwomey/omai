@@ -15,7 +15,7 @@ import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import { medianAbsoluteDeviation } from '../stats/index.ts'
 import { item } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { elementalRows, fitOnRows, residualsOf, reweightedFit } from './_high-breakdown.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
@@ -166,8 +166,14 @@ export function ltsAlgorithm(design: Design, options: LtsOptions = {}, key: Key 
     },
     done: (s) =>
       s.iterations >= 2 && (s.iterations >= 2 + cSteps || s.candidates.every((c) => c.settled))
-        ? 'converged'
+        ? (divergedIfNotFinite(s.candidates[s.best]?.objective ?? Number.NaN) ?? 'converged')
         : undefined,
+    reason: (s, _t, status) => {
+      if (status !== 'converged') return undefined
+      return s.candidates.every((c) => c.settled)
+        ? 'every candidate kept is settled: a concentration step no longer lowers its objective'
+        : `the ${cSteps} concentration steps are done`
+    },
     observe: (s) => {
       const best = s.candidates[s.best] as LtsCandidate
       const indicator = new Float64Array(n)

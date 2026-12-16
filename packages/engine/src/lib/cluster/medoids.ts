@@ -41,6 +41,8 @@ export interface MedoidState {
   readonly phase: 'build' | 'swap' | 'sample'
   /** CLARA: the samples drawn. */
   readonly round: number
+  /** PAM: the fall in cost of the last round of exchanges (absent while building). */
+  readonly improvement?: number
 }
 
 /** Nearest-medoid labels (an index into `medoids`) and the total dissimilarity. */
@@ -64,16 +66,19 @@ function assign(
 /** The row whose addition to the medoids lowers the total dissimilarity the most (the first on ties). */
 function bestAddition(d: ArrayLike<number>, n: number, medoids: readonly number[]): number {
   let best = -1
+  let first = -1
   let bestCost = Number.POSITIVE_INFINITY
   for (let i = 0; i < n; i++) {
     if (medoids.includes(i)) continue
+    if (first < 0) first = i
     const cost = assign(d, n, [...medoids, i]).cost
     if (cost < bestCost) {
       bestCost = cost
       best = i
     }
   }
-  return best
+  // Every cost infinite or NaN (overflowing distances): any row, so that the run holds k rows and ends diverged.
+  return best < 0 ? first : best
 }
 
 /** The single best exchange of a medoid for a non-medoid, or the medoids unchanged when none lowers the cost. */
@@ -204,7 +209,17 @@ export function pamAlgorithm(x: TensorLike, options: MedoidOptions): Algorithm<M
   return {
     name: 'pam',
     config: { k, n },
-    schema: medoidSchema,
+    schema: channels({
+      ...medoidSchema,
+      metrics: {
+        ...medoidSchema.metrics,
+        improvement: {
+          description: 'the fall in cost of the last round of exchanges: zero when no exchange lowers it',
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
+    }),
     init: () => state([bestAddition(data, n, [])], true, k === 1 ? 'swap' : 'build'),
     step: (s) => {
       if (s.phase === 'build') {
@@ -212,14 +227,18 @@ export function pamAlgorithm(x: TensorLike, options: MedoidOptions): Algorithm<M
         return state(medoids, true, medoids.length >= k ? 'swap' : 'build')
       }
       const next = bestSwap(data, n, s.medoids, s.cost)
-      return state(next, next !== s.medoids, 'swap')
+      const swapped = state(next, next !== s.medoids, 'swap')
+      return { ...swapped, improvement: s.cost - swapped.cost }
     },
     // The cost is the objective once every medoid is placed, so BUILD is judged when it is done.
     done: (s) =>
       s.phase === 'swap' ? (divergedIfNotFinite(s.cost) ?? (s.improved ? undefined : 'converged')) : undefined,
     reason: (_s, _t, status) =>
       status === 'converged' ? 'no exchange of a medoid for another row lowers the cost' : undefined,
-    observe: (s) => observeMedoids(s, n),
+    observe: (s) => {
+      const seen = observeMedoids(s, n)
+      return s.improvement === undefined ? seen : { ...seen, metrics: { ...seen.metrics, improvement: s.improvement } }
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as MedoidState,
   }

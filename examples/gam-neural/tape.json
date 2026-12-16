@@ -29,10 +29,12 @@
               "metrics": {
                 "train/loss": {
                   "description": "minibatch loss (the epoch’s mean per epoch step)",
-                  "direction": "lower"
+                  "direction": "lower",
+                  "quantity": "objective"
                 },
                 "train/gradNorm": {
-                  "description": "global gradient norm"
+                  "description": "global gradient norm",
+                  "quantity": "stationarity"
                 },
                 "train/lr": {
                   "description": "learning rate (times the plateau scale)"
@@ -1784,7 +1786,8 @@
             "runId": "additive-regressor:0",
             "status": "completed",
             "steps": 200,
-            "summary": {}
+            "summary": {},
+            "reason": "all 200 epochs done"
           }
         ]
       },

@@ -125,6 +125,27 @@ export function tap(ctx: ApplyContext, name: string, value: Value): Value {
 }
 
 /**
+ * A layer's output, tapped as `<path>.output` when the context asks for layer outputs (`tapContext(true, { outputs:
+ * true })`), and returned unchanged either way. A layer ends its `apply` with it, and names `output` in `ownTaps`.
+ *
+ * @param ctx - The apply context.
+ * @param value - The layer's output.
+ * @returns `value`.
+ * @example
+ * ```ts
+ * import { tapOutput } from 'omai-engine/nn'
+ * import { tapContext } from 'omai-engine/trace'
+ * import { tensor } from 'omai-engine/tensor'
+ * const taps = tapContext(true, { outputs: true })
+ * tapOutput({ taps, path: '0' }, tensor([1]))
+ * [...taps.entries.keys()] // => ['0.output']
+ * ```
+ */
+export function tapOutput(ctx: ApplyContext, value: Value): Value {
+  return ctx.taps?.outputs === true ? tap(ctx, 'output', value) : value
+}
+
+/**
  * A tree with every traced leaf replaced by its concrete primal (buffers computed inside a differentiated function).
  *
  * @param tree - A tree of values.
@@ -252,6 +273,20 @@ export abstract class Module<I = Value, O = Value> {
 
   /** Named submodules (composites override this). */
   children(): readonly (readonly [string, Module<never, unknown>])[] {
+    return []
+  }
+
+  /**
+   * The names the forward pass can tap, this module's first and then its children's under their names: what a training
+   * loop declares as activations. A layer's `output` is tapped only when the tap context asks for layer outputs.
+   */
+  tapNames(): readonly string[] {
+    const below = this.children().flatMap(([name, child]) => child.tapNames().map((t) => `${name}.${t}`))
+    return [...this.ownTaps(), ...below]
+  }
+
+  /** The names this module itself passes to `tap` in `apply` (none, unless it says so). */
+  protected ownTaps(): readonly string[] {
     return []
   }
 

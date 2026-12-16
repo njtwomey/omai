@@ -78,6 +78,8 @@ export interface NmfState {
   readonly checked: number
   /** Whether the relative decrease since the last check fell below the tolerance. */
   readonly stalled: boolean
+  /** That relative decrease, on the updates that check it (absent on the others). */
+  readonly change?: number
 }
 
 const divide = (num: number[][], den: number[][]): number[][] =>
@@ -182,6 +184,11 @@ export function nmfAlgorithm(x: Rows, w0: Rows, h0: Rows, options: NmfOptions = 
           direction: 'lower',
           quantity: 'objective',
         },
+        change: {
+          description: 'the fall in error since the last check over the starting error, on the updates that check',
+          direction: 'lower',
+          quantity: 'change',
+        },
       },
       tensors: {
         components: { role: 'state', description: 'the non-negative components H', shape: ['k', 'd'] },
@@ -216,13 +223,14 @@ export function nmfAlgorithm(x: Rows, w0: Rows, h0: Rows, options: NmfOptions = 
         initialError: s.initialError,
         checked: check ? error : s.checked,
         stalled: check && (s.checked - error) / (s.initialError || 1) < tol,
+        ...(check ? { change: (s.checked - error) / (s.initialError || 1) } : {}),
       }
     },
     done: (s) => divergedIfNotFinite(s.error) ?? (s.stalled ? 'converged' : undefined),
     reason: (_s, _t, status) =>
       status === 'converged' ? `over 10 updates the error fell by less than ${tol} of its starting value` : undefined,
     observe: (s) => ({
-      metrics: { error: s.error },
+      metrics: { error: s.error, ...(s.change === undefined ? {} : { change: s.change }) },
       tensors: {
         components: { role: 'state', value: s.h.flat(), shape: [k, d] },
         weights: { role: 'state', value: s.w.flat(), shape: [n, k] },

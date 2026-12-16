@@ -14,7 +14,7 @@ import {
   localResponseNorm,
   rmsNorm,
 } from '../functional/normalisation.ts'
-import { type ApplyContext, isTraining, Module, type Params } from './module.ts'
+import { type ApplyContext, isTraining, Module, type Params, tapOutput } from './module.ts'
 
 /** Options of the batch and instance normalisation modules. */
 export interface BatchNormModuleOptions {
@@ -125,7 +125,11 @@ export class BatchNormNd extends StatNorm {
         num_batches_tracked: tensor(tracked + 1),
       })
     }
-    return r.output
+    return tapOutput(ctx, r.output)
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 }
 
@@ -201,7 +205,11 @@ export class InstanceNormNd extends StatNorm {
       // PyTorch's instance normalisation keeps num_batches_tracked at zero.
       ctx.onBuffers({ ...b, running_mean: r.runningMean, running_var: r.runningVar })
     }
-    return r.output
+    return tapOutput(ctx, r.output)
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 }
 
@@ -278,12 +286,17 @@ export class LayerNorm extends Module {
     return { weight: full(this.normalizedShape, 1), ...(this.bias ? { bias: zeros(this.normalizedShape) } : {}) }
   }
 
-  apply(params: Params, x: Value): Value {
-    return layerNorm(x, this.normalizedShape, {
+  apply(params: Params, x: Value, ctx: ApplyContext = {}): Value {
+    const y = layerNorm(x, this.normalizedShape, {
       eps: this.eps,
       ...(params['weight'] === undefined ? {} : { weight: params['weight'] as Value }),
       ...(params['bias'] === undefined ? {} : { bias: params['bias'] as Value }),
     })
+    return tapOutput(ctx, y)
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 
   outputShape(inputShape: readonly number[]): number[] {
@@ -323,11 +336,16 @@ export class RMSNorm extends Module {
     return this.elementwiseAffine ? { weight: full(this.normalizedShape, 1) } : {}
   }
 
-  apply(params: Params, x: Value): Value {
-    return rmsNorm(x, this.normalizedShape, {
+  apply(params: Params, x: Value, ctx: ApplyContext = {}): Value {
+    const y = rmsNorm(x, this.normalizedShape, {
       ...(this.eps === undefined ? {} : { eps: this.eps }),
       ...(params['weight'] === undefined ? {} : { weight: params['weight'] as Value }),
     })
+    return tapOutput(ctx, y)
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 
   outputShape(inputShape: readonly number[]): number[] {
@@ -374,12 +392,17 @@ export class GroupNorm extends Module {
     return this.affine ? affineParams(this.numChannels) : {}
   }
 
-  apply(params: Params, x: Value): Value {
-    return groupNorm(x, this.numGroups, {
+  apply(params: Params, x: Value, ctx: ApplyContext = {}): Value {
+    const y = groupNorm(x, this.numGroups, {
       eps: this.eps,
       ...(params['weight'] === undefined ? {} : { weight: params['weight'] as Value }),
       ...(params['bias'] === undefined ? {} : { bias: params['bias'] as Value }),
     })
+    return tapOutput(ctx, y)
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 
   outputShape(inputShape: readonly number[]): number[] {
@@ -415,8 +438,12 @@ export class LocalResponseNorm extends Module {
     this.k = k
   }
 
-  apply(_params: Params, x: Value): Value {
-    return localResponseNorm(x, this.size, this.alpha, this.beta, this.k)
+  apply(_params: Params, x: Value, ctx: ApplyContext = {}): Value {
+    return tapOutput(ctx, localResponseNorm(x, this.size, this.alpha, this.beta, this.k))
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 
   outputShape(inputShape: readonly number[]): number[] {

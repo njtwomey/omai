@@ -8,7 +8,7 @@ Part of [nn](../nn.md).
 
 - structure `module.ts` (file): The Module base class: torch.nn-shaped layers over a pure functional core. `src/lib/nn/module/module.ts:1` `omai-engine/nn`
 
-- function `functional`: Pure init and apply form of a module with explicit parameters. `src/lib/nn/module/module.ts:443` `omai-engine/nn`
+- function `functional`: Pure init and apply form of a module with explicit parameters. `src/lib/nn/module/module.ts:478` `omai-engine/nn`
 - function `latentKl`: KL divergence between two diagonal Gaussian latents. `src/lib/nn/module/neural-process.ts:264` `omai-engine/nn`
 - function `lsaGradientDescent`: Linear self-attention weights that perform gradient descent. `src/lib/nn/module/linear-self-attention.ts:166` `omai-engine/nn`
 - function `mlp`: A multilayer perceptron from layer widths and an activation. `src/lib/nn/module/containers.ts:366` `omai-engine/nn`
@@ -17,13 +17,13 @@ Part of [nn](../nn.md).
 
 - structure `neuralProcess`: Neural process: encoder, mean or attention aggregation, optional latent, Gaussian decoder. `src/lib/nn/module/neural-process.ts:244` `omai-engine/nn`
 
-- module `BatchNorm1d`: Batch normalisation with running statistics. `src/lib/nn/module/normalisation.ts:144` `omai-engine/nn`
-- module `Conv2d`: 2-D convolution layer with PyTorch's weight layout. `src/lib/nn/module/conv.ts:170` `omai-engine/nn`
+- module `BatchNorm1d`: Batch normalisation with running statistics. `src/lib/nn/module/normalisation.ts:148` `omai-engine/nn`
+- module `Conv2d`: 2-D convolution layer with PyTorch's weight layout. `src/lib/nn/module/conv.ts:175` `omai-engine/nn`
 - module `Dropout`: Dropout, active only in training mode. `src/lib/nn/module/regularisation.ts:62` `omai-engine/nn`
-- module `Embedding`: Lookup table of embeddings from integer indices. `src/lib/nn/module/layers.ts:163` `omai-engine/nn`
+- module `Embedding`: Lookup table of embeddings from integer indices. `src/lib/nn/module/layers.ts:167` `omai-engine/nn`
 - module `HashGridEncoding`: Instant-NGP multiresolution hash grid encoding of coordinates. `src/lib/nn/module/coordinate-encodings.ts:160` `omai-engine/nn`
 - module `LSTM`: Stacked, optionally bidirectional LSTM. `src/lib/nn/module/recurrent.ts:260` `omai-engine/nn`
-- module `LayerNorm`: Layer normalisation. `src/lib/nn/module/normalisation.ts:260` `omai-engine/nn`
+- module `LayerNorm`: Layer normalisation. `src/lib/nn/module/normalisation.ts:268` `omai-engine/nn`
 - module `Linear`: Fully connected layer with PyTorch's initialisation. `src/lib/nn/module/layers.ts:41` `omai-engine/nn`
 - module `LinearSelfAttention`: Linear self-attention layer without softmax, for in-context regression. `src/lib/nn/module/linear-self-attention.ts:41` `omai-engine/nn`
 - module `LoRA`: Low-rank adapter wrapped around chosen weights, with merge and unmerge. `src/lib/nn/module/adapters.ts:130` `omai-engine/nn`

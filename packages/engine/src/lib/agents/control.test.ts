@@ -97,7 +97,7 @@ describe('iLQR', () => {
         .run()
         .events.filter((e) => e.type === 'metric')
         .map((e) => (e as { name: string }).name)
-      expect(new Set(metrics)).toEqual(new Set(['cost', 'mu', 'alpha', 'expected']))
+      expect(new Set(metrics)).toEqual(new Set(['cost', 'mu', 'alpha', 'expected', 'change']))
     },
     LONG,
   )

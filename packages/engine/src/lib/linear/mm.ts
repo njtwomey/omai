@@ -15,7 +15,7 @@ import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
 import { asTensor, item, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { elementalRows, fitOnRows, residualsOf } from './_high-breakdown.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
@@ -320,7 +320,11 @@ export function sAlgorithm(design: Design, options: SOptions = {}, key: Key = ma
     config: { breakdown, starts, initialSteps, keep, cSteps, tol, fitIntercept },
     schema: channels({
       metrics: {
-        scale: { description: 'the M-scale of the residuals of the best fit', direction: 'lower' },
+        scale: {
+          description: 'the M-scale of the residuals of the best fit',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         active: { description: 'candidates still improving' },
       },
       tensors: {
@@ -345,8 +349,14 @@ export function sAlgorithm(design: Design, options: SOptions = {}, key: Key = ma
     done: (s) =>
       s.iterations >= initialSteps &&
       (s.iterations >= initialSteps + cSteps || s.candidates.every((cand) => cand.settled))
-        ? 'converged'
+        ? (divergedIfNotFinite(s.candidates[s.best]?.scale ?? Number.NaN) ?? 'converged')
         : undefined,
+    reason: (s, _t, status) => {
+      if (status !== 'converged') return undefined
+      return s.candidates.every((cand) => cand.settled)
+        ? 'every candidate kept is settled: a concentration step no longer lowers its scale'
+        : `the ${cSteps} concentration steps are done`
+    },
     observe: (s) => {
       const best = s.candidates[s.best] as SCandidate
       const w = biweightWeights(residualsOf(design, best.coef, best.intercept), best.scale, c)
@@ -502,6 +512,17 @@ export function mmAlgorithm(design: Design, options: MmOptions = {}, key: Key = 
   const sAlg = sAlgorithm(design, options, key)
   const { n, d } = design.x
   const bestOf = (s: SState): SCandidate => s.candidates[s.best] as SCandidate
+  /** What the M-step lowers: the weighted mean of the biweight loss of the residuals at the S scale. */
+  const meanLoss = (m: RobustLinearState, scale: number): number => {
+    const r = residualsOf(design, m.coef, m.intercept)
+    let total = 0
+    let weight = 0
+    for (let i = 0; i < n; i++) {
+      total += (design.w[i] ?? 0) * biweightRho((r[i] ?? 0) / scale, c)
+      weight += design.w[i] ?? 0
+    }
+    return total / weight
+  }
   /** The M-step from the best S fit: biweight IRLS with the scale fixed at the S scale; undefined for an exact fit. */
   const mOf = (s: SState): Algorithm<RobustLinearState> | undefined => {
     const best = bestOf(s)
@@ -527,6 +548,11 @@ export function mmAlgorithm(design: Design, options: MmOptions = {}, key: Key = 
     schema: channels({
       metrics: {
         scale: { description: 'the S scale of the residuals, held fixed in the M-step', direction: 'lower' },
+        objective: {
+          description: 'the mean biweight loss of the residuals at the S scale, which the M-step lowers',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         active: { description: 'S candidates still improving' },
         change: {
           description: 'the largest coefficient change of the last M-step',
@@ -554,6 +580,11 @@ export function mmAlgorithm(design: Design, options: MmOptions = {}, key: Key = 
         return sAlg.done?.(state.s, t) !== undefined && bestOf(state.s).scale === 0 ? 'converged' : undefined
       return (mOf(state.s) as Algorithm<RobustLinearState>).done?.(state.m, t)
     },
+    reason: (state, t, status) => {
+      if (state.m === undefined)
+        return status === 'converged' ? 'the S estimate has zero scale: it fits its rows exactly' : undefined
+      return (mOf(state.s) as Algorithm<RobustLinearState>).reason?.(state.m, t, status)
+    },
     observe: (state, t) => {
       const best = bestOf(state.s)
       const sObserved = sAlg.observe?.(state.s, t)
@@ -565,6 +596,7 @@ export function mmAlgorithm(design: Design, options: MmOptions = {}, key: Key = 
       return {
         metrics: {
           scale: best.scale,
+          objective: meanLoss(state.m, best.scale),
           active: 0,
           change: Number.isFinite(state.m.change) ? state.m.change : 0,
           rejected: state.m.weights.reduce((a, w) => a + (w === 0 ? 1 : 0), 0),

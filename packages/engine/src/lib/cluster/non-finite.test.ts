@@ -9,8 +9,10 @@ import { cases } from '../../testing/observables-cluster-cases.ts'
 import { key } from '../random/index.ts'
 import { type EndEvent, recorder, runAlgorithm } from '../trace/index.ts'
 import {
+  affinityPropagationAlgorithm,
   agglomerativeAlgorithm,
   agglomerativeClustering,
+  birchAlgorithm,
   bisectingKMeans,
   hdbscanAlgorithm,
   hdbscanEstimator,
@@ -87,6 +89,13 @@ describe('clustering whose objective leaves the finite numbers ends diverged', (
     )
   })
 
+  it('affinity propagation on similarities that overflow, and BIRCH on sums of squares that do', () => {
+    const similarities = huge.flatMap((a) => huge.map((b) => -(Math.hypot(...a.map((v, q) => v - (b[q] ?? 0))) ** 2)))
+    const exemplars = affinityPropagationAlgorithm(similarities, huge.length)
+    expect(runAlgorithm(exemplars, { maxSteps: 30 }).status).toBe('diverged')
+    expect(runAlgorithm(birchAlgorithm(huge), { maxSteps: 30 }).status).toBe('diverged')
+  })
+
   it('the trees keep the labels of every row', () => {
     for (const est of [agglomerativeClustering.with({ nClusters: 2 }), hdbscanEstimator.with({ minClusterSize: 2 })]) {
       const f = est.fit({ x: huge }, { logs: 'all' })
@@ -106,6 +115,6 @@ describe('clustering whose objective leaves the finite numbers ends diverged', (
     const tree = agglomerativeAlgorithm(d, { linkage: 'single', metric: 'precomputed' })
     expect(runAlgorithm(tree, { maxSteps: 10 }).status).toBe('completed')
     const density = hdbscanAlgorithm(d, { minClusterSize: 2, metric: 'precomputed' })
-    expect(runAlgorithm(density, { maxSteps: 40 }).status).toBe('converged')
+    expect(runAlgorithm(density, { maxSteps: 40 }).status).toBe('completed')
   })
 })

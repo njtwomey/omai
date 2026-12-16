@@ -42,6 +42,15 @@ const lp = O.standardForm({
   ],
   bUb: [4, 6],
 })
+// x1 + x2 >= 1: the slack basis is infeasible, so the simplex method runs its first phase.
+const twoPhaseLp = O.standardForm({
+  c: [-1, -2],
+  aUb: [
+    [-1, -1],
+    [1, 3],
+  ],
+  bUb: [-1, 6],
+})
 const infeasibleLp = O.standardForm({
   c: [1, 1],
   aUb: [
@@ -396,7 +405,7 @@ export const cases: readonly ObservableCase[] = [
     { steps: 8 },
   ),
   // linear, quadratic, conic and integer programs; the duals of the support vector machines
-  solverCase('simplexAlgorithm', () => O.simplexAlgorithm(lp), {
+  solverCase('simplexAlgorithm', () => O.simplexAlgorithm(twoPhaseLp), {
     steps: 50,
     failure: failureFixture(() => O.simplexAlgorithm(infeasibleLp), ['failed']),
   }),
@@ -617,7 +626,7 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   // scalar minimisation and line searches
-  contractCase('solver', 'bracketAlgorithm', () => O.bracketAlgorithm((x) => (x - 3) ** 2), O.lineSearchContract, {
+  contractCase('solver', 'bracketAlgorithm', () => O.bracketAlgorithm((x) => (x - 3) ** 2), O.bracketContract, {
     steps: 50,
     skip: neither(interval),
   }),

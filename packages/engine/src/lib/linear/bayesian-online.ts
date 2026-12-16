@@ -152,6 +152,7 @@ export function bayesianOnlineAlgorithm(
       return { ...next, before: { mean: s.mean, covariance: s.covariance }, phi: x, y: target }
     },
     done: (s) => (s.n >= y.length ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? `every row is conditioned on (${y.length})` : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as BayesianOnlineState,
   }

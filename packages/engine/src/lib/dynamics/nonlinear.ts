@@ -720,6 +720,7 @@ function hopfTest(ev: { re: number[]; im: number[] }): number {
  * @param options - Step, number of steps, parameter range, direction, tolerance and tracing.
  * @returns The algorithm and its step budget.
  * @throws OmaiError with code `convergence` when x0 is not an equilibrium.
+ * @index algorithm Continue a branch of equilibria in a parameter.
  * @example
  * ```ts
  * import { continuationAlgorithm } from 'omai-engine/dynamics'
@@ -822,11 +823,16 @@ export function continuationAlgorithm(
       s.points.push(pt)
       return { z, tangent: t, points: s.points, bifurcations, failed: false }
     },
-    done: (s) => {
+    done: (s, t) => {
       if (s.failed) return 'failed'
       const p = s.z[n] ?? 0
       if (options.pRange !== undefined && (p < options.pRange[0] || p > options.pRange[1])) return 'stopped'
-      return undefined
+      return t >= steps ? 'completed' : undefined
+    },
+    reason: (_s, _t, status) => {
+      if (status === 'failed') return 'the corrector did not converge from the predicted point'
+      if (status === 'stopped') return 'the parameter left the range asked for'
+      return status === 'completed' ? `the last of ${steps} steps was taken` : undefined
     },
     observe: (s) => ({
       metrics: { p: s.z[n] ?? 0, norm: rms(s.z.slice(0, n)) * Math.sqrt(n) },

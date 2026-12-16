@@ -430,6 +430,8 @@ export function keplerAlgorithm(
       return next
     },
     done: (s) => (it.converged(s) ? 'converged' : undefined),
+    reason: (_s, t, status) =>
+      status === 'converged' ? `the residual of Kepler's equation is within the tolerance (iteration ${t})` : undefined,
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as KeplerState,
   }

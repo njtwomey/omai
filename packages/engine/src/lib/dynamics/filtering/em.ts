@@ -20,7 +20,15 @@ import {
   transpose,
   type Value,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type Observation,
+  type RunOptions,
+  runAlgorithm,
+  toleranceStop,
+} from '../../trace/index.ts'
 import { numbersOf } from '../ode/_vec.ts'
 import { kalmanFilter, type LinearGaussianModel, rtsSmoother } from './kalman.ts'
 
@@ -40,6 +48,8 @@ export interface EmState {
   readonly logLikelihood: number
   readonly history: number[]
   readonly converged: boolean
+  /** The relative change of the log likelihood the stop test read (absent after the first pass). */
+  readonly change?: number
 }
 
 const outer = (a: Value, b: Value): Value => matmul(reshape(a, [-1, 1]), reshape(b, [1, -1]))
@@ -151,6 +161,11 @@ export function emAlgorithm(
     schema: channels({
       metrics: {
         logLikelihood: { description: 'log p(z_1..T) before the update', direction: 'higher', quantity: 'objective' },
+        change: {
+          description: 'relative change of the log likelihood between the last two passes: what the stop test reads',
+          direction: 'lower',
+          quantity: 'change',
+        },
       },
     }),
     init: () => ({ model: start, logLikelihood: Number.NEGATIVE_INFINITY, history: [], converged: false }),
@@ -178,13 +193,33 @@ export function emAlgorithm(
         )
       if (learn.x0) m.x0 = concrete(e.x0)
       if (learn.P0) m.P0 = concrete(e.P0)
-      const converged =
-        Number.isFinite(s.logLikelihood) && Math.abs(e.ll - s.logLikelihood) <= tol * Math.max(1, Math.abs(e.ll))
+      const change = Number.isFinite(s.logLikelihood)
+        ? Math.abs(e.ll - s.logLikelihood) / Math.max(1, Math.abs(e.ll))
+        : undefined
+      const converged = change !== undefined && change <= tol
       s.history.push(e.ll)
-      return { model: m, logLikelihood: e.ll, history: s.history, converged }
+      return {
+        model: m,
+        logLikelihood: e.ll,
+        history: s.history,
+        converged,
+        ...(change === undefined ? {} : { change }),
+      }
     },
-    done: (s) => (s.converged ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { logLikelihood: s.logLikelihood } }),
+    done: (s) =>
+      (s.history.length > 0 ? divergedIfNotFinite(s.logLikelihood) : undefined) ??
+      (s.converged ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the log likelihood changed by less than the tolerance', s.change ?? 0, tol)
+        : undefined,
+    // Before the first pass there is no log likelihood.
+    observe: (s): Observation => ({
+      metrics:
+        s.history.length === 0
+          ? {}
+          : { logLikelihood: s.logLikelihood, ...(s.change === undefined ? {} : { change: s.change }) },
+    }),
   }
 }
 

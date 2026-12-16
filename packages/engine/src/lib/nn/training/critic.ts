@@ -35,6 +35,8 @@ import {
   recorder,
   runAlgorithm,
   scalar,
+  type TraceSchema,
+  withContract,
 } from '../../trace/index.ts'
 import type { Module, Params } from '../module/module.ts'
 import { type AlternatingPath, type AlternatingState, alternatingAlgorithm } from './alternating.ts'
@@ -46,9 +48,14 @@ export type CriticPath = AlternatingPath<'critic'> | 'critic/estimate' | 'critic
 export const criticContract: Contract<AlternatingState, CriticPath> = defineContract({
   'player/critic/loss': scalar({
     description: 'the critic’s loss at its last update, penalty included',
+    direction: 'lower',
     quantity: 'objective',
   }),
-  'player/critic/gradNorm': scalar({ description: 'the norm of the critic’s gradient', quantity: 'stationarity' }),
+  'player/critic/gradNorm': scalar({
+    description: 'the norm of the critic’s gradient',
+    direction: 'lower',
+    quantity: 'stationarity',
+  }),
   'schedule/round': scalar({ description: 'updates taken' }),
   'critic/estimate': scalar({ description: 'the critic’s estimate E f(real) - E f(fake) on the whole samples' }),
   'critic/slope': scalar({ description: 'the mean norm of the critic’s input gradient at the generated samples' }),
@@ -147,7 +154,7 @@ export function criticAlgorithm(
       ctx.log('critic/slope', item(mean(sqrt(sum(square(reshape(g, [nFake, -1])), 1)))))
     },
   })
-  return alg
+  return { ...alg, schema: withContract(alg.schema as TraceSchema, criticContract) }
 }
 
 /** A fitted critic and the trace of its estimate. */

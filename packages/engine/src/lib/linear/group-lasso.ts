@@ -20,7 +20,15 @@ import { ddot, dgemm, dgemv, dsyev } from '../numerics/linalg/index.ts'
 import { proxGroupLasso } from '../optim/index.ts'
 import { dict, real } from '../space/index.ts'
 import { primalOf, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  toleranceStop,
+} from '../trace/index.ts'
 import { affineChain, outputsChain } from './_chains.ts'
 import {
   GROUP_LASSO_FIT,
@@ -449,7 +457,9 @@ function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Alg
       const residual = residualOf(nextCoef)
       return stateAt(nextCoef, z, momentum, correlationOfResidual(residual), residual, s.sweeps + 1)
     },
-    done: (s) => (s.kkt <= tol ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.objective) ?? (s.kkt <= tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('optimality violation below tolerance', s.kkt, tol) : undefined,
     observe: (s) => ({
       metrics: { objective: s.objective, kkt: s.kkt, active: activeOf(s.coef) },
       tensors: { coefficients: { role: 'param', value: s.coef, shape: [d] } },
@@ -877,7 +887,9 @@ export function multiTaskLassoAlgorithm(
         sweeps: s.sweeps + 1,
       }
     },
-    done: (s) => (s.kkt <= tol ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.objective) ?? (s.kkt <= tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('optimality violation below tolerance', s.kkt, tol) : undefined,
     observe: (s) => ({
       metrics: { objective: s.objective, kkt: s.kkt, active: evaluate(s.coef, s.residual).active },
       tensors: { coefficients: { role: 'param', value: s.coef, shape: [d, k] } },

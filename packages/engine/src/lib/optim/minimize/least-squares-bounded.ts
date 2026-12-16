@@ -205,11 +205,12 @@ function dogboxOn(res: FlatResiduals, options: DogboxOptions): Algorithm<DogboxS
     config: configOf({ ...options, ftol, xtol, gradTol: gtol, maxEvaluations: maxfev }),
     schema: vectorSchema({
       metrics: {
-        cost: { description: 'the (robust) cost', quantity: 'objective' },
+        cost: { description: 'the (robust) cost', direction: 'lower', quantity: 'objective' },
         delta: { description: 'rectangular trust radius' },
         ratio: { description: 'actual over predicted reduction' },
         projectedGradNorm: {
           description: 'infinity norm of the gradient on the free variables',
+          direction: 'lower',
           quantity: 'stationarity',
         },
       },

@@ -6,7 +6,7 @@
 
 import { ddot, dnrm2 } from '../numerics/linalg/index.ts'
 import { type Algorithm, runStatusOf } from '../trace/index.ts'
-import { LP_SCHEMA, lpConfig } from './_lp.ts'
+import { LP_INTERIOR_SCHEMA, lpConfig } from './_lp.ts'
 import { type Dense, matVec, programmingReason, solveSpd } from './_programming.ts'
 import {
   fromStandard,
@@ -189,7 +189,7 @@ export function lpInteriorPointAlgorithm(
   return {
     name: 'lpInteriorPoint',
     config: lpConfig(options),
-    schema: LP_SCHEMA,
+    schema: LP_INTERIOR_SCHEMA,
     init: () => {
       const base = { x: x0, y: y0, z: z0, tau: 1, kappa: 1, iterations: 0, path: [pathPoint(x0, 1)] }
       const ind = indicators(x0, y0, z0, 1, 1)

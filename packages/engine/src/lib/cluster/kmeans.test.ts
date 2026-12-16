@@ -47,7 +47,9 @@ describe('k-means core', () => {
 
   it('observes inertia, moved, centres and labels as its schema declares', () => {
     const alg = lloydAlgorithm(data.x, initialCentres(data.x, 3, 'random', key(1)))
-    const seen = alg.observe?.(alg.init(key(0)), 0)
+    // Before the first step nothing has moved, so there is no value to report.
+    expect(Object.keys(alg.observe?.(alg.init(key(0)), 0)?.metrics ?? {})).toEqual(['inertia'])
+    const seen = alg.observe?.(alg.step(alg.init(key(0)), { key: key(0), t: 1 } as never), 1)
     expect(Object.keys(seen?.metrics ?? {})).toEqual(['inertia', 'moved'])
     expect(seen?.tensors?.['centres']?.shape).toEqual([3, 2])
     expect(seen?.tensors?.['labels']?.shape).toEqual([90])

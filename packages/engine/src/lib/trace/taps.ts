@@ -11,6 +11,11 @@ import type { RunHandle } from './tracer.ts'
 /** A collector for intermediate values that model code exposes by name. */
 export interface TapContext {
   readonly enabled: boolean
+  /**
+   * Whether layers tap their outputs too (a linear layer, a convolution, an activation, a norm), under
+   * `<module path>.output`. Off unless asked: without it a model taps only what it chooses to show (attention weights).
+   */
+  readonly outputs?: boolean
   readonly entries: ReadonlyMap<string, { readonly role: TensorRole; readonly value: Value }>
   tap(name: string, value: Value, role?: TensorRole): Value
 }
@@ -21,6 +26,7 @@ export interface TapContext {
  * The context is passed explicitly, never global.
  *
  * @param enabled - Whether to collect (default true).
+ * @param options - `outputs: true` asks every layer for its output as well.
  * @returns The context.
  * @concept tracing
  * @example
@@ -32,10 +38,11 @@ export interface TapContext {
  * [...taps.entries.keys()] // => ['h']
  * ```
  */
-export function tapContext(enabled = true): TapContext {
+export function tapContext(enabled = true, options: { readonly outputs?: boolean } = {}): TapContext {
   const entries = new Map<string, { role: TensorRole; value: Value }>()
   return {
     enabled,
+    ...(options.outputs === true ? { outputs: true } : {}),
     entries,
     tap: (name, value, role = 'activation') => {
       if (enabled && isTensor(value)) entries.set(name, { role, value })

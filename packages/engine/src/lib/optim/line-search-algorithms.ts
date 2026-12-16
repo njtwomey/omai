@@ -52,6 +52,23 @@ export const lineSearchContract: Contract<unknown, LineSearchPath> = defineContr
   }),
 })
 
+/**
+ * What {@link bracketAlgorithm} logs: the trial points of the bracket. It evaluates no slope and tests no Wolfe
+ * condition, so it has none of those paths of {@link lineSearchContract}.
+ *
+ * @example
+ * ```ts
+ * import { bracketContract } from 'omai-engine/optim'
+ * Object.keys(bracketContract) // => ['ls/alpha', 'ls/phi', 'ls/bracket', 'ls/interval']
+ * ```
+ */
+export const bracketContract: Contract<unknown, 'ls/alpha' | 'ls/phi' | 'ls/bracket' | 'ls/interval'> = defineContract({
+  'ls/alpha': lineSearchContract['ls/alpha'],
+  'ls/phi': lineSearchContract['ls/phi'],
+  'ls/bracket': lineSearchContract['ls/bracket'],
+  'ls/interval': lineSearchContract['ls/interval'],
+})
+
 /** What a line-search procedure asks for: the line function at a step, its value only or with the slope. */
 export interface LineRequest {
   readonly alpha: number

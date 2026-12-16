@@ -62,7 +62,10 @@ export const schellingContract: Contract<SchellingState, SchellingPath> = define
   'city/unhappy': scalar({ description: 'agents discontented at the end of the round' }),
   'city/moved': scalar({ description: 'agents that moved in the round' }),
   'city/segregation': scalar({ description: "the mean share of neighbours of the agent's own kind" }),
-  'city/settled': event({ context: { round: 'the round in which no one was left unhappy' } }),
+  'city/settled': event({
+    description: 'no one is left unhappy',
+    context: { round: 'the round in which no one was left unhappy' },
+  }),
 })
 
 /**

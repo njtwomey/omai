@@ -122,7 +122,8 @@
       "summary": {
         "elbo": -23.413390736086633,
         "loss": 23.413390736086633
-      }
+      },
+      "reason": "maximum number of iterations (2000) reached"
     }
   ]
 }

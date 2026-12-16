@@ -182,7 +182,7 @@ export function slsqpAlgorithm(f: Objective, x0: Parameters, options: SlsqpOptio
         alpha: { description: 'step length along the QP direction', quantity: 'step' },
         merit: { description: 'L1 merit function' },
       },
-      tensors: { multipliers: { role: 'state', description: 'Lagrange multipliers' } },
+      tensors: { multipliers: { role: 'state', description: 'Lagrange multipliers', shape: ['m'] } },
     }),
     init: () => {
       const x = clipToBox(obj.x0, box)

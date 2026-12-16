@@ -18,6 +18,7 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
 import { fromNumbers } from '../ode/_vec.ts'
 import { f64 } from './_model.ts'
@@ -276,13 +277,16 @@ export function recedingHorizonAlgorithm(
   return {
     name: 'receding-horizon',
     config: { steps: options.steps },
-    schema: channels({
-      metrics: {
-        cost: { description: 'the cost of the current plan', direction: 'lower' },
-        u0: { description: 'the first input' },
-      },
-      tensors: { x: { role: 'state', description: 'the plant state' } },
-    }),
+    schema: withContract(
+      channels({
+        metrics: {
+          cost: { description: 'the cost of the current plan', direction: 'lower' },
+          u0: { description: 'the first input' },
+        },
+        tensors: { x: { role: 'state', description: 'the plant state', shape: ['state'] } },
+      }),
+      mpcContract,
+    ),
     init: () => ({ step: 0, x: [...x0], states: [[...x0]], inputs: [], costs: [], status: 'running', warm: [] }),
     step: (s, ctx) => {
       const plan = planner.solveWarm === undefined ? planner.solve(s.x) : planner.solveWarm(s.x, s.warm)

@@ -60,28 +60,32 @@ export function minimizer(
     return { params: p, optState, value: item(value), grad, gradNorm: item(globalNorm(grad)) }
   }
   const tol = options.gradTol ?? 0
+  // One channel per leaf, under the names the observation gives them.
+  const tensors: Record<string, { role: 'param' | 'grad'; description: string; shape: readonly number[] }> = {}
+  for (const [path, v] of Object.entries(treePaths(params))) {
+    tensors[`params.${path}`] = { role: 'param', description: `the parameter ${path}`, shape: v.shape }
+    tensors[`grad.${path}`] = { role: 'grad', description: `the gradient of ${path}`, shape: v.shape }
+  }
   return {
     name: 'minimizer',
     config: { transformation: transformation.name, gradTol: tol } as Json,
     schema: channels({
       metrics: {
-        loss: { description: 'objective value', quantity: 'objective' },
+        loss: { description: 'objective value', direction: 'lower', quantity: 'objective' },
         gradNorm: {
           description: 'global Euclidean norm of the gradient over all leaves (what `gradTol` is compared with)',
+          direction: 'lower',
           quantity: 'stationarity',
         },
       },
-      tensors: {
-        params: { role: 'param', description: 'parameters' },
-        grad: { role: 'grad', description: 'gradient' },
-      },
+      tensors,
     }),
     init: () => evaluate(params, transformation.init(params)),
     step: (s) => {
       const { updates, state } = transformation.update(s.grad, s.optState, s.params)
       return evaluate(applyUpdates(s.params, updates), state)
     },
-    done: (s) => (s.gradNorm <= tol ? 'converged' : !Number.isFinite(s.value) ? 'diverged' : undefined),
+    done: (s) => (!Number.isFinite(s.value) ? 'diverged' : s.gradNorm <= tol ? 'converged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged'
         ? toleranceStop('gradient norm below tolerance', s.gradNorm, tol)

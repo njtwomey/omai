@@ -41,6 +41,7 @@ import {
   runAlgorithm,
   scalar,
   tensor,
+  toleranceStop,
 } from '../../trace/index.ts'
 import { fromNumbers, numbersOf } from '../ode/_vec.ts'
 
@@ -514,12 +515,22 @@ export function placeAlgorithm(
         const res = placementFinish(S, X, st.iterations + 1, curRtol)
         ctx.log(
           'place/poles',
-          res.computedPoles.flatMap((p) => [p.re, p.im]),
+          fromNumbers(
+            res.computedPoles.flatMap((p) => [p.re, p.im]),
+            [res.computedPoles.length, 2],
+          ),
         )
       }
       return { X, iterations: st.iterations + 1, rtol: curRtol, stop }
     },
     done: (st) => (st.stop ? 'converged' : st.iterations >= S.maxIter ? 'completed' : undefined),
+    reason: (st, _t, status) => {
+      if (status === 'completed')
+        return `all ${S.maxIter} sweeps done, the determinant still changing by more than rtol`
+      if (status !== 'converged') return undefined
+      if (st.iterations === 0) return 'the poles are placed with no sweeps to run'
+      return toleranceStop('the relative change of the determinant fell below rtol', st.rtol, S.rtol)
+    },
     serialise: (st) => ({
       X: numbersToJson(st.X),
       iterations: st.iterations,

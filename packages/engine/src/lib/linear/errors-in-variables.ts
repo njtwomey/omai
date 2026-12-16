@@ -11,6 +11,7 @@ import { observableEstimator, type RegressorAnswers } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { dict, real } from '../space/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
+import { traceFit } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
 import {
@@ -80,41 +81,42 @@ export function totalLeastSquares(
       defaults: { errorX: 1, errorY: 1, fitIntercept: true },
       channels: { fit: NO_FIT, predict: LINEAR_PREDICT },
       hyperSpace: (h) => dict({ errorY: real(0.01, 100, { log: true, default: h.errorY }) }),
-      fit: (data, h) => {
-        const design = designOf(data, 'totalLeastSquares')
-        const { n, d } = design.x
-        const sx = typeof h.errorX === 'number' ? new Array<number>(d).fill(h.errorX) : [...h.errorX]
-        if (sx.length !== d)
-          throw new OmaiError('shape', `totalLeastSquares: ${sx.length} feature errors for ${d} features`)
-        if (!sx.every((v) => v > 0) || !(h.errorY > 0))
-          throw new OmaiError('value', 'totalLeastSquares: the error standard deviations must be positive')
-        if (n <= d) throw new OmaiError('value', 'totalLeastSquares: needs more rows than features')
-        const c = centre(design, h.fitIntercept)
-        const m = d + 1
-        const z = new Float64Array(n * m)
-        for (let i = 0; i < n; i++) {
-          for (let j = 0; j < d; j++) z[i * m + j] = (c.x[i * d + j] ?? 0) / (sx[j] ?? 1)
-          z[i * m + d] = (c.y[i] ?? 0) / h.errorY
-        }
-        const r = linalg.svd(fromStorage(z, [n, m], 'float64'))
-        const vt = toFlat(r.vh)
-        const s = Array.from(toFlat(r.s))
-        const last = Math.min(s.length, m) - 1
-        // The right singular vector of the smallest singular value: row `last` of V^T (a null direction when n < m).
-        const v = Array.from({ length: m }, (_, j) => vt[last * m + j] ?? 0)
-        const vy = v[d] ?? 0
-        if (Math.abs(vy) < 1e-12)
-          throw new OmaiError('value', 'totalLeastSquares: the best hyperplane is vertical in the target')
-        // Scaled model y/sy = sum b_j x_j/sx_j with b = -v[:d]/v[d]; undo the scaling.
-        const coef = Array.from({ length: d }, (_, j) => ((-(v[j] ?? 0) / vy) * h.errorY) / (sx[j] ?? 1))
-        const intercept = h.fitIntercept ? c.yMean - coef.reduce((a, b, j) => a + b * (c.xMean[j] ?? 0), 0) : 0
-        return {
-          coef,
-          intercept,
-          orthogonalSumOfSquares: (s[last] ?? 0) ** 2,
-          singularValues: s,
-        }
-      },
+      fit: (data, h, options) =>
+        traceFit('total-least-squares', options, () => {
+          const design = designOf(data, 'totalLeastSquares')
+          const { n, d } = design.x
+          const sx = typeof h.errorX === 'number' ? new Array<number>(d).fill(h.errorX) : [...h.errorX]
+          if (sx.length !== d)
+            throw new OmaiError('shape', `totalLeastSquares: ${sx.length} feature errors for ${d} features`)
+          if (!sx.every((v) => v > 0) || !(h.errorY > 0))
+            throw new OmaiError('value', 'totalLeastSquares: the error standard deviations must be positive')
+          if (n <= d) throw new OmaiError('value', 'totalLeastSquares: needs more rows than features')
+          const c = centre(design, h.fitIntercept)
+          const m = d + 1
+          const z = new Float64Array(n * m)
+          for (let i = 0; i < n; i++) {
+            for (let j = 0; j < d; j++) z[i * m + j] = (c.x[i * d + j] ?? 0) / (sx[j] ?? 1)
+            z[i * m + d] = (c.y[i] ?? 0) / h.errorY
+          }
+          const r = linalg.svd(fromStorage(z, [n, m], 'float64'))
+          const vt = toFlat(r.vh)
+          const s = Array.from(toFlat(r.s))
+          const last = Math.min(s.length, m) - 1
+          // The right singular vector of the smallest singular value: row `last` of V^T (a null direction when n < m).
+          const v = Array.from({ length: m }, (_, j) => vt[last * m + j] ?? 0)
+          const vy = v[d] ?? 0
+          if (Math.abs(vy) < 1e-12)
+            throw new OmaiError('value', 'totalLeastSquares: the best hyperplane is vertical in the target')
+          // Scaled model y/sy = sum b_j x_j/sx_j with b = -v[:d]/v[d]; undo the scaling.
+          const coef = Array.from({ length: d }, (_, j) => ((-(v[j] ?? 0) / vy) * h.errorY) / (sx[j] ?? 1))
+          const intercept = h.fitIntercept ? c.yMean - coef.reduce((a, b, j) => a + b * (c.xMean[j] ?? 0), 0) : 0
+          return {
+            coef,
+            intercept,
+            orthogonalSumOfSquares: (s[last] ?? 0) ** 2,
+            singularValues: s,
+          }
+        }),
       chain: (p) => affineChain(p.coef, p.intercept, 'totalLeastSquares'),
       verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },

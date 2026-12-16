@@ -14,7 +14,7 @@ import { ndtri } from '../numerics/special/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import { asTensor, item, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { elementalRows, fitOnRows, residualsOf, reweightedFit } from './_high-breakdown.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
@@ -201,7 +201,8 @@ export function lmsAlgorithm(design: Design, options: LmsOptions = {}, key: Key 
       return { best: start, tried: 0 }
     },
     step: advance,
-    done: (s) => (s.tried >= starts ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.best.objective) ?? (s.tried >= starts ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? `every elemental start is tried (${starts})` : undefined),
     observe: (s) => {
       const r = residualsOf(design, s.best.coef, s.best.intercept)
       const reach = Math.sqrt(s.best.objective) * (1 + 1e-9)

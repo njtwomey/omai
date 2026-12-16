@@ -28,6 +28,7 @@ import { add, div, item, norm, type Tensor, treeMap, treePaths, type Value } fro
 import {
   type Algorithm,
   channels,
+  type MetricChannel,
   type RunHandle,
   type RunOptions,
   type RunStatus,
@@ -35,6 +36,8 @@ import {
   stateFromJson,
   stateToJson,
   type TapContext,
+  type TensorChannel,
+  type TraceSchema,
   tapContext,
 } from '../../trace/index.ts'
 import { concreteTree, type Module, type Params } from '../module/module.ts'
@@ -330,6 +333,51 @@ function planOf(options: FitOptions, n: number): readonly Planned[] {
   ]
 }
 
+/**
+ * The channels of a fit: the run's scalars, those of each parameter under its path and the taps of the layers under
+ * theirs, with only what the options can write (a learning rate, a validation, phases, a gradient), and what the
+ * callbacks declare.
+ */
+function fitSchema(model: Module, plan: readonly Planned[], options: FitOptions): TraceSchema {
+  const params = Object.entries(treePaths(model.params))
+  const gradient = plan.some((p) => p.lbfgs === undefined)
+  const taps = model.tapNames()
+  const declared = (options.callbacks ?? []).map((c) => c.declares?.({ params: model.params, taps }) ?? {})
+  const metric = (description: string, direction?: 'lower'): MetricChannel => ({
+    description,
+    ...(direction === undefined ? {} : { direction }),
+  })
+  const metrics: Record<string, MetricChannel> = {
+    loss: { description: 'minibatch loss', direction: 'lower', quantity: 'objective' },
+    gradNorm: { description: 'global gradient norm', direction: 'lower', quantity: 'stationarity' },
+    lrScale: metric('the factor on every update (1 unless a callback lowered it)'),
+    epochLoss: metric('mean minibatch loss of the epoch', 'lower'),
+  }
+  const tensors: Record<string, TensorChannel> = {}
+  if (plan.some((p) => p.learningRate !== undefined)) metrics['lr'] = metric('learning rate (times the plateau scale)')
+  if (options.validation !== undefined) {
+    metrics['valLoss'] = metric('validation loss', 'lower')
+    for (const name of Object.keys(options.validation.metrics ?? {}))
+      metrics[`val_${name}`] = metric(`validation ${name}`)
+  }
+  if (plan.length > 1) metrics['phase'] = metric('the index of the phase the step belongs to')
+  for (const [path, p] of params) {
+    const shape = [...(p as Tensor).shape]
+    metrics[`paramNorm/${path}`] = metric(`norm of the parameter ${path}`)
+    tensors[`params.${path}`] = { role: 'param', description: `the parameter ${path}`, shape }
+    if (!gradient) continue
+    metrics[`gradNorm/${path}`] = metric(`gradient norm of the parameter ${path}`, 'lower')
+    tensors[`grads.${path}`] = { role: 'grad', description: `the gradient of ${path}`, shape }
+  }
+  if (gradient)
+    for (const name of taps)
+      tensors[`activations.${name}`] = { role: 'activation', description: `tapped at ${name}`, shape: ['batch', '...'] }
+  return channels({
+    metrics: Object.assign(metrics, ...declared.map((d) => d.metrics ?? {})),
+    tensors: Object.assign(tensors, ...declared.map((d) => d.tensors ?? {})),
+  })
+}
+
 /** The most steps of a run: the sum of its phases' (an L-BFGS phase may end sooner). */
 function stepsOf(plan: readonly Planned[]): number {
   return plan.reduce((total, p) => total + p.steps, 0)
@@ -423,6 +471,7 @@ function objectiveAndGrads(
  *   rate, callbacks, validation and readouts.
  * @returns The algorithm.
  * @concept training
+ * @index algorithm Train a module by minibatches, as a traced loop.
  * @example
  * ```ts
  * import { fitAlgorithm, mlp } from 'omai-engine/nn'
@@ -574,21 +623,16 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
       callbacks: callbacks.map((c) => c.name),
       ...(readouts.length === 0 ? {} : { readouts: readouts.map((r) => r.name) }),
     } as Json,
-    schema: channels({
-      metrics: {
-        loss: { description: 'minibatch loss', quantity: 'objective' },
-        gradNorm: { description: 'global gradient norm', quantity: 'stationarity' },
-        lr: { description: 'learning rate (times the plateau scale)' },
-        epochLoss: { description: 'mean minibatch loss of the epoch' },
-        valLoss: { description: 'validation loss' },
-        ...(several ? { phase: { description: 'the index of the phase the step belongs to' } } : {}),
-      },
-      tensors: {
-        params: { role: 'param', description: 'parameters by layer' },
-        grads: { role: 'grad', description: 'gradients by layer' },
-        activations: { role: 'activation', description: 'tapped activations' },
-      },
-    }),
+    schema: fitSchema(model, plan, options),
+    reason: (s, _t, status) => {
+      if (s.stopped !== undefined) return s.stopped
+      // An L-BFGS phase that ended the run says why in its own words.
+      const message = lbfgsStatus(s) === undefined ? undefined : (s.optState as LbfgsState).stop?.message
+      if (message !== undefined) return `${(plan[(s.phase ?? FIRST).index] as Planned).name}: ${message}`
+      if (status !== 'completed') return undefined
+      if (options.epochs !== undefined) return `all ${options.epochs} epochs done`
+      return several ? `all ${plan.length} phases done` : `all ${stepsOf(plan)} steps done`
+    },
     init: () => {
       const s = trainState(model, first.optimizer ?? identity(), base)
       return several ? { ...s, phase: FIRST } : s
@@ -605,15 +649,17 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
       const step = s.step + 1
       let stopped: string | undefined
       let lrScale = s.lrScale
-      const hook = (params: Params, step: number): TrainingHookContext => ({
+      // `at` is the step the tape labels the hook's records with: for the hooks of a step under way, the one after it,
+      // as the loop labels its own series of that step.
+      const hook = (params: Params, step: number, at: number): TrainingHookContext => ({
         step,
         epoch,
         batch: batchIndex,
         params,
         lrScale,
         run: ctx.run,
-        log: (name, value) => ctx.run.metric(step, name, value),
-        logTensor: (name, role, value) => ctx.run.tensor(step, name, role, value),
+        log: (name, value) => ctx.run.metric(at, name, value),
+        logTensor: (name, role, value) => ctx.run.tensor(at, name, role, value),
         stop: (reason) => {
           stopped ??= reason
         },
@@ -621,17 +667,23 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
           lrScale = scale
         },
       })
-      const call = <K extends keyof Callback>(name: K, extra: object, params: Params, step = s.step): void => {
+      const call = <K extends keyof Callback>(
+        name: K,
+        extra: object,
+        params: Params,
+        step = s.step,
+        at = step,
+      ): void => {
         for (const c of callbacks) {
           const f = c[name]
-          if (typeof f === 'function') (f as (x: unknown) => void).call(c, { ...hook(params, step), ...extra })
+          if (typeof f === 'function') (f as (x: unknown) => void).call(c, { ...hook(params, step, at), ...extra })
         }
       }
       if (s.step === 0) call('onTrainStart', {}, s.params)
       if (local === 0 && several) ctx.run.log(s.step, 'info', `phase ${phase.index}: ${planned.name}`)
       const early = s.step === 0 ? readAt(s, 0, planned.name, false, ctx.run) : []
-      if (batchIndex === 0) call('onEpochStart', {}, s.params)
-      call('onBatchStart', {}, s.params)
+      if (batchIndex === 0) call('onEpochStart', {}, s.params, s.step, step)
+      call('onBatchStart', {}, s.params, s.step, step)
       let state: TrainState
       let loss: number
       let gradNorm: number
@@ -657,7 +709,7 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
         const batch = batchAt(epoch, batchIndex)
         const taps =
           wantsActivations || (ctx.run.policy.roles.includes('activation') && ctx.run.due(step))
-            ? tapContext()
+            ? tapContext(true, { outputs: true })
             : undefined
         const dropout = foldIn(foldIn(base, 1), s.step)
         const r =
@@ -682,14 +734,18 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
                   ...(options.penalty === undefined ? {} : { penalty: options.penalty }),
                 },
               )
-        call('onAfterBackward', { loss: r.loss, grads: r.grads }, s.params)
+        call('onAfterBackward', { loss: r.loss, grads: r.grads }, s.params, s.step, step)
         const acc = accumulate(s.accumulated, r.grads)
         const lastOfEpoch = batchIndex === perEpoch - 1
         state = { ...s, buffers: r.buffers, lrScale }
         if (acc.count >= window || lastOfEpoch || lastOfPhase) {
           const grads = acc.count === 1 ? acc.grads : treeMap((g) => div(g, acc.count), acc.grads)
           const applied = applyGradients(state, grads, optimizer, { ...(frozen ? { mask } : {}), scale: lrScale })
-          call('onBeforeOptimizerStep', { grads, updates: applied.updates }, s.params)
+          const clipped =
+            options.clipNorm !== undefined && callbacks.some((c) => c.onBeforeOptimizerStep !== undefined)
+              ? { clipped: item(globalNorm(grads)) > options.clipNorm }
+              : {}
+          call('onBeforeOptimizerStep', { grads, updates: applied.updates, ...clipped }, s.params, s.step, step)
           const { accumulated: _, ...rest } = applied.state
           state = rest
         } else {

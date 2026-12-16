@@ -10,6 +10,7 @@ import { categorical, foldIn, type Key, key as makeKey } from '../../random/inde
 import { exp, fromStorage, isfinite, type Tensor } from '../../tensor/index.ts'
 import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
 import type { LanguageModel } from '../language-model.ts'
+import { endOfDecoding } from './_end.ts'
 import { chain, eosOf, promptIds, scoreNext } from './_shared.ts'
 import type { TokenConstraint } from './constraints.ts'
 import { entropyOfLogits, type LogitProcessor, logProbs } from './processors.ts'
@@ -135,6 +136,13 @@ export function decodingAlgorithm(
         entropy: { description: 'entropy of the processed next-token distribution', unit: 'nats' },
         totalLogprob: { description: 'log-probability of the generated text so far', unit: 'nats' },
       },
+      tensors: record
+        ? {
+            probs: { role: 'state', description: "the model's next-token probabilities", shape: ['v'] },
+            processed: { role: 'state', description: 'the processed probabilities, sampled from', shape: ['v'] },
+            kept: { role: 'state', description: 'the tokens the processing kept', shape: ['v'] },
+          }
+        : {},
       messages: { token: { description: 'the chosen token (id and text)' } },
     }),
     init: () => ({ tokens: start, generated: [], logprob: 0, cache: undefined, fed: 0 }),
@@ -166,7 +174,15 @@ export function decodingAlgorithm(
         ...(finished === undefined ? {} : { finished }),
       }
     },
-    done: (s) => (s.finished === undefined ? undefined : 'completed'),
+    // A token with a NaN log-probability says the model has left the finite numbers (-Infinity is a token it rules out).
+    done: (s) => {
+      if (s.last !== undefined && Number.isNaN(s.last.logprob)) return 'diverged'
+      return s.finished === undefined ? undefined : 'completed'
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the log-probability of the chosen token is NaN'
+      return status === 'completed' && s.finished !== undefined ? endOfDecoding(s.finished, maxNew) : undefined
+    },
     observe: (s) => ({
       metrics:
         s.last === undefined ? {} : { logprob: s.last.logprob, entropy: s.last.entropy, totalLogprob: s.logprob },

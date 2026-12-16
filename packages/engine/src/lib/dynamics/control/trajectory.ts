@@ -27,7 +27,14 @@ import {
   type Value,
   zeros,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type RunOptions,
+  runAlgorithm,
+  toleranceStop,
+} from '../../trace/index.ts'
 import { f64, rollout, stepDerivatives, weightedDynamicsHessian } from './_model.ts'
 
 /**
@@ -86,6 +93,8 @@ export interface IlqrState {
   readonly expected: number
   readonly iterations: number
   readonly converged: boolean
+  /** The relative fall in cost the stop test read in the last step (absent before the first). */
+  readonly change?: number
   /** The feedback gains K_t (`[m][n]`) and feedforward terms k_t of the last backward pass. */
   readonly gains: readonly (readonly (readonly number[])[])[]
   readonly feedforward: readonly (readonly number[])[]
@@ -297,6 +306,11 @@ export function ilqrAlgorithm(
         mu: { description: 'regularisation of the backward pass' },
         alpha: { description: 'accepted line-search step (0 when rejected)', quantity: 'step' },
         expected: { description: 'cost reduction predicted for a full step' },
+        change: {
+          description: 'relative fall in cost of the step, predicted when it was rejected: what the stop test reads',
+          direction: 'lower',
+          quantity: 'change',
+        },
       },
     }),
     init: () => {
@@ -351,6 +365,7 @@ export function ilqrAlgorithm(
           expected: expectedFull,
           iterations: s.iterations + 1,
           converged: expectedFull < tol * Math.abs(s.cost),
+          change: expectedFull / Math.max(Math.abs(s.cost), 1e-12),
           gains,
           feedforward: b.k,
         }
@@ -370,13 +385,28 @@ export function ilqrAlgorithm(
         expected: expectedFull,
         iterations: s.iterations + 1,
         converged: (s.cost - cost) / Math.max(Math.abs(s.cost), 1e-12) < tol,
+        change: (s.cost - cost) / Math.max(Math.abs(s.cost), 1e-12),
         gains,
         feedforward: b.k,
         history: [...s.history, cost],
       }
     },
-    done: (s) => (s.converged ? 'converged' : s.mu >= muMax ? 'stopped' : undefined),
-    observe: (s) => ({ metrics: { cost: s.cost, mu: s.mu, alpha: s.alpha, expected: s.expected } }),
+    done: (s) => divergedIfNotFinite(s.cost) ?? (s.converged ? 'converged' : s.mu >= muMax ? 'stopped' : undefined),
+    reason: (s, _t, status) => {
+      if (status === 'stopped') return 'the regularisation reached its maximum'
+      return status === 'converged'
+        ? toleranceStop('the relative fall in cost was below the tolerance', s.change ?? 0, tol)
+        : undefined
+    },
+    observe: (s) => ({
+      metrics: {
+        cost: s.cost,
+        mu: s.mu,
+        alpha: s.alpha,
+        expected: s.expected,
+        ...(s.change === undefined ? {} : { change: s.change }),
+      },
+    }),
   }
 }
 

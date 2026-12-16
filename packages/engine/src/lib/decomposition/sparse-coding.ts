@@ -18,6 +18,7 @@ import { coefficientsAt, larsPath } from '../linear/index.ts'
 import { sparseEncode } from '../optim/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { traceFit } from '../trace/index.ts'
 import { codingChain } from './_chains.ts'
 import { tr } from './_linear.ts'
 import { CODING_PREDICT, type CodingPredictChannels, type DirectTransformer } from './channels.ts'
@@ -284,7 +285,11 @@ export function sparseCoder(
           transformAlpha: real(0.001, 10, { log: true, default: h.transformAlpha ?? 1, label: 'penalty' }),
           transformNonzeroCoefs: int(1, 50, { default: h.transformNonzeroCoefs ?? 1, label: 'atoms per signal' }),
         }),
-      fit: (_data, h) => ({ components: h.dictionary, transformAlgorithm: h.transformAlgorithm }),
+      fit: (_data, h, options) =>
+        traceFit('decomposition/sparse-coder', options, () => ({
+          components: h.dictionary,
+          transformAlgorithm: h.transformAlgorithm,
+        })),
       chain: (p, h) =>
         codingChain({
           code: (x) => sparseCode(x, p.components, coderOptions(h)),

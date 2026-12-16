@@ -151,12 +151,13 @@ export function simulatedAnnealingAlgorithm(
       schedule: typeof schedule === 'string' ? schedule : 'custom',
     }),
     schema: vectorSchema({
+      gradient: false,
       metrics: {
         temperature: { description: 'temperature of the level' },
         acceptance: { description: 'fraction of proposals accepted at the level' },
         current: { description: 'objective at the current point of the chain' },
       },
-      tensors: { current: { role: 'state', description: 'current point of the chain' } },
+      tensors: { current: { role: 'state', description: 'current point of the chain', shape: ['n'] } },
     }),
     init: () => {
       const x = reflectInto(Float64Array.from(obj.x0), box)
@@ -349,12 +350,13 @@ export function basinHoppingAlgorithm(
       stepwiseFactor: factor,
     }),
     schema: vectorSchema({
+      gradient: false,
       metrics: {
         current: { description: 'objective at the current local minimum' },
         stepSize: { description: 'half-width of the random displacement' },
         acceptRate: { description: 'fraction of hops accepted so far' },
       },
-      tensors: { current: { role: 'state', description: 'current local minimum' } },
+      tensors: { current: { role: 'state', description: 'current local minimum', shape: ['n'] } },
       messages: { hop: { description: 'whether the hop was accepted and its local minimum' } },
     }),
     init: () => {

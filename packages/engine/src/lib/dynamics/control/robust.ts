@@ -25,7 +25,15 @@ import {
   type Value,
   zeros,
 } from '../../tensor/index.ts'
-import { type Algorithm, type Contract, defineContract, scalar, stateFromJson, stateToJson } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  defineContract,
+  scalar,
+  stateFromJson,
+  stateToJson,
+  toleranceStop,
+} from '../../trace/index.ts'
 
 /** The part of a generalised plant that state feedback uses: the dynamics and the performance output. */
 export interface StateFeedbackPlant {
@@ -367,6 +375,10 @@ export function hinfBisectionAlgorithm(
       return next
     },
     done: (s) => (s.feasible - s.infeasible <= 1e-6 * s.feasible ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the bracket of gamma closed', (s.feasible - s.infeasible) / s.feasible, 1e-6)
+        : undefined,
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as HinfSearchState,
   }

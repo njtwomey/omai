@@ -38,7 +38,7 @@ import {
   toVector,
   zeros,
 } from '../tensor/index.ts'
-import { steps } from '../trace/index.ts'
+import { steps, traceFit } from '../trace/index.ts'
 import { affineSteps } from './_chains.ts'
 import {
   GLM_FIT,
@@ -519,14 +519,15 @@ export function linearModel(hyper: Partial<LinearModelHyper> = {}): LinearModelE
           fitIntercept: bool({ default: h.fitIntercept }),
           solver: glmSolvers.space,
         }),
-      fit: (data, h, options, report) => {
-        const f = fitLinear(data, h, options, 'linearModel')
-        f.solution.history.forEach((value, t) => {
-          report.at(t)('solver/objective', () => value)
-        })
-        const exposition: Exposition[] = [f.table]
-        return { params: f.params, exposition }
-      },
+      fit: (data, h, options, report) =>
+        traceFit('linear-model', options, (options) => {
+          const f = fitLinear(data, h, options, 'linearModel')
+          f.solution.history.forEach((value, t) => {
+            report.at(t)('solver/objective', () => value)
+          })
+          const exposition: Exposition[] = [f.table]
+          return { params: f.params, exposition }
+        }),
       chain: (p, h) => glmChain(p, h, 'linearModel'),
       verbs: (p, h, chain) => linearVerbs(p, h, 'linearModel', chain),
     },

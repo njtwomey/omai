@@ -113,7 +113,7 @@ export function fuzzyCMeansAlgorithm(x: TensorLike, init: Rows, m = 2, tol = 1e-
     schema: channels({
       metrics: {
         objective: { description: 'sum of u^m d^2', direction: 'lower', quantity: 'objective' },
-        shift: { description: 'the largest distance a centre moved (-1 before the first step)', quantity: 'change' },
+        shift: { description: 'the largest distance a centre moved (none before the first step)', quantity: 'change' },
       },
       tensors: {
         centres: { role: 'state', description: 'the cluster centres', shape: ['c', 'd'] },
@@ -148,7 +148,7 @@ export function fuzzyCMeansAlgorithm(x: TensorLike, init: Rows, m = 2, tol = 1e-
         ? toleranceStop('the largest move of a centre was within tolerance', s.shift, tol)
         : undefined,
     observe: (s) => ({
-      metrics: { objective: s.objective, shift: s.shift === Number.MAX_VALUE ? -1 : s.shift },
+      metrics: { objective: s.objective, ...(s.shift === Number.MAX_VALUE ? {} : { shift: s.shift }) },
       tensors: {
         centres: { role: 'state', value: s.centres.flat(), shape: [c, v.d] },
         memberships: { role: 'state', value: s.memberships, shape: [v.n, c] },

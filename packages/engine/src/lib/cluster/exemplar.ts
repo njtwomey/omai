@@ -10,7 +10,14 @@ import { foldIn, type Key, normal } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { quantile } from '../stats/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+} from '../trace/index.ts'
 import { nearestChain, predictVerbs } from './_chains.ts'
 import { rowsAt } from './_support.ts'
 import {
@@ -30,6 +37,10 @@ export interface AffinityPropagationState {
   readonly stable: boolean
   /** The index among the current exemplars of each row's most similar exemplar (-1 while there are none). */
   readonly labels: number[]
+  /** The largest change of a responsibility or availability in the last step (absent before the first). */
+  readonly change?: number
+  /** The summed similarity of the rows to their exemplars (absent while there are none). */
+  readonly netSimilarity?: number
 }
 
 const EPS = Number.EPSILON
@@ -115,7 +126,15 @@ export function affinityPropagationAlgorithm(
     name: 'affinity-propagation',
     config: { damping, convergenceIter: window, n },
     schema: channels({
-      metrics: { exemplars: { description: 'the number of rows that are exemplars now' } },
+      metrics: {
+        netSimilarity: {
+          description: 'the summed similarity of every row to its exemplar, preferences included',
+          direction: 'higher',
+          quantity: 'objective',
+        },
+        change: { description: 'the largest change of a message in this step', direction: 'lower', quantity: 'change' },
+        exemplars: { description: 'the number of rows that are exemplars now' },
+      },
       tensors: { labels: { role: 'state', description: 'the exemplar each row follows', shape: ['n'] } },
     }),
     init: () => ({
@@ -165,13 +184,25 @@ export function affinityPropagationAlgorithm(
         flags.some((v) => v) &&
         flags.every((_, i) => recent.every((e) => e[i] === recent[0]?.[i]))
       const exemplars = flags.flatMap((v, i) => (v ? [i] : []))
-      return { r, a, recent, stable, labels: exemplarLabels(s, n, exemplars) }
+      let change = 0
+      for (let p = 0; p < n * n; p++)
+        change = Math.max(change, Math.abs((r[p] ?? 0) - (st.r[p] ?? 0)), Math.abs((a[p] ?? 0) - (st.a[p] ?? 0)))
+      const labels = exemplarLabels(s, n, exemplars)
+      const netSimilarity =
+        exemplars.length === 0
+          ? undefined
+          : labels.reduce((total, l, i) => total + (s[i * n + (exemplars[l] ?? 0)] ?? 0), 0)
+      return { r, a, recent, stable, labels, change, ...(netSimilarity === undefined ? {} : { netSimilarity }) }
     },
-    done: (st) => (st.stable ? 'converged' : undefined),
+    done: (st) => divergedIfNotFinite(st.change ?? 0) ?? (st.stable ? 'converged' : undefined),
     reason: (_st, _t, status) =>
       status === 'converged' ? `the exemplars were stable for ${window} iterations` : undefined,
     observe: (st) => ({
-      metrics: { exemplars: (st.recent.at(-1) ?? []).filter((v) => v).length },
+      metrics: {
+        ...(st.netSimilarity === undefined ? {} : { netSimilarity: st.netSimilarity }),
+        ...(st.change === undefined ? {} : { change: st.change }),
+        exemplars: (st.recent.at(-1) ?? []).filter((v) => v).length,
+      },
       tensors: { labels: { role: 'state', value: st.labels, shape: [n] } },
     }),
     serialise: (st) => stateToJson(st),

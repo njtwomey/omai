@@ -377,11 +377,11 @@ export function conicBarrierAlgorithm(problem: ConicProgram, options: ConicOptio
       metrics: {
         phase: { description: '1 while finding a strictly feasible point, 2 while minimising' },
         objective: { description: 'c^T x', direction: 'lower', quantity: 'objective' },
-        gap: { description: 'duality gap bound: barrier parameter / t' },
+        gap: { description: 'duality gap bound: barrier parameter / t', direction: 'lower', quantity: 'stationarity' },
         t: { description: 'barrier weight' },
         newtonSteps: { description: 'Newton steps in the last centring' },
       },
-      tensors: { x: { role: 'param', description: 'current point' } },
+      tensors: { x: { role: 'param', description: 'current point', shape: ['n'] } },
     }),
     init: () => {
       const x = x0

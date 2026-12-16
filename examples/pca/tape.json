@@ -34,6 +34,14 @@
                 },
                 "solver/found": {
                   "description": "the number of components found"
+                },
+                "solver/rounds": {
+                  "description": "power iterations that found the component of this step"
+                },
+                "solver/change": {
+                  "description": "how far the iterate moved in the last of them",
+                  "direction": "lower",
+                  "quantity": "change"
                 }
               },
               "tensors": {
@@ -82,7 +90,9 @@
               "explainedVariance": [4.228241706034863],
               "explainedVarianceRatio": [0.924618723201728],
               "noiseVariance": 0.11490511364833249,
-              "totalVariance": 4.572957046979861
+              "totalVariance": 4.572957046979861,
+              "rounds": 11,
+              "change": 6.679950178770251e-13
             }
           },
           {
@@ -99,7 +109,9 @@
               "explainedVariance": [4.228241706034863,0.24267074792863344],
               "explainedVarianceRatio": [0.924618723201728,0.053066483117067895],
               "noiseVariance": 0.05102229650818213,
-              "totalVariance": 4.572957046979861
+              "totalVariance": 4.572957046979861,
+              "rounds": 27,
+              "change": 3.8976706496815885e-13
             }
           },
           {
@@ -117,7 +129,9 @@
               "explainedVariance": [4.228241706034863,0.24267074792863344,0.07820950004291938],
               "explainedVarianceRatio": [0.924618723201728,0.053066483117067895,0.017102609807929783],
               "noiseVariance": 0.023835092973444993,
-              "totalVariance": 4.572957046979861
+              "totalVariance": 4.572957046979861,
+              "rounds": 25,
+              "change": 6.169530689242988e-13
             }
           },
           {
@@ -136,7 +150,9 @@
               "explainedVariance": [4.228241706034863,0.24267074792863344,0.07820950004291938,0.02383509297344944],
               "explainedVarianceRatio": [0.924618723201728,0.053066483117067895,0.017102609807929783,0.005212183873275381],
               "noiseVariance": 0,
-              "totalVariance": 4.572957046979861
+              "totalVariance": 4.572957046979861,
+              "rounds": 1,
+              "change": 1.7554167342883506e-16
             }
           },
           {
@@ -152,6 +168,8 @@
       "kinds": {
         "solver/explained": "scalar",
         "solver/found": "scalar",
+        "solver/rounds": "scalar",
+        "solver/change": "scalar",
         "solver/components": "tensor",
         "fit/iteration/end": "event",
         "model/params": "derived",

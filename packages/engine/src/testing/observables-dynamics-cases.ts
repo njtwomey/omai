@@ -600,7 +600,8 @@ export const cases: readonly ObservableCase[] = [
   ),
   simulationCase(
     'continuationAlgorithm',
-    () => dynamics.continuationAlgorithm((x, p) => add(square(x), p), [-1], -1, { steps: 5 }).algorithm,
+    // Thirty steps of the default length reach the fold at p = 0.
+    () => dynamics.continuationAlgorithm((x, p) => add(square(x), p), [-1], -1, { steps: 30 }).algorithm,
   ),
 ]
 

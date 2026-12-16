@@ -1258,7 +1258,8 @@
         "numSteps": 15,
         "energy": 4.067132078450388,
         "stepSize": 0.3545374201067027
-      }
+      },
+      "reason": "maximum number of iterations (500) reached"
     },
     {
       "type": "run",
@@ -2503,7 +2504,8 @@
         "numSteps": 3,
         "energy": 3.6989202969018877,
         "stepSize": 0.5547788079468204
-      }
+      },
+      "reason": "maximum number of iterations (500) reached"
     },
     {
       "type": "run",
@@ -3748,7 +3750,8 @@
         "numSteps": 7,
         "energy": 4.120145679656892,
         "stepSize": 0.4981890234298403
-      }
+      },
+      "reason": "maximum number of iterations (500) reached"
     },
     {
       "type": "run",
@@ -4993,7 +4996,8 @@
         "numSteps": 3,
         "energy": 3.8669920926342085,
         "stepSize": 0.41740629423146003
-      }
+      },
+      "reason": "maximum number of iterations (500) reached"
     },
     {
       "type": "end",

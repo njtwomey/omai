@@ -599,6 +599,33 @@ export function resolve<S, K extends string = string>(
 }
 
 /**
+ * A schema that declares a contract's paths too: for an algorithm that fills channels of its own from `observe` and logs
+ * the paths of a contract through `ctx.log`, so that its tape holds both. The schema is that of a run outside a session,
+ * where `ctx.log` gives every tensor the role `output`, so the contract's tensors are declared with that role. (A
+ * session declares the contract itself, with the contract's roles.)
+ *
+ * @param schema - The algorithm's own channels.
+ * @param contract - The contract whose paths it also logs.
+ * @returns The schema with both.
+ * @example
+ * ```ts
+ * import { channels, scalar, withContract } from 'omai-engine/trace'
+ * const own = channels({ metrics: { t: { description: 'time' } } })
+ * Object.keys(withContract(own, { 'pde/t': scalar() }).metrics) // => ['t', 'pde/t']
+ * ```
+ */
+export function withContract<S>(schema: TraceSchema, contract: Contract<S>): TraceSchema {
+  const named = contractSchema(contract)
+  const logged = Object.entries(named.tensors).map(([path, spec]) => [path, { ...spec, role: 'output' as const }])
+  return {
+    ...schema,
+    metrics: { ...schema.metrics, ...named.metrics },
+    tensors: { ...schema.tensors, ...Object.fromEntries(logged) },
+    messages: { ...schema.messages, ...named.messages },
+  }
+}
+
+/**
  * The trace schema of a contract, for the run event: its scalars (with their unit, direction and quantity), tensors and
  * messages by path.
  *

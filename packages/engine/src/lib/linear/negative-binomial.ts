@@ -19,6 +19,7 @@ import {
 import { minimizeScalar } from '../optim/index.ts'
 import { bool, dict, type SpaceValue } from '../space/index.ts'
 import { item, type TensorLike, toVector } from '../tensor/index.ts'
+import { traceFit } from '../trace/index.ts'
 import {
   GLM_FIT,
   type GlmAnswers,
@@ -134,13 +135,14 @@ export function negativeBinomialRegression(hyper: Partial<NegativeBinomialHyper>
     },
     channels: { fit: GLM_FIT, predict: LINEAR_PREDICT },
     hyperSpace: (h) => dict({ fitIntercept: bool({ default: h.fitIntercept }) }),
-    fit: (data, h, _options, report) => {
-      const f = fitNegativeBinomial(data, h)
-      f.history.forEach((value, t) => {
-        report.at(t)('solver/objective', () => value)
-      })
-      return { params: f.params, exposition: [f.table] }
-    },
+    fit: (data, h, options, report) =>
+      traceFit('negative-binomial-regression', options, () => {
+        const f = fitNegativeBinomial(data, h)
+        f.history.forEach((value, t) => {
+          report.at(t)('solver/objective', () => value)
+        })
+        return { params: f.params, exposition: [f.table] }
+      }),
     chain: (p, h) => glmChain(p, glm(h, p.alpha), who),
     verbs: (p, h, chain) => linearVerbs(p, glm(h, p.alpha), who, chain),
   })

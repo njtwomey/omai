@@ -28,12 +28,14 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../../trace/index.ts'
 import type { Params } from '../module/module.ts'
 import { latentKl, type NeuralProcess, type PointSet } from '../module/neural-process.ts'
@@ -130,9 +132,17 @@ export type NeuralProcessPath = 'np/loss' | 'np/contextSize' | 'np/gradNorm'
 
 /** What a neural-process run logs. */
 export const neuralProcessContract: Contract<NeuralProcessState, NeuralProcessPath> = defineContract({
-  'np/loss': scalar({ description: 'the loss on the batch of tasks of this iteration', quantity: 'objective' }),
+  'np/loss': scalar({
+    description: 'the loss on the batch of tasks of this iteration',
+    direction: 'lower',
+    quantity: 'objective',
+  }),
   'np/contextSize': scalar({ description: 'the number of context points of this iteration' }),
-  'np/gradNorm': scalar({ description: 'the norm of the gradient of the loss', quantity: 'stationarity' }),
+  'np/gradNorm': scalar({
+    description: 'the norm of the gradient of the loss',
+    direction: 'lower',
+    quantity: 'stationarity',
+  }),
 })
 
 /** Options of {@link trainNeuralProcess} and {@link neuralProcessAlgorithm}. */
@@ -236,6 +246,11 @@ export function neuralProcessAlgorithm(
       const lost = last === undefined ? undefined : divergedIfNotFinite(last.loss, last.gradNorm)
       return lost ?? (s.iteration >= options.iterations ? 'completed' : undefined)
     },
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${options.iterations} iterations done` : undefined),
+    schema: withContract(
+      channels({ metrics: { loss: { description: 'the loss on the batch of tasks', direction: 'lower' } } }),
+      neuralProcessContract,
+    ),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as NeuralProcessState,
     observe: (s) => {

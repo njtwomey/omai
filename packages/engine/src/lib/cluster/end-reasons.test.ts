@@ -40,7 +40,7 @@ const rows: readonly (readonly [string, 'converged' | 'completed', string | RegE
   ['kMedoids', 'converged', exchange],
   ['dbscan', 'completed', 'all 12 rows visited'],
   ['optics', 'completed', 'all 12 rows ordered'],
-  ['hdbscanEstimator', 'converged', 'the last phase labelled all 12 rows'],
+  ['hdbscanEstimator', 'completed', 'the last phase labelled all 12 rows'],
   ['meanShift', 'converged', 'none of the 12 seeds is still moving'],
   ['agglomerativeClustering', 'completed', 'every row joined: 11 merges'],
   ['birch', 'completed', 'all 12 rows inserted'],

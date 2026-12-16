@@ -28,6 +28,7 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
 import { fromNumbers, numbersOf } from '../ode/_vec.ts'
 
@@ -279,12 +280,15 @@ function pfAlgorithm(
   return {
     name,
     config: { particles: N, resampling: scheme, threshold, steps: T },
-    schema: channels({
-      metrics: {
-        ess: { description: 'effective sample size before resampling' },
-        logEvidence: { description: 'running log p(z_1..t) estimate', direction: 'higher', quantity: 'evidence' },
-      },
-    }),
+    schema: withContract(
+      channels({
+        metrics: {
+          ess: { description: 'effective sample size before resampling' },
+          logEvidence: { description: 'running log p(z_1..t) estimate', direction: 'higher', quantity: 'evidence' },
+        },
+      }),
+      pfContract,
+    ),
     init: () => ({
       t: 0,
       particles: model.initial(foldIn(root, 0), N),

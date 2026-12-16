@@ -464,7 +464,13 @@ export function expertsAlgorithm<S>(
               },
             }),
       },
-      tensors: { probabilities: { role: 'state', description: 'the distribution over experts played in the round' } },
+      tensors: {
+        probabilities: {
+          role: 'state',
+          description: 'the distribution over experts played in the round',
+          shape: ['experts'],
+        },
+      },
     }),
     init: (key) => ({
       t: 0,
@@ -644,7 +650,9 @@ export function exp4Algorithm(
           direction: 'lower',
         },
       },
-      tensors: { armProbabilities: { role: 'state', description: 'the arm distribution of the round' } },
+      tensors: {
+        armProbabilities: { role: 'state', description: 'the arm distribution of the round', shape: ['arms'] },
+      },
     }),
     init: () => ({
       t: 0,

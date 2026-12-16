@@ -180,12 +180,13 @@ export function dualAnnealingAlgorithm(
       noLocalSearch: options.noLocalSearch ?? false,
     }),
     schema: vectorSchema({
+      gradient: false,
       metrics: {
         temperature: { description: 'visiting temperature' },
         current: { description: 'objective at the current point' },
         restarts: { description: 'reannealing restarts so far' },
       },
-      tensors: { current: { role: 'state', description: 'current point of the chain' } },
+      tensors: { current: { role: 'state', description: 'current point of the chain', shape: ['n'] } },
     }),
     init: (key) => {
       const rng = new Generator(key)

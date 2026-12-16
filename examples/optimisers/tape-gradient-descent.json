@@ -15,21 +15,25 @@
         "metrics": {
           "loss": {
             "description": "objective value",
+            "direction": "lower",
             "quantity": "objective"
           },
           "gradNorm": {
             "description": "global Euclidean norm of the gradient over all leaves (what `gradTol` is compared with)",
+            "direction": "lower",
             "quantity": "stationarity"
           }
         },
         "tensors": {
-          "params": {
+          "params.x": {
             "role": "param",
-            "description": "parameters"
+            "description": "the parameter x",
+            "shape": [2]
           },
-          "grad": {
+          "grad.x": {
             "role": "grad",
-            "description": "gradient"
+            "description": "the gradient of x",
+            "shape": [2]
           }
         },
         "messages": {},
