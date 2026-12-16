@@ -166,9 +166,7 @@ const ROWS: readonly ChannelRow[] = [
     queries: tokenQueries,
     defaults: ['train/loss'],
   }),
-  row('coTeaching', () => learn.coTeaching(learn.gaussianNaiveBayes(), { maxRounds: 3 }), classes, {
-    defaults: ['solver/keep', 'solver/agreement', 'solver/lossA', 'solver/lossB'],
-  }),
+  row('coTeaching', () => learn.coTeaching(learn.gaussianNaiveBayes(), { maxRounds: 3 }), classes),
   // A selector's query only keeps columns, so it has an answer and no channel behind it.
   row(
     'sequentialFeatureSelector',

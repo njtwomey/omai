@@ -649,8 +649,9 @@ The classifiers that are not reductions, and the metric learners, report what th
 | largeMarginNearestNeighbour     | 'solver/objective', 'solver/impostors', more | 'query/contributions'                                   |
 | neighbourhoodComponentsAnalysis | 'solver/objective', 'solver/gradNorm', more  | 'query/contributions'                                   |
 
-The networks. A fit records its curves with nothing switched on: the loss and the validation metrics for the trained
-ones, the four or so curves each had before for the two that stage or pair their fits.
+The networks, and co-teaching. A fit of a network records its curves with nothing switched on: the loss and the
+validation metrics, and for `progressiveKan` the loss, the size of the network and the stage, as before.
+`coTeaching` records nothing until a channel is switched on.
 
 | estimators           | fit channels, beside the trainer's           | predict channels                                  |
 | -------------------- | -------------------------------------------- | ------------------------------------------------- |

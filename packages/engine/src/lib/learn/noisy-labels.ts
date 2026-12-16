@@ -23,7 +23,7 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
 import {
@@ -272,8 +272,8 @@ export function coTeachingAlgorithm(data: LearnData, hyper: CoTeachingHyper): Al
 }
 
 /**
- * `coTeaching` with typed observables: a query also reports what the second model says of the rows. A fit records its
- * curves (the share kept, the agreement and both losses); everything else is off unless switched on.
+ * `coTeaching` with typed observables: a fit reports its curves (the share kept, the agreement and both losses), a
+ * query also what the second model says of the rows. Nothing is recorded unless switched on.
  */
 export type CoTeachingEstimator = ObservableEstimator<
   CoTeachingHyper,
@@ -358,7 +358,6 @@ export function coTeaching(base: Estimator, hyper: Partial<Omit<CoTeachingHyper,
           cleanRows: p.chosenByA.filter((i) => both.has(i)),
         }
       },
-      curves: { 'solver/keep': Log(), 'solver/agreement': Log(), 'solver/lossA': Log(), 'solver/lossB': Log() },
     },
     h,
   )
