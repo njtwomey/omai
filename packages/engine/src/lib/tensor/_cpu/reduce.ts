@@ -9,7 +9,7 @@ import { lanes, mergeAxes, nextRow, wrap } from './_util.ts'
  * The reduced axes as one block of outer, reduced and inner extents (flat index `(o * n + i) * inner + k`), when they are
  * adjacent; `null` for a set with a gap (`[0, 2]`), which keeps the strided walk.
  */
-function reducedBlock(
+export function reducedBlock(
   shape: readonly number[],
   axes: readonly number[],
 ): { readonly outer: number; readonly n: number; readonly inner: number } | null {

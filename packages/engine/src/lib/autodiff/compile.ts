@@ -111,8 +111,8 @@ interface Step {
   readonly run: (inputs: readonly Tensor[]) => readonly Tensor[]
   readonly inputs: readonly number[]
   readonly outputs: readonly number[]
-  /** Where the step's inputs are gathered for `run`, kept from call to call. */
-  readonly args: Tensor[]
+  /** Where the step's inputs are gathered for `run`; emptied after it, so that nothing is held between calls. */
+  readonly args: (Tensor | undefined)[]
   /** The slots no later step reads: cleared after this one, so a replay holds no more than the call it recorded. */
   readonly release: number[]
 }
@@ -198,8 +198,8 @@ function record<P>(
           from.map((i) => fixed.has(i)),
         )
         if (loop !== null) loops++
-        const run = loop ?? ((xs: readonly Tensor[]) => primitive.impl(xs, params))
-        steps.push({ run, inputs: from, outputs: to, args, release: [] })
+        const run = loop ?? kernelOf(primitive, params)
+        steps.push({ run, inputs: from, outputs: to, args: from.map(() => undefined), release: [] })
         return to.map((i) => new RecordedValue(trace, i, held[i] as Tensor))
       },
     })
@@ -223,6 +223,12 @@ function record<P>(
     const at = leaves.map((t) => retain(t))
     return { template, inputs, outputs, steps, structure: structureKey(def), at, loops, running: false }
   })
+}
+
+// The library kernel of a step, made away from the recording run: a closure made in `record` would keep every array of
+// that run alive for as long as the recording.
+function kernelOf<Q>(primitive: Primitive<Q>, params: Q): FixedKernel {
+  return (inputs) => primitive.impl(inputs, params)
 }
 
 // Mark, at each step, the computed slots that it is the last to read (or that nothing reads).
@@ -256,8 +262,9 @@ function replay(r: Recording, leaves: readonly Tensor[]): Tensor[] {
   for (const step of r.steps) {
     const { inputs, outputs, args, release: dead } = step
     for (let k = 0; k < inputs.length; k++) args[k] = slots[inputs[k] as number] as Tensor
-    const out = step.run(args)
+    const out = step.run(args as Tensor[])
     for (let k = 0; k < outputs.length; k++) slots[outputs[k] as number] = out[k]
+    for (let k = 0; k < inputs.length; k++) args[k] = undefined
     for (const slot of dead) slots[slot] = undefined
   }
   // A result may lie in a loop's storage, or be a constant of the recording: the caller gets a copy of its own.

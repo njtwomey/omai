@@ -95,6 +95,28 @@ describe('kernel methods on a conjugate model', () => {
     })
 })
 
+describe('hmcMethod with a compiled gradient', () => {
+  it('draws the same bits from far fewer runs of the program', () => {
+    let runs = 0
+    const counted = (): void => {
+      runs++
+      ;(MODELS['mvn'] as () => void)()
+    }
+    const draw = (compile: boolean) => {
+      runs = 0
+      const config = { numChains: 2, numWarmup: 40, numDraws: 30, numSteps: 5, compile }
+      const s = session(hmcMethod(counted), { config, steps: 200, mode: 'eager', seed: 3 })
+      return { status: s.status, chains: s.state.chains.map((ch) => ch.kept), runs }
+    }
+    const off = draw(false)
+    const on = draw(true)
+    expect(on.status).toBe('converged')
+    expect(on.chains).toEqual(off.chains)
+    expect(on.chains[0]).toHaveLength(30)
+    expect(on.runs).toBeLessThan(off.runs / 20)
+  })
+})
+
 describe('mclmcMethod', () => {
   it('matches the linear-Gaussian posterior of a two-dimensional model, to within its step-size bias', () => {
     const m = mclmcMethod(MODELS['mvn'] as never)

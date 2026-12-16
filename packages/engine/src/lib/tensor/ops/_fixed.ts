@@ -3,10 +3,13 @@
 // library kernel gives, to the bit; where there is no loop (another dtype or backend) the recording calls the kernel.
 
 import { pairwiseSumRange } from '../../base/index.ts'
-import { broadcastIndex } from '../_cpu/_util.ts'
+import { sigmoid, softplus } from '../_cpu/_scalar.ts'
+import { broadcastIndex, lanes } from '../_cpu/_util.ts'
+import { sigmoidSlope } from '../_cpu/elementwise.ts'
+import { reducedBlock } from '../_cpu/reduce.ts'
 import type { BinaryKernel, CompareKernel, PredicateKernel, UnaryKernel } from '../backend.ts'
 import { cpu } from '../cpu.ts'
-import { allocate, type DType, type Storage } from '../dtype.ts'
+import { allocate, type DType, type Storage, toInt32 } from '../dtype.ts'
 import type { FixedKernel } from '../primitive.ts'
 import { broadcastShapes, type Shape, sizeOf } from '../shape.ts'
 import type { Tensor } from '../tensor.ts'
@@ -25,7 +28,12 @@ const tensorOf = <D extends DType>(dtype: D, shape: Shape, data: Storage<D>): Te
 
 const at = (xs: readonly Tensor[], i: number): Tensor => xs[i] as Tensor
 const doubles = (x: Tensor): boolean => x.dtype === 'float64' && x.backend === cpu
+// The dtypes a model's counts and tests have, beside float64.
+const plain = (d: DType): boolean => d === 'float64' || d === 'int32' || d === 'bool'
+const integersOrDoubles = (x: Tensor): boolean => (x.dtype === 'float64' || x.dtype === 'int32') && x.backend === cpu
+type Numbers = Float64Array | Int32Array
 const values = (xs: readonly Tensor[], i: number): Float64Array => (xs[i] as Tensor).data as Float64Array
+const numbers = (xs: readonly Tensor[], i: number): Numbers => (xs[i] as Tensor).data as Numbers
 
 // Binary operations with broadcasting: each operand is read through the map from the output's elements to its own.
 type Rows2 = (o: Float64Array, a: Float64Array, ia: Int32Array, b: Float64Array, ib: Int32Array) => void
@@ -80,9 +88,28 @@ const binary =
     }
   }
 
+// A sum of int32 (counts): the store wraps modulo 2^32, as the kernel's does.
+const addIntegers: Fixed<null> = (xs) => {
+  const a = at(xs, 0)
+  const b = at(xs, 1)
+  if (a.dtype !== 'int32' || b.dtype !== 'int32' || a.backend !== cpu || b.backend !== cpu) return null
+  const shape = broadcastShapes(a.shape, b.shape)
+  const out = allocate('int32', sizeOf(shape))
+  const ia = broadcastIndex(shape, a.shape)
+  const ib = broadcastIndex(shape, b.shape)
+  return (now) => {
+    const x = numbers(now, 0)
+    const y = numbers(now, 1)
+    for (let i = 0; i < out.length; i++) out[i] = (x[ia[i] as number] as number) + (y[ib[i] as number] as number)
+    return [tensorOf('int32', shape, out)]
+  }
+}
+
+const addDoubles = binary(addRows)
+
 /** The loops of the binary kernels that have one. */
 export const fixedBinary: Partial<Record<BinaryKernel, Fixed<null>>> = {
-  add: binary(addRows),
+  add: (xs, p, constant) => (at(xs, 0).dtype === 'int32' ? addIntegers : addDoubles)(xs, p, constant),
   sub: binary(subRows),
   mul: binary(mulRows),
   div: binary(divRows),
@@ -102,6 +129,21 @@ const expRows: Rows1 = (o, a) => {
 const logRows: Rows1 = (o, a) => {
   for (let i = 0; i < o.length; i++) o[i] = Math.log(a[i] as number)
 }
+const log1pRows: Rows1 = (o, a) => {
+  for (let i = 0; i < o.length; i++) o[i] = Math.log1p(a[i] as number)
+}
+const tanhRows: Rows1 = (o, a) => {
+  for (let i = 0; i < o.length; i++) o[i] = Math.tanh(a[i] as number)
+}
+const sigmoidRows: Rows1 = (o, a) => {
+  for (let i = 0; i < o.length; i++) o[i] = sigmoid(a[i] as number)
+}
+const softplusRows: Rows1 = (o, a) => {
+  for (let i = 0; i < o.length; i++) o[i] = softplus(a[i] as number)
+}
+const sigmoidSlopeRows: Rows1 = (o, a) => {
+  for (let i = 0; i < o.length; i++) o[i] = sigmoidSlope(a[i] as number)
+}
 
 const unary =
   (rows: Rows1): Fixed<null> =>
@@ -120,6 +162,11 @@ export const fixedUnary: Partial<Record<UnaryKernel, Fixed<null>>> = {
   neg: unary(negRows),
   exp: unary(expRows),
   log: unary(logRows),
+  log1p: unary(log1pRows),
+  tanh: unary(tanhRows),
+  sigmoid: unary(sigmoidRows),
+  softplus: unary(softplusRows),
+  sigmoidSlope: unary(sigmoidSlopeRows),
 }
 
 type Test = (o: Uint8Array, a: Float64Array) => void
@@ -146,25 +193,57 @@ export const fixedPredicate: Partial<Record<PredicateKernel, Fixed<null>>> = {
   }),
 }
 
-const greaterOrEqual: Fixed<null> = (xs) => {
-  const a = at(xs, 0)
-  const b = at(xs, 1)
-  if (!doubles(a) || !doubles(b)) return null
-  const shape = broadcastShapes(a.shape, b.shape)
-  const out = allocate('bool', sizeOf(shape))
-  const ia = broadcastIndex(shape, a.shape)
-  const ib = broadcastIndex(shape, b.shape)
-  return (now) => {
-    const x = values(now, 0)
-    const y = values(now, 1)
-    for (let i = 0; i < out.length; i++)
-      out[i] = Number((x[ia[i] as number] as number) >= (y[ib[i] as number] as number))
-    return [tensorOf('bool', shape, out)]
+type Tests2 = (o: Uint8Array, a: Numbers, ia: Int32Array, b: Numbers, ib: Int32Array) => void
+
+const comparison =
+  (rows: Tests2): Fixed<null> =>
+  (xs) => {
+    const a = at(xs, 0)
+    const b = at(xs, 1)
+    if (!integersOrDoubles(a) || !integersOrDoubles(b)) return null
+    const shape = broadcastShapes(a.shape, b.shape)
+    const out = allocate('bool', sizeOf(shape))
+    const ia = broadcastIndex(shape, a.shape)
+    const ib = broadcastIndex(shape, b.shape)
+    return (now) => {
+      rows(out, numbers(now, 0), ia, numbers(now, 1), ib)
+      return [tensorOf('bool', shape, out)]
+    }
   }
-}
 
 /** The loops of the comparisons that have one. */
-export const fixedCompare: Partial<Record<CompareKernel, Fixed<null>>> = { ge: greaterOrEqual }
+export const fixedCompare: Partial<Record<CompareKernel, Fixed<null>>> = {
+  eq: comparison((o, a, ia, b, ib) => {
+    for (let i = 0; i < o.length; i++) o[i] = Number((a[ia[i] as number] as number) === (b[ib[i] as number] as number))
+  }),
+  ne: comparison((o, a, ia, b, ib) => {
+    for (let i = 0; i < o.length; i++) o[i] = Number((a[ia[i] as number] as number) !== (b[ib[i] as number] as number))
+  }),
+  lt: comparison((o, a, ia, b, ib) => {
+    for (let i = 0; i < o.length; i++) o[i] = Number((a[ia[i] as number] as number) < (b[ib[i] as number] as number))
+  }),
+  gt: comparison((o, a, ia, b, ib) => {
+    for (let i = 0; i < o.length; i++) o[i] = Number((a[ia[i] as number] as number) > (b[ib[i] as number] as number))
+  }),
+  ge: comparison((o, a, ia, b, ib) => {
+    for (let i = 0; i < o.length; i++) o[i] = Number((a[ia[i] as number] as number) >= (b[ib[i] as number] as number))
+  }),
+}
+
+/** The loop of `cast` between float64, int32 and bool. */
+export const fixedCast: Fixed<{ readonly dtype: DType }> = (xs, p) => {
+  const x = at(xs, 0)
+  const { dtype } = p
+  if (x.backend !== cpu || !plain(x.dtype) || !plain(dtype)) return null
+  const out = allocate(dtype, x.data.length)
+  return (now) => {
+    const data = at(now, 0).data as ArrayLike<number>
+    if (dtype === 'int32') for (let i = 0; i < out.length; i++) out[i] = toInt32(data[i] as number)
+    else if (dtype === 'bool') for (let i = 0; i < out.length; i++) out[i] = Number(data[i] !== 0)
+    else out.set(data)
+    return [tensorOf(dtype, x.shape, out)]
+  }
+}
 
 /** The loop of `where`. */
 export const fixedWhere: Fixed<null> = (xs) => {
@@ -188,22 +267,62 @@ export const fixedWhere: Fixed<null> = (xs) => {
   }
 }
 
-/** The loop of a sum over every axis: the backend's order of addition (pairwise from eight elements up). */
+/**
+ * The loop of a sum over adjacent axes, every axis among them, in the backend's order of addition: pairwise along a
+ * contiguous float64 lane of eight elements or more, in storage order otherwise.
+ */
 export const fixedSum: Fixed<{ readonly axes: readonly number[]; readonly keepDims: boolean }> = (xs, p) => {
   const x = at(xs, 0)
-  if (!doubles(x) || x.shape.length === 0 || new Set(p.axes).size !== x.shape.length) return null
-  const shape = p.keepDims ? x.shape.map(() => 1) : []
-  const out = allocate('float64', 1)
-  const n = x.data.length
+  if (!integersOrDoubles(x)) return null
+  const block = reducedBlock(x.shape, p.axes)
+  if (block === null) return null
+  const { outer, n, inner } = block
+  const reduced = new Set(p.axes)
+  const kept = x.shape.map((d, axis) => (reduced.has(axis) ? 1 : d))
+  const shape = p.keepDims ? kept : x.shape.filter((_, axis) => !reduced.has(axis))
+  // Added up in doubles, as the kernel adds; an int32 result is stored from them.
+  const total = allocate('float64', outer * inner)
+  const out = x.dtype === 'int32' ? allocate('int32', total.length) : total
+  const pairwise = x.dtype === 'float64' && inner === 1 && n >= 8
+  return (now) => {
+    const data = numbers(now, 0)
+    if (pairwise) for (let o = 0; o < outer; o++) total[o] = pairwiseSumRange(data as Float64Array, o * n, n)
+    else {
+      total.fill(0)
+      for (let o = 0; o < outer; o++) {
+        for (let i = 0; i < n; i++) {
+          const from = (o * n + i) * inner
+          for (let k = 0; k < inner; k++)
+            total[o * inner + k] = (total[o * inner + k] as number) + (data[from + k] as number)
+        }
+      }
+    }
+    if (out !== total) out.set(total)
+    return [tensorOf(x.dtype, shape, out)]
+  }
+}
+
+/** The loop of `cumsum`: the running sums along one axis, forward or reverse. */
+export const fixedCumsum: Fixed<{ readonly axis: number; readonly reverse: boolean }> = (xs, p) => {
+  const x = at(xs, 0)
+  if (!doubles(x)) return null
+  const { outer, n, inner } = lanes(x.shape, p.axis)
+  const out = allocate('float64', x.data.length)
+  const start = p.reverse ? (n - 1) * inner : 0
+  const step = p.reverse ? -inner : inner
   return (now) => {
     const data = values(now, 0)
-    if (n >= 8) out[0] = pairwiseSumRange(data, 0, n)
-    else {
-      let total = 0
-      for (let i = 0; i < n; i++) total += data[i] as number
-      out[0] = total
+    for (let o = 0; o < outer; o++) {
+      const first = o * n * inner + start
+      for (let k = 0; k < inner; k++) {
+        let total = 0
+        for (let i = 0, j = first + k; i < n; i++, j += step) {
+          total += data[j] as number
+          out[j] = total
+        }
+      }
     }
-    return [tensorOf('float64', shape, out)]
+    return [tensorOf('float64', x.shape, out)]
   }
 }
 
@@ -272,6 +391,62 @@ export const fixedTakeScatter: Fixed<{ readonly axis: number; readonly size: num
   constant[1] === true && doubles(at(xs, 0)) && at(xs, 0).shape.length === 1
     ? scatter(at(xs, 1).data as Int32Array, [p.size])
     : null
+
+/** The loop of `transpose`. */
+export const fixedTranspose: Fixed<{ readonly perm: readonly number[] }> = (xs, p) =>
+  gather(at(xs, 0), (positions) => cpu.transpose(positions, p.perm))
+
+/** The loop of `broadcastTo`. */
+export const fixedBroadcastTo: Fixed<{ readonly shape: Shape }> = (xs, p) =>
+  gather(at(xs, 0), (positions) => cpu.broadcastTo(positions, p.shape))
+
+// Copies `count` elements of `from`, starting at `start`, into `to` from `into`.
+const copy = (to: Float64Array, into: number, from: Float64Array, start: number, count: number): void => {
+  for (let i = 0; i < count; i++) to[into + i] = from[start + i] as number
+}
+
+/** The loop of `concat`. */
+export const fixedConcat: Fixed<{ readonly axis: number }> = (xs, p) => {
+  if (xs.length === 0 || !xs.every(doubles)) return null
+  const first = at(xs, 0).shape
+  const outer = sizeOf(first.slice(0, p.axis))
+  const blocks = xs.map((x) => sizeOf(x.shape.slice(p.axis)))
+  const total = xs.reduce((sum, x) => sum + (x.shape[p.axis] ?? 0), 0)
+  const shape = first.map((d, axis) => (axis === p.axis ? total : d))
+  const out = allocate('float64', sizeOf(shape))
+  return (now) => {
+    let into = 0
+    for (let o = 0; o < outer; o++) {
+      for (let k = 0; k < blocks.length; k++) {
+        const block = blocks[k] as number
+        copy(out, into, values(now, k), o * block, block)
+        into += block
+      }
+    }
+    return [tensorOf('float64', shape, out)]
+  }
+}
+
+/** The loop of `split`. */
+export const fixedSplit: Fixed<{ readonly axis: number; readonly sizes: readonly number[] }> = (xs, p) => {
+  const x = at(xs, 0)
+  if (!doubles(x)) return null
+  const { outer, n, inner } = lanes(x.shape, p.axis)
+  let offset = 0
+  const parts = p.sizes.map((size) => {
+    const shape = x.shape.map((d, axis) => (axis === p.axis ? size : d))
+    const part = { shape, out: allocate('float64', sizeOf(shape)), from: offset * inner, block: size * inner }
+    offset += size
+    return part
+  })
+  return (now) => {
+    const data = values(now, 0)
+    return parts.map(({ shape, out, from, block }) => {
+      for (let o = 0; o < outer; o++) copy(out, o * block, data, o * n * inner + from, block)
+      return tensorOf('float64', shape, out)
+    })
+  }
+}
 
 /** The loop of `reshape`: the same data under another shape. */
 export const fixedReshape: Fixed<{ readonly shape: Shape }> = (xs, p) =>

@@ -34,17 +34,17 @@ The tensor operations: arithmetic, comparisons and logic, mathematical functions
 - function `reduce.ts` (file): Sums, means, extrema, argmax, cumulative ops, softmax and logsumexp over axes. `src/lib/tensor/ops/reduce.ts:1` `omai-engine/tensor`
 - function `shape.ts` (file): Reshape, transpose, stack, concatenate and broadcasting. `src/lib/tensor/ops/shape.ts:1` `omai-engine/tensor`
 
-- function `add`: Elementwise sum with broadcasting. `src/lib/tensor/ops/arithmetic.ts:192` `omai-engine/tensor`
-- function `concat`: Join values along an axis. `src/lib/tensor/ops/shape.ts:457` `omai-engine/tensor`
+- function `add`: Elementwise sum with broadcasting. `src/lib/tensor/ops/arithmetic.ts:194` `omai-engine/tensor`
+- function `concat`: Join values along an axis. `src/lib/tensor/ops/shape.ts:461` `omai-engine/tensor`
 - function `einsum`: Einstein summation. `src/lib/tensor/ops/linear.ts:283` `omai-engine/tensor`
-- function `logsumexp`: Log of the sum of exponentials, computed stably. `src/lib/tensor/ops/reduce.ts:807` `omai-engine/tensor`
+- function `logsumexp`: Log of the sum of exponentials, computed stably. `src/lib/tensor/ops/reduce.ts:808` `omai-engine/tensor`
 - function `matmul`: Matrix product. `src/lib/tensor/ops/linear.ts:102` `omai-engine/tensor`
-- function `mean`: Mean over axes. `src/lib/tensor/ops/reduce.ts:446` `omai-engine/tensor`
-- function `mul`: Elementwise product with broadcasting. `src/lib/tensor/ops/arithmetic.ts:225` `omai-engine/tensor`
-- function `reshape`: Change the shape of a value. `src/lib/tensor/ops/shape.ts:234` `omai-engine/tensor`
+- function `mean`: Mean over axes. `src/lib/tensor/ops/reduce.ts:447` `omai-engine/tensor`
+- function `mul`: Elementwise product with broadcasting. `src/lib/tensor/ops/arithmetic.ts:227` `omai-engine/tensor`
+- function `reshape`: Change the shape of a value. `src/lib/tensor/ops/shape.ts:238` `omai-engine/tensor`
 - function `slice`: Slice with Python semantics. `src/lib/tensor/ops/indexing.ts:383` `omai-engine/tensor`
-- function `softmax`: Softmax along an axis. `src/lib/tensor/ops/reduce.ts:873` `omai-engine/tensor`
-- function `stack`: Stack values along a new axis. `src/lib/tensor/ops/shape.ts:490` `omai-engine/tensor`
-- function `sum`: Sum over axes. `src/lib/tensor/ops/reduce.ts:369` `omai-engine/tensor`
+- function `softmax`: Softmax along an axis. `src/lib/tensor/ops/reduce.ts:874` `omai-engine/tensor`
+- function `stack`: Stack values along a new axis. `src/lib/tensor/ops/shape.ts:494` `omai-engine/tensor`
+- function `sum`: Sum over axes. `src/lib/tensor/ops/reduce.ts:370` `omai-engine/tensor`
 - function `take`: Select entries along an axis. `src/lib/tensor/ops/indexing.ts:418` `omai-engine/tensor`
 - function `where`: Choose elements by a condition. `src/lib/tensor/ops/compare.ts:333` `omai-engine/tensor`

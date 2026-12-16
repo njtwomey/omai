@@ -12,6 +12,7 @@ import { isTensor, type Tensor, type TensorLike } from '../tensor.ts'
 import type { Value } from '../traced.ts'
 import { coerce2, coerceFloat, floatify, val } from './_coerce.ts'
 import { binaryPrimitive, toShape, unaryPrimitive } from './_factories.ts'
+import { fixedCast } from './_fixed.ts'
 import { equal, where } from './compare.ts'
 import { floor, log } from './math.ts'
 
@@ -125,6 +126,7 @@ const signPrimitive = unaryPrimitive('sign')
 export const castPrimitive: Primitive<{ readonly dtype: DType }> = definePrimitive<{ readonly dtype: DType }>({
   name: 'cast',
   linear: true,
+  fixed: fixedCast,
   abstractEval: (xs, p) => [{ shape: arg(xs, 0).shape, dtype: p.dtype }],
   impl: (xs, p) => [arg(xs, 0).backend.cast(arg(xs, 0), p.dtype)],
   jvp: (xs, ts, p) => {

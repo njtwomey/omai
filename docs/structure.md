@@ -787,9 +787,10 @@ oracle: numpy, jax for derivative rules
   primitives defined in `numerics/special`). The slopes of `tanh` and `sigmoid` and the shares of `maximum`, `minimum` and `clip`
   are one kernel each, and `pow` with the exponent 2 is a product.
 - `ops/compare.ts`: comparisons, `isnan`, `isfinite`, logical operations, `where`, `any`, `all`, `allclose`.
-- `ops/_fixed.ts`: the fixed-shape loops of compiled gradients (`Primitive.fixed`): `add`, `sub`, `mul`, `div`,
-  `maximum`, `minimum`, `neg`, `exp`, `log`, `greaterEqual`, `isnan`, `isfinite`, `where`, `sum` over every axis,
-  `slice`, `take`, their adjoints and `reshape`; each gives the library kernel's result to the bit.
+- `ops/_fixed.ts`: the fixed-shape loops of compiled gradients (`Primitive.fixed`): arithmetic, comparisons, casts,
+  `where`, `isnan`, `isfinite`, the common unary functions, `sum` over adjacent axes, `cumsum`, `slice`, `take` and
+  their adjoints, `reshape`, `transpose`, `broadcastTo`, `concat` and `split`; each gives the library kernel's result
+  to the bit.
 - `ops/reduce.ts`: `sum`, `prod`, `mean`, `variance` (two-pass), `std`, `max`, `min`, `argmax`, `argmin`, `cumsum`,
   `cumprod`, `logsumexp` (max-shifted) and `softmax`, each one primitive (a fused forward kernel where the backend has it; the
   gradient of `logsumexp` is one `logsumexpGrad` pass, deciding for each lane whether it holds +Infinity, also inside `vmap`;
