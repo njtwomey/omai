@@ -275,7 +275,7 @@ domain. Each domain has a table of cases, one row per method, and a test file th
 | the exemptions of a domain (generated)                                                      | `testing/observables-<domain>-exemptions.ts`                                            |
 | the test of a domain                                                                        | `lib/<domain>/observables.test.ts`                                                      |
 
-Done: `optim` (100 cases), `linear` (79), `learn` (133), `nn` (29), `dynamics` (65), `cluster` (29) and `decomposition` (29, and 1 in `notCovered`). The rest of the library is the next rounds (section 5.6).
+Done: `optim` (100 cases), `linear` (79), `learn` (133), `nn` (29), `dynamics` (65), `cluster` (29) and `decomposition` (30). The rest of the library is the next rounds (section 5.6).
 
 ### 5.1 Running it
 
@@ -461,3 +461,11 @@ and the tests (1.5 s and 2.4 s at one worker). The helper is unchanged. It tagge
 (C-B1 to C-B3, P-B1 to P-B3): a non-finite state that ends `completed` or `converged` in 17 algorithms, three estimators that throw at their default hyperparameters and a session that throws at its initial state. What it taught: a closed-form method with a step per component
 has no objective (R3 skipped with a reason, 11 rows) and its end is a count with no reason; an estimator row inherits its algorithm's schema through the iterative base, so a tag is counted once per schema; and the default hyperparameters and the first state of a session are worth one run each (checklist F6).
 The audits are [cluster.md](cluster.md) and [decomposition.md](decomposition.md).
+
+**The fixes after the cluster and decomposition audits** (2026-12-16, branch `agent-o11a-clusterfix`, one commit each). The three estimators that threw at their default hyperparameters fit (C-B1, C-B2, P-B2), as do the two explainable boosting estimators, which threw the same with no options; a probabilistic PCA session runs from its empty first state (P-B1) and has its row; a state that leaves the finite numbers ends a run `diverged` (C-F01, P-F01);
+the ends by a method's own rule say why (C-F03, P-F02); and BOCPD is guarded as the other filters are. The ratchet took cluster from 31 entries over 6 rules (24 cases exempt) to 13 over 3 (11 cases), and decomposition from 48 over 8 (27 cases) to 15 over 5 (14 cases of 30); optim, linear, learn, nn and dynamics did not move.
+
+**Every estimator at its default hyperparameters** (checklist F6). No registry or test fits every estimator at its defaults (the observability rows pass configurations and `lib/learn/examples.test.ts` runs the `@example`s), so a throwaway scan did: of the 319 indexed estimators outside probprog it fitted 241 on a small dataset; 46 are factories that need an argument, and 32 need a kind of data the scan did not build (bags, sequences, graphs, a domain column, several targets, a dictionary).
+None of those fitted throws for a default outside its space now. Open:
+- defaults that the declared space does not contain, where the fit works all the same: `selectKBest` (`k` undefined), `selectPercentile` (`percentile`), `selectByPValue` (`alpha`), `targetEncoder` (`smooth: 'auto'`), `linearModel` (`solver: 'auto'`) and `sparseCoder` (`transformAlpha` and `transformNonzeroCoefs` null);
+- sessions that throw with every path subscribed: `kernelRidge`, `kanClassifier`, `kanRegressor`, `bayesianOnlineLinear` (a probe that needs exactly two weights), `covarianceSelectionEstimator`, `baggingClassifier`, `baggingRegressor`, `balancedBaggingClassifier` and `easyEnsembleClassifier`.

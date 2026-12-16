@@ -32,33 +32,6 @@ export const exemptions: ObservableExemptions = {
       why: 'day one: the run leaves no end event on the tape (O-F04, O-F05)',
       cases: ['kmeansElbow', 'gapStatistic', 'stabilityIndex', 'clusterwiseStability'],
     },
-    {
-      rule: 'R4.reason',
-      why: 'day one: a run that did not converge ends with no reason (O-F01)',
-      cases: ['agglomerativeAlgorithm', 'bisectingKMeans', 'dbscan', 'optics', 'agglomerativeClustering', 'birch'],
-    },
-    {
-      rule: 'R7.budget',
-      why: 'day one: a run that ran out of its budget ends with no reason (O-F01)',
-      cases: ['bisectingKMeans'],
-    },
-    {
-      rule: 'R7.failure',
-      why: 'day one: the failure fixture does not end diverged or failed with a reason (O-F08)',
-      cases: [
-        'lloydAlgorithm',
-        'miniBatchKMeansAlgorithm',
-        'pamAlgorithm',
-        'claraAlgorithm',
-        'agglomerativeAlgorithm',
-        'kMeans',
-        'miniBatchKMeans',
-        'elkanKMeans',
-        'copKMeans',
-        'fuzzyCMeans',
-        'kMedoids',
-      ],
-    },
   ],
   floors: [
     ['lloydAlgorithm', 1, 0, 2, 0],
