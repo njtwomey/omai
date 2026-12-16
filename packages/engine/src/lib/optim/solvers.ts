@@ -34,6 +34,7 @@ import {
   type ModeSpec,
   type ModeTable,
   modes,
+  onlyWhen,
   type StepContext,
   type Stepped,
   scalar,
@@ -373,10 +374,7 @@ export interface SolverChannels extends SolverStepChannels {
 export const solverStepChannels: ChannelTable<SolverStepChannels> = {
   'solver/gradNorm': stepChannel('the Euclidean norm of the gradient at the iterate', valueTypes.real(), 'lower'),
   'solver/step': stepChannel('the length of the step', valueTypes.real()),
-  'solver/lr': stepChannel(
-    'the learning rate of the step; written by the gradient solver only, empty under any other',
-    valueTypes.real(),
-  ),
+  'solver/lr': onlyWhen('the gradient solver', stepChannel('the learning rate of the step', valueTypes.real())),
 }
 
 /**

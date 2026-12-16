@@ -252,7 +252,10 @@ export interface ChannelDecl<T = unknown> {
   /** The description of one written value. */
   readonly type: ValueType
   /** For a number per step: whether lower or higher is better. */
-  readonly direction?: MetricDirection /** Never set: it carries the type the channel is read as. */
+  readonly direction?: MetricDirection
+  /** When only some configurations write it: which. Otherwise every run that switches it on has it. */
+  readonly when?: string
+  /** Never set: it carries the type the channel is read as. */
   readonly [declares]?: T
 }
 
@@ -308,6 +311,23 @@ export function stepChannel<W extends ValueType>(
   readonly direction?: MetricDirection
 } {
   return { written: 'perStep', description, type, ...(direction === undefined ? {} : { direction }) }
+}
+
+/**
+ * A channel that only some configurations write (a solver with a learning rate, one variant of a model). Its series is
+ * empty under the others, the listing says when it is written, and the audit of declared against emitted knows.
+ *
+ * @param when - Which configurations write it, as the listing shows it.
+ * @param channel - The channel.
+ * @returns The declaration with its condition.
+ * @example
+ * ```ts
+ * import { onlyWhen, stepChannel, valueTypes } from 'omai-engine/trace'
+ * onlyWhen('the gradient solver', stepChannel('learning rate', valueTypes.real())).when // => 'the gradient solver'
+ * ```
+ */
+export function onlyWhen<C extends ChannelDecl>(when: string, channel: C): C & { readonly when: string } {
+  return { ...channel, when }
 }
 
 /**

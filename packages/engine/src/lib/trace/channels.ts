@@ -49,6 +49,8 @@ export interface ChannelInfo<N extends string = string, W extends 'once' | 'perS
   readonly description: string
   /** The type of one written value: dtype, named dimensions, fields. Plain data. */
   readonly type: ValueType
+  /** When only some configurations write it: which. */
+  readonly when?: string
 }
 
 /** The channels of one phase by name, from the interface `V` of what each is read as. */
@@ -132,7 +134,14 @@ export function channelInfo<V>(phase: ChannelPhase, table: ChannelTable<V>): Cha
   return Object.fromEntries(
     entries(table).map(([name, d]) => [
       name,
-      { name, phase, written: d.written, description: d.description, type: d.type },
+      {
+        name,
+        phase,
+        written: d.written,
+        description: d.description,
+        type: d.type,
+        ...(d.when === undefined ? {} : { when: d.when }),
+      },
     ]),
   ) as unknown as ChannelIndex<V>
 }

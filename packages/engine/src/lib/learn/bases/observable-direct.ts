@@ -1,0 +1,346 @@
+/**
+ * The typed observable surface for estimators that fit in one call (`defineEstimator`, `defineExplainedEstimator`): the
+ * same `channels`, `withObservables`, `observed`, `run` and `query` as the iterative observable base, over the same
+ * queries. There is no algorithm to log for them, so the fit writes what it has to report through a {@link FitReport},
+ * on a tape of its own. A fit with nothing to report declares an empty table.
+ *
+ * @index structure Observable surface for one-call estimators: typed, opt-in channels.
+ */
+
+import type { Json } from '../../base/index.ts'
+import type { Explained } from '../../exposition/index.ts'
+import type { Space } from '../../space/index.ts'
+import type { TensorLike } from '../../tensor/index.ts'
+import {
+  type ChannelChoices,
+  type ChannelTable,
+  type ChannelWriter,
+  channelLogs,
+  channelSources,
+  channelWriter,
+  contractSchema,
+  gated,
+  Log,
+  logContext,
+  observedOn,
+  type Run,
+  recorder,
+  resolve,
+  type Span,
+  type StandardChannels,
+  type Subscription,
+  scheduler,
+  startRun,
+  steps,
+  untimed,
+} from '../../trace/index.ts'
+import {
+  defineEstimator,
+  type Estimator,
+  type EstimatorKind,
+  type FitOptions,
+  type Fitted,
+  type FittedFacts,
+  type Hyper,
+  type LearnData,
+  type Verbs,
+} from '../estimator.ts'
+import { type ExplainedFit, withInputRows } from '../explained.ts'
+import { answering, cached, EMPTY_RUN, type FitChoice, fitChoice, listing, withStandard } from './_observed.ts'
+import type {
+  Chain,
+  ChannelListing,
+  ModelChannels,
+  NoChannels,
+  ObservableFitOptions,
+  ObservableValue,
+  PredictChain,
+  Selection,
+} from './observable.ts'
+
+/** What a one-call fit reports through. */
+export interface FitReport<F> {
+  /** The writer of the fit channels at a step; a value is computed only when its channel is on. */
+  at(step: number): ChannelWriter<F>
+  /** Time a part of the fit on the `timing` channel; it only runs when timing is off. */
+  readonly span: Span
+}
+
+/** What a particular declares over the direct observable surface. */
+export interface DirectParticular<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, A, F, Q, O = never> {
+  readonly name: string
+  readonly kind: EstimatorKind
+  /** The hyperparameters, with their defaults. */
+  readonly defaults: H
+  /** The tunable hyperparameters, given the current ones. */
+  readonly hyperSpace?: (hyper: H) => Space
+  /** Apply hyperparameter changes (default: a shallow merge). */
+  update?(hyper: H, changes: Readonly<Record<string, unknown>>): H
+  /** What a fit and a query can report. */
+  readonly channels: ModelChannels<F, Q>
+  /** Learn the parameters, reporting what the fit channels declare. */
+  fit(data: LearnData, hyper: H, options: FitOptions, report: FitReport<F>): P
+  /** Prediction from fitted parameters, described once: the answers and each predict channel as steps over `x`. */
+  chain(params: P, hyper: H): Chain<A, Q, O>
+  /** The plain verbs, reading the chain. */
+  verbs(params: P, hyper: H, chain: (x: TensorLike, options?: O) => PredictChain<A, Q>): V
+}
+
+/** A {@link DirectParticular} whose fit also returns exposition records. */
+export interface ExplainedDirectParticular<
+  H extends Hyper,
+  P extends Json,
+  V extends Verbs & FittedFacts,
+  A,
+  F,
+  Q,
+  O = never,
+> extends Omit<DirectParticular<H, P, V, A, F, Q, O>, 'fit'> {
+  fit(data: LearnData, hyper: H, options: FitOptions, report: FitReport<F>): ExplainedFit<P>
+}
+
+/** A fitted value of the direct surface: the fitted estimator and the tape of its fit. */
+export type DirectValue<P extends Json, V> = Fitted<P> & V & { readonly run: Run }
+
+/** A {@link DirectValue} with its exposition records. */
+export type ExplainedValue<P extends Json, V> = Explained<Fitted<P> & V> & { readonly run: Run }
+
+/**
+ * A one-call estimator with observables: `B` is its fitted value, `F` and `Q` the model's channels, `FC` and `C` those
+ * switched on, `O` the options of its verbs.
+ */
+export interface ObservableDirectEstimator<
+  H extends Hyper,
+  B extends Fitted,
+  A,
+  F,
+  Q,
+  FC = NoChannels,
+  C = NoChannels,
+  O = never,
+> extends Estimator<H, ObservableValue<B, A, F, Q, FC, C, O>> {
+  /** What this model can report, by phase and name. */
+  readonly channels: ChannelListing<F & StandardChannels, Q & StandardChannels>
+  /** The same estimator with these channels switched on and every other off: a new model. */
+  withObservables<
+    const U extends ChannelChoices<F & StandardChannels> = NoChannels,
+    const W extends ChannelChoices<Q & StandardChannels> = NoChannels,
+  >(choices: {
+    readonly fit?: Selection<U, F & StandardChannels>
+    readonly predict?: Selection<W, Q & StandardChannels>
+  }): ObservableDirectEstimator<H, B, A, F, Q, U, W, O>
+  fit(data: LearnData, options?: ObservableFitOptions<F, never>): ObservableValue<B, A, F, Q, FC, C, O>
+  revive(params: Json): ObservableValue<B, A, F, Q, FC, C, O>
+  with(changes: Readonly<Record<string, unknown>>): ObservableDirectEstimator<H, B, A, F, Q, FC, C, O>
+}
+
+/** The tape of one fit: what to report through, and the run once the fit is done. */
+function fitTape<F>(
+  name: string,
+  table: ChannelTable<F & StandardChannels>,
+  logs: Subscription,
+  chosen: FitChoice,
+  fit: (report: FitReport<F>) => void,
+): Run {
+  const { timing } = chosen
+  const asked: Subscription = typeof logs === 'string' ? (logs === 'all' ? 'all' : {}) : logs
+  if (timing === undefined && asked !== 'all' && Object.keys(asked).length === 0) {
+    fit({ at: () => () => {}, span: untimed })
+    return EMPTY_RUN
+  }
+  const contract = channelSources(table)
+  let subscription: Subscription = asked
+  if (timing !== undefined) {
+    const { clock: _clock, ...thinned } = timing
+    const rest = asked === 'all' ? Object.fromEntries(Object.keys(contract).map((path) => [path, Log()])) : asked
+    subscription = { ...(rest as object), timing: Log({ ...thinned, detail: 'full' }) } as Subscription
+  }
+  const resolved = resolve(contract, subscription as never)
+  const sched = scheduler(resolved)
+  const rec = recorder()
+  const handle = startRun(gated(rec, resolved, sched), {
+    name: `${name}/fit`,
+    seed: null,
+    config: {},
+    schema: contractSchema(contract),
+    policy: resolved.policy,
+  })
+  const control = { stop: () => {}, ...(timing === undefined ? {} : { clock: timing.clock }) }
+  const context = (t: number) => logContext(handle, resolved, sched, t, control)
+  context(0).span('fit', () =>
+    fit({
+      at: (t) => channelWriter(context(t), table as unknown as ChannelTable<F>),
+      span: context(0).span,
+    }),
+  )
+  handle.end('completed', 1)
+  return { schema: 'omai.run/1', events: rec.events }
+}
+
+/** The parts both kinds of direct estimator share. */
+function direct<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, A, F, Q, O>(
+  p: ExplainedDirectParticular<H, P, V, A, F, Q, O>,
+  hyper: H,
+  choices: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> },
+  explained: boolean,
+  again: (hyper: H, choices: object) => unknown,
+): unknown {
+  const tables = withStandard(p.channels)
+  type FitChoices = ChannelChoices<F & StandardChannels> | undefined
+  type PredictChoices = ChannelChoices<Q & StandardChannels> | undefined
+  const predictChosen = choices.predict as unknown as PredictChoices
+  const chosen = fitChoice(tables.fit, choices.fit as unknown as FitChoices, p.name)
+  // A wrong predict choice is refused here, when the model is made, not at its first query.
+  channelLogs(tables.predict, predictChosen, p.name)
+  const chainOf = cached((params: P) => p.chain(params, hyper))
+  const base = defineEstimator<H, P, V>(
+    {
+      name: p.name,
+      kind: p.kind,
+      ...(p.hyperSpace === undefined ? {} : { hyperSpace: p.hyperSpace }),
+      fit: () => {
+        throw new Error(`${p.name}: fitted through the observable surface`)
+      },
+      methods: (params, h) => {
+        const chain = chainOf(params)
+        return p.verbs(params, h, (x, options) => chain(x, steps(), options))
+      },
+    },
+    hyper,
+  )
+  const finish = (params: P, run: Run, observed: Readonly<Record<string, unknown>>, extra: object): unknown =>
+    answering(
+      { ...base.revive(params), run, ...extra },
+      observed,
+      p.name,
+      tables.predict,
+      predictChosen,
+      chainOf(params),
+    )
+  return {
+    name: base.name,
+    kind: base.kind,
+    hyper,
+    ...(base.hyperSpace === undefined ? {} : { hyperSpace: base.hyperSpace }),
+    channels: listing(tables),
+    withObservables: (next: object) => again(hyper, next),
+    with: (changes: Readonly<Record<string, unknown>>) =>
+      again(p.update?.(hyper, changes) ?? ({ ...hyper, ...changes } as H), choices),
+    fit: (data: LearnData, options: FitOptions = {}) => {
+      const logs = options.logs ?? chosen.logs
+      let fitted: ExplainedFit<P> | undefined
+      const run = fitTape<F>(p.name, tables.fit, logs, chosen, (report) => {
+        fitted = p.fit(data, hyper, options, report)
+      })
+      const { params, exposition } = fitted as ExplainedFit<P>
+      const observed = observedOn(run, tables.fit, chosen.names, chosen.readUnder(logs))
+      if (!explained) return finish(params, run, observed, {})
+      const facts = base.revive(params)
+      const records =
+        options.explain === false ? exposition : withInputRows(exposition, data, facts.classes, facts.kind)
+      return finish(params, run, observed, { exposition: records })
+    },
+    revive: (params: Json) =>
+      finish(
+        params as P,
+        EMPTY_RUN,
+        observedOn(EMPTY_RUN, tables.fit, chosen.names, 'off'),
+        explained ? { exposition: [] } : {},
+      ),
+  }
+}
+
+/**
+ * A one-call estimator with typed, opt-in channels: `defineEstimator` with `channels`, `withObservables`, `observed`
+ * and `query`.
+ *
+ * @param p - The particular.
+ * @param hyper - Its hyperparameters (default the particular's defaults).
+ * @param choices - The channels switched on (default none).
+ * @returns The estimator.
+ * @index function Build a one-call estimator with typed observables.
+ * @example
+ * ```ts
+ * import { observableEstimator } from 'omai-engine/learn'
+ * import { full, item, mean, toFlat } from 'omai-engine/tensor'
+ * import { onceChannel, stepChannel, valueTypes } from 'omai-engine/trace'
+ * const meanRegressor = observableEstimator({
+ *   name: 'mean', kind: 'regressor', defaults: {},
+ *   channels: {
+ *     fit: { 'solver/mean': stepChannel('the mean', valueTypes.real()) },
+ *     predict: { 'query/rows': onceChannel('rows asked about', valueTypes.integer()) },
+ *   },
+ *   fit: (data, _h, _o, report) => {
+ *     const m = item(mean(data.y))
+ *     report.at(0)('solver/mean', () => m)
+ *     return { mean: m }
+ *   },
+ *   chain: (p) => (x, step) => {
+ *     const rows = step('rows', () => (x as number[][]).length)
+ *     return {
+ *       answers: { predicted: step('predicted', () => full([rows()], p.mean)) },
+ *       channels: { 'query/rows': rows },
+ *     }
+ *   },
+ *   verbs: (_p, _h, chain) => ({ predict: (x) => chain(x).answers.predicted() }),
+ * })
+ * const fitted = meanRegressor.withObservables({ predict: { 'query/rows': true } }).fit({ x: [[0], [1]], y: [1, 3] })
+ * const q = fitted.query([[5]])
+ * ;[toFlat(q.predicted)[0], q.observed['query/rows']] // => [2, 1]
+ * ```
+ */
+export function observableEstimator<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, A, F, Q, O = never>(
+  p: DirectParticular<H, P, V, A, F, Q, O>,
+  hyper: H = p.defaults,
+  choices: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> } = {},
+): ObservableDirectEstimator<H, DirectValue<P, V>, A, F, Q, NoChannels, NoChannels, O> {
+  const explained: ExplainedDirectParticular<H, P, V, A, F, Q, O> = {
+    ...p,
+    fit: (data, h, options, report) => ({ params: p.fit(data, h, options, report), exposition: [] }),
+  }
+  return direct(explained, hyper, choices, false, (h, next) =>
+    observableEstimator(p, h, next),
+  ) as ObservableDirectEstimator<H, DirectValue<P, V>, A, F, Q, NoChannels, NoChannels, O>
+}
+
+/**
+ * As {@link observableEstimator}, for a fit that returns exposition records with its parameters
+ * (`defineExplainedEstimator`).
+ *
+ * @param p - The particular.
+ * @param hyper - Its hyperparameters (default the particular's defaults).
+ * @param choices - The channels switched on (default none).
+ * @returns The estimator.
+ * @index function Build a one-call estimator with exposition and typed observables.
+ * @example
+ * ```ts
+ * import { observableExplained } from 'omai-engine/learn'
+ * import { full } from 'omai-engine/tensor'
+ * const zero = observableExplained({
+ *   name: 'zero', kind: 'regressor', defaults: {}, channels: { fit: {}, predict: {} },
+ *   fit: () => ({ params: {}, exposition: [] }),
+ *   chain: () => (x, step) => ({
+ *     answers: { predicted: step('predicted', () => full([(x as number[]).length], 0)) },
+ *     channels: {},
+ *   }),
+ *   verbs: (_p, _h, chain) => ({ predict: (x) => chain(x).answers.predicted() }),
+ * })
+ * zero.fit({ x: [1], y: [0] }).exposition // => []
+ * ```
+ */
+export function observableExplained<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, A, F, Q, O = never>(
+  p: ExplainedDirectParticular<H, P, V, A, F, Q, O>,
+  hyper: H = p.defaults,
+  choices: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> } = {},
+): ObservableDirectEstimator<H, ExplainedValue<P, V>, A, F, Q, NoChannels, NoChannels, O> {
+  return direct(p, hyper, choices, true, (h, next) => observableExplained(p, h, next)) as ObservableDirectEstimator<
+    H,
+    ExplainedValue<P, V>,
+    A,
+    F,
+    Q,
+    NoChannels,
+    NoChannels,
+    O
+  >
+}
