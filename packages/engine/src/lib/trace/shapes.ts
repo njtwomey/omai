@@ -235,10 +235,7 @@ export interface ChannelDecl<T = unknown> {
   /** The description of one written value. */
   readonly type: ValueType
   /** For a number per step: whether lower or higher is better. */
-  readonly direction?: MetricDirection
-  /** The algorithm's own name for the value, when the path renames a channel it already records (see `from`). */
-  readonly from?: string
-  /** Never set: it carries the type the channel is read as. */
+  readonly direction?: MetricDirection /** Never set: it carries the type the channel is read as. */
   readonly [declares]?: T
 }
 

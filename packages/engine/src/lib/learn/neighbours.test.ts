@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { pairwiseDistances } from '../distances/index.ts'
 import { key, normal } from '../random/index.ts'
+import type { DictSpace } from '../space/index.ts'
 import { mul, round, toFlat, zeros } from '../tensor/index.ts'
+import { exportRun, parseRun, readChannel } from '../trace/index.ts'
 import { revive, serialiseFitted } from './estimator.ts'
 import {
+  K_CLASSIFIER_CHANNELS,
   kNeighboursClassifier,
   kNeighboursRegressor,
   type NeighbourHits,
@@ -133,7 +136,7 @@ describe('neighbour learners', () => {
       ),
     ).toEqual([0, 1])
     expect(toFlat(fitted.predictProba([[1, 1]]))).toEqual([1, 0])
-    expect(fitted.neighbours([[0, 0.1]])[0]?.indices[0]).toBe(0)
+    expect(toFlat(fitted.neighbours([[0, 0.1]]).indices)[0]).toBe(0)
     expect(fitted.score(data)).toBe(1)
     const est = kNeighboursClassifier({ nNeighbors: 3 })
     const back = revive(est, JSON.parse(JSON.stringify(serialiseFitted(est.fit(data)))))
@@ -230,6 +233,84 @@ describe('nearest centroid', () => {
     s.advance({ steps: 8 })
     expect(s.fittedAt(7).params.classes).toEqual([0, 1])
     expect(s.fittedAt(3).params.classes).toEqual([0])
+  })
+})
+
+describe('the channels of the neighbour learners', () => {
+  const query = [
+    [0.4, 0.3],
+    [8.6, 8.2],
+  ]
+
+  it('observes nothing until it is switched on: the fit and the query record no channel', () => {
+    const fitted = kNeighboursClassifier({ nNeighbors: 3 }).fit(data)
+    expect(fitted.observed).toEqual({})
+    expect(fitted.run.events.map((e) => e.type)).toEqual(['run', 'end'])
+    const q = fitted.query(query)
+    expect(q.observed).toEqual({})
+    expect(q.run.events).toEqual([])
+    expect(toFlat(q.predicted)).toEqual([0, 1])
+  })
+
+  it('gives a query the answers of the plain verbs and what was observed, from one search', () => {
+    const fitted = kNeighboursClassifier({ nNeighbors: 3, weights: 'distance' })
+      .withObservables({ fit: 'all', predict: 'all' })
+      .fit(data)
+    const { observed } = fitted
+    expect(toFlat(observed['solver/rows'].values)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    const q = fitted.query(query)
+    const near = fitted.neighbours(query)
+    expect(toFlat(q.observed['query/neighbours'].indices)).toEqual(toFlat(near.indices))
+    expect(toFlat(q.observed['query/neighbours'].distances)).toEqual(toFlat(near.distances))
+    expect([near.indices.dtype, near.indices.shape]).toEqual(['int32', [2, 3]])
+    expect(toFlat(q.proba)).toEqual(toFlat(fitted.predictProba(query)))
+    expect(toFlat(q.predicted)).toEqual(toFlat(fitted.predict(query)))
+    const votes = toFlat(q.observed['query/votes'])
+    const total = (row: number) => (votes[2 * row] as number) + (votes[2 * row + 1] as number)
+    expect(toFlat(q.proba)).toEqual(votes.map((v, i) => v / total(Math.floor(i / 2))))
+    expect(q.run.events.map((e) => (e.type === 'tensor' || e.type === 'message' ? e.type : e.type))).toEqual([
+      'run',
+      'message',
+      'tensor',
+      'end',
+    ])
+    const back = parseRun(exportRun(q.run))
+    expect(toFlat(readChannel(back, K_CLASSIFIER_CHANNELS, 'query/neighbours').indices)).toEqual(toFlat(near.indices))
+
+    // The input is read once for one search: a query reads it as often as one predict does, however much is asked of it.
+    let reads = 0
+    const row = [0, 0]
+    Object.defineProperty(row, 0, { enumerable: true, get: () => (++reads, 0.4) })
+    fitted.predict([row])
+    const once = reads
+    reads = 0
+    const again = fitted.query([row])
+    void [again.predicted, again.proba, again.predicted, again.observed['query/neighbours']]
+    expect(reads).toBe(once)
+  })
+
+  it('gives radius neighbours as values and offsets, and no votes to a query with none', () => {
+    const fitted = radiusNeighboursClassifier({ radius: 1.5, outlierLabel: -1 })
+      .withObservables({ predict: 'all' })
+      .fit(data)
+    const q = fitted.query([...query, [50, 50]])
+    const near = q.observed['query/neighbours']
+    expect(toFlat(near.offsets)).toEqual([0, 4, 8, 8])
+    expect(near.indices.shape).toEqual([8])
+    expect(toFlat(q.observed['query/votes']).slice(4)).toEqual([0, 0])
+    expect(toFlat(q.predicted)).toEqual([0, 1, -1])
+    const r = radiusNeighboursRegressor({ radius: 1.5 }).withObservables({ predict: 'all' }).fit(data)
+    const weights = r.query(query).observed['query/weights']
+    expect([weights.dtype, weights.shape]).toEqual(['float64', [8]])
+  })
+
+  it('keeps the choice through with, and lets a fitted model change what a query records', () => {
+    const chosen = kNeighboursRegressor({ nNeighbors: 2 }).withObservables({ predict: { 'query/weights': true } })
+    const fitted = chosen.with({ nNeighbors: 3 }).fit(data)
+    expect(Object.keys(fitted.query(query).observed)).toEqual(['query/weights'])
+    expect(fitted.query(query).observed['query/weights'].shape).toEqual([2, 3])
+    expect(fitted.withObservables({}).query(query).observed).toEqual({})
+    expect(Object.keys((chosen.hyperSpace as DictSpace).spaces)).toEqual(['nNeighbors', 'weights', 'metric'])
   })
 })
 

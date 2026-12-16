@@ -8,7 +8,7 @@
  */
 
 import type { Json } from '../../base/index.ts'
-import type { TensorLike } from '../../tensor/index.ts'
+import type { Tensor, TensorLike } from '../../tensor/index.ts'
 import {
   type ChannelChoices,
   type ChannelDecl,
@@ -31,7 +31,6 @@ import {
   type Subscription,
   scheduler,
   startRun,
-  type Written,
 } from '../../trace/index.ts'
 import type { FitOptions, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import {
@@ -55,7 +54,7 @@ export interface ModelChannels<F, Q> {
  */
 export interface PredictChain<A, Q> {
   readonly answers: { readonly [N in keyof A]: () => A[N] }
-  readonly channels: { readonly [N in keyof Q]: () => Written<Q[N]> }
+  readonly channels: { readonly [N in keyof Q]: () => Q[N] }
 }
 
 /** One query: the answers, each computed at most once; the predict channels switched on; and its tape. */
@@ -68,6 +67,20 @@ export type Query<A, Q, C> = { readonly [N in keyof A]: A[N] } & {
 export interface Queryable<A, Q, C> {
   /** Every answer about `x` in one object, with what was observed on the way; nothing is computed twice. */
   query(x: TensorLike): Query<A, Q, C>
+}
+
+/** The answers of a classifier's query. */
+export interface ClassifierAnswers {
+  /** The class of each query `[queries]`, what `predict` returns. */
+  readonly predicted: Tensor
+  /** The probability of every class for each query `[queries, classes]`, what `predictProba` returns. */
+  readonly proba: Tensor
+}
+
+/** The answers of a regressor's query. */
+export interface RegressorAnswers {
+  /** The value of each query `[queries]`, what `predict` returns. */
+  readonly predicted: Tensor
 }
 
 /** The choice of nothing: the default of `withObservables`. */
@@ -201,7 +214,7 @@ function queries<A, Q, C>(
  * const doubler = observable({
  *   name: 'doubler', kind: 'regressor', defaults: {},
  *   channels: {
- *     fit: { 'solver/rows': { ...stepChannel('rows seen', valueTypes.integer()), from: 'rows' } },
+ *     fit: { 'solver/rows': stepChannel('rows seen', valueTypes.integer()) },
  *     predict: { 'query/doubled': onceChannel('twice the input', valueTypes.float64(['queries'])) },
  *   },
  *   algorithm: () => ({ name: 'none', config: {}, init: () => 0, step: (s) => s, done: () => 'converged',

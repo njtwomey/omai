@@ -28,7 +28,8 @@ const doubler = observable<
   kind: 'regressor',
   defaults: {},
   channels: {
-    fit: { 'solver/rows': { ...stepChannel('rows seen', valueTypes.integer()), from: 'rows' } },
+    // The solver's own channel: the declaration adds its type.
+    fit: { 'solver/rows': stepChannel('rows seen', valueTypes.integer()) },
     predict: { 'query/doubled': onceChannel('twice the input', valueTypes.float64(['queries'])) },
   },
   algorithm: () => ({
@@ -77,13 +78,14 @@ describe('the observable base', () => {
 
   it('reads the fit channels back from the tape, and keeps the choice through with', () => {
     const chosen = doubler.withObservables({ fit: 'all' }).with({})
-    expect(toArray(chosen.fit(data).observed['solver/rows'].values)).toEqual([1, 2, 3])
+    // A session records the state it starts from as step 0, then one value per step.
+    expect(toArray(chosen.fit(data).observed['solver/rows'].values)).toEqual([0, 1, 2, 3])
     expect(() => chosen.fit(data, { logs: 'off' }).observed['solver/rows']).toThrow(/switched on/)
-    expect(toArray(chosen.fit(data, { explain: false }).observed['solver/rows'].values)).toEqual([1, 2, 3])
+    expect(toArray(chosen.fit(data, { explain: false }).observed['solver/rows'].values)).toEqual([0, 1, 2, 3])
     expect(() => chosen.revive({ n: 0 }).observed['solver/rows']).toThrow(/switched on/)
     const s = chosen.session(data, { mode: 'eager' })
     s.advance({ steps: 3 })
-    expect(s.run().events.filter((e) => e.type === 'metric')).toHaveLength(3)
+    expect(s.run().events.filter((e) => e.type === 'metric')).toHaveLength(4)
   })
 
   it('lists what it can report', () => {

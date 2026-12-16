@@ -98,7 +98,7 @@ export function channelInfo<V>(phase: ChannelPhase, table: ChannelTable<V>): rea
 
 const sourceOf = (d: ChannelDecl): Source<never> => {
   const { type, description } = d
-  const own = { description, declared: d, ...(d.from === undefined ? {} : { from: d.from }) }
+  const own = { description, declared: d }
   if (type.kind === 'number' || type.kind === 'boolean')
     return scalar({ ...own, ...(d.direction === undefined ? {} : { direction: d.direction }) })
   if (type.kind === 'tensor') return tensor({ ...own, role: 'output', shape: type.dims })
