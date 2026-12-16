@@ -3,7 +3,8 @@
 What a model can report while it fits and while it predicts, declared in one place with the type of every value, and
 recorded only when somebody asks. The support is in `lib/trace/shapes.ts`, `lib/trace/channels.ts` and
 `lib/learn/bases/observable.ts`. It sits on the log contract of the audit beside this file: a channel is a path of the
-contract, so it is logged, recorded and replayed like any other. `lib/learn/bases/observable.ts` wraps the iterative base,
+contract, so it is logged, recorded and replayed like any other. `lib/trace/observable-method.ts` adds channels to a
+`Method` (the inference methods of `probprog`, section 1.3), `lib/learn/bases/observable.ts` wraps the iterative base,
 `lib/learn/bases/observable-direct.ts` the estimators fitted in one call, `lib/learn/bases/observable-trainer.ts` the
 networks on the trainer base, and `lib/learn/bases/_observed.ts` holds what they share.
 
@@ -103,6 +104,25 @@ counter.
 - Timings differ between runs. They are on the tape and survive saving it to JSON, and nothing that compares tapes,
   golden files or example output reads them.
 
+### 1.3 Methods
+
+A `Method` has no model and no query: it has fit channels only, and they are read from a run.
+
+```ts
+const method = nutsMethod(model).withObservables({ fit: { 'mcmc/energy': true } })
+const run = session(method, { steps: 400, mode: 'eager' }).run()
+// { kind: 'series', steps, values }: the energies of the chains, a tensor at each step
+const energy = method.observed(run)['mcmc/energy']
+// The listing, as for an estimator.
+const description = nutsMethod(model).channels.fit['mcmc/energy'].description
+```
+
+`observableMethod(method, table)` adds this to any method. A method keeps recording its default paths with nothing
+switched on, so the tapes that pages and renderers read are unchanged, and `withObservables` records the chosen channels
+beside them. A session given its own `logs` records what they say. A method made from a kind given by name
+(`bayesianGamMethod`, and the methods of `methodKinds` once held as `AnyInferenceMethod`) has channels that the compiler
+does not know.
+
 ## 2. The rules
 
 1. Nothing is observed by default. A converted model with nothing switched on writes no channel and computes nothing
@@ -110,6 +130,7 @@ counter.
    (`observableTrainer`): a fit with nothing switched on records its training curves (`train/loss`, and with validation
    rows `eval/loss` and the `eval/` metrics once an epoch), so the `curves` record is always in its exposition.
    `observed` is still empty, and a channel switched on is recorded beside the curves. `explain: false` records none.
+   The other exception is a method (section 1.3), which records its default paths as it did before.
 2. A channel is declared once, in the table of its model: its name, whether it is written once or at every step, a
    description and its value type. `estimator.channels` lists them by name (section 1.1).
 3. Fit and predict have separate tables. A fit channel is on the fit tape (`model.run`), a predict channel on the tape
@@ -179,6 +200,13 @@ write('tree/depth', () => deepest(nodes))
 
 A report made once, at the end of a run, goes in the algorithm's `conclude(state, ctx)` (`tree/search` is written
 there).
+
+Besides tensors, numbers, flags, text and records, a channel may hold a list (`valueTypes.list`), a value under each of
+several names (`valueTypes.map`: the path ends in `*`, as in `svi/params/*`, and it is read back as one map a step) or
+plain data whose fields differ from one value to the next (`valueTypes.json`).
+
+For a method, the table is the fit table, the contract is made from it (`...channelSources(table)`, with the derived
+paths beside it) and the method is returned through `observableMethod`. `testing/method-channels.ts` holds the checks.
 
 ## 4. Converting a model
 
@@ -684,14 +712,33 @@ The models over weak labels. A fit reports its steps; a fit with nothing switche
 | elkanNoto                 | 'solver/labelFrequency', 'solver/prior' | 'query/score'                        |
 | multipleInstanceSvm       | 'solver/changes', 'solver/positives'    | 'query/score'                        |
 
+### Inference methods
+
+A method's channels are the paths it writes while it runs; the derived paths (`mp/posterior`, `svi/snapshot`) are
+computed when a step is viewed and are not channels.
+
+| methods                                                                                                   | fit channels                                                        |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| the kernel methods (`rwmMethod`, `hmcMethod`, `sliceMethod`, `aiesMethod`, `temperingMethod`, and the others) | 'mcmc/position', 'mcmc/logDensity', 'mcmc/stepSize', and more       |
+| nutsMethod                                                                                                | 'mcmc/treeDepth', 'mcmc/divergent', 'mcmc/energy', and more         |
+| gibbsMethod, emMethod, hybridMethod                                                                       | 'gibbs/value/*', 'em/estimate/*', and more                          |
+| the importance, sequential Monte Carlo, particle MCMC, ABC, nested and evidence methods                   | the weights, populations and estimates of each step                 |
+| the exact methods                                                                                         | the evidence                                                        |
+| epSpecMethod, vmpSpecMethod, bpSpecMethod                                                                 | 'mp/marginals', 'mp/message', 'mp/evidence' or 'mp/elbo', and more  |
+| epGridMethod, epMultiStartMethod                                                                          | the runs made so far and their evidence                             |
+| the `svi` methods                                                                                         | 'svi/elbo', 'svi/gradNorm', 'svi/params/*', 'svi/diag/*', and more  |
+| the other variational methods                                                                             | the bound and the movement of each method, its particles or iterate |
+| sbcMethod                                                                                                 | 'sbc/replications'                                                  |
+| bayesianGamMethod                                                                                         | those of the kind it wraps                                          |
+
 ## 6. What is converted
 
-The counts are of the estimators in the agent index: 276 of 398 are converted.
+The counts are of the estimators in the agent index: 343 of 398 are converted.
 
 | domain         | estimators | converted | converted names                                                                                          |
 | -------------- | ---------- | --------- | -------------------------------------------------------------------------------------------------------- |
 | learn          | 100        | 77        | all but the 23 named below                                                                               |
-| probprog       | 79         | 0         |                                                                                                          |
+| probprog       | 79         | 67        | all but the 12 ELBO estimators named below                                                               |
 | linear         | 40         | 40        | all of them                                                                                              |
 | ensembles      | 27         | 27        | all of them                                                                                              |
 | decomposition  | 23         | 22        | all but `convolutionalDictionaryMethod`                                                                  |
@@ -718,7 +765,7 @@ The counts are of the estimators in the agent index: 276 of 398 are converted.
 | survival       | 1          | 1         | all of them                                                                                              |
 | vision         | 1          | 1         | all of them                                                                                              |
 
-`probprog` is still to be done. The others named here stay on the ratchet:
+The others stay on the ratchet:
 
 | estimators                                                                                                                                                                     | why                                                                                                                  |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
@@ -729,6 +776,7 @@ The counts are of the estimators in the agent index: 276 of 398 are converted.
 | `convolutionalDictionaryMethod`, `fitFieldMethod`, `fitNerfMethod`, `fitSplatsMethod`                                                                                          | methods with a demonstration of their own: no dataset in, no fitted model, no query                                  |
 | `generalCrfOracle`, `graphOracle`, `hiddenStateOracle`, `partialLabelOracle`, `semiMarkovOracle`                                                                               | oracles that a structured learner calls: nothing is fitted                                                           |
 | `hutchinsonDiagonal`                                                                                                                                                           | a curvature estimate an optimiser calls: nothing is fitted                                                           |
+| `traceGraphElbo`, `traceEnumElbo`, `stlElbo`, `dregElbo` and the other eight ELBO estimators of `probprog/variational`                                                        | objectives the variational loop calls: nothing is fitted, and the methods that call them report their numbers        |
 | `maxAbsScaler`, `binarizer`, `functionTransformer`, `interactionFeatures`, `polynomialFeatures`, `labelEncoder`                                                                | closed-form fits that log nothing, with nothing between the input and the answer                                     |
 | `kMeansSmote`, `smoten`, `smotenc`, `svmSmote`, `editedNearestNeighbours`, `smoteEnn`, `smoteTomek`                                                                            | resamplers: no fit and no query; what they made, and from which rows, is in the result                               |
 | `varianceThreshold`, `selectKBest`, `selectPercentile`, `selectByPValue`, `selectFromModel`, `stabilitySelection`                                                              | selectors that log nothing of their own, and a query only keeps columns                                              |
