@@ -18,8 +18,10 @@ import { add, fromStorage, item, primalOf, type Tensor, toFlat, type Value } fro
 import {
   type Algorithm,
   type Contract,
+  contractSchema,
   defineContract,
   derived,
+  divergedIfNotFinite,
   type RunOptions,
   runAlgorithm,
   scalar,
@@ -260,12 +262,22 @@ export function nerfContract(model: NerfModel, data: NerfData, options: FitNerfO
   return defineContract({
     'nerf/loss': scalar({
       description: 'the batch loss: squared error of the coarse render plus that of the fine one',
+      direction: 'lower',
+      quantity: 'objective',
     }),
     'nerf/mse': scalar({
       description: 'the batch’s mean squared error of the model’s answer (the fine render when there is one)',
+      direction: 'lower',
     }),
-    'nerf/psnr': scalar({ description: 'the peak signal-to-noise ratio of the batch, in decibels' }),
-    'nerf/gradNorm': scalar({ description: 'the global norm of the gradient' }),
+    'nerf/psnr': scalar({
+      description: 'the peak signal-to-noise ratio of the batch, in decibels',
+      direction: 'higher',
+    }),
+    'nerf/gradNorm': scalar({
+      description: 'the global norm of the gradient',
+      direction: 'lower',
+      quantity: 'stationarity',
+    }),
     'nerf/render': derived<NerfState>({
       description: 'a view rendered by the model: colour, depth and opacity per pixel (args: view or heldOut)',
       cost: 'dear',
@@ -357,6 +369,7 @@ export function fitNerfAlgorithm(
   const optimizer = options.optimizer
   return {
     name: 'fit-nerf',
+    schema: contractSchema(nerfContract(model, data, options)),
     config: {
       optimizer: optimizer.name,
       batchRays: batch,
@@ -424,7 +437,7 @@ export function fitNerfAlgorithm(
         gradNorm,
       }
     },
-    done: (s) => (Number.isFinite(s.loss) ? undefined : 'diverged'),
+    done: (s) => divergedIfNotFinite(s.loss, s.gradNorm),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as NerfState,
   }

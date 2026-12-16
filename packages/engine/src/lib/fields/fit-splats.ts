@@ -28,8 +28,10 @@ import { add, fromStorage, item, mul, norm, primalOf, type Tensor, toFlat, type 
 import {
   type Algorithm,
   type Contract,
+  contractSchema,
   defineContract,
   derived,
+  divergedIfNotFinite,
   event,
   type RunOptions,
   runAlgorithm,
@@ -340,11 +342,25 @@ export function splatContract(data: NerfData): Contract<SplatState, SplatPath> {
     return { camera: data.cameras[v] as PinholeCamera, image: image(data.images, v) }
   }
   return defineContract({
-    'splats/loss': scalar({ description: 'the photometric loss of the step’s view (or pixels)' }),
-    'splats/mse': scalar({ description: 'the mean squared error of the step’s render against its target' }),
-    'splats/psnr': scalar({ description: 'the peak signal-to-noise ratio of the step’s render, in decibels' }),
+    'splats/loss': scalar({
+      description: 'the photometric loss of the step’s view (or pixels)',
+      direction: 'lower',
+      quantity: 'objective',
+    }),
+    'splats/mse': scalar({
+      description: 'the mean squared error of the step’s render against its target',
+      direction: 'lower',
+    }),
+    'splats/psnr': scalar({
+      description: 'the peak signal-to-noise ratio of the step’s render, in decibels',
+      direction: 'higher',
+    }),
     'splats/count': scalar({ description: 'the number of Gaussians' }),
-    'splats/gradNorm': scalar({ description: 'the global norm of the gradient' }),
+    'splats/gradNorm': scalar({
+      description: 'the global norm of the gradient',
+      direction: 'lower',
+      quantity: 'stationarity',
+    }),
     'splats/densify': event({
       description: 'the set was adapted: Gaussians cloned, split and pruned (counts in the context)',
     }),
@@ -500,8 +516,11 @@ export function fitSplatsAlgorithm(
     gradSum: zeros([gaussianCount(params)]) as Tensor,
     seen: zeros([gaussianCount(params)]) as Tensor,
   })
+  // Without density control there is no densification to report.
+  const declared = contractSchema(splatContract(data))
   return {
     name: 'fit-splats',
+    schema: d === undefined ? { ...declared, messages: {} } : declared,
     config: {
       gaussians: gaussianCount(initial),
       batchPixels: batch,
@@ -606,7 +625,7 @@ export function fitSplatsAlgorithm(
       ctx.log('splats/count', gaussianCount(params))
       return { params, optState, step, loss, mse: error, gradNorm, gradSum, seen }
     },
-    done: (s) => (Number.isFinite(s.loss) ? undefined : 'diverged'),
+    done: (s) => divergedIfNotFinite(s.loss, s.gradNorm),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SplatState,
   }
