@@ -152,6 +152,21 @@ function expectStationary(
       }
 }
 
+/**
+ * lgamma of a coordinate the brute-force rule meets again and again: it visits the few nodes of each belief once for every
+ * combination of the others, so a shape of a product grid is looked up (the same number from the same function) instead of recomputed.
+ */
+const cachedLgamma = (): ((x: number) => number) => {
+  const seen = new Map<number, number>()
+  return (x) => {
+    const known = seen.get(x)
+    if (known !== undefined) return known
+    const value = lgammaOf(x)
+    seen.set(x, value)
+    return value
+  }
+}
+
 const g = (mean: number, variance: number): number[] => [...M.gaussianEta(mean, variance)]
 const lgam = (shape: number, rate: number): number[] => [...M.gammaEta(shape, rate)]
 
@@ -471,6 +486,7 @@ describe('the softmax beyond six classes (the auxiliary rule: no product grid)',
 
 describe('a beta with two random shapes', () => {
   it('beta-two-shapes: gamma shapes, non-conjugate in both', () => {
+    const lgamma = cachedLgamma()
     expectStationary({
       free: [
         { name: 'p', kind: 'beta', prior: [...M.betaEta(2.5, 1.5)], panels: 8 },
@@ -481,8 +497,8 @@ describe('a beta with two random shapes', () => {
       args: ['p', 'a', 'b'],
       logf: ([p, a, b]) =>
         lgammaOf((a as number) + (b as number)) -
-        lgammaOf(a as number) -
-        lgammaOf(b as number) +
+        lgamma(a as number) -
+        lgamma(b as number) +
         ((a as number) - 1) * Math.log(p as number) +
         ((b as number) - 1) * Math.log(1 - (p as number)),
     })
