@@ -14,7 +14,7 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
-import { type Algorithm, type Observation, stateFromJson, stateToJson } from '../../trace/index.ts'
+import { type Algorithm, channels, type Observation, stateFromJson, stateToJson } from '../../trace/index.ts'
 import { ParameterError } from '../core/errors.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import type { Arg, Eta } from '../core/types.ts'
@@ -382,7 +382,7 @@ export function structuredVmpAlgorithm(
 
   return {
     ...base,
-    schema: { ...base.schema, metrics: declared },
+    schema: channels({ ...base.schema, metrics: declared }),
     name: 'structured-vmp',
     config: { ...(base.config as Record<string, Json>), groups: found.map((p) => [...p]) } as Json,
     init: (key) => ({ ...base.init(key), joint: empty }),
