@@ -5,7 +5,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type Algorithm, runAlgorithm, type TracePolicy, type Tracer } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, type TracePolicy, type Tracer, toleranceStop } from '../trace/index.ts'
 import type { Grammar, GrammarSymbol, ParseTree, Production } from './parsing.ts'
 
 /** The best item of a span: its probability and how it was built. */
@@ -311,6 +311,20 @@ export function pcfgEmAlgorithm(
   return {
     name: 'pcfgEm',
     config: { sentences: sentences.length, productions: g.productions.length } as Json,
+    schema: channels({
+      metrics: {
+        logLikelihood: {
+          description: 'log-likelihood of the sentences under the grammar',
+          direction: 'higher',
+          quantity: 'objective',
+        },
+        improvement: {
+          description: 'the rise of the log-likelihood in the step',
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
+    }),
     init: () => ({ grammar: g, logLikelihood: loglik(g), improvement: Number.POSITIVE_INFINITY }),
     step: (state) => {
       const totals = new Array<number>(state.grammar.productions.length).fill(0)
@@ -327,8 +341,20 @@ export function pcfgEmAlgorithm(
       const ll = loglik(grammar)
       return { grammar, logLikelihood: ll, improvement: ll - state.logLikelihood }
     },
-    done: (s) => (s.improvement < tol ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { logLikelihood: s.logLikelihood } }),
+    done: (s) => {
+      if (Number.isNaN(s.improvement)) return 'diverged'
+      return s.improvement < tol ? 'converged' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the log-likelihood is not a number'
+      return status === 'converged' ? toleranceStop('the log-likelihood stopped rising', s.improvement, tol) : undefined
+    },
+    observe: (s) => ({
+      metrics: {
+        logLikelihood: s.logLikelihood,
+        ...(Number.isFinite(s.improvement) ? { improvement: s.improvement } : {}),
+      },
+    }),
   }
 }
 

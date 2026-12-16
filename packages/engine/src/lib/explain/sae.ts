@@ -11,12 +11,13 @@ import { valueAndGrad } from '../autodiff/index.ts'
 import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { matrixView } from '../learn/validation.ts'
-import { adam, applyUpdates, type LearningRate } from '../optim/index.ts'
+import { adam, applyUpdates, globalNorm, type LearningRate } from '../optim/index.ts'
 import { type Key, normal, permutation } from '../random/index.ts'
 import {
   add,
   asTensor,
   fromStorage,
+  item,
   matmul,
   mean,
   mul,
@@ -33,11 +34,14 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   scalar,
   stateFromJson,
   stateToJson,
   tensor as tensorSource,
+  withContract,
 } from '../trace/index.ts'
 import { topkMask } from './_sparse-code.ts'
 
@@ -85,13 +89,19 @@ export interface SaeState {
 }
 
 /** The paths of {@link saeAlgorithm}. */
-export type SaePath = 'sae/loss' | 'sae/reconstruction' | 'sae/l0' | 'sae/dead' | 'sae/dictionary'
+export type SaePath = 'sae/loss' | 'sae/gradNorm' | 'sae/reconstruction' | 'sae/l0' | 'sae/dead' | 'sae/dictionary'
 
 /** What a sparse-autoencoder run logs. */
 export const saeContract: Contract<SaeState, SaePath> = defineContract({
   'sae/loss': scalar({
     description: 'the objective on the batch: reconstruction plus the L1 penalty',
     direction: 'lower',
+    quantity: 'objective',
+  }),
+  'sae/gradNorm': scalar({
+    description: 'the L2 norm of the gradient of the objective',
+    direction: 'lower',
+    quantity: 'stationarity',
   }),
   'sae/reconstruction': scalar({
     description: 'the mean squared reconstruction error over the data',
@@ -265,6 +275,7 @@ export function saeAlgorithm(activations: TensorLike, options: SaeOptions): Algo
       const rows = indices === undefined ? x : rowsOf(indices)
       const vg = valueAndGrad<SaeParams>((p) => objective(p, rows))
       const { value, grad } = vg(s.params)
+      if (ctx.wants('sae/gradNorm')) ctx.log('sae/gradNorm', item(globalNorm(grad)))
       const { updates, state } = optimiser.update(grad, s.optimiser as unknown[], s.params)
       const moved = applyUpdates(s.params, updates) as SaeParams
       let params: SaeParams = {
@@ -325,7 +336,29 @@ export function saeAlgorithm(activations: TensorLike, options: SaeOptions): Algo
       if (ctx.wants('sae/dictionary')) ctx.log('sae/dictionary', asTensor(params.decoder) as Tensor)
       return { params, optimiser: opt, step: t, loss, ...stats }
     },
-    done: (s) => (s.step >= steps ? 'completed' : undefined),
+    done: (s) =>
+      (s.step > 0 ? divergedIfNotFinite(s.loss, s.reconstruction) : undefined) ??
+      (s.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the loss is not finite' : 'every training step has been taken',
+    schema: withContract(
+      channels({
+        metrics: {
+          loss: { description: 'the objective on the batch', direction: 'lower', quantity: 'objective' },
+          reconstruction: { description: 'the mean squared reconstruction error', direction: 'lower' },
+          l0: { description: 'the mean number of active features per vector' },
+          dead: { description: 'the number of features that fire on no input' },
+        },
+        tensors: {
+          dictionary: {
+            role: 'param',
+            shape: ['features', 'dim'],
+            description: 'the dictionary directions, one per row',
+          },
+        },
+      }),
+      saeContract,
+    ),
     observe: (s) => ({
       metrics: { loss: s.loss, reconstruction: s.reconstruction, l0: s.l0, dead: s.dead },
       tensors: { dictionary: { role: 'param', value: s.params.decoder } },

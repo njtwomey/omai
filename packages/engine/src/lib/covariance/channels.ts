@@ -203,6 +203,7 @@ export const SPECTRAL_CLEANING_FIT: ChannelTable<SpectralCleaningFitChannels> = 
 export interface McdFitChannels {
   readonly 'solver/determinant': RealSteps
   readonly 'solver/logdet': RealSteps
+  readonly 'solver/change': RealSteps
   readonly 'solver/subset': TensorSteps<'int32'>
 }
 
@@ -210,11 +211,13 @@ export interface McdFitChannels {
 export const MCD_FIT: ChannelTable<McdFitChannels> = {
   'solver/determinant': real('determinant of the estimated covariance'),
   'solver/logdet': logdet,
+  'solver/change': real('the fall of the log-determinant in the step'),
   'solver/subset': int32('the rows of the support the covariance is computed from', 'support'),
 }
 
 /** The fit channels of `ellipticEnvelope`, whose other covariance methods have no subset. */
 export const ENVELOPE_FIT: ChannelTable<McdFitChannels> = {
   ...MCD_FIT,
+  'solver/change': onlyWhen('the minimum covariance determinant', MCD_FIT['solver/change']),
   'solver/subset': onlyWhen('the minimum covariance determinant', MCD_FIT['solver/subset']),
 }

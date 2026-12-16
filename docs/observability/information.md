@@ -5,13 +5,13 @@ Searched first and reused: the case builders, `failureFixture`, `contractSchema`
 
 ## 1. Numbers
 
-| what                              | count                                                                                        |
-| --------------------------------- | -------------------------------------------------------------------------------------------- |
-| entries tagged `@index algorithm` | 16                                                                                           |
+| what                              | count                                                                                         |
+| --------------------------------- | --------------------------------------------------------------------------------------------- |
+| entries tagged `@index algorithm` | 16                                                                                            |
 | cases                             | 18: the 16, belief propagation, and Reed-Solomon decoding once past what the code can correct |
-| indexed, not covered              | 0                                                                                            |
-| exemptions left                   | none                                                                                         |
-| failure fixtures                  | 3 (rate-distortion, belief propagation, soft Viterbi)                                        |
+| indexed, not covered              | 0                                                                                             |
+| exemptions left                   | none                                                                                          |
+| failure fixtures                  | 3 (rate-distortion, belief propagation, soft Viterbi)                                         |
 
 ## 2. Judgements
 

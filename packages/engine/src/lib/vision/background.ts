@@ -6,7 +6,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../trace/index.ts'
 import { greyOf, rasterOf, rasterTensor } from './_image.ts'
 
 /**
@@ -91,7 +91,12 @@ export function runningAverageAlgorithm(
       for (let i = 0; i < model.length; i++) model[i] = (1 - alpha) * (s.model[i] ?? 0) + alpha * (x[i] ?? 0)
       return { frame: s.frame + 1, model, foreground }
     },
-    done: (s) => (s.frame >= planes.length ? 'converged' : undefined),
+    done: (s) => {
+      if (s.frame < planes.length) return undefined
+      return divergedIfNotFinite(s.model) ?? 'converged'
+    },
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the background model is not finite' : 'every frame has been processed',
     observe: (s) => ({ metrics: { foreground: fraction(s.foreground) } }),
   }
 }
@@ -203,7 +208,12 @@ export function mixtureBackgroundAlgorithm(
       if (s.frame === 0) foreground.fill(0)
       return { frame: s.frame + 1, model, foreground }
     },
-    done: (s) => (s.frame >= planes.length ? 'converged' : undefined),
+    done: (s) => {
+      if (s.frame < planes.length) return undefined
+      return divergedIfNotFinite(s.model) ?? 'converged'
+    },
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the background model is not finite' : 'every frame has been processed',
     observe: (s) => ({ metrics: { foreground: fraction(s.foreground) } }),
   }
 }

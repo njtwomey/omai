@@ -34,6 +34,7 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  toleranceStop,
 } from '../../trace/index.ts'
 import { assertDamping } from '../core/_messages.ts'
 import { ParameterError } from '../core/errors.ts'
@@ -298,7 +299,12 @@ export const ampContract: Contract<AmpState, AmpPath> = defineContract({
     from: 'mse',
     description: 'the mean squared error of the estimate against the true signal (when it is given)',
   }),
-  'amp/change': scalar({ from: 'change', description: 'the relative change of the estimate over the last iteration' }),
+  'amp/change': scalar({
+    from: 'change',
+    description: 'the relative change of the estimate over the last iteration',
+    direction: 'lower',
+    quantity: 'change',
+  }),
   'amp/iteration': scalar({ from: 'iteration', description: 'completed iterations' }),
   'amp/marginals': message({ from: 'marginals', description: 'the posterior mean and variance of every entry' }),
   'amp/frame': frame({ description: 'the posterior mean and variance of every entry' }),
@@ -391,9 +397,18 @@ export function ampAlgorithm(problem: AmpProblem, options: AmpOptions): Algorith
     schema: channels({
       metrics: {
         tau2: { description: 'the noise variance of the effective channel, |z|^2 / M' },
-        stateEvolution: { description: 'the noise variance the state evolution predicts' },
-        mse: { description: 'the mean squared error against the true signal', direction: 'lower' },
-        change: { description: 'the relative change of the estimate over the last iteration' },
+        // The prediction needs the noise variance and the error needs the truth: without them a run writes neither.
+        ...(predicted === undefined
+          ? {}
+          : { stateEvolution: { description: 'the noise variance the state evolution predicts' } }),
+        ...(truth === undefined
+          ? {}
+          : { mse: { description: 'the mean squared error against the true signal', direction: 'lower' as const } }),
+        change: {
+          description: 'the relative change of the estimate over the last iteration',
+          direction: 'lower',
+          quantity: 'change',
+        },
         iteration: { description: 'completed iterations' },
       },
       messages: { marginals: { description: 'the posterior mean and variance of every entry' } },
@@ -429,6 +444,11 @@ export function ampAlgorithm(problem: AmpProblem, options: AmpOptions): Algorith
       if (state.x.some((v) => !Number.isFinite(v)) || !Number.isFinite(state.tau2)) return 'diverged'
       if (state.iteration >= 1 && state.change < tol) return 'converged'
       return state.iteration >= maxIterations ? 'completed' : undefined
+    },
+    reason: (state, _t, status) => {
+      if (status === 'diverged') return 'the estimate or its effective noise is not finite'
+      if (status === 'converged') return toleranceStop('relative change below tolerance', state.change, tol)
+      return 'the iteration cap was reached'
     },
     observe: (state) => {
       const marginals = marginalOf(state)

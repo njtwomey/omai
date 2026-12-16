@@ -9,7 +9,16 @@
 import { OmaiError } from '../base/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { asTensor, type TensorLike, toArray } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 import { graphicalLasso, graphicalLassoObjective } from './graphical-lasso.ts'
 
 /** Options of {@link adaptiveGraphicalLassoAlgorithm}. */
@@ -99,13 +108,14 @@ export function adaptiveGraphicalLassoAlgorithm(
     config: { alpha, gamma, epsilon, rounds },
     schema: channels({
       metrics: {
-        gap: { description: 'the primal-dual gap of the round', direction: 'lower' },
+        gap: { description: 'the primal-dual gap of the round', direction: 'lower', quantity: 'stationarity' },
         objective: {
           description: 'the weighted L1-penalised negative log-likelihood of the round',
           direction: 'lower',
+          quantity: 'objective',
         },
         edges: { description: 'the number of active off-diagonal edges in the precision matrix' },
-        change: { description: 'the largest change of a precision entry since the previous round' },
+        change: { description: 'the largest change of a precision entry since the previous round', quantity: 'change' },
       },
       tensors: {
         precision: { role: 'param', description: 'the sparse precision matrix', shape: ['p', 'p'] },
@@ -156,7 +166,14 @@ export function adaptiveGraphicalLassoAlgorithm(
         change,
       }
     },
-    done: (st) => (st.round >= rounds ? 'converged' : undefined),
+    done: (st) => {
+      if (divergedIfNotFinite(st.precision.flat())) return 'diverged'
+      return st.round >= rounds ? 'converged' : undefined
+    },
+    reason: (_st, _t, status) => {
+      if (status === 'diverged') return 'the precision matrix is not finite'
+      return status === 'converged' ? 'every reweighting round has been run' : undefined
+    },
     observe: (st) => ({
       metrics: {
         edges: edges(st.precision),
@@ -194,10 +211,13 @@ export function adaptiveGraphicalLassoAlgorithm(
 export function adaptiveGraphicalLasso(
   s: TensorLike,
   alpha: number,
-  options: AdaptiveGraphicalLassoOptions = {},
+  options: AdaptiveGraphicalLassoOptions & TraceTarget = {},
 ): AdaptiveGraphicalLassoState & { readonly rounds: number } {
   const rows = toArray(asTensor(s)) as number[][]
   const rounds = options.rounds ?? 1
-  const out = runAlgorithm(adaptiveGraphicalLassoAlgorithm(rows, alpha, options), { maxSteps: rounds + 1 })
+  const out = runAlgorithm(adaptiveGraphicalLassoAlgorithm(rows, alpha, options), {
+    maxSteps: rounds + 1,
+    ...traceTarget(options),
+  })
   return { ...out.state, rounds: out.state.round }
 }

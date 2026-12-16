@@ -5,13 +5,13 @@ Searched first and reused: the case builders, `failureFixture`, `withContract`, 
 
 ## 1. Numbers
 
-| what                              | count                                                                     |
-| --------------------------------- | ------------------------------------------------------------------------- |
-| entries tagged `@index algorithm` | 5 (3 before this round)                                                   |
-| cases                             | 15: 5 algorithms and 10 functions that fit, search or play in one call    |
-| indexed, not covered              | 0                                                                         |
+| what                              | count                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------ |
+| entries tagged `@index algorithm` | 5 (3 before this round)                                                  |
+| cases                             | 15: 5 algorithms and 10 functions that fit, search or play in one call   |
+| indexed, not covered              | 0                                                                        |
 | exemptions left                   | `R10.labels` on the two reductions, as algorithm and as function (FA-D1) |
-| failure fixtures                  | 3                                                                         |
+| failure fixtures                  | 3                                                                        |
 
 ## 2. Judgements
 

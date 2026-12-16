@@ -13,11 +13,17 @@ import { asTensor, mul, type Tensor, type TensorLike, toFlat } from '../tensor/i
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
+  runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   tensor as tensorSource,
+  traceTarget,
+  withContract,
 } from '../trace/index.ts'
 import { explanationSimilarity, type SimilarityMetric } from './evaluation.ts'
 
@@ -25,7 +31,7 @@ import { explanationSimilarity, type SimilarityMetric } from './evaluation.ts'
 export type ParameterExplainer = (params: readonly Tensor[]) => readonly number[]
 
 /** Options of {@link randomisationTestAlgorithm}. */
-export interface RandomisationOptions {
+export interface RandomisationOptions extends TraceTarget {
   /** `cascading` (default) randomises from the output layer down, keeping earlier randomisations; `independent` one layer at a time. */
   readonly order?: 'cascading' | 'independent'
   /** How the maps are compared (default Spearman's correlation of absolute values, as the paper). */
@@ -126,7 +132,22 @@ export function randomisationTestAlgorithm(
         step: s.step + 1,
       }
     },
-    done: (s) => (s.step >= layers ? 'completed' : undefined),
+    done: (s) => (s.step >= layers ? (divergedIfNotFinite(toFlat(asTensor(s.map))) ?? 'completed') : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'an entry of the saliency map is not finite' : 'every layer has been randomised',
+    schema: withContract(
+      channels({
+        metrics: { similarity: { description: 'the similarity of the map to the trained model’s' } },
+        tensors: {
+          map: {
+            role: 'output',
+            shape: ['features'],
+            description: 'the saliency map of the model as randomised so far',
+          },
+        },
+      }),
+      randomisationContract,
+    ),
     observe: (s) => ({
       metrics: { similarity: s.similarity[s.similarity.length - 1] ?? 1 },
       tensors: { map: { role: 'output', value: s.map } },
@@ -166,9 +187,7 @@ export function modelRandomisationTest(
   options: RandomisationOptions,
 ): RandomisationResult {
   const alg = randomisationTestAlgorithm(explain, params, options)
-  let s = alg.init(options.key)
-  const ctx = { t: 0, key: options.key, log: () => undefined, wants: () => false, emit: () => undefined } as never
-  while (alg.done?.(s, s.step) === undefined) s = alg.step(s, ctx)
+  const s = runAlgorithm(alg, { maxSteps: params.length, key: options.key, ...traceTarget(options) }).state
   return { layers: s.randomised, similarity: s.similarity }
 }
 

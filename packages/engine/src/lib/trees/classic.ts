@@ -18,7 +18,16 @@ import { encodeLabels, type MatrixView, matrixView, rowsOf, sampleWeightsOf } fr
 import { choice, dict, int, real } from '../space/index.ts'
 import { chi2Contingency } from '../stats/tests/contingency.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, type Contract, channelWriter, derived, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channelSources,
+  channelWriter,
+  contractSchema,
+  derived,
+  stateFromJson,
+  stateToJson,
+} from '../trace/index.ts'
 import { CLASSIC_FIT, CLASSIC_PREDICT, type ClassicFitChannels, type ClassicPredictChannels } from './channels.ts'
 
 /** Which classic grower. */
@@ -306,6 +315,13 @@ export function classicTreeAlgorithm(
   }
   return {
     name: `classicTree-${options.mode}`,
+    // Only CHAID merges categories.
+    schema:
+      options.mode === 'chaid'
+        ? contractSchema(channelSources(CLASSIC_FIT))
+        : contractSchema(
+            channelSources({ 'tree/split': CLASSIC_FIT['tree/split'], 'tree/leaves': CLASSIC_FIT['tree/leaves'] }),
+          ),
     config: { mode: options.mode },
     init: () => ({
       nodes: [
@@ -410,6 +426,7 @@ export function classicTreeAlgorithm(
       return { nodes, open }
     },
     done: (s) => (s.open.length === 0 ? 'converged' : undefined),
+    reason: () => 'no node is left to split',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ClassicState,
   }

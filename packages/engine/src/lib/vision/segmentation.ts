@@ -15,16 +15,21 @@ import {
   type Contract,
   channels,
   defineContract,
+  divergedIfNotFinite,
   type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   tensor as tensorSource,
+  toleranceStop,
+  traceTarget,
+  withContract,
 } from '../trace/index.ts'
 import { imageTensor, type Raster, rasterOf, rasterTensor } from './_image.ts'
 import { rgbToLab } from './colour.ts'
-import type { GreedyPath } from './greedy-contract.ts'
+import { type GreedyPath, greedyContract } from './greedy-contract.ts'
 
 /** The state of {@link slicAlgorithm}: cluster centres (features then row, column) and pixel labels. */
 export interface SlicState {
@@ -89,11 +94,14 @@ export function slicAlgorithm(x: TensorLike, options: SlicOptions = {}): Algorit
   // A grid of about k cells shaped like the image.
   const cols = Math.max(1, Math.round(Math.sqrt((k * w) / h)))
   const rows = Math.max(1, Math.round(k / cols))
+  const lost = divergedIfNotFinite(f.data) !== undefined
   return {
     name: 'slic',
     config: { nSegments: k, compactness: m } as Json,
     schema: channels({
-      metrics: { moved: { description: 'largest centre movement of the update', direction: 'lower' } },
+      metrics: {
+        moved: { description: 'largest centre movement of the update', direction: 'lower', quantity: 'change' },
+      },
       tensors: { labels: { role: 'state', description: 'the superpixel of each pixel', shape: ['h', 'w'] } },
     }),
     init: () => {
@@ -159,9 +167,17 @@ export function slicAlgorithm(x: TensorLike, options: SlicOptions = {}): Algorit
       })
       return { centres, labels, moved }
     },
-    done: (s) => (s.moved < 1e-3 ? 'converged' : undefined),
+    done: (s) => {
+      // The centres start with no movement to speak of; after an update the image is known to be finite or not.
+      if (lost && s.moved !== Number.POSITIVE_INFINITY) return 'diverged'
+      return s.moved < 1e-3 ? 'converged' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'a pixel of the image is not finite'
+      return status === 'converged' ? toleranceStop('the centres stopped moving', s.moved, 1e-3) : undefined
+    },
     observe: (s) => ({
-      metrics: { moved: Number.isFinite(s.moved) ? s.moved : -1 },
+      metrics: { ...(Number.isFinite(s.moved) ? { moved: s.moved } : {}) },
       tensors: { labels: { role: 'state', value: Array.from(s.labels), shape: [h, w] } },
     }),
   }
@@ -327,9 +343,14 @@ export function regionGrowingAlgorithm(
     ] as const)
       if (yy >= 0 && yy < h && x2 >= 0 && x2 < w && (st.labels[yy * w + x2] ?? 0) === 0) push(st, yy * w + x2, reg)
   }
+  const lost = divergedIfNotFinite(r.data) !== undefined
   return {
     name: 'vision/region-growing',
     config: { seeds: seeds.length, threshold: thr, h, w },
+    schema: withContract(channels({}), {
+      'region/pixel': greedyContract['region/pixel'],
+      'region/mean': greedyContract['region/mean'],
+    }),
     init: () => {
       const st: RegionGrowingState = {
         h,
@@ -356,7 +377,14 @@ export function regionGrowingAlgorithm(
       ctx.log('region/mean', d)
       return st
     },
-    done: (st) => (st.frontier.length === 0 ? 'converged' : undefined),
+    done: (st) => {
+      if (st.frontier.length > 0) return undefined
+      return lost ? 'diverged' : 'converged'
+    },
+    reason: (_st, _t, status) =>
+      status === 'diverged'
+        ? 'a pixel of the image is not finite'
+        : 'no pixel next to a region is within the threshold',
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as RegionGrowingState,
   }
@@ -400,10 +428,13 @@ export function regionLabels(state: RegionGrowingState): Tensor {
 export function regionGrowing(
   x: TensorLike,
   seeds: readonly (readonly [number, number])[],
-  options: { readonly threshold?: number } = {},
+  options: { readonly threshold?: number } & TraceTarget = {},
 ): Tensor {
   return regionLabels(
-    runAlgorithm(regionGrowingAlgorithm(x, seeds, options), { maxSteps: Number.MAX_SAFE_INTEGER }).state,
+    runAlgorithm(regionGrowingAlgorithm(x, seeds, options), {
+      maxSteps: Number.MAX_SAFE_INTEGER,
+      ...traceTarget(options),
+    }).state,
   )
 }
 
@@ -595,9 +626,20 @@ export function meanShiftSegmentationAlgorithm(
   const iters = options.maxIter ?? 10
   const d = c + 2
   const regionsOf = (labels: Float64Array): number => labels.reduce((m, v) => Math.max(m, v), -1) + 1
+  const lost = divergedIfNotFinite(r.data) !== undefined
   return {
     name: 'meanShiftSegmentation',
     config: { spatialRadius: sp, colourRadius: sr, maxIter: iters } as Json,
+    schema: withContract(
+      channels({
+        metrics: {
+          moving: { description: 'pixels whose mode is still moving', direction: 'lower', quantity: 'change' },
+          regions: { description: 'regions of the grouped modes' },
+        },
+        tensors: { labels: { role: 'output', shape: ['h', 'w'], description: 'the region of each pixel' } },
+      }),
+      meanShiftSegmentationContract,
+    ),
     init: () => {
       const modes = new Float64Array(h * w * d)
       for (let p = 0; p < h * w; p++) modes.set(startingMode(r, p), p * d)
@@ -624,7 +666,14 @@ export function meanShiftSegmentationAlgorithm(
       if (ctx.wants('shift/labels')) ctx.log('shift/labels', imageTensor(labels, h, w))
       return { modes, settled, moving, labels, regions, iteration: s.iteration + 1 }
     },
-    done: (s) => (s.iteration > 0 && s.moving === 0 ? 'converged' : s.iteration >= iters ? 'completed' : undefined),
+    done: (s) => {
+      const end = s.iteration > 0 && s.moving === 0 ? 'converged' : s.iteration >= iters ? 'completed' : undefined
+      return end !== undefined && lost ? 'diverged' : end
+    },
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'a pixel of the image is not finite'
+      return status === 'converged' ? 'every mode has settled' : `every mean-shift iteration has been run (${iters})`
+    },
     observe: (s) => ({
       metrics: { moving: s.moving, regions: s.regions },
       tensors: { labels: { role: 'output', value: s.labels, shape: [h, w] } },
@@ -654,14 +703,17 @@ export function meanShiftSegmentationAlgorithm(
 export function kmeansQuantise(
   x: TensorLike,
   k: number,
-  options: { readonly key?: Key; readonly maxIter?: number } = {},
+  options: { readonly key?: Key; readonly maxIter?: number } & TraceTarget = {},
 ): { readonly image: Tensor; readonly labels: Tensor; readonly palette: number[][] } {
   const r = rasterOf(x, 'kmeansQuantise')
   const n = r.h * r.w
   if (!(Number.isInteger(k) && k >= 1 && k <= n)) throw new OmaiError('value', 'kmeansQuantise: k must be in 1..pixels')
   const rows = Array.from({ length: n }, (_, i) => Array.from(r.data.subarray(i * r.c, (i + 1) * r.c)))
   const init = initialCentres(rows, k, 'k-means++', options.key ?? makeKey(0))
-  const st = runAlgorithm(lloydAlgorithm(rows, init), { maxSteps: options.maxIter ?? 50 }).state
+  const st = runAlgorithm(lloydAlgorithm(rows, init), {
+    maxSteps: options.maxIter ?? 50,
+    ...traceTarget(options),
+  }).state
   const palette = st.centres.map((c) => [...c])
   const out = new Float64Array(n * r.c)
   for (const [i, l] of st.labels.entries()) out.set(palette[l] ?? [], i * r.c)

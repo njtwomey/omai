@@ -21,7 +21,9 @@ import type { TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channelSources,
   channelWriter,
+  contractSchema,
   derived,
   type Steps,
   stateFromJson,
@@ -270,6 +272,7 @@ export function hoeffdingTreeAlgorithm(
   return {
     name: 'hoeffdingTree',
     config: { gracePeriod: options.gracePeriod, delta: options.delta },
+    schema: contractSchema(channelSources(HOEFFDING_FIT)),
     init: () => ({
       nodes: [
         {
@@ -364,6 +367,7 @@ export function hoeffdingTreeAlgorithm(
       return { nodes, seen, correct }
     },
     done: (s) => (s.seen >= options.passes * m.n ? 'completed' : undefined),
+    reason: () => 'every pass over the data is made',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as HoeffdingState,
   }

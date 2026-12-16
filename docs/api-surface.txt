@@ -5,7 +5,7 @@ omai-engine/base	89	ede79f773557
 omai-engine/causal	145	d7654979b881
 omai-engine/cluster	232	97dce1ab9b92
 omai-engine/context	11	172aca3d0e69
-omai-engine/covariance	205	3829bde19565
+omai-engine/covariance	205	83e975b04c75
 omai-engine/data	253	0c9813a43cc0
 omai-engine/datasets	384	0fdfcb3508ce
 omai-engine/datasets/outlines	14	320562518bb3
@@ -26,7 +26,7 @@ omai-engine/dynamics/pde	142	b420e2fd302d
 omai-engine/embedding	74	d037776f33d6
 omai-engine/ensembles	200	862ef3a32848
 omai-engine/environments	277	587078ebd86f
-omai-engine/explain	420	71f0642af6a9
+omai-engine/explain	420	ab6c3bd3988c
 omai-engine/exposition	318	b526e4d26117
 omai-engine/fairness	205	5baf75b43776
 omai-engine/fields	117	c5cfdddb8334
@@ -47,7 +47,7 @@ omai-engine/logic	435	babced02c9c7
 omai-engine/logic/ilp	65	e55805f239eb
 omai-engine/losses	220	5feb051d7a19
 omai-engine/manifold	105	2b90a0c9cb0e
-omai-engine/message-passing	414	8b5751ee2c2b
+omai-engine/message-passing	414	15a95db69294
 omai-engine/metrics	351	6724ce0d0514
 omai-engine/mixture	51	e69db5c2b71e
 omai-engine/nn	1093	f8e6e0469af7
@@ -102,13 +102,13 @@ omai-engine/svm	62	0d38827f12a9
 omai-engine/symbolic	171	ea1b7caa7ab7
 omai-engine/systems	123	554bc10ec83e
 omai-engine/tensor	263	cbfc4a8636d0
-omai-engine/text	366	79c2199d3d63
-omai-engine/text/subword	32	544e2a9ad3ce
+omai-engine/text	366	0a33f6a69e76
+omai-engine/text/subword	32	434bef8f6be7
 omai-engine/timeseries	313	8b3857af9a46
 omai-engine/trace	272	8f64a793bcad
-omai-engine/trees	267	b34d81d9b7d9
+omai-engine/trees	267	9023392bafe1
 omai-engine/tune	177	dfe0ffcb90ec
-omai-engine/vision	350	6437bbd7733e
+omai-engine/vision	350	60be9d8d450c
 omai-engine/worlds	145	3da0abe7df1b
 omai-meta/concepts	2	24f549c806df
 omai-meta/extract	38	73f918d90002
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	23380	404bcbfeb153
+total	23380	ba432cc19ba8

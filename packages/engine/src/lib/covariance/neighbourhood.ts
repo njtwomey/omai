@@ -8,10 +8,20 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { matrixView } from '../learn/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { lassoCoordinateDescent, linprog } from '../optim/index.ts'
 import { asTensor, item, type TensorLike, toArray } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 import { precisionGraph } from './evaluation.ts'
 
 /** How the two regressions of a pair of nodes are joined into one edge. */
@@ -75,6 +85,8 @@ function standardised(x: TensorLike, standardise: boolean): { z: number[][]; n: 
   const n = rows.length
   const p = rows[0]?.length ?? 0
   if (n < 3 || p < 2) throw new OmaiError('shape', 'neighbourhoodSelection: need at least 3 rows and 2 columns')
+  // Refuses an entry that is not a number, as the other estimators of the area do.
+  matrixView(x, 'neighbourhoodSelection')
   const mean = Array.from({ length: p }, (_, j) => rows.reduce((s, r) => s + (r[j] ?? 0), 0) / n)
   const sd = Array.from({ length: p }, (_, j) =>
     standardise ? Math.sqrt(rows.reduce((s, r) => s + ((r[j] ?? 0) - (mean[j] ?? 0)) ** 2, 0) / n) || 1 : 1,
@@ -135,7 +147,14 @@ export function neighbourhoodSelectionAlgorithm(
       for (const [k, j] of others.entries()) (coefficients[a] as number[])[j] = coef[k] ?? 0
       return { node: a + 1, coefficients }
     },
-    done: (st) => (st.node >= p ? 'converged' : undefined),
+    done: (st) => {
+      if (divergedIfNotFinite(st.coefficients.flat())) return 'diverged'
+      return st.node >= p ? 'converged' : undefined
+    },
+    reason: (_st, _t, status) => {
+      if (status === 'diverged') return 'a coefficient is not finite'
+      return status === 'converged' ? 'every variable has been regressed on the others' : undefined
+    },
     observe: (st) => ({
       metrics: { neighbours: st.coefficients.reduce((s, r) => s + r.filter((v) => v !== 0).length, 0) },
       tensors: { coefficients: { role: 'param', value: st.coefficients.flat(), shape: [p, p] } },
@@ -163,11 +182,11 @@ export function neighbourhoodSelectionAlgorithm(
  */
 export function neighbourhoodSelection(
   x: TensorLike,
-  options: NeighbourhoodOptions & { readonly rule?: NeighbourhoodRule } = {},
+  options: NeighbourhoodOptions & { readonly rule?: NeighbourhoodRule } & TraceTarget = {},
 ): Neighbourhoods {
   const algorithm = neighbourhoodSelectionAlgorithm(x, options)
   const p = (toArray(asTensor(x)) as number[][])[0]?.length ?? 0
-  const out = runAlgorithm(algorithm, { maxSteps: p })
+  const out = runAlgorithm(algorithm, { maxSteps: p, ...traceTarget(options) })
   const coefficients = out.state.coefficients
   const selected = coefficients.map((r) => r.map((v) => v !== 0))
   const and = selected.map((r, a) => r.map((v, b) => v && selected[b]?.[a] === true))
@@ -236,7 +255,14 @@ export function climeAlgorithm(s: readonly (readonly number[])[], options: Clime
       columns[j] = Array.from({ length: p }, (_, i) => (sol[i] ?? 0) - (sol[p + i] ?? 0))
       return { column: j + 1, columns }
     },
-    done: (st) => (st.column >= p ? 'converged' : undefined),
+    done: (st) => {
+      if (divergedIfNotFinite(st.columns.flat())) return 'diverged'
+      return st.column >= p ? 'converged' : undefined
+    },
+    reason: (_st, _t, status) => {
+      if (status === 'diverged') return 'a column of the estimate is not finite'
+      return status === 'converged' ? 'every column has been solved' : undefined
+    },
     observe: (st) => ({
       metrics: {
         nonzeros: st.columns.reduce((a, r) => a + r.filter((v) => Math.abs(v) > 1e-10).length, 0),
@@ -267,11 +293,11 @@ export function climeAlgorithm(s: readonly (readonly number[])[], options: Clime
  */
 export function clime(
   s: TensorLike,
-  options: ClimeOptions = {},
+  options: ClimeOptions & TraceTarget = {},
 ): { readonly precision: number[][]; readonly graph: boolean[][]; readonly columns: number[][] } {
   const rows = toArray(asTensor(s)) as number[][]
   const p = rows.length
-  const columns = runAlgorithm(climeAlgorithm(rows, options), { maxSteps: p }).state.columns
+  const columns = runAlgorithm(climeAlgorithm(rows, options), { maxSteps: p, ...traceTarget(options) }).state.columns
   // columns[j][i] is entry (i, j) of the asymmetric estimate.
   const precision = Array.from({ length: p }, (_, a) =>
     Array.from({ length: p }, (__, b) => {
