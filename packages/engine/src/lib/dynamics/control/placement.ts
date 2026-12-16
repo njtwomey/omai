@@ -301,7 +301,11 @@ export type PlacePath = 'place/conditioning' | 'place/sweep' | 'place/poles' | '
 export const placeContract: Contract<unknown, PlacePath> = defineContract({
   'place/conditioning': scalar({ description: 'the condition number of the eigenvector matrix X', direction: 'lower' }),
   'place/sweep': scalar({ description: 'the sweep over the pole pairs, counting from 1' }),
-  'place/change': scalar({ description: 'the relative change of |det X| over the sweep', direction: 'lower' }),
+  'place/change': scalar({
+    description: 'the relative change of |det X| over the sweep',
+    direction: 'lower',
+    quantity: 'change',
+  }),
   'place/poles': tensor({
     role: 'output',
     shape: ['poles', 2],

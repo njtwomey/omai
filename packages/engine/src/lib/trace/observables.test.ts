@@ -16,6 +16,7 @@ import {
   onlineCase,
   pathCase,
   ruleOf,
+  simulationCase,
   solverCase,
   trainerCase,
 } from './observables.ts'
@@ -148,6 +149,28 @@ describe('the observability check', () => {
     expect(failing(trainerCase('halving', changing))).toEqual(['R3.stop'])
     expect(failing(trainerCase('halving', () => halving()))).toEqual([])
     expect(failing(trainerCase('halving', changing, { skip: { 'R3.stop': 'it has no gradient' } }))).toEqual([])
+  })
+
+  it('R3 does not apply to a simulation, and a simulation that ends completed with a non-finite state is a failure it must report', () => {
+    const march = (change: Partial<Algorithm<number>> = {}): Algorithm<number> => ({
+      name: 'march',
+      config: {},
+      schema: channels({ metrics: { t: { description: 'the time reached' } } }),
+      init: () => 1,
+      step: (x) => x * 2,
+      done: (_x, t) => (t >= 5 ? 'completed' : undefined),
+      reason: () => 'the end time was reached',
+      observe: (_x, t) => ({ metrics: { t } }),
+      ...change,
+    })
+    expect(failing(solverCase('march', () => march()))).toEqual(['R3.objective', 'R3.stop'])
+    expect(failing(simulationCase('march', () => march()))).toEqual([])
+    const blows = failureFixture(() => march({ init: () => Number.NaN }))
+    expect(failing(simulationCase('march', () => march(), { failure: blows }))).toEqual(['R7.failure'])
+    const guarded = failureFixture(() =>
+      march({ init: () => Number.NaN, done: (x) => (Number.isFinite(x) ? undefined : 'diverged') }),
+    )
+    expect(failing(simulationCase('march', () => march(), { failure: guarded }))).toEqual([])
   })
 
   it('R4 finds a run that ends without a reason, R7 the same at a budget of two steps', () => {
@@ -398,6 +421,7 @@ describe('the table of rules', () => {
         'estimator',
         'online',
         'path',
+        'simulation',
         'solver',
         'trainer',
       ])

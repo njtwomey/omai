@@ -299,7 +299,7 @@ export type IfsDeterministicPath = 'set/mask' | 'set/pixels' | 'set/changed' | '
 export const ifsDeterministicContract: Contract<IfsDeterministicState, IfsDeterministicPath> = defineContract({
   'set/mask': tensor({ role: 'state', shape: ['resolution', 'resolution'], description: '1 for a lit pixel' }),
   'set/pixels': scalar({ description: 'lit pixels' }),
-  'set/changed': scalar({ description: 'pixels that changed in the step' }),
+  'set/changed': scalar({ description: 'pixels that changed in the step', quantity: 'change' }),
   'ifs/dimension': scalar({ description: 'the similarity dimension of the system' }),
 })
 

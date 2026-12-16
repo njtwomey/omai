@@ -362,11 +362,11 @@ export interface IvpState {
 const SCHEMA = channels({
   metrics: {
     t: { description: 'the time reached' },
-    h: { description: 'the size of the last accepted step' },
+    h: { description: 'the size of the last accepted step', quantity: 'step' },
     error: { description: 'the scaled error norm of the last accepted step (1 is the tolerance)' },
     rejected: { description: 'step attempts rejected before the last accepted step' },
     order: { description: 'the order in use' },
-    nfev: { description: 'vector field evaluations so far' },
+    nfev: { description: 'vector field evaluations so far', quantity: 'evaluations' },
   },
   tensors: { y: { role: 'state', description: 'the state at t' } },
   messages: {

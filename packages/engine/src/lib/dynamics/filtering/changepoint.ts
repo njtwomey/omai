@@ -131,7 +131,11 @@ export const bocpdContract: Contract<BocpdState, BocpdPath> = defineContract({
   'bocpd/map-run-length': scalar({ description: 'the most probable run length' }),
   'bocpd/map-probability': scalar({ description: 'the probability of the most probable run length' }),
   'bocpd/log-predictive': scalar({ description: 'log p(y_t | y_1..y_{t-1})' }),
-  'bocpd/log-evidence': scalar({ description: 'log p(y_1..y_t), the evidence so far', direction: 'higher' }),
+  'bocpd/log-evidence': scalar({
+    description: 'log p(y_1..y_t), the evidence so far',
+    direction: 'higher',
+    quantity: 'evidence',
+  }),
   'bocpd/predictive-mean': scalar({ description: 'E[y_t | y_1..y_{t-1}]' }),
   'bocpd/predictive-std': scalar({ description: 'the standard deviation of y_t given y_1..y_{t-1}' }),
   'bocpd/hypotheses': scalar({ description: 'run lengths kept after pruning' }),
@@ -387,7 +391,11 @@ export type PeltPath = 'pelt/end' | 'pelt/F' | 'pelt/last' | 'pelt/admissible' |
  */
 export const peltContract: Contract<PeltState, PeltPath> = defineContract({
   'pelt/end': scalar({ description: 'the end b of the prefix being solved' }),
-  'pelt/F': scalar({ description: 'F(b): the optimal penalised cost of y[0..b)', direction: 'lower' }),
+  'pelt/F': scalar({
+    description: 'F(b): the optimal penalised cost of y[0..b)',
+    direction: 'lower',
+    quantity: 'objective',
+  }),
   'pelt/last': scalar({ description: 'the start of the last segment of that optimum' }),
   'pelt/admissible': tensor({
     role: 'state',

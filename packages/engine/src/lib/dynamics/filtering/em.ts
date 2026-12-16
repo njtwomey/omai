@@ -149,7 +149,9 @@ export function emAlgorithm(
     name: 'kalman-em',
     config: { learn: { ...learn }, tol },
     schema: channels({
-      metrics: { logLikelihood: { description: 'log p(z_1..T) before the update', direction: 'higher' } },
+      metrics: {
+        logLikelihood: { description: 'log p(z_1..T) before the update', direction: 'higher', quantity: 'objective' },
+      },
     }),
     init: () => ({ model: start, logLikelihood: Number.NEGATIVE_INFINITY, history: [], converged: false }),
     step: (s) => {

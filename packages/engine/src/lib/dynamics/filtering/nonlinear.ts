@@ -135,7 +135,11 @@ export const nonlinearFilterContract: Contract<NonlinearFilterState, NonlinearFi
     shape: ['observation'],
     description: 'the observation minus its prediction',
   }),
-  'filter/log-likelihood': scalar({ description: 'log p(z_1..t), Gaussian approximation', direction: 'higher' }),
+  'filter/log-likelihood': scalar({
+    description: 'log p(z_1..t), Gaussian approximation',
+    direction: 'higher',
+    quantity: 'evidence',
+  }),
 })
 
 /** The contract of {@link unscentedKalmanAlgorithm}: the common paths and the sigma points. */
@@ -201,7 +205,9 @@ function logFilter<K extends string>(ctx: StepContext<K>, s: NonlinearFilterStat
 }
 
 const filterSchema = channels({
-  metrics: { logLikelihood: { description: 'log p(z_1..t) (Gaussian approximation)', direction: 'higher' } },
+  metrics: {
+    logLikelihood: { description: 'log p(z_1..t) (Gaussian approximation)', direction: 'higher', quantity: 'evidence' },
+  },
   tensors: { x: { role: 'state', description: 'the filtered mean' } },
 })
 
