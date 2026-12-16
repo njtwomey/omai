@@ -20,6 +20,7 @@ import {
   channels,
   defineContract,
   derived,
+  divergedIfNotFinite,
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
@@ -395,7 +396,11 @@ export function ldaAlgorithm(x: Rows, components0: Rows, options: LdaOptions = {
         stalled: check && s.lastPerplexity !== null && Math.abs(s.lastPerplexity - view.perplexity) < perpTol,
       }
     },
-    done: (s) => (s.stalled ? 'converged' : undefined),
+    // A corpus with no words has no perplexity (the bound over zero words): it ends diverged at its first step.
+    done: (s) =>
+      divergedIfNotFinite(s.bound, s.nBatchIter > 1 ? s.perplexity : 0) ?? (s.stalled ? 'converged' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'converged' ? `the perplexity moved by less than ${perpTol} between two evaluations` : undefined,
     observe: (s) => ({
       metrics: { bound: s.bound, perplexity: s.perplexity },
       tensors: {

@@ -29,7 +29,7 @@ import {
   stateToJson,
   tensor,
 } from '../trace/index.ts'
-import { concreteRows, kthInRow, labelledPredict, matrixMemo, rowsAt } from './_support.ts'
+import { concreteRows, divergedTree, kthInRow, labelledPredict, matrixMemo, rowsAt } from './_support.ts'
 import { type ClusterSelectionRule, hdbscanSelections } from './density-options.ts'
 import type { Merge } from './hierarchical.ts'
 
@@ -128,6 +128,7 @@ export function dbscanAlgorithm(x: TensorLike, options: DbscanOptions = {}): Alg
       return { labels, core, next: nextCore(labels, s.next + 1), clusters: c + 1 }
     },
     done: (s) => (s.next >= n ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${n} rows visited` : undefined),
     observe: (s) => ({
       metrics: { clusters: s.clusters, unlabelled: s.labels.filter((l) => l < 0).length },
       tensors: { labels: { role: 'state', value: s.labels, shape: [n] } },
@@ -328,6 +329,7 @@ export function opticsAlgorithm(x: TensorLike, options: OpticsOptions = {}): Alg
       return { reachability, predecessor, ordering: [...s.ordering, p], processed }
     },
     done: (s) => (s.ordering.length >= n ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${n} rows ordered` : undefined),
     observe: (s) => {
       const last = s.ordering.at(-1)
       return {
@@ -1050,7 +1052,10 @@ export function hdbscanAlgorithm(x: TensorLike, options: HdbscanOptions = {}): A
       ctx.log('hdbscan/phase', PHASE_INDEX[t.phase])
       return settle(t)
     },
-    done: (s) => (s.phase === 'done' ? 'converged' : undefined),
+    // Judged when the pipeline is through, so that a diverged run has the labels of every row, as a healthy one does.
+    done: (s) =>
+      s.phase === 'done' ? (divergedTree(s.merges, options.metric === 'precomputed') ?? 'converged') : undefined,
+    reason: (_s, _t, status) => (status === 'converged' ? `the last phase labelled all ${n} rows` : undefined),
     observe: (s) => ({
       metrics: {
         merges: s.merges.length,
@@ -1327,6 +1332,8 @@ export function meanShiftAlgorithm(
       return { seeds: next, moving, counts }
     },
     done: (s) => (s.moving.some((v) => v) ? undefined : 'converged'),
+    reason: (s, _t, status) =>
+      status === 'converged' ? `none of the ${s.seeds.length} seeds is still moving` : undefined,
     observe: (s) => ({
       metrics: { moving: s.moving.filter((v) => v).length },
       tensors: { seeds: { role: 'state', value: s.seeds.flat(), shape: [s.seeds.length, m.d] } },
@@ -1397,7 +1404,13 @@ export const meanShift: IterativeEstimator<MeanShiftHyper, MeanShiftState, MeanS
   name: 'cluster/mean-shift',
   kind: 'clusterer',
   defaults: { bandwidth: null, kernel: 'flat', maxIter: 300, clusterAll: true },
-  hyperSpace: (h) => dict({ bandwidth: real(0.05, 10, { log: true, default: h.bandwidth ?? 1, label: 'bandwidth' }) }),
+  // With `bandwidth: null` (estimated from the data, the default) the width is not a knob of the space.
+  hyperSpace: (h) =>
+    dict(
+      h.bandwidth === null
+        ? {}
+        : { bandwidth: real(0.05, 10, { log: true, default: h.bandwidth, label: 'bandwidth' }) },
+    ),
   algorithm: (data, h) => meanShiftAlgorithm(data.x, undefined, h.bandwidth ?? estimateBandwidth(data.x), h.kernel),
   maxSteps: (h) => h.maxIter,
   params: (s, data, h) => {

@@ -140,6 +140,7 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('hdbscanEstimator', () => C.hdbscanEstimator.with({ minClusterSize: 3 }), points, {
     steps: 40,
     skip: { R3: densityTree },
+    failure: failureFixture(() => C.hdbscanAlgorithm(hugeBlobs, { minClusterSize: 3 })),
   }),
   estimatorCase('hdbscanClustering', () => C.hdbscanClustering({ minClusterSize: 3 }), points, {
     steps: 40,

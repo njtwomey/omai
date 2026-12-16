@@ -5,6 +5,8 @@ This round searched the library before writing anything (the helper and its buil
 
 ## 1. Numbers
 
+As the audit found them; the fixes since are in the status lines of sections 5 and 6, and the exemptions left in section 8.
+
 | what                                                        | count                                                                                                                                                                                                               |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | source files in the slice (no tests, no barrel)             | 18 (6,898 lines)                                                                                                                                                                                                    |
@@ -14,7 +16,7 @@ This round searched the library before writing anything (the helper and its buil
 | how they run                                                | 7 natively (a schema filled by `observe`), 16 as sessions of the iterative base, 1 through an exported contract (`cdl/*`, declared in `optim/convolutional-sparse.ts`), 5 with no tape (plain estimators, P-F04)    |
 | rows with a skip (a judgement, with its reason)             | 12: 11 skip R3 (the closed-form, one-batch and one-component-per-step methods), 1 skips R3.stop (`ojaPca`)                                                                                                          |
 | rows with a failure fixture                                 | 12 (all on `flat`, `hugeX3`, a constant target or an overflowing positive matrix); 3 end properly (`ojaPca` `diverged`, `plsAlgorithm` and `plsRegression` `failed`), 9 do not (P-F01, P-B3)                        |
-| rows exempt today                                           | 27 of 29, 48 entries over 8 rules (section 8)                                                                                                                                                                       |
+| rows exempt at the audit                                    | 27 of 29, 48 entries over 8 rules (section 8)                                                                                                                                                                       |
 | metadata the ratchet holds (floors summed over the 29 rows) | 12 directions, 0 units, 31 tensor shapes, 16 message payloads                                                                                                                                                       |
 | end statuses of the 23 rows read for the matrix             | completed 20, converged 3 (`factorAnalysis`, `robustPca`, `fastIca`); the 5 plain estimators have no tape                                                                                                           |
 | ends that carry a reason                                    | 7 of 23, all the runner's text for a run that reached its budget; no algorithm of the folder sets `reason`. Only `ojaPca` (`oja.ts:227`) and robust PCA (`robust-pca.ts:200`) test for a non-finite state in `done` |
@@ -66,6 +68,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 
 ### P-F01. A non-finite state ends `completed` or `converged`, not `diverged` (O-F08, L-F03, N-F03, D-F01; R7.failure 9 rows; bug P-B3)
 
+Status: fixed in "cluster, decomposition: a state that leaves the finite numbers ends the run diverged", with incremental and sparse PCA, which did the same. A constant design is not refused: it is valid data with zero variance to a transformer in a pipeline, so the PCA family ends `diverged` on its shares of 0 over 0 (truncated SVD defines them as 0 and ends `completed`, as before). Incremental PCA is judged at its last batch, since a constant first batch is mended by the next. LDA on a corpus with no words ends `diverged` at its first step and is not refused: its property test fits any counts.
 - **Value** high (a run that says it finished with NaN on the tape). **Cost** S each. **Size** 9 rows with a fixture, and LDA by reading.
 - **Evidence.** On a constant design (a variance of 0 over 0) or one scaled by 1e200: `pcaSvdAlgorithm`, `powerPcaAlgorithm`, `truncatedSvdAlgorithm`, `pca` and `truncatedSvd` end `completed` with `explained` NaN (`pca.ts:223`, `:323`, `truncated-svd.ts:126`: the end is a count and nothing reads the values; the ratio is `ev / totalVariance`, `pca.ts:154`); `nmfAlgorithm` on huge rows ends `completed` with NaN error (`nmf.ts:206`); `miniBatchNmfAlgorithm` on huge rows ends `converged` with NaN `batchCost` (`minibatch-nmf.ts:459`, the worst: a NaN cost never improves, so `noImprovement` reaches its limit); factor analysis on flat data ends `completed` at its budget with NaN `logLikelihood` (`probabilistic.ts:458`: a NaN change never passes `change < tol`); LDA on zero documents has perplexity NaN (`lda.ts:398`, no fixture row). Right today: `ojaPca` ends `diverged` with "objective or state not finite" (`oja.ts:227`), robust PCA tests the residual (`robust-pca.ts:200`), `plsAlgorithm` throws on a constant target and the run ends `failed` with the message (`cross-decomposition.ts:59`), and both dictionary learners throw inside the sparse coder and end `failed` with the message.
 - **Fix.** `divergedIfNotFinite` as the first clause of `done` in the two PCA loops (`pca.ts:223`, `:323`), truncated SVD, NMF, mini-batch NMF, factor analysis and LDA; for the closed-form family a constant design is better refused at construction (the failure convention) than ended `diverged`.
@@ -73,6 +76,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 
 ### P-F02. A run ends with no reason (O-F01; R4.reason 13 rows, R7.budget 11)
 
+Status: fixed in "cluster, decomposition: runs that end by their own rule say why", with the stop tests of factor analysis, FastICA, NMF, mini-batch NMF, LDA, robust PCA and the two dictionary learners, which ended `converged` with no reason. No status word changed.
 - **Value** medium. **Cost** S. **Size** 13 rows.
 - **Evidence.** The ends are counts: `completed` when `k` components are found (`pca.ts:223`, `:323`, `:649`, `truncated-svd.ts:126`, `cross-decomposition.ts:218`, `ica.ts:186`), when the batches are read (`pca.ts:514`) and when Oja's passes are done (`oja.ts:229`). None says why. R7.budget fails for 11 of them because a budget of two steps ends where the method's own count ends.
 - **Fix.** The `reason` hook with "2 components found" or "3 batches read".
@@ -118,10 +122,15 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 
 ## 6. Bugs the harness found, or found on the way
 
-Three, none fixed (this round fixes nothing beyond tags).
+Three, found by the audit, which fixed nothing beyond tags; all fixed since.
 - **P-B1.** `probabilisticPca.session(data, { logs: 'all' })` throws "solve: matrix is singular" at the initial state: the kind probes call `latentVerbs` (`probabilistic.ts:97-98`) on the empty first state (no components, a noise variance of zeros), which inverts a covariance of zeros. `fit` and `model/params` alone work. The row is in `notCovered` until it is fixed.
+  Status: fixed in "decomposition: a probabilistic PCA session runs from its empty first state"; the row is in the table.
 - **P-B2.** `probabilisticPca.fit(data)` at its default hyperparameters throws "the configuration is outside the method's space": `nComponents: null` (`probabilistic.ts:165`) is not in the space (`:166`). Same pattern as C-B1 and C-B2.
+  Status: fixed in "cluster, decomposition, ensembles: estimators fit at their default hyperparameters".
 - **P-B3.** A non-finite state ends the run `completed` or `converged` in 8 algorithms: six with a fixture (the two PCA loops, truncated SVD, NMF, mini-batch NMF, factor analysis) and sparse PCA and LDA by reading (P-F01).
+  Status: fixed in "cluster, decomposition: a state that leaves the finite numbers ends the run diverged".
+  Left open: on a constant design `probabilisticPca.fit`, and on an overflowing one it, `factorAnalysis.fit` and
+  `sparsePca.fit`, throw from `inv` when the fitted verbs are built, with a message that names no data.
 
 Not bugs: `robustPca` validates a NaN input at construction (an error, so no fixture); `fastIca` on constant data throws from `eigh` with a message that names no data (a rough edge, not a wrong end); `plsAlgorithm` on a constant target throws and ends `failed` with its message, which is the right shape.
 
@@ -133,7 +142,7 @@ Unchanged. `bayesianCase` took LDA (the bound counts as the objective for R3), `
 
 **What was run.** The case table is `testing/observables-decomposition-cases.ts`, the generated exemptions `testing/observables-decomposition-exemptions.ts`, the test `lib/decomposition/observables.test.ts` (the barrel namespace as `exports`). The data are built with the tensor library: twelve rows of four smooth columns, a positive 8 by 5 matrix, a corpus of six documents over eight words, a mixture of a sine and a saw, a rank-one matrix with spikes. The failure fixtures use a design of zeros, a design and a positive matrix scaled by 1e200, a constant target and a learning rate of 1e200 (Oja).
 
-**Exemptions by rule** (29 cases, 48 entries over 8 rules, 27 cases exempt; R0, R2.shape, R5, R6, R8, R9 and R10 pass).
+**Exemptions by rule** (30 cases, 15 entries over 5 rules, 14 cases exempt, since the fixes; at the audit 29 cases, 48 entries over 8 rules and 27 cases, with R4.reason on 13, R7.budget on 11 and R7.failure on 9. R0, R2.shape, R5, R6, R8, R9 and R10 pass).
 
 | rule         | cases | what it is                                                             | id    |
 | ------------ | ----- | ---------------------------------------------------------------------- | ----- |
@@ -142,9 +151,6 @@ Unchanged. `bayesianCase` took LDA (the bound counts as the objective for R3), `
 | R3.objective | 2     | no objective on the tape (FastICA, both)                               | P-F03 |
 | R3.stop      | 4     | no stop value on the tape (NMF, LDA twice, factor analysis)            | P-F03 |
 | R4.end       | 5     | plain estimators leave no tape                                         | P-F04 |
-| R4.reason    | 13    | an end with no reason                                                  | P-F02 |
-| R7.budget    | 11    | the same, at a budget of two steps                                     | P-F02 |
-| R7.failure   | 9     | the failure fixture ends `completed` or `converged`                    | P-F01 |
 
 **Shared edits.** Quantity tags in nine source files (section 4), which touch no value and no name. The agent index is regenerated and checked and the `@example`s of the touched files pass.
 
@@ -176,6 +182,8 @@ nice -n 15 env OMAI_TEST_WORKERS=1 OMAI_OBSERVABLES=shrink mise exec -- pnpm exe
 ```
 
 ## Appendix: matrix (29 cases, generated from the harness runs)
+
+The matrix is as the audit found it. The ends, reasons and exemptions that the fixes changed are in the status lines of P-F01, P-F02 and section 8.
 
 Columns: how the case runs; the end (status and steps); whether the end carries a reason (the runner's budget text; no method sets its own); the quantities tagged on the tape; metrics and tensors emitted; the gaps of section 5; the rule parts exempt.
 

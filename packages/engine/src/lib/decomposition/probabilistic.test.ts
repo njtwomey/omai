@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { blobs } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
+import type { DictSpace } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { metricSeries, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import { pca } from './pca.ts'
@@ -92,6 +93,25 @@ describe('factor analysis', () => {
 })
 
 describe('probabilistic PCA', () => {
+  it('fits at its default hyperparameters: min(n, d) - 1 = 4 components of the 5 features', () => {
+    const p = probabilisticPca.fit(data).params
+    expect(p.components.length).toBe(4)
+    expect(p.noiseVariance.every((v) => v > 0)).toBe(true)
+    expect(probabilisticPca.hyperSpace).toBeUndefined()
+    expect(Object.keys((probabilisticPca.with({ nComponents: 2 }).hyperSpace as DictSpace).spaces)).toEqual([
+      'nComponents',
+    ])
+  })
+
+  it('a session runs from its empty first state with every path subscribed', () => {
+    const s = probabilisticPca.with({ nComponents: 2 }).session(data, { key: key(0), logs: 'all' })
+    expect(s.fittedAt(0).params.components).toEqual([])
+    expect(s.fittedAt(0).transform(data.x).shape).toEqual([80, 0])
+    s.advance()
+    expect(s.fittedAt(s.t).transform(data.x).shape).toEqual([80, 2])
+    expect(s.run().events.at(-1)).toMatchObject({ type: 'end', status: 'completed' })
+  })
+
   it('has PCA axes with loadings sqrt(ev - sigma^2) and isotropic noise', () => {
     const p = probabilisticPca.with({ nComponents: 2 }).fit(data).params
     const q = pca.with({ nComponents: 2 }).fit(data).params

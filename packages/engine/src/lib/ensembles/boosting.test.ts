@@ -202,6 +202,20 @@ describe('explainable boosting', () => {
   })
 })
 
+describe('explainable boosting at its default hyperparameters', () => {
+  const x = Array.from({ length: 60 }, (_, i) => [i % 4, Math.floor(i / 4) % 3])
+  const y = x.map(([a = 0, b = 0]) => 2 * a + 4 * b)
+  const labels = y.map((v) => (v > 8 ? 1 : 0))
+
+  it('fits with no options (200 rounds at 0.05 in 32 bins), and with some of them', () => {
+    const est = explainableBoostingRegressor()
+    expect(est.hyper).toEqual({ rounds: 200, learningRate: 0.05, bins: 32 })
+    expect(est.fit({ x, y }).score?.({ x, y })).toBeGreaterThan(0.99)
+    expect(explainableBoostingClassifier().fit({ x, y: labels }).score?.({ x, y: labels })).toBeGreaterThan(0.9)
+    expect(explainableBoostingRegressor({ bins: 4 }).fit({ x, y }).score?.({ x, y })).toBeGreaterThan(0.99)
+  })
+})
+
 describe('AdaBoost staged decisions', () => {
   // scikit-learn AdaBoostClassifier(DecisionTreeClassifier(max_depth=1), n_estimators=4, algorithm='SAMME') on these rows:
   // staged_decision_function and staged_predict at 0.5, 2.5, 6.5 and 9.2.

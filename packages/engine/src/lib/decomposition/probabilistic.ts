@@ -27,7 +27,14 @@ import {
   toFlat,
   unstack,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  stateFromJson,
+  stateToJson,
+  toleranceStop,
+} from '../trace/index.ts'
 import { centred, columnMeans, thinSvd } from './_linear.ts'
 import { type PcaState, pcaSvdAlgorithm } from './pca.ts'
 
@@ -94,11 +101,16 @@ export function latentVerbs(p: LatentGaussianParams): LatentVerbs {
     }),
   )
   const covZ = k === 0 ? [] : toFlat(linalg.inv(inner))
-  const cov = latentCovariance(p)
-  const precision = toFlat(linalg.inv(cov))
-  const logdet = toFlat(linalg.slogdet(cov).logabsdet)[0] ?? 0
+  const density = (): { precision: number[]; logdet: number } => {
+    const cov = latentCovariance(p)
+    return { precision: toFlat(linalg.inv(cov)), logdet: toFlat(linalg.slogdet(cov).logabsdet)[0] ?? 0 }
+  }
+  // A model with no components, such as the empty first state of a session, may have no noise either and so no density:
+  // its covariance is inverted only when a score is asked for, and its transform is the empty [n, 0].
+  const known = k === 0 ? undefined : density()
   const logpdf = (x: TensorLike): number[] => {
     const m = matrixView(x, 'latent score', { nFeatures: d })
+    const { precision, logdet } = known ?? density()
     return Array.from({ length: m.n }, (_, i) => {
       let q = 0
       for (let a = 0; a < d; a++)
@@ -163,7 +175,9 @@ export const probabilisticPca: IterativeEstimator<ProbabilisticPcaHyper, PcaStat
     name: 'decomposition/probabilistic-pca',
     kind: 'transformer',
     defaults: { nComponents: null },
-    hyperSpace: (h) => dict({ nComponents: int(1, 50, { default: h.nComponents ?? 2, label: 'components' }) }),
+    // With `nComponents: null` (min(n, d) - 1, the default) the count is not a knob of the space.
+    hyperSpace: (h) =>
+      dict(h.nComponents === null ? {} : { nComponents: int(1, 50, { default: h.nComponents, label: 'components' }) }),
     algorithm: (data, h) => {
       const m = matrixView(data.x, 'probabilisticPca', { minSamples: 2 })
       return pcaSvdAlgorithm(data.x, h.nComponents ?? Math.max(1, Math.min(m.n, m.d) - 1))
@@ -455,7 +469,11 @@ export function factorAnalysisAlgorithm(x: TensorLike, k: number, tol = 1e-2): A
           : variance.map((v, j) => Math.max(v - components.reduce((a, w) => a + (w[j] ?? 0) ** 2, 0), small))
       return { psi, components, logLikelihood: ll, change }
     },
-    done: (s) => (s.change < tol ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.logLikelihood) ?? (s.change < tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the log likelihood gained less than the tolerance', s.change, tol)
+        : undefined,
     observe: (s) => ({
       metrics: s.components.length === 0 ? {} : { logLikelihood: s.logLikelihood },
       tensors: { components: { role: 'state', value: s.components.flat(), shape: [s.components.length, d] } },

@@ -35,7 +35,7 @@ import {
   toFlat,
   zeros,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
 
 /** The two solvers: Candès' fixed penalty (ADMM) and the inexact augmented Lagrange multiplier method of Lin et al., which grows it. */
 export type RobustPcaSolver = 'admm' | 'alm'
@@ -199,6 +199,10 @@ export function robustPcaAlgorithm(x: TensorLike, options: RobustPcaOptions = {}
     },
     done: (s) =>
       s.residual <= tol && s.change <= dualTol ? 'converged' : Number.isFinite(s.residual) ? undefined : 'diverged',
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the residual and the change of the sparse part are within tolerance', s.residual, tol)
+        : undefined,
     observe: (s) => ({
       metrics: {
         residual: s.residual,

@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
 
 type Rows = readonly (readonly number[])[]
 
@@ -127,6 +127,10 @@ export function bistochasticNormalizeAlgorithm(
       return { matrix: next, distance: dnrm2(change) }
     },
     done: (s) => (s.distance < tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the last scaling changed the matrix by less than the tolerance', s.distance, tol)
+        : undefined,
     observe: (s) => ({
       metrics: { distance: Number.isFinite(s.distance) ? s.distance : -1 },
       tensors: { matrix: { role: 'state', value: s.matrix.flat(), shape: [n, d] } },

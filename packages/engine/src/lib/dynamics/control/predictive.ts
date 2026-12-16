@@ -306,7 +306,8 @@ export function recedingHorizonAlgorithm(
         warm,
       }
     },
-    done: (s) => (s.step >= options.steps ? 'converged' : undefined),
+    done: (s) => (s.step >= options.steps ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `the last of ${options.steps} steps was taken` : undefined),
     observe: (s) => ({
       metrics: { cost: s.costs.at(-1) ?? 0, u0: s.inputs.at(-1)?.[0] ?? 0 },
       tensors: { x: { role: 'state', value: [...s.x] } },

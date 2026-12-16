@@ -17,7 +17,7 @@ import { type IterativeEstimator, iterative } from '../learn/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
 import {
   asRows,
   coherenceOf,
@@ -248,6 +248,10 @@ export function dictionaryLearningAlgorithm(
       }
     },
     done: (s) => (s.stalled ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the relative fall of the objective was below the tolerance', s.change, tol)
+        : undefined,
     observe: (s) => ({
       metrics: {
         objective: s.objective,

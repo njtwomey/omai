@@ -284,7 +284,8 @@ export function extendedKalmanAlgorithm(
       logFilter(ctx, next)
       return next
     },
-    done: (s) => (s.t >= T ? 'converged' : undefined),
+    done: (s) => (s.t >= T ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `the last of ${T} observations was filtered` : undefined),
     observe: observeFilter,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as NonlinearFilterState,
@@ -514,7 +515,8 @@ export function unscentedKalmanAlgorithm(
       if (ctx.wants('filter/sigma-points')) ctx.log('filter/sigma-points', primalOf(sig))
       return next
     },
-    done: (s) => (s.t >= T ? 'converged' : undefined),
+    done: (s) => (s.t >= T ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `the last of ${T} observations was filtered` : undefined),
     observe: observeFilter,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as UnscentedFilterState,
@@ -657,7 +659,8 @@ export function ensembleKalmanAlgorithm(
       if (ctx.wants('filter/ensemble')) ctx.log('filter/ensemble', primalOf(Ea))
       return next
     },
-    done: (s) => (s.t >= T ? 'converged' : undefined),
+    done: (s) => (s.t >= T ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `the last of ${T} observations was filtered` : undefined),
     observe: observeFilter,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as EnsembleFilterState,

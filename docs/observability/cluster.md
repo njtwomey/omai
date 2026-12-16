@@ -5,6 +5,8 @@ This round searched the library before writing anything: the observables helper 
 
 ## 1. Numbers
 
+As the audit found them; the fixes since are in the status lines of sections 5 and 6, and the exemptions left in section 8.
+
 | what                                                        | count                                                                                                                                                                                                                                                                    |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | source files in the slice (no tests, no barrel)             | 18 (6,319 lines)                                                                                                                                                                                                                                                         |
@@ -14,7 +16,7 @@ This round searched the library before writing anything: the observables helper 
 | indexed, not covered                                        | 0                                                                                                                                                                                                                                                                        |
 | rows with a skip (a judgement, with its reason)             | 11: 7 skip R3 (`agglomerativeAlgorithm`, `agglomerativeClustering`, `birch`, `dbscan`, `optics`, both HDBSCAN rows), 2 skip R3.objective (`bistochasticNormalizeAlgorithm`, `meanShift`), 2 skip R3.stop (`claraAlgorithm`, `bisectingKMeans`)                           |
 | rows with a failure fixture                                 | 11 (8 distinct algorithms, on the same points scaled by 1e200); none ends `diverged` or `failed` (C-F01, C-B3)                                                                                                                                                           |
-| rows exempt today                                           | 24 of 29, 31 entries over 6 rules (section 8)                                                                                                                                                                                                                            |
+| rows exempt at the audit                                    | 24 of 29, 31 entries over 6 rules (section 8)                                                                                                                                                                                                                            |
 | metadata the ratchet holds (floors summed over the 29 rows) | 17 directions, 0 units, 45 tensor shapes, 19 message payloads                                                                                                                                                                                                            |
 | end statuses of the healthy runs                            | converged 16, completed 9; no `stopped`, `failed` or `diverged` one; the 4 results-only functions have none                                                                                                                                                              |
 | ends that carry a reason                                    | 3 of 25, all the runner's text for a run that reached its budget (`miniBatchKMeansAlgorithm`, `miniBatchKMeans`, `claraAlgorithm`); no algorithm of the folder sets `reason` and none calls `divergedIfNotFinite`                                                        |
@@ -63,6 +65,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 
 ### C-F01. A non-finite objective ends `completed` or `converged`, not `diverged` (O-F08, L-F03, N-F03, D-F01; R7.failure 11 rows; bug C-B3)
 
+Status: fixed in "cluster, decomposition: a state that leaves the finite numbers ends the run diverged". The loops named below and bisecting k-means end `diverged`, and HDBSCAN has its failure row. PAM is judged once every medoid is placed; CLARA keeps a first sample with a non-finite cost, so that `done` and the tape see it (Infinity is never below its starting `Number.MAX_VALUE`); the two trees are judged when complete, so a diverged run still has every row's label, and an Infinity in a precomputed matrix (rows not joined) does not count. Healthy tapes are unchanged.
 - **Value** high (a run that says it finished with an infinite or NaN inertia on the tape). **Cost** S each. **Size** 11 rows with a fixture, plus HDBSCAN by reading.
 - **Evidence.** On the points scaled by 1e200 (every squared distance overflows): Lloyd and Elkan end `converged` at step 0 with inertia Infinity (`kmeans.ts:201` and `kmeans-variants.ts:197` read only `shift <= tol`); COP ends `converged` at step 1 with inertia Infinity or NaN (`constrained.ts:183`); PAM ends `converged` with cost Infinity (`medoids.ts:209`); fuzzy c-means ends `completed` at its budget with a NaN objective (`fuzzy.ts:128`, a NaN shift never passes `shift < tol`); mini-batch k-means ends `completed` with Infinity (no `done` at all); CLARA ends `completed` with cost Number.MAX_VALUE that never improves (`medoids.ts:261`: Infinity is never less than the starting cost); Ward agglomeration ends `completed` with height Infinity (`hierarchical.ts:253`); HDBSCAN ends `converged` with Infinity heights and every row noise (`density.ts:1053`, read from a run, no fixture row).
 - **Fix.** `divergedIfNotFinite` as the first clause of `done` in the Lloyd loop (it serves Lloyd, mini-batch, the spectral rows), Elkan, kernel, COP, fuzzy, PAM, CLARA, agglomerative and HDBSCAN; the mini-batch and CLARA loops need a `done` for it.
@@ -77,6 +80,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 
 ### C-F03. A run ends with no reason (O-F01; R4.reason 6 rows, R7.budget 1)
 
+Status: fixed in "cluster, decomposition: runs that end by their own rule say why". The stop tests that ended `converged` with no reason say one too (the centres' shift against the tolerance, "no point changed cluster", "the exemplars were stable for 5 iterations"). No status word changed.
 - **Value** medium. **Cost** S. **Size** 6 rows.
 - **Evidence.** `completed` with no reason: agglomerative (`hierarchical.ts:253`), BIRCH (`:723`), DBSCAN (`density.ts:130`), OPTICS (`:330`), bisecting k-means (`kmeans-variants.ts:330`). Bisecting k-means with `k = 3` needs two splits, so a budget of two steps ends where its own count ends, and fails R7.budget as well.
 - **Fix.** The `reason` hook with what ended it ("every row placed", "3 clusters found"); the runner's text already covers a run that reached its budget.
@@ -107,10 +111,15 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 
 ## 6. Bugs the harness found, or found on the way
 
-Three, none fixed (this round fixes nothing beyond tags).
+Three, found by the audit, which fixed nothing beyond tags; all fixed since.
 - **C-B1.** `kernelKMeans.fit(data)` at its default hyperparameters throws "the configuration is outside the method's space": the default `gamma` is `null` (`kmeans-variants.ts:645`) and the space of `gamma` does not contain `null` (`:646`). The example passes `gamma`. HDBSCAN and dictionary learning guard the same pattern with a conditional space.
+  Status: fixed in "cluster, decomposition, ensembles: estimators fit at their default hyperparameters".
 - **C-B2.** `meanShift.fit(data)` throws the same for `bandwidth: null` (`density.ts:1399`, space at `:1400`).
+  Status: fixed in "cluster, decomposition, ensembles: estimators fit at their default hyperparameters".
 - **C-B3.** A non-finite objective ends the run `completed` or `converged` in 9 algorithms (the 8 with a fixture and HDBSCAN: C-F01).
+  Status: fixed in "cluster, decomposition: a state that leaves the finite numbers ends the run diverged".
+  Found while fixing it and left open: when every candidate medoid has an infinite cost, PAM's BUILD picks row -1
+  (`bestAddition` in `medoids.ts`), so the fitted medoids of such a diverged run are [-1, -1] and its centres zeros.
 
 Not bugs: `spectralBiclustering` at its defaults on a small matrix throws a legitimate input error ("7 singular vectors are needed but the matrix is 8 x 6"); `nClusters` greater than the rows throws `OmaiError('value')` before the run; `elkanKMeans` takes `init` as `'random'` or `'k-means++'` only (a type, not a bug).
 
@@ -122,16 +131,13 @@ Unchanged. The folder needed `solverCase` (6), `estimatorCase` (19) and `pathCas
 
 **What was run.** The case table is `testing/observables-cluster-cases.ts`, the generated exemptions `testing/observables-cluster-exemptions.ts`, the test `lib/cluster/observables.test.ts` (the barrel namespace as `exports`). The data are 12 points in three blobs built with the tensor library, three starting centres all in one blob (so every fit takes steps), an 8 by 6 checker matrix for the biclusterings and a 4 by 3 positive matrix for the scaling; the failure fixtures scale the blobs by 1e200. A row that needs more than the defaults says why in its options: `kernelKMeans` and `meanShift` pass `gamma` and `bandwidth` (C-B1, C-B2), `elkanKMeans` takes `init: 'random'`.
 
-**Exemptions by rule** (29 cases, 31 entries over 6 rules, 24 cases exempt; R0, R1, R2, R5, R6, R8, R9 and R10 pass, and the metadata of the folder is good: directions on every objective, shapes on every tensor).
+**Exemptions by rule** (29 cases, 13 entries over 3 rules, 11 cases exempt, since the fixes; at the audit 31 entries over 6 rules and 24 cases, with R4.reason on 6, R7.budget on 1 and R7.failure on 11. R0, R1, R2, R5, R6, R8, R9 and R10 pass, and the metadata of the folder is good: directions on every objective, shapes on every tensor).
 
 | rule         | cases | what it is                                                             | id    |
 | ------------ | ----- | ---------------------------------------------------------------------- | ----- |
 | R3.objective | 2     | no objective on the tape (affinity propagation, spectral biclustering) | C-F02 |
 | R3.stop      | 7     | no stop value on the tape                                              | C-F02 |
 | R4.end       | 4     | results-only functions leave no tape                                   | C-F04 |
-| R4.reason    | 6     | an end with no reason                                                  | C-F03 |
-| R7.budget    | 1     | the same, at a budget of two steps (bisecting)                         | C-F03 |
-| R7.failure   | 11    | the failure fixture ends `converged` or `completed`                    | C-F01 |
 
 **Shared edits.** Quantity tags in six source files (section 4), which touch no value and no name. The agent index is regenerated and checked and the `@example`s of the touched files pass.
 
@@ -163,6 +169,8 @@ nice -n 15 env OMAI_TEST_WORKERS=1 OMAI_OBSERVABLES=shrink mise exec -- pnpm exe
 ```
 
 ## Appendix: matrix (29 cases, generated from the harness runs)
+
+The matrix is as the audit found it. The ends, reasons and exemptions that the fixes changed are in the status lines of C-F01, C-F03 and section 8.
 
 Columns: how the case runs; the end (status and steps); whether the end carries a reason (the runner's budget text; no method sets its own); the quantities tagged on the tape; metrics and tensors emitted; the gaps of section 5; the rule parts exempt.
 

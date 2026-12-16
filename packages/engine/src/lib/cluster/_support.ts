@@ -10,7 +10,18 @@ import { type MatrixView, matrixView } from '../learn/index.ts'
 import { nearestColumns } from '../numerics/spatial/index.ts'
 import { type IntSpace, int } from '../space/index.ts'
 import { asTensor, fromStorage, isTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { divergedIfNotFinite } from '../trace/index.ts'
+import type { Merge } from './hierarchical.ts'
 import type { Rows } from './kmeans.ts'
+
+/**
+ * The verdict on a finished linkage tree: `'diverged'` when its last height is not finite. From coordinates that is an
+ * overflow. A precomputed matrix may say with Infinity that rows are not joined, so there only NaN counts.
+ */
+export function divergedTree(merges: readonly Merge[], precomputed: boolean): 'diverged' | undefined {
+  const height = merges.at(-1)?.[2] ?? 0
+  return divergedIfNotFinite(precomputed && height === Number.POSITIVE_INFINITY ? 0 : height)
+}
 
 /** Rows `idx` of a flat row-major matrix with `d` columns. */
 export function rowsAt(data: ArrayLike<number>, d: number, idx: readonly number[]): number[][] {

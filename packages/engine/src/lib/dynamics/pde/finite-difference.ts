@@ -149,7 +149,8 @@ function timeStepAlgorithm(
         failed,
       }
     },
-    done: (s) => (s.failed ? 'diverged' : s.step >= steps ? 'converged' : undefined),
+    done: (s) => (s.failed ? 'diverged' : s.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `the end time ${tEnd} was reached` : undefined),
     observe: observeState,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as TimeStepState,

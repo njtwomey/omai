@@ -11,7 +11,7 @@ import { linalg } from '../numerics/index.ts'
 import { normal } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { centred, columnMeans, flipSigns, mm, project, reconstruct, thinSvd, tr } from './_linear.ts'
 
 /** The state of the PCA algorithms: the mean and the components found so far, with their variances. */
@@ -220,7 +220,14 @@ export function pcaSvdAlgorithm(x: TensorLike, k: number, options: PcaAlgorithmO
       const rest = sv.slice(k).map((v) => (v * v) / (m.n - 1))
       return stateFrom(mean, sv, vt, k, m.n, total, rest.length > 0 ? rest.reduce((a, v) => a + v, 0) / rest.length : 0)
     },
-    done: (s) => (s.components.length >= k ? 'completed' : undefined),
+    // A constant design has ratios of 0 over 0 and overflowing squares have none either: both end diverged.
+    done: (s) =>
+      divergedIfNotFinite(s.explainedVariance, s.explainedVarianceRatio) ??
+      (s.components.length >= k ? 'completed' : undefined),
+    reason: (s, _t, status) =>
+      status === 'completed'
+        ? `${s.components.length} ${s.components.length === 1 ? 'component' : 'components'} found`
+        : undefined,
     observe: (s) => observePca(s, m.d),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PcaState,
@@ -320,7 +327,13 @@ export function powerPcaAlgorithm(
         Math.max(0, total - kept) / Math.max(1, full - found),
       )
     },
-    done: (s) => (s.components.length >= k ? 'completed' : undefined),
+    done: (s) =>
+      divergedIfNotFinite(s.explainedVariance, s.explainedVarianceRatio) ??
+      (s.components.length >= k ? 'completed' : undefined),
+    reason: (s, _t, status) =>
+      status === 'completed'
+        ? `${s.components.length} ${s.components.length === 1 ? 'component' : 'components'} found`
+        : undefined,
     observe: (s) => observePca(s, m.d),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PcaState,
@@ -511,7 +524,13 @@ export function incrementalPcaAlgorithm(
         variance,
       }
     },
-    done: (s) => (s.batch >= batches.length ? 'completed' : undefined),
+    // Judged at the last batch only: a first batch with no spread has ratios of 0 over 0 that later batches mend.
+    done: (s) =>
+      s.batch >= batches.length
+        ? (divergedIfNotFinite(s.explainedVariance, s.explainedVarianceRatio) ?? 'completed')
+        : undefined,
+    reason: (s, _t, status) =>
+      status === 'completed' ? `${s.batch} ${s.batch === 1 ? 'batch' : 'batches'} read` : undefined,
     observe: (s) => ({
       metrics: { seen: s.seen, explained: s.explainedVarianceRatio.reduce((acc, v) => acc + v, 0) },
       tensors: { components: { role: 'state', value: s.components.flat(), shape: [s.components.length, d] } },
@@ -646,7 +665,13 @@ export function sparsePcaAlgorithm(
         totalVariance: total,
       }
     },
-    done: (s) => (s.components.length >= k ? 'completed' : undefined),
+    done: (s) =>
+      divergedIfNotFinite(s.explainedVariance, s.explainedVarianceRatio) ??
+      (s.components.length >= k ? 'completed' : undefined),
+    reason: (s, _t, status) =>
+      status === 'completed'
+        ? `${s.components.length} ${s.components.length === 1 ? 'component' : 'components'} found`
+        : undefined,
     observe: (s) => observePca(s, m.d),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PcaState,

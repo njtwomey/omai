@@ -60,6 +60,9 @@ a metric that is one of the quantities of section 2.8 carries that as a tag (`qu
 | C9  | declared equals emitted                                                                            |                             | per run, on the root run id                                                       |
 | C10 | a record or view a reader can draw, or a statement that `metricSeries` is enough                   | exposition record           |                                                                                   |
 
+The two words for a good end (C5) are kept apart: `converged` means a stop test fired, `completed` means the run reached its own end
+(its end time, its step count, its last observation) or ran out of the caller's budget (dynamics.md, D-F02).
+
 ### 2.2 Solvers (an algorithm minimising or maximising a function)
 
 | id  | item                                                                                                                                         | canonical name                                         | cost                                    |
@@ -205,7 +208,7 @@ system conserved, the events, and an end that says which of the four things happ
 | M8  | a failure fixture: a field or a start state that makes the state non-finite ends `diverged` at once, with the last finite state on the tape                                                        | the end event (F2)                                             | none                            |
 
 Status in dynamics (dynamics.md): M1 exists for every method but the generic integrator (D-F04); M2 and M3 only in `solveIvp`; M4 in the celestial runs and the conservation laws, with no quantity (D-F09); M5 in five methods, none of which ends the run (D-F06); M6 nowhere;
-M7 fails for 18 runs that end `converged` having tested nothing and for 11 with no reason (D-F02, D-F03); M8 fails for 12 of the 19 fixtures (D-F01).
+At the audit M7 failed for 18 runs that ended `converged` having tested nothing and for 11 with no reason (D-F02, D-F03), and M8 for 12 of the 19 fixtures (D-F01); all three are fixed since.
 
 ## 3. How an inventory is made
 
@@ -272,7 +275,7 @@ domain. Each domain has a table of cases, one row per method, and a test file th
 | the exemptions of a domain (generated)                                                      | `testing/observables-<domain>-exemptions.ts`                                            |
 | the test of a domain                                                                        | `lib/<domain>/observables.test.ts`                                                      |
 
-Done: `optim` (100 cases), `linear` (79), `learn` (133), `nn` (29), `dynamics` (65), `cluster` (29) and `decomposition` (29, and 1 in `notCovered`). The rest of the library is the next rounds (section 5.6).
+Done: `optim` (100 cases), `linear` (79), `learn` (133), `nn` (29), `dynamics` (65), `cluster` (29) and `decomposition` (30). The rest of the library is the next rounds (section 5.6).
 
 ### 5.1 Running it
 
@@ -450,7 +453,7 @@ and the test (1.1 s at one worker). It added the `simulation` kind and `simulati
 **The fixes after the dynamics audit** (2026-12-16, branch `agent-o9a-dynfix`, one commit each). A non-finite state ends a run `diverged` with `divergedIfNotFinite` in 12 methods of `dynamics` (D-F01; PELT and binary segmentation also refuse a series with a NaN or an infinity at construction, by the failure convention), and
 `runAlgorithm` and a session now end a tape `failed` with the error's message when a step, `init`, an observation or `done` throws, and rethrow the same error (D-F10, D-B2; the shared runner fix, with `failRun` in `trace/_end.ts`, which `instrument` and `traceCall` use too).
 The reasons of the `completed`, `stopped` and `failed` ends of the flow base, n-body, RLS, the conservation law, the light ray and `solveIvp` are said (D-F03). The ratchet then took the dynamics exemptions from 76 entries over 9 rule parts to 49 over 6 (R4.reason, R7.budget and R7.failure gone);
-optim, linear, learn and nn are unchanged (172 over 6, 44 over 7, 157 over 12, 62 over 8). D-F02 (the status word of the 18 runs that tested nothing) is the owner's and is untouched.
+optim, linear, learn and nn are unchanged (172 over 6, 44 over 7, 157 over 12, 62 over 8). D-F02 (the status word of the 18 runs that tested nothing) was left to the owner in that round, who has since decided it: those runs end `completed` (dynamics.md, D-F02).
 
 The `cluster` and `decomposition` round (2026-12-16, branch `agent-o10a-cluster`, one agent, audit and conformance in one pass) wrote the case tables for the 25 and 30 indexed methods of the two domains (cluster: 29 cases, with four results-only
 functions the index mostly leaves out; decomposition: 29 cases and 1 in `notCovered`, because the session of `probabilisticPca` throws at its initial state), the generated exemptions (cluster 24 cases, 31 entries over 6 rules; decomposition 27 cases, 48 entries over 8 rules)
@@ -458,3 +461,11 @@ and the tests (1.5 s and 2.4 s at one worker). The helper is unchanged. It tagge
 (C-B1 to C-B3, P-B1 to P-B3): a non-finite state that ends `completed` or `converged` in 17 algorithms, three estimators that throw at their default hyperparameters and a session that throws at its initial state. What it taught: a closed-form method with a step per component
 has no objective (R3 skipped with a reason, 11 rows) and its end is a count with no reason; an estimator row inherits its algorithm's schema through the iterative base, so a tag is counted once per schema; and the default hyperparameters and the first state of a session are worth one run each (checklist F6).
 The audits are [cluster.md](cluster.md) and [decomposition.md](decomposition.md).
+
+**The fixes after the cluster and decomposition audits** (2026-12-16, branch `agent-o11a-clusterfix`, one commit each). The three estimators that threw at their default hyperparameters fit (C-B1, C-B2, P-B2), as do the two explainable boosting estimators, which threw the same with no options; a probabilistic PCA session runs from its empty first state (P-B1) and has its row; a state that leaves the finite numbers ends a run `diverged` (C-F01, P-F01);
+the ends by a method's own rule say why (C-F03, P-F02); and BOCPD is guarded as the other filters are. The ratchet took cluster from 31 entries over 6 rules (24 cases exempt) to 13 over 3 (11 cases), and decomposition from 48 over 8 (27 cases) to 15 over 5 (14 cases of 30); optim, linear, learn, nn and dynamics did not move.
+
+**Every estimator at its default hyperparameters** (checklist F6). No registry or test fits every estimator at its defaults (the observability rows pass configurations and `lib/learn/examples.test.ts` runs the `@example`s), so a throwaway scan did: of the 319 indexed estimators outside probprog it fitted 241 on a small dataset; 46 are factories that need an argument, and 32 were never fitted, for want of a kind of data (bags, sequences, graphs, a domain column, several targets, a dictionary) or an argument (a base estimator) that the scan did not give.
+None of those fitted throws for a default outside its space now. Open:
+- defaults that the declared space does not contain, where the fit works all the same: `selectKBest` (`k` undefined), `selectPercentile` (`percentile`), `selectByPValue` (`alpha`), `targetEncoder` (`smooth: 'auto'`), `linearModel` (`solver: 'auto'`); and one the scan could not fit without a dictionary, `sparseCoder` (`transformAlpha` and `transformNonzeroCoefs` null);
+- sessions that throw with every path subscribed: `kernelRidge`, `kanClassifier`, `kanRegressor`, `bayesianOnlineLinear` (a probe that needs exactly two weights), `covarianceSelectionEstimator`, `baggingClassifier`, `baggingRegressor`, `balancedBaggingClassifier` and `easyEnsembleClassifier`.

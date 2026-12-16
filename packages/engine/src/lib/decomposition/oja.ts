@@ -228,6 +228,10 @@ export function ojaPcaAlgorithm(x: TensorLike, options: OjaOptions): Algorithm<O
       if (s.components.shape[0] !== 0 && !Number.isFinite(item(sum(square(s.components))))) return 'diverged'
       return s.batch >= total ? 'completed' : undefined
     },
+    reason: (_s, _t, status) =>
+      status === 'completed'
+        ? `all ${total} batches read, in ${epochs} ${epochs === 1 ? 'pass' : 'passes'}`
+        : undefined,
     observe: (s) => ({
       metrics: { captured: s.captured, rate: rate / (1 + decay * Math.max(0, s.batch - 1)), seen: s.seen },
       tensors: { components: { role: 'state', value: s.components } },

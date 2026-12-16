@@ -533,7 +533,17 @@ export const cases: readonly ObservableCase[] = [
     'bocpdAlgorithm',
     () => filtering.bocpdAlgorithm(jump, { kind: 'normal-known-variance', sigma: 0.5, priorMean: 0, priorStd: 5 }, 0.1),
     filtering.bocpdContract,
-    { skip: { 'R3.stop': passOnce } },
+    {
+      skip: { 'R3.stop': passOnce },
+      // A finite series whose squares overflow: no run length gives the third observation a density.
+      failure: failureFixture(() =>
+        filtering.bocpdAlgorithm(
+          [0, 0, 1e200, 1e200, 0, 0],
+          { kind: 'normal-known-variance', sigma: 0.5, priorMean: 0, priorStd: 5 },
+          0.1,
+        ),
+      ),
+    },
   ),
   contractCase('solver', 'peltAlgorithm', () => filtering.peltAlgorithm(jump, 1), filtering.peltContract, {
     skip: neither('an exact dynamic programme over the end of the series: it has no iterate to be stationary at'),

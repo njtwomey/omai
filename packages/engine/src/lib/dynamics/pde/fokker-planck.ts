@@ -266,7 +266,8 @@ export function fokkerPlanckAlgorithm(
       if (ctx.wants('pde/entropy')) ctx.log('pde/entropy', entropy(p, grid.dx))
       return { step: s.step + 1, p, t, ts: keep ? [...s.ts, t] : s.ts, ps: keep ? [...s.ps, p] : s.ps }
     },
-    done: (s) => (s.step >= steps ? 'converged' : undefined),
+    done: (s) => (s.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `the end time ${options.tEnd} was reached` : undefined),
     observe: (s) => {
       const m = moments(x, s.p, grid.dx)
       return {

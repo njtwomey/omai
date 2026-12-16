@@ -3,6 +3,7 @@ import { generate } from '../data/index.ts'
 import { blobs, moons } from '../datasets/index.ts'
 import { adjustedRandScore } from '../metrics/index.ts'
 import { key } from '../random/index.ts'
+import type { DictSpace } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { metricSeries, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import {
@@ -83,6 +84,15 @@ describe('density clustering', () => {
     const f = hdbscanClustering({ minClusterSize: 10 }).fit(blobData)
     expect(f.params.labels).toEqual(r.labels)
     expect(toFlat(f.predict(blobData.x)).length).toBe(90)
+  })
+
+  it('mean shift fits at its default hyperparameters: the estimated bandwidth finds the 3 blobs', () => {
+    const f = meanShift.fit(blobData)
+    expect(f.params.bandwidth).toBe(estimateBandwidth(blobData.x))
+    expect(f.params.centres.length).toBe(3)
+    expect(ari(blobData.y, f.params.labels)).toBeGreaterThan(0.99)
+    expect(meanShift.hyperSpace).toBeUndefined()
+    expect(Object.keys((meanShift.with({ bandwidth: 2 }).hyperSpace as DictSpace).spaces)).toEqual(['bandwidth'])
   })
 
   it('mean shift finds the blob modes and runs one move per step', () => {

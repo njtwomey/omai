@@ -35,7 +35,7 @@ describe('the state-space filter method on a linear-Gaussian model', () => {
     const tolerance = { bootstrap: 0.2, auxiliary: 1, guided: 0.1 }
     for (const proposal of ['bootstrap', 'auxiliary', 'guided'] as const) {
       const s = session(method, { steps: 20, mode: 'eager', seed: 2, config: { particles: 1500, proposal } })
-      expect(s.status, proposal).toBe('converged')
+      expect(s.status, proposal).toBe('completed')
       const post = method.posterior?.(s.state, s.config)
       expect(Math.abs((post?.logEvidence?.value ?? 0) - item(exact.logLikelihood)), proposal).toBeLessThan(
         tolerance[proposal],

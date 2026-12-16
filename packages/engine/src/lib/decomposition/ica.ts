@@ -11,7 +11,7 @@ import { linalg } from '../numerics/index.ts'
 import { normal } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
 import { centred, columnMeans, mm, pinvRows, project, reconstruct, thinSvd, tr } from './_linear.ts'
 import type { ProjectionVerbs } from './pca.ts'
 
@@ -113,6 +113,10 @@ export function fastIcaAlgorithm(
       return { w, change }
     },
     done: (s) => (s.change < tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the unmixing turned by less than the tolerance', s.change, tol)
+        : undefined,
     observe: (s) => ({
       metrics: s.change === Number.MAX_VALUE ? {} : { change: s.change },
       tensors: { unmixing: { role: 'state', value: s.w.flat(), shape: [k, k] } },
@@ -184,6 +188,8 @@ export function fastIcaDeflationAlgorithm(
       return { w: [...s.w, w], change }
     },
     done: (s) => (s.w.length >= k ? 'completed' : undefined),
+    reason: (s, _t, status) =>
+      status === 'completed' ? `${s.w.length} ${s.w.length === 1 ? 'component' : 'components'} found` : undefined,
     observe: (s) => ({
       metrics: s.change === Number.MAX_VALUE ? {} : { change: s.change },
       tensors: { unmixing: { role: 'state', value: s.w.flat(), shape: [s.w.length, k] } },

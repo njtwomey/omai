@@ -11,7 +11,15 @@ import { eigh } from '../numerics/linalg/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  toleranceStop,
+} from '../trace/index.ts'
 import { clusterCount, matrixMemo } from './_support.ts'
 import { initialCentres, lloydAlgorithm, nearestCentres, type Rows } from './kmeans.ts'
 
@@ -194,7 +202,12 @@ export function elkanAlgorithm(
       }
       return { centres, labels, upper, lower, stale, shift, computed, skipped }
     },
-    done: (s) => (s.shift <= tol ? 'converged' : undefined),
+    // A distance that overflows shows in its row's upper bound, so the inertia is not computed again to watch it.
+    done: (s) => divergedIfNotFinite(s.upper, s.shift) ?? (s.shift <= tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the squared shift of the centres was within tolerance', s.shift, tol)
+        : undefined,
     observe: (s) => ({
       metrics: {
         inertia: inertiaOf(s),
@@ -327,7 +340,11 @@ export function bisectingKMeansAlgorithm(
       inertias.push(right.inertia)
       return { centres, labels, inertias }
     },
-    done: (s) => (s.centres.length >= k ? 'completed' : undefined),
+    done: (s) => divergedIfNotFinite(s.inertias) ?? (s.centres.length >= k ? 'completed' : undefined),
+    reason: (s, _t, status) =>
+      status === 'completed'
+        ? `${s.centres.length} ${s.centres.length === 1 ? 'cluster' : 'clusters'} found`
+        : undefined,
     observe: (s) => ({
       metrics: { inertia: s.inertias.reduce((a, b) => a + b, 0) },
       tensors: {
@@ -531,7 +548,8 @@ export function kernelKMeansAlgorithm(
       })
       return { labels, objective, changed: labels.some((l, i) => l !== s.labels[i]) }
     },
-    done: (s, t) => (t > 0 && !s.changed ? 'converged' : undefined),
+    done: (s, t) => divergedIfNotFinite(s.objective) ?? (t > 0 && !s.changed ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? 'no point changed cluster' : undefined),
     observe: (s) => ({
       metrics: s.objective === Number.MAX_VALUE ? {} : { inertia: s.objective },
       tensors: { labels: { role: 'state', value: s.labels, shape: [n] } },
@@ -643,10 +661,11 @@ export const kernelKMeans: IterativeEstimator<KernelKMeansHyper, KernelKMeansSta
     name: 'cluster/kernel-kmeans',
     kind: 'clusterer',
     defaults: { nClusters: 2, kernel: 'rbf', gamma: null, maxIter: 100, init: 'k-means++', nInit: 3 },
+    // With `gamma: null` (1 / d, the default) the width is not a knob of the space.
     hyperSpace: (h) =>
       dict({
         nClusters: clusterCount(h.nClusters),
-        gamma: real(1e-3, 100, { log: true, default: h.gamma ?? 1, label: 'kernel gamma' }),
+        ...(h.gamma === null ? {} : { gamma: real(1e-3, 100, { log: true, default: h.gamma, label: 'kernel gamma' }) }),
       }),
     algorithm: (data, h, key) => {
       const m = matrixView(data.x, 'kernelKMeans')

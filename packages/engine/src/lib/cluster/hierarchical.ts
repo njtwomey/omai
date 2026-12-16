@@ -14,7 +14,7 @@ import { choice, dict, int, real } from '../space/index.ts'
 import { pearson } from '../stats/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
-import { canonicalLabels, clusterCount } from './_support.ts'
+import { canonicalLabels, clusterCount, divergedTree } from './_support.ts'
 import { nearestCentres } from './kmeans.ts'
 
 /** How the distance between two clusters is measured (scipy.cluster.hierarchy.linkage's methods). */
@@ -250,7 +250,13 @@ export function agglomerativeAlgorithm(
       merges: [...s.merges],
       labels: [...s.labels],
     }),
-    done: (s) => (s.merges.length >= n - 1 ? 'completed' : undefined),
+    // Judged when the tree is complete, so that a diverged run has the labels of every row, as a healthy one does.
+    done: (s) =>
+      s.merges.length >= n - 1 ? (divergedTree(s.merges, options.metric === 'precomputed') ?? 'completed') : undefined,
+    reason: (s, _t, status) =>
+      status === 'completed'
+        ? `every row joined: ${s.merges.length} ${s.merges.length === 1 ? 'merge' : 'merges'}`
+        : undefined,
     observe: (s) => ({
       metrics: { height: s.merges.at(-1)?.[2] ?? 0, clusters: n - s.merges.length },
       tensors: {
@@ -721,6 +727,7 @@ export function birchAlgorithm(
       return { nodes, root, inserted: s.inserted + 1 }
     },
     done: (s) => (s.inserted >= m.n ? 'completed' : undefined),
+    reason: (s, _t, status) => (status === 'completed' ? `all ${s.inserted} rows inserted` : undefined),
     observe: (s) => {
       const leaves = birchLeaves(s)
       return {

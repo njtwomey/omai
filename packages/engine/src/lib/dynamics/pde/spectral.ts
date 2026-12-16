@@ -452,7 +452,8 @@ export function spectralEtdrk4Algorithm(
         failed,
       }
     },
-    done: (s) => (s.failed ? 'diverged' : s.step >= steps ? 'converged' : undefined),
+    done: (s) => (s.failed ? 'diverged' : s.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `the end time ${options.tEnd} was reached` : undefined),
     observe: (s) => {
       const u = physical(s.v)
       let q = 0
