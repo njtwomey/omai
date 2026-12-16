@@ -310,6 +310,14 @@ authority; `ep-status.md` prints the table. The open gaps, by id:
 `epDirections` is the wider map of kinds of problem the suite could cover. Neither carries counts or dates; `ep-status.md` does,
 generated.
 
+### To come back to: the cost of the three-variable sites
+
+Noted 2026-12-16, not scheduled. The Student-t row of `likelihood-triple` (location, scale and degrees of freedom all random)
+integrates each observation over a three-dimensional grid, roughly 100,000 density evaluations per factor update by the grid
+settings. On 12 observations and 20 sweeps EP took about 2.4 s. The grid in use (4 coarse and 6 fine panels) gave the same
+marginals as a finer one (6 and 9); a coarser one (3 and 4) was three times faster and moved one variance by 8%. To decide:
+whether the library needs this likelihood, and whether a cheaper integral exists for it.
+
 ## 7. The suite
 
 **Atoms** (`probprog/ep/_atoms/<family>.ts`, registry `ep-atom-list.ts`: `epAtoms`, `epAtom(name)`, `epAtomsOf(family)`). A bare setup of one
