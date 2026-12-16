@@ -26,6 +26,7 @@ it where a finding overlaps and does not repeat it). Started 2026-12-15 with a p
 | [fairness.md](fairness.md)           | the `fairness` round: the gaps (FA-F01 to FA-F06), the judgements and the open questions                                                                                                                             |
 | [fields.md](fields.md)               | the `fields` round: the gaps (FD-F01 to FD-F03)                                                                                                                                                                      |
 | [sketches.md](sketches.md)           | the `sketches` round: the gaps (SK-F01, SK-F02)                                                                                                                                                                      |
+| [tune.md](tune.md)                   | the `tune` round: the gaps (TU-F01 to TU-F05) and the open questions                                                                                                                                                 |
 
 ## 1. What an observable is here
 

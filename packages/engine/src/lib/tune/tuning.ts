@@ -14,6 +14,7 @@ import {
   type RunOptions,
   type RunStatus,
   runAlgorithm,
+  type TraceSchema,
 } from '../trace/index.ts'
 import type { ObjectiveResult, StudyObjective, TrialContext } from './objectives.ts'
 import type { Pruner, RunningTrial } from './pruners.ts'
@@ -85,19 +86,29 @@ export interface TuneResult {
   readonly runId: string
 }
 
-const SCHEMA = channels({
-  metrics: {
-    value: { description: 'first objective value of the trial (NaN unless complete)' },
-    best: { description: 'best first objective value so far' },
-    complete: { description: 'complete trials so far' },
-    pruned: { description: 'pruned trials so far' },
-    failed: { description: 'failed trials so far' },
-  },
-  messages: {
-    trial: { description: 'a finished trial', payload: { number: 'number', params: 'value', state: 'string' } },
-    stop: { description: 'why the study stopped' },
-  },
-})
+// With one direction a trial's value is the objective at that trial; with several, no one value is.
+function studySchema(directions: readonly StudyDirection[]): TraceSchema {
+  const [only, ...others] = directions
+  const sense: { readonly direction?: 'lower' | 'higher' } =
+    only === undefined || others.length > 0 ? {} : { direction: only === 'minimize' ? 'lower' : 'higher' }
+  return channels({
+    metrics: {
+      value: {
+        description: 'first objective value of the trial (NaN unless complete)',
+        ...sense,
+        ...(sense.direction === undefined ? {} : { quantity: 'objective' as const }),
+      },
+      best: { description: 'best first objective value so far', ...sense },
+      complete: { description: 'complete trials so far' },
+      pruned: { description: 'pruned trials so far' },
+      failed: { description: 'failed trials so far' },
+    },
+    messages: {
+      trial: { description: 'a finished trial', payload: { number: 'number', params: 'value', state: 'string' } },
+      stop: { description: 'why the study stopped' },
+    },
+  })
+}
 
 const TRIAL_SCHEMA = channels({
   metrics: { intermediate: { description: 'an intermediate value reported by the objective' } },
@@ -295,7 +306,7 @@ export function studyAlgorithm(
       schedule: options.schedule?.kind ?? null,
       directions: [...directions],
     },
-    schema: SCHEMA,
+    schema: studySchema(directions),
     init: () => ({ study: initial(), failuresInRow: 0, sinceImprovement: 0, spent: 0 }),
     step: (s, ctx) => {
       const picked = choose(s.study, sampler, options, foldIn(ctx.key, 0))
@@ -342,6 +353,7 @@ export function studyAlgorithm(
       return stop === undefined ? next : { ...next, stop }
     },
     done: (s) => s.stop?.status,
+    reason: (s) => s.stop?.message,
     observe: (s) => {
       const last = s.study.trials.at(-1)
       const counts = { complete: 0, pruned: 0, failed: 0 }
