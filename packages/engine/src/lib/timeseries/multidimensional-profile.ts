@@ -16,7 +16,7 @@ import {
   zNormalize,
 } from '../signal/index.ts'
 import { asTensor, primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import type { MatrixProfileTrace } from './matrix-profile.ts'
 
 // Multidimensional matrix profiles (Yeh et al. 2017, stumpy.mstump): for every window and every k, the best
@@ -188,6 +188,13 @@ export function mstumpAlgorithm(
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as MstumpState,
     config: { m, d, include, discords, batch } as Json,
+    schema: channels({
+      metrics: { fraction: { description: 'the share of the windows done' } },
+      tensors: {
+        profile: { role: 'state', description: 'the multidimensional profile, by number of dimensions', shape: [d, l] },
+      },
+    }),
+    reason: (_s, _t, status) => (status === 'converged' ? `all ${l} rows are evaluated` : undefined),
     init: () => ({
       P: new Float64Array(d * l).fill(Number.POSITIVE_INFINITY),
       I: new Int32Array(d * l).fill(-1),
@@ -227,7 +234,10 @@ export function mstumpAlgorithm(
       return { P, I, done: stop, qt }
     },
     done: (st) => (st.done >= l ? 'converged' : undefined),
-    observe: (st) => ({ metrics: { fraction: st.done / l } }),
+    observe: (st) => ({
+      metrics: { fraction: st.done / l },
+      tensors: { profile: { role: 'state', value: st.P, shape: [d, l] } },
+    }),
   }
 }
 

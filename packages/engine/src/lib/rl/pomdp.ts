@@ -12,7 +12,14 @@ import { ddot } from '../numerics/linalg/index.ts'
 import { linprog } from '../optim/index.ts'
 import { categorical, foldIn, type Key } from '../random/index.ts'
 import { add, concat, full, ones, reshape, sub, tensor, toArray, toFlat, zeros } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type RunOptions,
+  runAlgorithm,
+  toleranceStop,
+} from '../trace/index.ts'
 
 /**
  * A finite POMDP in nested tables: `transitions[a][s][s']` is the probability of moving from s to s' under action a,
@@ -507,6 +514,12 @@ export function pomdpValueIterationAlgorithm(p: Pomdp, options: PomdpValueOption
       const last = s.layers[s.layers.length - 1] ?? []
       return { layers: [...s.layers, backupExact(p, last, resolved)], horizon: s.horizon + 1 }
     },
+    // A finite-horizon recursion tests nothing: it only stops early when a value overflows.
+    done: (s) => {
+      const layer = s.layers[s.layers.length - 1] ?? []
+      return layer.length === 0 ? 'diverged' : divergedIfNotFinite(...layer.map((v) => v.values))
+    },
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a value of the current layer is not finite' : undefined),
     observe: (s) => {
       const layer = s.layers[s.layers.length - 1] ?? []
       return { metrics: { vectors: layer.length, uniformValue: beliefValue(layer, uniform).value } }
@@ -613,7 +626,11 @@ export function pointBasedValueIterationAlgorithm(
     config: { nStates: p.nStates, nActions: p.nActions, gamma: p.gamma, beliefs: beliefs.length, tol } as Json,
     schema: channels({
       metrics: {
-        delta: { description: 'largest change of the value over the belief set', direction: 'lower' },
+        delta: {
+          description: 'largest change of the value over the belief set',
+          direction: 'lower',
+          quantity: 'change',
+        },
         vectors: { description: 'alpha vectors', direction: 'lower' },
       },
     }),
@@ -629,10 +646,13 @@ export function pointBasedValueIterationAlgorithm(
       const delta = Math.max(0, ...values(next).map((v, i) => Math.abs(v - (before[i] ?? 0))))
       return { alphas: next, iteration: s.iteration + 1, delta }
     },
-    done: (s) => (s.delta < tol ? 'converged' : undefined),
-    observe: (s) => ({
-      metrics: { delta: Number.isFinite(s.delta) ? s.delta : Number.MAX_VALUE, vectors: s.alphas.length },
-    }),
+    done: (s) =>
+      s.iteration === 0 ? undefined : (divergedIfNotFinite(s.delta) ?? (s.delta < tol ? 'converged' : undefined)),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the largest change of a value over the beliefs fell below the tolerance', s.delta, tol)
+        : undefined,
+    observe: (s) => ({ metrics: { ...(s.iteration === 0 ? {} : { delta: s.delta }), vectors: s.alphas.length } }),
   }
 }
 

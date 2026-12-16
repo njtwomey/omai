@@ -8,10 +8,12 @@ import {
   chain,
   clipByGlobalNorm,
   type GradientTransformation,
+  globalNorm,
   type ParamTree,
 } from '../optim/index.ts'
 import { flatDim, flatten, type Space, type SpaceValue } from '../space/index.ts'
 import { fromStorage, item, mul, primalOf, type Tensor, toFlat, treeMap, type Value } from '../tensor/index.ts'
+import type { MetricChannel } from '../trace/index.ts'
 
 /** What an agent factory needs from an environment: its spaces. */
 export interface Spaces {
@@ -63,10 +65,25 @@ export function gradientStep(
   params: ParamTree,
   transformation: GradientTransformation,
   optState: unknown,
-): { readonly params: ParamTree; readonly optState: unknown; readonly loss: number } {
+): { readonly params: ParamTree; readonly optState: unknown; readonly loss: number; readonly gradientNorm: number } {
   const { value, grad } = valueAndGrad(loss)(params)
   const { updates, state } = transformation.update(grad, optState, params)
-  return { params: applyUpdates(params, updates), optState: state, loss: item(value) }
+  return {
+    params: applyUpdates(params, updates),
+    optState: state,
+    loss: item(value),
+    // Read only by the trainers that report it, so the agents that do not pay nothing for it.
+    get gradientNorm() {
+      return item(globalNorm(grad))
+    },
+  }
+}
+
+/** The stop measure every trainer of the folder reports: the norm of the gradient of its last minibatch. */
+export const gradientNormMetric: MetricChannel = {
+  description: 'global norm of the gradient of the last minibatch',
+  direction: 'lower',
+  quantity: 'stationarity',
 }
 
 /**
@@ -78,7 +95,13 @@ export function gradientStepWithTerms(
   params: ParamTree,
   transformation: GradientTransformation,
   optState: unknown,
-): { readonly params: ParamTree; readonly optState: unknown; readonly loss: number; readonly terms: number[] } {
+): {
+  readonly params: ParamTree
+  readonly optState: unknown
+  readonly loss: number
+  readonly terms: number[]
+  readonly gradientNorm: number
+} {
   const { value, grad, aux } = valueAndGrad(loss, { hasAux: true })(params)
   const { updates, state } = transformation.update(grad, optState, params)
   return {
@@ -86,6 +109,9 @@ export function gradientStepWithTerms(
     optState: state,
     loss: item(value),
     terms: toFlat(primalOf(aux as Value)),
+    get gradientNorm() {
+      return item(globalNorm(grad))
+    },
   }
 }
 

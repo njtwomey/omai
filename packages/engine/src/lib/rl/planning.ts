@@ -13,10 +13,13 @@ import {
   type Contract,
   channels,
   defineContract,
+  divergedIfNotFinite,
   type RunOptions,
   runAlgorithm,
   scalar,
+  type TraceTarget,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 import type { Policy } from './agent.ts'
 import type { Env } from './env.ts'
@@ -183,12 +186,14 @@ export function mctsAlgorithm<S, O, A>(
     schema: channels({
       metrics: { rootValue: { description: 'value estimate of the most visited root action', direction: 'higher' } },
       tensors: {
-        visits: { role: 'state', description: 'visit counts of the root actions' },
-        values: { role: 'state', description: 'mean returns of the root actions' },
+        visits: { role: 'state', description: 'visit counts of the root actions', shape: [actions.length] },
+        values: { role: 'state', description: 'mean returns of the root actions', shape: [actions.length] },
       },
     }),
     init: () => ({ root: node(state, false), simulations: 0 }),
     step: (s, ctx) => ({ root: simulate(s.root, ctx.key, depth).node, simulations: s.simulations + 1 }),
+    done: (s) => divergedIfNotFinite(s.root.w),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a simulated return is not finite' : undefined),
     observe: (s) => {
       const values = s.root.n.map((n, i) => (n > 0 ? (s.root.w[i] ?? 0) / n : 0))
       return {
@@ -466,6 +471,7 @@ export function rolloutPlannerAlgorithm<S, O, A>(
   return {
     name: 'rolloutPlanner',
     config: { actions: actions.length, rollouts: n, horizon, gamma } as Json,
+    schema: withContract(channels({}), rolloutContract),
     init: () => ({ totals: actions.map(() => 0), batches: 0, last: actions.map(() => 0) }),
     step: (s, ctx) => {
       // Common random numbers: rollout j uses the same keys for every first action.
@@ -500,7 +506,11 @@ export function rolloutPlannerAlgorithm<S, O, A>(
       if (ctx.wants('plan/return')) ctx.log('plan/return', Float64Array.from(last))
       return { totals, batches, last }
     },
-    done: (s) => (s.batches >= n ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.totals) ?? (s.batches >= n ? 'converged' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'a simulated return is not finite'
+      return status === 'converged' ? `all ${n} batches of rollouts are done` : undefined
+    },
     serialise: (s) => ({ totals: [...s.totals], batches: s.batches, last: [...s.last] }),
     deserialise: (j) => {
       const o = j as { readonly totals: readonly number[]; readonly batches: number; readonly last: readonly number[] }
@@ -530,11 +540,17 @@ export function rolloutPlannerAlgorithm<S, O, A>(
 export function rolloutPlanner<S, O, A>(
   env: Env<S, O, A>,
   state: S,
-  options: RolloutPlannerOptions<O, A> = {},
+  options: RolloutPlannerOptions<O, A> & Pick<TraceTarget, 'tracer' | 'parent'> = {},
 ): { readonly action: A; readonly values: readonly number[] } {
   const actions = options.actions ?? (discreteActions(env.actionSpace, 'rolloutPlanner') as unknown as A[])
   const n = options.rollouts ?? 16
-  const { totals } = runAlgorithm(rolloutPlannerAlgorithm(env, state, options), { maxSteps: n }).state
+  // `options.policy` is the policy of the rollouts, so a run of this function records under the default trace policy.
+  const { tracer, parent } = options
+  const { totals } = runAlgorithm(rolloutPlannerAlgorithm(env, state, options), {
+    maxSteps: n,
+    ...(tracer === undefined ? {} : { tracer }),
+    ...(parent === undefined ? {} : { parent }),
+  }).state
   const values = totals.map((total) => total / n)
   return { action: actions[argmaxOf(values)] as A, values }
 }
@@ -634,7 +650,7 @@ export function cemPlannerAlgorithm<S, O>(
     schema: channels({
       metrics: {
         eliteReturn: { description: 'mean simulated return of the elite sequences', direction: 'higher' },
-        bestReturn: { description: 'best simulated return so far', direction: 'higher' },
+        bestReturn: { description: 'best simulated return so far', direction: 'higher', quantity: 'objective' },
       },
     }),
     init: () => ({
@@ -687,7 +703,15 @@ export function cemPlannerAlgorithm<S, O>(
         bestReturn: Math.max(s.bestReturn, scores[order[0] ?? 0] ?? -Infinity),
       }
     },
-    observe: (s) => ({ metrics: { eliteReturn: s.eliteReturn, bestReturn: s.bestReturn } }),
+    done: (s) => (Number.isNaN(s.eliteReturn) || Number.isNaN(s.bestReturn) ? 'diverged' : undefined),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a simulated return is not a number' : undefined),
+    // Before the first iteration nothing has been simulated: both returns are still minus infinity.
+    observe: (s) => ({
+      metrics:
+        s.eliteReturn === -Infinity && s.bestReturn === -Infinity
+          ? {}
+          : { eliteReturn: s.eliteReturn, bestReturn: s.bestReturn },
+    }),
   }
 }
 

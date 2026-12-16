@@ -20,6 +20,7 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   tensor,
 } from '../trace/index.ts'
 import type { ChainProposal, LogDensity } from './target.ts'
@@ -81,7 +82,7 @@ export const rejectionContract: Contract<RejectionBaseState, RejectionPath> = de
     description: 'the abscissae of the hull (adaptive)',
   }),
   'reject/squeezed': scalar({ description: '1 when the squeeze accepted without evaluating the target (adaptive)' }),
-  'reject/evaluations': scalar({ description: 'target evaluations so far (adaptive)' }),
+  'reject/evaluations': scalar({ description: 'target evaluations so far (adaptive)', quantity: 'evaluations' }),
   'reject/point': tensor({
     role: 'output',
     shape: [2],
@@ -134,6 +135,12 @@ function logBase(ctx: StepContext<RejectionPath>, s: RejectionBaseState, thresho
 
 function statusOf(accepted: number, n: number, proposals: number, budget: number): RunStatus | undefined {
   return accepted >= n ? 'converged' : proposals >= budget ? 'stopped' : undefined
+}
+
+function reasonFor(accepted: number, n: number, budget: number): string {
+  return accepted >= n
+    ? `the ${n} draws asked for were accepted`
+    : `the budget of ${budget} proposals ran out with ${accepted} of ${n} draws`
 }
 
 /** The state of {@link rejectionAlgorithm}: the base, the batch of proposals being worked through and the violations. */
@@ -234,6 +241,7 @@ export function rejectionAlgorithm(
       return nextState
     },
     done: (s) => statusOf(s.accepted, n, s.proposals, budget),
+    reason: (s) => reasonFor(s.accepted, n, budget),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as RejectionState,
   }
@@ -246,7 +254,7 @@ export function rejectionAlgorithm(
  *
  * @param target - The target (unnormalised is fine).
  * @param q - The proposal.
- * @param options - Key, number of draws, log M and the proposal budget.
+ * @param options - Key, number of draws, log M and the proposal budget; a tracer, policy or parent run for the tape.
  * @returns The draws, proposals, acceptance rate, completeness and envelope violations.
  * @throws OmaiError with code `shape` when dimensions differ, and `value` for a bad number of draws.
  * @concept rejection-sampling
@@ -265,11 +273,12 @@ export function rejectionAlgorithm(
 export function rejectionSample(
   target: LogDensity,
   q: ChainProposal,
-  options: RejectionOptions,
+  options: RejectionOptions & TraceTarget,
 ): RejectionResult & { readonly envelopeViolations: number } {
+  const { key, n, logEnvelope, maxProposals, ...run } = options
   const algorithm = rejectionAlgorithm(target, q, options)
-  const budget = options.maxProposals ?? 1000 * Math.max(1, options.n)
-  const s = runAlgorithm(algorithm, { maxSteps: budget }).state
+  const budget = maxProposals ?? 1000 * Math.max(1, n)
+  const s = runAlgorithm(algorithm, { ...run, maxSteps: budget }).state
   return {
     samples: sampleTensor(s.samples, s.accepted, target.dim),
     proposals: s.proposals,
@@ -529,6 +538,7 @@ export function adaptiveRejectionAlgorithm(
       return nextState
     },
     done: (s) => statusOf(s.accepted, n, s.proposals, budget),
+    reason: (s) => reasonFor(s.accepted, n, budget),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as AdaptiveRejectionState,
   }
@@ -560,10 +570,11 @@ export function adaptiveRejectionAlgorithm(
  */
 export function adaptiveRejectionSample(
   target: LogDensity,
-  options: AdaptiveRejectionOptions,
+  options: AdaptiveRejectionOptions & TraceTarget,
 ): RejectionResult & { readonly abscissae: readonly number[] } {
-  const budget = options.maxProposals ?? 100 * Math.max(1, options.n)
-  const s = runAlgorithm(adaptiveRejectionAlgorithm(target, options), { maxSteps: budget }).state
+  const { key, n, initialPoints, domain, maxPoints, maxProposals, ...run } = options
+  const budget = maxProposals ?? 100 * Math.max(1, n)
+  const s = runAlgorithm(adaptiveRejectionAlgorithm(target, options), { ...run, maxSteps: budget }).state
   return {
     samples: sampleTensor(s.samples, s.accepted, 1),
     proposals: s.proposals,
@@ -705,6 +716,7 @@ export function ratioOfUniformsAlgorithm(
       return nextState
     },
     done: (s) => statusOf(s.accepted, n, s.proposals, budget),
+    reason: (s) => reasonFor(s.accepted, n, budget),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as RejectionBaseState,
   }
@@ -735,11 +747,12 @@ export function ratioOfUniformsAlgorithm(
  */
 export function ratioOfUniforms(
   density: (x: number) => number,
-  options: RatioOfUniformsOptions,
+  options: RatioOfUniformsOptions & TraceTarget,
 ): RejectionResult & { readonly bounds: RatioOfUniformsBounds } {
+  const { key, n, bounds: given, range, maxProposals, ...run } = options
   const bounds = ratioOfUniformsBounds(density, options)
-  const budget = options.maxProposals ?? 1000 * Math.max(1, options.n)
-  const s = runAlgorithm(ratioOfUniformsAlgorithm(density, { ...options, bounds }), { maxSteps: budget }).state
+  const budget = maxProposals ?? 1000 * Math.max(1, n)
+  const s = runAlgorithm(ratioOfUniformsAlgorithm(density, { ...options, bounds }), { ...run, maxSteps: budget }).state
   return {
     samples: sampleTensor(s.samples, s.accepted, 1),
     proposals: s.proposals,

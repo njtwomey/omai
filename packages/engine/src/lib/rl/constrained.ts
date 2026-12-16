@@ -27,7 +27,7 @@ import {
   toFlat,
   transpose,
 } from '../tensor/index.ts'
-import { type Algorithm, channels } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite } from '../trace/index.ts'
 import { occupancyMeasure, policyEvaluation, qFromV, type TabularMdp } from './mdp.ts'
 
 /** A cost (or reward) table of a tabular MDP: another MDP, whose expected rewards are the costs, or `[s][a]` rows. */
@@ -319,7 +319,7 @@ export function primalDualPolicyGradientAlgorithm(
     config: { nStates: nS, nActions: nA, gamma, limit, policyRate, dualRate, update } as Json,
     schema: channels({
       metrics: {
-        reward: { description: 'expected discounted reward of the policy', direction: 'higher' },
+        reward: { description: 'expected discounted reward of the policy', direction: 'higher', quantity: 'objective' },
         cost: { description: 'expected discounted cost of the policy', direction: 'lower' },
         lambda: { description: 'the Lagrange multiplier of the cost constraint' },
         averageReward: { description: 'mean reward over the iterates', direction: 'higher' },
@@ -357,6 +357,9 @@ export function primalDualPolicyGradientAlgorithm(
       )
       return { ...evaluate(next, multiplier.lagrange, s), integral: multiplier.integral }
     },
+    done: (s) => divergedIfNotFinite(s.reward, s.cost, s.lambda),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the reward, the cost or the multiplier is not finite' : undefined,
     observe: (s) => ({
       metrics: {
         reward: s.reward,

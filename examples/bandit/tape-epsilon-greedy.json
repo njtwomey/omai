@@ -16,6 +16,34 @@
           "initialValue": 0
         },
         "pulls": 400
+      },
+      "channels": {
+        "metrics": {
+          "bandit/arm": {
+            "description": "the arm pulled at this step"
+          },
+          "bandit/reward": {
+            "description": "the reward the pull paid"
+          },
+          "bandit/regret": {
+            "description": "the cumulative pseudo-regret after the pull"
+          }
+        },
+        "tensors": {
+          "bandit/estimate": {
+            "role": "output",
+            "description": "the agent's estimated mean reward of each arm",
+            "shape": ["arms"]
+          },
+          "bandit/counts": {
+            "role": "output",
+            "description": "the pulls of each arm so far",
+            "shape": ["arms"]
+          }
+        },
+        "messages": {},
+        "episodes": false,
+        "frames": false
       }
     },
     {"type":"metric","runId":"bandit:epsilonGreedyBandit:none","step":0,"name":"bandit/arm","value":0},
@@ -3163,7 +3191,8 @@
       "runId": "bandit:epsilonGreedyBandit:none",
       "status": "completed",
       "steps": 400,
-      "summary": {}
+      "summary": {},
+      "reason": "all 400 pulls are made"
     }
   ]
 }

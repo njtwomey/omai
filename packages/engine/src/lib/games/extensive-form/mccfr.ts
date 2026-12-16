@@ -6,7 +6,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { Generator, type Key } from '../../random/index.ts'
-import { type Algorithm, runAlgorithm } from '../../trace/index.ts'
+import { type Algorithm, divergedIfNotFinite, runAlgorithm } from '../../trace/index.ts'
 import type { GameRunOptions } from '../normal-form/index.ts'
 import { averageOf, CFR_SCHEMA, cfrObservation, regretMatch } from './_regrets.ts'
 import { CHANCE, TERMINAL, tablePolicy } from './_tree.ts'
@@ -180,6 +180,8 @@ export function mccfrAlgorithm<S>(
       }
       return { t: st.t + 1, regrets: s.regrets, policySums: s.sums }
     },
+    done: (s) => divergedIfNotFinite(...s.regrets),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a regret is not finite' : undefined),
     observe: (s) => cfrObservation(tree, s.t, s.regrets, s.policySums),
   }
 }

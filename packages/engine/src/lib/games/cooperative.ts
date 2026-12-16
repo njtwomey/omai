@@ -13,11 +13,15 @@ import { toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 
 /**
@@ -440,6 +444,7 @@ export function sampledShapleyAlgorithm(
   return {
     name: 'shapley-sampling',
     config: { n, samples, antithetic: options.antithetic ?? false },
+    schema: withContract(channels({}), shapleyContract),
     init: () => ({ draws: Array.from({ length: n }, () => []), t: 0, order: [] }),
     step: (s, ctx) => {
       empty ??= worth([])
@@ -461,7 +466,13 @@ export function sampledShapleyAlgorithm(
       }
       return { draws, t: s.t + 1, order }
     },
-    done: (s) => (s.t >= samples ? 'converged' : undefined),
+    // Only the newest contribution of each player is looked at: the earlier ones were on an earlier step.
+    done: (s) =>
+      divergedIfNotFinite(...s.draws.map((d) => d[d.length - 1] ?? 0)) ?? (s.t >= samples ? 'converged' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'the value of a coalition is not finite'
+      return status === 'converged' ? `all ${samples} orders are sampled` : undefined
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SampledShapleyState,
   }
@@ -488,10 +499,16 @@ export function sampledShapleyAlgorithm(
 export function sampledShapley(
   n: number,
   value: ((members: readonly number[]) => number) | CoalitionalGame,
-  options: SampledShapleyOptions = {},
+  options: SampledShapleyOptions & TraceTarget = {},
 ): SampledShapleyResult {
   const samples = options.samples ?? 1000
-  const { state } = runAlgorithm(sampledShapleyAlgorithm(n, value, options), { maxSteps: samples })
+  const { tracer, policy, parent } = options
+  const { state } = runAlgorithm(sampledShapleyAlgorithm(n, value, options), {
+    maxSteps: samples,
+    ...(tracer === undefined ? {} : { tracer }),
+    ...(policy === undefined ? {} : { policy }),
+    ...(parent === undefined ? {} : { parent }),
+  })
   return { ...shapleyEstimate(state.draws), samples }
 }
 

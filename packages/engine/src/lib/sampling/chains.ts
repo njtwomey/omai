@@ -6,12 +6,13 @@
  * constrained parameters.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { allFinite, type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, split as splitKey, uniform } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
   channels,
+  divergedIfNotFinite,
   nullTracer,
   type RunHandle,
   runAlgorithm,
@@ -138,7 +139,7 @@ export function samplerSchema(dim: number): TraceSchema {
       treeDepth: { description: 'depth of the NUTS tree' },
       numSteps: { description: 'number of integrator steps in the transition' },
       energy: { description: 'Hamiltonian at the new state' },
-      stepSize: { description: 'integrator or proposal step size' },
+      stepSize: { description: 'integrator or proposal step size', quantity: 'step' },
     },
     tensors: { position: { role: 'state', description: 'the current position', shape: [dim] } },
   })
@@ -189,10 +190,16 @@ export function samplerAlgorithm<S extends MCMCState>(
     schema: samplerSchema(kernel.dim),
     init: () => ({ state: kernel.init(position) }),
     step: (s, ctx) => kernel.step(ctx.key, s.state),
-    observe: (s) => ({
-      metrics: infoMetrics(s.info, s.state.logDensity),
-      tensors: { position: { role: 'state', value: s.state.position, shape: [kernel.dim] } },
-    }),
+    done: (s) => divergedIfNotFinite(s.state.position),
+    reason: () => 'the position is not finite',
+    observe: (s) => {
+      // A kernel with no target (stochastic gradients) has no log density to report.
+      const { logDensity, ...rest } = infoMetrics(s.info, s.state.logDensity)
+      return {
+        metrics: Number.isNaN(logDensity) ? rest : { logDensity: logDensity as number, ...rest },
+        tensors: { position: { role: 'state', value: s.state.position, shape: [kernel.dim] } },
+      }
+    },
   }
 }
 
@@ -229,7 +236,11 @@ function collector(
       }
       n += 1
     },
-    result: () => ({ draws, stats, count: n }),
+    result: () => {
+      // A chain that stopped because it left the finite numbers never reached the rest: those draws are not numbers.
+      if (n < capacity) draws.fill(Number.NaN, n * dim)
+      return { draws, stats, count: n }
+    },
   }
 }
 
@@ -436,44 +447,52 @@ export function sampleChains<S extends MCMCState>(
     config: { sampler: sampler.name, numChains, numDraws, numWarmup, thin: options.thin ?? 1 },
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   })
+  const summary = `${numChains} chains of ${numDraws} draws`
   const keys = splitKey(options.key, numChains)
   const kept: ChainDraws[] = []
   const warm: ChainDraws[] = []
   const parameters: Json[] = []
-  keys.forEach((k, chain) => {
-    const start = startOf(options.init, foldIn(k, 0), chain, dim)
-    let kernel: MCMCKernel<S>
-    let state: S | undefined
-    let warmCollect: ReturnType<typeof collector> | undefined
-    if (isAdaptation(sampler)) {
-      warmCollect = options.keepWarmup === true ? collector(dim, numWarmup) : undefined
-      const w = sampler.run(start, {
-        key: foldIn(k, 1),
-        numWarmup,
+  // A chain that throws still ends the parent run, `failed` with the message, before the error goes on.
+  try {
+    keys.forEach((k, chain) => {
+      const start = startOf(options.init, foldIn(k, 0), chain, dim)
+      let kernel: MCMCKernel<S>
+      let state: S | undefined
+      let warmCollect: ReturnType<typeof collector> | undefined
+      if (isAdaptation(sampler)) {
+        warmCollect = options.keepWarmup === true ? collector(dim, numWarmup) : undefined
+        const w = sampler.run(start, {
+          key: foldIn(k, 1),
+          numWarmup,
+          parent: run,
+          ...(warmCollect === undefined ? {} : { onTransition: warmCollect.push }),
+        })
+        kernel = w.kernel
+        state = w.state
+        parameters.push(w.parameters)
+      } else {
+        kernel = sampler
+        parameters.push({})
+      }
+      const r = sampleChain(kernel, state?.position ?? start, {
+        key: foldIn(k, 2),
+        numDraws,
+        numWarmup: isAdaptation(sampler) ? 0 : numWarmup,
+        ...(options.thin === undefined ? {} : { thin: options.thin }),
+        keepWarmup: options.keepWarmup === true && !isAdaptation(sampler),
         parent: run,
-        ...(warmCollect === undefined ? {} : { onTransition: warmCollect.push }),
+        runId: `${run.runId}/chain-${chain}`,
       })
-      kernel = w.kernel
-      state = w.state
-      parameters.push(w.parameters)
-    } else {
-      kernel = sampler
-      parameters.push({})
-    }
-    const r = sampleChain(kernel, state?.position ?? start, {
-      key: foldIn(k, 2),
-      numDraws,
-      numWarmup: isAdaptation(sampler) ? 0 : numWarmup,
-      ...(options.thin === undefined ? {} : { thin: options.thin }),
-      keepWarmup: options.keepWarmup === true && !isAdaptation(sampler),
-      parent: run,
-      runId: `${run.runId}/chain-${chain}`,
+      kept.push(r)
+      const w = warmCollect?.result() ?? r.warmup
+      if (w !== undefined) warm.push(w)
     })
-    kept.push(r)
-    const w = warmCollect?.result() ?? r.warmup
-    if (w !== undefined) warm.push(w)
-  })
-  run.end('completed', numChains)
+  } catch (error) {
+    run.end('failed', kept.length, {}, error instanceof Error ? error.message : String(error))
+    throw error
+  }
+  if (kept.every((c) => allFinite(c.draws))) run.end('completed', numChains, {}, summary)
+  else run.end('diverged', numChains, {}, 'a chain left the finite numbers')
   return {
     numChains,
     numDraws,

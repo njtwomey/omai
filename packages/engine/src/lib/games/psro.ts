@@ -7,7 +7,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, runAlgorithm, type TraceSchema } from '../trace/index.ts'
 import type { GameRunOptions, NormalFormGame } from './normal-form/index.ts'
 import { bestResponses, nashConv, solveZeroSum } from './normal-form/index.ts'
 
@@ -134,6 +134,8 @@ export function psroAlgorithm(game: NormalFormGame, options: PsroAlgorithmOption
     },
     tensors: { strategy: { role: 'state', description: "the mixture over the game's actions", shape: [size] } },
   })
+  // A best response against a payoff that is not finite would read as "no new strategy", so it is looked for first.
+  const broken = divergedIfNotFinite(...game.payoffs)
   return {
     name: 'psro',
     config: { metaSolver: typeof solver === 'function' ? 'custom' : solver, initial: [...start] },
@@ -147,7 +149,13 @@ export function psroAlgorithm(game: NormalFormGame, options: PsroAlgorithmOption
         ? { ...s, t: s.t + 1, added: false }
         : state(s.t + 1, [...s.population, response], true)
     },
-    done: (s) => (s.t > 0 && !s.added ? 'converged' : undefined),
+    done: (s) => broken ?? (s.t > 0 && !s.added ? 'converged' : undefined),
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'a payoff is not finite'
+      return status === 'converged'
+        ? `the oracle finds no strategy outside the population of ${s.population.length}`
+        : undefined
+    },
     observe: (s) => ({
       metrics: { nashConv: nashConv(game, [s.strategy, s.strategy]), populationSize: s.population.length },
       tensors: { strategy: { role: 'state', value: [...s.strategy] } },

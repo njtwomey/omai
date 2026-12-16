@@ -7,7 +7,7 @@
 import type { Json } from '../base/index.ts'
 import { seriesOf } from '../signal/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import { type MatrixProfileTrace, stump } from './matrix-profile.ts'
 import { scrump } from './scrimp.ts'
 
@@ -109,6 +109,14 @@ export function stimpAlgorithm(t: TensorLike, options: StimpOptions = {}): Algor
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as StimpState,
     config: { n, windows: Array.from(windows), percentage } as Json,
+    schema: channels({
+      metrics: {
+        processed: { description: 'the window lengths done so far' },
+        fraction: { description: 'the share of the window lengths done' },
+      },
+      tensors: { profile: { role: 'state', description: 'the profile of the window length just done', shape: [n] } },
+    }),
+    reason: (_s, _t, status) => (status === 'converged' ? `all ${ms.length} window lengths are done` : undefined),
     init: () => ({ windows, order, pan: new Float64Array(ms.length * n).fill(Number.POSITIVE_INFINITY), processed: 0 }),
     step: (st, ctx) => {
       const m = windows[st.processed] ?? 3
@@ -121,7 +129,15 @@ export function stimpAlgorithm(t: TensorLike, options: StimpOptions = {}): Algor
       return { ...st, pan, processed: st.processed + 1 }
     },
     done: (st) => (st.processed >= ms.length ? 'converged' : undefined),
-    observe: (st) => ({ metrics: { processed: st.processed, fraction: st.processed / ms.length } }),
+    observe: (st) => {
+      const row = (order[st.processed - 1] ?? 0) * n
+      return {
+        metrics: { processed: st.processed, fraction: st.processed / ms.length },
+        ...(st.processed === 0
+          ? {}
+          : { tensors: { profile: { role: 'state', value: st.pan.subarray(row, row + n), shape: [n] } } }),
+      }
+    },
   }
 }
 

@@ -7,8 +7,16 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
-import { asSeries } from './_series.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+} from '../trace/index.ts'
+import { asSeries, targetOf } from './_series.ts'
 
 /** Options of {@link cusumAlgorithm}. */
 export interface CusumOptions {
@@ -108,7 +116,11 @@ export function cusumAlgorithm(x: ArrayLike<number>, options: CusumOptions = {})
       }
       return { ...s, t: n, high, low, alarms }
     },
-    done: (s) => (s.t >= data.length ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.high, s.low, s.mean, s.m2) ?? (s.t >= data.length ? 'converged' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'an observation or a cumulative sum is not finite'
+      return status === 'converged' ? `all ${data.length} observations are read` : undefined
+    },
     observe: (s) => ({
       metrics: { high: s.high, low: s.low, alarm: s.alarms.at(-1)?.index === s.t - 1 && s.t > 0 ? 1 : 0 },
     }),
@@ -137,8 +149,11 @@ export interface DetectionRun {
  * cusum(x, { warmup: 10 }).alarms[0]?.index // => 30
  * ```
  */
-export function cusum(x: ArrayLike<number>, options: CusumOptions = {}): DetectionRun {
-  const run = runAlgorithm(cusumAlgorithm(x, options), { maxSteps: Number.MAX_SAFE_INTEGER })
+export function cusum(x: ArrayLike<number>, options: CusumOptions & TraceTarget = {}): DetectionRun {
+  const run = runAlgorithm(cusumAlgorithm(x, options), {
+    maxSteps: Number.MAX_SAFE_INTEGER,
+    ...targetOf(options),
+  })
   return { alarms: run.state.alarms }
 }
 
@@ -241,7 +256,11 @@ export function pageHinkleyAlgorithm(
       const alarms = [...s.alarms, { index: s.t, direction: rise ? ('up' as const) : ('down' as const) }]
       return reset ? fresh(s.t + 1, alarms) : { ...next, alarms }
     },
-    done: (s) => (s.t >= data.length ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.mean, s.up, s.down) ?? (s.t >= data.length ? 'converged' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'an observation or the statistic is not finite'
+      return status === 'converged' ? `all ${data.length} observations are read` : undefined
+    },
     observe: (s) => ({
       metrics: {
         statisticUp: s.up - s.upMin,
@@ -268,7 +287,10 @@ export function pageHinkleyAlgorithm(
  * pageHinkley(x, { threshold: 20 }).alarms[0] // => { index: 44, direction: 'down' }
  * ```
  */
-export function pageHinkley(x: ArrayLike<number>, options: PageHinkleyOptions = {}): DetectionRun {
-  const run = runAlgorithm(pageHinkleyAlgorithm(x, options), { maxSteps: Number.MAX_SAFE_INTEGER })
+export function pageHinkley(x: ArrayLike<number>, options: PageHinkleyOptions & TraceTarget = {}): DetectionRun {
+  const run = runAlgorithm(pageHinkleyAlgorithm(x, options), {
+    maxSteps: Number.MAX_SAFE_INTEGER,
+    ...targetOf(options),
+  })
   return { alarms: run.state.alarms }
 }

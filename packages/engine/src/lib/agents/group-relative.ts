@@ -8,7 +8,7 @@
 import { stopGradient, valueAndGrad } from '../autodiff/index.ts'
 import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
-import { adam, applyUpdates, type LearningRate } from '../optim/index.ts'
+import { adam, applyUpdates, globalNorm, type LearningRate } from '../optim/index.ts'
 import { categorical, foldIn, type Key } from '../random/index.ts'
 import {
   add,
@@ -17,6 +17,7 @@ import {
   div,
   exp,
   greater,
+  item,
   logSoftmax,
   mean,
   mul,
@@ -37,11 +38,14 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   scalar,
   stateFromJson,
   stateToJson,
   tensor as tensorSource,
+  withContract,
 } from '../trace/index.ts'
 import { ppoClipObjective } from './policy-gradient.ts'
 
@@ -135,15 +139,26 @@ export interface GrpoState {
   readonly reward: number
   /** The share of groups at the last step whose rewards were all equal. */
   readonly equalGroups: number
+  /** The norm of the gradient of the last update. */
+  readonly gradientNorm: number
 }
 
 /** The paths of {@link grpoAlgorithm}. */
-export type GrpoPath = 'grpo/reward' | 'grpo/equalGroups' | 'grpo/policy'
+export type GrpoPath = 'grpo/reward' | 'grpo/equalGroups' | 'grpo/gradientNorm' | 'grpo/policy'
 
 /** What a GRPO run logs. */
 export const grpoContract: Contract<GrpoState, GrpoPath> = defineContract({
-  'grpo/reward': scalar({ description: "the batch's mean reward before the update", direction: 'higher' }),
+  'grpo/reward': scalar({
+    description: "the batch's mean reward before the update",
+    direction: 'higher',
+    quantity: 'objective',
+  }),
   'grpo/equalGroups': scalar({ description: 'the share of groups whose rewards were all equal (no gradient)' }),
+  'grpo/gradientNorm': scalar({
+    description: 'global norm of the gradient of the update',
+    direction: 'lower',
+    quantity: 'stationarity',
+  }),
   'grpo/policy': tensorSource({
     role: 'param',
     shape: ['responses'],
@@ -198,6 +213,10 @@ export function grpoAlgorithm(task: GrpoTask, options: GrpoOptions = {}): Algori
   return {
     name: 'grpo',
     config: { responses: A, groupSize: G, prompts: X, clipRange, klCoefficient: beta, epochs, steps } as Json,
+    schema: withContract(
+      channels({ tensors: { logits: { role: 'param', description: 'the logits over the responses', shape: [A] } } }),
+      grpoContract,
+    ),
     init: () => {
       const logits =
         options.initialLogits === undefined ? zeros([A]) : (primalOf(asTensor(options.initialLogits)) as Tensor)
@@ -210,6 +229,7 @@ export function grpoAlgorithm(task: GrpoTask, options: GrpoOptions = {}): Algori
         step: 0,
         reward: Number.NaN,
         equalGroups: 0,
+        gradientNorm: 0,
       }
     },
     step: (s, ctx) => {
@@ -238,8 +258,10 @@ export function grpoAlgorithm(task: GrpoTask, options: GrpoOptions = {}): Algori
       })
       let logits: Value = s.logits
       let state = s.optimiser as unknown[]
+      let gradientNorm = 0
       for (let e = 0; e < epochs; e++) {
         const { grad } = objective(logits)
+        if (e === epochs - 1) gradientNorm = item(globalNorm(grad as Tensor))
         const update = optimiser.update(grad as Tensor, state, logits)
         state = update.state
         logits = applyUpdates(logits, update.updates) as Value
@@ -248,14 +270,20 @@ export function grpoAlgorithm(task: GrpoTask, options: GrpoOptions = {}): Algori
       const equalGroups = toFlat(mean(equal))[0] as number
       ctx.log('grpo/reward', reward)
       ctx.log('grpo/equalGroups', equalGroups)
+      ctx.log('grpo/gradientNorm', gradientNorm)
       if (ctx.wants('grpo/policy')) ctx.log('grpo/policy', primalOf(exp(logSoftmax(logits))) as Tensor)
-      return { logits, reference: s.reference, optimiser: state, step: s.step + 1, reward, equalGroups }
+      return { logits, reference: s.reference, optimiser: state, step: s.step + 1, reward, equalGroups, gradientNorm }
     },
-    done: (s) => (s.step >= steps ? 'completed' : undefined),
-    observe: (s) => ({
-      metrics: { reward: s.reward, equalGroups: s.equalGroups },
-      tensors: { logits: { role: 'param', value: s.logits } },
-    }),
+    // The reward of the start state is not a number: no batch has been drawn.
+    done: (s) =>
+      (s.step === 0 ? undefined : divergedIfNotFinite(s.reward, s.gradientNorm)) ??
+      (s.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'the reward or the gradient norm is not finite'
+      return status === 'completed' ? `all ${steps} updates are done` : undefined
+    },
+    // The numbers of a step are the contract's paths, labelled with the step that drew the batch.
+    observe: (s) => ({ tensors: { logits: { role: 'param', value: s.logits } } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as GrpoState,
   }

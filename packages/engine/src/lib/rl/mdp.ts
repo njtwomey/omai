@@ -16,10 +16,14 @@ import {
   type Contract,
   channels,
   defineContract,
+  divergedIfNotFinite,
   type RunOptions,
   runAlgorithm,
   scalar,
+  type TraceTarget,
   tensor,
+  toleranceStop,
+  withContract,
 } from '../trace/index.ts'
 import type { Env, EnvModel, Outcome } from './env.ts'
 
@@ -263,10 +267,10 @@ export function valueIterationAlgorithm(
     config: { nStates: nS, nActions: nA, gamma, tol } as Json,
     schema: channels({
       metrics: {
-        delta: { description: 'largest change in the state values', direction: 'lower' },
+        delta: { description: 'largest change in the state values', direction: 'lower', quantity: 'change' },
         startValue: { description: 'expected value of the initial state distribution', direction: 'higher' },
       },
-      tensors: { V: { role: 'state', description: 'state values' } },
+      tensors: { V: { role: 'state', description: 'state values', shape: [nS] } },
     }),
     init: () => ({ V: new Float64Array(nS), delta: Infinity, iteration: 0 }),
     step: (s) => {
@@ -279,12 +283,18 @@ export function valueIterationAlgorithm(
       }
       return { V, delta, iteration: s.iteration + 1 }
     },
-    done: (s) => (s.delta < tol ? 'converged' : undefined),
+    // The start state has made no sweep, so its infinite change says nothing.
+    done: (s) =>
+      s.iteration === 0 ? undefined : (divergedIfNotFinite(s.delta) ?? (s.delta < tol ? 'converged' : undefined)),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the largest change of a state value fell below the tolerance', s.delta, tol)
+        : undefined,
     observe: (s) => {
       let start = 0
       for (let i = 0; i < nS; i++) start += (mdp.initial[i] ?? 0) * (s.V[i] ?? 0)
       return {
-        metrics: { delta: Number.isFinite(s.delta) ? s.delta : Number.MAX_VALUE, startValue: start },
+        metrics: { ...(s.iteration === 0 ? {} : { delta: s.delta }), startValue: start },
         tensors: { V: { role: 'state', value: s.V } },
       }
     },
@@ -357,7 +367,11 @@ export type PolicyEvaluationPath = 'eval/sweep' | 'eval/delta' | 'eval/V'
  */
 export const policyEvaluationContract: Contract<unknown, PolicyEvaluationPath> = defineContract({
   'eval/sweep': scalar({ description: 'the Bellman sweep just made, counting from 1' }),
-  'eval/delta': scalar({ description: 'the largest change in a state value in the sweep' }),
+  'eval/delta': scalar({
+    description: 'the largest change in a state value in the sweep',
+    direction: 'lower',
+    quantity: 'change',
+  }),
   'eval/V': tensor({ role: 'state', shape: ['states'], description: 'the state values after the sweep' }),
 })
 
@@ -449,6 +463,7 @@ export function policyEvaluationAlgorithm(
   return {
     name: 'policyEvaluation',
     config: { nStates: nS, nActions: mdp.nActions, gamma, tol, sweep: order } as Json,
+    schema: withContract(channels({}), policyEvaluationContract),
     init: () => ({
       V: start === undefined ? new Float64Array(nS) : Float64Array.from(start),
       delta: Number.POSITIVE_INFINITY,
@@ -470,7 +485,12 @@ export function policyEvaluationAlgorithm(
       if (ctx.wants('eval/V')) ctx.log('eval/V', Float64Array.from(V))
       return { V, delta, iteration }
     },
-    done: (s) => (s.delta < tol ? 'converged' : undefined),
+    done: (s) =>
+      s.iteration === 0 ? undefined : (divergedIfNotFinite(s.delta) ?? (s.delta < tol ? 'converged' : undefined)),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the largest change of a state value fell below the tolerance', s.delta, tol)
+        : undefined,
     serialise: (s) => ({
       V: Array.from(s.V),
       delta: Number.isFinite(s.delta) ? s.delta : 'Infinity',
@@ -508,7 +528,7 @@ export function policyEvaluation(
     readonly method?: 'exact' | 'iterative'
     readonly sweep?: SweepOrder
     readonly init?: ArrayLike<number>
-  } = {},
+  } & TraceTarget = {},
 ): number[] {
   const gamma = options.gamma ?? mdp.gamma
   const nS = mdp.nStates
@@ -519,11 +539,22 @@ export function policyEvaluation(
       for (let j = 0; j < nS; j++) A[i * nS + j] = (i === j ? 1 : 0) - gamma * (Ppi[i * nS + j] ?? 0)
     try {
       return toFlat(solve(fromStorage(A, [nS, nS], 'float64'), fromStorage(Rpi, [nS], 'float64')))
-    } catch {
-      throw new OmaiError('value', 'policyEvaluation: I - gamma P_pi is singular (the policy never terminates)')
+    } catch (error) {
+      // The solve fails for a singular system and also for values too large for a double: its own message says which.
+      const why = error instanceof Error ? error.message : String(error)
+      throw new OmaiError(
+        'value',
+        `policyEvaluation: I - gamma P_pi could not be solved (singular when the policy never terminates): ${why}`,
+      )
     }
   }
-  const run = runAlgorithm(policyEvaluationAlgorithm(mdp, policy, options), { maxSteps: options.maxIter ?? 100_000 })
+  const { tracer, policy: trace, parent } = options
+  const run = runAlgorithm(policyEvaluationAlgorithm(mdp, policy, options), {
+    maxSteps: options.maxIter ?? 100_000,
+    ...(tracer === undefined ? {} : { tracer }),
+    ...(trace === undefined ? {} : { policy: trace }),
+    ...(parent === undefined ? {} : { parent }),
+  })
   return Array.from(run.state.V)
 }
 
@@ -563,10 +594,14 @@ export function policyIterationAlgorithm(
     config: { nStates: nS, nActions: nA, gamma } as Json,
     schema: channels({
       metrics: {
-        changed: { description: 'actions changed by the improvement step', direction: 'lower' },
-        startValue: { description: 'expected value of the current policy from the start', direction: 'higher' },
+        changed: { description: 'actions changed by the improvement step', direction: 'lower', quantity: 'change' },
+        startValue: {
+          description: 'expected value of the current policy from the start',
+          direction: 'higher',
+          quantity: 'objective',
+        },
       },
-      tensors: { V: { role: 'state', description: 'values of the current policy' } },
+      tensors: { V: { role: 'state', description: 'values of the current policy', shape: [nS] } },
     }),
     init: () => ({ policy: start, V: policyEvaluation(mdp, start, { gamma }), changed: nS, iteration: 0 }),
     step: (s) => {
@@ -582,7 +617,8 @@ export function policyIterationAlgorithm(
       })
       return { policy, V: policyEvaluation(mdp, policy, { gamma }), changed, iteration: s.iteration + 1 }
     },
-    done: (s) => (s.iteration > 0 && s.changed === 0 ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.V) ?? (s.iteration > 0 && s.changed === 0 ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? 'the improvement step changed no action' : undefined),
     observe: (s) => {
       let v = 0
       for (let i = 0; i < nS; i++) v += (mdp.initial[i] ?? 0) * (s.V[i] ?? 0)
@@ -699,10 +735,10 @@ export function modifiedPolicyIterationAlgorithm(
     schema: channels({
       metrics: {
         changed: { description: 'actions changed by the last improvement', direction: 'lower' },
-        delta: { description: 'largest change of a value in the last sweep', direction: 'lower' },
+        delta: { description: 'largest change of a value in the last sweep', direction: 'lower', quantity: 'change' },
         startValue: { description: 'expected value of the current values from the start', direction: 'higher' },
       },
-      tensors: { V: { role: 'state', description: 'the current values' } },
+      tensors: { V: { role: 'state', description: 'the current values', shape: [nS] } },
     }),
     init: () => ({ V: V0, policy: start, phase: 'evaluate', sweeps: 0, changed: nS, delta: Infinity, iteration: 0 }),
     step: (s) => {
@@ -727,12 +763,23 @@ export function modifiedPolicyIterationAlgorithm(
       })
       return { ...s, V, phase: 'evaluate', sweeps: s.sweeps + 1, delta, iteration: s.iteration + 1 }
     },
-    done: (s) => (s.phase === 'improve' && s.changed === 0 && s.delta < tol ? 'converged' : undefined),
+    // The first step improves, so the first sweep (and the first change) is the second step's.
+    done: (s) =>
+      (s.iteration < 2 ? undefined : divergedIfNotFinite(s.delta)) ??
+      (s.phase === 'improve' && s.changed === 0 && s.delta < tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop(
+            'the improvement changed no action and the last sweep moved no value by the tolerance',
+            s.delta,
+            tol,
+          )
+        : undefined,
     observe: (s) => {
       let v = 0
       for (let i = 0; i < nS; i++) v += (mdp.initial[i] ?? 0) * (s.V[i] ?? 0)
       return {
-        metrics: { changed: s.changed, delta: Number.isFinite(s.delta) ? s.delta : Number.MAX_VALUE, startValue: v },
+        metrics: { changed: s.changed, ...(s.iteration < 2 ? {} : { delta: s.delta }), startValue: v },
         tensors: { V: { role: 'state', value: s.V } },
       }
     },

@@ -9,8 +9,17 @@ import { OmaiError } from '../base/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { polyroots } from '../numerics/polynomial/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+} from '../trace/index.ts'
 import { arToPacf } from './_params.ts'
+import { targetOf } from './_series.ts'
 
 /**
  * The weights psi_j of the moving-average representation x_t = sum_(j>=0) psi_j e_(t-j) of a causal ARMA (statsmodels'
@@ -273,7 +282,13 @@ export function innovationsAlgorithm(gamma: ArrayLike<number>): Algorithm<Innova
     config: { rows: N },
     schema: channels({
       metrics: { v: { description: 'mean squared error of the one-step predictor of this row', direction: 'lower' } },
-      tensors: { theta: { role: 'state', description: 'the predictor coefficients theta_(m,1..m) of the newest row' } },
+      tensors: {
+        theta: {
+          role: 'state',
+          description: 'the predictor coefficients theta_(m,1..m) of the newest row',
+          shape: ['lags'],
+        },
+      },
     }),
     init: () => ({ n: 1, theta: [[]], v: [g(0)] }),
     step: (s) => {
@@ -289,7 +304,13 @@ export function innovationsAlgorithm(gamma: ArrayLike<number>): Algorithm<Innova
       for (let j = 0; j < m; j++) vm -= (row[m - j - 1] ?? 0) ** 2 * (s.v[j] ?? 0)
       return { n: m + 1, theta: [...s.theta, row], v: [...s.v, vm] }
     },
-    done: (s) => (s.n > N ? 'converged' : undefined),
+    done: (s) =>
+      divergedIfNotFinite(s.v[s.v.length - 1] ?? 0, s.theta[s.theta.length - 1] ?? []) ??
+      (s.n > N ? 'converged' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'a coefficient or a prediction error is not finite'
+      return status === 'converged' ? `all ${N} rows are computed` : undefined
+    },
     observe: (s) => ({
       metrics: { v: s.v[s.v.length - 1] ?? 0 },
       tensors: { theta: { role: 'state', value: s.theta[s.theta.length - 1] ?? [], shape: [s.theta.length - 1] } },
@@ -310,7 +331,13 @@ export function innovationsAlgorithm(gamma: ArrayLike<number>): Algorithm<Innova
  * innovations([2, 1, 0]).v // => [2, 1.5, 1.3333333333333333]
  * ```
  */
-export function innovations(gamma: ArrayLike<number>): { readonly theta: number[][]; readonly v: number[] } {
-  const { state } = runAlgorithm(innovationsAlgorithm(gamma), { maxSteps: gamma.length - 1 })
+export function innovations(
+  gamma: ArrayLike<number>,
+  options: TraceTarget = {},
+): { readonly theta: number[][]; readonly v: number[] } {
+  const { state } = runAlgorithm(innovationsAlgorithm(gamma), {
+    maxSteps: gamma.length - 1,
+    ...targetOf(options),
+  })
   return { theta: state.theta, v: state.v }
 }

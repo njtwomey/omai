@@ -27,7 +27,7 @@ import {
   resolveSpec,
   type Trend,
 } from './_arima-model.ts'
-import { inverseDiagonalRoots, leastSquares, likelihoodAlgorithm, numericalHessian } from './_ml.ts'
+import { inverseDiagonalRoots, leastSquares, likelihoodAlgorithm, NO_LIKELIHOOD, numericalHessian } from './_ml.ts'
 import { unconstrainStationary } from './_params.ts'
 import { asSeries } from './_series.ts'
 import { armaForm, filterForm, forecastStateSpace } from './state-space.ts'
@@ -78,8 +78,6 @@ export interface ArimaFit {
   readonly iterations: number
 }
 
-const NEG_BIG = 1e10
-
 function naturalOf(fit: ArimaFit): NaturalParameters {
   return {
     beta: [...fit.regression],
@@ -125,9 +123,9 @@ function objectiveOf(prep: Prepared, method: 'mle' | 'css'): (u: Float64Array) =
     try {
       const nat = constrain(u, prep.rs, kReg)
       const ll = method === 'mle' ? exactLogLikelihood(prep, nat) : cssLogLikelihood(prep, nat)
-      return Number.isFinite(ll) ? -ll / prep.z.length : NEG_BIG
+      return Number.isFinite(ll) ? -ll / prep.z.length : NO_LIKELIHOOD
     } catch {
-      return NEG_BIG
+      return NO_LIKELIHOOD
     }
   }
 }

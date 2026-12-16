@@ -22,6 +22,7 @@ import {
   type MatrixProfileTrace,
   mergeProfiles,
   observeProfile,
+  PROFILE_SCHEMA,
   runOptions,
   type StumpOptions,
   setup,
@@ -165,6 +166,9 @@ export function scrumpAlgorithm(tA: TensorLike, m: number, options: ScrumpOption
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as DiagonalState,
     config: { m, k: s.k, normalize: s.normalize, fraction, preScrump: seed, batch } as Json,
+    schema: PROFILE_SCHEMA,
+    reason: (_s, _t, status) =>
+      status === 'converged' ? `${count} of ${all.length} diagonals are sampled` : undefined,
     init: (key) => {
       const perm = permutation(key, all.length).data
       const order = Array.from({ length: count }, (_, i) => all[perm[i] ?? 0] ?? 0)
