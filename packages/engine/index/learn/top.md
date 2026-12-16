@@ -8,6 +8,7 @@ Part of [learn](../learn.md).
 - function `drift.ts` (file): Concept-drift detectors: DDM, EDDM, ADWIN, KSWIN. `src/lib/learn/drift.ts:1` `omai-engine/learn`
 - function `feature-selection-wrappers.ts` (file): RFE, sequential selection and stability selection around any estimator. `src/lib/learn/feature-selection-wrappers.ts:1` `omai-engine/learn`
 
+- structure `channels.ts` (file): The typed channels of the learning estimators. `src/lib/learn/channels.ts:1` `omai-engine/learn`
 - structure `estimator.ts` (file): The estimator protocol: hyperparameters, fitted values with verbs, cloning, serialisation. `src/lib/learn/estimator.ts:1` `omai-engine/learn`
 
 - function `activeLearning`: Pool-based active learning with query strategies. `src/lib/learn/active-learning.ts:1099` `omai-engine/learn`
@@ -84,8 +85,8 @@ Part of [learn](../learn.md).
 - estimator `radiusNeighboursRegressor`: Regress on the neighbours within a radius. `src/lib/learn/neighbours.ts:899` `omai-engine/learn`
 - estimator `rakel`: RAkEL: label powersets on random k-labelsets, voting per label. `src/lib/learn/multilabel-ensembles.ts:334` `omai-engine/learn`
 - estimator `regressorChain`: A chain of regressors over several targets. `src/lib/learn/multioutput.ts:414` `omai-engine/learn`
-- estimator `rfe`: Recursive feature elimination. `src/lib/learn/feature-selection-wrappers.ts:296` `omai-engine/learn`
-- estimator `rfecv`: Recursive feature elimination with the size chosen by cross-validation. `src/lib/learn/feature-selection-wrappers.ts:507` `omai-engine/learn`
+- estimator `rfe`: Recursive feature elimination. `src/lib/learn/feature-selection-wrappers.ts:356` `omai-engine/learn`
+- estimator `rfecv`: Recursive feature elimination with the size chosen by cross-validation. `src/lib/learn/feature-selection-wrappers.ts:601` `omai-engine/learn`
 - estimator `s3vm`: Transductive support vector machine. `src/lib/learn/semi-supervised.ts:1948` `omai-engine/learn`
 - estimator `selectByPValue`: Feature selection by p-values. `src/lib/learn/feature-selection.ts:443` `omai-engine/learn`
 - estimator `selectFromModel`: Keep the features a fitted model finds important. `src/lib/learn/feature-selection.ts:511` `omai-engine/learn`
@@ -93,8 +94,8 @@ Part of [learn](../learn.md).
 - estimator `selectPercentile`: Keep the top percentile of scored features. `src/lib/learn/feature-selection.ts:400` `omai-engine/learn`
 - estimator `selfTraining`: Semi-supervised self-training around a probabilistic classifier. `src/lib/learn/semi-supervised.ts:370` `omai-engine/learn`
 - estimator `sequenceModelTrainer`: Train a next-token or sequence-to-sequence model. `src/lib/learn/sequence-model.ts:127` `omai-engine/learn`
-- estimator `sequentialFeatureSelector`: Greedy forward or backward feature selection. `src/lib/learn/feature-selection-wrappers.ts:591` `omai-engine/learn`
-- estimator `stabilitySelection`: Feature selection stable across subsamples. `src/lib/learn/feature-selection-wrappers.ts:698` `omai-engine/learn`
+- estimator `sequentialFeatureSelector`: Greedy forward or backward feature selection. `src/lib/learn/feature-selection-wrappers.ts:705` `omai-engine/learn`
+- estimator `stabilitySelection`: Feature selection stable across subsamples. `src/lib/learn/feature-selection-wrappers.ts:843` `omai-engine/learn`
 - estimator `transformedTargetRegressor`: Regression on a transformed target. `src/lib/learn/compose.ts:842` `omai-engine/learn`
 - estimator `treeAugmentedNaiveBayes`: Naive Bayes with a tree of feature dependencies. `src/lib/learn/naive-bayes.ts:872` `omai-engine/learn`
 - estimator `triTraining`: Semi-supervised tri-training. `src/lib/learn/semi-supervised.ts:921` `omai-engine/learn`

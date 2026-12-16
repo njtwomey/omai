@@ -4,13 +4,14 @@
 
 The toolkit around models, scikit-learn style: the estimator protocol, preprocessing (scalers, encoders, imputers), composition (pipelines, column transformers), model selection (cross-validation, searches), calibration, conformal prediction, active learning and privacy. Explanation lives in `explain`, fairness in `fairness`.
 
-181 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+182 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## learn
 
 Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [learn/top.md](learn/top.md).
 
+- `channels.ts`: The typed channels of the learning estimators.
 - `conformal.ts`: Conformal prediction: split, cross and adaptive prediction sets. Names: `adaptiveConformalAlgorithm`, `crossConformalAlgorithm`
 - `drift.ts`: Concept-drift detectors: DDM, EDDM, ADWIN, KSWIN. Names: `adwinAlgorithm`, `ddmAlgorithm`, `eddmAlgorithm`, `kswinAlgorithm`
 - `estimator.ts`: The estimator protocol: hyperparameters, fitted values with verbs, cloning, serialisation. Names: `cloneEstimator`, `defineEstimator`

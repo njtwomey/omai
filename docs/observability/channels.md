@@ -592,13 +592,24 @@ tensor, `values` `[queries, features]`: a saved tape keeps its NaN (7.1).
 | knnImputer                                   | none         | 'query/missing', 'query/neighbours' `[queries, features, neighbours]` |
 | iterativeImputer                             | 'change'     | 'query/missing', 'query/initial' `[queries, kept]`                    |
 
+### Learning estimators
+
+A wrapper that selects features answers `predicted`, `proba` and `transformed`; `query/selected` is the columns its
+final model is asked about. A sequential selector's query only keeps columns, so it has an answer and no channel.
+
+| estimators                | fit channels                                                      | predict channels          |
+| ------------------------- | ----------------------------------------------------------------- | ------------------------- |
+| rfe                       | 'solver/nFeatures', 'rfe/remaining', 'rfe/dropped', 'rfe/ranking' | 'query/selected' (record) |
+| rfecv                     | 'solver/nFeatures', 'rfecv/fold', 'rfecv/best', 'rfecv/remaining' | 'query/selected' (record) |
+| sequentialFeatureSelector | 'score'                                                           | none                      |
+
 ## 6. What is converted
 
-The counts are of the estimators in the agent index: 220 of 398 are converted.
+The counts are of the estimators in the agent index: 223 of 398 are converted.
 
 | domain         | estimators | converted | converted names                                                                                          |
 | -------------- | ---------- | --------- | -------------------------------------------------------------------------------------------------------- |
-| learn          | 100        | 21        | the four neighbour learners and 17 transformers of `preprocessing`                                       |
+| learn          | 100        | 24        | the four neighbour learners, 17 transformers of `preprocessing` and 3 wrappers                           |
 | probprog       | 79         | 0         |                                                                                                          |
 | linear         | 40         | 40        | all of them                                                                                              |
 | ensembles      | 27         | 27        | all of them                                                                                              |
@@ -637,6 +648,7 @@ The counts are of the estimators in the agent index: 220 of 398 are converted.
 | `hutchinsonDiagonal`                                                                                                                                                           | a curvature estimate an optimiser calls: nothing is fitted                                                     |
 | `maxAbsScaler`, `binarizer`, `functionTransformer`, `interactionFeatures`, `polynomialFeatures`, `labelEncoder`                                                                | closed-form fits that log nothing, with nothing between the input and the answer                               |
 | `kMeansSmote`, `smoten`, `smotenc`, `svmSmote`, `editedNearestNeighbours`, `smoteEnn`, `smoteTomek`                                                                            | resamplers: no fit and no query; what they made, and from which rows, is in the result                         |
+| `varianceThreshold`, `selectKBest`, `selectPercentile`, `selectByPValue`, `selectFromModel`, `stabilitySelection`                                                              | selectors that log nothing of their own, and a query only keeps columns                                        |
 
 The class form `LinearModel` has no surface of its own, and its `estimator` field does not show the channels in its
 type. An unconverted estimator behaves as before: a fit records its method's default paths.
