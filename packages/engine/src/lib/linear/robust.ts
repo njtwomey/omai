@@ -8,29 +8,33 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import {
-  defineEstimator,
-  type Estimator,
-  type Fitted,
-  type IterativeEstimator,
-  iterative,
-  type LearnData,
-} from '../learn/index.ts'
+import { type LearnData, observable, observableEstimator, type RegressorAnswers } from '../learn/index.ts'
 import { ddot, pinv } from '../numerics/linalg/index.ts'
 import { linprog } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../random/index.ts'
 import { dict, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
 import { primalOf, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
+import {
+  type DirectLinearEstimator,
+  HUBER_FIT,
+  type HuberFitChannels,
+  LINEAR_PREDICT,
+  type LinearEstimator,
+  type LinearPredictChannels,
+  NO_FIT,
+  type NoFitChannels,
+  THEIL_SEN_FIT,
+  type TheilSenFitChannels,
+} from './channels.ts'
 import { type Design, designOf, matrixTensor, vectorTensor } from './design.ts'
 import { leastSquaresSolve } from './solvers.ts'
 
 /** The verbs every robust linear regressor shares: those of an affine map. */
 export type RobustVerbs = AffineVerbs
-
-const robustVerbs = affineVerbs
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Theil-Sen
@@ -263,8 +267,17 @@ const THEIL_SEN_DEFAULTS: TheilSenHyper = { fitIntercept: true, maxSubpopulation
  */
 export function theilSen(
   hyper: Partial<TheilSenHyper> = {},
-): IterativeEstimator<TheilSenHyper, TheilSenState, TheilSenParams, RobustVerbs> {
-  return iterative<TheilSenHyper, TheilSenState, TheilSenParams, RobustVerbs>(
+): LinearEstimator<TheilSenHyper, TheilSenState, TheilSenParams, RobustVerbs, TheilSenFitChannels> {
+  return observable<
+    TheilSenHyper,
+    TheilSenState,
+    TheilSenParams,
+    RobustVerbs,
+    never,
+    RegressorAnswers,
+    TheilSenFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'theil-sen',
       kind: 'regressor',
@@ -288,8 +301,9 @@ export function theilSen(
         iterations: s.iterations,
         converged: s.change < h.tol,
       }),
-      verbs: (p) => robustVerbs(p.coef, p.intercept, 'theilSen'),
-      logs: { 'solver/change': Log(), 'solver/coefficients': Log({ detail: 'full' }) },
+      channels: { fit: THEIL_SEN_FIT, predict: LINEAR_PREDICT },
+      chain: (p) => affineChain(p.coef, p.intercept, 'theilSen'),
+      verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
     { ...THEIL_SEN_DEFAULTS, ...hyper },
   )
@@ -505,8 +519,17 @@ const HUBER_DEFAULTS: HuberHyper = { epsilon: 1.35, alpha: 1e-4, fitIntercept: t
  */
 export function huber(
   hyper: Partial<HuberHyper> = {},
-): IterativeEstimator<HuberHyper, HuberState, HuberParams, RobustVerbs> {
-  return iterative<HuberHyper, HuberState, HuberParams, RobustVerbs>(
+): LinearEstimator<HuberHyper, HuberState, HuberParams, RobustVerbs, HuberFitChannels> {
+  return observable<
+    HuberHyper,
+    HuberState,
+    HuberParams,
+    RobustVerbs,
+    never,
+    RegressorAnswers,
+    HuberFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'huber',
       kind: 'regressor',
@@ -541,13 +564,9 @@ export function huber(
           converged: s.change <= h.tol,
         }
       },
-      verbs: (p) => robustVerbs(p.coef, p.intercept, 'huber'),
-      logs: {
-        'solver/objective': Log(),
-        'solver/scale': Log(),
-        'solver/change': Log(),
-        'solver/coefficients': Log({ detail: 'full' }),
-      },
+      channels: { fit: HUBER_FIT, predict: LINEAR_PREDICT },
+      chain: (p) => affineChain(p.coef, p.intercept, 'huber'),
+      verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
     { ...HUBER_DEFAULTS, ...hyper },
   )
@@ -666,18 +685,28 @@ export type QuantileParams = QuantileFit
  */
 export function quantileRegressor(
   hyper: Partial<QuantileHyper> = {},
-): Estimator<QuantileHyper, Fitted<QuantileParams> & RobustVerbs> {
-  return defineEstimator<QuantileHyper, QuantileParams, RobustVerbs>(
+): DirectLinearEstimator<QuantileHyper, QuantileParams, RobustVerbs> {
+  return observableEstimator<
+    QuantileHyper,
+    QuantileParams,
+    RobustVerbs,
+    RegressorAnswers,
+    NoFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'quantile-regressor',
       kind: 'regressor',
+      defaults: { quantile: 0.5, alpha: 0, fitIntercept: true },
+      channels: { fit: NO_FIT, predict: LINEAR_PREDICT },
       hyperSpace: (h) =>
         dict({
           quantile: real(0.01, 0.99, { default: h.quantile }),
           alpha: real(0, Math.max(10, h.alpha), { default: h.alpha }),
         }),
       fit: (data, h) => quantileRegression(data, h),
-      methods: (p) => robustVerbs(p.coef, p.intercept, 'quantileRegressor'),
+      chain: (p) => affineChain(p.coef, p.intercept, 'quantileRegressor'),
+      verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
     { quantile: 0.5, alpha: 0, fitIntercept: true, ...hyper },
   )

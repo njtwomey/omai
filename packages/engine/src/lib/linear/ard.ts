@@ -7,13 +7,15 @@
  * is the estimator on the iterative base, with the posterior predictive standard deviation as a verb.
  */
 
-import { type IterativeEstimator, iterative, type LearnData, matrixView, targetVector } from '../learn/index.ts'
+import { type LearnData, type MatrixView, observable, type RegressorAnswers, targetVector } from '../learn/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { dgemm, dgemv, eigh, slogdet } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
 import { fromStorage, item, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
-import { centre, type Design, designOf, interceptFor, linearPredictor, vectorTensor } from './design.ts'
+import { stdChain } from './_chains.ts'
+import { ARD_FIT, type ArdFitChannels, type LinearEstimator, STD_PREDICT, type StdPredictChannels } from './channels.ts'
+import { centre, type Design, designOf, interceptFor } from './design.ts'
 
 /** The hyperpriors and stopping rule of {@link ardAlgorithm} (scikit-learn's names and defaults). */
 export interface ArdOptions {
@@ -309,6 +311,23 @@ export function ardCoefficients(state: ArdState, design: Design, fitIntercept: b
 }
 
 /** Hyperparameters of {@link ardRegression}. */
+/** The predictive standard deviation of each row: the weights' uncertainty and the noise. */
+function ardStd(p: ArdPosterior, m: MatrixView): Float64Array {
+  const cols = p.keep.flatMap((k, j) => (k ? [j] : []))
+  const out = new Float64Array(m.n)
+  for (let i = 0; i < m.n; i++) {
+    let q = 0
+    for (const [a, ja] of cols.entries())
+      for (const [b, jb] of cols.entries())
+        q +=
+          ((m.data[i * m.d + ja] ?? 0) - (p.xMean[ja] ?? 0)) *
+          (p.sigma[a]?.[b] ?? 0) *
+          ((m.data[i * m.d + jb] ?? 0) - (p.xMean[jb] ?? 0))
+    out[i] = Math.sqrt(q + 1 / p.alpha)
+  }
+  return out
+}
+
 export interface ArdHyper {
   readonly alpha1: number
   readonly alpha2: number
@@ -364,8 +383,17 @@ const ARD_DEFAULTS: ArdHyper = {
  */
 export function ardRegression(
   hyper: Partial<ArdHyper> = {},
-): IterativeEstimator<ArdHyper, ArdState, ArdPosterior, ArdVerbs> {
-  return iterative<ArdHyper, ArdState, ArdPosterior, ArdVerbs>(
+): LinearEstimator<ArdHyper, ArdState, ArdPosterior, ArdVerbs, ArdFitChannels, StdPredictChannels> {
+  return observable<
+    ArdHyper,
+    ArdState,
+    ArdPosterior,
+    ArdVerbs,
+    never,
+    RegressorAnswers,
+    ArdFitChannels,
+    StdPredictChannels
+  >(
     {
       name: 'ard-regression',
       kind: 'regressor',
@@ -383,28 +411,14 @@ export function ardRegression(
         }),
       maxSteps: (h) => h.maxIter,
       params: (s, data, h) => ardCoefficients(s, designOf(data, 'ardRegression'), h.fitIntercept),
-      verbs: (p) => {
-        const predict = (x: TensorLike): Tensor =>
-          vectorTensor(linearPredictor(x, p.coef, p.intercept, 'ardRegression'))
-        const cols = p.keep.flatMap((k, j) => (k ? [j] : []))
+      channels: { fit: ARD_FIT, predict: STD_PREDICT },
+      chain: (p) => stdChain(p.coef, p.intercept, 'ardRegression', (rows) => ardStd(p, rows)),
+      verbs: (p, _h, chain) => {
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
         return {
           nFeaturesIn: p.coef.length,
           predict,
-          predictStd: (x) => {
-            const m = matrixView(x, 'ardRegression', { nFeatures: p.coef.length })
-            const out = new Float64Array(m.n)
-            for (let i = 0; i < m.n; i++) {
-              let q = 0
-              for (const [a, ja] of cols.entries())
-                for (const [b, jb] of cols.entries())
-                  q +=
-                    ((m.data[i * m.d + ja] ?? 0) - (p.xMean[ja] ?? 0)) *
-                    (p.sigma[a]?.[b] ?? 0) *
-                    ((m.data[i * m.d + jb] ?? 0) - (p.xMean[jb] ?? 0))
-              out[i] = Math.sqrt(q + 1 / p.alpha)
-            }
-            return vectorTensor(out)
-          },
+          predictStd: (x) => chain(x).channels['query/std'](),
           featureImportances: p.coef.map(Math.abs),
           score: (data) =>
             r2Score(targetVector(data.y ?? [], 'ardRegression'), predict(data.x), {

@@ -9,28 +9,30 @@
 
 import { OmaiError } from '../base/index.ts'
 import {
-  type IterativeEstimator,
-  iterative,
   type LearnData,
   matrixView,
+  observable,
+  type RegressorAnswers,
   sampleWeightsOf,
   withDefaultScore,
 } from '../learn/index.ts'
 import { ddot, dgemm, dgemv, dsyev } from '../numerics/linalg/index.ts'
 import { proxGroupLasso } from '../optim/index.ts'
 import { dict, real } from '../space/index.ts'
-import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { primalOf, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { affineChain, outputsChain } from './_chains.ts'
 import {
-  type Centred,
-  centre,
-  type Design,
-  designOf,
-  interceptFor,
-  linearPredictor,
-  logGrid,
-  vectorTensor,
-} from './design.ts'
+  GROUP_LASSO_FIT,
+  type GroupLassoFitChannels,
+  LINEAR_PREDICT,
+  type LinearEstimator,
+  type LinearPredictChannels,
+  MULTI_TASK_LASSO_FIT,
+  OUTPUTS_PREDICT,
+  type OutputsPredictChannels,
+} from './channels.ts'
+import { type Centred, centre, type Design, designOf, interceptFor, logGrid } from './design.ts'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Groups
@@ -523,7 +525,7 @@ const GROUP_LASSO_DEFAULTS: GroupLassoHyper = {
  */
 export function groupLasso(
   hyper: Partial<GroupLassoHyper> = {},
-): IterativeEstimator<GroupLassoHyper, GroupLassoState, GroupLassoParams, GroupLassoVerbs> {
+): LinearEstimator<GroupLassoHyper, GroupLassoState, GroupLassoParams, GroupLassoVerbs, GroupLassoFitChannels> {
   const optionsOf = (h: GroupLassoHyper): GroupLassoOptions => ({
     ...(h.groups === undefined ? {} : { groups: h.groups }),
     ...(h.groupWeights === undefined ? {} : { groupWeights: h.groupWeights }),
@@ -534,7 +536,16 @@ export function groupLasso(
     solver: h.solver,
     tol: h.tol,
   })
-  return iterative<GroupLassoHyper, GroupLassoState, GroupLassoParams, GroupLassoVerbs>(
+  return observable<
+    GroupLassoHyper,
+    GroupLassoState,
+    GroupLassoParams,
+    GroupLassoVerbs,
+    never,
+    RegressorAnswers,
+    GroupLassoFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'group-lasso',
       kind: 'regressor',
@@ -558,16 +569,12 @@ export function groupLasso(
           converged: s.kkt <= h.tol,
         }
       },
-      verbs: (p) => {
-        const predict = (x: TensorLike): Tensor => vectorTensor(linearPredictor(x, p.coef, p.intercept, 'groupLasso'))
+      channels: { fit: GROUP_LASSO_FIT, predict: LINEAR_PREDICT },
+      chain: (p) => affineChain(p.coef, p.intercept, 'groupLasso'),
+      verbs: (p, _h, chain) => {
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
         const base = { nFeaturesIn: p.coef.length, predict, featureImportances: p.coef.map(Math.abs) }
         return { ...base, score: withDefaultScore('regressor', base).score ?? ((): number => Number.NaN) }
-      },
-      logs: {
-        'solver/objective': Log(),
-        'solver/kkt': Log(),
-        'solver/active': Log(),
-        'solver/coefficients': Log({ detail: 'full' }),
       },
     },
     { ...GROUP_LASSO_DEFAULTS, ...hyper },
@@ -937,8 +944,24 @@ const MULTI_TASK_DEFAULTS: MultiTaskLassoHyper = {
  */
 export function multiTaskLasso(
   hyper: Partial<MultiTaskLassoHyper> = {},
-): IterativeEstimator<MultiTaskLassoHyper, MultiTaskState, MultiTaskLassoParams, MultiTaskLassoVerbs> {
-  return iterative<MultiTaskLassoHyper, MultiTaskState, MultiTaskLassoParams, MultiTaskLassoVerbs>(
+): LinearEstimator<
+  MultiTaskLassoHyper,
+  MultiTaskState,
+  MultiTaskLassoParams,
+  MultiTaskLassoVerbs,
+  GroupLassoFitChannels,
+  OutputsPredictChannels
+> {
+  return observable<
+    MultiTaskLassoHyper,
+    MultiTaskState,
+    MultiTaskLassoParams,
+    MultiTaskLassoVerbs,
+    never,
+    RegressorAnswers,
+    GroupLassoFitChannels,
+    OutputsPredictChannels
+  >(
     {
       name: 'multi-task-lasso',
       kind: 'regressor',
@@ -972,19 +995,11 @@ export function multiTaskLasso(
           converged: s.kkt <= h.tol,
         }
       },
-      verbs: (p) => {
+      channels: { fit: MULTI_TASK_LASSO_FIT, predict: OUTPUTS_PREDICT },
+      chain: (p) => outputsChain(p.coef, p.intercept, 'multiTaskLasso'),
+      verbs: (p, _h, chain) => {
         const k = p.coef.length
-        const predict = (x: TensorLike): Tensor => {
-          const cols = p.coef.map((row, t) => linearPredictor(x, row, p.intercept[t] ?? 0, 'multiTaskLasso'))
-          const m = cols[0]?.length ?? 0
-          const out = new Float64Array(m * k)
-          cols.forEach((col, t) => {
-            col.forEach((v, i) => {
-              out[i * k + t] = v
-            })
-          })
-          return fromStorage(out, [m, k], 'float64')
-        }
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
         const d = p.coef[0]?.length ?? 0
         return {
           nFeaturesIn: d,
@@ -1010,12 +1025,6 @@ export function multiTaskLasso(
             return total / k
           },
         }
-      },
-      logs: {
-        'solver/objective': Log(),
-        'solver/kkt': Log(),
-        'solver/active': Log(),
-        'solver/coefficients': Log({ detail: 'full' }),
       },
     },
     { ...MULTI_TASK_DEFAULTS, ...hyper },

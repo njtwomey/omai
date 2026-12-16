@@ -10,18 +10,26 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
-import { type IterativeEstimator, iterative, type LearnData } from '../learn/index.ts'
+import { type LearnData, observable, type RegressorAnswers } from '../learn/index.ts'
 import { weightedGram } from '../numerics/linalg/index.ts'
 import { logNdtr, ndtr, normalLogPdf, normalPdf } from '../numerics/special/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
 import { primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, Log } from '../trace/index.ts'
+import type { Algorithm } from '../trace/index.ts'
+import { affineSteps } from './_chains.ts'
 import { inverseOf, nested } from './_cov.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
-import { type Design, designOf, linearPredictor, vectorTensor, withIntercept } from './design.ts'
+import {
+  CENSORED_PREDICT,
+  type CensoredPredictChannels,
+  type LinearEstimator,
+  type ParameterFitChannels,
+  TOBIT_FIT,
+} from './channels.ts'
+import { type Design, designOf, vectorTensor, withIntercept } from './design.ts'
 import { waldTable } from './inference.ts'
 import { leastSquaresSolve } from './solvers.ts'
 
@@ -390,6 +398,30 @@ function tableOf(par: TobitParams, fitIntercept: boolean): CoefficientTable {
   return waldTable(names, [...par.coef, ...(fitIntercept ? [par.intercept] : []), par.sigma], cov)
 }
 
+/** The expected value of the censored target at each linear predictor, what `predictCensored` returns. */
+function censoredMean(par: TobitParams, eta: Float64Array): Tensor<'float64'> {
+  const lo = par.lower ?? Number.NEGATIVE_INFINITY
+  const hi = par.upper ?? Number.POSITIVE_INFINITY
+  const lowZ = Float64Array.from(eta, (e) => (lo - e) / par.sigma)
+  const highZ = Float64Array.from(eta, (e) => (hi - e) / par.sigma)
+  const cdfLow = toFlat(primalOf(ndtr(vectorTensor(lowZ))))
+  const cdfHigh = toFlat(primalOf(ndtr(vectorTensor(highZ))))
+  const pdfLow = toFlat(primalOf(normalPdf(vectorTensor(lowZ))))
+  const pdfHigh = toFlat(primalOf(normalPdf(vectorTensor(highZ))))
+  // Limit times mass, zero where the limit is infinite (its mass is then zero too).
+  const atLimit = (limit: number, mass: number): number => (Number.isFinite(limit) ? limit * mass : 0)
+  return vectorTensor(
+    Float64Array.from(
+      eta,
+      (e, i) =>
+        atLimit(lo, cdfLow[i] ?? 0) +
+        atLimit(hi, 1 - (cdfHigh[i] ?? 0)) +
+        e * ((cdfHigh[i] ?? 0) - (cdfLow[i] ?? 0)) +
+        par.sigma * ((pdfLow[i] ?? 0) - (pdfHigh[i] ?? 0)),
+    ),
+  ) as Tensor<'float64'>
+}
+
 /**
  * Censored (Tobit) regression: the latent `y* = x beta + b + sigma eps` with Gaussian noise, observed clipped to
  * `[lower, upper]`; rows at a limit are censored. `predict` is the latent mean `x beta + b` (the coefficients'
@@ -414,9 +446,18 @@ function tableOf(par: TobitParams, fitIntercept: boolean): CoefficientTable {
  */
 export function tobit(
   hyper: Partial<TobitHyper> = {},
-): IterativeEstimator<TobitHyper, TobitState, TobitParams, TobitVerbs> {
+): LinearEstimator<TobitHyper, TobitState, TobitParams, TobitVerbs, ParameterFitChannels, CensoredPredictChannels> {
   const who = 'tobit'
-  return iterative<TobitHyper, TobitState, TobitParams, TobitVerbs>(
+  return observable<
+    TobitHyper,
+    TobitState,
+    TobitParams,
+    TobitVerbs,
+    never,
+    RegressorAnswers,
+    ParameterFitChannels,
+    CensoredPredictChannels
+  >(
     {
       name: 'tobit',
       kind: 'regressor',
@@ -426,39 +467,25 @@ export function tobit(
       algorithm: (data, h, key) => tobitAlgorithm(tobitProblemOf(data, h, who), { tol: h.tol, solver: h.solver, key }),
       maxSteps: (h) => h.maxIter,
       params: (s, data, h) => paramsOf(tobitProblemOf(data, h, who), h, s),
-      verbs: (par) => {
-        const base = affineVerbs(par.coef, par.intercept, who)
-        const lo = par.lower ?? Number.NEGATIVE_INFINITY
-        const hi = par.upper ?? Number.POSITIVE_INFINITY
+      channels: { fit: TOBIT_FIT, predict: CENSORED_PREDICT },
+      chain: (par) => (x, step) => {
+        const { score, contributions } = affineSteps(x, step, par.coef, par.intercept, who, 'predicted')
         return {
-          ...base,
-          predictCensored: (x: TensorLike): Tensor => {
-            const eta = linearPredictor(x, par.coef, par.intercept, who)
-            const lowZ = Float64Array.from(eta, (e) => (lo - e) / par.sigma)
-            const highZ = Float64Array.from(eta, (e) => (hi - e) / par.sigma)
-            const cdfLow = toFlat(primalOf(ndtr(vectorTensor(lowZ))))
-            const cdfHigh = toFlat(primalOf(ndtr(vectorTensor(highZ))))
-            const pdfLow = toFlat(primalOf(normalPdf(vectorTensor(lowZ))))
-            const pdfHigh = toFlat(primalOf(normalPdf(vectorTensor(highZ))))
-            // Limit times mass, zero where the limit is infinite (its mass is then zero too).
-            const atLimit = (limit: number, mass: number): number => (Number.isFinite(limit) ? limit * mass : 0)
-            return vectorTensor(
-              Float64Array.from(
-                eta,
-                (e, i) =>
-                  atLimit(lo, cdfLow[i] ?? 0) +
-                  atLimit(hi, 1 - (cdfHigh[i] ?? 0)) +
-                  e * ((cdfHigh[i] ?? 0) - (cdfLow[i] ?? 0)) +
-                  par.sigma * ((pdfLow[i] ?? 0) - (pdfHigh[i] ?? 0)),
-              ),
-            )
+          answers: { predicted: score },
+          channels: {
+            'query/score': score,
+            'query/contributions': contributions,
+            'query/censored': step('query/censored', () => censoredMean(par, score().data as Float64Array)),
           },
         }
       },
+      verbs: (par, _h, chain) => ({
+        ...affineVerbs(par.coef, chain),
+        predictCensored: (x: TensorLike): Tensor => chain(x).channels['query/censored'](),
+      }),
       records: (s, data, h): readonly Exposition[] => [
         tableOf(paramsOf(tobitProblemOf(data, h, who), h, s), h.fitIntercept),
       ],
-      logs: { 'solver/objective': Log(), 'solver/gradient': Log(), 'solver/parameters': Log({ detail: 'full' }) },
     },
     { ...DEFAULTS, ...hyper },
   )

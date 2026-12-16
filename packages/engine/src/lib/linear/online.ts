@@ -15,20 +15,41 @@ import {
   pairwiseKernels,
 } from '../kernels/index.ts'
 import {
+  type Chain,
   encodeLabels,
-  type IterativeEstimator,
-  iterative,
   type LearnData,
   type MatrixView,
   matrixView,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
   rowsOf,
   targetVector,
 } from '../learn/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { dict, real } from '../space/index.ts'
-import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { fromStorage, mul, primalOf, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
+import { type Algorithm, channels, type Step, type Steps, stateFromJson, stateToJson } from '../trace/index.ts'
+import { affineChain, affineSteps } from './_chains.ts'
+import {
+  KERNEL_PERCEPTRON_FIT,
+  KERNEL_PREDICT,
+  type KernelPerceptronFitChannels,
+  type KernelPredictChannels,
+  type LabelAnswers,
+  LINEAR_PREDICT,
+  type LinearClassifier,
+  type LinearEstimator,
+  type LinearPredictChannels,
+  MAYBE_LINEAR_PREDICT,
+  type MaybeLinearPredictChannels,
+  PASSIVE_AGGRESSIVE_FIT,
+  type PassiveAggressiveFitChannels,
+  PERCEPTRON_FIT,
+  type PerceptronFitChannels,
+} from './channels.ts'
+import { vectorTensor } from './design.ts'
 
 /** The variants of the perceptron. */
 export type PerceptronVariant = 'plain' | 'averaged' | 'voted' | 'pocket'
@@ -260,34 +281,65 @@ function modelOf(s: PerceptronState, variant: PerceptronVariant): { readonly w: 
   return { w: s.w, b: s.b }
 }
 
-function onlineVerbs(p: LinearOnlineParams, who: string): LinearOnlineVerbs {
-  const d = p.coef.length
-  const margins = (x: TensorLike): Float64Array => {
-    const m = matrixView(x, who, { nFeatures: d })
-    if (p.votes.length > 0) {
-      const total = p.votes.reduce((s, v) => s + v.count, 0)
-      return Float64Array.from({ length: m.n }, (_, i) => {
+/** The class on the side of each margin. */
+function sideOf(step: Steps, score: Step<Tensor<'float64'>>, classes: readonly number[]): Step<Tensor> {
+  return step('predicted', (): Tensor => {
+    const margins = score().data as Float64Array
+    return fromStorage(
+      Float64Array.from(margins, (v) => classes[v > 0 ? 1 : 0] ?? Number.NaN),
+      [margins.length],
+      'float64',
+    )
+  })
+}
+
+/** The query chain of an online linear classifier: the margin of each row and the class on its side. */
+function marginChain(p: LinearOnlineParams, who: string): Chain<LabelAnswers, LinearPredictChannels> {
+  return (x, step) => {
+    const { score, contributions } = affineSteps(x, step, p.coef, p.intercept, who)
+    return {
+      answers: { predicted: sideOf(step, score, p.classes) },
+      channels: { 'query/score': score, 'query/contributions': contributions },
+    }
+  }
+}
+
+/**
+ * The query chain of the perceptron: {@link marginChain}, or, for the voted variant, the weighted vote of the weight
+ * vectors seen, which is not linear in the features.
+ */
+function perceptronChain(p: LinearOnlineParams): Chain<LabelAnswers, MaybeLinearPredictChannels> {
+  if (p.votes.length === 0) return marginChain(p, 'perceptron')
+  const total = p.votes.reduce((s, v) => s + v.count, 0)
+  return (x, step) => {
+    const rows = step('design', () => matrixView(x, 'perceptron', { nFeatures: p.coef.length }))
+    const score = step('query/score', () => {
+      const m = rows()
+      const margins = Float64Array.from({ length: m.n }, (_, i) => {
         let sum = 0
         for (const v of p.votes) sum += v.count * (dotRow(v.w, m, i) + v.b > 0 ? 1 : -1)
         return total === 0 ? 0 : sum / total
       })
+      return fromStorage(margins, [m.n], 'float64') as Tensor<'float64'>
+    })
+    return {
+      answers: { predicted: sideOf(step, score, p.classes) },
+      channels: { 'query/score': score, 'query/contributions': step('query/contributions', () => null) },
     }
-    return Float64Array.from({ length: m.n }, (_, i) => dotRow(p.coef, m, i) + p.intercept)
   }
-  const predict = (x: TensorLike): Tensor =>
-    fromStorage(
-      Float64Array.from(margins(x), (v) => p.classes[v > 0 ? 1 : 0] ?? Number.NaN),
-      [margins(x).length],
-      'float64',
-    )
+}
+
+function onlineVerbs(
+  p: LinearOnlineParams,
+  who: string,
+  chain: (x: TensorLike) => PredictChain<LabelAnswers, { readonly 'query/score': Tensor }>,
+): LinearOnlineVerbs {
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
     classes: p.classes,
-    nFeaturesIn: d,
+    nFeaturesIn: p.coef.length,
     predict,
-    decisionFunction: (x) => {
-      const mg = margins(x)
-      return fromStorage(mg, [mg.length], 'float64')
-    },
+    decisionFunction: (x) => chain(x).channels['query/score'](),
     featureImportances: p.coef.map(Math.abs),
     score: (data) => {
       const pred = toFlat(predict(data.x))
@@ -320,8 +372,25 @@ const PERCEPTRON_DEFAULTS: PerceptronHyper = { variant: 'plain', maxEpochs: 20, 
  */
 export function perceptron(
   hyper: Partial<PerceptronHyper> = {},
-): IterativeEstimator<PerceptronHyper, PerceptronState, LinearOnlineParams, LinearOnlineVerbs> {
-  return iterative<PerceptronHyper, PerceptronState, LinearOnlineParams, LinearOnlineVerbs>(
+): LinearClassifier<
+  PerceptronHyper,
+  PerceptronState,
+  LinearOnlineParams,
+  LinearOnlineVerbs,
+  PerceptronFitChannels,
+  MaybeLinearPredictChannels,
+  LabelAnswers
+> {
+  return observable<
+    PerceptronHyper,
+    PerceptronState,
+    LinearOnlineParams,
+    LinearOnlineVerbs,
+    never,
+    LabelAnswers,
+    PerceptronFitChannels,
+    MaybeLinearPredictChannels
+  >(
     {
       name: 'perceptron',
       kind: 'classifier',
@@ -340,8 +409,9 @@ export function perceptron(
           votes: h.variant === 'voted' ? s.votes.filter((v) => v.count > 0) : [],
         }
       },
-      verbs: (p) => onlineVerbs(p, 'perceptron'),
-      logs: { 'solver/mistakes': Log(), 'solver/weights': Log({ detail: 'full' }) },
+      channels: { fit: PERCEPTRON_FIT, predict: MAYBE_LINEAR_PREDICT },
+      chain: (p) => perceptronChain(p),
+      verbs: (p, _h, chain) => onlineVerbs(p, 'perceptron', chain),
     },
     { ...PERCEPTRON_DEFAULTS, ...hyper },
   )
@@ -480,6 +550,46 @@ const KERNEL_PERCEPTRON_DEFAULTS: KernelPerceptronHyper = {
   shuffle: false,
 }
 
+/** The query chain of the kernel perceptron: what each example kept adds to the margin of each row. */
+function kernelChain(
+  p: KernelPerceptronParams,
+  h: Pick<KernelPerceptronHyper, 'kernel' | 'kernelOptions'>,
+): Chain<LabelAnswers, KernelPredictChannels> {
+  const s = p.support.length
+  return (x, step) => {
+    const rows = step('design', () => matrixView(x, 'kernelPerceptron', { nFeatures: p.nFeatures }))
+    const kernel = step('kernel', (): Tensor<'float64'> => {
+      const m = rows()
+      if (s === 0) return zeros([m.n, 0]) as Tensor<'float64'>
+      return primalOf(
+        pairwiseKernels(
+          fromStorage(m.data, [m.n, m.d], 'float64'),
+          fromStorage(Float64Array.from(p.support.flat()), [s, m.d], 'float64'),
+          h.kernel,
+          h.kernelOptions,
+        ),
+      ) as Tensor<'float64'>
+    })
+    const score = step('query/score', () => {
+      const n = rows().n
+      const k = toFlat(kernel())
+      const margins = Float64Array.from({ length: n }, (_, i) => {
+        let sum = p.intercept
+        for (let j = 0; j < s; j++) sum += (p.coef[j] ?? 0) * (k[i * s + j] ?? 0)
+        return sum
+      })
+      return fromStorage(margins, [n], 'float64') as Tensor<'float64'>
+    })
+    return {
+      answers: { predicted: sideOf(step, score, p.classes) },
+      channels: {
+        'query/score': score,
+        'query/support': step('query/support', () => mul(kernel(), vectorTensor(p.coef)) as Tensor<'float64'>),
+      },
+    }
+  }
+}
+
 /**
  * The kernel perceptron: a perceptron whose boundary lives in a kernel's feature space, fitted by
  * {@link kernelPerceptronAlgorithm} one example per step. The model is the support examples and their signed mistake
@@ -499,8 +609,25 @@ const KERNEL_PERCEPTRON_DEFAULTS: KernelPerceptronHyper = {
  */
 export function kernelPerceptron(
   hyper: Partial<KernelPerceptronHyper> = {},
-): IterativeEstimator<KernelPerceptronHyper, KernelPerceptronState, KernelPerceptronParams, KernelPerceptronVerbs> {
-  return iterative<KernelPerceptronHyper, KernelPerceptronState, KernelPerceptronParams, KernelPerceptronVerbs>(
+): LinearClassifier<
+  KernelPerceptronHyper,
+  KernelPerceptronState,
+  KernelPerceptronParams,
+  KernelPerceptronVerbs,
+  KernelPerceptronFitChannels,
+  KernelPredictChannels,
+  LabelAnswers
+> {
+  return observable<
+    KernelPerceptronHyper,
+    KernelPerceptronState,
+    KernelPerceptronParams,
+    KernelPerceptronVerbs,
+    never,
+    LabelAnswers,
+    KernelPerceptronFitChannels,
+    KernelPredictChannels
+  >(
     {
       name: 'kernel-perceptron',
       kind: 'classifier',
@@ -520,42 +647,15 @@ export function kernelPerceptron(
           nFeatures: x.d,
         }
       },
-      verbs: (p, h) => {
-        const margins = (xs: TensorLike): Float64Array => {
-          const m = matrixView(xs, 'kernelPerceptron', { nFeatures: p.nFeatures })
-          if (p.support.length === 0) return new Float64Array(m.n).fill(p.intercept)
-          const k = toFlat(
-            primalOf(
-              pairwiseKernels(
-                fromStorage(m.data, [m.n, m.d], 'float64'),
-                fromStorage(Float64Array.from(p.support.flat()), [p.support.length, m.d], 'float64'),
-                h.kernel,
-                h.kernelOptions,
-              ),
-            ),
-          )
-          return Float64Array.from({ length: m.n }, (_, i) => {
-            let s = p.intercept
-            for (let j = 0; j < p.support.length; j++) s += (p.coef[j] ?? 0) * (k[i * p.support.length + j] ?? 0)
-            return s
-          })
-        }
-        const predict = (xs: TensorLike): Tensor => {
-          const mg = margins(xs)
-          return fromStorage(
-            Float64Array.from(mg, (v) => p.classes[v > 0 ? 1 : 0] ?? Number.NaN),
-            [mg.length],
-            'float64',
-          )
-        }
+      channels: { fit: KERNEL_PERCEPTRON_FIT, predict: KERNEL_PREDICT },
+      chain: (p, h) => kernelChain(p, h),
+      verbs: (p, _h, chain) => {
+        const predict = (xs: TensorLike): Tensor => chain(xs).answers.predicted()
         return {
           classes: p.classes,
           nFeaturesIn: p.nFeatures,
           predict,
-          decisionFunction: (xs) => {
-            const mg = margins(xs)
-            return fromStorage(mg, [mg.length], 'float64')
-          },
+          decisionFunction: (xs) => chain(xs).channels['query/score'](),
           score: (data) => {
             const pred = toFlat(predict(data.x))
             const truth = targetVector(data.y ?? [], 'kernelPerceptron', pred.length)
@@ -565,7 +665,6 @@ export function kernelPerceptron(
           },
         }
       },
-      logs: { 'solver/mistakes': Log(), 'solver/support': Log(), 'solver/alpha': Log({ detail: 'full' }) },
     },
     { ...KERNEL_PERCEPTRON_DEFAULTS, ...hyper },
   )
@@ -744,8 +843,25 @@ const PA_DEFAULTS: PassiveAggressiveHyper = {
  */
 export function passiveAggressive(
   hyper: Partial<PassiveAggressiveHyper> = {},
-): IterativeEstimator<PassiveAggressiveHyper, PassiveAggressiveState, LinearOnlineParams, LinearOnlineVerbs> {
-  return iterative<PassiveAggressiveHyper, PassiveAggressiveState, LinearOnlineParams, LinearOnlineVerbs>(
+): LinearClassifier<
+  PassiveAggressiveHyper,
+  PassiveAggressiveState,
+  LinearOnlineParams,
+  LinearOnlineVerbs,
+  PassiveAggressiveFitChannels,
+  LinearPredictChannels,
+  LabelAnswers
+> {
+  return observable<
+    PassiveAggressiveHyper,
+    PassiveAggressiveState,
+    LinearOnlineParams,
+    LinearOnlineVerbs,
+    never,
+    LabelAnswers,
+    PassiveAggressiveFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'passive-aggressive',
       kind: 'classifier',
@@ -761,8 +877,9 @@ export function passiveAggressive(
         examples: s.t,
         votes: [],
       }),
-      verbs: (p) => onlineVerbs(p, 'passiveAggressive'),
-      logs: { 'solver/mistakes': Log(), 'solver/loss': Log(), 'solver/weights': Log({ detail: 'full' }) },
+      channels: { fit: PASSIVE_AGGRESSIVE_FIT, predict: LINEAR_PREDICT },
+      chain: (p) => marginChain(p, 'passiveAggressive'),
+      verbs: (p, _h, chain) => onlineVerbs(p, 'passiveAggressive', chain),
     },
     { ...PA_DEFAULTS, ...hyper },
   )
@@ -803,8 +920,23 @@ export interface PassiveRegressorVerbs {
  */
 export function passiveAggressiveRegressor(
   hyper: Partial<PassiveAggressiveHyper> = {},
-): IterativeEstimator<PassiveAggressiveHyper, PassiveAggressiveState, PassiveRegressorParams, PassiveRegressorVerbs> {
-  return iterative<PassiveAggressiveHyper, PassiveAggressiveState, PassiveRegressorParams, PassiveRegressorVerbs>(
+): LinearEstimator<
+  PassiveAggressiveHyper,
+  PassiveAggressiveState,
+  PassiveRegressorParams,
+  PassiveRegressorVerbs,
+  PassiveAggressiveFitChannels
+> {
+  return observable<
+    PassiveAggressiveHyper,
+    PassiveAggressiveState,
+    PassiveRegressorParams,
+    PassiveRegressorVerbs,
+    never,
+    RegressorAnswers,
+    PassiveAggressiveFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'passive-aggressive-regressor',
       kind: 'regressor',
@@ -823,15 +955,10 @@ export function passiveAggressiveRegressor(
       },
       maxSteps: (h, data) => h.maxEpochs * rowsOf(data.x),
       params: (s) => ({ coef: s.w, intercept: s.b, mistakes: s.mistakes, examples: s.t }),
-      verbs: (p) => {
-        const predict = (xs: TensorLike): Tensor => {
-          const m = matrixView(xs, 'passiveAggressiveRegressor', { nFeatures: p.coef.length })
-          return fromStorage(
-            Float64Array.from({ length: m.n }, (_, i) => dotRow(p.coef, m, i) + p.intercept),
-            [m.n],
-            'float64',
-          )
-        }
+      channels: { fit: PASSIVE_AGGRESSIVE_FIT, predict: LINEAR_PREDICT },
+      chain: (p) => affineChain(p.coef, p.intercept, 'passiveAggressiveRegressor'),
+      verbs: (p, _h, chain) => {
+        const predict = (xs: TensorLike): Tensor => chain(xs).answers.predicted()
         return {
           nFeaturesIn: p.coef.length,
           predict,
@@ -850,7 +977,6 @@ export function passiveAggressiveRegressor(
           },
         }
       },
-      logs: { 'solver/mistakes': Log(), 'solver/loss': Log(), 'solver/weights': Log({ detail: 'full' }) },
     },
     { ...PA_DEFAULTS, ...hyper },
   )

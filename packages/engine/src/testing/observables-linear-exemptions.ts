@@ -10,11 +10,6 @@ import type { ObservableExemptions } from '../lib/trace/index.ts'
 export const exemptions: ObservableExemptions = {
   rules: [
     {
-      rule: 'R1.schema',
-      why: 'day one: the tape differs from the declaration, or there is none',
-      cases: ['bayesianOnlineAlgorithm', 'bayesianOnlineLinear'],
-    },
-    {
       rule: 'R1.undeclared',
       why: 'day one: emitted and undeclared (O-F12)',
       cases: ['maximiseEvidenceAlgorithm'],
@@ -119,7 +114,7 @@ export const exemptions: ObservableExemptions = {
     ['ardRegression', 1, 0, 2, 1],
     ['expectileRegressor', 3, 0, 1, 1],
     ['glsar', 1, 0, 2, 1],
-    ['heteroscedasticRegressor', 1, 0, 2, 1],
+    ['heteroscedasticRegressor', 4, 0, 2, 1],
     ['groupLasso', 2, 0, 1, 1],
     ['multiTaskLasso', 2, 0, 1, 1],
     ['lars', 1, 0, 1, 2],
@@ -134,7 +129,7 @@ export const exemptions: ObservableExemptions = {
     ['kernelPerceptron', 1, 0, 1, 1],
     ['passiveAggressive', 2, 0, 1, 1],
     ['passiveAggressiveRegressor', 2, 0, 1, 1],
-    ['perceptron', 1, 0, 1, 1],
+    ['perceptron', 2, 0, 1, 1],
     ['ordinal', 3, 0, 1, 1],
     ['ransacRegressor', 1, 0, 2, 1],
     ['robustLinearModel', 1, 0, 2, 1],

@@ -8,13 +8,21 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, type LearnData } from '../learn/index.ts'
+import { type LearnData, observable, type RegressorAnswers } from '../learn/index.ts'
 import { ndtr } from '../numerics/special/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { median, medianAbsoluteDeviation } from '../stats/index.ts'
 import { item } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
+import {
+  LINEAR_PREDICT,
+  type LinearEstimator,
+  type LinearPredictChannels,
+  ROBUST_FIT,
+  type RobustFitChannels,
+} from './channels.ts'
 import { type Design, designOf, designPredictor, matrixTensor, vectorTensor } from './design.ts'
 import { quantileRegression } from './robust.ts'
 import { leastSquaresSolve } from './solvers.ts'
@@ -334,8 +342,17 @@ const ROBUST_LINEAR_DEFAULTS: RobustLinearHyper = {
  */
 export function robustLinearModel(
   hyper: Partial<RobustLinearHyper> = {},
-): IterativeEstimator<RobustLinearHyper, RobustLinearState, RobustLinearParams, AffineVerbs> {
-  return iterative<RobustLinearHyper, RobustLinearState, RobustLinearParams, AffineVerbs>(
+): LinearEstimator<RobustLinearHyper, RobustLinearState, RobustLinearParams, AffineVerbs, RobustFitChannels> {
+  return observable<
+    RobustLinearHyper,
+    RobustLinearState,
+    RobustLinearParams,
+    AffineVerbs,
+    never,
+    RegressorAnswers,
+    RobustFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'robust-linear-model',
       kind: 'regressor',
@@ -364,14 +381,9 @@ export function robustLinearModel(
         iterations: s.iterations,
         converged: s.change <= h.tol * (1 + s.coef.reduce((a, v) => Math.max(a, Math.abs(v)), 0)),
       }),
-      verbs: (p) => affineVerbs(p.coef, p.intercept, 'robustLinearModel'),
-      logs: {
-        'solver/scale': Log(),
-        'solver/change': Log(),
-        'solver/rejected': Log(),
-        'solver/coefficients': Log({ detail: 'full' }),
-        'solver/weights': Log({ detail: 'full' }),
-      },
+      channels: { fit: ROBUST_FIT, predict: LINEAR_PREDICT },
+      chain: (p) => affineChain(p.coef, p.intercept, 'robustLinearModel'),
+      verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
     { ...ROBUST_LINEAR_DEFAULTS, ...hyper },
   )

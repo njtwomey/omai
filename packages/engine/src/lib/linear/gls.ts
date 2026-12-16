@@ -11,22 +11,28 @@
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
-import {
-  defineExplainedEstimator,
-  type ExplainedEstimator,
-  type Fitted,
-  type IterativeEstimator,
-  iterative,
-  type LearnData,
-} from '../learn/index.ts'
+import { type LearnData, observable, observableExplained, type RegressorAnswers } from '../learn/index.ts'
 import { dgemv, dpotrf, weightedGram } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, int, type SpaceValue } from '../space/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { affineChain } from './_chains.ts'
 import { inverseOf, nested } from './_cov.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
+import {
+  type ExplainedLinearEstimator,
+  GLSAR_FIT,
+  type GlsarFitChannels,
+  HETEROSCEDASTIC_FIT,
+  type HeteroscedasticFitChannels,
+  LINEAR_PREDICT,
+  type LinearEstimator,
+  type LinearPredictChannels,
+  NO_FIT,
+  type NoFitChannels,
+} from './channels.ts'
 import { type Design, designOf, withIntercept } from './design.ts'
 import { waldTable } from './inference.ts'
 import { leastSquaresSolve } from './solvers.ts'
@@ -228,16 +234,19 @@ export function glsFit(data: LearnData, hyper: Partial<GlsHyper> = {}): GlsParam
  * Math.round((f.params.coef[0] ?? 0) * 100) / 100 // => 1.01
  * ```
  */
-export function gls(hyper: Partial<GlsHyper> = {}): ExplainedEstimator<GlsHyper, Fitted<GlsParams> & GlsVerbs> {
-  return defineExplainedEstimator(
+export function gls(hyper: Partial<GlsHyper> = {}): ExplainedLinearEstimator<GlsHyper, GlsParams, GlsVerbs> {
+  return observableExplained<GlsHyper, GlsParams, GlsVerbs, RegressorAnswers, NoFitChannels, LinearPredictChannels>(
     {
       name: 'gls',
       kind: 'regressor',
+      defaults: { sigma: 1, fitIntercept: true },
+      channels: { fit: NO_FIT, predict: LINEAR_PREDICT },
       fit: (data, h) => {
         const params = glsFit(data, h)
         return { params, exposition: [tableOf(params, h.fitIntercept)] }
       },
-      methods: (p) => affineVerbs(p.coef, p.intercept, 'gls'),
+      chain: (p) => affineChain(p.coef, p.intercept, 'gls'),
+      verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
     { sigma: 1, fitIntercept: true, ...hyper },
   )
@@ -440,7 +449,7 @@ const GLSAR_DEFAULTS: GlsarHyper = { order: 1, rho: null, maxIter: 3, rtol: 1e-4
  */
 export function glsar(
   hyper: Partial<GlsarHyper> = {},
-): IterativeEstimator<GlsarHyper, GlsarState, GlsarParams, GlsVerbs> {
+): LinearEstimator<GlsarHyper, GlsarState, GlsarParams, GlsVerbs, GlsarFitChannels> {
   const options = (h: GlsarHyper): GlsarOptions => ({
     order: h.order,
     ...(h.rho === null ? {} : { rho: h.rho }),
@@ -456,7 +465,16 @@ export function glsar(
     const base = summary(fit, n, p, h.fitIntercept, 0)
     return { ...base, rho: s.rho, iterations: s.iteration, converged: s.converged }
   }
-  return iterative<GlsarHyper, GlsarState, GlsarParams, GlsVerbs>(
+  return observable<
+    GlsarHyper,
+    GlsarState,
+    GlsarParams,
+    GlsVerbs,
+    never,
+    RegressorAnswers,
+    GlsarFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'glsar',
       kind: 'regressor',
@@ -465,13 +483,10 @@ export function glsar(
       algorithm: (data, h) => glsarAlgorithm(data, options(h)),
       maxSteps: (h) => Math.max(h.maxIter, 1),
       params: paramsOf,
-      verbs: (par) => affineVerbs(par.coef, par.intercept, 'glsar'),
+      channels: { fit: GLSAR_FIT, predict: LINEAR_PREDICT },
+      chain: (par) => affineChain(par.coef, par.intercept, 'glsar'),
+      verbs: (par, _h, chain) => affineVerbs(par.coef, chain),
       records: (s, data, h): readonly Exposition[] => [tableOf(paramsOf(s, data, h), h.fitIntercept)],
-      logs: {
-        'solver/change': Log(),
-        'solver/rho': Log({ detail: 'full' }),
-        'solver/parameters': Log({ detail: 'full' }),
-      },
     },
     { ...GLSAR_DEFAULTS, ...hyper },
   )
@@ -777,7 +792,13 @@ const isMl = (s: HeteroscedasticState): s is HeteroMlState => 'solver' in s
  */
 export function heteroscedasticRegressor(
   hyper: Partial<HeteroscedasticHyper> = {},
-): IterativeEstimator<HeteroscedasticHyper, HeteroscedasticState, HeteroscedasticParams, GlsVerbs> {
+): LinearEstimator<
+  HeteroscedasticHyper,
+  HeteroscedasticState,
+  HeteroscedasticParams,
+  GlsVerbs,
+  HeteroscedasticFitChannels
+> {
   const paramsOf = (s: HeteroscedasticState, data: LearnData, h: HeteroscedasticHyper): HeteroscedasticParams => {
     const problem = heteroProblemOf(data, h)
     const { n, p, q } = problem
@@ -811,7 +832,16 @@ export function heteroscedasticRegressor(
       converged: isMl(s) ? s.gradient <= h.tol : s.change <= h.tol,
     }
   }
-  return iterative<HeteroscedasticHyper, HeteroscedasticState, HeteroscedasticParams, GlsVerbs>(
+  return observable<
+    HeteroscedasticHyper,
+    HeteroscedasticState,
+    HeteroscedasticParams,
+    GlsVerbs,
+    never,
+    RegressorAnswers,
+    HeteroscedasticFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'heteroscedastic-regressor',
       kind: 'regressor',
@@ -823,9 +853,10 @@ export function heteroscedasticRegressor(
       },
       maxSteps: (h) => h.maxIter,
       params: paramsOf,
-      verbs: (par) => affineVerbs(par.coef, par.intercept, 'heteroscedasticRegressor'),
+      channels: { fit: HETEROSCEDASTIC_FIT, predict: LINEAR_PREDICT },
+      chain: (par) => affineChain(par.coef, par.intercept, 'heteroscedasticRegressor'),
+      verbs: (par, _h, chain) => affineVerbs(par.coef, chain),
       records: (s, data, h): readonly Exposition[] => [tableOf(paramsOf(s, data, h), h.fitIntercept)],
-      logs: { 'solver/parameters': Log({ detail: 'full' }) },
     },
     { ...HETERO_DEFAULTS, ...hyper },
   )

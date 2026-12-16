@@ -20,10 +20,11 @@ import {
 } from '../dists/index.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import {
-  type IterativeEstimator,
-  iterative,
+  type Chain,
   type LearnData,
   matrixView,
+  observable,
+  type RegressorAnswers,
   sampleWeightsOf,
   targetVector,
   withDefaultScore,
@@ -61,8 +62,17 @@ import {
   toFlat,
   where,
 } from '../tensor/index.ts'
-import { type Algorithm, Log, type ModeSpec, type ModeTable, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, type ModeSpec, type ModeTable, stateFromJson, stateToJson } from '../trace/index.ts'
+import { contributionsOf, rowsTensor } from './_chains.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
+import {
+  COUNT_FIT,
+  COUNT_PREDICT,
+  type CountFitChannels,
+  type CountPredictChannels,
+  type LinearEstimator,
+} from './channels.ts'
+import { rowScores, vectorTensor } from './design.ts'
 import { waldTable } from './inference.ts'
 import { fitLinear, linearModelDefaults } from './model.ts'
 
@@ -698,12 +708,100 @@ const COUNT_DEFAULTS: CountModelHyper = {
   start: null,
 }
 
-function countEstimator(
-  kind: CountModelKind,
-  hyper: Partial<CountModelHyper>,
-): IterativeEstimator<CountModelHyper, CountModelState, CountModelParams, CountModelVerbs> {
+/** A zero-inflated or hurdle count model on the observable base. */
+export type CountEstimator = LinearEstimator<
+  CountModelHyper,
+  CountModelState,
+  CountModelParams,
+  CountModelVerbs,
+  CountFitChannels,
+  CountPredictChannels
+>
+
+/**
+ * The query chain of the two count models: the linear predictor of each part, what each feature added to it, and the
+ * laws of the two parts.
+ */
+function countChain(par: CountModelParams, who: string): Chain<RegressorAnswers, CountPredictChannels> {
+  const d = par.coef.length
+  const f0 = (mu: number): number =>
+    par.family === 'poisson' ? Math.exp(-mu) : (1 + par.alpha * mu) ** (-1 / par.alpha)
+  return (x, step) => {
+    const rows = step('design', () => matrixView(x, who, { nFeatures: d }))
+    const zeroRows = step('zeroDesign', () => take(rowsTensor(rows()), par.zeroFeatures, 1) as Tensor<'float64'>)
+    const score = step(
+      'query/score',
+      () => vectorTensor(rowScores(rows(), par.coef, par.intercept)) as Tensor<'float64'>,
+    )
+    const zeroScore = step('query/zero-score', () => {
+      const m = rows()
+      const out = new Float64Array(m.n)
+      for (let i = 0; i < m.n; i++) {
+        let ez = par.zeroIntercept
+        par.zeroFeatures.forEach((j, k) => {
+          ez += (m.data[i * d + j] ?? 0) * (par.zeroCoef[k] ?? 0)
+        })
+        out[i] = ez
+      }
+      return fromStorage(out, [m.n], 'float64') as Tensor<'float64'>
+    })
+    const inflation = step('query/inflation', () => {
+      return fromStorage(
+        Float64Array.from(zeroScore().data as Float64Array, logistic),
+        [rows().n],
+        'float64',
+      ) as Tensor<'float64'>
+    })
+    const count = step('query/count', () => {
+      return fromStorage(
+        Float64Array.from(score().data as Float64Array, Math.exp),
+        [rows().n],
+        'float64',
+      ) as Tensor<'float64'>
+    })
+    const combined = (of: (mu: number, pi: number) => number): Tensor<'float64'> => {
+      const mu = count().data as Float64Array
+      const pi = inflation().data as Float64Array
+      return fromStorage(
+        Float64Array.from(mu, (v, i) => of(v, pi[i] ?? 0)),
+        [mu.length],
+        'float64',
+      ) as Tensor<'float64'>
+    }
+    const predicted = step('predicted', () =>
+      combined((v, pi) => (par.kind === 'zero-inflated' ? (1 - pi) * v : ((1 - pi) * v) / (1 - f0(v)))),
+    )
+    return {
+      answers: { predicted },
+      channels: {
+        'query/score': score,
+        'query/contributions': step('query/contributions', () => contributionsOf(rows(), par.coef)),
+        'query/zero-score': zeroScore,
+        'query/zero-contributions': step('query/zero-contributions', () => {
+          return mul(zeroRows(), vectorTensor(par.zeroCoef)) as Tensor<'float64'>
+        }),
+        'query/inflation': inflation,
+        'query/count': count,
+        'query/zero': step('query/zero', () =>
+          combined((v, pi) => (par.kind === 'zero-inflated' ? pi + (1 - pi) * f0(v) : pi)),
+        ),
+      },
+    }
+  }
+}
+
+function countEstimator(kind: CountModelKind, hyper: Partial<CountModelHyper>): CountEstimator {
   const who = kind === 'hurdle' ? 'hurdle' : 'zeroInflated'
-  return iterative<CountModelHyper, CountModelState, CountModelParams, CountModelVerbs>(
+  return observable<
+    CountModelHyper,
+    CountModelState,
+    CountModelParams,
+    CountModelVerbs,
+    never,
+    RegressorAnswers,
+    CountFitChannels,
+    CountPredictChannels
+  >(
     {
       name: kind,
       kind: 'regressor',
@@ -720,51 +818,20 @@ function countEstimator(
         }),
       maxSteps: (h) => h.maxIter,
       params: (s, data, h) => paramsOf(countProblemOf(data, h.inflation, who), h, kind, s),
-      verbs: (par) => {
+      channels: { fit: COUNT_FIT, predict: COUNT_PREDICT },
+      chain: (par) => countChain(par, who),
+      verbs: (par, _h, chain) => {
         const d = par.coef.length
-        const parts = (x: TensorLike): { mu: Float64Array; pi: Float64Array } => {
-          const m = matrixView(x, who, { nFeatures: d })
-          const mu = new Float64Array(m.n)
-          const pi = new Float64Array(m.n)
-          for (let i = 0; i < m.n; i++) {
-            let eta = par.intercept
-            for (let j = 0; j < d; j++) eta += (m.data[i * d + j] ?? 0) * (par.coef[j] ?? 0)
-            let ez = par.zeroIntercept
-            par.zeroFeatures.forEach((j, k) => {
-              ez += (m.data[i * d + j] ?? 0) * (par.zeroCoef[k] ?? 0)
-            })
-            mu[i] = Math.exp(eta)
-            pi[i] = logistic(ez)
-          }
-          return { mu, pi }
-        }
-        const f0 = (mu: number): number =>
-          par.family === 'poisson' ? Math.exp(-mu) : (1 + par.alpha * mu) ** (-1 / par.alpha)
-        const vec = (a: Float64Array): Tensor => fromStorage(a, [a.length], 'float64')
         const base = {
           nFeaturesIn: d,
-          predict: (x: TensorLike): Tensor => {
-            const { mu, pi } = parts(x)
-            return vec(
-              Float64Array.from(mu, (v, i) =>
-                par.kind === 'zero-inflated' ? (1 - (pi[i] ?? 0)) * v : ((1 - (pi[i] ?? 0)) * v) / (1 - f0(v)),
-              ),
-            )
-          },
-          predictInflation: (x: TensorLike): Tensor => vec(parts(x).pi),
-          predictCount: (x: TensorLike): Tensor => vec(parts(x).mu),
-          predictZero: (x: TensorLike): Tensor => {
-            const { mu, pi } = parts(x)
-            return vec(
-              Float64Array.from(mu, (v, i) =>
-                par.kind === 'zero-inflated' ? (pi[i] ?? 0) + (1 - (pi[i] ?? 0)) * f0(v) : (pi[i] ?? 0),
-              ),
-            )
-          },
+          predict: (x: TensorLike): Tensor => chain(x).answers.predicted(),
+          predictInflation: (x: TensorLike): Tensor => chain(x).channels['query/inflation'](),
+          predictCount: (x: TensorLike): Tensor => chain(x).channels['query/count'](),
+          predictZero: (x: TensorLike): Tensor => chain(x).channels['query/zero'](),
           predictDistribution: (x: TensorLike): Distribution => {
-            const { mu, pi } = parts(x)
-            const muT = vec(mu)
-            const piT = vec(pi)
+            const query = chain(x)
+            const muT = query.channels['query/count']()
+            const piT = query.channels['query/inflation']()
             // Negative binomial with variance mu + alpha mu^2: n = 1 / alpha successes, success probability n / (n + mu).
             const count =
               par.family === 'poisson'
@@ -780,12 +847,6 @@ function countEstimator(
       },
       records: (s, data, h): readonly Exposition[] =>
         tablesOf(paramsOf(countProblemOf(data, h.inflation, who), h, kind, s)),
-      logs: {
-        'solver/objective': Log(),
-        'solver/gradient': Log(),
-        'solver/parameters': Log({ detail: 'full' }),
-        'solver/structuralProbability': Log(),
-      },
     },
     { ...COUNT_DEFAULTS, ...hyper },
   )
@@ -812,9 +873,7 @@ function countEstimator(
  * (f.params.coef[0] ?? 0) > 0 // => true
  * ```
  */
-export function zeroInflated(
-  hyper: Partial<CountModelHyper> = {},
-): IterativeEstimator<CountModelHyper, CountModelState, CountModelParams, CountModelVerbs> {
+export function zeroInflated(hyper: Partial<CountModelHyper> = {}): CountEstimator {
   return countEstimator('zero-inflated', hyper)
 }
 
@@ -836,8 +895,6 @@ export function zeroInflated(
  * (toFlat(f.predictZero([[1]]))[0] ?? 1) < 1 // => true
  * ```
  */
-export function hurdle(
-  hyper: Partial<CountModelHyper> = {},
-): IterativeEstimator<CountModelHyper, CountModelState, CountModelParams, CountModelVerbs> {
+export function hurdle(hyper: Partial<CountModelHyper> = {}): CountEstimator {
   return countEstimator('hurdle', hyper)
 }

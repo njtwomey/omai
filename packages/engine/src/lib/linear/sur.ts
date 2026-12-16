@@ -8,11 +8,19 @@
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, matrixView, requireTargets } from '../learn/index.ts'
+import { type LearnData, matrixView, observable, type RegressorAnswers, requireTargets } from '../learn/index.ts'
 import { dict, int } from '../space/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { asTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { outputsChain } from './_chains.ts'
 import { inverseOf, nested } from './_cov.ts'
+import {
+  type LinearEstimator,
+  OUTPUTS_PREDICT,
+  type OutputsPredictChannels,
+  SUR_FIT,
+  type SurFitChannels,
+} from './channels.ts'
 import { waldTable } from './inference.ts'
 
 /** The hyperparameters of {@link sur}. */
@@ -277,7 +285,9 @@ const DEFAULTS: SurHyper = { equations: 'all', fitIntercept: true, maxIter: 1, t
  * f.params.coef.length // => 2
  * ```
  */
-export function sur(hyper: Partial<SurHyper> = {}): IterativeEstimator<SurHyper, SurState, SurParams, SurVerbs> {
+export function sur(
+  hyper: Partial<SurHyper> = {},
+): LinearEstimator<SurHyper, SurState, SurParams, SurVerbs, SurFitChannels, OutputsPredictChannels> {
   const paramsOf = (s: SurState, data: LearnData, h: SurHyper): SurParams => {
     const sys = systemOf(data, h)
     const sigma = s.iteration === 0 ? residualCovariance(sys, s.beta) : Float64Array.from(s.sigma.flat())
@@ -322,7 +332,16 @@ export function sur(hyper: Partial<SurHyper> = {}): IterativeEstimator<SurHyper,
     )
     return waldTable(names, estimates, cov)
   }
-  return iterative<SurHyper, SurState, SurParams, SurVerbs>(
+  return observable<
+    SurHyper,
+    SurState,
+    SurParams,
+    SurVerbs,
+    never,
+    RegressorAnswers,
+    SurFitChannels,
+    OutputsPredictChannels
+  >(
     {
       name: 'sur',
       kind: 'regressor',
@@ -331,31 +350,25 @@ export function sur(hyper: Partial<SurHyper> = {}): IterativeEstimator<SurHyper,
       algorithm: (data, h) => surAlgorithm(data, h),
       maxSteps: (h) => h.maxIter,
       params: paramsOf,
-      verbs: (par) => {
+      chain: (par) => {
+        // One row of coefficients per equation; a single equation answers [queries].
+        const rows = par.intercept.map((_, e) => par.coef.map((row) => row[e] ?? 0))
+        return outputsChain(rows, par.intercept, 'sur', true)
+      },
+      channels: { fit: SUR_FIT, predict: OUTPUTS_PREDICT },
+      verbs: (par, _h, chain) => {
         const d = par.coef.length
         const k = par.intercept.length
-        const predictRows = (x: TensorLike): Float64Array => {
-          const m = matrixView(x, 'sur', { nFeatures: d })
-          const out = new Float64Array(m.n * k)
-          for (let i = 0; i < m.n; i++)
-            for (let e = 0; e < k; e++) {
-              let v = par.intercept[e] ?? 0
-              for (let j = 0; j < d; j++) v += (m.data[i * d + j] ?? 0) * (par.coef[j]?.[e] ?? 0)
-              out[i * k + e] = v
-            }
-          return out
-        }
         const base = {
           nFeaturesIn: d,
-          predict: (x: TensorLike): Tensor =>
-            fromStorage(predictRows(x), k === 1 ? [matrixView(x, 'sur').n] : [matrixView(x, 'sur').n, k], 'float64'),
+          predict: (x: TensorLike): Tensor => chain(x).answers.predicted(),
           featureImportances: par.coef.map((row) => row.reduce((a, v) => a + Math.abs(v), 0)),
         }
         return {
           ...base,
           score: (data: LearnData): number => {
             const truth = toFlat(asTensor(requireTargets(data, 'sur score')))
-            const pred = predictRows(data.x)
+            const pred = toFlat(base.predict(data.x))
             const n = pred.length / k
             let total = 0
             for (let e = 0; e < k; e++) {
@@ -374,11 +387,6 @@ export function sur(hyper: Partial<SurHyper> = {}): IterativeEstimator<SurHyper,
         }
       },
       records: (s, data, h): readonly Exposition[] => [tableOf(paramsOf(s, data, h), h.fitIntercept)],
-      logs: {
-        'solver/change': Log(),
-        'solver/parameters': Log({ detail: 'full' }),
-        'solver/sigma': Log({ detail: 'full' }),
-      },
     },
     { ...DEFAULTS, ...hyper },
   )

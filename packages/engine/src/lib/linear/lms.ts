@@ -9,14 +9,22 @@
  */
 
 import { argsortOf, OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative } from '../learn/index.ts'
+import { observable, type RegressorAnswers } from '../learn/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import { asTensor, item, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { affineChain } from './_chains.ts'
 import { elementalRows, fitOnRows, residualsOf, reweightedFit } from './_high-breakdown.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
+import {
+  LINEAR_PREDICT,
+  type LinearEstimator,
+  type LinearPredictChannels,
+  LMS_FIT,
+  type LmsFitChannels,
+} from './channels.ts'
 import { type Design, designOf } from './design.ts'
 
 /** The shortest window of `h` values: where it lies, its midpoint and half its length. */
@@ -285,8 +293,17 @@ const LMS_DEFAULTS: LmsHyper = { starts: 500, batch: 50, fitIntercept: true }
  */
 export function leastMedianOfSquares(
   hyper: Partial<LmsHyper> = {},
-): IterativeEstimator<LmsHyper, LmsState, LmsParams, AffineVerbs> {
-  return iterative<LmsHyper, LmsState, LmsParams, AffineVerbs>(
+): LinearEstimator<LmsHyper, LmsState, LmsParams, AffineVerbs, LmsFitChannels> {
+  return observable<
+    LmsHyper,
+    LmsState,
+    LmsParams,
+    AffineVerbs,
+    never,
+    RegressorAnswers,
+    LmsFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'least-median-of-squares',
       kind: 'regressor',
@@ -324,13 +341,9 @@ export function leastMedianOfSquares(
         const refit = reweightedFit(design, raw, scale, cutoff, h.fitIntercept)
         return { coef: refit.coef, intercept: refit.intercept, scale: refit.scale, inliers: refit.inliers, ...base }
       },
-      verbs: (p) => affineVerbs(p.coef, p.intercept, 'leastMedianOfSquares'),
-      logs: {
-        'solver/objective': Log(),
-        'solver/tried': Log(),
-        'solver/coefficients': Log({ detail: 'full' }),
-        'solver/subset': Log({ detail: 'full' }),
-      },
+      channels: { fit: LMS_FIT, predict: LINEAR_PREDICT },
+      chain: (p) => affineChain(p.coef, p.intercept, 'leastMedianOfSquares'),
+      verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
     { ...LMS_DEFAULTS, ...hyper },
   )

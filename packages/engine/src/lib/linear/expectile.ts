@@ -9,15 +9,23 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
-import { type IterativeEstimator, iterative, type LearnData } from '../learn/index.ts'
+import { type LearnData, observable, type RegressorAnswers } from '../learn/index.ts'
 import { weightedGram } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
-import { type Algorithm, Log } from '../trace/index.ts'
+import type { Algorithm } from '../trace/index.ts'
+import { affineChain } from './_chains.ts'
 import { inverseOf, sandwich } from './_cov.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
+import {
+  EXPECTILE_FIT,
+  LINEAR_PREDICT,
+  type LinearEstimator,
+  type LinearPredictChannels,
+  type ParameterFitChannels,
+} from './channels.ts'
 import { type Design, designOf, withIntercept } from './design.ts'
 import { waldTable } from './inference.ts'
 
@@ -324,8 +332,17 @@ function tableOf(par: ExpectileParams, fitIntercept: boolean): CoefficientTable 
  */
 export function expectileRegressor(
   hyper: Partial<ExpectileHyper> = {},
-): IterativeEstimator<ExpectileHyper, ExpectileState, ExpectileParams, AffineVerbs> {
-  return iterative<ExpectileHyper, ExpectileState, ExpectileParams, AffineVerbs>(
+): LinearEstimator<ExpectileHyper, ExpectileState, ExpectileParams, AffineVerbs, ParameterFitChannels> {
+  return observable<
+    ExpectileHyper,
+    ExpectileState,
+    ExpectileParams,
+    AffineVerbs,
+    never,
+    RegressorAnswers,
+    ParameterFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'expectile-regressor',
       kind: 'regressor',
@@ -340,11 +357,12 @@ export function expectileRegressor(
         expectileAlgorithm(expectileProblemOf(data, h, 'expectileRegressor'), { tol: h.tol, solver: h.solver, key }),
       maxSteps: (h) => h.maxIter,
       params: (s, data, h) => paramsOf(expectileProblemOf(data, h, 'expectileRegressor'), h, s),
-      verbs: (par) => affineVerbs(par.coef, par.intercept, 'expectileRegressor'),
+      channels: { fit: EXPECTILE_FIT, predict: LINEAR_PREDICT },
+      chain: (p) => affineChain(p.coef, p.intercept, 'expectileRegressor'),
+      verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
       records: (s, data, h): readonly Exposition[] => [
         tableOf(paramsOf(expectileProblemOf(data, h, 'expectileRegressor'), h, s), h.fitIntercept),
       ],
-      logs: { 'solver/objective': Log(), 'solver/gradient': Log(), 'solver/parameters': Log({ detail: 'full' }) },
     },
     { ...DEFAULTS, ...hyper },
   )

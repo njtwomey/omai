@@ -9,15 +9,25 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative } from '../learn/index.ts'
+import { observable, type RegressorAnswers } from '../learn/index.ts'
 import { ndtr } from '../numerics/special/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
 import { asTensor, item, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { affineChain } from './_chains.ts'
 import { elementalRows, fitOnRows, residualsOf } from './_high-breakdown.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
+import {
+  LINEAR_PREDICT,
+  type LinearEstimator,
+  type LinearPredictChannels,
+  MM_FIT,
+  type MmFitChannels,
+  S_FIT,
+  type SFitChannels,
+} from './channels.ts'
 import { type Design, designOf } from './design.ts'
 import { type RobustLinearState, robustLinearAlgorithm, robustWeight } from './robust-m.ts'
 import { leastSquaresSolve } from './solvers.ts'
@@ -406,8 +416,10 @@ const S_DEFAULTS: SHyper = {
  * f.params.coef.map(Math.round) // => [2]
  * ```
  */
-export function sEstimator(hyper: Partial<SHyper> = {}): IterativeEstimator<SHyper, SState, SParams, AffineVerbs> {
-  return iterative<SHyper, SState, SParams, AffineVerbs>(
+export function sEstimator(
+  hyper: Partial<SHyper> = {},
+): LinearEstimator<SHyper, SState, SParams, AffineVerbs, SFitChannels> {
+  return observable<SHyper, SState, SParams, AffineVerbs, never, RegressorAnswers, SFitChannels, LinearPredictChannels>(
     {
       name: 's-estimator',
       kind: 'regressor',
@@ -432,13 +444,9 @@ export function sEstimator(hyper: Partial<SHyper> = {}): IterativeEstimator<SHyp
           iterations: s.iterations,
         }
       },
-      verbs: (p) => affineVerbs(p.coef, p.intercept, 'sEstimator'),
-      logs: {
-        'solver/scale': Log(),
-        'solver/active': Log(),
-        'solver/coefficients': Log({ detail: 'full' }),
-        'solver/weights': Log({ detail: 'full' }),
-      },
+      channels: { fit: S_FIT, predict: LINEAR_PREDICT },
+      chain: (p) => affineChain(p.coef, p.intercept, 'sEstimator'),
+      verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
     { ...S_DEFAULTS, ...hyper },
   )
@@ -629,8 +637,19 @@ const MM_DEFAULTS: MmHyper = { ...S_DEFAULTS, efficiency: 0.95, mTol: 1e-8, maxI
  * [Math.round(f.params.coef[0] ?? 0), f.params.weights.slice(8)] // => [2, [0, 0]]
  * ```
  */
-export function mmEstimator(hyper: Partial<MmHyper> = {}): IterativeEstimator<MmHyper, MmState, MmParams, AffineVerbs> {
-  return iterative<MmHyper, MmState, MmParams, AffineVerbs>(
+export function mmEstimator(
+  hyper: Partial<MmHyper> = {},
+): LinearEstimator<MmHyper, MmState, MmParams, AffineVerbs, MmFitChannels> {
+  return observable<
+    MmHyper,
+    MmState,
+    MmParams,
+    AffineVerbs,
+    never,
+    RegressorAnswers,
+    MmFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'mm-estimator',
       kind: 'regressor',
@@ -666,15 +685,9 @@ export function mmEstimator(hyper: Partial<MmHyper> = {}): IterativeEstimator<Mm
               : m.change <= h.mTol * (1 + m.coef.reduce((a, v) => Math.max(a, Math.abs(v)), 0)),
         }
       },
-      verbs: (p) => affineVerbs(p.coef, p.intercept, 'mmEstimator'),
-      logs: {
-        'solver/scale': Log(),
-        'solver/active': Log(),
-        'solver/change': Log(),
-        'solver/rejected': Log(),
-        'solver/coefficients': Log({ detail: 'full' }),
-        'solver/weights': Log({ detail: 'full' }),
-      },
+      channels: { fit: MM_FIT, predict: LINEAR_PREDICT },
+      chain: (p) => affineChain(p.coef, p.intercept, 'mmEstimator'),
+      verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
     { ...MM_DEFAULTS, ...hyper },
   )

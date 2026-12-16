@@ -7,11 +7,19 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { defineEstimator, type Estimator, type Fitted } from '../learn/index.ts'
+import { observableEstimator, type RegressorAnswers } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { dict, real } from '../space/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
+import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
+import {
+  type DirectLinearEstimator,
+  LINEAR_PREDICT,
+  type LinearPredictChannels,
+  NO_FIT,
+  type NoFitChannels,
+} from './channels.ts'
 import { centre, designOf } from './design.ts'
 
 /** The hyperparameters of {@link totalLeastSquares}. */
@@ -57,11 +65,20 @@ export type TotalLeastSquaresParams = {
  */
 export function totalLeastSquares(
   hyper: Partial<TotalLeastSquaresHyper> = {},
-): Estimator<TotalLeastSquaresHyper, Fitted<TotalLeastSquaresParams> & AffineVerbs> {
-  return defineEstimator<TotalLeastSquaresHyper, TotalLeastSquaresParams, AffineVerbs>(
+): DirectLinearEstimator<TotalLeastSquaresHyper, TotalLeastSquaresParams, AffineVerbs> {
+  return observableEstimator<
+    TotalLeastSquaresHyper,
+    TotalLeastSquaresParams,
+    AffineVerbs,
+    RegressorAnswers,
+    NoFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'total-least-squares',
       kind: 'regressor',
+      defaults: { errorX: 1, errorY: 1, fitIntercept: true },
+      channels: { fit: NO_FIT, predict: LINEAR_PREDICT },
       hyperSpace: (h) => dict({ errorY: real(0.01, 100, { log: true, default: h.errorY }) }),
       fit: (data, h) => {
         const design = designOf(data, 'totalLeastSquares')
@@ -98,7 +115,8 @@ export function totalLeastSquares(
           singularValues: s,
         }
       },
-      methods: (p) => affineVerbs(p.coef, p.intercept, 'totalLeastSquares'),
+      chain: (p) => affineChain(p.coef, p.intercept, 'totalLeastSquares'),
+      verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
     { errorX: 1, errorY: 1, fitIntercept: true, ...hyper },
   )
@@ -131,7 +149,7 @@ export interface DemingHyper {
  */
 export function deming(
   hyper: Partial<DemingHyper> = {},
-): Estimator<TotalLeastSquaresHyper, Fitted<TotalLeastSquaresParams> & AffineVerbs> {
+): DirectLinearEstimator<TotalLeastSquaresHyper, TotalLeastSquaresParams, AffineVerbs> {
   const delta = hyper.delta ?? 1
   if (!(delta > 0)) throw new OmaiError('value', `deming: delta must be positive, got ${delta}`)
   return totalLeastSquares({ errorX: 1, errorY: Math.sqrt(delta), fitIntercept: hyper.fitIntercept ?? true })

@@ -7,10 +7,18 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { defineEstimator, type Estimator, type Fitted, type LearnData, takeColumns } from '../learn/index.ts'
+import { type LearnData, observableEstimator, type RegressorAnswers, takeColumns } from '../learn/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { toFlat, zeros } from '../tensor/index.ts'
+import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
+import {
+  type DirectLinearEstimator,
+  LINEAR_PREDICT,
+  type LinearPredictChannels,
+  NO_FIT,
+  type NoFitChannels,
+} from './channels.ts'
 import { centre, type Design, designOf, logGrid, matrixTensor, vectorTensor } from './design.ts'
 import { coefficientsAt, larsPath } from './lars.ts'
 import { linearModel } from './model.ts'
@@ -124,11 +132,20 @@ const ADAPTIVE_DEFAULTS: AdaptiveLassoHyper = { nu: 1, initial: 'ols', ridgeAlph
  */
 export function adaptiveLasso(
   hyper: Partial<AdaptiveLassoHyper> = {},
-): Estimator<AdaptiveLassoHyper, Fitted<AdaptiveLassoParams> & AffineVerbs> {
-  return defineEstimator<AdaptiveLassoHyper, AdaptiveLassoParams, AffineVerbs>(
+): DirectLinearEstimator<AdaptiveLassoHyper, AdaptiveLassoParams, AffineVerbs> {
+  return observableEstimator<
+    AdaptiveLassoHyper,
+    AdaptiveLassoParams,
+    AffineVerbs,
+    RegressorAnswers,
+    NoFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'adaptive-lasso',
       kind: 'regressor',
+      defaults: ADAPTIVE_DEFAULTS,
+      channels: { fit: NO_FIT, predict: LINEAR_PREDICT },
       fit: (data, h) => {
         const design = designOf(data, 'adaptiveLasso')
         const { weights, initial } = adaptiveWeightsOf(design, h)
@@ -148,7 +165,8 @@ export function adaptiveLasso(
           excluded: Array.from(weights.keys()).filter((j) => !Number.isFinite(weights[j])),
         }
       },
-      methods: (p) => affineVerbs(p.coef, p.intercept, 'adaptiveLasso'),
+      chain: (p) => affineChain(p.coef, p.intercept, 'adaptiveLasso'),
+      verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
     { ...ADAPTIVE_DEFAULTS, ...hyper },
   )
@@ -255,11 +273,20 @@ export type RelaxedLassoParams = {
  */
 export function relaxedLasso(
   hyper: Partial<RelaxedLassoHyper> = {},
-): Estimator<RelaxedLassoHyper, Fitted<RelaxedLassoParams> & AffineVerbs> {
-  return defineEstimator<RelaxedLassoHyper, RelaxedLassoParams, AffineVerbs>(
+): DirectLinearEstimator<RelaxedLassoHyper, RelaxedLassoParams, AffineVerbs> {
+  return observableEstimator<
+    RelaxedLassoHyper,
+    RelaxedLassoParams,
+    AffineVerbs,
+    RegressorAnswers,
+    NoFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'relaxed-lasso',
       kind: 'regressor',
+      defaults: { alpha: 0.1, phi: 0.5, fitIntercept: true },
+      channels: { fit: NO_FIT, predict: LINEAR_PREDICT },
       fit: (data, h) => {
         if (!(h.phi >= 0 && h.phi <= 1))
           throw new OmaiError('value', `relaxedLasso: phi must be in [0, 1], got ${'¤'}{h.phi}`)
@@ -283,7 +310,8 @@ export function relaxedLasso(
         }
         return { coef, intercept, support, lasso: lasso.params.coef }
       },
-      methods: (p) => affineVerbs(p.coef, p.intercept, 'relaxedLasso'),
+      chain: (p) => affineChain(p.coef, p.intercept, 'relaxedLasso'),
+      verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
     { alpha: 0.1, phi: 0.5, fitIntercept: true, ...hyper },
   )

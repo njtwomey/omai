@@ -8,18 +8,27 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import {
+  type Chain,
   type Estimator,
   type Fitted,
-  type IterativeEstimator,
-  iterative,
   type LearnData,
+  observable,
+  type RegressorAnswers,
   withDefaultScore,
 } from '../learn/index.ts'
 import { matrixView, takeData, targetVector } from '../learn/validation.ts'
 import { dict, int, real } from '../space/index.ts'
 import { median, type RansacModel, type RansacState, ransacAlgorithm } from '../stats/index.ts'
 import { abs, arange, asTensor, full, sub, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { Log } from '../trace/index.ts'
+import { contributionsOf } from './_chains.ts'
+import {
+  type LinearEstimator,
+  MAYBE_LINEAR_PREDICT,
+  type MaybeLinearPredictChannels,
+  RANSAC_FIT,
+  type RansacFitChannels,
+} from './channels.ts'
+import { rowScores, vectorTensor } from './design.ts'
 import { linearModel } from './model.ts'
 
 /** The hyperparameters of {@link ransacRegressor}. */
@@ -70,6 +79,37 @@ const defaultsOf = (): RansacRegressorHyper => ({
 })
 
 /**
+ * The query chain of a consensus model: the base estimator's prediction, and, when the base is affine in its features
+ * (a coefficient per feature and an intercept), its linear predictor and contributions.
+ */
+function ransacChain(p: RansacRegressorParams, fitted: Fitted): Chain<RegressorAnswers, MaybeLinearPredictChannels> {
+  const { coef, intercept } = p
+  const linear =
+    coef !== null &&
+    intercept !== null &&
+    coef.length === fitted.nFeaturesIn &&
+    coef.every((v) => typeof v === 'number')
+  return (x, step) => {
+    const predicted = step('predicted', (): Tensor => {
+      if (fitted.predict === undefined)
+        throw new OmaiError('value', 'ransacRegressor: the base estimator has no predict')
+      return fitted.predict(x)
+    })
+    const rows = step('design', () => matrixView(x, 'ransacRegressor', { nFeatures: fitted.nFeaturesIn ?? 0 }))
+    return {
+      answers: { predicted },
+      channels: {
+        'query/score': step('query/score', () => {
+          if (!linear) return predicted() as Tensor<'float64'>
+          return vectorTensor(rowScores(rows(), coef, intercept)) as Tensor<'float64'>
+        }),
+        'query/contributions': step('query/contributions', () => (linear ? contributionsOf(rows(), coef) : null)),
+      },
+    }
+  }
+}
+
+/**
  * RANSAC regression: fit the base estimator to random minimal samples, call a row an inlier when the sample's model
  * predicts it within the threshold, keep the sample with the largest consensus and refit the base on that consensus.
  * Robust to a large share of gross outliers in the targets and in the features, because a sample without an outlier
@@ -93,8 +133,24 @@ const defaultsOf = (): RansacRegressorHyper => ({
  */
 export function ransacRegressor(
   hyper: Partial<RansacRegressorHyper> = {},
-): IterativeEstimator<RansacRegressorHyper, RansacState<Trial>, RansacRegressorParams, RansacRegressorVerbs> {
-  return iterative<RansacRegressorHyper, RansacState<Trial>, RansacRegressorParams, RansacRegressorVerbs>(
+): LinearEstimator<
+  RansacRegressorHyper,
+  RansacState<Trial>,
+  RansacRegressorParams,
+  RansacRegressorVerbs,
+  RansacFitChannels,
+  MaybeLinearPredictChannels
+> {
+  return observable<
+    RansacRegressorHyper,
+    RansacState<Trial>,
+    RansacRegressorParams,
+    RansacRegressorVerbs,
+    never,
+    RegressorAnswers,
+    RansacFitChannels,
+    MaybeLinearPredictChannels
+  >(
     {
       name: 'ransac-regressor',
       kind: 'regressor',
@@ -133,25 +189,21 @@ export function ransacRegressor(
           threshold,
         }
       },
-      verbs: (p, h) => {
+      chain: (p, h) => ransacChain(p, h.base.revive(p.model) as Fitted),
+      channels: { fit: RANSAC_FIT, predict: MAYBE_LINEAR_PREDICT },
+      verbs: (p, h, chain) => {
         const fitted = h.base.revive(p.model) as Fitted
         const predict = fitted.predict
         if (predict === undefined) throw new OmaiError('value', 'ransacRegressor: the base estimator has no predict')
         const base = {
           nFeaturesIn: fitted.nFeaturesIn ?? 0,
-          predict: (x: TensorLike): Tensor => predict(x),
+          predict: (x: TensorLike): Tensor => chain(x).answers.predicted(),
           ...(fitted.featureImportances === undefined ? {} : { featureImportances: [...fitted.featureImportances] }),
         }
         return {
           ...base,
           score: fitted.score ?? withDefaultScore('regressor', base).score ?? ((): number => Number.NaN),
         }
-      },
-      logs: {
-        'solver/inliers': Log(),
-        'solver/trialInliers': Log(),
-        'solver/sample': Log({ detail: 'full' }),
-        'solver/consensus': Log({ detail: 'full' }),
       },
     },
     { ...defaultsOf(), ...hyper },
