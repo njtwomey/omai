@@ -10,6 +10,13 @@ describe('LDPC codes and belief propagation', () => {
   const message = Array.from({ length: code.k }, (_, i) => ((i * 5 + 1) % 3 === 0 ? 1 : 0))
   const word = I.ldpcEncode(code, message)
 
+  it('does not report a likelihood that is not a number as decoded', () => {
+    const llr = [Number.NaN, ...Array.from({ length: code.n - 1 }, () => 4)]
+    const out = I.ldpcDecode(code, llr)
+    expect(out.converged).toBe(false)
+    expect(out.iterations).toBe(0)
+  })
+
   it('builds regular Gallager codes whose codewords satisfy every check', () => {
     expect(h.length).toBe(48)
     expect(h.every((row) => row.reduce((a, b) => a + b, 0) === 6)).toBe(true)

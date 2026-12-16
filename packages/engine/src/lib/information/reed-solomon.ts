@@ -8,12 +8,14 @@ import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 
 /** Arithmetic in the finite field GF(2^m), by exponent and logarithm tables of a primitive element. */
@@ -319,6 +321,7 @@ export function rsDecodeAlgorithm(
     })
   return {
     name: 'information/reed-solomon-decode',
+    schema: withContract(channels({}), rsContract),
     config: { nsym, n, m: f.m, erasures },
     init: () => {
       const s = syndromesOf(r)
@@ -396,6 +399,7 @@ export function rsDecodeAlgorithm(
       return { ...st, lambda, phase: 'done', corrected, errata }
     },
     done: (st) => (st.phase !== 'done' ? undefined : st.failure === null ? 'converged' : 'failed'),
+    reason: (st) => st.failure ?? undefined,
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as RsDecodeState,
   }

@@ -162,7 +162,7 @@ export function viterbiAlgorithm(
     config: { generators: [...code.generators], constraintLength: code.constraintLength, stages, soft } as Json,
     schema: channels({
       metrics: { best: { description: 'the smallest path metric', direction: 'lower' } },
-      tensors: { metrics: { role: 'state', description: 'path metric of each encoder state' } },
+      tensors: { metrics: { role: 'state', description: 'path metric of each encoder state', shape: [code.states] } },
     }),
     init: () => {
       const metrics = new Float64Array(code.states).fill(Number.POSITIVE_INFINITY)
@@ -190,7 +190,14 @@ export function viterbiAlgorithm(
         history: { predecessors, ...(s.history === undefined ? {} : { previous: s.history }) },
       }
     },
-    done: (s) => (s.t >= stages ? 'completed' : undefined),
+    done: (s) => {
+      if (s.t > 0 && !Number.isFinite(minOf(s.metrics))) return 'diverged'
+      return s.t >= stages ? 'completed' : undefined
+    },
+    reason: (s, _, status) =>
+      status === 'diverged'
+        ? `no path through stage ${s.t} has a finite metric: a received value is not a number`
+        : `every stage of the trellis is searched (${stages})`,
     observe: (s) => ({
       metrics: { best: minOf(s.metrics) },
       tensors: { metrics: { role: 'state', value: Array.from(s.metrics, (v) => (Number.isFinite(v) ? v : -1)) } },
