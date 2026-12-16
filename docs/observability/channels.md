@@ -434,15 +434,17 @@ choice down to the models inside it.
 
 ### Support vector machines
 
-`solver/pair` and `query/pairwise` belong to more than two classes.
+`solver/pair` and `query/pairwise` belong to more than two classes. `solver/objective` of a kernel machine is written by a smooth
+solver only, which writes neither `solver/pair` nor `smo/alphaChanged`; a linear machine writes `solver/violation` under dual
+coordinate descent and `solver/gradNorm` under every other solver.
 
-| estimators        | fit channels                                                                                                          | predict channels                                                                |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| linearSvc         | 'solver/objective', 'solver/problem', 'solver/weights'                                                                | 'query/contributions', 'query/score'                                            |
-| linearSvr         | 'solver/objective', 'solver/problem', 'solver/weights'                                                                | 'query/score', 'query/contributions'                                            |
-| nuSvc, svc        | 'solver/dual', 'solver/gap', 'solver/violation', 'solver/support', 'solver/alphas', 'smo/alphaChanged', 'solver/pair' | 'query/kernel', 'query/support', 'query/score', 'query/votes', 'query/pairwise' |
-| nuSvr, svr        | 'solver/dual', 'solver/gap', 'solver/violation', 'solver/support', 'solver/alphas', 'smo/alphaChanged', 'solver/tube' | 'query/score', 'query/support', 'query/kernel'                                  |
-| oneClassSvm, svdd | 'solver/dual', 'solver/gap', 'solver/violation', 'solver/support', 'solver/alphas', 'smo/alphaChanged'                | 'query/score', 'query/support', 'query/kernel', 'query/self'                    |
+| estimators        | fit channels                                                                                                                              | predict channels                                                                |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| linearSvc         | 'solver/objective', 'solver/violation', 'solver/gradNorm', 'solver/problem', 'solver/weights'                                             | 'query/contributions', 'query/score'                                            |
+| linearSvr         | 'solver/objective', 'solver/violation', 'solver/gradNorm', 'solver/problem', 'solver/weights'                                             | 'query/score', 'query/contributions'                                            |
+| nuSvc, svc        | 'solver/objective', 'solver/dual', 'solver/gap', 'solver/violation', 'solver/support', 'solver/alphas', 'smo/alphaChanged', 'solver/pair' | 'query/kernel', 'query/support', 'query/score', 'query/votes', 'query/pairwise' |
+| nuSvr, svr        | 'solver/objective', 'solver/dual', 'solver/gap', 'solver/violation', 'solver/support', 'solver/alphas', 'smo/alphaChanged', 'solver/tube' | 'query/score', 'query/support', 'query/kernel'                                  |
+| oneClassSvm, svdd | 'solver/objective', 'solver/dual', 'solver/gap', 'solver/violation', 'solver/support', 'solver/alphas', 'smo/alphaChanged'                | 'query/score', 'query/support', 'query/kernel', 'query/self'                    |
 
 ### Covariance
 

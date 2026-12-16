@@ -71,8 +71,8 @@ Part of [optim](../optim.md).
 - algorithm `knapsackAlgorithm`: Branch and bound for the knapsack. `src/lib/optim/integer.ts:619` `omai-engine/optim`
 - algorithm `ksvdAlgorithm`: K-SVD dictionary learning. `src/lib/optim/dictionary.ts:240` `omai-engine/optim`
 - algorithm `lassoCoordinateDescentAlgorithm`: Coordinate descent for the lasso and elastic net. `src/lib/optim/sparse.ts:769` `omai-engine/optim`
-- algorithm `linearSvmDualCdAlgorithm`: Dual coordinate descent for a linear SVM. `src/lib/optim/dual-cd.ts:147` `omai-engine/optim`
-- algorithm `linearSvrDualCdAlgorithm`: Dual coordinate descent for a linear SVR. `src/lib/optim/dual-cd-svr.ts:82` `omai-engine/optim`
+- algorithm `linearSvmDualCdAlgorithm`: Dual coordinate descent for a linear SVM. `src/lib/optim/dual-cd.ts:154` `omai-engine/optim`
+- algorithm `linearSvrDualCdAlgorithm`: Dual coordinate descent for a linear SVR. `src/lib/optim/dual-cd-svr.ts:89` `omai-engine/optim`
 - algorithm `lpInteriorPointAlgorithm`: Interior-point linear programming. `src/lib/optim/lp-interior-point.ts:100` `omai-engine/optim`
 - algorithm `matchingPursuitAlgorithm`: Matching pursuit. `src/lib/optim/sparse.ts:176` `omai-engine/optim`
 - algorithm `modAlgorithm`: Method of optimal directions for dictionary learning. `src/lib/optim/dictionary.ts:381` `omai-engine/optim`

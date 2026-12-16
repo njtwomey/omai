@@ -44,7 +44,17 @@ import {
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
-import { type Dual, nuSvrDual, plainNumbers, svrDual, toLive } from './_dual.ts'
+import {
+  type Dual,
+  dualMetrics,
+  dualReason,
+  dualStatus,
+  type EndedState,
+  nuSvrDual,
+  plainNumbers,
+  svrDual,
+  toLive,
+} from './_dual.ts'
 import { checkSmoothSolver, type SvrLoss, squaredSvrDualFor, squaredSvrPrimal, svrSolvers } from './_squared-slack.ts'
 import { SVR_FIT, SVR_PREDICT, type SvmEstimator, type SvrFitChannels } from './channels.ts'
 import type { SvmPath } from './classifier.ts'
@@ -256,6 +266,7 @@ export const svr: SvmEstimator<
     }),
   algorithm: (data, h): Algorithm<SvrState, SvmPath | 'solver/pair'> => {
     const { kernel, dualOf } = prepare(data, h)
+    const smooth = svrSolvers.modeOf(h.solver).name !== 'smo'
     return {
       name: 'svr',
       config: {
@@ -270,14 +281,14 @@ export const svr: SvmEstimator<
       },
       schema: channels({
         metrics: {
-          dual: { description: 'the dual objective (to be maximised)', direction: 'higher' },
-          gap: { description: 'the primal-dual gap (zero at the optimum)', direction: 'lower' },
-          violation: { description: 'the largest KKT violation of the working-set selection' },
+          ...dualMetrics(smooth),
           support: { description: 'the support vectors (variables of the 2n with alpha > 0)' },
           tube: { description: 'the half-width of the tube (given, or found by the nu form)' },
         },
-        tensors: { alphas: { role: 'param', description: 'the dual variables (alpha, alpha*)' } },
-        messages: { pair: { description: 'the working pair (i, j) of the step, as variables of the 2n' } },
+        tensors: { alphas: { role: 'param', description: 'the dual variables (alpha, alpha*)', shape: ['variables'] } },
+        ...(smooth
+          ? {}
+          : { messages: { pair: { description: 'the working pair (i, j) of the step, as variables of the 2n' } } }),
       }),
       init: (key) => snapshot(dualOf(key), dualOf(key).algorithm.init(key)),
       step: (s, ctx) => {
@@ -293,9 +304,11 @@ export const svr: SvmEstimator<
         }
         return snapshot(dual, smo)
       },
-      done: (s) => (s.smo.finished ? 'converged' : undefined),
+      done: (s) => dualStatus(s.smo),
+      reason: (s, _t, status) => dualReason(s.smo, status, h.tol),
       observe: (s) => ({
         metrics: {
+          ...(smooth ? { objective: (s.smo as EndedState).objective ?? 0 } : {}),
           dual: dualOf().dual(s.smo),
           gap: dualOf().gap(s.smo),
           ...(Number.isFinite(s.smo.violation) ? { violation: s.smo.violation } : {}),

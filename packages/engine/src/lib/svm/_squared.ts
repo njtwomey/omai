@@ -27,7 +27,7 @@ import {
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
-import type { Dual, DualOptions, Expansion } from './_dual.ts'
+import type { Dual, DualOptions, EndedState, Expansion } from './_dual.ts'
 
 /** An upper bound that never binds, finite so that the pair updates stay free of NaN. */
 export const UNBOUNDED = 1e30
@@ -169,7 +169,7 @@ export type SmoothDualState = SmoState & {
   readonly objective: number
   /** The solver's own state, to step it. */
   readonly inner: unknown
-}
+} & EndedState
 
 /**
  * A generic solver seen as an SMO-shaped algorithm: each state is the solver's own state with the dual quantities its
@@ -188,7 +188,10 @@ export function smoothAlgorithm(
       const state = s as SmoothDualState
       const next = inner.step(state.inner, ctx)
       const out = view(next, state.iterations + 1)
-      return { ...out, finished: inner.done?.(next, out.iterations) !== undefined }
+      const ended = inner.done?.(next, out.iterations)
+      if (ended === undefined) return { ...out, finished: false }
+      const why = inner.reason?.(next, out.iterations, ended)
+      return { ...out, finished: true, ended, ...(why === undefined ? {} : { why }) }
     },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SmoState,

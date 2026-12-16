@@ -9,7 +9,14 @@ import { nuSmoCore, smoCore } from '../optim/_smo-core.ts'
 import { nuSvcSource, nuSvrSource, oneClassSource, svcSource, svddSource, svrSource } from '../optim/_smo-problems.ts'
 import { nuRho, nuSvcStart, nuSvrStart, type SmoState, smoRho } from '../optim/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
-import type { Algorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  divergedIfNotFinite,
+  type MetricChannel,
+  type RunStatus,
+  type StopReason,
+  toleranceStop,
+} from '../trace/index.ts'
 
 /** What a state of a dual stands for: a kernel expansion `sum_i coef_i K(x_i, x) - rho` over the dual's samples. */
 export interface Expansion {
@@ -390,6 +397,62 @@ export function svddDual(K: Float64Array, C: number, options: DualOptions): Dual
       const out = new Float64Array(s.grad.length)
       for (let i = 0; i < out.length; i++) out[i] = radius - (q - (s.grad[i] ?? 0))
       return out
+    },
+  }
+}
+
+/** An SMO state with what a smooth solver in SMO's place adds: its own verdict and reason, and its primal objective. */
+export type EndedState = SmoState & {
+  readonly ended?: RunStatus
+  readonly why?: string | StopReason
+  readonly objective?: number
+}
+
+/** How a dual's run stands: the smooth solver's own verdict, else `converged` once SMO finds no violating pair. */
+export function dualStatus(s: SmoState): RunStatus | undefined {
+  const { ended } = s as EndedState
+  if (ended === 'diverged' || ended === 'failed') return ended
+  return s.finished ? (divergedIfNotFinite(s.alpha) ?? ended ?? 'converged') : undefined
+}
+
+/** Why a dual's run ended: the smooth solver's own words, else SMO's stop test against its tolerance. */
+export function dualReason(s: SmoState, status: RunStatus, tol: number): string | StopReason | undefined {
+  const { why } = s as EndedState
+  if (why !== undefined) return why
+  if (status === 'diverged') return 'the dual variables left the finite numbers'
+  return status === 'converged'
+    ? toleranceStop('largest violation of the optimality conditions below tolerance', s.violation, tol)
+    : undefined
+}
+
+/**
+ * The metrics of a fit of a dual, `of` naming the problem in the descriptions. What is optimised depends on the solver:
+ * SMO raises the dual, so the dual is the objective; a smooth solver lowers the primal, and the dual is only implied by
+ * its iterate.
+ */
+export function dualMetrics(smooth: boolean, of = ''): Record<'dual' | 'gap' | 'violation', MetricChannel> {
+  return {
+    ...(smooth
+      ? {
+          objective: {
+            description: `the primal objective${of} at the iterate, which the smooth solver lowers`,
+            direction: 'lower',
+            quantity: 'objective',
+          } satisfies MetricChannel,
+        }
+      : {}),
+    dual: {
+      description: `the dual objective${of} (to be maximised)`,
+      direction: 'higher',
+      ...(smooth ? {} : { quantity: 'objective' }),
+    },
+    gap: { description: `the primal-dual gap${of} (zero at the optimum)`, direction: 'lower' },
+    violation: {
+      description: smooth
+        ? 'the largest entry of the gradient of the primal'
+        : 'the largest KKT violation m(alpha) - M(alpha) of the working-set selection',
+      direction: 'lower',
+      quantity: 'stationarity',
     },
   }
 }
