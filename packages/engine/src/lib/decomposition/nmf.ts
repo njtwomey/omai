@@ -211,6 +211,8 @@ export function nmfAlgorithm(x: Rows, w0: Rows, h0: Rows, options: NmfOptions = 
       }
     },
     done: (s) => divergedIfNotFinite(s.error) ?? (s.stalled ? 'converged' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'converged' ? `over 10 updates the error fell by less than ${tol} of its starting value` : undefined,
     observe: (s) => ({
       metrics: { error: s.error },
       tensors: {

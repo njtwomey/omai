@@ -152,6 +152,11 @@ export const cases: readonly ObservableCase[] = [
     skip: { R3: closedForm },
     failure: failureFixture(() => D.truncatedSvdAlgorithm(hugeX3, 2, { solver: 'full' })),
   }),
+  estimatorCase('probabilisticPca', () => D.probabilisticPca.with({ nComponents: 2 }), designOnly, {
+    steps: 4,
+    skip: { R3: closedForm },
+    failure: failureFixture(() => D.pcaSvdAlgorithm(flat, 2)),
+  }),
   estimatorCase('ojaPca', () => D.ojaPca.with({ nComponents: 2, batchSize: 4, epochs: 3 }), designOnly, {
     steps: 12,
     skip: { 'R3.stop': fixedPasses },
@@ -231,7 +236,4 @@ export const cases: readonly ObservableCase[] = [
 ]
 
 /** The indexed algorithms and estimators with no case, each with why. */
-export const notCovered: Readonly<Record<string, string>> = {
-  probabilisticPca:
-    'its session throws "solve: matrix is singular" at the initial state when every path is subscribed (P-B1): the verbs of its empty first state invert a covariance of zeros; a row once it is fixed',
-}
+export const notCovered: Readonly<Record<string, string>> = {}

@@ -209,6 +209,8 @@ export function pamAlgorithm(x: TensorLike, options: MedoidOptions): Algorithm<M
     // The cost is the objective once every medoid is placed, so BUILD is judged when it is done.
     done: (s) =>
       s.phase === 'swap' ? (divergedIfNotFinite(s.cost) ?? (s.improved ? undefined : 'converged')) : undefined,
+    reason: (_s, _t, status) =>
+      status === 'converged' ? 'no exchange of a medoid for another row lowers the cost' : undefined,
     observe: (s) => observeMedoids(s, n),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as MedoidState,

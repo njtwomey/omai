@@ -216,6 +216,10 @@ export function plsAlgorithm(
       }
     },
     done: (s) => (s.xWeights.length >= k ? 'completed' : undefined),
+    reason: (s, _t, status) =>
+      status === 'completed'
+        ? `${s.xWeights.length} ${s.xWeights.length === 1 ? 'component' : 'components'} found`
+        : undefined,
     observe: (s) => ({
       metrics: s.correlations.length === 0 ? {} : { correlation: s.correlations.at(-1) ?? 0 },
       tensors: { xWeights: { role: 'state', value: s.xWeights.flat(), shape: [s.xWeights.length, p] } },

@@ -18,6 +18,7 @@ import {
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  toleranceStop,
 } from '../trace/index.ts'
 import { clusterCount, matrixMemo } from './_support.ts'
 import { initialCentres, lloydAlgorithm, nearestCentres, type Rows } from './kmeans.ts'
@@ -203,6 +204,10 @@ export function elkanAlgorithm(
     },
     // A distance that overflows shows in its row's upper bound, so the inertia is not computed again to watch it.
     done: (s) => divergedIfNotFinite(s.upper, s.shift) ?? (s.shift <= tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the squared shift of the centres was within tolerance', s.shift, tol)
+        : undefined,
     observe: (s) => ({
       metrics: {
         inertia: inertiaOf(s),
@@ -336,6 +341,10 @@ export function bisectingKMeansAlgorithm(
       return { centres, labels, inertias }
     },
     done: (s) => divergedIfNotFinite(s.inertias) ?? (s.centres.length >= k ? 'completed' : undefined),
+    reason: (s, _t, status) =>
+      status === 'completed'
+        ? `${s.centres.length} ${s.centres.length === 1 ? 'cluster' : 'clusters'} found`
+        : undefined,
     observe: (s) => ({
       metrics: { inertia: s.inertias.reduce((a, b) => a + b, 0) },
       tensors: {
@@ -540,6 +549,7 @@ export function kernelKMeansAlgorithm(
       return { labels, objective, changed: labels.some((l, i) => l !== s.labels[i]) }
     },
     done: (s, t) => divergedIfNotFinite(s.objective) ?? (t > 0 && !s.changed ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? 'no point changed cluster' : undefined),
     observe: (s) => ({
       metrics: s.objective === Number.MAX_VALUE ? {} : { inertia: s.objective },
       tensors: { labels: { role: 'state', value: s.labels, shape: [n] } },

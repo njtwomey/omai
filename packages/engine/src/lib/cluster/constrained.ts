@@ -181,6 +181,7 @@ export function copKMeansAlgorithm(
       return { centres, ...next, changed: next.labels.some((l, i) => l !== s.labels[i]) }
     },
     done: (s, t) => divergedIfNotFinite(s.inertia) ?? (t > 0 && !s.changed ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? 'no point changed cluster' : undefined),
     observe: (s) => ({
       metrics: { inertia: s.inertia, relaxed: s.relaxed.length },
       tensors: {

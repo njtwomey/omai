@@ -160,6 +160,8 @@ export function affinityPropagationAlgorithm(
       return { r, a, recent, stable, labels: exemplarLabels(s, n, exemplars) }
     },
     done: (st) => (st.stable ? 'converged' : undefined),
+    reason: (_st, _t, status) =>
+      status === 'converged' ? `the exemplars were stable for ${window} iterations` : undefined,
     observe: (st) => ({
       metrics: { exemplars: (st.recent.at(-1) ?? []).filter((v) => v).length },
       tensors: { labels: { role: 'state', value: st.labels, shape: [n] } },

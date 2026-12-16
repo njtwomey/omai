@@ -14,7 +14,7 @@ import { componentsRecord } from '../exposition/index.ts'
 import { type IterativeEstimator, iterative } from '../learn/index.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
 import {
   asRows,
   coherenceOf,
@@ -236,6 +236,12 @@ export function miniBatchDictionaryLearningAlgorithm(
       }
     },
     done: (s) => (s.stopped ? 'converged' : undefined),
+    reason: (s, _t, status) => {
+      if (status !== 'converged') return undefined
+      return tol > 0 && s.change <= tol
+        ? toleranceStop('the atoms changed by no more than the tolerance', s.change, tol)
+        : `the smoothed batch cost has not improved for ${s.noImprovement} batches`
+    },
     observe: (s) => ({
       metrics: {
         objective: s.objective,

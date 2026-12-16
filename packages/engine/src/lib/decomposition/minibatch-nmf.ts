@@ -12,7 +12,14 @@ import { type IterativeEstimator, iterative, matrixView } from '../learn/index.t
 import type { Key } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  stateFromJson,
+  stateToJson,
+  toleranceStop,
+} from '../trace/index.ts'
 import { mm, tr } from './_linear.ts'
 import { initialNmfFactors, type NmfHyper } from './nmf.ts'
 
@@ -459,6 +466,13 @@ export function miniBatchNmfAlgorithm(
     // Asked first: a NaN cost never improves, so `noImprovement` would reach its limit and call the run converged.
     done: (s) =>
       divergedIfNotFinite(s.batchCost) ?? (s.converged ? 'converged' : s.step >= budget ? 'completed' : undefined),
+    reason: (s, _t, status) => {
+      if (status === 'completed') return `all ${budget} batches read`
+      if (status !== 'converged') return undefined
+      return tol > 0 && s.hChange <= tol
+        ? toleranceStop('the components changed by no more than the tolerance', s.hChange, tol)
+        : `the smoothed batch cost has not improved for ${s.noImprovement} batches`
+    },
     observe: (s) => ({
       metrics:
         s.step === 0

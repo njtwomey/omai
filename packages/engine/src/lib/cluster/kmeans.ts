@@ -13,7 +13,14 @@ import { kmeansCodebook } from '../numerics/spatial/index.ts'
 import { type Key, subsample, uniform } from '../random/index.ts'
 import { dict } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, take, tensor, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  stateFromJson,
+  stateToJson,
+  toleranceStop,
+} from '../trace/index.ts'
 import { clusterCount } from './_support.ts'
 
 /** Rows of a matrix as plain arrays. */
@@ -199,6 +206,10 @@ export function lloydAlgorithm(
       }
     },
     done: (s) => divergedIfNotFinite(s.inertia) ?? (s.shift <= tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the squared shift of the centres was within tolerance', s.shift, tol)
+        : undefined,
     observe: (s) => ({
       metrics: { inertia: s.inertia, moved: Number.isFinite(s.shift) ? s.shift : -1 },
       tensors: {

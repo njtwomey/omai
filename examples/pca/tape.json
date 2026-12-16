@@ -45,7 +45,7 @@
               },
               "messages": {
                 "fit/iteration/end": {
-                  "description": "",
+                  "description": "the fit finished an iteration of its algorithm",
                   "payload": {
                     "t": "the iteration just finished"
                   }
@@ -144,7 +144,8 @@
             "runId": "decomposition/pca:0",
             "status": "completed",
             "steps": 4,
-            "summary": {}
+            "summary": {},
+            "reason": "4 components found"
           }
         ]
       },

@@ -27,7 +27,14 @@ import {
   toFlat,
   unstack,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  stateFromJson,
+  stateToJson,
+  toleranceStop,
+} from '../trace/index.ts'
 import { centred, columnMeans, thinSvd } from './_linear.ts'
 import { type PcaState, pcaSvdAlgorithm } from './pca.ts'
 
@@ -463,6 +470,10 @@ export function factorAnalysisAlgorithm(x: TensorLike, k: number, tol = 1e-2): A
       return { psi, components, logLikelihood: ll, change }
     },
     done: (s) => divergedIfNotFinite(s.logLikelihood) ?? (s.change < tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the log likelihood gained less than the tolerance', s.change, tol)
+        : undefined,
     observe: (s) => ({
       metrics: s.components.length === 0 ? {} : { logLikelihood: s.logLikelihood },
       tensors: { components: { role: 'state', value: s.components.flat(), shape: [s.components.length, d] } },

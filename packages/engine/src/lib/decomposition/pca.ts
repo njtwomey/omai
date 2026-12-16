@@ -224,6 +224,10 @@ export function pcaSvdAlgorithm(x: TensorLike, k: number, options: PcaAlgorithmO
     done: (s) =>
       divergedIfNotFinite(s.explainedVariance, s.explainedVarianceRatio) ??
       (s.components.length >= k ? 'completed' : undefined),
+    reason: (s, _t, status) =>
+      status === 'completed'
+        ? `${s.components.length} ${s.components.length === 1 ? 'component' : 'components'} found`
+        : undefined,
     observe: (s) => observePca(s, m.d),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PcaState,
@@ -326,6 +330,10 @@ export function powerPcaAlgorithm(
     done: (s) =>
       divergedIfNotFinite(s.explainedVariance, s.explainedVarianceRatio) ??
       (s.components.length >= k ? 'completed' : undefined),
+    reason: (s, _t, status) =>
+      status === 'completed'
+        ? `${s.components.length} ${s.components.length === 1 ? 'component' : 'components'} found`
+        : undefined,
     observe: (s) => observePca(s, m.d),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PcaState,
@@ -521,6 +529,8 @@ export function incrementalPcaAlgorithm(
       s.batch >= batches.length
         ? (divergedIfNotFinite(s.explainedVariance, s.explainedVarianceRatio) ?? 'completed')
         : undefined,
+    reason: (s, _t, status) =>
+      status === 'completed' ? `${s.batch} ${s.batch === 1 ? 'batch' : 'batches'} read` : undefined,
     observe: (s) => ({
       metrics: { seen: s.seen, explained: s.explainedVarianceRatio.reduce((acc, v) => acc + v, 0) },
       tensors: { components: { role: 'state', value: s.components.flat(), shape: [s.components.length, d] } },
@@ -658,6 +668,10 @@ export function sparsePcaAlgorithm(
     done: (s) =>
       divergedIfNotFinite(s.explainedVariance, s.explainedVarianceRatio) ??
       (s.components.length >= k ? 'completed' : undefined),
+    reason: (s, _t, status) =>
+      status === 'completed'
+        ? `${s.components.length} ${s.components.length === 1 ? 'component' : 'components'} found`
+        : undefined,
     observe: (s) => observePca(s, m.d),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PcaState,

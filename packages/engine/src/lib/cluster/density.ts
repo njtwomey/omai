@@ -128,6 +128,7 @@ export function dbscanAlgorithm(x: TensorLike, options: DbscanOptions = {}): Alg
       return { labels, core, next: nextCore(labels, s.next + 1), clusters: c + 1 }
     },
     done: (s) => (s.next >= n ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${n} rows visited` : undefined),
     observe: (s) => ({
       metrics: { clusters: s.clusters, unlabelled: s.labels.filter((l) => l < 0).length },
       tensors: { labels: { role: 'state', value: s.labels, shape: [n] } },
@@ -328,6 +329,7 @@ export function opticsAlgorithm(x: TensorLike, options: OpticsOptions = {}): Alg
       return { reachability, predecessor, ordering: [...s.ordering, p], processed }
     },
     done: (s) => (s.ordering.length >= n ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${n} rows ordered` : undefined),
     observe: (s) => {
       const last = s.ordering.at(-1)
       return {
@@ -1053,6 +1055,7 @@ export function hdbscanAlgorithm(x: TensorLike, options: HdbscanOptions = {}): A
     // Judged when the pipeline is through, so that a diverged run has the labels of every row, as a healthy one does.
     done: (s) =>
       s.phase === 'done' ? (divergedTree(s.merges, options.metric === 'precomputed') ?? 'converged') : undefined,
+    reason: (_s, _t, status) => (status === 'converged' ? `the last phase labelled all ${n} rows` : undefined),
     observe: (s) => ({
       metrics: {
         merges: s.merges.length,
@@ -1329,6 +1332,8 @@ export function meanShiftAlgorithm(
       return { seeds: next, moving, counts }
     },
     done: (s) => (s.moving.some((v) => v) ? undefined : 'converged'),
+    reason: (s, _t, status) =>
+      status === 'converged' ? `none of the ${s.seeds.length} seeds is still moving` : undefined,
     observe: (s) => ({
       metrics: { moving: s.moving.filter((v) => v).length },
       tensors: { seeds: { role: 'state', value: s.seeds.flat(), shape: [s.seeds.length, m.d] } },

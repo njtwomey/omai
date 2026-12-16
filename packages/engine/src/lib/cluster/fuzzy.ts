@@ -8,7 +8,14 @@ import { maxOf, OmaiError, toRows } from '../base/index.ts'
 import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
 import { dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  stateFromJson,
+  stateToJson,
+  toleranceStop,
+} from '../trace/index.ts'
 import { clusterCount } from './_support.ts'
 import { initialCentres, type Rows, squaredDistancesToCentres } from './kmeans.ts'
 
@@ -126,6 +133,10 @@ export function fuzzyCMeansAlgorithm(x: TensorLike, init: Rows, m = 2, tol = 1e-
       return { centres, ...fuzzyMemberships(x, centres, m), shift }
     },
     done: (s) => divergedIfNotFinite(s.objective) ?? (s.shift < tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the largest move of a centre was within tolerance', s.shift, tol)
+        : undefined,
     observe: (s) => ({
       metrics: { objective: s.objective, shift: s.shift === Number.MAX_VALUE ? -1 : s.shift },
       tensors: {

@@ -277,6 +277,7 @@ export function spectralBiclusteringAlgorithm(
       return { ...s, columns: columnAlg.step(s.columns, ctx) }
     },
     done: (s, t) => (s.stage === 1 ? columnAlg.done?.(s.columns, t) : undefined),
+    reason: (s, t, status) => columnAlg.reason?.(s.columns, t, status),
     observe: (s) => ({
       metrics: { rowInertia: s.rows.inertia, columnInertia: s.columns.inertia, stage: s.stage },
       tensors: {

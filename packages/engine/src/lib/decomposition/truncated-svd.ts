@@ -126,6 +126,10 @@ export function truncatedSvdAlgorithm(
     done: (s) =>
       divergedIfNotFinite(s.explainedVariance, s.explainedVarianceRatio) ??
       (s.components.length >= k ? 'completed' : undefined),
+    reason: (s, _t, status) =>
+      status === 'completed'
+        ? `${s.components.length} ${s.components.length === 1 ? 'component' : 'components'} found`
+        : undefined,
     observe: (s) => ({
       metrics: { explained: s.explainedVarianceRatio.reduce((a, v) => a + v, 0) },
       tensors: { components: { role: 'state', value: s.components.flat(), shape: [s.components.length, m.d] } },
