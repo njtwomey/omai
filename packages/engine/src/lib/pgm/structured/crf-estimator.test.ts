@@ -342,7 +342,7 @@ describe('the CRF estimator as an estimator', () => {
 
 describe('the CRF estimator on the log contract', () => {
   it('keeps the training tape of every fit, with the objective falling and the sequence error reaching zero', () => {
-    const fitted = P.crf({ c2: 0.1, delta: 0 }).fit(P.crfData(X, Y))
+    const fitted = P.crf({ c2: 0.1, delta: 0 }).withObservables({ fit: 'all' }).fit(P.crfData(X, Y))
     const objective = metricSeries(fitted.run, 'solver/objective').values
     expect(objective.length).toBeGreaterThan(2)
     expect(objective[objective.length - 1]).toBeLessThan(objective[0] ?? 0)

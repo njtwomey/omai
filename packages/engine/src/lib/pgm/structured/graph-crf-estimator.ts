@@ -6,14 +6,31 @@
  * oracle with any solver of the structured slot, and the fitted value predicts labellings and node marginals (exact on
  * forests and low-treewidth graphs, loopy belief propagation otherwise, as the oracle's options say), scores flat node
  * accuracy and names its weights. Like `crf` it has the shape of the estimator protocol over its own data type
- * (`graphCrfData`), because graphs are not tensors.
+ * (`graphCrfData`), because graphs are not tensors, with the typed channels of its queries: nothing is recorded unless
+ * switched on.
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
-import type { FitOptions, LearnData, SerialisedFitted } from '../../learn/index.ts'
+import {
+  type Chain,
+  type ChannelListing,
+  type DirectValue,
+  type FitOptions,
+  type LearnData,
+  NO_CHANNELS,
+  type NoChannels,
+  type ObservableDirectEstimator,
+  observableEstimator,
+  type Query,
+  type SerialisedFitted,
+  type Verbs,
+  type WrittenChoices,
+} from '../../learn/index.ts'
 import type { SpaceValue } from '../../space/index.ts'
-import { asTensor } from '../../tensor/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike } from '../../tensor/index.ts'
+import { type ChannelChoices, type Chosen, type StandardChannels, steps } from '../../trace/index.ts'
+import { type CrfAnswers, GRAPH_CRF_PREDICT, type GraphCrfPredictChannels } from './channels.ts'
 import { type GraphCrf, type GraphInput, graphCrf, graphParameterNames } from './graph-crf.ts'
 import { type GraphOracleOptions, graphOracle } from './graph-oracle.ts'
 import { trainStructured } from './solvers.ts'
@@ -85,8 +102,16 @@ export type GraphCrfParams = {
   readonly converged: boolean
 }
 
-/** The verbs and facts of a fitted graph CRF estimator. */
-export interface GraphCrfFitted {
+/** The verbs and facts of a fitted graph CRF estimator: `FC` and `C` are the fit and predict channels switched on. */
+export interface GraphCrfFitted<FC = NoChannels, C = NoChannels> {
+  /** The fit channels switched on. The solver records nothing of its own here, so there is only `timing`. */
+  readonly observed: Chosen<NoChannels & StandardChannels, FC>
+  /** Every answer about the graphs in one object, with what was observed on the way. */
+  query(graphs: readonly GraphInput[]): Query<CrfAnswers, GraphCrfPredictChannels & StandardChannels, C>
+  /** The same fitted model with other predict channels. */
+  withObservables<const U extends ChannelChoices<GraphCrfPredictChannels & StandardChannels> = NoChannels>(choices: {
+    readonly predict?: WrittenChoices<U, GraphCrfPredictChannels & StandardChannels>
+  }): GraphCrfFitted<FC, U>
   readonly estimator: string
   readonly kind: 'other'
   readonly params: GraphCrfParams
@@ -108,14 +133,28 @@ export interface GraphCrfFitted {
 }
 
 /** The graph CRF estimator: the estimator protocol's shape over {@link GraphCrfData}. */
-export interface GraphCrfEstimator {
+export interface GraphCrfEstimator<FC = NoChannels, C = NoChannels> {
   readonly name: string
   readonly kind: 'other'
   readonly hyper: GraphCrfHyper
-  fit(data: GraphCrfData, options?: FitOptions): GraphCrfFitted
-  fitGraphs(graphs: readonly GraphInput[], labels: readonly (readonly string[])[], options?: FitOptions): GraphCrfFitted
-  revive(params: Json): GraphCrfFitted
-  with(changes: Partial<GraphCrfHyper>): GraphCrfEstimator
+  /** What this model can report, by phase and name. */
+  readonly channels: ChannelListing<NoChannels & StandardChannels, GraphCrfPredictChannels & StandardChannels>
+  /** The same estimator with these channels switched on and every other off: a new model. */
+  withObservables<
+    const U extends ChannelChoices<NoChannels & StandardChannels> = NoChannels,
+    const W extends ChannelChoices<GraphCrfPredictChannels & StandardChannels> = NoChannels,
+  >(choices: {
+    readonly fit?: WrittenChoices<U, NoChannels & StandardChannels>
+    readonly predict?: WrittenChoices<W, GraphCrfPredictChannels & StandardChannels>
+  }): GraphCrfEstimator<U, W>
+  fit(data: GraphCrfData, options?: FitOptions): GraphCrfFitted<FC, C>
+  fitGraphs(
+    graphs: readonly GraphInput[],
+    labels: readonly (readonly string[])[],
+    options?: FitOptions,
+  ): GraphCrfFitted<FC, C>
+  revive(params: Json): GraphCrfFitted<FC, C>
+  with(changes: Partial<GraphCrfHyper>): GraphCrfEstimator<FC, C>
 }
 
 const cliqueTypesOf = (model: GraphCrf): Record<string, number> =>
@@ -132,29 +171,82 @@ const modelOf = (p: GraphCrfParams): GraphCrf =>
     weights: p.weights,
   })
 
-function fittedOf(params: GraphCrfParams, oracleOptions: GraphOracleOptions | undefined): GraphCrfFitted {
+/**
+ * The query chain over graphs. Graphs are not tensors: the observable base passes what a query is given through to the
+ * chain as it is, so `x` is the graphs.
+ */
+function graphQueryChain(
+  params: GraphCrfParams,
+  oracleOptions: GraphOracleOptions | undefined,
+): Chain<CrfAnswers, GraphCrfPredictChannels> {
   const model = modelOf(params)
   const oracle = graphOracle(model, oracleOptions)
-  const names = graphParameterNames(model)
   const decode = (g: GraphInput): string[] =>
     g.nodes.length === 0
       ? []
       : oracle.decode(model.weights, g).y.map((k) => (typeof k === 'number' ? (model.labels[k] ?? '') : k))
-  const marginals = (g: GraphInput): Record<string, number>[] =>
-    g.nodes.length === 0
-      ? []
-      : oracle
-          .marginals(model.weights, g)
-          .nodes.map((row) => Object.fromEntries(model.labels.map((l, k) => [l, row[k] ?? 0])))
+  return (x, step) => {
+    const graphs = x as unknown as readonly GraphInput[]
+    const inferred = step('inference', () =>
+      graphs.map((g) => (g.nodes.length === 0 ? undefined : oracle.marginals(model.weights, g))),
+    )
+    return {
+      answers: {
+        predicted: step('predicted', () => graphs.map(decode)),
+        marginals: step('marginals', () =>
+          inferred().map((m) =>
+            m === undefined
+              ? []
+              : m.nodes.map((row) => Object.fromEntries(model.labels.map((l, k) => [l, row[k] ?? 0]))),
+          ),
+        ),
+      },
+      channels: {
+        'query/offsets': step('query/offsets', () => {
+          const starts = new Int32Array(graphs.length + 1)
+          for (const [i, g] of graphs.entries()) starts[i + 1] = (starts[i] ?? 0) + g.nodes.length
+          return fromStorage(starts, [starts.length], 'int32') as Tensor<'int32'>
+        }),
+        'query/marginals': step('query/marginals', () => {
+          const K = model.labels.length
+          const values = Float64Array.from(
+            inferred().flatMap((m) => (m === undefined ? [] : m.nodes.flatMap((row) => [...row]))),
+          )
+          return fromStorage(values, [values.length / Math.max(1, K), K], 'float64') as Tensor<'float64'>
+        }),
+        'query/logPartition': step('query/logPartition', () => {
+          const values = Float64Array.from(inferred(), (m) => m?.logPartition ?? 0)
+          return fromStorage(values, [values.length], 'float64') as Tensor<'float64'>
+        }),
+        'query/exact': step('query/exact', () => {
+          const values = Uint8Array.from(inferred(), (m) => ((m?.exact ?? true) ? 1 : 0))
+          return fromStorage(values, [values.length], 'bool') as Tensor<'bool'>
+        }),
+      },
+    }
+  }
+}
+
+/** The verbs and facts read from the parameters: everything a fitted value has but its channels. */
+function fittedOf(
+  params: GraphCrfParams,
+  oracleOptions: GraphOracleOptions | undefined,
+): Omit<GraphCrfFitted, 'observed' | 'query' | 'withObservables'> {
+  const model = modelOf(params)
+  const names = graphParameterNames(model)
+  const chain = graphQueryChain(params, oracleOptions)
+  const answers = (graphs: readonly GraphInput[]) => chain(graphs as unknown as TensorLike, steps()).answers
+  const decode = (g: GraphInput): string[] => answers([g]).predicted()[0] ?? []
+  const marginals = (g: GraphInput): Record<string, number>[] => answers([g]).marginals()[0] ?? []
   return {
     estimator: 'pgm/graph-crf',
     kind: 'other',
     params,
     classes: params.labels,
     model,
-    predict: (graphs) => graphs.map(decode),
+    predict: (graphs) => answers(graphs).predicted(),
     predictSingle: decode,
-    predictMarginals: (graphs) => graphs.map(marginals),
+    predictMarginals: (graphs) => answers(graphs).marginals(),
     predictMarginalsSingle: marginals,
     score: (graphs, labels) => {
       if (graphs.length !== labels.length)
@@ -196,7 +288,7 @@ function defaultStructure(graphs: readonly GraphInput[]): NonNullable<GraphCrfHy
     })
 }
 
-function fit(h: GraphCrfHyper, data: LearnData, options: FitOptions): GraphCrfFitted {
+function fit(h: GraphCrfHyper, data: LearnData, options: FitOptions): GraphCrfParams {
   const { graphs, labels } = data as Partial<GraphCrfData>
   if (graphs === undefined) throw new OmaiError('value', 'graphCrf: needs graphs (use graphCrfData)')
   if (labels === undefined) throw new OmaiError('value', 'graphCrf: fit needs the label lists')
@@ -235,7 +327,7 @@ function fit(h: GraphCrfHyper, data: LearnData, options: FitOptions): GraphCrfFi
     error: trained.error,
     converged: trained.converged,
   }
-  return fittedOf(params, h.oracle)
+  return params
 }
 
 /**
@@ -261,14 +353,62 @@ function fit(h: GraphCrfHyper, data: LearnData, options: FitOptions): GraphCrfFi
  */
 export function graphCrfEstimator(hyper: Partial<GraphCrfHyper> = {}): GraphCrfEstimator {
   const h: GraphCrfHyper = { ...defaults, ...hyper }
-  const estimator: GraphCrfEstimator = {
+  return estimatorOf(baseOf(h), h)
+}
+
+/** The observable base under a graph CRF estimator. */
+type GraphCrfBase<FC = NoChannels, C = NoChannels> = ObservableDirectEstimator<
+  GraphCrfHyper,
+  DirectValue<GraphCrfParams, Verbs>,
+  CrfAnswers,
+  NoChannels,
+  GraphCrfPredictChannels,
+  FC,
+  C
+>
+
+function baseOf(h: GraphCrfHyper): GraphCrfBase {
+  return observableEstimator<GraphCrfHyper, GraphCrfParams, Verbs, CrfAnswers, NoChannels, GraphCrfPredictChannels>(
+    {
+      name: 'pgm/graph-crf',
+      kind: 'other',
+      defaults: h,
+      channels: { fit: NO_CHANNELS, predict: GRAPH_CRF_PREDICT },
+      fit: (data, given, options) => fit(given, data, options),
+      chain: (params, given) => graphQueryChain(params, given.oracle),
+      verbs: () => ({}),
+    },
+    h,
+  )
+}
+
+/** What the base's fitted value gives the graph CRF's: its parameters, channels and queries. */
+interface ObservedGraphCrf<C> {
+  readonly params: GraphCrfParams
+  readonly observed: unknown
+  query(x: TensorLike): Query<CrfAnswers, GraphCrfPredictChannels & StandardChannels, C>
+  withObservables(choices: unknown): unknown
+}
+
+/** The graph CRF estimator over a base with its channels chosen. */
+function estimatorOf<FC, C>(base: GraphCrfBase<FC, C>, h: GraphCrfHyper): GraphCrfEstimator<FC, C> {
+  const wrap = <D>(fitted: ObservedGraphCrf<D>): GraphCrfFitted<FC, D> => ({
+    ...fittedOf(fitted.params, h.oracle),
+    observed: fitted.observed as GraphCrfFitted<FC, D>['observed'],
+    query: (graphs) => fitted.query(graphs as unknown as TensorLike),
+    withObservables: (next) => wrap(fitted.withObservables(next) as never),
+  })
+  const reached = (fitted: unknown): GraphCrfFitted<FC, C> => wrap(fitted as ObservedGraphCrf<C>)
+  const estimator: GraphCrfEstimator<FC, C> = {
     name: 'pgm/graph-crf',
     kind: 'other',
     hyper: h,
-    fit: (data, options = {}) => fit(h, data, options),
-    fitGraphs: (graphs, labels, options = {}) => fit(h, graphCrfData(graphs, labels), options),
-    revive: (params) => fittedOf(params as unknown as GraphCrfParams, h.oracle),
-    with: (changes) => graphCrfEstimator({ ...h, ...changes }),
+    channels: base.channels,
+    withObservables: (choices) => estimatorOf(base.withObservables(choices as never) as never, h),
+    fit: (data, options = {}) => reached(base.fit(data, options as never)),
+    fitGraphs: (graphs, labels, options = {}) => estimator.fit(graphCrfData(graphs, labels), options),
+    revive: (params) => reached(base.revive(params)),
+    with: (changes) => estimatorOf(base.with(changes), { ...h, ...changes }),
   }
   return estimator
 }

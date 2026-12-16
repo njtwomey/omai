@@ -68,7 +68,7 @@ omai-engine/numerics/spatial	59	436ba082df4e
 omai-engine/numerics/special	81	07a615ede25e
 omai-engine/optim	889	b3b3dd38c066
 omai-engine/patterns	63	d3340c16b350
-omai-engine/pgm	618	6db249c97295
+omai-engine/pgm	626	91818d8c0bf7
 omai-engine/pgm/causal	59	1dc2cc4bcf4f
 omai-engine/pgm/learning	123	a9e76fe66003
 omai-engine/problems	55	af621d373b9a
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	23005	000a08bde8b9
+total	23013	b3521305812d
