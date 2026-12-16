@@ -1,6 +1,7 @@
 /**
  * The checks every estimator with typed observables is held to, one row per model. With everything switched on each
- * declared channel is written and has its declared dtype, rank and dimensions; with nothing switched on nothing is; the
+ * declared channel is written and has its declared dtype, rank and dimensions; with nothing switched on nothing is,
+ * but for the training curves a network's row names; the
  * channels of a fit and of a query never share a tape; timing and the channels change no answer; every answer of a query
  * is what its verb returns, and a verb and the channel that holds its answer agree; and contributions add up, with the
  * intercept, to the score.
@@ -83,6 +84,10 @@ export interface ChannelRow {
   readonly sums?: readonly Sum[]
   /** The answers of the model's queries, each with its verb, where they are not the usual ones (an outlier score). */
   readonly answers?: Readonly<Record<string, string>>
+  /** The channels a fit records with nothing switched on: a network's training curves (default none). */
+  readonly defaults?: readonly string[]
+  /** The fit ends as it starts (a single solve), so a timed one has no step. */
+  readonly atOnce?: boolean
 }
 
 const DEFAULT_SUM: Sum = {
@@ -133,13 +138,17 @@ function seriesOf(value: unknown): unknown[] {
 const numbers = (v: unknown): number[] => toFlat(asTensor(v as TensorLike))
 
 /** `contributions` summed over the features, plus the intercept, against the score. */
+/** The tensor of a channel written as `{ values }`, for values that may not be finite. */
+const unwrapped = (value: unknown): unknown =>
+  typeof value === 'object' && value !== null && 'values' in value ? (value as { values: unknown }).values : value
+
 function checkSum(sum: Sum, q: ReturnType<Fitted['query']>, params: Fitted['params']): void {
-  const contributions = q.observed[sum.contributions]
+  const contributions = unwrapped(q.observed[sum.contributions])
   if (contributions === null || contributions === undefined) return
   const { shape } = contributions as { readonly shape: readonly number[] }
   const [queries = 0, features = 0, outputs = 1] = shape
   const values = numbers(contributions)
-  const score = numbers(q.observed[sum.score] ?? q[sum.score])
+  const score = numbers(unwrapped(q.observed[sum.score] ?? q[sum.score]))
   const given = sum.intercept(params)
   expect(score.length, sum.score).toBe(queries * outputs)
   for (let q = 0; q < queries; q++)
@@ -245,7 +254,9 @@ export function describeChannels(rows: readonly ChannelRow[]): void {
         expect(readChannel(parseRun(exportRun(run)), standardChannels, 'timing').values).toEqual(spans)
       }
       if (model.session !== undefined)
-        expect(spansOf(fitted.observed).map((s) => s.label)).toEqual(expect.arrayContaining(['init', 'step']))
+        expect(spansOf(fitted.observed).map((s) => s.label)).toEqual(
+          expect.arrayContaining(row.atOnce === true ? ['init'] : ['init', 'step']),
+        )
       const labels = spansOf(q.observed).map((s) => s.label)
       const answers = answersOf(off)
       for (const [answer] of answers) expect(labels).toContain(answer)
@@ -269,7 +280,9 @@ export function describeChannels(rows: readonly ChannelRow[]): void {
         live.advance()
         tapes.push(live.run())
       }
-      for (const name of [...fitNames, ...predictNames])
+      const kept = row.defaults ?? []
+      for (const path of kept) expect(pathsOf(fitted.run)).toContain(path)
+      for (const name of [...fitNames, ...predictNames].filter((n) => !kept.includes(n)))
         for (const tape of tapes) expect(pathsOf(tape)).not.toContain(name)
     })
 

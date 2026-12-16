@@ -28,9 +28,16 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import { Log } from '../trace/index.ts'
 import { type StagedState, stagedAlgorithm } from './_staged.ts'
-import { type IterativeEstimator, iterative } from './bases/index.ts'
+import { type Chain, type ObservableEstimator, observable } from './bases/observable.ts'
+import {
+  ENSEMBLE_OF_CHAINS_PREDICT,
+  type EnsembleOfChainsPredictChannels,
+  PROBLEM_FIT,
+  type ProblemFitChannels,
+  RAKEL_PREDICT,
+  type RakelPredictChannels,
+} from './channels.ts'
 import type { Estimator, LearnData } from './estimator.ts'
 import { classifierChain, labelPowerset } from './multilabel.ts'
 import type { ChainMethod } from './multioutput.ts'
@@ -84,6 +91,42 @@ export type EnsembleOfChainsParams = {
   readonly plan: EnsembleOfChainsPlan
   readonly models: Json[]
 }
+
+/** The answers of a multilabel ensemble's query. */
+export interface LabelAnswers {
+  readonly predicted: Tensor
+  readonly proba: Tensor
+}
+
+/**
+ * An ensemble of classifier chains with typed observables: a query reports each chain's label probabilities. Nothing
+ * is recorded unless switched on.
+ */
+export type EnsembleOfChainsEstimator = ObservableEstimator<
+  EnsembleOfChainsHyper,
+  StagedState<EnsembleOfChainsPlan>,
+  EnsembleOfChainsParams,
+  EnsembleOfChainsVerbs,
+  never,
+  LabelAnswers,
+  ProblemFitChannels,
+  EnsembleOfChainsPredictChannels
+>
+
+/**
+ * RAkEL with typed observables: a query reports each model's labels and the votes per label. Nothing is recorded unless
+ * switched on.
+ */
+export type RakelEstimator = ObservableEstimator<
+  RakelHyper,
+  StagedState<RakelPlan>,
+  RakelParams,
+  RakelVerbs,
+  never,
+  LabelAnswers,
+  ProblemFitChannels,
+  RakelPredictChannels
+>
 
 /** What a fitted ensemble of chains offers. */
 export interface EnsembleOfChainsVerbs {
@@ -141,22 +184,55 @@ function checkOrder(order: readonly number[], labels: number): void {
 export function ensembleOfChains(
   estimator: Estimator,
   options: Partial<Omit<EnsembleOfChainsHyper, 'estimator'>> = {},
-): IterativeEstimator<
-  EnsembleOfChainsHyper,
-  StagedState<EnsembleOfChainsPlan>,
-  EnsembleOfChainsParams,
-  EnsembleOfChainsVerbs
-> {
+): EnsembleOfChainsEstimator {
   const hyper: EnsembleOfChainsHyper = { ...ENSEMBLE_DEFAULTS, ...options, estimator }
   const chainOf = (h: EnsembleOfChainsHyper, order: readonly number[]): Estimator =>
     classifierChain(h.estimator, { order, chainMethod: h.chainMethod })
-  return iterative<
+  // The queries and the verbs of one set of parameters read the same revived chains.
+  const readings = new WeakMap<EnsembleOfChainsParams, ReturnType<typeof readingOf>>()
+  const readingOf = (p: EnsembleOfChainsParams, h: EnsembleOfChainsHyper) => {
+    const chains = p.models.map((m, i) => chainOf(h, p.plan.orders[i] ?? []).revive(m))
+    const each = (x: TensorLike): Tensor[] =>
+      chains.map((c) => {
+        const probability = (c as { predictProba?: (x: TensorLike) => Tensor }).predictProba
+        return tensorOf(probability !== undefined ? probability(x) : (c.predict as (x: TensorLike) => Tensor)(x))
+      })
+    const chain: Chain<LabelAnswers, EnsembleOfChainsPredictChannels> = (x, step) => {
+      const members = step('members', () => each(x))
+      const proba = step('proba', () => averaged(members()))
+      return {
+        answers: {
+          proba,
+          predicted: step('predicted', () => primalOf(cast(greaterEqual(proba(), h.threshold), 'float64'))),
+        },
+        channels: {
+          'query/members': step('query/members', () => primalOf(stack(members(), 1)) as Tensor<'float64'>),
+        },
+      }
+    }
+    return { each, chain, count: chains.length }
+  }
+  const reading = (p: EnsembleOfChainsParams, h: EnsembleOfChainsHyper): ReturnType<typeof readingOf> => {
+    let found = readings.get(p)
+    if (found === undefined) {
+      found = readingOf(p, h)
+      readings.set(p, found)
+    }
+    return found
+  }
+  return observable<
     EnsembleOfChainsHyper,
     StagedState<EnsembleOfChainsPlan>,
     EnsembleOfChainsParams,
-    EnsembleOfChainsVerbs
+    EnsembleOfChainsVerbs,
+    never,
+    LabelAnswers,
+    ProblemFitChannels,
+    EnsembleOfChainsPredictChannels
   >(
     {
+      channels: { fit: PROBLEM_FIT, predict: ENSEMBLE_OF_CHAINS_PREDICT },
+      chain: (p, h) => reading(p, h).chain,
       name: 'ensemble-of-chains',
       kind: 'other',
       defaults: hyper,
@@ -188,25 +264,18 @@ export function ensembleOfChains(
         const { labels } = labelsOf(data, 'ensembleOfChains')
         return { nLabels: labels, nFeatures: matrixView(data.x, 'ensembleOfChains').d, plan: s.plan, models: s.models }
       },
-      verbs: (p, h) => {
-        const chains = p.models.map((m, i) => chainOf(h, p.plan.orders[i] ?? []).revive(m))
-        const each = (x: TensorLike): Tensor[] =>
-          chains.map((c) => {
-            const probability = (c as { predictProba?: (x: TensorLike) => Tensor }).predictProba
-            return tensorOf(probability !== undefined ? probability(x) : (c.predict as (x: TensorLike) => Tensor)(x))
-          })
-        const predictProba = (x: TensorLike): Tensor => averaged(each(x))
-        const predict = (x: TensorLike): Tensor => primalOf(cast(greaterEqual(predictProba(x), h.threshold), 'float64'))
+      verbs: (p, h, chain) => {
+        const { each, count } = reading(p, h)
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
         return {
           nFeaturesIn: p.nFeatures,
           predict,
-          predictProba,
+          predictProba: (x) => chain(x).answers.proba(),
           predictProbaChains: each,
           score: (data) => subsetAccuracy(predict(data.x), data, 'ensembleOfChains'),
-          nProblems: chains.length,
+          nProblems: count,
         }
       },
-      logs: { 'solver/problems': Log() },
     },
     hyper,
   )
@@ -331,13 +400,56 @@ export function labelsets(labels: number, k: number, nSets: number, key: Key): n
  * toArray(f.coverage) // => [2, 2, 2]
  * ```
  */
-export function rakel(
-  estimator: Estimator,
-  options: Partial<Omit<RakelHyper, 'estimator'>> = {},
-): IterativeEstimator<RakelHyper, StagedState<RakelPlan>, RakelParams, RakelVerbs> {
+export function rakel(estimator: Estimator, options: Partial<Omit<RakelHyper, 'estimator'>> = {}): RakelEstimator {
   const hyper: RakelHyper = { k: 3, threshold: 0.5, ...options, estimator }
-  return iterative<RakelHyper, StagedState<RakelPlan>, RakelParams, RakelVerbs>(
+  // The queries and the verbs of one set of parameters read the same revived models.
+  const readings = new WeakMap<RakelParams, ReturnType<typeof readingOf>>()
+  const readingOf = (p: RakelParams, h: RakelHyper) => {
+    const L = p.nLabels
+    const models = p.models.map((m) => labelPowerset(h.estimator).revive(m))
+    // A subset as an indicator matrix [|s|, L]: its predictions times it put the columns back at their labels.
+    const spread = models.map((_, i) => tensorOf(oneHot(p.plan.sets[i] ?? [], L)))
+    const coverage = primalOf(sum(stack(spread.map((s) => sum(s, 0))), 0))
+    const chain: Chain<LabelAnswers, RakelPredictChannels> = (x, step) => {
+      const members = step('members', () =>
+        models.map((m, i) => primalOf(matmul(tensorOf(m.predict(x)), spread[i] ?? zeros([0, L])))),
+      )
+      const votes = step('votes', () => primalOf(sum(stack(members()), 0)))
+      const proba = step('proba', () => primalOf(div(votes(), maximum(coverage, 1))))
+      return {
+        answers: {
+          proba,
+          predicted: step('predicted', () => primalOf(cast(greaterEqual(proba(), h.threshold), 'float64'))),
+        },
+        channels: {
+          'query/members': step('query/members', () => primalOf(stack(members(), 1)) as Tensor<'float64'>),
+          'query/votes': step('query/votes', () => votes() as Tensor<'float64'>),
+        },
+      }
+    }
+    return { coverage, chain, count: models.length }
+  }
+  const reading = (p: RakelParams, h: RakelHyper): ReturnType<typeof readingOf> => {
+    let found = readings.get(p)
+    if (found === undefined) {
+      found = readingOf(p, h)
+      readings.set(p, found)
+    }
+    return found
+  }
+  return observable<
+    RakelHyper,
+    StagedState<RakelPlan>,
+    RakelParams,
+    RakelVerbs,
+    never,
+    LabelAnswers,
+    ProblemFitChannels,
+    RakelPredictChannels
+  >(
     {
+      channels: { fit: PROBLEM_FIT, predict: RAKEL_PREDICT },
+      chain: (p, h) => reading(p, h).chain,
       name: 'rakel',
       kind: 'other',
       defaults: hyper,
@@ -369,30 +481,18 @@ export function rakel(
         const { labels } = labelsOf(data, 'rakel')
         return { nLabels: labels, nFeatures: matrixView(data.x, 'rakel').d, plan: s.plan, models: s.models }
       },
-      verbs: (p, h) => {
-        const L = p.nLabels
-        const models = p.models.map((m) => labelPowerset(h.estimator).revive(m))
-        // A subset as an indicator matrix [|s|, L]: its predictions times it put the columns back at their labels.
-        const spread = models.map((_, i) => tensorOf(oneHot(p.plan.sets[i] ?? [], L)))
-        const coverage = primalOf(sum(stack(spread.map((s) => sum(s, 0))), 0))
-        const predictProba = (x: TensorLike): Tensor => {
-          const votes = sum(
-            stack(models.map((m, i) => primalOf(matmul(tensorOf(m.predict(x)), spread[i] ?? zeros([0, L]))))),
-            0,
-          )
-          return primalOf(div(votes, maximum(coverage, 1)))
-        }
-        const predict = (x: TensorLike): Tensor => primalOf(cast(greaterEqual(predictProba(x), h.threshold), 'float64'))
+      verbs: (p, h, chain) => {
+        const { coverage, count } = reading(p, h)
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
         return {
           nFeaturesIn: p.nFeatures,
           predict,
-          predictProba,
+          predictProba: (x) => chain(x).answers.proba(),
           coverage,
           score: (data) => subsetAccuracy(predict(data.x), data, 'rakel'),
-          nProblems: models.length,
+          nProblems: count,
         }
       },
-      logs: { 'solver/problems': Log() },
     },
     hyper,
   )

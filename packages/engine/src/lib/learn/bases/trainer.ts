@@ -49,6 +49,7 @@ import {
 import type { Estimator, EstimatorKind, FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { withInputRows } from '../explained.ts'
 import {
+  curveLogs,
   curvesOf,
   defaultMetrics,
   evaluate,
@@ -187,8 +188,13 @@ export interface TrainerParticular<H extends object, K extends string = string> 
   contract?(data: LearnData, hyper: H): Contract<TrainState, K>
   records?(state: TrainState, data: LearnData, hyper: H): readonly Exposition[]
   readonly projections?: Readonly<Record<string, (run: Run, data: LearnData, hyper: H) => Exposition | undefined>>
-  /** What `fit` keeps by default (default the loss, gradient norm and learning rate, and `eval/` when validating). */
-  readonly logs?: Subscription<NoInfer<TrainerPath<K>>>
+  /**
+   * What `fit` keeps by default (default the loss, gradient norm and learning rate, and `eval/` when validating), or
+   * how that follows the paths of the contract a session is made with.
+   */
+  readonly logs?:
+    | Subscription<NoInfer<TrainerPath<K>>>
+    | ((contract: Contract<TrainState, NoInfer<TrainerPath<K>>>) => Subscription<NoInfer<TrainerPath<K>>>)
   /** Time every fit and session, as the `timing` of a session (a model switches it on with its channels). */
   readonly timing?: TimingChoice
 }
@@ -482,10 +488,8 @@ export function defineTrainer<H extends object, K extends string = string>(
   const defaultLogs = (known: Contract<TrainState, TrainerPath<K>>): Subscription<TrainerPath<K>> => {
     const out: Record<string, ReturnType<typeof Log>> = {}
     for (const path of ['train/loss', 'train/gradNorm', 'train/lr']) out[path] = Log()
-    for (const path of Object.keys(known)) {
-      if (path.startsWith('eval/')) out[path] = Log({ every: ['train/epoch/end', 1] })
-      if (path.startsWith('readout/')) out[path] = Log()
-    }
+    Object.assign(out, curveLogs(known))
+    for (const path of Object.keys(known)) if (path.startsWith('readout/')) out[path] = Log()
     return out as Subscription<TrainerPath<K>>
   }
   const method = (data: LearnData): Method<TrainState, Config, TrainerPath<K>> =>

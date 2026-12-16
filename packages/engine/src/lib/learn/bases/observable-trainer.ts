@@ -1,9 +1,11 @@
 /**
  * The observable trainer base: the trainer base with typed, opt-in channels. A particular declares what its training and
  * its predictions can report (a `ChannelTable` each) and, for a query, the steps behind the answer over the network's
- * output; the base gives the estimator `withObservables`, the fitted value `observed` and `query(x)`, and records nothing
- * that was not switched on. The answers of a query are the verbs' own, computed over one forward pass, so a query and a
- * verb cannot disagree. `TRAINER_FIT` and its two forms by kind are what the trainer base itself records.
+ * output; the base gives the estimator `withObservables`, the fitted value `observed` and `query(x)`. A fit with nothing
+ * switched on records only its training curves (the training loss, and the validation loss and metrics once an epoch),
+ * so its exposition keeps the `curves` record; `observed` holds only what was switched on, which is recorded beside the
+ * curves. The answers of a query are the verbs' own, computed over one forward pass, so a query and a verb cannot
+ * disagree. `TRAINER_FIT` and its two forms by kind are what the trainer base itself records.
  *
  * @index structure Observable trainer base: network training with typed, opt-in channels.
  */
@@ -26,10 +28,10 @@ import {
   type Subscription,
   stepChannels,
 } from '../../trace/index.ts'
-import type { FitOptions, LearnData, Verbs } from '../estimator.ts'
+import type { FitOptions, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { answering, cached, EMPTY_RUN, fitChoice, listing, queries, withStandard } from './_observed.ts'
-import { networkVerbs } from './_trainer.ts'
-import type { IterativeSessionOptions } from './iterative.ts'
+import { curveLogs, networkVerbs } from './_trainer.ts'
+import type { IterativeSession, IterativeSessionOptions } from './iterative.ts'
 import type {
   ChannelListing,
   ModelChannels,
@@ -42,6 +44,7 @@ import {
   defineTrainer,
   type TrainerEstimator,
   type TrainerFitted,
+  type TrainerParams,
   type TrainerParticular,
   type TrainerPath,
 } from './trainer.ts'
@@ -123,6 +126,8 @@ export type NetworkSteps<Q> = (
 /** What a particular declares over the observable trainer base. */
 export interface ObservableTrainerParticular<H extends object, K extends string, F, Q>
   extends Omit<TrainerParticular<H, K>, 'logs' | 'timing'> {
+  /** The hyperparameters after `with(changes)`, when an option among them has to be completed. */
+  update?(hyper: H, changes: Partial<H>): H
   /** What a training and a query can report. The loop writes the fit ones by path; `query` gives the others. */
   readonly channels: ModelChannels<F, Q>
   /** The predict channels over the network's parameters and buffers, made with `step('label', compute)`. */
@@ -151,7 +156,12 @@ export interface ObservableTrainerEstimator<
   Q,
   FC = NoChannels,
   C = NoChannels,
-> extends Omit<TrainerEstimator<H, K>, 'fit' | 'revive' | 'with'> {
+> extends Omit<TrainerEstimator<H, K>, 'fit' | 'revive' | 'with' | 'session'> {
+  /** The training as a session, whose fitted values have the particular's verbs. */
+  session(
+    data: LearnData,
+    options?: IterativeSessionOptions<TrainerPath<K>>,
+  ): IterativeSession<TrainState, TrainerParams, Verbs & FittedFacts & B, TrainerPath<K>>
   /** What this model can report: name, phase, how often, description and type of each channel, by phase and name. */
   readonly channels: ChannelListing<F & StandardChannels, Q & StandardChannels>
   /** The same estimator with these channels switched on and every other off: a new model. */
@@ -245,7 +255,8 @@ export function observableTrainer<H extends object, K extends string, B, A, F, Q
   const base = defineTrainer<H, K>(
     {
       ...p,
-      logs: chosen.logs as unknown as Subscription<TrainerPath<K>>,
+      // With nothing switched on a fit still records its training curves; what is switched on is recorded beside them.
+      logs: (known) => ({ ...curveLogs(known), ...(chosen.logs as object) }) as unknown as Subscription<TrainerPath<K>>,
       ...(chosen.timing === undefined ? {} : { timing: chosen.timing }),
       // The base declares the `eval/` paths itself when there are validation rows, so a run without them declares one
       // only when its channel is switched on: the run's header stays what it was before the channel existed.
@@ -272,8 +283,11 @@ export function observableTrainer<H extends object, K extends string, B, A, F, Q
     const chain = chains.get((fitted as unknown as { readonly query: object }).query) as Chained
     return answering(fitted, observed, p.name, tables.predict, predictChosen, chain) as Value_
   }
-  const withLogs = <T extends { readonly logs?: unknown }>(options: T): T =>
-    options.logs === undefined && chosen.names.length > 0 ? { ...options, logs: chosen.logs } : options
+  // `explain: false` records no curves, as on the trainer base; what is switched on is recorded all the same.
+  const withLogs = <T extends { readonly logs?: unknown; readonly explain?: boolean }>(options: T): T =>
+    options.logs === undefined && options.explain === false && chosen.names.length > 0
+      ? { ...options, logs: chosen.logs }
+      : options
   return {
     ...base,
     channels: listing(tables),
@@ -282,11 +296,12 @@ export function observableTrainer<H extends object, K extends string, B, A, F, Q
     fit: (data: LearnData, options: FitOptions = {}) => {
       const given: FitOptions = withLogs(options)
       const fitted = base.fit(data, given)
-      const logs = chosen.readUnder(given.logs ?? chosen.logs)
+      const logs = chosen.readUnder(given.logs ?? 'defaults')
       return finish(fitted, observedOn(fitted.run, tables.fit, chosen.names, logs))
     },
     revive: (params: Json) => finish(base.revive(params), observedOn(EMPTY_RUN, tables.fit, chosen.names, 'off')),
-    with: (changes: Partial<H>) => observableTrainer(p, { ...hyper, ...changes }, choices),
+    with: (changes: Partial<H>) =>
+      observableTrainer(p, p.update?.(hyper, changes) ?? { ...hyper, ...changes }, choices),
     session: (data: LearnData, options: IterativeSessionOptions<TrainerPath<K>> = {}) =>
       base.session(data, withLogs(options)),
   } as unknown as ObservableTrainerEstimator<H, K, B, A, F, Q, FC, C>

@@ -1,43 +1,357 @@
 /**
  * The estimators of learn with typed observables, held to the channels they list (`testing/channels.ts`): one row per
- * model. A converted estimator with no row here fails the last test. The trees have a conformance test of their own.
+ * model. A converted estimator with no row here fails the last test. The trees and the folders of learn have
+ * conformance tests of their own.
  */
 
-import { expect, it } from 'vitest'
-import { describeChannels } from '../../../testing/channels.ts'
-import { indexedMethods } from '../../../testing/observables.ts'
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { type ChannelRow, describeChannels, type Sum } from '../../../testing/channels.ts'
+import { leastSquares, logisticRegression } from '../../../testing/learn.ts'
+import { untyped } from '../../../testing/untyped-estimators.ts'
 import { key, normal } from '../../random/index.ts'
-import { toArray } from '../../tensor/index.ts'
+import { type Tensor, toArray, toFlat } from '../../tensor/index.ts'
+import { recorder, type Stepped } from '../../trace/index.ts'
+import { decisionTreeClassifier, decisionTreeRegressor } from '../../trees/index.ts'
 import * as learn from '../index.ts'
+import { predefinedSplit } from '../model-selection/splitters.ts'
+import { fixedThresholdClassifier, tunedThresholdClassifierCV } from '../model-selection/threshold.ts'
+import { standardScaler } from '../preprocessing/index.ts'
 
 const x = toArray(normal(key(1), [30, 2])) as number[][]
 const queries = toArray(normal(key(2), [5, 2])) as number[][]
 const classes: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => (a + b > 0.5 ? 2 : a > 0 ? 1 : 0)) }
 const values: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => a - 2 * b) }
 
-const ROWS = (
-  [
-    ['kNeighboursClassifier', () => learn.kNeighboursClassifier({ nNeighbors: 3 }), classes],
-    ['kNeighboursRegressor', () => learn.kNeighboursRegressor({ nNeighbors: 3 }), values],
-    ['radiusNeighboursClassifier', () => learn.radiusNeighboursClassifier({ radius: 3 }), classes],
-    ['radiusNeighboursRegressor', () => learn.radiusNeighboursRegressor({ radius: 3 }), values],
-  ] as const
-).map(([name, make, data]) => ({ name, make, data, queries }))
+/** Three features, for the wrappers that drop one or more. */
+const wide = toArray(normal(key(3), [40, 3])) as number[][]
+const wideQueries = toArray(normal(key(4), [5, 3])) as number[][]
+const wideClasses: learn.LearnData = { x: wide, y: wide.map(([a = 0, b = 0]) => (a + b > 0 ? 1 : 0)) }
+const wideValues: learn.LearnData = { x: wide, y: wide.map(([a = 0, b = 0]) => 1 + 2 * a - b) }
+const tree = decisionTreeClassifier({ maxDepth: 3 })
+
+const row = (name: string, make: () => unknown, data: learn.LearnData, rest: Partial<ChannelRow> = {}): ChannelRow => ({
+  name,
+  make,
+  data,
+  queries,
+  ...rest,
+})
+
+/** A label matrix of two labels, and two targets. */
+const labelled: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => [a > 0 ? 1 : 0, b > 0 ? 1 : 0]) }
+const targets: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => [a - 2 * b, a * b]) }
+const regressor = decisionTreeRegressor({ maxDepth: 3 })
+
+/** The signs of the features, for the estimators of discrete features. */
+const signsOf = (rows: readonly (readonly number[])[]): number[][] => rows.map((r) => r.map((v) => (v > 0 ? 1 : 0)))
+const signs: learn.LearnData = { x: signsOf(x), y: classes.y as number[] }
+const signQueries = signsOf(queries)
+/** Two attributes of the three classes of `classes` and of one never seen. */
+const ATTRIBUTES = [
+  [0, 0],
+  [1, 0],
+  [0, 1],
+  [1, 1],
+]
+
+/** Token rows and the next token of each position (0 where there is none), for the sequence model. */
+const tokenRows = x.map((_, i) => [1 + (i % 3), 1 + ((i + 1) % 3), 1 + ((i + 2) % 3), 1 + (i % 2)])
+const tokens: learn.LearnData = { x: tokenRows, y: tokenRows.map((t) => [...t.slice(1), 0]) }
+const tokenQueries = tokenRows.slice(0, 3)
+
+/** The same rows with most labels hidden (-1, or NaN for a real target), for the semi-supervised estimators. */
+const hidden = (y: readonly number[], mark: number): number[] => y.map((v, i) => (i % 3 === 0 ? v : mark))
+const partly: learn.LearnData = { x, y: hidden(classes.y as number[], -1) }
+const partlyTwo: learn.LearnData = {
+  x,
+  y: hidden(
+    x.map(([a = 0, b = 0]) => (a + b > 0 ? 1 : 0)),
+    -1,
+  ),
+}
+const partlyValued: learn.LearnData = { x, y: hidden(values.y as number[], Number.NaN) }
+
+/** The votes of three sources, one of which abstains now and then, for the label models. */
+const votes: learn.LearnData = {
+  x: x.map(([a = 0, b = 0], i) => [a > 0 ? 1 : 0, b > 0 ? 1 : 0, i % 5 === 0 ? -1 : a + b > 0 ? 1 : 0]),
+}
+const voteQueries = [
+  [1, 1, 1],
+  [0, 0, 0],
+  [1, 0, -1],
+  [-1, -1, -1],
+  [0, 1, 1],
+]
+const logPriors: Sum['intercept'] = (p) => (p['priors'] as number[]).map((v) => Math.log(Math.max(v, 1e-300)))
+/** Some of the rows of one side labelled positive, the rest unlabelled. */
+const positives: learn.LearnData = { x, y: x.map(([a = 0, b = 0], i) => (a + b > 0 && i % 3 !== 0 ? 1 : 0)) }
+/** Six bags of five rows, with the class proportions of each, or with a label for each. */
+const bagOf = x.map((_, i) => Math.floor(i / 5))
+const proportioned = learn.bagData(x, bagOf, {
+  proportions: [0.2, 0.4, 0.6, 0.8, 0.4, 0.6].map((p) => [1 - p, p]),
+})
+const instances = learn.bagData(x, bagOf, { y: bagOf.map((b) => b % 2) })
+
+/** The score of each class is its intercept plus what each feature adds. */
+const scoreSum = (intercept: Sum['intercept']): Sum => ({
+  contributions: 'query/contributions',
+  score: 'query/score',
+  intercept,
+})
+/** A linear map of the row is what each feature adds. */
+const MAP_SUM: Sum = { contributions: 'query/contributions', score: 'transformed', intercept: () => 0 }
+
+const ROWS: readonly ChannelRow[] = [
+  row('kNeighboursClassifier', () => learn.kNeighboursClassifier({ nNeighbors: 3 }), classes),
+  row('kNeighboursRegressor', () => learn.kNeighboursRegressor({ nNeighbors: 3 }), values),
+  row('radiusNeighboursClassifier', () => learn.radiusNeighboursClassifier({ radius: 3 }), classes),
+  row('radiusNeighboursRegressor', () => learn.radiusNeighboursRegressor({ radius: 3 }), values),
+  row('rfe', () => learn.rfe({ estimator: tree, nFeaturesToSelect: 2 }), wideClasses, { queries: wideQueries }),
+  row('rfecv', () => learn.rfecv({ estimator: leastSquares(), cv: 3 }), wideValues, { queries: wideQueries }),
+  row(
+    'pipeline',
+    () =>
+      learn.pipeline([
+        ['scale', standardScaler()],
+        ['model', tree],
+      ]),
+    wideClasses,
+    { queries: wideQueries },
+  ),
+  row('makePipeline', () => learn.makePipeline(standardScaler(), leastSquares()), wideValues, { queries: wideQueries }),
+  row(
+    'transformedTargetRegressor',
+    () => learn.transformedTargetRegressor({ regressor: leastSquares(), transformer: standardScaler() }),
+    values,
+  ),
+  row('calibratedClassifierCV', () => learn.calibratedClassifierCV({ estimator: tree, cv: 3 }), classes),
+  row('fixedThresholdClassifier', () => fixedThresholdClassifier({ estimator: tree }), wideClasses, {
+    queries: wideQueries,
+  }),
+  row('tunedThresholdClassifierCV', () => tunedThresholdClassifierCV({ estimator: tree, cv: 3 }), wideClasses, {
+    queries: wideQueries,
+  }),
+  row('oneVsRest', () => learn.oneVsRest(tree), classes),
+  row('oneVsOne', () => learn.oneVsOne(tree), classes),
+  row('outputCode', () => learn.outputCode(tree), classes),
+  row('nestedDichotomies', () => learn.nestedDichotomies(tree), classes),
+  row('binaryRelevance', () => learn.binaryRelevance(tree), labelled),
+  row('classifierChain', () => learn.classifierChain(tree), labelled),
+  row('labelPowerset', () => learn.labelPowerset(tree), labelled, { atOnce: true }),
+  row('ensembleOfChains', () => learn.ensembleOfChains(tree, { nChains: 3 }), labelled),
+  row('rakel', () => learn.rakel(tree, { k: 2, nSets: 2 }), labelled),
+  row('independentOutputs', () => learn.independentOutputs('outputs', tree, 'classification'), labelled),
+  row('multiOutputClassifier', () => learn.multiOutputClassifier(tree), labelled),
+  row('multiOutputRegressor', () => learn.multiOutputRegressor(regressor), targets),
+  row('regressorChain', () => learn.regressorChain(regressor), targets),
+  row('mlKnn', () => learn.mlKnn({ k: 3 }), labelled),
+  row('discriminantAnalysis', () => learn.discriminantAnalysis(), classes, {
+    sums: [scoreSum((p) => p['intercept'] as number[])],
+  }),
+  row('kernelFisherDiscriminant', () => learn.kernelFisherDiscriminant(), classes),
+  row('naiveBayes', () => learn.naiveBayes(), classes, {
+    sums: [scoreSum((p) => (p['classCount'] as number[]).map((n) => Math.log(n / x.length)))],
+  }),
+  row('treeAugmentedNaiveBayes', () => learn.treeAugmentedNaiveBayes(), signs, {
+    queries: signQueries,
+    sums: [scoreSum((p) => p['logPrior'] as number[])],
+  }),
+  row('aode', () => learn.aode(), signs, { queries: signQueries }),
+  row('nearestCentroid', () => learn.nearestCentroid(), classes),
+  row('prototypeClassifier', () => learn.prototypeClassifier(), classes),
+  row('attributeClassifier', () => learn.attributeClassifier({ attributes: ATTRIBUTES, estimator: tree }), classes),
+  row('largeMarginNearestNeighbour', () => learn.largeMarginNearestNeighbour({ maxIter: 4 }), classes, {
+    sums: [MAP_SUM],
+  }),
+  row('neighbourhoodComponentsAnalysis', () => learn.neighbourhoodComponentsAnalysis({ maxIter: 4 }), classes, {
+    sums: [MAP_SUM],
+  }),
+  // The networks. A fit of one records its training curves with nothing switched on.
+  row('mlpClassifier', () => learn.mlpClassifier({ hidden: [4], epochs: 2, batchSize: 10 }), classes, {
+    defaults: ['train/loss'],
+  }),
+  row('mlpRegressor', () => learn.mlpRegressor({ hidden: [4], epochs: 2, batchSize: 10 }), values, {
+    defaults: ['train/loss'],
+  }),
+  row('kanClassifier', () => learn.kanClassifier.with({ hidden: [2], epochs: 2, batchSize: 10 }), classes, {
+    defaults: ['train/loss'],
+  }),
+  row('kanRegressor', () => learn.kanRegressor.with({ hidden: [2], epochs: 2, batchSize: 10 }), values, {
+    defaults: ['train/loss'],
+  }),
+  row('progressiveKan', () => learn.progressiveKan.with({ hidden: [2], grids: [3, 4], stepsPerStage: 4 }), values, {
+    defaults: ['solver/loss', 'solver/parameters', 'solver/activeEdges', 'solver/grid'],
+  }),
+  row(
+    'bayesByBackpropClassifier',
+    () => learn.bayesByBackpropClassifier.with({ hidden: [3], epochs: 2, batchSize: 10 }),
+    classes,
+    { defaults: ['train/loss'] },
+  ),
+  row(
+    'bayesByBackpropRegressor',
+    () => learn.bayesByBackpropRegressor.with({ hidden: [3], epochs: 2, batchSize: 10 }),
+    values,
+    { defaults: ['train/loss'] },
+  ),
+  row('sequenceModelTrainer', () => learn.sequenceModelTrainer({ steps: 3, batchSize: 4, dim: 8 }), tokens, {
+    queries: tokenQueries,
+    defaults: ['train/loss'],
+  }),
+  row('coTeaching', () => learn.coTeaching(learn.gaussianNaiveBayes(), { maxRounds: 3 }), classes),
+  // The semi-supervised estimators.
+  row('selfTraining', () => learn.selfTraining(learn.gaussianNaiveBayes()), partly),
+  row('coTraining', () => learn.coTraining(learn.gaussianNaiveBayes(), { growth: 2 }), partly),
+  row('triTraining', () => learn.triTraining(learn.gaussianNaiveBayes()), partly),
+  row('labelPropagation', () => learn.labelPropagation({ gamma: 0.5, maxIter: 20 }), partly),
+  row('labelSpreading', () => learn.labelSpreading({ kernel: 'knn', nNeighbors: 5, maxIter: 5 }), partly),
+  row('laplacianRlsClassifier', () => learn.laplacianRlsClassifier({ nNeighbors: 3 }), partly),
+  row('laplacianRlsRegressor', () => learn.laplacianRlsRegressor({ nNeighbors: 3 }), partlyValued),
+  row('s3vm', () => learn.s3vm(logisticRegression({ C: 1 }), { maxSteps: 6 }), partlyTwo),
+  // The estimators of weak labels.
+  row('dawidSkene', () => learn.dawidSkene(), votes, { queries: voteQueries, sums: [scoreSum(logPriors)] }),
+  row('labelModel', () => learn.labelModel(), votes, { queries: voteQueries, sums: [scoreSum(logPriors)] }),
+  row('puClassifier', () => learn.puClassifier({ prior: 0.4, maxIter: 20 }), positives, {
+    sums: [scoreSum((p) => p['bias'] as number)],
+  }),
+  row('elkanNoto', () => learn.elkanNoto(learn.gaussianNaiveBayes()), positives),
+  row('labelProportionClassifier', () => learn.labelProportionClassifier({ maxIter: 20 }), proportioned, {
+    // The last row of the weights is the bias of each class.
+    sums: [scoreSum((p) => (p['weights'] as number[]).slice((p['d'] as number) * 2))],
+  }),
+  row('multipleInstanceSvm', () => learn.multipleInstanceSvm(learn.gaussianNaiveBayes()), instances),
+  // A selector's query only keeps columns, so it has an answer and no channel behind it.
+  row(
+    'sequentialFeatureSelector',
+    () => learn.sequentialFeatureSelector({ estimator: leastSquares(), cv: 3 }),
+    wideValues,
+    { queries: wideQueries, answers: {} },
+  ),
+]
 
 describeChannels(ROWS)
 
 it('has a row for every indexed estimator that has observables', () => {
-  const exports = learn as unknown as Readonly<Record<string, unknown>>
-  const converted = indexedMethods('learn').filter((name) => {
-    const factory = exports[name]
-    if (typeof factory !== 'function') return false
-    try {
-      const made = (factory as () => unknown)()
-      return typeof made === 'object' && made !== null && 'withObservables' in made
-    } catch {
-      // A factory that needs arguments: none of those has observables yet.
-      return false
-    }
+  const index = JSON.parse(readFileSync(new URL('../../../../index/index.json', import.meta.url), 'utf8')) as {
+    readonly entries: readonly { readonly kind: string; readonly name: string; readonly folder: string }[]
+  }
+  // The estimators of the root of learn and of model selection that are off the ratchet.
+  const converted = index.entries
+    .filter((e) => e.kind === 'estimator' && ['learn', 'learn/model-selection'].includes(e.folder))
+    .filter((e) => !untyped.includes(`${e.folder}/${e.name}`))
+    .map((e) => e.name)
+  expect(converted.sort()).toEqual(ROWS.map((r) => r.name).sort())
+})
+
+describe('the composers', () => {
+  it('report what each step of a pipeline makes of the rows, in fit and in a query', () => {
+    const model = learn.pipeline([
+      ['scale', standardScaler()],
+      ['model', tree],
+    ])
+    const fitted = model.withObservables({ fit: 'all', predict: 'all' }).fit(wideClasses)
+    const scaled = fitted.namedSteps['scale']?.transform?.(wideQueries) as Tensor
+    const q = fitted.query(wideQueries)
+    const outputs = q.observed['query/outputs'] as { readonly values: Tensor; readonly offsets: Tensor }
+    expect(toArray(outputs.values)).toEqual(toArray(scaled))
+    expect(toFlat(outputs.offsets)).toEqual([0, 3])
+    const rows = fitted.observed['output'] as Stepped<readonly { readonly values: Tensor }[]>
+    expect(toFlat(rows.steps)).toEqual([1, 2])
+    expect(toArray(rows.values[0]?.values as Tensor)).toEqual(
+      toArray(fitted.namedSteps['scale']?.transform?.(wide) as Tensor),
+    )
   })
-  expect(converted.sort()).toEqual(ROWS.map((row) => row.name).sort())
+
+  it('average the members of a calibrated classifier into the answer', () => {
+    const fitted = learn
+      .calibratedClassifierCV({ estimator: tree, cv: 3 })
+      .withObservables({ predict: 'all' })
+      .fit(classes)
+    const q = fitted.query(queries)
+    const members = toArray(q.observed['query/members'] as Tensor) as number[][][]
+    const mean = queries.map((_, i) => [0, 1, 2].map((c) => members.reduce((a, m) => a + (m[i]?.[c] ?? 0), 0) / 3))
+    ;(toArray(q.proba) as number[][]).forEach((r, i) => {
+      r.forEach((p, c) => {
+        expect(p).toBeCloseTo(mean[i]?.[c] as number, 12)
+      })
+    })
+    const scores = q.observed['query/score'] as { readonly values: Tensor }
+    expect(scores.values.shape).toEqual([3, 5, 3])
+  })
+
+  it('mark the classes a member never saw with NaN', () => {
+    // The first fold holds out every row of the third class, so its member has two columns and the others three.
+    const y = x.map((_, i) => (i < 4 ? 2 : i % 2))
+    const folds = x.map((_, i) => (i < 4 ? 0 : i % 4 < 2 ? 1 : 2))
+    const fitted = learn
+      .calibratedClassifierCV({ estimator: tree, cv: predefinedSplit(folds) })
+      .withObservables({ predict: 'all' })
+      .fit({ x, y })
+    const scores = fitted.query(queries).observed['query/score'] as { readonly values: Tensor }
+    const first = (toArray(scores.values) as number[][][])[0]
+    expect(first?.every((r) => Number.isNaN(r[2]) && !Number.isNaN(r[0]))).toBe(true)
+  })
+
+  it('compare the score of each row with the threshold', () => {
+    const fitted = fixedThresholdClassifier({ estimator: tree, threshold: 0.3 })
+      .withObservables({ predict: 'all' })
+      .fit(wideClasses)
+    const q = fitted.query(wideQueries)
+    const score = toFlat(q.observed['query/score'] as Tensor)
+    expect(toFlat(q.predicted)).toEqual(score.map((s) => (s >= 0.3 ? 1 : 0)))
+  })
+})
+
+describe('the feature selection wrappers', () => {
+  it('ask the final model about the columns it was fitted on', () => {
+    const fitted = learn
+      .rfe({ estimator: tree, nFeaturesToSelect: 2 })
+      .withObservables({ fit: 'all', predict: 'all' })
+      .fit(wideClasses)
+    const q = fitted.query(wideQueries)
+    const columns = fitted.params.estimatorSupport as boolean[]
+    const selected = q.observed['query/selected'] as { readonly values: Tensor }
+    expect(toArray(selected.values)).toEqual(wideQueries.map((r) => r.filter((_, j) => columns[j])))
+    const dropped = fitted.observed['rfe/dropped'] as Stepped<Tensor>
+    expect(toFlat(dropped.values).reduce((a, b) => a + b, 0)).toBe(1)
+  })
+
+  it('report the score of each step of a sequential search, as a tracer is told', () => {
+    const model = learn.sequentialFeatureSelector({ estimator: leastSquares(), nFeaturesToSelect: 2, cv: 3 })
+    const fitted = model.withObservables({ fit: 'all' }).fit(wideValues)
+    const tracer = recorder()
+    model.fit(wideValues, { tracer })
+    // The folds' own runs are traced too, each under its run.
+    const traced = tracer.events.flatMap((e) =>
+      e.type === 'metric' && e.name === 'score' && !e.runId.includes('/') ? [e.value] : [],
+    )
+    expect(toFlat((fitted.observed['score'] as Stepped<Tensor>).values)).toEqual(traced)
+    expect(fitted.query(wideQueries).transformed.shape).toEqual([5, 2])
+  })
+})
+
+describe('what lies behind a probabilistic classifier', () => {
+  it('is the distances under a class covariance, and the parents AODE averages over', () => {
+    const quadratic = learn.discriminantAnalysis({ covariance: 'class' }).fit(classes).query(queries)
+    const observed = learn
+      .discriminantAnalysis({ covariance: 'class' })
+      .withObservables({ predict: 'all' })
+      .fit(classes)
+      .query(queries).observed
+    expect(observed['query/contributions']).toBeNull()
+    expect((observed['query/distances'] as Tensor).shape).toEqual([5, 3])
+    expect(quadratic.observed).toEqual({})
+
+    const counted = learn.aode({ minCount: 1 }).withObservables({ predict: 'all' }).fit(signs).query(signQueries)
+    const { values: terms } = counted.observed['query/terms'] as { readonly values: Tensor }
+    const { values: score } = counted.observed['query/score'] as { readonly values: Tensor }
+    const parents = toArray(counted.observed['query/parents'] as Tensor) as boolean[][]
+    for (const [i, row] of (toArray(terms) as number[][][]).entries())
+      for (const c of [0, 1, 2]) {
+        const used = row.filter((_, j) => parents[i]?.[j]).map((t) => t[c] as number)
+        const mean = used.reduce((total, t) => total + Math.exp(t), 0) / used.length
+        expect((toArray(score) as number[][])[i]?.[c]).toBeCloseTo(Math.log(mean), 10)
+      }
+  })
 })

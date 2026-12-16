@@ -542,7 +542,11 @@ describe('learning from label proportions', () => {
     const f = est.fit(bagData(d.x, d.bag, { proportions: d.proportions }))
     expect(accuracyOfLabels(Array.from(toFlat(f.predict(d.x))), d.label)).toBeGreaterThan(0.9)
     // The proportion loss at the solution is below its value at the zero model (the entropy-like constant of uniform predictions).
-    const s = est.session(bagData(d.x, d.bag, { proportions: d.proportions }), { mode: 'eager' })
+    // The loss is recorded only when switched on.
+    const s = est.session(bagData(d.x, d.bag, { proportions: d.proportions }), {
+      mode: 'eager',
+      logs: { 'solver/loss': Log() },
+    })
     const loss = metricSeries(s.run(), 'solver/loss').values
     expect(loss.at(-1)).toBeLessThan(loss[0] ?? 0)
     expect(toArray(f.predictProba([[-3], [3]])) as number[][]).toHaveLength(2)

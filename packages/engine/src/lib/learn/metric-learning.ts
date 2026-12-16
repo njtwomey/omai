@@ -31,10 +31,19 @@ import {
   type TensorLike,
   tensor,
   toFlat,
+  transpose,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, Log, type ModeSpec, type ModeTable, stateFromJson, stateToJson } from '../trace/index.ts'
-import { type IterativeEstimator, iterative } from './bases/index.ts'
+import { type Algorithm, type ModeSpec, type ModeTable, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Chain, type ObservableEstimator, observable, type TransformerAnswers } from './bases/observable.ts'
+import {
+  LINEAR_MAP_PREDICT,
+  type LinearMapPredictChannels,
+  LMNN_FIT,
+  type LmnnFitChannels,
+  type MetricFitChannels,
+  NCA_FIT,
+} from './channels.ts'
 import { fitDiscriminant } from './discriminant.ts'
 import type { LearnData } from './estimator.ts'
 import { encodeLabels, type MatrixView, matrixView } from './validation.ts'
@@ -218,18 +227,30 @@ export interface LinearMapVerbs {
   readonly components: number[][]
 }
 
-function mapVerbs(p: LinearMapParams): LinearMapVerbs {
+/** The verbs of a fitted linear map, and its queries as steps: the map of each row, and what each feature added. */
+function mapReading(p: LinearMapParams): {
+  readonly verbs: LinearMapVerbs
+  readonly chain: Chain<TransformerAnswers, LinearMapPredictChannels>
+} {
   const dp = p.components.length
   const d = p.components[0]?.length ?? 0
   const a = Float64Array.from(p.components.flat())
-  return {
-    nFeaturesIn: d,
-    components: p.components,
-    transform: (x) => {
-      const m = matrixView(x, 'metric learning', { nFeatures: d })
-      return fromStorage(dgemm(m.data, a, m.n, d, dp, { transposeB: true }), [m.n, dp], 'float64')
-    },
+  const rowsOfQuery = (x: TensorLike): MatrixView => matrixView(x, 'metric learning', { nFeatures: d })
+  const mapped = (m: MatrixView): Tensor =>
+    fromStorage(dgemm(m.data, a, m.n, d, dp, { transposeB: true }), [m.n, dp], 'float64')
+  const chain: Chain<TransformerAnswers, LinearMapPredictChannels> = (x, step) => {
+    const rows = step('rows', () => rowsOfQuery(x))
+    return {
+      answers: { transformed: step('transformed', () => mapped(rows())) },
+      channels: {
+        'query/contributions': step('query/contributions', () => {
+          const values = fromStorage(rows().data, [rows().n, d, 1], 'float64')
+          return primalOf(mul(values, transpose(tensor(p.components)))) as Tensor<'float64'>
+        }),
+      },
+    }
   }
+  return { verbs: { nFeaturesIn: d, components: p.components, transform: (x) => mapped(rowsOfQuery(x)) }, chain }
 }
 
 function trainingOf(
@@ -356,6 +377,21 @@ const ncaHyper = (hyper: Partial<NcaHyper>): NcaHyper => {
 }
 
 /**
+ * `neighbourhoodComponentsAnalysis` with typed observables: a query reports what each feature added to each component.
+ * Nothing is recorded unless switched on.
+ */
+export type NcaEstimator = ObservableEstimator<
+  NcaHyper,
+  NcaState,
+  LinearMapParams,
+  LinearMapVerbs,
+  never,
+  TransformerAnswers,
+  MetricFitChannels,
+  LinearMapPredictChannels
+>
+
+/**
  * Neighbourhood components analysis (`sklearn.neighbors.NeighborhoodComponentsAnalysis`): a linear map learnt by
  * maximising the expected leave-one-out accuracy of the soft nearest-neighbour rule, started from the LDA axes, the
  * principal components, the identity or a random map. `transform` embeds points in the learnt metric (to hand to a
@@ -373,11 +409,20 @@ const ncaHyper = (hyper: Partial<NcaHyper>): NcaHyper => {
  * f.params.objective > 5.5 // => true
  * ```
  */
-export function neighbourhoodComponentsAnalysis(
-  hyper: Partial<NcaHyper> = {},
-): IterativeEstimator<NcaHyper, NcaState, LinearMapParams, LinearMapVerbs> {
-  return iterative<NcaHyper, NcaState, LinearMapParams, LinearMapVerbs>(
+export function neighbourhoodComponentsAnalysis(hyper: Partial<NcaHyper> = {}): NcaEstimator {
+  return observable<
+    NcaHyper,
+    NcaState,
+    LinearMapParams,
+    LinearMapVerbs,
+    never,
+    TransformerAnswers,
+    MetricFitChannels,
+    LinearMapPredictChannels
+  >(
     {
+      channels: { fit: NCA_FIT, predict: LINEAR_MAP_PREDICT },
+      chain: (p) => mapReading(p).chain,
       name: 'nca',
       kind: 'transformer',
       defaults: NCA_DEFAULTS,
@@ -396,8 +441,7 @@ export function neighbourhoodComponentsAnalysis(
         const d = matrixView(data.x, 'nca').d
         return { components: unflatten(s.x, dp, d), objective: -s.value }
       },
-      verbs: mapVerbs,
-      logs: { 'solver/objective': Log(), 'solver/gradNorm': Log(), 'solver/transform': Log({ detail: 'full' }) },
+      verbs: (p) => mapReading(p).verbs,
     },
     ncaHyper(hyper),
   )
@@ -700,6 +744,21 @@ const lmnnHyper = (hyper: Partial<LmnnHyper>): LmnnHyper => {
 }
 
 /**
+ * `largeMarginNearestNeighbour` with typed observables: a query reports what each feature added to each component.
+ * Nothing is recorded unless switched on.
+ */
+export type LmnnEstimator = ObservableEstimator<
+  LmnnHyper,
+  LmnnState,
+  LinearMapParams,
+  LinearMapVerbs,
+  never,
+  TransformerAnswers,
+  LmnnFitChannels,
+  LinearMapPredictChannels
+>
+
+/**
  * Large margin nearest neighbour (`metric-learn`'s LMNN): a linear map that pulls each point's target neighbours in
  * and pushes impostors beyond a margin, so that k-nearest-neighbour classification in the learnt metric improves.
  * Fitted by {@link lmnnAlgorithm}, one gradient step per iteration.
@@ -715,11 +774,20 @@ const lmnnHyper = (hyper: Partial<LmnnHyper>): LmnnHyper => {
  * f.params.components.length // => 2
  * ```
  */
-export function largeMarginNearestNeighbour(
-  hyper: Partial<LmnnHyper> = {},
-): IterativeEstimator<LmnnHyper, LmnnState, LinearMapParams, LinearMapVerbs> {
-  return iterative<LmnnHyper, LmnnState, LinearMapParams, LinearMapVerbs>(
+export function largeMarginNearestNeighbour(hyper: Partial<LmnnHyper> = {}): LmnnEstimator {
+  return observable<
+    LmnnHyper,
+    LmnnState,
+    LinearMapParams,
+    LinearMapVerbs,
+    never,
+    TransformerAnswers,
+    LmnnFitChannels,
+    LinearMapPredictChannels
+  >(
     {
+      channels: { fit: LMNN_FIT, predict: LINEAR_MAP_PREDICT },
+      chain: (p) => mapReading(p).chain,
       name: 'lmnn',
       kind: 'transformer',
       defaults: LMNN_DEFAULTS,
@@ -740,8 +808,7 @@ export function largeMarginNearestNeighbour(
         const dp = h.nComponents ?? d
         return { components: unflatten(s.x, dp, d), objective: s.value }
       },
-      verbs: mapVerbs,
-      logs: { 'solver/objective': Log(), 'solver/impostors': Log(), 'solver/transform': Log({ detail: 'full' }) },
+      verbs: (p) => mapReading(p).verbs,
     },
     lmnnHyper(hyper),
   )

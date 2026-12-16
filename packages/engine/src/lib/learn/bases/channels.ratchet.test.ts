@@ -12,7 +12,7 @@ import { untyped } from '../../../testing/untyped-estimators.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../../trees/index.ts'
 
 /** How many names the list holds: lower it when a name goes; it never rises. */
-const CEILING = 195
+const CEILING = 122
 
 interface Entry {
   readonly kind: string
@@ -28,12 +28,46 @@ const estimators = index.entries.filter((e) => e.kind === 'estimator' && e.level
 
 /** What the factories that cannot be called bare are called with, so that one with channels is seen to have them. */
 const searched = (): readonly unknown[] => [decisionTreeClassifier(), { maxDepth: [1, 2] }]
+const wrapped = (): readonly unknown[] => [{ estimator: decisionTreeClassifier() }]
+const based = (): readonly unknown[] => [decisionTreeClassifier()]
+const regressed = (): readonly unknown[] => [decisionTreeRegressor()]
 
 const ARGUMENTS: Readonly<Record<string, () => readonly unknown[]>> = {
   'ensembles/stackingClassifier': () => [{ estimators: [['tree', decisionTreeClassifier()]] }],
   'ensembles/stackingRegressor': () => [{ estimators: [['tree', decisionTreeRegressor()]] }],
   'ensembles/votingClassifier': () => [{ estimators: [['tree', decisionTreeClassifier()]] }],
   'ensembles/votingRegressor': () => [{ estimators: [['tree', decisionTreeRegressor()]] }],
+  'learn/attributeClassifier': () => [{ attributes: [[0], [1]], estimator: decisionTreeClassifier() }],
+  'learn/coTeaching': based,
+  'learn/coTraining': based,
+  'learn/elkanNoto': based,
+  'learn/multipleInstanceSvm': based,
+  'learn/s3vm': based,
+  'learn/selfTraining': based,
+  'learn/triTraining': based,
+  'learn/sequenceModelTrainer': () => [],
+  'learn/binaryRelevance': based,
+  'learn/calibratedClassifierCV': wrapped,
+  'learn/classifierChain': based,
+  'learn/ensembleOfChains': based,
+  'learn/independentOutputs': () => ['outputs', decisionTreeClassifier(), 'classification'],
+  'learn/labelPowerset': based,
+  'learn/multiOutputClassifier': based,
+  'learn/multiOutputRegressor': regressed,
+  'learn/nestedDichotomies': based,
+  'learn/oneVsOne': based,
+  'learn/oneVsRest': based,
+  'learn/outputCode': based,
+  'learn/rakel': based,
+  'learn/regressorChain': regressed,
+  'learn/makePipeline': () => [decisionTreeClassifier()],
+  'learn/model-selection/fixedThresholdClassifier': wrapped,
+  'learn/model-selection/tunedThresholdClassifierCV': wrapped,
+  'learn/pipeline': () => [[['tree', decisionTreeClassifier()]]],
+  'learn/rfe': wrapped,
+  'learn/rfecv': wrapped,
+  'learn/sequentialFeatureSelector': wrapped,
+  'learn/transformedTargetRegressor': () => [{ regressor: decisionTreeRegressor() }],
   'tune/gridSearchCv': searched,
   'tune/halvingGridSearchCv': searched,
   'tune/halvingRandomSearchCv': searched,

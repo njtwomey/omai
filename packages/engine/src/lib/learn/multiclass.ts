@@ -10,11 +10,21 @@
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { type DictSpace, dict, real } from '../space/index.ts'
-import { type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { Log } from '../trace/index.ts'
+import { fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import type { ChannelTable } from '../trace/index.ts'
 import { accuracyOf, type ScoreClassifierVerbs } from './_classify.ts'
 import { confidence, hasDecision, matrix, predicted, type StagedState, stagedAlgorithm } from './_staged.ts'
-import { type IterativeEstimator, iterative } from './bases/index.ts'
+import { type Chain, type ObservableEstimator, observable } from './bases/observable.ts'
+import {
+  ONE_VS_ONE_PREDICT,
+  type OneVsOnePredictChannels,
+  OUTPUT_CODE_PREDICT,
+  type OutputCodePredictChannels,
+  PROBLEM_FIT,
+  PROBLEM_PREDICT,
+  type ProblemFitChannels,
+  type ProblemPredictChannels,
+} from './channels.ts'
 import type { Estimator, Fitted, LearnData } from './estimator.ts'
 import { encodeLabels, matrixView, rowsOf, takeData } from './validation.ts'
 
@@ -29,6 +39,27 @@ export type MulticlassParams<Plan extends Json> = {
   readonly plan: Plan
   readonly models: Json[]
 }
+
+/** The answers of a reduction's query: the label, and the class probabilities when the bases give them. */
+export interface MulticlassAnswers {
+  readonly predicted: Tensor
+  readonly proba?: Tensor
+}
+
+/**
+ * A reduction with typed observables: its fit reports the problems solved, a query what each binary model says.
+ * Nothing is recorded unless switched on.
+ */
+export type MulticlassEstimator<H extends MulticlassHyper, Plan extends Json, Q> = ObservableEstimator<
+  H,
+  StagedState<Plan>,
+  MulticlassParams<Plan>,
+  MulticlassVerbs,
+  never,
+  MulticlassAnswers,
+  ProblemFitChannels,
+  Q
+>
 
 /** What a fitted reduction offers. */
 export interface MulticlassVerbs extends Omit<ScoreClassifierVerbs, 'predictProba' | 'predictLogProba'> {
@@ -54,19 +85,62 @@ function setup(data: LearnData, who: string): { readonly classes: readonly numbe
 
 const revived = (estimator: Estimator, models: readonly Json[]): Fitted[] => models.map((m) => estimator.revive(m))
 
-function build<Plan extends Json, H extends MulticlassHyper>(
+/** The queries of a fitted reduction, and what its verbs need beside them. */
+interface Reading<Q> {
+  readonly d: number
+  /** Whether the bases give probabilities, so that the reduction does. */
+  readonly proba: boolean
+  readonly decision: (x: TensorLike) => Tensor
+  readonly chain: Chain<MulticlassAnswers, Q>
+}
+
+/** The confidences of the bases for some rows, one column per problem, `[queries, problems]`. */
+function problemsOf(q: { readonly n: number; readonly c: readonly Float64Array[] }): {
+  readonly values: Tensor<'float64'>
+} {
+  return {
+    values: stack(
+      q.c.map((col) => fromStorage(col, [q.n], 'float64')),
+      1,
+    ) as Tensor<'float64'>,
+  }
+}
+
+function build<Plan extends Json, H extends MulticlassHyper, Q>(
   name: string,
   hyper: H,
   spec: {
     readonly plan: (classes: readonly number[], codes: Int32Array, key: Key, h: H) => Plan
     readonly total: (plan: Plan) => number
     readonly problem: (plan: Plan, index: number, codes: Int32Array) => Problem
-    readonly verbs: (p: MulticlassParams<Plan>, h: H) => MulticlassVerbs
+    readonly read: (p: MulticlassParams<Plan>, h: H) => Reading<Q>
+    readonly channels: ChannelTable<Q>
   },
   space: (h: H) => DictSpace = () => dict({}),
-): IterativeEstimator<H, StagedState<Plan>, MulticlassParams<Plan>, MulticlassVerbs> {
-  return iterative<H, StagedState<Plan>, MulticlassParams<Plan>, MulticlassVerbs>(
+): MulticlassEstimator<H, Plan, Q> {
+  // The queries and the verbs of one set of parameters read the same revived bases.
+  const readings = new WeakMap<MulticlassParams<Plan>, Reading<Q>>()
+  const readingOf = (p: MulticlassParams<Plan>, h: H): Reading<Q> => {
+    let reading = readings.get(p)
+    if (reading === undefined) {
+      reading = spec.read(p, h)
+      readings.set(p, reading)
+    }
+    return reading
+  }
+  return observable<
+    H,
+    StagedState<Plan>,
+    MulticlassParams<Plan>,
+    MulticlassVerbs,
+    never,
+    MulticlassAnswers,
+    ProblemFitChannels,
+    Q
+  >(
     {
+      channels: { fit: PROBLEM_FIT, predict: spec.channels },
+      chain: (p, h) => readingOf(p, h).chain,
       name,
       kind: 'classifier',
       defaults: hyper,
@@ -86,8 +160,16 @@ function build<Plan extends Json, H extends MulticlassHyper>(
         return Math.max(64, k * k * 4)
       },
       params: (s, data) => ({ classes: [...setup(data, name).classes], plan: s.plan, models: s.models }),
-      verbs: spec.verbs,
-      logs: { 'solver/problems': Log() },
+      verbs: (p, h, chain) => {
+        const reading = readingOf(p, h)
+        return finish(
+          p,
+          reading.d,
+          (x) => chain(x).answers.predicted(),
+          reading.decision,
+          reading.proba ? (x) => chain(x).answers.proba?.() as Tensor : undefined,
+        )
+      },
     },
     hyper,
   )
@@ -135,8 +217,8 @@ export type OneVsRestPlan = { readonly positives: number[] }
  */
 export function oneVsRest(
   estimator: Estimator,
-): IterativeEstimator<MulticlassHyper, StagedState<OneVsRestPlan>, MulticlassParams<OneVsRestPlan>, MulticlassVerbs> {
-  return build<OneVsRestPlan, MulticlassHyper>(
+): MulticlassEstimator<MulticlassHyper, OneVsRestPlan, ProblemPredictChannels> {
+  return build<OneVsRestPlan, MulticlassHyper, ProblemPredictChannels>(
     'one-vs-rest',
     { estimator },
     {
@@ -145,7 +227,8 @@ export function oneVsRest(
       problem: (plan, i, codes) => ({
         labels: Float64Array.from(codes, (c) => (c === plan.positives[i] ? 1 : 0)),
       }),
-      verbs: (p, h) => {
+      channels: PROBLEM_PREDICT,
+      read: (p, h) => {
         const fits = revived(h.estimator, p.models)
         const k = p.classes.length
         const d = fits[0]?.nFeaturesIn ?? 0
@@ -155,31 +238,30 @@ export function oneVsRest(
           return { n: c[0]?.length ?? matrixView(x, 'oneVsRest').n, c }
         }
         const threshold = fits[0] !== undefined && hasDecision(fits[0]) ? 0 : 0.5
-        const scores = (x: TensorLike): Float64Array => {
-          const { n, c } = conf(x)
+        const scores = ({ n, c }: ReturnType<typeof conf>): Float64Array => {
           const out = new Float64Array(n * k).fill(Number.NEGATIVE_INFINITY)
           c.forEach((col, i) => {
             for (let r = 0; r < n; r++) out[r * k + (positives[i] ?? 0)] = col[r] ?? 0
           })
           return out
         }
-        const predict = (x: TensorLike): Tensor => {
-          const { n, c } = conf(x)
+        const labels = (q: ReturnType<typeof conf>): Tensor => {
+          const { n, c } = q
           if (k === 2) {
             return matrix(
               Array.from({ length: n }, (_, r) => p.classes[(c[0]?.[r] ?? 0) > threshold ? 1 : 0] ?? 0),
               [n],
             )
           }
-          const s = scores(x)
+          const s = scores(q)
           return matrix(
             Array.from({ length: n }, (_, r) => p.classes[argmaxOf(s.subarray(r * k, (r + 1) * k))] ?? 0),
             [n],
           )
         }
         const decision = (x: TensorLike): Tensor => {
-          const { n, c } = conf(x)
-          return k === 2 ? matrix(c[0] ?? [], [n]) : matrix(scores(x), [n, k])
+          const q = conf(x)
+          return k === 2 ? matrix(q.c[0] ?? [], [q.n]) : matrix(scores(q), [q.n, k])
         }
         const canProba = fits.length > 0 && fits.every((f) => f.predictProba !== undefined)
         const proba = (x: TensorLike): Tensor => {
@@ -207,7 +289,17 @@ export function oneVsRest(
           }
           return matrix(out, [n, k])
         }
-        return finish(p, d, predict, decision, canProba ? proba : undefined)
+        const chain: Chain<MulticlassAnswers, ProblemPredictChannels> = (x, step) => {
+          const q = step('problems', () => conf(x))
+          return {
+            answers: {
+              predicted: step('predicted', () => labels(q())),
+              ...(canProba ? { proba: step('proba', () => proba(x)) } : {}),
+            },
+            channels: { 'query/problems': step('query/problems', () => problemsOf(q())) },
+          }
+        }
+        return { d, proba: canProba, decision, chain }
       },
     },
   )
@@ -235,8 +327,8 @@ export type OneVsOnePlan = { readonly pairs: [number, number][] }
  */
 export function oneVsOne(
   estimator: Estimator,
-): IterativeEstimator<MulticlassHyper, StagedState<OneVsOnePlan>, MulticlassParams<OneVsOnePlan>, MulticlassVerbs> {
-  return build<OneVsOnePlan, MulticlassHyper>(
+): MulticlassEstimator<MulticlassHyper, OneVsOnePlan, OneVsOnePredictChannels> {
+  return build<OneVsOnePlan, MulticlassHyper, OneVsOnePredictChannels>(
     'one-vs-one',
     { estimator },
     {
@@ -249,12 +341,20 @@ export function oneVsOne(
         const rows = Array.from(codes.keys()).filter((i) => codes[i] === a || codes[i] === b)
         return { rows, labels: rows.map((i) => (codes[i] === b ? 1 : 0)) }
       },
-      verbs: (p, h) => {
+      channels: ONE_VS_ONE_PREDICT,
+      read: (p, h) => {
         const fits = revived(h.estimator, p.models)
         const k = p.classes.length
         const d = fits[0]?.nFeaturesIn ?? 0
         const threshold = fits[0] !== undefined && hasDecision(fits[0]) ? 0 : 0.5
-        const decide = (x: TensorLike): { readonly n: number; readonly y: Float64Array } => {
+        const decide = (
+          x: TensorLike,
+        ): {
+          readonly n: number
+          readonly c: Float64Array[]
+          readonly votes: Float64Array
+          readonly y: Float64Array
+        } => {
           const conf = fits.map((f) => confidence(f, x))
           const hard = fits.map((f) => predicted(f, x))
           const n = conf[0]?.length ?? 0
@@ -271,10 +371,9 @@ export function oneVsOne(
             }
           })
           const y = votes.map((v, i) => v + (sums[i] ?? 0) / (3 * (Math.abs(sums[i] ?? 0) + 1)))
-          return { n, y }
+          return { n, c: conf, votes, y }
         }
-        const predict = (x: TensorLike): Tensor => {
-          const { n, y } = decide(x)
+        const labels = ({ n, y }: ReturnType<typeof decide>): Tensor => {
           if (k === 2)
             return matrix(
               Array.from({ length: n }, (_, r) => p.classes[(y[r * 2 + 1] ?? 0) > threshold ? 1 : 0] ?? 0),
@@ -294,7 +393,20 @@ export function oneVsOne(
               )
             : matrix(y, [n, k])
         }
-        return finish(p, d, predict, decision)
+        const chain: Chain<MulticlassAnswers, OneVsOnePredictChannels> = (x, step) => {
+          const q = step('problems', () => decide(x))
+          return {
+            answers: { predicted: step('predicted', () => labels(q())) },
+            channels: {
+              'query/problems': step('query/problems', () => problemsOf(q())),
+              'query/votes': step('query/votes', () => ({
+                values: matrix(q().votes, [q().n, k]) as Tensor<'float64'>,
+              })),
+              'query/score': step('query/score', () => ({ values: matrix(q().y, [q().n, k]) as Tensor<'float64'> })),
+            },
+          }
+        }
+        return { d, proba: false, decision, chain }
       },
     },
   )
@@ -351,8 +463,8 @@ function randomCodeBook(k: number, size: number, key: Key): number[][] {
 export function outputCode(
   estimator: Estimator,
   hyper: Partial<Omit<OutputCodeHyper, 'estimator'>> = {},
-): IterativeEstimator<OutputCodeHyper, StagedState<OutputCodePlan>, MulticlassParams<OutputCodePlan>, MulticlassVerbs> {
-  return build<OutputCodePlan, OutputCodeHyper>(
+): MulticlassEstimator<OutputCodeHyper, OutputCodePlan, OutputCodePredictChannels> {
+  return build<OutputCodePlan, OutputCodeHyper, OutputCodePredictChannels>(
     'output-code',
     { estimator, codeSize: 1.5, ...hyper },
     {
@@ -364,7 +476,8 @@ export function outputCode(
       }),
       total: (plan) => plan.codeBook[0]?.length ?? 0,
       problem: (plan, index, codes) => ({ labels: Float64Array.from(codes, (c) => plan.codeBook[c]?.[index] ?? 0) }),
-      verbs: (p, h) => {
+      channels: OUTPUT_CODE_PREDICT,
+      read: (p, h) => {
         const fits = revived(h.estimator, p.models)
         const k = p.classes.length
         const d = fits[0]?.nFeaturesIn ?? 0
@@ -373,7 +486,9 @@ export function outputCode(
           const bit = p.plan.codeBook[c]?.[j] ?? 0
           return signed ? 2 * bit - 1 : bit
         }
-        const distances = (x: TensorLike): { readonly n: number; readonly dist: Float64Array } => {
+        const distances = (
+          x: TensorLike,
+        ): { readonly n: number; readonly c: Float64Array[]; readonly dist: Float64Array } => {
           const conf = fits.map((f) => confidence(f, x))
           const n = conf[0]?.length ?? 0
           const dist = new Float64Array(n * k)
@@ -385,10 +500,9 @@ export function outputCode(
               })
               dist[r * k + c] = Math.sqrt(s)
             }
-          return { n, dist }
+          return { n, c: conf, dist }
         }
-        const predict = (x: TensorLike): Tensor => {
-          const { n, dist } = distances(x)
+        const labels = ({ n, dist }: ReturnType<typeof distances>): Tensor => {
           return matrix(
             Array.from(
               { length: n },
@@ -404,7 +518,19 @@ export function outputCode(
             [n, k],
           )
         }
-        return finish(p, d, predict, decision)
+        const chain: Chain<MulticlassAnswers, OutputCodePredictChannels> = (x, step) => {
+          const q = step('problems', () => distances(x))
+          return {
+            answers: { predicted: step('predicted', () => labels(q())) },
+            channels: {
+              'query/problems': step('query/problems', () => problemsOf(q())),
+              'query/distances': step('query/distances', () => ({
+                values: matrix(q().dist, [q().n, k]) as Tensor<'float64'>,
+              })),
+            },
+          }
+        }
+        return { d, proba: false, decision, chain }
       },
     },
     (h) => dict({ codeSize: real(0.5, Math.max(4, h.codeSize), { default: h.codeSize }) }),
@@ -465,13 +591,8 @@ const foldDepth = (k: Key, depth: number, side: number): Key => foldIn(k, depth 
 export function nestedDichotomies(
   estimator: Estimator,
   hyper: Partial<Omit<NestedDichotomiesHyper, 'estimator'>> = {},
-): IterativeEstimator<
-  NestedDichotomiesHyper,
-  StagedState<NestedDichotomiesPlan>,
-  MulticlassParams<NestedDichotomiesPlan>,
-  MulticlassVerbs
-> {
-  return build<NestedDichotomiesPlan, NestedDichotomiesHyper>(
+): MulticlassEstimator<NestedDichotomiesHyper, NestedDichotomiesPlan, ProblemPredictChannels> {
+  return build<NestedDichotomiesPlan, NestedDichotomiesHyper, ProblemPredictChannels>(
     'nested-dichotomies',
     { estimator, trees: 1, ...hyper },
     {
@@ -502,16 +623,20 @@ export function nestedDichotomies(
         const rows = Array.from(codes.keys()).filter((i) => left.has(codes[i] ?? -1) || right.has(codes[i] ?? -1))
         return { rows, labels: rows.map((i) => (right.has(codes[i] ?? -1) ? 1 : 0)) }
       },
-      verbs: (p, h) => {
+      channels: PROBLEM_PREDICT,
+      read: (p, h) => {
         const fits = revived(h.estimator, p.models)
         const k = p.classes.length
         const d = fits[0]?.nFeaturesIn ?? 0
         if (fits.some((f) => f.predictProba === undefined)) {
           throw new OmaiError('value', 'nestedDichotomies: the base estimator must give probabilities (predictProba)')
         }
-        const logProba = (x: TensorLike): { readonly n: number; readonly p: Float64Array } => {
+        const logProba = (
+          x: TensorLike,
+        ): { readonly n: number; readonly c: Float64Array[]; readonly p: Float64Array } => {
           const m = matrixView(x, 'nestedDichotomies')
           const out = new Float64Array(m.n * k)
+          const nodes: Float64Array[] = []
           let index = 0
           for (const tree of p.plan.trees) {
             const right = tree.map((_, i) => {
@@ -523,6 +648,7 @@ export function nestedDichotomies(
               return Float64Array.from({ length: m.n }, (_, r) => flat[r * kk + (kk - 1)] ?? 0.5)
             })
             index += tree.length
+            nodes.push(...right)
             for (let r = 0; r < m.n; r++)
               for (let c = 0; c < k; c++) {
                 let prob = 1
@@ -534,14 +660,9 @@ export function nestedDichotomies(
                 out[r * k + c] = (out[r * k + c] ?? 0) + prob / p.plan.trees.length
               }
           }
-          return { n: m.n, p: out }
+          return { n: m.n, c: nodes, p: out }
         }
-        const proba = (x: TensorLike): Tensor => {
-          const { n, p: pr } = logProba(x)
-          return matrix(pr, [n, k])
-        }
-        const predict = (x: TensorLike): Tensor => {
-          const { n, p: pr } = logProba(x)
+        const labels = ({ n, p: pr }: ReturnType<typeof logProba>): Tensor => {
           return matrix(
             Array.from({ length: n }, (_, r) => p.classes[argmaxOf(pr.subarray(r * k, (r + 1) * k))] ?? 0),
             [n],
@@ -556,7 +677,17 @@ export function nestedDichotomies(
               )
             : matrix(pr.map(Math.log), [n, k])
         }
-        return finish(p, d, predict, decision, proba)
+        const chain: Chain<MulticlassAnswers, ProblemPredictChannels> = (x, step) => {
+          const q = step('problems', () => logProba(x))
+          return {
+            answers: {
+              predicted: step('predicted', () => labels(q())),
+              proba: step('proba', () => matrix(q().p, [q().n, k])),
+            },
+            channels: { 'query/problems': step('query/problems', () => problemsOf(q())) },
+          }
+        }
+        return { d, proba: true, decision, chain }
       },
     },
   )

@@ -4,16 +4,31 @@
  * distribution, and the Yeo-Johnson and Box-Cox power transforms, each with an inverse.
  */
 
-import { OmaiError } from '../../base/index.ts'
+import { type Json, OmaiError } from '../../base/index.ts'
 import { interp } from '../../numerics/interpolate/index.ts'
 import { ndtr, ndtri } from '../../numerics/special/index.ts'
 import { subsample } from '../../random/index.ts'
 import { bool, choice, dict, int, type Space } from '../../space/index.ts'
 import { boxcox, invBoxcox, invYeojohnson, quantile, yeojohnson } from '../../stats/index.ts'
 import { fromStorage, linspace, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import type { ChannelTable } from '../../trace/index.ts'
 import { handleZeros, inputNames, keyFor, mapColumns, mapEntries, present } from '../_shared.ts'
-import { defineEstimator, type Estimator, type Fitted } from '../estimator.ts'
+import { NO_CHANNELS, type NoChannels, type PredictChain, type TransformerAnswers } from '../bases/observable.ts'
+import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
+import { defineEstimator, type Estimator, type FitOptions, type Fitted, type LearnData } from '../estimator.ts'
 import { columnOf, fromView, type MatrixView, matrixView, sampleWeightsOf, takeRows } from '../validation.ts'
+import {
+  CENTRED_PREDICT,
+  type CentredPredictChannels,
+  NORM_PREDICT,
+  type NormPredictChannels,
+  POWER_PREDICT,
+  type PowerPredictChannels,
+  UNCLIPPED_PREDICT,
+  UNIFORM_PREDICT,
+  type UnclippedPredictChannels,
+  type UniformPredictChannels,
+} from './channels.ts'
 
 const EPS = Number.EPSILON
 
@@ -42,6 +57,79 @@ function scalerVerbs(
     nFeaturesIn: d,
     featureNamesOut: (input) => inputNames(d, input, name),
   }
+}
+
+/**
+ * A scaler with typed observables: `H` its hyperparameters, `P` its parameters and `Q` what a query reports. Nothing
+ * is recorded unless switched on.
+ */
+export type ScalerEstimator<H extends object, P extends Json, Q> = ObservableDirectEstimator<
+  H & Readonly<Record<string, unknown>>,
+  DirectValue<P, ScalerVerbs>,
+  TransformerAnswers,
+  NoChannels,
+  Q
+>
+
+/** A fitted scaler's maps: the value behind the answer, the answer from it, and the way back. */
+interface ScalerMaps {
+  readonly through: (m: MatrixView) => MatrixView
+  readonly answer: (through: MatrixView) => MatrixView
+  readonly backward: (m: MatrixView) => MatrixView
+}
+
+/** A scaler on the observable base: a query reports the value behind its answer on one channel. */
+function observableScaler<H extends object, P extends Json, Q>(spec: {
+  readonly name: string
+  /** The name in messages. */
+  readonly label: string
+  /** The channel that holds the value behind the answer. */
+  readonly channel: keyof Q & string
+  readonly predict: ChannelTable<Q>
+  readonly hyper: H
+  readonly hyperSpace: () => Space
+  fit(data: LearnData, hyper: H, options: FitOptions): P
+  width(params: P): number
+  maps(params: P, hyper: H): ScalerMaps
+}): ScalerEstimator<H, P, Q> {
+  type Hyper_ = H & Readonly<Record<string, unknown>>
+  const hyper = spec.hyper as Hyper_
+  return observableEstimator<Hyper_, P, ScalerVerbs, TransformerAnswers, NoChannels, Q>(
+    {
+      name: spec.name,
+      kind: 'transformer',
+      defaults: hyper,
+      hyperSpace: spec.hyperSpace,
+      channels: { fit: NO_CHANNELS, predict: spec.predict },
+      fit: (data, h, options) => spec.fit(data, h, options),
+      chain: (p, h) => {
+        const maps = spec.maps(p, h)
+        const d = spec.width(p)
+        return (x, step) => {
+          const through = step('through', () =>
+            maps.through(matrixView(x, spec.label, { allowNaN: true, nFeatures: d })),
+          )
+          return {
+            answers: { transformed: step('transformed', () => fromView(maps.answer(through()))) },
+            channels: {
+              [spec.channel]: step(spec.channel, () => ({ values: fromView(through()) })),
+            } as unknown as PredictChain<TransformerAnswers, Q>['channels'],
+          }
+        }
+      },
+      verbs: (p, h, chain) => {
+        const d = spec.width(p)
+        const { backward } = spec.maps(p, h)
+        return {
+          transform: (x) => chain(x).answers.transformed(),
+          inverseTransform: (x) => fromView(backward(matrixView(x, spec.label, { allowNaN: true, nFeatures: d }))),
+          nFeaturesIn: d,
+          featureNamesOut: (input) => inputNames(d, input, spec.label),
+        }
+      },
+    },
+    hyper,
+  )
 }
 
 /** Hyperparameters of {@link standardScaler}. */
@@ -84,55 +172,54 @@ function isConstant(variance: number, mean: number, n: number): boolean {
  */
 export function standardScaler(
   hyper: Partial<StandardScalerHyper> = {},
-): Estimator<StandardScalerHyper, FittedScaler<StandardScalerParams>> {
-  return defineEstimator(
-    {
-      name: 'standard-scaler',
-      kind: 'transformer',
-      hyperSpace: (): Space => dict({ withMean: bool(), withStd: bool() }),
-      fit: (data, h) => {
-        const m = matrixView(data.x, 'standardScaler', { allowNaN: true })
-        const w = sampleWeightsOf(data.weights, m.n, 'standardScaler')
-        const mean: number[] = []
-        const variance: number[] = []
-        const scale: number[] = []
-        const seen: number[] = []
-        for (let j = 0; j < m.d; j++) {
-          let sw = 0
-          let s = 0
-          for (let i = 0; i < m.n; i++) {
-            const v = m.data[i * m.d + j] ?? Number.NaN
-            if (Number.isNaN(v)) continue
-            sw += w[i] ?? 0
-            s += (w[i] ?? 0) * v
-          }
-          const mu = sw > 0 ? s / sw : Number.NaN
-          let ss = 0
-          let corr = 0
-          for (let i = 0; i < m.n; i++) {
-            const v = m.data[i * m.d + j] ?? Number.NaN
-            if (Number.isNaN(v)) continue
-            ss += (w[i] ?? 0) * (v - mu) ** 2
-            corr += (w[i] ?? 0) * (v - mu)
-          }
-          const v = sw > 0 ? (ss - (corr * corr) / sw) / sw : Number.NaN
-          mean.push(mu)
-          variance.push(v)
-          seen.push(sw)
-          scale.push(isConstant(v, mu, sw) ? 1 : handleZeros(Math.sqrt(v)))
+): ScalerEstimator<StandardScalerHyper, StandardScalerParams, CentredPredictChannels> {
+  return observableScaler<StandardScalerHyper, StandardScalerParams, CentredPredictChannels>({
+    name: 'standard-scaler',
+    label: 'standardScaler',
+    channel: 'query/centred',
+    predict: CENTRED_PREDICT,
+    hyper: { withMean: hyper.withMean ?? true, withStd: hyper.withStd ?? true },
+    hyperSpace: (): Space => dict({ withMean: bool(), withStd: bool() }),
+    fit: (data, h) => {
+      const m = matrixView(data.x, 'standardScaler', { allowNaN: true })
+      const w = sampleWeightsOf(data.weights, m.n, 'standardScaler')
+      const mean: number[] = []
+      const variance: number[] = []
+      const scale: number[] = []
+      const seen: number[] = []
+      for (let j = 0; j < m.d; j++) {
+        let sw = 0
+        let s = 0
+        for (let i = 0; i < m.n; i++) {
+          const v = m.data[i * m.d + j] ?? Number.NaN
+          if (Number.isNaN(v)) continue
+          sw += w[i] ?? 0
+          s += (w[i] ?? 0) * v
         }
-        return { mean, var: variance, scale: h.withStd ? scale : scale.map(() => 1), nSamplesSeen: seen }
-      },
-      methods: (p, h) =>
-        scalerVerbs(
-          'standardScaler',
-          p.mean.length,
-          (m) => mapEntries(m, (v, j) => (h.withMean ? v - (p.mean[j] ?? 0) : v) / (p.scale[j] ?? 1)),
-          (m) => mapEntries(m, (v, j) => v * (p.scale[j] ?? 1) + (h.withMean ? (p.mean[j] ?? 0) : 0)),
-        ),
+        const mu = sw > 0 ? s / sw : Number.NaN
+        let ss = 0
+        let corr = 0
+        for (let i = 0; i < m.n; i++) {
+          const v = m.data[i * m.d + j] ?? Number.NaN
+          if (Number.isNaN(v)) continue
+          ss += (w[i] ?? 0) * (v - mu) ** 2
+          corr += (w[i] ?? 0) * (v - mu)
+        }
+        const v = sw > 0 ? (ss - (corr * corr) / sw) / sw : Number.NaN
+        mean.push(mu)
+        variance.push(v)
+        seen.push(sw)
+        scale.push(isConstant(v, mu, sw) ? 1 : handleZeros(Math.sqrt(v)))
+      }
+      return { mean, var: variance, scale: h.withStd ? scale : scale.map(() => 1), nSamplesSeen: seen }
     },
-    { withMean: hyper.withMean ?? true, withStd: hyper.withStd ?? true },
-  )
+    width: (p) => p.mean.length,
+    maps: (p, h) => ({
+      through: (m) => mapEntries(m, (v, j) => (h.withMean ? v - (p.mean[j] ?? 0) : v)),
+      answer: (m) => mapEntries(m, (v, j) => v / (p.scale[j] ?? 1)),
+      backward: (m) => mapEntries(m, (v, j) => v * (p.scale[j] ?? 1) + (h.withMean ? (p.mean[j] ?? 0) : 0)),
+    }),
+  })
 }
 
 /** Hyperparameters of {@link minMaxScaler}. */
@@ -178,42 +265,37 @@ function columnRange(col: Float64Array): [number, number] {
  */
 export function minMaxScaler(
   hyper: Partial<MinMaxScalerHyper> = {},
-): Estimator<MinMaxScalerHyper, FittedScaler<MinMaxScalerParams>> {
+): ScalerEstimator<MinMaxScalerHyper, MinMaxScalerParams, UnclippedPredictChannels> {
   const range = hyper.featureRange ?? [0, 1]
   if (!(range[0] < range[1])) throw new OmaiError('value', 'minMaxScaler: featureRange must be increasing')
-  return defineEstimator(
-    {
-      name: 'min-max-scaler',
-      kind: 'transformer',
-      hyperSpace: (): Space => dict({ clip: bool() }),
-      fit: (data, h) => {
-        const m = matrixView(data.x, 'minMaxScaler', { allowNaN: true })
-        const [lo, hi] = h.featureRange
-        const p = { dataMin: [] as number[], dataMax: [] as number[], scale: [] as number[], min: [] as number[] }
-        for (let j = 0; j < m.d; j++) {
-          const [a, b] = columnRange(columnOf(m, j))
-          const s = (hi - lo) / handleZeros(b - a)
-          p.dataMin.push(a)
-          p.dataMax.push(b)
-          p.scale.push(s)
-          p.min.push(lo - a * s)
-        }
-        return p
-      },
-      methods: (p, h) =>
-        scalerVerbs(
-          'minMaxScaler',
-          p.scale.length,
-          (m) =>
-            mapEntries(m, (v, j) => {
-              const t = v * (p.scale[j] ?? 1) + (p.min[j] ?? 0)
-              return h.clip ? Math.min(Math.max(t, h.featureRange[0]), h.featureRange[1]) : t
-            }),
-          (m) => mapEntries(m, (v, j) => (v - (p.min[j] ?? 0)) / (p.scale[j] ?? 1)),
-        ),
+  return observableScaler<MinMaxScalerHyper, MinMaxScalerParams, UnclippedPredictChannels>({
+    name: 'min-max-scaler',
+    label: 'minMaxScaler',
+    channel: 'query/unclipped',
+    predict: UNCLIPPED_PREDICT,
+    hyper: { featureRange: range, clip: hyper.clip ?? false },
+    hyperSpace: (): Space => dict({ clip: bool() }),
+    fit: (data, h) => {
+      const m = matrixView(data.x, 'minMaxScaler', { allowNaN: true })
+      const [lo, hi] = h.featureRange
+      const p = { dataMin: [] as number[], dataMax: [] as number[], scale: [] as number[], min: [] as number[] }
+      for (let j = 0; j < m.d; j++) {
+        const [a, b] = columnRange(columnOf(m, j))
+        const s = (hi - lo) / handleZeros(b - a)
+        p.dataMin.push(a)
+        p.dataMax.push(b)
+        p.scale.push(s)
+        p.min.push(lo - a * s)
+      }
+      return p
     },
-    { featureRange: range, clip: hyper.clip ?? false },
-  )
+    width: (p) => p.scale.length,
+    maps: (p, h) => ({
+      through: (m) => mapEntries(m, (v, j) => v * (p.scale[j] ?? 1) + (p.min[j] ?? 0)),
+      answer: (m) => (h.clip ? mapEntries(m, (t) => Math.min(Math.max(t, h.featureRange[0]), h.featureRange[1])) : m),
+      backward: (m) => mapEntries(m, (v, j) => (v - (p.min[j] ?? 0)) / (p.scale[j] ?? 1)),
+    }),
+  })
 }
 
 /** Parameters of a fitted max-abs scaler. */
@@ -287,48 +369,47 @@ export type RobustScalerParams = { readonly center: number[]; readonly scale: nu
  */
 export function robustScaler(
   hyper: Partial<RobustScalerHyper> = {},
-): Estimator<RobustScalerHyper, FittedScaler<RobustScalerParams>> {
+): ScalerEstimator<RobustScalerHyper, RobustScalerParams, CentredPredictChannels> {
   const q = hyper.quantileRange ?? [25, 75]
   if (!(q[0] >= 0 && q[0] < q[1] && q[1] <= 100)) {
     throw new OmaiError('value', 'robustScaler: quantileRange must satisfy 0 <= lo < hi <= 100')
   }
-  return defineEstimator(
-    {
-      name: 'robust-scaler',
-      kind: 'transformer',
-      hyperSpace: (): Space => dict({ withCentering: bool(), withScaling: bool(), unitVariance: bool() }),
-      fit: (data, h) => {
-        const m = matrixView(data.x, 'robustScaler', { allowNaN: true })
-        const center: number[] = []
-        const scale: number[] = []
-        const adjust = h.unitVariance
-          ? (toFlat(ndtri(h.quantileRange[1] / 100))[0] ?? 0) - (toFlat(ndtri(h.quantileRange[0] / 100))[0] ?? 0)
-          : 1
-        for (let j = 0; j < m.d; j++) {
-          const v = present(columnOf(m, j))
-          center.push(h.withCentering ? (v.length === 0 ? Number.NaN : quantile(v, 0.5)) : 0)
-          if (h.withScaling) {
-            const r = v.length === 0 ? 0 : quantile(v, h.quantileRange[1] / 100) - quantile(v, h.quantileRange[0] / 100)
-            scale.push(handleZeros(r) / adjust)
-          } else scale.push(1)
-        }
-        return { center, scale }
-      },
-      methods: (p) =>
-        scalerVerbs(
-          'robustScaler',
-          p.scale.length,
-          (m) => mapEntries(m, (v, j) => (v - (p.center[j] ?? 0)) / (p.scale[j] ?? 1)),
-          (m) => mapEntries(m, (v, j) => v * (p.scale[j] ?? 1) + (p.center[j] ?? 0)),
-        ),
-    },
-    {
+  return observableScaler<RobustScalerHyper, RobustScalerParams, CentredPredictChannels>({
+    name: 'robust-scaler',
+    label: 'robustScaler',
+    channel: 'query/centred',
+    predict: CENTRED_PREDICT,
+    hyper: {
       withCentering: hyper.withCentering ?? true,
       withScaling: hyper.withScaling ?? true,
       quantileRange: q,
       unitVariance: hyper.unitVariance ?? false,
     },
-  )
+    hyperSpace: (): Space => dict({ withCentering: bool(), withScaling: bool(), unitVariance: bool() }),
+    fit: (data, h) => {
+      const m = matrixView(data.x, 'robustScaler', { allowNaN: true })
+      const center: number[] = []
+      const scale: number[] = []
+      const adjust = h.unitVariance
+        ? (toFlat(ndtri(h.quantileRange[1] / 100))[0] ?? 0) - (toFlat(ndtri(h.quantileRange[0] / 100))[0] ?? 0)
+        : 1
+      for (let j = 0; j < m.d; j++) {
+        const v = present(columnOf(m, j))
+        center.push(h.withCentering ? (v.length === 0 ? Number.NaN : quantile(v, 0.5)) : 0)
+        if (h.withScaling) {
+          const r = v.length === 0 ? 0 : quantile(v, h.quantileRange[1] / 100) - quantile(v, h.quantileRange[0] / 100)
+          scale.push(handleZeros(r) / adjust)
+        } else scale.push(1)
+      }
+      return { center, scale }
+    },
+    width: (p) => p.scale.length,
+    maps: (p) => ({
+      through: (m) => mapEntries(m, (v, j) => v - (p.center[j] ?? 0)),
+      answer: (m) => mapEntries(m, (v, j) => v / (p.scale[j] ?? 1)),
+      backward: (m) => mapEntries(m, (v, j) => v * (p.scale[j] ?? 1) + (p.center[j] ?? 0)),
+    }),
+  })
 }
 
 /** The norm {@link normalizer} divides each row by. */
@@ -350,43 +431,72 @@ export type RowNorm = 'l1' | 'l2' | 'max'
  * toArray(normalizer({ norm: 'l1' }).fit({ x: [[1, 3]] }).transform([[1, 3]])) // => [[0.25, 0.75]]
  * ```
  */
-export function normalizer(hyper: { readonly norm?: RowNorm } = {}): Estimator<
+export function normalizer(hyper: { readonly norm?: RowNorm } = {}): ObservableDirectEstimator<
   { readonly norm: RowNorm },
-  Fitted<{ readonly nFeatures: number }> & {
-    readonly transform: (x: TensorLike) => Tensor
-    readonly nFeaturesIn: number
-    readonly featureNamesOut: (input?: readonly string[]) => string[]
-  }
+  DirectValue<
+    { readonly nFeatures: number },
+    {
+      readonly transform: (x: TensorLike) => Tensor
+      readonly nFeaturesIn: number
+      readonly featureNamesOut: (input?: readonly string[]) => string[]
+    }
+  >,
+  TransformerAnswers,
+  NoChannels,
+  NormPredictChannels
 > {
-  return defineEstimator(
+  return observableEstimator(
     {
       name: 'normalizer',
       kind: 'transformer',
+      defaults: { norm: hyper.norm ?? 'l2' },
       hyperSpace: (): Space => dict({ norm: choice(['l1', 'l2', 'max']) }),
+      channels: { fit: NO_CHANNELS, predict: NORM_PREDICT },
       fit: (data) => ({ nFeatures: matrixView(data.x, 'normalizer').d }),
-      methods: (p, h) => ({
-        transform: (x) => {
-          const m = matrixView(x, 'normalizer', { nFeatures: p.nFeatures })
+      chain: (p, h) => (x, step) => {
+        const rows = step('rows', () => matrixView(x, 'normalizer', { nFeatures: p.nFeatures }))
+        const norms = step('norms', () => rowNorms(rows(), h.norm))
+        const transformed = step('transformed', () => {
+          const m = rows()
+          const by = norms()
           const out = new Float64Array(m.data.length)
           for (let i = 0; i < m.n; i++) {
-            let norm = 0
-            for (let j = 0; j < m.d; j++) {
-              const v = m.data[i * m.d + j] ?? 0
-              if (h.norm === 'l1') norm += Math.abs(v)
-              else if (h.norm === 'l2') norm += v * v
-              else norm = Math.max(norm, Math.abs(v))
-            }
-            const s = handleZeros(h.norm === 'l2' ? Math.sqrt(norm) : norm)
+            const s = handleZeros(by[i] as number)
             for (let j = 0; j < m.d; j++) out[i * m.d + j] = (m.data[i * m.d + j] ?? 0) / s
           }
-          return fromStorage(out, [m.n, m.d], 'float64')
-        },
+          return fromStorage(out, [m.n, m.d], 'float64') as Tensor
+        })
+        return {
+          answers: { transformed },
+          channels: {
+            'query/norms': step('query/norms', () => fromStorage(norms(), [rows().n], 'float64') as Tensor<'float64'>),
+          },
+        }
+      },
+      verbs: (p, _h, chain) => ({
+        transform: (x: TensorLike) => chain(x).answers.transformed(),
         nFeaturesIn: p.nFeatures,
-        featureNamesOut: (input) => inputNames(p.nFeatures, input, 'normalizer'),
+        featureNamesOut: (input?: readonly string[]) => inputNames(p.nFeatures, input, 'normalizer'),
       }),
     },
     { norm: hyper.norm ?? 'l2' },
   )
+}
+
+/** The norm of each row. */
+function rowNorms(m: MatrixView, norm: RowNorm): Float64Array {
+  const out = new Float64Array(m.n)
+  for (let i = 0; i < m.n; i++) {
+    let total = 0
+    for (let j = 0; j < m.d; j++) {
+      const v = m.data[i * m.d + j] ?? 0
+      if (norm === 'l1') total += Math.abs(v)
+      else if (norm === 'l2') total += v * v
+      else total = Math.max(total, Math.abs(v))
+    }
+    out[i] = norm === 'l2' ? Math.sqrt(total) : total
+  }
+  return out
 }
 
 /** Hyperparameters of {@link quantileTransformer}. */
@@ -404,7 +514,8 @@ export type QuantileTransformerParams = { readonly quantiles: number[][]; readon
 
 const BOUNDS = 1e-7
 
-function quantileColumn(
+/** One column mapped through the fitted quantiles: forwards, to its place between 0 and 1. */
+function quantilePlaces(
   col: Float64Array,
   q: readonly number[],
   refs: readonly number[],
@@ -459,16 +570,18 @@ function quantileColumn(
     if (upper[i] === true) out[i] = hiY
     if (lower[i] === true) out[i] = loY
   }
-  if (!inverse && normal) {
-    const z = toFlat(ndtri(fromStorage(Float64Array.from(out), [out.length], 'float64')))
-    const lo = toFlat(ndtri(BOUNDS - EPS))[0] ?? 0
-    const hi = toFlat(ndtri(1 - (BOUNDS - EPS)))[0] ?? 0
-    for (let i = 0; i < out.length; i++) {
-      const v = z[i] ?? 0
-      out[i] = Number.isNaN(v) ? v : Math.min(Math.max(v, lo), hi)
-    }
-  }
   return out
+}
+
+/** Places between 0 and 1 mapped to a standard normal distribution, with the ends held finite. */
+function toNormal(places: Float64Array): Float64Array {
+  const z = toFlat(ndtri(fromStorage(Float64Array.from(places), [places.length], 'float64')))
+  const lo = toFlat(ndtri(BOUNDS - EPS))[0] ?? 0
+  const hi = toFlat(ndtri(1 - (BOUNDS - EPS)))[0] ?? 0
+  return Float64Array.from(places, (_, i) => {
+    const v = z[i] ?? 0
+    return Number.isNaN(v) ? v : Math.min(Math.max(v, lo), hi)
+  })
 }
 
 /**
@@ -492,43 +605,48 @@ function quantileColumn(
  */
 export function quantileTransformer(
   hyper: Partial<QuantileTransformerHyper> = {},
-): Estimator<QuantileTransformerHyper, FittedScaler<QuantileTransformerParams>> {
-  return defineEstimator(
-    {
-      name: 'quantile-transformer',
-      kind: 'transformer',
-      hyperSpace: (): Space =>
-        dict({ nQuantiles: int(10, 2000, { log: true }), outputDistribution: choice(['uniform', 'normal']) }),
-      fit: (data, h, options) => {
-        let m = matrixView(data.x, 'quantileTransformer', { allowNaN: true })
-        if (h.nQuantiles < 2) throw new OmaiError('value', 'quantileTransformer: nQuantiles must be at least 2')
-        if (m.n > h.subsample) {
-          m = takeRows(m, toFlat(subsample(keyFor(options, 'quantileTransformer'), m.n, h.subsample)))
-        }
-        const nq = Math.min(h.nQuantiles, m.n)
-        const references = toFlat(linspace(0, 1, nq))
-        const quantiles: number[][] = []
-        for (let j = 0; j < m.d; j++) {
-          const v = present(columnOf(m, j))
-          const qs = v.length === 0 ? references.map(() => Number.NaN) : toFlat(quantile(v, references))
-          for (let k = 1; k < qs.length; k++) qs[k] = Math.max(qs[k] ?? 0, qs[k - 1] ?? 0)
-          quantiles.push(qs)
-        }
-        return { quantiles, references }
-      },
-      methods: (p, h) => {
-        const normal = h.outputDistribution === 'normal'
-        const apply = (inverse: boolean) => (m: MatrixView) =>
-          mapColumns(m, (col, j) => quantileColumn(col, p.quantiles[j] ?? [], p.references, normal, inverse))
-        return scalerVerbs('quantileTransformer', p.quantiles.length, apply(false), apply(true))
-      },
-    },
-    {
+): ScalerEstimator<QuantileTransformerHyper, QuantileTransformerParams, UniformPredictChannels> {
+  return observableScaler<QuantileTransformerHyper, QuantileTransformerParams, UniformPredictChannels>({
+    name: 'quantile-transformer',
+    label: 'quantileTransformer',
+    channel: 'query/uniform',
+    predict: UNIFORM_PREDICT,
+    hyper: {
       nQuantiles: hyper.nQuantiles ?? 1000,
       outputDistribution: hyper.outputDistribution ?? 'uniform',
       subsample: hyper.subsample ?? 10000,
     },
-  )
+    hyperSpace: (): Space =>
+      dict({ nQuantiles: int(10, 2000, { log: true }), outputDistribution: choice(['uniform', 'normal']) }),
+    fit: (data, h, options) => {
+      let m = matrixView(data.x, 'quantileTransformer', { allowNaN: true })
+      if (h.nQuantiles < 2) throw new OmaiError('value', 'quantileTransformer: nQuantiles must be at least 2')
+      if (m.n > h.subsample) {
+        m = takeRows(m, toFlat(subsample(keyFor(options, 'quantileTransformer'), m.n, h.subsample)))
+      }
+      const nq = Math.min(h.nQuantiles, m.n)
+      const references = toFlat(linspace(0, 1, nq))
+      const quantiles: number[][] = []
+      for (let j = 0; j < m.d; j++) {
+        const v = present(columnOf(m, j))
+        const qs = v.length === 0 ? references.map(() => Number.NaN) : toFlat(quantile(v, references))
+        for (let k = 1; k < qs.length; k++) qs[k] = Math.max(qs[k] ?? 0, qs[k - 1] ?? 0)
+        quantiles.push(qs)
+      }
+      return { quantiles, references }
+    },
+    width: (p) => p.quantiles.length,
+    maps: (p, h) => {
+      const normal = h.outputDistribution === 'normal'
+      const places = (inverse: boolean) => (m: MatrixView) =>
+        mapColumns(m, (col, j) => quantilePlaces(col, p.quantiles[j] ?? [], p.references, normal, inverse))
+      return {
+        through: places(false),
+        answer: (m) => (normal ? mapColumns(m, toNormal) : m),
+        backward: places(true),
+      }
+    },
+  })
 }
 
 /** Hyperparameters of {@link powerTransformer}. */
@@ -587,53 +705,47 @@ function powerColumn(
  */
 export function powerTransformer(
   hyper: Partial<PowerTransformerHyper> = {},
-): Estimator<PowerTransformerHyper, FittedScaler<PowerTransformerParams>> {
-  return defineEstimator(
-    {
-      name: 'power-transformer',
-      kind: 'transformer',
-      hyperSpace: (): Space => dict({ method: choice(['yeo-johnson', 'box-cox']), standardize: bool() }),
-      fit: (data, h) => {
-        const m = matrixView(data.x, 'powerTransformer', { allowNaN: true })
-        const lambdas: number[] = []
-        const mean: number[] = []
-        const scale: number[] = []
-        for (let j = 0; j < m.d; j++) {
-          const v = present(columnOf(m, j))
-          if (h.method === 'box-cox' && v.some((t) => t <= 0)) {
-            throw new OmaiError('domain', 'powerTransformer: Box-Cox needs strictly positive data')
-          }
-          const fitted = h.method === 'box-cox' ? boxcox(v) : yeojohnson(v)
-          lambdas.push(fitted.lambda)
-          const t = toFlat(fitted.transformed)
-          const mu = t.reduce((a, b) => a + b, 0) / t.length
-          const variance = t.reduce((a, b) => a + (b - mu) ** 2, 0) / t.length
-          mean.push(h.standardize ? mu : 0)
-          scale.push(h.standardize ? (isConstant(variance, mu, t.length) ? 1 : handleZeros(Math.sqrt(variance))) : 1)
+): ScalerEstimator<PowerTransformerHyper, PowerTransformerParams, PowerPredictChannels> {
+  return observableScaler<PowerTransformerHyper, PowerTransformerParams, PowerPredictChannels>({
+    name: 'power-transformer',
+    label: 'powerTransformer',
+    channel: 'query/power',
+    predict: POWER_PREDICT,
+    hyper: { method: hyper.method ?? 'yeo-johnson', standardize: hyper.standardize ?? true },
+    hyperSpace: (): Space => dict({ method: choice(['yeo-johnson', 'box-cox']), standardize: bool() }),
+    fit: (data, h) => {
+      const m = matrixView(data.x, 'powerTransformer', { allowNaN: true })
+      const lambdas: number[] = []
+      const mean: number[] = []
+      const scale: number[] = []
+      for (let j = 0; j < m.d; j++) {
+        const v = present(columnOf(m, j))
+        if (h.method === 'box-cox' && v.some((t) => t <= 0)) {
+          throw new OmaiError('domain', 'powerTransformer: Box-Cox needs strictly positive data')
         }
-        return { lambdas, mean, scale }
-      },
-      methods: (p, h) =>
-        scalerVerbs(
-          'powerTransformer',
-          p.lambdas.length,
-          (m) =>
-            mapColumns(m, (col, j) =>
-              powerColumn(col, p.lambdas[j] ?? 1, h.method, false).map(
-                (v) => (v - (p.mean[j] ?? 0)) / (p.scale[j] ?? 1),
-              ),
-            ),
-          (m) =>
-            mapColumns(m, (col, j) =>
-              powerColumn(
-                col.map((v) => v * (p.scale[j] ?? 1) + (p.mean[j] ?? 0)),
-                p.lambdas[j] ?? 1,
-                h.method,
-                true,
-              ),
-            ),
-        ),
+        const fitted = h.method === 'box-cox' ? boxcox(v) : yeojohnson(v)
+        lambdas.push(fitted.lambda)
+        const t = toFlat(fitted.transformed)
+        const mu = t.reduce((a, b) => a + b, 0) / t.length
+        const variance = t.reduce((a, b) => a + (b - mu) ** 2, 0) / t.length
+        mean.push(h.standardize ? mu : 0)
+        scale.push(h.standardize ? (isConstant(variance, mu, t.length) ? 1 : handleZeros(Math.sqrt(variance))) : 1)
+      }
+      return { lambdas, mean, scale }
     },
-    { method: hyper.method ?? 'yeo-johnson', standardize: hyper.standardize ?? true },
-  )
+    width: (p) => p.lambdas.length,
+    maps: (p, h) => ({
+      through: (m) => mapColumns(m, (col, j) => powerColumn(col, p.lambdas[j] ?? 1, h.method, false)),
+      answer: (m) => mapEntries(m, (v, j) => (v - (p.mean[j] ?? 0)) / (p.scale[j] ?? 1)),
+      backward: (m) =>
+        mapColumns(m, (col, j) =>
+          powerColumn(
+            col.map((v) => v * (p.scale[j] ?? 1) + (p.mean[j] ?? 0)),
+            p.lambdas[j] ?? 1,
+            h.method,
+            true,
+          ),
+        ),
+    }),
+  })
 }

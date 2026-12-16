@@ -4,7 +4,7 @@
 import { argmaxOf, logSumExpOf } from '../base/index.ts'
 import { accuracyScore, r2Score } from '../metrics/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, type Step, type Steps, stateFromJson, stateToJson } from '../trace/index.ts'
 import type { LearnData } from './estimator.ts'
 import { type MatrixView, matrixView, rowsOf, takeData } from './validation.ts'
 
@@ -32,6 +32,43 @@ export function r2Of(predict: (x: TensorLike) => Tensor): (data: LearnData) => n
   return (data) => r2Score(data.y ?? [], predict(data.x), optionalWeights(data)).estimate.value
 }
 
+/** The log posterior of each class from the scores, row-major `[n, k]`. */
+function logProbaFrom(s: Float64Array, k: number): Float64Array {
+  const out = new Float64Array(s.length)
+  for (let i = 0; i < s.length / k; i++) {
+    const row = s.subarray(i * k, (i + 1) * k)
+    const z = logSumExpOf(row)
+    for (let c = 0; c < k; c++) out[i * k + c] = Number.isFinite(z) ? (row[c] ?? 0) - z : Number.NEGATIVE_INFINITY
+  }
+  return out
+}
+
+/** The label of the best score of each row of `[n, k]` scores (ties to the first class). */
+export function labelsFromScores(classes: readonly number[], s: Float64Array): Tensor {
+  const k = classes.length
+  const out = new Float64Array(s.length / k)
+  for (let i = 0; i < out.length; i++) out[i] = classes[argmaxOf(s.subarray(i * k, (i + 1) * k))] ?? Number.NaN
+  return fromStorage(out, [out.length], 'float64')
+}
+
+/** The posterior of each class, `[n, k]`, by the softmax of the scores. */
+export function probaFromScores(s: Float64Array, k: number): Tensor {
+  const out = logProbaFrom(s, k).map((v) => Math.exp(v))
+  return fromStorage(out, [s.length / k, k], 'float64')
+}
+
+/** The answers of a classifier, both read from one evaluation of its class scores. */
+export function scoredAnswers(
+  classes: readonly number[],
+  step: Steps,
+  scored: Step<Float64Array>,
+): { readonly predicted: Step<Tensor>; readonly proba: Step<Tensor> } {
+  return {
+    predicted: step('predicted', () => labelsFromScores(classes, scored())),
+    proba: step('proba', () => probaFromScores(scored(), classes.length)),
+  }
+}
+
 /**
  * The verbs of a classifier from its per-class joint log scores (`log prior + log likelihood`, up to a constant): the
  * posterior by softmax, the labels by argmax (ties to the first class), and the decision function (the difference of
@@ -48,34 +85,13 @@ export function classifierFromScores(
     const m = matrixView(x, who, { nFeatures: d })
     return { m, s: scores(m) }
   }
-  const logProba = (x: TensorLike): Float64Array => {
-    const { m, s } = read(x)
-    const out = new Float64Array(m.n * k)
-    for (let i = 0; i < m.n; i++) {
-      const row = s.subarray(i * k, (i + 1) * k)
-      const z = logSumExpOf(row)
-      for (let c = 0; c < k; c++) out[i * k + c] = Number.isFinite(z) ? (row[c] ?? 0) - z : Number.NEGATIVE_INFINITY
-    }
-    return out
-  }
-  const predict = (x: TensorLike): Tensor => {
-    const { m, s } = read(x)
-    const out = new Float64Array(m.n)
-    for (let i = 0; i < m.n; i++) out[i] = classes[argmaxOf(s.subarray(i * k, (i + 1) * k))] ?? Number.NaN
-    return fromStorage(out, [m.n], 'float64')
-  }
+  const logProba = (x: TensorLike): Float64Array => logProbaFrom(read(x).s, k)
+  const predict = (x: TensorLike): Tensor => labelsFromScores(classes, read(x).s)
   return {
     classes,
     nFeaturesIn: d,
     predict,
-    predictProba: (x) => {
-      const lp = logProba(x)
-      return fromStorage(
-        lp.map((v) => Math.exp(v)),
-        [lp.length / k, k],
-        'float64',
-      )
-    },
+    predictProba: (x) => probaFromScores(read(x).s, k),
     predictLogProba: (x) => {
       const lp = logProba(x)
       return fromStorage(lp, [lp.length / k, k], 'float64')

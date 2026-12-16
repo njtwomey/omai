@@ -52,15 +52,20 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { type Contract, derived } from '../trace/index.ts'
-import type { IterativeSession, IterativeSessionOptions } from './bases/iterative.ts'
+import { type ChannelTable, type Contract, derived } from '../trace/index.ts'
+import type { IterativeSession } from './bases/iterative.ts'
+import type { ClassifierAnswers, RegressorAnswers } from './bases/observable.ts'
 import {
-  defineTrainer,
-  type TrainerEstimator,
-  type TrainerFitted,
-  type TrainerParams,
-  type TrainerPath,
-} from './bases/trainer.ts'
+  CLASSIFIER_TRAINER_FIT,
+  type ClassifierTrainerFitChannels,
+  type NetworkSteps,
+  type ObservableTrainerEstimator,
+  observableTrainer,
+  REGRESSOR_TRAINER_FIT,
+  type RegressorTrainerFitChannels,
+} from './bases/observable-trainer.ts'
+import type { TrainerFitted, TrainerParams, TrainerPath } from './bases/trainer.ts'
+import { BAYES_FIT, BAYES_PREDICT, type BayesFitChannels, type BayesPredictChannels } from './channels.ts'
 import type { FittedFacts, LearnData, Verbs } from './estimator.ts'
 
 /** The paths a Bayes by Backprop trainer's session adds to the trainer base's. */
@@ -165,14 +170,27 @@ export type BayesByBackpropSession = IterativeSession<
   TrainerPath<BayesByBackpropPath>
 >
 
-/** A Bayes by Backprop estimator: the trainer base's, with the Bayesian verbs on what it fits. */
-export interface BayesByBackpropEstimator
-  extends Omit<TrainerEstimator<BayesByBackpropHyper, BayesByBackpropPath>, 'fit' | 'with' | 'revive' | 'session'> {
-  session(data: LearnData, options?: IterativeSessionOptions<TrainerPath<BayesByBackpropPath>>): BayesByBackpropSession
-  fit(...args: Parameters<TrainerEstimator<BayesByBackpropHyper, BayesByBackpropPath>['fit']>): BayesByBackpropFitted
-  revive(params: Json): BayesByBackpropFitted
-  with(changes: Partial<BayesByBackpropHyper>): BayesByBackpropEstimator
-}
+/**
+ * A Bayes by Backprop estimator: the trainer base's with typed observables and the Bayesian verbs on what it fits. The
+ * defaults are those of the regressor; the classifier's has a classifier's answers and curves.
+ */
+export type BayesByBackpropEstimator<
+  A = RegressorAnswers,
+  F = RegressorTrainerFitChannels & BayesFitChannels,
+> = ObservableTrainerEstimator<
+  BayesByBackpropHyper,
+  BayesByBackpropPath,
+  BayesByBackpropVerbs,
+  A,
+  F,
+  BayesPredictChannels
+>
+
+/** The classifier's {@link BayesByBackpropEstimator}. */
+export type BayesByBackpropClassifierEstimator = BayesByBackpropEstimator<
+  ClassifierAnswers,
+  ClassifierTrainerFitChannels & BayesFitChannels
+>
 
 const outputsOf = (kind: 'regressor' | 'classifier', data: LearnData): number => {
   if (kind === 'classifier') return Math.max(2, new Set(toFlat(asTensor(data.y ?? [0, 1]))).size)
@@ -293,18 +311,43 @@ function verbsOf(
   }
 }
 
-function bayesByBackpropTrainer(
-  kind: 'regressor' | 'classifier',
-  changes: Partial<BayesByBackpropHyper> = {},
-): BayesByBackpropEstimator {
-  const hyper: BayesByBackpropHyper = {
+/** A query of a Bayesian network: the mean network's output and the spread of the draws from the posterior. */
+function bayesQuery(kind: 'regressor' | 'classifier') {
+  return (
+    model: Module,
+    state: { readonly params: Params; readonly buffers: Params },
+    _data: LearnData,
+    h: BayesByBackpropHyper,
+  ): NetworkSteps<BayesPredictChannels> => {
+    const likelihood = likelihoodOf(kind, h)
+    return (x, step, forward) => ({
+      'query/score': step('query/score', () => likelihood.meanOf(forward()) as Tensor<'float64'>),
+      'query/predictive': step('query/predictive', () => {
+        const options = { likelihood, samples: h.predictSamples, key: makeKey(0) }
+        const p = mcPredictive(model, state.params, x, options)
+        return {
+          mean: p.mean as Tensor<'float64'>,
+          sd: p.sd as Tensor<'float64'>,
+          epistemic: p.epistemic as Tensor<'float64'>,
+        }
+      }),
+    })
+  }
+}
+
+function bayesByBackpropTrainer<A, F>(kind: 'regressor' | 'classifier'): BayesByBackpropEstimator<A, F> {
+  const completed = (changes: Partial<BayesByBackpropHyper>): BayesByBackpropHyper => ({
     ...BAYES_BY_BACKPROP_DEFAULTS,
     ...changes,
     estimator: completeOption(bayesEstimators, changes.estimator ?? BAYES_BY_BACKPROP_DEFAULTS.estimator),
     optimiser: completeOption(optimisers, changes.optimiser ?? BAYES_BY_BACKPROP_DEFAULTS.optimiser),
-  }
-  const base = defineTrainer<BayesByBackpropHyper, BayesByBackpropPath>(
+  })
+  const curves = kind === 'classifier' ? CLASSIFIER_TRAINER_FIT : REGRESSOR_TRAINER_FIT
+  return observableTrainer<BayesByBackpropHyper, BayesByBackpropPath, BayesByBackpropVerbs, A, F, BayesPredictChannels>(
     {
+      channels: { fit: { ...curves, ...BAYES_FIT } as unknown as ChannelTable<F>, predict: BAYES_PREDICT },
+      query: bayesQuery(kind),
+      update: (h, changes) => completed({ ...h, ...changes }),
       name: kind === 'regressor' ? 'bayes-by-backprop-regressor' : 'bayes-by-backprop-classifier',
       kind,
       defaults: BAYES_BY_BACKPROP_DEFAULTS,
@@ -434,15 +477,8 @@ function bayesByBackpropTrainer(
         return out as unknown as Contract<TrainState, BayesByBackpropPath>
       },
     },
-    hyper,
+    completed({}),
   )
-  return {
-    ...base,
-    fit: (data, options) => base.fit(data, options) as BayesByBackpropFitted,
-    revive: (params) => base.revive(params) as BayesByBackpropFitted,
-    session: (data, options) => base.session(data, options) as unknown as BayesByBackpropSession,
-    with: (more) => bayesByBackpropTrainer(kind, { ...hyper, ...more }),
-  }
 }
 
 /**
@@ -480,4 +516,4 @@ export const bayesByBackpropRegressor: BayesByBackpropEstimator = bayesByBackpro
  * bayesByBackpropClassifier.name // => 'bayes-by-backprop-classifier'
  * ```
  */
-export const bayesByBackpropClassifier: BayesByBackpropEstimator = bayesByBackpropTrainer('classifier')
+export const bayesByBackpropClassifier: BayesByBackpropClassifierEstimator = bayesByBackpropTrainer('classifier')

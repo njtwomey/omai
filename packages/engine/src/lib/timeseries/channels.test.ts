@@ -7,6 +7,7 @@ import { filtering } from '../dynamics/index.ts'
 import { key } from '../random/index.ts'
 import { completeOption } from '../space/index.ts'
 import { type Tensor, toFlat } from '../tensor/index.ts'
+import { type Contract, contractSchema, type TraceEvent, validateAgainstSchema } from '../trace/index.ts'
 import * as timeseries from './index.ts'
 
 const series = [0, 0.1, -0.1, 0, 0.1, 5, 5.2, 4.9, 5.1, 5]
@@ -44,7 +45,44 @@ it('has a row for every indexed estimator', () => {
   expect(estimators.every((name) => made[name] !== undefined)).toBe(true)
 })
 
+/** The paths a contract declares that a tape of it does not hold, leaving out the channels of one configuration. */
+function unwritten(session: {
+  readonly contract: unknown
+  run(): { readonly events: readonly TraceEvent[] }
+}): string[] {
+  const contract = session.contract as Readonly<Record<string, { readonly declared?: { readonly when?: string } }>>
+  const schema = contractSchema(session.contract as Contract<unknown>)
+  const { events } = session.run()
+  const written = new Set(
+    events.map((e) => (e.type === 'metric' || e.type === 'tensor' ? e.name : e.type === 'message' ? e.kind : '')),
+  )
+  const declared = [schema.metrics, schema.tensors, schema.messages].flatMap((part) => Object.keys(part))
+  return [
+    ...declared.filter((path) => !written.has(path) && contract[path]?.declared?.when === undefined),
+    ...validateAgainstSchema(events, schema).filter((problem) => !problem.startsWith('undeclared ')),
+  ]
+}
+
 describe('what the filters record', () => {
+  const options = { key: key(3), logs: 'all' as const }
+  const filters = ['extended', 'unscented', 'ensemble'].map((kind) =>
+    timeseries.nonlinearFilter.with({ filter: completeOption(filtering.nonlinearFilters, { kind }) }),
+  )
+  const clouds = ['bootstrap', 'auxiliary'].map((kind) =>
+    timeseries.particleFilter.with({
+      particles: 20,
+      proposal: completeOption(filtering.particleProposals, { kind }),
+    }),
+  )
+
+  it('is written under every path it declares, when all are logged', () => {
+    for (const estimator of [...filters, ...clouds]) {
+      const session = estimator.session(observations, options)
+      session.advance()
+      expect(unwritten(session as never)).toEqual([])
+    }
+  })
+
   it('is the moments of each observation, which are those of the parameters', () => {
     const fitted = timeseries.nonlinearFilter.withObservables({ fit: 'all' }).fit(observations, { key: key(3) })
     const means = fitted.observed['filter/mean'].values.flatMap((m) => toFlat(m))
