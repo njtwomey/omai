@@ -1,6 +1,7 @@
 # Compiled gradients
 
-Status: design only, 2026-12-16. No code has been written. The decisions for the owner are at the end.
+Status, 2026-12-16: approved and built for one case, the radon regression through NUTS. It is off by default. The other
+models, HMC and further loops come next. What was built differs from this note in the ways listed under "As built".
 
 A sampler asks for the value and gradient of the same function thousands of times. Today every call runs the model
 program again, builds the backward pass again, and dispatches every array operation again. This note proposes recording
@@ -19,13 +20,13 @@ one call and replaying the recorded operations.
 
 One gradient of the radon regression (57 observations, 12 parameters), measured on one Mac:
 
-| What runs | Array operations | Time |
-| --- | ---: | ---: |
-| A hand-written loop | none | 0.45 µs |
-| The same density in library array operations, slightly simplified, value only | 30 | 9 µs |
-| The same, with its gradient | 81 | 37 µs |
-| The model, value only | 88 | 49 µs |
-| The model, value and gradient (what NUTS calls) | 215 | 121 µs |
+| What runs                                                                     | Array operations |    Time |
+| ----------------------------------------------------------------------------- | ---------------: | ------: |
+| A hand-written loop                                                           |             none | 0.45 µs |
+| The same density in library array operations, slightly simplified, value only |               30 |    9 µs |
+| The same, with its gradient                                                   |               81 |   37 µs |
+| The model, value only                                                         |               88 |   49 µs |
+| The model, value and gradient (what NUTS calls)                               |              215 |  121 µs |
 
 The time of one gradient is roughly
 
@@ -76,27 +77,27 @@ session(nutsMethod(model), { config: { compile: true } })
 
 A recording treats everything except its declared inputs as fixed.
 
-| Risk | Defence |
-| --- | --- |
-| Model code decides something from a parameter's value | Already impossible: `item()` and `toFlat()` refuse a traced value |
-| Library code does so, through `primalOf` | While recording, such a read refuses the recording, except the two parameter checks in `dists/_validate.ts`, which become operations that raise a flag |
-| An invalid parameter, which today gives a log density of minus infinity | A raised flag or a result that is not finite sends that call the ordinary way, which behaves as today |
-| Something other than the parameters changes between calls: random draws, data batches, a tempering temperature, discrete values in a hybrid sampler | Only methods where nothing else changes may compile: NUTS and HMC first |
-| A closed-over value changes anyway | Compare with the ordinary gradient at a second point when recording, and again every 1,000 calls; on a difference, drop the recording |
-| Code that computes without going through `bind`, so it is not recorded (the scalar shortcut in `tensor/ops/arithmetic.ts`, a few helpers in `tensor/ops/indexing.ts`) | Audit them; switch shortcuts off while recording; the second-point comparison catches a miss |
-| A replay holds every intermediate array, which is large for large data | Release each one after its last use, so memory stays near today's |
+| Risk                                                                                                                                                                  | Defence                                                                                                                                                |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Model code decides something from a parameter's value                                                                                                                 | Already impossible: `item()` and `toFlat()` refuse a traced value                                                                                      |
+| Library code does so, through `primalOf`                                                                                                                              | While recording, such a read refuses the recording, except the two parameter checks in `dists/_validate.ts`, which become operations that raise a flag |
+| An invalid parameter, which today gives a log density of minus infinity                                                                                               | A raised flag or a result that is not finite sends that call the ordinary way, which behaves as today                                                  |
+| Something other than the parameters changes between calls: random draws, data batches, a tempering temperature, discrete values in a hybrid sampler                   | Only methods where nothing else changes may compile: NUTS and HMC first                                                                                |
+| A closed-over value changes anyway                                                                                                                                    | Compare with the ordinary gradient at a second point when recording, and again every 1,000 calls; on a difference, drop the recording                  |
+| Code that computes without going through `bind`, so it is not recorded (the scalar shortcut in `tensor/ops/arithmetic.ts`, a few helpers in `tensor/ops/indexing.ts`) | Audit them; switch shortcuts off while recording; the second-point comparison catches a miss                                                           |
+| A replay holds every intermediate array, which is large for large data                                                                                                | Release each one after its last use, so memory stays near today's                                                                                      |
 
 ## What changes
 
-| Where | Change |
-| --- | --- |
-| `lib/autodiff/compile.ts` | New: record, replay, the fallbacks |
-| `tensor/primitive.ts` (`bind`), shortcuts in `tensor/ops` | A hook to record through |
-| `tensor/traced.ts` (`primalOf`) | A hook that notices a value read while recording |
-| `dists/_validate.ts` | The two checks become operations |
-| `sampling/target.ts` (`target`), `probprog/density.ts` (`potentialEnergy`) | The option, passed through |
+| Where                                                                           | Change                                                                                                                            |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `lib/autodiff/compile.ts`                                                       | New: record, replay, the fallbacks                                                                                                |
+| `tensor/primitive.ts` (`bind`), shortcuts in `tensor/ops`                       | A hook to record through                                                                                                          |
+| `tensor/traced.ts` (`primalOf`)                                                 | A hook that notices a value read while recording                                                                                  |
+| `dists/_validate.ts`                                                            | The two checks become operations                                                                                                  |
+| `sampling/target.ts` (`target`), `probprog/density.ts` (`potentialEnergy`)      | The option, passed through                                                                                                        |
 | `probprog/inference/nuts-method.ts`, `mcmc-methods.ts` (HMC), `_mcmc-driver.ts` | The method setting. The tempering and hybrid samplers share the driver and change things between calls, so it must not reach them |
-| Stage 2 only: a file of fixed-shape loops | Added a few operations at a time; the rest use today's kernels |
+| Stage 2 only: a file of fixed-shape loops                                       | Added a few operations at a time; the rest use today's kernels                                                                    |
 
 Models, distributions' formulas and the sampling algorithms are not touched. The optimisers, the neural networks and the
 other callers of `grad` keep today's path. With the option off, behaviour is the same.
@@ -123,7 +124,6 @@ only calls such as the ensemble sampler's, `vmap`, and generating fused code.
 ## Evidence, and its limits
 
 A throwaway prototype outside the repository recorded one gradient and replayed it.
-
 - **Correctness:** all 26 benchmark models with continuous parameters gave the same value and gradient as today at three
   points other than the recorded one (relative tolerance 1e-8). The 27th, `gaussian-hmm`, has none. Recordings ranged
   from 49 to 1,855 operations.
@@ -131,6 +131,29 @@ A throwaway prototype outside the repository recorded one gradient and replayed 
 - **Speed:** measured on radon only, with 57 observations. The fixed loops in the prototype still called the library for
   four operations.
 - **Not tried:** the fallbacks, the releasing of intermediate arrays, large data, and any sampler run end to end.
+
+## As built
+
+Measured on the radon regression with 57 observations, on one Mac.
+
+| What                    |           Switch off |          Switch on |
+| :---------------------- | -------------------: | -----------------: |
+| One value and gradient  |         about 115 µs |        about 12 µs |
+| NUTS, 2 chains of 1,000 | 3.5 s (centred form) | 0.44 s, same draws |
+
+Values, gradients and draws are identical to the bit with the switch on, off, and on the code from before.
+
+Where it departs from the sections above:
+- `bind` has no hook. The recorder is a second trace under the reverse-mode one, so nothing runs when the switch is off.
+- A value read is refused by the recorded value itself.
+- A primitive offers its fixed-shape loop through an optional field, `Primitive.fixed`. The loops are in
+  `tensor/ops/_fixed.ts` and are used for arrays of up to 1,024 elements.
+- The two checks in `dists/_validate.ts` are not recorded yet. A model that needs them is computed the ordinary way.
+- HMC does not take the setting yet.
+
+One limit is real and worth knowing. A recording treats a closed-over value as fixed. If one changes, up to 1,000 calls
+use the old value before the periodic comparison notices and drops the recording. NUTS builds a fresh recording for each
+run, and nothing but the parameters changes within a run.
 
 ## Decisions
 

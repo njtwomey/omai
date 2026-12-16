@@ -260,8 +260,10 @@ function replay(r: Recording, leaves: readonly Tensor[]): Tensor[] {
     for (let k = 0; k < outputs.length; k++) slots[outputs[k] as number] = out[k]
     for (const slot of dead) slots[slot] = undefined
   }
-  // A result may lie in a loop's storage: the caller gets a copy of its own.
-  return r.outputs.map((i) => (r.loops > 0 ? clone(slots[i] as Tensor) : (slots[i] as Tensor)))
+  // A result may lie in a loop's storage, or be a constant of the recording: the caller gets a copy of its own.
+  return r.outputs.map((i) =>
+    r.loops > 0 || r.template[i] !== undefined ? clone(slots[i] as Tensor) : (slots[i] as Tensor),
+  )
 }
 
 const isFiniteResult = (out: readonly Tensor[]): boolean => out.every((t) => allFinite(t.data as ArrayLike<number>))

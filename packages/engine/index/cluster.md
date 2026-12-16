@@ -13,13 +13,16 @@ Clustering as traced `Algorithm`s with estimators on the iterative base: k-means
 
 - estimator `affinityPropagation`: Affinity propagation clustering by message passing. `src/lib/cluster/exemplar.ts:243` `omai-engine/cluster`
 - estimator `agglomerativeClustering`: Agglomerative clustering with the linkage matrix. `src/lib/cluster/hierarchical.ts:510` `omai-engine/cluster`
+- estimator `birch`: BIRCH clustering: a tree of clustering features, one row at a time. `src/lib/cluster/hierarchical.ts:820` `omai-engine/cluster`
 - estimator `bisectingKMeans`: Bisecting k-means; Elkan and kernel k-means beside it. `src/lib/cluster/kmeans-variants.ts:400` `omai-engine/cluster`
 - estimator `copKMeans`: k-means under must-link and cannot-link constraints. `src/lib/cluster/constrained.ts:245` `omai-engine/cluster`
 - estimator `dbscan`: DBSCAN density clustering. `src/lib/cluster/density.ts:183` `omai-engine/cluster`
 - estimator `elkanKMeans`: k-means with Elkan's triangle-inequality speed-up. `src/lib/cluster/kmeans-variants.ts:455` `omai-engine/cluster`
+- estimator `fuzzyCMeans`: Fuzzy c-means: soft memberships in each cluster. `src/lib/cluster/fuzzy.ts:220` `omai-engine/cluster`
 - estimator `hdbscanClustering`: HDBSCAN with its condensed tree. `src/lib/cluster/density.ts:1263` `omai-engine/cluster`
 - estimator `hdbscanEstimator`: HDBSCAN hierarchical density clustering with noise. `src/lib/cluster/density.ts:1178` `omai-engine/cluster`
 - estimator `kMeans`: k-means with restarts: predict, transform to centre distances, score as minus inertia. `src/lib/cluster/kmeans.ts:508` `omai-engine/cluster`
+- estimator `kMedoids`: k-medoids (PAM, CLARA). `src/lib/cluster/medoids.ts:338` `omai-engine/cluster`
 - estimator `kernelKMeans`: k-means in a kernel's feature space. `src/lib/cluster/kmeans-variants.ts:718` `omai-engine/cluster`
 - estimator `meanShift`: Mean shift: every row climbs the kernel density. `src/lib/cluster/density.ts:1433` `omai-engine/cluster`
 - estimator `miniBatchKMeans`: Mini-batch k-means with restarts; same verbs as kMeans. `src/lib/cluster/kmeans.ts:563` `omai-engine/cluster`

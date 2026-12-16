@@ -310,17 +310,6 @@ export interface MedoidVerbs {
   readonly predict: (x: TensorLike) => Tensor
 }
 
-/**
- * k-medoids (sklearn_extra.cluster.KMedoids, PAM or CLARA) on the iterative base: BUILD then SWAP steps, or a sample
- * per step. New rows take the nearest medoid under the same metric.
- *
- * @index estimator k-medoids (PAM, CLARA).
- * @example
- * ```ts
- * import { kMedoids } from 'omai-engine/cluster'
- * kMedoids.with({ nClusters: 2 }).fit({ x: [[0], [1], [10], [11]] }).params.medoidIndices // => [1, 2]
- * ```
- */
 /** One query of a k-medoids model: the dissimilarity to every medoid, then the nearest. */
 const medoidChain =
   (p: KMedoidsParams): Chain<ClustererAnswers, CentrePredictChannels> =>
@@ -335,6 +324,17 @@ const medoidChain =
     return { answers: { predicted }, channels: { 'query/distances': distances } }
   }
 
+/**
+ * k-medoids (sklearn_extra.cluster.KMedoids, PAM or CLARA) on the iterative base: BUILD then SWAP steps, or a sample
+ * per step. New rows take the nearest medoid under the same metric.
+ *
+ * @index estimator k-medoids (PAM, CLARA).
+ * @example
+ * ```ts
+ * import { kMedoids } from 'omai-engine/cluster'
+ * kMedoids.with({ nClusters: 2 }).fit({ x: [[0], [1], [10], [11]] }).params.medoidIndices // => [1, 2]
+ * ```
+ */
 export const kMedoids: ObservableClusterer<KMedoidsHyper, MedoidState, KMedoidsParams, MedoidVerbs, MedoidFitChannels> =
   observable<
     KMedoidsHyper,

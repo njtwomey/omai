@@ -6,11 +6,13 @@ import { normal } from '../dists/index.ts'
 import {
   type Aval,
   add,
+  arange,
   bind1,
   configureArena,
   definePrimitive,
   div,
   exp,
+  full,
   item,
   log,
   matmul,
@@ -212,6 +214,17 @@ describe('compileValueAndGrad', () => {
     const outer = numbers(compiled(tensor([3, 4])))
     expect(outer).toEqual(numbers(valueAndGrad(f)(tensor([3, 4]))))
     expect(nested).toEqual(numbers(valueAndGrad(f)(tensor([5, 6]))))
+  })
+
+  it('hands out a gradient of its own each call, also one that is the same at every point', () => {
+    // Too large for a fixed-shape loop, so no step keeps storage of its own.
+    const c = arange(2000)
+    const compiled = compileValueAndGrad((x: Value) => sum(mul(x, c)))
+    for (const v of [1, 2, 3]) compiled(full([2000], v))
+    const first = compiled(full([2000], 4)).grad as Tensor
+    ;(first.data as Float64Array)[0] = -999
+    expect(compiled.report()).toMatchObject({ state: 'compiled', loops: 0 })
+    expect(item(sum(compiled(full([2000], 5)).grad as Tensor))).toBe(item(sum(c)))
   })
 
   it('refuses a bad checkEvery', () => {
