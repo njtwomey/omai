@@ -377,8 +377,12 @@ export function structuredVmpAlgorithm(
     return { messages, joint: next, moved }
   }
 
+  // The joint blocks have no bound of their own, so the run neither declares nor records one.
+  const { elbo: _declared, ...declared } = base.schema?.metrics ?? {}
+
   return {
     ...base,
+    schema: { ...base.schema, metrics: declared },
     name: 'structured-vmp',
     config: { ...(base.config as Record<string, Json>), groups: found.map((p) => [...p]) } as Json,
     init: (key) => ({ ...base.init(key), joint: empty }),

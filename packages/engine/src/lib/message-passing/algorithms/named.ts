@@ -169,7 +169,12 @@ export type EpPath = CommonPath | 'mp/evidence'
 export type VmpPath = CommonPath | 'mp/elbo'
 
 const common = {
-  'mp/change': scalar({ from: 'change', description: 'the largest change of a belief over the last completed sweep' }),
+  'mp/change': scalar({
+    from: 'change',
+    description: 'the largest change of a belief over the last completed sweep',
+    direction: 'lower',
+    quantity: 'change',
+  }),
   'mp/sweeps': scalar({ from: 'sweeps', description: 'completed sweeps' }),
   'mp/updates': scalar({ from: 'updates', description: 'messages sent so far' }),
   'mp/improper': scalar({ from: 'improper', description: 'updates that would have made a belief improper, or failed' }),
@@ -215,6 +220,7 @@ export const epContract: Contract<MpState, EpPath> = defineContract({
     from: 'evidence',
     description: 'the EP (Bethe for BP) estimate of the log evidence',
     direction: 'higher',
+    quantity: 'evidence',
   }),
 })
 
@@ -225,7 +231,12 @@ export const epContract: Contract<MpState, EpPath> = defineContract({
  */
 export const vmpContract: Contract<MpState, VmpPath> = defineContract({
   ...common,
-  'mp/elbo': scalar({ from: 'elbo', description: 'the variational lower bound', direction: 'higher' }),
+  'mp/elbo': scalar({
+    from: 'elbo',
+    description: 'the variational lower bound',
+    direction: 'higher',
+    quantity: 'objective',
+  }),
 })
 
 /**

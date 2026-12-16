@@ -15,12 +15,13 @@
 import type { Json } from '../../base/index.ts'
 import { foldIn, type Key, normal, permutation } from '../../random/index.ts'
 import { mul, toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../../trace/index.ts'
 import { ParameterError } from '../core/errors.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import type { Eta } from '../core/types.ts'
 import { advancerOf } from '../engine/_advance.ts'
 import { refreshDefined } from '../engine/_arguments.ts'
+import { lostData } from '../engine/_restart.ts'
 import { propose } from '../engine/_update.ts'
 import { beliefOf, marginalsOf } from '../engine/cavity.ts'
 import { evidenceOf } from '../engine/evidence.ts'
@@ -489,10 +490,15 @@ export function stochasticVmpAlgorithm(g: CompiledGraph, options: StochasticVmpO
     schema: channels({
       metrics: {
         rate: { description: 'the rate of the natural-gradient step' },
-        change: { description: 'the largest change of a global belief over the step' },
+        change: {
+          description: 'the largest change of a global belief over the step',
+          direction: 'lower',
+          quantity: 'change',
+        },
         elbo: {
           description: 'the full-data bound, from a local pass over every row (every elboEvery steps)',
           direction: 'higher',
+          quantity: 'objective',
         },
         rows: { description: 'rows in the minibatch' },
         skipped: {
@@ -503,7 +509,16 @@ export function stochasticVmpAlgorithm(g: CompiledGraph, options: StochasticVmpO
     }),
     init,
     step: (s, ctx) => step(s, ctx),
-    done: (s) => (tol > 0 && s.t > 0 && s.change < tol ? 'converged' : undefined),
+    done: (s) => {
+      // A value that is not a number is never read, so the run would go on as if the row were not there.
+      if (s.t > 0 && lostData(g)) return 'diverged'
+      return tol > 0 && s.t > 0 && s.change < tol ? 'converged' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'an observation or a constant of the graph is not a number'
+      if (status !== 'converged') return undefined
+      return toleranceStop('largest change of a global belief below tolerance', s.change, tol)
+    },
     observe: (s) => ({
       metrics: {
         ...(Number.isFinite(s.rate) ? { rate: s.rate } : {}),

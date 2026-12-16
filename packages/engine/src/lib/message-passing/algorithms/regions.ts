@@ -48,6 +48,7 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  toleranceStop,
 } from '../../trace/index.ts'
 import { assertDamping } from '../core/_messages.ts'
 import { ParameterError } from '../core/errors.ts'
@@ -400,6 +401,8 @@ export const regionContract: Contract<RegionState, RegionPath> = defineContract(
   'rg/change': scalar({
     from: 'change',
     description: 'the largest change of a marginal over the last completed sweep',
+    direction: 'lower',
+    quantity: 'change',
   }),
   'rg/sweeps': scalar({ from: 'sweeps', description: 'completed sweeps' }),
   'rg/updates': scalar({ from: 'updates', description: 'messages sent so far' }),
@@ -407,6 +410,7 @@ export const regionContract: Contract<RegionState, RegionPath> = defineContract(
     from: 'evidence',
     description: 'the region-based (Bethe, Kikuchi or exact) estimate of the log partition function',
     direction: 'higher',
+    quantity: 'evidence',
   }),
   'rg/message': message({
     from: 'message',
@@ -644,10 +648,18 @@ export function regionBpAlgorithm(g: RegionGraph, options: RegionBpOptions = {})
     } as Json,
     schema: channels({
       metrics: {
-        change: { description: 'the largest change of a marginal over the last completed sweep' },
+        change: {
+          description: 'the largest change of a marginal over the last completed sweep',
+          direction: 'lower',
+          quantity: 'change',
+        },
         sweeps: { description: 'completed sweeps' },
         updates: { description: 'messages sent so far' },
-        evidence: { description: 'the region-based estimate of the log partition function', direction: 'higher' },
+        evidence: {
+          description: 'the region-based estimate of the log partition function',
+          direction: 'higher',
+          quantity: 'evidence',
+        },
       },
       messages: {
         message: { description: 'a message from a region to a region it contains' },
@@ -688,6 +700,11 @@ export function regionBpAlgorithm(g: RegionGraph, options: RegionBpOptions = {})
       if (state.messages.some((m) => m.some((v) => Number.isNaN(v)))) return 'diverged'
       if (state.sweeps >= 1 && state.cursor === 0 && state.change < o.tol) return 'converged'
       return state.sweeps >= o.maxSweeps ? 'completed' : undefined
+    },
+    reason: (state, _t, status) => {
+      if (status === 'diverged') return 'a message is not a number'
+      if (status === 'converged') return toleranceStop('largest marginal change below tolerance', state.change, o.tol)
+      return 'the sweep budget ran out'
     },
     observe: (state) => {
       const marginals = marginalsOf(g, plan, state)

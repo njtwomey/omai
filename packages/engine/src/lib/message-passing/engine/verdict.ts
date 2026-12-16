@@ -6,7 +6,7 @@
 import type { RunStatus } from '../../trace/index.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import { residualUnresolved } from './_cavities.ts'
-import { allFinite, largestOf, restartDiffers } from './_restart.ts'
+import { allFinite, largestOf, lostData, restartDiffers } from './_restart.ts'
 import { beliefOf } from './cavity.ts'
 import type { EngineSettings, MpState } from './state.ts'
 
@@ -26,6 +26,7 @@ export interface MpVerdict {
  * is `converged` with the count in the reason (the stall is not an artifact of its first trajectory: the usual skip of an
  * update with an improper cavity, which leaves that message as it was). A fixed point with a belief that has no density is
  * `failed` with the reason `degenerate`; messages that are not finite are `diverged`; a run that reaches the sweep cap (counted from its last restart) is `completed`.
+ * A run of a graph with an observation or a constant that is not a number is `diverged` when it ends, whatever its messages did.
  *
  * @param g - The compiled graph.
  * @param state - A state of a run.
@@ -33,6 +34,18 @@ export interface MpVerdict {
  * @returns The status and the reason.
  */
 export function mpVerdict(
+  g: CompiledGraph,
+  state: MpState,
+  s: Pick<EngineSettings, 'tol' | 'maxSweeps' | 'schedule' | 'projection'> &
+    Partial<Pick<EngineSettings, 'damping' | 'restarts'>>,
+): MpVerdict {
+  const verdict = messageVerdict(g, state, s)
+  if (verdict.status === undefined || !lostData(g)) return verdict
+  return { status: 'diverged', reason: 'an observation or a constant of the graph is not a number' }
+}
+
+/** The verdict from the messages alone. */
+function messageVerdict(
   g: CompiledGraph,
   state: MpState,
   s: Pick<EngineSettings, 'tol' | 'maxSweeps' | 'schedule' | 'projection'> &
