@@ -8,8 +8,7 @@
  */
 
 import { arange, lessEqual, logicalNot, maskedSelect, sum, take, toFlat, type Value } from '../../tensor/index.ts'
-import type { Algorithm } from '../../trace/index.ts'
-import { runAlgorithm } from '../../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, type TraceTarget, traceTarget } from '../../trace/index.ts'
 import { logLeaf, splitProbability, type TreePrior, treePrior } from './prior.ts'
 import { type BayesSplitSearch, searchBayesSplits } from './search.ts'
 import { type BayesData, type BayesTree, bayesLeaf, bayesSplit, column, type FittedLeaf, fittedLeaves } from './tree.ts'
@@ -207,6 +206,17 @@ export function bayesGrowAlgorithm(
   return {
     name: 'bayesGrow',
     config: { ...prior, maxSplits: Number.isFinite(maxSplits) ? maxSplits : -1 },
+    schema: channels({
+      metrics: {
+        'bayesTree/leaves': { description: 'leaves of the tree' },
+        'bayesTree/logEvidence': {
+          description: 'log evidence of the leaves',
+          direction: 'higher',
+          quantity: 'evidence',
+        },
+      },
+      messages: { 'bayesTree/split': { description: 'the split just made and its posterior odds' } },
+    }),
     init: () => ({ nodes: [born(data, prior, 0, -1, 0, undefined)], steps: [] }),
     step: (state, ctx) => {
       const open = openLeaves(state.nodes)
@@ -246,6 +256,7 @@ export function bayesGrowAlgorithm(
     },
     done: (state) =>
       state.steps.length >= maxSplits || openLeaves(state.nodes).length === 0 ? 'converged' : undefined,
+    reason: (state) => (state.steps.length >= maxSplits ? 'the number of splits asked for is made' : 'no split pays'),
   }
 }
 
@@ -309,9 +320,9 @@ export interface GrownBayesTree {
  */
 export function growBayesTree(
   data: BayesData,
-  options: { readonly prior?: TreePrior; readonly maxSplits?: number } = {},
+  options: { readonly prior?: TreePrior; readonly maxSplits?: number } & TraceTarget = {},
 ): GrownBayesTree {
-  const run = runAlgorithm(bayesGrowAlgorithm(data, options), { maxSteps: 10_000 })
+  const run = runAlgorithm(bayesGrowAlgorithm(data, options), { maxSteps: 10_000, ...traceTarget(options) })
   const tree = treeAfter(run.state)
   return {
     tree,

@@ -14,7 +14,7 @@ import { linalg } from '../numerics/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { empiricalCovariance, ranksOf, standardise } from '../stats/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import type { Algorithm } from '../trace/index.ts'
+import type { Algorithm, TraceTarget } from '../trace/index.ts'
 import {
   type GraphicalLassoAlgorithmOptions,
   type GraphicalLassoPenalty,
@@ -222,7 +222,7 @@ export function glassoNonparanormalAlgorithm(
 export function glassoNonparanormal(
   x: TensorLike,
   alpha: GraphicalLassoPenalty,
-  options: GlassoNonparanormalOptions = {},
+  options: GlassoNonparanormalOptions & TraceTarget = {},
 ): GraphicalLassoState & { readonly nIter: number; readonly correlation: number[][] } {
   const correlation = nonparanormalCorrelation(x, options)
   return { ...graphicalLasso(correlation, alpha, options), correlation }

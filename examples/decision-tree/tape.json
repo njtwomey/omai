@@ -807,7 +807,8 @@
             "runId": "decision-tree-classifier:0",
             "status": "converged",
             "steps": 9,
-            "summary": {}
+            "summary": {},
+            "reason": "no node is left to split"
           }
         ]
       },

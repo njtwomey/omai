@@ -30,7 +30,15 @@ import { foldIn, type Key, permutation } from '../random/index.ts'
 import { bool, choice, dict, int } from '../space/index.ts'
 import { empiricalCovariance } from '../stats/index.ts'
 import { asTensor, item, type TensorLike, toArray } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import {
   type CovarianceModel,
@@ -492,7 +500,14 @@ export function graphicalLassoSelectionAlgorithm(
       }
       return { ...st, entries, warm: reset, cursor, stage: 'final', precision }
     },
-    done: (st) => (st.stage === 'done' ? 'converged' : undefined),
+    done: (st) => {
+      if (st.stage !== 'done') return undefined
+      return st.entries.some((e) => Number.isFinite(e.criterion)) ? 'converged' : 'diverged'
+    },
+    reason: (st, _t, status) => {
+      if (status === 'diverged') return 'the criterion is not finite at any penalty'
+      return status === 'converged' ? `the penalty ${st.chosen} is chosen by ${method}` : undefined
+    },
     observe: (st) => {
       const last = st.entries[st.entries.length - 1]
       return {
@@ -658,11 +673,15 @@ export function selectionRecords(
  */
 export function selectGraphicalLassoPenalty(
   x: TensorLike,
-  options: PenaltySelectionOptions = {},
+  options: PenaltySelectionOptions & TraceTarget = {},
   key?: Key,
 ): PenaltySelection & { readonly records: readonly [CrossValidationCurve, RegularisationPath] } {
   const algorithm = graphicalLassoSelectionAlgorithm(x, options)
-  const out = runAlgorithm(algorithm, { maxSteps: 10_000, ...(key === undefined ? {} : { key }) })
+  const out = runAlgorithm(algorithm, {
+    maxSteps: 10_000,
+    ...(key === undefined ? {} : { key }),
+    ...traceTarget(options),
+  })
   const selection = penaltySelectionOf(out.state, options)
   return { ...selection, records: selectionRecords(selection) }
 }

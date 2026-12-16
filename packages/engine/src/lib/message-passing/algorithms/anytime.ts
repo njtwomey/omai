@@ -139,6 +139,10 @@ export function runAnytimeWith<S, P>(
     if (now - started >= options.budgetMs) status = 'budget'
   }
   report(slice, options.clock())
-  if (options.run !== undefined && slice.status !== undefined) options.run.end(slice.status, slice.t)
+  if (options.run !== undefined && slice.status !== undefined) {
+    const why = algorithm.reason?.(slice.state, slice.t, slice.status)
+    const { reason, ...numbers } = typeof why === 'string' ? { reason: why } : (why ?? { reason: undefined })
+    options.run.end(slice.status, slice.t, numbers, reason)
+  }
   return { state: slice.state, t: slice.t, status, snapshot: snapshotOf(slice.state), snapshots: reports, slice }
 }

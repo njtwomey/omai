@@ -115,8 +115,9 @@ export function grabCutAlgorithm(
     config: { components: K, gamma, rect: [...rect] } as Json,
     schema: channels({
       metrics: {
-        energy: { description: 'the energy of the minimum cut', direction: 'lower' },
+        energy: { description: 'the energy of the minimum cut', direction: 'lower', quantity: 'objective' },
         foreground: { description: 'foreground pixels' },
+        changed: { description: 'pixels that changed side in the cut', direction: 'lower', quantity: 'change' },
       },
       tensors: { mask: { role: 'state', description: 'the foreground mask', shape: ['h', 'w'] } },
     }),
@@ -155,9 +156,21 @@ export function grabCutAlgorithm(
       for (let p = 0; p < n; p++) if (mask[p] !== s.mask[p]) changed++
       return { mask, energy: cut.value, iteration: s.iteration + 1, changed }
     },
-    done: (s) => (s.iteration > 0 && s.changed === 0 ? 'converged' : undefined),
+    done: (s) => {
+      if (s.iteration === 0) return undefined
+      if (!Number.isFinite(s.energy)) return 'diverged'
+      return s.changed === 0 ? 'converged' : undefined
+    },
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'the energy of the cut is not finite'
+      return status === 'converged' ? 'no pixel changes side' : undefined
+    },
     observe: (s) => ({
-      metrics: { energy: Number.isFinite(s.energy) ? s.energy : -1, foreground: s.mask.reduce((a, b) => a + b, 0) },
+      // Before the first cut there is no energy and nothing has changed side.
+      metrics: {
+        ...(s.iteration > 0 ? { energy: s.energy, changed: s.changed } : {}),
+        foreground: s.mask.reduce((a, b) => a + b, 0),
+      },
       tensors: { mask: { role: 'state', value: Array.from(s.mask), shape: [h, w] } },
     }),
   }

@@ -855,6 +855,7 @@ export function obliqueGrowAlgorithm(data: TreeData, options: ObliqueTreeHyper):
       )
     },
     done: (s) => (s.decided >= s.nodes.length ? 'converged' : undefined),
+    reason: () => 'every node is decided',
     observe: (s) => ({ metrics: { ...summary(s.nodes), decrease: s.decrease } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ObliqueGrowState,

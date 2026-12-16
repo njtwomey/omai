@@ -10,9 +10,19 @@
 import { OmaiError } from '../base/index.ts'
 import type { Point2 } from '../numerics/geometry/index.ts'
 import { dgesvd } from '../numerics/linalg/index.ts'
-import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+  withContract,
+} from '../trace/index.ts'
 import { f32, type PointsLike, pointsOf } from './_image.ts'
-import type { GeomPath } from './greedy-contract.ts'
+import { type GeomPath, geomContract } from './greedy-contract.ts'
 import { convexHull } from './hull.ts'
 
 /** A rotated rectangle (cv::RotatedRect): centre, size [width, height] and angle in degrees. */
@@ -251,6 +261,10 @@ export function minEnclosingCircleAlgorithm(points: PointsLike): Algorithm<Enclo
   return {
     name: 'vision/min-enclosing-circle',
     config: { points: n },
+    schema: withContract(channels({}), {
+      'geom/circle': geomContract['geom/circle'],
+      'geom/points': geomContract['geom/points'],
+    }),
     init: () => {
       if (n === 0) return { center: [0, 0], radius: 0, next: 0, count: 0 }
       if (n === 1) return { center: [(pts[0] as Point2)[0], (pts[0] as Point2)[1]], radius: 0, next: 1, count: 1 }
@@ -280,7 +294,12 @@ export function minEnclosingCircleAlgorithm(points: PointsLike): Algorithm<Enclo
       ctx.log('geom/points', i + 1)
       return { center: c, radius: r, next: i + 1, count: i + 1 }
     },
-    done: (s) => (s.next >= n ? 'converged' : undefined),
+    done: (s) => {
+      if (s.next < n) return undefined
+      return divergedIfNotFinite(s.center, s.radius) ?? 'converged'
+    },
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the circle is not finite' : 'every point has been checked against the circle',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as EnclosingCircleState,
   }
@@ -323,9 +342,15 @@ export function enclosingCircleOf(state: EnclosingCircleState): {
  * [center, Math.round(radius * 1e3) / 1e3] // => [[2, 0], 2]
  * ```
  */
-export function minEnclosingCircle(points: PointsLike): { readonly center: [number, number]; readonly radius: number } {
+export function minEnclosingCircle(
+  points: PointsLike,
+  options: TraceTarget = {},
+): { readonly center: [number, number]; readonly radius: number } {
   return enclosingCircleOf(
-    runAlgorithm(minEnclosingCircleAlgorithm(points), { maxSteps: Number.MAX_SAFE_INTEGER }).state,
+    runAlgorithm(minEnclosingCircleAlgorithm(points), {
+      maxSteps: Number.MAX_SAFE_INTEGER,
+      ...traceTarget(options),
+    }).state,
   )
 }
 

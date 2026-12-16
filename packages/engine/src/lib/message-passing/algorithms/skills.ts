@@ -22,6 +22,8 @@ import {
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
+  traceTarget,
 } from '../../trace/index.ts'
 import { type CompiledGraph, compileGraph } from '../core/graph.ts'
 import { gaussianPrior } from '../core/priors.ts'
@@ -402,7 +404,11 @@ export function trueskillThroughTimeAlgorithm(
     history,
     schema: channels({
       metrics: {
-        change: { description: 'the largest change of a belief over the last completed sweep' },
+        change: {
+          description: 'the largest change of a belief over the last completed sweep',
+          direction: 'lower',
+          quantity: 'change',
+        },
         sweep: { description: 'completed sweeps (a forward and a backward pass each)' },
         match: { description: 'the match just updated (-1 for a prior or a drift)' },
       },
@@ -438,6 +444,7 @@ export function trueskillThroughTimeAlgorithm(
       return stateOf(mp, block, status, skills)
     },
     done: (s, t) => (verdicts.has(s.mp) ? verdicts.get(s.mp) : inner.done?.(s.mp, t)),
+    reason: (s, t, status) => inner.reason?.(s.mp, t, status),
     observe: (s) => ({
       metrics: { sweep: s.sweep, match: s.match, ...(Number.isFinite(s.change) ? { change: s.change } : {}) },
     }),
@@ -463,7 +470,8 @@ export interface SkillHistory {
  * until no belief moves by more than `tol`. Returns every skill and each player's learning curve.
  *
  * @param matches - The matches.
- * @param options - Players, priors, beta, gamma, draw probability, tolerance and the sweep cap.
+ * @param options - Players, priors, beta, gamma, draw probability, tolerance and the sweep cap, and where to trace the
+ *   run (`tracer`, `policy`, `parent`).
  * @returns The skills, the learning curves, the sweeps and the status.
  * @throws OmaiError with code `value` as {@link trueskillThroughTimeGraph}.
  * @concept expectation-propagation
@@ -476,7 +484,10 @@ export interface SkillHistory {
  * h.curves[0]?.map((s) => s.mean > 0) // => [true, true, true]
  * ```
  */
-export function trueskillThroughTime(matches: readonly SkillMatch[], options: SkillHistoryOptions = {}): SkillHistory {
+export function trueskillThroughTime(
+  matches: readonly SkillMatch[],
+  options: SkillHistoryOptions & TraceTarget = {},
+): SkillHistory {
   const history = trueskillThroughTimeGraph(matches, options)
   const maxSweeps = options.maxSweeps ?? 100
   const alg = epAlgorithm(history.graph, {
@@ -486,7 +497,7 @@ export function trueskillThroughTime(matches: readonly SkillMatch[], options: Sk
     tol: options.tol ?? 1e-6,
     maxSweeps,
   })
-  const r = runAlgorithm(alg, { maxSteps: maxSweeps + 1 })
+  const r = runAlgorithm(alg, { maxSteps: maxSweeps + 1, ...traceTarget(options) })
   const skills = estimates(history, r.state)
   const players = skills.reduce((m, s) => Math.max(m, s.player + 1), options.players ?? 0)
   // Each player's skills in the order of the periods, in one pass.

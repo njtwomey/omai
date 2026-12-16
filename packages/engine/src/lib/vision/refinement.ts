@@ -4,13 +4,34 @@
  * reprojection error, and the whole state serialises.
  */
 import type { Json } from '../base/index.ts'
-import { type LevenbergMarquardtState, levenbergMarquardtAlgorithm } from '../optim/index.ts'
+import { infNorm, type LevenbergMarquardtState, levenbergMarquardtAlgorithm } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import type { Value } from '../tensor/index.ts'
-import { type Algorithm, type StepContext, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channels,
+  defineContract,
+  type StepContext,
+  scalar,
+  stateFromJson,
+  stateToJson,
+  tensor,
+  withContract,
+} from '../trace/index.ts'
 
 /** The paths every stepped refinement logs. */
 export type RefinementPath = 'refine/cost' | 'refine/reprojectionError' | 'refine/parameters'
+
+/** What a stepped refinement logs. */
+const refinementContract: Contract<unknown, RefinementPath> = defineContract({
+  'refine/cost': scalar({ description: 'half the sum of squared residuals', direction: 'lower' }),
+  'refine/reprojectionError': scalar({
+    description: 'root-mean-square reprojection error in pixels',
+    direction: 'lower',
+  }),
+  'refine/parameters': tensor({ role: 'state', shape: ['parameters'], description: 'the parameters of the geometry' }),
+})
 
 /** A refinement's state: the solver's, the geometry decoded from its iterate, the error and the iteration. */
 export interface RefinementState<D> {
@@ -59,9 +80,27 @@ export function steppedRefinement<D>(
     rms: Math.sqrt((4 * solver.value) / Math.max(1, solver.residuals.length)),
     iteration,
   })
+  const limit = `maximum number of refinement iterations (${maxIterations}) reached`
   return {
     name,
     config,
+    schema: withContract(
+      channels({
+        metrics: {
+          cost: { description: 'half the sum of squared residuals', direction: 'lower', quantity: 'objective' },
+          gradNorm: {
+            description: 'the largest entry of the gradient of the cost',
+            direction: 'lower',
+            quantity: 'stationarity',
+          },
+          reprojectionError: { description: 'root-mean-square reprojection error in pixels', direction: 'lower' },
+        },
+        tensors: {
+          parameters: { role: 'param', shape: ['parameters'], description: 'the parameters of the geometry' },
+        },
+      }),
+      refinementContract,
+    ),
     init: (key: Key) => view(inner.init(key), 0),
     step: (s, ctx) => {
       const solver = inner.step(s.solver, ctx as unknown as StepContext)
@@ -72,8 +111,13 @@ export function steppedRefinement<D>(
       return next
     },
     done: (s, t) => (s.iteration >= maxIterations ? 'completed' : inner.done?.(s.solver, t)),
+    reason: (s, t, status) => (s.iteration >= maxIterations ? limit : inner.reason?.(s.solver, t, status)),
     observe: (s) => ({
-      metrics: { cost: s.solver.value, reprojectionError: s.rms },
+      metrics: {
+        cost: s.solver.value,
+        gradNorm: infNorm(s.solver.grad),
+        reprojectionError: s.rms,
+      },
       tensors: { parameters: { role: 'param', value: s.solver.x } },
     }),
     serialise: (s) => stateToJson(s),
