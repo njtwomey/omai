@@ -2,7 +2,7 @@
  * The observability conformance check, in the style of `checkPrimitive`: a helper in the core that a test file in each domain
  * calls over a table of cases, one per method, so that what a method declares, what it emits and how it says it ended are
  * checked the same way for every method, and a new method cannot add a gap that an old one has fixed. A case is built
- * with `solverCase`, `onlineCase`, `bayesianCase`, `methodCase`, `contractCase`, `estimatorCase` or `pathCase` (the kind of method, and what is
+ * with `solverCase`, `onlineCase`, `bayesianCase`, `trainerCase`, `simulationCase`, `methodCase`, `contractCase`, `estimatorCase` or `pathCase` (the kind of method, and what is
  * run: an algorithm, a method run as a session, an estimator fitted, or a function that is handed a tracer);
  * `checkObservables` runs it and returns the problems, each a string that begins with the rule that found it
  * (`R2.shape: ...`). The rules, and which of them a kind of method needs, are one table, `observableRules`; the checklist they
@@ -30,9 +30,11 @@ import { recorder, type Tracer } from './tracer.ts'
  * function; an `estimator` is a fitted model; a `path` function returns a grid of fits (a regularisation path, a
  * cross-validation sweep); an `online` learner updates on each example it is given; a `bayesian` method keeps a posterior
  * or maximises an evidence; a `trainer` fits the weights of a neural network by minibatches, and must report its loss and
- * the global norm of its gradient (rule R3 reads a gradient norm, not a change, as its stop test).
+ * the global norm of its gradient (rule R3 reads a gradient norm, not a change, as its stop test); a `simulation` runs a
+ * system forward (an integrator, a time-stepping solver, an automaton, a control loop) to a time or a step count, and has
+ * no objective and no stop test of its own, so rule R3 does not apply to it.
  */
-export type ObservableKind = 'solver' | 'estimator' | 'path' | 'online' | 'bayesian' | 'trainer'
+export type ObservableKind = 'solver' | 'estimator' | 'path' | 'online' | 'bayesian' | 'trainer' | 'simulation'
 
 /** The rules, by the number the audit gave them (`docs/observability/optim-linear.md`, section 7). */
 export type RuleId = 'R0' | 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7' | 'R8' | 'R9' | 'R10'
@@ -80,6 +82,7 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
       online: 'required',
       bayesian: 'required',
       trainer: 'required',
+      simulation: 'required',
     },
   },
   R1: {
@@ -93,6 +96,7 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
       online: 'required',
       bayesian: 'required',
       trainer: 'required',
+      simulation: 'required',
     },
   },
   R2: {
@@ -107,6 +111,7 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
       online: 'required',
       bayesian: 'required',
       trainer: 'required',
+      simulation: 'required',
     },
   },
   R3: {
@@ -123,6 +128,9 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
       },
       bayesian: 'required',
       trainer: 'required',
+      simulation: {
+        na: 'a simulation runs a system forward to a time or a step count: it has no objective and no stop test (what it conserves or measures is a state quantity, not an objective)',
+      },
     },
   },
   R4: {
@@ -136,6 +144,7 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
       online: 'required',
       bayesian: 'required',
       trainer: 'required',
+      simulation: 'required',
     },
   },
   R5: {
@@ -149,6 +158,7 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
       online: 'required',
       bayesian: 'required',
       trainer: 'required',
+      simulation: 'required',
     },
   },
   R6: {
@@ -162,6 +172,7 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
       online: 'optional',
       bayesian: 'optional',
       trainer: 'optional',
+      simulation: 'optional',
     },
   },
   R7: {
@@ -176,6 +187,7 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
       online: 'required',
       bayesian: 'required',
       trainer: 'required',
+      simulation: 'required',
     },
   },
   R8: {
@@ -190,6 +202,7 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
       online: 'optional',
       bayesian: 'optional',
       trainer: 'optional',
+      simulation: 'optional',
     },
   },
   R9: {
@@ -204,6 +217,7 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
       online: 'required',
       bayesian: 'required',
       trainer: 'required',
+      simulation: 'required',
     },
   },
   R10: {
@@ -218,6 +232,7 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
       online: 'required',
       bayesian: 'required',
       trainer: 'required',
+      simulation: 'required',
     },
   },
 }
@@ -396,6 +411,31 @@ export function trainerCase<S, K extends string>(
   options: CaseOptions = {},
 ): ObservableCase {
   return algorithmCase('trainer', id, make, options)
+}
+
+/**
+ * A case of kind `simulation`: an algorithm that runs a system forward in time or by a step count with nothing to minimise
+ * and no tolerance to meet (a flow, a time-stepping PDE solver, an automaton, a control loop, an iterated map). Rule R3 does
+ * not apply; what the rules ask of it is the rest: that it declares what it emits, says why it ended, ends `diverged` (not
+ * `completed`) when the state leaves the finite numbers, and logs nothing when nobody is watching.
+ *
+ * @param id - The export it exercises, then `:variant` for another configuration of the same export.
+ * @param make - Builds the algorithm on a small system (a fresh one each time).
+ * @param options - Step budget, failure fixture, rules that do not apply.
+ * @returns The case.
+ * @example
+ * ```ts
+ * import { simulationCase } from 'omai-engine/trace'
+ * const counter = { name: 'count', config: {}, init: () => 0, step: (n: number) => n + 1 }
+ * simulationCase('count', () => counter, { steps: 3 }).kind // => 'simulation'
+ * ```
+ */
+export function simulationCase<S, K extends string>(
+  id: string,
+  make: () => Algorithm<S, K>,
+  options: CaseOptions = {},
+): ObservableCase {
+  return algorithmCase('simulation', id, make, options)
 }
 
 /**
