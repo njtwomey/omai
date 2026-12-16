@@ -139,21 +139,20 @@ the chosen channels beside it. With a `policy` too, the policy says what is reco
 leaves out throws.
 
 To give an algorithm a table:
-
 1. Write the interface of its channels and the `ChannelTable` of it beside the algorithm.
 2. Declare the names in the factory's return type: `Algorithm<State, keyof Channels>`.
 3. Annotate `observe` with `ObservationOf<Channels>`, when it has one.
 4. Add a row to the domain's test (`testing/algorithm-channels.ts`).
 
-| mistake                                                     | found                                          |
-| ----------------------------------------------------------- | ---------------------------------------------- |
-| a table with a name too many or too few for the algorithm   | by the compiler                                |
-| a table whose kind or dtype differs from its interface      | by the compiler                                |
-| `ctx.log` of a name the algorithm does not declare          | by the compiler                                |
-| an annotated `observe` with an extra name, or a wrong kind  | by the compiler                                |
-| an unannotated `observe` with an extra name                 | by the row's test: TypeScript lets it through  |
-| a declared name that is never written                       | by the row's test                              |
-| `ctx.log` of a value of another kind than the table says    | when read, by `readChannel`, and by the test   |
+| mistake                                                    | found                                         |
+| ---------------------------------------------------------- | --------------------------------------------- |
+| a table with a name too many or too few for the algorithm  | by the compiler                               |
+| a table whose kind or dtype differs from its interface     | by the compiler                               |
+| `ctx.log` of a name the algorithm does not declare         | by the compiler                               |
+| an annotated `observe` with an extra name, or a wrong kind | by the compiler                               |
+| an unannotated `observe` with an extra name                | by the row's test: TypeScript lets it through |
+| a declared name that is never written                      | by the row's test                             |
+| `ctx.log` of a value of another kind than the table says   | when read, by `readChannel`, and by the test  |
 
 The tables so far are in `lib/graph`: `powerChannels` (eigenvector centrality, Katz, PageRank, HITS), `bfsChannels`,
 `dfsChannels`, `labelPropagationChannels` and `spanningTreeChannels` (Kruskal, Prim, Boruvka).
