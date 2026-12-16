@@ -209,6 +209,7 @@ export function caveAlgorithm(options: CaveOptions = {}): Algorithm<CaveState> {
       return { wall, generation: s.generation + 1 }
     },
     done: (s) => (s.generation >= generations ? 'converged' : undefined),
+    reason: (s, _t, status) => (status === 'converged' ? `ran all ${s.generation} generations` : undefined),
     observe: (s) => ({
       metrics: { wallFraction: s.wall.reduce((a, b) => a + b, 0) / (rows * cols) },
       tensors: { wall: { role: 'state', value: s.wall, shape: [rows, cols] } },
