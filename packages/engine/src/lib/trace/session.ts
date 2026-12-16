@@ -14,6 +14,7 @@ import { captureState } from './_capture.ts'
 import { closeRun, failRun } from './_end.ts'
 import { keyTags } from './_keys.ts'
 import { type Algorithm, initialSlice, runAlgorithm, runFor, type Slice, type SliceBudget } from './algorithm.ts'
+import { channelSources, standardChannels } from './channels.ts'
 import { seek } from './checkpoint.ts'
 import {
   type Contract,
@@ -21,12 +22,15 @@ import {
   type Derived,
   type EventSchedule,
   type Hook,
+  Log,
+  type LogSpec,
   type Resolved,
   resolve,
   type Subscription,
 } from './contract.ts'
 import type { CheckpointEvent, Run, RunStatus } from './events.ts'
 import { gated, logContext, type Scheduler, scheduler } from './logging.ts'
+import type { TimingChoice, TimingSpan } from './timing.ts'
 import { nullTracer, type Recorder, type RunHandle, recorder, startRun } from './tracer.ts'
 
 /** A method's configuration: its knobs' values. */
@@ -171,6 +175,29 @@ export interface SessionOptions<S, C extends Config, K extends string = string> 
   readonly past?: boolean
   /** Start from a state at a step instead of `init` (forks). */
   readonly start?: { readonly state: S; readonly t: number }
+  /**
+   * Time the run on the `timing` path, which the session adds to the contract: `init`, each `step` (thinned as
+   * `every` says), `conclude` and the whole `fit`, and whatever the algorithm times with `ctx.span`. The clock is the
+   * caller's. Without this nothing is measured.
+   */
+  readonly timing?: TimingChoice
+}
+
+/** A subscription with the `timing` path added to whatever was asked for. */
+function withTiming<S>(
+  contract: Contract<S>,
+  asked: Subscription,
+  fallback: Subscription | undefined,
+  { clock: _clock, ...thinned }: TimingChoice,
+): Subscription {
+  const chosen = asked === 'defaults' ? (fallback ?? 'off') : asked
+  const rest: Readonly<Record<string, LogSpec | unknown>> =
+    chosen === 'all'
+      ? Object.fromEntries(resolve(contract, 'all').logs.map((l) => [l.path, l.spec]))
+      : chosen === 'off' || chosen === 'defaults'
+        ? {}
+        : chosen
+  return { ...rest, timing: Log({ ...thinned, detail: 'full' }) } as Subscription
 }
 
 /**
@@ -271,14 +298,25 @@ export function session<S, C extends Config, K extends string = string>(
   const total = options.steps ?? 1000
   const checkpointEvery = options.checkpointEvery ?? Math.max(1, Math.floor(total / 100))
   const makeKeyOf = foldIn(root, keyTags.make)
-  const contract = contractOf(method, config, makeKeyOf)
+  const timing = options.timing
+  const declared = contractOf(method, config, makeKeyOf)
+  // The `timing` path is in the contract only of a timed run: one without a clock has nothing to say on it.
+  const contract =
+    timing === undefined
+      ? declared
+      : ({ ...declared, timing: channelSources(standardChannels).timing } as unknown as Contract<S, K>)
   if (unchecked.has(method)) {
     checkContract(method, contract)
     unchecked.delete(method)
   }
   const past = options.past !== false
   const fallback = defaultsOf(method, contract)
-  const resolved: Resolved<S> = resolve<S, K>(contract, options.logs ?? 'defaults', {
+  const asked: Subscription = (options.logs as Subscription | undefined) ?? 'defaults'
+  const subscription =
+    timing === undefined
+      ? asked
+      : withTiming(contract as Contract<S>, asked, fallback as Subscription | undefined, timing)
+  const resolved: Resolved<S> = resolve<S, K>(contract, subscription as Subscription<K>, {
     ...(fallback === undefined ? {} : { defaults: fallback }),
     ...(method.hooks === undefined ? {} : { hooks: method.hooks }),
     ...(past ? { checkpointInterval: checkpointEvery } : {}),
@@ -304,6 +342,7 @@ export function session<S, C extends Config, K extends string = string>(
   let stoppedFor: string | undefined
   // A hook's `stop(reason)`: the first one ends the run after the step, and its reason is the end event's.
   const control = {
+    ...(timing === undefined ? {} : { clock: timing.clock }),
     stop: (reason: string): void => {
       if (stopped !== undefined) return
       stopped = 'stopped'
@@ -320,19 +359,30 @@ export function session<S, C extends Config, K extends string = string>(
       logs.log(l.path, l.source.compute(state, l.spec.args))
     }
   }
+  // The spans of `init`, `conclude` and the whole run are kept whatever the steps' schedule.
+  let began: number | undefined
+  const kept = (t: number, label: string, start: number): void => {
+    const record: TimingSpan = { label, start, duration: (timing as TimingChoice).clock() - start }
+    rec?.emit({ type: 'message', runId: run.runId, step: t, kind: 'timing', payload: record })
+  }
   // The step the algorithm last reached: a throw inside step t ends the run with t steps taken.
   let reached = startAt
   const algorithm: Algorithm<S> = {
     ...raw,
     init: (k) => {
+      began = timing?.clock()
       const s = raw.init(k, (path) => sched.entry(path) !== undefined)
+      if (began !== undefined) kept(0, 'init', began)
       derive(s, 0)
       return s
     },
     step: (s, ctx) => {
       reached = ctx.t
+      // A fork has no `init`: its run begins at its first step.
+      began ??= timing?.clock()
       const logs = logContext(run, resolved, sched, ctx.t, control)
-      const next = raw.step(s, { ...ctx, log: logs.log, wants: logs.wants, emit: logs.emit, taps: logs.taps })
+      const inner = { ...ctx, log: logs.log, wants: logs.wants, emit: logs.emit, taps: logs.taps, span: logs.span }
+      const next = logs.span('step', () => raw.step(s, inner))
       derive(next, ctx.t + 1)
       reached = ctx.t + 1
       return next
@@ -343,10 +393,11 @@ export function session<S, C extends Config, K extends string = string>(
   // An observation reaches the tape only through a subscribed path that is due (the gating tracer drops the rest), so
   // the state is observed only at a step where one is: never under `off`, every hundredth step for a path logged
   // every hundred. What is kept is what was kept before; what nobody asked for is not computed.
-  const everyStep = resolved.logs.some(
+  const observed = timing === undefined ? resolved.logs : resolved.logs.filter((l) => l.path !== 'timing')
+  const everyStep = observed.some(
     (l) => l.spec.every === undefined || (typeof l.spec.every === 'number' && l.spec.every <= 1),
   )
-  const due = (t: number): boolean => run.enabled && (everyStep || resolved.logs.some((l) => sched.due(l.path, t)))
+  const due = (t: number): boolean => run.enabled && (everyStep || observed.some((l) => sched.due(l.path, t)))
   let slice: Slice<S> | undefined = options.start === undefined ? undefined : { ...options.start }
   if (slice !== undefined && raw.serialise !== undefined && run.wants('checkpoint'))
     run.checkpoint(slice.t, captureState(raw, slice.state))
@@ -361,9 +412,14 @@ export function session<S, C extends Config, K extends string = string>(
   }
   // What an algorithm reports once per run is logged as the run ends, before its `end` event.
   const conclude = (state: S, t: number): void => {
-    if (raw.conclude === undefined || !run.enabled) return
-    const logs = logContext(run, resolved, sched, t, control)
-    raw.conclude(state, { t, log: logs.log, wants: logs.wants })
+    if (!run.enabled) return
+    if (raw.conclude !== undefined) {
+      const start = timing?.clock()
+      const logs = logContext(run, resolved, sched, t, control)
+      raw.conclude(state, { t, log: logs.log, wants: logs.wants })
+      if (start !== undefined) kept(t, 'conclude', start)
+    }
+    if (began !== undefined) kept(t, 'fit', began)
   }
   // A throw from the initial state or a step ends the run `failed` once, with the message, and goes on to the caller; the
   // session then stands where it was, with the status `failed`, so another `advance` does not take the failed step again.

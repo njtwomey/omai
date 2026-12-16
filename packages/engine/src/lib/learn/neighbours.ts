@@ -7,7 +7,7 @@
  * rows. `neighbourIndex` is the search itself, usable by anything that needs the neighbours of a point.
  */
 
-import { type Json, OmaiError, once } from '../base/index.ts'
+import { type Json, OmaiError } from '../base/index.ts'
 import {
   type DistanceAlias,
   type DistanceName,
@@ -20,7 +20,15 @@ import { ballTree, kdTree, nearestColumns, type SpatialTree } from '../numerics/
 import { choice, type DictSpace, dict, int, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type ChannelTable, Log, onceChannel, type Stepped, stepChannel, valueTypes } from '../trace/index.ts'
+import {
+  type ChannelTable,
+  Log,
+  onceChannel,
+  type Stepped,
+  type Steps,
+  stepChannel,
+  valueTypes,
+} from '../trace/index.ts'
 import { accuracyOf, classifierFromScores, prefixOf, type RowsState, r2Of, rowsAlgorithm } from './_classify.ts'
 import {
   type ClassifierAnswers,
@@ -547,7 +555,10 @@ function classifierChain<N>(
   h: KNeighboursHyper | RadiusNeighboursHyper,
   search: Search<N>,
   who: string,
-): (x: TensorLike) => PredictChain<ClassifierAnswers, { 'query/neighbours': N; 'query/votes': Tensor<'float64'> }> {
+): (
+  x: TensorLike,
+  step: Steps,
+) => PredictChain<ClassifierAnswers, { 'query/neighbours': N; 'query/votes': Tensor<'float64'> }> {
   const k = p.classes.length
   const outlier = 'outlierLabel' in h ? h.outlierLabel : undefined
   const mostFrequent = ((): number => {
@@ -555,9 +566,9 @@ function classifierChain<N>(
     for (const c of p.codes) counts[c] = (counts[c] ?? 0) + 1
     return counts.reduce((best, v, c) => (v > (counts[best] ?? 0) ? c : best), 0)
   })()
-  return (x) => {
-    const hits = once(() => search.find(x))
-    const votes = once(() => {
+  return (x, step) => {
+    const hits = step('search', () => search.find(x))
+    const votes = step('query/votes', () => {
       const found = hits()
       const out = new Float64Array(found.length * k)
       found.forEach((hit, i) => {
@@ -569,7 +580,7 @@ function classifierChain<N>(
       })
       return fromStorage(out, [found.length, k], 'float64')
     })
-    const proba = once(() => {
+    const proba = step('proba', () => {
       const found = hits()
       const cast = votes().data
       const out = new Float64Array(found.length * k)
@@ -591,7 +602,7 @@ function classifierChain<N>(
       })
       return fromStorage(out, [found.length, k], 'float64')
     })
-    const label = once(() => {
+    const label = step('predicted', () => {
       const pr = proba().data
       // A label outside the classes has no probability column: it is put on the queries with no neighbour.
       const stranger = typeof outlier === 'number' && !p.classes.includes(outlier) ? outlier : undefined
@@ -605,7 +616,7 @@ function classifierChain<N>(
     })
     return {
       answers: { predicted: label, proba },
-      channels: { 'query/neighbours': once(() => search.neighbours(hits())), 'query/votes': votes },
+      channels: { 'query/neighbours': step('query/neighbours', () => search.neighbours(hits())), 'query/votes': votes },
     }
   }
 }
@@ -615,11 +626,14 @@ function regressorChain<N>(
   p: NeighbourRegressorParams,
   h: KNeighboursHyper | RadiusNeighboursHyper,
   search: Search<N>,
-): (x: TensorLike) => PredictChain<RegressorAnswers, { 'query/neighbours': N; 'query/weights': Tensor<'float64'> }> {
-  return (x) => {
-    const hits = once(() => search.find(x))
-    const weights = once(() => hits().map((hit) => neighbourWeights(hit.distances, h.weights)))
-    const mean = once(() => {
+): (
+  x: TensorLike,
+  step: Steps,
+) => PredictChain<RegressorAnswers, { 'query/neighbours': N; 'query/weights': Tensor<'float64'> }> {
+  return (x, step) => {
+    const hits = step('search', () => search.find(x))
+    const weights = step('weights', () => hits().map((hit) => neighbourWeights(hit.distances, h.weights)))
+    const mean = step('predicted', () => {
       const w = weights()
       const values = Float64Array.from(hits(), (hit, i) => {
         if (hit.indices.length === 0) return Number.NaN
@@ -636,8 +650,8 @@ function regressorChain<N>(
     return {
       answers: { predicted: mean },
       channels: {
-        'query/neighbours': once(() => search.neighbours(hits())),
-        'query/weights': once(() => search.values(hits(), weights())),
+        'query/neighbours': step('query/neighbours', () => search.neighbours(hits())),
+        'query/weights': step('query/weights', () => search.values(hits(), weights())),
       },
     }
   }

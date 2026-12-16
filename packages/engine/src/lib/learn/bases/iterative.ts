@@ -33,6 +33,7 @@ import {
   type Subscription,
   scalar,
   session,
+  type TimingChoice,
   tensor,
 } from '../../trace/index.ts'
 import type { Estimator, EstimatorKind, FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
@@ -105,6 +106,8 @@ export interface IterativeParticular<
   readonly projections?: Readonly<Record<string, (run: Run, data: LearnData, hyper: H) => Exposition | undefined>>
   /** What `fit` keeps by default (default nothing: the raw algorithm). */
   readonly logs?: Subscription<NoInfer<IterativePath<K>>>
+  /** Time every fit and session, as the `timing` of a session (a model switches it on with its channels). */
+  readonly timing?: TimingChoice
 }
 
 /** A fitted value of the iterative base: the fitted estimator, its records and the tape of its fit. */
@@ -364,6 +367,7 @@ export function iterative<
         mode: options.mode ?? 'live',
         steps: options.steps ?? steps,
         ...(options.past === undefined ? {} : { past: options.past }),
+        ...(p.timing === undefined ? {} : { timing: p.timing }),
         checkpointEvery: Math.max(1, Math.floor(steps / 100)),
       }),
       data,

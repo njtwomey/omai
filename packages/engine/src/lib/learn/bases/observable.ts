@@ -2,7 +2,8 @@
  * The observable base: the iterative base with typed, opt-in channels. A particular declares what its fit and its
  * predictions can report (a `ChannelTable` each) and describes prediction once, as a chain of memoised steps; the base
  * gives the estimator `withObservables`, the fitted model `observed` and `query(x)`, and records nothing that was not
- * switched on. The plain verbs read the same chain as `query`, so they cannot disagree with it.
+ * switched on. The plain verbs read the same chain as `query`, so they cannot disagree with it. Every model also has
+ * the `timing` channel on both phases, which the base fills by itself from the clock it is switched on with.
  *
  * @index structure Observable base: an estimator with typed, opt-in channels.
  */
@@ -21,16 +22,27 @@ import {
   channelSources,
   contractSchema,
   gated,
+  Log,
   logContext,
   logged,
   type NoOtherNames,
   observedOn,
   type Run,
+  readChannel,
   recorder,
   resolve,
+  type StandardChannels,
+  type Step,
+  type Steps,
   type Subscription,
   scheduler,
+  spans,
+  standardChannels,
   startRun,
+  steps,
+  type TimingSpan,
+  timingOf,
+  untimed,
 } from '../../trace/index.ts'
 import type { FitOptions, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import {
@@ -81,11 +93,12 @@ export interface ObservableFitOptions<F, K extends string> extends Omit<FitOptio
 
 /**
  * One prediction as steps over one input, each computed when first asked for and then kept: the answers, and one step
- * per predict channel.
+ * per predict channel. The steps are made by the `Steps` a chain is given (`step('label', compute)`), which is what
+ * times them.
  */
 export interface PredictChain<A, Q> {
-  readonly answers: { readonly [N in keyof A]: () => A[N] }
-  readonly channels: { readonly [N in keyof Q]: () => Q[N] }
+  readonly answers: { readonly [N in keyof A]: Step<A[N]> }
+  readonly channels: { readonly [N in keyof Q]: Step<Q[N]> }
 }
 
 /** One query: the answers, each computed at most once; the predict channels switched on; and its tape. */
@@ -124,14 +137,17 @@ export type NoChannels = Record<never, never>
  */
 export type Selection<S, V> = S & (S extends string ? unknown : Exclude<ChannelChoices<V>, string> & NoOtherNames<S, V>)
 
-/** A fitted value of the observable base: `FC` and `C` are the fit and predict channels switched on. */
+/**
+ * A fitted value of the observable base: `FC` and `C` are the fit and predict channels switched on. `F` and `Q` are the
+ * model's own channels; the standard ones ({@link StandardChannels}) are beside them.
+ */
 export type ObservableFitted<P extends Json, V, A, F, Q, FC, C> = IterativeFitted<P, V> &
-  Queryable<A, Q, C> & {
+  Queryable<A, Q & StandardChannels, C> & {
     /** The fit channels switched on, read from the tape of the fit. */
-    readonly observed: Chosen<F, FC>
+    readonly observed: Chosen<F & StandardChannels, FC>
     /** The same fitted model with other predict channels. */
-    withObservables<const U extends ChannelChoices<Q> = NoChannels>(choices: {
-      readonly predict?: Selection<U, Q>
+    withObservables<const U extends ChannelChoices<Q & StandardChannels> = NoChannels>(choices: {
+      readonly predict?: Selection<U, Q & StandardChannels>
     }): ObservableFitted<P, V, A, F, Q, FC, U>
   }
 
@@ -150,19 +166,20 @@ export interface ObservableEstimator<
   Q,
   FC = NoChannels,
   C = NoChannels,
-> extends IterativeEstimator<H, S, P, V & Queryable<A, Q, C>, K, ObservableLogPath<F, K>> {
+> extends IterativeEstimator<H, S, P, V & Queryable<A, Q & StandardChannels, C>, K, ObservableLogPath<F, K>> {
   /** What this model can report: name, phase, how often, description and type of each channel, by phase and name. */
-  readonly channels: ChannelListing<F, Q>
+  readonly channels: ChannelListing<F & StandardChannels, Q & StandardChannels>
   /**
    * The same estimator with these channels switched on and every other off: a new model. A choice is `true`, `false`,
-   * for a series a `Log` to thin it, or `'all'` for a whole phase.
+   * for a series a `Log` to thin it, or `'all'` for a whole phase. `timing` is switched on with its clock,
+   * `{ timing: { clock } }`, and `'all'` leaves it off.
    */
   withObservables<
-    const U extends ChannelChoices<F> = NoChannels,
-    const W extends ChannelChoices<Q> = NoChannels,
+    const U extends ChannelChoices<F & StandardChannels> = NoChannels,
+    const W extends ChannelChoices<Q & StandardChannels> = NoChannels,
   >(choices: {
-    readonly fit?: Selection<U, F>
-    readonly predict?: Selection<W, Q>
+    readonly fit?: Selection<U, F & StandardChannels>
+    readonly predict?: Selection<W, Q & StandardChannels>
   }): ObservableEstimator<H, S, P, V, K, A, F, Q, U, W>
   fit(data: LearnData, options?: ObservableFitOptions<F, K>): ObservableFitted<P, V, A, F, Q, FC, C>
   revive(params: Json): ObservableFitted<P, V, A, F, Q, FC, C>
@@ -182,8 +199,11 @@ export interface ObservableParticular<
 > extends Omit<IterativeParticular<H, S, P, V, K>, 'verbs' | 'logs'> {
   /** What a fit and a query can report. The algorithm writes the fit ones by path; the chain gives the others. */
   readonly channels: ModelChannels<F, Q>
-  /** Prediction from fitted parameters, described once: the answers and each predict channel as steps over `x`. */
-  chain(params: P, hyper: H): (x: TensorLike) => PredictChain<A, Q>
+  /**
+   * Prediction from fitted parameters, described once: the answers and each predict channel as steps over `x`, made with
+   * `step('label', compute)` (and `step.span` for a finer timed part of one).
+   */
+  chain(params: P, hyper: H): (x: TensorLike, step: Steps) => PredictChain<A, Q>
   /** The plain verbs, reading the chain. */
   verbs(params: P, hyper: H, chain: (x: TensorLike) => PredictChain<A, Q>): V
 }
@@ -193,20 +213,32 @@ const EMPTY_RUN: Run = { schema: 'omai.run/1', events: [] }
 /** The queries of a model under a choice of predict channels. */
 function queries<A, Q, C>(
   name: string,
-  table: ChannelTable<Q>,
-  choices: ChannelChoices<Q> | undefined,
-  chain: (x: TensorLike) => PredictChain<A, Q>,
-): (x: TensorLike) => Query<A, Q, C> {
+  table: ChannelTable<Q & StandardChannels>,
+  choices: ChannelChoices<Q & StandardChannels> | undefined,
+  chain: (x: TensorLike, step: Steps) => PredictChain<A, Q>,
+): (x: TensorLike) => Query<A, Q & StandardChannels, C> {
   const logs = channelLogs(table, choices, name)
-  const names = Object.keys(logs)
+  const timing = timingOf(choices as ChannelChoices<StandardChannels> | undefined, name)
+  const recorded = Object.keys(logs)
+  const names = recorded.filter((channel) => channel !== 'timing')
   const declared = table as Readonly<Record<string, ChannelDecl>>
   const contract = channelSources(table) as Contract<never>
   return (x) => {
-    const steps = chain(x)
-    const channels = steps.channels as Readonly<Record<string, () => unknown>>
+    const taken: TimingSpan[] = []
+    const span = timing === undefined ? untimed : spans(timing.clock, (record) => taken.push(record))
+    const began = timing?.clock()
+    const chained = chain(x, steps(span))
+    const channels = chained.channels as Readonly<Record<string, () => unknown>>
+    const answers = chained.answers as Readonly<Record<string, () => unknown>>
+    const values = names.map((channel) => (channels[channel] as () => unknown)())
+    if (timing !== undefined && began !== undefined) {
+      // The time of a query is the time of all of it: a timed one computes every answer now, asked for or not.
+      for (const step of Object.values(answers)) step()
+      taken.push({ label: 'query', start: began, duration: timing.clock() - began })
+    }
     const observed: Record<string, unknown> = {}
     let run = EMPTY_RUN
-    if (names.length > 0) {
+    if (recorded.length > 0) {
       const resolved = resolve(contract, logs)
       const sched = scheduler(resolved)
       const rec = recorder()
@@ -218,18 +250,19 @@ function queries<A, Q, C>(
         policy: resolved.policy,
       })
       const ctx = logContext(handle, resolved, sched, 0, { stop: () => {} })
-      for (const channel of names) {
-        const value = (channels[channel] as () => unknown)()
-        observed[channel] = value
-        ctx.log(channel, logged((declared[channel] as ChannelDecl).type, value))
+      for (const [i, channel] of names.entries()) {
+        observed[channel] = values[i]
+        ctx.log(channel, logged((declared[channel] as ChannelDecl).type, values[i]))
       }
+      for (const record of taken) ctx.log('timing', record)
       handle.end('completed', 1)
       run = { schema: 'omai.run/1', events: rec.events }
+      if (timing !== undefined) observed['timing'] = readChannel(run, standardChannels, 'timing')
     }
     const query = { observed, run }
-    for (const [answer, step] of Object.entries(steps.answers as Readonly<Record<string, () => unknown>>))
+    for (const [answer, step] of Object.entries(answers))
       Object.defineProperty(query, answer, { enumerable: true, get: step })
-    return query as unknown as Query<A, Q, C>
+    return query as unknown as Query<A, Q & StandardChannels, C>
   }
 }
 
@@ -244,7 +277,6 @@ function queries<A, Q, C>(
  * @index function Build an estimator with typed, opt-in observables.
  * @example
  * ```ts
- * import { once } from 'omai-engine/base'
  * import { observable } from 'omai-engine/learn'
  * import { asTensor, full, mul, toFlat } from 'omai-engine/tensor'
  * import { onceChannel, stepChannel, valueTypes } from 'omai-engine/trace'
@@ -259,8 +291,8 @@ function queries<A, Q, C>(
  *     schema: { metrics: { rows: { description: 'rows' } }, tensors: {}, messages: {}, episodes: false, frames: false },
  *     observe: () => ({ metrics: { rows: 3 } }) }),
  *   params: () => ({}),
- *   chain: () => (x) => {
- *     const doubled = once(() => mul(asTensor(x), 2))
+ *   chain: () => (x, step) => {
+ *     const doubled = step('doubled', () => mul(asTensor(x), 2))
  *     return { answers: { predicted: doubled }, channels: { 'query/doubled': doubled } }
  *   },
  *   verbs: (_p, _h, chain) => ({ predict: (x) => chain(x).answers.predicted() }),
@@ -286,13 +318,24 @@ export function observable<
   hyper: H = p.defaults,
   choices: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> } = {},
 ): ObservableEstimator<H, S, P, V, K, A, F, Q, FC, C> {
-  const fitLogs = channelLogs(p.channels.fit, choices.fit, p.name)
+  // Each phase's table is the model's own channels and the standard ones.
+  const fitTable = { ...p.channels.fit, ...standardChannels } as unknown as ChannelTable<F & StandardChannels>
+  const predictTable = { ...p.channels.predict, ...standardChannels } as unknown as ChannelTable<Q & StandardChannels>
+  type FitChoices = ChannelChoices<F & StandardChannels> | undefined
+  type PredictChoices = ChannelChoices<Q & StandardChannels> | undefined
+  const fitChosen = choices.fit as unknown as FitChoices
+  const predictChosen = choices.predict as unknown as PredictChoices
+  const fitLogs = channelLogs(fitTable, fitChosen, p.name)
   const fitNames = Object.keys(fitLogs)
+  // Timing goes to the session with its clock; the rest of the choice is the subscription.
+  const fitTiming = timingOf(choices.fit as ChannelChoices<StandardChannels> | undefined, p.name)
+  const { timing: _timed, ...modelLogs } = fitLogs
   // A wrong predict choice is refused here, when the model is made, not at its first query.
-  channelLogs(p.channels.predict, choices.predict, p.name)
+  channelLogs(predictTable, predictChosen, p.name)
   // The chain of each set of parameters, built once and shared by the verbs and every query.
-  const chains = new WeakMap<object, (x: TensorLike) => PredictChain<A, Q>>()
-  const chainOf = (params: P, h: H): ((x: TensorLike) => PredictChain<A, Q>) => {
+  type Chain = (x: TensorLike, step: Steps) => PredictChain<A, Q>
+  const chains = new WeakMap<object, Chain>()
+  const chainOf = (params: P, h: H): Chain => {
     let chain = chains.get(params as object)
     if (chain === undefined) {
       chain = p.chain(params, h)
@@ -300,18 +343,19 @@ export function observable<
     }
     return chain
   }
-  type Verbs_ = V & Queryable<A, Q, C>
+  type Verbs_ = V & Queryable<A, Q & StandardChannels, C>
   const base = iterative<H, S, P, Verbs_, K>(
     {
       ...p,
-      logs: fitLogs as unknown as Subscription<IterativePath<K>>,
+      logs: modelLogs as unknown as Subscription<IterativePath<K>>,
+      ...(fitTiming === undefined ? {} : { timing: fitTiming }),
       contract: (data, h) =>
         ({ ...channelSources(p.channels.fit), ...p.contract?.(data, h) }) as unknown as Contract<S, K>,
       verbs: (params, h): Verbs_ => {
         const chain = chainOf(params, h)
         return {
-          ...p.verbs(params, h, chain),
-          query: queries<A, Q, C>(p.name, p.channels.predict, choices.predict, chain),
+          ...p.verbs(params, h, (x) => chain(x, steps())),
+          query: queries<A, Q, C>(p.name, predictTable, predictChosen, chain),
         }
       },
     },
@@ -321,20 +365,25 @@ export function observable<
   const finish = <U>(
     fitted: IterativeFitted<P, Verbs_>,
     observed: Readonly<Record<string, unknown>>,
-    predict: ChannelChoices<Q> | undefined,
+    predict: PredictChoices,
   ): ObservableFitted<P, V, A, F, Q, FC, U> =>
     ({
       ...fitted,
       observed,
-      query: queries<A, Q, U>(p.name, p.channels.predict, predict, chainOf(fitted.params, hyper)),
-      withObservables: (next: { readonly predict?: ChannelChoices<Q> }) => finish(fitted, observed, next.predict),
+      query: queries<A, Q, U>(p.name, predictTable, predict, chainOf(fitted.params, hyper)),
+      withObservables: (next: { readonly predict?: PredictChoices }) => finish(fitted, observed, next.predict),
     }) as unknown as ObservableFitted<P, V, A, F, Q, FC, U>
-  const channels: ChannelListing<F, Q> = {
-    fit: channelInfo('fit', p.channels.fit),
-    predict: channelInfo('predict', p.channels.predict),
+  const channels: ChannelListing<F & StandardChannels, Q & StandardChannels> = {
+    fit: channelInfo('fit', fitTable),
+    predict: channelInfo('predict', predictTable),
   }
   const withLogs = <O extends { readonly logs?: unknown }>(options: O): O =>
-    options.logs === undefined && fitNames.length > 0 ? { ...options, logs: fitLogs } : options
+    options.logs === undefined && fitNames.length > 0 ? { ...options, logs: modelLogs } : options
+  /** The subscription the tape of a fit is read under: a timed fit records `timing` whatever `logs` says. */
+  const readUnder = (logs: Subscription): Subscription => {
+    if (fitTiming === undefined || logs === 'all' || logs === 'defaults') return logs
+    return { ...(logs === 'off' ? {} : logs), timing: Log() }
+  }
   return {
     ...base,
     channels,
@@ -343,11 +392,11 @@ export function observable<
     fit: (data: LearnData, options: FitOptions = {}) => {
       const given: FitOptions = withLogs(options)
       const fitted = base.fit(data, given)
-      const observed = observedOn(fitted.run, p.channels.fit, fitNames, given.logs ?? fitLogs)
-      return finish<C>(fitted, observed, choices.predict)
+      const observed = observedOn(fitted.run, fitTable, fitNames, readUnder(given.logs ?? modelLogs))
+      return finish<C>(fitted, observed, predictChosen)
     },
     revive: (params: Json) =>
-      finish<C>(base.revive(params), observedOn(EMPTY_RUN, p.channels.fit, fitNames, 'off'), choices.predict),
+      finish<C>(base.revive(params), observedOn(EMPTY_RUN, fitTable, fitNames, 'off'), predictChosen),
     with: (changes: Partial<H>) => observable(p, { ...hyper, ...changes }, choices),
     session: (data: LearnData, options: IterativeSessionOptions<IterativePath<K>> = {}) =>
       base.session(data, withLogs(options)),

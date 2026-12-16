@@ -1,6 +1,6 @@
 /**
  * What a typed channel holds, described at run time and as a TypeScript type: a tensor with its dtype and a name for
- * every axis, a number, a flag, a record of these, one of two records, a value that may be `null`, or the enclosing
+ * every axis, a number, a flag, a string, a record of these, one of two records, a value that may be `null`, or the enclosing
  * record again (the children of a tree node). `ValueTypeFor<T>` is the description a type `T` requires, so a
  * description that does not fit its type does not compile, and `valueProblem` checks a value against a description
  * at run time (a value read back from a saved tape, for one).
@@ -33,6 +33,12 @@ export interface NumberType<D extends 'int32' | 'float64' = 'int32' | 'float64'>
 /** A lone boolean. */
 export interface BooleanType {
   readonly kind: 'boolean'
+  readonly description: string
+}
+
+/** A lone string: a name from a small set (what happened), not free text. */
+export interface TextType {
+  readonly kind: 'text'
   readonly description: string
 }
 
@@ -87,6 +93,7 @@ export type ValueType =
   | TensorType
   | NumberType
   | BooleanType
+  | TextType
   | AnyRecordType
   | EitherType
   | NullableType
@@ -138,15 +145,17 @@ type BodyFor<T, R> = [T] extends [boolean]
   ? BooleanType
   : [T] extends [number]
     ? NumberType
-    : [T] extends [Tensor<infer D>]
-      ? TensorType<D>
-      : IsUnion<T> extends true
-        ? EitherType<
-            TagOf<T>,
-            RecordFor<Extract<T, Readonly<Record<TagOf<T>, true>>>, R>,
-            RecordFor<Extract<T, Readonly<Record<TagOf<T>, false>>>, R>
-          >
-        : RecordFor<T, R>
+    : [T] extends [string]
+      ? TextType
+      : [T] extends [Tensor<infer D>]
+        ? TensorType<D>
+        : IsUnion<T> extends true
+          ? EitherType<
+              TagOf<T>,
+              RecordFor<Extract<T, Readonly<Record<TagOf<T>, true>>>, R>,
+              RecordFor<Extract<T, Readonly<Record<TagOf<T>, false>>>, R>
+            >
+          : RecordFor<T, R>
 
 /**
  * The description a written type `T` requires: a tensor of its dtype, a number, a record with every field (and no
@@ -156,7 +165,8 @@ export type ValueTypeFor<T> = null extends T ? NullableType<BodyFor<Exclude<T, n
 
 /** The description a series needs: that of one written value. */
 export type ChannelTypeFor<T> =
-  T extends Stepped<infer V>
+  // Asked of `T` whole: a union (a value that may be `null`) is one type, not one channel per member.
+  [T] extends [Stepped<infer V>]
     ? V extends Tensor<infer D extends 'int32' | 'float64'>
       ? NumberType<D>
       : V extends readonly (infer W)[]
@@ -178,6 +188,8 @@ export interface ValueTypeBuilders {
   real(description?: string): NumberType<'float64'>
   /** A lone boolean. */
   flag(description?: string): BooleanType
+  /** A lone string. */
+  text(description?: string): TextType
   /** A record with a type per field. */
   record<F extends Readonly<Record<string, ValueType>>>(fields: F, description?: string): RecordType<F>
   /** One of two records, told apart by the boolean field `tag`. */
@@ -219,6 +231,7 @@ export const valueTypes: ValueTypeBuilders = {
   integer: (description = '') => ({ kind: 'number', dtype: 'int32', description }),
   real: (description = '') => ({ kind: 'number', dtype: 'float64', description }),
   flag: (description = '') => ({ kind: 'boolean', description }),
+  text: (description = '') => ({ kind: 'text', description }),
   record: (fields, description = '') => ({ kind: 'record', fields, description }),
   either: (tag, whenTrue, whenFalse, description = '') => ({ kind: 'either', tag, whenTrue, whenFalse, description }),
   nullable: (of, description) => ({
@@ -358,6 +371,8 @@ function check(type: ValueType, value: unknown, at: string, scope: Scope): strin
         : undefined
     case 'boolean':
       return typeof value === 'boolean' ? undefined : `${at}: expected a boolean, got ${describe(value)}`
+    case 'text':
+      return typeof value === 'string' ? undefined : `${at}: expected a string, got ${describe(value)}`
     case 'nullable':
       return value === null ? undefined : check(type.of, value, at, scope)
     case 'optional':

@@ -15,6 +15,9 @@ import {
   parseRun,
   type Run,
   readChannel,
+  type Stepped,
+  standardChannels,
+  type TimingSpan,
   type ValueType,
   valueProblem,
 } from '../../trace/index.ts'
@@ -29,8 +32,10 @@ interface Model {
   }
   fit(data: learn.LearnData, options?: { readonly key?: ReturnType<typeof key> }): Fitted
   session(data: learn.LearnData): { advance(): unknown; run(): Run }
-  withObservables(choices: { readonly fit?: 'all'; readonly predict?: 'all' }): Model
+  withObservables(choices: { readonly fit?: Choice; readonly predict?: Choice }): Model
 }
+
+type Choice = 'all' | { readonly timing: { readonly clock: () => number } }
 
 interface Fitted {
   readonly run: Run
@@ -89,11 +94,16 @@ describe.each(ROWS)('the channels of %s', (_name, create, data) => {
   const catalogue = [...Object.values(model.channels.fit), ...Object.values(model.channels.predict)]
   const fitNames = Object.keys(model.channels.fit)
   const predictNames = Object.keys(model.channels.predict)
+  /** The model's own channels: what `'all'` switches on. `timing` needs a clock and is checked apart. */
+  const own = (phase: 'fit' | 'predict'): ChannelInfo[] =>
+    Object.values(model.channels[phase]).filter((c) => c.name !== 'timing')
 
   it('are listed by name, each with its phase and a description', () => {
-    expect(new Set([...fitNames, ...predictNames]).size).toBe(catalogue.length)
-    expect(fitNames.length).toBeGreaterThan(0)
-    expect(predictNames.length).toBeGreaterThan(0)
+    // `timing` is the one name both phases have.
+    expect(new Set([...fitNames, ...predictNames]).size).toBe(catalogue.length - 1)
+    expect(own('fit').length).toBeGreaterThan(0)
+    expect(own('predict').length).toBeGreaterThan(0)
+    expect([fitNames.includes('timing'), predictNames.includes('timing')]).toEqual([true, true])
     for (const phase of ['fit', 'predict'] as const)
       for (const [name, channel] of Object.entries(model.channels[phase])) {
         expect([channel.name, channel.phase]).toEqual([name, phase])
@@ -108,7 +118,8 @@ describe.each(ROWS)('the channels of %s', (_name, create, data) => {
       ['fit', fitted.observed, fitted.run],
       ['predict', q.observed, q.run],
     ] as const) {
-      const declared = Object.values(model.channels[phase])
+      const declared = own(phase)
+      expect(pathsOf(run)).not.toContain('timing')
       expect(Object.keys(observed).sort()).toEqual(declared.map((c) => c.name).sort())
       const saved = parseRun(exportRun(run))
       for (const channel of declared) {
@@ -129,6 +140,40 @@ describe.each(ROWS)('the channels of %s', (_name, create, data) => {
     // Neither phase's channels reach the other's tape.
     for (const name of predictNames) expect(pathsOf(fitted.run)).not.toContain(name)
     for (const name of fitNames) expect(pathsOf(q.run)).not.toContain(name)
+  })
+
+  it('times a fit and a query with the clock it is given, and changes nothing else', () => {
+    let now = 0
+    const clock = (): number => now++
+    const timed = model.withObservables({ fit: { timing: { clock } }, predict: { timing: { clock } } })
+    const off = model.fit(data, { key: key(3) })
+    const on = timed.fit(data, { key: key(3) })
+    const q = on.query(queries)
+    const spansOf = (observed: Readonly<Record<string, unknown>>): readonly TimingSpan[] =>
+      (observed['timing'] as Stepped<readonly TimingSpan[]>).values
+    for (const [observed, run, whole] of [
+      [on.observed, on.run, 'fit'],
+      [q.observed, q.run, 'query'],
+    ] as const) {
+      const spans = spansOf(observed)
+      expect(spans.at(-1)?.label).toBe(whole)
+      const all = spans.at(-1) as TimingSpan
+      for (const span of spans) {
+        expect(span.duration, span.label).toBeGreaterThan(0)
+        // Everything measured lies within the whole.
+        expect(span.start, span.label).toBeGreaterThanOrEqual(all.start)
+        expect(span.start + span.duration, span.label).toBeLessThanOrEqual(all.start + all.duration)
+      }
+      // A saved tape gives the same records back, with their types.
+      expect(readChannel(parseRun(exportRun(run)), standardChannels, 'timing').values).toEqual(spans)
+    }
+    expect(spansOf(on.observed).map((s) => s.label)).toEqual(expect.arrayContaining(['init', 'step']))
+    expect(spansOf(q.observed).map((s) => s.label)).toContain('predicted')
+    // The answers, and the rest of the tape, are those of the untimed model.
+    expect(toFlat(asTensor(q.predicted))).toEqual(toFlat(asTensor(off.predict(queries))))
+    expect(on.run.events.filter((e) => e.type !== 'message').map((e) => e.type)).toEqual(
+      off.run.events.map((e) => e.type),
+    )
   })
 
   it('leave no trace when all are off', () => {

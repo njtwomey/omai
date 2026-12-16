@@ -29,10 +29,13 @@ import {
   type ChannelDecl,
   type ChannelTable,
   type Stepped,
+  stepChannel,
   type ValueType,
   valueProblem,
+  valueTypes,
   type Written,
 } from './shapes.ts'
+import type { TimingChoice, TimingSpan } from './timing.ts'
 
 /** When a channel is written: while fitting, or while predicting. */
 export type ChannelPhase = 'fit' | 'predict'
@@ -53,11 +56,44 @@ export type ChannelIndex<V> = {
   readonly [N in keyof V & string]: ChannelInfo<N, V[N] extends Stepped<unknown> ? 'perStep' : 'once'>
 }
 
+/**
+ * The channels every model has, beside its own, on the fit and on a query.
+ */
+export interface StandardChannels {
+  /** The spans measured: label, start and duration. Only with a clock, so `'all'` does not switch it on. */
+  readonly timing: Stepped<readonly TimingSpan[]>
+}
+
+/**
+ * The declarations of {@link StandardChannels}.
+ *
+ * @example
+ * ```ts
+ * import { standardChannels } from 'omai-engine/trace'
+ * standardChannels.timing.written // => 'perStep'
+ * ```
+ */
+export const standardChannels: ChannelTable<StandardChannels> = {
+  timing: stepChannel(
+    'what was timed, when it started and how long it took, in milliseconds of the clock given',
+    valueTypes.record({
+      label: valueTypes.text('what was timed'),
+      start: valueTypes.real('the clock at the start'),
+      duration: valueTypes.real('milliseconds taken'),
+    }),
+  ),
+}
+
 /** A choice for one channel: on or off, and for a series a `Log` to thin it. */
 export type ChannelChoice<T> = T extends Stepped<unknown> ? boolean | LogSpec : boolean
 
-/** Which channels of one phase to record: a choice per name, or `'all'`. Nothing is recorded for a name left out. */
-export type ChannelChoices<V> = 'all' | { readonly [N in keyof V]?: ChannelChoice<V[N]> }
+/**
+ * Which channels of one phase to record: a choice per name, or `'all'`. Nothing is recorded for a name left out.
+ * `timing` takes its clock, and `'all'` leaves it off.
+ */
+export type ChannelChoices<V> =
+  | 'all'
+  | { readonly [N in keyof V]?: N extends 'timing' ? false | TimingChoice : ChannelChoice<V[N]> }
 
 /** The intersection that makes a name outside `V` a compile error in an inferred choice. */
 export type NoOtherNames<S, V> = S extends object ? Readonly<Record<Exclude<keyof S, keyof V>, never>> : unknown
@@ -67,13 +103,13 @@ export type NoOtherNames<S, V> = S extends object ? Readonly<Record<Exclude<keyo
  * switch is only known at run time (a `boolean`) possibly `undefined`.
  */
 export type Chosen<V, S> = [S] extends ['all']
-  ? V
+  ? Omit<V, 'timing'>
   : {
       readonly [N in keyof V as N extends keyof S
         ? [S[N]] extends [false | undefined]
           ? never
           : N
-        : never]: N extends keyof S ? ([S[N]] extends [true | LogSpec] ? V[N] : V[N] | undefined) : never
+        : never]: N extends keyof S ? ([S[N]] extends [true | LogSpec | TimingChoice] ? V[N] : V[N] | undefined) : never
     }
 
 const entries = <V>(table: ChannelTable<V>): readonly (readonly [string, ChannelDecl])[] =>
@@ -213,11 +249,39 @@ export function channelLogs<V>(
       )
   }
   for (const name of names) {
+    if (name === 'timing') continue
     const choice = choices === 'all' ? true : (choices as Readonly<Record<string, boolean | LogSpec | undefined>>)[name]
     if (choice === undefined || choice === false) continue
     out[name] = choice === true ? Log({ detail: 'full' }) : { ...choice, detail: 'full' }
   }
+  const timing = names.includes('timing') ? timingOf(choices as ChannelChoices<StandardChannels>, who) : undefined
+  if (timing !== undefined) {
+    const { clock: _clock, ...thinned } = timing
+    out['timing'] = Log({ ...thinned, detail: 'full' })
+  }
   return out
+}
+
+/**
+ * The timing switch of a choice, if it is on.
+ *
+ * @param choices - The choice of a phase.
+ * @param who - The model, for messages.
+ * @returns The clock and thinning, or `undefined` when timing is off (as it is under `'all'`).
+ * @throws OmaiError with code `value` when `timing` is switched on with no clock.
+ * @example
+ * ```ts
+ * import { timingOf } from 'omai-engine/trace'
+ * ;[timingOf({ timing: { clock: () => 0 } }, 'm')?.clock(), timingOf('all', 'm')] // => [0, undefined]
+ * ```
+ */
+export function timingOf(choices: ChannelChoices<StandardChannels> | undefined, who: string): TimingChoice | undefined {
+  if (choices === undefined || choices === 'all') return undefined
+  const choice: unknown = choices.timing
+  if (choice === undefined || choice === false) return undefined
+  if (typeof (choice as Partial<TimingChoice> | null)?.clock !== 'function')
+    throw new OmaiError('value', `${who}: timing needs a clock: { timing: { clock } }`)
+  return choice as TimingChoice
 }
 
 /**

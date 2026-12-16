@@ -29,7 +29,8 @@ import { nullTracer, type RunHandle, startRun, type Tracer } from './tracer.ts'
  * What an algorithm sees at each step. The parameter is the type of the paths it may log (`string` by default: any
  * path; a union of literals when the algorithm is typed by its method's contract, see {@link defineContract}).
  */
-export interface StepContext<K extends string = string> extends Pick<LogContext<K>, 'log' | 'wants' | 'emit' | 'taps'> {
+export interface StepContext<K extends string = string>
+  extends Pick<LogContext<K>, 'log' | 'wants' | 'emit' | 'taps' | 'span'> {
   readonly t: number
   /** A key derived from the run's key and `t`: the same at step `t` however the run was paused or resumed. */
   readonly key: Key
@@ -55,7 +56,7 @@ export interface StepContext<K extends string = string> extends Pick<LogContext<
  */
 export function stepContext(t: number, key: Key, run: RunHandle, logs?: LogContext): StepContext {
   const l = logs ?? defaultLogContext(run, t)
-  return { t, key, run, log: l.log, wants: l.wants, emit: l.emit, taps: l.taps }
+  return { t, key, run, log: l.log, wants: l.wants, emit: l.emit, taps: l.taps, span: l.span }
 }
 
 /** What an algorithm reports about a state when it is observed. */

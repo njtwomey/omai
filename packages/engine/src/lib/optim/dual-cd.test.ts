@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { recorder, runAlgorithm } from '../trace/index.ts'
+import { recorder, runAlgorithm, untimed } from '../trace/index.ts'
 import { type DualCdLoss, linearSvmDualCd, linearSvmDualCdAlgorithm } from './dual-cd.ts'
 import { svcDual } from './smo.ts'
 
@@ -45,6 +45,7 @@ describe('linear SVM by dual coordinate descent', () => {
           wants: undefined as never,
           emit: undefined as never,
           taps: undefined as never,
+          span: untimed,
         })
         duals.push(s.dual)
       }

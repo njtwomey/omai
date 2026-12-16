@@ -3,7 +3,7 @@
 
 import { describe, expectTypeOf, it } from 'vitest'
 import type { Tensor } from '../../tensor/index.ts'
-import { Log, type Stepped } from '../../trace/index.ts'
+import { Log, type Stepped, type TimingSpan } from '../../trace/index.ts'
 import {
   decisionTreeClassifier,
   decisionTreeRegressor,
@@ -114,8 +114,8 @@ describe('observables', () => {
 
   it('has the keys of each phase as a union of literals', () => {
     const knn = kNeighboursClassifier()
-    expectTypeOf<FitKey<typeof knn>>().toEqualTypeOf<'solver/rows'>()
-    expectTypeOf<PredictKey<typeof knn>>().toEqualTypeOf<'query/neighbours' | 'query/votes'>()
+    expectTypeOf<FitKey<typeof knn>>().toEqualTypeOf<'solver/rows' | 'timing'>()
+    expectTypeOf<PredictKey<typeof knn>>().toEqualTypeOf<'query/neighbours' | 'query/votes' | 'timing'>()
     // The keys are the model's, whatever is switched on.
     expectTypeOf<PredictKey<ReturnType<typeof knn.withObservables<object, { 'query/votes': true }>>>>().toEqualTypeOf<
       PredictKey<typeof knn>
@@ -132,7 +132,8 @@ describe('observables', () => {
     const model = kNeighboursClassifier()
     const key: PredictKey<typeof model> = 'query/votes'
     expectTypeOf(q.observed[key]).toEqualTypeOf<Tensor<'float64'>>()
-    const read = (name: PredictKey<typeof model>): Tensor<'float64'> | Neighbours => q.observed[name]
+    // 'all' leaves timing off, so a key that may be 'timing' does not read from it.
+    const read = (name: Exclude<PredictKey<typeof model>, 'timing'>): Tensor<'float64'> | Neighbours => q.observed[name]
     expectTypeOf(read).returns.toEqualTypeOf<Tensor<'float64'> | Neighbours>()
     const some = kNeighboursClassifier()
       .withObservables({ predict: { 'query/votes': true } })
@@ -146,6 +147,29 @@ describe('observables', () => {
     some.observed[anything]
   })
 
+  it('switches timing on only with a clock', () => {
+    const clock = (): number => 0
+    const model = decisionTreeClassifier().withObservables({
+      fit: { timing: { clock } },
+      predict: { timing: { clock } },
+    })
+    const fitted = model.fit(data)
+    expectTypeOf(fitted.observed.timing).toEqualTypeOf<Stepped<readonly TimingSpan[]>>()
+    expectTypeOf(fitted.query(x).observed.timing).toEqualTypeOf<Stepped<readonly TimingSpan[]>>()
+    decisionTreeClassifier().withObservables({ fit: { timing: { clock, every: 10 }, 'tree/split': true } })
+    decisionTreeClassifier().withObservables({ fit: { timing: false } })
+    // @ts-expect-error no clock
+    decisionTreeClassifier().withObservables({ fit: { timing: true } })
+    // @ts-expect-error no clock
+    decisionTreeClassifier().withObservables({ predict: { timing: {} } })
+    // @ts-expect-error a Log carries no clock
+    decisionTreeClassifier().withObservables({ fit: { timing: Log() } })
+    // @ts-expect-error 'all' has no clock, so it leaves timing off
+    decisionTreeClassifier().withObservables({ predict: 'all' }).fit(data).query(x).observed.timing
+    // @ts-expect-error not switched on
+    decisionTreeClassifier().fit(data).observed.timing
+  })
+
   it('refuses an undeclared path in the logs of a fit and of a session', () => {
     const tree = decisionTreeClassifier()
     tree.fit(data, { logs: { 'tree/split': Log(), 'fit/iteration/end': Log(), 'eval/accuracy': Log() } })
@@ -157,5 +181,7 @@ describe('observables', () => {
     tree.session(data, { logs: { 'tree/splti': Log() } })
     // @ts-expect-error no such solver path
     kNeighboursClassifier().fit(data, { logs: { 'solver/rosw': Log() } })
+    // @ts-expect-error timing is switched on with its clock, not through logs
+    tree.fit(data, { logs: { timing: Log() } })
   })
 })

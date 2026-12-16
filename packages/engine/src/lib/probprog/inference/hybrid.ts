@@ -526,6 +526,7 @@ export function hybridMethod(
         wants: () => false,
         emit: () => undefined,
         taps: ctx.taps,
+        span: ctx.span,
       })
       const stepBlock = (
         r: Runtime,
