@@ -43,7 +43,7 @@ Part of [probprog](../probprog.md).
 - estimator `malaMethod`: MALA with window-adapted step size and preconditioner as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:188` `omai-engine/probprog/inference`
 - estimator `mclmcMethod`: Microcanonical Langevin Monte Carlo with three-phase tuning as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:645` `omai-engine/probprog/inference`
 - estimator `nestedMethod`: Nested sampling, one live-point replacement per step, with the evidence and its error. `src/lib/probprog/inference/nested-method.ts:94` `omai-engine/probprog/inference`
-- estimator `nutsMethod`: NUTS and HMC as a steppable, cancellable, resumable method with anytime snapshots. `src/lib/probprog/inference/nuts-method.ts:300` `omai-engine/probprog/inference`
+- estimator `nutsMethod`: NUTS and HMC as a steppable, cancellable, resumable method with anytime snapshots. `src/lib/probprog/inference/nuts-method.ts:307` `omai-engine/probprog/inference`
 - estimator `particleFilterMethod`: Bootstrap particle filter over a markov loop, one time step per step. `src/lib/probprog/inference/smc-methods.ts:256` `omai-engine/probprog/inference`
 - estimator `particleGibbsMethod`: Particle Gibbs with ancestor sampling: conditional SMC paths and parameter moves. `src/lib/probprog/inference/pmcmc-methods.ts:410` `omai-engine/probprog/inference`
 - estimator `pmmhMethod`: Particle marginal Metropolis-Hastings: random walk on state-space parameters with a particle filter. `src/lib/probprog/inference/pmcmc-methods.ts:250` `omai-engine/probprog/inference`

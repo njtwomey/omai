@@ -242,6 +242,18 @@ describe('potentialEnergy where a distribution refuses its parameter', () => {
       expect(Number.isFinite(um.logDensity.logDensity(at))).toBe(true)
     })
 
+  it('reads the same points the same way when compiled, and keeps the recording', () => {
+    for (const [, model, at] of cases) {
+      const compiled = potentialEnergy(model, undefined, { compile: true })
+      const plain = potentialEnergy(model, undefined)
+      const near = at.map((v, i) => v + 0.1 * (i + 1))
+      for (const u of [at, near, at.map(() => 1000), at, near]) {
+        expect(compiled.logDensity.valueAndGrad(u)).toEqual(plain.logDensity.valueAndGrad(u))
+      }
+      expect(compiled.logDensity.compileReport?.()).toMatchObject({ state: 'compiled', refusal: null })
+    }
+  })
+
   it('can be switched off, and never hides other errors or the prototype run', () => {
     const [, model] = cases[1] as (typeof cases)[number]
     expect(() => potentialEnergy(model, undefined, { invalidIsImpossible: false }).potential([1000, 0])).toThrow(

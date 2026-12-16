@@ -24,6 +24,7 @@ import {
   greaterEqual,
   isfinite,
   isnan,
+  isRecorded,
   isTensor,
   less,
   lessEqual,
@@ -32,6 +33,7 @@ import {
   logicalAnd,
   neg,
   primalOf,
+  recordCheck,
   shapesEqual,
   sliceAxis,
   sqrt,
@@ -510,9 +512,11 @@ export function validateParams(
   checks: Readonly<Record<string, readonly [Value, ParameterConstraint]>>,
 ): void {
   for (const [name, [v, constraint]] of Object.entries(checks)) {
+    const ok = CHECKS[constraint]
+    // In a recording (compiled gradients) the value may not be read: the check becomes a step of the recording.
+    if (isRecorded(v) && recordCheck([v], ([t]) => concreteFlat(t as Value)?.some((x) => !ok(x)) === true)) continue
     const values = concreteFlat(v)
     if (values === undefined) continue
-    const ok = CHECKS[constraint]
     const bad = values.find((x) => !ok(x))
     if (bad !== undefined)
       throw new OmaiError('value', `${family}: ${name} must be ${constraint} (got ${bad})`, { parameter: name })

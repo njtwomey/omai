@@ -7,7 +7,7 @@
  * @index structure Log-density targets that every sampler runs on.
  */
 
-import { valueAndGrad } from '../autodiff/index.ts'
+import { type CompileReport, compileValueAndGrad, valueAndGrad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { bijectors, type Distribution, type Support } from '../dists/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
@@ -52,6 +52,8 @@ export interface LogDensity {
   logDensity(x: ArrayLike<number>): number
   /** log p(x) and its gradient (from autodiff, or the hand-written gradient of a numeric target). */
   valueAndGrad(x: ArrayLike<number>): { readonly value: number; readonly grad: Float64Array }
+  /** What the compiled gradient has done, when the target was built with `compile`. */
+  compileReport?(): CompileReport
   /** Unconstrained coordinates to the model's parameters (identity for targets on R^dim). */
   constrain(x: ArrayLike<number>): Float64Array
   /** The model's parameters to unconstrained coordinates. */
@@ -64,6 +66,15 @@ export interface LogDensity {
 export interface TargetOptions {
   /** A name per coordinate. */
   readonly names?: readonly string[]
+}
+
+/** Options of {@link target}. */
+export interface DifferentiableTargetOptions extends TargetOptions {
+  /**
+   * Whether `valueAndGrad` records the array operations of its first call and replays them
+   * (`compileValueAndGrad`; default false). `fn` must then be a function of `x` alone.
+   */
+  readonly compile?: boolean
 }
 
 function defaultNames(dim: number, names: readonly string[] | undefined): readonly string[] {
@@ -101,7 +112,7 @@ function identity(x: ArrayLike<number>): Float64Array {
  *
  * @param fn - log p(x) for x of shape `[dim]`, returning a scalar value.
  * @param dim - The number of coordinates.
- * @param options - Coordinate names.
+ * @param options - Coordinate names, and `compile`.
  * @returns The target.
  * @throws OmaiError with code `value` when `dim` is not a positive integer.
  * @concept log-density
@@ -112,12 +123,17 @@ function identity(x: ArrayLike<number>): Float64Array {
  * const t = target((x) => mul(-0.5, sum(square(x))), 2)
  * t.logDensity([1, 2]) // => -2.5
  * Array.from(t.valueAndGrad([1, 2]).grad) // => [-1, -2]
+ * const c = target((x) => mul(-0.5, sum(square(x))), 2, { compile: true })
+ * Array.from(c.valueAndGrad([3, 4]).grad) // => [-3, -4]
+ * c.compileReport?.().state // => 'compiled'
  * ```
  */
-export function target(fn: (x: Value) => Value, dim: number, options: TargetOptions = {}): LogDensity {
+export function target(fn: (x: Value) => Value, dim: number, options: DifferentiableTargetOptions = {}): LogDensity {
   checkDim(dim, 'target')
-  const vg = valueAndGrad((x: Value) => fn(x))
+  const compiled = options.compile === true ? compileValueAndGrad((x: Value) => fn(x)) : undefined
+  const vg = compiled ?? valueAndGrad((x: Value) => fn(x))
   return {
+    ...(compiled === undefined ? {} : { compileReport: () => compiled.report() }),
     dim,
     names: defaultNames(dim, options.names),
     hasGradient: true,

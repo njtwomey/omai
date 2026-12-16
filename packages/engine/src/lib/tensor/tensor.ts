@@ -379,6 +379,9 @@ export function clone<D extends DType>(t: Tensor<D>): Tensor<D> {
 }
 
 function concrete(t: Value, where: string): Tensor {
-  if (isTraced(t)) throw new OmaiError('not-differentiable', `${where} needs a concrete tensor, not a traced value`)
+  if (isTraced(t)) {
+    t.trace.recording?.refuse(`${where} read a value while recording`)
+    throw new OmaiError('not-differentiable', `${where} needs a concrete tensor, not a traced value`)
+  }
   return t
 }

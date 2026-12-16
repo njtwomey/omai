@@ -31,6 +31,11 @@ export interface Trace {
    * of whichever trace happens to reuse its level.
    */
   finished?: boolean
+  /**
+   * Set on the trace of a recording (compiled gradients): its values stand for concrete tensors whose data may not be
+   * read. A read calls `refuse`, which drops the recording even where the error that follows is caught.
+   */
+  readonly recording?: { refuse(reason: string): void }
   /** Turn a lower-level value into a value of this trace (a constant with respect to it). */
   lift(x: Value): Traced
   /** Apply a primitive to values of this trace. */
@@ -83,6 +88,7 @@ export function isTraced(x: unknown): x is Traced {
  */
 export function concreteOrThrow<D extends DType>(x: Value<D>, where: string): Tensor<D> {
   if (isTraced(x)) {
+    x.trace.recording?.refuse(`${where} needs a concrete value`)
     throw new OmaiError('not-differentiable', `${where} needs a concrete value, but received a traced value`, {
       shape: x.shape,
     })

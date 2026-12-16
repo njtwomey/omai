@@ -4,13 +4,17 @@
 import { describe, expect, it } from 'vitest'
 import { expectCancelAndContinue, expectResumeEqual, expectSnapshotCadence } from '../../../testing/methods.ts'
 import { DISCRETE, MODELS, Y4 } from '../../../testing/probprog.ts'
+import { key } from '../../random/index.ts'
 import { toArray } from '../../tensor/index.ts'
 import { Log, session } from '../../trace/index.ts'
 import { analyse } from '../analysis.ts'
 import * as d from '../model/dists/index.ts'
-import { analyseSpec, defineModel } from '../model/index.ts'
+import { analyseSpec, defineModel, toProgram } from '../model/index.ts'
+import { generateRadonCounties, radonCountiesDefinition } from '../models/radon-counties.ts'
+import { blockKernels, hybridMethod } from './hybrid.ts'
 import { runAnytime } from './method.ts'
 import { nutsMethod } from './nuts-method.ts'
+import { temperingMethod } from './tempering-method.ts'
 
 const exactMean = (() => {
   const precision = 1 / 4 + Y4.length / 2.25
@@ -35,6 +39,54 @@ describe('nutsMethod', () => {
       expect(Math.abs((post?.mean('mu').data[0] as number) - exactMean)).toBeLessThan(0.15)
       expect(Math.abs((post?.stddev('mu').data[0] as number) - exactSd)).toBeLessThan(0.1)
       expect(post?.diagnostics['divergences']).toBe(0)
+    }
+  })
+
+  it('with a compiled gradient, draws the same bits from far fewer runs of the program', () => {
+    const data = generateRadonCounties(key(1), { counties: 8, minSize: 2, tau: 0.4, slopeSd: 0.3 })
+    for (const form of ['non-centred', 'centred'] as const) {
+      const program = toProgram(radonCountiesDefinition('partial', form).bind(data.data))
+      let runs = 0
+      const counted = (): void => {
+        runs++
+        program()
+      }
+      const draw = (compile: boolean) => {
+        runs = 0
+        const config = { ...small, maxTreeDepth: 6, compile }
+        const s = session(nutsMethod(counted), { config, steps: 200, mode: 'eager', seed: 3 })
+        return { status: s.status, chains: s.state.chains.map((ch) => ch.kept), runs }
+      }
+      const off = draw(false)
+      const on = draw(true)
+      expect(on.status).toBe(off.status)
+      expect(on.chains).toEqual(off.chains)
+      expect(on.chains[0]).toHaveLength(small.numDraws)
+      expect(on.runs).toBeLessThan(off.runs / 50)
+    }
+  })
+
+  it('leaves the tempering and hybrid samplers, which change things between calls, on the ordinary gradient', () => {
+    let runs = 0
+    const counted = (): void => {
+      runs++
+      ;(MODELS['normalMean'] as () => void)()
+    }
+    const methods = [
+      { method: temperingMethod(counted), config: { ...small, numTemperatures: 3, numSteps: 3 } },
+      { method: hybridMethod(counted, { blocks: [{ sites: ['mu'], kernel: blockKernels.nuts() }] }), config: small },
+    ]
+    for (const { method, config } of methods) {
+      const count = (extra: { readonly compile?: boolean }): number => {
+        runs = 0
+        session(method as never, { config: { ...config, ...extra }, steps: 200, mode: 'eager', seed: 3 })
+        return runs
+      }
+      // The first session also runs the program to check it applies and to find its latent sites.
+      count({})
+      const off = count({})
+      expect(off).toBeGreaterThan(small.numDraws)
+      expect(count({ compile: true })).toBe(off)
     }
   })
 

@@ -760,6 +760,8 @@ oracle: numpy, jax for derivative rules
 - `traced.ts`: `Value` (`Tensor` or `Traced`), the `Traced` interface (abstract shape and dtype, trace, level),
   `isTraced`, `lift` (a value into a trace, as a constant when it belongs to a lower one), `concreteOrThrow` (clear
   errors where a concrete value is required), `primalOf`.
+- `recording.ts`: what the tensor layer knows about a recording (compiled gradients): `isRecorded`, `recordCheck` (a
+  check of concrete values as a step of the recording) and `watchRecordedChecks`.
 - `backend.ts`: the `Backend` interface (the kernel vocabulary: elementwise, reduce, scan, matmul (either operand read
   transposed in place, for the derivative rules), transpose, slice, concat, pad, take and take-along-axis gathers with their
   scatter-add adjoints, where, cast, sort, the one-kernel composites `softplus`, `relu` and `sigmoidSlope` (unary) and `maxShare`
@@ -977,6 +979,10 @@ oracle: jax and torch for derivative values; finite differences in property test
   `gradAndAux`, `jacfwd`, `jacrev`, `jacobian`, `hessian`, `hvp` (forward over reverse), `vhp` (reverse over reverse). All but
   `vjp` and `linearize` take `arena: false` in their options and run through `_scope.ts`'s `scoped`, which opens the arena of
   `tensor/arena.ts` only when no transform is running (`_level.ts`'s depth is 0), so a `grad` inside a `vjp` computes on the heap.
+- `compile.ts`: `compileValueAndGrad` (compiled gradients, `docs/design/compiled-gradients.md`: the array operations of
+  one value-and-gradient call, recorded by a trace under the reverse-mode one and replayed; compared with the ordinary
+  gradient at a second point and every `checkEvery` calls; off unless asked for, as `compile` of `sampling.target`,
+  `probprog.potentialEnergy` and NUTS).
 - `custom.ts`: `customVjp`, `customJvp` (reverse mode transposes the forward rule by reverse mode over it, so no
   transpose rules are needed), `stopGradient`, `checkpoint` (rematerialisation: the backward pass recomputes the
   function; policies `nothing`, `matmuls`, `everything` or a predicate on primitives choose which intermediate
