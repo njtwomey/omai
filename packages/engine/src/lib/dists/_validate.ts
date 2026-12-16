@@ -13,7 +13,6 @@ import {
   recordCheck,
   sub,
   swapaxes,
-  type Tensor,
   toFlat,
   type Value,
 } from '../tensor/index.ts'
@@ -73,7 +72,7 @@ export function validateBetween(
 }
 
 // Whether some pair of a concrete (batch of) matrices is further apart than the tolerance, relative to the largest entry.
-function skewed(t: Tensor): boolean {
+function skewed(t: Value): boolean {
   const flat = concreteFlat(t)
   if (flat === undefined) return false
   const skew = concreteFlat(abs(sub(t, swapaxes(t, -1, -2)))) ?? []
@@ -90,7 +89,7 @@ function skewed(t: Tensor): boolean {
  * @throws OmaiError with code `value`.
  */
 export function validateSymmetric(family: string, name: string, m: Value): void {
-  if (m.shape.length >= 2 && recordCheck([m], ([t]) => skewed(t as Tensor))) return
+  if (m.shape.length >= 2 && recordCheck([m], ([t]) => skewed(t as Value))) return
   const t = asTensor(primalOf(m))
   if (t.shape.length >= 2 && skewed(t))
     throw new OmaiError('value', `${family}: ${name} must be symmetric`, { parameter: name })

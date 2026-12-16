@@ -7,7 +7,7 @@
 import { type Json, OmaiError } from '../../base/index.ts'
 import { type CompiledGraph, compileGraph, defaultOperators as factorOperators } from '../../message-passing/index.ts'
 import type { Key } from '../../random/index.ts'
-import { bool } from '../../space/index.ts'
+import { type BoolSpace, bool } from '../../space/index.ts'
 import { asTensor, concat, toFlat } from '../../tensor/index.ts'
 import { type Algorithm, stateFromJson, stateToJson } from '../../trace/index.ts'
 import type { InferenceEngine } from '../engines/engine.ts'
@@ -70,7 +70,7 @@ export function num(config: Readonly<Record<string, unknown>>, name: string): nu
 }
 
 /** The knob of compiled gradients, for the methods that offer them: NUTS and HMC. */
-export const compileKnob = bool({
+export const compileKnob: BoolSpace = bool({
   default: false,
   label: 'compile the gradient',
   description: 'record the array operations of the first gradient and replay them: the same draws, sooner',
