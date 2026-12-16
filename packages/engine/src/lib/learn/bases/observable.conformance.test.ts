@@ -72,6 +72,27 @@ const partlyTwo: learn.LearnData = {
 }
 const partlyValued: learn.LearnData = { x, y: hidden(values.y as number[], Number.NaN) }
 
+/** The votes of three sources, one of which abstains now and then, for the label models. */
+const votes: learn.LearnData = {
+  x: x.map(([a = 0, b = 0], i) => [a > 0 ? 1 : 0, b > 0 ? 1 : 0, i % 5 === 0 ? -1 : a + b > 0 ? 1 : 0]),
+}
+const voteQueries = [
+  [1, 1, 1],
+  [0, 0, 0],
+  [1, 0, -1],
+  [-1, -1, -1],
+  [0, 1, 1],
+]
+const logPriors: Sum['intercept'] = (p) => (p['priors'] as number[]).map((v) => Math.log(Math.max(v, 1e-300)))
+/** Some of the rows of one side labelled positive, the rest unlabelled. */
+const positives: learn.LearnData = { x, y: x.map(([a = 0, b = 0], i) => (a + b > 0 && i % 3 !== 0 ? 1 : 0)) }
+/** Six bags of five rows, with the class proportions of each, or with a label for each. */
+const bagOf = x.map((_, i) => Math.floor(i / 5))
+const proportioned = learn.bagData(x, bagOf, {
+  proportions: [0.2, 0.4, 0.6, 0.8, 0.4, 0.6].map((p) => [1 - p, p]),
+})
+const instances = learn.bagData(x, bagOf, { y: bagOf.map((b) => b % 2) })
+
 /** The score of each class is its intercept plus what each feature adds. */
 const scoreSum = (intercept: Sum['intercept']): Sum => ({
   contributions: 'query/contributions',
@@ -188,6 +209,18 @@ const ROWS: readonly ChannelRow[] = [
   row('laplacianRlsClassifier', () => learn.laplacianRlsClassifier({ nNeighbors: 3 }), partly),
   row('laplacianRlsRegressor', () => learn.laplacianRlsRegressor({ nNeighbors: 3 }), partlyValued),
   row('s3vm', () => learn.s3vm(logisticRegression({ C: 1 }), { maxSteps: 6 }), partlyTwo),
+  // The estimators of weak labels.
+  row('dawidSkene', () => learn.dawidSkene(), votes, { queries: voteQueries, sums: [scoreSum(logPriors)] }),
+  row('labelModel', () => learn.labelModel(), votes, { queries: voteQueries, sums: [scoreSum(logPriors)] }),
+  row('puClassifier', () => learn.puClassifier({ prior: 0.4, maxIter: 20 }), positives, {
+    sums: [scoreSum((p) => p['bias'] as number)],
+  }),
+  row('elkanNoto', () => learn.elkanNoto(learn.gaussianNaiveBayes()), positives),
+  row('labelProportionClassifier', () => learn.labelProportionClassifier({ maxIter: 20 }), proportioned, {
+    // The last row of the weights is the bias of each class.
+    sums: [scoreSum((p) => (p['weights'] as number[]).slice((p['d'] as number) * 2))],
+  }),
+  row('multipleInstanceSvm', () => learn.multipleInstanceSvm(learn.gaussianNaiveBayes()), instances),
   // A selector's query only keeps columns, so it has an answer and no channel behind it.
   row(
     'sequentialFeatureSelector',

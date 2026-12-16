@@ -673,41 +673,52 @@ The semi-supervised estimators. A fit reports its rounds; a fit with nothing swi
 | laplacianRlsClassifier, laplacianRlsRegressor | 'solver/labelledError', 'solver/smoothness'                | 'query/kernel', 'query/score'  |
 | s3vm                                          | 'solver/unlabelledWeight', 'solver/switches', and more     | 'query/score'                  |
 
+The models over weak labels. A fit reports its steps; a fit with nothing switched on records nothing.
+
+| estimators                | fit channels                            | predict channels                     |
+| ------------------------- | --------------------------------------- | ------------------------------------ |
+| dawidSkene                | 'solver/logLikelihood', 'solver/change' | 'query/contributions', 'query/score' |
+| labelModel                | 'solver/objective', 'solver/change'     | 'query/contributions', 'query/score' |
+| puClassifier              | 'solver/loss', 'solver/gradNorm'        | 'query/score', 'query/contributions' |
+| labelProportionClassifier | 'solver/loss', 'solver/gradNorm'        | 'query/score', 'query/contributions' |
+| elkanNoto                 | 'solver/labelFrequency', 'solver/prior' | 'query/score'                        |
+| multipleInstanceSvm       | 'solver/changes', 'solver/positives'    | 'query/score'                        |
+
 ## 6. What is converted
 
-The counts are of the estimators in the agent index: 270 of 398 are converted.
+The counts are of the estimators in the agent index: 277 of 398 are converted.
 
-| domain         | estimators | converted | converted names                                                                                                                        |
-| -------------- | ---------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| learn          | 100        | 71        | the four neighbour learners, 17 transformers, 3 wrappers, 6 composers, 14 reductions, 10 classifiers, 9 networks and 8 semi-supervised |
-| probprog       | 79         | 0         |                                                                                                                                        |
-| linear         | 40         | 40        | all of them                                                                                                                            |
-| ensembles      | 27         | 27        | all of them                                                                                                                            |
-| decomposition  | 23         | 22        | all but `convolutionalDictionaryMethod`                                                                                                |
-| cluster        | 19         | 19        | all of them                                                                                                                            |
-| kernel-methods | 14         | 14        | all of them                                                                                                                            |
-| covariance     | 12         | 10        | all but `mEstimatorScatter`, `tylerScatter`                                                                                            |
-| manifold       | 10         | 10        | all of them                                                                                                                            |
-| trees          | 10         | 10        | all of them                                                                                                                            |
-| anomaly        | 9          | 9         | all of them                                                                                                                            |
-| svm            | 8          | 8         | all of them                                                                                                                            |
-| pgm            | 7          | 2         | all but `generalCrfOracle`, `graphOracle`, `hiddenStateOracle`, `partialLabelOracle`, `semiMarkovOracle`                               |
-| rules          | 7          | 7         | all of them                                                                                                                            |
-| gam            | 5          | 5         | all of them                                                                                                                            |
-| gp             | 5          | 5         | all of them                                                                                                                            |
-| tune           | 4          | 4         | all of them                                                                                                                            |
-| fields         | 3          | 0         | none                                                                                                                                   |
-| timeseries     | 3          | 3         | all of them                                                                                                                            |
-| agents         | 2          | 0         | none                                                                                                                                   |
-| embedding      | 2          | 0         | none                                                                                                                                   |
-| mixture        | 2          | 2         | all of them                                                                                                                            |
-| nn             | 2          | 0         | none                                                                                                                                   |
-| stats          | 2          | 0         | none                                                                                                                                   |
-| optim          | 1          | 0         | none                                                                                                                                   |
-| survival       | 1          | 1         | all of them                                                                                                                            |
-| vision         | 1          | 1         | all of them                                                                                                                            |
+| domain         | estimators | converted | converted names                                                                                          |
+| -------------- | ---------- | --------- | -------------------------------------------------------------------------------------------------------- |
+| learn          | 100        | 77        | all but the 23 named below                                                                               |
+| probprog       | 79         | 0         |                                                                                                          |
+| linear         | 40         | 40        | all of them                                                                                              |
+| ensembles      | 27         | 27        | all of them                                                                                              |
+| decomposition  | 23         | 22        | all but `convolutionalDictionaryMethod`                                                                  |
+| cluster        | 19         | 19        | all of them                                                                                              |
+| kernel-methods | 14         | 14        | all of them                                                                                              |
+| covariance     | 12         | 10        | all but `mEstimatorScatter`, `tylerScatter`                                                              |
+| manifold       | 10         | 10        | all of them                                                                                              |
+| trees          | 10         | 10        | all of them                                                                                              |
+| anomaly        | 9          | 9         | all of them                                                                                              |
+| svm            | 8          | 8         | all of them                                                                                              |
+| pgm            | 7          | 2         | all but `generalCrfOracle`, `graphOracle`, `hiddenStateOracle`, `partialLabelOracle`, `semiMarkovOracle` |
+| rules          | 7          | 7         | all of them                                                                                              |
+| gam            | 5          | 5         | all of them                                                                                              |
+| gp             | 5          | 5         | all of them                                                                                              |
+| tune           | 4          | 4         | all of them                                                                                              |
+| fields         | 3          | 0         | none                                                                                                     |
+| timeseries     | 3          | 3         | all of them                                                                                              |
+| agents         | 2          | 0         | none                                                                                                     |
+| embedding      | 2          | 0         | none                                                                                                     |
+| mixture        | 2          | 2         | all of them                                                                                              |
+| nn             | 2          | 0         | none                                                                                                     |
+| stats          | 2          | 0         | none                                                                                                     |
+| optim          | 1          | 0         | none                                                                                                     |
+| survival       | 1          | 1         | all of them                                                                                              |
+| vision         | 1          | 1         | all of them                                                                                              |
 
-`learn` and `probprog` are still to be done. The others named here stay on the ratchet:
+`probprog` is still to be done. The others named here stay on the ratchet:
 
 | estimators                                                                                                                                                                     | why                                                                                                                  |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |

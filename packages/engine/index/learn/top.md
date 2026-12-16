@@ -42,11 +42,11 @@ Part of [learn](../learn.md).
 - estimator `coTeaching`: Noisy-label training with two models that teach each other. `src/lib/learn/noisy-labels.ts:308` `omai-engine/learn`
 - estimator `coTraining`: Semi-supervised co-training over two feature views. `src/lib/learn/semi-supervised.ts:773` `omai-engine/learn`
 - estimator `columnTransformer`: Apply different transformers to different columns. `src/lib/learn/compose.ts:837` `omai-engine/learn`
-- estimator `dawidSkene`: Dawid-Skene aggregation of noisy annotator votes. `src/lib/learn/weak-supervision.ts:680` `omai-engine/learn`
+- estimator `dawidSkene`: Dawid-Skene aggregation of noisy annotator votes. `src/lib/learn/weak-supervision.ts:761` `omai-engine/learn`
 - estimator `discriminantAnalysis`: Linear and quadratic discriminant analysis. `src/lib/learn/discriminant.ts:460` `omai-engine/learn`
 - estimator `dummyClassifier`: Baseline classifier: prior, most frequent, stratified, uniform or constant. `src/lib/learn/dummy.ts:129` `omai-engine/learn`
 - estimator `dummyRegressor`: Baseline regressor: mean, median, quantile or constant. `src/lib/learn/dummy.ts:255` `omai-engine/learn`
-- estimator `elkanNoto`: Positive-unlabelled learning by the Elkan-Noto method. `src/lib/learn/weak-supervision.ts:1549` `omai-engine/learn`
+- estimator `elkanNoto`: Positive-unlabelled learning by the Elkan-Noto method. `src/lib/learn/weak-supervision.ts:1759` `omai-engine/learn`
 - estimator `ensembleOfChains`: Ensemble of classifier chains over label orders, probabilities averaged. `src/lib/learn/multilabel-ensembles.ts:184` `omai-engine/learn`
 - estimator `featureUnion`: Concatenate the outputs of several transformers. `src/lib/learn/compose.ts:724` `omai-engine/learn`
 - estimator `independentOutputs`: One independent fit of a base estimator per output. `src/lib/learn/multioutput.ts:394` `omai-engine/learn`
@@ -55,10 +55,10 @@ Part of [learn](../learn.md).
 - estimator `kanClassifier`: Kolmogorov-Arnold network classifier. `src/lib/learn/kan.ts:443` `omai-engine/learn`
 - estimator `kanRegressor`: Kolmogorov-Arnold network regressor. `src/lib/learn/kan.ts:430` `omai-engine/learn`
 - estimator `kernelFisherDiscriminant`: Fisher discriminant in a kernel's feature space. `src/lib/learn/discriminant.ts:758` `omai-engine/learn`
-- estimator `labelModel`: Data-programming label model over labelling-function votes. `src/lib/learn/weak-supervision.ts:937` `omai-engine/learn`
+- estimator `labelModel`: Data-programming label model over labelling-function votes. `src/lib/learn/weak-supervision.ts:1062` `omai-engine/learn`
 - estimator `labelPowerset`: Multilabel: each label combination as one class. `src/lib/learn/multilabel.ts:235` `omai-engine/learn`
 - estimator `labelPropagation`: Semi-supervised labelling by propagation over a neighbour graph. `src/lib/learn/semi-supervised.ts:1509` `omai-engine/learn`
-- estimator `labelProportionClassifier`: Learning from label proportions of bags. `src/lib/learn/weak-supervision.ts:1763` `omai-engine/learn`
+- estimator `labelProportionClassifier`: Learning from label proportions of bags. `src/lib/learn/weak-supervision.ts:1994` `omai-engine/learn`
 - estimator `labelSpreading`: Semi-supervised label spreading on a graph. `src/lib/learn/semi-supervised.ts:1532` `omai-engine/learn`
 - estimator `laplacianRlsClassifier`: Manifold-regularised least-squares classification. `src/lib/learn/semi-supervised.ts:2003` `omai-engine/learn`
 - estimator `laplacianRlsRegressor`: Manifold-regularised least-squares regression. `src/lib/learn/semi-supervised.ts:2023` `omai-engine/learn`
@@ -69,7 +69,7 @@ Part of [learn](../learn.md).
 - estimator `mlpRegressor`: Multilayer perceptron regressor (scikit-learn's MLPRegressor) on the trainer base. `src/lib/learn/mlp.ts:224` `omai-engine/learn`
 - estimator `multiOutputClassifier`: One classifier per output column. `src/lib/learn/multioutput.ts:466` `omai-engine/learn`
 - estimator `multiOutputRegressor`: One regressor per target column. `src/lib/learn/multioutput.ts:445` `omai-engine/learn`
-- estimator `multipleInstanceSvm`: Multiple-instance learning over bags. `src/lib/learn/weak-supervision.ts:2016` `omai-engine/learn`
+- estimator `multipleInstanceSvm`: Multiple-instance learning over bags. `src/lib/learn/weak-supervision.ts:2277` `omai-engine/learn`
 - estimator `naiveBayes`: Naive Bayes classifier with Gaussian, categorical or other likelihoods. `src/lib/learn/naive-bayes.ts:494` `omai-engine/learn`
 - estimator `nearestCentroid`: Nearest (shrunken) centroid classifier. `src/lib/learn/neighbours.ts:1116` `omai-engine/learn`
 - estimator `neighbourhoodComponentsAnalysis`: Metric learning by neighbourhood components analysis. `src/lib/learn/metric-learning.ts:412` `omai-engine/learn`
@@ -80,7 +80,7 @@ Part of [learn](../learn.md).
 - estimator `pipeline`: Chain of steps fitted in order, like sklearn Pipeline. `src/lib/learn/compose.ts:373` `omai-engine/learn`
 - estimator `progressiveKan`: KAN trained progressively: sparsify, prune, refine the grid. `src/lib/learn/kan-progressive.ts:436` `omai-engine/learn`
 - estimator `prototypeClassifier`: Class-mean prototypes with a softmax over scaled distances, squared Euclidean or cosine. `src/lib/learn/prototype-classifier.ts:96` `omai-engine/learn`
-- estimator `puClassifier`: Linear classifier from positive and unlabelled data. `src/lib/learn/weak-supervision.ts:1427` `omai-engine/learn`
+- estimator `puClassifier`: Linear classifier from positive and unlabelled data. `src/lib/learn/weak-supervision.ts:1590` `omai-engine/learn`
 - estimator `radiusNeighboursClassifier`: Classify by the neighbours within a radius. `src/lib/learn/neighbours.ts:864` `omai-engine/learn`
 - estimator `radiusNeighboursRegressor`: Regress on the neighbours within a radius. `src/lib/learn/neighbours.ts:900` `omai-engine/learn`
 - estimator `rakel`: RAkEL: label powersets on random k-labelsets, voting per label. `src/lib/learn/multilabel-ensembles.ts:403` `omai-engine/learn`

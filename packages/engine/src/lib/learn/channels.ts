@@ -821,3 +821,132 @@ export const S3VM_PREDICT: ChannelTable<S3vmPredictChannels> = {
     valueTypes.record({ values: valueTypes.float64(['queries']) }),
   ),
 }
+
+/** What the EM of `dawidSkene` can report step by step. */
+export interface DawidSkeneFitChannels {
+  readonly 'solver/logLikelihood': RealSteps
+  readonly 'solver/change': RealSteps
+}
+
+/** The fit channels of `dawidSkene`. */
+export const DAWID_SKENE_FIT: ChannelTable<DawidSkeneFitChannels> = {
+  'solver/logLikelihood': real('the marginal log-likelihood of the votes under the model', 'higher'),
+  'solver/change': real('the gain in log-likelihood this step'),
+}
+
+/** What the accuracy fit of `labelModel` can report step by step. */
+export interface LabelModelFitChannels {
+  readonly 'solver/objective': RealSteps
+  readonly 'solver/change': RealSteps
+}
+
+/** The fit channels of `labelModel`. */
+export const LABEL_MODEL_FIT: ChannelTable<LabelModelFitChannels> = {
+  'solver/objective': real('the weighted squared error of the pairwise agreement moments', 'lower'),
+  'solver/change': real('the largest change of a source’s centred accuracy this step'),
+}
+
+/**
+ * What lies behind the answer of a model over votes: its posterior is the softmax of the score over the classes.
+ */
+export interface VotePredictChannels {
+  /** The log-likelihood of each source's vote under each class `[queries, sources, classes]`; 0 for an abstention. */
+  readonly 'query/contributions': Tensor<'float64'>
+  /** The log prior plus the contributions of the sources `[queries, classes]`. */
+  readonly 'query/score': Tensor<'float64'>
+}
+
+/** The predict channels of `dawidSkene` and `labelModel`. */
+export const VOTE_PREDICT: ChannelTable<VotePredictChannels> = {
+  'query/contributions': onceChannel(
+    "the log-likelihood of each source's vote under each class",
+    valueTypes.float64(['queries', 'sources', 'classes']),
+  ),
+  'query/score': onceChannel('the log prior plus what each source adds', valueTypes.float64(['queries', 'classes'])),
+}
+
+/** What an L-BFGS fit of a linear model can report step by step. */
+export interface LinearLossFitChannels {
+  readonly 'solver/loss': RealSteps
+  readonly 'solver/gradNorm': RealSteps
+}
+
+/** The fit channels of `puClassifier` and `labelProportionClassifier`. */
+export const LINEAR_LOSS_FIT: ChannelTable<LinearLossFitChannels> = {
+  'solver/loss': real('the loss being minimised, with its penalty', 'lower'),
+  'solver/gradNorm': real('the norm of the gradient', 'lower'),
+}
+
+/** What lies behind the score of `puClassifier`, whose sign is the answer. */
+export interface PuPredictChannels {
+  /** The bias plus the contributions `[queries]`. */
+  readonly 'query/score': Tensor<'float64'>
+  /** Each feature times its weight `[queries, features]`. */
+  readonly 'query/contributions': Tensor<'float64'>
+}
+
+/** The predict channels of `puClassifier`. */
+export const PU_PREDICT: ChannelTable<PuPredictChannels> = {
+  'query/score': onceChannel('the linear score of each query', valueTypes.float64(['queries'])),
+  'query/contributions': onceChannel('each feature times its weight', valueTypes.float64(['queries', 'features'])),
+}
+
+/** What lies behind the probabilities of `labelProportionClassifier`, the softmax of the score. */
+export interface ProportionPredictChannels {
+  /** The bias plus the contributions `[queries, classes]`. */
+  readonly 'query/score': Tensor<'float64'>
+  /** Each feature times its weight for each class `[queries, features, classes]`. */
+  readonly 'query/contributions': Tensor<'float64'>
+}
+
+/** The predict channels of `labelProportionClassifier`. */
+export const PROPORTION_PREDICT: ChannelTable<ProportionPredictChannels> = {
+  'query/score': onceChannel('the linear score of each class', valueTypes.float64(['queries', 'classes'])),
+  'query/contributions': onceChannel(
+    'each feature times its weight for each class',
+    valueTypes.float64(['queries', 'features', 'classes']),
+  ),
+}
+
+/** What the two stages of `elkanNoto` can report. */
+export interface ElkanNotoFitChannels {
+  readonly 'solver/labelFrequency': RealSteps
+  readonly 'solver/prior': RealSteps
+}
+
+/** The fit channels of `elkanNoto`. */
+export const ELKAN_NOTO_FIT: ChannelTable<ElkanNotoFitChannels> = {
+  'solver/labelFrequency': real('c: the mean score of the held-out labelled positives'),
+  'solver/prior': real('the estimated class prior'),
+}
+
+/** A base model's value for each query, which the answer is read from. */
+export interface BaseScorePredictChannels {
+  readonly 'query/score': { readonly values: Tensor<'float64'> }
+}
+
+const baseScore = (description: string): ChannelTable<BaseScorePredictChannels> => ({
+  'query/score': onceChannel(description, valueTypes.record({ values: valueTypes.float64(['queries']) })),
+})
+
+/** The predict channels of `elkanNoto`. */
+export const ELKAN_NOTO_PREDICT: ChannelTable<BaseScorePredictChannels> = baseScore(
+  "the base classifier's probability that each query is labelled, before the division by c",
+)
+
+/** What the relabelling rounds of `multipleInstanceSvm` can report. */
+export interface MultipleInstanceFitChannels {
+  readonly 'solver/changes': CountSteps
+  readonly 'solver/positives': CountSteps
+}
+
+/** The fit channels of `multipleInstanceSvm`. */
+export const MULTIPLE_INSTANCE_FIT: ChannelTable<MultipleInstanceFitChannels> = {
+  'solver/changes': integer('instances that changed role this round'),
+  'solver/positives': integer('instances treated as positive'),
+}
+
+/** The predict channels of `multipleInstanceSvm`: what `predictBags` takes the largest of in each bag. */
+export const MULTIPLE_INSTANCE_PREDICT: ChannelTable<BaseScorePredictChannels> = baseScore(
+  "the base model's decision value of each instance",
+)
