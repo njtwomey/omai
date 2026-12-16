@@ -348,6 +348,7 @@ export function isolationForestAlgorithm(
       }
     },
     done: (s) => (s.trees.length >= nEstimators ? 'completed' : undefined),
+    reason: () => `all ${nEstimators} trees grown`,
     observe: (s) => ({
       metrics: { trees: s.trees.length, scoreChange: s.scoreChange },
       tensors: {
