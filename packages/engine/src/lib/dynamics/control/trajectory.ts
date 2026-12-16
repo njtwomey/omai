@@ -293,9 +293,9 @@ export function ilqrAlgorithm(
     config: { model: model.id ?? 'model', horizon, tolerance: tol, alphas: [...alphas], secondOrder } as Json,
     schema: channels({
       metrics: {
-        cost: { description: 'total cost of the current trajectory', direction: 'lower' },
+        cost: { description: 'total cost of the current trajectory', direction: 'lower', quantity: 'objective' },
         mu: { description: 'regularisation of the backward pass' },
-        alpha: { description: 'accepted line-search step (0 when rejected)' },
+        alpha: { description: 'accepted line-search step (0 when rejected)', quantity: 'step' },
         expected: { description: 'cost reduction predicted for a full step' },
       },
     }),

@@ -228,7 +228,7 @@ export function kalmanFilterAlgorithm(
     config: { steps: T, joseph },
     schema: channels({
       metrics: {
-        logLikelihood: { description: 'log p(z_1..t)', direction: 'higher' },
+        logLikelihood: { description: 'log p(z_1..t)', direction: 'higher', quantity: 'evidence' },
         nis: { description: 'normalised innovation squared of this step' },
       },
       tensors: { x: { role: 'state', description: 'the filtered mean' } },

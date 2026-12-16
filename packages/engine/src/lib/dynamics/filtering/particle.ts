@@ -203,7 +203,11 @@ export type PfPath =
  */
 export const pfContract: Contract<PfState, PfPath> = defineContract({
   'pf/ess': scalar({ description: 'effective sample size before resampling' }),
-  'pf/log-evidence': scalar({ description: 'running estimate of log p(z_1..t)', direction: 'higher' }),
+  'pf/log-evidence': scalar({
+    description: 'running estimate of log p(z_1..t)',
+    direction: 'higher',
+    quantity: 'evidence',
+  }),
   'pf/resampled': scalar({ description: '1 when this step resampled, else 0' }),
   'pf/mean': tensor({ role: 'state', shape: ['state'], description: 'the weighted mean of the particles' }),
   'pf/weights': tensor({ role: 'state', shape: ['particle'], description: 'the normalised weights after this step' }),
@@ -277,7 +281,7 @@ function pfAlgorithm(
     schema: channels({
       metrics: {
         ess: { description: 'effective sample size before resampling' },
-        logEvidence: { description: 'running log p(z_1..t) estimate', direction: 'higher' },
+        logEvidence: { description: 'running log p(z_1..t) estimate', direction: 'higher', quantity: 'evidence' },
       },
     }),
     init: () => ({
