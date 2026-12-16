@@ -10,24 +10,16 @@
 
 import { argmaxOf, maxOf, OmaiError } from '../base/index.ts'
 import { type SplitCandidate, type TreeNode, type TreeRecord, treeRecord } from '../exposition/index.ts'
-import { type IterativeEstimator, iterative } from '../learn/bases/iterative.ts'
+import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
 import type { FittedFacts, LearnData, Verbs } from '../learn/estimator.ts'
 import { withDefaultScore } from '../learn/estimator.ts'
 import { classNamesOf, featureNamesOf } from '../learn/explained.ts'
-import { encodeLabels, matrixView, rowsOf, sampleWeightsOf } from '../learn/validation.ts'
+import { encodeLabels, type MatrixView, matrixView, rowsOf, sampleWeightsOf } from '../learn/validation.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { chi2Contingency } from '../stats/tests/contingency.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type Contract,
-  derived,
-  Log,
-  message,
-  scalar,
-  stateFromJson,
-  stateToJson,
-} from '../trace/index.ts'
+import { type Algorithm, type Contract, channelWriter, derived, stateFromJson, stateToJson } from '../trace/index.ts'
+import { CLASSIC_FIT, CLASSIC_PREDICT, type ClassicFitChannels, type ClassicPredictChannels } from './channels.ts'
 
 /** Which classic grower. */
 export type ClassicMode = 'id3' | 'c45' | 'chaid'
@@ -386,30 +378,35 @@ export function classicTreeAlgorithm(
         open.push(...kids.map((c) => c.id).reverse())
       }
       nodes[id] = decided
-      if (ctx.wants('tree/split'))
-        ctx.log('tree/split', {
-          node: id,
-          depth: node.depth,
-          samples: node.rows.length,
-          impurity: node.impurity,
-          ...(chosen === undefined
-            ? { leaf: true }
-            : {
-                leaf: false,
-                feature: chosen.feature,
-                branches: chosen.groups.length,
-                gain: chosen.gain,
-                pValue: chosen.pValue,
-              }),
+      const write = channelWriter(ctx, CLASSIC_FIT)
+      write('tree/split', () => {
+        const at = { node: id, depth: node.depth, samples: node.rows.length, impurity: node.impurity }
+        return chosen === undefined
+          ? { ...at, leaf: true }
+          : {
+              ...at,
+              leaf: false,
+              feature: chosen.feature,
+              branches: chosen.groups.length,
+              gain: chosen.gain,
+              pValue: chosen.pValue,
+            }
+      })
+      if (chosen !== undefined && options.mode === 'chaid')
+        write('tree/merge', () => {
+          const groups = chosen.branches as unknown as number[][]
+          const offsets = new Int32Array(groups.length + 1)
+          for (const [g, codes] of groups.entries()) offsets[g + 1] = (offsets[g] ?? 0) + codes.length
+          const categories = Float64Array.from(groups.flat())
+          return {
+            node: id,
+            feature: chosen.feature,
+            offsets: fromStorage(offsets, [offsets.length], 'int32') as Tensor<'int32'>,
+            categories: fromStorage(categories, [categories.length], 'float64') as Tensor<'float64'>,
+            pValue: chosen.pValue,
+          }
         })
-      if (ctx.wants('tree/merge') && chosen !== undefined && options.mode === 'chaid')
-        ctx.log('tree/merge', {
-          node: id,
-          feature: chosen.feature,
-          groups: chosen.branches as unknown as number[][],
-          pValue: chosen.pValue,
-        })
-      if (ctx.wants('tree/leaves')) ctx.log('tree/leaves', nodes.filter((n) => n.children.length === 0).length)
+      write('tree/leaves', () => nodes.filter((n) => n.children.length === 0).length)
       return { nodes, open }
     },
     done: (s) => (s.open.length === 0 ? 'converged' : undefined),
@@ -603,7 +600,15 @@ export function pessimisticPrune(tree: ClassicTree, confidence: number): Classic
  * ```
  */
 export function applyClassic(tree: ClassicTree, x: TensorLike): Int32Array {
-  const m = matrixView(x, 'applyClassic', { nFeatures: tree.nFeatures, allowNaN: true })
+  return walkClassic(tree, matrixView(x, 'applyClassic', { nFeatures: tree.nFeatures, allowNaN: true }))
+}
+
+/** The node each row stops at; `visit` is told each test a row passes. */
+function walkClassic(
+  tree: ClassicTree,
+  m: MatrixView,
+  visit?: (row: number, node: number, feature: number, value: number, child: number) => void,
+): Int32Array {
   const out = new Int32Array(m.n)
   for (let i = 0; i < m.n; i++) {
     let node = 0
@@ -622,6 +627,7 @@ export function applyClassic(tree: ClassicTree, x: TensorLike): Int32Array {
         next = at < 0 ? -1 : (kids[at] ?? -1)
       }
       if (next < 0) break
+      visit?.(i, node, j, v, next)
       node = next
     }
     out[i] = node
@@ -643,7 +649,11 @@ export function applyClassic(tree: ClassicTree, x: TensorLike): Int32Array {
  * ```
  */
 export function classicProba(tree: ClassicTree, x: TensorLike): Tensor {
-  const leaves = applyClassic(tree, x)
+  return probaOfLeaves(tree, applyClassic(tree, x))
+}
+
+/** The class proportions at the node each row stopped at. */
+function probaOfLeaves(tree: ClassicTree, leaves: Int32Array): Tensor {
   const k = tree.classes.length
   const out = new Float64Array(leaves.length * k)
   leaves.forEach((l, i) => {
@@ -722,13 +732,75 @@ export type ClassicGrowPath = 'tree/split' | 'tree/leaves' | 'tree/merge'
 /** The paths a classic tree estimator adds to the base's: the grower's and the tree so far. */
 export type ClassicPath = ClassicGrowPath | 'model/structure'
 
-/** A classic tree estimator on the iterative base. */
-export type ClassicEstimator = IterativeEstimator<ClassicHyper, ClassicState, ClassicTree, ClassicVerbs, ClassicPath>
+/** A classic tree estimator on the observable base: nothing is observed until `withObservables` switches it on. */
+export type ClassicEstimator = ObservableEstimator<
+  ClassicHyper,
+  ClassicState,
+  ClassicTree,
+  ClassicVerbs,
+  ClassicPath,
+  ClassifierAnswers,
+  ClassicFitChannels,
+  ClassicPredictChannels
+>
+
+/** The steps of a classic tree's prediction: the walk, its tests and leaf, then the answers. */
+const classicChain =
+  (tree: ClassicTree): Chain<ClassifierAnswers, ClassicPredictChannels> =>
+  (x, step) => {
+    const walk = step('walk', () => {
+      const m = matrixView(x, 'applyClassic', { nFeatures: tree.nFeatures, allowNaN: true })
+      const counts = new Int32Array(m.n + 1)
+      const node: number[] = []
+      const feature: number[] = []
+      const value: number[] = []
+      const child: number[] = []
+      const leaves = walkClassic(tree, m, (row, at, j, v, next) => {
+        counts[row + 1] = (counts[row + 1] ?? 0) + 1
+        node.push(at)
+        feature.push(j)
+        value.push(v)
+        child.push(next)
+      })
+      for (let i = 0; i < m.n; i++) counts[i + 1] = (counts[i + 1] ?? 0) + (counts[i] ?? 0)
+      return { leaves, offsets: counts, node, feature, value, child }
+    })
+    const predicted = step('predicted', () => {
+      const { leaves } = walk()
+      return fromStorage(
+        Float64Array.from(leaves, (l) => tree.classes[argmaxOf(tree.value[l] ?? [])] ?? 0),
+        [leaves.length],
+        'float64',
+      )
+    })
+    const proba = step('proba', () => probaOfLeaves(tree, walk().leaves))
+    const ints = (values: ArrayLike<number>): Tensor<'int32'> =>
+      fromStorage(Int32Array.from(values), [values.length], 'int32') as Tensor<'int32'>
+    return {
+      answers: { predicted, proba },
+      channels: {
+        'query/leaf': step('query/leaf', () => ints(walk().leaves)),
+        'query/path': step('query/path', () => {
+          const w = walk()
+          return {
+            offsets: ints(w.offsets),
+            node: ints(w.node),
+            feature: ints(w.feature),
+            value: fromStorage(Float64Array.from(w.value), [w.value.length], 'float64') as Tensor<'float64'>,
+            child: ints(w.child),
+          }
+        }),
+      },
+    }
+  }
 
 /**
  * A classic decision tree classifier (ID3, C4.5 or CHAID) on the iterative base: a session of the growth, one node per
- * step, with the paths `tree/split`, `tree/leaves` and `model/structure` (a tree record whose multiway splits list their
- * branches).
+ * step, with the probe `model/structure` (a tree record whose multiway splits list their branches).
+ *
+ * Nothing is logged unless switched on with `withObservables`. A fit can report `tree/split`, `tree/leaves` and, for
+ * CHAID, `tree/merge` (the category groups, as offsets and codes). A query can report `query/path` (the tests each row
+ * passed) and `query/leaf`.
  *
  * @param mode - The grower.
  * @param hyper - Overrides of the options (`categorical` lists the category-coded features).
@@ -757,7 +829,16 @@ export function classicTreeClassifier(mode: ClassicMode, hyper: Partial<ClassicH
     confidence: hyper.confidence ?? 0.25,
     prune: hyper.prune ?? mode === 'c45',
   }
-  return iterative<ClassicHyper, ClassicState, ClassicTree, ClassicVerbs, ClassicPath>(
+  return observable<
+    ClassicHyper,
+    ClassicState,
+    ClassicTree,
+    ClassicVerbs,
+    ClassicPath,
+    ClassifierAnswers,
+    ClassicFitChannels,
+    ClassicPredictChannels
+  >(
     {
       name: `${mode}-classifier`,
       kind: 'classifier',
@@ -780,7 +861,9 @@ export function classicTreeClassifier(mode: ClassicMode, hyper: Partial<ClassicH
         }),
       algorithm: (data, h) => classicTreeAlgorithm(data, h),
       params: (state, data, h) => classicTreeOf(state, data, h),
-      verbs: (tree) => {
+      channels: { fit: CLASSIC_FIT, predict: CLASSIC_PREDICT },
+      chain: classicChain,
+      verbs: (tree, _h, chain) => {
         const importances = new Array<number>(tree.nFeatures).fill(0)
         for (let i = 0; i < tree.feature.length; i++) {
           const kids = tree.children[i] ?? []
@@ -792,15 +875,8 @@ export function classicTreeClassifier(mode: ClassicMode, hyper: Partial<ClassicH
         }
         const total = importances.reduce((a, b) => a + b, 0)
         return withDefaultScore('classifier', {
-          predict: (x: TensorLike) => {
-            const leaves = applyClassic(tree, x)
-            return fromStorage(
-              Float64Array.from(leaves, (l) => tree.classes[argmaxOf(tree.value[l] ?? [])] ?? 0),
-              [leaves.length],
-              'float64',
-            )
-          },
-          predictProba: (x: TensorLike) => classicProba(tree, x),
+          predict: (x: TensorLike) => chain(x).answers.predicted(),
+          predictProba: (x: TensorLike) => chain(x).answers.proba(),
           apply: (x: TensorLike) => applyClassic(tree, x),
           classes: tree.classes,
           nFeaturesIn: tree.nFeatures,
@@ -811,17 +887,8 @@ export function classicTreeClassifier(mode: ClassicMode, hyper: Partial<ClassicH
       contract: (data): Contract<ClassicState, ClassicPath> => {
         const names = featureNamesOf(data, matrixView(data.x, 'classicTree', { allowNaN: true }).d)
         const classes = classNamesOf(data, encodeLabels(data.y ?? [], 'classicTree').classes)
-        // `tree/merge` is CHAID's only, so it is in the contract of that mode alone.
+        // The grower's paths are declared in `channels`; here is the record derived from the state.
         return {
-          'tree/split': message({ description: 'the node just decided: its feature, how many branches, the gain' }),
-          'tree/leaves': scalar({ description: 'leaves so far' }),
-          ...(mode === 'chaid'
-            ? {
-                'tree/merge': message({
-                  description: 'the category groups CHAID formed at the node and the adjusted p-value',
-                }),
-              }
-            : {}),
           'model/structure': derived<ClassicState>({
             description: 'the tree grown so far with its multiway branches',
             compute: (state) =>
@@ -838,7 +905,6 @@ export function classicTreeClassifier(mode: ClassicMode, hyper: Partial<ClassicH
         const classes = classNamesOf(data, encodeLabels(data.y ?? [], 'classicTree').classes)
         return [classicRecordOf(state, { criterion: mode, features: names, classes })]
       },
-      logs: { 'tree/split': Log(), 'tree/leaves': Log() },
     },
     defaults,
   )
