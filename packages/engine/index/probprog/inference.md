@@ -11,8 +11,8 @@ Part of [probprog](../probprog.md).
 - function `defineInferenceMethod`: Declare an inference method with its knobs. `src/lib/probprog/inference/method.ts:150` `omai-engine/probprog/inference`
 - function `defineKernel`: Define your own sampler on the handler layer in a few lines. `src/lib/probprog/inference/kernel.ts:188` `omai-engine/probprog/inference`
 - function `epRoute`: How EP runs a bound model: plain, inside a grid over hyperparameters, or refused. `src/lib/probprog/inference/ep-route.ts:43` `omai-engine/probprog/inference`
-- function `inferenceMethodFor`: One inference method bound to a registered model and data. `src/lib/probprog/inference/models.ts:210` `omai-engine/probprog/inference`
-- function `inferenceMethods`: The methods an app offers on its registered models, named kind/model, for a worker. `src/lib/probprog/inference/models.ts:180` `omai-engine/probprog/inference`
+- function `inferenceMethodFor`: One inference method bound to a registered model and data. `src/lib/probprog/inference/models.ts:226` `omai-engine/probprog/inference`
+- function `inferenceMethods`: The methods an app offers on its registered models, named kind/model, for a worker. `src/lib/probprog/inference/models.ts:196` `omai-engine/probprog/inference`
 - function `methodSpace`: Every inference method that runs on a model, as one union of knobs. `src/lib/probprog/inference/method-space.ts:68` `omai-engine/probprog/inference`
 - function `modelRegistry`: Models by name for a worker: `modelRegistry({ radon: { definition, data } })`. `src/lib/probprog/inference/models.ts:85` `omai-engine/probprog/inference`
 - function `oneShotMethod`: An inference method that finishes in one step. `src/lib/probprog/inference/one-step.ts:71` `omai-engine/probprog/inference`

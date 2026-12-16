@@ -5,13 +5,15 @@ import { describeMethodChannels, type MethodRow } from '../../../testing/method-
 import { DISCRETE, MODELS } from '../../../testing/probprog.ts'
 import { bernoulli, categorical, compose, normal } from '../../dists/index.ts'
 import { filtering } from '../../dynamics/index.ts'
-import { key, normal as noise } from '../../random/index.ts'
-import { add, mul, take, tensor, toFlat, type Value } from '../../tensor/index.ts'
+import { foldIn, type Key, key, normal as noise } from '../../random/index.ts'
+import { add, item, linspace, mul, sin, take, tensor, toFlat, type Value } from '../../tensor/index.ts'
 import * as priors from '../model/dists/index.ts'
 import { defineModel, ops } from '../model/index.ts'
 import { ar1CoefficientFamily, ar1Observations } from '../models/ar1-parameters.ts'
+import { bayesianGam, bayesianGamMethod } from '../models/bayesian-gam.ts'
 import { benchmarkModel } from '../models/index.ts'
 import { markov, observe, param, plate, sample } from '../primitives.ts'
+import { sbcMethod } from '../validation/sbc-method.ts'
 import { abcRejectionMethod, abcSmcMethod } from './abc-methods.ts'
 import { cheesMethod } from './chees-method.ts'
 import { emMethod } from './em-method.ts'
@@ -258,6 +260,24 @@ const variational: readonly MethodRow[] = [
   brief('laplace', () => laplaceMethod(model), {}, 60),
 ]
 
+const curve = linspace(0, 1, 20)
+const gam = bayesianGam(toFlat(curve), toFlat(sin(mul(curve, 6))), { k: 6 })
+/** A conjugate normal mean: the fit draws from the exact posterior, so the ranks are uniform. */
+const calibration = {
+  numRanks: 9,
+  replications: 12,
+  simulate: (k: Key) => {
+    const m = item(noise(foldIn(k, 0), []))
+    return { data: m + item(noise(foldIn(k, 1), [])), truth: { m } }
+  },
+  fit: (y: number, k: Key) => ({ m: toFlat(add(mul(noise(k, [9]), Math.SQRT1_2), y / 2)) }),
+}
+
+const wrapped: readonly MethodRow[] = [
+  { name: 'bayesian gam', make: () => bayesianGamMethod('laplace', gam, { fit: { gridSize: 8 } }), steps: 60 },
+  { name: 'sbc', make: () => sbcMethod(calibration), steps: 12 },
+]
+
 /** The one-step methods: the evidence is the one thing they write. */
 const oneStep: readonly MethodRow[] = [
   { name: 'conjugate', make: () => conjugateMethod(model) },
@@ -273,6 +293,7 @@ describeMethodChannels([
   ...oneStep,
   ...messages,
   ...variational,
+  ...wrapped,
   { name: 'mclmc', make: () => mclmcMethod(MODELS['mvn'] as never), config: small },
   { name: 'aies', make: () => aiesMethod(model), config: { ...small, numWalkers: 6 } },
   { name: 'ensemble slice', make: () => ensembleSliceMethod(model), config: { ...small, numWalkers: 6 } },

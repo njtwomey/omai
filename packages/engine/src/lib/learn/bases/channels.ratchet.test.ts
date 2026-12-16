@@ -12,10 +12,12 @@ import { MODELS } from '../../../testing/probprog.ts'
 import { untyped } from '../../../testing/untyped-estimators.ts'
 import { filtering } from '../../dynamics/index.ts'
 import { ar1CoefficientFamily, ar1Observations } from '../../probprog/models/ar1-parameters.ts'
+import { bayesianGam } from '../../probprog/models/bayesian-gam.ts'
+import { linspace, toFlat } from '../../tensor/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../../trees/index.ts'
 
 /** How many names the list holds: lower it when a name goes; it never rises. */
-const CEILING = 57
+const CEILING = 55
 
 interface Entry {
   readonly kind: string
@@ -85,6 +87,11 @@ const ARGUMENTS: Readonly<Record<string, () => readonly unknown[]>> = {
   'probprog/variational/methods/amortisedSviMethod': () => [MODELS['normalMean'], { sites: ['mu'], input: () => 0 }],
   'probprog/variational/methods/collapsedSviMethod': programmed,
   'probprog/variational/methods/graphSviMethod': programmed,
+  'probprog/models/bayesianGamMethod': () => [
+    'laplace',
+    bayesianGam(toFlat(linspace(0, 1, 8)), toFlat(linspace(1, 2, 8)), { k: 5 }),
+  ],
+  'probprog/validation/sbcMethod': () => [{ numRanks: 1, simulate: () => ({ data: 0, truth: {} }), fit: () => ({}) }],
   'probprog/inference/hybridMethod': () => [MODELS['normalMean'], { blocks: [] }],
   'probprog/inference/particleGibbsMethod': () => [ar1CoefficientFamily, ar1Observations],
   'probprog/inference/pmmhMethod': () => [ar1CoefficientFamily, ar1Observations],

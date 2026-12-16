@@ -46,8 +46,6 @@ export const untyped: readonly string[] = [
   'pgm/structured/hiddenStateOracle',
   'pgm/structured/partialLabelOracle',
   'pgm/structured/semiMarkovOracle',
-  'probprog/models/bayesianGamMethod',
-  'probprog/validation/sbcMethod',
   'probprog/variational/estimators/cuboElbo',
   'probprog/variational/estimators/discreteElbo',
   'probprog/variational/estimators/dregElbo',

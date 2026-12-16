@@ -1,7 +1,7 @@
 /**
  * What a typed channel holds, described at run time and as a TypeScript type: a tensor with its dtype and a name for
- * every axis, a number, a flag, a string, a list, a map from any names, a record of these, one of two records, a value that may be `null`, or the enclosing
- * record again (the children of a tree node). `ValueTypeFor<T>` is the description a type `T` requires, so a
+ * every axis, a number, a flag, a string, a list, a map from any names, a record of these, one of two records, plain
+ * data of any shape, a value that may be `null`, or the enclosing record again (the children of a tree node). `ValueTypeFor<T>` is the description a type `T` requires, so a
  * description that does not fit its type does not compile, and `valueProblem` checks a value against a description
  * at run time (a value read back from a saved tape, for one).
  *
