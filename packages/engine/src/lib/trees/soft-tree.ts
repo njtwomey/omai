@@ -421,6 +421,7 @@ const schema = {
     objective: {
       description: 'the loss: mean log loss or half squared error, plus the leaf ridge',
       direction: 'lower' as const,
+      quantity: 'objective' as const,
     },
   },
   tensors: {},

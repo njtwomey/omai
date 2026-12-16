@@ -16,9 +16,17 @@ import type { FitOptions, LearnData } from '../learn/estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, sampleWeightsOf, targetVector } from '../learn/validation.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { tensor, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channelWriter, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channelSources,
+  channelWriter,
+  contractSchema,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+} from '../trace/index.ts'
 import { deepest, MajorityScore, OrderedSum, SquaredScore } from './_running.ts'
-import { TREE_GROW } from './channels.ts'
+import { TREE_CLASSIFIER_FIT, TREE_GROW, TREE_REGRESSOR_FIT } from './channels.ts'
 import {
   type Criterion,
   impurityOf,
@@ -315,6 +323,10 @@ export function growTreeAlgorithm(
   return {
     name: 'growTree',
     config: { criterion: problem.criterion, splitter: options.splitter, growth },
+    schema:
+      info.task === 'classification'
+        ? contractSchema(channelSources(TREE_CLASSIFIER_FIT))
+        : contractSchema(channelSources(TREE_REGRESSOR_FIT)),
     init: (key, watching) => {
       const root = birth(0, allRows, -1, false, 0)
       if (!isBest) return { nodes: [root], open: [0], decided: 0 }
@@ -407,6 +419,7 @@ export function growTreeAlgorithm(
       )
     },
     done: (s) => (s.open.length === 0 ? 'converged' : undefined),
+    reason: () => 'no node is left to split',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as GrowState,
   }
