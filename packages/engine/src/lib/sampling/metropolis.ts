@@ -9,10 +9,19 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { dgemv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, withContract } from '../trace/index.ts'
 import { lowerCholesky, squareMatrix, vectorOf } from './_linear.ts'
-import { acceptWith, initState, type Welford, welfordCovariance, welfordInit, welfordUpdate } from './_mcmc.ts'
-import { type AdaptPath, chainFromJson, chainToJson } from './adaptation-contract.ts'
+import {
+  acceptWith,
+  initState,
+  type Welford,
+  warmupDone,
+  warmupReason,
+  welfordCovariance,
+  welfordInit,
+  welfordUpdate,
+} from './_mcmc.ts'
+import { type AdaptPath, adaptContract, chainFromJson, chainToJson } from './adaptation-contract.ts'
 import type { Adaptation, ChainTransition, MCMCKernel, MCMCState, TransitionInfo, Warmup } from './chains.ts'
 import type { ChainProposal, LogDensity } from './target.ts'
 
@@ -324,6 +333,8 @@ export interface RwmWarmupState {
   readonly chain: MCMCState
   readonly logScale: number
   readonly history: Welford
+  /** The acceptance probability of the last transition; absent before the first. */
+  readonly acceptance?: number
   /** The Cholesky factor of the learned shape, once enough of the second half has been seen. */
   readonly shape: Float64Array | undefined
 }
@@ -387,13 +398,21 @@ export function randomWalkAdaptationAlgorithm(
   return {
     name: 'sampling/random-walk-adaptation',
     config: { dim, targetAcceptance: goal, adaptCovariance: learnShape, numWarmup: options.numWarmup },
-    schema: channels({
-      metrics: {
-        acceptanceRate: { description: 'acceptance probability of the transition', direction: 'higher' },
-        scale: { description: 'proposal scale' },
-        logDensity: { description: 'log density at the current position' },
+    schema: withContract(
+      channels({
+        metrics: {
+          acceptanceRate: { description: 'acceptance probability of the transition', direction: 'higher' },
+          scale: { description: 'proposal scale' },
+          logDensity: { description: 'log density at the current position' },
+        },
+      }),
+      {
+        'adapt/stepSize': adaptContract['adapt/stepSize'],
+        'adapt/accept': adaptContract['adapt/accept'],
+        'adapt/window': adaptContract['adapt/window'],
+        'adapt/logDensity': adaptContract['adapt/logDensity'],
       },
-    }),
+    ),
     init: () => ({
       chain: initState(target, position, 'randomWalkAdaptation'),
       logScale: Math.log(initialScale),
@@ -418,14 +437,22 @@ export function randomWalkAdaptationAlgorithm(
       ctx.log('adapt/accept', tr.info.acceptanceRate)
       ctx.log('adapt/window', t > half ? 1 : 0)
       ctx.log('adapt/logDensity', tr.state.logDensity)
-      return { chain: tr.state, logScale, history, shape }
+      return { chain: tr.state, logScale, history, shape, acceptance: tr.info.acceptanceRate }
     },
-    observe: (s) => ({ metrics: { scale: Math.exp(s.logScale), logDensity: s.chain.logDensity } }),
-    done: (_, t) => (t >= options.numWarmup ? 'completed' : undefined),
+    observe: (s) => ({
+      metrics: {
+        ...(s.acceptance === undefined ? {} : { acceptanceRate: s.acceptance }),
+        scale: Math.exp(s.logScale),
+        logDensity: s.chain.logDensity,
+      },
+    }),
+    done: (s, t) => warmupDone(t, options.numWarmup, s.chain.position, Math.exp(s.logScale)),
+    reason: (_, __, status) => warmupReason(options.numWarmup, status),
     serialise: (s) => ({
       chain: chainToJson(s.chain),
       logScale: s.logScale,
       history: stateToJson(s.history),
+      ...(s.acceptance === undefined ? {} : { acceptance: s.acceptance }),
       ...(s.shape === undefined ? {} : { shape: stateToJson(s.shape) }),
     }),
     deserialise: (j) => {
@@ -434,6 +461,7 @@ export function randomWalkAdaptationAlgorithm(
         chain: chainFromJson(o['chain'] as Json),
         logScale: o['logScale'] as number,
         history: stateFromJson(o['history'] as Json) as Welford,
+        ...(o['acceptance'] === undefined ? {} : { acceptance: o['acceptance'] as number }),
         shape: o['shape'] === undefined ? undefined : (stateFromJson(o['shape']) as Float64Array),
       }
     },

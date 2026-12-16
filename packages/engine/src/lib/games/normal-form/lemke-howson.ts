@@ -5,7 +5,7 @@
  */
 
 import { minOf, OmaiError } from '../../base/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TraceSchema } from '../../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, runAlgorithm, type TraceSchema } from '../../trace/index.ts'
 import { type Equilibrium, expectedPayoffs, type GameRunOptions, type NormalFormGame, payoffMatrices } from './game.ts'
 
 /** Options for {@link lemkeHowson}. */
@@ -173,6 +173,8 @@ export function lemkeHowsonAlgorithm(
     Array.from({ length: n }, (_, j) => m + j),
     Array.from({ length: m }, (_, i) => i),
   ]
+  // The ratio tests pass over a payoff that is not finite and still close the path, so it is looked for first.
+  const broken = divergedIfNotFinite(...game.payoffs)
   return {
     name: 'lemke-howson',
     config: { initialLabel: k, shape: [m, n] },
@@ -207,7 +209,11 @@ export function lemkeHowsonAlgorithm(
         status: leaving === k ? 'equilibrium' : 'running',
       }
     },
-    done: (s) => (s.status === 'equilibrium' ? 'converged' : undefined),
+    done: (s) => (s.status === 'equilibrium' ? (broken ?? 'converged') : undefined),
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'a payoff is not finite'
+      return status === 'converged' ? `the path closes after ${s.path.length} pivots` : undefined
+    },
     observe: (s) => {
       const [x, y] = strategies(game, s)
       const last = s.path[s.path.length - 1]

@@ -108,9 +108,7 @@ describe('what a training of an additive network records', () => {
     expect(curvesIn(on)).toEqual(curvesIn(off))
     expect(Object.keys(on.observed)).toEqual(['train/gradNorm'])
     expect(toFlat(on.query(queries).predicted)).toEqual(toFlat(off.query(queries).predicted))
-    const bare = model
-      .withObservables({ fit: { 'train/gradNorm': true } })
-      .fit(data, { key: key(3), explain: false })
+    const bare = model.withObservables({ fit: { 'train/gradNorm': true } }).fit(data, { key: key(3), explain: false })
     expect(metricsOn(bare.run)).toEqual(['train/gradNorm'])
   })
 

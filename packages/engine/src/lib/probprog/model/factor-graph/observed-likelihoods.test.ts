@@ -70,7 +70,8 @@ function compare(
     .summary()
     .filter((s) => s.site === 'w')
     .map((s) => s.sd)
-  const ref = gridPosterior(toProgram(bound), undefined, { points: 61, maxRefinements: 1 })
+  // 31 points per coefficient: 61 and a refinement (22,000 runs of the model against 2,000) agree to 1e-7 in every case here
+  const ref = gridPosterior(toProgram(bound), undefined, { points: 31, maxRefinements: 0 })
   for (const k of [0, 1]) {
     const m = ref.marginal(`w[${k}]`)
     expect(

@@ -9,6 +9,7 @@
 
 import { logSumExpOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
+import { fromStorage } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -19,6 +20,7 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  toleranceStop,
 } from '../trace/index.ts'
 import type { MCMCKernel } from './chains.ts'
 import { sliceSampler } from './gibbs.ts'
@@ -84,7 +86,11 @@ export type NestedPath =
  * evaluations of the replacement and the live points.
  */
 export const nestedContract: Contract<NestedState, NestedPath> = defineContract({
-  'ns/logZ': scalar({ description: 'the log evidence so far, the live points included', direction: 'higher' }),
+  'ns/logZ': scalar({
+    description: 'the log evidence so far, the live points included',
+    direction: 'higher',
+    quantity: 'evidence',
+  }),
   'ns/logZError': scalar({ description: 'the error of the log evidence, sqrt(H / n)', direction: 'lower' }),
   'ns/logVolume': scalar({ description: 'the log of the prior volume left, -iteration / n', direction: 'lower' }),
   'ns/logL': scalar({
@@ -395,10 +401,20 @@ export function nestedAlgorithm(
       ctx.log('ns/logVolume', logX)
       ctx.log('ns/logL', logLStar)
       ctx.log('ns/evaluations', evaluations)
-      if (ctx.wants('ns/live')) ctx.log('ns/live', live)
+      if (ctx.wants('ns/live')) ctx.log('ns/live', fromStorage(live, [n, dim], 'float64'))
       return next
     },
-    done: (s) => (s.finished ? 'converged' : undefined),
+    done: (s) => {
+      if (Number.isNaN(s.logZDead) || s.logZDead === Number.POSITIVE_INFINITY) return 'diverged'
+      if (s.liveLogL.includes(Number.POSITIVE_INFINITY)) return 'diverged'
+      return s.finished ? 'converged' : undefined
+    },
+    reason: (s, _, status) => {
+      if (status === 'diverged') return 'the log likelihood or the log evidence is not finite'
+      const top = s.liveLogL.reduce((a, b) => Math.max(a, b), Number.NEGATIVE_INFINITY)
+      const left = logAddExp(s.logZDead, top + logVolumeAt(s.iteration, n)) - s.logZDead
+      return toleranceStop('the live points could add less than the tolerance to log Z', left, tolerance)
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as NestedState,
   }

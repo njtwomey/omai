@@ -7,7 +7,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { exclusionZone, mass, rollingIsFinite, seriesOf, subsequenceStats, zNormalize } from '../signal/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
 import type { MatrixProfile } from './matrix-profile.ts'
 
 // Semantic segmentation from the matrix-profile index (Gharghabi et al. 2017, stumpy.fluss and stumpy.floss): arcs
@@ -331,6 +331,15 @@ export function flossAlgorithm(
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as FlossState & { readonly consumed: number },
     config: { m: mp.m, L, stream: stream.length, exclusionFactor: init.exclusionFactor } as Json,
+    schema: channels({
+      metrics: {
+        cacMin: { description: 'the lowest corrected arc count: the likeliest change of regime', direction: 'lower' },
+        cacArgmin: { description: 'the position of the lowest corrected arc count' },
+      },
+      tensors: { cac: { role: 'state', description: 'the corrected arc curve', shape: ['windows'] } },
+    }),
+    reason: (_s, _t, status) =>
+      status === 'converged' ? `all ${stream.length} samples of the stream are appended` : undefined,
     init: () => ({ ...init, consumed: 0 }),
     step: (st) => ({ ...flossUpdate(st, stream[st.consumed] ?? Number.NaN), consumed: st.consumed + 1 }),
     done: (st) => (st.consumed >= stream.length ? 'converged' : undefined),
@@ -342,7 +351,7 @@ export function flossAlgorithm(
           lo = st.cac[i] ?? 1
           at = i
         }
-      return { metrics: { cacMin: lo, cacArgmin: at } }
+      return { metrics: { cacMin: lo, cacArgmin: at }, tensors: { cac: { role: 'state', value: st.cac } } }
     },
   }
 }

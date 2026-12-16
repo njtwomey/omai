@@ -41,6 +41,18 @@ export function finiteDifferenceObjective(f: (x: Float64Array) => number, name: 
   return (x) => fn(x as Value)
 }
 
+/** The value a fit's objective returns where the likelihood is not finite, so that a line search backs away from it. */
+export const NO_LIKELIHOOD = 1e10
+
+/**
+ * No likelihood at the point and none around it: the central differences are all zero, or not numbers where the
+ * parameters are not, so no solver can move.
+ */
+const stranded = (value: number, grad: ArrayLike<number>): boolean =>
+  !(value < NO_LIKELIHOOD) && Array.from(grad).every((g) => !(Math.abs(g) > 0))
+
+const STRANDED = 'the likelihood is not finite at the parameters or around them'
+
 /** Options of {@link likelihoodAlgorithm}. */
 export interface LikelihoodOptions {
   /** The gradient tolerance of the per-observation negative log-likelihood (default 1e-6). */
@@ -83,9 +95,12 @@ export function likelihoodAlgorithm(
       tensors: baseSchema?.tensors ?? {},
       messages: baseSchema?.messages ?? {},
     }),
+    done: (s, t) => (stranded(s.value, s.grad) ? 'diverged' : base.done?.(s, t)),
+    reason: (s, t, status) => (stranded(s.value, s.grad) ? STRANDED : base.reason?.(s, t, status)),
     observe: (s, t) => {
       const o = base.observe?.(s, t) ?? {}
-      return { ...o, metrics: { ...(o.metrics ?? {}), logLikelihood: -s.value * nobs } }
+      const logLikelihood = s.value < NO_LIKELIHOOD ? { logLikelihood: -s.value * nobs } : {}
+      return { ...o, metrics: { ...(o.metrics ?? {}), ...logLikelihood } }
     },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as BfgsState,
@@ -196,12 +211,16 @@ export function likelihoodSlot(
 ): Algorithm<LikelihoodState> {
   const tol = options.tol ?? 1e-6
   const solver = options.solver ?? { kind: 'bfgs', gradTol: tol }
-  return slotAlgorithm<LikelihoodState>({
+  const algorithm = slotAlgorithm<LikelihoodState>({
     name,
     config: { ...config, nobs, solver } as never,
     schema: {
       metrics: {
-        objective: { description: 'the negative log-likelihood per observation', direction: 'lower' },
+        objective: {
+          description: 'the negative log-likelihood per observation',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         gradient: { description: 'the largest gradient entry', direction: 'lower' },
         logLikelihood: { description: 'the log-likelihood at the iterate', direction: 'higher' },
       },
@@ -217,8 +236,19 @@ export function likelihoodSlot(
       gradient: r.grad.reduce((a, b) => Math.max(a, Math.abs(b)), 0),
     }),
     observe: (s) => ({
-      metrics: { objective: s.objective, gradient: s.gradient, logLikelihood: -s.objective * nobs },
+      metrics: {
+        objective: s.objective,
+        gradient: s.gradient,
+        ...(s.objective < NO_LIKELIHOOD ? { logLikelihood: -s.objective * nobs } : {}),
+      },
       tensors: { parameters: { role: 'param', value: s.u, shape: [s.u.length] } },
     }),
   })
+  // The largest gradient entry is zero exactly when every entry is.
+  const lost = (s: LikelihoodState): boolean => stranded(s.objective, [s.gradient])
+  return {
+    ...algorithm,
+    done: (s, t) => (lost(s) ? 'diverged' : algorithm.done?.(s, t)),
+    reason: (s, t, status) => (lost(s) ? STRANDED : algorithm.reason?.(s, t, status)),
+  }
 }

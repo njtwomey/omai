@@ -32,7 +32,14 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  type TraceTarget,
+  toleranceStop,
+} from '../trace/index.ts'
 import { datasetEpisodes, type TransitionDataset } from './offline.ts'
 
 /** What a state-action pair the data never tried does in {@link empiricalMdp}. */
@@ -273,8 +280,8 @@ function iqlOn(c: Counts, options: TabularIqlOptions): Algorithm<TabularIqlState
     name: 'tabularIql',
     config: { nStates: S, nActions: A, gamma, tau, beta: options.beta, tol } as Json,
     schema: channels({
-      metrics: { delta: { description: 'largest change in the state values', direction: 'lower' } },
-      tensors: { V: { role: 'state', description: 'state values' } },
+      metrics: { delta: { description: 'largest change in the state values', direction: 'lower', quantity: 'change' } },
+      tensors: { V: { role: 'state', description: 'state values', shape: [S] } },
     }),
     init: () => ({ Q: new Float64Array(P), V: new Float64Array(S), delta: Number.POSITIVE_INFINITY, iteration: 0 }),
     step: (s) => {
@@ -298,9 +305,18 @@ function iqlOn(c: Counts, options: TabularIqlOptions): Algorithm<TabularIqlState
       }
       return { Q, V: values, delta, iteration: s.iteration + 1 }
     },
-    done: (s) => (s.iteration >= (options.iterations ?? 100) ? 'completed' : s.delta < tol ? 'converged' : undefined),
+    done: (s) => {
+      if (s.iteration > 0 && divergedIfNotFinite(s.delta) !== undefined) return 'diverged'
+      if (s.iteration >= (options.iterations ?? 100)) return 'completed'
+      return s.delta < tol ? 'converged' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'converged')
+        return toleranceStop('the largest change of a state value fell below the tolerance', s.delta, tol)
+      return status === 'completed' ? `all ${options.iterations ?? 100} iterations are done` : undefined
+    },
     observe: (s) => ({
-      metrics: { delta: Number.isFinite(s.delta) ? s.delta : Number.MAX_VALUE },
+      metrics: s.iteration === 0 ? {} : { delta: s.delta },
       tensors: { V: { role: 'state', value: s.V } },
     }),
   }
@@ -326,10 +342,19 @@ function iqlOn(c: Counts, options: TabularIqlOptions): Algorithm<TabularIqlState
  * tabularIql(data, { nStates: 2, nActions: 2, gamma: 0.9, tau: 0.9, beta: 5 }).policy // => [1, 0]
  * ```
  */
-export function tabularIql(dataset: TransitionDataset<number, number>, options: TabularIqlOptions): TabularIqlResult {
+export function tabularIql(
+  dataset: TransitionDataset<number, number>,
+  options: TabularIqlOptions & TraceTarget,
+): TabularIqlResult {
   const counts = countsOf(dataset, options, 'tabularIql')
   const { n } = counts
-  const { state } = runAlgorithm(iqlOn(counts, options), { maxSteps: options.iterations ?? 100 })
+  const { tracer, policy: trace, parent } = options
+  const { state } = runAlgorithm(iqlOn(counts, options), {
+    maxSteps: options.iterations ?? 100,
+    ...(tracer === undefined ? {} : { tracer }),
+    ...(trace === undefined ? {} : { policy: trace }),
+    ...(parent === undefined ? {} : { parent }),
+  })
   const policy = extractPolicy(n, state.Q, state.V, options.nStates, options.nActions, options.beta)
   return { Q: state.Q, V: state.V, policy, iterations: state.iteration }
 }

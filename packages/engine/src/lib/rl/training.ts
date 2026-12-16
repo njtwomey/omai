@@ -19,7 +19,7 @@ import {
   stateToJson,
   stepContext,
 } from '../trace/index.ts'
-import { emptyHead, type Head, headOf, pushHead, withHeads } from './_history.ts'
+import { divergedReturn, emptyHead, type Head, headOf, pushHead, withHeads } from './_history.ts'
 import { type Agent, greedyPolicyOf } from './agent.ts'
 import { type Env, resetAfter } from './env.ts'
 import { type Episode, evaluatePolicy } from './rollout.ts'
@@ -301,15 +301,35 @@ export function trainingAlgorithm<G, S, O, A>(
       metrics: {
         reward: { description: 'reward of the step' },
         return: { description: 'return of the current episode so far' },
-        evalReturn: { description: 'mean return of the greedy policy', direction: 'higher' },
+        ...(options.evalEvery === undefined
+          ? {}
+          : { evalReturn: { description: 'mean return of the greedy policy', direction: 'higher' as const } }),
         ...(agent.metrics ?? {}),
+      },
+      messages: {
+        'rl/episode/end': {
+          description: 'an episode ended',
+          payload: {
+            episode: 'its index',
+            return: 'its return',
+            length: 'its steps',
+            terminated: 'whether the environment ended it, and not the time limit',
+          },
+        },
       },
       episodes: true,
       frames: true,
     }),
     init: (k) => initialState(env, agent, k, options.checkpoints ?? true),
     step: (s, ctx) => trainStep(env, agent, options, s, ctx),
-    done: (s) => (options.episodes !== undefined && s.episode >= options.episodes ? 'completed' : undefined),
+    done: (s) =>
+      divergedReturn(s) ?? (options.episodes !== undefined && s.episode >= options.episodes ? 'completed' : undefined),
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'a return is not finite'
+      return options.episodes !== undefined && s.episode >= options.episodes
+        ? `all ${options.episodes} episodes are done`
+        : undefined
+    },
     // Checkpoints drop the in-state snapshot list: a seekable tape makes it redundant.
     serialise: (s) => stateToJson({ ...s, checkpoints: [] }),
     deserialise: (j) => stateFromJson(j) as TrainState<G, S, O>,

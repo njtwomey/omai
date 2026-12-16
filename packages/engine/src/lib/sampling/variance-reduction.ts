@@ -11,7 +11,7 @@ import { type Estimate, type Json, meanOf, OmaiError, varianceOf } from '../base
 import { solve } from '../numerics/linalg/index.ts'
 import { foldIn, halton, type Key, normal, scrambledSobol, uniform } from '../random/index.ts'
 import { tensor, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 
 const Z95 = 1.959964
 
@@ -737,7 +737,10 @@ export function varianceReductionAlgorithm(options: VarianceReductionOptions = {
       const batches = s.batches + 1
       return { batches, plain, antithetic, control, strata }
     },
-    done: (s) => (s.batches >= total ? 'completed' : undefined),
+    done: (s) =>
+      divergedIfNotFinite(s.plain, s.antithetic, s.control, s.strata) ?? (s.batches >= total ? 'completed' : undefined),
+    reason: (_, __, status) =>
+      status === 'diverged' ? 'a value of the integrand is not finite' : `the ${total} batches asked for are done`,
     observe: (s) => {
       const e = varianceReductionEstimates(s)
       return {
@@ -745,7 +748,8 @@ export function varianceReductionAlgorithm(options: VarianceReductionOptions = {
           ...Object.fromEntries(
             VARIANCE_REDUCTION_TECHNIQUES.flatMap((name) => [
               [`${name}/value`, e[name].value],
-              [`${name}/se`, Number.isFinite(e[name].se) ? e[name].se : 0],
+              // Fewer than two observations have no standard error.
+              ...(e[name].se === Number.POSITIVE_INFINITY ? [] : [[`${name}/se`, e[name].se]]),
             ]),
           ),
           ...(options.truth === undefined

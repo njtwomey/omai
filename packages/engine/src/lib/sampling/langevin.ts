@@ -10,7 +10,14 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { ddot, dgemv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, subsample } from '../random/index.ts'
 import { add, asTensor, fromStorage, mul, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type RunOptions,
+  runAlgorithm,
+  toleranceStop,
+} from '../trace/index.ts'
 import { inverse, lowerCholesky, squareMatrix, vectorOf } from './_linear.ts'
 import { acceptWith, checkStepSize } from './_mcmc.ts'
 import type { MCMCKernel, MCMCState } from './chains.ts'
@@ -486,7 +493,7 @@ export function svgdAlgorithm(
       metrics: {
         meanLogDensity: { description: 'mean log density of the particles', direction: 'higher' },
         lengthScale: { description: 'RBF bandwidth' },
-        change: { description: 'largest particle move in the step', direction: 'lower' },
+        change: { description: 'largest particle move in the step', direction: 'lower', quantity: 'change' },
       },
       tensors: { particles: { role: 'state', description: 'the particles', shape: [n, dim] } },
     }),
@@ -509,7 +516,14 @@ export function svgdAlgorithm(
       })
       return { particles, lengthScale: ls, change, ...(history === undefined ? {} : { history }) }
     },
-    done: (s) => (Number.isNaN(s.change) ? 'diverged' : s.change < tol ? 'converged' : undefined),
+    done: (s) => {
+      if (Number.isNaN(s.change) || divergedIfNotFinite(s.particles) !== undefined) return 'diverged'
+      return s.change < tol ? 'converged' : undefined
+    },
+    reason: (s, _, status) =>
+      status === 'diverged'
+        ? 'a particle left the finite numbers'
+        : toleranceStop('largest particle move below the tolerance', s.change, tol),
     observe: (s) => ({
       metrics: {
         meanLogDensity: grads(s.particles).mean,

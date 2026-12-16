@@ -12,11 +12,14 @@ import { type AdfOptions, adfuller, mackinnoncrit, mackinnonp, type TrendTerms }
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
+  withContract,
 } from '../trace/index.ts'
 import { JOHANSEN_MAX_EIGENVALUE, JOHANSEN_TRACE } from './_johansen-tables.ts'
 import {
@@ -30,6 +33,7 @@ import {
   transpose,
 } from './_matrix.ts'
 import { leastSquares } from './_ml.ts'
+import { targetOf } from './_series.ts'
 
 /** The regressors of a series as rows (`[time][series]`), or a single series as a flat array. */
 export type SeriesColumns = ArrayLike<number> | ArrayLike<ArrayLike<number>>
@@ -329,9 +333,11 @@ export function cointegrationRankAlgorithm(
   const r = johansen(y, detOrder, kArDiff)
   const statistics = method === 'trace' ? r.traceStatistics : r.maxEigenvalueStatistics
   const critical = (method === 'trace' ? r.traceCritical : r.maxEigenvalueCritical).map((row) => row[col] ?? Number.NaN)
+  const broken = statistics.some((v) => Number.isNaN(v))
   return {
     name: 'cointegration-rank-selection',
     config: { detOrder, kArDiff, method, signif, steps: statistics.length },
+    schema: withContract(channels({}), rankContract),
     init: () => ({ r: 0, statistics: [...statistics], critical, rank: null }),
     step: (s, ctx) => {
       const accepted = (s.statistics[s.r] ?? 0) <= (s.critical[s.r] ?? 0)
@@ -341,7 +347,12 @@ export function cointegrationRankAlgorithm(
       if (ctx.wants('select/accepted')) ctx.log('select/accepted', accepted ? 1 : 0)
       return { ...s, r: s.r + 1, rank: accepted ? s.r : null }
     },
-    done: (s) => (s.rank !== null || s.r >= s.statistics.length ? 'converged' : undefined),
+    done: (s) => (broken ? 'diverged' : s.rank !== null || s.r >= s.statistics.length ? 'converged' : undefined),
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'a Johansen statistic is not a number'
+      if (status !== 'converged') return undefined
+      return s.rank === null ? 'every rank is rejected' : `rank ${s.rank} is the first one not rejected`
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as RankState,
   }
@@ -370,8 +381,12 @@ export function selectCointegrationRank(
   kArDiff = 1,
   method: 'trace' | 'maxeig' = 'trace',
   signif: 0.1 | 0.05 | 0.01 = 0.05,
+  options: TraceTarget = {},
 ): { readonly rank: number; readonly statistics: readonly number[]; readonly critical: readonly number[] } {
   const algorithm = cointegrationRankAlgorithm(y, detOrder, kArDiff, method, signif)
-  const state = runAlgorithm(algorithm, { maxSteps: algorithm.init(makeKey(0)).statistics.length + 1 }).state
+  const state = runAlgorithm(algorithm, {
+    maxSteps: algorithm.init(makeKey(0)).statistics.length + 1,
+    ...targetOf(options),
+  }).state
   return { rank: state.rank ?? state.statistics.length, statistics: state.statistics, critical: state.critical }
 }

@@ -38,6 +38,7 @@ import { add, fromStorage, mul, sliceAxis, softmax, tanh, toFlat, type Value } f
 import {
   type Algorithm,
   channels,
+  divergedIfNotFinite,
   nullTracer,
   type RunOptions,
   runAlgorithm,
@@ -45,7 +46,7 @@ import {
   startRun,
   stepContext,
 } from '../trace/index.ts'
-import { gradientStep, rowsTensor } from './_common.ts'
+import { gradientNormMetric, gradientStep, rowsTensor } from './_common.ts'
 
 const identity = <O, S>(o: O): S => o as unknown as S
 const GREEDY_KEY = makeKey(0x6d637473)
@@ -262,7 +263,8 @@ export function sweepingPlannerAgent<S, O, A>(
       const episodes = s.episodes + 1
       return episodes % every === 0 ? advance({ ...s, episodes }) : { ...s, episodes }
     },
-    stats: (s) => ({ iterations: s.iterations, residual: Number.isFinite(s.residual) ? s.residual : Number.MAX_VALUE }),
+    // Value iteration has no residual before its first sweep.
+    stats: (s) => ({ iterations: s.iterations, ...(Number.isFinite(s.residual) ? { residual: s.residual } : {}) }),
   }
 }
 
@@ -607,6 +609,8 @@ export interface AlphaZeroState {
   readonly games: number
   readonly policyLoss: number
   readonly valueLoss: number
+  /** The gradient norm of the last training minibatch. */
+  readonly gradientNorm: number
   /** Mean outcome for `player_0` over the last iteration's self-play games. */
   readonly firstPlayerOutcome: number
 }
@@ -771,6 +775,12 @@ export function alphaZeroAlgorithm<S, O>(
     } as Json,
     schema: channels({
       metrics: {
+        loss: {
+          description: 'the training loss of the last minibatch: the policy loss and the weighted value loss',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        gradientNorm: gradientNormMetric,
         policyLoss: { description: 'cross-entropy to the search visit distributions', direction: 'lower' },
         valueLoss: { description: 'squared error of the value head against game outcomes', direction: 'lower' },
         firstPlayerOutcome: { description: 'mean self-play outcome of player_0' },
@@ -784,6 +794,7 @@ export function alphaZeroAlgorithm<S, O>(
       games: 0,
       policyLoss: 0,
       valueLoss: 0,
+      gradientNorm: 0,
       firstPlayerOutcome: 0,
     }),
     step: (s, ctx) => {
@@ -798,6 +809,7 @@ export function alphaZeroAlgorithm<S, O>(
       let optState = s.optState
       let policyLoss = 0
       let valueLoss = 0
+      let gradientNorm = 0
       for (let i = 0; i < trainSteps; i++) {
         const batch = bufferSample(buffer, foldIn(foldIn(ctx.key, 1), i), Math.min(batchSize, buffer.size)).items
         const x = rowsTensor(
@@ -820,6 +832,7 @@ export function alphaZeroAlgorithm<S, O>(
         )
         params = step.params
         optState = step.optState
+        if (i === trainSteps - 1) gradientNorm = step.gradientNorm
         // The two terms of the loss on this batch, after the update.
         const out = r.net.apply(params, x)
         policyLoss = toFlat(crossEntropy(out.logits, pi))[0] ?? 0
@@ -833,11 +846,24 @@ export function alphaZeroAlgorithm<S, O>(
         games: s.games + games,
         policyLoss,
         valueLoss,
+        gradientNorm,
         firstPlayerOutcome: first,
       }
     },
+    done: (s) => divergedIfNotFinite(s.policyLoss, s.valueLoss, s.gradientNorm),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a loss or the gradient norm is not finite' : undefined),
+    // Before the first iteration nothing has been played or trained.
     observe: (s) => ({
-      metrics: { policyLoss: s.policyLoss, valueLoss: s.valueLoss, firstPlayerOutcome: s.firstPlayerOutcome },
+      metrics:
+        s.iteration === 0
+          ? {}
+          : {
+              loss: s.policyLoss + valueWeight * s.valueLoss,
+              gradientNorm: s.gradientNorm,
+              policyLoss: s.policyLoss,
+              valueLoss: s.valueLoss,
+              firstPlayerOutcome: s.firstPlayerOutcome,
+            },
     }),
   }
 }

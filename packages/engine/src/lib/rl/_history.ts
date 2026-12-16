@@ -7,6 +7,8 @@
  * The plain arrays a state exposes are made from its prefix when they are read, once per state.
  */
 
+import { divergedIfNotFinite } from '../trace/index.ts'
+
 /** Counts of the work the journals did, for tests of the cost of a run. */
 export interface JournalStats {
   /** Entries copied when a state older than the newest was extended (zero for a run that only moves forward). */
@@ -58,6 +60,11 @@ export class Journal<T> {
   prefix(count: number): T[] {
     stats.materialised += count
     return this.#values.slice(0, count)
+  }
+
+  /** The last of the first `count` entries, read in place: nothing is copied, so nothing is counted. */
+  last(count: number): T | undefined {
+    return this.#values[count - 1]
   }
 
   /** The last `n` of the first `count` entries, without touching the others. */
@@ -118,4 +125,10 @@ export function headOf<T>(state: object, name: string): Head<T> {
   if (head !== undefined) return head as Head<T>
   const plain = (state as Record<string, readonly T[]>)[name] ?? []
   return { journal: new Journal(plain), count: plain.length }
+}
+
+/** `diverged` when the return of the episode under way, or of the last one finished, is not a finite number. */
+export function divergedReturn(state: { readonly episodeReturn: number }): 'diverged' | undefined {
+  const { journal, count } = headOf<number>(state, 'returns')
+  return divergedIfNotFinite(state.episodeReturn, journal.last(count) ?? 0)
 }

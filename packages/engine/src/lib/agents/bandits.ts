@@ -23,12 +23,16 @@ import { fromStorage, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 import { argmaxRandom, type Rate, randomIndex, rateAt, unit } from './_tabular.ts'
 
@@ -863,6 +867,7 @@ export function banditAlgorithm<G, S, O>(
   return {
     name: `bandit:${agent.name}`,
     config: { env: env.spec.id, agent: agent.config, pulls: options.pulls ?? null } as Json,
+    schema: withContract(channels({}), banditContract),
     init: (k) => {
       const r = env.reset(foldIn(root ?? k, 1))
       return {
@@ -915,7 +920,13 @@ export function banditAlgorithm<G, S, O>(
       ;(s.regret as number[]).push(regret)
       return { agent: g, envState, observation, t: s.t + 1, actions: s.actions, rewards: s.rewards, regret: s.regret }
     },
-    done: (s) => (options.pulls !== undefined && s.t >= options.pulls ? 'completed' : undefined),
+    done: (s) =>
+      (s.t === 0 ? undefined : divergedIfNotFinite(s.rewards[s.t - 1] ?? 0, s.regret[s.t - 1] ?? 0)) ??
+      (options.pulls !== undefined && s.t >= options.pulls ? 'completed' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'a reward or the regret is not finite'
+      return status === 'completed' && options.pulls !== undefined ? `all ${options.pulls} pulls are made` : undefined
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as BanditAlgorithmState<G, S, O>,
   }
@@ -1022,10 +1033,17 @@ export interface BanditRun<G> {
 export function runBandit<G, S, O>(
   env: Env<S, O, number>,
   agent: Agent<G, O, number>,
-  options: { readonly pulls?: number; readonly seed?: number; readonly key?: Key } = {},
+  options: { readonly pulls?: number; readonly seed?: number; readonly key?: Key } & TraceTarget = {},
 ): BanditRun<G> {
   const pulls = options.pulls ?? env.spec.maxEpisodeSteps ?? 1000
   const root = options.key ?? makeKey(options.seed ?? 0)
-  const { state } = runAlgorithm(banditAlgorithm(env, agent, { pulls, key: root }), { key: root, maxSteps: pulls })
+  const { tracer, policy, parent } = options
+  const { state } = runAlgorithm(banditAlgorithm(env, agent, { pulls, key: root }), {
+    key: root,
+    maxSteps: pulls,
+    ...(tracer === undefined ? {} : { tracer }),
+    ...(policy === undefined ? {} : { policy }),
+    ...(parent === undefined ? {} : { parent }),
+  })
   return { agent: state.agent, actions: [...state.actions], rewards: [...state.rewards], regret: [...state.regret] }
 }

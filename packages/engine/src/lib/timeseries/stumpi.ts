@@ -15,7 +15,7 @@ import {
 } from '../signal/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import { type Algorithm, stateFromJson, stateToJson } from '../trace/index.ts'
-import { observeProfile } from './_matrix-profile.ts'
+import { observeProfile, PROFILE_SCHEMA } from './_matrix-profile.ts'
 import { insertRight, type MatrixProfile } from './_profile.ts'
 import { stump } from './matrix-profile.ts'
 
@@ -238,6 +238,9 @@ export function stumpiAlgorithm(
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as StumpiState & { readonly consumed: number },
     config: { m, k: init.k, egress: init.egress, stream: stream.length } as Json,
+    schema: PROFILE_SCHEMA,
+    reason: (_s, _t, status) =>
+      status === 'converged' ? `all ${stream.length} samples of the stream are appended` : undefined,
     init: () => ({ ...init, consumed: 0 }),
     step: (st) => ({ ...stumpiUpdate(st, stream[st.consumed] ?? Number.NaN), consumed: st.consumed + 1 }),
     done: (st) => (st.consumed >= stream.length ? 'converged' : undefined),

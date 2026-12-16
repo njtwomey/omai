@@ -11,15 +11,24 @@ import type { BfgsState } from '../optim/index.ts'
 import { type Key, normal, studentT } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+} from '../trace/index.ts'
 import {
   inverseDiagonalRoots,
   type LikelihoodState,
   likelihoodAlgorithm,
   likelihoodSlot,
+  NO_LIKELIHOOD,
   numericalHessian,
 } from './_ml.ts'
-import { asSeries } from './_series.ts'
+import { asSeries, targetOf } from './_series.ts'
 import { backcastOf, studentConstant } from './_volatility.ts'
 
 /** The structure of a GARCH model; the names are the `arch` package's. */
@@ -233,13 +242,23 @@ export function garchFilterAlgorithm(
         logLikelihood: s.logLikelihood + logDensity(r.student, nu, c, e, v),
       }
     },
-    done: (s) => (s.t >= x.length ? 'converged' : undefined),
+    done: (s) =>
+      (s.t === 0 ? undefined : divergedIfNotFinite(s.variance, s.logLikelihood)) ??
+      (s.t >= x.length ? 'converged' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'the conditional variance or the log-likelihood is not finite'
+      return status === 'converged' ? `all ${x.length} observations are filtered` : undefined
+    },
+    // Before the first observation there is no variance and no residual.
     observe: (s) => ({
-      metrics: {
-        variance: s.variance,
-        standardisedResidual: s.residual / Math.sqrt(s.variance),
-        logLikelihood: s.logLikelihood,
-      },
+      metrics:
+        s.t === 0
+          ? {}
+          : {
+              variance: s.variance,
+              standardisedResidual: s.residual / Math.sqrt(s.variance),
+              logLikelihood: s.logLikelihood,
+            },
     }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as GarchFilterState,
@@ -321,7 +340,7 @@ export interface GarchFit {
 }
 
 /** Options of {@link garchFitAlgorithm}. */
-export interface GarchFitOptions {
+export interface GarchFitOptions extends TraceTarget {
   /** The solver, a value of `smoothSolvers.space` (BFGS by default with the traced `garchFitAlgorithm`; see {@link garchFitSlot}). */
   readonly solver?: SpaceValue
   /** The run's key (for the stochastic solver's batches). */
@@ -360,7 +379,7 @@ function prepareGarchFit(y: ArrayLike<number>, spec: GarchSpec) {
   const objective = (u: Float64Array): number => {
     // The likelihood of the original series: the scaled one less n log(scale), so the traced metric is comparable.
     const ll = garchLogLikelihood(z, spec, layout.toParams(u))
-    return Number.isFinite(ll) ? -ll / n + Math.log(scale) : 1e10
+    return Number.isFinite(ll) ? -ll / n + Math.log(scale) : NO_LIKELIHOOD
   }
   const start = layout.start(varianceOf(z, 0), centre / scale)
   return {
@@ -487,7 +506,7 @@ export function garchFitSlot(
       ...(options.key === undefined ? {} : { key: options.key }),
     },
   )
-  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300 })
+  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300, ...targetOf(options) })
   return { algorithm, fit: prepared.fit(run.state.u, run.steps, run.status === 'converged') }
 }
 
@@ -510,7 +529,7 @@ export function garchFitSlot(
 export function garchFit(y: ArrayLike<number>, spec: GarchSpec = {}, options: GarchFitOptions = {}): GarchFit {
   if (options.solver !== undefined) return garchFitSlot(y, spec, options).fit
   const { algorithm, fit } = garchFitAlgorithm(y, spec, options)
-  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300 })
+  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300, ...targetOf(options) })
   return fit(run.state, run.steps, run.status === 'converged')
 }
 

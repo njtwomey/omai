@@ -31,8 +31,15 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
-import { gradientStep, observationSize, rowsTensor, type Spaces, vectorTensor } from './_common.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type RunOptions,
+  runAlgorithm,
+  toleranceStop,
+} from '../trace/index.ts'
+import { gradientNormMetric, gradientStep, observationSize, rowsTensor, type Spaces, vectorTensor } from './_common.ts'
 import { type Demonstration, learner } from './_learner.ts'
 import { mlpNet } from './_networks.ts'
 import type { PolicyAction } from './_on-policy.ts'
@@ -75,6 +82,8 @@ export interface DaggerState<A> {
   /** The probability of following the expert in the next iteration. */
   readonly beta: number
   readonly loss: number
+  /** The gradient norm of the last training minibatch. */
+  readonly gradientNorm: number
   /** Agreement of the learner with the expert on the dataset (discrete) or minus the mean squared error. */
   readonly agreement: number
   /** Mean return of the episodes collected in the last iteration. */
@@ -121,7 +130,8 @@ export function daggerAlgorithm<S, A extends PolicyAction>(
     config: { episodesPerIteration: episodes, epochs, batchSize, hidden: [...(options.hidden ?? [32])] } as Json,
     schema: channels({
       metrics: {
-        loss: { description: 'training loss on the aggregated dataset', direction: 'lower' },
+        loss: { description: 'training loss on the aggregated dataset', direction: 'lower', quantity: 'objective' },
+        gradientNorm: gradientNormMetric,
         agreement: { description: 'agreement of the learner with the expert on the dataset', direction: 'higher' },
         beta: { description: 'probability of following the expert in the next iteration' },
         datasetSize: { description: 'labelled observations aggregated so far' },
@@ -137,6 +147,7 @@ export function daggerAlgorithm<S, A extends PolicyAction>(
       iteration: 0,
       beta: beta(0),
       loss: 0,
+      gradientNorm: 0,
       agreement: 0,
       episodeReturn: 0,
     }),
@@ -170,6 +181,7 @@ export function daggerAlgorithm<S, A extends PolicyAction>(
       let params = s.params
       let optState = s.optState
       let loss = 0
+      let gradientNorm = 0
       for (let epoch = 0; epoch < epochs; epoch++) {
         const n = Math.min(batchSize, dataset.length)
         const idx = Array.from(randint(foldIn(foldIn(ctx.key, 100), epoch), [n], 0, dataset.length).data)
@@ -178,6 +190,7 @@ export function daggerAlgorithm<S, A extends PolicyAction>(
         params = step.params as Params
         optState = step.optState
         loss = step.loss
+        if (epoch === epochs - 1) gradientNorm = step.gradientNorm
       }
       return {
         ...s,
@@ -187,18 +200,27 @@ export function daggerAlgorithm<S, A extends PolicyAction>(
         iteration: s.iteration + 1,
         beta: beta(s.iteration + 1),
         loss,
+        gradientNorm,
         agreement: net.agreement(params, dataset),
         episodeReturn: meanOf(returns),
       }
     },
+    done: (s) => divergedIfNotFinite(s.loss, s.gradientNorm, s.episodeReturn),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the loss, its gradient norm or a return is not finite' : undefined,
+    // Before the first iteration nothing has been collected or trained.
     observe: (s) => ({
-      metrics: {
-        loss: s.loss,
-        agreement: s.agreement,
-        beta: s.beta,
-        datasetSize: s.dataset.length,
-        episodeReturn: s.episodeReturn,
-      },
+      metrics:
+        s.iteration === 0
+          ? { beta: s.beta, datasetSize: s.dataset.length }
+          : {
+              loss: s.loss,
+              gradientNorm: s.gradientNorm,
+              agreement: s.agreement,
+              beta: s.beta,
+              datasetSize: s.dataset.length,
+              episodeReturn: s.episodeReturn,
+            },
     }),
   }
 }
@@ -711,11 +733,15 @@ export function maxEntIrlAlgorithm(
     config: { learningRate: lr, gamma, horizon: discounted ? 'discounted' : horizon, features: m } as Json,
     schema: channels({
       metrics: {
-        gradientNorm: { description: 'norm of the feature-expectation gap', direction: 'lower' },
+        gradientNorm: {
+          description: 'norm of the feature-expectation gap',
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
       },
       tensors: {
-        reward: { role: 'state', description: 'the recovered reward per state' },
-        svf: { role: 'state', description: 'expected state visitation frequencies' },
+        reward: { role: 'state', description: 'the recovered reward per state', shape: [nS] },
+        svf: { role: 'state', description: 'expected state visitation frequencies', shape: [nS] },
       },
     }),
     init: () => {
@@ -730,7 +756,11 @@ export function maxEntIrlAlgorithm(
       })
       return { theta, ...evaluate(theta) }
     },
-    done: (s) => (s.gradientNorm < tol ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.gradientNorm) ?? (s.gradientNorm < tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the feature-expectation gap fell below the tolerance', s.gradientNorm, tol)
+        : undefined,
     observe: (s) => ({
       metrics: { gradientNorm: s.gradientNorm },
       tensors: { reward: { role: 'state', value: s.reward }, svf: { role: 'state', value: s.svf } },

@@ -12,9 +12,17 @@ import { ndtri } from '../numerics/special/index.ts'
 import type { BfgsState } from '../optim/index.ts'
 import { type Key, normal } from '../random/index.ts'
 import { item, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
-import { likelihoodAlgorithm } from './_ml.ts'
-import { asSeries } from './_series.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+} from '../trace/index.ts'
+import { likelihoodAlgorithm, NO_LIKELIHOOD } from './_ml.ts'
+import { asSeries, targetOf } from './_series.ts'
 
 /** The structure of an ETS model: the error, trend and seasonal types. */
 export interface EtsSpec {
@@ -280,7 +288,7 @@ export function etsAlgorithm(y: ArrayLike<number>, spec: EtsSpec, params: EtsPar
         level: { description: 'the level after this observation' },
         trend: { description: 'the trend after this observation' },
       },
-      tensors: { seasonal: { role: 'state', description: 'the seasonal values, oldest first' } },
+      tensors: { seasonal: { role: 'state', description: 'the seasonal values, oldest first', shape: [r.m] } },
     }),
     init: () => {
       const s = startRun(r, params)
@@ -313,12 +321,21 @@ export function etsAlgorithm(y: ArrayLike<number>, spec: EtsSpec, params: EtsPar
         residual: e,
       }
     },
-    done: (st) => (st.t >= n ? 'converged' : undefined),
+    done: (st) => divergedIfNotFinite(st.level, st.trend, st.sse) ?? (st.t >= n ? 'converged' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'an observation, the level or the trend is not finite'
+      return status === 'converged' ? `all ${n} observations are filtered` : undefined
+    },
+    // Before the first observation there is no forecast, no residual and no likelihood.
     observe: (st) => ({
       metrics: {
-        logLikelihood: st.t === 0 ? 0 : concentratedLogLikelihood(st.t, st.sse, st.sumLogYhat),
-        fitted: st.fitted,
-        residual: st.residual,
+        ...(st.t === 0
+          ? {}
+          : {
+              logLikelihood: concentratedLogLikelihood(st.t, st.sse, st.sumLogYhat),
+              fitted: st.fitted,
+              residual: st.residual,
+            }),
         level: st.level,
         trend: st.trend,
       },
@@ -420,7 +437,7 @@ function startVector(x: Float64Array, r: Resolved): number[] {
 }
 
 /** Options of {@link etsFit}. */
-export interface EtsFitOptions {
+export interface EtsFitOptions extends TraceTarget {
   /** The BFGS iteration cap (default 300). */
   readonly maxIterations?: number
   /** The gradient tolerance of the per-observation negative log-likelihood (default 1e-6). */
@@ -457,7 +474,7 @@ export function etsFitAlgorithm(y: ArrayLike<number>, spec: EtsSpec, options: Et
     throw new OmaiError('value', 'etsFit: multiplicative components need a positive series')
   const objective = (u: Float64Array): number => {
     const f = etsFilterQuick(x, r, layout.toParams(u))
-    return Number.isFinite(f) ? -f / x.length : 1e10
+    return Number.isFinite(f) ? -f / x.length : NO_LIKELIHOOD
   }
   const algorithm = likelihoodAlgorithm(
     'ets-fit',
@@ -521,7 +538,7 @@ function etsFilterQuick(x: Float64Array, r: Resolved, params: EtsParameters): nu
  */
 export function etsFit(y: ArrayLike<number>, spec: EtsSpec, options: EtsFitOptions = {}): EtsFit {
   const { algorithm, fit } = etsFitAlgorithm(y, spec, options)
-  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300 })
+  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300, ...targetOf(options) })
   return fit(run.state, run.steps, run.status === 'converged')
 }
 
