@@ -144,7 +144,13 @@ export interface MedoidOptions {
 }
 
 const medoidSchema = channels({
-  metrics: { cost: { description: 'the total dissimilarity of the rows to their medoids', direction: 'lower' } },
+  metrics: {
+    cost: {
+      description: 'the total dissimilarity of the rows to their medoids',
+      direction: 'lower',
+      quantity: 'objective',
+    },
+  },
   tensors: {
     medoids: { role: 'state', description: 'the medoid rows (indices)', shape: ['k'] },
     labels: { role: 'state', description: 'the nearest medoid of each row', shape: ['n'] },

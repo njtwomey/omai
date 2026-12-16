@@ -155,7 +155,11 @@ export function copKMeansAlgorithm(
     config: { k },
     schema: channels({
       metrics: {
-        inertia: { description: 'sum of squared distances of the rows to their centres', direction: 'lower' },
+        inertia: {
+          description: 'sum of squared distances of the rows to their centres',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         relaxed: { description: 'rows placed against a constraint' },
       },
       tensors: {

@@ -422,7 +422,9 @@ export function factorAnalysisAlgorithm(x: TensorLike, k: number, tol = 1e-2): A
     name: 'factor-analysis',
     config: { k, tol },
     schema: channels({
-      metrics: { logLikelihood: { description: 'the log likelihood of the data', direction: 'higher' } },
+      metrics: {
+        logLikelihood: { description: 'the log likelihood of the data', direction: 'higher', quantity: 'objective' },
+      },
       tensors: { components: { role: 'state', description: 'the factor loadings', shape: ['k', 'd'] } },
     }),
     init: () => ({

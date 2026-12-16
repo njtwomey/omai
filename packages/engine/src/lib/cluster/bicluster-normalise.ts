@@ -111,7 +111,13 @@ export function bistochasticNormalizeAlgorithm(
     name: 'bistochastic-normalise',
     config: { tol },
     schema: channels({
-      metrics: { distance: { description: 'Frobenius norm of the change of the last scaling', direction: 'lower' } },
+      metrics: {
+        distance: {
+          description: 'Frobenius norm of the change of the last scaling',
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
       tensors: { matrix: { role: 'state', description: 'the matrix being scaled', shape: ['n', 'd'] } },
     }),
     init: () => ({ matrix: start.map((r) => [...r]), distance: Number.POSITIVE_INFINITY }),

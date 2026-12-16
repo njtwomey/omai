@@ -96,8 +96,8 @@ export interface OjaState {
 
 const schema = channels({
   metrics: {
-    captured: { description: 'the share of the last batch’s variance the axes capture' },
-    rate: { description: 'the step size of the last step' },
+    captured: { description: 'the share of the last batch’s variance the axes capture', quantity: 'objective' },
+    rate: { description: 'the step size of the last step', quantity: 'step' },
     seen: { description: 'the rows read so far' },
   },
   tensors: { components: { role: 'state', description: 'the axes so far', shape: ['k', 'd'] } },

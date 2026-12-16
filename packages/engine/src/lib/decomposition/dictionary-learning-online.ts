@@ -93,11 +93,12 @@ const SCHEMA = channels({
     objective: {
       description: 'cost per signal: half the squared residual plus the penalty on the codes',
       direction: 'lower',
+      quantity: 'objective',
     },
     batchCost: { description: 'cost per signal of the minibatch, before the atoms are updated', direction: 'lower' },
     sparsity: { description: 'mean number of nonzero codes per signal of the batch' },
     coherence: { description: 'largest absolute cosine between two atoms' },
-    change: { description: 'norm of the atoms change over the number of atoms' },
+    change: { description: 'norm of the atoms change over the number of atoms', quantity: 'change' },
     unused: { description: 'atoms replaced because the statistics show no use of them' },
   },
   tensors: {

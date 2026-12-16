@@ -64,7 +64,9 @@ export interface FastIcaState {
 }
 
 const icaSchema = channels({
-  metrics: { change: { description: 'how far the unmixing rows turned this step (large before the first)' } },
+  metrics: {
+    change: { description: 'how far the unmixing rows turned this step (large before the first)', quantity: 'change' },
+  },
   tensors: { unmixing: { role: 'state', description: 'the unmixing matrix of the whitened data', shape: ['k', 'k'] } },
 })
 

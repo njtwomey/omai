@@ -161,7 +161,13 @@ export function nmfAlgorithm(x: Rows, w0: Rows, h0: Rows, options: NmfOptions = 
     name: `nmf-${solver}`,
     config: { loss, solver, tol, fixH },
     schema: channels({
-      metrics: { error: { description: 'the beta divergence between the data and W H', direction: 'lower' } },
+      metrics: {
+        error: {
+          description: 'the beta divergence between the data and W H',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+      },
       tensors: {
         components: { role: 'state', description: 'the non-negative components H', shape: ['k', 'd'] },
         weights: { role: 'state', description: 'the non-negative weights W', shape: ['n', 'k'] },
