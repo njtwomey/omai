@@ -28,7 +28,6 @@ import { foldIn, type Key, uniform } from '../random/index.ts'
 import { choice, dict, int, real, type Space } from '../space/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, type Steps, stateFromJson, stateToJson, steps } from '../trace/index.ts'
-import { expansionSteps } from './_chains.ts'
 import {
   classifierVerbs,
   KERNEL_DEFAULTS,
@@ -45,6 +44,7 @@ import {
   type OnlineClassifierFitChannels,
   type OnlineRegressionFitChannels,
 } from './channels.ts'
+import { expansionSteps } from './expansion.ts'
 
 /** The state of an online kernel expansion `f = sum_j coef_j k(centres_j, .)`: plain JSON. */
 export type ExpansionState = {

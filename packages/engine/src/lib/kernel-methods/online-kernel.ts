@@ -40,7 +40,6 @@ import {
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
-import { expansionSteps } from './_chains.ts'
 import {
   EXPANSION_PREDICT,
   type ExpansionPredictChannels,
@@ -50,6 +49,7 @@ import {
   ONLINE_REGRESSION_FIT,
   type OnlineRegressionFitChannels,
 } from './channels.ts'
+import { expansionSteps } from './expansion.ts'
 
 /** How KRLS decides which observations enter the dictionary. */
 export type KrlsCriterion = 'ald' | 'coherence' | 'sliding-window'

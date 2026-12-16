@@ -28,7 +28,6 @@ import { r2Score } from '../metrics/index.ts'
 import { dict, real } from '../space/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
-import { expansionSteps } from './_chains.ts'
 import { invRidged } from './_ridged.ts'
 import {
   KERNEL_RIDGE_FIT,
@@ -37,6 +36,7 @@ import {
   OUTPUTS_PREDICT,
   type OutputsPredictChannels,
 } from './channels.ts'
+import { expansionSteps } from './expansion.ts'
 
 /** The hyperparameters of {@link kernelRidge}. */
 export interface KernelRidgeHyper {

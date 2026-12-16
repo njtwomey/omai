@@ -21,7 +21,6 @@ import { dict, int, real } from '../space/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import type { Algorithm } from '../trace/index.ts'
 import { channels, stateFromJson, stateToJson } from '../trace/index.ts'
-import { expansionSteps } from './_chains.ts'
 import {
   type ClassificationSetup,
   classificationSetup,
@@ -47,6 +46,7 @@ import {
   OUTPUTS_PREDICT,
   type OutputsPredictChannels,
 } from './channels.ts'
+import { expansionSteps } from './expansion.ts'
 
 const solveDense = (a: Float64Array, n: number, b: Float64Array, k: number): Float64Array =>
   Float64Array.from(toFlat(primalOf(solve(fromStorage(a, [n, n], 'float64'), fromStorage(b, [n, k], 'float64')))))

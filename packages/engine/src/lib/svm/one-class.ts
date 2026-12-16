@@ -12,6 +12,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { marginRecord } from '../exposition/index.ts'
+import { expansionSteps } from '../kernel-methods/index.ts'
 import {
   type Kernel,
   type KernelChoice,
@@ -21,7 +22,14 @@ import {
   type ResolvedKernel,
   resolveKernel,
 } from '../kernels/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, matrixView } from '../learn/index.ts'
+import {
+  type Chain,
+  type LearnData,
+  matrixView,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+} from '../learn/index.ts'
 import { type SmoState, solverConfigOf } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { key as makeKey } from '../random/index.ts'
@@ -33,7 +41,6 @@ import {
   channels,
   defineContract,
   derived,
-  Log,
   scalar,
   stateFromJson,
   stateToJson,
@@ -46,6 +53,13 @@ import {
   squaredSvddPrimal,
   svddSolvers,
 } from './_squared-slack.ts'
+import {
+  NOVELTY_PREDICT,
+  type NoveltyPredictChannels,
+  SMO_FIT,
+  type SmoFitChannels,
+  type SvmEstimator,
+} from './channels.ts'
 import type { SvmPath } from './classifier.ts'
 
 export { type SvddLoss, svddSolvers } from './_squared-slack.ts'
@@ -163,19 +177,89 @@ const snapshot = (dual: Dual, smo: SmoState): NoveltyState => {
   return { smo, live: toLive(dual.expansion(smo)), scores: plainNumbers(dual.margins(smo)) }
 }
 
+/**
+ * The query chain of a novelty detector: the kernel values with the support vectors, what each adds and the score, the sum
+ * less `rho` (one class) or twice the sum less the query's kernel with itself and `rho` (data description).
+ */
+function noveltyChain(p: NoveltyParams, h: Hyper, svdd: boolean): Chain<RegressorAnswers, NoveltyPredictChannels> {
+  const expansion = {
+    who: WHO,
+    options: h,
+    kernel: p.kernel,
+    d: p.vectors[0]?.length,
+    centres: p.vectors,
+    coef: p.coef,
+    intercept: [0],
+  }
+  return (x, step) => {
+    const e = expansionSteps(x, step, expansion, false)
+    const self = step('kernel/self', () => {
+      const m = e.rows()
+      return Float64Array.from({ length: m.n }, (_, i) => {
+        const row = Array.from(m.data.subarray(i * m.d, (i + 1) * m.d))
+        return kernelMatrix(h, p.kernel, [row], [row])[0] ?? 0
+      })
+    })
+    const score = step('score', () => {
+      // The SVDD score R^2 - |phi(x) - centre|^2 = 2 sum a_j K(x_j, x) - K(x, x) - rho.
+      const sums = e.values()
+      const of = svdd ? self() : undefined
+      const out = Float64Array.from(sums, (s, i) => (of === undefined ? s - p.rho : 2 * s - (of[i] ?? 0) - p.rho))
+      return fromStorage(out, [out.length], 'float64') as Tensor<'float64'>
+    })
+    return {
+      answers: {
+        predicted: step('predicted', () =>
+          fromStorage(
+            Float64Array.from(score().data, (v) => (v > 0 ? 1 : -1)),
+            [e.rows().n],
+            'float64',
+          ),
+        ),
+      },
+      channels: {
+        'query/kernel': e.kernel,
+        'query/support': e.support,
+        'query/score': step('query/score', () => score()),
+        'query/self': step('query/self', () =>
+          svdd ? (fromStorage(self(), [e.rows().n], 'float64') as Tensor<'float64'>) : null,
+        ),
+      },
+    }
+  }
+}
+
 /** The estimator over one of the two duals. */
 function noveltyEstimator<H extends Hyper>(
   name: string,
   svdd: boolean,
   defaults: H,
   knob: (h: H) => ReturnType<typeof dict>['spaces'],
-): IterativeEstimator<H, NoveltyState, NoveltyParams, NoveltyVerbs, SvmPath> {
-  return iterative<H, NoveltyState, NoveltyParams, NoveltyVerbs, SvmPath>({
+): SvmEstimator<
+  H,
+  NoveltyState,
+  NoveltyParams,
+  NoveltyVerbs,
+  SmoFitChannels,
+  NoveltyPredictChannels,
+  RegressorAnswers,
+  SvmPath | 'solver/pair'
+> {
+  return observable<
+    H,
+    NoveltyState,
+    NoveltyParams,
+    NoveltyVerbs,
+    SvmPath | 'solver/pair',
+    RegressorAnswers,
+    SmoFitChannels,
+    NoveltyPredictChannels
+  >({
     name,
     kind: 'outlier',
     defaults,
     hyperSpace: (h) => dict({ ...knob(h), ...kernelSpace(h) }),
-    algorithm: (data, h): Algorithm<NoveltyState, SvmPath> => {
+    algorithm: (data, h): Algorithm<NoveltyState, SvmPath | 'solver/pair'> => {
       const { kernel, dualOf } = prepare(data, h, svdd)
       return {
         name: svdd ? 'svdd' : 'one-class-svm',
@@ -251,36 +335,14 @@ function noveltyEstimator<H extends Hyper>(
         radiusSquared,
       }
     },
-    verbs: (p, h) => {
-      const d = p.vectors[0]?.length ?? 0
-      const decisionFunction = (x: TensorLike): Tensor => {
-        const m = matrixView(x, WHO, d > 0 ? { nFeatures: d } : {})
-        const nv = p.vectors.length
-        const K = nv === 0 ? new Float64Array(0) : kernelMatrix(h, p.kernel, x, p.vectors)
-        const out = Float64Array.from({ length: m.n }, (_, i) => {
-          let s = 0
-          for (let t = 0; t < nv; t++) s += (p.coef[t] ?? 0) * (K[i * nv + t] ?? 0)
-          if (!svdd) return s - p.rho
-          // The SVDD score R^2 - |phi(x) - centre|^2 = 2 sum a_j K(x_j, x) - K(x, x) - rho.
-          const row = Array.from(m.data.subarray(i * m.d, (i + 1) * m.d))
-          return 2 * s - (kernelMatrix(h, p.kernel, [row], [row])[0] ?? 0) - p.rho
-        })
-        return fromStorage(out, [m.n], 'float64')
-      }
-      return {
-        decisionFunction,
-        predict: (x) => {
-          const f = decisionFunction(x)
-          return fromStorage(
-            Float64Array.from(f.data, (v) => (v > 0 ? 1 : -1)),
-            [f.shape[0] ?? 0],
-            'float64',
-          )
-        },
-        nFeaturesIn: d,
-      }
-    },
-    contract: (): Contract<NoveltyState, SvmPath> =>
+    channels: { fit: SMO_FIT, predict: NOVELTY_PREDICT },
+    chain: (p, h) => noveltyChain(p, h, svdd),
+    verbs: (p, _h, chain: (x: TensorLike) => PredictChain<RegressorAnswers, NoveltyPredictChannels>) => ({
+      decisionFunction: (x) => chain(x).channels['query/score'](),
+      predict: (x) => chain(x).answers.predicted(),
+      nFeaturesIn: p.vectors[0]?.length ?? 0,
+    }),
+    contract: () =>
       defineContract({
         'smo/alphaChanged': scalar({
           description: 'the change of the two dual variables updated in the step, |da_i| + |da_j|',
@@ -299,8 +361,7 @@ function noveltyEstimator<H extends Hyper>(
             return marginRecord({ support, dualCoefficients, intercept: -s.live.rho, margins: s.scores })
           },
         }),
-      }),
-    logs: { 'solver/dual': Log(), 'solver/gap': Log() },
+      }) as unknown as Contract<NoveltyState, SvmPath | 'solver/pair'>,
   })
 }
 
@@ -334,10 +395,18 @@ const base: NoveltyHyper = {
  * toFlat(oneClassSvm.with({ nu: 0.2, gamma: 1 }).fit({ x }).predict([[0], [10]])) // => [1, -1]
  * ```
  */
-export const oneClassSvm: IterativeEstimator<OneClassHyper, NoveltyState, NoveltyParams, NoveltyVerbs, SvmPath> =
-  noveltyEstimator<OneClassHyper>('svm/one-class', false, { ...base, nu: 0.5 } as OneClassHyper, (h) => ({
-    nu: real(0.01, 1, { default: Math.min(Math.max(h.nu, 0.01), 1), label: 'nu' }),
-  }))
+export const oneClassSvm: SvmEstimator<
+  OneClassHyper,
+  NoveltyState,
+  NoveltyParams,
+  NoveltyVerbs,
+  SmoFitChannels,
+  NoveltyPredictChannels,
+  RegressorAnswers,
+  SvmPath | 'solver/pair'
+> = noveltyEstimator<OneClassHyper>('svm/one-class', false, { ...base, nu: 0.5 } as OneClassHyper, (h) => ({
+  nu: real(0.01, 1, { default: Math.min(Math.max(h.nu, 0.01), 1), label: 'nu' }),
+}))
 
 /**
  * The support vector data description (Tax and Duin): the smallest ball in feature space enclosing the data up to a
@@ -356,14 +425,22 @@ export const oneClassSvm: IterativeEstimator<OneClassHyper, NoveltyState, Novelt
  * toFlat(svdd.with({ C: 0.5, gamma: 1 }).fit({ x }).predict([[0], [10]])) // => [1, -1]
  * ```
  */
-export const svdd: IterativeEstimator<SvddHyper, NoveltyState, NoveltyParams, NoveltyVerbs, SvmPath> =
-  noveltyEstimator<SvddHyper>(
-    'svm/svdd',
-    true,
-    { ...base, C: 1, loss: 'slack', solver: solverConfigOf(svddSolvers, { kind: 'smo' }) } as SvddHyper,
-    (h) => ({
-      loss: choice(['slack', 'squaredSlack'] as const, { default: h.loss, label: 'loss' }),
-      solver: svddSolvers.space,
-      C: real(0.01, 1, { log: true, default: Math.min(Math.max(h.C, 0.01), 1), label: 'C' }),
-    }),
-  )
+export const svdd: SvmEstimator<
+  SvddHyper,
+  NoveltyState,
+  NoveltyParams,
+  NoveltyVerbs,
+  SmoFitChannels,
+  NoveltyPredictChannels,
+  RegressorAnswers,
+  SvmPath | 'solver/pair'
+> = noveltyEstimator<SvddHyper>(
+  'svm/svdd',
+  true,
+  { ...base, C: 1, loss: 'slack', solver: solverConfigOf(svddSolvers, { kind: 'smo' }) } as SvddHyper,
+  (h) => ({
+    loss: choice(['slack', 'squaredSlack'] as const, { default: h.loss, label: 'loss' }),
+    solver: svddSolvers.space,
+    C: real(0.01, 1, { log: true, default: Math.min(Math.max(h.C, 0.01), 1), label: 'C' }),
+  }),
+)

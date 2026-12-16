@@ -1,18 +1,21 @@
-// Private: a kernel expansion as the steps of a query chain: the rows checked, their kernel values with the rows the
-// model keeps, the value of each output and what each kept row adds to it.
+/**
+ * A kernel expansion `f_o(x) = b_o + sum_j c_jo k(x, z_j)` as the steps of a query chain: the rows checked, their kernel
+ * values with the rows the model keeps, the value of each output and what each kept row adds to it. The kernel
+ * estimators, and the support vector machines, build their query channels on it.
+ */
+
 import { type KernelChoice, kernelMatrix, type ResolvedKernel } from '../kernels/index.ts'
-import type { MatrixView } from '../learn/index.ts'
+import { type MatrixView, matrixView } from '../learn/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import type { Step, Steps } from '../trace/index.ts'
-import { queryView } from './_classifier.ts'
 
 /** A fitted expansion `f_o(x) = b_o + sum_j c_jo k(x, z_j)`. */
-export interface Expansion {
+export interface KernelExpansion {
   readonly who: string
   readonly options: Pick<KernelChoice, 'kernel'>
   readonly kernel: ResolvedKernel
-  /** The number of features of a query. */
-  readonly d: number
+  /** The number of features of a query; any when the model kept no row to tell it. */
+  readonly d: number | undefined
   /** The rows kept `[m][d]`. */
   readonly centres: number[][]
   /** The coefficients `c_jo`, row-major `[m * outputs]`. */
@@ -42,11 +45,19 @@ export interface ExpansionSteps {
  * @param e - The expansion.
  * @param split - Keep the outputs as the last axis of `support`.
  * @returns The steps.
+ * @example
+ * ```ts
+ * import { expansionSteps } from 'omai-engine/kernel-methods'
+ * import { steps } from 'omai-engine/trace'
+ * const kernel = { kernel: 'linear', gamma: 1, degree: 3, coef0: 1 } as const
+ * const e = { who: 'sum', options: kernel, kernel, d: 1, centres: [[1], [2]], coef: [1, 1], intercept: [0] }
+ * Array.from(expansionSteps([[3]], steps(), e, false).values()) // => [9]
+ * ```
  */
-export function expansionSteps(x: TensorLike, step: Steps, e: Expansion, split: boolean): ExpansionSteps {
+export function expansionSteps(x: TensorLike, step: Steps, e: KernelExpansion, split: boolean): ExpansionSteps {
   const m = e.centres.length
   const k = e.intercept.length
-  const rows = step('rows', () => queryView(x, e.d, e.who))
+  const rows = step('rows', () => matrixView(x, e.who, e.d === undefined ? {} : { nFeatures: e.d }))
   const cross = step('kernel', () => {
     rows()
     return m === 0 ? new Float64Array(0) : kernelMatrix(e.options, e.kernel, x, e.centres)

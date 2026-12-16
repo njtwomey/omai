@@ -10,13 +10,16 @@
 
 import { OmaiError } from '../base/index.ts'
 import {
-  type IterativeEstimator,
-  iterative,
+  type Chain,
   type LearnData,
   matrixView,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
   sampleWeightsOf,
   targetVector,
 } from '../learn/index.ts'
+import { type LabelAnswers, LINEAR_PREDICT, type LinearPredictChannels } from '../linear/index.ts'
 import { solverConfigOf, type VectorParams } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, real, type SpaceValue } from '../space/index.ts'
@@ -37,6 +40,13 @@ import {
   svcPrimal,
   svrPrimal,
 } from './_linear.ts'
+import {
+  LINEAR_SVC_PREDICT,
+  LINEAR_SVM_FIT,
+  type LinearSvcPredictChannels,
+  type LinearSvmFitChannels,
+  type SvmEstimator,
+} from './channels.ts'
 
 export {
   type LinearPenalty,
@@ -267,37 +277,66 @@ function svcProblems(
   return { problems, classes, design: kept }
 }
 
-function svcVerbs(p: LinearSvcParams, d: number): LinearSvcVerbs {
+/** The query chain of a linear classifier: what each feature adds to each problem's decision value, and their sums. */
+function svcChain(p: LinearSvcParams): Chain<LabelAnswers, LinearSvcPredictChannels> {
   const k = p.coef.length
-  const decision = (x: TensorLike): Tensor => {
-    const m = matrixView(x, WHO_SVC, { nFeatures: d })
-    const out = new Float64Array(m.n * k)
-    for (let i = 0; i < m.n; i++)
-      for (let c = 0; c < k; c++) {
-        let z = p.intercept[c] ?? 0
-        const w = p.coef[c] as number[]
-        for (let j = 0; j < d; j++) z += (w[j] ?? 0) * (m.data[i * d + j] ?? 0)
-        out[i * k + c] = z
+  const d = p.coef[0]?.length ?? 0
+  return (x, step) => {
+    const rows = step('rows', () => matrixView(x, WHO_SVC, { nFeatures: d }))
+    const values = step('score', () => {
+      const m = rows()
+      const out = new Float64Array(m.n * k)
+      for (let i = 0; i < m.n; i++)
+        for (let c = 0; c < k; c++) {
+          let z = p.intercept[c] ?? 0
+          const w = p.coef[c] as number[]
+          for (let j = 0; j < d; j++) z += (w[j] ?? 0) * (m.data[i * d + j] ?? 0)
+          out[i * k + c] = z
+        }
+      return out
+    })
+    const predicted = step('predicted', () => {
+      const dec = values()
+      const label = (i: number): number => {
+        if (k === 1) return p.classes[(dec[i] ?? 0) > 0 ? 1 : 0] as number
+        let best = 0
+        for (let c = 1; c < k; c++) if ((dec[i * k + c] ?? 0) > (dec[i * k + best] ?? 0)) best = c
+        return p.classes[best] as number
       }
-    return fromStorage(out, k === 1 ? [m.n] : [m.n, k], 'float64')
-  }
-  const predict = (x: TensorLike): Tensor => {
-    const dec = toFlat(decision(x))
-    const n = k === 1 ? dec.length : dec.length / k
-    const label = (i: number): number => {
-      if (k === 1) return p.classes[(dec[i] ?? 0) > 0 ? 1 : 0] as number
-      let best = 0
-      for (let c = 1; c < k; c++) if ((dec[i * k + c] ?? 0) > (dec[i * k + best] ?? 0)) best = c
-      return p.classes[best] as number
+      return fromStorage(
+        Float64Array.from({ length: rows().n }, (_, i) => label(i)),
+        [rows().n],
+        'float64',
+      )
+    })
+    return {
+      answers: { predicted },
+      channels: {
+        'query/contributions': step('query/contributions', () => {
+          const m = rows()
+          const out = new Float64Array(m.n * d * k)
+          for (let i = 0; i < m.n; i++)
+            for (let j = 0; j < d; j++)
+              for (let c = 0; c < k; c++) out[(i * d + j) * k + c] = (p.coef[c]?.[j] ?? 0) * (m.data[i * d + j] ?? 0)
+          return fromStorage(out, [m.n, d, k], 'float64') as Tensor<'float64'>
+        }),
+        'query/score': step('query/score', () => fromStorage(values(), [rows().n, k], 'float64') as Tensor<'float64'>),
+      },
     }
-    return fromStorage(
-      Float64Array.from({ length: n }, (_, i) => label(i)),
-      [n],
-      'float64',
-    )
   }
+}
+
+function svcVerbs(
+  p: LinearSvcParams,
+  chain: (x: TensorLike) => PredictChain<LabelAnswers, LinearSvcPredictChannels>,
+): LinearSvcVerbs {
+  const k = p.coef.length
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
-    decisionFunction: decision,
+    decisionFunction: (x) => {
+      const score = chain(x).channels['query/score']()
+      return k === 1 ? fromStorage(Float64Array.from(toFlat(score)), [score.shape[0] ?? 0], 'float64') : score
+    },
     predict,
     score: (data) => {
       const predicted = toFlat(predict(data.x))
@@ -305,7 +344,7 @@ function svcVerbs(p: LinearSvcParams, d: number): LinearSvcVerbs {
       return predicted.reduce((s, v, i) => s + (v === truth[i] ? 1 : 0), 0) / Math.max(1, predicted.length)
     },
     classes: p.classes,
-    nFeaturesIn: d,
+    nFeaturesIn: p.coef[0]?.length ?? 0,
   }
 }
 
@@ -316,6 +355,8 @@ function svcVerbs(p: LinearSvcParams, d: number): LinearSvcVerbs {
  * `owlqn` for the L1 penalty, or any solver of `smoothSolvers` on the squared-hinge L2 primal; they reach the same
  * weights (the L2 squared-hinge objective is strictly convex). More than two classes are one-versus-rest, one
  * problem after another, `solver/problem` saying which; the weights of every problem are the `solver/weights` tensor.
+ * These are recorded when switched on (`withObservables`), and a query reports what each feature adds to each decision
+ * value.
  *
  * @concept support-vector-machines
  * @reference R.-E. Fan, K.-W. Chang, C.-J. Hsieh, X.-R. Wang and C.-J. Lin, LIBLINEAR: a library for large linear classification (2008).
@@ -328,11 +369,23 @@ function svcVerbs(p: LinearSvcParams, d: number): LinearSvcVerbs {
  * toFlat(fitted.predict([[0.2], [2.8]])) // => [0, 1]
  * ```
  */
-export const linearSvc: IterativeEstimator<LinearSvcHyper, LinearSvmState, LinearSvcParams, LinearSvcVerbs> = iterative<
+export const linearSvc: SvmEstimator<
   LinearSvcHyper,
   LinearSvmState,
   LinearSvcParams,
-  LinearSvcVerbs
+  LinearSvcVerbs,
+  LinearSvmFitChannels,
+  LinearSvcPredictChannels,
+  LabelAnswers
+> = observable<
+  LinearSvcHyper,
+  LinearSvmState,
+  LinearSvcParams,
+  LinearSvcVerbs,
+  never,
+  LabelAnswers,
+  LinearSvmFitChannels,
+  LinearSvcPredictChannels
 >({
   name: 'svm/linear-svc',
   kind: 'classifier',
@@ -382,7 +435,9 @@ export const linearSvc: IterativeEstimator<LinearSvcHyper, LinearSvmState, Linea
       converged: s.finished && !s.capped,
     }
   },
-  verbs: (p) => svcVerbs(p, p.coef[0]?.length ?? 0),
+  channels: { fit: LINEAR_SVM_FIT, predict: LINEAR_SVC_PREDICT },
+  chain: svcChain,
+  verbs: (p, _h, chain) => svcVerbs(p, chain),
 })
 
 // --- the regressor ------------------------------------------------------------------------------------------------
@@ -440,11 +495,40 @@ function svrProblem(data: LearnData, h: LinearSvrHyper): LinearSvrProblem {
   return problem as LinearSvrProblem
 }
 
+/** The query chain of a linear regressor: what each feature adds, and their sum with the intercept. */
+function svrChain(p: LinearSvrParams): Chain<RegressorAnswers, LinearPredictChannels> {
+  const d = p.coef.length
+  return (x, step) => {
+    const rows = step('rows', () => matrixView(x, WHO_SVR, { nFeatures: d }))
+    const score = step('query/score', () => {
+      const m = rows()
+      const out = Float64Array.from({ length: m.n }, (_, i) => {
+        let z = p.intercept
+        for (let j = 0; j < d; j++) z += (p.coef[j] ?? 0) * (m.data[i * d + j] ?? 0)
+        return z
+      })
+      return fromStorage(out, [m.n], 'float64') as Tensor<'float64'>
+    })
+    return {
+      answers: { predicted: step('predicted', () => score()) },
+      channels: {
+        'query/score': score,
+        'query/contributions': step('query/contributions', () => {
+          const m = rows()
+          const out = Float64Array.from({ length: m.n * d }, (_, at) => (p.coef[at % d] ?? 0) * (m.data[at] ?? 0))
+          return fromStorage(out, [m.n, d], 'float64') as Tensor<'float64'>
+        }),
+      },
+    }
+  }
+}
+
 /**
  * Linear support vector regression (scikit-learn `LinearSVR`, liblinear): `1/2 |w|^2 + C sum_i max(0, |w.x_i + b - y_i| -
  * epsilon)` (or its square), the intercept penalised as a constant feature. The solver is a slot: dual coordinate descent
- * (default; one sweep per step, with the dual objective and the gap on the tape), or any solver of `smoothSolvers` on
- * the smooth `squaredEpsilonInsensitive` primal; both reach the same weights.
+ * (default; one sweep per step, `solver/objective` the primal), or any solver of `smoothSolvers` on the smooth
+ * `squaredEpsilonInsensitive` primal; both reach the same weights. The channels are recorded when switched on
+ * (`withObservables`), and a query reports what each feature adds to the prediction.
  *
  * @concept support-vector-machines
  * @reference C.-H. Ho and C.-J. Lin, Large-scale linear support vector regression (2012).
@@ -457,11 +541,23 @@ function svrProblem(data: LearnData, h: LinearSvrHyper): LinearSvrProblem {
  * toFlat(fitted.predict([[4]])).map((v) => Math.round(v)) // => [9]
  * ```
  */
-export const linearSvr: IterativeEstimator<LinearSvrHyper, LinearSvmState, LinearSvrParams, LinearSvrVerbs> = iterative<
+export const linearSvr: SvmEstimator<
   LinearSvrHyper,
   LinearSvmState,
   LinearSvrParams,
-  LinearSvrVerbs
+  LinearSvrVerbs,
+  LinearSvmFitChannels,
+  LinearPredictChannels,
+  RegressorAnswers
+> = observable<
+  LinearSvrHyper,
+  LinearSvmState,
+  LinearSvrParams,
+  LinearSvrVerbs,
+  never,
+  RegressorAnswers,
+  LinearSvmFitChannels,
+  LinearPredictChannels
 >({
   name: 'svm/linear-svr',
   kind: 'regressor',
@@ -507,17 +603,11 @@ export const linearSvr: IterativeEstimator<LinearSvrHyper, LinearSvmState, Linea
     const { coef, intercept } = splitWeights(s.weights[0] ?? [], design)
     return { coef, intercept, converged: s.finished && !s.capped }
   },
-  verbs: (p) => {
+  channels: { fit: LINEAR_SVM_FIT, predict: LINEAR_PREDICT },
+  chain: svrChain,
+  verbs: (p, _h, chain) => {
     const d = p.coef.length
-    const predict = (x: TensorLike): Tensor => {
-      const m = matrixView(x, WHO_SVR, { nFeatures: d })
-      const out = Float64Array.from({ length: m.n }, (_, i) => {
-        let z = p.intercept
-        for (let j = 0; j < d; j++) z += (p.coef[j] ?? 0) * (m.data[i * d + j] ?? 0)
-        return z
-      })
-      return fromStorage(out, [m.n], 'float64')
-    }
+    const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
     return {
       predict,
       score: (data) => {

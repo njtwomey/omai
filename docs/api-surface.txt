@@ -37,7 +37,7 @@ omai-engine/gp	84	0409c3acc427
 omai-engine/graph	447	f0ba40c9dbc4
 omai-engine/graphics	188	b447cf8b60eb
 omai-engine/information	252	c561507fa0f0
-omai-engine/kernel-methods	159	90c49d091aea
+omai-engine/kernel-methods	162	ffee1daf6789
 omai-engine/kernels	143	a1eda9cf86d6
 omai-engine/learn	948	10d2ad7275a8
 omai-engine/learn/model-selection	164	437cf9b61454
@@ -98,7 +98,7 @@ omai-engine/stats/smoothing	45	2f2ffeb56546
 omai-engine/stats/tests	175	30ba9d1446c3
 omai-engine/stochastic	453	9e5d5b3be4d2
 omai-engine/survival	114	8fdc5214ae11
-omai-engine/svm	44	b0496fde3e93
+omai-engine/svm	62	0d38827f12a9
 omai-engine/symbolic	171	ea1b7caa7ab7
 omai-engine/systems	123	554bc10ec83e
 omai-engine/tensor	263	cbfc4a8636d0
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	22897	011dec02cf6b
+total	22918	73bd61ed813a
