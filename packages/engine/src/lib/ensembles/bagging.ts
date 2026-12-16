@@ -2,15 +2,16 @@
  * Bagging (bootstrap aggregation, as scikit-learn's `BaggingClassifier` and `BaggingRegressor`) on the iterative base:
  * any estimator of the library as the member (a decision tree by default), fitted on bootstrap samples of the rows, one
  * member per step, with predictions averaged (probabilities for classifiers, values for regressors). Pasting (samples
- * without replacement) and random subspaces (each member sees a random subset of the features) are modes. The session
- * logs the out-of-bag error as members are added, which is the variance reduction made visible.
+ * without replacement) and random subspaces (each member sees a random subset of the features) are modes. With its
+ * channels switched on a fit reports the out-of-bag error as members are added, which is the variance reduction made
+ * visible.
  */
 
 import type { Json } from '../base/index.ts'
 import { argmaxOf } from '../base/index.ts'
 import { categorical, type Distribution, normal } from '../dists/index.ts'
 import type { Exposition } from '../exposition/index.ts'
-import { type IterativeEstimator, iterative } from '../learn/bases/iterative.ts'
+import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
 import {
   type Estimator,
   type Fitted,
@@ -24,8 +25,8 @@ import { type BalancedBagOptions, balancedBag } from '../learn/preprocessing/res
 import { encodeLabels, fromView, matrixView, takeColumns, takeData, targetVector } from '../learn/validation.ts'
 import { foldIn, type Key, subsample } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Contract, defineContract, derived, Log } from '../trace/index.ts'
+import { fromStorage, stack, type Tensor, type TensorLike, take, toFlat } from '../tensor/index.ts'
+import { type Contract, defineContract, derived } from '../trace/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../trees/decision-tree.ts'
 import { memberProba, stagesFromRun } from './_stages.ts'
 import {
@@ -33,8 +34,15 @@ import {
   type AveragingPath,
   type AveragingState,
   averagingAlgorithm,
-  averagingSources,
+  averagingStages,
 } from './averaging.ts'
+import {
+  type AveragingFitChannels,
+  averagingChannels,
+  baggingPredictChannels,
+  type EnsembleAnswers,
+  type MemberChannels,
+} from './channels.ts'
 
 /** Hyperparameters of the bagging ensembles. */
 export interface BaggingHyper {
@@ -83,13 +91,28 @@ export interface BaggingVerbs extends Verbs, FittedFacts {
  */
 export type BaggingPath = AveragingPath | 'model/memberSurface'
 
-/** A bagging estimator: the iterative base over the averaging state. */
-export type BaggingEstimator = IterativeEstimator<
+/** A bagging estimator of either task: the observable base over the averaging state. */
+export type BaggingEstimator = ObservableEstimator<
   BaggingHyper,
   AveragingState<BaggedMember>,
   BaggingParams,
   BaggingVerbs,
-  BaggingPath
+  BaggingPath,
+  EnsembleAnswers,
+  AveragingFitChannels,
+  MemberChannels
+>
+
+/** A bagging classifier: its queries answer `proba` as well. */
+export type BaggingClassifierEstimator = ObservableEstimator<
+  BaggingHyper,
+  AveragingState<BaggedMember>,
+  BaggingParams,
+  BaggingVerbs,
+  BaggingPath,
+  ClassifierAnswers,
+  AveragingFitChannels,
+  MemberChannels
 >
 
 /** The columns of learning data at some feature indices. */
@@ -123,6 +146,64 @@ function spread(outs: readonly Float64Array[]): { readonly mean: Float64Array; r
   for (const o of outs)
     for (let i = 0; i < len; i++) sd[i] = (sd[i] ?? 0) + ((o[i] ?? 0) - (mean[i] ?? 0)) ** 2 / outs.length
   return { mean, sd: sd.map(Math.sqrt) }
+}
+
+/** The members' values `[queries, members]` as one vector per member. */
+function memberValues(table: Tensor): Float64Array[] {
+  const [, members = 0] = table.shape
+  return Array.from({ length: members }, (_, s) => Float64Array.from(toFlat(take(table, s, 1) as Tensor)))
+}
+
+/** Prediction of a fitted bagging ensemble: what each member says, and the mean of it. */
+function baggingChain(
+  p: BaggingParams,
+  classifier: boolean,
+  members: readonly Fitted[],
+): Chain<EnsembleAnswers, MemberChannels> {
+  const k = p.classes.length
+  return (x, step) => {
+    if (!classifier) {
+      const outs = step('members', () =>
+        members.map((f) => Float64Array.from(toFlat((f.predict as NonNullable<Verbs['predict']>)(x)))),
+      )
+      const predicted = step('predicted', () => {
+        const { mean } = spread(outs())
+        return fromStorage(mean, [mean.length], 'float64')
+      })
+      const table = step(
+        'table',
+        () =>
+          stack(
+            outs().map((o) => fromStorage(o, [o.length], 'float64')),
+            1,
+          ) as Tensor<'float64'>,
+      )
+      return { answers: { predicted }, channels: { 'query/members': table } }
+    }
+    const outs = step('members', () => members.map((f) => memberProba(f, x, p.classes)))
+    const proba = step('proba', () => {
+      const { mean } = spread(outs())
+      return fromStorage(mean, [mean.length / k, k], 'float64')
+    })
+    const predicted = step('predicted', () => {
+      const pr = proba()
+      const m = pr.shape[0] ?? 0
+      return fromStorage(
+        Float64Array.from({ length: m }, (_, i) => p.classes[argmaxOf(pr.data.subarray(i * k, (i + 1) * k))] ?? 0),
+        [m],
+        'float64',
+      )
+    })
+    const table = step(
+      'table',
+      () =>
+        stack(
+          outs().map((o) => fromStorage(o, [o.length / k, k], 'float64')),
+          1,
+        ) as Tensor<'float64'>,
+    )
+    return { answers: { predicted, proba }, channels: { 'query/members': table } }
+  }
 }
 
 /**
@@ -175,8 +256,18 @@ export function baggingEstimator(name: string, classifier: boolean, defaults: Ba
       },
     }
   }
-  return iterative<BaggingHyper, AveragingState<BaggedMember>, BaggingParams, BaggingVerbs, BaggingPath>(
+  return observable<
+    BaggingHyper,
+    AveragingState<BaggedMember>,
+    BaggingParams,
+    BaggingVerbs,
+    BaggingPath,
+    EnsembleAnswers,
+    AveragingFitChannels,
+    MemberChannels
+  >(
     {
+      channels: { fit: averagingChannels(classifier), predict: baggingPredictChannels(classifier) },
       name,
       kind: classifier ? 'classifier' : 'regressor',
       defaults,
@@ -212,54 +303,36 @@ export function baggingEstimator(name: string, classifier: boolean, defaults: Ba
         nFeatures: matrixView(data.x, name, { allowNaN: true }).d,
         oobScore: Number.isFinite(state.oobScores.at(-1)) ? (state.oobScores.at(-1) as number) : null,
       }),
-      verbs: (p, h) => {
-        const members = p.members.map((m) => memberFitted(h.estimator, m))
-        const k = p.classes.length
-        const proba = (x: TensorLike): Tensor => {
-          const outs = members.map((f) => memberProba(f, x, p.classes))
-          const { mean } = spread(outs)
-          return fromStorage(mean, [mean.length / k, k], 'float64')
-        }
-        const kind = classifier ? 'classifier' : 'regressor'
-        if (classifier)
-          return withDefaultScore(kind, {
-            predict: (x: TensorLike) => {
-              const pr = proba(x)
-              const m = pr.shape[0] ?? 0
-              return fromStorage(
-                Float64Array.from(
-                  { length: m },
-                  (_, i) => p.classes[argmaxOf(pr.data.subarray(i * k, (i + 1) * k))] ?? 0,
+      chain: (p, h) =>
+        baggingChain(
+          p,
+          classifier,
+          p.members.map((m) => memberFitted(h.estimator, m)),
+        ),
+      verbs: (p, _h, chain) => {
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+        if (!classifier)
+          return withDefaultScore('regressor', {
+            predict,
+            predictDistribution: (x: TensorLike) => {
+              const { mean, sd } = spread(memberValues(chain(x).channels['query/members']()))
+              return normal(
+                fromStorage(mean, [mean.length], 'float64'),
+                fromStorage(
+                  sd.map((v) => Math.max(v, 1e-12)),
+                  [mean.length],
+                  'float64',
                 ),
-                [m],
-                'float64',
               )
             },
-            predictProba: proba,
-            predictDistribution: (x: TensorLike) => categorical({ probs: proba(x) }),
-            classes: p.classes,
             nFeaturesIn: p.nFeatures,
           })
-        return withDefaultScore(kind, {
-          predict: (x: TensorLike) => {
-            const { mean } = spread(
-              members.map((f) => Float64Array.from(toFlat((f.predict as NonNullable<Verbs['predict']>)(x)))),
-            )
-            return fromStorage(mean, [mean.length], 'float64')
-          },
-          predictDistribution: (x: TensorLike) => {
-            const { mean, sd } = spread(
-              members.map((f) => Float64Array.from(toFlat((f.predict as NonNullable<Verbs['predict']>)(x)))),
-            )
-            return normal(
-              fromStorage(mean, [mean.length], 'float64'),
-              fromStorage(
-                sd.map((v) => Math.max(v, 1e-12)),
-                [mean.length],
-                'float64',
-              ),
-            )
-          },
+        const proba = (x: TensorLike): Tensor => chain(x).answers.proba?.() as Tensor
+        return withDefaultScore('classifier', {
+          predict,
+          predictProba: proba,
+          predictDistribution: (x: TensorLike) => categorical({ probs: proba(x) }),
+          classes: p.classes,
           nFeaturesIn: p.nFeatures,
         })
       },
@@ -267,8 +340,8 @@ export function baggingEstimator(name: string, classifier: boolean, defaults: Ba
       contract: (data, h): Contract<AveragingState<BaggedMember>, BaggingPath> => {
         const features = featureNamesOf(data, matrixView(data.x, name, { allowNaN: true }).d)
         const classes = classifier ? classNamesOf(data, classesOf(data)) : undefined
+        // The fit channels are declared in `channels`; here is what is computed from the state when asked for.
         return defineContract({
-          ...averagingSources(classifier),
           'model/memberSurface': derived<AveragingState<BaggedMember>>({
             description: 'the decision surface of one member (args: member, resolution), beside the average’s',
             cost: 'dear',
@@ -283,27 +356,21 @@ export function baggingEstimator(name: string, classifier: boolean, defaults: Ba
               })
             },
           }),
-        })
+        }) as unknown as Contract<AveragingState<BaggedMember>, BaggingPath>
       },
       projections: {
-        'ensemble/stages': (run) =>
-          stagesFromRun(run, {
-            method: name,
-            scoreName: classifier ? 'accuracy' : 'R²',
-            higherIsBetter: true,
-            weight: 'ensemble/weight',
-            train: 'ensemble/trainScore',
-            valid: 'ensemble/oobScore',
-            bootstrap: 'ensemble/bootstrap',
-          }) as Exposition | undefined,
-      },
-      logs: {
-        'ensemble/member': Log(),
-        'ensemble/weight': Log(),
-        'ensemble/trainScore': Log(),
-        'ensemble/oobScore': Log(),
-        'ensemble/oobError': Log(),
-        'ensemble/bootstrap': Log({ detail: 'full' }),
+        'ensemble/stages': (run, _data, _h, state) =>
+          (state === undefined
+            ? stagesFromRun(run, {
+                method: name,
+                scoreName: classifier ? 'accuracy' : 'R²',
+                higherIsBetter: true,
+                weight: 'ensemble/weight',
+                train: 'ensemble/trainScore',
+                valid: 'ensemble/oobScore',
+                bootstrap: 'ensemble/bootstrap',
+              })
+            : averagingStages(name, classifier, state)) as Exposition | undefined,
       },
     },
     defaults,
@@ -323,10 +390,11 @@ function baggingDefaults(hyper: Partial<BaggingHyper>, estimator: Estimator): Ba
 
 /**
  * Bagging for classification (sklearn.ensemble.BaggingClassifier): any classifier fitted on keyed bootstrap samples,
- * probabilities averaged (votes for members without probabilities), one member per step. The session logs
- * `ensemble/member`, `ensemble/oobError`, `ensemble/memberError`, `ensemble/bootstrap` and the training and out-of-bag
- * scores, answers the probe `model/memberSurface`, and its fit records the stages (`ensemble/stages`: training and
- * out-of-bag accuracy as members are added, each member's bootstrap rows).
+ * probabilities averaged (votes for members without probabilities), one member per step. Its fit records the stages
+ * (`ensemble/stages`: training and out-of-bag accuracy as members are added, each member's bootstrap rows) and a
+ * session answers the probe `model/memberSurface`. `withObservables` switches on the fit channels
+ * (`ensemble/oobError`, `ensemble/memberError`, `ensemble/bootstrap`, the scores) and `query/members`, what each
+ * member says of a query.
  *
  * @param hyper - Member estimator (default a decision tree), members (default 10), sample fraction, features per
  *   member (random subspaces) and bootstrap (false with a fraction below 1 is pasting).
@@ -343,13 +411,18 @@ function baggingDefaults(hyper: Partial<BaggingHyper>, estimator: Estimator): Ba
  * fitted.params.members.length // => 5
  * ```
  */
-export function baggingClassifier(hyper: Partial<BaggingHyper> = {}): BaggingEstimator {
-  return baggingEstimator('bagging-classifier', true, baggingDefaults(hyper, decisionTreeClassifier({ record: 0 })))
+export function baggingClassifier(hyper: Partial<BaggingHyper> = {}): BaggingClassifierEstimator {
+  return baggingEstimator(
+    'bagging-classifier',
+    true,
+    baggingDefaults(hyper, decisionTreeClassifier({ record: 0 })),
+  ) as BaggingClassifierEstimator
 }
 
 /**
  * Bagging for regression (sklearn.ensemble.BaggingRegressor): member predictions averaged; `predictDistribution` is
- * normal with the members' mean and spread. Logging as {@link baggingClassifier} with R^2 and mean squared errors.
+ * normal with the members' mean and spread. The channels are those of {@link baggingClassifier}, with R^2 and mean
+ * squared errors, and `query/members` holds each member's prediction.
  *
  * @param hyper - Member estimator (default a regression tree), members, sample fraction, features and bootstrap.
  * @returns The estimator.

@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { untyped } from '../../../testing/untyped-estimators.ts'
 
 /** How many names the list holds: lower it when a name goes; it never rises. */
-const CEILING = 303
+const CEILING = 280
 
 interface Entry {
   readonly kind: string

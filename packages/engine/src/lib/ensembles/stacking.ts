@@ -11,7 +11,7 @@ import type { Json } from '../base/index.ts'
 import { argmaxOf, OmaiError } from '../base/index.ts'
 import { categorical, type Distribution } from '../dists/index.ts'
 import type { Exposition } from '../exposition/index.ts'
-import { type IterativeEstimator, iterative } from '../learn/bases/iterative.ts'
+import { type Chain, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
 import {
   type Estimator,
   type Fitted,
@@ -24,20 +24,25 @@ import { crossValPredict } from '../learn/model-selection/cross-validation.ts'
 import { encodeLabels, matrixView, rowsOf, targetVector } from '../learn/validation.ts'
 import { foldIn } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channelWriter,
   defineContract,
   derived,
-  Log,
-  scalar,
   stateFromJson,
   stateToJson,
-  tensor,
 } from '../trace/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../trees/decision-tree.ts'
-import { memberProba, stagesFromRun } from './_stages.ts'
+import { memberProba, stagesFromRun, stagesOf } from './_stages.ts'
+import {
+  type EnsembleAnswers,
+  STACKING_FIT,
+  STACKING_PREDICT,
+  type StackingFitChannels,
+  type StackingPredictChannels,
+} from './channels.ts'
 
 /** A named base estimator. */
 export type NamedEstimator = readonly [string, Estimator]
@@ -119,12 +124,15 @@ export type StackingPath =
   | 'model/diversity'
 
 /** A voting or stacking estimator. */
-export type StackingEstimator = IterativeEstimator<
+export type StackingEstimator = ObservableEstimator<
   StackingHyper,
   StackingState,
   StackingParams,
   StackingVerbs,
-  StackingPath
+  StackingPath,
+  EnsembleAnswers,
+  StackingFitChannels,
+  StackingPredictChannels
 >
 
 /** How a base is read: probabilities when it has them, else decision scores, else predictions. */
@@ -168,6 +176,73 @@ function metaMatrix(parts: readonly (readonly [Float64Array, number])[], m: numb
     if (extra !== undefined) for (let c = 0; c < extra.d; c++) out[i * total + col++] = extra.data[i * extra.d + c] ?? 0
   }
   return fromStorage(out, [m, total], 'float64')
+}
+
+const vectorOf = (values: readonly number[]): Tensor<'float64'> =>
+  fromStorage(Float64Array.from(values), [values.length], 'float64')
+
+/** Prediction of a fitted vote or stack: what the bases say, and the answer the vote or the final estimator gives. */
+function stackingChain(
+  name: string,
+  classifier: boolean,
+  p: StackingParams,
+  h: StackingHyper,
+): Chain<EnsembleAnswers, StackingPredictChannels> {
+  const fits = p.bases.map((b, i) => (h.estimators[i] as NamedEstimator)[1].revive(b))
+  const final = p.final === null ? undefined : h.final.revive(p.final)
+  const k = p.classes.length
+  const weights = h.weights ?? new Array<number>(fits.length).fill(1)
+  const hasProba = classifier && (final !== undefined ? final.predictProba !== undefined : h.voting === 'soft')
+  return (x, step) => {
+    const meta = step('bases', () => {
+      const m = matrixView(x, name, { allowNaN: true }).n
+      const parts = fits.map((f) => {
+        const o = outputsOf(f, methodOf(f, classifier), x, k)
+        return [o.values, o.width] as const
+      })
+      return metaMatrix(parts, m, h.passthrough ? x : undefined) as Tensor<'float64'>
+    })
+    const predictions = step(
+      'base predictions',
+      () =>
+        stack(
+          fits.map((f) => (f.predict as NonNullable<Verbs['predict']>)(x)),
+          1,
+        ) as Tensor<'float64'>,
+    )
+    const channels = { 'query/meta': meta, 'query/predictions': predictions }
+    const proba = step('proba', () => {
+      if (final?.predictProba !== undefined) return final.predictProba(meta())
+      const m = matrixView(x, name, { allowNaN: true }).n
+      const mean = new Float64Array(m * k)
+      let total = 0
+      for (const [i, f] of fits.entries()) {
+        const pr = memberProba(f, x, p.classes)
+        total += weights[i] ?? 1
+        for (let j = 0; j < mean.length; j++) mean[j] = (mean[j] ?? 0) + (weights[i] ?? 1) * (pr[j] ?? 0)
+      }
+      return fromStorage(
+        mean.map((v) => v / (total || 1)),
+        [m, k],
+        'float64',
+      )
+    })
+    const predicted = step('predicted', () => {
+      if (final !== undefined) return final.predict?.(meta()) as Tensor
+      if (classifier && h.voting === 'soft') {
+        const pr = proba()
+        const m = pr.shape[0] ?? 0
+        return fromStorage(
+          Float64Array.from({ length: m }, (_, i) => p.classes[argmaxOf(pr.data.subarray(i * k, (i + 1) * k))] ?? 0),
+          [m],
+          'float64',
+        )
+      }
+      const pred = voteOf(fits, weights, x, h, classifier ? p.classes : [])
+      return fromStorage(pred, [pred.length], 'float64')
+    })
+    return { answers: hasProba ? { predicted, proba } : { predicted }, channels }
+  }
 }
 
 function stackingEstimator(name: string, classifier: boolean, defaults: StackingHyper): StackingEstimator {
@@ -225,15 +300,16 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
           const fits = bases.map((p, i) => (h.estimators[i] as NamedEstimator)[1].revive(p))
           const weights = (h.weights ?? new Array<number>(nBases).fill(1)).slice(0, bases.length)
           const score = scoreOfVote(fits, weights)
-          if (ctx.wants('ensemble/baseScores')) ctx.log('ensemble/baseScores', [...s.baseScores, baseScore])
-          if (ctx.wants(classifier ? 'eval/accuracy' : 'eval/r2'))
-            ctx.log(classifier ? 'eval/accuracy' : 'eval/r2', score)
-          if (ctx.wants('ensemble/trainScore')) ctx.log('ensemble/trainScore', score)
-          if (ctx.wants('ensemble/weight')) ctx.log('ensemble/weight', h.weights?.[b] ?? 1)
+          const write = channelWriter(ctx, STACKING_FIT)
+          write('ensemble/baseScores', () => vectorOf([...s.baseScores, baseScore]))
+          write(classifier ? 'eval/accuracy' : 'eval/r2', () => score)
+          write('ensemble/trainScore', () => score)
+          write('ensemble/weight', () => h.weights?.[b] ?? 1)
           const allLabels = [...s.labels, labels]
-          if (ctx.wants('ensemble/diversity')) ctx.log('ensemble/diversity', disagreement(allLabels))
-          if (ctx.wants('ensemble/weights'))
-            ctx.log('ensemble/weights', h.weights === undefined ? new Array<number>(bases.length).fill(1) : weights)
+          write('ensemble/diversity', () => asTensor(disagreement(allLabels)) as Tensor<'float64'>)
+          write('ensemble/weights', () =>
+            vectorOf(h.weights === undefined ? new Array<number>(bases.length).fill(1) : weights),
+          )
           return {
             bases,
             meta: [...s.meta, meta],
@@ -272,11 +348,10 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
           }
         }
         const score = classifier ? right / n : sst > 0 ? 1 - sse / sst : 1
-        if (ctx.wants(classifier ? 'eval/accuracy' : 'eval/r2'))
-          ctx.log(classifier ? 'eval/accuracy' : 'eval/r2', score)
-        if (ctx.wants('ensemble/trainScore')) ctx.log('ensemble/trainScore', score)
-        if (ctx.wants('ensemble/weights'))
-          ctx.log('ensemble/weights', weightsOf(final.params, final.featureImportances, s.bases.length))
+        const write = channelWriter(ctx, STACKING_FIT)
+        write(classifier ? 'eval/accuracy' : 'eval/r2', () => score)
+        write('ensemble/trainScore', () => score)
+        write('ensemble/weights', () => vectorOf(weightsOf(final.params, final.featureImportances, s.bases.length)))
         return { ...s, scores: [...s.scores, score], final: final.params }
       },
       done: (s) => (s.bases.length >= nBases && (!stack || s.final !== null) ? 'completed' : undefined),
@@ -284,8 +359,18 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
       deserialise: (j) => stateFromJson(j) as StackingState,
     }
   }
-  return iterative<StackingHyper, StackingState, StackingParams, StackingVerbs, StackingPath>(
+  return observable<
+    StackingHyper,
+    StackingState,
+    StackingParams,
+    StackingVerbs,
+    StackingPath,
+    EnsembleAnswers,
+    StackingFitChannels,
+    StackingPredictChannels
+  >(
     {
+      channels: { fit: STACKING_FIT, predict: STACKING_PREDICT },
       name,
       kind: classifier ? 'classifier' : 'regressor',
       defaults,
@@ -302,125 +387,49 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
             ? weightsOf(state.final, undefined, state.bases.length)
             : (h.weights ?? new Array<number>(state.bases.length).fill(1)).slice(0, state.bases.length),
       }),
-      verbs: (p, h) => {
-        const fits = p.bases.map((b, i) => (h.estimators[i] as NamedEstimator)[1].revive(b))
+      chain: (p, h) => stackingChain(name, classifier, p, h),
+      verbs: (p, h, chain) => {
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+        if (!classifier) return withDefaultScore('regressor', { predict, nFeaturesIn: p.nFeatures })
         const final = p.final === null ? undefined : h.final.revive(p.final)
-        const k = p.classes.length
-        const metaOf = (x: TensorLike): Tensor => {
-          const m = matrixView(x, name, { allowNaN: true }).n
-          const parts = fits.map((f) => {
-            const o = outputsOf(f, methodOf(f, classifier), x, k)
-            return [o.values, o.width] as const
-          })
-          return metaMatrix(parts, m, h.passthrough ? x : undefined)
-        }
-        const weights = h.weights ?? new Array<number>(fits.length).fill(1)
-        const probaOf = (x: TensorLike): Tensor => {
-          if (final?.predictProba !== undefined) return final.predictProba(metaOf(x))
-          const m = matrixView(x, name, { allowNaN: true }).n
-          const mean = new Float64Array(m * k)
-          let total = 0
-          for (const [i, f] of fits.entries()) {
-            const pr = memberProba(f, x, p.classes)
-            total += weights[i] ?? 1
-            for (let j = 0; j < mean.length; j++) mean[j] = (mean[j] ?? 0) + (weights[i] ?? 1) * (pr[j] ?? 0)
-          }
-          return fromStorage(
-            mean.map((v) => v / (total || 1)),
-            [m, k],
-            'float64',
-          )
-        }
-        if (classifier) {
-          const hasProba = final !== undefined ? final.predictProba !== undefined : h.voting === 'soft'
-          return withDefaultScore('classifier', {
-            predict: (x: TensorLike) => {
-              if (final !== undefined) return final.predict?.(metaOf(x)) as Tensor
-              if (h.voting === 'soft') {
-                const pr = probaOf(x)
-                const m = pr.shape[0] ?? 0
-                return fromStorage(
-                  Float64Array.from(
-                    { length: m },
-                    (_, i) => p.classes[argmaxOf(pr.data.subarray(i * k, (i + 1) * k))] ?? 0,
-                  ),
-                  [m],
-                  'float64',
-                )
-              }
-              const pred = voteOf(fits, weights, x, h, p.classes)
-              return fromStorage(pred, [pred.length], 'float64')
-            },
-            ...(hasProba
-              ? { predictProba: probaOf, predictDistribution: (x: TensorLike) => categorical({ probs: probaOf(x) }) }
-              : {}),
-            classes: p.classes,
-            nFeaturesIn: p.nFeatures,
-          })
-        }
-        return withDefaultScore('regressor', {
-          predict: (x: TensorLike) => {
-            if (final !== undefined) return final.predict?.(metaOf(x)) as Tensor
-            const pred = voteOf(fits, weights, x, h, [])
-            return fromStorage(pred, [pred.length], 'float64')
-          },
+        const hasProba = final !== undefined ? final.predictProba !== undefined : h.voting === 'soft'
+        const proba = (x: TensorLike): Tensor => chain(x).answers.proba?.() as Tensor
+        return withDefaultScore('classifier', {
+          predict,
+          ...(hasProba
+            ? { predictProba: proba, predictDistribution: (x: TensorLike) => categorical({ probs: proba(x) }) }
+            : {}),
+          classes: p.classes,
           nFeaturesIn: p.nFeatures,
         })
       },
       maxSteps: (h) => h.estimators.length + (h.mode === 'stacking' ? 1 : 0),
-      contract: (): Contract<StackingState, StackingPath> => {
-        const fixed = defineContract({
-          'ensemble/baseScores': tensor({
-            role: 'output',
-            shape: ['bases'],
-            description: 'each base estimator’s training score',
-          }),
-          'ensemble/weights': tensor({
-            role: 'output',
-            shape: ['bases'],
-            description: 'the vote weights, or what the meta-learner gave each base',
-          }),
-          'ensemble/diversity': tensor({
-            role: 'output',
-            shape: ['bases', 'bases'],
-            description: 'how often each pair of bases disagree on the training rows',
-          }),
-          'ensemble/weight': scalar({ description: 'the new base’s voting weight' }),
-          'ensemble/trainScore': scalar({
-            description: 'the ensemble’s training accuracy (or R²)',
-            direction: 'higher',
-          }),
+      contract: (): Contract<StackingState, StackingPath> =>
+        // The fit channels are declared in `channels`; here is what is computed from the state when asked for.
+        defineContract({
           'model/diversity': derived<StackingState>({
             description: 'the pairwise disagreement of the bases fitted so far',
             compute: (state) => disagreement(state.labels),
           }),
-        })
-        // The training score is one path or the other by the task; the type holds both.
-        return {
-          ...fixed,
-          [classifier ? 'eval/accuracy' : 'eval/r2']: scalar({
-            description: 'the ensemble’s training accuracy (or R²) so far',
-            direction: 'higher',
-          }),
-        } as Contract<StackingState, StackingPath>
-      },
+        }) as unknown as Contract<StackingState, StackingPath>,
       projections: {
-        'ensemble/stages': (run) =>
-          stagesFromRun(run, {
+        'ensemble/stages': (run, _data, h, state) => {
+          const columns = {
             method: name,
             scoreName: classifier ? 'training accuracy' : 'training R²',
             higherIsBetter: true,
-            weight: 'ensemble/weight',
-            train: 'ensemble/trainScore',
-          }) as Exposition | undefined,
-      },
-      logs: {
-        'ensemble/baseScores': Log(),
-        'ensemble/weights': Log({ detail: 'full' }),
-        'ensemble/diversity': Log(),
-        'ensemble/weight': Log(),
-        'ensemble/trainScore': Log(),
-        [classifier ? 'eval/accuracy' : 'eval/r2']: Log(),
+          }
+          return (
+            state === undefined
+              ? stagesFromRun(run, { ...columns, weight: 'ensemble/weight', train: 'ensemble/trainScore' })
+              : stagesOf({
+                  ...columns,
+                  // One weight per base; a stack's last stage is its final estimator, and the weights are then left out.
+                  weights: state.bases.map((_, b) => h.weights?.[b] ?? 1),
+                  train: state.scores,
+                })
+          ) as Exposition | undefined
+        },
       },
     },
     defaults,
@@ -508,9 +517,10 @@ const stackingDefaults = (
 
 /**
  * A voting classifier (sklearn.ensemble.VotingClassifier): the bases are fitted one per step and their predictions
- * combined, by a weighted majority of labels (`hard`) or the weighted mean of probabilities (`soft`). The session logs
- * `ensemble/baseScores` (each base's training score), `ensemble/diversity` (pairwise disagreement), `ensemble/weights`
- * and `eval/accuracy` of the vote so far.
+ * combined, by a weighted majority of labels (`hard`) or the weighted mean of probabilities (`soft`). `withObservables`
+ * switches on the fit channels `ensemble/baseScores` (each base's training score), `ensemble/diversity` (pairwise
+ * disagreement), `ensemble/weights` and `eval/accuracy` of the vote so far, and the predict channels `query/meta` and
+ * `query/predictions`, what the bases say of a query.
  *
  * @param hyper - The named bases, `voting` (hard) and `weights`.
  * @returns The estimator.

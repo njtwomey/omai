@@ -3,7 +3,13 @@
 import { argmaxOf, OmaiError, quantileOf } from '../base/index.ts'
 import { categorical, type Distribution } from '../dists/index.ts'
 import type { Exposition } from '../exposition/index.ts'
-import { type IterativeEstimator, iterative } from '../learn/bases/iterative.ts'
+import {
+  type Chain,
+  type ClassifierAnswers,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+} from '../learn/bases/observable.ts'
 import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../learn/estimator.ts'
 import {
   encodeLabels,
@@ -18,22 +24,20 @@ import { weightedPercentile } from '../metrics/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { aftPredictSurvival, baselineHazardAt, concordanceIndex } from '../survival/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channelWriter,
   defineContract,
   derived,
-  event,
-  Log,
-  scalar,
   stateFromJson,
   stateToJson,
-  tensor,
+  steps,
 } from '../trace/index.ts'
 import { type GrowOptions, growTree, type MaxFeatures, type TreeData } from '../trees/grow.ts'
 import { applyTree, type FittedTree, treeFeatureImportances } from '../trees/tree.ts'
-import { stagesFromRun } from './_stages.ts'
+import { stagesFromRun, stagesOf } from './_stages.ts'
 import {
   aftErrorOf,
   isSurvivalLoss,
@@ -44,6 +48,13 @@ import {
   survivalLossSpec,
   survivalTargets,
 } from './_survival-loss.ts'
+import {
+  BOOSTING_FIT,
+  BOOSTING_PREDICT,
+  type BoostingFitChannels,
+  type BoostingPredictChannels,
+  type EnsembleAnswers,
+} from './channels.ts'
 
 /** Losses for regression. */
 export type RegressionLoss = 'squared_error' | 'absolute_error' | 'huber' | 'quantile' | 'poisson'
@@ -209,33 +220,107 @@ function stagedMap<T>(p: GradientBoostingParams, x: TensorLike, make: (f: Float6
   return out
 }
 
+/** The raw predictions of m rows as `[m, outputs]`. */
+function scoreOf(x: Chained): Tensor<'float64'> {
+  return x.channels['query/score']()
+}
+
+type Chained = PredictChain<EnsembleAnswers, BoostingPredictChannels>
+
+/** Prediction of a fitted model: the raw score (and its value after each stage), and the answer read from it. */
+function boostingChain(p: GradientBoostingParams): Chain<EnsembleAnswers, BoostingPredictChannels> {
+  const k = p.init.length
+  const kc = p.classes.length
+  const answersOf = (f: Float64Array, m: number): Tensor => {
+    if (p.survival !== undefined) return survivalValues(p, p.survival, f, m)
+    if (kc === 0) return fromStorage(p.loss === 'poisson' ? f.map(Math.exp) : f, [m], 'float64')
+    return labelsOf(p, f, m)
+  }
+  return (x, step) => {
+    const raw = step('stages', () => rawOf(p, x))
+    const score = step('score', () => fromStorage(raw().f, [raw().m, k], 'float64'))
+    const stages = step(
+      'stage table',
+      () =>
+        stack(
+          stagedMap(p, x, (f, m) => fromStorage(f, [m, k], 'float64')),
+          1,
+        ) as Tensor<'float64'>,
+    )
+    const channels = { 'query/score': score, 'query/stages': stages }
+    const predicted = step('predicted', () => answersOf(raw().f, raw().m))
+    if (kc === 0) return { answers: { predicted }, channels }
+    const proba = step('proba', () => probaOf(p, raw().f, raw().m))
+    return { answers: { predicted, proba }, channels }
+  }
+}
+
+/** The class probabilities from the raw predictions of m rows. */
+function probaOf(p: GradientBoostingParams, f: Float64Array, m: number): Tensor {
+  const kc = p.classes.length
+  return fromStorage(probabilities(f, m, p.init.length, kc, p.loss), [m, kc], 'float64')
+}
+
+/** The most probable class from the raw predictions of m rows. */
+function labelsOf(p: GradientBoostingParams, f: Float64Array, m: number): Tensor {
+  const kc = p.classes.length
+  const pr = probabilities(f, m, p.init.length, kc, p.loss)
+  return fromStorage(
+    Float64Array.from({ length: m }, (_, i) => p.classes[argmaxOf(pr.subarray(i * kc, (i + 1) * kc))] ?? 0),
+    [m],
+    'float64',
+  )
+}
+
+/** The AFT error's location-scale family and the median of its standard form. */
+function aftOf(loss: string): {
+  readonly distribution: 'lognormal' | 'loglogistic' | 'weibull'
+  readonly median: number
+} {
+  const error = aftErrorOf(loss as SurvivalLoss)
+  return {
+    distribution: error === 'normal' ? 'lognormal' : error === 'logistic' ? 'loglogistic' : 'weibull',
+    median: error === 'extreme' ? Math.log(Math.log(2)) : 0,
+  }
+}
+
+/** What a survival model predicts from its scores: the risk score (Cox) or the median time (AFT). */
+function survivalValues(p: GradientBoostingParams, survival: SurvivalFit, f: Float64Array, m: number): Tensor {
+  if (p.loss === 'cox') return fromStorage(f, [m], 'float64')
+  const { median } = aftOf(p.loss)
+  return fromStorage(
+    f.map((v) => Math.exp(v + survival.sigma * median)),
+    [m],
+    'float64',
+  )
+}
+
 /** The verbs of a model fitted with a survival loss: the risk score or the median time, and survival curves. */
-function survivalVerbs(p: GradientBoostingParams, survival: SurvivalFit): GradientBoostingVerbs {
+function survivalVerbs(
+  p: GradientBoostingParams,
+  survival: SurvivalFit,
+  chain: (x: TensorLike) => Chained,
+): GradientBoostingVerbs {
   const cox = p.loss === 'cox'
-  const error = aftErrorOf(p.loss as SurvivalLoss)
-  const scores = (x: TensorLike): Float64Array => rawOf(p, x).f
+  const scores = (x: TensorLike): Float64Array => Float64Array.from(toFlat(scoreOf(chain(x))))
   const importances = new Array<number>(p.nFeatures).fill(0)
   const trees = p.stages.flat()
   for (const t of trees)
     for (const [j, v] of treeFeatureImportances(t).entries()) importances[j] = (importances[j] ?? 0) + v / trees.length
-  const distribution = error === 'normal' ? 'lognormal' : error === 'logistic' ? 'loglogistic' : 'weibull'
-  const median = error === 'extreme' ? Math.log(Math.log(2)) : 0
-  const predict = (x: TensorLike): Tensor => {
-    const f = scores(x)
-    return fromStorage(cox ? f : f.map((v) => Math.exp(v + survival.sigma * median)), [f.length], 'float64')
-  }
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
     predict,
-    decisionFunction: (x: TensorLike) => fromStorage(scores(x), [scores(x).length], 'float64'),
+    decisionFunction: (x: TensorLike) => {
+      const f = scores(x)
+      return fromStorage(f, [f.length], 'float64')
+    },
     stagedDecisionFunction: (x, options) => stagedRawOf(p, x, options?.includeInit),
-    stagedPredict: (x: TensorLike) =>
-      stagedMap(p, x, (f, m) =>
-        fromStorage(cox ? f : f.map((v) => Math.exp(v + survival.sigma * median)), [m], 'float64'),
-      ),
+    stagedPredict: (x: TensorLike) => stagedMap(p, x, (f, m) => survivalValues(p, survival, f, m)),
     nFeaturesIn: p.nFeatures,
     featureImportances: importances,
     predictSurvival: (x: TensorLike, times: ArrayLike<number>): Tensor => {
       const f = scores(x)
+      const { distribution } = aftOf(p.loss)
       const out = new Float64Array(f.length * times.length)
       for (let i = 0; i < f.length; i++)
         for (let j = 0; j < times.length; j++) {
@@ -261,36 +346,25 @@ function survivalVerbs(p: GradientBoostingParams, survival: SurvivalFit): Gradie
   }
 }
 
-export function boostingVerbs(p: GradientBoostingParams): GradientBoostingVerbs {
+/** The verbs of a fitted model, reading its prediction chain. */
+export function boostingVerbs(
+  p: GradientBoostingParams,
+  chain: (x: TensorLike) => Chained = (x) => boostingChain(p)(x, steps()),
+): GradientBoostingVerbs {
   const classifier = p.classes.length > 0
   const k = p.init.length
-  if (p.survival !== undefined) return survivalVerbs(p, p.survival)
-  const kc = p.classes.length
-  // What a prediction is, from the raw predictions of m rows: the same for the final model and for each stage.
-  const probaOf = (f: Float64Array, m: number): Tensor =>
-    fromStorage(probabilities(f, m, k, kc, p.loss), [m, kc], 'float64')
-  const labelsOf = (f: Float64Array, m: number): Tensor => {
-    const pr = probabilities(f, m, k, kc, p.loss)
-    return fromStorage(
-      Float64Array.from({ length: m }, (_, i) => p.classes[argmaxOf(pr.subarray(i * kc, (i + 1) * kc))] ?? 0),
-      [m],
-      'float64',
-    )
-  }
-  const valuesOf = (f: Float64Array, m: number): Tensor =>
-    fromStorage(p.loss === 'poisson' ? f.map(Math.exp) : f, [m], 'float64')
-  const proba = (x: TensorLike): Tensor => {
-    const { m, f } = rawOf(p, x)
-    return probaOf(f, m)
-  }
+  if (p.survival !== undefined) return survivalVerbs(p, p.survival, chain)
   const importances = new Array<number>(p.nFeatures).fill(0)
   const trees = p.stages.flat()
   for (const t of trees)
     for (const [j, v] of treeFeatureImportances(t).entries()) importances[j] = (importances[j] ?? 0) + v / trees.length
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   const common = {
     decisionFunction: (x: TensorLike) => {
-      const { m, f } = rawOf(p, x)
-      return k === 1 ? fromStorage(f, [m], 'float64') : fromStorage(f, [m, k], 'float64')
+      const score = scoreOf(chain(x))
+      if (k !== 1) return score
+      const f = Float64Array.from(toFlat(score))
+      return fromStorage(f, [f.length], 'float64')
     },
     stagedDecisionFunction: (x: TensorLike, options?: { readonly includeInit?: boolean }) =>
       stagedRawOf(p, x, options?.includeInit),
@@ -300,21 +374,17 @@ export function boostingVerbs(p: GradientBoostingParams): GradientBoostingVerbs 
   if (!classifier)
     return withDefaultScore('regressor', {
       ...common,
-      predict: (x: TensorLike) => {
-        const { m, f } = rawOf(p, x)
-        return valuesOf(f, m)
-      },
-      stagedPredict: (x: TensorLike) => stagedMap(p, x, valuesOf),
+      predict,
+      stagedPredict: (x: TensorLike) =>
+        stagedMap(p, x, (f, m) => fromStorage(p.loss === 'poisson' ? f.map(Math.exp) : f, [m], 'float64')),
     })
+  const proba = (x: TensorLike): Tensor => chain(x).answers.proba?.() as Tensor
   return withDefaultScore('classifier', {
     ...common,
-    predict: (x: TensorLike) => {
-      const { m, f } = rawOf(p, x)
-      return labelsOf(f, m)
-    },
-    stagedPredict: (x: TensorLike) => stagedMap(p, x, labelsOf),
+    predict,
+    stagedPredict: (x: TensorLike) => stagedMap(p, x, (f, m) => labelsOf(p, f, m)),
     predictProba: proba,
-    stagedPredictProba: (x: TensorLike) => stagedMap(p, x, probaOf),
+    stagedPredictProba: (x: TensorLike) => stagedMap(p, x, (f, m) => probaOf(p, f, m)),
     predictDistribution: (x: TensorLike) => categorical({ probs: proba(x) }),
     classes: p.classes,
   })
@@ -705,16 +775,22 @@ export function boostingAlgorithm(
       const improved = early && valid < s.bestValid - h.tol
       const sinceBest = early ? (improved ? 0 : s.sinceBest + 1) : 0
       const stopped = early && sinceBest >= (h.nIterNoChange ?? Number.POSITIVE_INFINITY)
-      if (ctx.wants('boost/round')) ctx.log('boost/round', round)
-      if (ctx.wants('ensemble/weight')) ctx.log('ensemble/weight', h.learningRate)
-      if (ctx.wants('boost/trainLoss')) ctx.log('boost/trainLoss', train)
-      if (ctx.wants('boost/validLoss') && (Number.isFinite(valid) || Number.isFinite(oob)))
-        ctx.log('boost/validLoss', Number.isFinite(valid) ? valid : oob)
-      if (ctx.wants('eval/loss'))
-        ctx.log('eval/loss', Number.isFinite(valid) ? valid : Number.isFinite(oob) ? oob : train)
-      if (ctx.wants('boost/residuals') && firstResidual !== undefined) ctx.log('boost/residuals', firstResidual)
-      if (ctx.wants('boost/leafValues')) ctx.log('boost/leafValues', leafValues)
-      if (ctx.wants('boost/bins') && bins !== undefined) ctx.log('boost/bins', bins)
+      const write = channelWriter(ctx, BOOSTING_FIT)
+      write('boost/round', () => round)
+      write('ensemble/weight', () => h.learningRate)
+      write('boost/trainLoss', () => train)
+      if (Number.isFinite(valid) || Number.isFinite(oob))
+        write('boost/validLoss', () => (Number.isFinite(valid) ? valid : oob))
+      write('eval/loss', () => (Number.isFinite(valid) ? valid : Number.isFinite(oob) ? oob : train))
+      if (firstResidual !== undefined) {
+        const residuals = firstResidual
+        write('boost/residuals', () => fromStorage(residuals, [n], 'float64'))
+      }
+      write('boost/leafValues', () => fromStorage(Float64Array.from(leafValues), [leafValues.length], 'float64'))
+      if (bins !== undefined) {
+        const binsUsed = bins
+        write('boost/bins', () => binsUsed)
+      }
       if (stopped) ctx.emit('boost/stopped', { round, validLoss: valid, bestValid: Math.min(s.bestValid, valid) })
       return {
         f,
@@ -757,13 +833,28 @@ export type BoostingPath =
   | 'boost/stopped'
   | 'model/stagedPrediction'
 
-/** A gradient-boosting estimator. */
-export type GradientBoostingEstimator = IterativeEstimator<
+/** A gradient-boosting estimator of either task (or of survival). */
+export type GradientBoostingEstimator = ObservableEstimator<
   GradientBoostingHyper,
   BoostingState,
   GradientBoostingParams,
   GradientBoostingVerbs,
-  BoostingPath
+  BoostingPath,
+  EnsembleAnswers,
+  BoostingFitChannels,
+  BoostingPredictChannels
+>
+
+/** A gradient-boosting classifier: its queries answer `proba` as well. */
+export type GradientBoostingClassifierEstimator = ObservableEstimator<
+  GradientBoostingHyper,
+  BoostingState,
+  GradientBoostingParams,
+  GradientBoostingVerbs,
+  BoostingPath,
+  ClassifierAnswers,
+  BoostingFitChannels,
+  BoostingPredictChannels
 >
 
 export function boostingEstimator(
@@ -788,8 +879,18 @@ export function boostingEstimator(
       y: classifier ? Float64Array.from(encodeLabels(data.y ?? [], name).codes) : targetVector(data.y ?? [], name),
     }
   }
-  return iterative<GradientBoostingHyper, BoostingState, GradientBoostingParams, GradientBoostingVerbs, BoostingPath>(
+  return observable<
+    GradientBoostingHyper,
+    BoostingState,
+    GradientBoostingParams,
+    GradientBoostingVerbs,
+    BoostingPath,
+    EnsembleAnswers,
+    BoostingFitChannels,
+    BoostingPredictChannels
+  >(
     {
+      channels: { fit: BOOSTING_FIT, predict: BOOSTING_PREDICT },
       name,
       kind: classifier ? 'classifier' : 'regressor',
       defaults,
@@ -832,36 +933,12 @@ export function boostingEstimator(
           ...(survival === undefined ? {} : { survival: survivalFit(h, survival, state.f) }),
         }
       },
-      verbs: (p) => boostingVerbs(p),
+      chain: (p) => boostingChain(p),
+      verbs: (p, _h, chain) => boostingVerbs(p, chain),
       maxSteps: (h) => h.nEstimators,
       contract: (data, h): Contract<BoostingState, BoostingPath> =>
+        // The fit channels are declared in `channels`; here is what is computed from the state when asked for.
         defineContract({
-          'boost/round': scalar({ description: 'stages so far' }),
-          'ensemble/weight': scalar({ description: 'the learning rate each stage is added with' }),
-          'boost/trainLoss': scalar({
-            description: 'the loss on the rows the stage was fitted to',
-            direction: 'lower',
-          }),
-          'boost/validLoss': scalar({
-            description: 'the loss on held-out rows (or out of bag, when subsampling)',
-            direction: 'lower',
-          }),
-          'eval/loss': scalar({
-            description: 'the held-out loss when there is one, the training loss otherwise',
-            direction: 'lower',
-          }),
-          'boost/residuals': tensor({
-            role: 'output',
-            shape: ['n'],
-            description: 'the negative gradient the stage’s tree was fitted to',
-          }),
-          'boost/bins': scalar({ description: 'bins per feature (histogram boosting)' }),
-          'boost/leafValues': tensor({
-            role: 'output',
-            shape: ['leaves'],
-            description: 'the leaf values of the stage’s tree',
-          }),
-          'boost/stopped': event({ description: 'early stopping: the held-out loss stopped improving' }),
           'model/stagedPrediction': derived<BoostingState>({
             description:
               'the model’s raw prediction at this stage on given points (args: x, default the training rows)',
@@ -885,27 +962,41 @@ export function boostingEstimator(
               return Array.from(rawOf(p, a.x ?? data.x).f)
             },
           }),
-        }),
+        }) as unknown as Contract<BoostingState, BoostingPath>,
       projections: {
-        'ensemble/stages': (run) =>
-          stagesFromRun(run, {
-            method: name,
-            scoreName: 'training loss',
-            higherIsBetter: false,
-            weight: 'ensemble/weight',
-            train: 'boost/trainLoss',
-            valid: 'boost/validLoss',
-            target: 'boost/residuals',
-          }) as Exposition | undefined,
-      },
-      logs: {
-        'boost/round': Log(),
-        'ensemble/weight': Log(),
-        'boost/trainLoss': Log(),
-        'boost/validLoss': Log(),
-        'eval/loss': Log(),
-        'boost/residuals': Log({ detail: 'full' }),
-        'boost/stopped': Log(),
+        'ensemble/stages': (run, data, h, state) => {
+          const columns = { method: name, scoreName: 'training loss', higherIsBetter: false }
+          if (state === undefined)
+            return stagesFromRun(run, {
+              ...columns,
+              weight: 'ensemble/weight',
+              train: 'boost/trainLoss',
+              valid: 'boost/validLoss',
+              target: 'boost/residuals',
+            }) as Exposition | undefined
+          if (state.stages.length === 0) return undefined
+          const w = sampleWeightsOf(data.weights, rowsOf(data.x), name)
+          const { y, survival } = targetsOf(data, h)
+          const loss = lossSpec(h, y, w, classesOf(data).length, survival)
+          const fitted: GradientBoostingParams = {
+            init: loss.init(),
+            stages: state.stages.map((s) => [...s]),
+            learningRate: h.learningRate,
+            loss: h.loss,
+            classes: [...classesOf(data)],
+            nFeatures: matrixView(data.x, name, { allowNaN: true }).d,
+          }
+          // Stage t was fitted to the negative gradient at the raw predictions of the stages before it, which the trees
+          // give again, so the state need not keep the residuals of every stage.
+          const before = stagedRawOf(fitted, data.x, true).slice(0, -1)
+          return stagesOf({
+            ...columns,
+            weights: state.stages.map(() => h.learningRate),
+            train: state.trainLoss,
+            valid: state.validLoss.length > 0 ? state.validLoss : state.oobLoss,
+            targets: before.map((f) => loss.gradient(f, 0)),
+          }) as Exposition | undefined
+        },
       },
     },
     defaults,

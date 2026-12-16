@@ -14,6 +14,7 @@ import { type FittedTree, leafCount } from '../trees/tree.ts'
 import {
   boostingEstimator,
   type ClassificationLoss,
+  type GradientBoostingClassifierEstimator,
   type GradientBoostingEstimator,
   type GradientBoostingHyper,
   type GradientBoostingParams,
@@ -24,6 +25,7 @@ import type { SurvivalLoss } from './_survival-loss.ts'
 export type {
   BoostingState,
   ClassificationLoss,
+  GradientBoostingClassifierEstimator,
   GradientBoostingEstimator,
   GradientBoostingHyper,
   GradientBoostingParams,
@@ -59,9 +61,11 @@ const boostingDefaults = (
  * Gradient boosting for regression (sklearn.ensemble.GradientBoostingRegressor), one stage per step: each stage fits a
  * Friedman-MSE tree to the negative gradient of the loss, re-estimates its leaf values for the loss (or by Newton's
  * method, `leaves: 'newton'`) and adds them scaled by the learning rate; subsampling gives stochastic gradient boosting
- * with out-of-bag losses, and `validationFraction` with `nIterNoChange` stops early on a held-out loss, firing the event
- * `boost/stopped`. The session logs `boost/round`, `boost/trainLoss`, `boost/validLoss`, `eval/loss`, `boost/residuals`
- * (the gradient the tree fits, in full) and `boost/leafValues`, and answers the probe `model/stagedPrediction`.
+ * with out-of-bag losses, and `validationFraction` with `nIterNoChange` stops early on a held-out loss. A session
+ * answers the probe `model/stagedPrediction`. `withObservables` switches on the fit channels (`boost/trainLoss`,
+ * `boost/validLoss`, `eval/loss`, `boost/residuals`, the gradient each tree fits, `boost/leafValues`,
+ * `boost/stopped`) and the predict channels `query/score` and `query/stages`, the raw prediction of a query and its
+ * value after each stage.
  *
  * @param hyper - Stages (default 100), learning rate (0.1), tree depth (3), leaf limits, subsample, loss (squared
  *   error), alpha, leaf mode, L2 penalty and early stopping.
@@ -104,8 +108,12 @@ export function gradientBoostingRegressor(
  */
 export function gradientBoostingClassifier(
   hyper: Partial<GradientBoostingHyper & { readonly loss: ClassificationLoss }> = {},
-): GradientBoostingEstimator {
-  return boostingEstimator('gradient-boosting-classifier', true, boostingDefaults(hyper, 'log_loss'))
+): GradientBoostingClassifierEstimator {
+  return boostingEstimator(
+    'gradient-boosting-classifier',
+    true,
+    boostingDefaults(hyper, 'log_loss'),
+  ) as GradientBoostingClassifierEstimator
 }
 
 /**
@@ -117,7 +125,7 @@ export function gradientBoostingClassifier(
  * `survivalData` makes them), leaf values are Newton steps on the gradient and the curvature of the likelihood, and the
  * fit keeps Breslow's baseline hazard of the final scores (Cox) or the scale (AFT). The fitted model's `predict` is the
  * risk score (Cox) or the median time (AFT), `predictSurvival(x, times)` the survival curves and `score` Harrell's C.
- * Logging as {@link gradientBoostingRegressor}; the held-out loss is the mean negative log-likelihood.
+ * The channels are those of {@link gradientBoostingRegressor}; the held-out loss is the mean negative log-likelihood.
  *
  * @param hyper - As {@link gradientBoostingRegressor}, with `loss` one of the survival losses (default `'cox'`) and
  *   `sigma` the AFT scale (default 1).

@@ -24,7 +24,7 @@ omai-engine/dynamics/fractals	60	fe6dff890d23
 omai-engine/dynamics/ode	196	4946dee59be8
 omai-engine/dynamics/pde	142	b420e2fd302d
 omai-engine/embedding	74	d037776f33d6
-omai-engine/ensembles	151	7f1327d40614
+omai-engine/ensembles	200	862ef3a32848
 omai-engine/environments	277	587078ebd86f
 omai-engine/explain	420	71f0642af6a9
 omai-engine/exposition	318	b526e4d26117
@@ -39,7 +39,7 @@ omai-engine/graphics	188	b447cf8b60eb
 omai-engine/information	252	c561507fa0f0
 omai-engine/kernel-methods	134	f0f33635bdb1
 omai-engine/kernels	143	a1eda9cf86d6
-omai-engine/learn	948	e010607fb41d
+omai-engine/learn	948	10d2ad7275a8
 omai-engine/learn/model-selection	164	437cf9b61454
 omai-engine/learn/preprocessing	143	5bfaec7734c0
 omai-engine/linear	520	3a7a98ecd19d
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	22823	1a183d641693
+total	22872	9a229343644b

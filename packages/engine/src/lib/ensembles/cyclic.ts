@@ -8,7 +8,7 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative } from '../learn/bases/iterative.ts'
+import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
 import type { FittedFacts, LearnData, Verbs } from '../learn/estimator.ts'
 import { withDefaultScore } from '../learn/estimator.ts'
 import { columnOf, encodeLabels, matrixView, targetVector } from '../learn/validation.ts'
@@ -17,15 +17,14 @@ import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channelWriter,
   defineContract,
   derived,
-  Log,
   runAlgorithm,
-  scalar,
   stateFromJson,
   stateToJson,
-  tensor,
 } from '../trace/index.ts'
+import { EBM_FIT, EBM_PREDICT, type EbmFitChannels, type EbmPredictChannels, type EnsembleAnswers } from './channels.ts'
 import { binIndex, boostingBinnings, boostingLosses } from './cyclic-binning.ts'
 
 /** A term of a glass-box model: a shape function of one feature, or a surface over a pair, piecewise constant. */
@@ -224,10 +223,11 @@ export function cyclicBoosting(data: LearnData, options: ExplainableBoostingOpti
             change[j] = (change[j] ?? 0) + Math.abs(move) / m.n
           }
         }
-        if (ctx.wants('boost/shapeChange')) ctx.log('boost/shapeChange', change)
-        if (ctx.wants('boost/feature')) ctx.log('boost/feature', change.indexOf(maxOf(change)))
-        if (ctx.wants('boost/round')) ctx.log('boost/round', s.round + 1)
-        if (ctx.wants('boost/trainLoss')) ctx.log('boost/trainLoss', lossOf(f))
+        const write = channelWriter(ctx, EBM_FIT)
+        write('boost/shapeChange', () => fromStorage(change, [m.d], 'float64'))
+        write('boost/feature', () => change.indexOf(maxOf(change)))
+        write('boost/round', () => s.round + 1)
+        write('boost/trainLoss', () => lossOf(f))
         return { ...s, f, shapes, round: s.round + 1 }
       }
       const chosen = s.pairs ?? choosePairs(f)
@@ -265,8 +265,9 @@ export function cyclicBoosting(data: LearnData, options: ExplainableBoostingOpti
           if ((c[cell] ?? 0) > 0) f[i] = (f[i] ?? 0) + (lr * (sums[cell] ?? 0)) / ((c[cell] ?? 0) + 1e-9)
         }
       })
-      if (ctx.wants('boost/round')) ctx.log('boost/round', s.round + 1)
-      if (ctx.wants('boost/trainLoss')) ctx.log('boost/trainLoss', lossOf(f))
+      const write = channelWriter(ctx, EBM_FIT)
+      write('boost/round', () => s.round + 1)
+      write('boost/trainLoss', () => lossOf(f))
       return { ...s, f, pairs: chosen, tables, round: s.round + 1 }
     },
     done: (s) => (s.round >= rounds + pairRounds ? 'completed' : undefined),
@@ -410,13 +411,84 @@ export interface EbmVerbs extends Verbs, FittedFacts {
 }
 
 /** An explainable boosting machine estimator. */
-export type EbmEstimator = IterativeEstimator<ExplainableBoostingOptions, CyclicState, EbmParams, EbmVerbs, CyclicPath>
+export type EbmEstimator = ObservableEstimator<
+  ExplainableBoostingOptions,
+  CyclicState,
+  EbmParams,
+  EbmVerbs,
+  CyclicPath,
+  EnsembleAnswers,
+  EbmFitChannels,
+  EbmPredictChannels
+>
+
+/** An explainable boosting classifier: its queries answer `proba` as well. */
+export type EbmClassifierEstimator = ObservableEstimator<
+  ExplainableBoostingOptions,
+  CyclicState,
+  EbmParams,
+  EbmVerbs,
+  CyclicPath,
+  ClassifierAnswers,
+  EbmFitChannels,
+  EbmPredictChannels
+>
+
+/** Prediction of a fitted glass box: what each term adds, their sum, and the answer read from it. */
+function ebmChain(p: EbmParams, classifier: boolean): Chain<EnsembleAnswers, EbmPredictChannels> {
+  const logistic = p.model.task === 'classification'
+  return (x, step) => {
+    const rows = step('terms', () => glassBoxContributions(p.model, x))
+    const contributions = step('contribution table', () => {
+      const terms = p.model.terms.length
+      return fromStorage(Float64Array.from(rows().flat()), [rows().length, terms], 'float64')
+    })
+    const score = step('score', () =>
+      fromStorage(
+        Float64Array.from(rows(), (c) => c.reduce((a, b) => a + b, p.model.intercept)),
+        [rows().length],
+        'float64',
+      ),
+    )
+    // The expected value of each row: the score itself, or its logistic for a classifier.
+    const values = step('link', () => {
+      const s = score().data as Float64Array
+      return Array.from(s, (v) => (logistic ? 1 / (1 + Math.exp(-v)) : v))
+    })
+    const channels = { 'query/contributions': contributions, 'query/score': score }
+    if (!classifier) {
+      const predicted = step('predicted', () => fromStorage(Float64Array.from(values()), [values().length], 'float64'))
+      return { answers: { predicted }, channels }
+    }
+    const predicted = step('predicted', () =>
+      fromStorage(
+        Float64Array.from(values(), (v) => p.classes[v > 0.5 ? 1 : 0] ?? 0),
+        [values().length],
+        'float64',
+      ),
+    )
+    const proba = step('proba', () =>
+      fromStorage(Float64Array.from(values().flatMap((v) => [1 - v, v])), [values().length, 2], 'float64'),
+    )
+    return { answers: { predicted, proba }, channels }
+  }
+}
 
 function ebmEstimator(name: string, classifier: boolean, options: ExplainableBoostingOptions): EbmEstimator {
   const task = classifier ? 'classification' : 'regression'
   const dataOf = (data: LearnData): LearnData =>
     classifier ? { ...data, y: Array.from(encodeLabels(data.y ?? [], name).codes) } : data
-  return iterative<ExplainableBoostingOptions, CyclicState, EbmParams, EbmVerbs, CyclicPath>({
+  return observable<
+    ExplainableBoostingOptions,
+    CyclicState,
+    EbmParams,
+    EbmVerbs,
+    CyclicPath,
+    EnsembleAnswers,
+    EbmFitChannels,
+    EbmPredictChannels
+  >({
+    channels: { fit: EBM_FIT, predict: EBM_PREDICT },
     name,
     kind: classifier ? 'classifier' : 'regressor',
     // The knobs of the space have their values here, so that a knob left out is at its default and not outside the space.
@@ -438,29 +510,15 @@ function ebmEstimator(name: string, classifier: boolean, options: ExplainableBoo
       classes: classifier ? [...encodeLabels(data.y ?? [], name).classes] : [],
       nFeatures: matrixView(data.x, name).d,
     }),
-    verbs: (p) => {
-      const proba = (x: TensorLike): Tensor => {
-        const q = glassBoxPredict(p.model, x)
-        return fromStorage(Float64Array.from(q.flatMap((v) => [1 - v, v])), [q.length, 2], 'float64')
-      }
-      if (!classifier)
-        return withDefaultScore('regressor', {
-          predict: (x: TensorLike) =>
-            fromStorage(Float64Array.from(glassBoxPredict(p.model, x)), [matrixView(x, name).n], 'float64'),
-          contributions: (x: TensorLike) => glassBoxContributions(p.model, x),
-          nFeaturesIn: p.nFeatures,
-        })
+    chain: (p) => ebmChain(p, classifier),
+    verbs: (p, _h, chain) => {
+      const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+      const contributions = (x: TensorLike): number[][] => glassBoxContributions(p.model, x)
+      if (!classifier) return withDefaultScore('regressor', { predict, contributions, nFeaturesIn: p.nFeatures })
       return withDefaultScore('classifier', {
-        predict: (x: TensorLike) => {
-          const q = glassBoxPredict(p.model, x)
-          return fromStorage(
-            Float64Array.from(q, (v) => p.classes[v > 0.5 ? 1 : 0] ?? 0),
-            [q.length],
-            'float64',
-          )
-        },
-        predictProba: proba,
-        contributions: (x: TensorLike) => glassBoxContributions(p.model, x),
+        predict,
+        predictProba: (x: TensorLike) => chain(x).answers.proba?.() as Tensor,
+        contributions,
         classes: p.classes,
         nFeaturesIn: p.nFeatures,
       })
@@ -468,23 +526,13 @@ function ebmEstimator(name: string, classifier: boolean, options: ExplainableBoo
     maxSteps: (h) =>
       (h.rounds ?? 200) + (h.interactions !== undefined && h.interactions > 0 ? (h.pairRounds ?? 100) : 0),
     contract: (data, h): Contract<CyclicState, CyclicPath> =>
+      // The fit channels are declared in `channels`; here is what is computed from the state when asked for.
       defineContract({
-        'boost/round': scalar({ description: 'cycles over the features (then the pairs) so far' }),
-        'boost/trainLoss': scalar({ description: 'the training loss (squared error or log loss)', direction: 'lower' }),
-        'boost/feature': scalar({
-          description: 'the feature whose shape function moved most in the cycle (main effects only)',
-        }),
-        'boost/shapeChange': tensor({
-          role: 'output',
-          shape: ['features'],
-          description: 'the mean absolute move of each feature’s shape function in the cycle (main effects only)',
-        }),
         'model/shapeFunctions': derived<CyclicState>({
           description: 'the terms of the model at this cycle: a shape function per feature, tables for the pairs',
           compute: (state) => cyclicBoosting(dataOf(data), { ...h, task }).model(state) as never,
         }),
-      }),
-    logs: { 'boost/round': Log(), 'boost/trainLoss': Log() },
+      }) as unknown as Contract<CyclicState, CyclicPath>,
   })
 }
 
@@ -528,6 +576,8 @@ export function explainableBoostingRegressor(options: Omit<ExplainableBoostingOp
  * toFlat(explainableBoostingClassifier({ bins: 8, rounds: 100, learningRate: 0.3 }).fit({ x, y }).predict([[0.1], [0.9]])) // => [0, 1]
  * ```
  */
-export function explainableBoostingClassifier(options: Omit<ExplainableBoostingOptions, 'task'> = {}): EbmEstimator {
-  return ebmEstimator('explainable-boosting-classifier', true, options)
+export function explainableBoostingClassifier(
+  options: Omit<ExplainableBoostingOptions, 'task'> = {},
+): EbmClassifierEstimator {
+  return ebmEstimator('explainable-boosting-classifier', true, options) as EbmClassifierEstimator
 }

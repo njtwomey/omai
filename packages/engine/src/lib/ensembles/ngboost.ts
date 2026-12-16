@@ -10,7 +10,13 @@
 
 import { OmaiError, quantileOf } from '../base/index.ts'
 import { type Distribution, laplace, logNormal, normal, poisson } from '../dists/index.ts'
-import { type IterativeEstimator, iterative } from '../learn/bases/iterative.ts'
+import {
+  type Chain,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+} from '../learn/bases/observable.ts'
 import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../learn/estimator.ts'
 import { matrixView, sampleWeightsOf, takeRows, targetVector } from '../learn/validation.ts'
 import { foldIn, permutation } from '../random/index.ts'
@@ -37,17 +43,10 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type Contract,
-  defineContract,
-  Log,
-  scalar,
-  stateFromJson,
-  stateToJson,
-} from '../trace/index.ts'
+import { type Algorithm, channelWriter, stateFromJson, stateToJson } from '../trace/index.ts'
 import { type GrowOptions, growTree, type TreeData } from '../trees/grow.ts'
 import { type FittedTree, treeOutputs } from '../trees/tree.ts'
+import { NGBOOST_FIT, NGBOOST_PREDICT, type NgboostFitChannels, type NgboostPredictChannels } from './channels.ts'
 
 /** The families NGBoost fits. */
 export type NgboostDist = 'normal' | 'laplace' | 'lognormal' | 'poisson'
@@ -291,7 +290,16 @@ export interface NgboostVerbs extends Verbs, FittedFacts {
 }
 
 /** An NGBoost estimator. */
-export type NgboostEstimator = IterativeEstimator<NgboostHyper, NgboostState, NgboostParams, NgboostVerbs, NgboostPath>
+export type NgboostEstimator = ObservableEstimator<
+  NgboostHyper,
+  NgboostState,
+  NgboostParams,
+  NgboostVerbs,
+  NgboostPath,
+  RegressorAnswers,
+  NgboostFitChannels,
+  NgboostPredictChannels
+>
 
 /** The parameters of each row after each round, from the start and the trees: one pass over the rounds. */
 function stagedParameters(p: NgboostParams, x: TensorLike): Float64Array[] {
@@ -313,38 +321,59 @@ function parameterColumns(theta: ArrayLike<number>, k: number, n: number): Colum
   return Array.from({ length: k }, (_, j) => column(Array.from({ length: n }, (_, i) => theta[j * n + i] ?? 0)))
 }
 
-function ngboostVerbs(p: NgboostParams): NgboostVerbs {
+/** The parameters after the last round (the marginal fit when there is none), and the number of rows. */
+function finalParameters(p: NgboostParams, x: TensorLike, staged: readonly Float64Array[]): Float64Array {
+  const last = staged.at(-1)
+  if (last !== undefined) return last
+  const n = matrixView(x, 'ngboost', { nFeatures: p.nFeatures, allowNaN: true }).n
+  const theta = new Float64Array(p.init.length * n)
+  for (let j = 0; j < p.init.length; j++) theta.fill(p.init[j] ?? 0, j * n, (j + 1) * n)
+  return theta
+}
+
+/** Parameters `[k * n]` as a table `[n, k]`. */
+function asTable(theta: Float64Array, k: number): Tensor<'float64'> {
+  return T(stack(parameterColumns(theta, k, theta.length / k), 1)) as Tensor<'float64'>
+}
+
+/** Prediction of a fitted model: the parameters after each round, those of the last one and the distribution's mean. */
+function ngboostChain(p: NgboostParams): Chain<RegressorAnswers, NgboostPredictChannels> {
   const family = familyOf(p, 'ngboost')
   const k = family.k
-  const final = (x: TensorLike): { theta: Float64Array; n: number } => {
-    const n = matrixView(x, 'ngboost', { nFeatures: p.nFeatures, allowNaN: true }).n
-    const all = stagedParameters(p, x)
-    const last = all.at(-1)
-    if (last !== undefined) return { theta: last, n }
-    const theta = new Float64Array(k * n)
-    for (let j = 0; j < k; j++) theta.fill(p.init[j] ?? 0, j * n, (j + 1) * n)
-    return { theta, n }
+  return (x, step) => {
+    const staged = step('rounds', () => stagedParameters(p, x))
+    const final = step('parameters', () => finalParameters(p, x, staged()))
+    const predicted = step('predicted', () => family.mean(parameterColumns(final(), k, final().length / k)))
+    const parameters = step('parameter table', () => asTable(final(), k))
+    const stages = step(
+      'stage table',
+      () =>
+        stack(
+          staged().map((theta) => asTable(theta, k)),
+          1,
+        ) as Tensor<'float64'>,
+    )
+    return { answers: { predicted }, channels: { 'query/parameters': parameters, 'query/stages': stages } }
   }
-  const asTable = (theta: Float64Array, n: number): Tensor => T(stack(parameterColumns(theta, k, n), 1))
+}
+
+function ngboostVerbs(
+  p: NgboostParams,
+  chain: (x: TensorLike) => PredictChain<RegressorAnswers, NgboostPredictChannels>,
+): NgboostVerbs {
+  const family = familyOf(p, 'ngboost')
+  const k = family.k
+  const parameters = (x: TensorLike): Tensor => chain(x).channels['query/parameters']()
   const distribution = (x: TensorLike): Distribution => {
-    const { theta, n } = final(x)
-    return family.dist(parameterColumns(theta, k, n))
+    const table = parameters(x)
+    return family.dist(Array.from({ length: k }, (_, j) => T(take(table, j, 1))))
   }
   return withDefaultScore('regressor', {
-    predict: (x: TensorLike) => {
-      const { theta, n } = final(x)
-      return family.mean(parameterColumns(theta, k, n))
-    },
+    predict: (x: TensorLike) => chain(x).answers.predicted(),
     predictDistribution: distribution,
     predictDist: distribution,
-    parameters: (x: TensorLike) => {
-      const { theta, n } = final(x)
-      return asTable(theta, n)
-    },
-    staged: (x: TensorLike) => {
-      const n = matrixView(x, 'ngboost', { nFeatures: p.nFeatures, allowNaN: true }).n
-      return stagedParameters(p, x).map((theta) => asTable(theta, n))
-    },
+    parameters,
+    staged: (x: TensorLike) => stagedParameters(p, x).map((theta) => asTable(theta, k)),
     scalings: p.scalings,
     nFeaturesIn: p.nFeatures,
   })
@@ -443,9 +472,10 @@ function ngboostAlgorithm(data: LearnData, h: NgboostHyper, name: string): Algor
       for (let j = 0; j < k; j++)
         for (let i = 0; i < n; i++) theta[j * n + i] = (theta[j * n + i] ?? 0) - scale * (moves[j]?.[i] ?? 0)
       const train = weighted(rowScore(family, h.score, parameterColumns(theta, k, n), yAll), wAll)
-      if (ctx.wants('boost/round')) ctx.log('boost/round', round + 1)
-      if (ctx.wants('boost/trainLoss')) ctx.log('boost/trainLoss', train)
-      if (ctx.wants('boost/scaling')) ctx.log('boost/scaling', rho)
+      const write = channelWriter(ctx, NGBOOST_FIT)
+      write('boost/round', () => round + 1)
+      write('boost/trainLoss', () => train)
+      write('boost/scaling', () => rho)
       return {
         theta,
         stages: [...s.stages, trees],
@@ -530,8 +560,9 @@ const ngboostDefaults = (o: NgboostOptions): NgboostHyper => ({
  * fits one regression tree per parameter to it, chooses one scale for the round by halving from 1 until the loss falls
  * (stored in `scalings`) and moves each row's parameters against the trees' outputs, scaled by the learning rate.
  * `natural: false` boosts the ordinary gradient instead (which the natural one beats when the scale varies a lot);
- * `minibatchFrac` fits each round on a random fraction of the rows. The session logs `boost/round`, `boost/trainLoss`
- * (the mean score) and `boost/scaling`.
+ * `minibatchFrac` fits each round on a random fraction of the rows. `withObservables` switches on the fit channels
+ * `boost/round`, `boost/trainLoss` (the mean score) and `boost/scaling`, and the predict channels `query/parameters`
+ * and `query/stages`.
  *
  * @param options - The `dist` (normal, laplace, lognormal or poisson), the `score` (logScore, or crps for the normal and
  *   the Laplace), `natural` (default true), `nEstimators` (500), `learningRate` (0.01), the `base` trees (`maxDepth` 3,
@@ -558,7 +589,17 @@ const ngboostDefaults = (o: NgboostOptions): NgboostHyper => ({
 export function ngboost(options: NgboostOptions = {}): NgboostEstimator {
   const defaults = ngboostDefaults(options)
   familyOf(defaults, 'ngboost')
-  return iterative<NgboostHyper, NgboostState, NgboostParams, NgboostVerbs, NgboostPath>({
+  return observable<
+    NgboostHyper,
+    NgboostState,
+    NgboostParams,
+    NgboostVerbs,
+    NgboostPath,
+    RegressorAnswers,
+    NgboostFitChannels,
+    NgboostPredictChannels
+  >({
+    channels: { fit: NGBOOST_FIT, predict: NGBOOST_PREDICT },
     name: 'ngboost',
     kind: 'regressor',
     defaults,
@@ -583,16 +624,8 @@ export function ngboost(options: NgboostOptions = {}): NgboostEstimator {
       learningRate: h.learningRate,
       nFeatures: matrixView(data.x, 'ngboost', { allowNaN: true }).d,
     }),
-    verbs: (p) => ngboostVerbs(p),
+    chain: (p) => ngboostChain(p),
+    verbs: (p, _h, chain) => ngboostVerbs(p, chain),
     maxSteps: (h) => h.nEstimators,
-    contract: (): Contract<NgboostState, NgboostPath> =>
-      defineContract({
-        'boost/round': scalar({ description: 'rounds so far' }),
-        'boost/trainLoss': scalar({ description: 'the mean score on the training rows', direction: 'lower' }),
-        'boost/scaling': scalar({
-          description: 'the scale the round’s line search chose (0: no step lowered the loss)',
-        }),
-      }),
-    logs: { 'boost/round': Log(), 'boost/trainLoss': Log(), 'boost/scaling': Log() },
   })
 }
