@@ -2,13 +2,15 @@
  * The runs of dynamics that end `completed` or `stopped` by their own rule say why (observability audit D-F03): the
  * integrator's own words for `solveIvp`, the step or sample count for the loops, the horizon for a captured ray. A run
  * that ran out of the caller's budget is still worded by the runner, and one that diverged by its default.
+ *
+ * An end reached by the run's own count is `completed`, and `converged` is kept for a stop test that fired (D-F02).
  */
 
 import { describe, expect, it } from 'vitest'
 import { cases } from '../../testing/observables-dynamics-cases.ts'
 import { neg, tensor } from '../tensor/index.ts'
 import { type EndEvent, type RunStatus, recorder, runAlgorithm, session } from '../trace/index.ts'
-import { celestial, ode } from './index.ts'
+import { celestial, filtering, ode } from './index.ts'
 
 const row = (id: string): (typeof cases)[number] => {
   const found = cases.find((c) => c.id === id)
@@ -83,5 +85,54 @@ describe('a run that ends by its own rule says why', () => {
       steps: 3,
       reason: 'maximum number of iterations (3) reached',
     })
+  })
+})
+
+const observed = 'the last of 5 observations was filtered'
+// The runs that end on their own count, not on a test: each said `converged` before D-F02.
+const counted = [
+  ['heatAlgorithm', 'the end time 0.05 was reached'],
+  ['heat1dAlgorithm', 'the end time 0.05 was reached'],
+  ['wave1dAlgorithm', 'the end time 0.25 was reached'],
+  ['advection1dAlgorithm', 'the end time 0.25 was reached'],
+  ['fokkerPlanckAlgorithm', 'the end time 0.25 was reached'],
+  ['heatFemAlgorithm', 'the end time 0.05 was reached'],
+  ['spectralEtdrk4Algorithm', 'the end time 0.5 was reached'],
+  ['pidLoopAlgorithm', 'the end time 0.5 was reached'],
+  ['relayAutotuneAlgorithm', 'the end time 0.5 was reached'],
+  ['recedingHorizonAlgorithm', 'the last of 3 steps was taken'],
+  ['extendedKalmanAlgorithm', observed],
+  ['unscentedKalmanAlgorithm', observed],
+  ['ensembleKalmanAlgorithm', observed],
+  ['bootstrapParticleAlgorithm', observed],
+  ['auxiliaryParticleAlgorithm', observed],
+  ['bocpdAlgorithm', 'the last of 8 observations was filtered'],
+  ['peltAlgorithm', 'the last of 7 candidate ends was solved'],
+  ['binarySegmentationAlgorithm', 'the number of changepoints asked for (2) was reached'],
+] as const satisfies readonly (readonly [string, string])[]
+
+describe('a run that ends on its own count is completed, not converged', () => {
+  it.each(counted)('%s ends completed: %s', (id, reason) => {
+    expect(endOf(id)).toMatchObject({ status: 'completed', reason })
+  })
+
+  it('binary segmentation under a penalty ends on a test: converged', () => {
+    const y = [0, 0, 0, 0, 5, 5, 5, 5]
+    const run = runAlgorithm(filtering.binarySegmentationAlgorithm(y, { penalty: 1 }), { maxSteps: 20 })
+    expect([run.status, run.state.bkps]).toEqual(['converged', [4, 8]])
+  })
+
+  it('binary segmentation that cannot split further says so', () => {
+    const rec = recorder()
+    const alg = filtering.binarySegmentationAlgorithm([0, 0, 5, 5], { changepoints: 3 })
+    runAlgorithm(alg, { maxSteps: 20, tracer: rec })
+    expect(rec.run().events.at(-1)).toMatchObject({
+      status: 'completed',
+      reason: 'no segment can be split further: 1 of the 3 changepoints asked for were found',
+    })
+  })
+
+  it.each(['solveBvpAlgorithm', 'keplerAlgorithm', 'pontryaginAlgorithm'])('%s stops on a test: converged', (id) => {
+    expect(endOf(id).status).toBe('converged')
   })
 })

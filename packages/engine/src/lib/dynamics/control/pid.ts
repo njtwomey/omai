@@ -244,7 +244,8 @@ export function pidLoopAlgorithm(
       return { step: s.step + 1, x, ctrl: state, samples: [...s.samples, { t, y: yMeas, u, r }] }
     },
     done: (s) =>
-      divergedIfNotFinite(s.x, s.ctrl.integral, s.ctrl.derivative) ?? (s.step >= steps ? 'converged' : undefined),
+      divergedIfNotFinite(s.x, s.ctrl.integral, s.ctrl.derivative) ?? (s.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `the end time ${options.duration} was reached` : undefined),
     observe: (s) => {
       const last = s.samples.at(-1)
       return { metrics: { y: last?.y ?? 0, u: last?.u ?? 0, error: (last?.r ?? 0) - (last?.y ?? 0) } }

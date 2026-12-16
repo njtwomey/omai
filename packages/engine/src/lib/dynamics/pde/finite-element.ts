@@ -452,7 +452,8 @@ export function heatFemAlgorithm(
       if (ctx.wants('pde/norm')) ctx.log('pde/norm', dnrm2(u))
       return { step: s.step + 1, u, t, ts: keep ? [...s.ts, t] : s.ts, us: keep ? [...s.us, u] : s.us }
     },
-    done: (s) => divergedIfNotFinite(s.u) ?? (s.step >= steps ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.u) ?? (s.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `the end time ${options.tEnd} was reached` : undefined),
     observe: (s) => ({ metrics: { t: s.t }, tensors: { u: { role: 'state', value: s.u } } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as HeatFemState,

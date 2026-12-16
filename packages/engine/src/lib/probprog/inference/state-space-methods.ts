@@ -63,7 +63,7 @@ export const stateSpaceFilterKnobs: DictSpace = dict({
  * particle filters' (`pf/ess`, `pf/log-evidence`, `pf/resampled`, `pf/mean`, `pf/weights`, `pf/particles`, `pf/ancestors`);
  * `posterior(state)` is the weighted filtering posterior of the state at the current step with the running evidence. The
  * evidence estimate is unbiased on the natural scale whichever proposal is chosen; the proposals differ in its variance
- * (the guided filter's is smallest when the observation is informative). The run ends `converged` after the last
+ * (the guided filter's is smallest when the observation is informative). The run ends `completed` after the last
  * observation, and the state serialises, so a run resumes and forks exactly.
  *
  * @param model - The particle model; `predict` makes the auxiliary proposal available and `guide` the guided one.
@@ -80,7 +80,7 @@ export const stateSpaceFilterKnobs: DictSpace = dict({
  * const model = filtering.gaussianGuidedModel({ f: (x) => x, h: (x) => x, Q: [[0.1]], R: [[1]], x0: [0], P0: [[1]] }, { observationMatrix: [[1]] })
  * const method = stateSpaceFilterMethod(model, [[0.5], [0.2], [0.4]])
  * const s = session(method, { steps: 10, mode: 'eager', config: { particles: 100, proposal: 'guided' } })
- * [s.status, s.t] // => ['converged', 3]
+ * [s.status, s.t] // => ['completed', 3]
  * ```
  */
 export function stateSpaceFilterMethod(

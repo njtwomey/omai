@@ -25,12 +25,12 @@ const methods = [
   ['kuramotoAlgorithm', 0, 'completed'],
   ['mracAlgorithm', 3, 'completed'],
   ['rlsAlgorithm', 2, 'completed'],
-  ['heatFemAlgorithm', 0, 'converged'],
-  ['pidLoopAlgorithm', 2, 'converged'],
-  ['bootstrapParticleAlgorithm', 1, 'converged'],
-  ['auxiliaryParticleAlgorithm', 1, 'converged'],
-  ['peltAlgorithm', 2, 'converged'],
-  ['binarySegmentationAlgorithm', 0, 'converged'],
+  ['heatFemAlgorithm', 0, 'completed'],
+  ['pidLoopAlgorithm', 2, 'completed'],
+  ['bootstrapParticleAlgorithm', 1, 'completed'],
+  ['auxiliaryParticleAlgorithm', 1, 'completed'],
+  ['peltAlgorithm', 2, 'completed'],
+  ['binarySegmentationAlgorithm', 0, 'completed'],
 ] as const satisfies readonly (readonly [string, number, RunStatus])[]
 
 describe('a state that leaves the finite numbers ends the run diverged', () => {
@@ -94,7 +94,7 @@ describe('a series that is not finite is refused by the changepoint searches', (
 
   it('still segments a finite series', () => {
     const y = [0, 0, 0, 0, 5, 5, 5, 5]
-    expect(runAlgorithm(peltAlgorithm(y, 1), { maxSteps: 20 })).toMatchObject({ status: 'converged' })
+    expect(runAlgorithm(peltAlgorithm(y, 1), { maxSteps: 20 })).toMatchObject({ status: 'completed' })
     expect(runAlgorithm(binarySegmentationAlgorithm(y, { changepoints: 1 }), { maxSteps: 20 }).state.bkps).toEqual([
       4, 8,
     ])

@@ -60,6 +60,9 @@ a metric that is one of the quantities of section 2.8 carries that as a tag (`qu
 | C9  | declared equals emitted                                                                            |                             | per run, on the root run id                                                       |
 | C10 | a record or view a reader can draw, or a statement that `metricSeries` is enough                   | exposition record           |                                                                                   |
 
+The two words for a good end (C5) are kept apart: `converged` means a stop test fired, `completed` means the run reached its own end
+(its end time, its step count, its last observation) or ran out of the caller's budget (dynamics.md, D-F02).
+
 ### 2.2 Solvers (an algorithm minimising or maximising a function)
 
 | id  | item                                                                                                                                         | canonical name                                         | cost                                    |
@@ -205,7 +208,7 @@ system conserved, the events, and an end that says which of the four things happ
 | M8  | a failure fixture: a field or a start state that makes the state non-finite ends `diverged` at once, with the last finite state on the tape                                                        | the end event (F2)                                             | none                            |
 
 Status in dynamics (dynamics.md): M1 exists for every method but the generic integrator (D-F04); M2 and M3 only in `solveIvp`; M4 in the celestial runs and the conservation laws, with no quantity (D-F09); M5 in five methods, none of which ends the run (D-F06); M6 nowhere;
-M7 fails for 18 runs that end `converged` having tested nothing and for 11 with no reason (D-F02, D-F03); M8 fails for 12 of the 19 fixtures (D-F01).
+At the audit M7 failed for 18 runs that ended `converged` having tested nothing and for 11 with no reason (D-F02, D-F03), and M8 for 12 of the 19 fixtures (D-F01); all three are fixed since.
 
 ## 3. How an inventory is made
 
@@ -450,7 +453,7 @@ and the test (1.1 s at one worker). It added the `simulation` kind and `simulati
 **The fixes after the dynamics audit** (2026-12-16, branch `agent-o9a-dynfix`, one commit each). A non-finite state ends a run `diverged` with `divergedIfNotFinite` in 12 methods of `dynamics` (D-F01; PELT and binary segmentation also refuse a series with a NaN or an infinity at construction, by the failure convention), and
 `runAlgorithm` and a session now end a tape `failed` with the error's message when a step, `init`, an observation or `done` throws, and rethrow the same error (D-F10, D-B2; the shared runner fix, with `failRun` in `trace/_end.ts`, which `instrument` and `traceCall` use too).
 The reasons of the `completed`, `stopped` and `failed` ends of the flow base, n-body, RLS, the conservation law, the light ray and `solveIvp` are said (D-F03). The ratchet then took the dynamics exemptions from 76 entries over 9 rule parts to 49 over 6 (R4.reason, R7.budget and R7.failure gone);
-optim, linear, learn and nn are unchanged (172 over 6, 44 over 7, 157 over 12, 62 over 8). D-F02 (the status word of the 18 runs that tested nothing) is the owner's and is untouched.
+optim, linear, learn and nn are unchanged (172 over 6, 44 over 7, 157 over 12, 62 over 8). D-F02 (the status word of the 18 runs that tested nothing) was left to the owner in that round, who has since decided it: those runs end `completed` (dynamics.md, D-F02).
 
 The `cluster` and `decomposition` round (2026-12-16, branch `agent-o10a-cluster`, one agent, audit and conformance in one pass) wrote the case tables for the 25 and 30 indexed methods of the two domains (cluster: 29 cases, with four results-only
 functions the index mostly leaves out; decomposition: 29 cases and 1 in `notCovered`, because the session of `probabilisticPca` throws at its initial state), the generated exemptions (cluster 24 cases, 31 entries over 6 rules; decomposition 27 cases, 48 entries over 8 rules)

@@ -21,7 +21,7 @@
         "changeThreshold": 0.5
       },
       "head": 150,
-      "status": "converged",
+      "status": "completed",
       "run": {
         "schema": "omai.run/1",
         "events": [
@@ -61,7 +61,8 @@
                 },
                 "bocpd/log-evidence": {
                   "description": "log p(y_1..y_t), the evidence so far",
-                  "direction": "higher"
+                  "direction": "higher",
+                  "quantity": "evidence"
                 },
                 "bocpd/predictive-mean": {
                   "description": "E[y_t | y_1..y_{t-1}]"
@@ -82,7 +83,7 @@
               },
               "messages": {
                 "fit/iteration/end": {
-                  "description": "",
+                  "description": "the fit finished an iteration of its algorithm",
                   "payload": {
                     "t": "the iteration just finished"
                   }
@@ -15956,9 +15957,10 @@
           {
             "type": "end",
             "runId": "timeseries/bocpd-detector:0",
-            "status": "converged",
+            "status": "completed",
             "steps": 150,
-            "summary": {}
+            "summary": {},
+            "reason": "the last of 150 observations was filtered"
           }
         ]
       },

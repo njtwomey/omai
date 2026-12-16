@@ -274,7 +274,9 @@ export function bocpdAlgorithm(
         },
       }
     },
-    done: (s) => (s.t >= y.length ? 'converged' : undefined),
+    done: (s) => (s.t >= y.length ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'completed' ? `the last of ${y.length} observations was filtered` : undefined,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as BocpdState,
   }
@@ -490,7 +492,9 @@ export function peltAlgorithm(
       if (ctx.wants('pelt/pruned')) ctx.log('pelt/pruned', dropped)
       return { k: s.k + 1, F, last, prunableAt, admissible, end: b }
     },
-    done: (s) => divergedIfNotFinite(s.F[s.end] ?? 0) ?? (s.k >= ends.length ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.F[s.end] ?? 0) ?? (s.k >= ends.length ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'completed' ? `the last of ${ends.length} candidate ends was solved` : undefined,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PeltState,
   }
@@ -661,8 +665,18 @@ export function binarySegmentationAlgorithm(
       if (ctx.wants('binseg/next-gain')) ctx.log('binseg/next-gain', next.gain)
       return { step: s.step + 1, bkps, next, split: bkp, gain: s.next.gain }
     },
-    // A split with no finite gain is a cost that overflowed: the sentinel of an empty search is -Infinity.
-    done: (s) => divergedIfNotFinite(s.gain, s.next.gain) ?? (wanted(s) ? undefined : 'converged'),
+    // A split with no finite gain is a cost that overflowed: the sentinel of an empty search is -Infinity. With a penalty
+    // the end is a test (no split saves more than it: converged); with a number of changepoints it is a count.
+    done: (s) =>
+      divergedIfNotFinite(s.gain, s.next.gain) ??
+      (wanted(s) ? undefined : stop.changepoints === undefined ? 'converged' : 'completed'),
+    reason: (s, _t, status) => {
+      if (status !== 'completed') return undefined
+      const found = s.bkps.length - 1
+      return found >= (stop.changepoints ?? 0)
+        ? `the number of changepoints asked for (${found}) was reached`
+        : `no segment can be split further: ${found} of the ${stop.changepoints} changepoints asked for were found`
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as BinsegState,
   }

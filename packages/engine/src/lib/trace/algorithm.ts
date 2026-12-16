@@ -6,8 +6,8 @@
  * order of observing and checkpointing, and the rule that ends it, so a run ends the same way whichever way it is
  * driven. `done` is asked at every step, the last included, and its verdict ends the run with that `RunStatus`
  * (`converged`, `diverged`, `stopped`, `failed`); a run that reaches its step budget with no verdict ends `completed`.
- * So `completed` means the budget ran out, and an algorithm whose `done` fires at the budget's last step ends with its
- * own status, not `completed`, in all three. The algorithm may also say why, once, when the run has ended
+ * So an algorithm whose `done` fires at the budget's last step ends with its own status in all three. A `done` that
+ * counts its own steps says `completed`; `converged` is kept for a stop test that fired. The algorithm may also say why, once, when the run has ended
  * ({@link Algorithm.reason}); the `end` event then carries the words, and a run that ran out of budget says so itself.
  *
  * @index structure The Algorithm protocol (init and step) every iterative method implements.
