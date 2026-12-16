@@ -5,13 +5,13 @@ Searched first and reused: `solverCase`, `onlineCase`, `simulationCase`, `pathCa
 
 ## 1. Numbers
 
-| what | count |
-| --- | --- |
-| entries tagged `@index algorithm` (the folder has no estimator) | 13 |
-| cases | 28: the 13, two exported algorithms with no tag (`mctsAlgorithm`, `fittedQIterationAlgorithm`) and 13 functions that run one of them in a single call |
-| indexed, not covered | 0 |
-| exemptions left | none |
-| failure fixtures | 15 |
+| what                                                            | count                                                                                                                                                 |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| entries tagged `@index algorithm` (the folder has no estimator) | 13                                                                                                                                                    |
+| cases                                                           | 28: the 13, two exported algorithms with no tag (`mctsAlgorithm`, `fittedQIterationAlgorithm`) and 13 functions that run one of them in a single call |
+| indexed, not covered                                            | 0                                                                                                                                                     |
+| exemptions left                                                 | none                                                                                                                                                  |
+| failure fixtures                                                | 15                                                                                                                                                    |
 
 ## 2. Judgements (skips)
 

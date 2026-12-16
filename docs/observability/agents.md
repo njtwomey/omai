@@ -5,14 +5,14 @@ Searched first and reused: `solverCase`, `trainerCase`, `onlineCase`, `pathCase`
 
 ## 1. Numbers
 
-| what | count |
-| --- | --- |
-| entries tagged `@index algorithm` | 14 |
-| entries tagged `@index estimator` | 2 |
-| cases | 30: the 16, five more learners under `offlineAlgorithm` and nine functions that run one of the algorithms in a single call |
-| indexed, not covered | 0 |
-| exemptions left | none |
-| failure fixtures | 15 |
+| what                              | count                                                                                                                      |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| entries tagged `@index algorithm` | 14                                                                                                                         |
+| entries tagged `@index estimator` | 2                                                                                                                          |
+| cases                             | 30: the 16, five more learners under `offlineAlgorithm` and nine functions that run one of the algorithms in a single call |
+| indexed, not covered              | 0                                                                                                                          |
+| exemptions left                   | none                                                                                                                       |
+| failure fixtures                  | 15                                                                                                                         |
 
 ## 2. Judgements (skips)
 
@@ -33,7 +33,6 @@ Searched first and reused: `solverCase`, `trainerCase`, `onlineCase`, `pathCase`
 ## 4. Behaviour changes
 
 Results of healthy runs are unchanged (compared case by case before and after). The only differences in final states are new fields: `gradientNorm` on the trainers' states (`averageGradientNorm` on a fictitious self-play player), and `loss` on the IQL state.
-
 - The GRPO tape has no `reward` and `equalGroups` series: read `grpo/reward` and `grpo/equalGroups`, labelled with the step that drew the batch.
 - The trainers' series start at step 1.
 - A self-play generation whose training diverged has a mean return of `NaN` and ends the run.

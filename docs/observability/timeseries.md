@@ -5,13 +5,13 @@ Searched first and reused: `solverCase`, `onlineCase`, `simulationCase`, `estima
 
 ## 1. Numbers
 
-| what | count |
-| --- | --- |
-| entries tagged `@index algorithm` or `@index estimator` | 21 |
-| cases | 48: the 21, six exported algorithms with no tag (MSTL, the shapelet scan and the ARIMA, ETS, GARCH and asymmetric fits), VECM a second time under L-BFGS, and 20 functions that run one of them in a single call |
-| indexed, not covered | 0 |
-| exemptions left | `R1.never-emitted` and `R1.schema` on `nonlinearFilter` and `particleFilter` (TS-F10) |
-| failure fixtures | 14 |
+| what                                                    | count                                                                                                                                                                                                            |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| entries tagged `@index algorithm` or `@index estimator` | 21                                                                                                                                                                                                               |
+| cases                                                   | 48: the 21, six exported algorithms with no tag (MSTL, the shapelet scan and the ARIMA, ETS, GARCH and asymmetric fits), VECM a second time under L-BFGS, and 20 functions that run one of them in a single call |
+| indexed, not covered                                    | 0                                                                                                                                                                                                                |
+| exemptions left                                         | `R1.never-emitted` and `R1.schema` on `nonlinearFilter` and `particleFilter` (TS-F10)                                                                                                                            |
+| failure fixtures                                        | 14                                                                                                                                                                                                               |
 
 ## 2. Judgements (skips)
 
@@ -23,7 +23,6 @@ Searched first and reused: `solverCase`, `onlineCase`, `simulationCase`, `estima
 ## 3. Gaps, ranked
 
 Fixed:
-
 - **TS-F01.** A likelihood fit that found no finite likelihood did not say so: `etsFit` on a series with a missing value ended `converged` (`EtsFit.converged` true) at the penalty value, and GARCH and the asymmetric models ended `failed`. All four fits now end `diverged` with a reason, and record no log-likelihood at the penalty.
 - **TS-F02.** A value that is not finite did not show in CUSUM, Page-Hinkley, the ETS and GARCH filters, STL, MSTL, the innovations recursion, the cointegration rank tests or the AR order scan: they ran to their end and said `converged`. They now end `diverged`.
 - **TS-F03.** Ends gave no reason.
@@ -35,7 +34,6 @@ Fixed:
 - **TS-F09.** The closed-form VECM on an ill-conditioned problem, with its gradient above the tolerance, repeated the same point to the cap of 500 steps. It now ends after one step.
 
 Left:
-
 - **TS-F10.** `nonlinearFilter` and `particleFilter` declare `filter/*` and `pf/*`, which a session never writes (it writes `solver/filter/*` and `solver/pf/*`), and the renamed tensors have the role `state` where the declaration says `output`. Typed observables collect them correctly. The fix is in the observable base (`lib/learn/bases`), which another change is working on.
 
 ## 4. Behaviour changes

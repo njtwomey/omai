@@ -5,13 +5,13 @@ Searched first and reused: `solverCase`, `bayesianCase`, `simulationCase`, `cont
 
 ## 1. Numbers
 
-| what | count |
-| --- | --- |
-| entries tagged `@index algorithm` (the folder has no estimator) | 14 |
-| cases | 27: the 14 algorithms, two second configurations (NUTS under `samplerAlgorithm` and under window adaptation) and 11 functions that run one of them in a single call |
-| indexed, not covered | 0 |
-| exemptions left | none |
-| failure fixtures | 7 |
+| what                                                            | count                                                                                                                                                               |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| entries tagged `@index algorithm` (the folder has no estimator) | 14                                                                                                                                                                  |
+| cases                                                           | 27: the 14 algorithms, two second configurations (NUTS under `samplerAlgorithm` and under window adaptation) and 11 functions that run one of them in a single call |
+| indexed, not covered                                            | 0                                                                                                                                                                   |
+| exemptions left                                                 | none                                                                                                                                                                |
+| failure fixtures                                                | 7                                                                                                                                                                   |
 
 ## 2. Judgements (skips)
 
