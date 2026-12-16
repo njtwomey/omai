@@ -281,7 +281,8 @@ export function baggingEstimator(name: string, classifier: boolean, defaults: Ba
         const y = classifier ? encodeLabels(data.y ?? [], name).codes : targetVector(data.y ?? [], name)
         // Only a balanced bag reads the label of each row, and the classes are looked up once, not once per row.
         const labels = h.balance === undefined ? [] : Array.from(y, (code) => classes[code] ?? code)
-        return averagingAlgorithm(
+        // The estimator declares what a step writes by its typed channels, not by the algorithm's schema.
+        const { schema: _declared, ...steps } = averagingAlgorithm(
           name,
           { y, k: classes.length },
           {
@@ -296,6 +297,7 @@ export function baggingEstimator(name: string, classifier: boolean, defaults: Ba
           },
           memberOf(data, h),
         )
+        return steps
       },
       params: (state, data) => ({
         members: [...state.members],
@@ -347,7 +349,9 @@ export function baggingEstimator(name: string, classifier: boolean, defaults: Ba
             cost: 'dear',
             compute: (state, args) => {
               const a = (args ?? {}) as { readonly member?: number; readonly resolution?: number }
-              const m = state.members[Math.min(a.member ?? 0, state.members.length - 1)] as BaggedMember
+              const m = state.members[Math.min(a.member ?? 0, state.members.length - 1)]
+              // Before the first member there is no surface to draw.
+              if (m === undefined) return null
               return decisionSurfaceOf(memberFitted(h.estimator, m), data.x, {
                 featureNames: features,
                 ...(a.resolution === undefined ? {} : { resolution: a.resolution }),

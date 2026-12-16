@@ -355,6 +355,8 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
         return { ...s, scores: [...s.scores, score], final: final.params }
       },
       done: (s) => (s.bases.length >= nBases && (!stack || s.final !== null) ? 'completed' : undefined),
+      reason: () =>
+        stack ? `all ${nBases} base estimators and the final one fitted` : `all ${nBases} base estimators fitted`,
       serialise: (s) => stateToJson(s),
       deserialise: (j) => stateFromJson(j) as StackingState,
     }

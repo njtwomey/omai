@@ -43,7 +43,16 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channelWriter, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channelWriter,
+  defineContract,
+  divergedIfNotFinite,
+  scalar,
+  stateFromJson,
+  stateToJson,
+} from '../trace/index.ts'
 import { type GrowOptions, growTree, type TreeData } from '../trees/grow.ts'
 import { type FittedTree, treeOutputs } from '../trees/tree.ts'
 import { NGBOOST_FIT, NGBOOST_PREDICT, type NgboostFitChannels, type NgboostPredictChannels } from './channels.ts'
@@ -483,7 +492,9 @@ function ngboostAlgorithm(data: LearnData, h: NgboostHyper, name: string): Algor
         trainScore: [...s.trainScore, train],
       }
     },
-    done: (s) => (s.stages.length >= h.nEstimators ? 'completed' : undefined),
+    done: (s) => divergedIfNotFinite(s.theta) ?? (s.stages.length >= h.nEstimators ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a parameter left the finite numbers' : `all ${h.nEstimators} rounds done`,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as NgboostState,
   }
@@ -627,5 +638,14 @@ export function ngboost(options: NgboostOptions = {}): NgboostEstimator {
     chain: (p) => ngboostChain(p),
     verbs: (p, _h, chain) => ngboostVerbs(p, chain),
     maxSteps: (h) => h.nEstimators,
+    contract: (): Contract<NgboostState, NgboostPath> =>
+      // The fit channels are declared in `channels`; here is the tag of the loss.
+      defineContract({
+        'boost/trainLoss': scalar({
+          description: 'the mean score on the training rows',
+          direction: 'lower',
+          quantity: 'objective',
+        }),
+      }) as unknown as Contract<NgboostState, NgboostPath>,
   })
 }

@@ -20,9 +20,13 @@ import {
   channelWriter,
   defineContract,
   derived,
+  divergedIfNotFinite,
   runAlgorithm,
+  scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
+  traceTarget,
 } from '../trace/index.ts'
 import { EBM_FIT, EBM_PREDICT, type EbmFitChannels, type EbmPredictChannels, type EnsembleAnswers } from './channels.ts'
 import { binIndex, boostingBinnings, boostingLosses } from './cyclic-binning.ts'
@@ -270,7 +274,10 @@ export function cyclicBoosting(data: LearnData, options: ExplainableBoostingOpti
       write('boost/trainLoss', () => lossOf(f))
       return { ...s, f, pairs: chosen, tables, round: s.round + 1 }
     },
-    done: (s) => (s.round >= rounds + pairRounds ? 'completed' : undefined),
+    done: (s) =>
+      divergedIfNotFinite(s.round > 0 ? lossOf(s.f) : 0) ?? (s.round >= rounds + pairRounds ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the training loss is not finite' : `all ${rounds + pairRounds} cycles done`,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as CyclicState,
   }
@@ -310,7 +317,8 @@ export function cyclicBoosting(data: LearnData, options: ExplainableBoostingOpti
  * runs {@link cyclicBoosting} to the end.
  *
  * @param data - Training rows and targets (0/1 for classification).
- * @param options - task, bins, pairBins, rounds, learningRate, interactions and pairRounds.
+ * @param options - task, bins, pairBins, rounds, learningRate, interactions and pairRounds; `tracer`, `policy` and
+ *   `parent` record the run.
  * @returns The model.
  * @concept boosting
  * @example
@@ -323,12 +331,15 @@ export function cyclicBoosting(data: LearnData, options: ExplainableBoostingOpti
  * Math.round(m.terms[1].values[1] - m.terms[1].values[0]) // => 5
  * ```
  */
-export function explainableBoosting(data: LearnData, options: ExplainableBoostingOptions = {}): GlassBoxModel {
+export function explainableBoosting(
+  data: LearnData,
+  options: ExplainableBoostingOptions & TraceTarget = {},
+): GlassBoxModel {
   const booster = cyclicBoosting(data, options)
   const steps =
     (options.rounds ?? 200) +
     (options.interactions !== undefined && options.interactions > 0 ? (options.pairRounds ?? 100) : 0)
-  return booster.model(runAlgorithm(booster.algorithm, { maxSteps: steps, seed: 0 }).state)
+  return booster.model(runAlgorithm(booster.algorithm, { maxSteps: steps, seed: 0, ...traceTarget(options) }).state)
 }
 
 /**
@@ -528,6 +539,11 @@ function ebmEstimator(name: string, classifier: boolean, options: ExplainableBoo
     contract: (data, h): Contract<CyclicState, CyclicPath> =>
       // The fit channels are declared in `channels`; here is what is computed from the state when asked for.
       defineContract({
+        'boost/trainLoss': scalar({
+          description: 'the training loss (squared error or log loss)',
+          direction: 'lower',
+          quantity: 'objective',
+        }),
         'model/shapeFunctions': derived<CyclicState>({
           description: 'the terms of the model at this cycle: a shape function per feature, tables for the pairs',
           compute: (state) => cyclicBoosting(dataOf(data), { ...h, task }).model(state) as never,

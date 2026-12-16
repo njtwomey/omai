@@ -27,11 +27,14 @@ import { fromStorage, stack, type Tensor, type TensorLike, take, toFlat } from '
 import {
   type Algorithm,
   type Contract,
+  channelSources,
+  channels,
   channelWriter,
   defineContract,
   derived,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../trace/index.ts'
 import type { Criterion, RegressionCriterion } from '../trees/criteria.ts'
 import { type GrowOptions, growTree, type MaxFeatures, type TreeData, treeData } from '../trees/grow.ts'
@@ -367,7 +370,8 @@ export function forestEstimator(name: string, classifier: boolean, defaults: For
             })
           },
         }
-        return averagingAlgorithm(
+        // The estimator declares what a step writes by its typed channels, not by the algorithm's schema.
+        const { schema: _declared, ...steps } = averagingAlgorithm(
           name,
           { y: data.y, k: data.classes.length },
           {
@@ -388,6 +392,7 @@ export function forestEstimator(name: string, classifier: boolean, defaults: For
           },
           member,
         )
+        return steps
       },
       params: (state, learn) => {
         const data = prepare(learn)
@@ -658,6 +663,8 @@ export function randomTreesEmbeddingAlgorithm(
   return {
     name: 'randomTreesEmbedding',
     config: { nEstimators: options.nEstimators, maxDepth: options.maxDepth },
+    // What a step writes, so that the algorithm run on its own declares it (the estimator types the same channels).
+    schema: withContract(channels({}), channelSources(EMBEDDING_FIT)),
     init: () => ({ trees: [] }),
     step: (s, ctx) => {
       const y = toFlat(uniform(foldIn(ctx.key, 0), [m.n]))
@@ -669,6 +676,7 @@ export function randomTreesEmbeddingAlgorithm(
       return { trees }
     },
     done: (s) => (s.trees.length >= options.nEstimators ? 'completed' : undefined),
+    reason: () => `all ${options.nEstimators} trees grown`,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as EmbeddingState,
   }
@@ -758,7 +766,11 @@ export function randomTreesEmbedding(hyper: Partial<EmbeddingHyper> = {}): Embed
           nEstimators: int(1, Math.max(100, h.nEstimators), { default: h.nEstimators, label: 'trees' }),
           maxDepth: int(1, Math.max(12, h.maxDepth), { default: h.maxDepth, label: 'maximum depth' }),
         }),
-      algorithm: (data, h) => randomTreesEmbeddingAlgorithm(data, h),
+      algorithm: (data, h) => {
+        // The estimator declares what a step writes by its typed channels, not by the algorithm's schema.
+        const { schema: _declared, ...steps } = randomTreesEmbeddingAlgorithm(data, h)
+        return steps
+      },
       params: (state, data) => {
         const offsets = [0]
         for (const t of state.trees) offsets.push((offsets.at(-1) ?? 0) + leafCount(t))

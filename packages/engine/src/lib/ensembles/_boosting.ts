@@ -31,6 +31,8 @@ import {
   channelWriter,
   defineContract,
   derived,
+  divergedIfNotFinite,
+  scalar,
   stateFromJson,
   stateToJson,
   steps,
@@ -804,7 +806,15 @@ export function boostingAlgorithm(
         held,
       }
     },
-    done: (s) => (s.stopped || s.stages.length >= h.nEstimators ? 'completed' : undefined),
+    done: (s) =>
+      divergedIfNotFinite(s.trainLoss.at(-1) ?? 0) ??
+      (s.stopped ? 'stopped' : s.stages.length >= h.nEstimators ? 'completed' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'the training loss is not finite'
+      return status === 'stopped'
+        ? `the held-out loss did not improve in ${h.nIterNoChange} rounds`
+        : `all ${h.nEstimators} rounds done`
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as BoostingState,
   }
@@ -937,8 +947,14 @@ export function boostingEstimator(
       verbs: (p, _h, chain) => boostingVerbs(p, chain),
       maxSteps: (h) => h.nEstimators,
       contract: (data, h): Contract<BoostingState, BoostingPath> =>
-        // The fit channels are declared in `channels`; here is what is computed from the state when asked for.
+        // The fit channels are declared in `channels`; here are the tag of the loss and what is computed from the state
+        // when asked for.
         defineContract({
+          'boost/trainLoss': scalar({
+            description: 'the loss on the rows the stage was fitted to',
+            direction: 'lower',
+            quantity: 'objective',
+          }),
           'model/stagedPrediction': derived<BoostingState>({
             description:
               'the model’s raw prediction at this stage on given points (args: x, default the training rows)',

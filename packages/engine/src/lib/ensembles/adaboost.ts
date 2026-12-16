@@ -32,6 +32,7 @@ import {
   channelWriter,
   defineContract,
   derived,
+  divergedIfNotFinite,
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
@@ -168,6 +169,8 @@ export interface AdaBoostState {
   /** After each member: the ensemble's training accuracy (classification) or R^2 (regression). */
   readonly scores: readonly number[]
   readonly stopped: boolean
+  /** What ended boosting before its rounds were done. */
+  readonly why?: string
 }
 
 /** Parameters of a fitted AdaBoost ensemble. */
@@ -577,7 +580,7 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
             if (s.members.length === 0)
               throw new OmaiError('value', `${name}: the first weak learner is no better than chance`)
             ctx.emit('boost/stopped', { round: s.members.length, reason: 'no better than chance', error: err })
-            return { ...s, stopped: true }
+            return { ...s, stopped: true, why: 'a member no better than chance' }
           } else if (samme) {
             weight = h.learningRate * (Math.log((1 - err) / err) + Math.log(k - 1))
             next = Float64Array.from(sw, (v, i) => (wrong[i] && v > 0 ? v * Math.exp(weight) : v))
@@ -615,7 +618,7 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
           } else if (err >= 0.5) {
             if (s.members.length === 0) throw new OmaiError('value', `${name}: the first weak learner is too weak`)
             ctx.emit('boost/stopped', { round: s.members.length, reason: 'error of one half or more', error: err })
-            return { ...s, stopped: true }
+            return { ...s, stopped: true, why: 'a member with an error of one half or more' }
           } else {
             const beta = err / (1 - err)
             weight = h.learningRate * Math.log(1 / beta)
@@ -670,9 +673,18 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
           decision,
           scores: [...s.scores, score],
           stopped: stopNow,
+          ...(stopNow ? { why: 'a perfect member' } : {}),
         }
       },
-      done: (s) => (s.stopped || s.members.length >= h.nEstimators ? 'completed' : undefined),
+      done: (s) => {
+        const lost = divergedIfNotFinite(s.errors.at(-1) ?? 0)
+        if (lost !== undefined) return lost
+        return s.stopped ? 'stopped' : s.members.length >= h.nEstimators ? 'completed' : undefined
+      },
+      reason: (s, _t, status) => {
+        if (status === 'diverged') return 'the weighted error of a member is not finite'
+        return status === 'stopped' ? s.why : `all ${h.nEstimators} rounds done`
+      },
       serialise: (s) => stateToJson(s),
       deserialise: (j) => stateFromJson(j) as AdaBoostState,
     }
