@@ -49,13 +49,21 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   divergedIfNotFinite,
+  type MetricChannel,
+  onlyWhen,
+  type ScalarSource,
   type StepContext,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  type TraceSchema,
   tensor as tensorSource,
+  valueTypes,
+  withContract,
 } from '../../trace/index.ts'
 import { concreteTree, type Module, type Params } from '../module/module.ts'
 
@@ -238,10 +246,26 @@ export function alternatingAlgorithm<B, N extends string, K extends string = nev
     done: (s) =>
       divergedIfNotFinite(...names.map((n) => measured(s, n))) ?? (s.round >= options.rounds ? 'completed' : undefined),
     reason: (s, _t, status) => {
+      if (status === 'completed') return `all ${options.rounds} rounds done`
       const lost =
         status === 'diverged' ? names.find((n) => divergedIfNotFinite(measured(s, n)) !== undefined) : undefined
       return lost === undefined ? undefined : `the loss or gradient norm of player ${lost} is not finite`
     },
+    // A player with nothing to train writes nothing.
+    schema: channels({
+      metrics: {
+        ...Object.fromEntries(
+          names
+            .filter((n) => !frozen.has(n))
+            .flatMap((n): [string, MetricChannel][] => [
+              [`player/${n}/loss`, { description: `the loss of player ${n} at its last update`, direction: 'lower' }],
+              [`player/${n}/gradNorm`, { description: `the norm of the gradient of player ${n}`, direction: 'lower' }],
+              [`${n}.loss`, { description: `the loss of player ${n}, as the run observes it`, direction: 'lower' }],
+            ]),
+        ),
+        'schedule/round': { description: 'rounds completed' },
+      },
+    }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as AlternatingState,
     observe: (s) => ({
@@ -267,6 +291,10 @@ export type GanPath =
 /** The paths of {@link ganAlgorithm}. */
 export type GanRunPath = AlternatingPath<GanPlayer> | GanPath
 
+// A track that only a GAN with its penalty on writes.
+const penaltyTrack = (description: string, when: string): ScalarSource =>
+  scalar({ description, declared: onlyWhen(when, stepChannel(description, valueTypes.real())) })
+
 /** What a GAN run logs. */
 export const ganContract: Contract<AlternatingState, GanRunPath> = defineContract({
   'player/generator/loss': scalar({ description: 'the generator’s loss at its last update' }),
@@ -282,12 +310,19 @@ export const ganContract: Contract<AlternatingState, GanRunPath> = defineContrac
   'gan/wasserstein': scalar({
     description: 'the critic’s estimate of the Wasserstein distance, E D(real) - E D(fake)',
   }),
-  'gan/penalty': scalar({ description: 'the gradient penalty (weight included) on a fresh batch' }),
-  'gan/r1': scalar({ description: 'the R1 penalty (gamma / 2) E |grad D(x)|^2 on a fresh batch of real samples' }),
-  'gan/r2': scalar({ description: 'the R2 penalty (gamma / 2) E |grad D(x)|^2 on a fresh batch of generated samples' }),
+  'gan/penalty': penaltyTrack('the gradient penalty (weight included) on a fresh batch', 'the gradient penalty is on'),
+  'gan/r1': penaltyTrack(
+    'the R1 penalty (gamma / 2) E |grad D(x)|^2 on a fresh batch of real samples',
+    'r1 is positive',
+  ),
+  'gan/r2': penaltyTrack(
+    'the R2 penalty (gamma / 2) E |grad D(x)|^2 on a fresh batch of generated samples',
+    'r2 is positive',
+  ),
   'gan/samples': tensorSource({
     role: 'state',
     description: 'generated samples from a fixed noise batch (a conditional GAN: row i has class i mod classes)',
+    shape: ['n', '...'],
   }),
 })
 
@@ -474,7 +509,7 @@ export function ganAlgorithm(options: GanOptions): Algorithm<AlternatingState, G
       return auxiliary ? add(l, classLoss(out, batch.fakeY)) : l
     },
   }
-  return alternatingAlgorithm<GanBatch, GanPlayer, GanPath>({
+  const run = alternatingAlgorithm<GanBatch, GanPlayer, GanPath>({
     name: 'gan',
     players: [discriminator, generator],
     schedule: [{ player: 'discriminator', times: nCritic }, { player: 'generator' }],
@@ -526,6 +561,17 @@ export function ganAlgorithm(options: GanOptions): Algorithm<AlternatingState, G
       }
     },
   })
+  // The penalties that are off are never written, so the run does not declare them.
+  const off = new Set(
+    Object.entries({ 'gan/penalty': penalty, 'gan/r1': r1, 'gan/r2': r2 }).flatMap(([path, w]) =>
+      w > 0 ? [] : [path],
+    ),
+  )
+  const schema = withContract(run.schema as TraceSchema, ganContract)
+  return {
+    ...run,
+    schema: { ...schema, metrics: Object.fromEntries(Object.entries(schema.metrics).filter(([p]) => !off.has(p))) },
+  }
 }
 
 /** How a generated sample set covers a known mixture. */

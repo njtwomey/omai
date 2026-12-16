@@ -9,7 +9,7 @@ import { matrixView } from '../learn/index.ts'
 import { adjustedRandScore } from '../metrics/index.ts'
 import { foldIn, type Key, subsample, uniform } from '../random/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { runAlgorithm, type TraceTarget, traceGrid } from '../trace/index.ts'
 import { initialCentres, lloydAlgorithm, nearestCentres } from './kmeans.ts'
 
 /** k-means by the best of `nInit` starts: the labels and the inertia. */
@@ -71,6 +71,7 @@ function pooledDispersion(rows: readonly number[][], labels: readonly number[]):
  * @param ks - The numbers of clusters to try.
  * @param key - Randomness for the starts.
  * @param nInit - Starts per k (default 3).
+ * @param trace - The tracer, policy and parent of a run that records one step per k (default: nothing recorded).
  * @returns The numbers of clusters and the inertia of each fit.
  * @example
  * ```ts
@@ -85,8 +86,22 @@ export function kmeansElbow(
   ks: readonly number[],
   key: Key,
   nInit = 3,
+  trace: TraceTarget = {},
 ): { readonly ks: readonly number[]; readonly inertia: number[] } {
-  return { ks, inertia: ks.map((k, i) => bestKMeans(x, k, foldIn(key, i), nInit).inertia) }
+  return traceGrid(
+    'kmeansElbow',
+    trace,
+    {
+      k: { description: 'the number of clusters at this point' },
+      inertia: {
+        description: 'the within-cluster sum of squares at this k',
+        direction: 'lower',
+        quantity: 'objective',
+      },
+    },
+    () => ({ ks, inertia: ks.map((k, i) => bestKMeans(x, k, foldIn(key, i), nInit).inertia) }),
+    (curve) => ({ k: curve.ks, inertia: curve.inertia }),
+  )
 }
 
 /** The result of the gap statistic. */
@@ -114,8 +129,9 @@ export interface GapStatistic {
  * @param x - Points `[n, d]`.
  * @param ks - The numbers of clusters to try, ascending.
  * @param key - Randomness for the reference data and the starts.
- * @param options - Reference datasets (default 10), starts per fit (default 3, k-means only) and `cluster`, a
- *   {@link Clusterer} or a {@link NestedClusterer} (default k-means).
+ * @param options - Reference datasets (default 10), starts per fit (default 3, k-means only), `cluster`, a
+ *   {@link Clusterer} or a {@link NestedClusterer} (default k-means), and a `tracer`, `policy` and `parent` to
+ *   record one step per k.
  * @returns The dispersions, gaps and the chosen k.
  * @index function Gap statistic for choosing the number of clusters.
  * @example
@@ -136,7 +152,32 @@ export function gapStatistic(
     readonly references?: number
     readonly nInit?: number
     readonly cluster?: Clusterer | NestedClusterer
-  } = {},
+  } & TraceTarget = {},
+): GapStatistic {
+  return traceGrid(
+    'gapStatistic',
+    options,
+    {
+      k: { description: 'the number of clusters at this point' },
+      gap: { description: 'expected minus observed log dispersion at this k', direction: 'higher' },
+      se: { description: 'the simulation error of the gap', direction: 'lower' },
+      logDispersion: { description: 'log within-cluster dispersion of the data at this k', direction: 'lower' },
+    },
+    () => computeGapStatistic(x, ks, key, options),
+    (r) => ({ k: r.ks, gap: r.gap, se: r.se, logDispersion: r.logDispersion }),
+  )
+}
+
+/** The statistic itself, without the tape. */
+function computeGapStatistic(
+  x: TensorLike,
+  ks: readonly number[],
+  key: Key,
+  options: {
+    readonly references?: number
+    readonly nInit?: number
+    readonly cluster?: Clusterer | NestedClusterer
+  },
 ): GapStatistic {
   const m = matrixView(x, 'gapStatistic', { minSamples: 2 })
   const b = options.references ?? 10
@@ -208,7 +249,8 @@ export interface StabilityIndex {
  * @param ks - The numbers of clusters to try.
  * @param key - Randomness for the subsamples and starts.
  * @param options - Pairs of subsamples (default 10), the fraction of rows in each (default 0.8), starts per fit (default 2,
- *   k-means only) and `cluster`, a {@link Clusterer} to score instead of k-means.
+ *   k-means only), `cluster`, a {@link Clusterer} to score instead of k-means, and a `tracer`, `policy` and
+ *   `parent` to record one step per k.
  * @returns The stability per k and the best k.
  * @example
  * ```ts
@@ -227,7 +269,31 @@ export function stabilityIndex(
     readonly fraction?: number
     readonly nInit?: number
     readonly cluster?: Clusterer
-  } = {},
+  } & TraceTarget = {},
+): StabilityIndex {
+  return traceGrid(
+    'stabilityIndex',
+    options,
+    {
+      k: { description: 'the number of clusters at this point' },
+      stability: { description: 'mean adjusted Rand index over pairs of subsamples', direction: 'higher' },
+    },
+    () => computeStabilityIndex(x, ks, key, options),
+    (r) => ({ k: r.ks, stability: r.stability }),
+  )
+}
+
+/** The index itself, without the tape. */
+function computeStabilityIndex(
+  x: TensorLike,
+  ks: readonly number[],
+  key: Key,
+  options: {
+    readonly pairs?: number
+    readonly fraction?: number
+    readonly nInit?: number
+    readonly cluster?: Clusterer
+  },
 ): StabilityIndex {
   const m = matrixView(x, 'stabilityIndex', { minSamples: 4 })
   const pairs = options.pairs ?? 10

@@ -172,6 +172,10 @@ export class MultiHeadLatentAttention extends Module<LatentAttentionInput, Group
     return { keys: zeros([batch, 1, 0, this.latent]), values: zeros([batch, 1, 0, this.ropeWidth]) }
   }
 
+  protected override ownTaps(): readonly string[] {
+    return ['weights']
+  }
+
   apply(params: Params, input: LatentAttentionInput, ctx: ApplyContext = {}): GroupedQueryOutput {
     const x = asTensor(input.x)
     const [batch = 1, l = 1] = x.shape

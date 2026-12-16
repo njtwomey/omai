@@ -169,6 +169,10 @@ export class MultiheadAttention extends Module<Value | AttentionInput, Attention
     }
   }
 
+  protected override ownTaps(): readonly string[] {
+    return ['weights']
+  }
+
   apply(params: Params, x: Value | AttentionInput, ctx: ApplyContext = {}): AttentionOutput {
     const input: AttentionInput = isValue(x) ? { query: x } : x
     const q0 = asTensor(input.query)
@@ -450,6 +454,10 @@ export class GroupedQueryAttention extends Module<GroupedQueryInput, GroupedQuer
     })
     tap(ctx, 'weights', r.weights)
     return { heads: r.output, weights: r.weights, values: v, cache }
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['weights']
   }
 
   apply(params: Params, input: GroupedQueryInput, ctx: ApplyContext = {}): GroupedQueryOutput {

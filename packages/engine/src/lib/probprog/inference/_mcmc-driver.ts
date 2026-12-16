@@ -70,6 +70,7 @@ import { definePosterior, type Posterior } from '../posterior.ts'
 import type { Message, Model } from '../primitives.ts'
 import {
   checkOf,
+  compileKnob,
   flag,
   guard,
   type MethodModel,
@@ -173,6 +174,11 @@ export interface McmcSpec<T, K extends string> {
   readonly plan: (build: McmcBuild) => McmcPlan<T>
   /** Whether the method runs on a program with subsampled plates (stochastic-gradient families). */
   readonly minibatch?: boolean
+  /**
+   * Whether the method offers compiled gradients (the knob `compile`). Only for a family that changes nothing but the
+   * position between the gradients of a run: a recording treats everything else as fixed.
+   */
+  readonly compiles?: boolean
   /** Options of the diagnostics report of a posterior. */
   readonly diagnostics?: { readonly maxTreeDepth?: number }
 }
@@ -294,7 +300,11 @@ export function mcmcMethodOf<T, K extends string = never>(
   }
   const knobs: DictSpace = {
     ...spec.knobs,
-    spaces: { ...commonMcmcKnobs().spaces, ...spec.knobs.spaces },
+    spaces: {
+      ...commonMcmcKnobs().spaces,
+      ...spec.knobs.spaces,
+      ...(spec.compiles === true ? { compile: compileKnob } : {}),
+    },
   }
   const planCache = new Map<string, McmcPlan<T>>()
   const planOf = (config: Config): McmcPlan<T> => {
@@ -512,8 +522,11 @@ export function mcmcMethodOf<T, K extends string = never>(
         thin: num(config, 'thin'),
         inferDiscrete: flag(config, 'inferDiscrete'),
       }
-      const um = unconstrained()
-      const plan = planOf(config)
+      // A recording of the gradient belongs to one run: a compiled run gets a model and a plan of its own, and drops them
+      // at the end. The family decides, not the configuration alone, so a sampler that changes the target never compiles.
+      const compile = spec.compiles === true && flag(config, 'compile')
+      const um = compile ? potentialEnergy(program, undefined, { compile: true }) : unconstrained()
+      const plan = compile ? spec.plan({ um, program: raw, model, config }) : planOf(config)
       const dim = um.dim
       const kernels = new Map<number, { readonly tuned: T; readonly kernel: MCMCKernel }>()
       const kernelOf = (i: number, tuned: T): MCMCKernel => {

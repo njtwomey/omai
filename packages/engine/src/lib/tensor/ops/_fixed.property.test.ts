@@ -7,23 +7,29 @@ import { fromStorage, sizeOf, type Tensor, type Value } from '../index.ts'
 import type { FixedKernel } from '../primitive.ts'
 import {
   fixedBinary,
+  fixedBroadcastTo,
+  fixedCast,
   fixedCompare,
+  fixedConcat,
+  fixedCumsum,
   fixedPredicate,
   fixedReshape,
   fixedSlice,
   fixedSliceScatter,
+  fixedSplit,
   fixedSum,
   fixedTake,
   fixedTakeScatter,
+  fixedTranspose,
   fixedUnary,
   fixedWhere,
 } from './_fixed.ts'
 import { add, div, maximum, minimum, mul, neg, sub } from './arithmetic.ts'
-import { greaterEqual, isfinite, isnan, where } from './compare.ts'
+import { equal, greater, greaterEqual, isfinite, isnan, less, notEqual, where } from './compare.ts'
 import { slice, take } from './indexing.ts'
 import { exp, log } from './math.ts'
 import { sum } from './reduce.ts'
-import { reshape } from './shape.ts'
+import { broadcastTo, concat, reshape, split, transpose } from './shape.ts'
 
 const numbers = fc.oneof(
   { weight: 8, arbitrary: fc.double() },
@@ -42,6 +48,15 @@ const bools = (shape: readonly number[]): fc.Arbitrary<Tensor<'bool'>> =>
   fc
     .array(fc.boolean(), { minLength: sizeOf(shape), maxLength: sizeOf(shape) })
     .map((v) => fromStorage(Uint8Array.from(v, Number), [...shape], 'bool'))
+
+// Integers, with ones near the ends of the range so that sums wrap.
+const integers = (shape: readonly number[]): fc.Arbitrary<Tensor<'int32'>> =>
+  fc
+    .array(fc.oneof(fc.integer({ min: -3, max: 3 }), fc.integer({ min: -(2 ** 31), max: 2 ** 31 - 1 })), {
+      minLength: sizeOf(shape),
+      maxLength: sizeOf(shape),
+    })
+    .map((v) => fromStorage(Int32Array.from(v), [...shape], 'int32'))
 
 const shapes = fc.array(fc.integer({ min: 1, max: 4 }), { maxLength: 3 })
 // Up to twelve elements in one lane reaches both orders of addition of a sum.
@@ -136,12 +151,139 @@ describe('the fixed-shape loops', () => {
     )
   })
 
-  it('greater-or-equal is the library one', () => {
+  it('log1p, tanh, sigmoid, softplus and the slope of the sigmoid are the backend kernels', () => {
+    const kernels = ['log1p', 'tanh', 'sigmoid', 'softplus', 'sigmoidSlope'] as const
     fc.assert(
-      fc.property(broadcastable(2).chain(twice), ([first, second]) => {
-        const build = (xs: readonly Tensor[]) => fixedCompare.ge?.(xs, null, [false, false]) ?? null
-        agrees(build, first, second, ([a, b]) => greaterEqual(a as Tensor, b as Tensor))
+      fc.property(
+        shapes.chain((s) => twice([s])),
+        ([first, second]) => {
+          for (const kernel of kernels) {
+            const build = (xs: readonly Tensor[]) => fixedUnary[kernel]?.(xs, null, [false]) ?? null
+            agrees(build, first, second, ([x]) => cpu.unary(kernel, x as Tensor))
+          }
+        },
+      ),
+    )
+  })
+
+  const comparisons = { eq: equal, ne: notEqual, lt: less, gt: greater, ge: greaterEqual } as const
+  for (const [name, op] of Object.entries(comparisons)) {
+    it(`${name} of doubles and of integers is the library one`, () => {
+      const build = (xs: readonly Tensor[]) =>
+        fixedCompare[name as keyof typeof comparisons]?.(xs, null, [false, false]) ?? null
+      const pairs = broadcastable(2).chain(([a, b]) =>
+        fc.tuple(fc.tuple(integers(a ?? []), integers(b ?? [])), fc.tuple(integers(a ?? []), integers(b ?? []))),
+      )
+      fc.assert(
+        fc.property(fc.oneof(broadcastable(2).chain(twice), pairs), ([first, second]) => {
+          agrees(build, first, second, ([a, b]) => op(a as Tensor, b as Tensor))
+        }),
+      )
+    })
+  }
+
+  it('a sum of integers is the library one, wrapping modulo 2^32', () => {
+    fc.assert(
+      fc.property(
+        broadcastable(2).chain(([a, b]) =>
+          fc.tuple(fc.tuple(integers(a ?? []), integers(b ?? [])), fc.tuple(integers(a ?? []), integers(b ?? []))),
+        ),
+        ([first, second]) => {
+          const build = (xs: readonly Tensor[]) => fixedBinary.add?.(xs, null, [false, false]) ?? null
+          agrees(build, first, second, ([a, b]) => add(a as Tensor, b as Tensor))
+        },
+      ),
+    )
+  })
+
+  it('cast between doubles, integers and bools is the library one', () => {
+    const drawn = shapes.chain((s) =>
+      fc.oneof(
+        twice([s]),
+        fc.tuple(fc.tuple(integers(s)), fc.tuple(integers(s))),
+        fc.tuple(fc.tuple(bools(s)), fc.tuple(bools(s))),
+      ),
+    )
+    fc.assert(
+      fc.property(drawn, fc.constantFrom('float64', 'int32', 'bool'), ([first, second], dtype) => {
+        const build = (xs: readonly Tensor[]) => fixedCast(xs, { dtype }, [false])
+        agrees(build, first, second, ([x]) => cpu.cast(x as Tensor, dtype))
       }),
+    )
+  })
+
+  it('cumsum, forward and reverse, is the backend kernel', () => {
+    fc.assert(
+      fc.property(
+        longShapes.filter((s) => s.length > 0).chain((s) => fc.tuple(fc.nat({ max: s.length - 1 }), twice([s]))),
+        fc.boolean(),
+        ([axis, [first, second]], reverse) => {
+          const build = (xs: readonly Tensor[]) => fixedCumsum(xs, { axis, reverse }, [false])
+          agrees(build, first, second, ([x]) => cpu.scan('sum', x as Tensor, axis, reverse))
+        },
+      ),
+    )
+  })
+
+  it('transpose and broadcastTo are the library ones', () => {
+    fc.assert(
+      fc.property(
+        shapes.chain((s) =>
+          fc.tuple(
+            fc.shuffledSubarray(
+              s.map((_, i) => i),
+              { minLength: s.length },
+            ),
+            fc.integer({ min: 1, max: 3 }),
+            twice([s]),
+          ),
+        ),
+        ([perm, copies, [first, second]]) => {
+          const turn = (xs: readonly Tensor[]) => fixedTranspose(xs, { perm }, [false])
+          agrees(turn, first, second, ([x]) => transpose(x as Tensor, perm))
+          const to = [copies, ...(first[0] as Tensor).shape]
+          const widen = (xs: readonly Tensor[]) => fixedBroadcastTo(xs, { shape: to }, [false])
+          agrees(widen, first, second, ([x]) => broadcastTo(x as Tensor, to))
+        },
+      ),
+    )
+  })
+
+  // A shape, an axis of it and the lengths of the parts along that axis.
+  const parted = shapes
+    .filter((s) => s.length > 0)
+    .chain((shape) =>
+      fc.tuple(
+        fc.constant(shape),
+        fc.nat({ max: shape.length - 1 }),
+        fc.array(fc.integer({ min: 1, max: 4 }), { minLength: 1, maxLength: 4 }),
+      ),
+    )
+    .map(([shape, axis, sizes]) => ({
+      axis,
+      sizes,
+      whole: shape.map((d, i) => (i === axis ? sizes.reduce((a, b) => a + b, 0) : d)),
+      parts: sizes.map((size) => shape.map((d, i) => (i === axis ? size : d))),
+    }))
+
+  it('concat and split are the library ones', () => {
+    fc.assert(
+      fc.property(
+        parted.chain((p) => fc.tuple(fc.constant(p), twice(p.parts), twice([p.whole]))),
+        ([{ axis, sizes }, [first, second], [x1, x2]]) => {
+          const join = (xs: readonly Tensor[]) => fixedConcat(xs, { axis }, [])
+          agrees(join, first, second, (xs) => concat(xs as Tensor[], axis))
+          const cut = fixedSplit(x1, { axis, sizes }, [false])
+          for (const xs of [x1, x2]) {
+            const got = cut?.(xs) ?? []
+            // `split` takes the places to cut: the running totals of the sizes, without the last.
+            const cuts = sizes.slice(0, -1).map((_, k) => sizes.slice(0, k + 1).reduce((a, b) => a + b, 0))
+            const want = split(xs[0] as Tensor, cuts, axis) as Tensor[]
+            expect(got.map((t) => t.shape)).toEqual(want.map((t) => t.shape))
+            expect(got.map((t) => Array.from(t.data))).toEqual(want.map((t) => Array.from(t.data)))
+          }
+        },
+      ),
     )
   })
 
@@ -160,17 +302,22 @@ describe('the fixed-shape loops', () => {
     )
   })
 
-  it('a sum over every axis is the library one', () => {
+  it('a sum over adjacent axes, of doubles and of integers, is the library one', () => {
+    const block = longShapes
+      .filter((s) => s.length > 0)
+      .chain((s) =>
+        fc.tuple(
+          fc.tuple(fc.nat({ max: s.length - 1 }), fc.nat({ max: s.length - 1 })),
+          fc.oneof(twice([s]), fc.tuple(fc.tuple(integers(s)), fc.tuple(integers(s)))),
+        ),
+      )
     fc.assert(
-      fc.property(
-        longShapes.filter((s) => s.length > 0).chain((s) => twice([s])),
-        fc.boolean(),
-        ([first, second], keepDims) => {
-          const axes = (first[0] as Tensor).shape.map((_, i) => i)
-          const build = (xs: readonly Tensor[]) => fixedSum(xs, { axes, keepDims }, [false])
-          agrees(build, first, second, ([x]) => sum(x as Tensor, axes, keepDims))
-        },
-      ),
+      fc.property(block, fc.boolean(), ([[i, j], [first, second]], keepDims) => {
+        const lo = Math.min(i, j)
+        const axes = Array.from({ length: Math.abs(i - j) + 1 }, (_, k) => lo + k)
+        const build = (xs: readonly Tensor[]) => fixedSum(xs, { axes, keepDims }, [false])
+        agrees(build, first, second, ([x]) => sum(x as Tensor, axes, keepDims))
+      }),
     )
   })
 

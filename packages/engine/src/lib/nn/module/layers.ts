@@ -18,7 +18,7 @@ import {
 } from '../../tensor/index.ts'
 import { bilinear, embedding, embeddingBag, linear } from '../functional/linear.ts'
 import { torchDefaultUniform } from '../init.ts'
-import { initKey, Module, type Params } from './module.ts'
+import { type ApplyContext, initKey, Module, type Params, tapOutput } from './module.ts'
 
 /** Options of {@link Linear}. */
 export interface LinearOptions {
@@ -59,8 +59,12 @@ export class Linear extends Module {
     }
   }
 
-  apply(params: Params, x: Value): Value {
-    return linear(x, params['weight'] as Value, params['bias'] as Value | undefined)
+  apply(params: Params, x: Value, ctx: ApplyContext = {}): Value {
+    return tapOutput(ctx, linear(x, params['weight'] as Value, params['bias'] as Value | undefined))
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 
   outputShape(inputShape: readonly number[]): number[] {

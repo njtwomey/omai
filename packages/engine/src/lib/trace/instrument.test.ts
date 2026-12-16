@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { tensor } from '../tensor/index.ts'
 import type { TensorEvent } from './events.ts'
-import { instrument, traceCall } from './instrument.ts'
+import { instrument, traceCall, traceFit, traceGrid } from './instrument.ts'
 import { policies } from './policy.ts'
 import { metricSeries, summary } from './query.ts'
 import { validateAgainstSchema } from './schema.ts'
@@ -79,6 +79,59 @@ describe('instrument', () => {
     if (declared?.type !== 'run') throw new Error('no run event')
     const schema = declared.channels as unknown as Parameters<typeof validateAgainstSchema>[1]
     expect(validateAgainstSchema(run.events, schema)).toEqual([])
+  })
+})
+
+describe('traceFit', () => {
+  it('gives a fit that records nothing a run with its end', () => {
+    const rec = recorder()
+    expect(traceFit('mean', { tracer: rec }, () => 2)).toBe(2)
+    expect(rec.events.map((e) => e.type)).toEqual(['run', 'end'])
+    expect(rec.events[1]).toMatchObject({ runId: 'mean/fit:none', status: 'completed' })
+  })
+
+  it('adds nothing to a fit that records, with no tracer, or under a parent run', () => {
+    const rec = recorder()
+    traceFit('mean', { tracer: rec }, (o) => traceCall('inner', () => 1, o))
+    expect(rec.events.map((e) => e.runId)).toEqual(['inner:none', 'inner:none'])
+    expect(traceFit('mean', {}, (o) => o)).toEqual({})
+    const parent = startRun(recorder(), { name: 'outer', seed: 0, config: {} })
+    const options = { tracer: rec, parent }
+    expect(traceFit('mean', options, (o) => o)).toBe(options)
+  })
+
+  it('ends the run as failed when the fit throws before recording', () => {
+    const rec = recorder()
+    const failing = (): number => {
+      throw new Error('no')
+    }
+    expect(() => traceFit('mean', { tracer: rec }, failing)).toThrow('no')
+    expect(rec.events.at(-1)).toMatchObject({ type: 'end', status: 'failed' })
+  })
+})
+
+describe('traceGrid', () => {
+  const metrics = { score: { description: 'the score' } }
+
+  it('writes one step per point of the grid once it is fitted', () => {
+    const rec = recorder()
+    const result = traceGrid(
+      'grid',
+      { tracer: rec },
+      metrics,
+      () => [3, 1],
+      (r) => ({ score: r }),
+    )
+    expect(result).toEqual([3, 1])
+    expect(metricSeries(rec.run(), 'score')).toMatchObject({ steps: [1, 2], values: [3, 1] })
+    expect(rec.events.at(-1)).toMatchObject({ type: 'end', status: 'completed', steps: 2 })
+  })
+
+  it('costs nothing with no tracer: the figures are not read', () => {
+    const series = (): never => {
+      throw new Error('not read')
+    }
+    expect(traceGrid('grid', {}, metrics, () => 4, series)).toBe(4)
   })
 })
 

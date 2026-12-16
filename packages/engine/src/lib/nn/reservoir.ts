@@ -35,6 +35,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
+import { type TraceTarget, traceFit } from '../trace/index.ts'
 import { scan } from './functional/recurrent.ts'
 
 /** Options of {@link reservoir}. */
@@ -188,7 +189,7 @@ export interface EsnModel {
 }
 
 /** Options of {@link esnFit}. */
-export interface EsnFitOptions {
+export interface EsnFitOptions extends TraceTarget {
   /** Initial steps whose states are driven but not fitted (default 0). */
   readonly washout?: number
   /** The ridge penalty on the readout weights (default 1e-6). */
@@ -196,6 +197,33 @@ export interface EsnFitOptions {
 }
 
 const features = (u: Value, x: Value): Value => concat([full([u.shape[0] ?? 0, 1], 1), u, x], 1)
+
+// The fit of `esnFit`: the states, the features and the ridge solve.
+function ridgeReadout(res: Reservoir, inputs: TensorLike, targets: TensorLike, options: EsnFitOptions): EsnModel {
+  const washout = options.washout ?? 0
+  const ridge = options.ridge ?? 1e-6
+  if (!(ridge >= 0)) throw new OmaiError('value', `esnFit: ridge must be non-negative, got ${ridge}`)
+  const u = inputRows(res, inputs, 'esnFit')
+  const y0 = asTensor(targets) as Value
+  const y = y0.shape.length === 1 ? reshape(y0, [y0.shape[0] ?? 0, 1]) : y0
+  const T = u.shape[0] ?? 0
+  if (y.shape.length !== 2 || (y.shape[0] ?? 0) !== T)
+    throw new OmaiError('shape', `esnFit: ${T} inputs and targets of shape [${y0.shape.join(', ')}]`)
+  if (!Number.isInteger(washout) || washout < 0 || washout >= T)
+    throw new OmaiError('value', `esnFit: washout must be an integer in [0, ${T}), got ${washout}`)
+  const states = reservoirStates(res, u)
+  const z = features(sliceAxis(u, 0, washout, T), sliceAxis(states, 0, washout, T))
+  // The ridge normal equations (Z'Z + ridge I) W = Z'Y; `ridgeSolve` of kernel-methods is the same solve, which nn cannot import.
+  const zt = transpose(z)
+  const gram = add(matmul(zt, z), mul(eye(z.shape[1] ?? 0), ridge))
+  return {
+    reservoir: res,
+    weights: solve(gram, matmul(zt, sliceAxis(y, 0, washout, T))) as Tensor,
+    outputSize: y.shape[1] ?? 1,
+    state: squeeze(sliceAxis(states, 0, T - 1, T), 0) as Tensor,
+    last: squeeze(sliceAxis(y, 0, T - 1, T), 0) as Tensor,
+  }
+}
 
 /**
  * Fit an echo state network: drive the reservoir with the inputs from zero, drop the washout, and fit the readout on the
@@ -222,29 +250,7 @@ const features = (u: Value, x: Value): Value => concat([full([u.shape[0] ?? 0, 1
  * ```
  */
 export function esnFit(res: Reservoir, inputs: TensorLike, targets: TensorLike, options: EsnFitOptions = {}): EsnModel {
-  const washout = options.washout ?? 0
-  const ridge = options.ridge ?? 1e-6
-  if (!(ridge >= 0)) throw new OmaiError('value', `esnFit: ridge must be non-negative, got ${ridge}`)
-  const u = inputRows(res, inputs, 'esnFit')
-  const y0 = asTensor(targets) as Value
-  const y = y0.shape.length === 1 ? reshape(y0, [y0.shape[0] ?? 0, 1]) : y0
-  const T = u.shape[0] ?? 0
-  if (y.shape.length !== 2 || (y.shape[0] ?? 0) !== T)
-    throw new OmaiError('shape', `esnFit: ${T} inputs and targets of shape [${y0.shape.join(', ')}]`)
-  if (!Number.isInteger(washout) || washout < 0 || washout >= T)
-    throw new OmaiError('value', `esnFit: washout must be an integer in [0, ${T}), got ${washout}`)
-  const states = reservoirStates(res, u)
-  const z = features(sliceAxis(u, 0, washout, T), sliceAxis(states, 0, washout, T))
-  // The ridge normal equations (Z'Z + ridge I) W = Z'Y; `ridgeSolve` of kernel-methods is the same solve, which nn cannot import.
-  const zt = transpose(z)
-  const gram = add(matmul(zt, z), mul(eye(z.shape[1] ?? 0), ridge))
-  return {
-    reservoir: res,
-    weights: solve(gram, matmul(zt, sliceAxis(y, 0, washout, T))) as Tensor,
-    outputSize: y.shape[1] ?? 1,
-    state: squeeze(sliceAxis(states, 0, T - 1, T), 0) as Tensor,
-    last: squeeze(sliceAxis(y, 0, T - 1, T), 0) as Tensor,
-  }
+  return traceFit('esn', options, () => ridgeReadout(res, inputs, targets, options))
 }
 
 /**

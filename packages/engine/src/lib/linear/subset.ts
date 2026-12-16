@@ -218,7 +218,11 @@ export function subsetAlgorithm(data: LearnData, options: SubsetOptions = {}): A
     config: { method, criterion, maxSize, fitIntercept } as Json,
     schema: channels({
       metrics: {
-        criterion: { description: `the ${criterion} of the current subset`, quantity: 'objective' },
+        criterion: {
+          description: `the ${criterion} of the current subset`,
+          direction: criterion === 'adjusted-r2' ? 'higher' : 'lower',
+          quantity: 'objective',
+        },
         size: { description: 'the number of features in the current subset' },
       },
       tensors: { support: { role: 'state', description: 'whether each feature is in the current subset', shape: [d] } },
@@ -283,7 +287,18 @@ export function subsetAlgorithm(data: LearnData, options: SubsetOptions = {}): A
         finished: false,
       }
     },
-    done: (s) => (s.finished ? 'converged' : undefined),
+    done: (s) =>
+      s.finished
+        ? Number.isNaN(s.score) || s.score === Number.POSITIVE_INFINITY
+          ? 'diverged'
+          : 'converged'
+        : undefined,
+    reason: (_s, _t, status) =>
+      status === 'converged'
+        ? method === 'best'
+          ? 'every subset size is searched'
+          : 'no single move improves the criterion'
+        : undefined,
     observe: (s) => ({
       metrics: { criterion: s.path[s.path.length - 1]?.criterion ?? Number.NaN, size: s.subset.length },
       tensors: {

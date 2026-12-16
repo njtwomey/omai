@@ -137,7 +137,7 @@ function softplus32(x: number): number {
 // sigmoid'(x) = sigmoid(x) sigmoid(-x), which does not form 1 - sigmoid(x) (that cancels for large x). With e = e^{-|x|}
 // the two factors are 1 / (1 + e) and e / (1 + e), the very quotients `sigmoid` forms on either side of 0, from one
 // exponential.
-function sigmoidSlope(x: number): number {
+export function sigmoidSlope(x: number): number {
   const e = Math.exp(-Math.abs(x))
   const d = 1 + e
   return (1 / d) * (e / d)

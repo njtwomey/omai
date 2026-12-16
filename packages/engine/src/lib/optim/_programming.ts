@@ -6,16 +6,13 @@ import { dgemv, dpotrf, dpotrs, luFactor, luSolve } from '../numerics/linalg/ind
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { flatOf } from './_vector.ts'
 
-/**
- * The words of a programming solver's final status, for the end event's reason: what ended the run when it did not end
- * at an optimum (`undefined` for `optimal`, whose end needs none).
- */
+/** The words of a programming solver's final status, for the end event's reason. */
 export function programmingReason(
   status: 'optimal' | 'infeasible' | 'unbounded' | 'iteration limit' | 'numerical difficulties' | 'node limit',
-): string | undefined {
+): string {
   switch (status) {
     case 'optimal':
-      return undefined
+      return 'an optimal solution was found'
     case 'infeasible':
       return 'the problem is infeasible'
     case 'unbounded':

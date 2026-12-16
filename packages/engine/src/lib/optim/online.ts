@@ -372,7 +372,7 @@ const SCHEMA = channels({
     cumulativeLoss: { description: 'sum of the learner losses so far', direction: 'lower' },
     regret: { description: 'cumulative loss minus the comparator loss', direction: 'lower' },
   },
-  tensors: { play: { role: 'param', description: 'the point played' } },
+  tensors: { play: { role: 'param', description: 'the point played', shape: ['d'] } },
 })
 
 /**

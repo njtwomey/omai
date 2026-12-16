@@ -60,7 +60,7 @@ const kmeansSchema = channels({
       quantity: 'objective',
     },
     moved: {
-      description: 'squared distance the centres moved this step (-1 before the first step)',
+      description: 'squared distance the centres moved this step (none before the first step)',
       quantity: 'change',
     },
   },
@@ -221,7 +221,7 @@ export function lloydAlgorithm(
         ? toleranceStop('the squared shift of the centres was within tolerance', s.shift, tol)
         : undefined,
     observe: (s) => ({
-      metrics: { inertia: s.inertia, moved: Number.isFinite(s.shift) ? s.shift : -1 },
+      metrics: { inertia: s.inertia, ...(Number.isFinite(s.shift) ? { moved: s.shift } : {}) },
       tensors: {
         centres: { role: 'state', value: s.centres.flat(), shape: [k, m.d] },
         labels: { role: 'state', value: s.labels, shape: [m.n] },
@@ -337,7 +337,7 @@ export function miniBatchKMeansAlgorithm(
       // A state that kept no assignment of all the rows has it found from its centres, as the step would have.
       const { labels, inertia } = lazy && s.labels.length !== m.n ? nearestCentres(data, s.centres) : s
       return {
-        metrics: { inertia, moved: Number.isFinite(s.moved) ? s.moved : -1 },
+        metrics: { inertia, ...(Number.isFinite(s.moved) ? { moved: s.moved } : {}) },
         tensors: {
           centres: { role: 'state', value: s.centres.flat(), shape: [init.length, m.d] },
           labels: { role: 'state', value: labels, shape: [m.n] },

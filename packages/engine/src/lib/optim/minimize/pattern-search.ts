@@ -131,6 +131,7 @@ export function hookeJeevesAlgorithm(
     name: 'hookeJeeves',
     config: configOf({ step: step0, stepTol, shrink, maxEvaluations: maxfun }),
     schema: vectorSchema({
+      gradient: false,
       metrics: { stepSize: { description: 'largest coordinate step', quantity: 'step' } },
       messages: { move: { description: 'pattern, explore or shrink' } },
     }),
@@ -293,7 +294,10 @@ export function compassSearchAlgorithm(
       opportunistic,
       maxEvaluations: maxfun,
     }),
-    schema: vectorSchema({ metrics: { mesh: { description: 'mesh size' } } }),
+    schema: vectorSchema({
+      gradient: false,
+      metrics: { mesh: { description: 'mesh size' } },
+    }),
     init: () => {
       const x = Float64Array.from(obj.x0)
       return decide({

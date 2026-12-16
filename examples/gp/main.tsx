@@ -12,6 +12,7 @@ import { gpRegression, negativeLogMarginalLikelihood } from 'omai-engine/gp'
 import { constantKernel, productKernel, rbfKernel } from 'omai-engine/kernels'
 import { key } from 'omai-engine/random'
 import { tensor, toFlat } from 'omai-engine/tensor'
+import { Log } from 'omai-engine/trace'
 import { stillOf } from 'omai-render/views'
 import type { ExampleModule, Outcome } from '../_shared/contract.ts'
 import { Figure, Panel } from '../_shared/figure.tsx'
@@ -50,7 +51,10 @@ export function run(): Outcome<Result> {
   // The fit: L-BFGS-B on that gradient, one step at a time.
   const { data } = generate(sineCurve, { knobs: { n: 14, noise: 0.15, design: 'sorted' }, key: key(0) })
   const fitKernel = productKernel(constantKernel({ value: 1 }), rbfKernel({ lengthScale: 0.5 }))
-  const fit = gpRegression.with({ kernel: fitKernel, alpha: 0.03 }).session(data, { key: key(1) })
+  const fit = gpRegression.with({ kernel: fitKernel, alpha: 0.03 }).session(data, {
+    key: key(1),
+    logs: { 'gp/logMarginalLikelihood': Log(), 'gp/hyper': Log() },
+  })
   fit.advance()
   const describe = (t: number): string => {
     const params = fit.fittedAt(t).params

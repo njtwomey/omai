@@ -11,7 +11,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Key, key as makeKey, permutation } from '../random/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunStatus, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, channels, type RunStatus, runAlgorithm, toleranceStop } from '../trace/index.ts'
 
 /** The loss on the margin violation: the hinge (L1) or its square (L2). */
 export type DualCdLoss = 'l1' | 'l2'
@@ -182,7 +182,7 @@ export function linearSvmDualCdAlgorithm(
         },
         active: { description: 'coordinates still in the sweep' },
       },
-      tensors: { w: { role: 'param', description: 'the primal weights (then the scaled intercept)' } },
+      tensors: { w: { role: 'param', description: 'the primal weights (then the scaled intercept)', shape: ['d'] } },
     }),
     init: () => ({
       alpha: new Float64Array(p.n),
@@ -261,6 +261,10 @@ export function linearSvmDualCdAlgorithm(
       }
     },
     done: (s) => (s.converged ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('spread of the projected gradient below tolerance', s.maxViolation - s.minViolation, tol)
+        : undefined,
     observe: (s) => ({
       metrics: {
         primal: s.primal,

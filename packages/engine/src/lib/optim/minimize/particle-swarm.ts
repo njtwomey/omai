@@ -126,11 +126,12 @@ export function particleSwarmAlgorithm(
       inertia: typeof inertia === 'number' ? inertia : [...inertia],
     }),
     schema: vectorSchema({
+      gradient: false,
       metrics: {
         meanValue: { description: 'mean objective over the particles' },
         diversity: { description: 'mean distance of the particles from their centroid' },
       },
-      tensors: { positions: { role: 'state', description: 'particle positions' } },
+      tensors: { positions: { role: 'state', description: 'particle positions', shape: ['particles', 'n'] } },
     }),
     init: (key) => {
       const rng = new Generator(key)

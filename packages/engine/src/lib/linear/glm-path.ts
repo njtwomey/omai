@@ -31,13 +31,14 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
+import { type TraceTarget, traceGrid } from '../trace/index.ts'
 import { designOf, designPredictor, logGrid, matrixTensor, vectorTensor } from './design.ts'
 import { type FamilyName, familyOf, fitLinear, linearModelDefaults } from './model.ts'
 import { curveOf } from './paths.ts'
 import { penaltyFactorsOf } from './penalty-factor.ts'
 
 /** Options of {@link glmPath}. */
-export interface GlmPathOptions {
+export interface GlmPathOptions extends TraceTarget {
   /** The response family. */
   readonly family: FamilyName
   /** The link (default the family's). */
@@ -131,6 +132,21 @@ function interceptOnly(
  * ```
  */
 export function glmPath(data: LearnData, options: GlmPathOptions): GlmPath {
+  return traceGrid(
+    'glmPath',
+    options,
+    {
+      alpha: { description: 'the penalty at this point of the path' },
+      deviance: { description: 'training deviance at this penalty', direction: 'lower', quantity: 'objective' },
+      df: { description: 'number of non-zero coefficients at this penalty' },
+    },
+    () => fitGlmPath(data, options),
+    (path) => ({ alpha: path.alphas, deviance: path.deviance, df: path.df }),
+  )
+}
+
+/** The path itself, without the tape. */
+function fitGlmPath(data: LearnData, options: GlmPathOptions): GlmPath {
   const who = 'glmPath'
   const design = designOf(data, who, { offset: true })
   const { n, d } = design.x
@@ -281,8 +297,23 @@ export interface CvGlmPath {
  * ```
  */
 export function cvGlmPath(data: LearnData, options: CvGlmPathOptions): CvGlmPath {
+  return traceGrid(
+    'cvGlmPath',
+    options,
+    {
+      alpha: { description: 'the penalty at this point of the path' },
+      cvMean: { description: 'mean held-out deviance at this penalty', direction: 'lower', quantity: 'objective' },
+      cvSe: { description: 'standard error of the held-out deviance over the folds', direction: 'lower' },
+    },
+    () => crossValidateGlmPath(data, options),
+    (cv) => ({ alpha: cv.alphas, cvMean: cv.cvMean, cvSe: cv.cvSe }),
+  )
+}
+
+/** The cross-validation itself, without the tape. */
+function crossValidateGlmPath(data: LearnData, options: CvGlmPathOptions): CvGlmPath {
   const who = 'cvGlmPath'
-  const path = glmPath(data, options)
+  const path = fitGlmPath(data, options)
   const design = designOf(data, who, { offset: true })
   const { family, link } = familyOf(
     linearModelDefaults({
@@ -299,7 +330,7 @@ export function cvGlmPath(data: LearnData, options: CvGlmPathOptions): CvGlmPath
   for (const fold of folds) {
     const train = takeData(data, fold.train)
     const test = takeData(data, fold.test)
-    const trained = glmPath(train, { ...options, alphas: path.alphas })
+    const trained = fitGlmPath(train, { ...options, alphas: path.alphas })
     const testDesign = designOf(test, who, { offset: true })
     const yTest = vectorTensor(testDesign.y)
     const wTest = vectorTensor(testDesign.w)

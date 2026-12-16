@@ -126,13 +126,13 @@ export function bistochasticNormalizeAlgorithm(
       const change = next.flatMap((r, i) => r.map((v, j) => v - (s.matrix[i]?.[j] ?? 0)))
       return { matrix: next, distance: dnrm2(change) }
     },
-    done: (s) => (s.distance < tol ? 'converged' : undefined),
+    done: (s) => (Number.isNaN(s.distance) ? 'diverged' : s.distance < tol ? 'converged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged'
         ? toleranceStop('the last scaling changed the matrix by less than the tolerance', s.distance, tol)
         : undefined,
     observe: (s) => ({
-      metrics: { distance: Number.isFinite(s.distance) ? s.distance : -1 },
+      metrics: Number.isFinite(s.distance) ? { distance: s.distance } : {},
       tensors: { matrix: { role: 'state', value: s.matrix.flat(), shape: [n, d] } },
     }),
     serialise: (s) => stateToJson(s),

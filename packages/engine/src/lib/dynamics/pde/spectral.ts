@@ -19,6 +19,7 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
 import type { PdeTraceOptions } from './finite-difference.ts'
 
@@ -415,7 +416,10 @@ export function spectralEtdrk4Algorithm(
   return {
     name: 'spectral-etdrk4',
     config: { dt: h, tEnd: options.tEnd, n, steps },
-    schema: channels({ metrics: { t: { description: 'time' }, norm: { description: 'the L2 norm of u' } } }),
+    schema: withContract(
+      channels({ metrics: { t: { description: 'time' }, norm: { description: 'the L2 norm of u' } } }),
+      spectralContract,
+    ),
     init: () => ({ step: 0, v: v0, t: 0, ts: [0], us: [Float64Array.from(u0)], failed: false }),
     step: (s, ctx) => {
       const v = s.v

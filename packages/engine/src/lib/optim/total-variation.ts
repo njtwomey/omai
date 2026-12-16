@@ -32,7 +32,14 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type RunOptions,
+  runAlgorithm,
+  toleranceStop,
+} from '../trace/index.ts'
 
 /** Condat's direct algorithm (2013) for argmin_x |x - y|^2 / 2 + lambda sum_k |x_{k+1} - x_k|. */
 function condat(input: ArrayLike<number>, lambda: number): Float64Array {
@@ -314,12 +321,33 @@ export function tv2dAlgorithm(b: TensorLike, lambda: number, options: Tv2dOption
         if (j < n - 1) q[i * (n - 1) + j] = c / scale
       }
   }
+  /** |x - b|^2 / 2 + lambda TV(x), with the differences beyond the last row and column zero. */
+  const objective = (x: Float64Array): number => {
+    let fit = 0
+    let tv = 0
+    for (let i = 0; i < m; i++)
+      for (let j = 0; j < n; j++) {
+        const v = x[i * n + j] ?? 0
+        fit += (v - (bv[i * n + j] ?? 0)) ** 2
+        const down = i < m - 1 ? (x[(i + 1) * n + j] ?? 0) - v : 0
+        const across = j < n - 1 ? (x[i * n + j + 1] ?? 0) - v : 0
+        tv += isotropic ? Math.hypot(down, across) : Math.abs(down) + Math.abs(across)
+      }
+    return 0.5 * fit + lambda * tv
+  }
   return {
     name: 'tv2d',
     config: { lambda, isotropic, tol } as Json,
     schema: channels({
-      metrics: { change: { description: 'relative change of the image', quantity: 'change' } },
-      tensors: { x: { role: 'state', description: 'current image' } },
+      metrics: {
+        objective: {
+          description: '|x - b|^2 / 2 + lambda TV(x) at the current image',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        change: { description: 'relative change of the image', quantity: 'change' },
+      },
+      tensors: { x: { role: 'state', description: 'current image', shape: ['m', 'n'] } },
     }),
     init: () => {
       const p = new Float64Array((m - 1) * n)
@@ -351,9 +379,13 @@ export function tv2dAlgorithm(b: TensorLike, lambda: number, options: Tv2dOption
       }
       return { p, q, r, s, t, x: xNew, change: Math.sqrt(d) / Math.max(Math.sqrt(nx), 1e-300) }
     },
-    done: (st) => (st.change <= tol ? 'converged' : undefined),
+    done: (st) => divergedIfNotFinite(st.x) ?? (st.change <= tol ? 'converged' : undefined),
+    reason: (st, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('relative change of the image below tolerance', st.change, tol)
+        : undefined,
     observe: (st) => ({
-      metrics: { change: st.change },
+      metrics: { objective: objective(st.x), change: st.change },
       tensors: { x: { role: 'state', value: st.x, shape: [m, n] } },
     }),
   }

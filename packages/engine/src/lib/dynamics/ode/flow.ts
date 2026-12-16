@@ -10,6 +10,7 @@ import { type Json, OmaiError } from '../../base/index.ts'
 import type { TensorLike } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  channels,
   divergedIfNotFinite,
   type RunStatus,
   type StepContext,
@@ -54,7 +55,7 @@ export interface FlowOptions<K extends string> {
 /**
  * Integrate a vector field at a fixed step as a stepped algorithm: the state is flat numbers (so it serialises), each
  * step is one step of the Runge-Kutta method, and whatever `observe` logs goes on the tape (the paths are the caller's,
- * typed by `K`).
+ * typed by `K`). With no `observe` the tape holds the time `t` and the state `y`.
  *
  * @param field - The vector field dy/dt = f(t, y).
  * @param y0 - The initial state.
@@ -86,6 +87,19 @@ export function flowAlgorithm<K extends string = string>(
   return {
     name: options.name ?? 'flow',
     config: { ...(options.config ?? {}), dt, steps, method: method.name, t0 },
+    // A caller that says what to log (`observe`) has its own paths; otherwise the time and state are the tape.
+    ...(options.observe === undefined
+      ? {
+          schema: channels({
+            metrics: { t: { description: 'the time reached' } },
+            tensors: { y: { role: 'state' as const, description: 'the state at t', shape: ['n'] } },
+          }),
+          observe: (s: FlowState) => ({
+            metrics: { t: s.t },
+            tensors: { y: { role: 'state' as const, value: s.y, shape: [s.y.length] } },
+          }),
+        }
+      : {}),
     init: () => ({ t: t0, step: 0, y: numbersOf(start).slice() }),
     step: (s, ctx) => {
       const next = numbersOf(rkStep(field, s.t, fromNumbers(s.y, shape), dt, method)).slice()

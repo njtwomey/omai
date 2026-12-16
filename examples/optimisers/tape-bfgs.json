@@ -21,6 +21,7 @@
           },
           "gradNorm": {
             "description": "infinity norm of the gradient",
+            "direction": "lower",
             "quantity": "stationarity"
           },
           "step": {
@@ -39,11 +40,13 @@
         "tensors": {
           "x": {
             "role": "param",
-            "description": "current iterate"
+            "description": "current iterate",
+            "shape": ["n"]
           },
           "grad": {
             "role": "grad",
-            "description": "gradient at the iterate"
+            "description": "gradient at the iterate",
+            "shape": ["n"]
           }
         },
         "messages": {

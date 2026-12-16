@@ -7,7 +7,7 @@ import { maxOf } from '../base/index.ts'
 import { ddot, dgesv } from '../numerics/linalg/index.ts'
 import { type Algorithm, runStatusOf } from '../trace/index.ts'
 import { rethrowUnless } from './_catch.ts'
-import { basisDuals, LP_SCHEMA, lpConfig } from './_lp.ts'
+import { basisDuals, lpConfig, SIMPLEX_SCHEMA } from './_lp.ts'
 import { programmingReason } from './_programming.ts'
 import {
   fromStandard,
@@ -264,7 +264,7 @@ export function simplexAlgorithm(form: StandardForm, options: LinprogOptions = {
   return {
     name: 'simplex',
     config: lpConfig(options),
-    schema: LP_SCHEMA,
+    schema: SIMPLEX_SCHEMA,
     init: () => {
       const basis = new Int32Array(m)
       let nArt = 0
@@ -415,8 +415,11 @@ export function simplexAlgorithm(form: StandardForm, options: LinprogOptions = {
       const width = s.cols + 1
       const last = s.path[s.path.length - 1]
       const value = -(s.tableau[s.rows * width + s.cols] ?? 0)
+      let optimality = 0
+      for (let j = 0; j < s.cols; j++) optimality = Math.max(optimality, -(s.tableau[s.rows * width + j] ?? 0))
       return {
         metrics: {
+          optimality,
           phase: s.phase,
           ...(s.phase === 1 ? { infeasibility: value } : {}),
           ...(last === undefined ? {} : { objective: last.objective }),

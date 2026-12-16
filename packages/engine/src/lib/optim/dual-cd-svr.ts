@@ -10,7 +10,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Key, key as makeKey, permutation } from '../random/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunStatus, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, channels, type RunStatus, runAlgorithm, toleranceStop } from '../trace/index.ts'
 
 /** The loss on the residual outside the tube: the epsilon-insensitive (L1) or its square (L2). */
 export type DualCdSvrLoss = 'l1' | 'l2'
@@ -148,7 +148,7 @@ export function linearSvrDualCdAlgorithm(
           quantity: 'stationarity',
         },
       },
-      tensors: { w: { role: 'param', description: 'the primal weights (then the scaled intercept)' } },
+      tensors: { w: { role: 'param', description: 'the primal weights (then the scaled intercept)', shape: ['d'] } },
     }),
     init: () => {
       const beta = new Float64Array(n)
@@ -182,6 +182,10 @@ export function linearSvrDualCdAlgorithm(
       return { beta, w, sweep: s.sweep + 1, violation: worst, ...objectives(beta, w), converged: worst <= tol }
     },
     done: (s) => (s.converged ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('largest violation of the optimality conditions below tolerance', s.violation, tol)
+        : undefined,
     observe: (s) => ({
       metrics: {
         primal: s.primal,

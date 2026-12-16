@@ -23,7 +23,8 @@ describe('hdbscanAlgorithm', () => {
     const alg = hdbscanAlgorithm(twoGroups, { minClusterSize: 3 })
     const run = runAlgorithm(alg, { maxSteps: 100 })
     const r = hdbscan(twoGroups, { minClusterSize: 3 })
-    expect(run.status).toBe('converged')
+    // The phases are a fixed pipeline: nothing was tested, so the run is completed, not converged.
+    expect(run.status).toBe('completed')
     expect(run.state.phase).toBe('done')
     expect([...run.state.labels]).toEqual(r.labels)
     expect([...run.state.labels]).toEqual([0, 0, 0, 0, 0, 1, 1, 1, 1, 1])

@@ -15,7 +15,15 @@ import { foldIn, type Key, key as makeKey, permutation } from '../random/index.t
 import { dict, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
 import { primalOf, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  stateFromJson,
+  stateToJson,
+  toleranceStop,
+  traceFit,
+} from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
 import {
@@ -211,7 +219,9 @@ export function theilSenAlgorithm(
       for (let j = 0; j < p; j++) move += ((next[j] ?? 0) - (s.median[j] ?? 0)) ** 2
       return { median: next, change: Math.sqrt(move), iterations: s.iterations + 1 }
     },
-    done: (s) => (s.change < tol ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.median) ?? (s.change < tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('move of the spatial median below tolerance', s.change, tol) : undefined,
     observe: (s) => ({
       metrics: { change: Number.isFinite(s.change) ? s.change : 0 },
       tensors: { coefficients: { role: 'param', value: s.median, shape: [p] } },
@@ -464,7 +474,9 @@ export function huberAlgorithm(design: Design, options: HuberOptions = {}): Algo
         iterations: s.iterations + 1,
       }
     },
-    done: (s) => (s.change <= tol ? 'converged' : undefined),
+    done: (s, t) => (t > 0 && !Number.isFinite(s.objective) ? 'diverged' : s.change <= tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('largest parameter change below tolerance', s.change, tol) : undefined,
     observe: (s) => ({
       metrics: { objective: s.objective, scale: s.scale, change: Number.isFinite(s.change) ? s.change : 0 },
       tensors: { coefficients: { role: 'param', value: s.coef, shape: [d] } },
@@ -704,7 +716,7 @@ export function quantileRegressor(
           quantile: real(0.01, 0.99, { default: h.quantile }),
           alpha: real(0, Math.max(10, h.alpha), { default: h.alpha }),
         }),
-      fit: (data, h) => quantileRegression(data, h),
+      fit: (data, h, options) => traceFit('quantile-regressor', options, () => quantileRegression(data, h)),
       chain: (p) => affineChain(p.coef, p.intercept, 'quantileRegressor'),
       verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },

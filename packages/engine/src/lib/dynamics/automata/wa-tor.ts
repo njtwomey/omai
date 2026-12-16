@@ -55,7 +55,10 @@ export const waTorContract: Contract<WaTorState, WaTorPath> = defineContract({
   'world/board': tensor({ role: 'state', shape: ['height', 'width'], description: '0 water, 1 fish, 2 shark' }),
   'world/fish': scalar({ description: 'fish alive' }),
   'world/sharks': scalar({ description: 'sharks alive' }),
-  'world/extinct': event({ context: { species: 'fish or sharks', step: 'when the last one died' } }),
+  'world/extinct': event({
+    description: 'the last of a species died',
+    context: { species: 'fish or sharks', step: 'when the last one died' },
+  }),
 })
 
 /**

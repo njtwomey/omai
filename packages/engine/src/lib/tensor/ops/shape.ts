@@ -15,7 +15,7 @@ import { broadcastShapes, formatShape, normaliseAxis, type Shape, shapesEqual, s
 import type { Tensor, TensorLike } from '../tensor.ts'
 import type { Value } from '../traced.ts'
 import { asDtype, coerce2, integerOrThrow, val } from './_coerce.ts'
-import { fixedReshape } from './_fixed.ts'
+import { fixedBroadcastTo, fixedConcat, fixedReshape, fixedSplit, fixedTranspose } from './_fixed.ts'
 import { slice, take } from './indexing.ts'
 import { sum } from './reduce.ts'
 
@@ -45,6 +45,7 @@ const transposePrimitive: Primitive<{ readonly perm: readonly number[] }> = defi
 }>({
   name: 'transpose',
   linear: true,
+  fixed: fixedTranspose,
   abstractEval: (xs, p) => [{ shape: p.perm.map((a) => arg(xs, 0).shape[a] ?? 1), dtype: arg(xs, 0).dtype }],
   impl: (xs, p) => [arg(xs, 0).backend.transpose(arg(xs, 0), p.perm)],
   jvp: (_xs, ts, p) => {
@@ -66,6 +67,7 @@ const transposePrimitive: Primitive<{ readonly perm: readonly number[] }> = defi
 const broadcastPrimitive: Primitive<{ readonly shape: Shape }> = definePrimitive<{ readonly shape: Shape }>({
   name: 'broadcastTo',
   linear: true,
+  fixed: fixedBroadcastTo,
   abstractEval: (xs, p) => [{ shape: p.shape, dtype: arg(xs, 0).dtype }],
   impl: (xs, p) => [arg(xs, 0).backend.broadcastTo(arg(xs, 0), p.shape)],
   jvp: (_xs, ts, p) => {
@@ -91,6 +93,7 @@ interface ConcatParams {
 const concatPrimitive: Primitive<ConcatParams> = definePrimitive<ConcatParams>({
   name: 'concat',
   linear: true,
+  fixed: fixedConcat,
   abstractEval: (xs, p) => {
     const first = arg(xs, 0)
     const total = xs.reduce((acc, x) => acc + (x.shape[p.axis] ?? 0), 0)
@@ -137,6 +140,7 @@ interface SplitParams {
 const splitPrimitive: Primitive<SplitParams> = definePrimitive<SplitParams>({
   name: 'split',
   linear: true,
+  fixed: fixedSplit,
   abstractEval: (xs, p) => {
     const x = arg(xs, 0)
     return p.sizes.map((size) => ({ shape: x.shape.map((n, a) => (a === p.axis ? size : n)), dtype: x.dtype }))

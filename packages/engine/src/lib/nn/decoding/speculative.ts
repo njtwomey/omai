@@ -10,6 +10,7 @@ import { categorical, foldIn, type Key, key as makeKey, uniform } from '../../ra
 import type { Tensor } from '../../tensor/index.ts'
 import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
 import type { LanguageModel } from '../language-model.ts'
+import { endOfDecoding } from './_end.ts'
 import { eosOf, promptIds, scoreNext } from './_shared.ts'
 import { logProbs } from './processors.ts'
 
@@ -207,6 +208,8 @@ export function speculativeAlgorithm(
       }
     },
     done: (s) => (s.finished === undefined ? undefined : 'completed'),
+    reason: (s, _t, status) =>
+      status === 'completed' && s.finished !== undefined ? endOfDecoding(s.finished, maxNew) : undefined,
   }
 }
 

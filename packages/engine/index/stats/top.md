@@ -60,7 +60,7 @@ Part of [stats](../stats.md).
 - function `powerTTest`: The power of a t test. `src/lib/stats/power.ts:48` `omai-engine/stats`
 - function `quantile`: Sample quantiles by any of the nine Hyndman-Fan definitions. `src/lib/stats/quantiles.ts:150` `omai-engine/stats`
 - function `rankdata`: Rank data. `src/lib/stats/ranks.ts:52` `omai-engine/stats`
-- function `ransac`: Robust fitting by RANSAC with any model. `src/lib/stats/robust.ts:423` `omai-engine/stats`
+- function `ransac`: Robust fitting by RANSAC with any model. `src/lib/stats/robust.ts:429` `omai-engine/stats`
 - function `rolloutValues`: Monte Carlo value of prefixes from rollouts: estimate, standard error, any-success label. `src/lib/stats/answer-selection.ts:307` `omai-engine/stats`
 - function `sampleSizeProportions`: The sample size giving the two-sample proportion test a target power. `src/lib/stats/power.ts:145` `omai-engine/stats`
 - function `sampleSizeTTest`: The sample size giving a t test a target power. `src/lib/stats/power.ts:92` `omai-engine/stats`

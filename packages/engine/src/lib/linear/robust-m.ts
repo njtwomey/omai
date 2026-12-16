@@ -13,7 +13,7 @@ import { ndtr } from '../numerics/special/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { median, medianAbsoluteDeviation } from '../stats/index.ts'
 import { item } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
 import {
@@ -84,6 +84,46 @@ export function robustWeight(norm: RobustLinearNorm, u: number, c: number = robu
     }
     case 'cauchy':
       return 1 / (1 + (a / c) ** 2)
+  }
+}
+
+/**
+ * The loss `rho(u)` of a robust norm at a scaled residual `u`: the integral of `u * robustWeight(u)` from 0, which the
+ * M-estimate minimises the sum of over the rows.
+ *
+ * @param norm - The norm.
+ * @param u - The residual divided by the scale.
+ * @param c - The tuning constant (default {@link robustNormDefaults}).
+ * @returns The loss, at least 0.
+ * @example
+ * ```ts
+ * import { robustRho } from 'omai-engine/linear'
+ * robustRho('huber', 1, 2) // => 0.5
+ * robustRho('huber', 3, 2) // => 4
+ * robustRho('tukey', 100, 6) // => 6
+ * ```
+ */
+export function robustRho(norm: RobustLinearNorm, u: number, c: number = robustNormDefaults[norm]): number {
+  const a = Math.abs(u)
+  switch (norm) {
+    case 'huber':
+      return a <= c ? (a * a) / 2 : c * a - (c * c) / 2
+    case 'tukey': {
+      const t = Math.max(0, 1 - (a / c) ** 2)
+      return ((c * c) / 6) * (1 - t ** 3)
+    }
+    case 'hampel': {
+      const lo = c / 4
+      const mid = c / 2
+      if (a <= lo) return (a * a) / 2
+      if (a <= mid) return lo * a - (lo * lo) / 2
+      const rest = Math.max(0, (c - a) / (c - mid))
+      return lo * mid - (lo * lo) / 2 + ((lo * (c - mid)) / 2) * (1 - rest * rest)
+    }
+    case 'andrews':
+      return c * c * (1 - Math.cos(Math.min(a / c, Math.PI)))
+    case 'cauchy':
+      return ((c * c) / 2) * Math.log1p((a / c) ** 2)
   }
 }
 
@@ -238,11 +278,27 @@ export function robustLinearAlgorithm(design: Design, options: RobustLinearOptio
     const r = residualsAt(coef, 0)
     return { coef, intercept: fitIntercept ? median(r) : 0 }
   }
+  /** The weighted mean loss of the rows at the state's coefficients and scale. */
+  const meanLoss = (s: RobustLinearState): number => {
+    const r = residualsAt(s.coef, s.intercept)
+    let total = 0
+    let weight = 0
+    for (let i = 0; i < n; i++) {
+      total += (design.w[i] ?? 0) * robustRho(norm, (r[i] ?? 0) / s.scale, c)
+      weight += design.w[i] ?? 0
+    }
+    return total / weight
+  }
   return {
     name: 'robust-linear-model',
     config: { norm, c, scale: scaleKind, fitIntercept, tol },
     schema: channels({
       metrics: {
+        objective: {
+          description: 'the mean loss of the residuals over the scale at this step',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         scale: { description: 'the estimated scale of the errors' },
         change: { description: 'the largest coefficient change', direction: 'lower', quantity: 'change' },
         rejected: { description: 'rows with weight zero' },
@@ -265,11 +321,18 @@ export function robustLinearAlgorithm(design: Design, options: RobustLinearOptio
       return stateAt(fit.coef, fit.intercept, change, s.iterations + 1)
     },
     done: (s) => {
+      if (!Number.isFinite(s.scale) || s.coef.some((v) => !Number.isFinite(v))) return 'diverged'
       const size = 1 + s.coef.reduce((a, v) => Math.max(a, Math.abs(v)), 0)
       return s.change <= tol * size ? 'converged' : undefined
     },
+    reason: (s, _t, status) => {
+      if (status !== 'converged') return undefined
+      const size = 1 + s.coef.reduce((a, v) => Math.max(a, Math.abs(v)), 0)
+      return toleranceStop('largest coefficient change below tolerance', s.change, tol * size)
+    },
     observe: (s) => ({
       metrics: {
+        objective: meanLoss(s),
         scale: s.scale,
         change: Number.isFinite(s.change) ? s.change : 0,
         rejected: s.weights.reduce((a, w) => a + (w === 0 ? 1 : 0), 0),

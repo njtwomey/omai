@@ -996,7 +996,8 @@
         "numSteps": 12,
         "energy": 3.450853440476455,
         "stepSize": 0.28983420499580126
-      }
+      },
+      "reason": "maximum number of iterations (300) reached"
     },
     {
       "type": "end",

@@ -45,6 +45,30 @@ function contrast(fun: IcaContrast, wx: readonly number[]): { g: number[]; gPrim
   return { g, gPrimeMean: s / wx.length }
 }
 
+/** E[G(v)] of a standard normal v, for each contrast function G. */
+const NORMAL_CONTRAST: Readonly<Record<IcaContrast, number>> = {
+  logcosh: 0.374567207491438,
+  exp: -Math.SQRT1_2,
+  cube: 0.75,
+}
+
+/** The contrast function G itself, of which {@link contrast} gives the derivative. */
+function potential(fun: IcaContrast, v: number): number {
+  if (fun === 'logcosh') return Math.abs(v) + Math.log1p(Math.exp(-2 * Math.abs(v))) - Math.LN2
+  return fun === 'exp' ? -Math.exp(-(v * v) / 2) : (v * v * v * v) / 4
+}
+
+/** The approximate negentropy of the sources `wx`, summed: (E[G(y)] - E[G(normal)])^2 per row. */
+function negentropy(fun: IcaContrast, wx: readonly (readonly number[])[]): number {
+  let total = 0
+  for (const row of wx) {
+    let mean = 0
+    for (const v of row) mean += potential(fun, v)
+    total += (mean / row.length - NORMAL_CONTRAST[fun]) ** 2
+  }
+  return total
+}
+
 /**
  * Symmetric decorrelation (W W^T)^(-1/2) W, by the eigendecomposition of `numerics/linalg`.
  *
@@ -69,13 +93,30 @@ export interface FastIcaState {
   readonly w: number[][]
   /** max | |diag(W_new W^T)| - 1 | of the last step (a large number before the first). */
   readonly change: number
+  /** Deflation: the fixed-point iterations that found the last component. */
+  readonly rounds?: number
 }
 
 const icaSchema = channels({
   metrics: {
+    negentropy: {
+      description: 'the approximate negentropy of the sources, which the fixed point maximises',
+      direction: 'higher',
+      quantity: 'objective',
+    },
     change: { description: 'how far the unmixing rows turned this step (large before the first)', quantity: 'change' },
   },
   tensors: { unmixing: { role: 'state', description: 'the unmixing matrix of the whitened data', shape: ['k', 'k'] } },
+})
+
+/** Deflation emits the rows found so far, and counts the inner iterations that found the last. */
+const deflationSchema = channels({
+  ...icaSchema,
+  metrics: {
+    ...icaSchema.metrics,
+    rounds: { description: 'fixed-point iterations that found the component of this step' },
+  },
+  tensors: { unmixing: { role: 'state', description: 'the unmixing rows found so far', shape: ['j', 'k'] } },
 })
 
 /**
@@ -126,7 +167,10 @@ export function fastIcaAlgorithm(
         ? toleranceStop('the unmixing turned by less than the tolerance', s.change, tol)
         : undefined,
     observe: (s) => ({
-      metrics: s.change === Number.MAX_VALUE ? {} : { change: s.change },
+      metrics: {
+        negentropy: negentropy(fun, mm(s.w, z)),
+        ...(s.change === Number.MAX_VALUE ? {} : { change: s.change }),
+      },
       tensors: { unmixing: { role: 'state', value: s.w.flat(), shape: [k, k] } },
     }),
     serialise: (s) => stateToJson(s),
@@ -166,7 +210,7 @@ export function fastIcaDeflationAlgorithm(
   return {
     name: 'fast-ica-deflation',
     config: { fun, tol, maxIter },
-    schema: icaSchema,
+    schema: deflationSchema,
     init: () => ({ w: [], change: Number.MAX_VALUE }),
     step: (s) => {
       const j = s.w.length
@@ -176,7 +220,9 @@ export function fastIcaDeflationAlgorithm(
       }
       let w = unit(init[j] ?? [])
       let change = Number.MAX_VALUE
+      let rounds = 0
       for (let it = 0; it < maxIter; it++) {
+        rounds++
         const wx = zt.map((col) => col.reduce((a, v, q) => a + v * (w[q] ?? 0), 0))
         const { g, gPrimeMean } = contrast(fun, wx)
         let w1 = w.map((_, q) => {
@@ -193,13 +239,16 @@ export function fastIcaDeflationAlgorithm(
         w = w1
         if (change < tol) break
       }
-      return { w: [...s.w, w], change }
+      return { w: [...s.w, w], change, rounds }
     },
     done: (s) => (s.w.length >= k ? 'completed' : undefined),
     reason: (s, _t, status) =>
       status === 'completed' ? `${s.w.length} ${s.w.length === 1 ? 'component' : 'components'} found` : undefined,
     observe: (s) => ({
-      metrics: s.change === Number.MAX_VALUE ? {} : { change: s.change },
+      metrics:
+        s.w.length === 0 || s.rounds === undefined
+          ? {}
+          : { negentropy: negentropy(fun, mm(s.w, z)), change: s.change, rounds: s.rounds },
       tensors: { unmixing: { role: 'state', value: s.w.flat(), shape: [s.w.length, k] } },
     }),
     serialise: (s) => stateToJson(s),

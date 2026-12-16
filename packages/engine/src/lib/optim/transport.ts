@@ -19,7 +19,14 @@ import {
   type TensorLike,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  type RunOptions,
+  type RunStatus,
+  runAlgorithm,
+  toleranceStop,
+} from '../trace/index.ts'
 import { flatOf } from './_vector.ts'
 
 /** A transport problem's data as plain arrays. */
@@ -190,6 +197,8 @@ function emdCost(p: Problem, flow: Float64Array): number {
  */
 export function emdAlgorithm(a: TensorLike, b: TensorLike, cost: TensorLike): Algorithm<EmdState> {
   const p = problem(a, b, cost, 'emd')
+  // The potentials are found by walking the basis tree, which does not end over a cost that is not a number.
+  if (!p.m.every(Number.isFinite)) throw new OmaiError('value', 'emd: the cost must be finite')
   const scale = p.m.reduce((s, v) => Math.max(s, Math.abs(v)), 0)
   const tol = 1e-12 * Math.max(scale, 1)
   const evaluate = (
@@ -236,6 +245,11 @@ export function emdAlgorithm(a: TensorLike, b: TensorLike, cost: TensorLike): Al
           quantity: 'objective',
         },
         reducedCost: { description: 'reduced cost of the entering cell' },
+        optimality: {
+          description: 'how negative the most negative reduced cost is: zero when the plan is optimal',
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
       },
     }),
     init: () => {
@@ -271,7 +285,11 @@ export function emdAlgorithm(a: TensorLike, b: TensorLike, cost: TensorLike): Al
       return evaluate(basis, flow, degenerate)
     },
     done: (s) => (s.optimal ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { cost: s.cost, reducedCost: s.reducedCost } }),
+    reason: (_s, _t, status) =>
+      status === 'converged' ? 'no cell has a negative reduced cost: the plan is optimal' : undefined,
+    observe: (s) => ({
+      metrics: { cost: s.cost, reducedCost: s.reducedCost, optimality: Math.max(0, -s.reducedCost) },
+    }),
   }
 }
 
@@ -421,10 +439,10 @@ export function sinkhornAlgorithm(
     name: 'sinkhorn',
     config: { reg, method, tol } as Json,
     schema: channels({
-      metrics: { marginalError: { description: '|P^T 1 - b|_2', direction: 'lower' } },
+      metrics: { marginalError: { description: '|P^T 1 - b|_2', direction: 'lower', quantity: 'stationarity' } },
       tensors: {
-        f: { role: 'state', description: 'source potential' },
-        g: { role: 'state', description: 'target potential' },
+        f: { role: 'state', description: 'source potential', shape: ['n'] },
+        g: { role: 'state', description: 'target potential', shape: ['k'] },
       },
     }),
     init: () => ({ f: new Float64Array(p.n), g: new Float64Array(p.k), marginalError: Infinity }),
@@ -455,6 +473,8 @@ export function sinkhornAlgorithm(
       return { f, g, marginalError }
     },
     done: (s) => (s.marginalError <= tol ? 'converged' : Number.isNaN(s.marginalError) ? 'diverged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('marginal error below tolerance', s.marginalError, tol) : undefined,
     observe: (s) => ({
       metrics: { marginalError: s.marginalError },
       tensors: { f: { role: 'state', value: s.f }, g: { role: 'state', value: s.g } },
@@ -633,10 +653,12 @@ export function sinkhornUnbalancedAlgorithm(
     name: 'sinkhornUnbalanced',
     config: { reg, regM, tol, reference: options.reference ?? 'product' } as Json,
     schema: channels({
-      metrics: { marginalError: { description: 'relative change of the scalings', direction: 'lower' } },
+      metrics: {
+        marginalError: { description: 'relative change of the scalings', direction: 'lower', quantity: 'change' },
+      },
       tensors: {
-        f: { role: 'state', description: 'source potential' },
-        g: { role: 'state', description: 'target potential' },
+        f: { role: 'state', description: 'source potential', shape: ['n'] },
+        g: { role: 'state', description: 'target potential', shape: ['k'] },
       },
     }),
     init: () => ({ f: new Float64Array(p.n), g: new Float64Array(p.k), marginalError: Infinity }),
@@ -646,6 +668,10 @@ export function sinkhornUnbalancedAlgorithm(
       return { f, g, marginalError: 0.5 * (relChange(f, s.f) + relChange(g, s.g)) }
     },
     done: (s) => (s.marginalError < tol ? 'converged' : Number.isNaN(s.marginalError) ? 'diverged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('relative change of the scalings below tolerance', s.marginalError, tol)
+        : undefined,
     observe: (s) => ({
       metrics: { marginalError: s.marginalError },
       tensors: { f: { role: 'state', value: s.f }, g: { role: 'state', value: s.g } },

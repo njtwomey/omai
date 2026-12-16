@@ -47,6 +47,8 @@ import {
   stateFromJson,
   stateToJson,
   tensor as tensorSource,
+  channels as traceChannels,
+  withContract,
 } from '../trace/index.ts'
 import type { Params } from './module/module.ts'
 import { gptqOrders } from './quantise-options.ts'
@@ -361,14 +363,20 @@ export interface QuantisedWeight {
 }
 
 /** The paths {@link gptqAlgorithm} logs. */
-export type GptqPath = 'quant/column' | 'quant/error' | 'quant/weights'
+export type GptqPath = 'quant/column' | 'quant/error' | 'quant/loss' | 'quant/weights'
 
-/** What a stepped GPTQ logs: the column quantised, its rounding error, and the weight as it stands. */
+/** What a stepped GPTQ logs: the column quantised, its rounding error, the loss so far and the weight as it stands. */
 export const gptqContract: Contract<unknown, GptqPath> = defineContract({
   'quant/column': scalar({ description: 'the column quantised at this step (a column of the original weight)' }),
   'quant/error': scalar({
     description: 'the squared rounding error of the column, summed over rows, before compensation',
     direction: 'lower',
+  }),
+  'quant/loss': scalar({
+    description:
+      'the damped calibration error (2/n)||X E||^2 + lambda ||E||^2 over the columns quantised so far (E the change of the weight)',
+    direction: 'lower',
+    quantity: 'objective',
   }),
   'quant/weights': tensorSource({
     role: 'state',
@@ -386,6 +394,11 @@ export interface GptqState {
   readonly work: Float64Array
   readonly quantised: Float64Array
   readonly codes: Int32Array
+  /**
+   * The damped calibration error of the columns done: with H = U^-1 U^-T the change of a row is t U, t the rounding
+   * errors over the diagonal of U, so e H e^T = |t|^2 and each column adds its own term.
+   */
+  readonly loss?: number
 }
 
 // A NaN or an infinity in the weight or the calibration inputs would be quantised and spread as if it were a number.
@@ -453,6 +466,7 @@ function gptqRun(
       work: Float64Array.from(wp),
       quantised: new Float64Array(rows * cols),
       codes: new Int32Array(rows * cols),
+      loss: 0,
     }),
     step: (s, ctx) => {
       const { j } = s
@@ -477,8 +491,10 @@ function gptqRun(
         codes[r * cols + j] = qv[r] ?? 0
         for (let k = j + 1; k < cols; k++) work[r * cols + k] = (work[r * cols + k] ?? 0) - err * (u[j * cols + k] ?? 0)
       }
+      const loss = (s.loss ?? 0) + squared / (d * d)
       ctx.log('quant/column', order[j] ?? j)
       ctx.log('quant/error', squared)
+      ctx.log('quant/loss', loss)
       if (ctx.wants('quant/weights')) {
         const shown = Float64Array.from(work, (v, i) => (i % cols <= j ? (quantised[i] ?? 0) : v))
         ctx.log(
@@ -490,9 +506,14 @@ function gptqRun(
           ),
         )
       }
-      return { j: j + 1, work, quantised, codes }
+      return { j: j + 1, work, quantised, codes, loss }
     },
     done: (s) => (s.j >= cols ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${cols} columns quantised` : undefined),
+    schema: withContract(
+      traceChannels({ metrics: { columns: { description: 'columns quantised so far' } } }),
+      gptqContract,
+    ),
     observe: (s) => ({ metrics: { columns: s.j } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as GptqState,
@@ -663,6 +684,11 @@ function awqRun(
       return next
     },
     done: (s) => (s.g > grid ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${grid + 1} exponents of the grid tried` : undefined),
+    schema: withContract(
+      traceChannels({ metrics: { error: { description: 'the least output error so far', direction: 'lower' } } }),
+      awqContract,
+    ),
     observe: (s) => (s.bestAlpha < 0 ? {} : { metrics: { error: s.bestError } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as AwqState,

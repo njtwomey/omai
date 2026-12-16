@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
 import { finiteVectorFrom, matrixFrom, vectorFrom } from './_programming.ts'
 import { denseMatrix, type SmoMatrix } from './_smo-matrix.ts'
 import { TAU, updatePair } from './_smo-update.ts'
@@ -200,7 +200,7 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
     schema: channels({
       metrics: {
         objective: { description: 'dual objective 1/2 a^T Q a + p^T a', direction: 'lower', quantity: 'objective' },
-        violation: { description: 'maximal KKT violation m(a) - M(a)', quantity: 'stationarity' },
+        violation: { description: 'maximal KKT violation m(a) - M(a)', direction: 'lower', quantity: 'stationarity' },
         activeSize: { description: 'variables not shrunk' },
         support: { description: 'variables with alpha > 0' },
         ...(recordBias
@@ -210,7 +210,7 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
             }
           : {}),
       },
-      tensors: { alpha: { role: 'param', description: 'the dual variables' } },
+      tensors: { alpha: { role: 'param', description: 'the dual variables', shape: ['n'] } },
       messages: { workingSet: { description: 'the working pair (i, j) of a step' } },
     }),
     init: () => {
@@ -289,6 +289,10 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
       }
     },
     done: (s) => (s.finished ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('largest violation of the optimality conditions below tolerance', s.violation, eps)
+        : undefined,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SmoState,
     observe: (s) => ({
@@ -379,11 +383,15 @@ export function nuSmoCore(source: SmoNuSource, options: Pick<SmoOptions, 'tol'>)
     schema: channels({
       metrics: {
         objective: { description: 'dual objective 1/2 a^T Q a + p^T a', direction: 'lower', quantity: 'objective' },
-        violation: { description: 'the larger violation of the two classes', quantity: 'stationarity' },
+        violation: {
+          description: 'the larger violation of the two classes',
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
         activeSize: { description: 'variables considered (all)' },
         support: { description: 'variables with alpha > 0' },
       },
-      tensors: { alpha: { role: 'param', description: 'the dual variables' } },
+      tensors: { alpha: { role: 'param', description: 'the dual variables', shape: ['n'] } },
       messages: { workingSet: { description: 'the working pair (i, j) of a step, from one class' } },
     }),
     init: () => {
@@ -429,6 +437,10 @@ export function nuSmoCore(source: SmoNuSource, options: Pick<SmoOptions, 'tol'>)
       return { ...s, alpha: a, grad, violation: pick.violation, iterations: s.iterations + 1, pair: [i, j] }
     },
     done: (s) => (s.finished ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('largest violation of the optimality conditions below tolerance', s.violation, eps)
+        : undefined,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SmoState,
     observe: (s) => ({

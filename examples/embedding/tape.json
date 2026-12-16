@@ -50,7 +50,7 @@
               },
               "messages": {
                 "fit/iteration/end": {
-                  "description": "",
+                  "description": "the fit finished an iteration of its algorithm",
                   "payload": {
                     "t": "the iteration just finished"
                   }
@@ -7325,7 +7325,8 @@
             "runId": "manifold/tsne:0",
             "status": "completed",
             "steps": 300,
-            "summary": {}
+            "summary": {},
+            "reason": "maximum number of iterations (300) reached"
           }
         ]
       },

@@ -48,6 +48,7 @@ import {
   toArray,
   toFlat,
 } from '../tensor/index.ts'
+import { traceFit } from '../trace/index.ts'
 import { LATENT_PREDICT, type LatentPredictChannels, NO_FIT, type NoFitChannels } from './channels.ts'
 import { linearModel } from './model.ts'
 import type { LinearSolver } from './solvers.ts'
@@ -191,7 +192,7 @@ export function bayesianLogistic(hyper: Partial<BayesianLogisticHyper> = {}): Ba
           log: true,
         }),
       }),
-    fit: (data, h) => fitLaplace(data, h),
+    fit: (data, h, options) => traceFit('bayesian-logistic', options, () => fitLaplace(data, h)),
     chain: chainOf,
     verbs: (params, _h, chain) => verbsOf(params, chain),
   })

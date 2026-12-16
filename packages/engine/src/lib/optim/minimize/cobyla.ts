@@ -296,12 +296,19 @@ export function cobylaAlgorithm(f: Objective, x0: Parameters, options: CobylaOpt
     name: 'cobyla',
     config: configOf({ rhobeg, rhoend, maxEvaluations: maxfun, catol, constraints: constraints.length }),
     schema: vectorSchema({
+      gradient: false,
       metrics: {
         rho: { description: 'trust radius' },
         mu: { description: 'penalty parameter of the merit function' },
         maxcv: { description: 'largest constraint violation at the best point', direction: 'lower' },
       },
-      tensors: { simplex: { role: 'state', description: 'the interpolation simplex, best vertex first' } },
+      tensors: {
+        simplex: {
+          role: 'state',
+          description: 'the interpolation simplex, best vertex first',
+          shape: ['vertices', 'n'],
+        },
+      },
       messages: { action: { description: 'what the step did: trust step, geometry step or radius reduction' } },
     }),
     init: () => {

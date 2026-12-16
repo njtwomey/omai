@@ -20,7 +20,8 @@
             "description": "the time reached"
           },
           "h": {
-            "description": "the size of the last accepted step"
+            "description": "the size of the last accepted step",
+            "quantity": "step"
           },
           "error": {
             "description": "the scaled error norm of the last accepted step (1 is the tolerance)"
@@ -32,13 +33,15 @@
             "description": "the order in use"
           },
           "nfev": {
-            "description": "vector field evaluations so far"
+            "description": "vector field evaluations so far",
+            "quantity": "evaluations"
           }
         },
         "tensors": {
           "y": {
             "role": "state",
-            "description": "the state at t"
+            "description": "the state at t",
+            "shape": ["n"]
           }
         },
         "messages": {
@@ -265,7 +268,8 @@
         "rejected": 0,
         "order": 5,
         "nfev": 674
-      }
+      },
+      "reason": "The solver successfully reached the end of the integration interval."
     }
   ]
 }

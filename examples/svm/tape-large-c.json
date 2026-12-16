@@ -68,7 +68,7 @@
                   "description": "the working pair (i, j) of the step, as training rows, and the classes being separated"
                 },
                 "fit/iteration/end": {
-                  "description": "",
+                  "description": "the fit finished an iteration of its algorithm",
                   "payload": {
                     "t": "the iteration just finished"
                   }

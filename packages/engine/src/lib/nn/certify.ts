@@ -21,6 +21,7 @@ import {
   item,
   matmul,
   mul,
+  reshape,
   sub,
   type Tensor,
   type TensorLike,
@@ -31,11 +32,13 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   scalar,
   stateFromJson,
   stateToJson,
   tensor as tensorSource,
+  withContract,
 } from '../trace/index.ts'
 import type { LogitsFunction } from './adversarial.ts'
 import { Sequential } from './module/containers.ts'
@@ -276,7 +279,7 @@ export type SmoothingPath = 'sample/n' | 'vote/counts' | 'vote/bound' | 'certify
 /** What a stepped smoothing certificate logs. */
 export const smoothingContract: Contract<SmoothingState, SmoothingPath> = defineContract({
   'sample/n': scalar({ description: 'noisy samples drawn so far' }),
-  'vote/counts': tensorSource({ role: 'state', description: 'votes per class' }),
+  'vote/counts': tensorSource({ role: 'state', description: 'votes per class', shape: ['k'] }),
   'vote/bound': scalar({ description: 'the Clopper-Pearson lower bound on the selected class’s probability' }),
   'certify/radius': scalar({ description: 'the certified radius (0 while the bound is not above 1/2)' }),
 })
@@ -328,6 +331,10 @@ export function smoothingAlgorithm(
     name: 'randomisedSmoothing',
     config: { sigma: options.sigma, nSelect: options.nSelect ?? 100, alpha, perStep, steps },
     init: (key) => {
+      // A model that gives NaN has no class: the votes would all go to the first one and certify it.
+      const clean = asTensor(x) as Tensor
+      if (toFlat(model(reshape(clean, [1, ...clean.shape]))).some(Number.isNaN))
+        throw new OmaiError('value', 'smoothingAlgorithm: the model gives a NaN at the input')
       const selected = topClass(smoothedCounts(model, x, options.sigma, options.nSelect ?? 100, foldIn(key, 1 << 20)))
       return { selected, counts: [], n: 0, pLower: 0, radius: 0 }
     },
@@ -348,6 +355,16 @@ export function smoothingAlgorithm(
       return { selected: s.selected, counts, n, pLower: d.pLower, radius: d.radius }
     },
     done: (s) => (s.n >= steps * perStep ? 'completed' : undefined),
+    reason: (s, _t, status) => (status === 'completed' ? `all ${s.n} noisy samples drawn` : undefined),
+    schema: withContract(
+      channels({
+        metrics: {
+          pLower: { description: 'the lower bound on the selected class’s probability', direction: 'higher' },
+          radius: { description: 'the certified radius', direction: 'higher' },
+        },
+      }),
+      smoothingContract,
+    ),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SmoothingState,
     observe: (s) => ({ metrics: { pLower: s.pLower, radius: s.radius } }),

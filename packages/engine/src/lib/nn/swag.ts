@@ -229,8 +229,12 @@ export function swagAlgorithm(trajectory: SwagTrajectory, options: SwagAlgorithm
         'swag/rank': { description: 'deviation columns held' },
       },
       tensors: {
-        'swag/mean': { role: 'state', description: 'the SWA mean of the iterates' },
-        'swag/deviations': { role: 'state', description: 'the deviation matrix, one column per kept iterate' },
+        'swag/mean': { role: 'state', description: 'the SWA mean of the iterates', shape: ['d'] },
+        'swag/deviations': {
+          role: 'state',
+          description: 'the deviation matrix, one column per kept iterate',
+          shape: ['d', 'k'],
+        },
       },
     }),
     init: (key) => {

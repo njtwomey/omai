@@ -16,6 +16,7 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
 import { sparseLu, sparseLuSolve } from '../ode/_sparse-lu.ts'
 import type { PdeTraceOptions } from './finite-difference.ts'
@@ -235,15 +236,18 @@ export function fokkerPlanckAlgorithm(
   return {
     name: 'fokker-planck',
     config: { cells, dt, theta, tEnd: options.tEnd, steps },
-    schema: channels({
-      metrics: {
-        t: { description: 'time' },
-        mean: { description: 'mean' },
-        variance: { description: 'variance' },
-        mass: { description: 'total probability' },
-      },
-      tensors: { p: { role: 'state', description: 'the density on the cells' } },
-    }),
+    schema: withContract(
+      channels({
+        metrics: {
+          t: { description: 'time' },
+          mean: { description: 'mean' },
+          variance: { description: 'variance' },
+          mass: { description: 'total probability' },
+        },
+        tensors: { p: { role: 'state', description: 'the density on the cells', shape: ['cell'] } },
+      }),
+      fokkerPlanckContract,
+    ),
     init: () => ({ step: 0, p: start, t: 0, ts: [0], ps: [start] }),
     step: (s, ctx) => {
       const gp = applyGenerator(grid, s.p)

@@ -41,6 +41,7 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
 import { fromNumbers, numbersOf } from '../ode/_vec.ts'
 import { kalmanUpdate } from './kalman.ts'
@@ -208,7 +209,7 @@ const filterSchema = channels({
   metrics: {
     logLikelihood: { description: 'log p(z_1..t) (Gaussian approximation)', direction: 'higher', quantity: 'evidence' },
   },
-  tensors: { x: { role: 'state', description: 'the filtered mean' } },
+  tensors: { x: { role: 'state', description: 'the filtered mean', shape: ['state'] } },
 })
 
 function observeFilter(s: NonlinearFilterState): Observation {
@@ -263,7 +264,7 @@ export function extendedKalmanAlgorithm(
   return {
     name: 'extended-kalman-filter',
     config: { steps: T },
-    schema: filterSchema,
+    schema: withContract(filterSchema, nonlinearFilterContract),
     init: () => startState(x0, asTensor(model.P0), R.shape[0] ?? 0),
     step: (s, ctx) => {
       const F = jacfwd(model.f)(s.x)
@@ -479,7 +480,7 @@ export function unscentedKalmanAlgorithm(
   return {
     name: 'unscented-kalman-filter',
     config: { steps: T, points: pts.count, redraw: options.redraw === true },
-    schema: filterSchema,
+    schema: withContract(filterSchema, unscentedFilterContract),
     init: () => ({
       ...startState(x0, asTensor(model.P0), R.shape[0] ?? 0),
       sigmaPoints: fromNumbers(new Float64Array(0), [0, n]),
@@ -620,7 +621,7 @@ export function ensembleKalmanAlgorithm(
   return {
     name: 'ensemble-kalman-filter',
     config: { steps: T, size: N, inflation },
-    schema: filterSchema,
+    schema: withContract(filterSchema, ensembleFilterContract),
     init: () => ({
       ...startState(x0, asTensor(model.P0), p),
       ensemble: add(reshape(x0, [1, n]), matmul(normal(foldIn(root, 0), [N, n]), transpose(LP0))),

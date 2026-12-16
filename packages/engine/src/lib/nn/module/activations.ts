@@ -31,7 +31,7 @@ import {
   tanhshrink,
   threshold,
 } from '../functional/activations.ts'
-import { Module, type Params } from './module.ts'
+import { type ApplyContext, Module, type Params, tapOutput } from './module.ts'
 
 /** A parameter-free module applying a shape-preserving function. */
 class Elementwise extends Module {
@@ -46,8 +46,12 @@ class Elementwise extends Module {
     this.repr = repr
   }
 
-  apply(_params: Params, x: Value): Value {
-    return this.fn(x)
+  apply(_params: Params, x: Value, ctx: ApplyContext = {}): Value {
+    return tapOutput(ctx, this.fn(x))
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 
   outputShape(inputShape: readonly number[]): number[] {
@@ -253,8 +257,12 @@ export class GLU extends Module {
     this.axis = axis
   }
 
-  apply(_params: Params, x: Value): Value {
-    return glu(x, this.axis)
+  apply(_params: Params, x: Value, ctx: ApplyContext = {}): Value {
+    return tapOutput(ctx, glu(x, this.axis))
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 
   outputShape(inputShape: readonly number[]): number[] {
@@ -293,8 +301,12 @@ export class PReLU extends Module {
     return { weight: full([this.numParameters], this.init) }
   }
 
-  apply(params: Params, x: Value): Value {
-    return prelu(x, params['weight'] as Value)
+  apply(params: Params, x: Value, ctx: ApplyContext = {}): Value {
+    return tapOutput(ctx, prelu(x, params['weight'] as Value))
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 
   outputShape(inputShape: readonly number[]): number[] {

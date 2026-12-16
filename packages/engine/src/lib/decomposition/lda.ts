@@ -248,6 +248,8 @@ export interface LdaState {
   readonly epoch: number
   /** The perplexity at the last evaluation of the stopping rule, `null` before the first. */
   readonly lastPerplexity: number | null
+  /** How far the perplexity moved since it was last compared, on the steps that compare it (absent on the others). */
+  readonly change?: number
   /** Whether the perplexity moved less than the tolerance between two evaluations. */
   readonly stalled: boolean
 }
@@ -359,6 +361,12 @@ export function ldaAlgorithm(x: Rows, components0: Rows, options: LdaOptions = {
           quantity: 'evidence',
         },
         perplexity: { description: 'exp(-bound / words) of the corpus', direction: 'lower' },
+        change: {
+          description:
+            'how far the perplexity moved since it was last compared: the stopping rule test, else evaluation',
+          direction: 'lower',
+          quantity: 'change',
+        },
       },
       tensors: {
         components: { role: 'state', description: 'the topic-word parameters (lambda)', shape: ['k', 'v'] },
@@ -401,6 +409,14 @@ export function ldaAlgorithm(x: Rows, components0: Rows, options: LdaOptions = {
         epoch,
         lastPerplexity: check ? view.perplexity : s.lastPerplexity,
         stalled: check && s.lastPerplexity !== null && Math.abs(s.lastPerplexity - view.perplexity) < perpTol,
+        // Against what the stopping rule compares with where it is on, else against the evaluation before.
+        ...(evaluateEvery > 0
+          ? check && s.lastPerplexity !== null
+            ? { change: Math.abs(s.lastPerplexity - view.perplexity) }
+            : {}
+          : now === undefined
+            ? {}
+            : { change: Math.abs(s.perplexity - view.perplexity) }),
       }
     },
     // A corpus with no words has no perplexity (the bound over zero words): it ends diverged at its first step.
@@ -409,7 +425,11 @@ export function ldaAlgorithm(x: Rows, components0: Rows, options: LdaOptions = {
     reason: (_s, _t, status) =>
       status === 'converged' ? `the perplexity moved by less than ${perpTol} between two evaluations` : undefined,
     observe: (s) => ({
-      metrics: { bound: s.bound, perplexity: s.perplexity },
+      metrics: {
+        bound: s.bound,
+        perplexity: s.perplexity,
+        ...(s.change === undefined ? {} : { change: s.change }),
+      },
       tensors: {
         components: { role: 'state', value: s.components.flat(), shape: [k, v] },
         docTopic: { role: 'state', value: normalised(s.docTopic).flat(), shape: [n, k] },

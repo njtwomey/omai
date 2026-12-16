@@ -11,11 +11,11 @@ Part of [dynamics](../dynamics.md).
 - function `propagateKepler`: The elements a time dt later. `src/lib/dynamics/celestial/elements.ts:205` `omai-engine/dynamics/celestial`
 - function `restrictedThreeBodyField`: Vector field of the restricted three-body problem. `src/lib/dynamics/celestial/three-body.ts:48` `omai-engine/dynamics/celestial`
 - function `solarSystem`: The Sun and planets at J2000 from their mean elements. `src/lib/dynamics/celestial/configurations.ts:351` `omai-engine/dynamics/celestial`
-- function `solveKepler`: Solve Kepler's equation on any conic. `src/lib/dynamics/celestial/kepler.ts:515` `omai-engine/dynamics/celestial`
+- function `solveKepler`: Solve Kepler's equation on any conic. `src/lib/dynamics/celestial/kepler.ts:517` `omai-engine/dynamics/celestial`
 
 - algorithm `keplerAlgorithm`: Solve Kepler's equation iteratively. `src/lib/dynamics/celestial/kepler.ts:414` `omai-engine/dynamics/celestial`
 - algorithm `lightRayAlgorithm`: A light ray passing a black hole. `src/lib/dynamics/celestial/geodesics.ts:264` `omai-engine/dynamics/celestial`
 - algorithm `nBodyAlgorithm`: N-body gravity integration. `src/lib/dynamics/celestial/nbody.ts:335` `omai-engine/dynamics/celestial`
 - algorithm `restrictedThreeBodyAlgorithm`: Restricted three-body orbit. `src/lib/dynamics/celestial/three-body.ts:304` `omai-engine/dynamics/celestial`
 
-- table `keplerSolvers`: Solvers of Kepler's equation as one slot. `src/lib/dynamics/celestial/kepler.ts:469` `omai-engine/dynamics/celestial`
+- table `keplerSolvers`: Solvers of Kepler's equation as one slot. `src/lib/dynamics/celestial/kepler.ts:471` `omai-engine/dynamics/celestial`

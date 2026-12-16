@@ -21,6 +21,8 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  toleranceStop,
+  withContract,
 } from '../../trace/index.ts'
 import { csrApply, rowOf, shiftedLu, sparseLuSolve } from './_linear.ts'
 import { advectionSchemes, heatSchemes } from './finite-difference-options.ts'
@@ -79,14 +81,17 @@ export const pdeContract: Contract<TimeStepState, PdePath> = defineContract({
   'pde/failed': scalar({ description: '1 when the field has become non-finite, else 0' }),
 })
 
-const STEP_SCHEMA = channels({
-  metrics: {
-    t: { description: 'time' },
-    norm: { description: 'the l2 norm of the solution' },
-    max: { description: 'the largest |u|' },
-  },
-  tensors: { u: { role: 'state', description: 'the nodal values' } },
-})
+const STEP_SCHEMA = withContract(
+  channels({
+    metrics: {
+      t: { description: 'time' },
+      norm: { description: 'the l2 norm of the solution' },
+      max: { description: 'the largest |u|' },
+    },
+    tensors: { u: { role: 'state', description: 'the nodal values', shape: ['node'] } },
+  }),
+  pdeContract,
+)
 
 function maxAbs(u: Float64Array): number {
   let m = 0
@@ -215,6 +220,7 @@ export interface HeatOptions extends PdeTraceOptions {
  * @returns The algorithm; it is done after the last step.
  * @throws OmaiError with code `value` for a non-positive step, or `shape` for an initial condition of the wrong size.
  * @concept heat-equation
+ * @index algorithm Heat equation by finite differences in time.
  * @example
  * ```ts
  * import { dirichlet, grid1d, heatAlgorithm, laplacian1d } from 'omai-engine/dynamics/pde'
@@ -651,6 +657,7 @@ function poissonProblem(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for conjugate gradients (a Krylov solver, see `cgAlgorithm`) or when multigrid does not fit the grid.
  * @concept poisson-equation
+ * @index algorithm Poisson equation by iterative sweeps.
  * @example
  * ```ts
  * import { dirichlet, grid1d, poissonAlgorithm } from 'omai-engine/dynamics/pde'
@@ -687,7 +694,10 @@ function sweepAlgorithm(
   return {
     name: `poisson-${method}`,
     config: { method, omega, tol },
-    schema: channels({ metrics: { residual: { description: 'relative residual', direction: 'lower' } } }),
+    schema: withContract(
+      channels({ metrics: { residual: { description: 'relative residual', direction: 'lower' } } }),
+      poissonContract,
+    ),
     init: () => ({ u, residual: residualOf(u), history: [residualOf(u)] }),
     step: (s, ctx) => {
       const next = Float64Array.from(s.u)
@@ -703,6 +713,8 @@ function sweepAlgorithm(
       return advancePoisson(s, next, residualOf, ctx)
     },
     done: (s) => (s.residual <= tol ? 'converged' : Number.isFinite(s.residual) ? undefined : 'diverged'),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('the relative residual fell to tol', s.residual, tol) : undefined,
     observe: (s) => ({ metrics: { residual: s.residual } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PoissonState,
@@ -988,7 +1000,10 @@ function multigridPoisson(
   return {
     name: 'poisson-multigrid',
     config: { method: 'multigrid', tol, sweeps, coarseSweeps },
-    schema: channels({ metrics: { residual: { description: 'relative residual', direction: 'lower' } } }),
+    schema: withContract(
+      channels({ metrics: { residual: { description: 'relative residual', direction: 'lower' } } }),
+      poissonContract,
+    ),
     init: () => ({ u: u0, residual: residualOf(u0), history: [residualOf(u0)] }),
     step: (s, ctx) => {
       const u = Float64Array.from(s.u)
@@ -996,6 +1011,8 @@ function multigridPoisson(
       return advancePoisson(s, u, residualOf, ctx)
     },
     done: (s) => (s.residual <= tol ? 'converged' : Number.isFinite(s.residual) ? undefined : 'diverged'),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('the relative residual fell to tol', s.residual, tol) : undefined,
     observe: (s) => ({ metrics: { residual: s.residual } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PoissonState,

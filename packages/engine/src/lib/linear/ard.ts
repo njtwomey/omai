@@ -12,7 +12,7 @@ import { r2Score } from '../metrics/index.ts'
 import { dgemm, dgemv, eigh, slogdet } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
 import { fromStorage, item, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
 import { stdChain } from './_chains.ts'
 import { ARD_FIT, type ArdFitChannels, type LinearEstimator, STD_PREDICT, type StdPredictChannels } from './channels.ts'
 import { centre, type Design, designOf, interceptFor } from './design.ts'
@@ -227,7 +227,14 @@ export function ardAlgorithm(design: Design, options: ArdOptions = {}): Algorith
         s.iteration === 0 ? Number.MAX_VALUE : pruned.reduce((a, v, j) => a + Math.abs((s.previous[j] ?? 0) - v), 0)
       return { coef: pruned, alpha, lambda, keep, previous: pruned, change, score, iteration: s.iteration + 1 }
     },
-    done: (s) => (s.change < tol || !s.keep.some(Boolean) ? 'converged' : undefined),
+    done: (s) =>
+      Number.isNaN(s.change) ? 'diverged' : s.change < tol || !s.keep.some(Boolean) ? 'converged' : undefined,
+    reason: (s, _t, status) => {
+      if (status !== 'converged') return undefined
+      return s.keep.some(Boolean)
+        ? toleranceStop('L1 change of the weights below tolerance', s.change, tol)
+        : 'every weight is pruned'
+    },
     observe: (s) => ({
       metrics:
         s.iteration === 0

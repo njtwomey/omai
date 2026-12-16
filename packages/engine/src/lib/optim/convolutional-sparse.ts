@@ -52,6 +52,7 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  toleranceStop,
 } from '../trace/index.ts'
 import { flatOf, matrixOf, vectorOf } from './_vector.ts'
 import { analyticObjective } from './analytic.ts'
@@ -430,10 +431,15 @@ const CDL_SCHEMA = channels({
     fit: { description: 'half the squared error of the reconstruction', direction: 'lower' },
     nonzeros: { description: 'non-zero activations in all maps' },
     change: { description: 'relative change of the objective in the round', quantity: 'change' },
+    // The paths the step logs, the same four numbers under the contract's names.
+    'cdl/objective': { description: 'the objective, under its contract path', direction: 'lower' },
+    'cdl/fit': { description: 'the squared error, under its contract path', direction: 'lower' },
+    'cdl/nonzeros': { description: 'the non-zero activations, under their contract path' },
+    'cdl/change': { description: 'the change of the objective, under its contract path' },
   },
   tensors: {
-    filters: { role: 'param', description: 'the filters, one per row' },
-    codes: { role: 'state', description: 'the activation maps, one per row' },
+    filters: { role: 'param', description: 'the filters, one per row', shape: ['filters', 'length'] },
+    codes: { role: 'state', description: 'the activation maps, one per row', shape: ['filters', 'length'] },
   },
 })
 
@@ -477,6 +483,7 @@ export function convolutionalDictionaryContract(
   return defineContract({
     'cdl/objective': scalar({
       description: 'the squared error plus lambda times the l1 norm of the maps',
+      direction: 'lower',
       quantity: 'objective',
     }),
     'cdl/fit': scalar({ description: 'half the squared error of the reconstruction' }),
@@ -680,6 +687,10 @@ export function convolutionalDictionaryLearningAlgorithm(
       return next
     },
     done: (s) => (!Number.isFinite(s.objective) ? 'diverged' : s.change < tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the relative change of the objective fell below tol', s.change, tol)
+        : undefined,
     observe: (s) => ({
       metrics: {
         objective: s.objective,

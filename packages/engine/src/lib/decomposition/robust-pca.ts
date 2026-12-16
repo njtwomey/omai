@@ -98,7 +98,11 @@ const schema = channels({
     change: { description: 'the penalty times the norm of the change of S, over the norm of M', quantity: 'change' },
     rank: { description: 'the rank of the low-rank part' },
     nonzero: { description: 'the fraction of entries of the sparse part that are not zero' },
-    objective: { description: 'the nuclear norm of L plus lambda times the one-norm of S', quantity: 'objective' },
+    objective: {
+      description: 'the nuclear norm of L plus lambda times the one-norm of S',
+      direction: 'lower',
+      quantity: 'objective',
+    },
     mu: { description: 'the penalty of the augmented Lagrangian' },
   },
   tensors: {

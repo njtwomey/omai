@@ -38,12 +38,18 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   divergedIfNotFinite,
+  onlyWhen,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  type TraceSchema,
+  valueTypes,
+  withContract,
 } from '../../trace/index.ts'
 import type { Module, Params } from '../module/module.ts'
 
@@ -193,14 +199,35 @@ export type MetaPath = 'meta/queryLoss' | 'meta/supportLoss' | 'meta/gradNorm' |
 
 /** What a meta-learning run logs. */
 export const metaContract: Contract<MetaState, MetaPath> = defineContract({
-  'meta/queryLoss': scalar({ description: 'the mean loss on the query sets after adapting on the support sets' }),
-  'meta/supportLoss': scalar({ description: 'the mean loss on the support sets before adapting' }),
+  'meta/queryLoss': scalar({
+    description: 'the mean loss on the query sets after adapting on the support sets',
+    direction: 'lower',
+  }),
+  'meta/supportLoss': scalar({ description: 'the mean loss on the support sets before adapting', direction: 'lower' }),
   'meta/gradNorm': scalar({
     description: 'the norm of the outer gradient (Reptile: of theta minus the mean adapted weights)',
+    direction: 'lower',
     quantity: 'stationarity',
   }),
-  'meta/epsilon': scalar({ description: 'Reptile’s outer step epsilon (NaN for the other methods)' }),
+  'meta/epsilon': scalar({
+    description: 'Reptile’s outer step epsilon',
+    declared: onlyWhen('the method is reptile', stepChannel('Reptile’s outer step epsilon', valueTypes.real())),
+  }),
 })
+
+// The channels of a run outside a session: the two losses `observe` writes and the contract's paths.
+const metaSchema = (method: MetaMethod): TraceSchema => {
+  const own = channels({
+    metrics: {
+      queryLoss: { description: 'the mean loss on the query sets after adapting', direction: 'lower' },
+      supportLoss: { description: 'the mean loss on the support sets before adapting', direction: 'lower' },
+    },
+  })
+  const schema = withContract(own, metaContract)
+  if (method === 'reptile') return schema
+  const { 'meta/epsilon': _, ...metrics } = schema.metrics
+  return { ...schema, metrics }
+}
 
 /** Options of {@link metaLearn} and {@link metaLearnAlgorithm}. */
 export interface MetaLearnOptions {
@@ -340,7 +367,7 @@ export function metaLearnAlgorithm(options: MetaLearnOptions): Algorithm<MetaSta
       ctx.log('meta/queryLoss', after)
       ctx.log('meta/supportLoss', before)
       ctx.log('meta/gradNorm', entry.gradNorm)
-      ctx.log('meta/epsilon', eps)
+      if (method === 'reptile') ctx.log('meta/epsilon', eps)
       return {
         params: applyUpdates(s.params, u.updates) as Params,
         optState: u.state,
@@ -353,6 +380,8 @@ export function metaLearnAlgorithm(options: MetaLearnOptions): Algorithm<MetaSta
       const lost = last === undefined ? undefined : divergedIfNotFinite(last.queryLoss, last.supportLoss, last.gradNorm)
       return lost ?? (s.iteration >= options.iterations ? 'completed' : undefined)
     },
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${options.iterations} meta-iterations done` : undefined),
+    schema: metaSchema(method),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as MetaState,
     observe: (s) => {

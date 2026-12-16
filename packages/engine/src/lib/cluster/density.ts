@@ -315,7 +315,7 @@ export function opticsAlgorithm(x: TensorLike, options: OpticsOptions = {}): Alg
     name: 'optics',
     config: { minSamples, maxEps: Number.isFinite(maxEps) ? maxEps : null, n },
     schema: channels({
-      metrics: { reachability: { description: 'the reachability of the point just emitted (-1: none)' } },
+      metrics: { reachability: { description: 'the reachability of the point just emitted, when it has one' } },
       tensors: {
         reachability: { role: 'state', description: 'reachability of each row so far (-1: not reached)', shape: ['n'] },
         ordering: { role: 'state', description: 'the rows in the order emitted', shape: ['t'] },
@@ -352,8 +352,10 @@ export function opticsAlgorithm(x: TensorLike, options: OpticsOptions = {}): Alg
     reason: (_s, _t, status) => (status === 'completed' ? `all ${n} rows ordered` : undefined),
     observe: (s) => {
       const last = s.ordering.at(-1)
+      // The first point of each component has no reachability: -1 in the tensor, and no value in the series.
+      const reached = last === undefined ? -1 : (s.reachability[last] ?? -1)
       return {
-        metrics: { reachability: last === undefined ? -1 : (s.reachability[last] ?? -1) },
+        metrics: reached < 0 ? {} : { reachability: reached },
         tensors: {
           reachability: { role: 'state', value: s.reachability, shape: [n] },
           ordering: { role: 'state', value: s.ordering, shape: [s.ordering.length] },
@@ -944,7 +946,9 @@ export const hdbscanContract: Contract<unknown, HdbscanPath> = defineContract({
   'tree/height': scalar({ description: 'the mutual reachability distance of the merge just made' }),
   'tree/size': scalar({ description: 'the size of the cluster the merge just made' }),
   'condense/split': scalar({ description: '1 when the tree node just visited split into two clusters, else 0' }),
-  'condense/lambda': scalar({ description: '1 / distance at the tree node just visited (-1 when the distance is 0)' }),
+  'condense/lambda': scalar({
+    description: '1 / distance at the tree node just visited (none when the distance is 0)',
+  }),
   'condense/clusters': scalar({ description: 'clusters of the condensed tree so far' }),
   'select/cluster': scalar({ description: 'the id of the condensed cluster just visited' }),
   'select/stability': scalar({ description: 'the stability of that cluster' }),
@@ -977,7 +981,7 @@ const encodeLambda = (l: number): number | string => (Number.isFinite(l) ? l : '
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = [[0], [0.1], [0.2], [5], [5.1], [5.2]]
  * const run = runAlgorithm(hdbscanAlgorithm(x, { minClusterSize: 3 }), { maxSteps: 40 })
- * [run.status, run.state.labels] // => ['converged', [0, 0, 0, 1, 1, 1]]
+ * [run.status, run.state.labels] // => ['completed', [0, 0, 0, 1, 1, 1]]
  * ```
  */
 export function hdbscanAlgorithm(x: TensorLike, options: HdbscanOptions = {}): Algorithm<HdbscanState, HdbscanPath> {
@@ -1054,7 +1058,7 @@ export function hdbscanAlgorithm(x: TensorLike, options: HdbscanOptions = {}): A
         const r = condenseNode(s, s.merges, n, mcs)
         t = { ...s, ...r.progress, lastSplit: r.split, lastLambda: r.lambda }
         ctx.log('condense/split', r.split ? 1 : 0)
-        ctx.log('condense/lambda', Number.isFinite(r.lambda) ? r.lambda : -1)
+        if (Number.isFinite(r.lambda)) ctx.log('condense/lambda', r.lambda)
         ctx.log('condense/clusters', r.progress.nextId - n)
       } else if (s.phase === 'select') {
         const r = selectNode(s, n, rule, single)
@@ -1079,8 +1083,8 @@ export function hdbscanAlgorithm(x: TensorLike, options: HdbscanOptions = {}): A
     },
     // Judged when the pipeline is through, so that a diverged run has the labels of every row, as a healthy one does.
     done: (s) =>
-      s.phase === 'done' ? (divergedTree(s.merges, options.metric === 'precomputed') ?? 'converged') : undefined,
-    reason: (_s, _t, status) => (status === 'converged' ? `the last phase labelled all ${n} rows` : undefined),
+      s.phase === 'done' ? (divergedTree(s.merges, options.metric === 'precomputed') ?? 'completed') : undefined,
+    reason: (_s, _t, status) => (status === 'completed' ? `the last phase labelled all ${n} rows` : undefined),
     observe: (s) => ({
       metrics: {
         merges: s.merges.length,
@@ -1294,6 +1298,8 @@ export interface MeanShiftState {
   readonly seeds: number[][]
   readonly moving: boolean[]
   readonly counts: number[]
+  /** The farthest a seed moved in the last step (absent before the first). */
+  readonly shift?: number
 }
 
 /**
@@ -1327,7 +1333,10 @@ export function meanShiftAlgorithm(
     name: 'mean-shift',
     config: { bandwidth, kernel },
     schema: channels({
-      metrics: { moving: { description: 'the seeds still moving' } },
+      metrics: {
+        moving: { description: 'the seeds still moving' },
+        shift: { description: 'the farthest a seed moved in this step', direction: 'lower', quantity: 'change' },
+      },
       tensors: { seeds: { role: 'state', description: 'the position of every seed', shape: ['s', 'd'] } },
     }),
     init: () => ({ seeds: start.map((r) => [...r]), moving: start.map(() => true), counts: start.map(() => 0) }),
@@ -1341,6 +1350,7 @@ export function meanShiftAlgorithm(
       )
       const moving = [...s.moving]
       const counts = [...s.counts]
+      let shift = 0
       const next = s.seeds.map((seed, a) => {
         if (moving[a] !== true) return seed
         const mean = new Array<number>(m.d).fill(0)
@@ -1361,16 +1371,18 @@ export function meanShiftAlgorithm(
           return seed
         }
         const out = mean.map((v) => v / w)
-        if (Math.hypot(...out.map((v, q) => v - (seed[q] ?? 0))) < 1e-3 * bandwidth) moving[a] = false
+        const moved = Math.hypot(...out.map((v, q) => v - (seed[q] ?? 0)))
+        shift = Math.max(shift, moved)
+        if (moved < 1e-3 * bandwidth) moving[a] = false
         return out
       })
-      return { seeds: next, moving, counts }
+      return { seeds: next, moving, counts, shift }
     },
     done: (s) => (s.moving.some((v) => v) ? undefined : 'converged'),
     reason: (s, _t, status) =>
       status === 'converged' ? `none of the ${s.seeds.length} seeds is still moving` : undefined,
     observe: (s) => ({
-      metrics: { moving: s.moving.filter((v) => v).length },
+      metrics: { moving: s.moving.filter((v) => v).length, ...(s.shift === undefined ? {} : { shift: s.shift }) },
       tensors: { seeds: { role: 'state', value: s.seeds.flat(), shape: [s.seeds.length, m.d] } },
     }),
     serialise: (s) => stateToJson(s),

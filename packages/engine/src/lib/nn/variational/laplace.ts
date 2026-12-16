@@ -34,6 +34,7 @@ import {
   transpose,
   type Value,
 } from '../../tensor/index.ts'
+import { type TraceTarget, traceFit } from '../../trace/index.ts'
 import type { Sequential } from '../module/containers.ts'
 import { Linear } from '../module/layers.ts'
 import type { Params } from '../module/module.ts'
@@ -45,7 +46,7 @@ import { type PredictiveSummary, summarisePredictions } from './predictive.ts'
 export type LaplacePredictiveForm = 'linearised' | 'sampled'
 
 /** Options of {@link lastLayerLaplace}. */
-export interface LastLayerLaplaceOptions {
+export interface LastLayerLaplaceOptions extends TraceTarget {
   /** The likelihood: Gaussian with a known noise, or categorical. */
   readonly likelihood: Likelihood
   /** The precision `tau` of the Gaussian prior `N(0, 1 / tau)` on every last-layer weight and bias (default 1). */
@@ -155,31 +156,8 @@ function lastLayerOf(model: Sequential, params: Params): LastLayer {
   }
 }
 
-/**
- * A last-layer Laplace approximation of a trained network: the Gauss-Newton Hessian of the last linear layer's weights and
- * bias on the training data plus a Gaussian prior precision is the precision of a Gaussian posterior around the trained
- * weights (Daxberger et al. 2021). The network is any `Sequential` that ends in a `Linear` layer (or the means of a
- * `BayesLinear`), trained by any means to a MAP solution.
- *
- * @param model - The network.
- * @param params - Its trained parameters.
- * @param data - The training inputs and targets (the targets only for the marginal likelihood).
- * @param options - The likelihood and the prior precision.
- * @returns The Laplace approximation.
- * @throws OmaiError with code `value` when the network does not end in a linear layer, or the likelihood has no curvature (a learned noise).
- * @concept bayesian-neural-networks
- * @index estimator Last-layer Laplace of a trained network: Gauss-Newton posterior, linearised or sampled predictive, marginal likelihood.
- * @example
- * ```ts
- * import { gaussianLikelihood, lastLayerLaplace, mlp } from 'omai-engine/nn'
- * import { key } from 'omai-engine/random'
- * import { toArray } from 'omai-engine/tensor'
- * const net = mlp([1, 4, 1], { key: key(0) })
- * const la = lastLayerLaplace(net, net.params, { x: [[0], [1], [2]], y: [0, 1, 2] }, { likelihood: gaussianLikelihood({ noise: 0.1 }) })
- * toArray(la.predictive([[0.5]]).epistemic)[0]![0]! > 0 // => true
- * ```
- */
-export function lastLayerLaplace(
+// The work of `lastLayerLaplace`: the Gauss-Newton precision of the last layer and what follows from it.
+function gaussNewtonPosterior(
   model: Sequential,
   params: Params,
   data: { readonly x: TensorLike; readonly y: TensorLike },
@@ -269,4 +247,37 @@ export function lastLayerLaplace(
     return result
   }
   return build(options.priorPrecision ?? 1)
+}
+
+/**
+ * A last-layer Laplace approximation of a trained network: the Gauss-Newton Hessian of the last linear layer's weights and
+ * bias on the training data plus a Gaussian prior precision is the precision of a Gaussian posterior around the trained
+ * weights (Daxberger et al. 2021). The network is any `Sequential` that ends in a `Linear` layer (or the means of a
+ * `BayesLinear`), trained by any means to a MAP solution.
+ *
+ * @param model - The network.
+ * @param params - Its trained parameters.
+ * @param data - The training inputs and targets (the targets only for the marginal likelihood).
+ * @param options - The likelihood and the prior precision.
+ * @returns The Laplace approximation.
+ * @throws OmaiError with code `value` when the network does not end in a linear layer, or the likelihood has no curvature (a learned noise).
+ * @concept bayesian-neural-networks
+ * @index estimator Last-layer Laplace of a trained network: Gauss-Newton posterior, linearised or sampled predictive, marginal likelihood.
+ * @example
+ * ```ts
+ * import { gaussianLikelihood, lastLayerLaplace, mlp } from 'omai-engine/nn'
+ * import { key } from 'omai-engine/random'
+ * import { toArray } from 'omai-engine/tensor'
+ * const net = mlp([1, 4, 1], { key: key(0) })
+ * const la = lastLayerLaplace(net, net.params, { x: [[0], [1], [2]], y: [0, 1, 2] }, { likelihood: gaussianLikelihood({ noise: 0.1 }) })
+ * toArray(la.predictive([[0.5]]).epistemic)[0]![0]! > 0 // => true
+ * ```
+ */
+export function lastLayerLaplace(
+  model: Sequential,
+  params: Params,
+  data: { readonly x: TensorLike; readonly y: TensorLike },
+  options: LastLayerLaplaceOptions,
+): LastLayerLaplace {
+  return traceFit('lastLayerLaplace', options, () => gaussNewtonPosterior(model, params, data, options))
 }

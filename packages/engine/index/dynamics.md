@@ -4,7 +4,7 @@
 
 Differential equations, nonlinear dynamics, control and filtering: ODE and PDE solvers with dense output, events and adjoint gradients; vector fields, named systems (predator and prey, Lorenz, Van der Pol, a pendulum, an epidemic), maps and chaos; LQR, MPC, PID and trajectory optimisation; Kalman, particle and changepoint filters; and system identification.
 
-169 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+174 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## dynamics
@@ -12,13 +12,13 @@ with its `path:line`, open the page linked under the folder, or search that page
 Files in `src/lib/dynamics/`; import from `omai-engine/dynamics`. One line per name: [dynamics/top.md](dynamics/top.md).
 
 - `fields.ts`: Vector-field analysis: equilibria, Jacobians, divergence for phase portraits. Names: `classifyFixedPoint`, `fixedPoints`, `nullclines`, `streamline`
-- `maps.ts`: Iterated maps and chaos: logistic, Henon, standard map. Names: `bifurcationDiagram`, `circleMap`, `cobweb`, `henonMap`, `ikedaMap`, `logisticMap`, `lyapunovExponents`, `orbit`, `sineMap`, `standardMap`, `tentMap`, `withKernel`
+- `maps.ts`: Iterated maps and chaos: logistic, Henon, standard map. Names: `bifurcationDiagram`, `circleMap`, `cobweb`, `henonMap`, `ikedaMap`, `logisticMap`, `lyapunovExponents`, `orbit`, `sineMap`, `standardMap`, `tentMap`, `withKernel`, `orbitAlgorithm`
 - `epidemics.ts`: `epidemicAlgorithm`
 - `flocking.ts`: `boidsAlgorithm`
 - `identification.ts`: `armax`, `dmd`, `edmd`, `n4sid`, `sindy`, `rlsAlgorithm`
 - `mechanics.ts`: `doublePendulumField`, `lagrangianAccelerations`, `lagrangianEnergies`
 - `named-systems.ts`: `dampedPendulumField`, `lorenzField`, `lotkaVolterraField`, `rosslerField`, `sirField`, `vanDerPolField`, `namedSystems`
-- `nonlinear.ts`: `continueEquilibria`, `correlationDimension`, `delayEmbedding`, `limitCycle`, `lyapunovSpectrum`, `poincareSection`
+- `nonlinear.ts`: `continueEquilibria`, `correlationDimension`, `delayEmbedding`, `limitCycle`, `lyapunovSpectrum`, `poincareSection`, `continuationAlgorithm`
 - `synchronisation.ts`: `kuramotoAlgorithm`
 
 ## dynamics/automata
@@ -107,7 +107,7 @@ Files in `src/lib/dynamics/ode/`; import from `omai-engine/dynamics/ode`. One li
 - `explicit.ts`: `rk4`
 - `flow.ts`: `flowAlgorithm`
 - `implicit.ts`: `bdf`, `radau`
-- `symplectic.ts`: `symplecticIntegrate`
+- `symplectic.ts`: `symplecticIntegrate`, `symplecticAlgorithm`
 
 ## dynamics/pde
 
@@ -115,7 +115,7 @@ Partial differential equation solvers: finite differences, finite elements, fini
 
 Files in `src/lib/dynamics/pde/`; import from `omai-engine/dynamics/pde`. One line per name: [dynamics/pde.md](dynamics/pde.md).
 
-- `finite-difference.ts`: `advection1d`, `heat`, `heat1d`, `poisson`, `wave1d`, `advection1dAlgorithm`, `heat1dAlgorithm`, `wave1dAlgorithm`
+- `finite-difference.ts`: `advection1d`, `heat`, `heat1d`, `poisson`, `wave1d`, `advection1dAlgorithm`, `heat1dAlgorithm`, `heatAlgorithm`, `poissonAlgorithm`, `wave1dAlgorithm`
 - `finite-element.ts`: `solveFem`, `heatFemAlgorithm`
 - `finite-volume.ts`: `burgersRiemann`, `conservationLaw`, `conservationLawAlgorithm`
 - `fokker-planck.ts`: `fokkerPlanck`, `stationaryDensity`, `fokkerPlanckAlgorithm`

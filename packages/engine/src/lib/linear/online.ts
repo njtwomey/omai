@@ -261,6 +261,10 @@ export function perceptronAlgorithm(data: LearnData, hyper: PerceptronHyper, key
     },
     done: (s) =>
       s.lastEpochMistakes === 0 || (hyper.variant === 'pocket' && s.pocket.errors === 0) ? 'converged' : undefined,
+    reason: (s, _t, status) => {
+      if (status !== 'converged') return undefined
+      return s.lastEpochMistakes === 0 ? 'an epoch with no mistake' : 'the pocket weights make no error'
+    },
     observe: (s) => ({
       metrics: {
         mistakes: s.mistakes,
@@ -525,6 +529,7 @@ export function kernelPerceptronAlgorithm(
       }
     },
     done: (s) => (s.lastEpochMistakes === 0 ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? 'an epoch with no mistake' : undefined),
     observe: (s) => ({
       metrics: { mistakes: s.mistakes, epoch: Math.floor(s.t / n), support: s.alpha.filter((a) => a !== 0).length },
       tensors: { alpha: { role: 'param', value: s.alpha, shape: [n] } },
@@ -777,6 +782,7 @@ function passiveAlgorithm(
       return passiveStep(s, h, rows, i, targets[i] ?? 0, regression, n)
     },
     done: (s) => (s.lastEpochUpdates === 0 ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? 'an epoch with no update' : undefined),
     observe: (s) => ({
       metrics: { mistakes: s.mistakes, loss: s.loss, updates: s.updates, epoch: Math.floor(s.t / n) },
       tensors: { weights: { role: 'param', value: s.w, shape: [rows.d] } },

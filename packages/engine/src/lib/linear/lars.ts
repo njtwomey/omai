@@ -12,7 +12,7 @@ import { type LearnData, observable, type RegressorAnswers, takeColumns, targetV
 import { ddot, dgemm, dgemv, lstsq, solve } from '../numerics/linalg/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, ones, primalOf, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, type TraceTarget } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import {
   LARS_FIT,
@@ -279,6 +279,7 @@ export function larsAlgorithm(design: Design, options: LarsOptions = {}): Algori
       }
     },
     done: (s) => (s.finished ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? 'the path is complete' : undefined),
     observe: (s) => ({
       metrics: { alpha: s.alphas[s.alphas.length - 1] ?? 0, active: s.active.length },
       tensors: { coefficients: { role: 'param', value: s.coef, shape: [d] } },
@@ -361,15 +362,19 @@ export interface LarsPathResult extends LarsPath {
  * p.alphas.length // => 3
  * ```
  */
-export function larsPath(data: LearnData, options: LarsOptions = {}): LarsPathResult {
+export function larsPath(data: LearnData, options: LarsOptions & TraceTarget = {}): LarsPathResult {
   const design = designOf(data, 'larsPath')
   if (options.penaltyFactor !== undefined) return weightedLarsPath(design, options)
-  const end = runAlgorithm(larsAlgorithm(design, options), { maxSteps: 8 * Math.max(1, design.x.d) + 8 }).state
+  const { tracer: _tracer, policy: _policy, parent: _parent, ...lars } = options
+  const end = runAlgorithm(larsAlgorithm(design, lars), {
+    ...options,
+    maxSteps: 8 * Math.max(1, design.x.d) + 8,
+  }).state
   return pathOf(end, design, options.fitIntercept ?? true)
 }
 
 /** The LARS path with per-coefficient penalty factors, by projecting out the unpenalised and rescaling the rest. */
-function weightedLarsPath(design: Design, options: LarsOptions): LarsPathResult {
+function weightedLarsPath(design: Design, options: LarsOptions & TraceTarget): LarsPathResult {
   const fitIntercept = options.fitIntercept ?? true
   const { n, d } = design.x
   const factors = penaltyFactorsOf(options.penaltyFactor, d, 'larsPath', true) ?? Float64Array.from(toFlat(ones([d])))
@@ -390,8 +395,9 @@ function weightedLarsPath(design: Design, options: LarsOptions): LarsPathResult 
       data: Float64Array.from(reduction.design.x.data, (v, i) => v / (reduction.factor[i % Math.max(k, 1)] ?? 1)),
     },
   }
-  const { penaltyFactor: _ignored, ...rest } = options
+  const { penaltyFactor: _ignored, tracer: _tracer, policy: _policy, parent: _parent, ...rest } = options
   const end = runAlgorithm(larsAlgorithm(scaled, { ...rest, fitIntercept: false }), {
+    ...options,
     maxSteps: 8 * Math.max(1, k) + 8,
   }).state
   const toFull = (coefScaled: readonly number[]): { readonly coef: number[]; readonly intercept: number } => {

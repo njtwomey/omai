@@ -14,7 +14,7 @@ import { normaliseAxes, normaliseAxis, sizeOf } from '../shape.ts'
 import type { Tensor, TensorLike } from '../tensor.ts'
 import { isTraced, type Value } from '../traced.ts'
 import { floatify, val } from './_coerce.ts'
-import { fixedSum } from './_fixed.ts'
+import { fixedCumsum, fixedSum } from './_fixed.ts'
 import { abs, add, cast, clip, div, mul, neg, pow, square, stopGradient, sub } from './arithmetic.ts'
 import { equal, greater, isfinite, isnan, less, logicalAnd, logicalOr, where } from './compare.ts'
 import { exp, floor, log, log2, sqrt } from './math.ts'
@@ -265,6 +265,7 @@ interface ScanParams {
 const cumsumPrimitive: Primitive<ScanParams> = definePrimitive<ScanParams>({
   name: 'cumsum',
   linear: true,
+  fixed: fixedCumsum,
   abstractEval: (xs) => [arg(xs, 0)],
   impl: (xs, p) => [arg(xs, 0).backend.scan('sum', arg(xs, 0), p.axis, p.reverse)],
   jvp: (_xs, ts, p) => {

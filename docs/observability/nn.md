@@ -94,6 +94,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
   the early-stopping message and the L-BFGS message go to an `info` log line (`fit.ts:746,749`) and the end event says only `stopped` or `completed`.
 - **Fix.** A one-line `reason` ("all rounds done", "last column quantised", "every input fooled", "end token produced"); for `fit` the message that is now an info line.
 - **Same as the pilot.** O-F01 and L-F02; the hook is already in the runner.
+- **Status.** Fixed. Every `nn` loop says why it ended: the trainers and games count their epochs, rounds or iterations, the attacks their steps or queries (DeepFool and Square when every input has changed class), the decoders what produced the last token, quantisation and pruning what they covered, ring attention its hops.
 
 ### N-F03. A non-finite loss ends `completed` (O-F08; R7.failure 11 rows; bug N-B2)
 
@@ -115,6 +116,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
   The harness checks the contract of such a row, so it does not see the native names (R1.undeclared); a viewer subscribed to one name set sees half of the run. `alternatingAlgorithm` and `modernHopfieldAlgorithm` declare neither a schema nor a contract (R1.schema): the second emits `recall/energy` and `recall/overlap` from `observe` (`hopfield.ts:415`), so the energy cannot be tagged.
 - **Fix.** One name set per method: the contract is the richer one, so derive the `observe` metrics from it, or drop the `observe` of a method that has a contract. Declare the two.
 - **Same as the pilot.** O-F12 and L-F04.
+- **Status.** Partly. Every method now declares what its native run emits as well as its contract (`withContract`), so both name sets are described. Which set to drop is a question for the owner.
 
 ### N-F05. The schema of fit does not match its tape (O-F06, O-F12; R1.never-emitted 3 tensors, R1.undeclared 17 names)
 
@@ -123,6 +125,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
   `gradNorm/<path>` and `paramNorm/<path>` (one per parameter) and `lrScale`. `lr` and `valLoss` are declared always and emitted only with a `learningRate` or `validation` option (the `:phases` row shows both never emitted).
 - **Fix.** Declare the path families (`params.*`, `gradNorm/*`...) or list them per parameter at the start, declare `lrScale`, and declare `lr` and `valLoss` only when the option is given.
 - **Same as the pilot.** O-F06 (never emitted) and O-F12 (undeclared).
+- **Status.** Fixed. `fit` declares each parameter's norm, gradient, weight and tensor by name with its shape, the activations of each tap, and `lr`, `valLoss` and `phase` only when the run writes them.
 
 ### N-F06. Activations are not observable (no rule; checklist item T6)
 
@@ -132,6 +135,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
   What a tapped tensor gives: at `detail: 'summary'` a tensor event carries its mean, spread, minimum, maximum, norm, the count of zeros and a histogram, so a dead fraction (zeros over n) and a saturation are derivable from the tape without a new scalar, once the tensor is there.
 - **Fix.** Tap in Linear, in the pointwise activations and in the norms (the output of each, at the cost of one summary when recorded), and let a callback log the dead fraction of a ReLU as a scalar.
 - **Same as the pilot.** Nothing: the pilot has no layers.
+- **Status.** Fixed. Linear, convolution, activation and normalisation layers tap their output (`tapOutput`), only for a loop that asks (`tapContext(true, { outputs: true })`), `Module.tapNames()` lists the taps, and `activationLogger` can report the share of exact zeros.
 
 ### N-F07. The size of the update is invisible, and so is clipping (no rule; checklist items T3 and T5)
 
@@ -140,6 +144,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
   The global `gradNorm` is the norm before the optimiser chain (`fit.ts:692`) and the clipping is inside the chain (`chainClip`, `:775-782`), so a clipped step is not marked and no count of clipped steps exists.
 - **Fix.** A callback that logs `updateNorm/<path>` and `updateRatio/<path>` (the update norm over the weight norm), and a `clipped` flag or fraction in `fit`.
 - **Same as the pilot.** Nothing; the pilot has no weights.
+- **Status.** Fixed, off unless switched on: the `updateLogger` callback logs `updateNorm/total`, `updateNorm/<path>`, `updateRatio/<path>` and, with `clipNorm`, `clipped`.
 
 ### N-F08. The callbacks log a second name set (O-F12 shape; no rule)
 
@@ -147,6 +152,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 - **Evidence.** `gradNormLogger` logs `grad_norm/total` and `grad_norm/<path>` (`callbacks.ts:113-125`) and `paramNormLogger` `param_norm/...` (`:141-153`) beside the loop's `gradNorm`, `gradNorm/<path>` and `paramNorm/<path>`: one quantity, two names. `learningRateMonitor` (`:193-196`) logs `lr` at every step that `fit` already logs `lr` at (8 events over 4 steps when both are on).
 - **Fix.** Make the callbacks the only writers of these names and the loop's own the declared ones, or make the callbacks read the same names.
 - **Same as the pilot.** O-F12.
+- **Status.** Open, a question for the owner: renaming `grad_norm/<path>` and its kin changes the names a viewer reads. Both sets are declared now (`Callback.declares`), and the in-step callbacks label what they log with the same step as the loop's series.
 
 ### N-F09. Contract paths declared and emitted only with a knob (O-F06; R1.never-emitted 2 rows; NaN by design)
 
@@ -155,6 +161,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
   and `train/reconstructionError` and `train/freeEnergy` of the RBM are NaN at step 0 (`rbm.ts:475-476`): a plot that does not know has a NaN for its first point.
 - **Fix.** Declare the path only when the knob is on, and do not log a NaN: leave the path out.
 - **Same as the pilot.** O-F06.
+- **Status.** Fixed. A path only some settings write is declared `onlyWhen`, and the native schema leaves it out otherwise; `meta/epsilon` is logged for Reptile only (it was NaN for the others).
 
 ### N-F10. No objective or stop value on the tape for four methods (O-F02; R3.objective 4 rows, R3.stop 3)
 
@@ -163,6 +170,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
   `hopfieldRecallAlgorithm` stops when the state has been stable for n sweeps (`hopfield.ts:291`) and logs the energy (tagged) and a cumulative flip count, with no per-step change.
 - **Fix.** Log the value each already computes and tag it; for the meta-learner choose the tag by method.
 - **Same as the pilot.** O-F02 and L-F05.
+- **Status.** Partly. GPTQ logs `quant/loss` (the damped squared output error of the columns so far, its exact value after the last), both Hopfield recalls log `recall/change` and modern Hopfield declares its energy as the objective; alternating games are exempt like the GANs. Left: `metaLearnAlgorithm`'s `meta/queryLoss` is the objective of MAML, FOMAML and ANIL and not of Reptile, and one contract serves all four (a question for the owner).
 
 ### N-F11. Directions and shapes (O-F09; R2.direction 9 rows, R2.shape 12)
 
@@ -170,6 +178,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 - **Evidence.** Tagging made the objective and stationarity scalars visible to R2.direction (`fit` twice, the critic, the meta-learner, the neural process, truncated BPTT, PGD, Carlini-Wagner, Square). The tensors without a shape: `params`, `grads`, `activations` of `fit`, `gan/samples`, `cycle/translatedAB` and `translatedBA`, the attack points and deltas, `vote/counts`, `swag/mean` and `swag/deviations`.
 - **Fix.** The direction (lower for losses and norms, higher for PGD's loss and the margin of Square) and a shape.
 - **Same as the pilot.** O-F09 and L-F08, L-F09.
+- **Status.** Fixed. Every tagged scalar has a direction and every tensor a shape (a shape may end in `...`).
 
 ### N-F12. The main trainer is not indexed, and two methods have no tape (O-F04, O-F05; no exemption)
 
@@ -178,6 +187,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
   return results and take no tracer: one ridge solve and one Gauss-Newton posterior.
 - **Fix.** Tag the two loops (`make agent-index` last); give the two functions a one-step tape if a viewer wants one.
 - **Same as the pilot.** O-F04 and L-F01 in kind.
+- **Status.** Fixed. `fitAlgorithm` and `beamSearchAlgorithm` are indexed, and `esnFit` and `lastLayerLaplace` leave a one-step run.
 
 ### N-F13. The position in the work has many names (O-F07; no exemption)
 
@@ -185,6 +195,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 - **Evidence.** Section 4 lists them: a round (`schedule/round`, `prune/round`), a step of an attack, a column or a grid point of a quantiser, a sample count, a window of a truncated pass, a collected iterate.
 - **Fix.** The owner decides whether a `progress` quantity joins the closed set; then tag, as for the others.
 - **Same as the pilot.** O-F07 and L-F10.
+- **Status.** Open, a question for the owner (a `progress` quantity).
 
 ## 6. Layers and modules: what per-layer observables exist
 
@@ -247,7 +258,9 @@ What nn adds to the pilot: a trainer kind (R3 with a gradient norm), layers (wha
 four of the indexed algorithms are in it). The data are built with the tensor library: sixteen rows of three smooth columns and a target that is a fixed combination of them, a linear map for the attacks, a calibration matrix and a weight for the quantisers, two prototypes for the RBM, a stored pattern for the Hopfield networks, two bigram models for the decoders.
 A row that needs more than the defaults of its method says why in its options: the DeepFool map is the cube of the input (seven linearisations; a linear map takes one and the run ends before a budget of two steps), the ring has four devices, the speculative run twelve tokens and the penalty rows set the penalties.
 
-**Exemptions by rule** (29 cases, 62 entries; R0, R5, R6, R8, R9 and R10 pass; R7.failure was 11 and is gone):
+**Exemptions left** (31 cases): `R3.objective` for `metaLearnAlgorithm` (N-F10, the question above). The table below is the state at the audit; since then `esnFit` and `lastLayerLaplace` have cases of their own, and R1, R2, R3.stop and R4.reason have no entry.
+
+**Exemptions by rule at the audit** (29 cases, 62 entries; R0, R5, R6, R8, R9 and R10 pass; R7.failure was 11 and is gone):
 
 | rule             | cases | what it is                                                  | id           |
 | ---------------- | ----- | ----------------------------------------------------------- | ------------ |

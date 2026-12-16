@@ -39,7 +39,7 @@ export interface MetricChannel {
 
 /**
  * A tensor channel an algorithm can emit, with its role and optionally its shape (numbers are fixed sizes, strings name
- * sizes that vary, such as `'n'` or `'batch'`).
+ * sizes that vary, such as `'n'` or `'batch'`, and a last `'...'` stands for any further axes).
  */
 export interface TensorChannel {
   readonly role: TensorRole
@@ -106,9 +106,12 @@ export function schemaToJson(schema: TraceSchema): Json {
 }
 
 function shapeMatches(declared: readonly (number | string)[], actual: readonly number[]): boolean {
-  if (declared.length !== actual.length) return false
+  // A last '...' stands for any further axes: inputs of any rank behind a batch axis.
+  const open = declared[declared.length - 1] === '...'
+  const axes = open ? declared.length - 1 : declared.length
+  if (open ? actual.length < axes : actual.length !== axes) return false
   const named = new Map<string, number>()
-  for (let i = 0; i < declared.length; i++) {
+  for (let i = 0; i < axes; i++) {
     const d = declared[i]
     const a = actual[i] as number
     if (typeof d === 'number') {

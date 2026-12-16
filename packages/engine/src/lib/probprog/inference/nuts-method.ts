@@ -70,6 +70,7 @@ import { inferDiscrete, nutsEngine } from '../engines/nuts.ts'
 import { definePosterior, type Posterior } from '../posterior.ts'
 import {
   checkOf,
+  compileKnob,
   flag,
   guard,
   type MethodModel,
@@ -160,11 +161,7 @@ export const nutsKnobs: DictSpace = dict({
   maxTreeDepth: int(1, 15, { default: 10, label: 'maximum tree depth' }),
   targetAcceptance: real(0.5, 0.99, { default: 0.8, label: 'target acceptance' }),
   dense: bool({ default: false, label: 'dense mass matrix' }),
-  compile: bool({
-    default: false,
-    label: 'compile the gradient',
-    description: 'record the array operations of the first gradient and replay them: the same draws, sooner',
-  }),
+  compile: compileKnob,
   inferDiscrete: bool({
     default: true,
     label: 'recover enumerated sites',

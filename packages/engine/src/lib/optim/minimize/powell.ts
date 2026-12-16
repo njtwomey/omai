@@ -179,11 +179,14 @@ export function powellAlgorithm(f: Objective, x0: Parameters, options: PowellOpt
     name: 'powell',
     config: configOf({ xtol, ftol, maxEvaluations: maxfun }),
     schema: vectorSchema({
+      gradient: false,
       metrics: {
         largestDecrease: { description: 'largest decrease of f along one direction in the iteration' },
         largestIndex: { description: 'index of the direction with the largest decrease' },
       },
-      tensors: { directions: { role: 'state', description: 'the direction set, one row per direction' } },
+      tensors: {
+        directions: { role: 'state', description: 'the direction set, one row per direction', shape: ['n', 'n'] },
+      },
     }),
     init: () => {
       const x = Float64Array.from(obj.x0)

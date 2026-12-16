@@ -19,7 +19,7 @@ import {
   unfold,
 } from '../functional/conv.ts'
 import { torchDefaultUniform } from '../init.ts'
-import { initKey, Module, type Params } from './module.ts'
+import { type ApplyContext, initKey, Module, type Params, tapOutput } from './module.ts'
 
 /** Options of the convolution modules. */
 export interface ConvModuleOptions {
@@ -96,8 +96,8 @@ export class ConvNd extends Module {
     }
   }
 
-  apply(params: Params, x: Value): Value {
-    return conv(x, params['weight'] as Value, {
+  apply(params: Params, x: Value, ctx: ApplyContext = {}): Value {
+    const y = conv(x, params['weight'] as Value, {
       ...(params['bias'] === undefined ? {} : { bias: params['bias'] as Value }),
       stride: this.stride,
       padding: this.padding,
@@ -105,6 +105,11 @@ export class ConvNd extends Module {
       groups: this.groups,
       paddingMode: this.paddingMode,
     })
+    return tapOutput(ctx, y)
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 
   outputShape(inputShape: readonly number[]): number[] {
@@ -257,8 +262,8 @@ export class ConvTransposeNd extends Module {
     }
   }
 
-  apply(params: Params, x: Value): Value {
-    return convTransposed(x, params['weight'] as Value, {
+  apply(params: Params, x: Value, ctx: ApplyContext = {}): Value {
+    const y = convTransposed(x, params['weight'] as Value, {
       ...(params['bias'] === undefined ? {} : { bias: params['bias'] as Value }),
       stride: this.stride,
       padding: this.padding,
@@ -266,6 +271,11 @@ export class ConvTransposeNd extends Module {
       dilation: this.dilation,
       groups: this.groups,
     })
+    return tapOutput(ctx, y)
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['output']
   }
 
   outputShape(inputShape: readonly number[]): number[] {

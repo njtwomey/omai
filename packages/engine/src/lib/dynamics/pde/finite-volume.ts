@@ -16,6 +16,7 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
 import type { PdeTraceOptions } from './finite-difference.ts'
 
@@ -257,14 +258,17 @@ export function conservationLawAlgorithm(
   return {
     name: muscl ? 'muscl-hancock' : 'godunov',
     config: { cells, tEnd: options.tEnd, periodic: periodic ? 1 : 0 },
-    schema: channels({
-      metrics: {
-        t: { description: 'time' },
-        mass: { description: 'total mass' },
-        totalVariation: { description: 'total variation', direction: 'lower' },
-      },
-      tensors: { u: { role: 'state', description: 'cell averages' } },
-    }),
+    schema: withContract(
+      channels({
+        metrics: {
+          t: { description: 'time' },
+          mass: { description: 'total mass' },
+          totalVariation: { description: 'total variation', direction: 'lower' },
+        },
+        tensors: { u: { role: 'state', description: 'cell averages', shape: ['cell'] } },
+      }),
+      fvContract,
+    ),
     init: () => ({ t: 0, u: init, ts: [0], us: [init], failed: false }),
     step: (s, ctx) => {
       const h = Math.min(stepOf(s.u), options.tEnd - s.t)

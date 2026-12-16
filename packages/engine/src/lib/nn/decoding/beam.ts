@@ -99,6 +99,8 @@ export interface BeamState {
    * each step); grown in place, so keep it through `snapshot`.
    */
   readonly tree?: BeamNode[]
+  /** Set when the model's log-probabilities had a NaN: every candidate it touched is lost, and the run stops. */
+  readonly lost?: boolean
 }
 
 const gnmt = (logprob: number, length: number, alpha: number): number =>
@@ -117,6 +119,7 @@ const gnmt = (logprob: number, length: number, alpha: number): number =>
  * @returns The algorithm.
  * @concept decoding
  * @reference Wu et al. (2016), Google's neural machine translation system.
+ * @index algorithm Beam search over a language model, one token a step.
  * @example
  * ```ts
  * import { beamSearchAlgorithm, bigramLanguageModel } from 'omai-engine/nn'
@@ -157,7 +160,10 @@ export function beamSearchAlgorithm(
     config: { beamWidth: width, maxNewTokens: maxNew, lengthPenalty: alpha } as Json,
     schema: channels({
       metrics: { bestScore: { description: 'score of the best live hypothesis' } },
-      messages: { beams: { description: 'the live hypotheses and their scores' } },
+      messages: {
+        beams: { description: 'the live hypotheses and their scores' },
+        ...(recorded ? { tree: { description: 'the candidates of the step, kept or pruned' } } : {}),
+      },
     }),
     init: () => {
       const root: Beam = { tokens: start, generated: [], logprob: 0, score: 0, finished: false }
@@ -179,9 +185,11 @@ export function beamSearchAlgorithm(
     step: (s, ctx) => {
       const tree = s.tree
       const candidates: { beam: Beam; token: number; tokenLogprob: number; logprob: number }[] = []
+      let lost = false
       for (const beam of s.live) {
         const logits = pre(scoreNext(lm, beam.tokens, undefined, 0).logits, beam.tokens)
         const lp = logProbs(logits)
+        lost ||= lp.some(Number.isNaN)
         for (const [t, v] of lp.entries())
           if (v > NEG) candidates.push({ beam, token: t, tokenLogprob: v, logprob: beam.logprob + v })
       }
@@ -236,9 +244,19 @@ export function beamSearchAlgorithm(
         steps: s.steps + 1,
         ...(best === undefined ? {} : { best }),
         ...(tree === undefined ? {} : { tree }),
+        ...(lost ? { lost } : {}),
       }
     },
-    done: (s) => (s.live.length === 0 || s.steps >= maxNew ? 'completed' : undefined),
+    done: (s) => {
+      if (s.lost === true) return 'diverged'
+      return s.live.length === 0 || s.steps >= maxNew ? 'completed' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the log-probabilities have a NaN'
+      if (status !== 'completed') return undefined
+      if (s.live.length > 0) return `the length limit of ${maxNew} new tokens was reached`
+      return s.done.length > 0 ? 'every hypothesis has ended' : 'no token is allowed'
+    },
     observe: (s) => ({ metrics: s.live.length === 0 ? {} : { bestScore: maxOf(s.live.map((b) => b.score)) } }),
     snapshot: (s) => (s.tree === undefined ? s : { ...s, tree: [...s.tree] }),
   }

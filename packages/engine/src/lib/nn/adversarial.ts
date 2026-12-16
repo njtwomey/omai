@@ -44,14 +44,18 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   divergedIfNotFinite,
   event,
+  type MetricChannel,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceSchema,
   tensor as tensorSource,
+  withContract,
 } from '../trace/index.ts'
 import { concreteTree, type Module, type Params } from './module/module.ts'
 import { applyGradients, type TrainState } from './training/state.ts'
@@ -151,6 +155,19 @@ function direction(g: Value, kind: AttackNorm): Value {
 }
 
 const toTensor = (v: Value): Tensor => asTensor(v) as Tensor
+
+// What the attacks' `observe` writes beside their contract's paths.
+const OBSERVED = {
+  loss: { description: 'the mean loss of the attack' },
+  distance: { description: 'the mean distance from the original inputs', direction: 'lower' },
+  margin: { description: 'the mean margin' },
+  norm: { description: 'the mean size of the perturbation', direction: 'lower' },
+  successRate: { description: 'the share of inputs fooled', direction: 'higher' },
+} as const satisfies Readonly<Record<string, MetricChannel>>
+
+// The channels of a run outside a session: what `observe` writes and the contract's paths.
+const attackSchema = <S>(contract: Contract<S>, observed: readonly (keyof typeof OBSERVED)[]): TraceSchema =>
+  withContract(channels({ metrics: Object.fromEntries(observed.map((n) => [n, OBSERVED[n]])) }), contract)
 
 /**
  * The fast gradient sign method (Goodfellow, Shlens and Szegedy 2015): one step of size epsilon along the sign of the
@@ -262,8 +279,16 @@ export type PgdPath =
 /** What a stepped PGD attack logs. */
 export const pgdContract: Contract<PgdState, PgdPath> = defineContract({
   'attack/step': scalar({ description: 'the gradient step' }),
-  'attack/point': tensorSource({ role: 'state', description: 'the adversarial inputs after the step' }),
-  'attack/loss': scalar({ description: 'the mean loss the attack ascends', quantity: 'objective' }),
+  'attack/point': tensorSource({
+    role: 'state',
+    description: 'the adversarial inputs after the step',
+    shape: ['n', '...'],
+  }),
+  'attack/loss': scalar({
+    description: 'the mean loss the attack ascends',
+    direction: 'higher',
+    quantity: 'objective',
+  }),
   'attack/distance': scalar({ description: 'the mean distance from the original inputs, in the attack norm' }),
   'attack/successRate': scalar({
     description: 'the share of inputs the model gets wrong (or, targeted, sends to the target)',
@@ -359,6 +384,8 @@ export function pgdAlgorithm(
       return next
     },
     done: (s) => divergedIfNotFinite(s.loss) ?? (s.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${steps} steps of the attack taken` : undefined),
+    schema: attackSchema(pgdContract, ['loss', 'distance', 'successRate']),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PgdState,
     observe: (s) => ({ metrics: { loss: s.loss, distance: s.distance, successRate: s.successRate } }),
@@ -422,9 +449,10 @@ export interface CarliniWagnerState {
 /** What a stepped Carlini-Wagner attack logs: the perturbation, the objective, the mean margin, the distance and the share fooled. */
 export const carliniWagnerContract: Contract<CarliniWagnerState, CarliniWagnerPath> = defineContract({
   'attack/step': scalar({ description: 'the optimiser step' }),
-  'attack/delta': tensorSource({ role: 'state', description: 'the perturbation after the step' }),
+  'attack/delta': tensorSource({ role: 'state', description: 'the perturbation after the step', shape: ['n', '...'] }),
   'attack/loss': scalar({
     description: 'the mean of ||delta||^2 + c f(x + delta) before the step, the objective minimised',
+    direction: 'lower',
     quantity: 'objective',
   }),
   'attack/margin': scalar({
@@ -540,6 +568,8 @@ export function carliniWagnerAlgorithm(
       return next
     },
     done: (s) => divergedIfNotFinite(s.loss) ?? (s.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${steps} steps of the attack taken` : undefined),
+    schema: attackSchema(carliniWagnerContract, ['loss', 'margin', 'norm', 'successRate']),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as CarliniWagnerState,
     observe: (s) => ({ metrics: { loss: s.loss, margin: s.margin, norm: s.norm, successRate: s.successRate } }),
@@ -629,7 +659,11 @@ export interface DeepFoolState {
 /** What a stepped DeepFool attack logs: the adversarial inputs, the mean margin to the original class, the mean l2 distance and the share fooled. */
 export const deepFoolContract: Contract<DeepFoolState, DeepFoolPath> = defineContract({
   'attack/step': scalar({ description: 'the linearisation step' }),
-  'attack/point': tensorSource({ role: 'state', description: 'the adversarial inputs after the step' }),
+  'attack/point': tensorSource({
+    role: 'state',
+    description: 'the adversarial inputs after the step',
+    shape: ['n', '...'],
+  }),
   'attack/margin': scalar({ description: 'the mean margin (largest other logit minus the original class logit)' }),
   'attack/norm': scalar({ description: 'the mean l2 distance from the original inputs' }),
   'attack/success': scalar({ description: 'the share of inputs that left their original class' }),
@@ -749,6 +783,11 @@ export function deepFoolAlgorithm(
     },
     done: (s) =>
       divergedIfNotFinite(s.margin, s.norm) ?? (s.step >= steps || s.active.every((a) => !a) ? 'completed' : undefined),
+    reason: (s, _t, status) => {
+      if (status !== 'completed') return undefined
+      return s.active.every((a) => !a) ? 'every input has left its class' : `all ${steps} linearisation steps taken`
+    },
+    schema: attackSchema(deepFoolContract, ['margin', 'norm', 'successRate']),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as DeepFoolState,
     observe: (s) => ({ metrics: { margin: s.margin, norm: s.norm, successRate: s.successRate } }),
@@ -885,9 +924,14 @@ export interface SquareState {
 /** What a stepped Square attack logs: the adversarial inputs, the mean margin and l-infinity distance, the share fooled and the queries used. */
 export const squareContract: Contract<SquareState, SquarePath> = defineContract({
   'attack/step': scalar({ description: 'the query round' }),
-  'attack/point': tensorSource({ role: 'state', description: 'the adversarial inputs after the round' }),
+  'attack/point': tensorSource({
+    role: 'state',
+    description: 'the adversarial inputs after the round',
+    shape: ['n', '...'],
+  }),
   'attack/margin': scalar({
     description: 'the mean margin (largest wrong logit minus the label logit)',
+    direction: 'higher',
     quantity: 'objective',
   }),
   'attack/norm': scalar({ description: 'the mean l-infinity distance from the original inputs' }),
@@ -1017,6 +1061,11 @@ export function squareAlgorithm(
     },
     done: (s) =>
       divergedIfNotFinite(s.margins) ?? (s.step >= budget || s.done.every(Boolean) ? 'completed' : undefined),
+    reason: (s, _t, status) => {
+      if (status !== 'completed') return undefined
+      return s.done.every(Boolean) ? 'every input is fooled' : `the budget of ${budget} queries is spent`
+    },
+    schema: attackSchema(squareContract, ['norm', 'successRate']),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SquareState,
     observe: (s) => ({ metrics: { norm: s.norm, successRate: s.successRate } }),

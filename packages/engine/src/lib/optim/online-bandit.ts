@@ -60,9 +60,9 @@ const SCHEMA = channels({
     regret: { description: 'cumulative loss paid minus the comparator loss', direction: 'lower' },
   },
   tensors: {
-    play: { role: 'param', description: 'the point played' },
-    centre: { role: 'state', description: 'the centre of the next round' },
-    estimate: { role: 'grad', description: 'the gradient estimate of the round' },
+    play: { role: 'param', description: 'the point played', shape: ['d'] },
+    centre: { role: 'state', description: 'the centre of the next round', shape: ['d'] },
+    estimate: { role: 'grad', description: 'the gradient estimate of the round', shape: ['d'] },
   },
 })
 

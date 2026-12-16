@@ -19,6 +19,7 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  toleranceStop,
 } from '../../trace/index.ts'
 import { floatState, fromNumbers, numbersOf } from '../ode/_vec.ts'
 import { RK4, rkStep } from '../ode/explicit.ts'
@@ -340,6 +341,8 @@ export function pontryaginAlgorithm(
       return state
     },
     done: (s) => (s.missNorm <= tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('the miss of the end conditions fell to tol', s.missNorm, tol) : undefined,
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as ShotState,
   }
