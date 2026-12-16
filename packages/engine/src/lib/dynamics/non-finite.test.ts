@@ -30,6 +30,7 @@ const methods = [
   ['bootstrapParticleAlgorithm', 1, 'completed'],
   ['auxiliaryParticleAlgorithm', 1, 'completed'],
   ['peltAlgorithm', 2, 'completed'],
+  ['bocpdAlgorithm', 3, 'completed'],
   ['binarySegmentationAlgorithm', 0, 'completed'],
 ] as const satisfies readonly (readonly [string, number, RunStatus])[]
 

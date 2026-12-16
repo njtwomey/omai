@@ -274,7 +274,7 @@ export function bocpdAlgorithm(
         },
       }
     },
-    done: (s) => (s.t >= y.length ? 'completed' : undefined),
+    done: (s) => divergedIfNotFinite(s.logEvidence) ?? (s.t >= y.length ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'completed' ? `the last of ${y.length} observations was filtered` : undefined,
     serialise: (s) => stateToJson(s),
