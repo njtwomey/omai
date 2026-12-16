@@ -83,8 +83,15 @@ export function elkanAlgorithm(
     config: { k, tol: options.tol ?? 1e-4 },
     schema: channels({
       metrics: {
-        inertia: { description: 'sum of squared distances of the rows to their centres', direction: 'lower' },
-        moved: { description: 'squared distance the centres moved this step (-1 before the first step)' },
+        inertia: {
+          description: 'sum of squared distances of the rows to their centres',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        moved: {
+          description: 'squared distance the centres moved this step (-1 before the first step)',
+          quantity: 'change',
+        },
         computed: { description: 'point-to-centre distances computed this step' },
         skipped: { description: 'point-to-centre distances the bounds made unnecessary this step' },
       },
@@ -270,7 +277,7 @@ export function bisectingKMeansAlgorithm(
     name: 'bisecting-kmeans',
     config: { k, strategy },
     schema: channels({
-      metrics: { inertia: { description: 'total inertia after the split', direction: 'lower' } },
+      metrics: { inertia: { description: 'total inertia after the split', direction: 'lower', quantity: 'objective' } },
       tensors: {
         centres: { role: 'state', description: 'the cluster centres', shape: ['c', 'd'] },
         labels: { role: 'state', description: 'the cluster of each row', shape: ['n'] },
@@ -504,7 +511,11 @@ export function kernelKMeansAlgorithm(
     config: { k, n },
     schema: channels({
       metrics: {
-        inertia: { description: 'feature-space sum of squared distances to the cluster means', direction: 'lower' },
+        inertia: {
+          description: 'feature-space sum of squared distances to the cluster means',
+          direction: 'lower',
+          quantity: 'objective',
+        },
       },
       tensors: { labels: { role: 'state', description: 'the cluster of each row', shape: ['n'] } },
     }),

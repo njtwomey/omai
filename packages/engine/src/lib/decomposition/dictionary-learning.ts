@@ -90,12 +90,13 @@ const SCHEMA = channels({
     objective: {
       description: 'half the squared residual plus the penalty times the L1 norm of the codes',
       direction: 'lower',
+      quantity: 'objective',
     },
     error: { description: 'Frobenius norm of the residual X - C D', direction: 'lower' },
     sparsity: { description: 'mean number of nonzero codes per signal' },
     coherence: { description: 'largest absolute cosine between two atoms' },
     unused: { description: 'atoms replaced because no code used them' },
-    change: { description: 'relative decrease of the objective in the iteration' },
+    change: { description: 'relative decrease of the objective in the iteration', quantity: 'change' },
   },
   tensors: {
     dictionary: { role: 'param', description: 'the atoms, one per row', shape: ['k', 'd'] },

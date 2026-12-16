@@ -323,8 +323,12 @@ export type MiniBatchNmfState = {
 const miniBatchNmfSchema = (k: number, d: number, n: number): ReturnType<typeof channels> =>
   channels({
     metrics: {
-      batchCost: { description: 'the mean cost (divergence and penalties) of the last batch', direction: 'lower' },
-      hChange: { description: 'the relative change of the components over the last step' },
+      batchCost: {
+        description: 'the mean cost (divergence and penalties) of the last batch',
+        direction: 'lower',
+        quantity: 'objective',
+      },
+      hChange: { description: 'the relative change of the components over the last step', quantity: 'change' },
       noImprovement: { description: 'steps since the smoothed batch cost last improved' },
     },
     tensors: {

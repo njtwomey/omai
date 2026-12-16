@@ -32,8 +32,15 @@ export interface LloydState {
 
 const kmeansSchema = channels({
   metrics: {
-    inertia: { description: 'sum of squared distances of the rows to their nearest centre', direction: 'lower' },
-    moved: { description: 'squared distance the centres moved this step (-1 before the first step)' },
+    inertia: {
+      description: 'sum of squared distances of the rows to their nearest centre',
+      direction: 'lower',
+      quantity: 'objective',
+    },
+    moved: {
+      description: 'squared distance the centres moved this step (-1 before the first step)',
+      quantity: 'change',
+    },
   },
   tensors: {
     centres: { role: 'state', description: 'the cluster centres', shape: ['k', 'd'] },

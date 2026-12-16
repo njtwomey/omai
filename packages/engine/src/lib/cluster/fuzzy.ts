@@ -95,8 +95,8 @@ export function fuzzyCMeansAlgorithm(x: TensorLike, init: Rows, m = 2, tol = 1e-
     config: { m, tol, c },
     schema: channels({
       metrics: {
-        objective: { description: 'sum of u^m d^2', direction: 'lower' },
-        shift: { description: 'the largest distance a centre moved (-1 before the first step)' },
+        objective: { description: 'sum of u^m d^2', direction: 'lower', quantity: 'objective' },
+        shift: { description: 'the largest distance a centre moved (-1 before the first step)', quantity: 'change' },
       },
       tensors: {
         centres: { role: 'state', description: 'the cluster centres', shape: ['c', 'd'] },

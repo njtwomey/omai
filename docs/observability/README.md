@@ -4,13 +4,15 @@ An audit of what each main method of the engine lets a viewer, a test or a perso
 called the same name everywhere. It is not a review of correctness or structure (`docs/code-review/` did that; this audit cites
 it where a finding overlaps and does not repeat it). Started 2026-12-15 with a pilot on `optim` and `linear`.
 
-| file                               | what it holds                                                                                                                                                                                                        |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [README.md](README.md)             | this file: what an observable is, the checklist by kind of method, how an inventory is made and re-run, the id scheme                                                                                                |
-| [optim-linear.md](optim-linear.md) | the pilot: the inventory matrix of `lib/optim` and `lib/linear`, the ranked gaps (O-F01 to O-F14), the name-variant table, the conformance test (design and status), and what the pilot says about auditing the rest |
-| [learn.md](learn.md)               | the `learn` round: the ranked gaps (L-F01 to L-F10), the bugs (L-B1 to L-B6), the quantities tagged and the status of its conformance test                                                                           |
-| [nn.md](nn.md)                     | the `nn` round: the ranked gaps (N-F01 to N-F13), the bugs (N-B1 to N-B4), the per-layer observables of a training loop, the `trainer` kind of the helper and the status of its conformance test                     |
-| [dynamics.md](dynamics.md)         | the `dynamics` round: the ranked gaps (D-F01 to D-F12), the bugs (D-B1, D-B2), what "converged" and a failure mean in each sub-folder, the `simulation` kind of the helper and the status of its conformance test    |
+| file                                 | what it holds                                                                                                                                                                                                        |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [README.md](README.md)               | this file: what an observable is, the checklist by kind of method, how an inventory is made and re-run, the id scheme                                                                                                |
+| [optim-linear.md](optim-linear.md)   | the pilot: the inventory matrix of `lib/optim` and `lib/linear`, the ranked gaps (O-F01 to O-F14), the name-variant table, the conformance test (design and status), and what the pilot says about auditing the rest |
+| [learn.md](learn.md)                 | the `learn` round: the ranked gaps (L-F01 to L-F10), the bugs (L-B1 to L-B6), the quantities tagged and the status of its conformance test                                                                           |
+| [nn.md](nn.md)                       | the `nn` round: the ranked gaps (N-F01 to N-F13), the bugs (N-B1 to N-B4), the per-layer observables of a training loop, the `trainer` kind of the helper and the status of its conformance test                     |
+| [dynamics.md](dynamics.md)           | the `dynamics` round: the ranked gaps (D-F01 to D-F12), the bugs (D-B1, D-B2), what "converged" and a failure mean in each sub-folder, the `simulation` kind of the helper and the status of its conformance test    |
+| [cluster.md](cluster.md)             | the `cluster` round: the ranked gaps (C-F01 to C-F07), the bugs (C-B1 to C-B3), the quantities tagged, the shared schemas that one tag serves and the status of its conformance test                                 |
+| [decomposition.md](decomposition.md) | the `decomposition` round: the ranked gaps (P-F01 to P-F08), the bugs (P-B1 to P-B3), the closed-form methods that skip R3, the quantities tagged and the status of its conformance test                             |
 
 ## 1. What an observable is here
 
@@ -117,13 +119,14 @@ a metric that is one of the quantities of section 2.8 carries that as a tag (`qu
 
 ### 2.7 Failure
 
-| id  | item                                                                                                                                                          |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| F1  | non-convergence ends with a status from the closed vocabulary and a reason                                                                                    |
-| F2  | a non-finite objective ends `diverged` at once, with the last finite state still on the tape                                                                  |
-| F3  | a singular or rank-deficient problem is visible (a rank, a condition number, a message), not silent                                                           |
-| F4  | an unbounded or infeasible program says which                                                                                                                 |
-| F5  | invalid input throws `OmaiError('value')` before the run (the failure convention), so there is no tape; the audit checks only that the throw is not swallowed |
+| id  | item                                                                                                                                                                                                                                                            |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1  | non-convergence ends with a status from the closed vocabulary and a reason                                                                                                                                                                                      |
+| F2  | a non-finite objective ends `diverged` at once, with the last finite state still on the tape                                                                                                                                                                    |
+| F3  | a singular or rank-deficient problem is visible (a rank, a condition number, a message), not silent                                                                                                                                                             |
+| F4  | an unbounded or infeasible program says which                                                                                                                                                                                                                   |
+| F5  | invalid input throws `OmaiError('value')` before the run (the failure convention), so there is no tape; the audit checks only that the throw is not swallowed                                                                                                   |
+| F6  | an estimator fits at its default hyperparameters, and its session runs from the initial state with every path subscribed (found in cluster and decomposition: a default of `null` where the space has no null, a kind probe that inverts the empty first state) |
 
 ### 2.8 Quantities of a scalar metric
 
@@ -269,7 +272,7 @@ domain. Each domain has a table of cases, one row per method, and a test file th
 | the exemptions of a domain (generated)                                                      | `testing/observables-<domain>-exemptions.ts`                                            |
 | the test of a domain                                                                        | `lib/<domain>/observables.test.ts`                                                      |
 
-Done: `optim` (100 cases), `linear` (79), `learn` (133), `nn` (29) and `dynamics` (65). The rest of the library is the next rounds (section 5.6).
+Done: `optim` (100 cases), `linear` (79), `learn` (133), `nn` (29), `dynamics` (65), `cluster` (29) and `decomposition` (29, and 1 in `notCovered`). The rest of the library is the next rounds (section 5.6).
 
 ### 5.1 Running it
 
@@ -448,3 +451,10 @@ and the test (1.1 s at one worker). It added the `simulation` kind and `simulati
 `runAlgorithm` and a session now end a tape `failed` with the error's message when a step, `init`, an observation or `done` throws, and rethrow the same error (D-F10, D-B2; the shared runner fix, with `failRun` in `trace/_end.ts`, which `instrument` and `traceCall` use too).
 The reasons of the `completed`, `stopped` and `failed` ends of the flow base, n-body, RLS, the conservation law, the light ray and `solveIvp` are said (D-F03). The ratchet then took the dynamics exemptions from 76 entries over 9 rule parts to 49 over 6 (R4.reason, R7.budget and R7.failure gone);
 optim, linear, learn and nn are unchanged (172 over 6, 44 over 7, 157 over 12, 62 over 8). D-F02 (the status word of the 18 runs that tested nothing) is the owner's and is untouched.
+
+The `cluster` and `decomposition` round (2026-12-16, branch `agent-o10a-cluster`, one agent, audit and conformance in one pass) wrote the case tables for the 25 and 30 indexed methods of the two domains (cluster: 29 cases, with four results-only
+functions the index mostly leaves out; decomposition: 29 cases and 1 in `notCovered`, because the session of `probabilisticPca` throws at its initial state), the generated exemptions (cluster 24 cases, 31 entries over 6 rules; decomposition 27 cases, 48 entries over 8 rules)
+and the tests (1.5 s and 2.4 s at one worker). The helper is unchanged. It tagged 11 declarations in 8 schemas of cluster and 13 declarations in 9 schemas of decomposition, and found seven gaps (C-F01 to C-F07) and eight (P-F01 to P-F08) and six bugs
+(C-B1 to C-B3, P-B1 to P-B3): a non-finite state that ends `completed` or `converged` in 17 algorithms, three estimators that throw at their default hyperparameters and a session that throws at its initial state. What it taught: a closed-form method with a step per component
+has no objective (R3 skipped with a reason, 11 rows) and its end is a count with no reason; an estimator row inherits its algorithm's schema through the iterative base, so a tag is counted once per schema; and the default hyperparameters and the first state of a session are worth one run each (checklist F6).
+The audits are [cluster.md](cluster.md) and [decomposition.md](decomposition.md).

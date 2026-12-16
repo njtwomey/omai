@@ -345,7 +345,11 @@ export function ldaAlgorithm(x: Rows, components0: Rows, options: LdaOptions = {
     },
     schema: channels({
       metrics: {
-        bound: { description: 'the variational lower bound on the log-likelihood of the corpus', direction: 'higher' },
+        bound: {
+          description: 'the variational lower bound on the log-likelihood of the corpus',
+          direction: 'higher',
+          quantity: 'evidence',
+        },
         perplexity: { description: 'exp(-bound / words) of the corpus', direction: 'lower' },
       },
       tensors: {
