@@ -10,6 +10,8 @@ Part of [vision](../vision.md).
 - function `sfm.ts` (file): Structure from motion in steps: RANSAC two-view start, bundle adjustment. `src/lib/vision/sfm.ts:1` `omai-engine/vision`
 - function `tracking.ts` (file): SORT tracking, mean shift and pyramidal point tracking over frames. `src/lib/vision/tracking.ts:1` `omai-engine/vision`
 
+- structure `channels.ts` (file): The typed channels of the patch extractor. `src/lib/vision/channels.ts:1` `omai-engine/vision`
+
 - function `adaptiveThreshold`: Adaptive thresholding at OpenCV's 256 levels. `src/lib/vision/thresholds.ts:168` `omai-engine/vision`
 - function `anisotropicDiffusion`: Perona-Malik anisotropic diffusion run for a number of steps. `src/lib/vision/denoise.ts:349` `omai-engine/vision`
 - function `anyResolutionGrid`: Choose the tile grid and crops for an image of any resolution. `src/lib/vision/tiling.ts:62` `omai-engine/vision`
@@ -31,7 +33,7 @@ Part of [vision](../vision.md).
 - function `encodeBoxes`: Encode target boxes relative to reference boxes. `src/lib/vision/boxes.ts:475` `omai-engine/vision`
 - function `equalizeHist`: Histogram equalisation at OpenCV's 256 levels. `src/lib/vision/histograms.ts:149` `omai-engine/vision`
 - function `estimateAffine2D`: Estimate the affine map between two point sets. `src/lib/vision/geometry.ts:296` `omai-engine/vision`
-- function `extractPatches2d`: Every overlapping window of an image, or a random sample of them. `src/lib/vision/patches.ts:90` `omai-engine/vision`
+- function `extractPatches2d`: Every overlapping window of an image, or a random sample of them. `src/lib/vision/patches.ts:98` `omai-engine/vision`
 - function `fast`: FAST-9 corner detector. `src/lib/vision/fast.ts:92` `omai-engine/vision`
 - function `findContours`: Find the contours of a binary image. `src/lib/vision/contours.ts:327` `omai-engine/vision`
 - function `findEssentialMat`: The essential matrix from pixel correspondences and the camera matrix. `src/lib/vision/epipolar.ts:76` `omai-engine/vision`
@@ -45,7 +47,7 @@ Part of [vision](../vision.md).
 - function `grabCut`: Segment the object in a rectangle by GrabCut. `src/lib/vision/grabcut.ts:183` `omai-engine/vision`
 - function `guidedFilter`: The guided filter. `src/lib/vision/denoise.ts:382` `omai-engine/vision`
 - function `hogFeatures`: HOG descriptors of windows. `src/lib/vision/hog-detector.ts:41` `omai-engine/vision`
-- function `imgToGraph`: The pixel-grid graph of an image weighted by intensity differences. `src/lib/vision/patches.ts:286` `omai-engine/vision`
+- function `imgToGraph`: The pixel-grid graph of an image weighted by intensity differences. `src/lib/vision/patches.ts:327` `omai-engine/vision`
 - function `inpaint`: Inpaint masked pixels by harmonic diffusion. `src/lib/vision/denoise.ts:513` `omai-engine/vision`
 - function `kmeansQuantise`: Colour quantisation by k-means: every pixel replaced by its cluster's mean colour. `src/lib/vision/segmentation.ts:654` `omai-engine/vision`
 - function `matchAnchors`: Match anchors to targets by IoU. `src/lib/vision/boxes.ts:551` `omai-engine/vision`
@@ -60,7 +62,7 @@ Part of [vision](../vision.md).
 - function `nonLocalMeans`: Non-local means denoising. `src/lib/vision/denoise.ts:73` `omai-engine/vision`
 - function `orb`: ORB keypoint descriptors; matchDescriptors in matching.ts. `src/lib/vision/descriptors.ts:232` `omai-engine/vision`
 - function `pyramidBlend`: Multiresolution blending. `src/lib/vision/pyramids.ts:213` `omai-engine/vision`
-- function `reconstructFromPatches2d`: Average overlapping patches back into an image. `src/lib/vision/patches.ts:131` `omai-engine/vision`
+- function `reconstructFromPatches2d`: Average overlapping patches back into an image. `src/lib/vision/patches.ts:139` `omai-engine/vision`
 - function `recoverPose`: Recover the relative pose from an essential matrix. `src/lib/vision/epipolar.ts:232` `omai-engine/vision`
 - function `regionGrowing`: Seeded region growing. `src/lib/vision/segmentation.ts:400` `omai-engine/vision`
 - function `rgbToGrey`: Grey from RGB. `src/lib/vision/colour.ts:54` `omai-engine/vision`
@@ -86,7 +88,7 @@ Part of [vision](../vision.md).
 - function `withRandomResizedCrop`: Random resized crop augmentation. `src/lib/vision/augmentations.ts:93` `omai-engine/vision`
 - function `withSolarize`: Random solarisation augmentation. `src/lib/vision/augmentations.ts:354` `omai-engine/vision`
 
-- estimator `patchExtractor`: Cut the patches of a batch of images, all windows or random ones. `src/lib/vision/patches.ts:204` `omai-engine/vision`
+- estimator `patchExtractor`: Cut the patches of a batch of images, all windows or random ones. `src/lib/vision/patches.ts:272` `omai-engine/vision`
 
 - algorithm `activeContourAlgorithm`: Active contour (snake). `src/lib/vision/snakes.ts:56` `omai-engine/vision`
 - algorithm `adaBoostAlgorithm`: AdaBoost over Haar features (Viola-Jones). `src/lib/vision/haar.ts:252` `omai-engine/vision`

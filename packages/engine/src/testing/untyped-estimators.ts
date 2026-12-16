@@ -201,5 +201,4 @@ export const untyped: readonly string[] = [
   'stats/noiseContrastiveEstimation',
   'stats/rankingNce',
   'survival/randomSurvivalForest',
-  'vision/patchExtractor',
 ]
