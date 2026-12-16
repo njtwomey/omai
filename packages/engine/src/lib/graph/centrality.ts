@@ -14,11 +14,13 @@ import {
   channels,
   defineContract,
   runAlgorithm,
+  type StopReason,
   scalar,
   tensor,
+  toleranceStop,
 } from '../trace/index.ts'
 import { hopBuffers, hopDistances } from './_hops.ts'
-import { codec } from './_run.ts'
+import { codec, loggedSchema, runFields } from './_run.ts'
 import {
   type Adjacency,
   degree,
@@ -326,6 +328,7 @@ function brandes(
   return {
     name,
     config: { nodes: n, edges, normalized, weighted, endpoints, sources: sources.length },
+    schema: loggedSchema(betweennessContract),
     init: () => ({
       raw: new Float64Array(size),
       score: new Float64Array(size),
@@ -435,7 +438,7 @@ export function edgeBetweennessAlgorithm(
  * search per source and a reverse sweep accumulating dependencies, in O(n m) (O(n m + n^2 log n) weighted).
  *
  * @param g - The graph.
- * @param options - `normalized` (default true), `weighted` (default false) and `endpoints` (default false).
+ * @param options - `normalized` (default true), `weighted` (default false), `endpoints` (default false) and tracing.
  * @returns The centrality of each node.
  * @concept centrality
  * @reference U. Brandes, A faster algorithm for betweenness centrality, J. Math. Sociology 25 (2001).
@@ -447,8 +450,8 @@ export function edgeBetweennessAlgorithm(
  * Array.from(betweennessCentrality(pathGraph(3), { normalized: false })) // => [0, 1, 0]
  * ```
  */
-export function betweennessCentrality(g: Graph, options: BetweennessOptions = {}): Float64Array {
-  return runAlgorithm(betweennessAlgorithm(g, options), { maxSteps: g.n + 1 }).state.score
+export function betweennessCentrality(g: Graph, options: BetweennessOptions & GraphRunOptions = {}): Float64Array {
+  return runAlgorithm(betweennessAlgorithm(g, options), { ...runFields(options), maxSteps: g.n + 1 }).state.score
 }
 
 /**
@@ -456,7 +459,7 @@ export function betweennessCentrality(g: Graph, options: BetweennessOptions = {}
  * quantity Girvan-Newman removes greedily.
  *
  * @param g - The graph.
- * @param options - `normalized` (default true, dividing by n (n - 1)) and `weighted` (default false).
+ * @param options - `normalized` (default true, dividing by n (n - 1)), `weighted` (default false) and tracing.
  * @returns The centrality of each edge, in edge order.
  * @concept centrality
  * @example
@@ -467,9 +470,9 @@ export function betweennessCentrality(g: Graph, options: BetweennessOptions = {}
  */
 export function edgeBetweennessCentrality(
   g: Graph,
-  options: { readonly normalized?: boolean; readonly weighted?: boolean } = {},
+  options: { readonly normalized?: boolean; readonly weighted?: boolean } & GraphRunOptions = {},
 ): Float64Array {
-  return runAlgorithm(edgeBetweennessAlgorithm(g, options), { maxSteps: g.n + 1 }).state.score
+  return runAlgorithm(edgeBetweennessAlgorithm(g, options), { ...runFields(options), maxSteps: g.n + 1 }).state.score
 }
 
 /** The state of a power iteration: the current vector and the l1 change of the last step. */
@@ -481,12 +484,26 @@ export interface PowerState {
 }
 
 const POWER_SCHEMA = channels({
-  metrics: { error: { description: 'l1 change of the vector in the last step', direction: 'lower' } },
-  tensors: { x: { role: 'state', description: 'the current scores' } },
+  metrics: {
+    error: { description: 'l1 change of the vector in the last step', direction: 'lower', quantity: 'change' },
+  },
+  tensors: { x: { role: 'state', description: 'the current scores', shape: ['nodes'] } },
 })
 
 function observePower(s: PowerState) {
-  return { metrics: { error: s.error }, tensors: { x: { role: 'state' as const, value: s.x } } }
+  // No step has been taken at the start, so there is no change to report.
+  const metrics: Record<string, number> = s.error === Number.POSITIVE_INFINITY ? {} : { error: s.error }
+  return { metrics, tensors: { x: { role: 'state' as const, value: s.x } } }
+}
+
+// A change that is not a number means the vector has left the finite numbers, and no later step brings it back.
+function powerVerdict(s: PowerState, tolerance: number): 'converged' | 'diverged' | undefined {
+  if (s.error < tolerance) return 'converged'
+  return Number.isNaN(s.error) ? 'diverged' : undefined
+}
+
+function powerStop(s: PowerState, tolerance: number): StopReason {
+  return toleranceStop('the l1 change below tolerance', s.error, tolerance)
 }
 
 function runPower(algorithm: Algorithm<PowerState>, maxIter: number, options: GraphRunOptions): PowerState {
@@ -562,7 +579,8 @@ export function eigenvectorCentralityAlgorithm(
       const x = Float64Array.from(y, (v) => v / norm)
       return { x, error: l1(x, s.x) }
     },
-    done: (s) => (s.error < g.n * tol ? 'converged' : undefined),
+    done: (s) => powerVerdict(s, g.n * tol),
+    reason: (s, _t, status) => (status === 'converged' ? powerStop(s, g.n * tol) : undefined),
     observe: observePower,
   }
 }
@@ -638,7 +656,8 @@ export function katzCentralityAlgorithm(
       const x = Float64Array.from(y, (v, i) => alpha * v + (b[i] ?? 0))
       return { x, error: l1(x, s.x) }
     },
-    done: (s) => (s.error < g.n * tol ? 'converged' : undefined),
+    done: (s) => powerVerdict(s, g.n * tol),
+    reason: (s, _t, status) => (status === 'converged' ? powerStop(s, g.n * tol) : undefined),
     observe: observePower,
   }
 }
@@ -737,7 +756,8 @@ export function pagerankAlgorithm(g: Graph, options: Omit<PagerankOptions, 'maxI
       const x = Float64Array.from(y, (v, i) => alpha * (v + lost * (d[i] ?? 0)) + (1 - alpha) * (p[i] ?? 0))
       return { x, error: l1(x, s.x) }
     },
-    done: (s) => (s.error < n * tol ? 'converged' : undefined),
+    done: (s) => powerVerdict(s, n * tol),
+    reason: (s, _t, status) => (status === 'converged' ? powerStop(s, n * tol) : undefined),
     observe: observePower,
   }
 }
@@ -837,7 +857,8 @@ export function hitsAlgorithm(
       const x = Float64Array.from(y, (v) => v / (top || 1))
       return { x, error: l1(x, s.x), authorities }
     },
-    done: (s) => (s.error < tol ? 'converged' : undefined),
+    done: (s) => powerVerdict(s, tol),
+    reason: (s, _t, status) => (status === 'converged' ? powerStop(s, tol) : undefined),
     observe: observePower,
   }
 }

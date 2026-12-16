@@ -7,7 +7,7 @@
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, toleranceStop } from '../trace/index.ts'
 import { partitionFromLabels } from './_build.ts'
 import {
   aggregate,
@@ -135,6 +135,8 @@ export interface MultilevelState {
   readonly quality: number
   readonly levels: number
   readonly converged: boolean
+  /** The gain in quality at the last level (absent before the first). */
+  readonly gain?: number
 }
 
 /** Options of {@link louvain} and {@link leiden}. */
@@ -151,10 +153,22 @@ export interface MultilevelOptions extends GraphRunOptions {
 
 const MULTILEVEL_SCHEMA = channels({
   metrics: {
-    quality: { description: 'modularity (or CPM quality) of the current partition', direction: 'higher' },
+    quality: {
+      description: 'modularity (or CPM quality) of the current partition',
+      direction: 'higher',
+      quantity: 'objective',
+    },
     communities: { description: 'number of communities' },
+    change: { description: 'gain in quality at the last level', direction: 'lower', quantity: 'change' },
   },
-  tensors: { labels: { role: 'state', description: 'community of each node' } },
+  tensors: { labels: { role: 'state', description: 'community of each node', shape: ['nodes'] } },
+})
+
+// The gain is reported once a level has run.
+const multilevelMetrics = (s: MultilevelState): Record<string, number> => ({
+  quality: s.quality,
+  communities: s.level.n,
+  ...(s.gain === undefined ? {} : { change: s.gain }),
 })
 
 function order(key: Key, n: number): number[] {
@@ -239,11 +253,16 @@ export function louvainAlgorithm(
         quality: q,
         levels: s.levels + 1,
         converged,
+        gain: q - s.quality,
       }
     },
     done: (s) => (s.converged ? 'converged' : undefined),
+    reason: (s) =>
+      s.gain === undefined
+        ? 'the graph has no edges to group'
+        : toleranceStop('the gain in quality of a level not above the threshold', s.gain, threshold),
     observe: (s) => ({
-      metrics: { quality: s.quality, communities: s.level.n },
+      metrics: multilevelMetrics(s),
       tensors: { labels: { role: 'state', value: Float64Array.from(s.labels) } },
     }),
   }
@@ -340,7 +359,14 @@ export function leidenAlgorithm(
       const labels = mapThrough(s.labels, moving)
       const value = qualityOf(g, labels, kind, resolution, weighted)
       if (count === level.n || (!moved && s.levels > 0)) {
-        return { ...s, levelLabels: moving, quality: value, levels: s.levels + 1, converged: true }
+        return {
+          ...s,
+          levelLabels: moving,
+          quality: value,
+          levels: s.levels + 1,
+          converged: true,
+          gain: value - s.quality,
+        }
       }
       // Refine, contract the refined communities, and start the next level from the unrefined partition.
       let draw = 0
@@ -357,11 +383,13 @@ export function leidenAlgorithm(
         quality: value,
         levels: s.levels + 1,
         converged: stalled,
+        gain: value - s.quality,
       }
     },
     done: (s) => (s.converged ? 'converged' : undefined),
+    reason: (s) => (s.levels === 0 ? 'the graph has no edges to group' : 'the communities stopped contracting'),
     observe: (s) => ({
-      metrics: { quality: s.quality, communities: s.level.n },
+      metrics: multilevelMetrics(s),
       tensors: { labels: { role: 'state', value: Float64Array.from(mapThrough(s.labels, s.levelLabels)) } },
     }),
   }
@@ -429,8 +457,8 @@ export function labelPropagationAlgorithm(
     name: 'label-propagation',
     config: { weighted } as Json,
     schema: channels({
-      metrics: { changed: { description: 'labels changed in the last sweep', direction: 'lower' } },
-      tensors: { labels: { role: 'state', description: 'label of each node' } },
+      metrics: { changed: { description: 'labels changed in the last sweep', direction: 'lower', quantity: 'change' } },
+      tensors: { labels: { role: 'state', description: 'label of each node', shape: ['nodes'] } },
     }),
     init: () => ({ labels: Int32Array.from({ length: g.n }, (_, i) => i), changed: g.n }),
     step: (s, ctx) => {

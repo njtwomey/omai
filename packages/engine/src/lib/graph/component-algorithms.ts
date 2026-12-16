@@ -9,7 +9,7 @@
 import { OmaiError } from '../base/index.ts'
 import { dict, knobOption, type OptionTable, optionTable } from '../space/index.ts'
 import { type Algorithm, type Contract, defineContract, scalar, tensor } from '../trace/index.ts'
-import { codec } from './_run.ts'
+import { codec, loggedSchema } from './_run.ts'
 import type { Graph } from './graph.ts'
 
 /** The paths the depth-first connectivity algorithms log, as a type. */
@@ -56,6 +56,17 @@ export const dfsContract: Contract<unknown, DfsPath> = defineContract({
   }),
   'dfs/bridges': scalar({ description: 'bridges found so far' }),
 })
+
+// What Tarjan and Kosaraju log: everything but the articulation flags and the bridges.
+const COMPONENT_PATHS: readonly DfsPath[] = [
+  'dfs/node',
+  'dfs/phase',
+  'dfs/discover',
+  'dfs/low',
+  'dfs/component',
+  'dfs/stack',
+  'dfs/count',
+]
 
 /** The state of the strong-component algorithms. Steps update the arrays in place; keep a copy to look at later. */
 export interface ComponentSearchState {
@@ -153,6 +164,7 @@ export function tarjanAlgorithm(g: Graph): Algorithm<ComponentSearchState, DfsPa
   return {
     name: 'graph/tarjan',
     config: { nodes: g.n },
+    schema: loggedSchema(dfsContract, COMPONENT_PATHS),
     init: () => componentInit(g, false),
     step: (s, ctx) => {
       if (s.frames.length === 0) {
@@ -226,6 +238,7 @@ export function kosarajuAlgorithm(g: Graph): Algorithm<ComponentSearchState, Dfs
   return {
     name: 'graph/kosaraju',
     config: { nodes: g.n },
+    schema: loggedSchema(dfsContract, COMPONENT_PATHS),
     init: () => componentInit(g, true),
     step: (s, ctx) => {
       if (s.phase === 1) {
@@ -389,6 +402,15 @@ export function biconnectivityAlgorithm(g: Graph): Algorithm<BiconnectivityState
   return {
     name: 'graph/biconnectivity',
     config: { nodes: g.n },
+    schema: loggedSchema(dfsContract, [
+      'dfs/node',
+      'dfs/discover',
+      'dfs/low',
+      'dfs/cut',
+      'dfs/count',
+      'dfs/bridges',
+      'dfs/stack',
+    ]),
     init: () => ({
       discovery: new Int32Array(g.n).fill(-1),
       low: new Int32Array(g.n),

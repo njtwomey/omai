@@ -5,7 +5,7 @@
  */
 
 import type { Key } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { runAlgorithm, type TraceTarget, traceTarget } from '../trace/index.ts'
 import {
   bronKerboschAlgorithm,
   type ColouringStrategy,
@@ -24,7 +24,7 @@ import type { Graph, NodeId } from './graph.ts'
  * directions are ignored.
  *
  * @param g - The graph.
- * @param options - The strategy, and a key for `'random-sequential'`.
+ * @param options - The strategy, a key for `'random-sequential'`, and tracing.
  * @returns A colour 0, 1, ... per node.
  * @throws OmaiError with code `value` when `'random-sequential'` has no key.
  * @concept graph-colouring
@@ -38,10 +38,10 @@ import type { Graph, NodeId } from './graph.ts'
  */
 export function greedyColouring(
   g: Graph,
-  options: { readonly strategy?: ColouringStrategy; readonly key?: Key } = {},
+  options: { readonly strategy?: ColouringStrategy; readonly key?: Key } & TraceTarget = {},
 ): number[] {
   const alg = greedyColouringAlgorithm(g, options)
-  return Array.from(runAlgorithm(alg, { maxSteps: g.n + 1 }).state.colours)
+  return Array.from(runAlgorithm(alg, { ...traceTarget(options), maxSteps: g.n + 1 }).state.colours)
 }
 
 /**
@@ -67,7 +67,7 @@ export function isProperColouring(g: Graph, colours: ArrayLike<number>): boolean
  * the nodes are considered in a random order. Nodes given in `nodes` are forced into the set.
  *
  * @param g - The graph (directions ignored).
- * @param options - Nodes to include, and a key for a random set.
+ * @param options - Nodes to include, a key for a random set, and tracing.
  * @returns The set, ascending.
  * @throws OmaiError with code `value` when the forced nodes are not independent.
  * @concept independent-sets
@@ -80,10 +80,10 @@ export function isProperColouring(g: Graph, colours: ArrayLike<number>): boolean
  */
 export function maximalIndependentSet(
   g: Graph,
-  options: { readonly nodes?: readonly NodeId[]; readonly key?: Key } = {},
+  options: { readonly nodes?: readonly NodeId[]; readonly key?: Key } & TraceTarget = {},
 ): number[] {
   const alg = maximalIndependentSetAlgorithm(g, options)
-  return [...runAlgorithm(alg, { maxSteps: g.n + 1 }).state.chosen]
+  return [...runAlgorithm(alg, { ...traceTarget(options), maxSteps: g.n + 1 }).state.chosen]
 }
 
 /**
@@ -104,8 +104,9 @@ export function maximalIndependentSet(
  * maximalCliques(graph([[0, 1], [1, 2], [2, 0], [2, 3]])) // => [[0, 1, 2], [2, 3]]
  * ```
  */
-export function maximalCliques(g: Graph): number[][] {
-  const { cliques } = runAlgorithm(bronKerboschAlgorithm(g), { maxSteps: Number.MAX_SAFE_INTEGER }).state
+export function maximalCliques(g: Graph, options: TraceTarget = {}): number[][] {
+  const run = { ...traceTarget(options), maxSteps: Number.MAX_SAFE_INTEGER }
+  const { cliques } = runAlgorithm(bronKerboschAlgorithm(g), run).state
   const out = cliques.map((c) => [...c])
   const lexical = (a: readonly number[], b: readonly number[]): number => {
     for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return (a[i] ?? 0) - (b[i] ?? 0)

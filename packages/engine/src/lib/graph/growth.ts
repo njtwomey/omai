@@ -9,8 +9,16 @@
 
 import { maxOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation, subsample, uniformStream } from '../random/index.ts'
-import { type Algorithm, type Contract, contractSchema, defineContract, scalar, tensor } from '../trace/index.ts'
-import { checkNumber, codec } from './_run.ts'
+import {
+  type Algorithm,
+  type Contract,
+  contractSchema,
+  defineContract,
+  scalar,
+  type TraceSchema,
+  tensor,
+} from '../trace/index.ts'
+import { checkNumber, codec, pathsOf } from './_run.ts'
 import { connectedComponents } from './components.ts'
 import { wattsStrogatzGraph } from './generators.ts'
 import { type Graph, graph } from './graph.ts'
@@ -42,6 +50,20 @@ export const growthContract: Contract<unknown, GrowthPath> = defineContract({
   'graph/degrees': tensor({ role: 'state', shape: ['nodes'], description: 'the degree of each node' }),
   'graph/blocks': tensor({ role: 'state', shape: ['nodes'], description: 'the block of each node' }),
 })
+
+// The paths every growth algorithm logs; rewiring adds clustering and path length, block growth the blocks.
+const GROWTH_PATHS: readonly GrowthPath[] = [
+  'graph/nodes',
+  'graph/edges',
+  'graph/giantShare',
+  'graph/components',
+  'graph/meanDegree',
+  'graph/maxDegree',
+  'graph/degrees',
+]
+
+const growthSchema = (...more: GrowthPath[]): TraceSchema =>
+  contractSchema(pathsOf(growthContract, [...GROWTH_PATHS, ...more]))
 
 function pairs(flat: Int32Array): [number, number][] {
   const out: [number, number][] = []
@@ -148,7 +170,7 @@ export function edgeByEdgeAlgorithm(n: number, maxEdges?: number): Algorithm<Edg
   return {
     name: 'graph/edge-by-edge',
     config: { nodes: n, maxEdges: limit },
-    schema: contractSchema(growthContract),
+    schema: growthSchema(),
     init: (key) => ({ order: Int32Array.from(permutation(key, total).data), k: 0, edges: new Int32Array(0) }),
     step: (s) => {
       const [i, j] = unrankPair(n, s.order[s.k] ?? 0)
@@ -159,6 +181,7 @@ export function edgeByEdgeAlgorithm(n: number, maxEdges?: number): Algorithm<Edg
       return { order: s.order, k: s.k + 1, edges }
     },
     done: (s) => (s.k >= limit ? 'completed' : undefined),
+    reason: (s) => (s.k >= limit ? `all ${limit} edges added` : undefined),
     observe: (s) => observeGrowth(n, s.edges),
     ...codec<EdgeByEdgeState>(),
   }
@@ -226,7 +249,7 @@ export function preferentialAttachmentAlgorithm(
   return {
     name: `graph/attachment-${rule}`,
     config: { nodes: n, m, rule },
-    schema: contractSchema(growthContract),
+    schema: growthSchema(),
     init: () => {
       const edges = new Int32Array(2 * m)
       for (let i = 1; i <= m; i++) {
@@ -252,6 +275,7 @@ export function preferentialAttachmentAlgorithm(
       return { nodes: s.nodes + 1, edges }
     },
     done: (s) => (s.nodes >= n ? 'completed' : undefined),
+    reason: (s) => (s.nodes >= n ? `the graph has its ${n} nodes` : undefined),
     observe: (s) => observeGrowth(s.nodes, s.edges),
     ...codec<AttachmentState>(),
   }
@@ -333,7 +357,7 @@ export function rewiringAlgorithm(n: number, k: number, p: number): Algorithm<Re
   return {
     name: 'graph/rewiring',
     config: { nodes: n, k, p },
-    schema: contractSchema(growthContract),
+    schema: growthSchema('graph/clustering', 'graph/pathLength'),
     init: () => {
       const edges = new Int32Array(2 * total)
       for (let j = 1; j <= half; j++) {
@@ -363,6 +387,7 @@ export function rewiringAlgorithm(n: number, k: number, p: number): Algorithm<Re
       return { edges, considered: e + 1, rewired: s.rewired + 1 }
     },
     done: (s) => (s.considered >= total ? 'completed' : undefined),
+    reason: (s) => (s.considered >= total ? `all ${total} lattice edges considered` : undefined),
     observe: (s) => observeGrowth(n, s.edges, { clustering: true, pathLength: true }),
     ...codec<RewiringState>(),
   }
@@ -497,7 +522,7 @@ export function blockGrowthAlgorithm(
   return {
     name: 'graph/block-growth',
     config: { nodes: n, shares: [...shares], probs: probs.map((r) => [...r]) },
-    schema: contractSchema(growthContract),
+    schema: growthSchema('graph/blocks'),
     init: (key) => ({ blocks: Int32Array.of(draw(uniformStream(key, 1)())), edges: new Int32Array(0) }),
     step: (s, ctx) => {
       const next = uniformStream(ctx.key, 64)
@@ -516,6 +541,7 @@ export function blockGrowthAlgorithm(
       return { blocks, edges }
     },
     done: (s) => (s.blocks.length >= n ? 'completed' : undefined),
+    reason: (s) => (s.blocks.length >= n ? `all ${n} nodes placed` : undefined),
     observe: (s) => {
       const o = observeGrowth(s.blocks.length, s.edges)
       return {

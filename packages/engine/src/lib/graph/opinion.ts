@@ -9,7 +9,16 @@ import { OmaiError } from '../base/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { permutation, uniformStream } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { type Algorithm, type Contract, contractSchema, defineContract, event, scalar, tensor } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  contractSchema,
+  defineContract,
+  event,
+  scalar,
+  tensor,
+  toleranceStop,
+} from '../trace/index.ts'
 import { checkNumber, codec } from './_run.ts'
 import type { Graph } from './graph.ts'
 
@@ -38,7 +47,10 @@ export const voterContract: Contract<VoterState, VoterPath> = defineContract({
   'voter/interface': scalar({ description: 'the share of edges whose ends disagree', direction: 'lower' }),
   'voter/updates': scalar({ description: 'single-node updates so far' }),
   'voter/opinions': tensor({ role: 'state', shape: ['nodes'], description: 'the opinion of each node' }),
-  'voter/consensus': event({ context: { updates: 'the updates it took to reach consensus' } }),
+  'voter/consensus': event({
+    description: 'every node holds the same opinion',
+    context: { updates: 'the updates it took to reach consensus' },
+  }),
 })
 
 /** Options of {@link voterModelAlgorithm}. */
@@ -184,8 +196,15 @@ export const opinionContract: Contract<OpinionState, OpinionPath> = defineContra
   'opinion/mean': scalar({ description: 'the mean opinion' }),
   'opinion/spread': scalar({ description: 'the largest opinion minus the smallest', direction: 'lower' }),
   'opinion/disagreement': scalar({ description: 'the mean squared difference across the edges', direction: 'lower' }),
-  'opinion/change': scalar({ description: 'the largest change of any opinion in the round', direction: 'lower' }),
-  'opinion/settled': event({ context: { round: 'the round in which the opinions stopped changing' } }),
+  'opinion/change': scalar({
+    description: 'the largest change of any opinion in the round',
+    direction: 'lower',
+    quantity: 'change',
+  }),
+  'opinion/settled': event({
+    description: 'the opinions stopped changing',
+    context: { round: 'the round in which the opinions stopped changing' },
+  }),
 })
 
 function opinionObserve(
@@ -210,10 +229,17 @@ function opinionObserve(
       'opinion/mean': mean / Math.max(s.x.length, 1),
       'opinion/spread': s.x.length === 0 ? 0 : hi - lo,
       'opinion/disagreement': gap / Math.max(g.edges.length, 1),
-      'opinion/change': s.change,
+      // No round has run at the start, so there is no change to report.
+      ...(s.change === Number.POSITIVE_INFINITY ? {} : { 'opinion/change': s.change }),
     },
     tensors: { 'opinion/values': { role: 'state', value: s.x, shape: [s.x.length] } },
   }
+}
+
+// An opinion that is not a number never settles, so the run ends there.
+function opinionVerdict(s: OpinionState, tolerance: number): 'converged' | 'diverged' | undefined {
+  if (s.change <= tolerance) return 'converged'
+  return Number.isNaN(s.change) ? 'diverged' : undefined
 }
 
 /** Options of {@link degrootAlgorithm}. */
@@ -302,7 +328,9 @@ export function degrootAlgorithm(
       if (change <= tolerance) ctx.emit('opinion/settled', { round: s.round + 1 })
       return { ...s, x, change, round: s.round + 1 }
     },
-    done: (s) => (s.change <= tolerance ? 'converged' : undefined),
+    done: (s) => opinionVerdict(s, tolerance),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('the largest change below tolerance', s.change, tolerance) : undefined,
     observe: (s) => opinionObserve(g, s),
     ...codec<OpinionState>(),
   }
@@ -452,7 +480,9 @@ export function boundedConfidenceAlgorithm(
       if (change <= tolerance) ctx.emit('opinion/settled', { round: s.round + 1 })
       return { ...s, x, change, round: s.round + 1 }
     },
-    done: (s) => (s.change <= tolerance ? 'converged' : undefined),
+    done: (s) => opinionVerdict(s, tolerance),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('the largest change below tolerance', s.change, tolerance) : undefined,
     observe: (s) => opinionObserve(g, s),
     ...codec<OpinionState>(),
   }
