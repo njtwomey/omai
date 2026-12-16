@@ -17,13 +17,13 @@ the pilot, learn and nn case tables, `divergedIfNotFinite` (`trace/algorithm.ts`
 | how they run                                            | 46 natively (a schema filled by `observe`), 18 through an exported contract logged by `ctx.log` (run as a session of a method), 1 with neither (`flowAlgorithm`: it records nothing, D-F04)                                                                                                                                                                                                                                          |
 | indexed, not covered                                    | 0: every indexed method runs under a tracer                                                                                                                                                                                                                                                                                                                                                                                          |
 | rows with a skip (a judgement, with its reason)         | 23: 5 skip R3, 5 skip R3.objective, 7 skip R3.stop, 6 skip R1.never-emitted (section 3)                                                                                                                                                                                                                                                                                                                                              |
-| rows with a failure fixture                             | 19: 6 end `diverged` with a reason (`heat1d`, `wave1d`, `advection1d`, `conservationLaw`, `spectralEtdrk4`, `mapCloud`), 13 do not (D-F01, D-F03)                                                                                                                                                                                                                                                                                    |
-| rows exempt today                                       | 45 of 65, 76 entries over 9 rule parts (section 10)                                                                                                                                                                                                                                                                                                                                                                                  |
+| rows with a failure fixture                             | 21: 19 end `diverged` and 2 end `failed` (`solveIvp`, the L-system), each with a reason. Before the fixes 13 of the first 19 did not (D-F01, D-F03); the light ray and the L-system rows are new                                                                                                                                                                                                                                     |
+| rows exempt today                                       | 37 of 65, 49 entries over 6 rule parts (section 10; before the fixes 45 of 65, 76 entries over 9)                                                                                                                                                                                                                                                                                                                                    |
 | metrics declared in the 65 runs                         | 197, all described; 35 with a direction, 1 with a unit; 19 declarations tagged with a quantity (14 in source, in 13 methods)                                                                                                                                                                                                                                                                                                         |
 | tensors declared                                        | 71, 53 with a shape                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | messages declared                                       | 17 (events); four of them have no description (D-F06)                                                                                                                                                                                                                                                                                                                                                                                |
 | end statuses of the healthy runs                        | completed 36, converged 27, stopped 2; no failed or diverged one                                                                                                                                                                                                                                                                                                                                                                     |
-| ends that carry a reason                                | 27 of 65, all of them the runner's own text for a run that reached its budget; no algorithm of the domain sets `reason` (grep) and none uses `divergedIfNotFinite`                                                                                                                                                                                                                                                                   |
+| ends that carry a reason                                | 38 of 65: 27 are the runner's text for a run that reached its budget and 11 are the algorithm's own (`flowAlgorithm` and the four methods on it, n-body twice, RLS, the conservation law, `solveIvp` twice, the captured light ray); before the fixes no algorithm of the domain set `reason`. `divergedIfNotFinite` is in the `done` of 12 methods (D-F01)                                                                          |
 | runtime                                                 | the test runs in 1.1 s with its imports at one worker; the 65 runs together take 0.34 s, the slowest `pontryaginAlgorithm` at 42 ms                                                                                                                                                                                                                                                                                                  |
 
 ## 2. How the methods run, and what the bases give
@@ -95,6 +95,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 
 ### D-F01. A non-finite state ends `completed` or `converged`, not `diverged` (O-F08, L-F03, N-F03; R7.failure 12 rows; bug D-B1)
 
+Status: fixed in "dynamics: a non-finite state ends the run diverged, and the changepoint searches refuse a non-finite series". Binary segmentation and PELT take the invalid-input half of the gap: a series with a NaN or an infinity throws `OmaiError('value')` at construction (the failure convention), and a number that turns non-finite during a run (a cost that overflowed) ends it `diverged`. The audit's PID fixture (a gain of 1e30) only grew the output to 1e298 and never turned non-finite; the fixture now uses 1e300.
 - **Value** high (a run that says it finished with NaN on the tape). **Cost** S each; one change in `flowAlgorithm` serves the base and its four wrappers. **Size** 12 rows with a fixture, and the light ray by reading.
 - **Evidence.** Ends `completed` with NaN: `flowAlgorithm` (`ode/flow.ts:90`: `done` is a step count) and the four methods on it: `kuramoto` (`synchronisation.ts:296`), the restricted three-body (`celestial/three-body.ts:313`), MRAC (`control/adaptive.ts:161`) and
   the light ray (`celestial/geodesics.ts:268`, no fixture); n-body with two bodies at one point, where the force is infinite (`celestial/nbody.ts:391`); RLS with a NaN observation (`identification.ts:821`). Ends `converged` with NaN: finite element (`pde/finite-element.ts:454`),
@@ -114,6 +115,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 
 ### D-F03. A run ends with no reason, and `solveIvp` drops the one it has (O-F01; R4.reason 11 rows, R7.budget 3, R7.failure 1)
 
+Status: fixed in "dynamics: the runs that end by their own rule say why, and solveIvp passes on its message", for the ends that were `completed`, `stopped` or `failed` with no reason (the part that was one line each). A `converged` end still carries none, and the 18 runs of D-F02 are untouched.
 - **Value** high. **Cost** S per algorithm. **Size** 11 rows.
 - **Evidence.** No algorithm of the folder sets `reason` (the hook of `Algorithm`). `flowAlgorithm` (`:90`), `conservationLaw` (`:287`), n-body (`:391`), RLS (`:821`) and the methods on `flow` end `completed` with none; the light ray ends `stopped` when captured with none (`geodesics.ts:307`).
   `solveIvp` keeps the words in its state (`solve-ivp.ts:580-586`: "The solver successfully reached the end of the integration interval", "A termination event occurred") and its `done` (`:591`) does not pass them on; a failed run, whose state holds the integrator's message (`:164,191,490`), ends `failed` with no reason (R7.failure). The only reasons on the tapes are the runner's text for the budget (27 rows).
@@ -170,6 +172,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 
 ### D-F10. A step that throws leaves a tape with no end (D-B2; no rule; R0 cannot give it a fixture)
 
+Status: fixed in "trace: a run whose step throws ends its tape failed with the message, and the error goes on unchanged". A session does the same in `advance`.
 - **Value** medium. **Cost** M (a change in the runner, shared). **Size** any algorithm that throws in a step.
 - **Evidence.** `lSystemAlgorithm()` with its defaults throws at generation 11 (`fractals/l-systems.ts:292-296`: more than 4 million characters). The recorder holds 45 events and no end event: `runAlgorithm` (`trace/algorithm.ts`) has no `try` or `catch`.
   The throw is the guard working; the tape just stops. R4.end would flag it, but a row that throws is reported as R0 (the case did not run) and cannot carry an exemption, so the row uses `steps: 4`.
@@ -205,9 +208,11 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 
 ## 7. Bugs the harness found, or found on the way
 
-Two, both open (this round fixes nothing beyond tags).
+Two, both fixed after the audit (branch `agent-o9a-dynfix`, 2026-12-16).
 - **D-B1.** A run with NaN on its tape ends `completed` or `converged` in 12 methods (D-F01). The harness found it with 12 of the 19 failure fixtures (the 13th, `solveIvp`, ends `failed` with no reason: D-F03).
+  Status: fixed in "dynamics: a non-finite state ends the run diverged, and the changepoint searches refuse a non-finite series".
 - **D-B2.** `runAlgorithm` leaves no end event when a step throws, and `lSystemAlgorithm()` with its defaults throws (D-F10). The guard works; the tape does not say so.
+  Status: fixed in "trace: a run whose step throws ends its tape failed with the message, and the error goes on unchanged".
 
 Not bugs, but things the fixtures ran into: a NaN in a Kalman `R` matrix, in an EKF `Q`, a NaN initial density in Fokker-Planck, a NaN mean anomaly in Kepler and a relaxation time of 0.5 in the lattice Boltzmann run throw `OmaiError` at construction or in the first step
 (the failure convention), so those methods have no failure fixture; the Kalman and extended Kalman filters throw inside the first step and not at construction.
@@ -241,23 +246,22 @@ What dynamics adds to the pilot: forward simulations (a kind with no objective),
 **What was run.** The case table is `testing/observables-dynamics-cases.ts`, the generated exemptions `testing/observables-dynamics-exemptions.ts`, the test `lib/dynamics/observables.test.ts` (a spread of the barrel and its seven namespaces into `exports`: `automata`, `celestial`, `control`, `filtering`, `fractals`, `ode` and `pde` are namespaces of the barrel).
 The data are built with the tensor library: a decay and an oscillator for the integrators and shooting, a grid and a sine for the PDE solvers, a window of four pixels for the fractals, five observations for the filters, a jump of five for the changepoint methods;
 a literal start point is used where the API wants one. A row that needs more than the defaults says why in its options: the light ray starts at 50 with a step of 0.1 for the capture row, `waTor` with no fish for the extinction row, the stiff decay of `:rejects` rejects steps,
-`pontryagin` takes 20 steps (164 ms at its default), the failure fixtures of the loops use a gain of 1e30 (PID), a large adaptation gain (MRAC) and a field that multiplies by 1e6 (`flow`).
+`pontryagin` takes 20 steps (164 ms at its default), the failure fixtures of the loops use a gain of 1e300 (PID: a gain of 1e30 only grew the output to 1e298, which is finite), a large adaptation gain (MRAC) and a field that multiplies by 1e6 (`flow`), a step of 1e300 (the light ray), a series whose squares overflow (the changepoint methods) and a limit of 100 characters (the L-system, which ends `failed`).
 
-**Exemptions by rule** (65 cases, 76 entries over 9 rule parts; R0, R5, R6, R8, R9 and R10 pass):
+**Exemptions by rule** (65 cases, 49 entries over 6 rule parts, 37 cases exempt; R0, R5, R6, R8, R9 and R10 pass. Before the fixes: 76 entries over 9 rule parts, 45 cases exempt; the three rules that went are R4.reason with 11, R7.budget with 3 and R7.failure with 13 entries):
 
-| rule             | cases | what it is                                                        | id           |
-| ---------------- | ----- | ----------------------------------------------------------------- | ------------ |
-| R1.never-emitted | 1     | declared and never emitted (`ant/highway`)                        | D-F06        |
-| R1.schema        | 3     | the tape differs from the declared shape (n-body twice, `place`)  | D-F07        |
-| R1.undeclared    | 17    | emitted under a second name set                                   | D-F05        |
-| R2.description   | 5     | an event with no description                                      | D-F06        |
-| R2.shape         | 17    | a tensor with no shape                                            | D-F07        |
-| R3.stop          | 6     | no stop value on the tape                                         | D-F08        |
-| R4.reason        | 11    | an end with no reason                                             | D-F03        |
-| R7.budget        | 3     | a budget-run end with no reason                                   | D-F03        |
-| R7.failure       | 13    | the failure fixture does not end diverged or failed with a reason | D-F01, D-F03 |
+| rule             | cases | what it is                                                       | id    |
+| ---------------- | ----- | ---------------------------------------------------------------- | ----- |
+| R1.never-emitted | 1     | declared and never emitted (`ant/highway`)                       | D-F06 |
+| R1.schema        | 3     | the tape differs from the declared shape (n-body twice, `place`) | D-F07 |
+| R1.undeclared    | 17    | emitted under a second name set                                  | D-F05 |
+| R2.description   | 5     | an event with no description                                     | D-F06 |
+| R2.shape         | 17    | a tensor with no shape                                           | D-F07 |
+| R3.stop          | 6     | no stop value on the tape                                        | D-F08 |
 
 **Shared edits.** (1) The helper's `simulation` kind and `simulationCase` (section 8), with one more name in `docs/api-surface.txt`. (2) Quantity tags in nine source files (section 4), which touch no value and no name. The agent index is regenerated and checked and the `@example`s of the touched files pass.
+
+**The fixes after the audit** (2026-12-16, branch `agent-o9a-dynfix`, one commit each; the ratchet and this document in a fourth). (1) `divergedIfNotFinite` is first in the `done` of `flowAlgorithm` (and so of `kuramoto`, the restricted three-body and MRAC; the light ray has a `done` of its own and guards its state too), n-body, RLS, finite element, the PID loop, both particle filters, PELT and binary segmentation; the failure fixtures of the light ray (a step of 1e300) and the L-system (a limit of 100 characters) are new, the PID fixture overflows and the two changepoint fixtures use a series whose squares overflow. A series with a NaN or an infinity now throws `OmaiError('value')` at construction in PELT and binary segmentation. (2) `runAlgorithm` and a session end a tape `failed` with the message when a step, `init`, an observation or `done` throws, and rethrow the same error; the conformance helper reads a failure fixture that throws as that tape (a main row that throws is still R0). (3) `reason` on `flowAlgorithm`, n-body, RLS, the conservation law and the light ray, and `solveIvp` passes on its message (a failed run included). Entries went from 76 to 49 and rule parts from 9 to 6 (R4.reason, R7.budget and R7.failure are gone); no other domain's exemptions changed. Open: D-F02 (the 18 `converged` ends that tested nothing: `heat1d`, `wave1d`, `advection1d`, `heatAlgorithm`, spectral, finite element, Fokker-Planck, the PID loop and the relay, MPC, the extended, unscented and ensemble Kalman filters, the two particle filters, BOCPD, PELT and binary segmentation, and the `completed` side of the same event in `flowAlgorithm`, n-body, RLS and `conservationLaw`, which now say so in words), and D-F04 to D-F09, D-F11, D-F12.
 
 **For the next domain's round.**
 - A domain of forward simulations needs the `simulation` kind: R3 does not apply, and the rules that matter are R4 (the end), R7.failure (NaN) and R1/R2 (two name sets, shapes). Run the failure fixture first: a NaN field, a start state that coincides with a singularity, a gain that blows up. Thirteen of the 19 fixtures in this domain showed a wrong end.
@@ -278,35 +282,35 @@ nice -n 15 env OMAI_TEST_WORKERS=1 OMAI_OBSERVABLES=shrink mise exec -- pnpm exe
 
 ## Appendix: matrix (65 cases, generated from the harness runs)
 
-Columns: **kind** the helper kind; **how** the case runs; **end** the status and step count; **reason** `budget` when the end carries the runner's text for a run that reached its budget, `-` when it has none (a converged end is not asked for one);
+Columns: **kind** the helper kind; **how** the case runs; **end** the status and step count; **reason** `budget` when the end carries the runner's text for a run that reached its budget, `own` when the algorithm words its end, `-` when it has none (a converged end is not asked for one);
 **quantities tagged** the tagged metrics; **m**, **t**, **msg** the declared metrics, tensors and messages; **gaps** the D-F numbers the case is exempt under, or that a reading of the source adds (D-F02, D-F04, D-F09, D-F10, D-F11 have no exemption); **skip** the rule or part the row skips (section 3).
 
 | case                                  | kind       | how               | end          | reason | quantities tagged             | m   | t   | msg | gaps            | skip             |
 | ------------------------------------- | ---------- | ----------------- | ------------ | ------ | ----------------------------- | --- | --- | --- | --------------- | ---------------- |
-| `flowAlgorithm`                       | simulation | native, no schema | completed 8  | -      | -                             | 0   | 0   | 0   | F01 F03 F04     | -                |
-| `solveIvpAlgorithm`                   | simulation | native, schema    | completed 2  | -      | step`h`; evaluations `nfev`   | 6   | 1   | 2   | F03 F07         | R1.never-emitted |
+| `flowAlgorithm`                       | simulation | native, no schema | completed 8  | own    | -                             | 0   | 0   | 0   | F04             | -                |
+| `solveIvpAlgorithm`                   | simulation | native, schema    | completed 2  | own    | step`h`; evaluations `nfev`   | 6   | 1   | 2   | F07             | R1.never-emitted |
 | `solveIvpAlgorithm:rejects`           | simulation | native, schema    | completed 30 | budget | step`h`; evaluations `nfev`   | 6   | 1   | 2   | F07             | R1.never-emitted |
-| `solveIvpAlgorithm:events`            | simulation | native, schema    | stopped 2    | -      | step`h`; evaluations `nfev`   | 6   | 1   | 2   | F03 F07         | R1.never-emitted |
+| `solveIvpAlgorithm:events`            | simulation | native, schema    | stopped 2    | own    | step`h`; evaluations `nfev`   | 6   | 1   | 2   | F07             | R1.never-emitted |
 | `solveBvpAlgorithm`                   | solver     | contract, session | converged 4  | -      | -                             | 3   | 2   | 0   | -               | R3               |
 | `singleShootingAlgorithm`             | solver     | contract, session | converged 1  | -      | -                             | 5   | 2   | 0   | F08             | R3.objective     |
 | `multipleShootingAlgorithm`           | solver     | contract, session | converged 1  | -      | -                             | 5   | 2   | 0   | F08             | R3.objective     |
 | `heat1dAlgorithm`                     | simulation | native, schema    | converged 5  | -      | -                             | 3   | 1   | 0   | F02 F05 F07     | -                |
 | `wave1dAlgorithm`                     | simulation | native, schema    | converged 5  | -      | -                             | 3   | 1   | 0   | F02 F05 F07     | -                |
 | `advection1dAlgorithm`                | simulation | native, schema    | converged 5  | -      | -                             | 3   | 1   | 0   | F02 F05 F07     | -                |
-| `conservationLawAlgorithm`            | simulation | native, schema    | completed 1  | -      | -                             | 3   | 1   | 0   | F03 F05 F07 F09 | -                |
+| `conservationLawAlgorithm`            | simulation | native, schema    | completed 1  | own    | -                             | 3   | 1   | 0   | F05 F07 F09     | -                |
 | `fokkerPlanckAlgorithm`               | simulation | native, schema    | converged 5  | -      | -                             | 4   | 1   | 0   | F02 F05 F07 F09 | -                |
-| `heatFemAlgorithm`                    | simulation | native, schema    | converged 5  | -      | -                             | 1   | 1   | 0   | F01 F02 F05 F07 | -                |
+| `heatFemAlgorithm`                    | simulation | native, schema    | converged 5  | -      | -                             | 1   | 1   | 0   | F02 F05 F07     | -                |
 | `spectralEtdrk4Algorithm`             | simulation | native, schema    | converged 5  | -      | -                             | 2   | 0   | 0   | F02 F05         | -                |
 | `keplerAlgorithm`                     | solver     | contract, session | converged 5  | -      | -                             | 4   | 0   | 0   | F08             | R3.objective     |
 | `lightRayAlgorithm`                   | simulation | contract, session | completed 20 | budget | -                             | 5   | 1   | 1   | -               | R1.never-emitted |
-| `lightRayAlgorithm:captured`          | simulation | contract, session | stopped 25   | -      | -                             | 5   | 1   | 1   | F03             | -                |
-| `nBodyAlgorithm`                      | simulation | contract, session | completed 8  | -      | -                             | 6   | 2   | 1   | F01 F03 F07 F09 | R1.never-emitted |
-| `nBodyAlgorithm:close`                | simulation | contract, session | completed 8  | -      | -                             | 6   | 2   | 1   | F03 F07 F09     | -                |
-| `restrictedThreeBodyAlgorithm`        | simulation | contract, session | completed 8  | -      | -                             | 3   | 2   | 0   | F01 F03 F09     | -                |
+| `lightRayAlgorithm:captured`          | simulation | contract, session | stopped 25   | own    | -                             | 5   | 1   | 1   | -               | -                |
+| `nBodyAlgorithm`                      | simulation | contract, session | completed 8  | own    | -                             | 6   | 2   | 1   | F07 F09         | R1.never-emitted |
+| `nBodyAlgorithm:close`                | simulation | contract, session | completed 8  | own    | -                             | 6   | 2   | 1   | F07 F09         | -                |
+| `restrictedThreeBodyAlgorithm`        | simulation | contract, session | completed 8  | own    | -                             | 3   | 2   | 0   | F09             | -                |
 | `boidsAlgorithm`                      | simulation | native, schema    | completed 30 | budget | -                             | 1   | 0   | 0   | -               | -                |
 | `epidemicAlgorithm`                   | simulation | native, schema    | completed 30 | budget | -                             | 4   | 0   | 0   | -               | -                |
-| `kuramotoAlgorithm`                   | simulation | contract, session | completed 8  | -      | -                             | 4   | 1   | 0   | F01 F03         | -                |
-| `rlsAlgorithm`                        | online     | contract, session | completed 4  | -      | -                             | 2   | 2   | 0   | F01 F03         | -                |
+| `kuramotoAlgorithm`                   | simulation | contract, session | completed 8  | own    | -                             | 4   | 1   | 0   | -               | -                |
+| `rlsAlgorithm`                        | online     | contract, session | completed 4  | own    | -                             | 2   | 2   | 0   | -               | -                |
 | `elementaryAutomaton`                 | simulation | native, schema    | completed 30 | budget | -                             | 2   | 1   | 0   | -               | -                |
 | `forestFire`                          | simulation | native, schema    | completed 30 | budget | -                             | 3   | 1   | 0   | -               | -                |
 | `langtonsAnt`                         | simulation | native, schema    | completed 30 | budget | -                             | 2   | 2   | 1   | F06             | -                |
@@ -322,13 +326,13 @@ Columns: **kind** the helper kind; **how** the case runs; **end** the status and
 | `chaosGame`                           | simulation | native, schema    | completed 30 | budget | -                             | 2   | 2   | 0   | -               | -                |
 | `escapeTimeAlgorithm`                 | simulation | native, schema    | completed 30 | budget | -                             | 2   | 2   | 0   | -               | -                |
 | `ifsDeterministic`                    | simulation | native, schema    | converged 3  | -      | change`set/changed`           | 3   | 1   | 0   | -               | -                |
-| `lSystemAlgorithm`                    | simulation | native, schema    | completed 4  | budget | -                             | 3   | 1   | 0   | F10             | -                |
+| `lSystemAlgorithm`                    | simulation | native, schema    | completed 4  | budget | -                             | 3   | 1   | 0   | -               | -                |
 | `mapCloud`                            | simulation | native, schema    | completed 30 | budget | -                             | 1   | 1   | 0   | -               | -                |
 | `newtonFractal`                       | simulation | native, schema    | completed 30 | budget | -                             | 2   | 2   | 0   | -               | -                |
 | `hinfBisectionAlgorithm`              | solver     | contract, session | converged 24 | -      | -                             | 5   | 0   | 0   | -               | R3               |
 | `ilqrAlgorithm`                       | solver     | native, schema    | converged 4  | -      | objective`cost`; step `alpha` | 4   | 0   | 0   | F08             | -                |
-| `mracAlgorithm`                       | simulation | contract, session | completed 8  | -      | -                             | 6   | 0   | 0   | F01 F03         | -                |
-| `pidLoopAlgorithm`                    | simulation | native, schema    | converged 10 | -      | -                             | 3   | 0   | 0   | F01 F02 F05     | -                |
+| `mracAlgorithm`                       | simulation | contract, session | completed 8  | own    | -                             | 6   | 0   | 0   | -               | -                |
+| `pidLoopAlgorithm`                    | simulation | native, schema    | converged 10 | -      | -                             | 3   | 0   | 0   | F02 F05         | -                |
 | `placeAlgorithm`                      | solver     | contract, session | converged 3  | -      | change`place/change`          | 3   | 1   | 0   | F07             | R3.objective     |
 | `pontryaginAlgorithm`                 | solver     | contract, session | converged 1  | -      | -                             | 3   | 4   | 1   | F08             | R3.objective     |
 | `recedingHorizonAlgorithm`            | simulation | native, schema    | converged 3  | -      | -                             | 2   | 1   | 0   | F02 F05 F07     | -                |
@@ -337,11 +341,11 @@ Columns: **kind** the helper kind; **how** the case runs; **end** the status and
 | `extendedKalmanAlgorithm`             | bayesian   | native, schema    | converged 5  | -      | evidence`logLikelihood`       | 1   | 1   | 0   | F02 F05 F07     | R3.stop          |
 | `unscentedKalmanAlgorithm`            | bayesian   | native, schema    | converged 5  | -      | evidence`logLikelihood`       | 1   | 1   | 0   | F02 F05 F07     | R3.stop          |
 | `ensembleKalmanAlgorithm`             | bayesian   | native, schema    | converged 5  | -      | evidence`logLikelihood`       | 1   | 1   | 0   | F02 F05 F07     | R3.stop          |
-| `bootstrapParticleAlgorithm`          | bayesian   | native, schema    | converged 5  | -      | evidence`logEvidence`         | 2   | 0   | 0   | F01 F02 F05     | R3.stop          |
-| `auxiliaryParticleAlgorithm`          | bayesian   | native, schema    | converged 5  | -      | evidence`logEvidence`         | 2   | 0   | 0   | F01 F02 F05     | R3.stop          |
+| `bootstrapParticleAlgorithm`          | bayesian   | native, schema    | converged 5  | -      | evidence`logEvidence`         | 2   | 0   | 0   | F02 F05         | R3.stop          |
+| `auxiliaryParticleAlgorithm`          | bayesian   | native, schema    | converged 5  | -      | evidence`logEvidence`         | 2   | 0   | 0   | F02 F05         | R3.stop          |
 | `bocpdAlgorithm`                      | bayesian   | contract, session | converged 8  | -      | evidence`bocpd/log-evidence`  | 8   | 1   | 0   | F02             | R3.stop          |
-| `peltAlgorithm`                       | solver     | contract, session | converged 7  | -      | objective`pelt/F`             | 4   | 1   | 0   | F01 F02         | R3               |
-| `binarySegmentationAlgorithm`         | solver     | contract, session | converged 2  | -      | -                             | 4   | 0   | 0   | F01 F02         | R3               |
+| `peltAlgorithm`                       | solver     | contract, session | converged 7  | -      | objective`pelt/F`             | 4   | 1   | 0   | F02             | R3               |
+| `binarySegmentationAlgorithm`         | solver     | contract, session | converged 2  | -      | -                             | 4   | 0   | 0   | F02             | R3               |
 | `emAlgorithm`                         | solver     | native, schema    | completed 30 | budget | objective`logLikelihood`      | 1   | 0   | 0   | F08             | -                |
 | `poissonAlgorithm` (not indexed)      | solver     | native, schema    | completed 30 | budget | -                             | 1   | 0   | 0   | F05             | R3               |
 | `heatAlgorithm` (not indexed)         | simulation | native, schema    | converged 5  | -      | -                             | 3   | 1   | 0   | F02 F05 F07     | -                |
