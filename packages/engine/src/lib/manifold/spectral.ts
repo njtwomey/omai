@@ -8,11 +8,19 @@ import { OmaiError } from '../base/index.ts'
 import { type Affinity, affinityMatrix } from '../cluster/index.ts'
 import { distanceMatrix } from '../distances/index.ts'
 import { spectralEmbedding as graphSpectralEmbedding, normalisedLaplacian } from '../graph/index.ts'
-import { defineEstimator, type Estimator, type Fitted, matrixView } from '../learn/index.ts'
+import {
+  matrixView,
+  NO_CHANNELS,
+  type NoChannels,
+  observableEstimator,
+  type TransformerAnswers,
+} from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, matmul, mul, sum, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import { type EmbeddingParams, type EmbeddingVerbs, embeddingVerbs, trainingRows } from './_support.ts'
+import { embeddingChain, embeddingVerbs } from './_chains.ts'
+import { type EmbeddingParams, type EmbeddingVerbs, trainingRows } from './_support.ts'
+import { EMBEDDING_PREDICT, type EmbeddingModel, type EmbeddingPredictChannels } from './channels.ts'
 import { neighbourEdges } from './isomap.ts'
 
 /** Hyperparameters of {@link spectralEmbedding}. */
@@ -42,13 +50,28 @@ export interface SpectralEmbeddingHyper {
  * spectralEmbedding({ nNeighbors: 3 }).fit({ x }).params.embedding.length // => 10
  * ```
  */
-export function spectralEmbedding(
-  hyper: Partial<SpectralEmbeddingHyper> = {},
-): Estimator<SpectralEmbeddingHyper, Fitted<EmbeddingParams> & EmbeddingVerbs> {
-  return defineEstimator<SpectralEmbeddingHyper, EmbeddingParams, EmbeddingVerbs>(
+export function spectralEmbedding(hyper: Partial<SpectralEmbeddingHyper> = {}): EmbeddingModel<SpectralEmbeddingHyper> {
+  const full: SpectralEmbeddingHyper = {
+    nComponents: 2,
+    affinity: 'nearest_neighbors',
+    nNeighbors: 10,
+    gamma: null,
+    heatWidth: null,
+    ...hyper,
+  }
+  return observableEstimator<
+    SpectralEmbeddingHyper,
+    EmbeddingParams,
+    EmbeddingVerbs,
+    TransformerAnswers,
+    NoChannels,
+    EmbeddingPredictChannels
+  >(
     {
       name: 'manifold/spectral-embedding',
       kind: 'transformer',
+      defaults: full,
+      channels: { fit: NO_CHANNELS, predict: EMBEDDING_PREDICT },
       hyperSpace: (h) =>
         dict({
           nComponents: int(1, 3, { default: h.nComponents, label: 'dimensions' }),
@@ -86,9 +109,10 @@ export function spectralEmbedding(
           objective: 0,
         }
       },
-      methods: (p) => embeddingVerbs(p, 'spectral'),
+      chain: (p) => embeddingChain(p),
+      verbs: (p, _h, query) => embeddingVerbs(p, 'spectral', query),
     },
-    { nComponents: 2, affinity: 'nearest_neighbors', nNeighbors: 10, gamma: null, heatWidth: null, ...hyper },
+    full,
   )
 }
 
@@ -135,13 +159,29 @@ export interface DiffusionMapHyper {
  * diffusionMap({ nComponents: 2 }).fit({ x }).params.embedding.length // => 10
  * ```
  */
-export function diffusionMap(
-  hyper: Partial<DiffusionMapHyper> = {},
-): Estimator<DiffusionMapHyper, Fitted<EmbeddingParams> & EmbeddingVerbs> {
-  return defineEstimator<DiffusionMapHyper, EmbeddingParams, EmbeddingVerbs>(
+export function diffusionMap(hyper: Partial<DiffusionMapHyper> = {}): EmbeddingModel<DiffusionMapHyper> {
+  const full: DiffusionMapHyper = {
+    nComponents: 2,
+    epsilon: null,
+    bandwidth: 1,
+    time: 1,
+    alpha: 1,
+    nNeighbors: null,
+    ...hyper,
+  }
+  return observableEstimator<
+    DiffusionMapHyper,
+    EmbeddingParams,
+    EmbeddingVerbs,
+    TransformerAnswers,
+    NoChannels,
+    EmbeddingPredictChannels
+  >(
     {
       name: 'manifold/diffusion-map',
       kind: 'transformer',
+      defaults: full,
+      channels: { fit: NO_CHANNELS, predict: EMBEDDING_PREDICT },
       hyperSpace: (h) =>
         dict({
           nComponents: int(1, 3, { default: h.nComponents, label: 'dimensions' }),
@@ -184,8 +224,9 @@ export function diffusionMap(
           objective: 0,
         }
       },
-      methods: (p) => embeddingVerbs(p, 'diffusion'),
+      chain: (p) => embeddingChain(p),
+      verbs: (p, _h, query) => embeddingVerbs(p, 'diffusion', query),
     },
-    { nComponents: 2, epsilon: null, bandwidth: 1, time: 1, alpha: 1, nNeighbors: null, ...hyper },
+    full,
   )
 }

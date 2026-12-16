@@ -8,22 +8,29 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { analyticObjective, type OptimiserShape, optimisers, type SmoothProblem } from '../optim/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
 import { asTensor, primalOf, type TensorLike, toArray, toFlat, type Value } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import {
   drawIndices,
   type EmbeddingParams,
   type EmbeddingVerbs,
-  embeddingVerbs,
   pcaStart,
   scaledNeighbours,
   trainingRows,
 } from './_support.ts'
+import {
+  EMBEDDING_PREDICT,
+  type EmbeddingPredictChannels,
+  type EmbeddingSolver,
+  PACMAP_FIT,
+  type PacmapFitChannels,
+} from './channels.ts'
 
 /** A pair of row indices. */
 export type PacmapPair = readonly [i: number, j: number]
@@ -376,14 +383,19 @@ export interface PacmapHyper {
  * pacmap.with({ nNeighbors: 4, phases: [10, 10, 20] }).fit({ x }).params.embedding.length // => 24
  * ```
  */
-export const pacmap: IterativeEstimator<PacmapHyper, PacmapState, EmbeddingParams, EmbeddingVerbs> = iterative<
+export const pacmap: EmbeddingSolver<PacmapHyper, PacmapState, PacmapFitChannels> = observable<
   PacmapHyper,
   PacmapState,
   EmbeddingParams,
-  EmbeddingVerbs
+  EmbeddingVerbs,
+  never,
+  TransformerAnswers,
+  PacmapFitChannels,
+  EmbeddingPredictChannels
 >({
   name: 'manifold/pacmap',
   kind: 'transformer',
+  channels: { fit: PACMAP_FIT, predict: EMBEDDING_PREDICT },
   defaults: {
     nComponents: 2,
     nNeighbors: 10,
@@ -418,5 +430,6 @@ export const pacmap: IterativeEstimator<PacmapHyper, PacmapState, EmbeddingParam
   },
   maxSteps: (h) => h.phases[0] + h.phases[1] + h.phases[2],
   params: (s, data) => ({ embedding: s.y, data: trainingRows(data.x, 'pacmap'), objective: s.loss }),
-  verbs: (p) => embeddingVerbs(p, 'pacmap'),
+  chain: (p) => embeddingChain(p),
+  verbs: (p, _h, query) => embeddingVerbs(p, 'pacmap', query),
 })

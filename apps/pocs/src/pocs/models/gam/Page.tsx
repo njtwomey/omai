@@ -163,7 +163,10 @@ function Fit(props: { readonly curve: CurveData; readonly controls: Controls; re
       iteration: controls.iteration as never,
       ...(controls.method === 'fixed' ? { sp: [10 ** controls.logLambda] } : {}),
     })
-    return model.method({ x: curve.x.map((v) => [v]), y: [...curve.y] })
+    // The deviance curve below is what is switched on here: nothing is recorded otherwise.
+    return model
+      .withObservables({ fit: { 'solver/deviance': true } })
+      .method({ x: curve.x.map((v) => [v]), y: [...curve.y] })
   }, [curve, controls])
   const live = useSession(
     method,

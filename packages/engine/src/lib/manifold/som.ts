@@ -6,12 +6,13 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { type Chain, matrixView, type ObservableEstimator, observable } from '../learn/index.ts'
 import { geometry } from '../numerics/index.ts'
 import { permutation, subsample } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { SOM_FIT, SOM_PREDICT, type SomAnswers, type SomFitChannels, type SomPredictChannels } from './channels.ts'
 
 /** The state of a self-organising map: the node weights in row-major grid order, and the quantisation error. */
 export interface SomState {
@@ -21,7 +22,10 @@ export interface SomState {
 }
 
 /** The best-matching unit (nearest node) of each row, and the mean distance to it (the quantisation error). */
-function bestUnits(x: TensorLike, weights: readonly (readonly number[])[]): { units: number[]; error: number } {
+function bestUnits(
+  x: TensorLike,
+  weights: readonly (readonly number[])[],
+): { units: number[]; error: number; distances: ArrayLike<number> } {
   const d = toFlat(geometry.cdist(x, weights as number[][]))
   const k = weights.length
   const n = d.length / k
@@ -33,7 +37,7 @@ function bestUnits(x: TensorLike, weights: readonly (readonly number[])[]): { un
     units.push(best)
     error += d[i * k + best] ?? 0
   }
-  return { units, error: error / n }
+  return { units, error: error / n, distances: d }
 }
 
 /**
@@ -168,6 +172,40 @@ export function uMatrix(weights: readonly (readonly number[])[], grid: readonly 
   )
 }
 
+/** The query chain of a map: the distance to every node, the nearest one and its grid position. */
+function somChain(p: SomParams): Chain<SomAnswers, SomPredictChannels> {
+  const d = p.weights[0]?.length ?? 0
+  return (x, step) => {
+    const found = step('distances', () => {
+      matrixView(x, 'som', { nFeatures: d })
+      return bestUnits(x, p.weights)
+    })
+    return {
+      answers: {
+        predicted: step('predicted', () => {
+          const { units } = found()
+          return fromStorage(Int32Array.from(units), [units.length], 'int32')
+        }),
+        transformed: step('transformed', () => {
+          const { units } = found()
+          const at = Float64Array.from(units.flatMap((v) => [Math.floor(v / p.grid[1]), v % p.grid[1]]))
+          return fromStorage(at, [units.length, 2], 'float64')
+        }),
+      },
+      channels: {
+        'query/distances': step('query/distances', () => {
+          const { distances, units } = found()
+          return fromStorage(
+            Float64Array.from(distances),
+            [units.length, p.weights.length],
+            'float64',
+          ) as Tensor<'float64'>
+        }),
+      },
+    }
+  }
+}
+
 /** Hyperparameters of {@link selfOrganisingMap}. */
 export interface SomHyper {
   readonly rows: number
@@ -205,14 +243,19 @@ export interface SomVerbs {
  * selfOrganisingMap.with({ rows: 3, cols: 3, epochs: 5 }).fit({ x }).params.weights.length // => 9
  * ```
  */
-export const selfOrganisingMap: IterativeEstimator<SomHyper, SomState, SomParams, SomVerbs> = iterative<
+export const selfOrganisingMap: ObservableEstimator<
   SomHyper,
   SomState,
   SomParams,
-  SomVerbs
->({
+  SomVerbs,
+  never,
+  SomAnswers,
+  SomFitChannels,
+  SomPredictChannels
+> = observable<SomHyper, SomState, SomParams, SomVerbs, never, SomAnswers, SomFitChannels, SomPredictChannels>({
   name: 'manifold/som',
   kind: 'transformer',
+  channels: { fit: SOM_FIT, predict: SOM_PREDICT },
   defaults: { rows: 8, cols: 8, epochs: 20, learningRate: 0.5, sigma: null },
   hyperSpace: (h) =>
     dict({
@@ -242,26 +285,10 @@ export const selfOrganisingMap: IterativeEstimator<SomHyper, SomState, SomParams
     quantisationError: s.error,
     uMatrix: uMatrix(s.weights, [h.rows, h.cols]),
   }),
-  verbs: (p) => {
-    const d = p.weights[0]?.length ?? 0
-    const unitsOf = (x: TensorLike): number[] => {
-      matrixView(x, 'som', { nFeatures: d })
-      return bestUnits(x, p.weights).units
-    }
-    return {
-      transform: (x) => {
-        const u = unitsOf(x)
-        return fromStorage(
-          Float64Array.from(u.flatMap((v) => [Math.floor(v / p.grid[1]), v % p.grid[1]])),
-          [u.length, 2],
-          'float64',
-        )
-      },
-      predict: (x) => {
-        const u = unitsOf(x)
-        return fromStorage(Int32Array.from(u), [u.length], 'int32')
-      },
-      nFeaturesIn: d,
-    }
-  },
+  chain: (p) => somChain(p),
+  verbs: (p, _h, query): SomVerbs => ({
+    transform: (x) => query(x).answers.transformed(),
+    predict: (x) => query(x).answers.predicted(),
+    nFeaturesIn: p.weights[0]?.length ?? 0,
+  }),
 })

@@ -129,6 +129,14 @@ export interface TransformerAnswers {
   readonly transformed: Tensor
 }
 
+/** The answers of an outlier detector's query. */
+export interface OutlierAnswers {
+  /** `-1` for an outlier, `1` for an inlier `[queries]`, what `predict` returns. */
+  readonly predicted: Tensor
+  /** The anomaly score of each query `[queries]`, higher more anomalous, what `scoreSamples` returns. */
+  readonly scores: Tensor
+}
+
 /** The answers of a model that says nothing about new rows (a biclustering of the matrix it was fitted to). */
 export type NoAnswers = Record<never, never>
 

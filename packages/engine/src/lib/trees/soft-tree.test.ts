@@ -110,7 +110,9 @@ describe('the soft tree as a fit', () => {
       expect(((value(up) - value(down)) / 2e-6 - (g[i] as number)) ** 2).toBeLessThan(1e-12)
     }
     const series = metricSeries(
-      softTreeClassifier({ depth: 2, maxIter: 40, tol: 1e-9 }).fit(xor).run,
+      softTreeClassifier({ depth: 2, maxIter: 40, tol: 1e-9 })
+        .withObservables({ fit: { 'solver/objective': true } })
+        .fit(xor).run,
       'solver/objective',
     ).values
     expect(series.length).toBeGreaterThan(5)

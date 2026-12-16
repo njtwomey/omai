@@ -10,11 +10,10 @@ import { type AnomalyScores, anomalyScores } from '../exposition/index.ts'
 import {
   ExplainedEstimatorClass,
   type Fitted,
-  type IterativeEstimator,
   type IterativeFitted,
-  iterative,
   type LearnData,
   matrixView,
+  observable,
 } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
@@ -28,7 +27,17 @@ import {
   shrunkCovariance,
 } from '../stats/index.ts'
 import { eye, fromStorage, item, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { covarianceChain } from './_chains.ts'
+import { squaredDistances } from './_matrix.ts'
+import {
+  type CovarianceModel,
+  MAHALANOBIS_PREDICT,
+  type MahalanobisAnswers,
+  type MahalanobisPredictChannels,
+  SHRINKAGE_FIT,
+  type ShrinkageFitChannels,
+} from './channels.ts'
 
 export { type CovarianceOptions, empiricalCovariance, ledoitWolf, oas, type ShrunkCovariance, shrunkCovariance }
 
@@ -84,22 +93,7 @@ export function squaredMahalanobis(
   location: readonly number[],
   precision: readonly (readonly number[])[],
 ): number[] {
-  const d = location.length
-  const m = matrixView(x, 'mahalanobis', { nFeatures: d })
-  // The precision flattened once and each row centred once: the same products in the same order, without the double
-  // indexing of the nested arrays in the innermost loop (n x d^2 of them: 16 million for a 400 x 200 sample).
-  const flat = new Float64Array(d * d)
-  for (let a = 0; a < d; a++) for (let b = 0; b < d; b++) flat[a * d + b] = precision[a]?.[b] ?? 0
-  const centred = new Float64Array(d)
-  return Array.from({ length: m.n }, (_, i) => {
-    for (let a = 0; a < d; a++) centred[a] = (m.data[i * d + a] ?? 0) - (location[a] ?? 0)
-    let s = 0
-    for (let a = 0; a < d; a++) {
-      const da = centred[a] ?? 0
-      for (let b = 0; b < d; b++) s += da * (flat[a * d + b] ?? 0) * (centred[b] ?? 0)
-    }
-    return Math.max(0, s)
-  })
+  return squaredDistances(x, location, precision)
 }
 
 /**
@@ -317,13 +311,28 @@ export function shrinkageAlgorithm(x: TensorLike, options: CovarianceHyper = {})
  */
 export function covarianceEstimator(
   hyper: CovarianceHyper = {},
-): IterativeEstimator<Required<CovarianceHyper>, CovarianceState, CovarianceParams, CovarianceVerbs> {
+): CovarianceModel<
+  Required<CovarianceHyper>,
+  CovarianceState,
+  CovarianceParams,
+  CovarianceVerbs,
+  ShrinkageFitChannels
+> {
   const defaults: Required<CovarianceHyper> = {
     method: hyper.method ?? 'empirical',
     shrinkage: hyper.shrinkage ?? 0.1,
     assumeCentered: hyper.assumeCentered ?? false,
   }
-  return iterative<Required<CovarianceHyper>, CovarianceState, CovarianceParams, CovarianceVerbs>({
+  return observable<
+    Required<CovarianceHyper>,
+    CovarianceState,
+    CovarianceParams,
+    CovarianceVerbs,
+    never,
+    MahalanobisAnswers,
+    ShrinkageFitChannels,
+    MahalanobisPredictChannels
+  >({
     name: 'covariance',
     kind: 'density',
     defaults,
@@ -353,9 +362,10 @@ export function covarianceEstimator(
       precision: s.precision,
       shrinkage: s.shrinkage,
     }),
+    channels: { fit: SHRINKAGE_FIT, predict: MAHALANOBIS_PREDICT },
+    chain: covarianceChain,
     verbs: covarianceVerbs,
     records: (s, data, h) => [mahalanobisRecord(h.method, data.x, s)],
-    logs: { 'solver/shrinkage': Log() },
   })
 }
 

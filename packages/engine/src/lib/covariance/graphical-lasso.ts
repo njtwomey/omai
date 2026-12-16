@@ -11,18 +11,26 @@ import {
   ExplainedEstimatorClass,
   type Fitted,
   featureNamesOf,
-  type IterativeEstimator,
   type IterativeFitted,
-  iterative,
   type LearnData,
   matrixView,
+  observable,
 } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { lassoCoordinateDescent } from '../optim/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { empiricalCovariance } from '../stats/index.ts'
 import { asTensor, item, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { covarianceChain } from './_chains.ts'
+import {
+  type CovarianceModel,
+  GRAPHICAL_LASSO_FIT,
+  type GraphicalLassoFitChannels,
+  MAHALANOBIS_PREDICT,
+  type MahalanobisAnswers,
+  type MahalanobisPredictChannels,
+} from './channels.ts'
 import { type CovarianceParams, type CovarianceVerbs, covarianceVerbs, mahalanobisRecord } from './shrinkage.ts'
 
 /** The state of the graphical lasso: the covariance and precision estimates, the duality gap and the objective. */
@@ -353,8 +361,23 @@ export type FittedGraphicalLasso = IterativeFitted<GraphicalLassoParams, Covaria
  */
 export function graphicalLassoEstimator(
   hyper: GraphicalLassoHyper = {},
-): IterativeEstimator<GraphicalLassoHyper, GraphicalLassoState, GraphicalLassoParams, CovarianceVerbs> {
-  return iterative<GraphicalLassoHyper, GraphicalLassoState, GraphicalLassoParams, CovarianceVerbs>({
+): CovarianceModel<
+  GraphicalLassoHyper,
+  GraphicalLassoState,
+  GraphicalLassoParams,
+  CovarianceVerbs,
+  GraphicalLassoFitChannels
+> {
+  return observable<
+    GraphicalLassoHyper,
+    GraphicalLassoState,
+    GraphicalLassoParams,
+    CovarianceVerbs,
+    never,
+    MahalanobisAnswers,
+    GraphicalLassoFitChannels,
+    MahalanobisPredictChannels
+  >({
     name: 'graphical-lasso',
     kind: 'density',
     defaults: {
@@ -391,6 +414,8 @@ export function graphicalLassoEstimator(
         objective: st.objective,
       }
     },
+    channels: { fit: GRAPHICAL_LASSO_FIT, predict: MAHALANOBIS_PREDICT },
+    chain: covarianceChain,
     verbs: covarianceVerbs,
     records: (st, data, h) => {
       const s = covarianceOfData(data, h.precomputed)
@@ -433,7 +458,6 @@ export function graphicalLassoEstimator(
         ...(h.precomputed === true ? [] : [mahalanobisRecord('graphicalLasso', data.x, params)]),
       ]
     },
-    logs: { 'solver/gap': Log(), 'solver/objective': Log(), 'solver/edges': Log() },
   })
 }
 

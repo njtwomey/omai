@@ -12,26 +12,39 @@ import { OmaiError } from '../base/index.ts'
 import { type Distribution, normal } from '../dists/index.ts'
 import { type KernelChoice, kernelMatrix, kernelSpace, type ResolvedKernel, resolveKernel } from '../kernels/index.ts'
 import {
+  type Chain,
   encodeLabels,
-  type IterativeEstimator,
-  iterative,
   type LearnData,
   matrixView,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
   targetVector,
 } from '../learn/index.ts'
+import type { LabelAnswers } from '../linear/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { choice, dict, int, real, type Space } from '../space/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, type Steps, stateFromJson, stateToJson, steps } from '../trace/index.ts'
 import {
   classifierVerbs,
   KERNEL_DEFAULTS,
   type KernelClassifierVerbs,
   type KernelOptions,
-  queryView,
+  labelsOfValues,
 } from './_classifier.ts'
+import {
+  EXPANSION_PREDICT,
+  type ExpansionPredictChannels,
+  type KernelEstimator,
+  ONLINE_CLASSIFIER_FIT,
+  ONLINE_REGRESSION_FIT,
+  type OnlineClassifierFitChannels,
+  type OnlineRegressionFitChannels,
+} from './channels.ts'
+import { expansionSteps } from './expansion.ts'
 
 /** The state of an online kernel expansion `f = sum_j coef_j k(centres_j, .)`: plain JSON. */
 export type ExpansionState = {
@@ -207,22 +220,86 @@ export function klmsAlgorithm(data: LearnData, hyper: KlmsHyper): Algorithm<Expa
 /** The default hyperparameters of {@link klms}. */
 export const klmsDefaults: KlmsHyper = KLMS_DEFAULTS
 
-export function regressorVerbs(p: ExpansionParams, h: KernelOptions, who: string): OnlineRegressorVerbs {
-  const predict = (x: TensorLike): Tensor => {
-    const q = queryView(x, p.nFeaturesIn, who)
-    const m = p.centres.length
-    if (m === 0) return fromStorage(new Float64Array(q.n), [q.n], 'float64')
-    const k = kernelMatrix(h, p.kernel, x, p.centres)
-    return fromStorage(
-      Float64Array.from({ length: q.n }, (_, i) => {
-        let s = 0
-        for (let j = 0; j < m; j++) s += (k[i * m + j] ?? 0) * (p.coef[j] ?? 0)
-        return s
-      }),
-      [q.n],
-      'float64',
-    )
+/** The steps of a single-output expansion without an intercept, and the value of each query. */
+function onlineSteps(
+  p: ExpansionParams,
+  h: KernelOptions,
+  who: string,
+  x: TensorLike,
+  step: Steps,
+): {
+  readonly values: () => Float64Array
+  readonly channels: PredictChain<never, ExpansionPredictChannels>['channels']
+} {
+  const e = expansionSteps(
+    x,
+    step,
+    { who, options: h, kernel: p.kernel, d: p.nFeaturesIn, centres: p.centres, coef: p.coef, intercept: [0] },
+    false,
+  )
+  return {
+    values: e.values,
+    channels: {
+      'query/kernel': e.kernel,
+      'query/support': e.support,
+      'query/score': step('query/score', () => fromStorage(e.values(), [e.rows().n], 'float64') as Tensor<'float64'>),
+    },
   }
+}
+
+/**
+ * The query chain of an online or closed-form expansion regressor: the kernel values with its centres, what each adds and
+ * their sum, the prediction.
+ *
+ * @param p - The fitted expansion.
+ * @param h - The kernel options.
+ * @param who - The estimator, for error messages.
+ * @returns The chain.
+ * @example
+ * ```ts
+ * import { regressorChain } from 'omai-engine/kernel-methods'
+ * import { toFlat } from 'omai-engine/tensor'
+ * import { steps } from 'omai-engine/trace'
+ * const kernel = { kernel: 'linear', gamma: 1, degree: 3, coef0: 1 } as const
+ * const p = { kernel, classes: [], centres: [[1]], coef: [2], nFeaturesIn: 1, nObservations: 1, mistakes: 0, meanLoss: 0 }
+ * toFlat(regressorChain(p, kernel, 'klms')([[3]], steps()).answers.predicted()) // => [6]
+ * ```
+ */
+export function regressorChain(
+  p: ExpansionParams,
+  h: KernelOptions,
+  who: string,
+): Chain<RegressorAnswers, ExpansionPredictChannels> {
+  return (x, step) => {
+    const s = onlineSteps(p, h, who, x, step)
+    return { answers: { predicted: step('predicted', () => s.channels['query/score']()) }, channels: s.channels }
+  }
+}
+
+/**
+ * The verbs of an expansion regressor, read from its query chain.
+ *
+ * @param p - The fitted expansion.
+ * @param h - The kernel options.
+ * @param who - The estimator, for error messages.
+ * @param chain - The chain at one input; built from `p` when not given.
+ * @returns The verbs.
+ * @example
+ * ```ts
+ * import { regressorVerbs } from 'omai-engine/kernel-methods'
+ * const kernel = { kernel: 'linear', gamma: 1, degree: 3, coef0: 1 } as const
+ * const p = { kernel, classes: [], centres: [[1]], coef: [2], nFeaturesIn: 1, nObservations: 1, mistakes: 0, meanLoss: 0 }
+ * regressorVerbs(p, kernel, 'klms').dictionarySize // => 1
+ * ```
+ */
+export function regressorVerbs(
+  p: ExpansionParams,
+  h: KernelOptions,
+  who: string,
+  chain: (x: TensorLike) => PredictChain<RegressorAnswers, ExpansionPredictChannels> = (x) =>
+    regressorChain(p, h, who)(x, steps()),
+): OnlineRegressorVerbs {
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
     predict,
     predictDistribution: (x) => {
@@ -246,8 +323,17 @@ function klmsEstimator(
   name: string,
   defaults: KlmsHyper,
   hyper: Partial<KlmsHyper>,
-): IterativeEstimator<KlmsHyper, ExpansionState, ExpansionParams, OnlineRegressorVerbs> {
-  return iterative<KlmsHyper, ExpansionState, ExpansionParams, OnlineRegressorVerbs>(
+): KernelEstimator<KlmsHyper, ExpansionState, ExpansionParams, OnlineRegressorVerbs, OnlineRegressionFitChannels> {
+  return observable<
+    KlmsHyper,
+    ExpansionState,
+    ExpansionParams,
+    OnlineRegressorVerbs,
+    never,
+    RegressorAnswers,
+    OnlineRegressionFitChannels,
+    ExpansionPredictChannels
+  >(
     {
       name,
       kind: 'regressor',
@@ -271,8 +357,9 @@ function klmsEstimator(
         mistakes: 0,
         meanLoss: s.step === 0 ? 0 : s.loss / s.step,
       }),
-      verbs: (p, h) => regressorVerbs(p, h, name),
-      logs: { 'solver/loss': Log(), 'solver/meanLoss': Log(), 'solver/centres': Log() },
+      channels: { fit: ONLINE_REGRESSION_FIT, predict: EXPANSION_PREDICT },
+      chain: (p, h) => regressorChain(p, h, name),
+      verbs: (p, h, chain) => regressorVerbs(p, h, name, chain),
     },
     { ...defaults, ...hyper },
   )
@@ -281,7 +368,8 @@ function klmsEstimator(
 /**
  * Kernel least mean squares (Liu, Pokharel and Principe), the kernel version of the LMS filter: stochastic gradient
  * descent on the squared error in the RKHS with a constant step, one new centre per observation (optionally truncated to
- * the last `budget`). The tape shows the squared error falling and the dictionary growing.
+ * the last `budget`). With `solver/loss` and `solver/centres` switched on (`withObservables`) the tape shows the squared
+ * error falling and the dictionary growing.
  *
  * @param hyper - The kernel options, `eta`, `budget`, `epochs`.
  * @returns The estimator.
@@ -297,7 +385,7 @@ function klmsEstimator(
  */
 export function klms(
   hyper: Partial<KlmsHyper> = {},
-): IterativeEstimator<KlmsHyper, ExpansionState, ExpansionParams, OnlineRegressorVerbs> {
+): KernelEstimator<KlmsHyper, ExpansionState, ExpansionParams, OnlineRegressorVerbs, OnlineRegressionFitChannels> {
   return klmsEstimator('kernel-methods/klms', KLMS_DEFAULTS, hyper)
 }
 
@@ -318,7 +406,7 @@ export function klms(
  */
 export function qklms(
   hyper: Partial<KlmsHyper> = {},
-): IterativeEstimator<KlmsHyper, ExpansionState, ExpansionParams, OnlineRegressorVerbs> {
+): KernelEstimator<KlmsHyper, ExpansionState, ExpansionParams, OnlineRegressorVerbs, OnlineRegressionFitChannels> {
   return klmsEstimator('kernel-methods/qklms', { ...KLMS_DEFAULTS, quantisation: 0.5 }, hyper)
 }
 
@@ -578,8 +666,34 @@ function onlineClassifier<H extends OnlineClassifierHyper>(
   hyper: Partial<H>,
   algorithm: (data: LearnData, h: H) => Algorithm<ExpansionState>,
   extra: (h: H) => Record<string, Space>,
-): IterativeEstimator<H, ExpansionState, ExpansionParams, KernelClassifierVerbs> {
-  return iterative<H, ExpansionState, ExpansionParams, KernelClassifierVerbs>(
+): KernelEstimator<
+  H,
+  ExpansionState,
+  ExpansionParams,
+  KernelClassifierVerbs,
+  OnlineClassifierFitChannels,
+  ExpansionPredictChannels,
+  LabelAnswers
+> {
+  const chainOf =
+    (p: ExpansionParams, h: H): Chain<LabelAnswers, ExpansionPredictChannels> =>
+    (x, step) => {
+      const s = onlineSteps(p, h, name, x, step)
+      return {
+        answers: { predicted: step('predicted', () => labelsOfValues(p.classes, s.values(), 1)) },
+        channels: s.channels,
+      }
+    }
+  return observable<
+    H,
+    ExpansionState,
+    ExpansionParams,
+    KernelClassifierVerbs,
+    never,
+    LabelAnswers,
+    OnlineClassifierFitChannels,
+    ExpansionPredictChannels
+  >(
     {
       name,
       kind: 'classifier',
@@ -614,17 +728,9 @@ function onlineClassifier<H extends OnlineClassifierHyper>(
           meanLoss: s.step === 0 ? 0 : s.loss / s.step,
         }
       },
-      verbs: (p, h) =>
-        classifierVerbs(p.classes, p.nFeaturesIn, name, (x) => {
-          const q = queryView(x, p.nFeaturesIn, name)
-          const m = p.centres.length
-          const k = m === 0 ? new Float64Array(0) : kernelMatrix(h, p.kernel, x, p.centres)
-          const values = new Float64Array(q.n)
-          for (let i = 0; i < q.n; i++)
-            for (let j = 0; j < m; j++) values[i] = (values[i] ?? 0) + (k[i * m + j] ?? 0) * (p.coef[j] ?? 0)
-          return { m: q.n, k: 1, values }
-        }),
-      logs: { 'solver/loss': Log(), 'solver/mistakes': Log(), 'solver/supportVectors': Log() },
+      channels: { fit: ONLINE_CLASSIFIER_FIT, predict: EXPANSION_PREDICT },
+      chain: chainOf,
+      verbs: (p, _h, chain) => classifierVerbs(p.classes, p.nFeaturesIn, chain),
     },
     { ...defaults, ...hyper },
   )
@@ -633,7 +739,8 @@ function onlineClassifier<H extends OnlineClassifierHyper>(
 /**
  * The kernel perceptron on the iterative base (binary): mistake-driven online classification with an optional budget on
  * the support vectors (`budget`: random removal, oldest removal, a shrinking forgetting factor or the Projectron). The
- * tape's `mistakes` and `supportVectors` show the run; `fittedAt(t)` is the classifier after `t` examples.
+ * channels `solver/mistakes` and `solver/supportVectors` (`withObservables`) show the run; `fittedAt(t)` is the
+ * classifier after `t` examples.
  *
  * @param hyper - The kernel options, `budget`, `size`, `forgetting`, `eta`, `epochs`.
  * @returns The estimator.
@@ -650,7 +757,15 @@ function onlineClassifier<H extends OnlineClassifierHyper>(
  */
 export function kernelPerceptron(
   hyper: Partial<OnlineClassifierHyper> = {},
-): IterativeEstimator<OnlineClassifierHyper, ExpansionState, ExpansionParams, KernelClassifierVerbs> {
+): KernelEstimator<
+  OnlineClassifierHyper,
+  ExpansionState,
+  ExpansionParams,
+  KernelClassifierVerbs,
+  OnlineClassifierFitChannels,
+  ExpansionPredictChannels,
+  LabelAnswers
+> {
   return onlineClassifier(
     'kernel-methods/kernel-perceptron',
     CLASSIFIER_DEFAULTS,
@@ -685,7 +800,15 @@ export function kernelPerceptron(
  */
 export function kernelPassiveAggressive(
   hyper: Partial<PassiveAggressiveHyper> = {},
-): IterativeEstimator<PassiveAggressiveHyper, ExpansionState, ExpansionParams, KernelClassifierVerbs> {
+): KernelEstimator<
+  PassiveAggressiveHyper,
+  ExpansionState,
+  ExpansionParams,
+  KernelClassifierVerbs,
+  OnlineClassifierFitChannels,
+  ExpansionPredictChannels,
+  LabelAnswers
+> {
   return onlineClassifier(
     'kernel-methods/kernel-passive-aggressive',
     kernelPassiveAggressiveDefaults,

@@ -18,14 +18,21 @@ import {
   randomFourierFeatures,
   rbfKernel,
 } from '../kernels/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, matrixView } from '../learn/index.ts'
+import { type Chain, type LearnData, matrixView, observable } from '../learn/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { dgemm, solve, svdvals } from '../numerics/linalg/index.ts'
 import { type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import { Log } from '../trace/index.ts'
 import { infNorm, problemOf, type SlotState, type Smooth, type SolverChoice, slotted } from './_slot.ts'
+import {
+  FEATURE_RIDGE_PREDICT,
+  type FeatureRidgeAnswers,
+  type FeatureRidgePredictChannels,
+  KERNEL_SLOT_FIT,
+  type KernelEstimator,
+  type KernelSlotFitChannels,
+} from './channels.ts'
 
 /** The ridge solution in feature space: weights `[D][k]` and the intercepts `[k]`. */
 export interface RidgeSolution {
@@ -452,11 +459,55 @@ function drawMap(
 }
 
 /**
+ * The query chain of a ridge regression on explicit features: the features (what `transform` gives), what each adds to
+ * each output and the outputs.
+ */
+function featureChain(
+  p: ApproximateRidgeParams,
+  map: FeatureMap,
+): Chain<FeatureRidgeAnswers, FeatureRidgePredictChannels> {
+  const w = Float64Array.from(p.weights.flat())
+  const b = Float64Array.from(p.intercept)
+  const k = b.length
+  return (x, step) => {
+    const features = step('transformed', () => primalOf(map.transform(x)))
+    const values = step('values', () => {
+      const z = features()
+      const m = z.shape[0] ?? 0
+      const d = z.shape[1] ?? 0
+      const out = dgemm(Float64Array.from(toFlat(z)), w, m, d, k)
+      for (let i = 0; i < m; i++) for (let j = 0; j < k; j++) out[i * k + j] = (out[i * k + j] ?? 0) + (b[j] ?? 0)
+      return out
+    })
+    const rows = (): number => features().shape[0] ?? 0
+    return {
+      answers: {
+        predicted: step('predicted', () => fromStorage(values(), p.multiOutput ? [rows(), k] : [rows()], 'float64')),
+        transformed: features,
+      },
+      channels: {
+        'query/contributions': step('query/contributions', () => {
+          const z = toFlat(features())
+          const d = features().shape[1] ?? 0
+          const out = new Float64Array(rows() * d * k)
+          for (let i = 0; i < rows(); i++)
+            for (let l = 0; l < d; l++)
+              for (let j = 0; j < k; j++) out[(i * d + l) * k + j] = (z[i * d + l] ?? 0) * (w[l * k + j] ?? 0)
+          return fromStorage(out, [rows(), d, k], 'float64') as Tensor<'float64'>
+        }),
+        'query/score': step('query/score', () => fromStorage(values(), [rows(), k], 'float64') as Tensor<'float64'>),
+      },
+    }
+  }
+}
+
+/**
  * Kernel ridge regression in an approximate feature space: a Nystrom map (landmarks drawn from the data), random Fourier
  * features or orthogonal random features of a kernel, then ridge regression on the `D` features, which costs
  * `O(n D^2)` instead of the dual's `O(n^3)`. The ridge is a smooth objective: the fit takes `solver` from the slot
- * (`'closed-form'` solves the normal equations; any of `smoothSolvers` reaches the same weights). The tape logs the
- * objective and gradient of the solve; {@link ridgeGap} measures the approximation against exact kernel ridge.
+ * (`'closed-form'` solves the normal equations; any of `smoothSolvers` reaches the same weights). `withObservables`
+ * switches on the objective and gradient of the solve, and for a query what each feature adds; {@link ridgeGap} measures
+ * the approximation against exact kernel ridge.
  *
  * @param hyper - `features`, `nComponents`, `kernel`, `alpha`, `fitIntercept`, `solver`, `tol`, `maxIter`.
  * @returns The estimator.
@@ -475,22 +526,26 @@ function drawMap(
  */
 export function approximateKernelRidge(
   hyper: Partial<ApproximateRidgeHyper> = {},
-): IterativeEstimator<ApproximateRidgeHyper, ApproximateRidgeState, ApproximateRidgeParams, ApproximateRidgeVerbs> {
+): KernelEstimator<
+  ApproximateRidgeHyper,
+  ApproximateRidgeState,
+  ApproximateRidgeParams,
+  ApproximateRidgeVerbs,
+  KernelSlotFitChannels,
+  FeatureRidgePredictChannels,
+  FeatureRidgeAnswers
+> {
   const who = 'approximateKernelRidge'
-  const verbsOf = (p: ApproximateRidgeParams, h: ApproximateRidgeHyper): ApproximateRidgeVerbs => {
-    const map = mapOf(p.map, h)
-    const w = Float64Array.from(p.weights.flat())
-    const b = Float64Array.from(p.intercept)
-    const predict = (x: TensorLike): Tensor => predictFeatures(map, x, w, b, p.multiOutput)
-    return {
-      predict,
-      score: (data) => r2Score(data.y ?? [], predict(data.x)).estimate.value,
-      transform: (x) => primalOf(map.transform(x)),
-      featureMap: map,
-      nFeaturesIn: p.nFeaturesIn,
-    }
-  }
-  return iterative<ApproximateRidgeHyper, ApproximateRidgeState, ApproximateRidgeParams, ApproximateRidgeVerbs>(
+  return observable<
+    ApproximateRidgeHyper,
+    ApproximateRidgeState,
+    ApproximateRidgeParams,
+    ApproximateRidgeVerbs,
+    never,
+    FeatureRidgeAnswers,
+    KernelSlotFitChannels,
+    FeatureRidgePredictChannels
+  >(
     {
       name: 'kernel-methods/approximate-kernel-ridge',
       kind: 'regressor',
@@ -559,8 +614,18 @@ export function approximateKernelRidge(
           nFeaturesIn: m.d,
         }
       },
-      verbs: verbsOf,
-      logs: { 'solver/objective': Log(), 'solver/gradient': Log() },
+      channels: { fit: KERNEL_SLOT_FIT, predict: FEATURE_RIDGE_PREDICT },
+      chain: (p, h) => featureChain(p, mapOf(p.map, h)),
+      verbs: (p, h, chain) => {
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+        return {
+          predict,
+          score: (data) => r2Score(data.y ?? [], predict(data.x)).estimate.value,
+          transform: (x) => chain(x).answers.transformed(),
+          featureMap: mapOf(p.map, h),
+          nFeaturesIn: p.nFeaturesIn,
+        }
+      },
     },
     { ...DEFAULTS, ...hyper },
   )

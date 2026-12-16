@@ -4,8 +4,8 @@ What a model can report while it fits and while it predicts, declared in one pla
 recorded only when somebody asks. The support is in `lib/trace/shapes.ts`, `lib/trace/channels.ts` and
 `lib/learn/bases/observable.ts`. It sits on the log contract of the audit beside this file: a channel is a path of the
 contract, so it is logged, recorded and replayed like any other. `lib/learn/bases/observable.ts` wraps the iterative base,
-`lib/learn/bases/observable-direct.ts` the estimators fitted in one call, and `lib/learn/bases/_observed.ts` holds what
-they share.
+`lib/learn/bases/observable-direct.ts` the estimators fitted in one call, `lib/learn/bases/observable-trainer.ts` the
+networks on the trainer base, and `lib/learn/bases/_observed.ts` holds what they share.
 
 ## 1. Using it
 
@@ -182,7 +182,8 @@ there).
 1. Write the two interfaces (fit, predict) and their tables. A model with nothing to report while it fits has an empty
    fit table.
 2. Replace the base: `iterative` with `observable`, `defineEstimator` with `observableEstimator`,
-   `defineExplainedEstimator` with `observableExplained`. Remove the default `logs`.
+   `defineExplainedEstimator` with `observableExplained`, `defineTrainer` with `observableTrainer`. Remove the
+   default `logs`.
 3. Describe prediction as a chain, and build the verbs from it.
 4. Write the fit channels with `channelWriter`, or with `report.at(step)` in a one-call fit.
 5. Add a row to the conformance test of the domain (`testing/channels.ts` holds the checks), and take the name off
@@ -381,34 +382,240 @@ and `query/reconstruction`.
 | sparsePca                   | 'solver/explained', 'solver/found', 'solver/components'                                                                                              | 'query/centred', 'query/projections'                                    |
 | truncatedSvd                | 'solver/explained', 'solver/components'                                                                                                              | 'query/contributions'                                                   |
 
+### The other trees
+
+The classic (ID3, C4.5, CHAID), Hoeffding, oblique and soft trees. `tree/split`, `tree/merge` and their like are
+records.
+
+| estimators                                  | fit channels                                                                                       | predict channels             |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------- |
+| classicTreeClassifier                       | 'tree/split', 'tree/leaves', 'tree/merge'                                                          | 'query/path', 'query/leaf'   |
+| hoeffdingTreeClassifier                     | 'tree/split', 'tree/leaves', 'tree/depth', 'eval/accuracy'                                         | 'query/path', 'query/leaf'   |
+| obliqueTreeClassifier, obliqueTreeRegressor | 'solver/leaves', 'solver/depth', 'solver/impurity', 'solver/decrease'                              | 'query/path', 'query/leaf'   |
+| softTreeClassifier, softTreeRegressor       | 'solver/objective', 'solver/gradNorm', 'solver/step', 'solver/lr', 'solver/gates', 'solver/leaves' | 'query/gates', 'query/reach' |
+
+### Ensembles
+
+`query/members` is what each member says of each row. A wrapper reports over its members; it does not pass its channel
+choice down to the models inside it.
+
+| estimators                                                                                                                                     | fit channels                                                                                                                                                                | predict channels                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| adaBoostClassifier, rusBoostClassifier                                                                                                         | 'boost/error', 'boost/alpha', 'boost/trainingError', 'boost/stumps', 'ensemble/trainScore', 'ensemble/target', 'boost/stopped'                                              | 'query/members', 'query/score'       |
+| adaBoostRegressor                                                                                                                              | 'boost/error', 'boost/alpha', 'boost/trainingError', 'boost/stumps', 'ensemble/trainScore', 'ensemble/target', 'boost/stopped'                                              | 'query/members'                      |
+| baggingClassifier, baggingRegressor, balancedBaggingClassifier, easyEnsembleClassifier                                                         | 'ensemble/member', 'ensemble/weight', 'ensemble/trainScore', 'ensemble/oobScore', 'ensemble/oobError', 'ensemble/memberError', 'ensemble/bootstrap'                         | 'query/members'                      |
+| balancedRandomForestClassifier, extraTreesClassifier, extraTreesRegressor, randomForestClassifier, randomForestRegressor                       | 'ensemble/member', 'ensemble/weight', 'ensemble/trainScore', 'ensemble/oobScore', 'ensemble/oobError', 'ensemble/memberError', 'ensemble/bootstrap', 'ensemble/importances' | 'query/members', 'query/leaves'      |
+| explainableBoostingClassifier, explainableBoostingRegressor                                                                                    | 'boost/round', 'boost/trainLoss', 'boost/feature', 'boost/shapeChange'                                                                                                      | 'query/contributions', 'query/score' |
+| gradientBoostingClassifier, gradientBoostingRegressor, gradientBoostingSurvival, histGradientBoostingClassifier, histGradientBoostingRegressor | 'boost/round', 'ensemble/weight', 'boost/trainLoss', 'boost/validLoss', 'eval/loss', 'boost/residuals', 'boost/bins', 'boost/leafValues', 'boost/stopped'                   | 'query/score', 'query/stages'        |
+| ngboost                                                                                                                                        | 'boost/round', 'boost/trainLoss', 'boost/scaling'                                                                                                                           | 'query/parameters', 'query/stages'   |
+| quantileForest                                                                                                                                 | none                                                                                                                                                                        | 'query/weights'                      |
+| randomTreesEmbedding                                                                                                                           | 'ensemble/member', 'ensemble/leaves'                                                                                                                                        | 'query/leaves'                       |
+| stackingClassifier, stackingRegressor, votingClassifier, votingRegressor                                                                       | 'ensemble/baseScores', 'ensemble/weights', 'ensemble/diversity', 'ensemble/weight', 'ensemble/trainScore', 'eval/accuracy', 'eval/r2'                                       | 'query/meta', 'query/predictions'    |
+| trAdaBoostClassifier                                                                                                                           | 'transfer/targetError', 'transfer/beta', 'transfer/sourceShare', 'transfer/weights'                                                                                         | 'query/members', 'query/score'       |
+
+### Kernel methods
+
+`query/kernel` holds the kernel values against the rows kept, whose indices are `query/support`.
+
+| estimators                                          | fit channels                                                                                  | predict channels                                                |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| approximateKernelRidge                              | 'solver/objective', 'solver/gradNorm', 'solver/step', 'solver/lr', 'solver/gradient'          | 'query/contributions', 'query/score'                            |
+| importVectorMachine                                 | 'solver/objective', 'solver/imports'                                                          | 'query/score', 'query/support', 'query/kernel'                  |
+| kernelExpectileRegression, kernelLogisticRegression | 'solver/objective', 'solver/gradNorm', 'solver/step', 'solver/lr', 'solver/gradient'          | 'query/score', 'query/support', 'query/kernel'                  |
+| kernelPassiveAggressive, kernelPerceptron           | 'solver/loss', 'solver/mistakes', 'solver/supportVectors', 'solver/residual', 'solver/coef'   | 'query/score', 'query/support', 'query/kernel'                  |
+| kernelPlsRegression                                 | 'solver/residual', 'solver/iterations'                                                        | 'query/kernel', 'query/support', 'query/score', 'query/centred' |
+| kernelRidge                                         | 'solver/looMse', 'solver/effectiveDf'                                                         | 'query/kernel', 'query/support', 'query/score'                  |
+| kernelRidgeClassifier, lssvm                        | 'solver/objective', 'solver/gradNorm', 'solver/step', 'solver/lr', 'solver/gradient'          | 'query/kernel', 'query/support', 'query/score'                  |
+| klms, norma, qklms                                  | 'solver/loss', 'solver/meanLoss', 'solver/centres', 'solver/coef'                             | 'query/score', 'query/support', 'query/kernel'                  |
+| krls                                                | 'solver/dictionarySize', 'solver/novelty', 'solver/loss', 'solver/runningMse', 'solver/alpha' | 'query/score', 'query/support', 'query/kernel'                  |
+
+### Support vector machines
+
+`solver/pair` and `query/pairwise` belong to more than two classes.
+
+| estimators        | fit channels                                                                                                          | predict channels                                                                |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| linearSvc         | 'solver/objective', 'solver/problem', 'solver/weights'                                                                | 'query/contributions', 'query/score'                                            |
+| linearSvr         | 'solver/objective', 'solver/problem', 'solver/weights'                                                                | 'query/score', 'query/contributions'                                            |
+| nuSvc, svc        | 'solver/dual', 'solver/gap', 'solver/violation', 'solver/support', 'solver/alphas', 'smo/alphaChanged', 'solver/pair' | 'query/kernel', 'query/support', 'query/score', 'query/votes', 'query/pairwise' |
+| nuSvr, svr        | 'solver/dual', 'solver/gap', 'solver/violation', 'solver/support', 'solver/alphas', 'smo/alphaChanged', 'solver/tube' | 'query/score', 'query/support', 'query/kernel'                                  |
+| oneClassSvm, svdd | 'solver/dual', 'solver/gap', 'solver/violation', 'solver/support', 'solver/alphas', 'smo/alphaChanged'                | 'query/score', 'query/support', 'query/kernel', 'query/self'                    |
+
+### Covariance
+
+A query answers the squared Mahalanobis distance, `query/contributions` what each feature adds to it.
+
+| estimators                                    | fit channels                                                                                                                                                                            | predict channels                       |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| covarianceEstimator, targetShrinkageEstimator | 'solver/shrinkage', 'solver/logdet', 'solver/covariance', 'solver/precision'                                                                                                            | 'query/centred', 'query/contributions' |
+| covarianceSelectionEstimator                  | 'solver/score', 'solver/best', 'solver/covariance'                                                                                                                                      | 'query/centred', 'query/contributions' |
+| ellipticEnvelope, minCovDet                   | 'solver/determinant', 'solver/logdet', 'solver/subset'                                                                                                                                  | 'query/centred', 'query/contributions' |
+| graphicalLassoEstimator                       | 'solver/gap', 'solver/objective', 'solver/edges', 'solver/precision', 'solver/covariance'                                                                                               | 'query/centred', 'query/contributions' |
+| graphicalLassoSelectionEstimator              | 'solver/alpha', 'solver/criterion', 'solver/edges', 'solver/gap', 'solver/precision'                                                                                                    | 'query/centred', 'query/contributions' |
+| nonlinearShrinkageEstimator                   | 'solver/bandwidth', 'solver/logdet', 'solver/conditionBefore', 'solver/conditionAfter', 'solver/covariance', 'solver/precision', 'solver/sampleEigenvalues', 'solver/shrunkEigenvalues' | 'query/centred', 'query/contributions' |
+| poetEstimator                                 | 'solver/factors', 'solver/threshold', 'solver/logdet', 'solver/covariance'                                                                                                              | 'query/centred', 'query/contributions' |
+| spectralCleaningEstimator                     | 'solver/nSignal', 'solver/edge', 'solver/variance', 'solver/conditionBefore', 'solver/conditionAfter', 'solver/correlation', 'solver/eigenvalues'                                       | 'query/centred', 'query/contributions' |
+
+### Outlier detectors
+
+A query answers the score and the label of the detector.
+
+| estimators                               | fit channels                                                                       | predict channels                                                                          |
+| ---------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| connectivityOutlierFactor                | 'solver/stage', 'solver/maxFactor', 'solver/acDist', 'solver/cof'                  | 'query/neighbours', 'query/distances', 'query/chaining'                                   |
+| copod, ecod                              | none                                                                               | 'query/left', 'query/right', 'query/skewed', 'query/contributions'                        |
+| extendedIsolationForest, isolationForest | 'forest/trees', 'forest/scoreChange', 'solver/scores', 'solver/meanPaths'          | 'query/paths', 'query/meanPath'                                                           |
+| hbos                                     | none                                                                               | 'query/contributions'                                                                     |
+| knnDetector                              | 'solver/stage', 'solver/maxScore', 'solver/scores'                                 | 'query/neighbours', 'query/distances'                                                     |
+| localOutlierFactor                       | 'solver/stage', 'solver/maxFactor', 'solver/kDistance', 'solver/lrd', 'solver/lof' | 'query/neighbours', 'query/distances', 'query/reach', 'query/lrd'                         |
+| pcaDetector                              | none                                                                               | 'query/projections', 'query/reconstruction', 'query/contributions', 'query/q', 'query/t2' |
+
+### Manifold learning
+
+A query places new rows in the embedding from their neighbours among the fitted rows.
+
+| estimators                                                      | fit channels                                                                           | predict channels                                       |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| diffusionMap, isomap, locallyLinearEmbedding, spectralEmbedding | none                                                                                   | 'query/neighbours', 'query/distances', 'query/weights' |
+| mds                                                             | 'solver/stress', 'solver/embedding'                                                    | 'query/neighbours', 'query/distances', 'query/weights' |
+| pacmap                                                          | 'solver/loss', 'solver/gradNorm', 'solver/phase', 'solver/embedding'                   | 'query/neighbours', 'query/distances', 'query/weights' |
+| selfOrganisingMap                                               | 'solver/quantisationError', 'solver/weights', 'solver/embedding'                       | 'query/distances'                                      |
+| trimap                                                          | 'solver/loss', 'solver/violations', 'solver/gradNorm', 'solver/lr', 'solver/embedding' | 'query/neighbours', 'query/distances', 'query/weights' |
+| tsne                                                            | 'solver/kl', 'solver/gradNorm', 'solver/embedding'                                     | 'query/neighbours', 'query/distances', 'query/weights' |
+| umap                                                            | 'solver/crossEntropy', 'solver/embedding'                                              | 'query/neighbours', 'query/distances', 'query/weights' |
+
+### Rule learners
+
+`query/matches` says which rules cover a row, `query/rule` which one decides.
+
+| estimators                     | fit channels                                                                                                                  | predict channels                              |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| bayesianRuleListClassifier     | 'chain/logPosterior', 'chain/accepted', 'solver/bestLogPosterior', 'solver/length', 'solver/move'                             | 'query/matches', 'query/rule', 'query/counts' |
+| cn2Classifier, prismClassifier | 'rule/literal', 'rule/coverage', 'rule/precision', 'ruleset/rules', 'ruleset/accuracy', 'ruleset/covered', 'solver/remaining' | 'query/matches', 'query/rule', 'query/counts' |
+| corelsClassifier               | 'search/bound', 'search/incumbent', 'search/nodes', 'solver/pruned', 'solver/queue', 'solver/length'                          | 'query/matches', 'query/rule', 'query/counts' |
+| decisionTableClassifier        | 'ruleset/accuracy', 'solver/features', 'solver/cells', 'solver/add'                                                           | 'query/matches', 'query/rule', 'query/counts' |
+| oneRClassifier                 | 'ruleset/errors', 'ruleset/bestErrors', 'solver/rules', 'solver/feature'                                                      | 'query/matches', 'query/rule', 'query/counts' |
+| ripperClassifier               | 'rule/descriptionLength', 'pass/revision', 'ruleset/size', 'solver/minDescriptionLength', 'solver/inPlay'                     | 'query/matches', 'query/rule', 'query/counts' |
+
+### Conditional random fields
+
+| estimators        | fit channels                                                                                                                         | predict channels                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| crf               | 'solver/objective', 'solver/gradient', 'solver/loss', 'solver/sequenceError', 'solver/nonzeros', 'solver/mistakes', 'solver/weights' | 'query/offsets', 'query/stateScores', 'query/marginals', 'query/logPartition', 'query/pathScore' |
+| graphCrfEstimator | none                                                                                                                                 | 'query/offsets', 'query/marginals', 'query/logPartition', 'query/exact'                          |
+
+### Gaussian processes
+
+| estimators             | fit channels                                                                                                                                                     | predict channels                                   |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| gpClassifier           | 'gp/logMarginalLikelihood', 'gp/hyper', 'gp/latent', 'solver/run', 'solver/gradNorm'                                                                             | 'query/kernel', 'query/score', 'query/variance'    |
+| gpRegression           | 'gp/logMarginalLikelihood', 'gp/hyper', 'solver/run', 'solver/gradNorm'                                                                                          | 'query/kernel', 'query/contributions', 'query/std' |
+| relevanceVectorMachine | 'solver/logEvidence', 'solver/relevant', 'solver/noise', 'solver/precisions'                                                                                     | 'query/kernel', 'query/contributions', 'query/std' |
+| sparseGp               | 'gp/bound', 'gp/hyper', 'gp/inducing', 'solver/run', 'solver/gradNorm'                                                                                           | 'query/kernel', 'query/std'                        |
+| svgp                   | 'svgp/elbo', 'svgp/expectedLogLik', 'svgp/kl', 'svgp/hyper', 'svgp/likelihood', 'svgp/inducing', 'solver/gradNorm', 'solver/lengthScale', 'solver/noiseVariance' | 'query/kernel', 'query/score', 'query/variance'    |
+
+### Additive models
+
+The additive networks are on the trainer base (`lib/learn/bases/observable-trainer.ts`): their training curves come
+from the `train/` and `eval/` channels, so the `curves` exposition record needs them switched on.
+
+| estimators           | fit channels                                                                                                                                          | predict channels                                         |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| additiveClassifier   | 'train/loss', 'train/gradNorm', 'train/lr', 'eval/loss', 'eval/accuracy'                                                                              | 'query/contributions', 'query/score'                     |
+| additiveDistribution | 'train/loss', 'train/gradNorm', 'train/lr', 'eval/loss'                                                                                               | 'query/contributions', 'query/score', 'query/parameters' |
+| additiveRegressor    | 'train/loss', 'train/gradNorm', 'train/lr', 'eval/loss', 'eval/rmse'                                                                                  | 'query/contributions', 'query/score'                     |
+| gam, gamClassifier   | 'solver/deviance', 'solver/penalisedDeviance', 'solver/edf', 'solver/criterion', 'solver/scale', 'solver/gradNorm', 'solver/coef', 'solver/logLambda' | 'query/contributions', 'query/score', 'query/std'        |
+
+### Searches
+
+`search/iter` and `search/resource` belong to the halving searches. `query/candidate` is the candidate that answers.
+
+| estimators                                                                   | fit channels                                                                        | predict channels  |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------------- |
+| gridSearchCv, halvingGridSearchCv, halvingRandomSearchCv, randomizedSearchCv | 'search/score', 'search/std', 'search/foldScores', 'search/iter', 'search/resource' | 'query/candidate' |
+
+### Detectors and filters
+
+These are fitted to a series and answer no query. `filter/sigma-points` and `filter/ensemble` belong to the filters
+that have them.
+
+| estimators      | fit channels                                                                                                                                                                                                       | predict channels |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
+| bocpdDetector   | 'bocpd/change-probability', 'bocpd/map-run-length', 'bocpd/map-probability', 'bocpd/log-predictive', 'bocpd/log-evidence', 'bocpd/predictive-mean', 'bocpd/predictive-std', 'bocpd/hypotheses', 'bocpd/run-length' | none             |
+| nonlinearFilter | 'filter/mean', 'filter/cov', 'filter/predicted-mean', 'filter/innovation', 'filter/log-likelihood', 'filter/sigma-points', 'filter/ensemble'                                                                       | none             |
+| particleFilter  | 'pf/ess', 'pf/log-evidence', 'pf/resampled', 'pf/mean', 'pf/weights', 'pf/particles', 'pf/ancestors'                                                                                                               | none             |
+
+### Gaussian mixtures
+
+`query/logJoint` is the log of weight times density, `[queries, components]`.
+
+| estimators              | fit channels                                                                                                               | predict channels |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| bayesianGaussianMixture | 'solver/lowerBound', 'solver/change', 'solver/responsibilities', 'solver/means', 'solver/weights', 'solver/covariances'    | 'query/logJoint' |
+| gaussianMixture         | 'solver/logLikelihood', 'solver/change', 'solver/responsibilities', 'solver/means', 'solver/weights', 'solver/covariances' | 'query/logJoint' |
+
+### Vision
+
+`query/corners` is the corner of every patch, `[queries, patches, coordinates]`.
+
+| estimators     | fit channels | predict channels |
+| -------------- | ------------ | ---------------- |
+| patchExtractor | none         | 'query/corners'  |
+
+### Survival
+
+`query/leaves` and `query/members` are the leaf each row reaches in each tree and the mortality each tree gives it.
+
+| estimators           | fit channels                    | predict channels                |
+| -------------------- | ------------------------------- | ------------------------------- |
+| randomSurvivalForest | 'forest/trees', 'forest/leaves' | 'query/leaves', 'query/members' |
+
 ## 6. What is converted
 
-The counts are of the estimators in the agent index.
+The counts are of the estimators in the agent index: 203 of 398 are converted.
 
 | domain         | estimators | converted | converted names                                                                                            |
 | -------------- | ---------- | --------- | ---------------------------------------------------------------------------------------------------------- |
 | learn          | 100        | 4         | `kNeighboursClassifier`, `kNeighboursRegressor`, `radiusNeighboursClassifier`, `radiusNeighboursRegressor` |
-| trees          | 10         | 4         | `decisionTreeClassifier`, `decisionTreeRegressor`, `extraTreeClassifier`, `extraTreeRegressor`             |
 | probprog       | 79         | 0         |                                                                                                            |
 | linear         | 40         | 40        | all of them                                                                                                |
-| ensembles      | 27         | 0         |                                                                                                            |
+| ensembles      | 27         | 27        | all of them                                                                                                |
 | decomposition  | 23         | 22        | all but `convolutionalDictionaryMethod`                                                                    |
 | cluster        | 19         | 19        | all of them                                                                                                |
-| kernel-methods | 14         | 0         |                                                                                                            |
-| covariance     | 12         | 0         |                                                                                                            |
-| manifold       | 10         | 0         |                                                                                                            |
-| anomaly        | 9          | 0         |                                                                                                            |
-| svm            | 8          | 0         |                                                                                                            |
-| pgm, rules     | 7 each     | 0         |                                                                                                            |
-| gam, gp        | 5 each     | 0         |                                                                                                            |
-| all others     | 23         | 0         | agents, embedding, fields, mixture, nn, optim, stats, survival, timeseries, tune, vision                   |
+| kernel-methods | 14         | 14        | all of them                                                                                                |
+| covariance     | 12         | 10        | all but `mEstimatorScatter`, `tylerScatter`                                                                |
+| manifold       | 10         | 10        | all of them                                                                                                |
+| trees          | 10         | 10        | all of them                                                                                                |
+| anomaly        | 9          | 9         | all of them                                                                                                |
+| svm            | 8          | 8         | all of them                                                                                                |
+| pgm            | 7          | 2         | all but `generalCrfOracle`, `graphOracle`, `hiddenStateOracle`, `partialLabelOracle`, `semiMarkovOracle`   |
+| rules          | 7          | 7         | all of them                                                                                                |
+| gam            | 5          | 5         | all of them                                                                                                |
+| gp             | 5          | 5         | all of them                                                                                                |
+| tune           | 4          | 4         | all of them                                                                                                |
+| fields         | 3          | 0         | none                                                                                                       |
+| timeseries     | 3          | 3         | all of them                                                                                                |
+| agents         | 2          | 0         | none                                                                                                       |
+| embedding      | 2          | 0         | none                                                                                                       |
+| mixture        | 2          | 2         | all of them                                                                                                |
+| nn             | 2          | 0         | none                                                                                                       |
+| stats          | 2          | 0         | none                                                                                                       |
+| optim          | 1          | 0         | none                                                                                                       |
+| survival       | 1          | 1         | all of them                                                                                                |
+| vision         | 1          | 1         | all of them                                                                                                |
 
-`convolutionalDictionaryMethod` is a method with a demonstration of its own, not an estimator: it takes no data, has no
-fitted model and answers no query, so it has no channels to declare and stays on the ratchet.
+`learn` and `probprog` are still to be done. The others named here stay on the ratchet:
 
-Close relatives that are not converted are `nearestCentroid` and the classic, Hoeffding, oblique and soft trees. An
-unconverted estimator behaves as before: a fit records its method's default paths. The class form `LinearModel` has no
-surface of its own, and its `estimator` field does not show the channels in its type.
+| estimators                                                                                                                                                                     | why                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `mEstimatorScatter`, `tylerScatter`, `node2vecEmbedding`, `poincareEmbedding`, `esnFit`, `lastLayerLaplace`, `noiseContrastiveEstimation`, `rankingNce`, `fitDynamicsEnsemble` | plain functions that return the result: they log nothing today and there is no estimator to switch channels on |
+| `preferenceRewardModel`                                                                                                                                                        | the observable bases are in `learn`, which imports `agents`, so `agents` cannot import them without a cycle    |
+| `convolutionalDictionaryMethod`, `fitFieldMethod`, `fitNerfMethod`, `fitSplatsMethod`                                                                                          | methods with a demonstration of their own: no dataset in, no fitted model, no query                            |
+| `generalCrfOracle`, `graphOracle`, `hiddenStateOracle`, `partialLabelOracle`, `semiMarkovOracle`                                                                               | oracles that a structured learner calls: nothing is fitted                                                     |
+| `hutchinsonDiagonal`                                                                                                                                                           | a curvature estimate an optimiser calls: nothing is fitted                                                     |
+
+The class form `LinearModel` has no surface of its own, and its `estimator` field does not show the channels in its
+type. An unconverted estimator behaves as before: a fit records its method's default paths.
 
 ### 6.1 Making channels mandatory
 
@@ -438,13 +645,13 @@ Recommendation: encode non-finite values in tensor events, as messages do.
 
 ### 7.2 Trainers and other bases
 
-`observable` wraps the iterative base and `observableEstimator` the one-call fits. Neural estimators on the trainer base,
-the sweep, agent and online bases, and the estimators that wrap other estimators still need the same surface.
+`observable` wraps the iterative base, `observableEstimator` the one-call fits and `observableTrainer` the trainer base.
+The sweep, agent and online bases still need the same surface. The trainer base types its training curves; its per-layer
+paths (`layer/3/weights`) depend on the network, so they are not channels and are asked for by `logs`.
 
-Recommendation: convert the other iterative and one-call models first (cluster, decomposition, ensembles), then the
-wrappers, then the trainer base with its first model.
-- For: most estimators are on the two bases that are done, and their conversion is declarations.
-- Against: the per-layer channels of a network are the case that most needs types, and it waits.
+Recommendation: leave the per-layer paths to `logs` until a viewer needs them typed.
+- For: a table with one entry per layer would be built from the data, and the compiler could not know its names.
+- Against: these are the values that would most gain from a type.
 
 ### 7.3 A live session
 

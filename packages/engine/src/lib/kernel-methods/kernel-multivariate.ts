@@ -16,7 +16,7 @@ import {
   rbfKernel,
   resolveKernel,
 } from '../kernels/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, matrixView } from '../learn/index.ts'
+import { type Chain, type LearnData, matrixView, observable, type RegressorAnswers } from '../learn/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { ddot, dgemm, dgemv, dnrm2, solve, svd } from '../numerics/linalg/index.ts'
 import { dict, int } from '../space/index.ts'
@@ -36,9 +36,16 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
 import { KERNEL_DEFAULTS, type KernelOptions, queryView } from './_classifier.ts'
 import { invRidged } from './_ridged.ts'
+import {
+  KERNEL_PLS_FIT,
+  KERNEL_PLS_PREDICT,
+  type KernelEstimator,
+  type KernelPlsFitChannels,
+  type KernelPlsPredictChannels,
+} from './channels.ts'
 
 /** Options of {@link kernelCca}. */
 export interface KernelCcaOptions {
@@ -316,6 +323,66 @@ export function kernelPlsAlgorithm(data: LearnData, hyper: KernelPlsHyper): Algo
 /** The default hyperparameters of {@link kernelPlsRegression}. */
 export const kernelPlsDefaults: KernelPlsHyper = PLS_DEFAULTS
 
+/** The query chain of kernel PLS: the kernel with the training rows, centred, and what each row adds to each output. */
+function plsChain(p: KernelPlsParams, h: KernelPlsHyper): Chain<RegressorAnswers, KernelPlsPredictChannels> {
+  const n = p.xFit.length
+  const q = p.yMean.length
+  return (x, step) => {
+    const rows = step('rows', () => queryView(x, p.nFeaturesIn, WHO))
+    const cross = step('kernel', () => {
+      rows()
+      return kernelMatrix(h, p.kernel, x, p.xFit)
+    })
+    const centred = step('centre', () => {
+      const m = rows().n
+      const k = cross()
+      const out = new Float64Array(m * n)
+      for (let i = 0; i < m; i++) {
+        let rowMean = 0
+        for (let j = 0; j < n; j++) rowMean += (k[i * n + j] ?? 0) / n
+        for (let j = 0; j < n; j++) out[i * n + j] = (k[i * n + j] ?? 0) - (p.gramMeans[j] ?? 0) - rowMean + p.gramMean
+      }
+      return out
+    })
+    const values = step('values', () => {
+      const m = rows().n
+      const k = centred()
+      const out = new Float64Array(m * q)
+      for (let i = 0; i < m; i++)
+        for (let c = 0; c < q; c++) {
+          let v = p.yMean[c] ?? 0
+          for (let j = 0; j < n; j++) v += (k[i * n + j] ?? 0) * (p.coef[j]?.[c] ?? 0)
+          out[i * q + c] = v
+        }
+      return out
+    })
+    return {
+      answers: {
+        predicted: step('predicted', () =>
+          fromStorage(values(), p.multiOutput ? [rows().n, q] : [rows().n], 'float64'),
+        ),
+      },
+      channels: {
+        'query/kernel': step('query/kernel', () => fromStorage(cross(), [rows().n, n], 'float64') as Tensor<'float64'>),
+        'query/centred': step(
+          'query/centred',
+          () => fromStorage(centred(), [rows().n, n], 'float64') as Tensor<'float64'>,
+        ),
+        'query/support': step('query/support', () => {
+          const m = rows().n
+          const k = centred()
+          const out = new Float64Array(m * n * q)
+          for (let i = 0; i < m; i++)
+            for (let j = 0; j < n; j++)
+              for (let c = 0; c < q; c++) out[(i * n + j) * q + c] = (k[i * n + j] ?? 0) * (p.coef[j]?.[c] ?? 0)
+          return fromStorage(out, [m, n, q], 'float64') as Tensor<'float64'>
+        }),
+        'query/score': step('query/score', () => fromStorage(values(), [rows().n, q], 'float64') as Tensor<'float64'>),
+      },
+    }
+  }
+}
+
 /**
  * Kernel partial least squares regression on the iterative base: the algorithm of {@link kernelPlsAlgorithm}, one latent
  * component per step, so `fittedAt(t)` is the model with `t` components. The prediction is
@@ -336,8 +403,24 @@ export const kernelPlsDefaults: KernelPlsHyper = PLS_DEFAULTS
  */
 export function kernelPlsRegression(
   hyper: Partial<KernelPlsHyper> = {},
-): IterativeEstimator<KernelPlsHyper, KernelPlsState, KernelPlsParams, KernelPlsVerbs> {
-  return iterative<KernelPlsHyper, KernelPlsState, KernelPlsParams, KernelPlsVerbs>(
+): KernelEstimator<
+  KernelPlsHyper,
+  KernelPlsState,
+  KernelPlsParams,
+  KernelPlsVerbs,
+  KernelPlsFitChannels,
+  KernelPlsPredictChannels
+> {
+  return observable<
+    KernelPlsHyper,
+    KernelPlsState,
+    KernelPlsParams,
+    KernelPlsVerbs,
+    never,
+    RegressorAnswers,
+    KernelPlsFitChannels,
+    KernelPlsPredictChannels
+  >(
     {
       name: 'kernel-methods/kernel-pls-regression',
       kind: 'regressor',
@@ -377,32 +460,16 @@ export function kernelPlsRegression(
           nFeaturesIn: s.d,
         }
       },
-      verbs: (p, h) => {
-        const n = p.xFit.length
-        const q = p.yMean.length
-        const predict = (x: TensorLike): Tensor => {
-          const qv = queryView(x, p.nFeaturesIn, WHO)
-          const cross = kernelMatrix(h, p.kernel, x, p.xFit)
-          const out = new Float64Array(qv.n * q)
-          for (let i = 0; i < qv.n; i++) {
-            let rowMean = 0
-            for (let j = 0; j < n; j++) rowMean += (cross[i * n + j] ?? 0) / n
-            for (let c = 0; c < q; c++) {
-              let v = p.yMean[c] ?? 0
-              for (let j = 0; j < n; j++)
-                v += ((cross[i * n + j] ?? 0) - (p.gramMeans[j] ?? 0) - rowMean + p.gramMean) * (p.coef[j]?.[c] ?? 0)
-              out[i * q + c] = v
-            }
-          }
-          return fromStorage(out, p.multiOutput ? [qv.n, q] : [qv.n], 'float64')
-        }
+      channels: { fit: KERNEL_PLS_FIT, predict: KERNEL_PLS_PREDICT },
+      chain: plsChain,
+      verbs: (p, _h, chain) => {
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
         return {
           predict,
           score: (data) => r2Score(data.y ?? [], predict(data.x)).estimate.value,
           nFeaturesIn: p.nFeaturesIn,
         }
       },
-      logs: { 'solver/residual': Log(), 'solver/iterations': Log() },
     },
     { ...PLS_DEFAULTS, ...hyper },
   )

@@ -111,8 +111,9 @@ describe('the solver slot of the feature ridge', () => {
       solver: smoothSolverConfig({ kind: 'lbfgs' }),
       maxIter: 50,
     })
-    const fit = est.fit({ x, y })
-    expect(fit.run.events.length).toBeGreaterThan(0)
+    const fit = est.withObservables({ fit: { 'solver/objective': true, 'solver/gradient': true } }).fit({ x, y })
+    expect(fit.observed['solver/objective'].values.shape[0]).toBeGreaterThan(0)
+    expect(fit.observed['solver/gradient'].values.shape[0]).toBeGreaterThan(0)
     const revived = est.revive(JSON.parse(JSON.stringify(fit.params)))
     expect(rmse(toFlat(revived.predict(xt)), toFlat(fit.predict(xt)))).toBeLessThan(1e-12)
   })

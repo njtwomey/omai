@@ -102,8 +102,13 @@ export interface IterativeParticular<
   readonly restarts?: { readonly count: (hyper: H) => number; readonly better: (a: S, b: S) => boolean }
   /** Structural records from the final state (a tree, a coefficient table). */
   records?(state: S, data: LearnData, hyper: H): readonly Exposition[]
-  /** Step-like records from the tape; `undefined` when the tape has nothing to project (a fit leaves it out). */
-  readonly projections?: Readonly<Record<string, (run: Run, data: LearnData, hyper: H) => Exposition | undefined>>
+  /**
+   * Step-like records from the tape; `undefined` when there is nothing to project (a fit leaves it out). A fit that
+   * records its exposition also passes its final `state`, so that a record the state can give needs no tape.
+   */
+  readonly projections?: Readonly<
+    Record<string, (run: Run, data: LearnData, hyper: H, state?: S) => Exposition | undefined>
+  >
   /** What `fit` keeps by default (default nothing: the raw algorithm). */
   readonly logs?: Subscription<NoInfer<IterativePath<K>>>
   /** Time every fit and session, as the `timing` of a session (a model switches it on with its channels). */
@@ -391,7 +396,9 @@ export function iterative<
     const fitted = chosen.fittedAt(chosen.t)
     const records: Exposition[] = [
       ...(p.records?.(state, data, hyper) ?? []),
-      ...Object.values(p.projections ?? {}).flatMap((f) => f(run, data, hyper) ?? []),
+      ...Object.values(p.projections ?? {}).flatMap(
+        (f) => f(run, data, hyper, options.explain === false ? undefined : state) ?? [],
+      ),
     ]
     const exposition = options.explain === false ? records : withInputRows(records, data, fitted.classes, fitted.kind)
     return { ...fitted, exposition, run }

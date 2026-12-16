@@ -56,7 +56,21 @@ function Page(props: {
   const { series, planted, selection, setSelection } = props
   const y = useMemo(() => Array.from(toFlat(asTensor(series.x))), [series.x])
   const truth = series.changepoints ?? []
-  const method = useMemo(() => bocpdDetector.method(series), [series])
+  // The paths the view reads are what is switched on here: nothing is recorded otherwise.
+  const method = useMemo(
+    () =>
+      bocpdDetector
+        .withObservables({
+          fit: {
+            'bocpd/run-length': true,
+            'bocpd/map-run-length': true,
+            'bocpd/predictive-mean': true,
+            'bocpd/predictive-std': true,
+          },
+        })
+        .method(series),
+    [series],
+  )
   const [config, setConfig] = useState<Config>(() => defaults(method.config) as Config)
   const [follow, setFollow] = useState(true)
   const [at, setAt] = useState<number | null>(null)

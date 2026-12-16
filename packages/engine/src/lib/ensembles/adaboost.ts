@@ -12,27 +12,40 @@ import type { Json } from '../base/index.ts'
 import { argmaxOf, maxOf, OmaiError } from '../base/index.ts'
 import { categorical, type Distribution } from '../dists/index.ts'
 import type { Exposition } from '../exposition/index.ts'
-import { type IterativeEstimator, iterative } from '../learn/bases/iterative.ts'
-import { type Estimator, type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../learn/estimator.ts'
+import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
+import {
+  type Estimator,
+  type Fitted,
+  type FittedFacts,
+  type LearnData,
+  type Verbs,
+  withDefaultScore,
+} from '../learn/estimator.ts'
 import { type BalancedBagOptions, balancedBag } from '../learn/preprocessing/resampling.ts'
 import { encodeLabels, matrixView, rowsOf, sampleWeightsOf, takeData, targetVector } from '../learn/validation.ts'
 import { choice as drawRows, foldIn, type Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channelWriter,
   defineContract,
   derived,
-  event,
-  Log,
-  scalar,
   stateFromJson,
   stateToJson,
-  tensor,
 } from '../trace/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../trees/decision-tree.ts'
-import { memberProba, stagesFromRun } from './_stages.ts'
+import { memberProba, stagesFromRun, stagesOf } from './_stages.ts'
+import {
+  ADABOOST_CLASSIFIER_PREDICT,
+  ADABOOST_FIT,
+  ADABOOST_REGRESSOR_PREDICT,
+  type AdaBoostFitChannels,
+  type AdaBoostPredictChannels,
+  type EnsembleAnswers,
+  type MemberChannels,
+} from './channels.ts'
 
 /** A decision stump on one feature column: votes 1 when `polarity * value < polarity * threshold`. */
 export interface Stump {
@@ -204,13 +217,28 @@ export type AdaBoostPath =
   | 'boost/stump'
   | 'model/margins'
 
-/** An AdaBoost estimator. */
-export type AdaBoostEstimator = IterativeEstimator<
+/** An AdaBoost estimator of either task. */
+export type AdaBoostEstimator = ObservableEstimator<
   AdaBoostHyper,
   AdaBoostState,
   AdaBoostParams,
   AdaBoostVerbs,
-  AdaBoostPath
+  AdaBoostPath,
+  EnsembleAnswers,
+  AdaBoostFitChannels,
+  MemberChannels
+>
+
+/** An AdaBoost classifier: its queries answer `proba` and report the decision for each class. */
+export type AdaBoostClassifierEstimator = ObservableEstimator<
+  AdaBoostHyper,
+  AdaBoostState,
+  AdaBoostParams,
+  AdaBoostVerbs,
+  AdaBoostPath,
+  ClassifierAnswers,
+  AdaBoostFitChannels,
+  AdaBoostPredictChannels
 >
 
 const EPS = Number.EPSILON
@@ -343,6 +371,89 @@ function medianTracker(
       median[i] = outputs[pick]?.[i] ?? 0
     }
     return median
+  }
+}
+
+/** Each member's prediction of the rows. */
+function memberValuesOf(fitted: readonly Fitted[], x: TensorLike): Float64Array[] {
+  return fitted.map((f) => Float64Array.from(toFlat((f.predict as NonNullable<Verbs['predict']>)(x))))
+}
+
+/** Each member's output on the rows and its weight: probabilities (SAMME.R) or one-hot votes (SAMME). */
+function memberVotes(p: AdaBoostParams, fitted: readonly Fitted[], x: TensorLike): (readonly [Float64Array, number])[] {
+  const k = p.classes.length
+  return fitted.map((f, i) => {
+    if (p.algorithm === 'SAMME.R') return [memberProba(f, x, p.classes), 1] as const
+    const pred = toFlat((f.predict as NonNullable<Verbs['predict']>)(x))
+    const out = new Float64Array(pred.length * k)
+    pred.forEach((v, r) => {
+      out[r * k + p.classes.indexOf(v)] = 1
+    })
+    return [out, p.weights[i] ?? 0] as const
+  })
+}
+
+/** The class of the largest decision of each row. */
+function labelsOfDecision(d: Float64Array, classes: readonly number[]): Tensor {
+  const k = classes.length
+  const m = d.length / k
+  return fromStorage(
+    Float64Array.from({ length: m }, (_, i) => classes[argmaxOf(d.subarray(i * k, (i + 1) * k))] ?? 0),
+    [m],
+    'float64',
+  )
+}
+
+/** The weighted median of member predictions, as a vector. */
+function medianOfMembers(preds: readonly Float64Array[], weights: readonly number[]): Tensor {
+  const v = weightedMedianPredict(preds, weights)
+  return fromStorage(v, [v.length], 'float64')
+}
+
+/** Prediction of a fitted AdaBoost classifier: the members' votes, the weighted decision, and the classes from it. */
+function classifierChain(
+  p: AdaBoostParams,
+  fitted: readonly Fitted[],
+): Chain<EnsembleAnswers, AdaBoostPredictChannels> {
+  const k = p.classes.length
+  return (x, step) => {
+    const outs = step('members', () => memberVotes(p, fitted, x))
+    const decision = step('decision', () => decisionOf(outs(), k, p.algorithm))
+    const predicted = step('predicted', () => labelsOfDecision(decision(), p.classes))
+    const proba = step('proba', () => {
+      const d = decision()
+      return fromStorage(probaOf(d, k), [d.length / k, k], 'float64')
+    })
+    const members = step(
+      'table',
+      () =>
+        stack(
+          outs().map(([out]) => fromStorage(out, [out.length / k, k], 'float64')),
+          1,
+        ) as Tensor<'float64'>,
+    )
+    const score = step('score', () => {
+      const d = decision()
+      return fromStorage(d, [d.length / k, k], 'float64')
+    })
+    return { answers: { predicted, proba }, channels: { 'query/members': members, 'query/score': score } }
+  }
+}
+
+/** Prediction of a fitted AdaBoost.R2 ensemble: the members' predictions and their weighted median. */
+function regressorChain(p: AdaBoostParams, fitted: readonly Fitted[]): Chain<EnsembleAnswers, MemberChannels> {
+  return (x, step) => {
+    const preds = step('members', () => memberValuesOf(fitted, x))
+    const predicted = step('predicted', () => medianOfMembers(preds(), p.weights))
+    const members = step(
+      'table',
+      () =>
+        stack(
+          preds().map((o) => fromStorage(o, [o.length], 'float64')),
+          1,
+        ) as Tensor<'float64'>,
+    )
+    return { answers: { predicted }, channels: { 'query/members': members } }
   }
 }
 
@@ -543,12 +654,13 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
           score = sst > 0 ? 1 - sse / sst : 1
         }
         if (stopNow) ctx.emit('boost/stopped', { round: members.length, reason: 'a perfect member', error: err })
-        if (ctx.wants('boost/error')) ctx.log('boost/error', err)
-        if (ctx.wants('boost/alpha')) ctx.log('boost/alpha', weight)
-        if (ctx.wants('boost/trainingError')) ctx.log('boost/trainingError', 1 - score)
-        if (ctx.wants('boost/stumps')) ctx.log('boost/stumps', members.length)
-        if (ctx.wants('ensemble/trainScore')) ctx.log('ensemble/trainScore', score)
-        if (ctx.wants('ensemble/target')) ctx.log('ensemble/target', sw)
+        const write = channelWriter(ctx, ADABOOST_FIT)
+        write('boost/error', () => err)
+        write('boost/alpha', () => weight)
+        write('boost/trainingError', () => 1 - score)
+        write('boost/stumps', () => members.length)
+        write('ensemble/trainScore', () => score)
+        write('ensemble/target', () => fromStorage(sw, [n], 'float64'))
         return {
           sampleWeight: stopNow ? sw : Float64Array.from(normalised),
           members,
@@ -565,8 +677,19 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
       deserialise: (j) => stateFromJson(j) as AdaBoostState,
     }
   }
-  return iterative<AdaBoostHyper, AdaBoostState, AdaBoostParams, AdaBoostVerbs, AdaBoostPath>(
+  return observable<
+    AdaBoostHyper,
+    AdaBoostState,
+    AdaBoostParams,
+    AdaBoostVerbs,
+    AdaBoostPath,
+    EnsembleAnswers,
+    AdaBoostFitChannels,
+    MemberChannels
+  >(
     {
+      // The classifier declares the decision for each class as well; the regressor's table has the members alone.
+      channels: { fit: ADABOOST_FIT, predict: classifier ? ADABOOST_CLASSIFIER_PREDICT : ADABOOST_REGRESSOR_PREDICT },
       name,
       kind: classifier ? 'classifier' : 'regressor',
       defaults,
@@ -591,39 +714,27 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
         nFeatures: matrixView(data.x, name, { allowNaN: true }).d,
         algorithm: h.algorithm,
       }),
-      verbs: (p, h) => {
+      chain: (p, h) => {
         const fitted = p.members.map((m) => h.estimator.revive(m))
-        const k = p.classes.length
+        return classifier ? classifierChain(p, fitted) : regressorChain(p, fitted)
+      },
+      verbs: (p, h, chain) => {
+        const fitted = p.members.map((m) => h.estimator.revive(m))
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
         if (!classifier) {
-          const predictions = (x: TensorLike): Float64Array[] =>
-            fitted.map((f) => Float64Array.from(toFlat((f.predict as NonNullable<Verbs['predict']>)(x))))
-          const median = (preds: readonly Float64Array[], weights: readonly number[]): Tensor => {
-            const v = weightedMedianPredict(preds, weights)
-            return fromStorage(v, [v.length], 'float64')
-          }
           return withDefaultScore('regressor', {
-            predict: (x: TensorLike) => median(predictions(x), p.weights),
+            predict,
             stagedPredict: (x: TensorLike) => {
-              const preds = predictions(x)
-              return preds.map((_, s) => median(preds.slice(0, s + 1), p.weights.slice(0, s + 1)))
+              const preds = memberValuesOf(fitted, x)
+              return preds.map((_, s) => medianOfMembers(preds.slice(0, s + 1), p.weights.slice(0, s + 1)))
             },
             nFeaturesIn: p.nFeatures,
           })
         }
-        const outputs = (x: TensorLike): (readonly [Float64Array, number])[] =>
-          fitted.map((f, i) => {
-            if (p.algorithm === 'SAMME.R') return [memberProba(f, x, p.classes), 1] as const
-            const pred = toFlat((f.predict as NonNullable<Verbs['predict']>)(x))
-            const out = new Float64Array(pred.length * k)
-            pred.forEach((v, r) => {
-              out[r * k + p.classes.indexOf(v)] = 1
-            })
-            return [out, p.weights[i] ?? 0] as const
-          })
-        const decision = (x: TensorLike): Float64Array => decisionOf(outputs(x), k, p.algorithm)
+        const k = p.classes.length
         // The decision after each member: running sums of the votes, normalised as decisionOf normalises.
         const staged = (x: TensorLike): Float64Array[] => {
-          const outs = outputs(x)
+          const outs = memberVotes(p, fitted, x)
           const len = outs[0]?.[0].length ?? 0
           const sum = new Float64Array(len)
           let total = 0
@@ -636,37 +747,20 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
             return Float64Array.from(sum, (v) => v / by)
           })
         }
-        const labelsOf = (d: Float64Array): Tensor => {
-          const m = d.length / k
-          return fromStorage(
-            Float64Array.from({ length: m }, (_, i) => p.classes[argmaxOf(d.subarray(i * k, (i + 1) * k))] ?? 0),
-            [m],
-            'float64',
-          )
-        }
         const margins = (d: Float64Array): Float64Array =>
           Float64Array.from({ length: d.length / 2 }, (_, i) => (d[i * 2 + 1] ?? 0) - (d[i * 2] ?? 0))
-        const proba = (x: TensorLike): Tensor => {
-          const d = decision(x)
-          return fromStorage(probaOf(d, k), [d.length / k, k], 'float64')
-        }
+        const proba = (x: TensorLike): Tensor => chain(x).answers.proba?.() as Tensor
         return withDefaultScore('classifier', {
-          predict: (x: TensorLike) => labelsOf(decision(x)),
-          stagedPredict: (x: TensorLike) => staged(x).map(labelsOf),
+          predict,
+          stagedPredict: (x: TensorLike) => staged(x).map((d) => labelsOfDecision(d, p.classes)),
           stagedDecisionFunction: (x: TensorLike) => staged(x).map((d) => (k === 2 ? margins(d) : d)),
           predictProba: proba,
           predictDistribution: (x: TensorLike) => categorical({ probs: proba(x) }),
           decisionFunction: (x: TensorLike) => {
-            const d = decision(x)
+            const d = decisionOf(memberVotes(p, fitted, x), k, p.algorithm)
             const m = d.length / k
             // Binary problems give one score per row: the margin of the second class over the first.
-            return k === 2
-              ? fromStorage(
-                  Float64Array.from({ length: m }, (_, i) => (d[i * 2 + 1] ?? 0) - (d[i * 2] ?? 0)),
-                  [m],
-                  'float64',
-                )
-              : fromStorage(d, [m, k], 'float64')
+            return k === 2 ? fromStorage(margins(d), [m], 'float64') : fromStorage(d, [m, k], 'float64')
           },
           classes: p.classes,
           nFeaturesIn: p.nFeatures,
@@ -674,26 +768,8 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
       },
       maxSteps: (h) => h.nEstimators,
       contract: (data, h): Contract<AdaBoostState, AdaBoostPath> =>
+        // The fit channels are declared in `channels`; here is what is computed from the state when asked for.
         defineContract({
-          'boost/error': scalar({ description: 'the weighted error of the member just added', direction: 'lower' }),
-          'boost/alpha': scalar({ description: 'the member’s weight in the vote' }),
-          'boost/trainingError': scalar({
-            description: 'the ensemble’s training error (1 - accuracy, or 1 - R²)',
-            direction: 'lower',
-          }),
-          'boost/stumps': scalar({ description: 'members so far' }),
-          'ensemble/trainScore': scalar({
-            description: 'the ensemble’s training accuracy (or R²)',
-            direction: 'higher',
-          }),
-          'ensemble/target': tensor({
-            role: 'output',
-            shape: ['n'],
-            description: 'the row weights the member was fitted to',
-          }),
-          'boost/stopped': event({
-            description: 'boosting ended early: a perfect member, or one no better than chance',
-          }),
           'boost/weights': derived<AdaBoostState>({
             description: 'the row weights the next member will be fitted to (concentrating on the misclassified)',
             compute: (state) => Array.from(state.sampleWeight),
@@ -723,25 +799,26 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
               })
             },
           }),
-        }),
+        }) as unknown as Contract<AdaBoostState, AdaBoostPath>,
       projections: {
-        'ensemble/stages': (run) =>
-          stagesFromRun(run, {
-            method: name,
-            scoreName: classifier ? 'training accuracy' : 'training R²',
-            higherIsBetter: true,
-            weight: 'boost/alpha',
-            train: 'ensemble/trainScore',
-            target: 'ensemble/target',
-          }) as Exposition | undefined,
-      },
-      logs: {
-        'boost/error': Log(),
-        'boost/alpha': Log(),
-        'boost/trainingError': Log(),
-        'boost/stumps': Log(),
-        'ensemble/trainScore': Log(),
-        'ensemble/target': Log({ detail: 'full' }),
+        'ensemble/stages': (run, _data, _h, state) =>
+          (state === undefined
+            ? stagesFromRun(run, {
+                method: name,
+                scoreName: classifier ? 'training accuracy' : 'training R²',
+                higherIsBetter: true,
+                weight: 'boost/alpha',
+                train: 'ensemble/trainScore',
+                target: 'ensemble/target',
+              })
+            : stagesOf({
+                method: name,
+                scoreName: classifier ? 'training accuracy' : 'training R²',
+                higherIsBetter: true,
+                weights: state.weights,
+                train: state.scores,
+                targets: state.fittedTo,
+              })) as Exposition | undefined,
       },
     },
     defaults,
@@ -761,11 +838,13 @@ function adaDefaults(hyper: Partial<AdaBoostHyper>, estimator: Estimator): AdaBo
 
 /**
  * AdaBoost for classification (sklearn.ensemble.AdaBoostClassifier) over any base estimator that takes sample
- * weights (a stump by default), SAMME or SAMME.R, one boosting round per step. The session logs `boost/error`,
- * `boost/alpha`, `boost/trainingError` and `boost/stumps`, and answers the probes `boost/weights` (the row weights the
- * next member will see), `boost/stump` (a member's parameters) and `model/margins` (the margin distribution, which keeps
- * widening after the training error reaches zero); its fit records the stages with the row weights each member was
- * fitted to. `stagedDecisionFunction` and `stagedPredict` give the ensemble's decision and labels after each member.
+ * weights (a stump by default), SAMME or SAMME.R, one boosting round per step. A session answers the probes
+ * `boost/weights` (the row weights the next member will see), `boost/stump` (a member's parameters) and
+ * `model/margins` (the margin distribution, which keeps widening after the training error reaches zero); its fit
+ * records the stages with the row weights each member was fitted to. `withObservables` switches on the fit channels
+ * (`boost/error`, `boost/alpha`, `boost/trainingError`, `ensemble/target`, `boost/stopped`, ...) and the predict
+ * channels `query/members` and `query/score`. `stagedDecisionFunction` and `stagedPredict` give the ensemble's
+ * decision and labels after each member.
  *
  * @param hyper - Base estimator, rounds (default 50), learning rate (1) and algorithm (SAMME).
  * @returns The estimator.
@@ -783,17 +862,18 @@ function adaDefaults(hyper: Partial<AdaBoostHyper>, estimator: Estimator): AdaBo
  * fitted.stagedDecisionFunction?.([[0.9, 0.9]]).length === fitted.params.members.length // => true
  * ```
  */
-export function adaBoostClassifier(hyper: Partial<AdaBoostHyper> = {}): AdaBoostEstimator {
+export function adaBoostClassifier(hyper: Partial<AdaBoostHyper> = {}): AdaBoostClassifierEstimator {
   return adaBoostEstimator(
     'ada-boost-classifier',
     true,
     adaDefaults(hyper, decisionTreeClassifier({ maxDepth: 1, record: 0 })),
-  )
+  ) as AdaBoostClassifierEstimator
 }
 
 /**
  * AdaBoost.R2 for regression (sklearn.ensemble.AdaBoostRegressor): base regressors on keyed weighted resamples,
- * weighted by log(1 / beta), combined by the weighted median. Logging as {@link adaBoostClassifier}.
+ * weighted by log(1 / beta), combined by the weighted median. The fit channels are those of
+ * {@link adaBoostClassifier}; a query reports `query/members`, the predictions the median is taken over.
  *
  * @param hyper - Base estimator (default a depth-3 regression tree), rounds, learning rate and loss.
  * @returns The estimator.

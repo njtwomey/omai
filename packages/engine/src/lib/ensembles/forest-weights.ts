@@ -6,10 +6,23 @@
  */
 
 import { argsortOf, OmaiError } from '../base/index.ts'
-import { defineEstimator, type Estimator, type Fitted, type LearnData } from '../learn/estimator.ts'
+import {
+  type Chain,
+  NO_CHANNELS,
+  type NoChannels,
+  type PredictChain,
+  type RegressorAnswers,
+} from '../learn/bases/observable.ts'
+import {
+  type DirectValue,
+  type ObservableDirectEstimator,
+  observableEstimator,
+} from '../learn/bases/observable-direct.ts'
+import type { LearnData } from '../learn/estimator.ts'
 import { matrixView, targetVector } from '../learn/validation.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { applyTree, treeOutputs } from '../trees/tree.ts'
+import { QUANTILE_FOREST_PREDICT, type QuantileForestPredictChannels } from './channels.ts'
 import { type ForestParams, randomForestRegressor } from './forest.ts'
 
 /** How the rows of a leaf share its weight: by the times the bootstrap drew them, or all rows in the leaf alike. */
@@ -255,24 +268,47 @@ export interface QuantileForestVerbs {
   readonly score: (data: LearnData) => number
 }
 
-function quantileForestVerbs(p: QuantileForestParams): QuantileForestVerbs {
+/** A quantile regression forest: the direct observable base over its forest and training rows. */
+export type QuantileForestEstimator = ObservableDirectEstimator<
+  QuantileForestHyper,
+  DirectValue<QuantileForestParams, QuantileForestVerbs>,
+  RegressorAnswers,
+  NoChannels,
+  QuantileForestPredictChannels
+>
+
+/** Prediction of a fitted quantile forest: the weight of every training row at each query, and the mean under them. */
+function quantileForestChain(p: QuantileForestParams): Chain<RegressorAnswers, QuantileForestPredictChannels> {
   const trainX = fromStorage(Float64Array.from(p.x), [p.n, p.d], 'float64')
-  const order = argsortOf(Float64Array.from(p.y))
-  const weightsAt = (x: TensorLike): Tensor =>
-    forestWeights({ params: p.forest }, trainX, x, { weights: p.weights ?? 'bootstrap' })
-  const predict = (x: TensorLike): Tensor => {
-    const w = weightsAt(x)
-    const m = w.shape[0] ?? 0
-    return fromStorage(
-      Float64Array.from({ length: m }, (_, i) => {
-        let s = 0
-        for (let j = 0; j < p.n; j++) s += (w.data[i * p.n + j] ?? 0) * (p.y[j] ?? 0)
-        return s
-      }),
-      [m],
-      'float64',
+  return (x, step) => {
+    const weights = step(
+      'weights',
+      () => forestWeights({ params: p.forest }, trainX, x, { weights: p.weights ?? 'bootstrap' }) as Tensor<'float64'>,
     )
+    const predicted = step('predicted', () => {
+      const w = weights()
+      const m = w.shape[0] ?? 0
+      return fromStorage(
+        Float64Array.from({ length: m }, (_, i) => {
+          let s = 0
+          for (let j = 0; j < p.n; j++) s += (w.data[i * p.n + j] ?? 0) * (p.y[j] ?? 0)
+          return s
+        }),
+        [m],
+        'float64',
+      )
+    })
+    return { answers: { predicted }, channels: { 'query/weights': weights } }
   }
+}
+
+function quantileForestVerbs(
+  p: QuantileForestParams,
+  chain: (x: TensorLike) => PredictChain<RegressorAnswers, QuantileForestPredictChannels>,
+): QuantileForestVerbs {
+  const order = argsortOf(Float64Array.from(p.y))
+  const weightsAt = (x: TensorLike): Tensor => chain(x).channels['query/weights']()
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
     nFeaturesIn: p.d,
     predict,
@@ -338,13 +374,20 @@ function quantileForestVerbs(p: QuantileForestParams): QuantileForestVerbs {
  * (q.data[0] ?? 0) < (q.data[1] ?? 0) // => true
  * ```
  */
-export function quantileForest(
-  hyper: QuantileForestHyper = {},
-): Estimator<QuantileForestHyper, Fitted<QuantileForestParams> & QuantileForestVerbs> {
-  return defineEstimator<QuantileForestHyper, QuantileForestParams, QuantileForestVerbs>(
+export function quantileForest(hyper: QuantileForestHyper = {}): QuantileForestEstimator {
+  return observableEstimator<
+    QuantileForestHyper,
+    QuantileForestParams,
+    QuantileForestVerbs,
+    RegressorAnswers,
+    NoChannels,
+    QuantileForestPredictChannels
+  >(
     {
       name: 'quantile-forest',
       kind: 'regressor',
+      defaults: {},
+      channels: { fit: NO_CHANNELS, predict: QUANTILE_FOREST_PREDICT },
       fit: (data, h, options) => {
         const x = matrixView(data.x, 'quantileForest')
         const y = targetVector(data.y ?? [], 'quantileForest', x.n)
@@ -352,7 +395,8 @@ export function quantileForest(
         const forest = randomForestRegressor({ minSamplesLeaf: 5, ...grow }).fit(data, options)
         return { forest: forest.params, x: Array.from(x.data), n: x.n, d: x.d, y: Array.from(y), weights }
       },
-      methods: (p) => quantileForestVerbs(p),
+      chain: (p) => quantileForestChain(p),
+      verbs: (p, _h, chain) => quantileForestVerbs(p, chain),
     },
     hyper,
   )

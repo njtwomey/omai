@@ -120,7 +120,11 @@ describe('bocpdDetector', () => {
 
   it('runs live as a session: stepping, the fitted value at any step, and the paths of the contract', () => {
     const data = changepointData(series, [5, 11])
-    const s = detector.session(data, { mode: 'live' })
+    const s = detector
+      .withObservables({
+        fit: { 'bocpd/change-probability': true, 'bocpd/map-run-length': true, 'bocpd/run-length': true },
+      })
+      .session(data, { mode: 'live' })
     expect(s.t).toBe(0)
     s.advance({ steps: 8 })
     expect(s.t).toBe(8)
@@ -131,7 +135,7 @@ describe('bocpdDetector', () => {
     expect(s.t).toBe(series.length)
     expect(s.fittedAt(s.t).changepoints()).toEqual([5, 11])
     expect(s.fittedAt(8).params.steps).toBe(8)
-    // The default subscription logs the change probability each step, and the run-length rows in full.
+    // The channels switched on are logged each step, the run-length rows in full.
     const run = s.run()
     expect(metricSeries(run, 'bocpd/change-probability').values).toHaveLength(series.length)
     expect(metricSeries(run, 'bocpd/map-run-length').values.at(5)).toBe(1)

@@ -81,6 +81,8 @@ export interface ChannelRow {
   readonly same?: Readonly<Record<string, string>>
   /** The sums that must hold (default the contributions to the score, when the model has both). */
   readonly sums?: readonly Sum[]
+  /** The answers of the model's queries, each with its verb, where they are not the usual ones (an outlier score). */
+  readonly answers?: Readonly<Record<string, string>>
 }
 
 const DEFAULT_SUM: Sum = {
@@ -167,10 +169,11 @@ export function describeChannels(rows: readonly ChannelRow[]): void {
     const own = (phase: 'fit' | 'predict'): ChannelInfo[] =>
       Object.values(model.channels[phase]).filter((c) => c.name !== 'timing')
     const on = model.withObservables({ fit: 'all', predict: 'all' })
+    const known = row.answers === undefined ? ANSWERS : Object.entries(row.answers)
 
     /** The answers of this model's queries: those whose verb it has. */
     const answersOf = (fitted: Fitted): (readonly [string, string])[] =>
-      ANSWERS.filter(([, verb]) => typeof verbOf(fitted, verb) === 'function')
+      known.filter(([, verb]) => typeof verbOf(fitted, verb) === 'function')
 
     it('are listed by name, each with its phase and a description', () => {
       // `timing` is the one name both phases have.
@@ -274,7 +277,7 @@ export function describeChannels(rows: readonly ChannelRow[]): void {
       const off = model.fit(data, { key: key(3) })
       const fitted = on.fit(data, { key: key(3) })
       const q = fitted.query(queries)
-      for (const [answer, verb] of ANSWERS) {
+      for (const [answer, verb] of known) {
         const ask = verbOf(off, verb)
         expect(answer in q, answer).toBe(typeof ask === 'function')
         if (ask === undefined) continue

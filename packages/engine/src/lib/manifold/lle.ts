@@ -4,11 +4,19 @@
  * best, found from the bottom eigenvectors of `(I - W)^T (I - W)`.
  */
 
-import { defineEstimator, type Estimator, type Fitted, matrixView } from '../learn/index.ts'
+import {
+  matrixView,
+  NO_CHANNELS,
+  type NoChannels,
+  observableEstimator,
+  type TransformerAnswers,
+} from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
-import { type EmbeddingParams, type EmbeddingVerbs, embeddingVerbs, trainingRows } from './_support.ts'
+import { embeddingChain, embeddingVerbs } from './_chains.ts'
+import { type EmbeddingParams, type EmbeddingVerbs, trainingRows } from './_support.ts'
+import { EMBEDDING_PREDICT, type EmbeddingModel, type EmbeddingPredictChannels } from './channels.ts'
 import { neighbourEdges } from './isomap.ts'
 
 /**
@@ -70,13 +78,21 @@ export interface LleHyper {
  * locallyLinearEmbedding({ nNeighbors: 4 }).fit({ x }).params.embedding.length // => 12
  * ```
  */
-export function locallyLinearEmbedding(
-  hyper: Partial<LleHyper> = {},
-): Estimator<LleHyper, Fitted<EmbeddingParams> & EmbeddingVerbs> {
-  return defineEstimator<LleHyper, EmbeddingParams, EmbeddingVerbs>(
+export function locallyLinearEmbedding(hyper: Partial<LleHyper> = {}): EmbeddingModel<LleHyper> {
+  const full: LleHyper = { nNeighbors: 5, nComponents: 2, reg: 1e-3, ...hyper }
+  return observableEstimator<
+    LleHyper,
+    EmbeddingParams,
+    EmbeddingVerbs,
+    TransformerAnswers,
+    NoChannels,
+    EmbeddingPredictChannels
+  >(
     {
       name: 'manifold/lle',
       kind: 'transformer',
+      defaults: full,
+      channels: { fit: NO_CHANNELS, predict: EMBEDDING_PREDICT },
       hyperSpace: (h) =>
         dict({
           nNeighbors: int(2, 50, { default: h.nNeighbors, label: 'neighbours' }),
@@ -108,8 +124,9 @@ export function locallyLinearEmbedding(
           objective: values.slice(1, k + 1).reduce((a, v) => a + v, 0),
         }
       },
-      methods: (p) => embeddingVerbs(p, 'lle'),
+      chain: (p) => embeddingChain(p),
+      verbs: (p, _h, query) => embeddingVerbs(p, 'lle', query),
     },
-    { nNeighbors: 5, nComponents: 2, reg: 1e-3, ...hyper },
+    full,
   )
 }

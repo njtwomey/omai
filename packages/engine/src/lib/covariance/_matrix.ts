@@ -156,3 +156,27 @@ export function squareRows(a: TensorLike, who: string): Rows {
     throw new OmaiError('shape', `${who}: expected a square matrix`)
   return rows.map((r) => Array.from(r))
 }
+
+/** The squared Mahalanobis distance of each row, `(x - mu)' P (x - mu)`, never below zero. */
+export function squaredDistances(
+  x: TensorLike,
+  location: readonly number[],
+  precision: readonly (readonly number[])[],
+): number[] {
+  const d = location.length
+  const m = matrixView(x, 'mahalanobis', { nFeatures: d })
+  // The precision flattened once and each row centred once: the same products in the same order, without the double
+  // indexing of the nested arrays in the innermost loop (n x d^2 of them: 16 million for a 400 x 200 sample).
+  const flat = new Float64Array(d * d)
+  for (let a = 0; a < d; a++) for (let b = 0; b < d; b++) flat[a * d + b] = precision[a]?.[b] ?? 0
+  const centred = new Float64Array(d)
+  return Array.from({ length: m.n }, (_, i) => {
+    for (let a = 0; a < d; a++) centred[a] = (m.data[i * d + a] ?? 0) - (location[a] ?? 0)
+    let s = 0
+    for (let a = 0; a < d; a++) {
+      const da = centred[a] ?? 0
+      for (let b = 0; b < d; b++) s += da * (flat[a * d + b] ?? 0) * (centred[b] ?? 0)
+    }
+    return Math.max(0, s)
+  })
+}

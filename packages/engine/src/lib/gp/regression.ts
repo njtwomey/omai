@@ -1,7 +1,7 @@
 /**
  * Gaussian-process regression over any kernel (scikit-learn's `GaussianProcessRegressor`) as an estimator on the
  * iterative base. The fit is the optimisation of the kernel's hyperparameters on the exact log marginal likelihood,
- * one L-BFGS-B iteration per step with random restarts in turn, each step logging the likelihood and the hyperparameters;
+ * one L-BFGS-B iteration per step with random restarts in turn, each step recording the likelihood and the hyperparameters when they are switched on;
  * the fitted value predicts the posterior mean, standard deviation and covariance and draws posterior samples.
  */
 
@@ -14,7 +14,16 @@ import {
   posteriorGrid,
 } from '../exposition/index.ts'
 import { hyperparameters, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, matrixView, targetVector } from '../learn/index.ts'
+import {
+  type Chain,
+  type LearnData,
+  matrixView,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+  targetVector,
+} from '../learn/index.ts'
 import { choleskyJitter, choSolve, solveTriangular } from '../numerics/linalg/index.ts'
 import { boundedSolvers } from '../optim/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
@@ -46,13 +55,19 @@ import {
   channels,
   defineContract,
   derived,
-  Log,
   scalar,
   stateFromJson,
   stateToJson,
+  steps,
   tensor,
 } from '../trace/index.ts'
 import { currentOf, defaultSearchSolver, gradNormOf, lbfgsbSearch, type SearchState, thetaBox } from './_search.ts'
+import {
+  GP_REGRESSION_FIT,
+  GP_REGRESSION_PREDICT,
+  type GpRegressionFitChannels,
+  type GpRegressionPredictChannels,
+} from './channels.ts'
 import { logMarginalLikelihood, negativeLogMarginalLikelihood } from './likelihood.ts'
 
 /** The hyperparameters of {@link gpRegression}. */
@@ -182,7 +197,12 @@ function conditional(
   p: Prepared,
   factor: Factor,
   xs: Value,
-): { readonly mean: Value; readonly variance: () => Value; readonly covariance: () => Value } {
+): {
+  readonly cross: Value
+  readonly mean: Value
+  readonly variance: () => Value
+  readonly covariance: () => Value
+} {
   const Ks = kernel.k(xs, p.xs)
   const mean = reshape(matmul(Ks, expandDims(factor.a, -1)), [-1])
   let solved: Value | undefined
@@ -191,13 +211,15 @@ function conditional(
     return solved
   }
   return {
+    cross: Ks,
     mean,
     variance: () => maximum(sub(kernel.diag(xs), sum(square(V()), 0)), 0),
     covariance: () => sub(kernel.k(xs), matmul(transpose(V()), V())),
   }
 }
 
-function verbsOf(params: GpParams, h: GpHyper): GpVerbs {
+/** A fitted model: its kernel at the fitted hyperparameters, its training set and the posterior at any rows. */
+function fittedGp(params: GpParams, h: GpHyper) {
   const kernel = params.theta.length === 0 ? h.kernel : withTheta(h.kernel, params.theta)
   const d = params.x[0]?.length ?? 0
   const train: Prepared = {
@@ -216,20 +238,59 @@ function verbsOf(params: GpParams, h: GpHyper): GpVerbs {
   }
   // The factor is built on the first prediction and kept with the fit, so every later one is a cross-covariance and a solve.
   let factored: Factor | undefined
-  const conditionalAt = (x: TensorLike): ReturnType<typeof conditional> => {
+  const factor = (): Factor => {
     factored ??= factorOf(kernel, train, h.alpha)
-    return conditional(kernel, train, factored, inputs(x))
+    return factored
   }
-  const meanOf = (x: TensorLike): Tensor => {
-    const post = conditionalAt(x)
-    return primalOf(add(mul(post.mean, params.yStd), params.yMean))
-  }
-  const withStd = (x: TensorLike): { mean: Tensor; std: Tensor } => {
-    const post = conditionalAt(x)
+  const conditionalAt = (x: TensorLike): ReturnType<typeof conditional> =>
+    conditional(kernel, train, factor(), inputs(x))
+  return { kernel, d, factor, conditionalAt }
+}
+
+// The model of each set of parameters, so that the verbs and the queries of a fitted value factorise once between them.
+const kept = new WeakMap<GpParams, ReturnType<typeof fittedGp>>()
+
+/** A new model for a fitted value being built: its factor is made at its first prediction. */
+function renewed(params: GpParams, h: GpHyper): ReturnType<typeof fittedGp> {
+  const model = fittedGp(params, h)
+  kept.set(params, model)
+  return model
+}
+
+/** A prediction as steps: the posterior at the query rows, then the mean, what each training row adds and the spread. */
+function gpChain(params: GpParams, h: GpHyper): Chain<RegressorAnswers, GpRegressionPredictChannels> {
+  return (x, step) => {
+    const { factor, conditionalAt } = kept.get(params) ?? renewed(params, h)
+    const post = step('posterior', () => conditionalAt(x))
+    const predicted = step(
+      'predicted',
+      () => primalOf(add(mul(post().mean, params.yStd), params.yMean)) as Tensor<'float64'>,
+    )
     return {
-      mean: primalOf(add(mul(post.mean, params.yStd), params.yMean)),
-      std: primalOf(mul(sqrt(post.variance()), params.yStd)),
+      answers: { predicted },
+      channels: {
+        'query/kernel': step('kernel', () => primalOf(post().cross) as Tensor<'float64'>),
+        'query/contributions': step(
+          'contributions',
+          () => primalOf(mul(mul(post().cross, expandDims(factor().a, 0)), params.yStd)) as Tensor<'float64'>,
+        ),
+        'query/std': step('std', () => primalOf(mul(sqrt(post().variance()), params.yStd)) as Tensor<'float64'>),
+      },
     }
+  }
+}
+
+function verbsOf(
+  params: GpParams,
+  h: GpHyper,
+  chain: (x: TensorLike) => PredictChain<RegressorAnswers, GpRegressionPredictChannels> = (x) =>
+    gpChain(params, h)(x, steps()),
+): GpVerbs {
+  const { kernel, d, conditionalAt } = renewed(params, h)
+  const meanOf = (x: TensorLike): Tensor => chain(x).answers.predicted()
+  const withStd = (x: TensorLike): { mean: Tensor; std: Tensor } => {
+    const c = chain(x)
+    return { mean: c.answers.predicted(), std: c.channels['query/std']() }
   }
   return {
     predict: meanOf,
@@ -294,6 +355,10 @@ export type GpPath = 'gp/logMarginalLikelihood' | 'gp/hyper' | 'model/posterior'
  * The probes `model/posterior` (mean, variance and samples over the first feature), `model/samples` and `solver/surface`
  * (the likelihood over two hyperparameters, with the optimiser's path) are derived from any step.
  *
+ * Nothing is recorded unless switched on with `withObservables`. `query(x)` answers `predicted` and reports the kernel
+ * with the training rows (`query/kernel`), what each row adds to the mean (`query/contributions`) and the standard
+ * deviation (`query/std`).
+ *
  * @concept gaussian-process-regression
  * @reference C. E. Rasmussen and C. K. I. Williams, Gaussian Processes for Machine Learning (2006), chapter 2 and 5.
  * @index estimator Gaussian process regression with exact marginal likelihood.
@@ -306,12 +371,24 @@ export type GpPath = 'gp/logMarginalLikelihood' | 'gp/hyper' | 'model/posterior'
  * toFlat(fitted.predict([[0], [4]])).map((v) => Math.round(v * 100) / 100) // => [0, -0.8]
  * ```
  */
-export const gpRegression: IterativeEstimator<GpHyper, GpState, GpParams, GpVerbs, GpPath> = iterative<
+export const gpRegression: ObservableEstimator<
   GpHyper,
   GpState,
   GpParams,
   GpVerbs,
-  GpPath
+  GpPath,
+  RegressorAnswers,
+  GpRegressionFitChannels,
+  GpRegressionPredictChannels
+> = observable<
+  GpHyper,
+  GpState,
+  GpParams,
+  GpVerbs,
+  GpPath,
+  RegressorAnswers,
+  GpRegressionFitChannels,
+  GpRegressionPredictChannels
 >({
   name: 'gp/regression',
   kind: 'regressor',
@@ -405,6 +482,8 @@ export const gpRegression: IterativeEstimator<GpHyper, GpState, GpParams, GpVerb
       yStd: p.yStd,
     }
   },
+  channels: { fit: GP_REGRESSION_FIT, predict: GP_REGRESSION_PREDICT },
+  chain: gpChain,
   verbs: verbsOf,
   contract: (data, h): Contract<GpState, GpPath> => {
     const p = prepare(data, h)
@@ -480,7 +559,6 @@ export const gpRegression: IterativeEstimator<GpHyper, GpState, GpParams, GpVerb
       }),
     })
   },
-  logs: { 'gp/logMarginalLikelihood': Log(), 'gp/hyper': Log() },
 })
 
 import { key as keyOf } from '../random/index.ts'

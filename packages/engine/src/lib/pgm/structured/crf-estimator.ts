@@ -19,16 +19,21 @@
 import { type Json, OmaiError } from '../../base/index.ts'
 import type { Exposition } from '../../exposition/index.ts'
 import {
+  type Chain,
+  type ChannelListing,
   type FitOptions,
   fittedSession,
-  type IterativeEstimator,
   type IterativePath,
   type IterativeSession,
   type IterativeSessionOptions,
-  iterative,
   type LearnData,
+  type NoChannels,
+  type ObservableEstimator,
+  observable,
+  type Query,
   type SerialisedFitted,
   type Verbs,
+  type WrittenChoices,
 } from '../../learn/index.ts'
 import {
   familySolvers,
@@ -40,21 +45,27 @@ import {
 } from '../../optim/index.ts'
 import type { Key } from '../../random/index.ts'
 import { type DictSpace, dict, real, type SpaceValue } from '../../space/index.ts'
-import { asTensor, mul, tensor, type Value } from '../../tensor/index.ts'
+import { asTensor, fromStorage, mul, type Tensor, type TensorLike, tensor, type Value } from '../../tensor/index.ts'
 import { featureRecord, type ItemAttributes } from '../../text/index.ts'
 import {
   type Algorithm,
+  type ChannelChoices,
+  type Chosen,
   type Config,
-  Log,
   type Method,
   type ModeTable,
   type Run,
   type Session,
+  type StandardChannels,
+  steps,
 } from '../../trace/index.ts'
+import { forwardBackward } from '../inference/chain.ts'
 import type { ChainInput, ChainLabels } from './chain-oracle.ts'
+import { CRF_FIT, CRF_PREDICT, type CrfAnswers, type CrfFitChannels, type CrfPredictChannels } from './channels.ts'
 import {
   type CrfInput,
   type CrfObservation,
+  crfChain,
   crfDecode,
   crfLogLikelihood,
   crfMarginals,
@@ -614,8 +625,16 @@ export type CrfParams = {
 /** A weight table: `{ [from]: { [to]: weight } }`, only the weights that are not exactly zero. */
 export type CrfWeightTable = Record<string, Record<string, number>>
 
-/** The verbs and facts of a fitted CRF estimator. */
-export interface CrfFitted<I = CrfSequence> {
+/** The verbs and facts of a fitted CRF estimator: `FC` and `C` are the fit and predict channels switched on. */
+export interface CrfFitted<I = CrfSequence, FC = NoChannels, C = NoChannels> {
+  /** The fit channels switched on, read from the tape of the fit. */
+  readonly observed: Chosen<CrfFitChannels & StandardChannels, FC>
+  /** Every answer about the sequences in one object, with what was observed on the way. */
+  query(X: readonly I[]): Query<CrfAnswers, CrfPredictChannels & StandardChannels, C>
+  /** The same fitted model with other predict channels. */
+  withObservables<const U extends ChannelChoices<CrfPredictChannels & StandardChannels> = NoChannels>(choices: {
+    readonly predict?: WrittenChoices<U, CrfPredictChannels & StandardChannels>
+  }): CrfFitted<I, FC, U>
   readonly estimator: string
   readonly kind: 'other'
   /** The fitted parameters (plain JSON; see `serialise`). */
@@ -671,19 +690,29 @@ export type CrfSession<I = CrfSequence> = Omit<
  * The CRF estimator: the shape of the estimator protocol (name, hyperparameters, `fit`, `revive`, `with`, plus the
  * `method` and `session` of the log contract) over {@link CrfData} and {@link CrfFitted}.
  */
-export interface CrfEstimator<I = CrfSequence> {
+export interface CrfEstimator<I = CrfSequence, FC = NoChannels, C = NoChannels> {
   readonly name: string
   readonly kind: 'other'
   readonly hyper: CrfHyper<I>
   readonly hyperSpace?: DictSpace
+  /** What this model can report, by phase and name. */
+  readonly channels: ChannelListing<CrfFitChannels & StandardChannels, CrfPredictChannels & StandardChannels>
+  /** The same estimator with these channels switched on and every other off: a new model. */
+  withObservables<
+    const U extends ChannelChoices<CrfFitChannels & StandardChannels> = NoChannels,
+    const W extends ChannelChoices<CrfPredictChannels & StandardChannels> = NoChannels,
+  >(choices: {
+    readonly fit?: WrittenChoices<U, CrfFitChannels & StandardChannels>
+    readonly predict?: WrittenChoices<W, CrfPredictChannels & StandardChannels>
+  }): CrfEstimator<I, U, W>
   /** Fit on sequences and their labels. */
-  fit(data: CrfData<I>, options?: FitOptions): CrfFitted<I>
+  fit(data: CrfData<I>, options?: FitOptions): CrfFitted<I, FC, C>
   /** `fit(crfData(X, y))`, as sklearn's `fit(X, y)`. */
-  fitSequences(X: readonly I[], y: readonly (readonly string[])[], options?: FitOptions): CrfFitted<I>
+  fitSequences(X: readonly I[], y: readonly (readonly string[])[], options?: FitOptions): CrfFitted<I, FC, C>
   /** Rebuild a fitted value from its parameters. */
-  revive(params: Json): CrfFitted<I>
+  revive(params: Json): CrfFitted<I, FC, C>
   /** A copy with some hyperparameters changed (sklearn's `clone` and `set_params`). */
-  with(changes: Partial<CrfHyper<I>>): CrfEstimator<I>
+  with(changes: Partial<CrfHyper<I>>): CrfEstimator<I, FC, C>
   /** The method of the fit on a dataset, to drive as a session or to read its contract. */
   method(data: CrfData<I>): Method<CrfEstimatorState, Config, CrfPath>
   /** A session of the fit: live by default, with the fitted value at any step. */
@@ -720,24 +749,84 @@ function table(
   return out
 }
 
+/** The labelling of one observation: the decoder given, the constrained one, or Viterbi. */
+function decodeWith<I>(crf: LinearChainCrf, h: CrfHyper<I>, observation: CrfInput): string[] {
+  if (lengthOf(observation) === 0) return []
+  if (h.decoder !== undefined) return [...h.decoder(crf, observation)]
+  if (h.constraints !== undefined) return [...crfDecodeConstrained(crf, observation, h.constraints).labels]
+  return [...crfDecode(crf, observation).labels]
+}
+
+const lengthOf = (observation: CrfInput): number =>
+  'unigram' in observation ? observation.unigram.length : observation.length
+
+/** Rows of numbers, one input after another, as a tensor `[rows, width]`. */
+const rowsOf = (inputs: readonly (readonly (readonly number[])[])[], width: number): Tensor<'float64'> => {
+  const values = Float64Array.from(inputs.flatMap((rows) => rows.flatMap((row) => [...row])))
+  return fromStorage(values, [values.length / Math.max(1, width), width], 'float64') as Tensor<'float64'>
+}
+
+const numbers = (values: readonly number[]): Tensor<'float64'> =>
+  fromStorage(Float64Array.from(values), [values.length], 'float64') as Tensor<'float64'>
+
+/**
+ * The query chain over sequences. Sequences are not tensors: the observable base passes what a query is given through to
+ * the chain as it is, so `x` is the sequences.
+ */
+function crfQueryChain<I>(params: CrfParams, h: CrfHyper<I>): Chain<CrfAnswers, CrfPredictChannels> {
+  const crf = modelOf(params)
+  return (x, step) => {
+    const observations = step('features', () => (x as unknown as readonly I[]).map((s) => extract(h, s)))
+    const paths = step('decode', () => observations().map((o) => decodeWith(crf, h, o)))
+    const marginals = step('forward-backward', () => observations().map((o) => crfMarginals(crf, o)))
+    const chains = step('chains', () => observations().map((o) => (lengthOf(o) === 0 ? undefined : crfChain(crf, o))))
+    return {
+      answers: {
+        predicted: step('predicted', () => paths()),
+        marginals: step('marginals', () =>
+          marginals().map((rows) => rows.map((row) => labelDictionary(params.labels, row, 0))),
+        ),
+      },
+      channels: {
+        'query/offsets': step('query/offsets', () => {
+          const starts = new Int32Array(observations().length + 1)
+          for (const [i, o] of observations().entries()) starts[i + 1] = (starts[i] ?? 0) + lengthOf(o)
+          return fromStorage(starts, [starts.length], 'int32') as Tensor<'int32'>
+        }),
+        'query/stateScores': step('query/stateScores', () =>
+          rowsOf(
+            chains().map((c) => c?.logEmission ?? []),
+            params.labels.length,
+          ),
+        ),
+        'query/marginals': step('query/marginals', () => rowsOf(marginals(), params.labels.length)),
+        'query/logPartition': step('query/logPartition', () =>
+          numbers(
+            chains().map((c) =>
+              c === undefined ? 0 : forwardBackward(c, { method: 'log', pairwise: false }).logLikelihood,
+            ),
+          ),
+        ),
+        'query/pathScore': step('query/pathScore', () =>
+          numbers(observations().map((o, i) => (lengthOf(o) === 0 ? 0 : crfScore(crf, o, paths()[i] ?? [])))),
+        ),
+      },
+    }
+  }
+}
+
 function verbsOf<I>(
   params: CrfParams,
   h: CrfHyper<I>,
   wrapped: { readonly exposition: readonly Exposition[]; readonly run: Run },
-): CrfFitted<I> {
+): Omit<CrfFitted<I>, 'observed' | 'query' | 'withObservables'> {
   const crf = modelOf(params)
   const K = params.labels.length
   const input = (x: I): CrfInput => extract(h, x)
-  const decode = (x: I): string[] => {
-    const observation = input(x)
-    const length = 'unigram' in observation ? observation.unigram.length : observation.length
-    if (length === 0) return []
-    if (h.decoder !== undefined) return [...h.decoder(crf, observation)]
-    if (h.constraints !== undefined) return [...crfDecodeConstrained(crf, observation, h.constraints).labels]
-    return [...crfDecode(crf, observation).labels]
-  }
-  const marginals = (x: I): Record<string, number>[] =>
-    crfMarginals(crf, input(x)).map((row) => labelDictionary(params.labels, row, 0))
+  const chain = crfQueryChain<I>(params, h)
+  const answers = (X: readonly I[]) => chain(X as unknown as TensorLike, steps()).answers
+  const decode = (x: I): string[] => answers([x]).predicted()[0] ?? []
+  const marginals = (x: I): Record<string, number>[] => answers([x]).marginals()[0] ?? []
   const attributes = params.attributes.filter((_, i) =>
     params.labels.some((_l, k) => (params.state[i * K + k] ?? 0) !== 0),
   )
@@ -750,9 +839,9 @@ function verbsOf<I>(
     classes: params.labels,
     attributes,
     model: crf,
-    predict: (X) => X.map(decode),
+    predict: (X) => answers(X).predicted(),
     predictSingle: decode,
-    predictMarginals: (X) => X.map(marginals),
+    predictMarginals: (X) => answers(X).marginals(),
     predictMarginalsSingle: marginals,
     score: (X, y) => {
       if (X.length !== y.length)
@@ -802,6 +891,30 @@ function verbsOf<I>(
 // ---------------------------------------------------------------------------------------------------------------------
 // The estimator
 
+/** The observable base under a CRF estimator: the iterative base with the channels chosen. */
+type CrfBase<I, FC = NoChannels, C = NoChannels> = ObservableEstimator<
+  CrfHyper<I>,
+  CrfEstimatorState,
+  CrfParams,
+  Verbs,
+  never,
+  CrfAnswers,
+  CrfFitChannels,
+  CrfPredictChannels,
+  FC,
+  C
+>
+
+/** What the base's fitted value gives the CRF's: its parameters, records, tape, channels and queries. */
+interface ObservedCrf<C> {
+  readonly params: CrfParams
+  readonly exposition?: readonly Exposition[]
+  readonly run?: Run
+  readonly observed: unknown
+  query(x: TensorLike): Query<CrfAnswers, CrfPredictChannels & StandardChannels, C>
+  withObservables(choices: unknown): unknown
+}
+
 /**
  * The linear-chain CRF as an estimator, in sklearn-crfsuite's shape. `fit` takes {@link crfData}: sequences of feature
  * dictionaries (or attribute-name lists, or one name per item) and their label sequences, or raw inputs (token tables)
@@ -829,12 +942,20 @@ function verbsOf<I>(
  */
 export function crf<I = CrfSequence>(hyper: Partial<CrfHyper<I>> = {}): CrfEstimator<I> {
   const full: CrfHyper<I> = { ...(defaults as CrfHyper<I>), ...hyper }
-  const base: IterativeEstimator<CrfHyper<I>, CrfEstimatorState, CrfParams, Verbs, never> = iterative<
+  return estimatorOf(baseOf(full), full)
+}
+
+/** The observable base of a CRF estimator. */
+function baseOf<I>(full: CrfHyper<I>): CrfBase<I> {
+  return observable<
     CrfHyper<I>,
     CrfEstimatorState,
     CrfParams,
     Verbs,
-    never
+    never,
+    CrfAnswers,
+    CrfFitChannels,
+    CrfPredictChannels
   >(
     {
       name: 'pgm/crf',
@@ -852,15 +973,9 @@ export function crf<I = CrfSequence>(hyper: Partial<CrfHyper<I>> = {}): CrfEstim
         return kind === 'gradient' ? 1000 : BATCH_FREE.has(kind) ? 100 : 10_000
       },
       params: (s, data, h) => crfParamsOf(s, prepared(data, h).crf),
+      channels: { fit: CRF_FIT, predict: CRF_PREDICT },
+      chain: (params, h) => crfQueryChain(params, h),
       verbs: () => ({}),
-      logs: {
-        'solver/objective': Log(),
-        'solver/gradient': Log(),
-        'solver/loss': Log(),
-        'solver/sequenceError': Log(),
-        'solver/nonzeros': Log(),
-        'solver/mistakes': Log(),
-      },
       records: (s, data, h) => {
         const top = crfTopFeatures(modelOf(crfParamsOf(s, prepared(data, h).crf)), { top: 10 })
         return [top.transitions, ...top.labels.slice(0, 8).map((l) => l.features)]
@@ -868,25 +983,34 @@ export function crf<I = CrfSequence>(hyper: Partial<CrfHyper<I>> = {}): CrfEstim
     },
     full,
   )
-  const wrap = (
-    fitted: { readonly params: CrfParams; readonly exposition?: readonly Exposition[]; readonly run?: Run },
-    h: CrfHyper<I>,
-  ): CrfFitted<I> =>
-    verbsOf(fitted.params, h, {
+}
+
+/** The CRF estimator over a base with its channels chosen. */
+function estimatorOf<I, FC, C>(base: CrfBase<I, FC, C>, full: CrfHyper<I>): CrfEstimator<I, FC, C> {
+  type Reached = ReturnType<typeof base.revive>
+  const wrap = <D>(fitted: ObservedCrf<D>, h: CrfHyper<I>): CrfFitted<I, FC, D> => ({
+    ...verbsOf(fitted.params, h, {
       exposition: fitted.exposition ?? [],
       run: fitted.run ?? { schema: 'omai.run/1', events: [] },
-    })
+    }),
+    observed: fitted.observed as CrfFitted<I, FC, D>['observed'],
+    query: (X) => fitted.query(X as unknown as TensorLike),
+    withObservables: (next) => wrap(fitted.withObservables(next) as never, h),
+  })
+  const reached = (fitted: Reached, h: CrfHyper<I>): CrfFitted<I, FC, C> => wrap(fitted as unknown as ObservedCrf<C>, h)
   const loud = <O extends { readonly logs?: unknown }>(options: O | undefined): O | undefined =>
     full.verbose === true && options?.logs === undefined ? ({ ...options, logs: 'all' } as unknown as O) : options
-  const estimator: CrfEstimator<I> = {
+  const estimator: CrfEstimator<I, FC, C> = {
     name: 'pgm/crf',
     kind: 'other',
     hyper: full,
     ...(base.hyperSpace === undefined ? {} : { hyperSpace: base.hyperSpace as DictSpace }),
-    fit: (data, options) => wrap(base.fit(data, loud(options)), full),
+    channels: base.channels,
+    withObservables: (choices) => estimatorOf(base.withObservables(choices as never) as never, full),
+    fit: (data, options) => reached(base.fit(data, loud(options) as never), full),
     fitSequences: (X, y, options) => estimator.fit(crfData(X, y), options),
-    revive: (params) => wrap({ params: params as unknown as CrfParams }, full),
-    with: (changes) => crf<I>({ ...full, ...changes }),
+    revive: (params) => reached(base.revive(params), full),
+    with: (changes) => estimatorOf(base.with(changes), { ...full, ...changes }),
     method: (data) => base.method(data) as Method<CrfEstimatorState, Config, CrfPath>,
     session: (data, options) => {
       const inner = base.session(data, loud(options) as IterativeSessionOptions<IterativePath<never>>)
@@ -895,7 +1019,7 @@ export function crf<I = CrfSequence>(hyper: Partial<CrfHyper<I>> = {}): CrfEstim
           const h = { ...full, ...config } as CrfHyper<I>
           const prep = prepared(data, h)
           const params = crfParamsOf(state, prep.crf)
-          return wrap({ params }, h) as never
+          return reached(base.revive(params as unknown as Json), h) as never
         }) as unknown as CrfSession<I>
       return sessionOf(inner as unknown as Session<CrfEstimatorState, Config, CrfPath>)
     },

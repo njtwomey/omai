@@ -4,9 +4,11 @@
 
 Mixture models as traced `Algorithm`s: expectation-maximisation for a Gaussian mixture (full, tied, diagonal or spherical covariances, from a k-means start), its responsibilities and log density; the Bayesian Gaussian mixture by variational inference, with a Dirichlet or Dirichlet-process prior on the weights; and a mixture of linear experts (a softmax gate over linear-Gaussian experts), its gate, predictions and posterior. A state keeps no history; the tape records the log likelihood or lower bound, its change, the responsibilities and the parameters.
 
-- estimator `bayesianGaussianMixture`: Bayesian Gaussian mixture by variational inference; unused components fade out. `src/lib/mixture/estimators.ts:249` `omai-engine/mixture`
-- estimator `gaussianMixture`: Gaussian mixture by EM: predict, predictProba, scoreSamples, bic, aic. `src/lib/mixture/estimators.ts:124` `omai-engine/mixture`
+- structure `channels.ts` (file): The typed channels of the Gaussian mixtures. `src/lib/mixture/channels.ts:1` `omai-engine/mixture`
+
+- estimator `bayesianGaussianMixture`: Bayesian Gaussian mixture by variational inference; unused components fade out. `src/lib/mixture/estimators.ts:309` `omai-engine/mixture`
+- estimator `gaussianMixture`: Gaussian mixture by EM: predict, predictProba, scoreSamples, bic, aic. `src/lib/mixture/estimators.ts:169` `omai-engine/mixture`
 
 - algorithm `gaussianEmAlgorithm`: Gaussian mixture by EM, stepwise; no estimator wraps it. `src/lib/mixture/gaussian.ts:225` `omai-engine/mixture`
 - algorithm `mixtureOfExpertsAlgorithm`: EM for a mixture of linear experts. `src/lib/mixture/experts.ts:431` `omai-engine/mixture`
-- algorithm `variationalMixtureAlgorithm`: Variational Bayesian Gaussian mixture. `src/lib/mixture/variational.ts:333` `omai-engine/mixture`
+- algorithm `variationalMixtureAlgorithm`: Variational Bayesian Gaussian mixture. `src/lib/mixture/variational.ts:348` `omai-engine/mixture`

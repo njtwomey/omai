@@ -9,20 +9,32 @@ import { contaminationThreshold, type OutlierVerbs, outlierExposition, outlierVe
 import { OmaiError } from '../base/index.ts'
 import { chi2 } from '../dists/index.ts'
 import {
+  type Chain,
   ExplainedEstimatorClass,
   type Fitted,
-  type IterativeEstimator,
   type IterativeFitted,
   isMatrixView,
-  iterative,
   type MatrixView,
   matrixView,
+  type ObservableEstimator,
+  observable,
 } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { foldIn, type Key, keys, key as makeKey, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, item, type Tensor, type TensorLike, toArray } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { covarianceChain, mahalanobisSteps } from './_chains.ts'
+import {
+  type CovarianceModel,
+  ENVELOPE_FIT,
+  type EnvelopeAnswers,
+  MAHALANOBIS_PREDICT,
+  type MahalanobisAnswers,
+  type MahalanobisPredictChannels,
+  MCD_FIT,
+  type McdFitChannels,
+} from './channels.ts'
 import {
   type CovarianceMethod,
   type CovarianceParams,
@@ -319,8 +331,17 @@ export type FittedMinCovDet = IterativeFitted<MinCovDetParams, CovarianceVerbs>
  */
 export function minCovDet(
   hyper: MinCovDetHyper = {},
-): IterativeEstimator<MinCovDetHyper, FastMcdState, MinCovDetParams, CovarianceVerbs> {
-  return iterative<MinCovDetHyper, FastMcdState, MinCovDetParams, CovarianceVerbs>({
+): CovarianceModel<MinCovDetHyper, FastMcdState, MinCovDetParams, CovarianceVerbs, McdFitChannels> {
+  return observable<
+    MinCovDetHyper,
+    FastMcdState,
+    MinCovDetParams,
+    CovarianceVerbs,
+    never,
+    MahalanobisAnswers,
+    McdFitChannels,
+    MahalanobisPredictChannels
+  >({
     name: 'min-cov-det',
     kind: 'density',
     defaults: {
@@ -339,6 +360,8 @@ export function minCovDet(
       rawCovariance: s.rawCovariance,
       support: s.support,
     }),
+    channels: { fit: MCD_FIT, predict: MAHALANOBIS_PREDICT },
+    chain: covarianceChain,
     verbs: covarianceVerbs,
     records: (s, data) => [
       mahalanobisRecord('minCovDet', data.x, {
@@ -348,7 +371,6 @@ export function minCovDet(
         shrinkage: 0,
       }),
     ],
-    logs: { 'solver/determinant': Log(), 'solver/logdet': Log() },
   })
 }
 
@@ -415,6 +437,28 @@ function envelopeVerbs(p: EllipticEnvelopeParams): EllipticEnvelopeVerbs {
   }
 }
 
+/** The query chain of the elliptic envelope: the distances, the scores they are and the side of the threshold. */
+function envelopeChain(p: EllipticEnvelopeParams): Chain<EnvelopeAnswers, MahalanobisPredictChannels> {
+  return (x, step) => {
+    const m = mahalanobisSteps(x, step, p.location, p.precision)
+    return {
+      answers: {
+        predicted: step('predicted', () => {
+          const v = m.values()
+          return fromStorage(
+            Int32Array.from(v, (s) => (s > p.threshold ? -1 : 1)),
+            [v.length],
+            'int32',
+          )
+        }),
+        scores: step('scores', () => m.distance()),
+        mahalanobis: m.distance,
+      },
+      channels: m.channels,
+    }
+  }
+}
+
 /**
  * The elliptic envelope (sklearn.covariance.EllipticEnvelope) on the iterative base: squared Mahalanobis distances
  * under the minimum covariance determinant (or empirical, shrunk, Ledoit-Wolf or OAS covariance), thresholded at the
@@ -434,8 +478,26 @@ function envelopeVerbs(p: EllipticEnvelopeParams): EllipticEnvelopeVerbs {
  */
 export function ellipticEnvelope(
   hyper: Partial<EllipticEnvelopeHyper> = {},
-): IterativeEstimator<EllipticEnvelopeHyper, FastMcdState, EllipticEnvelopeParams, EllipticEnvelopeVerbs> {
-  return iterative<EllipticEnvelopeHyper, FastMcdState, EllipticEnvelopeParams, EllipticEnvelopeVerbs>({
+): ObservableEstimator<
+  EllipticEnvelopeHyper,
+  FastMcdState,
+  EllipticEnvelopeParams,
+  EllipticEnvelopeVerbs,
+  never,
+  EnvelopeAnswers,
+  McdFitChannels,
+  MahalanobisPredictChannels
+> {
+  return observable<
+    EllipticEnvelopeHyper,
+    FastMcdState,
+    EllipticEnvelopeParams,
+    EllipticEnvelopeVerbs,
+    never,
+    EnvelopeAnswers,
+    McdFitChannels,
+    MahalanobisPredictChannels
+  >({
     name: 'elliptic-envelope',
     kind: 'outlier',
     defaults: {
@@ -510,6 +572,8 @@ export function ellipticEnvelope(
         threshold,
       }
     },
+    channels: { fit: ENVELOPE_FIT, predict: MAHALANOBIS_PREDICT },
+    chain: envelopeChain,
     verbs: envelopeVerbs,
     records: (s, data, h) => {
       const train = squaredMahalanobis(data.x, s.location, s.precision)
@@ -535,7 +599,6 @@ export function ellipticEnvelope(
         train,
       )
     },
-    logs: { 'solver/determinant': Log(), 'solver/logdet': Log() },
   })
 }
 

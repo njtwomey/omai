@@ -8,10 +8,18 @@
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { type Graph, graph as makeGraph } from '../graph/index.ts'
-import { defineEstimator, type Estimator, type Fitted } from '../learn/index.ts'
+import {
+  type DirectValue,
+  NO_CHANNELS,
+  type NoChannels,
+  type ObservableDirectEstimator,
+  observableEstimator,
+  type TransformerAnswers,
+} from '../learn/index.ts'
 import { foldIn, type Key, randint } from '../random/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { type Raster, rasterOf, valuesOf } from './_image.ts'
+import { PATCH_EXTRACTOR_PREDICT, type PatchExtractorPredictChannels } from './channels.ts'
 
 type Size2 = readonly [height: number, width: number]
 
@@ -180,16 +188,76 @@ export interface PatchExtractorHyper {
 /** The fitted parameters of {@link patchExtractor}: the key its random corners are drawn from. */
 export type PatchExtractorParams = { readonly keyWords: number[] }
 
+/** The patch extractor: a transformer of images with a query that can say where its patches came from. */
+export type PatchExtractorEstimator = ObservableDirectEstimator<
+  PatchExtractorHyper,
+  DirectValue<PatchExtractorParams, PatchExtractorVerbs>,
+  TransformerAnswers,
+  NoChannels,
+  PatchExtractorPredictChannels
+>
+
 /** The verb of a fitted patch extractor. */
 export interface PatchExtractorVerbs {
   /** The patches of every image, stacked: `[n images * patches per image, ph, pw(, C)]`. */
   readonly transform: (images: TensorLike) => Tensor
 }
 
+/** Every image's patches, one image after another, and the corners they were cut at. */
+function extractAll(images: TensorLike, h: PatchExtractorHyper, params: PatchExtractorParams): ExtractedPatches {
+  const who = 'patchExtractor'
+  const t = valuesOf(images)
+  if (t.shape.length !== 3 && t.shape.length !== 4)
+    throw new OmaiError('shape', `${who}: images are [n, H, W] or [n, H, W, C]`)
+  const [n = 0, ih = 0, iw = 0, c = 1] = t.shape
+  const size: Size2 = h.patchSize ?? [Math.floor(ih / 10), Math.floor(iw / 10)]
+  sizeCheck(who, 'patchSize', size)
+  const key: Key = { kind: 'key', words: [params.keyWords[0] ?? 0, params.keyWords[1] ?? 0] }
+  const per = ih * iw * c
+  const parts: Float64Array[] = []
+  const corners_: [number, number][] = []
+  let total = 0
+  for (let i = 0; i < n; i++) {
+    const r: Raster = {
+      h: ih,
+      w: iw,
+      c,
+      rank: t.shape.length === 3 ? 2 : 3,
+      data: t.data.subarray(i * per, (i + 1) * per),
+    }
+    if (size[0] > ih || size[1] > iw) throw new OmaiError('value', `${who}: a patch does not fit in the image`)
+    const at = corners(who, r, size, {
+      ...(h.maxPatches === undefined ? {} : { maxPatches: h.maxPatches }),
+      key: foldIn(key, i),
+    })
+    parts.push(cut(r, size, at))
+    corners_.push(...at)
+    total += at.length
+  }
+  const out = new Float64Array(parts.reduce((a, q) => a + q.length, 0))
+  let o = 0
+  for (const q of parts) {
+    out.set(q, o)
+    o += q.length
+  }
+  return {
+    patches: () =>
+      fromStorage(out, t.shape.length === 3 ? [total, size[0], size[1]] : [total, size[0], size[1], c], 'float64'),
+    corners: () =>
+      fromStorage(Int32Array.from(corners_.flat()), [n, n === 0 ? 0 : total / n, 2], 'int32') as Tensor<'int32'>,
+  }
+}
+
+interface ExtractedPatches {
+  patches(): Tensor
+  corners(): Tensor<'int32'>
+}
+
 /**
  * Patches of a batch of images as a transformer (sklearn.feature_extraction.image.PatchExtractor): `transform` takes
  * images `[n, H, W]` or `[n, H, W, C]` and returns the patches of each, one image after the other. With `maxPatches`
  * the corners are random, drawn from the key given to `fit` (a key per image), so the same fit gives the same patches.
+ * Nothing is recorded unless switched on; a query can report the corners the patches were cut at.
  *
  * @param hyper - `patchSize` and `maxPatches`.
  * @returns The estimator (stateless apart from its key).
@@ -201,56 +269,29 @@ export interface PatchExtractorVerbs {
  * patchExtractor({ patchSize: [2, 2] }).fit({ x: images }).transform(images).shape // => [8, 2, 2]
  * ```
  */
-export function patchExtractor(
-  hyper: PatchExtractorHyper = {},
-): Estimator<PatchExtractorHyper, Fitted<PatchExtractorParams> & PatchExtractorVerbs> {
-  return defineEstimator<PatchExtractorHyper, PatchExtractorParams, PatchExtractorVerbs>(
+export function patchExtractor(hyper: PatchExtractorHyper = {}): PatchExtractorEstimator {
+  return observableEstimator<
+    PatchExtractorHyper,
+    PatchExtractorParams,
+    PatchExtractorVerbs,
+    TransformerAnswers,
+    NoChannels,
+    PatchExtractorPredictChannels
+  >(
     {
       name: 'patch-extractor',
       kind: 'transformer',
+      defaults: {},
+      channels: { fit: NO_CHANNELS, predict: PATCH_EXTRACTOR_PREDICT },
       fit: (_data, _h, options) => ({ keyWords: [...resolveKey(options, 'patchExtractor').words] }),
-      methods: (params, h) => ({
-        transform: (images) => {
-          const who = 'patchExtractor'
-          const t = valuesOf(images)
-          if (t.shape.length !== 3 && t.shape.length !== 4)
-            throw new OmaiError('shape', `${who}: images are [n, H, W] or [n, H, W, C]`)
-          const [n = 0, ih = 0, iw = 0, c = 1] = t.shape
-          const size: Size2 = h.patchSize ?? [Math.floor(ih / 10), Math.floor(iw / 10)]
-          sizeCheck(who, 'patchSize', size)
-          const key: Key = { kind: 'key', words: [params.keyWords[0] ?? 0, params.keyWords[1] ?? 0] }
-          const per = ih * iw * c
-          const parts: Float64Array[] = []
-          let total = 0
-          for (let i = 0; i < n; i++) {
-            const r: Raster = {
-              h: ih,
-              w: iw,
-              c,
-              rank: t.shape.length === 3 ? 2 : 3,
-              data: t.data.subarray(i * per, (i + 1) * per),
-            }
-            if (size[0] > ih || size[1] > iw) throw new OmaiError('value', `${who}: a patch does not fit in the image`)
-            const at = corners(who, r, size, {
-              ...(h.maxPatches === undefined ? {} : { maxPatches: h.maxPatches }),
-              key: foldIn(key, i),
-            })
-            parts.push(cut(r, size, at))
-            total += at.length
-          }
-          const out = new Float64Array(parts.reduce((a, q) => a + q.length, 0))
-          let o = 0
-          for (const q of parts) {
-            out.set(q, o)
-            o += q.length
-          }
-          return fromStorage(
-            out,
-            t.shape.length === 3 ? [total, size[0], size[1]] : [total, size[0], size[1], c],
-            'float64',
-          )
-        },
-      }),
+      chain: (params, h) => (images, step) => {
+        const extracted = step('patches', () => extractAll(images, h, params))
+        return {
+          answers: { transformed: step('transformed', () => extracted().patches()) },
+          channels: { 'query/corners': step('corners', () => extracted().corners()) },
+        }
+      },
+      verbs: (_params, _h, chain) => ({ transform: (images) => chain(images).answers.transformed() }),
     },
     hyper,
   )

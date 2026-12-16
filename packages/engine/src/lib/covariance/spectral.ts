@@ -11,17 +11,12 @@
 import { OmaiError } from '../base/index.ts'
 import { marchenkoPastur, marchenkoPasturEdges } from '../dists/index.ts'
 import { curveSet, type Exposition, type ValueGrids, valueGrids } from '../exposition/index.ts'
-import {
-  ExplainedEstimatorClass,
-  type Fitted,
-  type IterativeEstimator,
-  iterative,
-  type LearnData,
-} from '../learn/index.ts'
+import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import { item, type TensorLike, tensor, toArray, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { covarianceChain } from './_chains.ts'
 import {
   conditionOf,
   fromCorrelation,
@@ -32,6 +27,14 @@ import {
   symmetricEigen,
   toCorrelation,
 } from './_matrix.ts'
+import {
+  type CovarianceModel,
+  MAHALANOBIS_PREDICT,
+  type MahalanobisAnswers,
+  type MahalanobisPredictChannels,
+  SPECTRAL_CLEANING_FIT,
+  type SpectralCleaningFitChannels,
+} from './channels.ts'
 import { type CovarianceParams, type CovarianceVerbs, covarianceVerbs, mahalanobisRecord } from './shrinkage.ts'
 
 /** The eigenvalues of a symmetric matrix, descending, with their eigenvectors as rows (`eigenvectors[k]` for `eigenvalues[k]`). */
@@ -533,8 +536,23 @@ function spectrumRecords(s: SpectralCleaningState): Exposition[] {
  */
 export function spectralCleaningEstimator(
   hyper: SpectralCleaningHyper = {},
-): IterativeEstimator<SpectralCleaningHyper, SpectralCleaningState, SpectralCleaningParams, SpectralCleaningVerbs> {
-  return iterative<SpectralCleaningHyper, SpectralCleaningState, SpectralCleaningParams, SpectralCleaningVerbs>({
+): CovarianceModel<
+  SpectralCleaningHyper,
+  SpectralCleaningState,
+  SpectralCleaningParams,
+  SpectralCleaningVerbs,
+  SpectralCleaningFitChannels
+> {
+  return observable<
+    SpectralCleaningHyper,
+    SpectralCleaningState,
+    SpectralCleaningParams,
+    SpectralCleaningVerbs,
+    never,
+    MahalanobisAnswers,
+    SpectralCleaningFitChannels,
+    MahalanobisPredictChannels
+  >({
     name: 'spectral-cleaning',
     kind: 'density',
     defaults: {
@@ -581,6 +599,8 @@ export function spectralCleaningEstimator(
       edge: s.edge,
       ratio: s.ratio,
     }),
+    channels: { fit: SPECTRAL_CLEANING_FIT, predict: MAHALANOBIS_PREDICT },
+    chain: covarianceChain,
     verbs: covarianceVerbs,
     records: (s, data: LearnData) => [
       ...spectrumRecords(s),
@@ -591,7 +611,6 @@ export function spectralCleaningEstimator(
         shrinkage: 0,
       }),
     ],
-    logs: { 'solver/nSignal': Log(), 'solver/conditionAfter': Log() },
   })
 }
 

@@ -9,20 +9,23 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type Exposition, importances } from '../exposition/index.ts'
-import {
-  ExplainedEstimatorClass,
-  type Fitted,
-  type IterativeEstimator,
-  iterative,
-  type LearnData,
-} from '../learn/index.ts'
+import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import { empiricalCovariance, ledoitWolf, oas } from '../stats/index.ts'
 import { type TensorLike, toArray } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { covarianceChain } from './_chains.ts'
 import { gaussianLogLikelihood, moments, type Rows } from './_matrix.ts'
+import {
+  COVARIANCE_SELECTION_FIT,
+  type CovarianceModel,
+  type CovarianceSelectionFitChannels,
+  MAHALANOBIS_PREDICT,
+  type MahalanobisAnswers,
+  type MahalanobisPredictChannels,
+} from './channels.ts'
 import { quadraticInverseShrinkage } from './nonlinear-shrinkage.ts'
 import { type CovarianceParams, type CovarianceVerbs, covarianceVerbs, mahalanobisRecord } from './shrinkage.ts'
 import { type ShrinkageTarget, targetShrinkage } from './shrinkage-targets.ts'
@@ -369,8 +372,23 @@ function selectionRecord(s: SelectionState): Exposition {
  */
 export function covarianceSelectionEstimator(
   hyper: CovarianceSelectionHyper = {},
-): IterativeEstimator<Required<CovarianceSelectionHyper>, SelectionState, CovarianceSelectionParams, CovarianceVerbs> {
-  return iterative<Required<CovarianceSelectionHyper>, SelectionState, CovarianceSelectionParams, CovarianceVerbs>({
+): CovarianceModel<
+  Required<CovarianceSelectionHyper>,
+  SelectionState,
+  CovarianceSelectionParams,
+  CovarianceVerbs,
+  CovarianceSelectionFitChannels
+> {
+  return observable<
+    Required<CovarianceSelectionHyper>,
+    SelectionState,
+    CovarianceSelectionParams,
+    CovarianceVerbs,
+    never,
+    MahalanobisAnswers,
+    CovarianceSelectionFitChannels,
+    MahalanobisPredictChannels
+  >({
     name: 'covariance-selection',
     kind: 'density',
     defaults: { folds: hyper.folds ?? 5 },
@@ -389,6 +407,8 @@ export function covarianceSelectionEstimator(
       candidates: s.scores.map((c) => c.name),
       scores: s.scores.map((c) => (Number.isFinite(c.mean) ? c.mean : null)),
     }),
+    channels: { fit: COVARIANCE_SELECTION_FIT, predict: MAHALANOBIS_PREDICT },
+    chain: covarianceChain,
     verbs: covarianceVerbs,
     records: (s, data) => [
       selectionRecord(s),
@@ -399,7 +419,6 @@ export function covarianceSelectionEstimator(
         shrinkage: 0,
       }),
     ],
-    logs: { 'solver/score': Log(), 'solver/best': Log() },
   })
 }
 

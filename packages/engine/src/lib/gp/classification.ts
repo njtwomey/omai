@@ -11,11 +11,14 @@ import { maxOf, minOf, OmaiError } from '../base/index.ts'
 import { type PosteriorGrid, posteriorGrid } from '../exposition/index.ts'
 import { hyperparameters, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import {
+  type Chain,
+  type ClassifierAnswers,
   encodeLabels,
-  type IterativeEstimator,
-  iterative,
   type LearnData,
   matrixView,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
   targetVector,
 } from '../learn/index.ts'
 import { cholesky, choSolve, solveTriangular } from '../numerics/linalg/index.ts'
@@ -48,10 +51,10 @@ import {
   channels,
   defineContract,
   derived,
-  Log,
   scalar,
   stateFromJson,
   stateToJson,
+  steps,
   tensor,
 } from '../trace/index.ts'
 import {
@@ -73,6 +76,12 @@ import {
   laplaceMarginal,
   latentTerms,
 } from './approximations.ts'
+import {
+  GP_CLASSIFIER_FIT,
+  GP_CLASSIFIER_PREDICT,
+  type GpClassifierFitChannels,
+  type GpClassifierPredictChannels,
+} from './channels.ts'
 
 /** The hyperparameters of {@link gpClassifier}. */
 export interface GpClassifierHyper {
@@ -215,7 +224,11 @@ function logisticIntegral(mean: number, variance: number): number {
 
 const erfNumber = (x: number): number => toFlat(erf(x))[0] ?? Number.NaN
 
-function verbsOf(params: GpcParams, h: GpClassifierHyper): GpcVerbs {
+/**
+ * A prediction as steps: the kernel with the training rows, the latent function's mean and variance, then the
+ * probability of the second class and what follows from it.
+ */
+function gpcChain(params: GpcParams, h: GpClassifierHyper): Chain<ClassifierAnswers, GpClassifierPredictChannels> {
   const kernel = params.theta.length === 0 ? h.kernel : withTheta(h.kernel, params.theta)
   const d = params.x[0]?.length ?? 0
   const n = params.t.length
@@ -262,17 +275,14 @@ function verbsOf(params: GpcParams, h: GpClassifierHyper): GpcVerbs {
     }
     return cache
   }
-  const latent = (x: TensorLike): { mean: Tensor; variance: Tensor } => {
-    const xv = inputs(x)
+  const latentOf = (xv: Value, Ks: Value): { mean: Tensor<'float64'>; variance: Tensor<'float64'> } => {
     const { weights, scale, factor } = factors()
-    const Ks = kernel.k(xv, xs)
     const mean = reshape(matmul(Ks, expandDims(weights, -1)), [-1])
     const V = solveTriangular(factor, mul(expandDims(scale, 1), transpose(Ks)), { lower: true })
     const variance = maximum(sub(kernel.diag(xv), sum(square(V), 0)), 1e-12)
-    return { mean: primalOf(mean), variance: primalOf(variance) }
+    return { mean: primalOf(mean) as Tensor<'float64'>, variance: primalOf(variance) as Tensor<'float64'> }
   }
-  const probability = (x: TensorLike): Float64Array => {
-    const { mean, variance } = latent(x)
+  const probability = (mean: Tensor, variance: Tensor): Float64Array => {
     const mu = toFlat(mean)
     const v = toFlat(variance)
     if (h.likelihood === 'probit')
@@ -288,26 +298,57 @@ function verbsOf(params: GpcParams, h: GpClassifierHyper): GpcVerbs {
       return total / Math.sqrt(Math.PI)
     })
   }
-  const predict = (x: TensorLike): Tensor => {
-    const p = probability(x)
-    return fromStorage(
-      Float64Array.from(p, (v) => (v > 0.5 ? (params.classes[1] as number) : (params.classes[0] as number))),
-      [p.length],
-      'float64',
-    )
+  return (x, step) => {
+    const at = step('inputs', () => inputs(x))
+    const cross = step('kernel', () => kernel.k(at(), xs))
+    const latent = step('latent', () => latentOf(at(), cross()))
+    const second = step('probability', () => probability(latent().mean, latent().variance))
+    return {
+      answers: {
+        predicted: step('predicted', () => {
+          const p = second()
+          return fromStorage(
+            Float64Array.from(p, (v) => (v > 0.5 ? (params.classes[1] as number) : (params.classes[0] as number))),
+            [p.length],
+            'float64',
+          )
+        }),
+        proba: step('proba', () => {
+          const p = second()
+          const out = new Float64Array(2 * p.length)
+          p.forEach((v, i) => {
+            out[2 * i] = 1 - v
+            out[2 * i + 1] = v
+          })
+          return fromStorage(out, [p.length, 2], 'float64')
+        }),
+      },
+      channels: {
+        'query/kernel': step('cross', () => primalOf(cross()) as Tensor<'float64'>),
+        'query/score': step('score', () => latent().mean),
+        'query/variance': step('variance', () => latent().variance),
+      },
+    }
+  }
+}
+
+function verbsOf(
+  params: GpcParams,
+  h: GpClassifierHyper,
+  chain: (x: TensorLike) => PredictChain<ClassifierAnswers, GpClassifierPredictChannels> = (x) =>
+    gpcChain(params, h)(x, steps()),
+): GpcVerbs {
+  const kernel = params.theta.length === 0 ? h.kernel : withTheta(h.kernel, params.theta)
+  const d = params.x[0]?.length ?? 0
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+  const latent = (x: TensorLike): { mean: Tensor; variance: Tensor } => {
+    const c = chain(x)
+    return { mean: c.channels['query/score'](), variance: c.channels['query/variance']() }
   }
   return {
     predict,
-    predictProba: (x) => {
-      const p = probability(x)
-      const out = new Float64Array(2 * p.length)
-      p.forEach((v, i) => {
-        out[2 * i] = 1 - v
-        out[2 * i + 1] = v
-      })
-      return fromStorage(out, [p.length, 2], 'float64')
-    },
-    decisionFunction: (x) => latent(x).mean,
+    predictProba: (x) => chain(x).answers.proba(),
+    decisionFunction: (x) => chain(x).channels['query/score'](),
     latent,
     score: (data) => {
       const truth = targetVector(data.y ?? [], WHO)
@@ -341,6 +382,10 @@ export type GpcPath = 'gp/logMarginalLikelihood' | 'gp/hyper' | 'gp/latent' | 'm
  * (`gp/latent`), so the posterior can be watched settling. The probe `model/posterior` is the latent function's mean and
  * variance over the first feature.
  *
+ * Nothing is recorded unless switched on with `withObservables`. `query(x)` answers `predicted` and `proba` and reports
+ * the kernel with the training rows (`query/kernel`) and the latent function’s mean (`query/score`) and variance
+ * (`query/variance`).
+ *
  * @concept gaussian-process-classification
  * @reference C. E. Rasmussen and C. K. I. Williams, Gaussian Processes for Machine Learning (2006), chapter 3.
  * @index estimator Gaussian process classification by Laplace or EP.
@@ -353,12 +398,24 @@ export type GpcPath = 'gp/logMarginalLikelihood' | 'gp/hyper' | 'gp/latent' | 'm
  * toFlat(fitted.predict([[-1.8], [1.8]])) // => [0, 1]
  * ```
  */
-export const gpClassifier: IterativeEstimator<GpClassifierHyper, GpcState, GpcParams, GpcVerbs, GpcPath> = iterative<
+export const gpClassifier: ObservableEstimator<
   GpClassifierHyper,
   GpcState,
   GpcParams,
   GpcVerbs,
-  GpcPath
+  GpcPath,
+  ClassifierAnswers,
+  GpClassifierFitChannels,
+  GpClassifierPredictChannels
+> = observable<
+  GpClassifierHyper,
+  GpcState,
+  GpcParams,
+  GpcVerbs,
+  GpcPath,
+  ClassifierAnswers,
+  GpClassifierFitChannels,
+  GpClassifierPredictChannels
 >({
   name: 'gp/classifier',
   kind: 'classifier',
@@ -513,6 +570,8 @@ export const gpClassifier: IterativeEstimator<GpClassifierHyper, GpcState, GpcPa
     }
     return { classes: p.classes, theta: model.x, logMarginalLikelihood: lml, x: p.rows, t: Array.from(p.t), posterior }
   },
+  channels: { fit: GP_CLASSIFIER_FIT, predict: GP_CLASSIFIER_PREDICT },
+  chain: gpcChain,
   verbs: verbsOf,
   contract: (data, h): Contract<GpcState, GpcPath> => {
     const p = prepare(data, h)
@@ -533,7 +592,6 @@ export const gpClassifier: IterativeEstimator<GpClassifierHyper, GpcState, GpcPa
       }),
     })
   },
-  logs: { 'gp/logMarginalLikelihood': Log(), 'gp/hyper': Log() },
 })
 
 function latentGrid(h: GpClassifierHyper, p: Prepared, s: GpcState, resolution: number): PosteriorGrid {
