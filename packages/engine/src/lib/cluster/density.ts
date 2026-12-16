@@ -15,7 +15,7 @@ import {
   type MetricSlot,
   pairwiseDistances,
 } from '../distances/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
@@ -29,7 +29,21 @@ import {
   stateToJson,
   tensor,
 } from '../trace/index.ts'
-import { concreteRows, divergedTree, kthInRow, labelledPredict, matrixMemo, rowsAt } from './_support.ts'
+import { nearestChain, predictVerbs } from './_chains.ts'
+import { concreteRows, divergedTree, kthInRow, matrixMemo, rowsAt } from './_support.ts'
+import {
+  DBSCAN_FIT,
+  type DbscanFitChannels,
+  HDBSCAN_FIT,
+  type HdbscanFitChannels,
+  MEAN_SHIFT_FIT,
+  type MeanShiftFitChannels,
+  type NearestPredictChannels,
+  nearestPredict,
+  OPTICS_FIT,
+  type OpticsFitChannels,
+  type ReferenceClusterer,
+} from './channels.ts'
 import { type ClusterSelectionRule, hdbscanSelections } from './density-options.ts'
 import type { Merge } from './hierarchical.ts'
 
@@ -166,45 +180,51 @@ export type DbscanParams = {
  * dbscan.with({ eps: 0.3, minSamples: 2 }).fit({ x: [[0], [0.1], [5], [5.1], [9]] }).params.labels // => [0, 0, 1, 1, -1]
  * ```
  */
-export const dbscan: IterativeEstimator<DbscanHyper, DbscanState, DbscanParams, DensityVerbs> = iterative<
-  DbscanHyper,
-  DbscanState,
-  DbscanParams,
-  DensityVerbs
->({
-  name: 'cluster/dbscan',
-  kind: 'clusterer',
-  defaults: { eps: 0.5, minSamples: 5, metric: 'euclidean' },
-  hyperSpace: (h) =>
-    dict({
-      eps: real(0.01, 5, { log: true, default: h.eps, label: 'radius' }),
-      minSamples: int(1, 50, { default: h.minSamples, label: 'core threshold' }),
-    }),
-  algorithm: (data, h) => dbscanAlgorithm(data.x, { eps: h.eps, minSamples: h.minSamples, metric: h.metric }),
-  maxSteps: (_, data) => matrixView(data.x, 'dbscan').n + 1,
-  params: (s, data, h) => {
-    const m = matrixView(data.x, 'dbscan')
-    const labels = [...s.labels]
-    const coreSampleIndices = s.core.flatMap((c, i) => (c ? [i] : []))
-    return {
-      labels,
-      roles: rolesOf(labels, s.core),
-      coreSampleIndices,
-      components: rowsAt(m.data, m.d, coreSampleIndices),
-      eps: h.eps,
-      metric: h.metric,
-    }
-  },
-  verbs: (p, h) => ({
-    predict: labelledPredict(
-      p.components,
-      p.coreSampleIndices.map((i) => p.labels[i] ?? -1),
-      h.eps,
-      h.metric,
-      p.components[0]?.length ?? 0,
-    ),
-  }),
-})
+export const dbscan: ReferenceClusterer<DbscanHyper, DbscanState, DbscanParams, DensityVerbs, DbscanFitChannels> =
+  observable<
+    DbscanHyper,
+    DbscanState,
+    DbscanParams,
+    DensityVerbs,
+    never,
+    ClustererAnswers,
+    DbscanFitChannels,
+    NearestPredictChannels
+  >({
+    name: 'cluster/dbscan',
+    kind: 'clusterer',
+    defaults: { eps: 0.5, minSamples: 5, metric: 'euclidean' },
+    hyperSpace: (h) =>
+      dict({
+        eps: real(0.01, 5, { log: true, default: h.eps, label: 'radius' }),
+        minSamples: int(1, 50, { default: h.minSamples, label: 'core threshold' }),
+      }),
+    algorithm: (data, h) => dbscanAlgorithm(data.x, { eps: h.eps, minSamples: h.minSamples, metric: h.metric }),
+    maxSteps: (_, data) => matrixView(data.x, 'dbscan').n + 1,
+    params: (s, data, h) => {
+      const m = matrixView(data.x, 'dbscan')
+      const labels = [...s.labels]
+      const coreSampleIndices = s.core.flatMap((c, i) => (c ? [i] : []))
+      return {
+        labels,
+        roles: rolesOf(labels, s.core),
+        coreSampleIndices,
+        components: rowsAt(m.data, m.d, coreSampleIndices),
+        eps: h.eps,
+        metric: h.metric,
+      }
+    },
+    channels: { fit: DBSCAN_FIT, predict: nearestPredict('core sample') },
+    chain: (p, h) =>
+      nearestChain(
+        p.components,
+        p.coreSampleIndices.map((i) => p.labels[i] ?? -1),
+        h.eps,
+        h.metric,
+        p.components[0]?.length ?? 0,
+      ),
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  })
 
 // ---------------------------------------------------------------------------------------------------------------
 // OPTICS
@@ -446,57 +466,62 @@ const finiteOr = (v: number): number => (Number.isFinite(v) ? v : -1)
  * optics.with({ minSamples: 2, eps: 1 }).fit({ x: [[0], [0.5], [9]] }).params.labels // => [0, 0, -1]
  * ```
  */
-export const optics: IterativeEstimator<OpticsHyper, OpticsState, OpticsParams, DensityVerbs> = iterative<
-  OpticsHyper,
-  OpticsState,
-  OpticsParams,
-  DensityVerbs
->({
-  name: 'cluster/optics',
-  kind: 'clusterer',
-  defaults: { minSamples: 5, maxEps: null, eps: 0.5, metric: 'euclidean' },
-  hyperSpace: (h) =>
-    dict({
-      minSamples: int(2, 50, { default: h.minSamples, label: 'core threshold' }),
-      eps: real(0.01, 5, { log: true, default: h.eps, label: 'extraction radius' }),
-    }),
-  algorithm: (data, h) =>
-    opticsAlgorithm(data.x, {
-      minSamples: h.minSamples,
-      metric: h.metric,
-      ...(h.maxEps === null ? {} : { maxEps: h.maxEps }),
-    }),
-  maxSteps: (_, data) => matrixView(data.x, 'optics').n,
-  params: (s, data, h) => {
-    const m = matrixView(data.x, 'optics')
-    const n = m.n
-    const maxEps = h.maxEps ?? Number.POSITIVE_INFINITY
-    // The distances are built only when the algorithm (or an earlier read of this session) has not left the core distances.
-    const coreDistances = coreDistancesFor(data.x, h.metric, undefined, h.minSamples, maxEps, () =>
-      distanceMatrix(data.x, h.metric),
-    )
-    // Rows not yet emitted count as unreachable and unprocessed: the extraction sees the ordering so far.
-    const ordering = [...s.ordering]
-    const reachability = s.reachability.map((r) => (r < 0 ? Number.POSITIVE_INFINITY : r))
-    const labels = opticsClustersAt({ reachability, coreDistances, ordering, predecessor: [...s.predecessor] }, h.eps)
-    const emitted = new Set(ordering)
-    for (let i = 0; i < n; i++) if (!emitted.has(i)) labels[i] = -1
-    const cores = coreDistances.flatMap((c, i) => (c <= h.eps && emitted.has(i) ? [i] : []))
-    return {
-      labels,
-      reachability: reachability.map(finiteOr),
-      coreDistances: coreDistances.map(finiteOr),
-      ordering,
-      components: rowsAt(m.data, m.d, cores),
-      componentLabels: cores.map((i) => labels[i] ?? -1),
-      eps: h.eps,
-      metric: h.metric,
-    }
-  },
-  verbs: (p) => ({
-    predict: labelledPredict(p.components, p.componentLabels, p.eps, p.metric, p.components[0]?.length ?? 0),
-  }),
-})
+export const optics: ReferenceClusterer<OpticsHyper, OpticsState, OpticsParams, DensityVerbs, OpticsFitChannels> =
+  observable<
+    OpticsHyper,
+    OpticsState,
+    OpticsParams,
+    DensityVerbs,
+    never,
+    ClustererAnswers,
+    OpticsFitChannels,
+    NearestPredictChannels
+  >({
+    name: 'cluster/optics',
+    kind: 'clusterer',
+    defaults: { minSamples: 5, maxEps: null, eps: 0.5, metric: 'euclidean' },
+    hyperSpace: (h) =>
+      dict({
+        minSamples: int(2, 50, { default: h.minSamples, label: 'core threshold' }),
+        eps: real(0.01, 5, { log: true, default: h.eps, label: 'extraction radius' }),
+      }),
+    algorithm: (data, h) =>
+      opticsAlgorithm(data.x, {
+        minSamples: h.minSamples,
+        metric: h.metric,
+        ...(h.maxEps === null ? {} : { maxEps: h.maxEps }),
+      }),
+    maxSteps: (_, data) => matrixView(data.x, 'optics').n,
+    params: (s, data, h) => {
+      const m = matrixView(data.x, 'optics')
+      const n = m.n
+      const maxEps = h.maxEps ?? Number.POSITIVE_INFINITY
+      // The distances are built only when the algorithm (or an earlier read of this session) has not left the core distances.
+      const coreDistances = coreDistancesFor(data.x, h.metric, undefined, h.minSamples, maxEps, () =>
+        distanceMatrix(data.x, h.metric),
+      )
+      // Rows not yet emitted count as unreachable and unprocessed: the extraction sees the ordering so far.
+      const ordering = [...s.ordering]
+      const reachability = s.reachability.map((r) => (r < 0 ? Number.POSITIVE_INFINITY : r))
+      const labels = opticsClustersAt({ reachability, coreDistances, ordering, predecessor: [...s.predecessor] }, h.eps)
+      const emitted = new Set(ordering)
+      for (let i = 0; i < n; i++) if (!emitted.has(i)) labels[i] = -1
+      const cores = coreDistances.flatMap((c, i) => (c <= h.eps && emitted.has(i) ? [i] : []))
+      return {
+        labels,
+        reachability: reachability.map(finiteOr),
+        coreDistances: coreDistances.map(finiteOr),
+        ordering,
+        components: rowsAt(m.data, m.d, cores),
+        componentLabels: cores.map((i) => labels[i] ?? -1),
+        eps: h.eps,
+        metric: h.metric,
+      }
+    },
+    channels: { fit: OPTICS_FIT, predict: nearestPredict('core sample') },
+    chain: (p) => nearestChain(p.components, p.componentLabels, p.eps, p.metric, p.components[0]?.length ?? 0),
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  })
 
 // ---------------------------------------------------------------------------------------------------------------
 // HDBSCAN
@@ -1150,13 +1175,23 @@ export type HdbscanParams = {
  * hdbscanEstimator.with({ minClusterSize: 3 }).fit({ x }).params.labels // => [0, 0, 0, 1, 1, 1]
  * ```
  */
-export const hdbscanEstimator: IterativeEstimator<
+export const hdbscanEstimator: ReferenceClusterer<
   HdbscanHyper,
   HdbscanState,
   HdbscanParams,
   DensityVerbs,
+  HdbscanFitChannels,
   HdbscanPath
-> = iterative<HdbscanHyper, HdbscanState, HdbscanParams, DensityVerbs, HdbscanPath>({
+> = observable<
+  HdbscanHyper,
+  HdbscanState,
+  HdbscanParams,
+  DensityVerbs,
+  HdbscanPath,
+  ClustererAnswers,
+  HdbscanFitChannels,
+  NearestPredictChannels
+>({
   name: 'cluster/hdbscan',
   kind: 'clusterer',
   defaults: {
@@ -1206,9 +1241,9 @@ export const hdbscanEstimator: IterativeEstimator<
       metric: h.metric,
     }
   },
-  verbs: (p) => ({
-    predict: labelledPredict(p.components, p.componentLabels, p.reach, p.metric, p.components[0]?.length ?? 0),
-  }),
+  channels: { fit: HDBSCAN_FIT, predict: nearestPredict('clustered row') },
+  chain: (p) => nearestChain(p.components, p.componentLabels, p.reach, p.metric, p.components[0]?.length ?? 0),
+  verbs: (_p, _h, chain) => predictVerbs(chain),
   contract: () => hdbscanContract as Contract<HdbscanState, HdbscanPath>,
 })
 
@@ -1227,7 +1262,7 @@ export const hdbscanEstimator: IterativeEstimator<
  */
 export function hdbscanClustering(
   hyper: Partial<HdbscanHyper> = {},
-): IterativeEstimator<HdbscanHyper, HdbscanState, HdbscanParams, DensityVerbs, HdbscanPath> {
+): ReferenceClusterer<HdbscanHyper, HdbscanState, HdbscanParams, DensityVerbs, HdbscanFitChannels, HdbscanPath> {
   return hdbscanEstimator.with(hyper)
 }
 
@@ -1395,11 +1430,21 @@ export type MeanShiftParams = { readonly centres: number[][]; readonly labels: n
  * meanShift.with({ bandwidth: 2 }).fit({ x: [[0], [1], [10], [11]] }).params.labels // => [1, 1, 0, 0]
  * ```
  */
-export const meanShift: IterativeEstimator<MeanShiftHyper, MeanShiftState, MeanShiftParams, DensityVerbs> = iterative<
+export const meanShift: ReferenceClusterer<
   MeanShiftHyper,
   MeanShiftState,
   MeanShiftParams,
-  DensityVerbs
+  DensityVerbs,
+  MeanShiftFitChannels
+> = observable<
+  MeanShiftHyper,
+  MeanShiftState,
+  MeanShiftParams,
+  DensityVerbs,
+  never,
+  ClustererAnswers,
+  MeanShiftFitChannels,
+  NearestPredictChannels
 >({
   name: 'cluster/mean-shift',
   kind: 'clusterer',
@@ -1426,13 +1471,14 @@ export const meanShift: IterativeEstimator<MeanShiftHyper, MeanShiftState, MeanS
     })
     return { centres, labels, bandwidth }
   },
-  verbs: (p) => ({
-    predict: labelledPredict(
+  channels: { fit: MEAN_SHIFT_FIT, predict: nearestPredict('centre') },
+  chain: (p) =>
+    nearestChain(
       p.centres,
       p.centres.map((_, j) => j),
       Number.POSITIVE_INFINITY,
       'euclidean',
       p.centres[0]?.length ?? 0,
     ),
-  }),
+  verbs: (_p, _h, chain) => predictVerbs(chain),
 })

@@ -1,0 +1,116 @@
+/**
+ * Every clustering estimator, held to the channels it lists (`testing/channels.ts`): one row per model, and what each
+ * family's query channels must say about its label.
+ */
+
+import { describe, expect, it } from 'vitest'
+import { type ChannelRow, describeChannels } from '../../testing/channels.ts'
+import { indexedMethods } from '../../testing/observables.ts'
+import type { LearnData } from '../learn/index.ts'
+import { key, normal } from '../random/index.ts'
+import { add, arange, mod, mul, stack, type Tensor, toArray, toFlat } from '../tensor/index.ts'
+import * as cluster from './index.ts'
+
+// Twenty-four points in three blobs: row i lies near the blob i mod 3.
+const blob = mod(arange(24), 3)
+const x = toArray(add(stack([mul(blob, 6), mul(blob, 4)], 1), mul(normal(key(1), [24, 2]), 0.4))) as number[][]
+const points: LearnData = { x }
+const queries = toArray(add(stack([mul(mod(arange(5), 3), 6), mul(mod(arange(5), 3), 4)], 1), 0.25)) as number[][]
+// A matrix with a block structure, for the biclusterers.
+const block = x.slice(0, 12).map((_, i) => [0, 1, 2, 3, 4, 5].map((j) => (i % 2 === j % 2 ? 9 : 1) + 0.01 * i * j))
+
+const row = (name: string, make: () => unknown, data: LearnData = points): ChannelRow => ({ name, make, data, queries })
+
+const ROWS: readonly ChannelRow[] = [
+  row('affinityPropagation', () => cluster.affinityPropagation),
+  row('agglomerativeClustering', () => cluster.agglomerativeClustering.with({ nClusters: 3 })),
+  row('birch', () => cluster.birch.with({ threshold: 0.5, nClusters: 3 })),
+  row('bisectingKMeans', () => cluster.bisectingKMeans.with({ nClusters: 3 })),
+  row('copKMeans', () => cluster.copKMeans.with({ nClusters: 3 })),
+  row('dbscan', () => cluster.dbscan.with({ eps: 1.5, minSamples: 3 })),
+  row('elkanKMeans', () => cluster.elkanKMeans.with({ nClusters: 3 })),
+  row('fuzzyCMeans', () => cluster.fuzzyCMeans.with({ nClusters: 3 })),
+  row('hdbscanClustering', () => cluster.hdbscanClustering({ minClusterSize: 4 })),
+  row('hdbscanEstimator', () => cluster.hdbscanEstimator.with({ minClusterSize: 4 })),
+  row('kMeans', () => cluster.kMeans.with({ nClusters: 3 })),
+  row('kMedoids', () => cluster.kMedoids.with({ nClusters: 3 })),
+  row('kernelKMeans', () => cluster.kernelKMeans.with({ nClusters: 3 })),
+  row('meanShift', () => cluster.meanShift.with({ bandwidth: 2 })),
+  row('miniBatchKMeans', () => cluster.miniBatchKMeans.with({ nClusters: 3, batchSize: 8 })),
+  row('optics', () => cluster.optics.with({ minSamples: 3 })),
+  row('spectralBiclustering', () => cluster.spectralBiclustering.with({ nClusters: 2, nComponents: 3, nBest: 2 }), {
+    x: block,
+  }),
+  row('spectralClustering', () => cluster.spectralClustering.with({ nClusters: 3 })),
+  row('spectralCoclustering', () => cluster.spectralCoclustering.with({ nClusters: 2 }), { x: block }),
+]
+
+describeChannels(ROWS)
+
+it('has a row for every indexed estimator', () => {
+  const made = cluster as unknown as Readonly<Record<string, unknown>>
+  const estimators = indexedMethods('cluster').filter((name) => made[name] !== undefined && !name.endsWith('Algorithm'))
+  expect(ROWS.map((r) => r.name).sort()).toEqual(estimators)
+})
+
+/** The column of the smallest (or largest) entry of each row of a matrix, the first on a tie. */
+function best(m: Tensor, sign: 1 | -1 = 1): number[] {
+  const rows = toArray(m) as number[][]
+  return rows.map((r) => r.reduce((at, v, j) => (sign * v < sign * (r[at] as number) ? j : at), 0))
+}
+
+describe('what lies behind a label', () => {
+  const data = points
+
+  /** What the check below reads of a model with centres, whichever it is. */
+  interface Centred {
+    readonly name: string
+    with(changes: object): Centred
+    withObservables(choices: object): Centred
+    fit(
+      data: LearnData,
+      options: object,
+    ): { query(x: readonly number[][]): { predicted: Tensor; observed: { 'query/distances': Tensor } } }
+  }
+
+  it('is the nearest centre, for the models with centres', () => {
+    const models = [
+      cluster.kMeans,
+      cluster.miniBatchKMeans.with({ batchSize: 8 }),
+      cluster.bisectingKMeans,
+      cluster.elkanKMeans,
+      cluster.kernelKMeans,
+      cluster.copKMeans,
+      cluster.kMedoids,
+      cluster.agglomerativeClustering,
+      cluster.fuzzyCMeans,
+    ] as unknown as Centred[]
+    for (const model of models) {
+      const fitted = model
+        .with({ nClusters: 3 })
+        .withObservables({ predict: { 'query/distances': true } })
+        .fit(data, { key: key(3) })
+      const q = fitted.query(queries)
+      expect(best(q.observed['query/distances']), model.name).toEqual(toFlat(q.predicted))
+    }
+  })
+
+  it('is the label of the nearest reference point, or -1 outside its reach', () => {
+    const fitted = cluster.dbscan.with({ eps: 1.5, minSamples: 3 }).withObservables({ predict: 'all' }).fit(data)
+    const q = fitted.query([...queries, [100, 100]])
+    const near = toFlat(q.observed['query/nearest'])
+    const distances = toArray(q.observed['query/distances']) as number[][]
+    const labels = fitted.params.coreSampleIndices.map((i) => fitted.params.labels[i] as number)
+    expect(near.at(-1)).toBe(-1)
+    expect(toFlat(q.predicted)).toEqual(near.map((j) => (j < 0 ? -1 : (labels[j] as number))))
+    for (const [i, j] of near.entries())
+      if (j >= 0) expect(distances[i]?.[j]).toBe(Math.min(...(distances[i] as number[])))
+  })
+
+  it('gives fuzzy memberships that sum to one and pick the label', () => {
+    const fitted = cluster.fuzzyCMeans.with({ nClusters: 3 }).fit(data, { key: key(3) })
+    const q = fitted.query(queries)
+    for (const r of toArray(q.proba) as number[][]) expect(r.reduce((a, v) => a + v, 0)).toBeCloseTo(1, 12)
+    expect(best(q.proba, -1)).toEqual(toFlat(q.predicted))
+  })
+})

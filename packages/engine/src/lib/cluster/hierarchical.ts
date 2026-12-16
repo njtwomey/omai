@@ -9,12 +9,24 @@
 import { maxOf, toRows } from '../base/index.ts'
 import { type DistanceAlias, type DistanceName, type DistanceOptions, distanceMatrix } from '../distances/index.ts'
 import { UnionFind } from '../graph/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { type Chain, type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { pearson } from '../stats/index.ts'
-import { fromStorage, type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
+import { fromStorage, full, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
-import { canonicalLabels, clusterCount, divergedTree } from './_support.ts'
+import { centreChain, predictVerbs } from './_chains.ts'
+import { canonicalLabels, clusterCount, divergedTree, rowsTensor, smallestOfRows, squaredRows } from './_support.ts'
+import {
+  AGGLOMERATIVE_FIT,
+  type AgglomerativeFitChannels,
+  BIRCH_FIT,
+  type BirchFitChannels,
+  CENTRE_PREDICT,
+  type CentrePredictChannels,
+  type NearestPredictChannels,
+  nearestPredict,
+  type ObservableClusterer,
+} from './channels.ts'
 import { nearestCentres } from './kmeans.ts'
 
 /** How the distance between two clusters is measured (scipy.cluster.hierarchy.linkage's methods). */
@@ -495,12 +507,22 @@ export interface AgglomerativeVerbs {
  * agglomerativeClustering.with({ nClusters: 2 }).fit({ x: [[0], [1], [9], [10]] }).params.labels // => [0, 0, 1, 1]
  * ```
  */
-export const agglomerativeClustering: IterativeEstimator<
+export const agglomerativeClustering: ObservableClusterer<
   AgglomerativeHyper,
   AgglomerationState,
   AgglomerativeParams,
-  AgglomerativeVerbs
-> = iterative<AgglomerativeHyper, AgglomerationState, AgglomerativeParams, AgglomerativeVerbs>({
+  AgglomerativeVerbs,
+  AgglomerativeFitChannels
+> = observable<
+  AgglomerativeHyper,
+  AgglomerationState,
+  AgglomerativeParams,
+  AgglomerativeVerbs,
+  never,
+  ClustererAnswers,
+  AgglomerativeFitChannels,
+  CentrePredictChannels
+>({
   name: 'cluster/agglomerative',
   kind: 'clusterer',
   defaults: { nClusters: 2, linkage: 'ward', distanceThreshold: null, metric: 'euclidean' },
@@ -536,7 +558,9 @@ export const agglomerativeClustering: IterativeEstimator<
       centres: sums.map((row, c) => row.map((v) => v / Math.max(counts[c] ?? 1, 1))),
     }
   },
-  verbs: (p) => ({ predict: (x) => tensor(nearestCentres(x, p.centres).labels) }),
+  channels: { fit: AGGLOMERATIVE_FIT, predict: CENTRE_PREDICT },
+  chain: (p) => centreChain(p.centres),
+  verbs: (_p, _h, chain) => predictVerbs(chain),
 })
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -769,11 +793,46 @@ export type BirchParams = {
  * birch.with({ nClusters: 2, threshold: 1 }).fit({ x: [[0], [0.2], [9], [9.2]] }).params.labels // => [0, 0, 1, 1]
  * ```
  */
-export const birch: IterativeEstimator<BirchHyper, BirchState, BirchParams, AgglomerativeVerbs> = iterative<
+/** One query of a BIRCH model: the nearest subcluster and the group it belongs to (-1 with no subcluster). */
+const birchChain =
+  (p: BirchParams): Chain<ClustererAnswers, NearestPredictChannels> =>
+  (x, step) => {
+    const k = p.subclusterCentres.length
+    const rows = step('design', () => matrixView(x, 'birch.predict'))
+    const squared = step('squared-distances', () =>
+      k === 0 ? [] : squaredRows(rowsTensor(rows()), p.subclusterCentres),
+    )
+    const distances = step(
+      'query/distances',
+      () => fromStorage(Float64Array.from(squared(), Math.sqrt), [rows().n, k], 'float64') as Tensor<'float64'>,
+    )
+    const nearest = step('query/nearest', () => {
+      const n = rows().n
+      const out = k === 0 ? new Int32Array(n).fill(-1) : Int32Array.from(smallestOfRows(squared(), n, k))
+      return fromStorage(out, [n], 'int32') as Tensor<'int32'>
+    })
+    const predicted = step('predicted', () =>
+      k === 0 ? (full([rows().n], -1) as Tensor) : tensor(toFlat(nearest()).map((j) => p.subclusterLabels[j] ?? 0)),
+    )
+    return { answers: { predicted }, channels: { 'query/distances': distances, 'query/nearest': nearest } }
+  }
+
+export const birch: ObservableClusterer<
   BirchHyper,
   BirchState,
   BirchParams,
-  AgglomerativeVerbs
+  AgglomerativeVerbs,
+  BirchFitChannels,
+  NearestPredictChannels
+> = observable<
+  BirchHyper,
+  BirchState,
+  BirchParams,
+  AgglomerativeVerbs,
+  never,
+  ClustererAnswers,
+  BirchFitChannels,
+  NearestPredictChannels
 >({
   name: 'cluster/birch',
   kind: 'clusterer',
@@ -809,12 +868,7 @@ export const birch: IterativeEstimator<BirchHyper, BirchState, BirchParams, Aggl
       labels: near.map((j) => subclusterLabels[j] ?? 0),
     }
   },
-  verbs: (p) => ({
-    predict: (x) => {
-      const m = matrixView(x, 'birch.predict')
-      if (p.subclusterCentres.length === 0) return tensor(new Array<number>(m.n).fill(-1))
-      const near = nearestCentres(fromStorage(m.data, [m.n, m.d], 'float64'), p.subclusterCentres).labels
-      return tensor(near.map((j) => p.subclusterLabels[j] ?? 0))
-    },
-  }),
+  channels: { fit: BIRCH_FIT, predict: nearestPredict('subcluster') },
+  chain: birchChain,
+  verbs: (_p, _h, chain) => predictVerbs(chain),
 })

@@ -5,12 +5,20 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { dict } from '../space/index.ts'
-import { type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
+import type { Tensor, TensorLike } from '../tensor/index.ts'
 import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import { centreChain, predictVerbs } from './_chains.ts'
 import { clusterCount } from './_support.ts'
-import { initialCentres, nearestCentres, type Rows, squaredDistancesToCentres } from './kmeans.ts'
+import {
+  CENTRE_PREDICT,
+  type CentrePredictChannels,
+  COP_KMEANS_FIT,
+  type CopKMeansFitChannels,
+  type ObservableClusterer,
+} from './channels.ts'
+import { initialCentres, type Rows, squaredDistancesToCentres } from './kmeans.ts'
 
 /** Pairwise constraints: rows that must share a cluster, and rows that must not. */
 export interface PairConstraints {
@@ -234,11 +242,21 @@ export interface CopKMeansVerbs {
  * fit.params.labels[0] === fit.params.labels[3] // => true
  * ```
  */
-export const copKMeans: IterativeEstimator<CopKMeansHyper, CopKMeansState, CopKMeansParams, CopKMeansVerbs> = iterative<
+export const copKMeans: ObservableClusterer<
   CopKMeansHyper,
   CopKMeansState,
   CopKMeansParams,
-  CopKMeansVerbs
+  CopKMeansVerbs,
+  CopKMeansFitChannels
+> = observable<
+  CopKMeansHyper,
+  CopKMeansState,
+  CopKMeansParams,
+  CopKMeansVerbs,
+  never,
+  ClustererAnswers,
+  CopKMeansFitChannels,
+  CentrePredictChannels
 >({
   name: 'cluster/cop-kmeans',
   kind: 'clusterer',
@@ -257,5 +275,7 @@ export const copKMeans: IterativeEstimator<CopKMeansHyper, CopKMeansState, CopKM
       brokenCannotLink: broken.cannotLink,
     }
   },
-  verbs: (p) => ({ predict: (x) => tensor(nearestCentres(x, p.centres).labels) }),
+  channels: { fit: COP_KMEANS_FIT, predict: CENTRE_PREDICT },
+  chain: (p) => centreChain(p.centres),
+  verbs: (_p, _h, chain) => predictVerbs(chain),
 })

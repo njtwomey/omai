@@ -7,12 +7,19 @@
  */
 
 import { OmaiError, toRows } from '../base/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, matrixView } from '../learn/index.ts'
-import { geometry } from '../numerics/index.ts'
+import {
+  type Chain,
+  type ClustererAnswers,
+  type LearnData,
+  matrixView,
+  observable,
+  type PredictChain,
+  type TransformerAnswers,
+} from '../learn/index.ts'
 import { kmeansCodebook } from '../numerics/spatial/index.ts'
 import { type Key, subsample, uniform } from '../random/index.ts'
 import { dict } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, take, tensor, toFlat } from '../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, take, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   channels,
@@ -21,7 +28,15 @@ import {
   stateToJson,
   toleranceStop,
 } from '../trace/index.ts'
-import { clusterCount } from './_support.ts'
+import { centreSteps } from './_chains.ts'
+import { clusterCount, smallestOfRows, squaredRows } from './_support.ts'
+import {
+  CENTRE_PREDICT,
+  type CentrePredictChannels,
+  LLOYD_FIT,
+  type LloydFitChannels,
+  type ObservableClusterer,
+} from './channels.ts'
 
 /** Rows of a matrix as plain arrays. */
 export type Rows = readonly (readonly number[])[]
@@ -75,7 +90,7 @@ function squaredShift(a: Rows, b: Rows): number {
  * ```
  */
 export function squaredDistancesToCentres(x: TensorLike, centres: Rows): number[] {
-  return toFlat(geometry.cdist(x, centres as number[][], 'sqeuclidean'))
+  return squaredRows(x, centres)
 }
 
 /**
@@ -94,14 +109,9 @@ export function nearestCentres(x: TensorLike, centres: Rows): { readonly labels:
   const k = centres.length
   const dist = squaredDistancesToCentres(x, centres)
   const n = dist.length / Math.max(k, 1)
-  const labels: number[] = []
+  const labels = smallestOfRows(dist, n, k)
   let inertia = 0
-  for (let i = 0; i < n; i++) {
-    let best = 0
-    for (let j = 1; j < k; j++) if ((dist[i * k + j] ?? 0) < (dist[i * k + best] ?? 0)) best = j
-    labels.push(best)
-    inertia += dist[i * k + best] ?? 0
-  }
+  for (const [i, best] of labels.entries()) inertia += dist[i * k + best] ?? 0
   return { labels, inertia }
 }
 
@@ -428,13 +438,31 @@ export interface KMeansVerbs {
   readonly featureNamesOut: (input?: readonly string[]) => string[]
 }
 
-const kmeansVerbs = (p: KMeansParams): KMeansVerbs => ({
-  predict: (x) => tensor(nearestCentres(x, p.centres).labels),
-  transform: (x) => {
-    const k = p.centres.length
-    const flat = squaredDistancesToCentres(x, p.centres).map(Math.sqrt)
-    return fromStorage(Float64Array.from(flat), [flat.length / Math.max(k, 1), k], 'float64')
-  },
+/** The answers of a k-means query: the nearest centre and the distance to every centre. */
+export type KMeansAnswers = ClustererAnswers & TransformerAnswers
+
+/** A k-means estimator: queries answer `predicted` and `transformed`. */
+export type KMeansEstimator<H extends object, S> = ObservableClusterer<
+  H,
+  S,
+  KMeansParams,
+  KMeansVerbs,
+  LloydFitChannels,
+  CentrePredictChannels,
+  KMeansAnswers
+>
+
+/** One query of a k-means model; its distances are both the `transformed` answer and the channel. */
+const kmeansChain =
+  (p: KMeansParams): Chain<KMeansAnswers, CentrePredictChannels> =>
+  (x, step) => {
+    const { distances, predicted } = centreSteps(x, step, p.centres, 'transformed')
+    return { answers: { predicted, transformed: distances }, channels: { 'query/distances': distances } }
+  }
+
+const kmeansVerbs = (p: KMeansParams, chain: (x: TensorLike) => PredictChain<KMeansAnswers, unknown>): KMeansVerbs => ({
+  predict: (x) => chain(x).answers.predicted(),
+  transform: (x) => chain(x).answers.transformed(),
   score: (data) => -nearestCentres(data.x, p.centres).inertia,
   nFeaturesIn: p.centres[0]?.length ?? 0,
   featureNamesOut: () => p.centres.map((_, j) => `kmeans${j}`),
@@ -477,11 +505,15 @@ export interface KMeansHyper {
  * f.params.inertia // => 1
  * ```
  */
-export const kMeans: IterativeEstimator<KMeansHyper, LloydState, KMeansParams, KMeansVerbs> = iterative<
+export const kMeans: KMeansEstimator<KMeansHyper, LloydState> = observable<
   KMeansHyper,
   LloydState,
   KMeansParams,
-  KMeansVerbs
+  KMeansVerbs,
+  never,
+  KMeansAnswers,
+  LloydFitChannels,
+  CentrePredictChannels
 >({
   name: 'cluster/kmeans',
   kind: 'clusterer',
@@ -491,7 +523,9 @@ export const kMeans: IterativeEstimator<KMeansHyper, LloydState, KMeansParams, K
   maxSteps: (h) => h.maxIter,
   restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: (a, b) => a.inertia < b.inertia },
   params: (s, data) => kmeansParams(s.centres, data),
-  verbs: kmeansVerbs,
+  channels: { fit: LLOYD_FIT, predict: CENTRE_PREDICT },
+  chain: kmeansChain,
+  verbs: (p, _h, chain) => kmeansVerbs(p, chain),
 })
 
 /** Hyperparameters of {@link miniBatchKMeans}. */
@@ -526,19 +560,29 @@ export interface MiniBatchKMeansHyper {
  * f.params.labels // => [0, 0, 1, 1]
  * ```
  */
-export const miniBatchKMeans: IterativeEstimator<MiniBatchKMeansHyper, MiniBatchState, KMeansParams, KMeansVerbs> =
-  iterative<MiniBatchKMeansHyper, MiniBatchState, KMeansParams, KMeansVerbs>({
-    name: 'cluster/mini-batch-kmeans',
-    kind: 'clusterer',
-    defaults: { nClusters: 8, init: 'k-means++', nInit: 1, batchSize: 1024, maxIter: 100, assign: 'all' },
-    hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters) }),
-    algorithm: (data, h, key) =>
-      miniBatchKMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, h.init, key), h.batchSize, {
-        assign: h.assign,
-        batches: h.maxIter,
-      }),
-    maxSteps: (h) => h.maxIter,
-    restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: (a, b) => a.inertia < b.inertia },
-    params: (s, data) => kmeansParams(s.centres, data),
-    verbs: kmeansVerbs,
-  })
+export const miniBatchKMeans: KMeansEstimator<MiniBatchKMeansHyper, MiniBatchState> = observable<
+  MiniBatchKMeansHyper,
+  MiniBatchState,
+  KMeansParams,
+  KMeansVerbs,
+  never,
+  KMeansAnswers,
+  LloydFitChannels,
+  CentrePredictChannels
+>({
+  name: 'cluster/mini-batch-kmeans',
+  kind: 'clusterer',
+  defaults: { nClusters: 8, init: 'k-means++', nInit: 1, batchSize: 1024, maxIter: 100, assign: 'all' },
+  hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters) }),
+  algorithm: (data, h, key) =>
+    miniBatchKMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, h.init, key), h.batchSize, {
+      assign: h.assign,
+      batches: h.maxIter,
+    }),
+  maxSteps: (h) => h.maxIter,
+  restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: (a, b) => a.inertia < b.inertia },
+  params: (s, data) => kmeansParams(s.centres, data),
+  channels: { fit: LLOYD_FIT, predict: CENTRE_PREDICT },
+  chain: kmeansChain,
+  verbs: (p, _h, chain) => kmeansVerbs(p, chain),
+})

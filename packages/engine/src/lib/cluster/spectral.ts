@@ -7,13 +7,21 @@
 import { OmaiError, toRows } from '../base/index.ts'
 import { spectralEmbedding } from '../graph/index.ts'
 import { pairwiseKernels } from '../kernels/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { kNearest } from '../numerics/spatial/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import type { Algorithm } from '../trace/index.ts'
-import { labelledPredict, matrixMemo } from './_support.ts'
+import { nearestChain, predictVerbs } from './_chains.ts'
+import { matrixMemo } from './_support.ts'
+import {
+  LLOYD_FIT,
+  type LloydFitChannels,
+  type NearestPredictChannels,
+  nearestPredict,
+  type ReferenceClusterer,
+} from './channels.ts'
 import { initialCentres, type LloydState, lloydAlgorithm } from './kmeans.ts'
 
 /** How the affinity graph is built: symmetrised k-nearest-neighbour connectivity, an RBF kernel, or given. */
@@ -165,12 +173,22 @@ export interface SpectralVerbs {
  * spectralClustering.with({ nClusters: 2, gamma: 1 }).fit({ x: [[0], [0.1], [0.2], [5], [5.1], [5.2]] }).params.labels.length // => 6
  * ```
  */
-export const spectralClustering: IterativeEstimator<
+export const spectralClustering: ReferenceClusterer<
   SpectralClusteringHyper,
   LloydState,
   SpectralClusteringParams,
-  SpectralVerbs
-> = iterative<SpectralClusteringHyper, LloydState, SpectralClusteringParams, SpectralVerbs>({
+  SpectralVerbs,
+  LloydFitChannels
+> = observable<
+  SpectralClusteringHyper,
+  LloydState,
+  SpectralClusteringParams,
+  SpectralVerbs,
+  never,
+  ClustererAnswers,
+  LloydFitChannels,
+  NearestPredictChannels
+>({
   name: 'cluster/spectral',
   kind: 'clusterer',
   defaults: { nClusters: 2, affinity: 'rbf', nNeighbors: 10, gamma: 1, nInit: 4 },
@@ -193,7 +211,7 @@ export const spectralClustering: IterativeEstimator<
     const m = matrixView(data.x, 'spectralClustering')
     return { labels: s.labels, data: toRows(m.data, m.n, m.d) }
   },
-  verbs: (p) => ({
-    predict: labelledPredict(p.data, p.labels, Number.POSITIVE_INFINITY, 'euclidean', p.data[0]?.length ?? 0),
-  }),
+  channels: { fit: LLOYD_FIT, predict: nearestPredict('training row') },
+  chain: (p) => nearestChain(p.data, p.labels, Number.POSITIVE_INFINITY, 'euclidean', p.data[0]?.length ?? 0),
+  verbs: (_p, _h, chain) => predictVerbs(chain),
 })

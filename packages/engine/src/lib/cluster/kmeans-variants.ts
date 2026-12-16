@@ -6,7 +6,7 @@
 
 import { maxOf, OmaiError, toRows } from '../base/index.ts'
 import { type PairwiseKernelMetric, pairwiseKernels } from '../kernels/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { type Chain, type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { eigh } from '../numerics/linalg/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
@@ -20,7 +20,21 @@ import {
   stateToJson,
   toleranceStop,
 } from '../trace/index.ts'
-import { clusterCount, matrixMemo } from './_support.ts'
+import { centreChain, predictVerbs } from './_chains.ts'
+import { clusterCount, matrixMemo, rowsTensor, smallestOfRows } from './_support.ts'
+import {
+  BISECTING_FIT,
+  type BisectingFitChannels,
+  CENTRE_PREDICT,
+  type CentrePredictChannels,
+  ELKAN_FIT,
+  type ElkanFitChannels,
+  KERNEL_KMEANS_FIT,
+  KERNEL_PREDICT,
+  type KernelKMeansFitChannels,
+  type KernelPredictChannels,
+  type ObservableClusterer,
+} from './channels.ts'
 import { initialCentres, lloydAlgorithm, nearestCentres, type Rows } from './kmeans.ts'
 
 const dist = (a: ArrayLike<number>, b: ArrayLike<number>): number => {
@@ -373,10 +387,6 @@ export interface CentroidVerbs {
   readonly predict: (x: TensorLike) => Tensor
 }
 
-const centroidVerbs = (p: CentroidParams): CentroidVerbs => ({
-  predict: (x) => tensor(nearestCentres(x, p.centres).labels),
-})
-
 /**
  * Bisecting k-means on the iterative base: one split per step.
  *
@@ -387,26 +397,42 @@ const centroidVerbs = (p: CentroidParams): CentroidVerbs => ({
  * bisectingKMeans.with({ nClusters: 2 }).fit({ x: [[0], [1], [10], [11]] }).params.centres.length // => 2
  * ```
  */
-export const bisectingKMeans: IterativeEstimator<BisectingKMeansHyper, BisectingState, CentroidParams, CentroidVerbs> =
-  iterative<BisectingKMeansHyper, BisectingState, CentroidParams, CentroidVerbs>({
-    name: 'cluster/bisecting-kmeans',
-    kind: 'clusterer',
-    defaults: { nClusters: 3, bisectingStrategy: 'biggest_inertia', maxIter: 300, nInit: 1 },
-    hyperSpace: (h) =>
-      dict({
-        nClusters: clusterCount(h.nClusters),
-        bisectingStrategy: choice(['biggest_inertia', 'largest_cluster'] as const, { default: h.bisectingStrategy }),
-      }),
-    algorithm: (data, h) =>
-      bisectingKMeansAlgorithm(data.x, h.nClusters, {
-        strategy: h.bisectingStrategy,
-        maxIter: h.maxIter,
-        nInit: h.nInit,
-      }),
-    maxSteps: (h) => h.nClusters,
-    params: (s) => ({ centres: s.centres, labels: s.labels, inertia: s.inertias.reduce((a, b) => a + b, 0) }),
-    verbs: centroidVerbs,
-  })
+export const bisectingKMeans: ObservableClusterer<
+  BisectingKMeansHyper,
+  BisectingState,
+  CentroidParams,
+  CentroidVerbs,
+  BisectingFitChannels
+> = observable<
+  BisectingKMeansHyper,
+  BisectingState,
+  CentroidParams,
+  CentroidVerbs,
+  never,
+  ClustererAnswers,
+  BisectingFitChannels,
+  CentrePredictChannels
+>({
+  name: 'cluster/bisecting-kmeans',
+  kind: 'clusterer',
+  defaults: { nClusters: 3, bisectingStrategy: 'biggest_inertia', maxIter: 300, nInit: 1 },
+  hyperSpace: (h) =>
+    dict({
+      nClusters: clusterCount(h.nClusters),
+      bisectingStrategy: choice(['biggest_inertia', 'largest_cluster'] as const, { default: h.bisectingStrategy }),
+    }),
+  algorithm: (data, h) =>
+    bisectingKMeansAlgorithm(data.x, h.nClusters, {
+      strategy: h.bisectingStrategy,
+      maxIter: h.maxIter,
+      nInit: h.nInit,
+    }),
+  maxSteps: (h) => h.nClusters,
+  params: (s) => ({ centres: s.centres, labels: s.labels, inertia: s.inertias.reduce((a, b) => a + b, 0) }),
+  channels: { fit: BISECTING_FIT, predict: CENTRE_PREDICT },
+  chain: (p) => centreChain(p.centres),
+  verbs: (_p, _h, chain) => predictVerbs(chain),
+})
 
 /** Elkan's k-means on the iterative base: Lloyd's fixed point, with the distance savings on the tape. */
 export interface ElkanHyper {
@@ -426,28 +452,36 @@ export interface ElkanHyper {
  * elkanKMeans.with({ nClusters: 2 }).fit({ x: [[0], [1], [10], [11]] }).params.centres.length // => 2
  * ```
  */
-export const elkanKMeans: IterativeEstimator<ElkanHyper, ElkanState, CentroidParams, CentroidVerbs> = iterative<
-  ElkanHyper,
-  ElkanState,
-  CentroidParams,
-  CentroidVerbs
->({
-  name: 'cluster/kmeans-elkan',
-  kind: 'clusterer',
-  defaults: { nClusters: 3, init: 'k-means++', maxIter: 300, tol: 1e-4 },
-  hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters, 2) }),
-  algorithm: (data, h, key) => elkanAlgorithm(data.x, initialCentres(data.x, h.nClusters, h.init, key), { tol: h.tol }),
-  maxSteps: (h) => h.maxIter,
-  params: (s, data) => {
-    const m = matrixView(data.x, 'elkanKMeans')
-    return {
-      centres: s.centres,
-      labels: s.labels,
-      inertia: nearestCentres(toRows(m.data, m.n, m.d), s.centres).inertia,
-    }
-  },
-  verbs: centroidVerbs,
-})
+export const elkanKMeans: ObservableClusterer<ElkanHyper, ElkanState, CentroidParams, CentroidVerbs, ElkanFitChannels> =
+  observable<
+    ElkanHyper,
+    ElkanState,
+    CentroidParams,
+    CentroidVerbs,
+    never,
+    ClustererAnswers,
+    ElkanFitChannels,
+    CentrePredictChannels
+  >({
+    name: 'cluster/kmeans-elkan',
+    kind: 'clusterer',
+    defaults: { nClusters: 3, init: 'k-means++', maxIter: 300, tol: 1e-4 },
+    hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters, 2) }),
+    algorithm: (data, h, key) =>
+      elkanAlgorithm(data.x, initialCentres(data.x, h.nClusters, h.init, key), { tol: h.tol }),
+    maxSteps: (h) => h.maxIter,
+    params: (s, data) => {
+      const m = matrixView(data.x, 'elkanKMeans')
+      return {
+        centres: s.centres,
+        labels: s.labels,
+        inertia: nearestCentres(toRows(m.data, m.n, m.d), s.centres).inertia,
+      }
+    },
+    channels: { fit: ELKAN_FIT, predict: CENTRE_PREDICT },
+    chain: (p) => centreChain(p.centres),
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  })
 
 // ---------------------------------------------------------------------------------------------------------------
 // Kernel k-means
@@ -645,6 +679,31 @@ export type KernelKMeansParams = {
 const gramOf = (a: TensorLike, b: TensorLike | undefined, kernel: PairwiseKernelMetric, gamma: number): number[] =>
   toFlat(pairwiseKernels(a, b, kernel, { gamma }))
 
+/** One query of a kernel k-means model: the kernel with the training rows, then the distance to each cluster mean. */
+function kernelChain(p: KernelKMeansParams): Chain<ClustererAnswers, KernelPredictChannels> {
+  const k = Math.max(0, maxOf(p.labels)) + 1
+  const ktt = gramOf(p.data, undefined, p.kernel, p.gamma)
+  return (x, step) => {
+    const rows = step('design', () => matrixView(x, 'kernelKMeans.predict', { nFeatures: p.data[0]?.length ?? 0 }))
+    const kernel = step(
+      'query/kernel',
+      () => pairwiseKernels(rowsTensor(rows()), p.data, p.kernel, { gamma: p.gamma }) as Tensor<'float64'>,
+    )
+    const distances = step('query/distances', () => {
+      const v = rows()
+      const kx = toFlat(kernel())
+      const kxx = Array.from(
+        { length: v.n },
+        (_, i) => gramOf(toRows(v.data.subarray(i * v.d, (i + 1) * v.d), 1, v.d), undefined, p.kernel, p.gamma)[0] ?? 0,
+      )
+      const d = featureSpaceDistances(kxx, kx, ktt, p.labels, k)
+      return fromStorage(Float64Array.from(d), [v.n, k], 'float64') as Tensor<'float64'>
+    })
+    const predicted = step('predicted', () => tensor(smallestOfRows(toFlat(distances()), rows().n, k)))
+    return { answers: { predicted }, channels: { 'query/kernel': kernel, 'query/distances': distances } }
+  }
+}
+
 /**
  * Kernel k-means on the iterative base: Lloyd's algorithm in a kernel's feature space, from k-means++ labels, one
  * reassignment per step. It separates what k-means cannot, such as concentric rings, with an RBF kernel.
@@ -656,62 +715,56 @@ const gramOf = (a: TensorLike, b: TensorLike | undefined, kernel: PairwiseKernel
  * kernelKMeans.with({ nClusters: 2, gamma: 1 }).fit({ x: [[0], [0.1], [5], [5.1]] }).params.labels.length // => 4
  * ```
  */
-export const kernelKMeans: IterativeEstimator<KernelKMeansHyper, KernelKMeansState, KernelKMeansParams, CentroidVerbs> =
-  iterative<KernelKMeansHyper, KernelKMeansState, KernelKMeansParams, CentroidVerbs>({
-    name: 'cluster/kernel-kmeans',
-    kind: 'clusterer',
-    defaults: { nClusters: 2, kernel: 'rbf', gamma: null, maxIter: 100, init: 'k-means++', nInit: 3 },
-    // With `gamma: null` (1 / d, the default) the width is not a knob of the space.
-    hyperSpace: (h) =>
-      dict({
-        nClusters: clusterCount(h.nClusters),
-        ...(h.gamma === null ? {} : { gamma: real(1e-3, 100, { log: true, default: h.gamma, label: 'kernel gamma' }) }),
-      }),
-    algorithm: (data, h, key) => {
-      const m = matrixView(data.x, 'kernelKMeans')
-      const rows = toRows(m.data, m.n, m.d)
-      const gamma = h.gamma ?? 1 / m.d
-      const gram = gramOf(rows, undefined, h.kernel, gamma)
-      const labels =
-        h.init === 'spectral'
-          ? relaxationLabels(spectralRows(m, h.kernel, gamma, h.nClusters, gram), h.nClusters, key)
-          : nearestCentres(rows, initialCentres(rows, h.nClusters, 'k-means++', key)).labels
-      return kernelKMeansAlgorithm(gram, m.n, labels, h.nClusters)
-    },
-    maxSteps: (h) => h.maxIter,
-    restarts: { count: (h) => h.nInit, better: (a, b) => a.objective < b.objective },
-    params: (s, data, h) => {
-      const m = matrixView(data.x, 'kernelKMeans')
-      return {
-        data: toRows(m.data, m.n, m.d),
-        labels: s.labels,
-        objective: s.objective === Number.MAX_VALUE ? 0 : s.objective,
-        gamma: h.gamma ?? 1 / m.d,
-        kernel: h.kernel,
-      }
-    },
-    verbs: (p) => {
-      const k = Math.max(0, maxOf(p.labels)) + 1
-      const ktt = gramOf(p.data, undefined, p.kernel, p.gamma)
-      return {
-        predict: (x) => {
-          const v = matrixView(x, 'kernelKMeans.predict', { nFeatures: p.data[0]?.length ?? 0 })
-          const rows = fromStorage(v.data, [v.n, v.d], 'float64')
-          const kx = gramOf(rows, p.data, p.kernel, p.gamma)
-          const kxx = Array.from(
-            { length: v.n },
-            (_, i) =>
-              gramOf(toRows(v.data.subarray(i * v.d, (i + 1) * v.d), 1, v.d), undefined, p.kernel, p.gamma)[0] ?? 0,
-          )
-          const d = featureSpaceDistances(kxx, kx, ktt, p.labels, k)
-          return tensor(
-            Array.from({ length: v.n }, (_, i) => {
-              let best = 0
-              for (let c = 1; c < k; c++) if ((d[i * k + c] ?? 0) < (d[i * k + best] ?? 0)) best = c
-              return best
-            }),
-          )
-        },
-      }
-    },
-  })
+export const kernelKMeans: ObservableClusterer<
+  KernelKMeansHyper,
+  KernelKMeansState,
+  KernelKMeansParams,
+  CentroidVerbs,
+  KernelKMeansFitChannels,
+  KernelPredictChannels
+> = observable<
+  KernelKMeansHyper,
+  KernelKMeansState,
+  KernelKMeansParams,
+  CentroidVerbs,
+  never,
+  ClustererAnswers,
+  KernelKMeansFitChannels,
+  KernelPredictChannels
+>({
+  name: 'cluster/kernel-kmeans',
+  kind: 'clusterer',
+  defaults: { nClusters: 2, kernel: 'rbf', gamma: null, maxIter: 100, init: 'k-means++', nInit: 3 },
+  // With `gamma: null` (1 / d, the default) the width is not a knob of the space.
+  hyperSpace: (h) =>
+    dict({
+      nClusters: clusterCount(h.nClusters),
+      ...(h.gamma === null ? {} : { gamma: real(1e-3, 100, { log: true, default: h.gamma, label: 'kernel gamma' }) }),
+    }),
+  algorithm: (data, h, key) => {
+    const m = matrixView(data.x, 'kernelKMeans')
+    const rows = toRows(m.data, m.n, m.d)
+    const gamma = h.gamma ?? 1 / m.d
+    const gram = gramOf(rows, undefined, h.kernel, gamma)
+    const labels =
+      h.init === 'spectral'
+        ? relaxationLabels(spectralRows(m, h.kernel, gamma, h.nClusters, gram), h.nClusters, key)
+        : nearestCentres(rows, initialCentres(rows, h.nClusters, 'k-means++', key)).labels
+    return kernelKMeansAlgorithm(gram, m.n, labels, h.nClusters)
+  },
+  maxSteps: (h) => h.maxIter,
+  restarts: { count: (h) => h.nInit, better: (a, b) => a.objective < b.objective },
+  params: (s, data, h) => {
+    const m = matrixView(data.x, 'kernelKMeans')
+    return {
+      data: toRows(m.data, m.n, m.d),
+      labels: s.labels,
+      objective: s.objective === Number.MAX_VALUE ? 0 : s.objective,
+      gamma: h.gamma ?? 1 / m.d,
+      kernel: h.kernel,
+    }
+  },
+  channels: { fit: KERNEL_KMEANS_FIT, predict: KERNEL_PREDICT },
+  chain: kernelChain,
+  verbs: (_p, _h, chain) => predictVerbs(chain),
+})

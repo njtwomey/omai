@@ -7,7 +7,7 @@
  */
 
 import { OmaiError, toRows } from '../base/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { type Chain, matrixView, NO_CHANNELS, type NoAnswers, type NoChannels, observable } from '../learn/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { type Contract, defineContract, derived } from '../trace/index.ts'
@@ -20,6 +20,13 @@ import {
   spectralCoclusteringAlgorithm,
 } from './bicluster-algorithms.ts'
 import type { Biclusters } from './bicluster-score.ts'
+import {
+  BICLUSTERING_FIT,
+  type Biclusterer,
+  type BiclusteringFitChannels,
+  LLOYD_FIT,
+  type LloydFitChannels,
+} from './channels.ts'
 import type { LloydState } from './kmeans.ts'
 
 const rowsOfMatrix = (x: TensorLike, who: string): number[][] => {
@@ -94,6 +101,9 @@ const biclusterVerbs = (p: BiclusterParams): BiclusterVerbs => {
   }
 }
 
+/** A biclusterer answers nothing about new rows: its labels are of the matrix it was fitted to. */
+const noAnswers: Chain<NoAnswers, NoChannels> = () => ({ answers: {}, channels: {} })
+
 /** The paths the biclusterers add to the iterative base's. */
 export type BiclusterPath = 'bicluster/labels' | 'bicluster/order'
 
@@ -143,13 +153,23 @@ export interface SpectralCoclusteringHyper {
  * consensusScore(f.params, { rows: [[1, 1, 0, 0], [0, 0, 1, 1]], columns: [[1, 1, 0, 0], [0, 0, 1, 1]] }) // => 1
  * ```
  */
-export const spectralCoclustering: IterativeEstimator<
+export const spectralCoclustering: Biclusterer<
   SpectralCoclusteringHyper,
   LloydState,
   BiclusterParams,
   BiclusterVerbs,
+  LloydFitChannels,
   BiclusterPath
-> = iterative<SpectralCoclusteringHyper, LloydState, BiclusterParams, BiclusterVerbs, BiclusterPath>({
+> = observable<
+  SpectralCoclusteringHyper,
+  LloydState,
+  BiclusterParams,
+  BiclusterVerbs,
+  BiclusterPath,
+  NoAnswers,
+  LloydFitChannels,
+  NoChannels
+>({
   name: 'cluster/spectral-coclustering',
   kind: 'other',
   defaults: { nClusters: 3, svdMethod: 'exact', nSvdVecs: null, nInit: 10, init: 'k-means++' },
@@ -186,6 +206,8 @@ export const spectralCoclustering: IterativeEstimator<
       nColumnClusters: h.nClusters,
     }
   },
+  channels: { fit: LLOYD_FIT, predict: NO_CHANNELS },
+  chain: () => noAnswers,
   verbs: (p) => biclusterVerbs(p),
 })
 
@@ -216,13 +238,23 @@ export interface SpectralBiclusteringHyper {
  * spectralBiclustering.with({ nClusters: [2, 2], nComponents: 2, nBest: 1 }).fit({ x }).params.rows.length // => 4
  * ```
  */
-export const spectralBiclustering: IterativeEstimator<
+export const spectralBiclustering: Biclusterer<
   SpectralBiclusteringHyper,
   BiclusteringState,
   BiclusterParams,
   BiclusterVerbs,
+  BiclusteringFitChannels,
   BiclusterPath
-> = iterative<SpectralBiclusteringHyper, BiclusteringState, BiclusterParams, BiclusterVerbs, BiclusterPath>({
+> = observable<
+  SpectralBiclusteringHyper,
+  BiclusteringState,
+  BiclusterParams,
+  BiclusterVerbs,
+  BiclusterPath,
+  NoAnswers,
+  BiclusteringFitChannels,
+  NoChannels
+>({
   name: 'cluster/spectral-biclustering',
   kind: 'other',
   defaults: {
@@ -275,5 +307,7 @@ export const spectralBiclustering: IterativeEstimator<
       nColumnClusters: kc,
     }
   },
+  channels: { fit: BICLUSTERING_FIT, predict: NO_CHANNELS },
+  chain: () => noAnswers,
   verbs: (p) => biclusterVerbs(p),
 })
