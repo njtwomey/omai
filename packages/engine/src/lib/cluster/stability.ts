@@ -11,12 +11,13 @@ import { OmaiError, toRows } from '../base/index.ts'
 import { matrixView } from '../learn/index.ts'
 import { bootstrapIndices, foldIn, type Key, subsample } from '../random/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
+import { type TraceTarget, traceGrid } from '../trace/index.ts'
 
 /** A clustering of rows for {@link clusterwiseStability}: the labels of the rows (a negative label is noise), given a key. */
 export type RowClusterer = (x: number[][], key: Key) => readonly number[]
 
 /** Options of {@link clusterwiseStability}. */
-export interface ClusterwiseStabilityOptions {
+export interface ClusterwiseStabilityOptions extends TraceTarget {
   /** The number of resampled clusterings (default 50). */
   readonly reps?: number
   /** Resample with replacement, as many rows as there are (`'bootstrap'`, default), or without, `fraction` of them. */
@@ -52,7 +53,8 @@ export interface ClusterwiseStability {
  *
  * @param x - Points `[n, d]`.
  * @param cluster - The clustering method, `(rows, key) => labels`, with its number of clusters fixed inside.
- * @param options - `reps`, `scheme`, `fraction` and `key`.
+ * @param options - `reps`, `scheme`, `fraction`, `key`, and a `tracer`, `policy` and `parent` to record one step per
+ *   cluster.
  * @returns The original labels and, per original cluster, its size, mean Jaccard index and how often it dissolved.
  * @throws OmaiError with code `value` for fewer than four points, no replicates or a fraction outside (0, 1].
  * @index function Cluster-wise Jaccard stability of a clustering under bootstrap or subsampling.
@@ -66,6 +68,27 @@ export interface ClusterwiseStability {
  * ```
  */
 export function clusterwiseStability(
+  x: TensorLike,
+  cluster: RowClusterer,
+  options: ClusterwiseStabilityOptions,
+): ClusterwiseStability {
+  return traceGrid(
+    'clusterwiseStability',
+    options,
+    {
+      cluster: { description: 'the original cluster at this point' },
+      jaccard: { description: 'mean best Jaccard index of the cluster over the replicates', direction: 'higher' },
+      dissolved: { description: 'replicates in which the cluster dissolved', direction: 'lower' },
+      recovered: { description: 'replicates in which the cluster was recovered', direction: 'higher' },
+      size: { description: 'rows in the cluster' },
+    },
+    () => resampleClusters(x, cluster, options),
+    (r) => ({ cluster: r.clusters, jaccard: r.jaccard, dissolved: r.dissolved, recovered: r.recovered, size: r.size }),
+  )
+}
+
+/** The resampling itself, without the tape. */
+function resampleClusters(
   x: TensorLike,
   cluster: RowClusterer,
   options: ClusterwiseStabilityOptions,

@@ -32,6 +32,8 @@ export interface CopKMeansState {
   readonly labels: number[]
   readonly inertia: number
   readonly changed: boolean
+  /** Rows that changed cluster in the last step (absent before the first). */
+  readonly moved?: number
   /** Rows the last assignment had to place against a constraint. */
   readonly relaxed: number[]
 }
@@ -169,6 +171,7 @@ export function copKMeansAlgorithm(
           quantity: 'objective',
         },
         relaxed: { description: 'rows placed against a constraint' },
+        moved: { description: 'rows that changed cluster in this step', direction: 'lower', quantity: 'change' },
       },
       tensors: {
         centres: { role: 'state', description: 'the cluster centres', shape: ['k', 'd'] },
@@ -186,12 +189,17 @@ export function copKMeansAlgorithm(
         return old.map((_, q) => rows.reduce((a, i) => a + (m.data[i * m.d + q] ?? 0), 0) / rows.length)
       })
       const next = constrainedAssignment(x, centres, constraints, strict)
-      return { centres, ...next, changed: next.labels.some((l, i) => l !== s.labels[i]) }
+      const moved = next.labels.reduce((a, l, i) => a + (l === s.labels[i] ? 0 : 1), 0)
+      return { centres, ...next, changed: moved > 0, moved }
     },
     done: (s, t) => divergedIfNotFinite(s.inertia) ?? (t > 0 && !s.changed ? 'converged' : undefined),
     reason: (_s, _t, status) => (status === 'converged' ? 'no point changed cluster' : undefined),
     observe: (s) => ({
-      metrics: { inertia: s.inertia, relaxed: s.relaxed.length },
+      metrics: {
+        inertia: s.inertia,
+        relaxed: s.relaxed.length,
+        ...(s.moved === undefined ? {} : { moved: s.moved }),
+      },
       tensors: {
         centres: { role: 'state', value: s.centres.flat(), shape: [k, m.d] },
         labels: { role: 'state', value: s.labels, shape: [m.n] },

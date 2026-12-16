@@ -13,7 +13,14 @@ import { type Chain, type ClustererAnswers, matrixView, observable } from '../le
 import { choice, dict, int, real } from '../space/index.ts'
 import { pearson } from '../stats/index.ts'
 import { fromStorage, full, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+} from '../trace/index.ts'
 import { centreChain, predictVerbs } from './_chains.ts'
 import { canonicalLabels, clusterCount, divergedTree, rowsTensor, smallestOfRows, squaredRows } from './_support.ts'
 import {
@@ -750,7 +757,10 @@ export function birchAlgorithm(
       }
       return { nodes, root, inserted: s.inserted + 1 }
     },
-    done: (s) => (s.inserted >= m.n ? 'completed' : undefined),
+    // The sums of squares of the root's subclusters cover every row: if one overflows, the radii are meaningless.
+    done: (s) =>
+      divergedIfNotFinite(s.nodes[s.root]?.subs.map((c) => c.ss) ?? []) ??
+      (s.inserted >= m.n ? 'completed' : undefined),
     reason: (s, _t, status) => (status === 'completed' ? `all ${s.inserted} rows inserted` : undefined),
     observe: (s) => {
       const leaves = birchLeaves(s)

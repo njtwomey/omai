@@ -35,7 +35,9 @@ import {
   type IncrementalPcaFitChannels,
   type ObservableTransformer,
   PCA_FIT,
+  PCA_SOLVER_FIT,
   type PcaFitChannels,
+  type PcaSolverFitChannels,
   PROJECTION_PREDICT,
   type ProjectionPredictChannels,
   SPARSE_PCA_PREDICT,
@@ -54,6 +56,9 @@ export interface PcaState {
   readonly noiseVariance: number
   /** The total variance of the data. */
   readonly totalVariance: number
+  /** Power iteration: the inner iterations that found the last component, and how far the last of them moved. */
+  readonly rounds?: number
+  readonly change?: number
 }
 
 /** The fitted parameters of a PCA-like model. */
@@ -87,6 +92,16 @@ const pcaSchema = channels({
     found: { description: 'the number of components found' },
   },
   tensors: { components: { role: 'state', description: 'the principal axes found so far', shape: ['k', 'd'] } },
+})
+
+/** Power iteration also says how much work each component took. */
+const powerSchema = channels({
+  ...pcaSchema,
+  metrics: {
+    ...pcaSchema.metrics,
+    rounds: { description: 'power iterations that found the component of this step' },
+    change: { description: 'how far the iterate moved in the last of them', direction: 'lower', quantity: 'change' },
+  },
 })
 
 const observePca = (s: PcaState, d: number) => ({
@@ -336,7 +351,7 @@ export function powerPcaAlgorithm(
   return {
     name: 'pca-power',
     config: { k, tol, maxIter },
-    schema: pcaSchema,
+    schema: powerSchema,
     init: () => emptyState(mean, total),
     step: (s, ctx) => {
       let v = Float64Array.from(normal(ctx.key, [m.d]).data)
@@ -344,7 +359,10 @@ export function powerPcaAlgorithm(
       let norm = Math.hypot(...v) || 1
       v = v.map((e) => e / norm)
       let lambda = 0
+      let rounds = 0
+      let last = 0
       for (let it = 0; it < maxIter; it++) {
+        rounds++
         const w = normalMatvec(xc, m.n, m.d, v)
         orthogonalise(w, s.components)
         norm = Math.hypot(...w)
@@ -354,14 +372,15 @@ export function powerPcaAlgorithm(
         const next = w.map((e) => e / norm)
         for (let j = 0; j < m.d; j++) change += ((next[j] ?? 0) - (v[j] ?? 0)) ** 2
         v = next
-        if (Math.sqrt(change) < tol) break
+        last = Math.sqrt(change)
+        if (last < tol) break
       }
       const row = [Array.from(v)]
       flipSigns(undefined, row)
       const found = s.components.length + 1
       const singularValues = [...s.singularValues, Math.sqrt(Math.max(lambda, 0))]
       const kept = singularValues.reduce((a, sv) => a + (sv * sv) / (m.n - 1), 0)
-      return stateFrom(
+      const next = stateFrom(
         mean,
         singularValues,
         [...s.components, row[0] as number[]],
@@ -370,6 +389,7 @@ export function powerPcaAlgorithm(
         total,
         Math.max(0, total - kept) / Math.max(1, full - found),
       )
+      return { ...next, rounds, change: last }
     },
     done: (s) =>
       divergedIfNotFinite(s.explainedVariance, s.explainedVarianceRatio) ??
@@ -378,7 +398,12 @@ export function powerPcaAlgorithm(
       status === 'completed'
         ? `${s.components.length} ${s.components.length === 1 ? 'component' : 'components'} found`
         : undefined,
-    observe: (s) => observePca(s, m.d),
+    observe: (s) => {
+      const seen = observePca(s, m.d)
+      return s.rounds === undefined
+        ? seen
+        : { ...seen, metrics: { ...seen.metrics, rounds: s.rounds, change: s.change ?? 0 } }
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PcaState,
   }
@@ -422,38 +447,39 @@ const paramsOf = (s: PcaState, whiten: boolean): PcaParams => ({
  * fit.params.explainedVarianceRatio[0] // => 0.998404
  * ```
  */
-export const pca: ObservableTransformer<PcaHyper, PcaState, PcaParams, ProjectionVerbs, PcaFitChannels> = observable<
-  PcaHyper,
-  PcaState,
-  PcaParams,
-  ProjectionVerbs,
-  never,
-  TransformerAnswers,
-  PcaFitChannels,
-  ProjectionPredictChannels
->({
-  name: 'decomposition/pca',
-  kind: 'transformer',
-  defaults: { nComponents: null, whiten: false, solver: 'full' },
-  // With `nComponents: null` (keep min(n, d), the default) the count is not a knob of the space.
-  hyperSpace: (h) =>
-    dict({
-      ...(h.nComponents === null
-        ? {}
-        : { nComponents: int(1, Math.max(50, h.nComponents), { default: h.nComponents, label: 'components' }) }),
-      whiten: bool({ default: h.whiten, label: 'whiten' }),
-      solver: choice(['full', 'randomized', 'power'] as const, { default: h.solver, label: 'solver' }),
-    }),
-  algorithm: (data, h) => {
-    const k = kOf(h, data, 'pca')
-    return h.solver === 'power' ? powerPcaAlgorithm(data.x, k) : pcaSvdAlgorithm(data.x, k, { solver: h.solver })
-  },
-  maxSteps: (h, data) => (h.solver === 'power' ? kOf(h, data, 'pca') : 1),
-  params: (s, _data, h) => paramsOf(s, h.whiten),
-  channels: { fit: PCA_FIT, predict: PROJECTION_PREDICT },
-  chain: (p) => pcaChain(p),
-  verbs: (p, _h, chain) => pcaVerbs(p, 'pca', chain),
-})
+export const pca: ObservableTransformer<PcaHyper, PcaState, PcaParams, ProjectionVerbs, PcaSolverFitChannels> =
+  observable<
+    PcaHyper,
+    PcaState,
+    PcaParams,
+    ProjectionVerbs,
+    never,
+    TransformerAnswers,
+    PcaSolverFitChannels,
+    ProjectionPredictChannels
+  >({
+    name: 'decomposition/pca',
+    kind: 'transformer',
+    defaults: { nComponents: null, whiten: false, solver: 'full' },
+    // With `nComponents: null` (keep min(n, d), the default) the count is not a knob of the space.
+    hyperSpace: (h) =>
+      dict({
+        ...(h.nComponents === null
+          ? {}
+          : { nComponents: int(1, Math.max(50, h.nComponents), { default: h.nComponents, label: 'components' }) }),
+        whiten: bool({ default: h.whiten, label: 'whiten' }),
+        solver: choice(['full', 'randomized', 'power'] as const, { default: h.solver, label: 'solver' }),
+      }),
+    algorithm: (data, h) => {
+      const k = kOf(h, data, 'pca')
+      return h.solver === 'power' ? powerPcaAlgorithm(data.x, k) : pcaSvdAlgorithm(data.x, k, { solver: h.solver })
+    },
+    maxSteps: (h, data) => (h.solver === 'power' ? kOf(h, data, 'pca') : 1),
+    params: (s, _data, h) => paramsOf(s, h.whiten),
+    channels: { fit: PCA_SOLVER_FIT, predict: PROJECTION_PREDICT },
+    chain: (p) => pcaChain(p),
+    verbs: (p, _h, chain) => pcaVerbs(p, 'pca', chain),
+  })
 
 // ---------------------------------------------------------------------------------------------------------------
 // Incremental PCA

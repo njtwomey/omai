@@ -28,6 +28,7 @@ import {
   type ChannelTable,
   type CountSteps,
   onceChannel,
+  onlyWhen,
   type RealSteps,
   stepChannels,
   type TensorSteps,
@@ -97,6 +98,19 @@ export const PCA_FIT: ChannelTable<PcaFitChannels> = {
   'solver/components': components('the axes found so far'),
 }
 
+/** {@link PcaFitChannels} and what power iteration records beside them: the inner work of each component. */
+export interface PcaSolverFitChannels extends PcaFitChannels {
+  readonly 'solver/rounds': CountSteps
+  readonly 'solver/change': RealSteps
+}
+
+/** The fit channels of `pca`, which has a solver to choose. */
+export const PCA_SOLVER_FIT: ChannelTable<PcaSolverFitChannels> = {
+  ...PCA_FIT,
+  'solver/rounds': onlyWhen('solver power', integer('power iterations that found the component')),
+  'solver/change': onlyWhen('solver power', real('how far the iterate moved in the last power iteration', 'lower')),
+}
+
 /** What incremental PCA records at each batch. */
 export interface IncrementalPcaFitChannels {
   readonly 'solver/seen': CountSteps
@@ -141,30 +155,37 @@ export const TRUNCATED_SVD_FIT: ChannelTable<TruncatedSvdFitChannels> = {
 
 /** What factor analysis records at each EM step. */
 export interface FactorAnalysisFitChannels {
+  readonly 'solver/change': RealSteps
   readonly 'solver/logLikelihood': RealSteps
   readonly 'solver/components': TensorSteps
 }
 
 /** The fit channels of `factorAnalysis`. */
 export const FACTOR_ANALYSIS_FIT: ChannelTable<FactorAnalysisFitChannels> = {
+  'solver/change': real('the gain in log likelihood of the step', 'lower'),
   'solver/logLikelihood': real('the log likelihood of the data', 'higher'),
   'solver/components': components('the factor loadings'),
 }
 
 /** What FastICA records. */
 export interface FastIcaFitChannels {
+  readonly 'solver/negentropy': RealSteps
+  readonly 'solver/rounds': CountSteps
   readonly 'solver/change': RealSteps
   readonly 'solver/unmixing': TensorSteps
 }
 
 /** The fit channels of `fastIca`. */
 export const FAST_ICA_FIT: ChannelTable<FastIcaFitChannels> = {
+  'solver/negentropy': real('the approximate negentropy of the sources', 'higher'),
+  'solver/rounds': onlyWhen('algorithm deflation', integer('fixed-point iterations that found the component')),
   'solver/change': real('how far the unmixing rows turned this step (large before the first)'),
   'solver/unmixing': float64('the unmixing matrix of the whitened data', 'components', 'whitened'),
 }
 
 /** What NMF records at each update. */
 export interface NmfFitChannels {
+  readonly 'solver/change': RealSteps
   readonly 'solver/error': RealSteps
   readonly 'solver/components': TensorSteps
   readonly 'solver/weights': TensorSteps
@@ -172,6 +193,7 @@ export interface NmfFitChannels {
 
 /** The fit channels of `nmf`. */
 export const NMF_FIT: ChannelTable<NmfFitChannels> = {
+  'solver/change': real('the fall in error since the last check over the starting error', 'lower'),
   'solver/error': real('the beta divergence between the data and W H', 'lower'),
   'solver/components': components('the non-negative components H'),
   'solver/weights': float64('the non-negative weights W', 'rows', 'components'),
@@ -197,6 +219,7 @@ export const MINI_BATCH_NMF_FIT: ChannelTable<MiniBatchNmfFitChannels> = {
 
 /** What latent Dirichlet allocation records at each step. */
 export interface LdaFitChannels {
+  readonly 'solver/change': RealSteps
   readonly 'solver/bound': RealSteps
   readonly 'solver/perplexity': RealSteps
   readonly 'solver/components': TensorSteps
@@ -205,6 +228,7 @@ export interface LdaFitChannels {
 
 /** The fit channels of `latentDirichletAllocation`. */
 export const LDA_FIT: ChannelTable<LdaFitChannels> = {
+  'solver/change': real('how far the perplexity moved since it was last compared', 'lower'),
   'solver/bound': real('the variational lower bound on the log-likelihood of the corpus', 'higher'),
   'solver/perplexity': real('exp(-bound / words) of the corpus', 'lower'),
   'solver/components': float64('the topic-word parameters (lambda)', 'topics', 'words'),

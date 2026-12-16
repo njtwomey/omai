@@ -20,6 +20,7 @@ import {
   type ChannelTable,
   type CountSteps,
   onceChannel,
+  onlyWhen,
   type RealSteps,
   stepChannels,
   type TensorSteps,
@@ -80,7 +81,7 @@ export interface LloydFitChannels {
 /** The fit channels of {@link LloydFitChannels}. */
 export const LLOYD_FIT: ChannelTable<LloydFitChannels> = {
   'solver/inertia': real('the sum of squared distances of the rows to their centres', 'lower'),
-  'solver/moved': real('the squared distance the centres moved (-1 before the first step)'),
+  'solver/moved': real('the squared distance the centres moved (none before the first step)'),
   'solver/centres': float64('the cluster centres', 'clusters', 'features'),
   'solver/labels': int32('the cluster of each row', 'rows'),
 }
@@ -116,18 +117,21 @@ export const BISECTING_FIT: ChannelTable<BisectingFitChannels> = {
 
 /** What kernel k-means records. */
 export interface KernelKMeansFitChannels {
+  readonly 'solver/moved': RealSteps
   readonly 'solver/inertia': RealSteps
   readonly 'solver/labels': TensorSteps<'int32'>
 }
 
 /** The fit channels of `kernelKMeans`. */
 export const KERNEL_KMEANS_FIT: ChannelTable<KernelKMeansFitChannels> = {
+  'solver/moved': real('the rows that changed cluster', 'lower'),
   'solver/inertia': real('the sum of squared feature-space distances to the cluster means', 'lower'),
   'solver/labels': int32('the cluster of each row', 'rows'),
 }
 
 /** What constrained k-means records. */
 export interface CopKMeansFitChannels {
+  readonly 'solver/moved': RealSteps
   readonly 'solver/inertia': RealSteps
   readonly 'solver/relaxed': CountSteps
   readonly 'solver/centres': TensorSteps
@@ -136,6 +140,7 @@ export interface CopKMeansFitChannels {
 
 /** The fit channels of `copKMeans`. */
 export const COP_KMEANS_FIT: ChannelTable<CopKMeansFitChannels> = {
+  'solver/moved': real('the rows that changed cluster', 'lower'),
   'solver/inertia': real('the sum of squared distances of the rows to their centres', 'lower'),
   'solver/relaxed': integer('rows placed against a constraint'),
   'solver/centres': float64('the cluster centres', 'clusters', 'features'),
@@ -153,13 +158,14 @@ export interface FuzzyFitChannels {
 /** The fit channels of `fuzzyCMeans`. */
 export const FUZZY_FIT: ChannelTable<FuzzyFitChannels> = {
   'solver/objective': real('the sum of u^m d^2', 'lower'),
-  'solver/shift': real('the largest distance a centre moved (-1 before the first step)'),
+  'solver/shift': real('the largest distance a centre moved (none before the first step)'),
   'solver/centres': float64('the cluster centres', 'clusters', 'features'),
   'solver/memberships': float64('the degree of membership of each row in each cluster', 'rows', 'clusters'),
 }
 
 /** What the k-medoids searches record. */
 export interface MedoidFitChannels {
+  readonly 'solver/improvement': RealSteps
   readonly 'solver/cost': RealSteps
   readonly 'solver/medoids': TensorSteps<'int32'>
   readonly 'solver/labels': TensorSteps<'int32'>
@@ -167,6 +173,7 @@ export interface MedoidFitChannels {
 
 /** The fit channels of `kMedoids`. */
 export const MEDOID_FIT: ChannelTable<MedoidFitChannels> = {
+  'solver/improvement': onlyWhen('method pam', real('the fall in cost of the last round of exchanges', 'lower')),
   'solver/cost': real('the total dissimilarity of the rows to their medoids', 'lower'),
   'solver/medoids': int32('the rows that are medoids', 'clusters'),
   'solver/labels': int32('the nearest medoid of each row', 'rows'),
@@ -229,7 +236,7 @@ export const HDBSCAN_FIT: ChannelTable<HdbscanFitChannels> = {
   'tree/height': real('the mutual reachability distance of the merge just made'),
   'tree/size': integer('the size of the cluster the merge just made'),
   'condense/split': integer('1 when the tree node just visited split into two clusters, else 0'),
-  'condense/lambda': real('1 / distance at the tree node just visited (-1 when the distance is 0)'),
+  'condense/lambda': real('1 / distance at the tree node just visited (none when the distance is 0)'),
   'condense/clusters': integer('clusters of the condensed tree so far'),
   'select/cluster': integer('the id of the condensed cluster just visited'),
   'select/stability': real('the stability of that cluster'),
@@ -242,12 +249,14 @@ export const HDBSCAN_FIT: ChannelTable<HdbscanFitChannels> = {
 
 /** What mean shift records. */
 export interface MeanShiftFitChannels {
+  readonly 'solver/shift': RealSteps
   readonly 'solver/moving': CountSteps
   readonly 'solver/seeds': TensorSteps
 }
 
 /** The fit channels of `meanShift`. */
 export const MEAN_SHIFT_FIT: ChannelTable<MeanShiftFitChannels> = {
+  'solver/shift': real('the farthest a seed moved', 'lower'),
   'solver/moving': integer('the seeds still moving'),
   'solver/seeds': float64('the position of every seed', 'seeds', 'features'),
 }
@@ -282,18 +291,24 @@ export const BIRCH_FIT: ChannelTable<BirchFitChannels> = {
 
 /** What affinity propagation records. */
 export interface AffinityFitChannels {
+  readonly 'solver/netSimilarity': RealSteps
+  readonly 'solver/change': RealSteps
   readonly 'solver/exemplars': CountSteps
   readonly 'solver/labels': TensorSteps<'int32'>
 }
 
 /** The fit channels of `affinityPropagation`. */
 export const AFFINITY_FIT: ChannelTable<AffinityFitChannels> = {
+  'solver/netSimilarity': real('the summed similarity of the rows to their exemplars', 'higher'),
+  'solver/change': real('the largest change of a message', 'lower'),
   'solver/exemplars': integer('the number of rows that are exemplars now'),
   'solver/labels': int32('the exemplar each row follows', 'rows'),
 }
 
 /** What spectral biclustering records as it clusters the rows, then the columns. */
 export interface BiclusteringFitChannels {
+  readonly 'solver/inertia': RealSteps
+  readonly 'solver/shift': RealSteps
   readonly 'solver/rowInertia': RealSteps
   readonly 'solver/columnInertia': RealSteps
   readonly 'solver/stage': CountSteps
@@ -303,6 +318,8 @@ export interface BiclusteringFitChannels {
 
 /** The fit channels of `spectralBiclustering`. */
 export const BICLUSTERING_FIT: ChannelTable<BiclusteringFitChannels> = {
+  'solver/inertia': real('the inertia of the side being clustered', 'lower'),
+  'solver/shift': real('the squared distance the centres of that side moved', 'lower'),
   'solver/rowInertia': real('the squared distance of the rows to their centres', 'lower'),
   'solver/columnInertia': real('the squared distance of the columns to their centres', 'lower'),
   'solver/stage': integer('0 while the rows are being clustered, 1 while the columns are'),

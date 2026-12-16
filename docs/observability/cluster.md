@@ -73,6 +73,7 @@ Status: fixed in "cluster, decomposition: a state that leaves the finite numbers
 
 ### C-F02. No stop value on the tape for seven methods and no objective for two (O-F02; R3.stop 7 rows, R3.objective 2)
 
+Status: fixed. Kernel and COP k-means log `moved` (rows that changed cluster), PAM `improvement` (the fall in cost of the last round of exchanges), mean shift `shift`, affinity propagation `netSimilarity` and `change`, spectral biclustering `inertia` and `shift` of the side being clustered; all are typed channels. No row of the domain is exempt from R3 now.
 - **Value** medium-high (a viewer cannot see how far a run is from stopping). **Cost** S for the label-change methods, M for affinity propagation. **Size** 7 rows.
 - **Evidence.** PAM and k-medoids stop on a flag, a swap round with no improvement (`medoids.ts:209`); kernel k-means and COP stop on `changed`, a boolean (`kmeans-variants.ts:534`, `constrained.ts:183`); affinity propagation stops on `stable` (`exemplar.ts:162`) and logs only the exemplar count, no net similarity and no message change; mean shift stops when no seed moves (`density.ts:1329`) and logs the count of moving seeds (`:1290`), not a shift; spectral biclustering logs two inertias and a stage (`bicluster-algorithms.ts:256`) and its stop is the column stage's. Lloyd's `moved` is a squared centre shift, not a count of rows that changed label, so the label-change methods have no number the Lloyd family has.
 - **Fix.** Log `moved` as the count of rows that changed label in kernel and COP (tag `change`), the number of improving swaps in PAM, the largest seed displacement in mean shift, the net similarity (objective) and the largest message change (change) in affinity propagation; in biclustering tag the active stage's inertia, or log one `inertia` and the stage.
@@ -88,6 +89,7 @@ Status: fixed in "cluster, decomposition: runs that end by their own rule say wh
 
 ### C-F04. Four exported functions run k-means many times and leave no tape (O-F04, O-F05; R4.end 4 rows)
 
+Status: fixed. The four take `tracer`, `policy` and `parent` and write one step per point through `traceGrid`.
 - **Value** medium (a sweep over `k` cannot be played or inspected). **Cost** M (a path kind: one step per `k`, per reference dataset or per pair of subsamples). **Size** 4 functions.
 - **Evidence.** `kmeansElbow` (`validity.ts:83`), `gapStatistic` (`:131`), `stabilityIndex` (`:221`) and `clusterwiseStability` (`stability.ts:68`) take no tracer. `gapStatistic` and `clusterwiseStability` are indexed as functions; `kmeansElbow` and `stabilityIndex` are not indexed.
 - **Fix.** Take a tracer and log one step per candidate `k` (the inertia, the gap, the stability), as a regularisation path does.
@@ -95,17 +97,20 @@ Status: fixed in "cluster, decomposition: runs that end by their own rule say wh
 
 ### C-F05. A sentinel value inside a numeric series (no rule; checklist M1)
 
+Status: fixed. A series has no value where there is none; OPTICS `reachability` the same (the tensor keeps -1).
 - **Value** low-medium. **Cost** S. **Size** 5 schemas.
 - **Evidence.** `moved` is -1 before the first step in the Lloyd schema (`kmeans.ts:203`, `:317`) and in Elkan (`kmeans-variants.ts:201`); `shift` of fuzzy c-means (`fuzzy.ts:99`); `distance` of the bistochastic scaling when it is not finite (`bicluster-normalise.ts:131`); `condense/lambda` of HDBSCAN when the distance is 0 (`density.ts:1030`). The descriptions say so, but a plot of the series draws a drop to -1 where there is no value.
 - **Fix.** Do not emit the metric where it has no value, as FastICA does (`decomposition/ica.ts:117`).
 
 ### C-F06. `converged` is the end of a pipeline, not of a test (D-F02; no rule)
 
+Status: fixed, by the decision taken for dynamics (D-F02): HDBSCAN ends `completed`, with the same reason.
 - **Value** low. **Cost** S. **Size** 2 rows (both HDBSCAN rows).
 - **Evidence.** HDBSCAN returns `converged` when its last phase finishes (`density.ts:1053`), after a fixed number of phases, with no tolerance. Every other `converged` in the folder is a tolerance test. The status word is the owner's decision (D-F02).
 
 ### C-F07. Position in the work has eight names (O-F07; no rule)
 
+Status: left: whether these names should become one is a naming decision for the owner. They are different counts, each the natural axis of its method.
 - **Value** low. **Cost** S. **Size** 8 names.
 - **Evidence.** `clusters` (agglomerative, DBSCAN, HDBSCAN), `subclusters` (BIRCH), `unlabelled` (DBSCAN), `exemplars` (affinity propagation), `height` (agglomerative), `stage` and `hdbscan/phase` (biclustering, HDBSCAN). Each is the natural x-axis of its method and none is a quantity of README 2.8.
 
@@ -131,13 +136,7 @@ Unchanged. The folder needed `solverCase` (6), `estimatorCase` (19) and `pathCas
 
 **What was run.** The case table is `testing/observables-cluster-cases.ts`, the generated exemptions `testing/observables-cluster-exemptions.ts`, the test `lib/cluster/observables.test.ts` (the barrel namespace as `exports`). The data are 12 points in three blobs built with the tensor library, three starting centres all in one blob (so every fit takes steps), an 8 by 6 checker matrix for the biclusterings and a 4 by 3 positive matrix for the scaling; the failure fixtures scale the blobs by 1e200. A row that needs more than the defaults says why in its options: `kernelKMeans` and `meanShift` pass `gamma` and `bandwidth` (C-B1, C-B2), `elkanKMeans` takes `init: 'random'`.
 
-**Exemptions by rule** (29 cases, 13 entries over 3 rules, 11 cases exempt, since the fixes; at the audit 31 entries over 6 rules and 24 cases, with R4.reason on 6, R7.budget on 1 and R7.failure on 11. R0, R1, R2, R5, R6, R8, R9 and R10 pass, and the metadata of the folder is good: directions on every objective, shapes on every tensor).
-
-| rule         | cases | what it is                                                             | id    |
-| ------------ | ----- | ---------------------------------------------------------------------- | ----- |
-| R3.objective | 2     | no objective on the tape (affinity propagation, spectral biclustering) | C-F02 |
-| R3.stop      | 7     | no stop value on the tape                                              | C-F02 |
-| R4.end       | 4     | results-only functions leave no tape                                   | C-F04 |
+**Exemptions by rule**: none left (29 cases; only the metadata floors remain). At the audit there were 31 entries over 6 rules and 24 cases: R3.objective, R3.stop, R4.end, R4.reason, R7.budget and R7.failure, closed by C-F01 to C-F04.
 
 **Shared edits.** Quantity tags in six source files (section 4), which touch no value and no name. The agent index is regenerated and checked and the `@example`s of the touched files pass.
 

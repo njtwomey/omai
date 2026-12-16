@@ -181,17 +181,18 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   // the choice of the number of clusters: functions that return a grid of fits
-  pathCase('kmeansElbow', () => C.kmeansElbow(blobs, [1, 2, 3], key(0), 1)),
-  pathCase('gapStatistic', () => C.gapStatistic(blobs, [1, 2, 3], key(0), { references: 2, nInit: 1 })),
-  pathCase('stabilityIndex', () => C.stabilityIndex(blobs, [2, 3], key(0), { pairs: 2, nInit: 1 })),
-  pathCase('clusterwiseStability', () =>
+  pathCase('kmeansElbow', (tracer, policy) => C.kmeansElbow(blobs, [1, 2, 3], key(0), 1, { tracer, policy })),
+  pathCase('gapStatistic', (tracer, policy) =>
+    C.gapStatistic(blobs, [1, 2, 3], key(0), { references: 2, nInit: 1, tracer, policy }),
+  ),
+  pathCase('stabilityIndex', (tracer, policy) =>
+    C.stabilityIndex(blobs, [2, 3], key(0), { pairs: 2, nInit: 1, tracer, policy }),
+  ),
+  pathCase('clusterwiseStability', (tracer, policy) =>
     C.clusterwiseStability(
       blobs,
       (rows, k) => C.kMeans.with({ nClusters: 3 }).fit({ x: rows }, { key: k }).params.labels,
-      {
-        key: key(0),
-        reps: 3,
-      },
+      { key: key(0), reps: 3, tracer, policy },
     ),
   ),
 ]

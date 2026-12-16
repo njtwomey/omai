@@ -32,15 +32,15 @@ As the audit found them; the fixes since are in the status lines of sections 5 a
 | `cross-decomposition.ts`                        | `plsAlgorithm` and its three estimators                                                                                              | `correlation` and the weights, one component per step (`:218`)                                                                                                 | the same as PCA                                                                                          |
 | `icaSchema` (`ica.ts:66`)                       | `fastIcaAlgorithm` (parallel) and `fastIcaDeflationAlgorithm`                                                                        | `change` (tagged) and `unmixing`                                                                                                                               | no contrast value (P-F03); a shape that does not follow the tape in the deflation (P-F06)                |
 | one loop each                                   | NMF, mini-batch NMF, LDA, factor analysis, robust PCA, Oja's rule, both dictionary learners                                          | each declares its own schema, with a direction on most objectives                                                                                              | stop values (P-F03), non-finite ends (P-F01)                                                             |
-| a method contract                               | `convolutionalDictionaryMethod`                                                                                                      | `cdl/*` paths logged by `ctx.log`                                                                                                                              | the objective has no direction (P-F05)                                                                   |
-| none                                            | `randomProjection`, `sparseCoder`, `plsSvd`, `pcr`, `reducedRankRegression`                                                          | plain `fit`: no tracer, no tape                                                                                                                                | P-F04                                                                                                    |
+| a method contract                               | `convolutionalDictionaryMethod`                                                                                                      | `cdl/*` paths logged by `ctx.log`                                                                                                                              | none                                                                                                     |
+| none                                            | `randomProjection`, `sparseCoder`, `plsSvd`, `pcr`, `reducedRankRegression`                                                          | plain `fit`: one run with its end when a tracer is given (P-F04)                                                                                              | the code of each signal is not logged                                                                    |
 
 ## 3. Judgements: where a rule does not apply
 
 A skip is a permanent judgement with its reason in the row. R3 reaches the methods that iterate towards an optimum; a good part of this folder is closed-form linear algebra with a step per component.
 - **R3, whole (11):** `pcaSvdAlgorithm`, `truncatedSvdAlgorithm`, `pca` and `truncatedSvd` are one SVD or eigen-solve, exposed a component at a time: they iterate nothing, so they have no objective and no stop test. `incrementalPca` folds one batch per step by a closed-form update. `powerPcaAlgorithm`, `sparsePca`, `plsAlgorithm`, `plsRegression`, `plsCanonical` and `cca` find one component per step, each on the residual of the last: each step is its own problem, so there is no objective across steps.
 - **R3.stop (1):** `ojaPca` makes a fixed number of passes by design.
-- Held to R3 in full: NMF, mini-batch NMF, LDA, factor analysis, robust PCA, both dictionary learners and FastICA. Mini-batch NMF, robust PCA and the dictionary learners pass; NMF, LDA and factor analysis are exempt for the stop value and FastICA for the objective (P-F03).
+- Held to R3 in full: NMF, mini-batch NMF, LDA, factor analysis, robust PCA, both dictionary learners and FastICA. All of them pass since P-F03 was fixed.
 
 What `completed` and `converged` mean in this folder: `completed` is the end of a count (components found, batches read, passes, the budget); `converged` is the end of a tolerance test in robust PCA, factor analysis, FastICA, NMF, LDA and the dictionary learners. No method ends `converged` having tested nothing.
 
@@ -84,6 +84,7 @@ Status: fixed in "cluster, decomposition: runs that end by their own rule say wh
 
 ### P-F03. No stop value on the tape for NMF, LDA and factor analysis, and no objective for FastICA (O-F02; R3.stop 4 rows, R3.objective 2)
 
+Status: fixed. NMF, LDA and factor analysis log `change` (the value the stop test reads; LDA with the stop rule off logs the movement of the perplexity since the last evaluation), and FastICA logs `negentropy`, the approximation its fixed point maximises.
 - **Value** medium. **Cost** S. **Size** 6 rows.
 - **Evidence.** NMF stops on the relative decrease of `error` since the last check over the first error (`nmf.ts:203`) and logs only `error`; LDA stops on the change of perplexity (`lda.ts:395`) and logs the perplexity, not its change; factor analysis computes `change` (`probabilistic.ts:451`) and observes only `logLikelihood` (`:460`). Parallel and deflationary FastICA log `change` (tagged) and no contrast value, so the objective of the fixed point is not on the tape (`ica.ts:66`).
 - **Fix.** Observe the `change` the stop test reads (tagged `change`) in the first three; log the mean contrast in FastICA (a negentropy proxy, tagged `objective`).
@@ -91,6 +92,7 @@ Status: fixed in "cluster, decomposition: runs that end by their own rule say wh
 
 ### P-F04. Five estimators fit in one call and leave no tape (O-F04, O-F05; R4.end 5 rows)
 
+Status: fixed. Given a tracer, each of the five writes a one-step run with its end (`traceFit`). The code of each signal is not logged.
 - **Value** low-medium (`sparseCoder` runs a lasso or OMP per signal, which a viewer would want). **Cost** S each. **Size** 5 rows.
 - **Evidence.** `randomProjection` (`random-projection.ts:57`), `sparseCoder` (`sparse-coding.ts:245`), `plsSvd` (`cross-decomposition.ts:432`), `pcr` (`rank-regression.ts:87`) and `reducedRankRegression` (`:269`) have `fit` and no `method` or `session`.
 - **Fix.** Take a tracer; log the code of each signal for `sparseCoder` and the singular values for the SVD-based three.
@@ -98,6 +100,7 @@ Status: fixed in "cluster, decomposition: runs that end by their own rule say wh
 
 ### P-F05. Objectives without a direction (O-F09; R2.direction 3 rows)
 
+Status: fixed for `captured` and the objective of robust PCA; `cdl/objective` is tagged with them in the optim table.
 - **Value** low. **Cost** S. **Size** 3 metrics.
 - **Evidence.** `captured` of Oja's rule (`oja.ts:99`, higher), `objective` of robust PCA (`robust-pca.ts:92`, lower) and `cdl/objective` of the convolutional dictionary method (`optim/convolutional-sparse.ts:478`, lower). The tags this round made R2 apply to the first two.
 - **Fix.** One `direction` each.
@@ -105,17 +108,20 @@ Status: fixed in "cluster, decomposition: runs that end by their own rule say wh
 
 ### P-F06. A declared shape that the tape does not follow (O-F09; R1.schema 1 row)
 
+Status: fixed. The deflationary schema declares `[j, k]`.
 - **Value** low. **Cost** S. **Size** 1 row.
 - **Evidence.** `icaSchema` declares `unmixing` as `[k, k]` (`ica.ts:70`); the deflationary algorithm emits `[j, k]` with `j` the components found so far (`:189`), so the tape has `[0, 2]` and `[1, 2]` before the last step.
 - **Fix.** Declare `['j', 'k']` for the deflation, or emit the full matrix with zero rows.
 
 ### P-F07. Sentinel and duplicate values (no rule; checklist M1)
 
+Status: fixed for `hChange`, which is omitted at the first batch. `batchCost` of online dictionary learning is left: it equals `objective` only at the default monitor, and both are channels a viewer can name.
 - **Value** low. **Cost** S. **Size** 2 rows.
 - **Evidence.** `hChange` of mini-batch NMF is -1 at the first step (`minibatch-nmf.ts:466`), where FastICA omits the metric (`ica.ts:117`); in online dictionary learning `objective` and `batchCost` are one value at the default monitor (`dictionary-learning-online.ts:193`, `:98`), logged twice.
 
 ### P-F08. The work inside a step is not on the tape (no rule)
 
+Status: fixed. Power-iteration PCA logs `rounds` and `change`, deflationary FastICA `rounds` beside its `change`.
 - **Value** medium. **Cost** S. **Size** 2 rows.
 - **Evidence.** `powerPcaAlgorithm` finds one component per step by an inner power iteration of up to `maxIter` rounds (`pca.ts:296`) and FastICA deflation one component per step by an inner fixed point of up to 200 rounds (`ica.ts:167`): the tape shows `k` steps where the work is hundreds of rounds, and not how many each took or whether it converged.
 - **Fix.** Log the inner round count and the last inner change (tagged `change`) per step.
@@ -142,15 +148,7 @@ Unchanged. `bayesianCase` took LDA (the bound counts as the objective for R3), `
 
 **What was run.** The case table is `testing/observables-decomposition-cases.ts`, the generated exemptions `testing/observables-decomposition-exemptions.ts`, the test `lib/decomposition/observables.test.ts` (the barrel namespace as `exports`). The data are built with the tensor library: twelve rows of four smooth columns, a positive 8 by 5 matrix, a corpus of six documents over eight words, a mixture of a sine and a saw, a rank-one matrix with spikes. The failure fixtures use a design of zeros, a design and a positive matrix scaled by 1e200, a constant target and a learning rate of 1e200 (Oja).
 
-**Exemptions by rule** (30 cases, 15 entries over 5 rules, 14 cases exempt, since the fixes; at the audit 29 cases, 48 entries over 8 rules and 27 cases, with R4.reason on 13, R7.budget on 11 and R7.failure on 9. R0, R2.shape, R5, R6, R8, R9 and R10 pass).
-
-| rule         | cases | what it is                                                             | id    |
-| ------------ | ----- | ---------------------------------------------------------------------- | ----- |
-| R1.schema    | 1     | the tape differs from the declared shape (`fastIcaDeflationAlgorithm`) | P-F06 |
-| R2.direction | 3     | a tagged objective with no direction                                   | P-F05 |
-| R3.objective | 2     | no objective on the tape (FastICA, both)                               | P-F03 |
-| R3.stop      | 4     | no stop value on the tape (NMF, LDA twice, factor analysis)            | P-F03 |
-| R4.end       | 5     | plain estimators leave no tape                                         | P-F04 |
+**Exemptions by rule**: none left (30 cases; only the metadata floors remain). At the audit there were 29 cases, 48 entries over 8 rules and 27 cases, closed by P-F01 to P-F08.
 
 **Shared edits.** Quantity tags in nine source files (section 4), which touch no value and no name. The agent index is regenerated and checked and the `@example`s of the touched files pass.
 

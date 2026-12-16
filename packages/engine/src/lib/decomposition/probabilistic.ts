@@ -504,6 +504,7 @@ export function factorAnalysisAlgorithm(x: TensorLike, k: number, tol = 1e-2): A
     schema: channels({
       metrics: {
         logLikelihood: { description: 'the log likelihood of the data', direction: 'higher', quantity: 'objective' },
+        change: { description: 'the gain in log likelihood of this step', direction: 'lower', quantity: 'change' },
       },
       tensors: { components: { role: 'state', description: 'the factor loadings', shape: ['k', 'd'] } },
     }),
@@ -541,7 +542,10 @@ export function factorAnalysisAlgorithm(x: TensorLike, k: number, tol = 1e-2): A
         ? toleranceStop('the log likelihood gained less than the tolerance', s.change, tol)
         : undefined,
     observe: (s) => ({
-      metrics: s.components.length === 0 ? {} : { logLikelihood: s.logLikelihood },
+      metrics: {
+        ...(s.components.length === 0 ? {} : { logLikelihood: s.logLikelihood }),
+        ...(s.change === Number.MAX_VALUE ? {} : { change: s.change }),
+      },
       tensors: { components: { role: 'state', value: s.components.flat(), shape: [s.components.length, d] } },
     }),
     serialise: (s) => stateToJson(s),
