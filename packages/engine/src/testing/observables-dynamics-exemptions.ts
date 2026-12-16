@@ -45,6 +45,8 @@ export const exemptions: ObservableExemptions = {
         'ensembleKalmanAlgorithm',
         'bootstrapParticleAlgorithm',
         'auxiliaryParticleAlgorithm',
+        'poissonAlgorithm',
+        'heatAlgorithm',
       ],
     },
     {
@@ -69,6 +71,9 @@ export const exemptions: ObservableExemptions = {
         'extendedKalmanAlgorithm',
         'unscentedKalmanAlgorithm',
         'ensembleKalmanAlgorithm',
+        'heatAlgorithm',
+        'symplecticAlgorithm',
+        'orbitAlgorithm',
       ],
     },
     {
@@ -184,5 +189,10 @@ export const exemptions: ObservableExemptions = {
     ['peltAlgorithm', 1, 0, 1, 0],
     ['binarySegmentationAlgorithm', 2, 0, 0, 0],
     ['emAlgorithm', 1, 0, 0, 0],
+    ['poissonAlgorithm', 1, 0, 0, 0],
+    ['heatAlgorithm', 0, 0, 0, 0],
+    ['symplecticAlgorithm', 0, 0, 0, 0],
+    ['orbitAlgorithm', 0, 0, 0, 0],
+    ['continuationAlgorithm', 0, 0, 0, 1],
   ],
 }

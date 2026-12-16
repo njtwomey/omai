@@ -43,6 +43,8 @@ const rootFinding =
   'it solves F(x) = 0: there is no objective, and a residual norm is not a first-order stationarity measure (README 2.8 leaves residual norms untagged)'
 const noObjective = (why: string): Record<string, string> => ({ 'R3.objective': why })
 const neither = (why: string): Record<string, string> => ({ R3: why })
+const linearSystem =
+  'it relaxes a linear system A u = f: there is no objective, and its residual norm is untagged (README 2.8)'
 const passOnce =
   'a filter passes once over its observations: there is no iterate to be stationary at, and it ends when the series does'
 
@@ -524,6 +526,45 @@ export const cases: readonly ObservableCase[] = [
     { skip: neither('a greedy splitting of the series: it has no iterate to be stationary at') },
   ),
   solverCase('emAlgorithm', () => filtering.emAlgorithm(linear, observations)),
+  // the algorithms of the folder that the index leaves out
+  solverCase(
+    'poissonAlgorithm',
+    () =>
+      pde.poissonAlgorithm(() => 2, pde.grid1d(0, 1, 9), [pde.dirichlet(), pde.dirichlet()], {
+        method: 'gauss-seidel',
+        tol: 1e-8,
+      }),
+    { skip: neither(linearSystem) },
+  ),
+  simulationCase('heatAlgorithm', () =>
+    pde.heatAlgorithm(
+      pde.laplacian1d(pde.grid1d(0, 1, 9), pde.dirichlet(), pde.dirichlet()),
+      sin(linspace(0, Math.PI, 9)),
+      {
+        dt: 0.01,
+        tEnd: 0.05,
+      },
+    ),
+  ),
+  simulationCase(
+    'symplecticAlgorithm',
+    () =>
+      ode.symplecticAlgorithm(
+        ode.separableHamiltonian((q) => mul(sum(square(q)), 0.5)),
+        [1],
+        [0],
+        [0, 1],
+        { dt: 0.1 },
+      ).algorithm,
+  ),
+  simulationCase(
+    'orbitAlgorithm',
+    () => dynamics.orbitAlgorithm(dynamics.logisticMap(3), [0.2], { n: 10, transient: 5 }).algorithm,
+  ),
+  simulationCase(
+    'continuationAlgorithm',
+    () => dynamics.continuationAlgorithm((x, p) => add(square(x), p), [-1], -1, { steps: 5 }).algorithm,
+  ),
 ]
 
 /** The indexed algorithms with no case, each with why. */
