@@ -22,7 +22,7 @@ import {
   treePaths,
   type Value,
 } from '../../tensor/index.ts'
-import { metricSeries, type Run, type StepContext } from '../../trace/index.ts'
+import { Log, metricSeries, type Run, type StepContext } from '../../trace/index.ts'
 import { type EstimatorKind, type FittedFacts, type LearnData, requireTargets, type Verbs } from '../estimator.ts'
 
 /** The rows held out of `n` by a fraction (at least one when a fraction is asked for). */
@@ -112,6 +112,17 @@ export function evaluate(
   const prediction = model.apply(state.params, rows.x, { train: false, buffers: state.buffers })
   const out: Record<string, number> = { loss: item(loss(prediction, rows.y)) }
   for (const [name, f] of Object.entries(metrics)) out[name] = f(prediction, rows.y)
+  return out
+}
+
+/**
+ * The subscription that records what {@link curvesOf} reads, of the paths a contract declares: the training loss at
+ * every step, and the validation loss and metrics once an epoch.
+ */
+export function curveLogs(known: Readonly<Record<string, unknown>>): Record<string, ReturnType<typeof Log>> {
+  const out: Record<string, ReturnType<typeof Log>> = { 'train/loss': Log() }
+  for (const path of Object.keys(known))
+    if (path.startsWith('eval/')) out[path] = Log({ every: ['train/epoch/end', 1] })
   return out
 }
 

@@ -4,14 +4,22 @@
  * encoder, which replaces each category by a shrunk mean of the target over its rows.
  */
 
-import { OmaiError } from '../../base/index.ts'
+import { type Json, OmaiError } from '../../base/index.ts'
 import { foldIn } from '../../random/index.ts'
 import { choice, dict, real, type Space } from '../../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { inputNames, keyFor } from '../_shared.ts'
+import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
+import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
 import { defineEstimator, type Estimator, type Fitted } from '../estimator.ts'
 import { kFold, type Splitter, splitIndices, stratifiedKFold } from '../model-selection/splitters.ts'
-import { columnOf, encodeLabels, fromView, matrixView, targetVector } from '../validation.ts'
+import { columnOf, encodeLabels, fromView, type MatrixView, matrixView, targetVector } from '../validation.ts'
+import {
+  CATEGORY_CODE_PREDICT,
+  type CategoryCodePredictChannels,
+  LABEL_CODE_PREDICT,
+  type LabelCodePredictChannels,
+} from './channels.ts'
 import { orderedTargetStatistics } from './ordered-target.ts'
 
 /** How an encoder treats a category it did not see in `fit`. */
@@ -131,6 +139,33 @@ function formatCategory(c: number | null): string {
   return c === null ? 'nan' : String(c)
 }
 
+/**
+ * An encoder with typed observables: `H` its hyperparameters, `P` its parameters, `Q` what a query reports and `V`
+ * its verbs. Nothing is recorded unless switched on.
+ */
+export type EncoderEstimator<H extends object, P extends Json, Q, V = EncoderVerbs> = ObservableDirectEstimator<
+  H & Readonly<Record<string, unknown>>,
+  DirectValue<P, V & { readonly transform: (x: TensorLike) => Tensor }>,
+  TransformerAnswers,
+  NoChannels,
+  Q
+>
+
+/** The category of each value of the rows among those of its feature, -1 for one not seen `[rows, features]`. */
+function categoryCodes(features: readonly FeatureCategories[], m: MatrixView): Int32Array {
+  const d = features.length
+  const out = new Int32Array(m.n * d)
+  for (let i = 0; i < m.n; i++) {
+    for (let j = 0; j < d; j++) out[i * d + j] = categoryIndex(features[j] as FeatureCategories, m.data[i * d + j] ?? 0)
+  }
+  return out
+}
+
+/** The codes as a tensor `[rows, features]`. */
+function codesTensor(codes: Int32Array, rows: number, features: number): Tensor<'int32'> {
+  return fromStorage(codes, [rows, features], 'int32') as Tensor<'int32'>
+}
+
 /** Hyperparameters of {@link oneHotEncoder}. */
 export interface OneHotHyper extends CategoryOptions {
   /** Drop one column per feature: none, the first, or the first of binary features only. */
@@ -175,11 +210,27 @@ export interface EncoderVerbs {
  */
 export function oneHotEncoder(
   hyper: Partial<OneHotHyper> = {},
-): Estimator<OneHotHyper, Fitted<OneHotParams> & EncoderVerbs> {
-  return defineEstimator(
+): EncoderEstimator<OneHotHyper, OneHotParams, CategoryCodePredictChannels> {
+  const chosen = {
+    drop: hyper.drop ?? 'none',
+    handleUnknown: hyper.handleUnknown ?? 'error',
+    ...(hyper.categories === undefined ? {} : { categories: hyper.categories }),
+    ...(hyper.minFrequency === undefined ? {} : { minFrequency: hyper.minFrequency }),
+    ...(hyper.maxCategories === undefined ? {} : { maxCategories: hyper.maxCategories }),
+  } as OneHotHyper & Readonly<Record<string, unknown>>
+  return observableEstimator<
+    OneHotHyper & Readonly<Record<string, unknown>>,
+    OneHotParams,
+    EncoderVerbs,
+    TransformerAnswers,
+    NoChannels,
+    CategoryCodePredictChannels
+  >(
     {
       name: 'one-hot-encoder',
       kind: 'transformer',
+      defaults: chosen,
+      channels: { fit: NO_CHANNELS, predict: CATEGORY_CODE_PREDICT },
       hyperSpace: (): Space => dict({ drop: choice(['none', 'first', 'if_binary']) }),
       fit: (data, h) => {
         const features = fitCategories(data.x, h)
@@ -190,24 +241,26 @@ export function oneHotEncoder(
         })
         return { features, drop }
       },
-      methods: (p, h) => {
+      chain: (p, h) => {
         const blocks = p.features.map((f, j) => f.nGrouped - (p.drop[j] === null ? 0 : 1))
         const width = blocks.reduce((a, b) => a + b, 0)
         const d = p.features.length
-        return {
-          nFeaturesIn: d,
-          transform: (x) => {
-            const m = matrixView(x, 'oneHotEncoder', { allowNaN: true, nFeatures: d })
+        return (x, step) => {
+          const rows = step('rows', () => matrixView(x, 'oneHotEncoder', { allowNaN: true, nFeatures: d }))
+          const codes = step('codes', () => categoryCodes(p.features, rows()))
+          const transformed = step('transformed', () => {
+            const m = rows()
+            const found = codes()
             const out = new Float64Array(m.n * width)
             for (let i = 0; i < m.n; i++) {
               let offset = 0
               for (let j = 0; j < d; j++) {
                 const f = p.features[j] as FeatureCategories
-                const v = m.data[i * d + j] ?? 0
-                const c = categoryIndex(f, v)
+                const c = found[i * d + j] as number
                 let g: number
                 if (c >= 0) g = f.grouped[c] ?? 0
                 else if (h.handleUnknown === 'error') {
+                  const v = m.data[i * d + j] ?? 0
                   throw new OmaiError('value', `oneHotEncoder: unknown category ${v} in feature ${j}`)
                 } else if (h.handleUnknown === 'infrequent_if_exist' && f.infrequent.length > 0) g = f.nGrouped - 1
                 else g = -1
@@ -216,8 +269,21 @@ export function oneHotEncoder(
                 offset += blocks[j] ?? 0
               }
             }
-            return fromStorage(out, [m.n, width], 'float64')
-          },
+            return fromStorage(out, [m.n, width], 'float64') as Tensor
+          })
+          return {
+            answers: { transformed },
+            channels: { 'query/codes': step('query/codes', () => codesTensor(codes(), rows().n, d)) },
+          }
+        }
+      },
+      verbs: (p, _h, chain) => {
+        const blocks = p.features.map((f, j) => f.nGrouped - (p.drop[j] === null ? 0 : 1))
+        const width = blocks.reduce((a, b) => a + b, 0)
+        const d = p.features.length
+        return {
+          nFeaturesIn: d,
+          transform: (x) => chain(x).answers.transformed(),
           inverseTransform: (x) => {
             const m = matrixView(x, 'oneHotEncoder', { nFeatures: width })
             const out = new Float64Array(m.n * d)
@@ -261,13 +327,7 @@ export function oneHotEncoder(
         }
       },
     },
-    {
-      drop: hyper.drop ?? 'none',
-      handleUnknown: hyper.handleUnknown ?? 'error',
-      ...(hyper.categories === undefined ? {} : { categories: hyper.categories }),
-      ...(hyper.minFrequency === undefined ? {} : { minFrequency: hyper.minFrequency }),
-      ...(hyper.maxCategories === undefined ? {} : { maxCategories: hyper.maxCategories }),
-    },
+    chosen,
   )
 }
 
@@ -303,24 +363,43 @@ export type OrdinalParams = { readonly features: FeatureCategories[] }
  */
 export function ordinalEncoder(
   hyper: Partial<OrdinalHyper> = {},
-): Estimator<OrdinalHyper, Fitted<OrdinalParams> & EncoderVerbs> {
-  return defineEstimator(
+): EncoderEstimator<OrdinalHyper, OrdinalParams, CategoryCodePredictChannels> {
+  const chosen = {
+    handleUnknown: hyper.handleUnknown ?? 'error',
+    unknownValue: hyper.unknownValue ?? Number.NaN,
+    encodedMissingValue: hyper.encodedMissingValue ?? Number.NaN,
+    ...(hyper.categories === undefined ? {} : { categories: hyper.categories }),
+    ...(hyper.minFrequency === undefined ? {} : { minFrequency: hyper.minFrequency }),
+    ...(hyper.maxCategories === undefined ? {} : { maxCategories: hyper.maxCategories }),
+  } as OrdinalHyper & Readonly<Record<string, unknown>>
+  return observableEstimator<
+    OrdinalHyper & Readonly<Record<string, unknown>>,
+    OrdinalParams,
+    EncoderVerbs,
+    TransformerAnswers,
+    NoChannels,
+    CategoryCodePredictChannels
+  >(
     {
       name: 'ordinal-encoder',
       kind: 'transformer',
+      defaults: chosen,
+      channels: { fit: NO_CHANNELS, predict: CATEGORY_CODE_PREDICT },
       fit: (data, h) => ({ features: fitCategories(data.x, h) }),
-      methods: (p, h) => {
+      chain: (p, h) => {
         const d = p.features.length
-        return {
-          nFeaturesIn: d,
-          transform: (x) => {
-            const m = matrixView(x, 'ordinalEncoder', { allowNaN: true, nFeatures: d })
+        return (x, step) => {
+          const rows = step('rows', () => matrixView(x, 'ordinalEncoder', { allowNaN: true, nFeatures: d }))
+          const codes = step('codes', () => categoryCodes(p.features, rows()))
+          const transformed = step('transformed', () => {
+            const m = rows()
+            const found = codes()
             const out = new Float64Array(m.n * d)
             for (let i = 0; i < m.n; i++) {
               for (let j = 0; j < d; j++) {
                 const f = p.features[j] as FeatureCategories
                 const v = m.data[i * d + j] ?? 0
-                const c = categoryIndex(f, v)
+                const c = found[i * d + j] as number
                 if (Number.isNaN(v) && c >= 0) out[i * d + j] = h.encodedMissingValue
                 else if (c >= 0) out[i * d + j] = f.grouped[c] ?? 0
                 else if (h.handleUnknown === 'error') {
@@ -328,8 +407,19 @@ export function ordinalEncoder(
                 } else out[i * d + j] = h.unknownValue
               }
             }
-            return fromStorage(out, [m.n, d], 'float64')
-          },
+            return fromStorage(out, [m.n, d], 'float64') as Tensor
+          })
+          return {
+            answers: { transformed },
+            channels: { 'query/codes': step('query/codes', () => codesTensor(codes(), rows().n, d)) },
+          }
+        }
+      },
+      verbs: (p, _h, chain) => {
+        const d = p.features.length
+        return {
+          nFeaturesIn: d,
+          transform: (x) => chain(x).answers.transformed(),
           inverseTransform: (x) => {
             const m = matrixView(x, 'ordinalEncoder', { allowNaN: true, nFeatures: d })
             const out = new Float64Array(m.n * d)
@@ -348,14 +438,7 @@ export function ordinalEncoder(
         }
       },
     },
-    {
-      handleUnknown: hyper.handleUnknown ?? 'error',
-      unknownValue: hyper.unknownValue ?? Number.NaN,
-      encodedMissingValue: hyper.encodedMissingValue ?? Number.NaN,
-      ...(hyper.categories === undefined ? {} : { categories: hyper.categories }),
-      ...(hyper.minFrequency === undefined ? {} : { minFrequency: hyper.minFrequency }),
-      ...(hyper.maxCategories === undefined ? {} : { maxCategories: hyper.maxCategories }),
-    },
+    chosen,
   )
 }
 
@@ -451,31 +534,60 @@ export interface LabelBinarizerHyper {
  */
 export function labelBinarizer(
   hyper: Partial<LabelBinarizerHyper> = {},
-): Estimator<LabelBinarizerHyper, Fitted<LabelParams> & LabelVerbs> {
-  const h = { negLabel: hyper.negLabel ?? 0, posLabel: hyper.posLabel ?? 1 }
+): EncoderEstimator<LabelBinarizerHyper, LabelParams, LabelCodePredictChannels, LabelVerbs> {
+  const h = { negLabel: hyper.negLabel ?? 0, posLabel: hyper.posLabel ?? 1 } as LabelBinarizerHyper &
+    Readonly<Record<string, unknown>>
   if (!(h.negLabel < h.posLabel)) throw new OmaiError('value', 'labelBinarizer: negLabel must be below posLabel')
-  return defineEstimator(
+  return observableEstimator<
+    LabelBinarizerHyper & Readonly<Record<string, unknown>>,
+    LabelParams,
+    LabelVerbs,
+    TransformerAnswers,
+    NoChannels,
+    LabelCodePredictChannels
+  >(
     {
       name: 'label-binarizer',
       kind: 'transformer',
+      defaults: h,
+      channels: { fit: NO_CHANNELS, predict: LABEL_CODE_PREDICT },
       fit: (data) => ({ classes: [...encodeLabels(data.y ?? data.x, 'labelBinarizer').classes] }),
-      methods: (p, hp) => {
+      chain: (p, hp) => {
         const k = p.classes.length
         const cols = k === 2 ? 1 : k
         const index = new Map(p.classes.map((c, i) => [c, i]))
-        return {
-          classes: p.classes,
-          transform: (y) => {
-            const v = targetVector(y, 'labelBinarizer')
+        return (y, step) => {
+          const values = step('values', () => targetVector(y, 'labelBinarizer'))
+          const codes = step('codes', () => Int32Array.from(values(), (label) => index.get(label) ?? -1))
+          const transformed = step('transformed', () => {
+            const v = values()
+            const found = codes()
             const out = new Float64Array(v.length * cols).fill(hp.negLabel)
             v.forEach((label, i) => {
-              const c = index.get(label)
-              if (c === undefined) throw new OmaiError('value', `labelBinarizer: unseen label ${label}`)
+              const c = found[i] as number
+              if (c < 0) throw new OmaiError('value', `labelBinarizer: unseen label ${label}`)
               if (cols === 1) out[i] = c === 1 ? hp.posLabel : hp.negLabel
               else out[i * cols + c] = hp.posLabel
             })
-            return fromStorage(out, [v.length, cols], 'float64')
-          },
+            return fromStorage(out, [v.length, cols], 'float64') as Tensor
+          })
+          return {
+            answers: { transformed },
+            channels: {
+              'query/codes': step(
+                'query/codes',
+                () => fromStorage(codes(), [values().length], 'int32') as Tensor<'int32'>,
+              ),
+            },
+          }
+        }
+      },
+      verbs: (p, hp, chain) => {
+        const k = p.classes.length
+        const cols = k === 2 ? 1 : k
+        return {
+          classes: p.classes,
+          transform: (y) => chain(y).answers.transformed(),
           inverseTransform: (codes) => {
             const m = matrixView(codes, 'labelBinarizer', { nFeatures: cols })
             const threshold = (hp.negLabel + hp.posLabel) / 2
@@ -656,11 +768,33 @@ function encodeColumn(
  */
 export function targetEncoder(
   hyper: Partial<TargetEncoderHyper> = {},
-): Estimator<TargetEncoderHyper, Fitted<TargetEncoderParams> & EncoderVerbs & { readonly classes: readonly number[] }> {
-  return defineEstimator(
+): EncoderEstimator<
+  TargetEncoderHyper,
+  TargetEncoderParams,
+  CategoryCodePredictChannels,
+  EncoderVerbs & { readonly classes: readonly number[] }
+> {
+  const chosen = {
+    smooth: hyper.smooth ?? 'auto',
+    targetType: hyper.targetType ?? 'auto',
+    nSplits: hyper.nSplits ?? 5,
+    ...(hyper.cv === undefined ? {} : { cv: hyper.cv }),
+    ...(hyper.scheme === undefined ? {} : { scheme: hyper.scheme }),
+    ...(hyper.permutations === undefined ? {} : { permutations: hyper.permutations }),
+  } as TargetEncoderHyper & Readonly<Record<string, unknown>>
+  return observableEstimator<
+    TargetEncoderHyper & Readonly<Record<string, unknown>>,
+    TargetEncoderParams,
+    EncoderVerbs & { readonly classes: readonly number[] },
+    TransformerAnswers,
+    NoChannels,
+    CategoryCodePredictChannels
+  >(
     {
       name: 'target-encoder',
       kind: 'transformer',
+      defaults: chosen,
+      channels: { fit: NO_CHANNELS, predict: CATEGORY_CODE_PREDICT },
       hyperSpace: (): Space => dict({ smooth: real(0, 100) }),
       fit: (data, h, options) => {
         const m = matrixView(data.x, 'targetEncoder', { allowNaN: true })
@@ -753,25 +887,38 @@ export function targetEncoder(
           ...(trainEncoded === undefined ? {} : { trainEncoded }),
         }
       },
-      methods: (p) => {
+      chain: (p) => {
         const d = p.features.length
         const k = p.encodings[0]?.length ?? 1
-        return {
-          classes: p.classes,
-          nFeaturesIn: d,
-          transform: (x) => {
-            const m = matrixView(x, 'targetEncoder', { allowNaN: true, nFeatures: d })
-            const out = new Float64Array(m.n * d * k)
-            for (let i = 0; i < m.n; i++) {
+        return (x, step) => {
+          const rows = step('rows', () => matrixView(x, 'targetEncoder', { allowNaN: true, nFeatures: d }))
+          const codes = step('codes', () => categoryCodes(p.features, rows()))
+          const transformed = step('transformed', () => {
+            const n = rows().n
+            const found = codes()
+            const out = new Float64Array(n * d * k)
+            for (let i = 0; i < n; i++) {
               for (let j = 0; j < d; j++) {
-                const c = categoryIndex(p.features[j] as FeatureCategories, m.data[i * d + j] ?? 0)
+                const c = found[i * d + j] as number
                 for (let t = 0; t < k; t++) {
                   out[i * d * k + j * k + t] = c >= 0 ? (p.encodings[j]?.[t]?.[c] ?? 0) : (p.targetMean[t] ?? 0)
                 }
               }
             }
-            return fromStorage(out, [m.n, d * k], 'float64')
-          },
+            return fromStorage(out, [n, d * k], 'float64') as Tensor
+          })
+          return {
+            answers: { transformed },
+            channels: { 'query/codes': step('query/codes', () => codesTensor(codes(), rows().n, d)) },
+          }
+        }
+      },
+      verbs: (p, _h, chain) => {
+        const d = p.features.length
+        return {
+          classes: p.classes,
+          nFeaturesIn: d,
+          transform: (x) => chain(x).answers.transformed(),
           inverseTransform: () => {
             throw new OmaiError('not-implemented', 'targetEncoder: target encodings are not invertible')
           },
@@ -786,13 +933,6 @@ export function targetEncoder(
         return fromStorage(Float64Array.from(rows.flat()), [rows.length, rows[0]?.length ?? 0], 'float64')
       },
     },
-    {
-      smooth: hyper.smooth ?? 'auto',
-      targetType: hyper.targetType ?? 'auto',
-      nSplits: hyper.nSplits ?? 5,
-      ...(hyper.cv === undefined ? {} : { cv: hyper.cv }),
-      ...(hyper.scheme === undefined ? {} : { scheme: hyper.scheme }),
-      ...(hyper.permutations === undefined ? {} : { permutations: hyper.permutations }),
-    },
+    chosen,
   )
 }

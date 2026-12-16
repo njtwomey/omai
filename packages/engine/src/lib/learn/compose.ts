@@ -11,9 +11,30 @@ import { r2Score } from '../metrics/index.ts'
 import { foldIn } from '../random/index.ts'
 import { dict, type Space } from '../space/index.ts'
 import { asTensor, fromStorage, reshape, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  type Step as QueryStep,
+  steps as querySteps,
+  type Run,
+  runAlgorithm,
+} from '../trace/index.ts'
 import { innerFitOptions, inputNames, keyFor, runOptionsFor } from './_shared.ts'
 import { parametersOf, rowTargetsOf, STAGE_ROWS, stageDataOf, surfaceAndLossOf } from './_stages.ts'
+import { type Chain, NO_CHANNELS, type NoChannels, type PredictChain } from './bases/observable.ts'
+import {
+  type CompositeParticular,
+  type ObservableDirectEstimator,
+  observableComposite,
+} from './bases/observable-direct.ts'
+import {
+  PIPELINE_FIT,
+  PIPELINE_PREDICT,
+  type PipelineFitChannels,
+  type PipelinePredictChannels,
+  TARGET_PREDICT,
+  type TargetPredictChannels,
+} from './channels.ts'
 import {
   type Estimator,
   type EstimatorKind,
@@ -234,6 +255,95 @@ function namesAfter(f: Fitted | undefined, input: readonly string[], d: number):
   return Array.from({ length: d }, (_, j) => `x${j}`)
 }
 
+/** The answers of a pipeline's query: what its verbs return, each present when the pipeline has the verb. */
+export interface PipelineAnswers {
+  readonly predicted?: Tensor
+  readonly proba?: Tensor
+  readonly transformed?: Tensor
+}
+
+/**
+ * A pipeline with typed observables: its fit reports the output of each step, a query what each step makes of the
+ * rows. Nothing is recorded unless switched on.
+ */
+export type PipelineEstimator = ObservableDirectEstimator<
+  PipelineHyper & Readonly<Record<string, unknown>>,
+  FittedPipeline & { readonly run: Run },
+  PipelineAnswers,
+  PipelineFitChannels,
+  PipelinePredictChannels
+>
+
+/** The outputs of the steps side by side, and the column each starts at. */
+function sideBySide(outputs: readonly Tensor[], rows: number): PipelinePredictChannels['query/outputs'] {
+  const views = outputs.map((o) => matrixView(o, 'pipeline', { allowNaN: true, allowInfinite: true }))
+  const offsets = new Int32Array(views.length + 1)
+  views.forEach((v, i) => {
+    offsets[i + 1] = (offsets[i] as number) + v.d
+  })
+  const values = views.length === 0 ? { n: rows, d: 0, data: new Float64Array(0) } : hstackViews(views)
+  return {
+    values: fromView(values) as Tensor<'float64'>,
+    offsets: fromStorage(offsets, [offsets.length], 'int32') as Tensor<'int32'>,
+  }
+}
+
+/** The queries of a fitted pipeline: the rows through each step once, then the final step's answers from them. */
+function pipelineChain(
+  names: readonly string[],
+  built: FittedPipeline,
+): Chain<PipelineAnswers, PipelinePredictChannels> {
+  const fitted = names.map((name) => built.namedSteps[name])
+  const final = fitted[fitted.length - 1]
+  return (x, step) => {
+    const input = step('input', () => fromView(matrixView(x, 'pipeline', { allowNaN: true, allowInfinite: true })))
+    const outputs: QueryStep<Tensor>[] = []
+    let reached: QueryStep<Tensor> = input
+    let beforeLast: QueryStep<Tensor> = input
+    fitted.forEach((f, i) => {
+      if (i === fitted.length - 1) beforeLast = reached
+      const transform = f?.transform
+      if (typeof transform !== 'function') return
+      const from = reached
+      reached = step(`step/${names[i]}`, () => transform(from()))
+      outputs.push(reached)
+    })
+    const ask = (verb: 'predict' | 'predictProba'): ((x: TensorLike) => Tensor) | undefined =>
+      typeof built[verb] === 'function' ? final?.[verb] : undefined
+    const predict = ask('predict')
+    const proba = ask('predictProba')
+    const answers: PredictChain<PipelineAnswers, PipelinePredictChannels>['answers'] = {
+      ...(predict === undefined ? {} : { predicted: step('predicted', () => predict(beforeLast())) }),
+      ...(proba === undefined ? {} : { proba: step('proba', () => proba(beforeLast())) }),
+      ...(typeof built.transform === 'function' ? { transformed: step('transformed', () => reached()) } : {}),
+    }
+    return {
+      answers,
+      channels: {
+        'query/outputs': step('query/outputs', () =>
+          sideBySide(
+            outputs.map((o) => o()),
+            input().shape[0] ?? 0,
+          ),
+        ),
+      },
+    }
+  }
+}
+
+/** A fitted value's answering verbs read from the chain. */
+function answeringVerbs(
+  built: object,
+  chain: (x: TensorLike) => PredictChain<PipelineAnswers, unknown>,
+): Record<string, (x: TensorLike) => Tensor | undefined> {
+  const has = built as Readonly<Record<string, unknown>>
+  const out: Record<string, (x: TensorLike) => Tensor | undefined> = {}
+  if (typeof has['predict'] === 'function') out['predict'] = (x) => chain(x).answers.predicted?.()
+  if (typeof has['predictProba'] === 'function') out['predictProba'] = (x) => chain(x).answers.proba?.()
+  if (typeof has['transform'] === 'function') out['transform'] = (x) => chain(x).answers.transformed?.()
+  return out
+}
+
 /**
  * A chain of steps fitted in order (sklearn.pipeline.Pipeline, with imbalanced-learn's resampler steps): each
  * intermediate step is fitted on the output of the previous ones and transforms for the next (resamplers change the
@@ -260,17 +370,29 @@ function namesAfter(f: Fitted | undefined, input: readonly string[], d: number):
  * p.with({ 'scale.withMean': false }).hyper.steps[1][1].hyper.withMean // => false
  * ```
  */
-export function pipeline(
+export function pipeline(steps: readonly NamedStep[], options: PipelineOptions = {}): PipelineEstimator {
+  return observableComposite(pipelineParts(steps, options))
+}
+
+/** A pipeline as a composite: how it is fitted, revived and queried. */
+function pipelineParts(
   steps: readonly NamedStep[],
-  options: PipelineOptions = {},
-): Estimator<PipelineHyper, FittedPipeline> {
+  options: PipelineOptions,
+): CompositeParticular<
+  PipelineHyper & Readonly<Record<string, unknown>>,
+  FittedPipeline,
+  PipelineAnswers,
+  PipelineFitChannels,
+  PipelinePredictChannels
+> {
   if (steps.length === 0) throw new OmaiError('value', 'pipeline: needs at least one step')
   if (new Set(steps.map(([n]) => n)).size !== steps.length)
     throw new OmaiError('value', 'pipeline: step names must be unique')
   const last = steps[steps.length - 1]?.[1]
   const kind: EstimatorKind = isEstimator(last) ? last.kind : 'transformer'
   const space = stepSpace(steps)
-  const hyper: PipelineHyper = { steps, ...(options.cache === undefined ? {} : { cache: options.cache }) }
+  const hyper = { steps, ...(options.cache === undefined ? {} : { cache: options.cache }) } as PipelineHyper &
+    Readonly<Record<string, unknown>>
 
   const build = (fitted: readonly (Fitted | undefined)[], exposition: readonly Exposition[] = []): FittedPipeline => {
     const finalFitted = fitted[fitted.length - 1]
@@ -358,7 +480,14 @@ export function pipeline(
     kind,
     hyper,
     ...(space === undefined ? {} : { hyperSpace: space }),
-    fit: (data, fitOptions = {}) => {
+    channels: { fit: PIPELINE_FIT, predict: PIPELINE_PREDICT },
+    chain: (built) =>
+      pipelineChain(
+        steps.map(([n]) => n),
+        built,
+      ),
+    verbs: (built, chain) => answeringVerbs(built, chain) as Partial<FittedPipeline>,
+    fit: (data, fitOptions, report) => {
       const explain = fitOptions.explain !== false
       const rowsLimit = Math.max(0, Math.floor(options.explainRows ?? STAGE_ROWS))
       const targets = explain ? rowTargetsOf(data, kind) : undefined
@@ -414,22 +543,32 @@ export function pipeline(
               },
             ]
           }
+          // The step's channels: its index, and the rows as it leaves them.
+          const reported = (next: PipelineState): PipelineState => {
+            report.at(next.index)('step', () => next.index)
+            report.at(next.index)('output', () => ({
+              values: fromView(
+                matrixView(next.data.x, 'pipeline', { allowNaN: true, allowInfinite: true }),
+              ) as Tensor<'float64'>,
+            }))
+            return next
+          }
           if (step === 'passthrough')
-            return {
+            return reported({
               index: s.index + 1,
               data: s.data,
               fitted: [...s.fitted, undefined],
               stages: stageOf('transformer', s.data.x, (i) => [...i], []),
-            }
+            })
           if (isResampler(step)) {
             if (isLast) throw new OmaiError('value', 'pipeline: a resampler cannot be the last step')
             const r = step.fitResample(s.data, inner)
-            return {
+            return reported({
               index: s.index + 1,
               data: { x: r.x, y: r.y },
               fitted: [...s.fitted, undefined],
               stages: stageOf('resampler', r.x, (i) => [...i], [], r.y === undefined ? {} : { y: r.y }),
-            }
+            })
           }
           const { fitted, out } = fitStep(step, s.data, inner, isLast, hyper.cache)
           let stages = s.stages
@@ -458,12 +597,12 @@ export function pipeline(
               )
             }
           }
-          return {
+          return reported({
             index: s.index + 1,
             data: out === undefined ? s.data : { ...s.data, x: out },
             fitted: [...s.fitted, fitted],
             stages,
-          }
+          })
         },
         done: (s) => (s.index >= steps.length ? 'completed' : undefined),
         observe: (s) => ({
@@ -516,7 +655,7 @@ export function pipeline(
         }),
       )
     },
-    with: (changes) => pipeline(routeChanges(steps, changes), options),
+    with: (changes) => pipelineParts(routeChanges(steps, changes), options),
   }
 }
 
@@ -533,7 +672,7 @@ export function pipeline(
  * makePipeline(standardScaler(), minMaxScaler()).hyper.steps.map(([n]) => n) // => ['standard-scaler', 'min-max-scaler']
  * ```
  */
-export function makePipeline(...steps: readonly Step[]): Estimator<PipelineHyper, FittedPipeline> {
+export function makePipeline(...steps: readonly Step[]): PipelineEstimator {
   const seen = new Map<string, number>()
   return pipeline(
     steps.map((s) => {
@@ -814,6 +953,21 @@ export interface TransformedTargetHyper {
   readonly inverseFunc?: (y: number) => number
 }
 
+/** A fitted transformed-target regressor: the fitted regressor's facts, predicting on the original scale. */
+export type FittedTransformedTarget = Fitted<{ readonly regressor: Json; readonly transformer: Json }>
+
+/**
+ * A transformed-target regressor with typed observables: a query reports the regressor's prediction before the
+ * inverse. Nothing is recorded unless switched on.
+ */
+export type TransformedTargetEstimator = ObservableDirectEstimator<
+  TransformedTargetHyper & Readonly<Record<string, unknown>>,
+  FittedTransformedTarget & { readonly run: Run },
+  { readonly predicted: Tensor },
+  NoChannels,
+  TargetPredictChannels
+>
+
 /**
  * Fit a regressor on transformed targets and map its predictions back (sklearn.compose.TransformedTargetRegressor):
  * with a transformer (fitted on y as a column) or a function pair (checked to invert on the training targets).
@@ -839,9 +993,20 @@ export interface TransformedTargetHyper {
  * toFlat(t.fit({ x: [[0], [0]], y: [1, 100] }).predict([[0]])) // => [10.000000000000002]
  * ```
  */
-export function transformedTargetRegressor(
+export function transformedTargetRegressor(hyper: TransformedTargetHyper): TransformedTargetEstimator {
+  return observableComposite(transformedTargetParts(hyper))
+}
+
+/** A transformed-target regressor as a composite: how it is fitted, revived and queried. */
+function transformedTargetParts(
   hyper: TransformedTargetHyper,
-): Estimator<TransformedTargetHyper, Fitted<{ readonly regressor: Json; readonly transformer: Json }>> {
+): CompositeParticular<
+  TransformedTargetHyper & Readonly<Record<string, unknown>>,
+  FittedTransformedTarget,
+  { readonly predicted: Tensor },
+  NoChannels,
+  TargetPredictChannels
+> {
   const forwardOf =
     (fittedT: Fitted | undefined) =>
     (y: Float64Array): Float64Array => {
@@ -863,17 +1028,30 @@ export function transformedTargetRegressor(
   if ((hyper.func === undefined) !== (hyper.inverseFunc === undefined)) {
     throw new OmaiError('value', 'transformedTargetRegressor: give both func and inverseFunc')
   }
-  const build = (
-    regressor: Fitted,
-    transformer: Fitted | undefined,
-  ): Fitted<{ readonly regressor: Json; readonly transformer: Json }> => {
+  const chains = new WeakMap<FittedTransformedTarget, Chain<{ readonly predicted: Tensor }, TargetPredictChannels>>()
+  const build = (regressor: Fitted, transformer: Fitted | undefined): FittedTransformedTarget => {
     const inverse = inverseOf(transformer)
-    const predict = (x: TensorLike): Tensor => {
-      const p = Float64Array.from(toFlat(requireVerb(regressor, 'predict', 'transformedTargetRegressor')(x)))
-      const back = inverse(p)
-      return fromStorage(back, [back.length], 'float64')
+    const chain: Chain<{ readonly predicted: Tensor }, TargetPredictChannels> = (x, step) => {
+      const inner = step('inner', () =>
+        Float64Array.from(toFlat(requireVerb(regressor, 'predict', 'transformedTargetRegressor')(x))),
+      )
+      return {
+        answers: {
+          predicted: step('predicted', () => {
+            const back = inverse(inner())
+            return fromStorage(back, [back.length], 'float64') as Tensor
+          }),
+        },
+        channels: {
+          'query/score': step(
+            'query/score',
+            () => fromStorage(inner(), [inner().length], 'float64') as Tensor<'float64'>,
+          ),
+        },
+      }
     }
-    return {
+    const predict = (x: TensorLike): Tensor => chain(x, querySteps()).answers.predicted()
+    const built: FittedTransformedTarget = {
       estimator: 'transformed-target-regressor',
       kind: 'regressor',
       params: { regressor: regressor.params, transformer: transformer?.params ?? null },
@@ -887,15 +1065,20 @@ export function transformedTargetRegressor(
       ...(regressor.nFeaturesIn === undefined ? {} : { nFeaturesIn: regressor.nFeaturesIn }),
       ...(regressor.featureImportances === undefined ? {} : { featureImportances: regressor.featureImportances }),
     }
+    chains.set(built, chain)
+    return built
   }
   return {
     name: 'transformed-target-regressor',
     kind: 'regressor',
-    hyper,
+    hyper: hyper as TransformedTargetHyper & Readonly<Record<string, unknown>>,
     ...(hyper.regressor.hyperSpace === undefined
       ? {}
       : { hyperSpace: dict({ regressor: hyper.regressor.hyperSpace }) }),
-    fit: (data, fitOptions = {}) => {
+    channels: { fit: NO_CHANNELS, predict: TARGET_PREDICT },
+    chain: (built) => chains.get(built) as Chain<{ readonly predicted: Tensor }, TargetPredictChannels>,
+    verbs: () => ({}),
+    fit: (data, fitOptions) => {
       const y = targetVector(requireTargets(data, 'transformedTargetRegressor'), 'transformedTargetRegressor')
       const key = keyFor(fitOptions, 'transformedTargetRegressor')
       const transformer = hyper.transformer?.fit(
@@ -932,7 +1115,7 @@ export function transformedTargetRegressor(
       )
       const regressor = routed[0]?.[1]
       const transformer = routed[1]?.[1]
-      return transformedTargetRegressor({
+      return transformedTargetParts({
         ...hyper,
         regressor: isEstimator(regressor) ? regressor : hyper.regressor,
         ...(isEstimator(transformer) ? { transformer } : {}),

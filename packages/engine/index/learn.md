@@ -4,13 +4,14 @@
 
 The toolkit around models, scikit-learn style: the estimator protocol, preprocessing (scalers, encoders, imputers), composition (pipelines, column transformers), model selection (cross-validation, searches), calibration, conformal prediction, active learning and privacy. Explanation lives in `explain`, fairness in `fairness`.
 
-180 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+183 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## learn
 
 Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [learn/top.md](learn/top.md).
 
+- `channels.ts`: The typed channels of the learning estimators.
 - `conformal.ts`: Conformal prediction: split, cross and adaptive prediction sets. Names: `adaptiveConformalAlgorithm`, `crossConformalAlgorithm`
 - `drift.ts`: Concept-drift detectors: DDM, EDDM, ADWIN, KSWIN. Names: `adwinAlgorithm`, `ddmAlgorithm`, `eddmAlgorithm`, `kswinAlgorithm`
 - `estimator.ts`: The estimator protocol: hyperparameters, fitted values with verbs, cloning, serialisation. Names: `cloneEstimator`, `defineEstimator`
@@ -69,7 +70,7 @@ Files in `src/lib/learn/bases/`; import from `omai-engine/learn`. One line per n
 
 - `agent.ts`: Agent base: an RL agent learning in an environment, as a session.
 - `iterative.ts`: Iterative base: an estimator whose fit is an Algorithm run live. Names: `iterative`
-- `observable-direct.ts`: Observable surface for one-call estimators: typed, opt-in channels. Names: `observableEstimator`, `observableExplained`
+- `observable-direct.ts`: Observable surface for one-call estimators: typed, opt-in channels. Names: `observableComposite`, `observableEstimator`, `observableExplained`
 - `observable-trainer.ts`: Observable trainer base: network training with typed, opt-in channels. Names: `observableTrainer`
 - `observable.ts`: Observable base: an estimator with typed, opt-in channels. Names: `observable`
 - `sweep.ts`: Sweep and race: run an inner method over a grid of knobs. Names: `sweep`
@@ -94,6 +95,7 @@ Data preprocessing, the `learn.preprocessing` namespace, scikit-learn and imbala
 
 Files in `src/lib/learn/preprocessing/`; import from `omai-engine/learn/preprocessing`. One line per name: [learn/preprocessing.md](learn/preprocessing.md).
 
+- `channels.ts`: The typed channels of the preprocessing transformers.
 - `combined.ts`: `smoteEnn`, `smoteTomek`
 - `encoders.ts`: `labelBinarizer`, `labelEncoder`, `oneHotEncoder`, `ordinalEncoder`, `targetEncoder`
 - `features.ts`: `binarizer`, `functionTransformer`, `interactionFeatures`, `kBinsDiscretizer`, `polynomialFeatures`, `splineFeatures`

@@ -24,6 +24,9 @@ const fromIntercept: readonly Sum[] = [
 
 const small = { epochs: 3, interiorKnots: 3, validationFraction: 0.2 }
 
+/** What a training of a network records with nothing switched on: the losses, and the metric of its kind. */
+const curves = ['train/loss', 'eval/loss']
+
 const ROWS: readonly ChannelRow[] = [
   {
     name: 'additiveClassifier',
@@ -31,6 +34,7 @@ const ROWS: readonly ChannelRow[] = [
     data: { x, y: labels },
     queries,
     sums: [],
+    defaults: [...curves, 'eval/accuracy'],
   },
   {
     name: 'additiveDistribution',
@@ -38,8 +42,16 @@ const ROWS: readonly ChannelRow[] = [
     data: { x, y },
     queries,
     sums: [],
+    defaults: curves,
   },
-  { name: 'additiveRegressor', make: () => additive.additiveRegressor.with(small), data: { x, y }, queries, sums: [] },
+  {
+    name: 'additiveRegressor',
+    make: () => additive.additiveRegressor.with(small),
+    data: { x, y },
+    queries,
+    sums: [],
+    defaults: [...curves, 'eval/rmse'],
+  },
   {
     name: 'gam',
     make: () => additive.gam.with({ terms }),
@@ -72,16 +84,32 @@ describe('what a training of an additive network records', () => {
   const data = { x, y }
   const model = additive.additiveRegressor.with({ ...small, epochs: 4, batchSize: 8 })
 
-  it('is nothing unless switched on, so the training curves come with the channels', () => {
+  const metricsOn = (run: { readonly events: readonly { readonly type: string }[] }): string[] => [
+    ...new Set(run.events.flatMap((e) => (e.type === 'metric' ? [(e as { readonly name?: string }).name ?? ''] : []))),
+  ]
+  const curvesIn = (fitted: { readonly exposition: readonly { readonly kind: string }[] }): unknown =>
+    fitted.exposition.find((r) => r.kind === 'curves')
+
+  it('is its training curves with nothing switched on, and nothing is observed', () => {
     const off = model.fit(data, { key: key(3) })
     expect(off.observed).toEqual({})
-    expect(off.exposition.map((r) => r.kind)).not.toContain('curves')
-    const on = model
-      .withObservables({ fit: { 'train/loss': true, 'eval/loss': true, 'eval/rmse': true } })
-      .fit(data, { key: key(3) })
-    expect(on.exposition.map((r) => r.kind)).toContain('curves')
-    expect(on.observed['train/loss'].steps.shape).toEqual(on.observed['eval/loss'].steps.shape)
+    expect(metricsOn(off.run)).toEqual(['train/loss', 'eval/loss', 'eval/rmse'])
+    expect(curvesIn(off)).toBeDefined()
+    expect(off.exposition.map((r) => r.kind)).toEqual(['dependence', 'curves'])
+    // `explain: false` asks for no records, and records nothing.
+    const bare = model.fit(data, { key: key(3), explain: false })
+    expect([metricsOn(bare.run), bare.exposition]).toEqual([[], []])
+  })
+
+  it('adds what is switched on to the curves, which stay as they were', () => {
+    const off = model.fit(data, { key: key(3) })
+    const on = model.withObservables({ fit: { 'train/gradNorm': true } }).fit(data, { key: key(3) })
+    expect(metricsOn(on.run)).toEqual(['train/loss', 'train/gradNorm', 'eval/loss', 'eval/rmse'])
+    expect(curvesIn(on)).toEqual(curvesIn(off))
+    expect(Object.keys(on.observed)).toEqual(['train/gradNorm'])
     expect(toFlat(on.query(queries).predicted)).toEqual(toFlat(off.query(queries).predicted))
+    const bare = model.withObservables({ fit: { 'train/gradNorm': true } }).fit(data, { key: key(3), explain: false })
+    expect(metricsOn(bare.run)).toEqual(['train/gradNorm'])
   })
 
   it('declares a validation path without validation rows only when it is switched on', () => {
