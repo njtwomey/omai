@@ -12,7 +12,9 @@ import { quantile } from '../../stats/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm } from '../../trace/index.ts'
 import { innerFitOptions, inputNames, keyFor, present, runOptionsFor } from '../_shared.ts'
-import { defineEstimator, type Estimator, type FitOptions, type Fitted, requireVerb } from '../estimator.ts'
+import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
+import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
+import { defineEstimator, type Estimator, type FitOptions, requireVerb } from '../estimator.ts'
 import {
   columnOf,
   fromView,
@@ -23,6 +25,16 @@ import {
   takeRows,
   targetVector,
 } from '../validation.ts'
+import {
+  ITERATIVE_IMPUTER_FIT,
+  ITERATIVE_IMPUTER_PREDICT,
+  type IterativeImputerFitChannels,
+  type IterativeImputerPredictChannels,
+  KNN_IMPUTER_PREDICT,
+  type KnnImputerPredictChannels,
+  MISSING_PREDICT,
+  type MissingPredictChannels,
+} from './channels.ts'
 
 /** The verbs of a fitted imputer. */
 export interface ImputerVerbs {
@@ -34,6 +46,18 @@ export interface ImputerVerbs {
 function isMissing(v: number, marker: number): boolean {
   return Number.isNaN(marker) ? Number.isNaN(v) : v === marker
 }
+
+/**
+ * An imputer with typed observables: `H` its hyperparameters, `P` its parameters, `Q` what a query reports, `F` what
+ * a fit reports and `V` its verbs. Nothing is recorded unless switched on.
+ */
+export type ImputerEstimator<
+  H extends object,
+  P extends Json,
+  Q,
+  F = NoChannels,
+  V extends ImputerVerbs = ImputerVerbs,
+> = ObservableDirectEstimator<H & Readonly<Record<string, unknown>>, DirectValue<P, V>, TransformerAnswers, F, Q>
 
 /** Hyperparameters of {@link missingIndicator}. */
 export interface MissingIndicatorHyper {
@@ -59,6 +83,15 @@ function missingColumns(m: MatrixView, marker: number): number[] {
     }
   }
   return out
+}
+
+/** Which entries of the rows are missing `[rows, features]`. */
+function missingMask(m: MatrixView, marker: number): Tensor<'bool'> {
+  return fromStorage(
+    Uint8Array.from(m.data, (v) => (isMissing(v, marker) ? 1 : 0)),
+    [m.n, m.d],
+    'bool',
+  ) as Tensor<'bool'>
 }
 
 function indicatorView(m: MatrixView, features: readonly number[], marker: number): MatrixView {
@@ -90,21 +123,35 @@ function indicatorView(m: MatrixView, features: readonly number[], marker: numbe
  */
 export function missingIndicator(
   hyper: Partial<MissingIndicatorHyper> = {},
-): Estimator<MissingIndicatorHyper, Fitted<MissingIndicatorParams> & ImputerVerbs> {
-  return defineEstimator(
+): ImputerEstimator<MissingIndicatorHyper, MissingIndicatorParams, MissingPredictChannels> {
+  const chosen = {
+    features: hyper.features ?? 'missing-only',
+    missingValues: hyper.missingValues ?? Number.NaN,
+    errorOnNew: hyper.errorOnNew ?? true,
+  } as MissingIndicatorHyper & Readonly<Record<string, unknown>>
+  return observableEstimator<
+    MissingIndicatorHyper & Readonly<Record<string, unknown>>,
+    MissingIndicatorParams,
+    ImputerVerbs,
+    TransformerAnswers,
+    NoChannels,
+    MissingPredictChannels
+  >(
     {
       name: 'missing-indicator',
       kind: 'transformer',
+      defaults: chosen,
+      channels: { fit: NO_CHANNELS, predict: MISSING_PREDICT },
       fit: (data, h) => {
         const m = matrixView(data.x, 'missingIndicator', { allowNaN: true })
         const features =
           h.features === 'all' ? Array.from({ length: m.d }, (_, j) => j) : missingColumns(m, h.missingValues)
         return { features, nFeatures: m.d }
       },
-      methods: (p, h) => ({
-        nFeaturesIn: p.nFeatures,
-        transform: (x) => {
-          const m = matrixView(x, 'missingIndicator', { allowNaN: true, nFeatures: p.nFeatures })
+      chain: (p, h) => (x, step) => {
+        const rows = step('rows', () => matrixView(x, 'missingIndicator', { allowNaN: true, nFeatures: p.nFeatures }))
+        const transformed = step('transformed', () => {
+          const m = rows()
           if (h.errorOnNew && h.features === 'missing-only') {
             const known = new Set(p.features)
             const fresh = missingColumns(m, h.missingValues).filter((j) => !known.has(j))
@@ -116,18 +163,22 @@ export function missingIndicator(
             }
           }
           return fromView(indicatorView(m, p.features, h.missingValues))
-        },
+        })
+        return {
+          answers: { transformed },
+          channels: { 'query/missing': step('query/missing', () => missingMask(rows(), h.missingValues)) },
+        }
+      },
+      verbs: (p, _h, chain) => ({
+        nFeaturesIn: p.nFeatures,
+        transform: (x) => chain(x).answers.transformed(),
         featureNamesOut: (input) => {
           const names = inputNames(p.nFeatures, input, 'missingIndicator')
           return p.features.map((j) => `missingindicator_${names[j]}`)
         },
       }),
     },
-    {
-      features: hyper.features ?? 'missing-only',
-      missingValues: hyper.missingValues ?? Number.NaN,
-      errorOnNew: hyper.errorOnNew ?? true,
-    },
+    chosen,
   )
 }
 
@@ -185,14 +236,33 @@ function statistic(values: Float64Array, strategy: SimpleImputerHyper['strategy'
  */
 export function simpleImputer(
   hyper: Partial<SimpleImputerHyper> = {},
-): Estimator<
+): ImputerEstimator<
   SimpleImputerHyper,
-  Fitted<SimpleImputerParams> & ImputerVerbs & { readonly inverseTransform: (x: TensorLike) => Tensor }
+  SimpleImputerParams,
+  MissingPredictChannels,
+  NoChannels,
+  ImputerVerbs & { readonly inverseTransform: (x: TensorLike) => Tensor }
 > {
-  return defineEstimator(
+  const chosen = {
+    strategy: hyper.strategy ?? 'mean',
+    fillValue: hyper.fillValue ?? 0,
+    missingValues: hyper.missingValues ?? Number.NaN,
+    addIndicator: hyper.addIndicator ?? false,
+    keepEmptyFeatures: hyper.keepEmptyFeatures ?? false,
+  } as SimpleImputerHyper & Readonly<Record<string, unknown>>
+  return observableEstimator<
+    SimpleImputerHyper & Readonly<Record<string, unknown>>,
+    SimpleImputerParams,
+    ImputerVerbs & { readonly inverseTransform: (x: TensorLike) => Tensor },
+    TransformerAnswers,
+    NoChannels,
+    MissingPredictChannels
+  >(
     {
       name: 'simple-imputer',
       kind: 'transformer',
+      defaults: chosen,
+      channels: { fit: NO_CHANNELS, predict: MISSING_PREDICT },
       hyperSpace: (): Space => dict({ strategy: choice(['mean', 'median', 'most_frequent']) }),
       fit: (data, h) => {
         const m = matrixView(data.x, 'simpleImputer', { allowNaN: true })
@@ -205,13 +275,13 @@ export function simpleImputer(
         }
         return { statistics, indicated: h.addIndicator ? missingColumns(m, h.missingValues) : [] }
       },
-      methods: (p, h) => {
+      chain: (p, h) => {
         const d = p.statistics.length
         const kept = p.statistics.flatMap((s, j) => (s === null ? [] : [j]))
-        return {
-          nFeaturesIn: d,
-          transform: (x) => {
-            const m = matrixView(x, 'simpleImputer', { allowNaN: true, nFeatures: d })
+        return (x, step) => {
+          const rows = step('rows', () => matrixView(x, 'simpleImputer', { allowNaN: true, nFeatures: d }))
+          const transformed = step('transformed', () => {
+            const m = rows()
             const filled = new Float64Array(m.data.length)
             for (let i = 0; i < m.data.length; i++) {
               const v = m.data[i] ?? 0
@@ -219,7 +289,19 @@ export function simpleImputer(
             }
             const out = takeColumns({ n: m.n, d, data: filled }, kept)
             return fromView(h.addIndicator ? hstackViews([out, indicatorView(m, p.indicated, h.missingValues)]) : out)
-          },
+          })
+          return {
+            answers: { transformed },
+            channels: { 'query/missing': step('query/missing', () => missingMask(rows(), h.missingValues)) },
+          }
+        }
+      },
+      verbs: (p, h, chain) => {
+        const d = p.statistics.length
+        const kept = p.statistics.flatMap((s, j) => (s === null ? [] : [j]))
+        return {
+          nFeaturesIn: d,
+          transform: (x) => chain(x).answers.transformed(),
           inverseTransform: (x) => {
             if (!h.addIndicator) throw new OmaiError('value', 'simpleImputer: inverseTransform needs addIndicator')
             const width = kept.length + p.indicated.length
@@ -245,13 +327,7 @@ export function simpleImputer(
         }
       },
     },
-    {
-      strategy: hyper.strategy ?? 'mean',
-      fillValue: hyper.fillValue ?? 0,
-      missingValues: hyper.missingValues ?? Number.NaN,
-      addIndicator: hyper.addIndicator ?? false,
-      keepEmptyFeatures: hyper.keepEmptyFeatures ?? false,
-    },
+    chosen,
   )
 }
 
@@ -301,11 +377,27 @@ function nanEuclidean(a: ArrayLike<number>, b: ArrayLike<number>, d: number): nu
  */
 export function knnImputer(
   hyper: Partial<KnnImputerHyper> = {},
-): Estimator<KnnImputerHyper, Fitted<KnnImputerParams> & ImputerVerbs> {
-  return defineEstimator(
+): ImputerEstimator<KnnImputerHyper, KnnImputerParams, KnnImputerPredictChannels> {
+  const chosen = {
+    nNeighbors: hyper.nNeighbors ?? 5,
+    weights: hyper.weights ?? 'uniform',
+    missingValues: hyper.missingValues ?? Number.NaN,
+    addIndicator: hyper.addIndicator ?? false,
+    keepEmptyFeatures: hyper.keepEmptyFeatures ?? false,
+  } as KnnImputerHyper & Readonly<Record<string, unknown>>
+  return observableEstimator<
+    KnnImputerHyper & Readonly<Record<string, unknown>>,
+    KnnImputerParams,
+    ImputerVerbs,
+    TransformerAnswers,
+    NoChannels,
+    KnnImputerPredictChannels
+  >(
     {
       name: 'knn-imputer',
       kind: 'transformer',
+      defaults: chosen,
+      channels: { fit: NO_CHANNELS, predict: KNN_IMPUTER_PREDICT },
       hyperSpace: (): Space => dict({ nNeighbors: int(1, 30), weights: choice(['uniform', 'distance']) }),
       fit: (data, h) => {
         const m = matrixView(data.x, 'knnImputer', { allowNaN: true })
@@ -314,7 +406,7 @@ export function knnImputer(
         )
         return { rows, indicated: h.addIndicator ? missingColumns(m, h.missingValues) : [] }
       },
-      methods: (p, h) => {
+      chain: (p, h) => {
         const d = p.rows[0]?.length ?? 0
         const fit = p.rows.map((r) => Float64Array.from(r, (v) => (v === null ? Number.NaN : v)))
         const valid = Array.from({ length: d }, (_, j) => fit.some((r) => !Number.isNaN(r[j] ?? Number.NaN)))
@@ -322,57 +414,81 @@ export function knnImputer(
           const v = present(Float64Array.from(fit, (r) => r[j] ?? Number.NaN))
           return v.length === 0 ? 0 : v.reduce((a, b) => a + b, 0) / v.length
         })
-        const kept = valid.flatMap((ok, j) => (ok || h.keepEmptyFeatures ? [j] : []))
+        const kept = keptColumns(p.rows, h.keepEmptyFeatures)
+        const slots = Math.min(h.nNeighbors, fit.length)
+        const impute = (m: MatrixView): { readonly transformed: Tensor; readonly neighbours: Int32Array } => {
+          const neighbours = new Int32Array(m.n * d * slots).fill(-1)
+          const raw = Float64Array.from(m.data, (v) => (isMissing(v, h.missingValues) ? Number.NaN : v))
+          const out = Float64Array.from(raw)
+          for (let i = 0; i < m.n; i++) {
+            const row = raw.subarray(i * d, (i + 1) * d)
+            if (!row.some(Number.isNaN)) continue
+            const dist = fit.map((f) => nanEuclidean(row, f, d))
+            for (let j = 0; j < d; j++) {
+              if (!Number.isNaN(row[j] ?? 0)) continue
+              if (!valid[j]) {
+                out[i * d + j] = 0
+                continue
+              }
+              const donors = fit.flatMap((f, t) => (Number.isNaN(f[j] ?? Number.NaN) ? [] : [t]))
+              if (donors.every((t) => Number.isNaN(dist[t] ?? Number.NaN))) {
+                out[i * d + j] = means[j] ?? 0
+                continue
+              }
+              const k = Math.min(h.nNeighbors, donors.length)
+              const nearest = donors
+                .map((t) => ({ t, dd: dist[t] ?? Number.NaN }))
+                .sort((a, b) => (Number.isNaN(a.dd) ? 1 : Number.isNaN(b.dd) ? -1 : a.dd - b.dd || a.t - b.t))
+                .slice(0, k)
+              nearest.forEach((e, r) => {
+                if (!Number.isNaN(e.dd)) neighbours[(i * d + j) * slots + r] = e.t
+              })
+              const anyZero = nearest.some((e) => e.dd === 0)
+              let sw = 0
+              let s = 0
+              for (const e of nearest) {
+                const w = Number.isNaN(e.dd)
+                  ? 0
+                  : h.weights === 'uniform'
+                    ? 1
+                    : anyZero
+                      ? e.dd === 0
+                        ? 1
+                        : 0
+                      : 1 / e.dd
+                sw += w
+                s += w * (fit[e.t]?.[j] ?? 0)
+              }
+              out[i * d + j] = s / sw
+            }
+          }
+          const imputed = takeColumns({ n: m.n, d, data: out }, kept)
+          const transformed = fromView(
+            h.addIndicator ? hstackViews([imputed, indicatorView(m, p.indicated, h.missingValues)]) : imputed,
+          )
+          return { transformed, neighbours }
+        }
+        return (x, step) => {
+          const rows = step('rows', () => matrixView(x, 'knnImputer', { allowNaN: true, nFeatures: d }))
+          const imputed = step('imputed', () => impute(rows()))
+          return {
+            answers: { transformed: step('transformed', () => imputed().transformed) },
+            channels: {
+              'query/missing': step('query/missing', () => missingMask(rows(), h.missingValues)),
+              'query/neighbours': step(
+                'query/neighbours',
+                () => fromStorage(imputed().neighbours, [rows().n, d, slots], 'int32') as Tensor<'int32'>,
+              ),
+            },
+          }
+        }
+      },
+      verbs: (p, h, chain) => {
+        const d = p.rows[0]?.length ?? 0
+        const kept = keptColumns(p.rows, h.keepEmptyFeatures)
         return {
           nFeaturesIn: d,
-          transform: (x) => {
-            const m = matrixView(x, 'knnImputer', { allowNaN: true, nFeatures: d })
-            const raw = Float64Array.from(m.data, (v) => (isMissing(v, h.missingValues) ? Number.NaN : v))
-            const out = Float64Array.from(raw)
-            for (let i = 0; i < m.n; i++) {
-              const row = raw.subarray(i * d, (i + 1) * d)
-              if (!row.some(Number.isNaN)) continue
-              const dist = fit.map((f) => nanEuclidean(row, f, d))
-              for (let j = 0; j < d; j++) {
-                if (!Number.isNaN(row[j] ?? 0)) continue
-                if (!valid[j]) {
-                  out[i * d + j] = 0
-                  continue
-                }
-                const donors = fit.flatMap((f, t) => (Number.isNaN(f[j] ?? Number.NaN) ? [] : [t]))
-                if (donors.every((t) => Number.isNaN(dist[t] ?? Number.NaN))) {
-                  out[i * d + j] = means[j] ?? 0
-                  continue
-                }
-                const k = Math.min(h.nNeighbors, donors.length)
-                const nearest = donors
-                  .map((t) => ({ t, dd: dist[t] ?? Number.NaN }))
-                  .sort((a, b) => (Number.isNaN(a.dd) ? 1 : Number.isNaN(b.dd) ? -1 : a.dd - b.dd || a.t - b.t))
-                  .slice(0, k)
-                const anyZero = nearest.some((e) => e.dd === 0)
-                let sw = 0
-                let s = 0
-                for (const e of nearest) {
-                  const w = Number.isNaN(e.dd)
-                    ? 0
-                    : h.weights === 'uniform'
-                      ? 1
-                      : anyZero
-                        ? e.dd === 0
-                          ? 1
-                          : 0
-                        : 1 / e.dd
-                  sw += w
-                  s += w * (fit[e.t]?.[j] ?? 0)
-                }
-                out[i * d + j] = s / sw
-              }
-            }
-            const imputed = takeColumns({ n: m.n, d, data: out }, kept)
-            return fromView(
-              h.addIndicator ? hstackViews([imputed, indicatorView(m, p.indicated, h.missingValues)]) : imputed,
-            )
-          },
+          transform: (x) => chain(x).answers.transformed(),
           featureNamesOut: (input) => {
             const names = inputNames(d, input, 'knnImputer')
             return [
@@ -383,13 +499,14 @@ export function knnImputer(
         }
       },
     },
-    {
-      nNeighbors: hyper.nNeighbors ?? 5,
-      weights: hyper.weights ?? 'uniform',
-      missingValues: hyper.missingValues ?? Number.NaN,
-      addIndicator: hyper.addIndicator ?? false,
-      keepEmptyFeatures: hyper.keepEmptyFeatures ?? false,
-    },
+    chosen,
+  )
+}
+
+/** The columns a nearest-neighbour imputer returns: those with a value in some fitted row, or all of them. */
+function keptColumns(rows: readonly (readonly (number | null)[])[], keepEmpty: boolean): number[] {
+  return Array.from({ length: rows[0]?.length ?? 0 }, (_, j) => j).filter(
+    (j) => keepEmpty || rows.some((r) => !Number.isNaN(r[j] ?? Number.NaN)),
   )
 }
 
@@ -492,14 +609,41 @@ export type IterativeImputerParams = {
  */
 export function iterativeImputer(
   hyper: Partial<IterativeImputerHyper> = {},
-): Estimator<IterativeImputerHyper, Fitted<IterativeImputerParams> & ImputerVerbs> {
-  return defineEstimator(
+): ImputerEstimator<
+  IterativeImputerHyper,
+  IterativeImputerParams,
+  IterativeImputerPredictChannels,
+  IterativeImputerFitChannels
+> {
+  const chosen = {
+    estimator: hyper.estimator ?? ridgeImputationModel(),
+    maxIter: hyper.maxIter ?? 10,
+    tol: hyper.tol ?? 1e-3,
+    initialStrategy: hyper.initialStrategy ?? 'mean',
+    imputationOrder: hyper.imputationOrder ?? 'ascending',
+    skipComplete: hyper.skipComplete ?? false,
+    ...(hyper.nNearestFeatures === undefined ? {} : { nNearestFeatures: hyper.nNearestFeatures }),
+    minValue: hyper.minValue ?? Number.NEGATIVE_INFINITY,
+    maxValue: hyper.maxValue ?? Number.POSITIVE_INFINITY,
+    missingValues: hyper.missingValues ?? Number.NaN,
+    addIndicator: hyper.addIndicator ?? false,
+  } as IterativeImputerHyper & Readonly<Record<string, unknown>>
+  return observableEstimator<
+    IterativeImputerHyper & Readonly<Record<string, unknown>>,
+    IterativeImputerParams,
+    ImputerVerbs,
+    TransformerAnswers,
+    IterativeImputerFitChannels,
+    IterativeImputerPredictChannels
+  >(
     {
       name: 'iterative-imputer',
       kind: 'transformer',
+      defaults: chosen,
+      channels: { fit: ITERATIVE_IMPUTER_FIT, predict: ITERATIVE_IMPUTER_PREDICT },
       hyperSpace: (): Space =>
         dict({ maxIter: int(1, 50), imputationOrder: choice(['ascending', 'descending', 'roman', 'arabic']) }),
-      fit: (data, h, options) => {
+      fit: (data, h, options, report) => {
         const raw = matrixView(data.x, 'iterativeImputer', { allowNaN: true })
         const initialEst = simpleImputer({ strategy: h.initialStrategy, missingValues: h.missingValues })
         const initial = initialEst.fit({ x: fromView(raw) })
@@ -589,6 +733,7 @@ export function iterativeImputer(
                   rowSum += Math.abs((next.data[i * d + j] ?? 0) - (st.filled.data[i * d + j] ?? 0))
                 change = Math.max(change, rowSum)
               }
+              if (Number.isFinite(change)) report.at(st.round + 1)('change', () => change)
               return { filled: next, round: st.round + 1, change }
             },
             done: (st) => (st.change < tol ? 'converged' : undefined),
@@ -600,58 +745,57 @@ export function iterativeImputer(
         }
         return { initial: initial.params, steps, nIter, kept, indicated, nFeatures: raw.d }
       },
-      methods: (p, h) => {
+      chain: (p, h) => {
         const initial = simpleImputer({ strategy: h.initialStrategy, missingValues: h.missingValues }).revive(p.initial)
         const models = p.steps.map((s) => ({ ...s, fitted: h.estimator.revive(s.params) }))
-        return {
-          nFeaturesIn: p.nFeatures,
-          transform: (x) => {
-            const raw = matrixView(x, 'iterativeImputer', { allowNaN: true, nFeatures: p.nFeatures })
-            const masked = takeColumns(raw, p.kept)
-            let filled = matrixView(initial.transform(fromView(raw)), 'iterativeImputer')
-            const d = filled.d
-            for (const s of models) {
-              const rows: number[] = []
-              for (let i = 0; i < filled.n; i++)
-                if (isMissing(masked.data[i * d + s.feature] ?? 0, h.missingValues)) rows.push(i)
-              if (rows.length === 0) continue
-              const pred = toFlat(
-                requireVerb(
-                  s.fitted,
-                  'predict',
-                  'iterativeImputer',
-                )(fromView(takeRows(takeColumns(filled, s.predictors), rows))),
-              )
-              const next = Float64Array.from(filled.data)
-              rows.forEach((i, r) => {
-                next[i * d + s.feature] = Math.min(Math.max(pred[r] ?? 0, h.minValue), h.maxValue)
-              })
-              filled = { ...filled, data: next }
-            }
-            return fromView(
-              h.addIndicator ? hstackViews([filled, indicatorView(raw, p.indicated, h.missingValues)]) : filled,
+        const rounds = (raw: MatrixView, start: MatrixView): Tensor => {
+          const masked = takeColumns(raw, p.kept)
+          let filled = start
+          const d = filled.d
+          for (const s of models) {
+            const rows: number[] = []
+            for (let i = 0; i < filled.n; i++)
+              if (isMissing(masked.data[i * d + s.feature] ?? 0, h.missingValues)) rows.push(i)
+            if (rows.length === 0) continue
+            const pred = toFlat(
+              requireVerb(
+                s.fitted,
+                'predict',
+                'iterativeImputer',
+              )(fromView(takeRows(takeColumns(filled, s.predictors), rows))),
             )
-          },
-          featureNamesOut: (input) => {
-            const names = inputNames(p.nFeatures, input, 'iterativeImputer')
-            return [...p.kept.map((j) => names[j] ?? ''), ...p.indicated.map((j) => `missingindicator_${names[j]}`)]
-          },
+            const next = Float64Array.from(filled.data)
+            rows.forEach((i, r) => {
+              next[i * d + s.feature] = Math.min(Math.max(pred[r] ?? 0, h.minValue), h.maxValue)
+            })
+            filled = { ...filled, data: next }
+          }
+          return fromView(
+            h.addIndicator ? hstackViews([filled, indicatorView(raw, p.indicated, h.missingValues)]) : filled,
+          )
+        }
+        return (x, step) => {
+          const rows = step('rows', () => matrixView(x, 'iterativeImputer', { allowNaN: true, nFeatures: p.nFeatures }))
+          const start = step('start', () => matrixView(initial.transform(fromView(rows())), 'iterativeImputer'))
+          return {
+            answers: { transformed: step('transformed', () => rounds(rows(), start())) },
+            channels: {
+              'query/missing': step('query/missing', () => missingMask(rows(), h.missingValues)),
+              'query/initial': step('query/initial', () => fromView(start()) as Tensor<'float64'>),
+            },
+          }
         }
       },
+      verbs: (p, _h, chain) => ({
+        nFeaturesIn: p.nFeatures,
+        transform: (x) => chain(x).answers.transformed(),
+        featureNamesOut: (input) => {
+          const names = inputNames(p.nFeatures, input, 'iterativeImputer')
+          return [...p.kept.map((j) => names[j] ?? ''), ...p.indicated.map((j) => `missingindicator_${names[j]}`)]
+        },
+      }),
     },
-    {
-      estimator: hyper.estimator ?? ridgeImputationModel(),
-      maxIter: hyper.maxIter ?? 10,
-      tol: hyper.tol ?? 1e-3,
-      initialStrategy: hyper.initialStrategy ?? 'mean',
-      imputationOrder: hyper.imputationOrder ?? 'ascending',
-      skipComplete: hyper.skipComplete ?? false,
-      ...(hyper.nNearestFeatures === undefined ? {} : { nNearestFeatures: hyper.nNearestFeatures }),
-      minValue: hyper.minValue ?? Number.NEGATIVE_INFINITY,
-      maxValue: hyper.maxValue ?? Number.POSITIVE_INFINITY,
-      missingValues: hyper.missingValues ?? Number.NaN,
-      addIndicator: hyper.addIndicator ?? false,
-    },
+    chosen,
   )
 }
 

@@ -4,15 +4,18 @@
  * `functionTransformer`, which wraps any function so it composes in a pipeline.
  */
 
-import { OmaiError } from '../../base/index.ts'
+import { type Json, OmaiError } from '../../base/index.ts'
 import { bspline } from '../../numerics/interpolate/index.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
 import { bool, choice, dict, int, type Space } from '../../space/index.ts'
 import { quantile } from '../../stats/index.ts'
 import { fromStorage, linspace, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { inputNames, present } from '../_shared.ts'
+import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
+import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
 import { defineEstimator, type Estimator, type Fitted } from '../estimator.ts'
-import { columnOf, fromView, matrixView } from '../validation.ts'
+import { columnOf, fromView, type MatrixView, matrixView } from '../validation.ts'
+import { BIN_PREDICT, type BinPredictChannels, SPLINE_PREDICT, type SplinePredictChannels } from './channels.ts'
 
 /** The verbs of a fitted feature transformer. */
 export interface FeatureVerbs {
@@ -20,6 +23,18 @@ export interface FeatureVerbs {
   readonly nFeaturesIn: number
   readonly featureNamesOut: (input?: readonly string[]) => string[]
 }
+
+/**
+ * A feature transformer with typed observables: `H` its hyperparameters, `P` its parameters and `Q` what a query
+ * reports. Nothing is recorded unless switched on.
+ */
+export type FeatureEstimator<H extends object, P extends Json, Q> = ObservableDirectEstimator<
+  H & Readonly<Record<string, unknown>>,
+  DirectValue<P, FeatureVerbs>,
+  TransformerAnswers,
+  NoChannels,
+  Q
+>
 
 /** Hyperparameters of {@link polynomialFeatures}. */
 export interface PolynomialHyper {
@@ -231,11 +246,27 @@ export type SplineParams = { readonly knots: number[][]; readonly nSplines: numb
  */
 export function splineFeatures(
   hyper: Partial<SplineHyper> = {},
-): Estimator<SplineHyper, Fitted<SplineParams> & FeatureVerbs> {
-  return defineEstimator(
+): FeatureEstimator<SplineHyper, SplineParams, SplinePredictChannels> {
+  const chosen = {
+    nKnots: hyper.nKnots ?? 5,
+    degree: hyper.degree ?? 3,
+    knots: hyper.knots ?? 'uniform',
+    extrapolation: hyper.extrapolation ?? 'constant',
+    includeBias: hyper.includeBias ?? true,
+  } as SplineHyper & Readonly<Record<string, unknown>>
+  return observableEstimator<
+    SplineHyper & Readonly<Record<string, unknown>>,
+    SplineParams,
+    FeatureVerbs,
+    TransformerAnswers,
+    NoChannels,
+    SplinePredictChannels
+  >(
     {
       name: 'spline-features',
       kind: 'transformer',
+      defaults: chosen,
+      channels: { fit: NO_CHANNELS, predict: SPLINE_PREDICT },
       hyperSpace: (): Space =>
         dict({ nKnots: int(3, 20), degree: int(0, 5), knots: choice(['uniform', 'quantile']), includeBias: bool() }),
       fit: (data, h) => {
@@ -280,7 +311,7 @@ export function splineFeatures(
         }
         return { knots, nSplines: h.extrapolation === 'periodic' ? h.nKnots - 1 : h.nKnots + h.degree - 1 }
       },
-      methods: (p, h) => {
+      chain: (p, h) => {
         const d = p.knots.length
         const k = h.degree
         const ns = p.nSplines
@@ -298,64 +329,88 @@ export function splineFeatures(
           const r = toFlat(splines[j]?.evaluate(values, nu) as Tensor)
           return values.map((_, i) => r.slice(i * ns, (i + 1) * ns))
         }
+        const map = (m: MatrixView): Tensor => {
+          const full = new Float64Array(m.n * d * ns)
+          for (let j = 0; j < d; j++) {
+            const t = p.knots[j] as number[]
+            const xmin = t[k] ?? 0
+            const xmax = t[t.length - k - 1] ?? 0
+            const col = Array.from(columnOf(m, j))
+            let values = col
+            if (h.extrapolation === 'periodic') {
+              const period = xmax - xmin
+              values = col.map((v) => (period > 0 ? xmin + ((((v - xmin) % period) + period) % period) : 0))
+            }
+            const inside = col.map((v) => v >= xmin && v <= xmax)
+            const evalAll = h.extrapolation === 'continue' || h.extrapolation === 'periodic'
+            const idx = col.flatMap((_, i) => (evalAll || inside[i] === true ? [i] : []))
+            if (h.extrapolation === 'error' && idx.length < col.length) {
+              throw new OmaiError('value', `splineFeatures: values beyond the knots in feature ${j}`)
+            }
+            const b = basisAt(
+              j,
+              idx.map((i) => values[i] ?? 0),
+            )
+            idx.forEach((i, r) => {
+              full.set(b[r] as number[], (i * d + j) * ns)
+            })
+            if (h.extrapolation === 'constant' || h.extrapolation === 'linear') {
+              const [fMin = [], fMax = []] = basisAt(j, [xmin, xmax])
+              const [dMin = [], dMax = []] = h.extrapolation === 'linear' ? basisAt(j, [xmin, xmax], 1) : [[], []]
+              // Constant: the basis at the clamped value, every column (at degree 0 the first or last bin is 1).
+              // Linear: the first or last k columns (k + 1 at degree 0 or 1) continued along their slopes.
+              const kk = h.extrapolation === 'constant' ? ns : k <= 1 ? k + 1 : k
+              col.forEach((v, i) => {
+                if (v < xmin) {
+                  for (let s = 0; s < kk; s++) {
+                    full[(i * d + j) * ns + s] =
+                      h.extrapolation === 'linear' ? (fMin[s] ?? 0) + (v - xmin) * (dMin[s] ?? 0) : (fMin[s] ?? 0)
+                  }
+                } else if (v > xmax) {
+                  for (let s = 0; s < kk; s++) {
+                    const c = ns - 1 - s
+                    full[(i * d + j) * ns + c] =
+                      h.extrapolation === 'linear' ? (fMax[c] ?? 0) + (v - xmax) * (dMax[c] ?? 0) : (fMax[c] ?? 0)
+                  }
+                }
+              })
+            }
+          }
+          if (h.includeBias) return fromStorage(full, [m.n, d * ns], 'float64')
+          const out = new Float64Array(m.n * width)
+          let c = 0
+          for (let i = 0; i < m.n; i++) {
+            for (let col = 0; col < d * ns; col++) if ((col + 1) % ns !== 0) out[c++] = full[i * d * ns + col] ?? 0
+          }
+          return fromStorage(out, [m.n, width], 'float64')
+        }
+        const within = (m: MatrixView): Tensor<'bool'> => {
+          const out = new Uint8Array(m.n * d)
+          for (let j = 0; j < d; j++) {
+            const t = p.knots[j] as number[]
+            const xmin = t[k] ?? 0
+            const xmax = t[t.length - k - 1] ?? 0
+            for (let i = 0; i < m.n; i++) {
+              const v = m.data[i * d + j] ?? 0
+              out[i * d + j] = v >= xmin && v <= xmax ? 1 : 0
+            }
+          }
+          return fromStorage(out, [m.n, d], 'bool') as Tensor<'bool'>
+        }
+        return (x, step) => {
+          const rows = step('rows', () => matrixView(x, 'splineFeatures', { nFeatures: d }))
+          return {
+            answers: { transformed: step('transformed', () => map(rows())) },
+            channels: { 'query/inside': step('query/inside', () => within(rows())) },
+          }
+        }
+      },
+      verbs: (p, h, chain) => {
+        const d = p.knots.length
+        const ns = p.nSplines
         return {
           nFeaturesIn: d,
-          transform: (x) => {
-            const m = matrixView(x, 'splineFeatures', { nFeatures: d })
-            const full = new Float64Array(m.n * d * ns)
-            for (let j = 0; j < d; j++) {
-              const t = p.knots[j] as number[]
-              const xmin = t[k] ?? 0
-              const xmax = t[t.length - k - 1] ?? 0
-              const col = Array.from(columnOf(m, j))
-              let values = col
-              if (h.extrapolation === 'periodic') {
-                const period = xmax - xmin
-                values = col.map((v) => (period > 0 ? xmin + ((((v - xmin) % period) + period) % period) : 0))
-              }
-              const inside = col.map((v) => v >= xmin && v <= xmax)
-              const evalAll = h.extrapolation === 'continue' || h.extrapolation === 'periodic'
-              const idx = col.flatMap((_, i) => (evalAll || inside[i] === true ? [i] : []))
-              if (h.extrapolation === 'error' && idx.length < col.length) {
-                throw new OmaiError('value', `splineFeatures: values beyond the knots in feature ${j}`)
-              }
-              const b = basisAt(
-                j,
-                idx.map((i) => values[i] ?? 0),
-              )
-              idx.forEach((i, r) => {
-                full.set(b[r] as number[], (i * d + j) * ns)
-              })
-              if (h.extrapolation === 'constant' || h.extrapolation === 'linear') {
-                const [fMin = [], fMax = []] = basisAt(j, [xmin, xmax])
-                const [dMin = [], dMax = []] = h.extrapolation === 'linear' ? basisAt(j, [xmin, xmax], 1) : [[], []]
-                // Constant: the basis at the clamped value, every column (at degree 0 the first or last bin is 1).
-                // Linear: the first or last k columns (k + 1 at degree 0 or 1) continued along their slopes.
-                const kk = h.extrapolation === 'constant' ? ns : k <= 1 ? k + 1 : k
-                col.forEach((v, i) => {
-                  if (v < xmin) {
-                    for (let s = 0; s < kk; s++) {
-                      full[(i * d + j) * ns + s] =
-                        h.extrapolation === 'linear' ? (fMin[s] ?? 0) + (v - xmin) * (dMin[s] ?? 0) : (fMin[s] ?? 0)
-                    }
-                  } else if (v > xmax) {
-                    for (let s = 0; s < kk; s++) {
-                      const c = ns - 1 - s
-                      full[(i * d + j) * ns + c] =
-                        h.extrapolation === 'linear' ? (fMax[c] ?? 0) + (v - xmax) * (dMax[c] ?? 0) : (fMax[c] ?? 0)
-                    }
-                  }
-                })
-              }
-            }
-            if (h.includeBias) return fromStorage(full, [m.n, d * ns], 'float64')
-            const out = new Float64Array(m.n * width)
-            let c = 0
-            for (let i = 0; i < m.n; i++) {
-              for (let col = 0; col < d * ns; col++) if ((col + 1) % ns !== 0) out[c++] = full[i * d * ns + col] ?? 0
-            }
-            return fromStorage(out, [m.n, width], 'float64')
-          },
+          transform: (x) => chain(x).answers.transformed(),
           featureNamesOut: (input) => {
             const names = inputNames(d, input, 'splineFeatures')
             return names.flatMap((nm) =>
@@ -365,13 +420,7 @@ export function splineFeatures(
         }
       },
     },
-    {
-      nKnots: hyper.nKnots ?? 5,
-      degree: hyper.degree ?? 3,
-      knots: hyper.knots ?? 'uniform',
-      extrapolation: hyper.extrapolation ?? 'constant',
-      includeBias: hyper.includeBias ?? true,
-    },
+    chosen,
   )
 }
 
@@ -424,14 +473,34 @@ export type KBinsParams = { readonly edges: number[][] }
  */
 export function kBinsDiscretizer(
   hyper: Partial<KBinsHyper> = {},
-): Estimator<
-  KBinsHyper,
-  Fitted<KBinsParams> & FeatureVerbs & { readonly inverseTransform: (x: TensorLike) => Tensor }
+): ObservableDirectEstimator<
+  KBinsHyper & Readonly<Record<string, unknown>>,
+  DirectValue<KBinsParams, FeatureVerbs & { readonly inverseTransform: (x: TensorLike) => Tensor }>,
+  TransformerAnswers,
+  NoChannels,
+  BinPredictChannels
 > {
-  return defineEstimator(
+  const chosen = {
+    nBins: hyper.nBins ?? 5,
+    encode: hyper.encode ?? 'ordinal',
+    strategy: hyper.strategy ?? 'quantile',
+    quantileMethod: hyper.quantileMethod ?? 'averaged_inverted_cdf',
+    clip: hyper.clip ?? true,
+    ...(hyper.range === undefined ? {} : { range: hyper.range }),
+  } as KBinsHyper & Readonly<Record<string, unknown>>
+  return observableEstimator<
+    KBinsHyper & Readonly<Record<string, unknown>>,
+    KBinsParams,
+    FeatureVerbs & { readonly inverseTransform: (x: TensorLike) => Tensor },
+    TransformerAnswers,
+    NoChannels,
+    BinPredictChannels
+  >(
     {
       name: 'k-bins-discretizer',
       kind: 'transformer',
+      defaults: chosen,
+      channels: { fit: NO_CHANNELS, predict: BIN_PREDICT },
       hyperSpace: (): Space => dict({ nBins: int(2, 20), strategy: choice(['uniform', 'quantile', 'kmeans']) }),
       fit: (data, h) => {
         const m = matrixView(data.x, 'kBinsDiscretizer')
@@ -484,7 +553,7 @@ export function kBinsDiscretizer(
         }
         return { edges }
       },
-      methods: (p, h) => {
+      chain: (p, h) => {
         const d = p.edges.length
         const nBins = p.edges.map((e) => e.length - 1)
         const width = h.encode === 'onehot' ? nBins.reduce((a, b) => a + b, 0) : d
@@ -499,22 +568,43 @@ export function kBinsDiscretizer(
           for (let i = 1; i < e.length - 1; i++) if ((e[i] ?? 0) <= v) c = i
           return c
         }
+        const codesOf = (m: MatrixView): Int32Array => {
+          const out = new Int32Array(m.n * d)
+          for (let i = 0; i < m.n; i++) {
+            for (let j = 0; j < d; j++) out[i * d + j] = code(j, m.data[i * d + j] ?? 0)
+          }
+          return out
+        }
+        const encode = (codes: Int32Array, n: number): Tensor => {
+          if (h.encode !== 'onehot') return fromStorage(Float64Array.from(codes), [n, d], 'float64')
+          const out = new Float64Array(n * width)
+          for (let i = 0; i < n; i++) {
+            let offset = 0
+            for (let j = 0; j < d; j++) {
+              out[i * width + offset + (codes[i * d + j] as number)] = 1
+              offset += nBins[j] ?? 0
+            }
+          }
+          return fromStorage(out, [n, width], 'float64')
+        }
+        return (x, step) => {
+          const rows = step('rows', () => matrixView(x, 'kBinsDiscretizer', { nFeatures: d }))
+          const codes = step('codes', () => codesOf(rows()))
+          return {
+            answers: { transformed: step('transformed', () => encode(codes(), rows().n)) },
+            channels: {
+              'query/bins': step('query/bins', () => fromStorage(codes(), [rows().n, d], 'int32') as Tensor<'int32'>),
+            },
+          }
+        }
+      },
+      verbs: (p, h, chain) => {
+        const d = p.edges.length
+        const nBins = p.edges.map((e) => e.length - 1)
+        const width = h.encode === 'onehot' ? nBins.reduce((a, b) => a + b, 0) : d
         return {
           nFeaturesIn: d,
-          transform: (x) => {
-            const m = matrixView(x, 'kBinsDiscretizer', { nFeatures: d })
-            const out = new Float64Array(m.n * width)
-            for (let i = 0; i < m.n; i++) {
-              let offset = 0
-              for (let j = 0; j < d; j++) {
-                const c = code(j, m.data[i * d + j] ?? 0)
-                if (h.encode === 'onehot') out[i * width + offset + c] = 1
-                else out[i * d + j] = c
-                offset += nBins[j] ?? 0
-              }
-            }
-            return fromStorage(out, [m.n, width], 'float64')
-          },
+          transform: (x) => chain(x).answers.transformed(),
           inverseTransform: (x) => {
             const m = matrixView(x, 'kBinsDiscretizer', { nFeatures: width })
             const out = new Float64Array(m.n * d)
@@ -542,14 +632,7 @@ export function kBinsDiscretizer(
         }
       },
     },
-    {
-      nBins: hyper.nBins ?? 5,
-      encode: hyper.encode ?? 'ordinal',
-      strategy: hyper.strategy ?? 'quantile',
-      quantileMethod: hyper.quantileMethod ?? 'averaged_inverted_cdf',
-      clip: hyper.clip ?? true,
-      ...(hyper.range === undefined ? {} : { range: hyper.range }),
-    },
+    chosen,
   )
 }
 

@@ -10,7 +10,7 @@
 import type { Json } from '../../base/index.ts'
 import type { Explained } from '../../exposition/index.ts'
 import type { Space } from '../../space/index.ts'
-import type { TensorLike } from '../../tensor/index.ts'
+import type { Tensor, TensorLike } from '../../tensor/index.ts'
 import {
   type ChannelChoices,
   type ChannelTable,
@@ -84,6 +84,8 @@ export interface DirectParticular<H extends Hyper, P extends Json, V extends Ver
   chain(params: P, hyper: H): Chain<A, Q, O>
   /** The plain verbs, reading the chain. */
   verbs(params: P, hyper: H, chain: (x: TensorLike, options?: O) => PredictChain<A, Q>): V
+  /** The transform of the training data, when it is not `transform(data.x)` (cross-fitting). */
+  fitTransform?(fitted: Fitted<P> & V, data: LearnData): Tensor
 }
 
 /** A {@link DirectParticular} whose fit also returns exposition records. */
@@ -217,6 +219,20 @@ function direct<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, 
       predictChosen,
       chainOf(params),
     )
+  const fit = (data: LearnData, options: FitOptions = {}): unknown => {
+    const logs = options.logs ?? chosen.logs
+    let fitted: ExplainedFit<P> | undefined
+    const run = fitTape<F>(p.name, tables.fit, logs, chosen, (report) => {
+      fitted = p.fit(data, hyper, options, report)
+    })
+    const { params, exposition } = fitted as ExplainedFit<P>
+    const observed = observedOn(run, tables.fit, chosen.names, chosen.readUnder(logs))
+    if (!explained) return finish(params, run, observed, {})
+    const facts = base.revive(params)
+    const records = options.explain === false ? exposition : withInputRows(exposition, data, facts.classes, facts.kind)
+    return finish(params, run, observed, { exposition: records })
+  }
+  const crossFit = p.fitTransform
   return {
     name: base.name,
     kind: base.kind,
@@ -226,20 +242,15 @@ function direct<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, 
     withObservables: (next: object) => again(hyper, next),
     with: (changes: Readonly<Record<string, unknown>>) =>
       again(p.update?.(hyper, changes) ?? ({ ...hyper, ...changes } as H), choices),
-    fit: (data: LearnData, options: FitOptions = {}) => {
-      const logs = options.logs ?? chosen.logs
-      let fitted: ExplainedFit<P> | undefined
-      const run = fitTape<F>(p.name, tables.fit, logs, chosen, (report) => {
-        fitted = p.fit(data, hyper, options, report)
-      })
-      const { params, exposition } = fitted as ExplainedFit<P>
-      const observed = observedOn(run, tables.fit, chosen.names, chosen.readUnder(logs))
-      if (!explained) return finish(params, run, observed, {})
-      const facts = base.revive(params)
-      const records =
-        options.explain === false ? exposition : withInputRows(exposition, data, facts.classes, facts.kind)
-      return finish(params, run, observed, { exposition: records })
-    },
+    ...(crossFit === undefined
+      ? {}
+      : {
+          fitTransform: (data: LearnData, options?: FitOptions) => {
+            const fitted = fit(data, options) as Fitted<P> & V
+            return { fitted, transformed: crossFit(fitted, data) }
+          },
+        }),
+    fit,
     revive: (params: Json) =>
       finish(
         params as P,
