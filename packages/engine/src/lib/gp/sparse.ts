@@ -18,7 +18,16 @@ import {
   theta as thetaOf,
   withTheta,
 } from '../kernels/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, matrixView, targetVector } from '../learn/index.ts'
+import {
+  type Chain,
+  type LearnData,
+  matrixView,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+  targetVector,
+} from '../learn/index.ts'
 import { cholesky, solveTriangular } from '../numerics/linalg/index.ts'
 import { boundedSolvers } from '../optim/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
@@ -56,13 +65,14 @@ import {
   channels,
   defineContract,
   derived,
-  Log,
   scalar,
   stateFromJson,
   stateToJson,
+  steps,
   tensor,
 } from '../trace/index.ts'
 import { currentOf, defaultSearchSolver, gradNormOf, lbfgsbSearch, type SearchState } from './_search.ts'
+import { SPARSE_GP_FIT, SPARSE_GP_PREDICT, type SparseGpFitChannels, type SparseGpPredictChannels } from './channels.ts'
 
 /** The approximations: they differ in the diagonal correction of the training covariance and in the predictive variance. */
 export type SparseApproximation = 'sor' | 'dtc' | 'fitc' | 'vfe'
@@ -251,7 +261,8 @@ function unpack(
   return { theta: x.slice(0, p0), noise: Math.exp(x[p0] ?? 0), z }
 }
 
-function verbsOf(params: SparseParams, h: SparseGpHyper): SparseGpVerbs {
+/** A fitted model: its kernel, inducing inputs and factors, and the posterior at any rows. */
+function fittedSparse(params: SparseParams, h: SparseGpHyper) {
   const kernel = params.theta.length === 0 ? h.kernel : withTheta(h.kernel, params.theta)
   const d = params.x[0]?.length ?? 0
   const n = params.y.length
@@ -281,26 +292,53 @@ function verbsOf(params: SparseParams, h: SparseGpHyper): SparseGpVerbs {
     cache = { L, LB, weights }
     return cache
   }
-  const at = (xnew: TensorLike): { mean: Value; variance: Value } => {
+  const at = (xnew: TensorLike): { cross: Value; mean: Value; variance: Value } => {
     const mat = matrixView(xnew, WHO, { nFeatures: d })
     const xs = fromStorage(mat.data, [mat.n, mat.d], 'float64')
     const { L, LB, weights } = factors()
-    const A = solveTriangular(L, transpose(kernel.k(xs, z)), { lower: true })
+    const cross = kernel.k(xs, z)
+    const A = solveTriangular(L, transpose(cross), { lower: true })
     const mean = reshape(matmul(transpose(solveTriangular(LB, A, { lower: true })), weights), [-1])
     const explained = sum(square(solveTriangular(LB, A, { lower: true })), 0)
     const projected = sum(square(A), 0)
     const variance = h.approximation === 'sor' ? explained : add(sub(kernel.diag(xs), projected), explained)
-    return { mean, variance: maximum(variance, 0) }
+    return { cross, mean, variance: maximum(variance, 0) }
   }
-  const meanOf = (xnew: TensorLike): Tensor => primalOf(add(mul(at(xnew).mean, params.yStd), params.yMean))
+  return { kernel, d, at }
+}
+
+/** A prediction as steps: the posterior at the query rows, then the mean, the kernel with the inducing points, spread. */
+function sparseChain(params: SparseParams, h: SparseGpHyper): Chain<RegressorAnswers, SparseGpPredictChannels> {
+  const { at } = fittedSparse(params, h)
+  return (x, step) => {
+    const post = step('posterior', () => at(x))
+    const predicted = step(
+      'predicted',
+      () => primalOf(add(mul(post().mean, params.yStd), params.yMean)) as Tensor<'float64'>,
+    )
+    return {
+      answers: { predicted },
+      channels: {
+        'query/kernel': step('kernel', () => primalOf(post().cross) as Tensor<'float64'>),
+        'query/std': step('std', () => primalOf(mul(sqrt(post().variance), params.yStd)) as Tensor<'float64'>),
+      },
+    }
+  }
+}
+
+function verbsOf(
+  params: SparseParams,
+  h: SparseGpHyper,
+  chain: (x: TensorLike) => PredictChain<RegressorAnswers, SparseGpPredictChannels> = (x) =>
+    sparseChain(params, h)(x, steps()),
+): SparseGpVerbs {
+  const { kernel, d } = fittedSparse(params, h)
+  const meanOf = (xnew: TensorLike): Tensor => chain(xnew).answers.predicted()
   return {
     predict: meanOf,
     predictWithStd: (xnew) => {
-      const r = at(xnew)
-      return {
-        mean: primalOf(add(mul(r.mean, params.yStd), params.yMean)),
-        std: primalOf(mul(sqrt(r.variance), params.yStd)),
-      }
+      const c = chain(xnew)
+      return { mean: c.answers.predicted(), std: c.channels['query/std']() }
     },
     score: (data) => {
       const truth = targetVector(data.y ?? [], WHO)
@@ -385,6 +423,9 @@ export type SparseGpPath = 'gp/bound' | 'gp/hyper' | 'gp/inducing' | 'model/post
  * variance) and `gp/inducing` (the inducing inputs): the points can be watched moving. The probe `model/posterior` is the
  * posterior over the first feature, with the inducing points' values on the mean.
  *
+ * Nothing is recorded unless switched on with `withObservables`. `query(x)` answers `predicted` and reports the kernel
+ * with the inducing points (`query/kernel`) and the standard deviation of the latent function (`query/std`).
+ *
  * @concept sparse-gaussian-processes
  * @index estimator Sparse Gaussian process with inducing points.
  * @example
@@ -397,135 +438,153 @@ export type SparseGpPath = 'gp/bound' | 'gp/hyper' | 'gp/inducing' | 'model/post
  * Math.abs((toFlat(fitted.predict([[3]]))[0] as number) - Math.sin(3)) < 0.1 // => true
  * ```
  */
-export const sparseGp: IterativeEstimator<SparseGpHyper, SparseState, SparseParams, SparseGpVerbs, SparseGpPath> =
-  iterative<SparseGpHyper, SparseState, SparseParams, SparseGpVerbs, SparseGpPath>({
-    name: 'gp/sparse',
-    kind: 'regressor',
-    defaults: {
-      kernel: scaleKernel(rbfKernel(), 1),
-      approximation: 'vfe',
-      inducing: 10,
-      noise: 0.1,
-      optimise: true,
-      optimiseInducing: true,
-      jitter: 1e-6,
-      normalizeY: false,
-      restarts: 0,
-      bounds: [1e-5, 1e5],
-      gradTol: 1e-5,
-      maxIter: 300,
-      solver: defaultSearchSolver,
-    },
-    hyperSpace: (h) =>
-      dict({
-        ...(typeof h.inducing === 'number'
-          ? { inducing: int(2, 200, { default: Math.min(Math.max(h.inducing, 2), 200), label: 'inducing points' }) }
-          : {}),
-        noise: real(1e-6, 10, { log: true, default: Math.min(Math.max(h.noise, 1e-6), 10), label: 'noise variance' }),
-        solver: boundedSolvers.space,
-      }),
-    algorithm: (data, h): Algorithm<SparseState, SparseGpPath> => {
-      const p = prepare(data, h)
-      if (
-        h.approximation !== 'sor' &&
-        h.approximation !== 'dtc' &&
-        h.approximation !== 'fitc' &&
-        h.approximation !== 'vfe'
-      )
-        throw new OmaiError('value', `${WHO}: unknown approximation ${String(h.approximation)}`)
-      const p0 = thetaOf(h.kernel).shape[0] ?? 0
-      const box = packedBox(h, p)
-      const objective = objectiveOf(h, p, p0, null)
-      const frozen = !h.optimiseInducing
-      // With the inducing inputs held, they are boxed to where they start (a degenerate box that L-BFGS-B never moves).
-      const search = lbfgsbSearch({
-        objective,
-        lower: box.lower,
-        upper: box.upper,
+export const sparseGp: ObservableEstimator<
+  SparseGpHyper,
+  SparseState,
+  SparseParams,
+  SparseGpVerbs,
+  SparseGpPath,
+  RegressorAnswers,
+  SparseGpFitChannels,
+  SparseGpPredictChannels
+> = observable<
+  SparseGpHyper,
+  SparseState,
+  SparseParams,
+  SparseGpVerbs,
+  SparseGpPath,
+  RegressorAnswers,
+  SparseGpFitChannels,
+  SparseGpPredictChannels
+>({
+  name: 'gp/sparse',
+  kind: 'regressor',
+  defaults: {
+    kernel: scaleKernel(rbfKernel(), 1),
+    approximation: 'vfe',
+    inducing: 10,
+    noise: 0.1,
+    optimise: true,
+    optimiseInducing: true,
+    jitter: 1e-6,
+    normalizeY: false,
+    restarts: 0,
+    bounds: [1e-5, 1e5],
+    gradTol: 1e-5,
+    maxIter: 300,
+    solver: defaultSearchSolver,
+  },
+  hyperSpace: (h) =>
+    dict({
+      ...(typeof h.inducing === 'number'
+        ? { inducing: int(2, 200, { default: Math.min(Math.max(h.inducing, 2), 200), label: 'inducing points' }) }
+        : {}),
+      noise: real(1e-6, 10, { log: true, default: Math.min(Math.max(h.noise, 1e-6), 10), label: 'noise variance' }),
+      solver: boundedSolvers.space,
+    }),
+  algorithm: (data, h): Algorithm<SparseState, SparseGpPath> => {
+    const p = prepare(data, h)
+    if (
+      h.approximation !== 'sor' &&
+      h.approximation !== 'dtc' &&
+      h.approximation !== 'fitc' &&
+      h.approximation !== 'vfe'
+    )
+      throw new OmaiError('value', `${WHO}: unknown approximation ${String(h.approximation)}`)
+    const p0 = thetaOf(h.kernel).shape[0] ?? 0
+    const box = packedBox(h, p)
+    const objective = objectiveOf(h, p, p0, null)
+    const frozen = !h.optimiseInducing
+    // With the inducing inputs held, they are boxed to where they start (a degenerate box that L-BFGS-B never moves).
+    const search = lbfgsbSearch({
+      objective,
+      lower: box.lower,
+      upper: box.upper,
+      optimise: h.optimise,
+      gradTol: h.gradTol,
+      ...(h.solver === undefined ? {} : { solver: h.solver }),
+      maxIter: h.maxIter,
+      starts: (k) => {
+        const starts = startsFor(h, p, k, p0)
+        if (frozen) {
+          const first = starts[0] as number[]
+          for (let i = p0 + 1; i < first.length; i++) {
+            box.lower[i] = first[i] as number
+            box.upper[i] = first[i] as number
+          }
+        }
+        return starts
+      },
+    })
+    return {
+      name: 'sparse-gp',
+      config: {
+        approximation: h.approximation,
+        inducing: p.m,
         optimise: h.optimise,
-        gradTol: h.gradTol,
-        ...(h.solver === undefined ? {} : { solver: h.solver }),
-        maxIter: h.maxIter,
-        starts: (k) => {
-          const starts = startsFor(h, p, k, p0)
-          if (frozen) {
-            const first = starts[0] as number[]
-            for (let i = p0 + 1; i < first.length; i++) {
-              box.lower[i] = first[i] as number
-              box.upper[i] = first[i] as number
-            }
-          }
-          return starts
+        optimiseInducing: h.optimiseInducing,
+      },
+      schema: channels({
+        metrics: {
+          gradNorm: { description: 'the infinity norm of the projected gradient of the bound' },
+          run: { description: 'the optimiser run in progress' },
         },
-      })
-      return {
-        name: 'sparse-gp',
-        config: {
-          approximation: h.approximation,
-          inducing: p.m,
-          optimise: h.optimise,
-          optimiseInducing: h.optimiseInducing,
-        },
-        schema: channels({
-          metrics: {
-            gradNorm: { description: 'the infinity norm of the projected gradient of the bound' },
-            run: { description: 'the optimiser run in progress' },
-          },
-        }),
-        init: (k) => search.init(k),
-        step: (s, ctx) => {
-          const next = search.step(s, ctx)
-          if (s.inner !== null) {
-            const now = currentOf(next)
-            const un = unpack(h, p, now.x)
-            ctx.log('gp/bound', -now.value)
-            ctx.log('gp/hyper', [
-              ...hyperparameters(un.theta.length === 0 ? h.kernel : withTheta(h.kernel, un.theta)).flatMap((hp) => [
-                ...hp.value,
-              ]),
-              un.noise,
-            ])
-            ctx.log('gp/inducing', un.z)
-          }
-          return next
-        },
-        done: (s) => (s.finished ? 'converged' : undefined),
-        observe: (s) => ({
-          metrics: { run: s.run, ...(s.inner === null ? {} : { gradNorm: gradNormOf(s.inner) }) },
-        }),
-        serialise: (s) => stateToJson(s),
-        deserialise: (j) => stateFromJson(j) as SparseState,
-      }
-    },
-    maxSteps: (h) => (h.restarts + 1) * h.maxIter + 1,
-    params: (s, data, h) => {
-      const p = prepare(data, h)
-      const model = currentOf(s)
-      const un = unpack(h, p, model.x)
-      return { ...un, bound: -model.value, x: p.rows, y: Array.from(p.y), yMean: p.yMean, yStd: p.yStd }
-    },
-    verbs: verbsOf,
-    contract: (data, h): Contract<SparseState, SparseGpPath> => {
-      const p = prepare(data, h)
-      return defineContract({
-        'gp/bound': scalar({
-          description: 'the bound (or approximate log marginal likelihood) being maximised',
-          direction: 'higher',
-        }),
-        'gp/hyper': tensor({
-          role: 'param',
-          description: 'the kernel hyperparameters in natural units, then the noise variance',
-        }),
-        'gp/inducing': tensor({ role: 'param', description: 'the inducing inputs [m, d]' }),
-        'model/posterior': derived<SparseState>({
-          description: 'the posterior over the first feature with the training data (args: resolution)',
-          cost: 'dear',
-          compute: (s, args) => gridOf(h, p, s, (args as { resolution?: number } | undefined)?.resolution ?? 100),
-        }),
-      })
-    },
-    logs: { 'gp/bound': Log(), 'gp/hyper': Log() },
-  })
+      }),
+      init: (k) => search.init(k),
+      step: (s, ctx) => {
+        const next = search.step(s, ctx)
+        if (s.inner !== null) {
+          const now = currentOf(next)
+          const un = unpack(h, p, now.x)
+          ctx.log('gp/bound', -now.value)
+          ctx.log('gp/hyper', [
+            ...hyperparameters(un.theta.length === 0 ? h.kernel : withTheta(h.kernel, un.theta)).flatMap((hp) => [
+              ...hp.value,
+            ]),
+            un.noise,
+          ])
+          ctx.log('gp/inducing', un.z)
+        }
+        return next
+      },
+      done: (s) => (s.finished ? 'converged' : undefined),
+      observe: (s) => ({
+        metrics: { run: s.run, ...(s.inner === null ? {} : { gradNorm: gradNormOf(s.inner) }) },
+      }),
+      serialise: (s) => stateToJson(s),
+      deserialise: (j) => stateFromJson(j) as SparseState,
+    }
+  },
+  maxSteps: (h) => (h.restarts + 1) * h.maxIter + 1,
+  params: (s, data, h) => {
+    const p = prepare(data, h)
+    const model = currentOf(s)
+    const un = unpack(h, p, model.x)
+    return { ...un, bound: -model.value, x: p.rows, y: Array.from(p.y), yMean: p.yMean, yStd: p.yStd }
+  },
+  channels: { fit: SPARSE_GP_FIT, predict: SPARSE_GP_PREDICT },
+  chain: sparseChain,
+  verbs: verbsOf,
+  contract: (data, h): Contract<SparseState, SparseGpPath> => {
+    const p = prepare(data, h)
+    return defineContract({
+      'gp/bound': scalar({
+        description: 'the bound (or approximate log marginal likelihood) being maximised',
+        direction: 'higher',
+      }),
+      'gp/hyper': tensor({
+        role: 'param',
+        description: 'the kernel hyperparameters in natural units, then the noise variance',
+      }),
+      'gp/inducing': tensor({ role: 'param', description: 'the inducing inputs [m, d]' }),
+      'model/posterior': derived<SparseState>({
+        description: 'the posterior over the first feature with the training data (args: resolution)',
+        cost: 'dear',
+        compute: (s, args) => gridOf(h, p, s, (args as { resolution?: number } | undefined)?.resolution ?? 100),
+      }),
+    })
+  },
+})
 
 function gridOf(h: SparseGpHyper, p: Prepared, s: SparseState, resolution: number): PosteriorGrid {
   const model = currentOf(s)

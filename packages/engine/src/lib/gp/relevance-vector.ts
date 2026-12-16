@@ -9,7 +9,16 @@
 import { OmaiError } from '../base/index.ts'
 import { marginRecord } from '../exposition/index.ts'
 import { type Kernel, rbfKernel } from '../kernels/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, matrixView, targetVector } from '../learn/index.ts'
+import {
+  type Chain,
+  type LearnData,
+  matrixView,
+  type ObservableEstimator,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+  targetVector,
+} from '../learn/index.ts'
 import { choInverse, cholesky } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
 import {
@@ -33,10 +42,10 @@ import {
   channels,
   defineContract,
   derived,
-  Log,
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
+import { RVM_FIT, RVM_PREDICT, type RvmFitChannels, type RvmPredictChannels } from './channels.ts'
 
 /** The hyperparameters of {@link relevanceVectorMachine}. */
 export interface RvmHyper {
@@ -187,7 +196,8 @@ function posterior(
   return { kept, sigma, mean, logDet }
 }
 
-function verbsOf(params: RvmParams, h: RvmHyper): RvmVerbs {
+/** A prediction as steps: the kernel with the relevance vectors, what each adds, then their sum with the intercept. */
+function rvmChain(params: RvmParams, h: RvmHyper): Chain<RegressorAnswers, RvmPredictChannels> {
   const d = params.vectors[0]?.length ?? 0
   const vectors =
     params.vectors.length === 0
@@ -200,34 +210,67 @@ function verbsOf(params: RvmParams, h: RvmHyper): RvmVerbs {
     const K = toFlat(primalOf(h.kernel.k(fromStorage(m.data, [m.n, m.d], 'float64'), vectors)))
     return { rows: m.n, phi: Float64Array.from(K) }
   }
-  const meanOf = (x: TensorLike): Tensor => {
-    const { rows, phi } = design(x)
-    return fromStorage(
-      Float64Array.from({ length: rows }, (_, i) => {
-        let s = params.intercept
-        for (let j = 0; j < k; j++) s += (phi[i * k + j] ?? 0) * (params.coef[j] ?? 0)
-        return s
-      }),
-      [rows],
-      'float64',
-    )
+  return (x, step) => {
+    const basis = step('kernel', () => design(x))
+    const predicted = step('predicted', () => {
+      const { rows, phi } = basis()
+      return fromStorage(
+        Float64Array.from({ length: rows }, (_, i) => {
+          let s = params.intercept
+          for (let j = 0; j < k; j++) s += (phi[i * k + j] ?? 0) * (params.coef[j] ?? 0)
+          return s
+        }),
+        [rows],
+        'float64',
+      ) as Tensor<'float64'>
+    })
+    return {
+      answers: { predicted },
+      channels: {
+        'query/kernel': step('cross', () => {
+          const { rows, phi } = basis()
+          return fromStorage(Float64Array.from(phi), [rows, k], 'float64') as Tensor<'float64'>
+        }),
+        'query/contributions': step('contributions', () => {
+          const { rows, phi } = basis()
+          return fromStorage(
+            Float64Array.from(phi, (v, i) => v * (params.coef[i % k] ?? 0)),
+            [rows, k],
+            'float64',
+          ) as Tensor<'float64'>
+        }),
+        'query/std': step('std', () => {
+          const { rows, phi } = basis()
+          const std = Float64Array.from({ length: rows }, (_, i) => {
+            let v = 1 / params.noise
+            // The covariance is that of the weights on the centred basis.
+            const centred = Array.from(
+              { length: k },
+              (_, a) => (phi[i * k + a] ?? 0) - (params.basisMean[params.relevant[a] ?? 0] ?? 0),
+            )
+            for (let a = 0; a < k; a++)
+              for (let b = 0; b < k; b++) v += (centred[a] ?? 0) * (params.covariance[a]?.[b] ?? 0) * (centred[b] ?? 0)
+            return Math.sqrt(Math.max(v, 0))
+          })
+          return fromStorage(std, [rows], 'float64') as Tensor<'float64'>
+        }),
+      },
+    }
   }
+}
+
+function verbsOf(
+  params: RvmParams,
+  _h: RvmHyper,
+  chain: (x: TensorLike) => PredictChain<RegressorAnswers, RvmPredictChannels>,
+): RvmVerbs {
+  const d = params.vectors[0]?.length ?? 0
+  const meanOf = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
     predict: meanOf,
     predictWithStd: (x) => {
-      const { rows, phi } = design(x)
-      const std = Float64Array.from({ length: rows }, (_, i) => {
-        let v = 1 / params.noise
-        // The covariance is that of the weights on the centred basis.
-        const centred = Array.from(
-          { length: k },
-          (_, a) => (phi[i * k + a] ?? 0) - (params.basisMean[params.relevant[a] ?? 0] ?? 0),
-        )
-        for (let a = 0; a < k; a++)
-          for (let b = 0; b < k; b++) v += (centred[a] ?? 0) * (params.covariance[a]?.[b] ?? 0) * (centred[b] ?? 0)
-        return Math.sqrt(Math.max(v, 0))
-      })
-      return { mean: meanOf(x), std: fromStorage(std, [rows], 'float64') }
+      const c = chain(x)
+      return { mean: c.answers.predicted(), std: c.channels['query/std']() }
     },
     score: (data) => {
       const truth = targetVector(data.y ?? [], WHO)
@@ -286,6 +329,10 @@ export const tippingRvm: {
  * hyperpriors, which are scikit-learn's, pruning is mild on nearly noise-free data; {@link tippingRvm} is Tipping's
  * setting, which keeps far fewer). Each step is one update of the weights, the precisions and the noise precision.
  *
+ * Nothing is recorded unless switched on with `withObservables`. `query(x)` answers `predicted` and reports the kernel
+ * with the relevance vectors (`query/kernel`), what each adds to the intercept (`query/contributions`) and the standard
+ * deviation of a new observation (`query/std`).
+ *
  * @concept relevance-vector-machines
  * @reference M. E. Tipping, Sparse Bayesian learning and the relevance vector machine (2001).
  * @index estimator Relevance vector machine: sparse Bayesian kernel regression.
@@ -298,13 +345,16 @@ export const tippingRvm: {
  * fitted.params.relevant.length < 25 // => true
  * ```
  */
-export const relevanceVectorMachine: IterativeEstimator<RvmHyper, RvmState, RvmParams, RvmVerbs, RvmPath> = iterative<
+export const relevanceVectorMachine: ObservableEstimator<
   RvmHyper,
   RvmState,
   RvmParams,
   RvmVerbs,
-  RvmPath
->({
+  RvmPath,
+  RegressorAnswers,
+  RvmFitChannels,
+  RvmPredictChannels
+> = observable<RvmHyper, RvmState, RvmParams, RvmVerbs, RvmPath, RegressorAnswers, RvmFitChannels, RvmPredictChannels>({
   name: 'gp/relevance-vector-machine',
   kind: 'regressor',
   defaults: {
@@ -447,6 +497,8 @@ export const relevanceVectorMachine: IterativeEstimator<RvmHyper, RvmState, RvmP
       basisMean: Array.from(p.basisMean),
     }
   },
+  channels: { fit: RVM_FIT, predict: RVM_PREDICT },
+  chain: rvmChain,
   verbs: verbsOf,
   contract: (data, h): Contract<RvmState, RvmPath> => {
     const p = prepare(data, h)
@@ -471,5 +523,4 @@ export const relevanceVectorMachine: IterativeEstimator<RvmHyper, RvmState, RvmP
       }),
     })
   },
-  logs: { 'solver/logEvidence': Log(), 'solver/relevant': Log() },
 })
