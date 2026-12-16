@@ -37,18 +37,18 @@ Part of [learn](../learn.md).
 - estimator `bayesByBackpropClassifier`: Bayes by Backprop classification network: mean-field weights, categorical ELBO. `src/lib/learn/bayes-by-backprop.ts:483` `omai-engine/learn`
 - estimator `bayesByBackpropRegressor`: Bayes by Backprop regression network: mean-field weights, ELBO, local reparameterisation or flipout. `src/lib/learn/bayes-by-backprop.ts:469` `omai-engine/learn`
 - estimator `binaryRelevance`: Multilabel: one classifier per label. `src/lib/learn/multilabel.ts:44` `omai-engine/learn`
-- estimator `calibratedClassifierCV`: Calibrate a classifier's probabilities by cross-validation. `src/lib/learn/calibration.ts:742` `omai-engine/learn`
+- estimator `calibratedClassifierCV`: Calibrate a classifier's probabilities by cross-validation. `src/lib/learn/calibration.ts:795` `omai-engine/learn`
 - estimator `classifierChain`: Multilabel: a chain of classifiers over the labels. `src/lib/learn/multilabel.ts:71` `omai-engine/learn`
 - estimator `coTeaching`: Noisy-label training with two models that teach each other. `src/lib/learn/noisy-labels.ts:287` `omai-engine/learn`
 - estimator `coTraining`: Semi-supervised co-training over two feature views. `src/lib/learn/semi-supervised.ts:644` `omai-engine/learn`
-- estimator `columnTransformer`: Apply different transformers to different columns. `src/lib/learn/compose.ts:698` `omai-engine/learn`
+- estimator `columnTransformer`: Apply different transformers to different columns. `src/lib/learn/compose.ts:837` `omai-engine/learn`
 - estimator `dawidSkene`: Dawid-Skene aggregation of noisy annotator votes. `src/lib/learn/weak-supervision.ts:680` `omai-engine/learn`
 - estimator `discriminantAnalysis`: Linear and quadratic discriminant analysis. `src/lib/learn/discriminant.ts:381` `omai-engine/learn`
 - estimator `dummyClassifier`: Baseline classifier: prior, most frequent, stratified, uniform or constant. `src/lib/learn/dummy.ts:129` `omai-engine/learn`
 - estimator `dummyRegressor`: Baseline regressor: mean, median, quantile or constant. `src/lib/learn/dummy.ts:255` `omai-engine/learn`
 - estimator `elkanNoto`: Positive-unlabelled learning by the Elkan-Noto method. `src/lib/learn/weak-supervision.ts:1549` `omai-engine/learn`
 - estimator `ensembleOfChains`: Ensemble of classifier chains over label orders, probabilities averaged. `src/lib/learn/multilabel-ensembles.ts:141` `omai-engine/learn`
-- estimator `featureUnion`: Concatenate the outputs of several transformers. `src/lib/learn/compose.ts:585` `omai-engine/learn`
+- estimator `featureUnion`: Concatenate the outputs of several transformers. `src/lib/learn/compose.ts:724` `omai-engine/learn`
 - estimator `independentOutputs`: One independent fit of a base estimator per output. `src/lib/learn/multioutput.ts:310` `omai-engine/learn`
 - estimator `kNeighboursClassifier`: k-nearest-neighbour classifier under any distance. `src/lib/learn/neighbours.ts:791` `omai-engine/learn`
 - estimator `kNeighboursRegressor`: k-nearest-neighbour regression. `src/lib/learn/neighbours.ts:826` `omai-engine/learn`
@@ -63,7 +63,7 @@ Part of [learn](../learn.md).
 - estimator `laplacianRlsClassifier`: Manifold-regularised least-squares classification. `src/lib/learn/semi-supervised.ts:1726` `omai-engine/learn`
 - estimator `laplacianRlsRegressor`: Manifold-regularised least-squares regression. `src/lib/learn/semi-supervised.ts:1748` `omai-engine/learn`
 - estimator `largeMarginNearestNeighbour`: Metric learning for k-nearest neighbours (LMNN). `src/lib/learn/metric-learning.ts:718` `omai-engine/learn`
-- estimator `makePipeline`: Pipeline from unnamed steps. `src/lib/learn/compose.ts:536` `omai-engine/learn`
+- estimator `makePipeline`: Pipeline from unnamed steps. `src/lib/learn/compose.ts:675` `omai-engine/learn`
 - estimator `mlKnn`: ML-kNN: multilabel k-nearest neighbours with Bayesian count posteriors. `src/lib/learn/ml-knn.ts:209` `omai-engine/learn`
 - estimator `mlpClassifier`: Multilayer perceptron classifier (scikit-learn's MLPClassifier) on the trainer base. `src/lib/learn/mlp.ts:136` `omai-engine/learn`
 - estimator `mlpRegressor`: Multilayer perceptron regressor (scikit-learn's MLPRegressor) on the trainer base. `src/lib/learn/mlp.ts:162` `omai-engine/learn`
@@ -77,7 +77,7 @@ Part of [learn](../learn.md).
 - estimator `oneVsOne`: Multiclass by one classifier per pair. `src/lib/learn/multiclass.ts:236` `omai-engine/learn`
 - estimator `oneVsRest`: Turn a binary classifier into a multiclass one. `src/lib/learn/multiclass.ts:136` `omai-engine/learn`
 - estimator `outputCode`: Multiclass by error-correcting output codes. `src/lib/learn/multiclass.ts:351` `omai-engine/learn`
-- estimator `pipeline`: Chain of steps fitted in order, like sklearn Pipeline. `src/lib/learn/compose.ts:263` `omai-engine/learn`
+- estimator `pipeline`: Chain of steps fitted in order, like sklearn Pipeline. `src/lib/learn/compose.ts:373` `omai-engine/learn`
 - estimator `progressiveKan`: KAN trained progressively: sparsify, prune, refine the grid. `src/lib/learn/kan-progressive.ts:397` `omai-engine/learn`
 - estimator `prototypeClassifier`: Class-mean prototypes with a softmax over scaled distances, squared Euclidean or cosine. `src/lib/learn/prototype-classifier.ts:88` `omai-engine/learn`
 - estimator `puClassifier`: Linear classifier from positive and unlabelled data. `src/lib/learn/weak-supervision.ts:1427` `omai-engine/learn`
@@ -96,7 +96,7 @@ Part of [learn](../learn.md).
 - estimator `sequenceModelTrainer`: Train a next-token or sequence-to-sequence model. `src/lib/learn/sequence-model.ts:127` `omai-engine/learn`
 - estimator `sequentialFeatureSelector`: Greedy forward or backward feature selection. `src/lib/learn/feature-selection-wrappers.ts:705` `omai-engine/learn`
 - estimator `stabilitySelection`: Feature selection stable across subsamples. `src/lib/learn/feature-selection-wrappers.ts:843` `omai-engine/learn`
-- estimator `transformedTargetRegressor`: Regression on a transformed target. `src/lib/learn/compose.ts:842` `omai-engine/learn`
+- estimator `transformedTargetRegressor`: Regression on a transformed target. `src/lib/learn/compose.ts:996` `omai-engine/learn`
 - estimator `treeAugmentedNaiveBayes`: Naive Bayes with a tree of feature dependencies. `src/lib/learn/naive-bayes.ts:872` `omai-engine/learn`
 - estimator `triTraining`: Semi-supervised tri-training. `src/lib/learn/semi-supervised.ts:921` `omai-engine/learn`
 - estimator `varianceThreshold`: Drop low-variance features. `src/lib/learn/feature-selection.ts:321` `omai-engine/learn`

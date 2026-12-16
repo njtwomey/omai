@@ -12,7 +12,7 @@ import { untyped } from '../../../testing/untyped-estimators.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../../trees/index.ts'
 
 /** How many names the list holds: lower it when a name goes; it never rises. */
-const CEILING = 175
+const CEILING = 169
 
 interface Entry {
   readonly kind: string
@@ -35,9 +35,15 @@ const ARGUMENTS: Readonly<Record<string, () => readonly unknown[]>> = {
   'ensembles/stackingRegressor': () => [{ estimators: [['tree', decisionTreeRegressor()]] }],
   'ensembles/votingClassifier': () => [{ estimators: [['tree', decisionTreeClassifier()]] }],
   'ensembles/votingRegressor': () => [{ estimators: [['tree', decisionTreeRegressor()]] }],
+  'learn/calibratedClassifierCV': wrapped,
+  'learn/makePipeline': () => [decisionTreeClassifier()],
+  'learn/model-selection/fixedThresholdClassifier': wrapped,
+  'learn/model-selection/tunedThresholdClassifierCV': wrapped,
+  'learn/pipeline': () => [[['tree', decisionTreeClassifier()]]],
   'learn/rfe': wrapped,
   'learn/rfecv': wrapped,
   'learn/sequentialFeatureSelector': wrapped,
+  'learn/transformedTargetRegressor': () => [{ regressor: decisionTreeRegressor() }],
   'tune/gridSearchCv': searched,
   'tune/halvingGridSearchCv': searched,
   'tune/halvingRandomSearchCv': searched,

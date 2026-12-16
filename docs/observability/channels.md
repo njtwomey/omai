@@ -597,19 +597,30 @@ tensor, `values` `[queries, features]`: a saved tape keeps its NaN (7.1).
 A wrapper that selects features answers `predicted`, `proba` and `transformed`; `query/selected` is the columns its
 final model is asked about. A sequential selector's query only keeps columns, so it has an answer and no channel.
 
+An estimator made of others (a pipeline, a calibrated or thresholded classifier) is built on `observableComposite` or
+`observableEstimator` and reports what lies between its parts. Its parts are fitted with their own channels as they
+were given, on their own runs.
+
 | estimators                | fit channels                                                      | predict channels          |
 | ------------------------- | ----------------------------------------------------------------- | ------------------------- |
 | rfe                       | 'solver/nFeatures', 'rfe/remaining', 'rfe/dropped', 'rfe/ranking' | 'query/selected' (record) |
 | rfecv                     | 'solver/nFeatures', 'rfecv/fold', 'rfecv/best', 'rfecv/remaining' | 'query/selected' (record) |
 | sequentialFeatureSelector | 'score'                                                           | none                      |
 
+| estimators                                           | fit channels              | predict channels                        |
+| ---------------------------------------------------- | ------------------------- | --------------------------------------- |
+| pipeline, makePipeline                               | 'step', 'output' (record) | 'query/outputs' (record)                |
+| transformedTargetRegressor                           | none                      | 'query/score'                           |
+| calibratedClassifierCV                               | none                      | 'query/score' (record), 'query/members' |
+| fixedThresholdClassifier, tunedThresholdClassifierCV | none                      | 'query/score'                           |
+
 ## 6. What is converted
 
-The counts are of the estimators in the agent index: 223 of 398 are converted.
+The counts are of the estimators in the agent index: 229 of 398 are converted.
 
 | domain         | estimators | converted | converted names                                                                                          |
 | -------------- | ---------- | --------- | -------------------------------------------------------------------------------------------------------- |
-| learn          | 100        | 24        | the four neighbour learners, 17 transformers of `preprocessing` and 3 wrappers                           |
+| learn          | 100        | 30        | the four neighbour learners, 17 transformers of `preprocessing`, 3 wrappers and 6 composers              |
 | probprog       | 79         | 0         |                                                                                                          |
 | linear         | 40         | 40        | all of them                                                                                              |
 | ensembles      | 27         | 27        | all of them                                                                                              |
@@ -639,16 +650,17 @@ The counts are of the estimators in the agent index: 223 of 398 are converted.
 
 `learn` and `probprog` are still to be done. The others named here stay on the ratchet:
 
-| estimators                                                                                                                                                                     | why                                                                                                            |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `mEstimatorScatter`, `tylerScatter`, `node2vecEmbedding`, `poincareEmbedding`, `esnFit`, `lastLayerLaplace`, `noiseContrastiveEstimation`, `rankingNce`, `fitDynamicsEnsemble` | plain functions that return the result: they log nothing today and there is no estimator to switch channels on |
-| `preferenceRewardModel`                                                                                                                                                        | the observable bases are in `learn`, which imports `agents`, so `agents` cannot import them without a cycle    |
-| `convolutionalDictionaryMethod`, `fitFieldMethod`, `fitNerfMethod`, `fitSplatsMethod`                                                                                          | methods with a demonstration of their own: no dataset in, no fitted model, no query                            |
-| `generalCrfOracle`, `graphOracle`, `hiddenStateOracle`, `partialLabelOracle`, `semiMarkovOracle`                                                                               | oracles that a structured learner calls: nothing is fitted                                                     |
-| `hutchinsonDiagonal`                                                                                                                                                           | a curvature estimate an optimiser calls: nothing is fitted                                                     |
-| `maxAbsScaler`, `binarizer`, `functionTransformer`, `interactionFeatures`, `polynomialFeatures`, `labelEncoder`                                                                | closed-form fits that log nothing, with nothing between the input and the answer                               |
-| `kMeansSmote`, `smoten`, `smotenc`, `svmSmote`, `editedNearestNeighbours`, `smoteEnn`, `smoteTomek`                                                                            | resamplers: no fit and no query; what they made, and from which rows, is in the result                         |
-| `varianceThreshold`, `selectKBest`, `selectPercentile`, `selectByPValue`, `selectFromModel`, `stabilitySelection`                                                              | selectors that log nothing of their own, and a query only keeps columns                                        |
+| estimators                                                                                                                                                                     | why                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `columnTransformer`, `featureUnion`                                                                                                                                            | the answer is the outputs of their parts side by side: nothing lies between, and `namedTransformers` holds the parts |
+| `mEstimatorScatter`, `tylerScatter`, `node2vecEmbedding`, `poincareEmbedding`, `esnFit`, `lastLayerLaplace`, `noiseContrastiveEstimation`, `rankingNce`, `fitDynamicsEnsemble` | plain functions that return the result: they log nothing today and there is no estimator to switch channels on       |
+| `preferenceRewardModel`                                                                                                                                                        | the observable bases are in `learn`, which imports `agents`, so `agents` cannot import them without a cycle          |
+| `convolutionalDictionaryMethod`, `fitFieldMethod`, `fitNerfMethod`, `fitSplatsMethod`                                                                                          | methods with a demonstration of their own: no dataset in, no fitted model, no query                                  |
+| `generalCrfOracle`, `graphOracle`, `hiddenStateOracle`, `partialLabelOracle`, `semiMarkovOracle`                                                                               | oracles that a structured learner calls: nothing is fitted                                                           |
+| `hutchinsonDiagonal`                                                                                                                                                           | a curvature estimate an optimiser calls: nothing is fitted                                                           |
+| `maxAbsScaler`, `binarizer`, `functionTransformer`, `interactionFeatures`, `polynomialFeatures`, `labelEncoder`                                                                | closed-form fits that log nothing, with nothing between the input and the answer                                     |
+| `kMeansSmote`, `smoten`, `smotenc`, `svmSmote`, `editedNearestNeighbours`, `smoteEnn`, `smoteTomek`                                                                            | resamplers: no fit and no query; what they made, and from which rows, is in the result                               |
+| `varianceThreshold`, `selectKBest`, `selectPercentile`, `selectByPValue`, `selectFromModel`, `stabilitySelection`                                                              | selectors that log nothing of their own, and a query only keeps columns                                              |
 
 The class form `LinearModel` has no surface of its own, and its `estimator` field does not show the channels in its
 type. An unconverted estimator behaves as before: a fit records its method's default paths.

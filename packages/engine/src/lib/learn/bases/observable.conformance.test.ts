@@ -14,6 +14,9 @@ import { type Tensor, toArray, toFlat } from '../../tensor/index.ts'
 import { recorder, type Stepped } from '../../trace/index.ts'
 import { decisionTreeClassifier } from '../../trees/index.ts'
 import * as learn from '../index.ts'
+import { predefinedSplit } from '../model-selection/splitters.ts'
+import { fixedThresholdClassifier, tunedThresholdClassifierCV } from '../model-selection/threshold.ts'
+import { standardScaler } from '../preprocessing/index.ts'
 
 const x = toArray(normal(key(1), [30, 2])) as number[][]
 const queries = toArray(normal(key(2), [5, 2])) as number[][]
@@ -42,6 +45,29 @@ const ROWS: readonly ChannelRow[] = [
   row('radiusNeighboursRegressor', () => learn.radiusNeighboursRegressor({ radius: 3 }), values),
   row('rfe', () => learn.rfe({ estimator: tree, nFeaturesToSelect: 2 }), wideClasses, { queries: wideQueries }),
   row('rfecv', () => learn.rfecv({ estimator: leastSquares(), cv: 3 }), wideValues, { queries: wideQueries }),
+  row(
+    'pipeline',
+    () =>
+      learn.pipeline([
+        ['scale', standardScaler()],
+        ['model', tree],
+      ]),
+    wideClasses,
+    { queries: wideQueries },
+  ),
+  row('makePipeline', () => learn.makePipeline(standardScaler(), leastSquares()), wideValues, { queries: wideQueries }),
+  row(
+    'transformedTargetRegressor',
+    () => learn.transformedTargetRegressor({ regressor: leastSquares(), transformer: standardScaler() }),
+    values,
+  ),
+  row('calibratedClassifierCV', () => learn.calibratedClassifierCV({ estimator: tree, cv: 3 }), classes),
+  row('fixedThresholdClassifier', () => fixedThresholdClassifier({ estimator: tree }), wideClasses, {
+    queries: wideQueries,
+  }),
+  row('tunedThresholdClassifierCV', () => tunedThresholdClassifierCV({ estimator: tree, cv: 3 }), wideClasses, {
+    queries: wideQueries,
+  }),
   // A selector's query only keeps columns, so it has an answer and no channel behind it.
   row(
     'sequentialFeatureSelector',
@@ -57,11 +83,71 @@ it('has a row for every indexed estimator that has observables', () => {
   const index = JSON.parse(readFileSync(new URL('../../../../index/index.json', import.meta.url), 'utf8')) as {
     readonly entries: readonly { readonly kind: string; readonly name: string; readonly folder: string }[]
   }
-  // The estimators of the root of learn and of its bases that are off the ratchet.
+  // The estimators of the root of learn and of model selection that are off the ratchet.
   const converted = index.entries
-    .filter((e) => e.kind === 'estimator' && e.folder === 'learn' && !untyped.includes(`learn/${e.name}`))
+    .filter((e) => e.kind === 'estimator' && ['learn', 'learn/model-selection'].includes(e.folder))
+    .filter((e) => !untyped.includes(`${e.folder}/${e.name}`))
     .map((e) => e.name)
   expect(converted.sort()).toEqual(ROWS.map((r) => r.name).sort())
+})
+
+describe('the composers', () => {
+  it('report what each step of a pipeline makes of the rows, in fit and in a query', () => {
+    const model = learn.pipeline([
+      ['scale', standardScaler()],
+      ['model', tree],
+    ])
+    const fitted = model.withObservables({ fit: 'all', predict: 'all' }).fit(wideClasses)
+    const scaled = fitted.namedSteps['scale']?.transform?.(wideQueries) as Tensor
+    const q = fitted.query(wideQueries)
+    const outputs = q.observed['query/outputs'] as { readonly values: Tensor; readonly offsets: Tensor }
+    expect(toArray(outputs.values)).toEqual(toArray(scaled))
+    expect(toFlat(outputs.offsets)).toEqual([0, 3])
+    const rows = fitted.observed['output'] as Stepped<readonly { readonly values: Tensor }[]>
+    expect(toFlat(rows.steps)).toEqual([1, 2])
+    expect(toArray(rows.values[0]?.values as Tensor)).toEqual(
+      toArray(fitted.namedSteps['scale']?.transform?.(wide) as Tensor),
+    )
+  })
+
+  it('average the members of a calibrated classifier into the answer', () => {
+    const fitted = learn
+      .calibratedClassifierCV({ estimator: tree, cv: 3 })
+      .withObservables({ predict: 'all' })
+      .fit(classes)
+    const q = fitted.query(queries)
+    const members = toArray(q.observed['query/members'] as Tensor) as number[][][]
+    const mean = queries.map((_, i) => [0, 1, 2].map((c) => members.reduce((a, m) => a + (m[i]?.[c] ?? 0), 0) / 3))
+    ;(toArray(q.proba) as number[][]).forEach((r, i) => {
+      r.forEach((p, c) => {
+        expect(p).toBeCloseTo(mean[i]?.[c] as number, 12)
+      })
+    })
+    const scores = q.observed['query/score'] as { readonly values: Tensor }
+    expect(scores.values.shape).toEqual([3, 5, 3])
+  })
+
+  it('mark the classes a member never saw with NaN', () => {
+    // The first fold holds out every row of the third class, so its member has two columns and the others three.
+    const y = x.map((_, i) => (i < 4 ? 2 : i % 2))
+    const folds = x.map((_, i) => (i < 4 ? 0 : i % 4 < 2 ? 1 : 2))
+    const fitted = learn
+      .calibratedClassifierCV({ estimator: tree, cv: predefinedSplit(folds) })
+      .withObservables({ predict: 'all' })
+      .fit({ x, y })
+    const scores = fitted.query(queries).observed['query/score'] as { readonly values: Tensor }
+    const first = (toArray(scores.values) as number[][][])[0]
+    expect(first?.every((r) => Number.isNaN(r[2]) && !Number.isNaN(r[0]))).toBe(true)
+  })
+
+  it('compare the score of each row with the threshold', () => {
+    const fitted = fixedThresholdClassifier({ estimator: tree, threshold: 0.3 })
+      .withObservables({ predict: 'all' })
+      .fit(wideClasses)
+    const q = fitted.query(wideQueries)
+    const score = toFlat(q.observed['query/score'] as Tensor)
+    expect(toFlat(q.predicted)).toEqual(score.map((s) => (s >= 0.3 ? 1 : 0)))
+  })
 })
 
 describe('the feature selection wrappers', () => {

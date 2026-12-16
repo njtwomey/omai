@@ -27,8 +27,15 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { steps as querySteps, type Run, runAlgorithm } from '../trace/index.ts'
 import { innerFitOptions, keyFor } from './_shared.ts'
+import { type Chain, NO_CHANNELS, type NoChannels } from './bases/observable.ts'
+import {
+  type CompositeParticular,
+  type ObservableDirectEstimator,
+  observableComposite,
+} from './bases/observable-direct.ts'
+import { CALIBRATED_PREDICT, type CalibratedPredictChannels } from './channels.ts'
 import { type Estimator, type FitOptions, type Fitted, type LearnData, requireTargets } from './estimator.ts'
 import { type CvOption, checkCv, crossValPredict, splitInputOf } from './model-selection/cross-validation.ts'
 import { splitIndices } from './model-selection/splitters.ts'
@@ -655,8 +662,12 @@ function calibrateMember(
   return { fitted, calibrators }
 }
 
-function memberProba(m: Member, x: TensorLike, classes: readonly number[], method: CalibrationMethod): Float64Array {
-  const s = responseOf(m.fitted, x)
+function memberProba(
+  m: Member,
+  s: ReturnType<typeof responseOf>,
+  classes: readonly number[],
+  method: CalibrationMethod,
+): Float64Array {
   const k = classes.length
   if (method === 'temperature' || method === 'vector') {
     const input =
@@ -694,6 +705,48 @@ function memberProba(m: Member, x: TensorLike, classes: readonly number[], metho
 }
 
 /** Hyperparameters of {@link calibratedClassifierCV}. */
+/**
+ * The members' scores before calibration, `[members, queries, scores]`. A member that never saw a class has no
+ * column for it; where members differ, the columns are the classes and the missing ones are NaN.
+ */
+function memberScores(
+  responses: readonly ReturnType<typeof responseOf>[],
+  members: readonly Member[],
+  classes: readonly number[],
+): Tensor<'float64'> {
+  const n = responses[0]?.n ?? 0
+  const same = responses.every((r) => r.k === responses[0]?.k)
+  const width = same ? (responses[0]?.k ?? 1) : classes.length
+  const values = new Float64Array(responses.length * n * width).fill(same ? 0 : Number.NaN)
+  responses.forEach((r, m) => {
+    const own = members[m]?.fitted.classes ?? classes
+    for (let i = 0; i < n; i++)
+      for (let c = 0; c < r.k; c++) {
+        const column = same ? c : classes.indexOf(own[c] ?? -1)
+        values[(m * n + i) * width + column] = r.values[i * r.k + c] as number
+      }
+  })
+  return fromStorage(values, [responses.length, n, width], 'float64') as Tensor<'float64'>
+}
+
+/** The answers of a calibrated classifier's query. */
+export interface CalibratedAnswers {
+  readonly predicted: Tensor
+  readonly proba: Tensor
+}
+
+/**
+ * A calibrated classifier with typed observables: a query reports each member's scores and calibrated
+ * probabilities. Nothing is recorded unless switched on.
+ */
+export type CalibratedEstimator = ObservableDirectEstimator<
+  CalibratedHyper & Readonly<Record<string, unknown>>,
+  FittedCalibrated & { readonly run: Run },
+  CalibratedAnswers,
+  NoChannels,
+  CalibratedPredictChannels
+>
+
 export interface CalibratedHyper {
   readonly estimator: Estimator
   readonly method: CalibrationMethod
@@ -741,26 +794,77 @@ export interface FittedCalibrated extends Fitted<CalibratedParams> {
  */
 export function calibratedClassifierCV(
   hyper: Partial<CalibratedHyper> & { readonly estimator: Estimator },
-): Estimator<CalibratedHyper, FittedCalibrated> {
+): CalibratedEstimator {
+  return observableComposite(calibratedParts(hyper))
+}
+
+/** A calibrated classifier as a composite: how it is fitted, revived and queried. */
+function calibratedParts(
+  hyper: Partial<CalibratedHyper> & { readonly estimator: Estimator },
+): CompositeParticular<
+  CalibratedHyper & Readonly<Record<string, unknown>>,
+  FittedCalibrated,
+  CalibratedAnswers,
+  NoChannels,
+  CalibratedPredictChannels
+> {
   const h: CalibratedHyper = {
     method: hyper.method ?? 'sigmoid',
     ensemble: hyper.ensemble ?? true,
     estimator: hyper.estimator,
     ...(hyper.cv === undefined ? {} : { cv: hyper.cv }),
   }
+  const chains = new WeakMap<FittedCalibrated, Chain<CalibratedAnswers, CalibratedPredictChannels>>()
   const build = (classes: readonly number[], members: readonly Member[]): FittedCalibrated => {
     const k = classes.length
-    const predictProba = (x: TensorLike): Tensor => {
-      const parts = members.map((m) => memberProba(m, x, classes, h.method))
-      const n = (parts[0]?.length ?? 0) / k
-      const out = new Float64Array(n * k)
-      for (const p of parts)
-        p.forEach((v, i) => {
-          out[i] = (out[i] ?? 0) + v / parts.length
-        })
-      return fromStorage(out, [n, k], 'float64')
+    const chain: Chain<CalibratedAnswers, CalibratedPredictChannels> = (x, step) => {
+      const responses = step('responses', () => members.map((m) => responseOf(m.fitted, x)))
+      const parts = step('members', () =>
+        members.map((m, i) => memberProba(m, responses()[i] as ReturnType<typeof responseOf>, classes, h.method)),
+      )
+      const proba = step('proba', () => {
+        const all = parts()
+        const n = (all[0]?.length ?? 0) / k
+        const out = new Float64Array(n * k)
+        for (const p of all)
+          p.forEach((v, i) => {
+            out[i] = (out[i] ?? 0) + v / all.length
+          })
+        return fromStorage(out, [n, k], 'float64') as Tensor
+      })
+      return {
+        answers: {
+          proba,
+          predicted: step('predicted', () => {
+            const p = toFlat(proba())
+            const n = p.length / k
+            return fromStorage(
+              Float64Array.from({ length: n }, (_, i) => {
+                let best = 0
+                for (let c = 1; c < k; c++) if ((p[i * k + c] ?? 0) > (p[i * k + best] ?? 0)) best = c
+                return classes[best] ?? 0
+              }),
+              [n],
+              'float64',
+            ) as Tensor
+          }),
+        },
+        channels: {
+          'query/score': step('query/score', () => ({ values: memberScores(responses(), members, classes) })),
+          'query/members': step('query/members', () => {
+            const all = parts()
+            const n = responses()[0]?.n ?? 0
+            const width = n === 0 ? k : (all[0]?.length ?? 0) / n
+            const values = new Float64Array(all.length * n * width)
+            all.forEach((p, i) => {
+              values.set(p, i * n * width)
+            })
+            return fromStorage(values, [all.length, n, width], 'float64') as Tensor<'float64'>
+          }),
+        },
+      }
     }
-    return {
+    const built: FittedCalibrated = {
       estimator: 'calibrated-classifier',
       kind: 'classifier',
       params: {
@@ -768,28 +872,21 @@ export function calibratedClassifierCV(
         members: members.map((m) => ({ estimator: m.fitted.params, calibrators: m.calibrators.map((c) => c.params) })),
       },
       classes,
-      predictProba,
-      predict: (x) => {
-        const p = toFlat(predictProba(x))
-        const n = p.length / k
-        return fromStorage(
-          Float64Array.from({ length: n }, (_, i) => {
-            let best = 0
-            for (let c = 1; c < k; c++) if ((p[i * k + c] ?? 0) > (p[i * k + best] ?? 0)) best = c
-            return classes[best] ?? 0
-          }),
-          [n],
-          'float64',
-        )
-      },
+      predictProba: (x) => chain(x, querySteps()).answers.proba(),
+      predict: (x) => chain(x, querySteps()).answers.predicted(),
       ...(members[0]?.fitted.nFeaturesIn === undefined ? {} : { nFeaturesIn: members[0].fitted.nFeaturesIn }),
     }
+    chains.set(built, chain)
+    return built
   }
   return {
     name: 'calibrated-classifier',
     kind: 'classifier',
-    hyper: h,
-    fit: (data: LearnData, options: FitOptions = {}) => {
+    hyper: h as CalibratedHyper & Readonly<Record<string, unknown>>,
+    channels: { fit: NO_CHANNELS, predict: CALIBRATED_PREDICT },
+    chain: (built) => chains.get(built) as Chain<CalibratedAnswers, CalibratedPredictChannels>,
+    verbs: () => ({}),
+    fit: (data: LearnData, options: FitOptions) => {
       const y = requireTargets(data, 'calibratedClassifierCV')
       const { classes, codes } = encodeLabels(y, 'calibratedClassifierCV')
       const w =
@@ -851,7 +948,7 @@ export function calibratedClassifierCV(
           .map(([k, v]) => [k.slice('estimator.'.length), v]),
       )
       const own = Object.fromEntries(Object.entries(rest).filter(([k]) => !k.startsWith('estimator.')))
-      return calibratedClassifierCV({ ...h, ...own, estimator: (estimator ?? h.estimator).with(nested) })
+      return calibratedParts({ ...h, ...own, estimator: (estimator ?? h.estimator).with(nested) })
     },
   }
 }
@@ -888,7 +985,7 @@ export function calibrateFitted(
   )
   const all = fitted.classes ?? classes
   return (x) => {
-    const p = memberProba(member, x, all, method)
+    const p = memberProba(member, responseOf(member.fitted, x), all, method)
     return fromStorage(p, [p.length / all.length, all.length], 'float64')
   }
 }

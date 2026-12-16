@@ -1,6 +1,6 @@
 /**
  * What the estimators of `learn` can report: while fitting, the elimination and search of the feature-selection
- * wrappers; for a query, what lies behind the answer. The interfaces give the type each channel is read as, and the
+ * wrappers and the steps of a pipeline; for a query, what lies behind the answer. The interfaces give the type each channel is read as, and the
  * tables beside them are what the estimators declare.
  *
  * @index structure The typed channels of the learning estimators.
@@ -12,6 +12,8 @@ import {
   type CountSteps,
   onceChannel,
   type RealSteps,
+  type Stepped,
+  stepChannel,
   stepChannels,
   type TensorSteps,
   valueTypes,
@@ -77,4 +79,85 @@ export const SELECTED_PREDICT: ChannelTable<SelectedPredictChannels> = {
     'the columns of each query that the final model is asked about',
     valueTypes.record({ values: valueTypes.float64(['queries', 'kept']) }),
   ),
+}
+
+/** What a fit of `pipeline` can report, one value per step fitted. */
+export interface PipelineFitChannels {
+  readonly step: CountSteps
+  /** The training rows as the steps so far leave them, `values` `[rows, columns]`. */
+  readonly output: Stepped<readonly { readonly values: Tensor<'float64'> }[]>
+}
+
+/** The fit channels of `pipeline`. */
+export const PIPELINE_FIT: ChannelTable<PipelineFitChannels> = {
+  step: integer('the index of the step just fitted'),
+  output: stepChannel(
+    'the output of the step just fitted (training data)',
+    valueTypes.record({ values: valueTypes.float64(['rows', 'columns']) }),
+  ),
+}
+
+/** What the steps of a pipeline make of each query. */
+export interface PipelinePredictChannels {
+  /**
+   * The output of every step that transforms, side by side: `values` `[queries, cells]`, where step `i` of them holds
+   * the columns from `offsets[i]` to `offsets[i + 1]`.
+   */
+  readonly 'query/outputs': { readonly values: Tensor<'float64'>; readonly offsets: Tensor<'int32'> }
+}
+
+/** The predict channels of `pipeline`. */
+export const PIPELINE_PREDICT: ChannelTable<PipelinePredictChannels> = {
+  'query/outputs': onceChannel(
+    'the output of every step that transforms, side by side, with where each starts',
+    valueTypes.record({
+      values: valueTypes.float64(['queries', 'cells']),
+      offsets: valueTypes.int32(['outputs+1']),
+    }),
+  ),
+}
+
+/** What lies behind the answer of `transformedTargetRegressor`. */
+export interface TargetPredictChannels {
+  /** The regressor's prediction on the transformed scale, before the inverse `[queries]`. */
+  readonly 'query/score': Tensor<'float64'>
+}
+
+/** The predict channels of `transformedTargetRegressor`. */
+export const TARGET_PREDICT: ChannelTable<TargetPredictChannels> = {
+  'query/score': onceChannel("the regressor's prediction on the transformed scale", valueTypes.float64(['queries'])),
+}
+
+/** What lies behind the answer of `calibratedClassifierCV`. */
+export interface CalibratedPredictChannels {
+  /**
+   * What each member's classifier says before calibration, `values` `[members, queries, scores]`: its decision
+   * values, or its probabilities. NaN marks a class a member never saw.
+   */
+  readonly 'query/score': { readonly values: Tensor<'float64'> }
+  /** Each member's calibrated probabilities `[members, queries, classes]`; the answer is their mean. */
+  readonly 'query/members': Tensor<'float64'>
+}
+
+/** The predict channels of `calibratedClassifierCV`. */
+export const CALIBRATED_PREDICT: ChannelTable<CalibratedPredictChannels> = {
+  'query/score': onceChannel(
+    "each member's decision values or probabilities before calibration",
+    valueTypes.record({ values: valueTypes.float64(['members', 'queries', 'scores']) }),
+  ),
+  'query/members': onceChannel(
+    "each member's calibrated probabilities",
+    valueTypes.float64(['members', 'queries', 'classes']),
+  ),
+}
+
+/** What lies behind the answer of a thresholded classifier. */
+export interface ThresholdPredictChannels {
+  /** The positive class's score of each query, which the threshold is compared with `[queries]`. */
+  readonly 'query/score': Tensor<'float64'>
+}
+
+/** The predict channels of `fixedThresholdClassifier` and `tunedThresholdClassifierCV`. */
+export const THRESHOLD_PREDICT: ChannelTable<ThresholdPredictChannels> = {
+  'query/score': onceChannel("the positive class's score of each query", valueTypes.float64(['queries'])),
 }

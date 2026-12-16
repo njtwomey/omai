@@ -20,15 +20,12 @@ import { interp } from '../../numerics/interpolate/index.ts'
 import { foldIn } from '../../random/index.ts'
 import { choice, dict, int } from '../../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import type { Run } from '../../trace/index.ts'
 import { innerFitOptions, keyFor } from '../_shared.ts'
-import {
-  defineEstimator,
-  type Estimator,
-  type Fitted,
-  type LearnData,
-  requireTargets,
-  requireVerb,
-} from '../estimator.ts'
+import { type Chain, NO_CHANNELS, type NoChannels, type PredictChain } from '../bases/observable.ts'
+import { type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
+import { THRESHOLD_PREDICT, type ThresholdPredictChannels } from '../channels.ts'
+import { type Estimator, type Fitted, type Hyper, type LearnData, requireTargets, requireVerb } from '../estimator.ts'
 import { encodeLabels, rowsOf, takeData } from '../validation.ts'
 import { type CvOption, checkCv, splitInputOf } from './cross-validation.ts'
 import { splitIndices } from './splitters.ts'
@@ -120,19 +117,66 @@ export interface ThresholdedVerbs {
   readonly nFeaturesIn?: number
 }
 
-function thresholdedVerbs(p: ThresholdedParams, inner: Fitted): ThresholdedVerbs {
+/** The answers of a thresholded classifier's query: the label, and the classifier's probabilities when it has them. */
+export interface ThresholdAnswers {
+  readonly predicted: Tensor
+  readonly proba?: Tensor
+}
+
+/** The queries of a thresholded classifier: the positive class's scores, compared with the threshold. */
+function thresholdChain(
+  p: ThresholdedParams,
+  hyper: { readonly estimator: Estimator },
+): Chain<ThresholdAnswers, ThresholdPredictChannels> {
+  const inner = hyper.estimator.revive(p.estimator)
   const neg = p.classes.find((c) => c !== p.posLabel) ?? p.posLabel
+  return (x, step) => {
+    const scores = step('scores', () => positiveScores(inner, x, p.responseMethod, p.posLabel).scores)
+    const proba = inner.predictProba
+    return {
+      answers: {
+        predicted: step('predicted', () => {
+          const labels = Float64Array.from(labelsAt(scores(), p.threshold, p.posLabel, neg))
+          return fromStorage(labels, [labels.length], 'float64') as Tensor
+        }),
+        ...(proba === undefined ? {} : { proba: step('proba', () => proba(x)) }),
+      },
+      channels: {
+        'query/score': step(
+          'query/score',
+          () => fromStorage(scores(), [scores().length], 'float64') as Tensor<'float64'>,
+        ),
+      },
+    }
+  }
+}
+
+function thresholdedVerbs(
+  p: ThresholdedParams,
+  hyper: { readonly estimator: Estimator },
+  chain: (x: TensorLike) => PredictChain<ThresholdAnswers, ThresholdPredictChannels>,
+): ThresholdedVerbs {
+  const inner = hyper.estimator.revive(p.estimator)
   return {
     classes: p.classes,
-    predict: (x) => {
-      const { scores } = positiveScores(inner, x, p.responseMethod, p.posLabel)
-      return fromStorage(Float64Array.from(labelsAt(scores, p.threshold, p.posLabel, neg)), [scores.length], 'float64')
-    },
+    predict: (x) => chain(x).answers.predicted(),
     ...(inner.predictProba === undefined ? {} : { predictProba: inner.predictProba }),
     ...(inner.decisionFunction === undefined ? {} : { decisionFunction: inner.decisionFunction }),
     ...(inner.nFeaturesIn === undefined ? {} : { nFeaturesIn: inner.nFeaturesIn }),
   }
 }
+
+/**
+ * A thresholded classifier with typed observables: a query reports the positive class's score of each row. Nothing is
+ * recorded unless switched on.
+ */
+export type ThresholdEstimator<H extends Hyper> = ObservableDirectEstimator<
+  H,
+  Fitted<ThresholdedParams> & ThresholdedVerbs & { readonly run: Run },
+  ThresholdAnswers,
+  NoChannels,
+  ThresholdPredictChannels
+>
 
 function binaryClasses(data: LearnData, who: string): { readonly classes: number[]; readonly codes: Int32Array } {
   const { classes, codes } = encodeLabels(requireTargets(data, who), who)
@@ -179,17 +223,26 @@ function nestedWith<H extends { readonly estimator: Estimator }>(
  */
 export function fixedThresholdClassifier(
   hyper: Partial<FixedThresholdHyper> & { readonly estimator: Estimator },
-): Estimator<FixedThresholdHyper, Fitted<ThresholdedParams> & ThresholdedVerbs> {
+): ThresholdEstimator<FixedThresholdHyper & Hyper> {
   const h: FixedThresholdHyper = {
     estimator: hyper.estimator,
     threshold: hyper.threshold ?? 'auto',
     responseMethod: hyper.responseMethod ?? 'auto',
     ...(hyper.posLabel === undefined ? {} : { posLabel: hyper.posLabel }),
   }
-  return defineEstimator<FixedThresholdHyper, ThresholdedParams, ThresholdedVerbs>(
+  return observableEstimator<
+    FixedThresholdHyper & Hyper,
+    ThresholdedParams,
+    ThresholdedVerbs,
+    ThresholdAnswers,
+    NoChannels,
+    ThresholdPredictChannels
+  >(
     {
       name: 'fixed-threshold-classifier',
       kind: 'classifier',
+      defaults: h as FixedThresholdHyper & Hyper,
+      channels: { fit: NO_CHANNELS, predict: THRESHOLD_PREDICT },
       fit: (data, hy, options) => {
         const { classes } = binaryClasses(data, 'fixedThresholdClassifier')
         const posLabel = hy.posLabel ?? (classes[1] as number)
@@ -201,10 +254,12 @@ export function fixedThresholdClassifier(
         const threshold = hy.threshold === 'auto' ? (response === 'predictProba' ? 0.5 : 0) : hy.threshold
         return { classes, posLabel, threshold, responseMethod: response, estimator: inner.params }
       },
-      methods: (params, hy) => thresholdedVerbs(params, hy.estimator.revive(params.estimator)),
+      chain: thresholdChain,
+      verbs: thresholdedVerbs,
       update: (hy, changes) => nestedWith(hy, changes),
     },
-    h,
+    h as FixedThresholdHyper & Hyper,
+    {},
   )
 }
 
@@ -248,7 +303,7 @@ export interface TunedThresholdHyper {
  */
 export function tunedThresholdClassifierCV(
   hyper: Partial<TunedThresholdHyper> & { readonly estimator: Estimator },
-): Estimator<TunedThresholdHyper, Fitted<ThresholdedParams> & ThresholdedVerbs> {
+): ThresholdEstimator<TunedThresholdHyper & Hyper> {
   const h: TunedThresholdHyper = {
     estimator: hyper.estimator,
     scoring: hyper.scoring ?? 'balanced_accuracy',
@@ -267,10 +322,19 @@ export function tunedThresholdClassifierCV(
       )
     return m
   }
-  return defineEstimator<TunedThresholdHyper, ThresholdedParams, ThresholdedVerbs>(
+  return observableEstimator<
+    TunedThresholdHyper & Hyper,
+    ThresholdedParams,
+    ThresholdedVerbs,
+    ThresholdAnswers,
+    NoChannels,
+    ThresholdPredictChannels
+  >(
     {
       name: 'tuned-threshold-classifier-cv',
       kind: 'classifier',
+      defaults: h as TunedThresholdHyper & Hyper,
+      channels: { fit: NO_CHANNELS, predict: THRESHOLD_PREDICT },
       hyperSpace: (current) =>
         dict({
           ...(typeof current.thresholds === 'number'
@@ -337,9 +401,11 @@ export function tunedThresholdClassifierCV(
           bestScore: mean[best] ?? Number.NaN,
         }
       },
-      methods: (params, hy) => thresholdedVerbs(params, hy.estimator.revive(params.estimator)),
+      chain: thresholdChain,
+      verbs: thresholdedVerbs,
       update: (hy, changes) => nestedWith(hy, changes),
     },
-    h,
+    h as TunedThresholdHyper & Hyper,
+    {},
   )
 }

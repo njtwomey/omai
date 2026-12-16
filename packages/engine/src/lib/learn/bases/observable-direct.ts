@@ -316,6 +316,96 @@ export function observableEstimator<H extends Hyper, P extends Json, V extends V
 }
 
 /**
+ * A composite: an estimator whose fitted value holds the fitted values of others (a pipeline, a calibrated
+ * classifier), so it is built from them and not from its parameters alone. `B` is its fitted value, `A` its answers,
+ * `F` what a fit reports and `Q` what a query reports.
+ */
+export interface CompositeParticular<H extends Hyper, B extends Fitted, A, F, Q> {
+  readonly name: string
+  readonly kind: EstimatorKind
+  readonly hyper: H
+  readonly hyperSpace?: Space
+  readonly channels: ModelChannels<F, Q>
+  /** Fit the parts, writing the fit channels. */
+  fit(data: LearnData, options: FitOptions, report: FitReport<F>): B
+  /** The fitted value of parameters. */
+  revive(params: Json): B
+  /** The queries of a fitted value. */
+  chain(fitted: B): Chain<A, Q>
+  /** The verbs of a fitted value that read the chain, in place of its own. */
+  verbs(fitted: B, chain: (x: TensorLike) => PredictChain<A, Q>): Partial<B>
+  /** The same composite with other hyperparameters. */
+  with(changes: Readonly<Record<string, unknown>>): CompositeParticular<H, B, A, F, Q>
+}
+
+/**
+ * The observable surface of a composite estimator: `channels`, `withObservables`, `observed` and `query`, over fitted
+ * values that keep their parts.
+ *
+ * @param p - The composite.
+ * @param choices - The channels switched on (default none).
+ * @returns The estimator.
+ * @index function Give a composite estimator typed observables.
+ * @example
+ * ```ts
+ * import { observableComposite } from 'omai-engine/learn'
+ * import { full, toFlat } from 'omai-engine/tensor'
+ * import { onceChannel, valueTypes } from 'omai-engine/trace'
+ * const rows = (x: unknown) => (x as number[]).length
+ * const zero = observableComposite({
+ *   name: 'zero', kind: 'regressor', hyper: {},
+ *   channels: { fit: {}, predict: { 'query/rows': onceChannel('rows asked about', valueTypes.integer()) } },
+ *   fit: () => ({ estimator: 'zero', kind: 'regressor', params: {} }),
+ *   revive: () => ({ estimator: 'zero', kind: 'regressor', params: {} }),
+ *   chain: () => (x, step) => ({
+ *     answers: { predicted: step('predicted', () => full([rows(x)], 0)) },
+ *     channels: { 'query/rows': step('query/rows', () => rows(x)) },
+ *   }),
+ *   verbs: () => ({}),
+ *   with() { return this },
+ * })
+ * const q = zero.withObservables({ predict: 'all' }).fit({ x: [1, 2] }).query([1, 2, 3])
+ * const seen = [toFlat(q.predicted).length, q.observed['query/rows']]
+ * seen // => [3, 3]
+ * ```
+ */
+export function observableComposite<H extends Hyper, B extends Fitted, A, F, Q>(
+  p: CompositeParticular<H, B, A, F, Q>,
+  choices: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> } = {},
+): ObservableDirectEstimator<H, B & { readonly run: Run }, A, F, Q> {
+  const tables = withStandard(p.channels)
+  type FitChoices = ChannelChoices<F & StandardChannels> | undefined
+  type PredictChoices = ChannelChoices<Q & StandardChannels> | undefined
+  const predictChosen = choices.predict as unknown as PredictChoices
+  const chosen = fitChoice(tables.fit, choices.fit as unknown as FitChoices, p.name)
+  channelLogs(tables.predict, predictChosen, p.name)
+  const finish = (built: B, run: Run, observed: Readonly<Record<string, unknown>>): unknown => {
+    const chain = p.chain(built)
+    const verbs = p.verbs(built, (x) => chain(x, steps()))
+    return answering({ ...built, ...verbs, run }, observed, p.name, tables.predict, predictChosen, chain)
+  }
+  return {
+    name: p.name,
+    kind: p.kind,
+    hyper: p.hyper,
+    ...(p.hyperSpace === undefined ? {} : { hyperSpace: p.hyperSpace }),
+    channels: listing(tables),
+    withObservables: (next: object) => observableComposite(p, next),
+    with: (changes: Readonly<Record<string, unknown>>) => observableComposite(p.with(changes), choices),
+    fit: (data: LearnData, options: FitOptions = {}) => {
+      const logs = options.logs ?? chosen.logs
+      let built: B | undefined
+      const run = fitTape<F>(p.name, tables.fit, logs, chosen, (report) => {
+        built = p.fit(data, options, report)
+      })
+      return finish(built as B, run, observedOn(run, tables.fit, chosen.names, chosen.readUnder(logs)))
+    },
+    revive: (params: Json) =>
+      finish(p.revive(params), EMPTY_RUN, observedOn(EMPTY_RUN, tables.fit, chosen.names, 'off')),
+  } as unknown as ObservableDirectEstimator<H, B & { readonly run: Run }, A, F, Q>
+}
+
+/**
  * As {@link observableEstimator}, for a fit that returns exposition records with its parameters
  * (`defineExplainedEstimator`).
  *
