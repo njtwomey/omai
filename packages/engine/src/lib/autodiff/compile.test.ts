@@ -2,7 +2,7 @@
 // recording (also when the error is caught), the comparison at a second point and every so often, a failed parameter
 // check, a result that is not finite, another structure or shape, and another transform around the call.
 import { describe, expect, it } from 'vitest'
-import { normal } from '../dists/index.ts'
+import { multivariateNormal, normal, triangular, truncatedNormal, uniform } from '../dists/index.ts'
 import {
   type Aval,
   add,
@@ -12,7 +12,9 @@ import {
   definePrimitive,
   div,
   exp,
+  eye,
   full,
+  greater,
   item,
   log,
   matmul,
@@ -129,6 +131,40 @@ describe('compileValueAndGrad', () => {
     expect(() => compiled(tensor(-1))).toThrow('normal: scale must be positive')
     expect(numbers(compiled(tensor(2)))).toEqual(numbers(valueAndGrad(f)(tensor(2))))
     expect(compiled.report()).toMatchObject({ state: 'compiled', replayed: 1 })
+  })
+
+  it('records the checks that relate two parameters, with the ordinary errors', () => {
+    const families: readonly [(x: Value) => Value, number, number, string][] = [
+      [(x) => truncatedNormal(0, 1, x, 1).logProb(tensor(0.5)), -1, 2, 'truncatedNormal: low must be below high'],
+      [(x) => uniform(x, 3).logProb(tensor(2)), 0, 4, 'uniform: low must be below high'],
+      [(x) => triangular(0, x, 1).logProb(tensor(0.5)), 0.2, 2, 'triangular: mode must lie between low and high'],
+    ]
+    for (const [density, good, bad, message] of families) {
+      const f = (x: Value): Value => sum(density(x))
+      const compiled = compileValueAndGrad(f)
+      compiled(tensor(good))
+      expect(() => valueAndGrad(f)(tensor(bad))).toThrow(message)
+      expect(() => compiled(tensor(bad))).toThrow(message)
+      expect(numbers(compiled(tensor(good)))).toEqual(numbers(valueAndGrad(f)(tensor(good))))
+      expect(compiled.report()).toMatchObject({ state: 'compiled', replayed: 1 })
+    }
+  })
+
+  it('records the symmetry check of a covariance that depends on the argument', () => {
+    // Symmetric while x is at most 10, then one entry above the diagonal.
+    const above = tensor([
+      [0, 1],
+      [0, 0],
+    ])
+    const f = (x: Value): Value => {
+      const covariance = add(mul(eye(2), add(square(x), 1)), mul(where(greater(x, 10), 1, 0), above))
+      return sum(multivariateNormal(tensor([0, 0]), { covariance }).logProb(tensor([1, -1])))
+    }
+    const compiled = compileValueAndGrad(f)
+    compiled(tensor(1))
+    for (const x of [2, 3]) expect(numbers(compiled(tensor(x)))).toEqual(numbers(valueAndGrad(f)(tensor(x))))
+    expect(compiled.report()).toMatchObject({ state: 'compiled', refusal: null, replayed: 2 })
+    expect(() => compiled(tensor(11))).toThrow('multivariateNormal: covariance must be symmetric')
   })
 
   it('computes a call the ordinary way when the result is not finite, and keeps the recording', () => {
