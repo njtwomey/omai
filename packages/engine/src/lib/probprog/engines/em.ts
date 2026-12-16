@@ -37,7 +37,7 @@ import {
   type Value,
   where,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, toleranceStop } from '../../trace/index.ts'
 import { enumeratedMarginals, factorMarginals, type NamedFactor, nameLike, traceFactors } from '../_contract.ts'
 import { shiftedCategorical } from '../_discrete.ts'
 import { unexpanded } from '../_expand.ts'
@@ -626,7 +626,18 @@ function emParts<D = void>(
     name: 'em',
     config: { tol, mStep: options.mStep ?? 'auto', gradientIterations: iters } as Json,
     schema: channels({
-      metrics: { objective: { description: 'log p(x, estimates), latent sites marginalised', direction: 'higher' } },
+      metrics: {
+        objective: {
+          description: 'log p(x, estimates), latent sites marginalised',
+          direction: 'higher',
+          quantity: 'objective',
+        },
+        change: {
+          description: 'how much the objective moved in the iteration, relative to its size',
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
     }),
     init: () => {
       const s = setup(model, data, options)
@@ -669,9 +680,22 @@ function emParts<D = void>(
       if (!Number.isFinite(s.previous)) return undefined
       return Math.abs(s.objective - s.previous) <= tol * Math.max(1, Math.abs(s.objective)) ? 'converged' : undefined
     },
-    observe: (s) => ({ metrics: Number.isFinite(s.objective) ? { objective: s.objective } : {} }),
+    reason: (s, _t, status) =>
+      status === 'diverged'
+        ? 'the objective is not a finite number'
+        : toleranceStop('the relative change of the objective fell to the tolerance', relativeChange(s), tol),
+    observe: (s) => {
+      if (!Number.isFinite(s.objective)) return { metrics: {} }
+      const change = relativeChange(s)
+      return { metrics: Number.isFinite(change) ? { objective: s.objective, change } : { objective: s.objective } }
+    },
   }
   return { algorithm, problem: get }
+}
+
+// The change of the objective relative to its size, which the stop test holds to the tolerance.
+function relativeChange(s: EmState): number {
+  return Math.abs(s.objective - s.previous) / Math.max(1, Math.abs(s.objective))
 }
 
 /** Options of {@link em}. */
