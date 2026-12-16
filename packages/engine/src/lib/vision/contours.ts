@@ -9,9 +9,19 @@
 
 import { OmaiError } from '../base/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+  withContract,
+} from '../trace/index.ts'
 import { f32, greyOf, type PointsLike, pointsOf } from './_image.ts'
-import type { GeomPath } from './greedy-contract.ts'
+import { type GeomPath, geomContract } from './greedy-contract.ts'
 
 /** A contour or polygon: its vertices as (x, y) pairs. */
 export type Contour = [number, number][]
@@ -401,9 +411,15 @@ export function approxPolyDPAlgorithm(
   const src = pointsOf(curve, 'approxPolyDP')
   const count0 = src.length
   const eps2 = epsilon * epsilon
+  // A point that is not a number fails every comparison and drops out: the run says so when it ends.
+  const lost = divergedIfNotFinite(src.flat()) !== undefined
   return {
     name: 'vision/approx-poly-dp',
     config: { points: count0, epsilon, closed },
+    schema: withContract(channels({}), {
+      'geom/split': geomContract['geom/split'],
+      'geom/points': geomContract['geom/points'],
+    }),
     init: () => {
       const dst: Contour = []
       const stack: [number, number][] = []
@@ -549,7 +565,12 @@ export function approxPolyDPAlgorithm(
       ctx.log('geom/points', newCount)
       return st
     },
-    done: (st) => (st.result === null ? undefined : 'converged'),
+    done: (st) => {
+      if (st.result === null) return undefined
+      return lost ? 'diverged' : 'converged'
+    },
+    reason: (_st, _t, status) =>
+      status === 'diverged' ? 'a point of the curve is not finite' : 'every segment is within epsilon of its points',
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as PolyDpState,
   }
@@ -581,11 +602,12 @@ const closedAtStart = (src: Contour | readonly (readonly [number, number])[], cl
  * approxPolyDP([[0, 0], [1, 0.1], [2, 0], [2, 2], [0, 2]], 0.5, true) // => [[0, 0], [2, 0], [2, 2], [0, 2]]
  * ```
  */
-export function approxPolyDP(curve: PointsLike, epsilon: number, closed: boolean): Contour {
-  return (
-    runAlgorithm(approxPolyDPAlgorithm(curve, epsilon, closed), { maxSteps: Number.MAX_SAFE_INTEGER }).state.result ??
-    []
-  )
+export function approxPolyDP(curve: PointsLike, epsilon: number, closed: boolean, options: TraceTarget = {}): Contour {
+  const run = runAlgorithm(approxPolyDPAlgorithm(curve, epsilon, closed), {
+    maxSteps: Number.MAX_SAFE_INTEGER,
+    ...traceTarget(options),
+  })
+  return run.state.result ?? []
 }
 
 /**

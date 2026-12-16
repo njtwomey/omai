@@ -8,6 +8,7 @@ import { OmaiError, toRows } from '../base/index.ts'
 import { dgemm, dgesv, dgesvd } from '../numerics/linalg/index.ts'
 import { levenbergMarquardt } from '../optim/index.ts'
 import { primalOf, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
+import type { TraceTarget } from '../trace/index.ts'
 import { valuesOf } from './_image.ts'
 
 /** A dense matrix as rows. */
@@ -82,8 +83,19 @@ export function points3Of(
 }
 
 /** Minimise half the squared norm of residuals by Levenberg-Marquardt from x0; returns the solution. */
-export function refine(residuals: (p: Value) => Value, x0: readonly number[], maxIterations = 100): number[] {
+export function refine(
+  residuals: (p: Value) => Value,
+  x0: readonly number[],
+  maxIterations = 100,
+  trace: TraceTarget = {},
+): number[] {
   if (x0.length === 0) return []
-  const r = levenbergMarquardt(residuals, [...x0], { maxIterations, ftol: 1e-15, xtol: 1e-15, gradTol: 1e-15 })
+  const r = levenbergMarquardt(residuals, [...x0], {
+    maxIterations,
+    ftol: 1e-15,
+    xtol: 1e-15,
+    gradTol: 1e-15,
+    ...trace,
+  })
   return toFlat(primalOf(r.x as Value) as Tensor)
 }

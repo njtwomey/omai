@@ -13,7 +13,7 @@
 import { OmaiError } from '../base/index.ts'
 import { homography } from '../numerics/geometry/index.ts'
 import { concat, reshape, sliceAxis, sub, tensor, toArray, type Value } from '../tensor/index.ts'
-import type { Algorithm } from '../trace/index.ts'
+import { type Algorithm, type TraceTarget, traceTarget } from '../trace/index.ts'
 import { type PointsLike, pointsOf } from './_image.ts'
 import { invOf, type MutableRows, matMul, nullVector, points3Of, refine, transposeOf } from './_refine.ts'
 import { type Distortion, type Pose, projectValue, reprojectionError, rodrigues, rodriguesVector } from './camera.ts'
@@ -124,10 +124,10 @@ function zhangPose(h: MutableRows, k: MutableRows): Pose {
 export function calibrateCamera(
   objectPoints: readonly (readonly (readonly number[])[])[],
   imagePoints: readonly PointsLike[],
-  options: { readonly iterations?: number; readonly fixK3?: boolean } = {},
+  options: { readonly iterations?: number; readonly fixK3?: boolean } & TraceTarget = {},
 ): Calibration {
   const problem = calibrationProblem(objectPoints, imagePoints, options.fixK3 === true)
-  const s = refine(problem.residuals, problem.start, options.iterations ?? 100)
+  const s = refine(problem.residuals, problem.start, options.iterations ?? 100, traceTarget(options))
   return problem.calibrationAt(Float64Array.from(s))
 }
 
