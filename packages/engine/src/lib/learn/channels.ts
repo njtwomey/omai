@@ -484,3 +484,168 @@ export const ATTRIBUTE_PREDICT: ChannelTable<AttributePredictChannels> = {
   ),
   'query/score': perClass('the log likelihood of each class asked about'),
 }
+
+/** The sparsification quantities a KAN fit can report beside its training curves. */
+export interface KanFitChannels {
+  readonly 'kan/penalty': RealSteps
+  readonly 'kan/l1': RealSteps
+  readonly 'kan/entropy': RealSteps
+  readonly 'kan/coef': RealSteps
+  readonly 'kan/sparsity': RealSteps
+}
+
+/** The fit channels of `kanClassifier` and `kanRegressor` beside the trainer's. */
+export const KAN_FIT: ChannelTable<KanFitChannels> = {
+  'kan/penalty': real('the sparsification penalty added to the loss (weighted)'),
+  'kan/l1': real('the sum of the edges’ mean magnitudes (before its weight)'),
+  'kan/entropy': real('the per-layer entropy of the edges’ magnitudes, summed (before its weight)'),
+  'kan/coef': real('the mean absolute coefficient of the edges, summed (before its weight)'),
+  'kan/sparsity': real('the share of switched-on edges whose mean magnitude is negligible'),
+}
+
+/** The Bayesian quantities a Bayes by Backprop fit can report beside its training curves. */
+export interface BayesFitChannels {
+  readonly 'bnn/kl': RealSteps
+  readonly 'bnn/nll': RealSteps
+  readonly 'bnn/elbo': RealSteps
+  readonly 'bnn/klWeight': RealSteps
+  readonly 'bnn/posteriorScale': RealSteps
+}
+
+/** The fit channels of `bayesByBackpropClassifier` and `bayesByBackpropRegressor` beside the trainer's. */
+export const BAYES_FIT: ChannelTable<BayesFitChannels> = {
+  'bnn/kl': real('the KL divergence from the posterior to the prior, in nats'),
+  'bnn/nll': real('the negative log-likelihood of the training set at weight draws', 'lower'),
+  'bnn/elbo': real('the evidence lower bound of the training set', 'higher'),
+  'bnn/klWeight': real('the weight of the KL term at this step'),
+  'bnn/posteriorScale': real('the mean posterior standard deviation over all weights and biases'),
+}
+
+/** What lies behind the answer of a Bayesian network. */
+export interface BayesPredictChannels {
+  /** The output of the network with each weight at its mean `[queries, outputs]`. */
+  readonly 'query/score': Tensor<'float64'>
+  /** The mean, standard deviation and epistemic variance over draws from the posterior, each `[queries, outputs]`. */
+  readonly 'query/predictive': {
+    readonly mean: Tensor<'float64'>
+    readonly sd: Tensor<'float64'>
+    readonly epistemic: Tensor<'float64'>
+  }
+}
+
+const perOutput = valueTypes.float64(['queries', 'outputs'])
+
+/** The predict channels of `bayesByBackpropClassifier` and `bayesByBackpropRegressor`. */
+export const BAYES_PREDICT: ChannelTable<BayesPredictChannels> = {
+  'query/score': onceChannel('the output of the network with each weight at its mean', perOutput),
+  'query/predictive': onceChannel(
+    'the mean and spread over draws from the posterior',
+    valueTypes.record({ mean: perOutput, sd: perOutput, epistemic: perOutput }),
+  ),
+}
+
+/** What `progressiveKan` can report while it trains, prunes and refines. */
+export interface ProgressiveKanFitChannels {
+  readonly 'solver/loss': RealSteps
+  readonly 'solver/gradNorm': RealSteps
+  readonly 'solver/parameters': CountSteps
+  readonly 'solver/activeEdges': CountSteps
+  readonly 'solver/grid': CountSteps
+  readonly 'solver/stage': CountSteps
+  readonly 'kan/sparsity': RealSteps
+}
+
+/** The fit channels of `progressiveKan`. */
+export const PROGRESSIVE_KAN_FIT: ChannelTable<ProgressiveKanFitChannels> = {
+  'solver/loss': real('the minibatch loss (with the penalties during a regularised stage)', 'lower'),
+  'solver/gradNorm': real('the global gradient norm'),
+  'solver/parameters': integer('the parameters of the current network'),
+  'solver/activeEdges': integer('the edges switched on'),
+  'solver/grid': integer('the grid size of the current stage'),
+  'solver/stage': integer('the refinements done so far'),
+  'kan/sparsity': real('the share of switched-on edges whose mean magnitude is negligible'),
+}
+
+/** What `coTeaching` can report round by round. */
+export interface CoTeachingFitChannels {
+  readonly 'solver/keep': RealSteps
+  readonly 'solver/agreement': RealSteps
+  readonly 'solver/lossA': RealSteps
+  readonly 'solver/lossB': RealSteps
+}
+
+/** The fit channels of `coTeaching`. */
+export const CO_TEACHING_FIT: ChannelTable<CoTeachingFitChannels> = {
+  'solver/keep': real('the fraction of rows each model keeps for the other'),
+  'solver/agreement': real('the fraction of kept rows both models chose', 'higher'),
+  'solver/lossA': real('model A’s mean loss on the rows model B chose', 'lower'),
+  'solver/lossB': real('model B’s mean loss on the rows model A chose', 'lower'),
+}
+
+/** What a query of `coTeaching` can report: model A answers, and this is model B's say. */
+export interface CoTeachingPredictChannels {
+  readonly 'query/peer': { readonly values: Tensor<'float64'> }
+}
+
+/** The predict channels of `coTeaching`. */
+export const CO_TEACHING_PREDICT: ChannelTable<CoTeachingPredictChannels> = {
+  'query/peer': perClass('the second model’s class probabilities for the rows'),
+}
+
+/** What lies behind the answer of a sequence model. */
+export interface SequencePredictChannels {
+  /** The representation each position's logits are read from `[queries, positions, width]`. */
+  readonly 'query/hidden': Tensor<'float64'>
+}
+
+/** The predict channels of `sequenceModelTrainer`. */
+export const SEQUENCE_PREDICT: ChannelTable<SequencePredictChannels> = {
+  'query/hidden': onceChannel(
+    'the representation each position’s logits are read from',
+    valueTypes.float64(['queries', 'positions', 'width']),
+  ),
+}
+
+/** What lies behind the answer of a multi-layer perceptron. */
+export interface NetworkPredictChannels {
+  /** The network's output before the answers are read from it `[queries, outputs]`. */
+  readonly 'query/score': Tensor<'float64'>
+  /** The activations of the hidden layers side by side, and the column each layer starts at. */
+  readonly 'query/activations': LayerValues
+}
+
+/** The outputs of a network's layers side by side, `values` `[queries, units]`, and where each layer starts. */
+export interface LayerValues {
+  readonly values: Tensor<'float64'>
+  readonly offsets: Tensor<'int32'>
+}
+
+const layerValues = (description: string, axis: string) =>
+  onceChannel(
+    description,
+    valueTypes.record({ values: valueTypes.float64(['queries', axis]), offsets: valueTypes.int32(['layers']) }),
+  )
+
+const networkScore = onceChannel(
+  "the network's output before the answers are read from it",
+  valueTypes.float64(['queries', 'outputs']),
+)
+
+/** The predict channels of `mlpClassifier` and `mlpRegressor`. */
+export const NETWORK_PREDICT: ChannelTable<NetworkPredictChannels> = {
+  'query/score': networkScore,
+  'query/activations': layerValues('the activations of the hidden layers', 'units'),
+}
+
+/** What lies behind the answer of a Kolmogorov-Arnold network. */
+export interface KanPredictChannels extends NetworkPredictChannels {
+  /** The value on every edge, layer by layer and by source then target node, `values` `[queries, edges]`. */
+  readonly 'query/edges': LayerValues
+}
+
+/** The predict channels of `kanClassifier`, `kanRegressor` and `progressiveKan`. */
+export const KAN_PREDICT: ChannelTable<KanPredictChannels> = {
+  ...NETWORK_PREDICT,
+  'query/activations': layerValues('the values at the hidden nodes', 'units'),
+  'query/edges': layerValues('the value on every edge', 'edges'),
+}

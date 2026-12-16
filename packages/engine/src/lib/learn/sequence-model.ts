@@ -12,13 +12,21 @@ import type { Json } from '../base/index.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { SequenceModel, sequenceMixers } from '../nn/blocks/index.ts'
 import type { TrainState } from '../nn/index.ts'
-import type { Params } from '../nn/module/module.ts'
+import type { Module, Params } from '../nn/module/module.ts'
 import { optimisers } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
-import { asTensor, sliceAxis, type TensorLike, toFlat, treePaths, type Value } from '../tensor/index.ts'
+import { asTensor, sliceAxis, type Tensor, type TensorLike, toFlat, treePaths, type Value } from '../tensor/index.ts'
 import { type Contract, derived, tapContext } from '../trace/index.ts'
-import { defineTrainer, type TrainerEstimator } from './bases/trainer.ts'
+import type { RegressorAnswers } from './bases/observable.ts'
+import {
+  CLASSIFIER_TRAINER_FIT,
+  type ClassifierTrainerFitChannels,
+  type NetworkSteps,
+  type ObservableTrainerEstimator,
+  observableTrainer,
+} from './bases/observable-trainer.ts'
+import { SEQUENCE_PREDICT, type SequencePredictChannels } from './channels.ts'
 import type { LearnData } from './estimator.ts'
 
 /** The hyperparameters of the sequence-model trainer. */
@@ -112,6 +120,19 @@ const stateNormSquared = (state: object): number =>
   Object.values(treePaths(state)).reduce((s, v) => s + toFlat(v).reduce((a, x) => a + x * x, 0), 0)
 
 /**
+ * `sequenceModelTrainer` with typed observables: a query reports the hidden representation behind the logits. A fit
+ * records its training curves; everything else is off unless switched on.
+ */
+export type SequenceModelEstimator = ObservableTrainerEstimator<
+  SequenceModelHyper,
+  SequenceModelPath,
+  unknown,
+  RegressorAnswers,
+  ClassifierTrainerFitChannels,
+  SequencePredictChannels
+>
+
+/**
  * The sequence-model trainer: next-token (or aligned-target) prediction with a stack of mixer blocks. `fit(data)`
  * trains with the mixer, depth, width and optimiser the hyperparameters name; `with(...)` changes any of them (the
  * mixer slot included) and keeps the rest.
@@ -124,17 +145,25 @@ const stateNormSquared = (state: object): number =>
  * sequenceModelTrainer().hyper.layers // => 1
  * ```
  */
-export function sequenceModelTrainer(
-  changes: Partial<SequenceModelHyper> = {},
-): TrainerEstimator<SequenceModelHyper, SequenceModelPath> {
-  const hyper: SequenceModelHyper = {
+export function sequenceModelTrainer(changes: Partial<SequenceModelHyper> = {}): SequenceModelEstimator {
+  const completed = (given: Partial<SequenceModelHyper>): SequenceModelHyper => ({
     ...sequenceModelDefaults,
-    ...changes,
-    mixer: completeOption(sequenceMixers, changes.mixer ?? sequenceModelDefaults.mixer),
-    optimiser: completeOption(optimisers, changes.optimiser ?? sequenceModelDefaults.optimiser),
-  }
-  const estimator = defineTrainer<SequenceModelHyper, SequenceModelPath>(
+    ...given,
+    mixer: completeOption(sequenceMixers, given.mixer ?? sequenceModelDefaults.mixer),
+    optimiser: completeOption(optimisers, given.optimiser ?? sequenceModelDefaults.optimiser),
+  })
+  return observableTrainer<
+    SequenceModelHyper,
+    SequenceModelPath,
+    unknown,
+    RegressorAnswers,
+    ClassifierTrainerFitChannels,
+    SequencePredictChannels
+  >(
     {
+      channels: { fit: CLASSIFIER_TRAINER_FIT, predict: SEQUENCE_PREDICT },
+      query: sequenceQuery,
+      update: (h, more) => completed({ ...h, ...more }),
       name: 'sequence-model',
       kind: 'other',
       defaults: sequenceModelDefaults,
@@ -198,9 +227,24 @@ export function sequenceModelTrainer(
         }
       },
     },
-    hyper,
+    completed(changes),
   )
-  return { ...estimator, with: (more) => sequenceModelTrainer({ ...hyper, ...more }) }
+}
+
+/** A query of a sequence model: the logits, and the hidden representation each position's logits are read from. */
+function sequenceQuery(
+  model: Module,
+  state: { readonly params: Params; readonly buffers: Params },
+): NetworkSteps<SequencePredictChannels> {
+  const sequence = model as SequenceModel
+  return (x, step) => ({
+    'query/hidden': step('query/hidden', () => {
+      const taps = tapContext(true, { outputs: true })
+      sequence.run(state.params, x, undefined, { train: false, buffers: state.buffers, taps })
+      // The last layer norm comes before pooling and the head, whatever the mixer.
+      return taps.entries.get('norm.output')?.value as Tensor<'float64'>
+    }),
+  })
 }
 
 const mean = (xs: ArrayLike<number>): number => {

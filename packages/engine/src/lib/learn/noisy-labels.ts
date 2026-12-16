@@ -25,7 +25,13 @@ import {
 } from '../tensor/index.ts'
 import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
-import { type IterativeEstimator, iterative } from './bases/index.ts'
+import { type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
+import {
+  CO_TEACHING_FIT,
+  CO_TEACHING_PREDICT,
+  type CoTeachingFitChannels,
+  type CoTeachingPredictChannels,
+} from './channels.ts'
 import { type Estimator, type LearnData, requireTargets, requireVerb } from './estimator.ts'
 import { matrixView, takeData } from './validation.ts'
 
@@ -266,6 +272,21 @@ export function coTeachingAlgorithm(data: LearnData, hyper: CoTeachingHyper): Al
 }
 
 /**
+ * `coTeaching` with typed observables: a query also reports what the second model says of the rows. A fit records its
+ * curves (the share kept, the agreement and both losses); everything else is off unless switched on.
+ */
+export type CoTeachingEstimator = ObservableEstimator<
+  CoTeachingHyper,
+  CoTeachingState,
+  CoTeachingParams,
+  CoTeachingVerbs,
+  never,
+  ClassifierAnswers,
+  CoTeachingFitChannels,
+  CoTeachingPredictChannels
+>
+
+/**
  * Co-teaching over any probabilistic classifier (Han et al. 2018): the noise rate `forgetRate` of the labels is the one
  * thing to know; two models trade the rows they find easy and so avoid memorising the noisy ones. The fitted value is model
  * A; `cleanRows` are the rows both models kept in the last round.
@@ -284,13 +305,33 @@ export function coTeachingAlgorithm(data: LearnData, hyper: CoTeachingHyper): Al
  * toFlat(f.predict([[0.2], [5.2]])) // => [0, 1]
  * ```
  */
-export function coTeaching(
-  base: Estimator,
-  hyper: Partial<Omit<CoTeachingHyper, 'base'>> = {},
-): IterativeEstimator<CoTeachingHyper, CoTeachingState, CoTeachingParams, CoTeachingVerbs> {
+export function coTeaching(base: Estimator, hyper: Partial<Omit<CoTeachingHyper, 'base'>> = {}): CoTeachingEstimator {
   const h: CoTeachingHyper = { base, forgetRate: 0.2, rampRounds: 5, maxRounds: 15, ...hyper }
-  return iterative<CoTeachingHyper, CoTeachingState, CoTeachingParams, CoTeachingVerbs>(
+  return observable<
+    CoTeachingHyper,
+    CoTeachingState,
+    CoTeachingParams,
+    CoTeachingVerbs,
+    never,
+    ClassifierAnswers,
+    CoTeachingFitChannels,
+    CoTeachingPredictChannels
+  >(
     {
+      channels: { fit: CO_TEACHING_FIT, predict: CO_TEACHING_PREDICT },
+      chain: (p, c) => {
+        const a = c.base.revive(p.modelA)
+        const predict = requireVerb(a, 'predict', 'coTeaching')
+        const predictProba = requireVerb(a, 'predictProba', 'coTeaching')
+        return (x, step) => {
+          const predicted = step('predicted', () => predict(x) as Tensor<'float64'>)
+          const proba = step('proba', () => predictProba(x) as Tensor<'float64'>)
+          const peer = step('query/peer', () => ({
+            values: requireVerb(c.base.revive(p.modelB), 'predictProba', 'coTeaching')(x) as Tensor<'float64'>,
+          }))
+          return { answers: { predicted, proba }, channels: { 'query/peer': peer } }
+        }
+      },
       name: 'co-teaching',
       kind: 'classifier',
       defaults: h,
@@ -305,20 +346,19 @@ export function coTeaching(
         const f = c.base.revive(s.modelA)
         return { ...s, classes: [...(f.classes ?? [])], d: matrixView(data.x, 'coTeaching').d }
       },
-      verbs: (p, c) => {
-        const f = c.base.revive(p.modelA)
-        const predict = requireVerb(f, 'predict', 'coTeaching')
+      verbs: (p, _c, chain) => {
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
         const both = new Set(p.chosenByB)
         return {
           predict,
-          predictProba: requireVerb(f, 'predictProba', 'coTeaching'),
+          predictProba: (x) => chain(x).answers.proba(),
           score: accuracyOf(predict),
           classes: p.classes,
           nFeaturesIn: p.d,
           cleanRows: p.chosenByA.filter((i) => both.has(i)),
         }
       },
-      logs: { 'solver/keep': Log(), 'solver/agreement': Log(), 'solver/lossA': Log(), 'solver/lossB': Log() },
+      curves: { 'solver/keep': Log(), 'solver/agreement': Log(), 'solver/lossA': Log(), 'solver/lossB': Log() },
     },
     h,
   )

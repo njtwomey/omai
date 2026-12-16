@@ -11,6 +11,8 @@ import { type Module, type Params, Sequential, type TrainState } from '../../nn/
 import {
   argmax,
   asTensor,
+  concat,
+  cumsum,
   fromStorage,
   item,
   reshape,
@@ -18,9 +20,11 @@ import {
   softmax,
   type Tensor,
   type TensorLike,
+  tensor,
   toFlat,
   treePaths,
   type Value,
+  zeros,
 } from '../../tensor/index.ts'
 import { Log, metricSeries, type Run, type StepContext } from '../../trace/index.ts'
 import { type EstimatorKind, type FittedFacts, type LearnData, requireTargets, type Verbs } from '../estimator.ts'
@@ -124,6 +128,23 @@ export function curveLogs(known: Readonly<Record<string, unknown>>): Record<stri
   for (const path of Object.keys(known))
     if (path.startsWith('eval/')) out[path] = Log({ every: ['train/epoch/end', 1] })
   return out
+}
+
+/**
+ * The outputs of a network's layers side by side, `values` `[rows, units]`, and the column each layer starts at (the
+ * last offset is the number of units): what a query reports of layers of different widths.
+ */
+export function sideBySideLayers(
+  outputs: readonly Value[],
+  rows: number,
+): { readonly values: Tensor<'float64'>; readonly offsets: Tensor<'int32'> } {
+  const flat = outputs.map((o) => reshape(o, [rows, -1]) as Tensor)
+  // The widths are those of the flattened layers: a layer of edges `[rows, in, out]` takes `in * out` columns.
+  const widths = tensor([0, ...flat.map((o) => o.shape[1] ?? 0)], { dtype: 'int32' })
+  return {
+    values: (flat.length === 0 ? zeros([rows, 0]) : concat(flat, 1)) as Tensor<'float64'>,
+    offsets: cumsum(widths) as Tensor<'int32'>,
+  }
 }
 
 /** The training curves of a tape: the losses on the left axis, the validation metrics on the right. */

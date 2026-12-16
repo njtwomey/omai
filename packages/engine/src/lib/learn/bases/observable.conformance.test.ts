@@ -55,6 +55,11 @@ const ATTRIBUTES = [
   [1, 1],
 ]
 
+/** Token rows and the next token of each position (0 where there is none), for the sequence model. */
+const tokenRows = x.map((_, i) => [1 + (i % 3), 1 + ((i + 1) % 3), 1 + ((i + 2) % 3), 1 + (i % 2)])
+const tokens: learn.LearnData = { x: tokenRows, y: tokenRows.map((t) => [...t.slice(1), 0]) }
+const tokenQueries = tokenRows.slice(0, 3)
+
 /** The score of each class is its intercept plus what each feature adds. */
 const scoreSum = (intercept: Sum['intercept']): Sum => ({
   contributions: 'query/contributions',
@@ -128,6 +133,41 @@ const ROWS: readonly ChannelRow[] = [
   }),
   row('neighbourhoodComponentsAnalysis', () => learn.neighbourhoodComponentsAnalysis({ maxIter: 4 }), classes, {
     sums: [MAP_SUM],
+  }),
+  // The networks. A fit of one records its training curves with nothing switched on.
+  row('mlpClassifier', () => learn.mlpClassifier({ hidden: [4], epochs: 2, batchSize: 10 }), classes, {
+    defaults: ['train/loss'],
+  }),
+  row('mlpRegressor', () => learn.mlpRegressor({ hidden: [4], epochs: 2, batchSize: 10 }), values, {
+    defaults: ['train/loss'],
+  }),
+  row('kanClassifier', () => learn.kanClassifier.with({ hidden: [2], epochs: 2, batchSize: 10 }), classes, {
+    defaults: ['train/loss'],
+  }),
+  row('kanRegressor', () => learn.kanRegressor.with({ hidden: [2], epochs: 2, batchSize: 10 }), values, {
+    defaults: ['train/loss'],
+  }),
+  row('progressiveKan', () => learn.progressiveKan.with({ hidden: [2], grids: [3, 4], stepsPerStage: 4 }), values, {
+    defaults: ['solver/loss', 'solver/parameters', 'solver/activeEdges', 'solver/grid'],
+  }),
+  row(
+    'bayesByBackpropClassifier',
+    () => learn.bayesByBackpropClassifier.with({ hidden: [3], epochs: 2, batchSize: 10 }),
+    classes,
+    { defaults: ['train/loss'] },
+  ),
+  row(
+    'bayesByBackpropRegressor',
+    () => learn.bayesByBackpropRegressor.with({ hidden: [3], epochs: 2, batchSize: 10 }),
+    values,
+    { defaults: ['train/loss'] },
+  ),
+  row('sequenceModelTrainer', () => learn.sequenceModelTrainer({ steps: 3, batchSize: 4, dim: 8 }), tokens, {
+    queries: tokenQueries,
+    defaults: ['train/loss'],
+  }),
+  row('coTeaching', () => learn.coTeaching(learn.gaussianNaiveBayes(), { maxRounds: 3 }), classes, {
+    defaults: ['solver/keep', 'solver/agreement', 'solver/lossA', 'solver/lossB'],
   }),
   // A selector's query only keeps columns, so it has an answer and no channel behind it.
   row(

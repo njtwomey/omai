@@ -20,9 +20,31 @@ import { crossEntropy, mse } from '../losses/index.ts'
 import { type FitPhase, Identity, type Module, mlp, type Params, ReLU, Sigmoid, Tanh } from '../nn/index.ts'
 import { optimisers } from '../optim/index.ts'
 import { choice, completeOption, dict, real, type SpaceValue } from '../space/index.ts'
-import { add, asTensor, mul, reshape, square, sum, toFlat, treePaths, type Value } from '../tensor/index.ts'
-import { heldOut } from './bases/_trainer.ts'
-import { defineTrainer, type TrainerEstimator, type TrainerParticular } from './bases/trainer.ts'
+import {
+  add,
+  asTensor,
+  mul,
+  reshape,
+  square,
+  sum,
+  type Tensor,
+  toFlat,
+  treePaths,
+  type Value,
+} from '../tensor/index.ts'
+import { heldOut, layersOf, sideBySideLayers, under } from './bases/_trainer.ts'
+import type { ClassifierAnswers, RegressorAnswers } from './bases/observable.ts'
+import {
+  CLASSIFIER_TRAINER_FIT,
+  type ClassifierTrainerFitChannels,
+  type NetworkSteps,
+  type ObservableTrainerEstimator,
+  observableTrainer,
+  REGRESSOR_TRAINER_FIT,
+  type RegressorTrainerFitChannels,
+} from './bases/observable-trainer.ts'
+import type { TrainerParticular } from './bases/trainer.ts'
+import { NETWORK_PREDICT, type NetworkPredictChannels } from './channels.ts'
 import type { LearnData } from './estimator.ts'
 
 /**
@@ -113,6 +135,32 @@ const squaredWeights = (params: Params): Value =>
     .reduce<Value>((total, [, w]) => add(total, sum(square(w))), asTensor(0))
 
 /**
+ * `mlpClassifier` with typed observables: a query reports the output and the hidden activations. A fit records its
+ * training curves; everything else is off unless switched on.
+ */
+export type MlpClassifierEstimator = ObservableTrainerEstimator<
+  MlpHyper,
+  string,
+  unknown,
+  ClassifierAnswers,
+  ClassifierTrainerFitChannels,
+  NetworkPredictChannels
+>
+
+/**
+ * `mlpRegressor` with typed observables: a query reports the output and the hidden activations. A fit records its
+ * training curves; everything else is off unless switched on.
+ */
+export type MlpRegressorEstimator = ObservableTrainerEstimator<
+  MlpHyper,
+  string,
+  unknown,
+  RegressorAnswers,
+  RegressorTrainerFitChannels,
+  NetworkPredictChannels
+>
+
+/**
  * The multilayer perceptron classifier of scikit-learn (`MLPClassifier`) on the trainer base: hidden widths, activation,
  * a gradient optimiser over minibatches or L-BFGS over all the rows, and scikit-learn's L2 penalty on the weights.
  * `fit` returns the classifier verbs (`predict`, `predictProba`, `decisionFunction`, `score`) over the trained
@@ -133,8 +181,22 @@ const squaredWeights = (params: Params): Value =>
  * Math.round(toFlat(sum(fitted.predictProba?.(data.x) ?? [], 1))[0] ?? 0) // => 1
  * ```
  */
-export function mlpClassifier(hyper: Partial<MlpHyper> = {}): TrainerEstimator<MlpHyper> {
-  return defineTrainer<MlpHyper>(mlpParticular('classifier'), withDefaults(hyper))
+export function mlpClassifier(hyper: Partial<MlpHyper> = {}): MlpClassifierEstimator {
+  return observableTrainer<
+    MlpHyper,
+    string,
+    unknown,
+    ClassifierAnswers,
+    ClassifierTrainerFitChannels,
+    NetworkPredictChannels
+  >(
+    {
+      ...mlpParticular('classifier'),
+      channels: { fit: CLASSIFIER_TRAINER_FIT, predict: NETWORK_PREDICT },
+      query: mlpQuery,
+    },
+    withDefaults(hyper),
+  )
 }
 
 /**
@@ -159,8 +221,46 @@ export function mlpClassifier(hyper: Partial<MlpHyper> = {}): TrainerEstimator<M
  * toFlat(fitted.predict(data.x)).map(Math.round) // => [1, 3, 5, 7]
  * ```
  */
-export function mlpRegressor(hyper: Partial<MlpHyper> = {}): TrainerEstimator<MlpHyper> {
-  return defineTrainer<MlpHyper>(mlpParticular('regressor'), withDefaults(hyper))
+export function mlpRegressor(hyper: Partial<MlpHyper> = {}): MlpRegressorEstimator {
+  return observableTrainer<
+    MlpHyper,
+    string,
+    unknown,
+    RegressorAnswers,
+    RegressorTrainerFitChannels,
+    NetworkPredictChannels
+  >(
+    {
+      ...mlpParticular('regressor'),
+      channels: { fit: REGRESSOR_TRAINER_FIT, predict: NETWORK_PREDICT },
+      query: mlpQuery,
+    },
+    withDefaults(hyper),
+  )
+}
+
+/** A query of an MLP: the rows through its layers, keeping what each activation gives. */
+function mlpQuery(
+  model: Module,
+  state: { readonly params: Params; readonly buffers: Params },
+): NetworkSteps<NetworkPredictChannels> {
+  return (x, step, forward) => {
+    const hidden = step('layers', () => {
+      let h = asTensor(x) as Value
+      const outputs: Value[] = []
+      for (const layer of layersOf(model)) {
+        const own = under(state.params, layer)
+        h = layer.module.apply(own, h, { train: false, buffers: under(state.buffers, layer) })
+        // A layer with no parameters is an activation: what it gives is a hidden layer's output.
+        if (Object.keys(own).length === 0) outputs.push(h)
+      }
+      return sideBySideLayers(outputs, asTensor(x).shape[0] ?? 0)
+    })
+    return {
+      'query/score': step('query/score', () => forward() as Tensor<'float64'>),
+      'query/activations': step('query/activations', hidden),
+    }
+  }
 }
 
 /** The defaults with the changes given, the optimiser completed from its table. */

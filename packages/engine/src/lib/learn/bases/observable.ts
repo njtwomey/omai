@@ -227,6 +227,13 @@ export interface ObservableParticular<
   Q,
   O = never,
 > extends Omit<IterativeParticular<H, S, P, V, K>, 'verbs' | 'logs'> {
+  /**
+   * What a fit records with nothing switched on, for a method whose training curves are part of what it returns
+   * (default nothing). Switched-on channels are recorded beside them.
+   */
+  readonly curves?: Subscription<ObservableLogPath<F, K>>
+  /** The hyperparameters after `with(changes)`, when an option among them has to be completed. */
+  update?(hyper: H, changes: Partial<H>): H
   /** What a fit and a query can report. The algorithm writes the fit ones by path; the chain gives the others. */
   readonly channels: ModelChannels<F, Q>
   /**
@@ -301,10 +308,11 @@ export function observable<
   // The chain of each set of parameters, built once and shared by the verbs and every query.
   const chainOf = cached((params: P) => p.chain(params, hyper))
   type Verbs_ = V & Queryable<A, Q & StandardChannels, C, O>
+  const recorded = { ...(p.curves as object), ...(chosen.logs as object) } as Subscription
   const base = iterative<H, S, P, Verbs_, K>(
     {
       ...p,
-      logs: chosen.logs as unknown as Subscription<IterativePath<K>>,
+      logs: recorded as unknown as Subscription<IterativePath<K>>,
       ...(chosen.timing === undefined ? {} : { timing: chosen.timing }),
       contract: (data, h) =>
         ({ ...channelSources(p.channels.fit), ...p.contract?.(data, h) }) as unknown as Contract<S, K>,
@@ -334,7 +342,10 @@ export function observable<
       O
     >
   const withLogs = <T extends { readonly logs?: unknown }>(options: T): T =>
-    options.logs === undefined && chosen.names.length > 0 ? { ...options, logs: chosen.logs } : options
+    options.logs === undefined && chosen.names.length > 0
+      ? // `explain: false` records no curves; what is switched on is recorded all the same.
+        { ...options, logs: (options as { readonly explain?: boolean }).explain === false ? chosen.logs : recorded }
+      : options
   return {
     ...base,
     channels: listing(tables),
@@ -343,11 +354,11 @@ export function observable<
     fit: (data: LearnData, options: FitOptions = {}) => {
       const given: FitOptions = withLogs(options)
       const fitted = base.fit(data, given)
-      const logs = chosen.readUnder(given.logs ?? chosen.logs)
+      const logs = chosen.readUnder(given.logs ?? recorded)
       return finish(fitted, observedOn(fitted.run, tables.fit, chosen.names, logs))
     },
     revive: (params: Json) => finish(base.revive(params), observedOn(EMPTY_RUN, tables.fit, chosen.names, 'off')),
-    with: (changes: Partial<H>) => observable(p, { ...hyper, ...changes }, choices),
+    with: (changes: Partial<H>) => observable(p, p.update?.(hyper, changes) ?? { ...hyper, ...changes }, choices),
     session: (data: LearnData, options: IterativeSessionOptions<IterativePath<K>> = {}) =>
       base.session(data, withLogs(options)),
   } as unknown as ObservableEstimator<H, S, P, V, K, A, F, Q, FC, C, O>
