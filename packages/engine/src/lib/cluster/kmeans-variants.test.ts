@@ -68,6 +68,16 @@ describe('kernel k-means', () => {
     expect(best.params.objective).toBeLessThanOrEqual(one.params.objective + 1e-9)
   })
 
+  it('fits at its default hyperparameters, with gamma 1 / d and the 2 clusters of the default', () => {
+    const f = kernelKMeans.fit(ring, { key: key(6) })
+    expect(f.params.gamma).toBe(0.5)
+    expect(new Set(f.params.labels).size).toBe(2)
+    expect(kernelKMeans.session(ring, { key: key(6), logs: 'all' }).run()).toBeDefined()
+    // A width that is given is a knob of the space; the default width is not.
+    expect(Object.keys(kernelKMeans.hyperSpace?.spaces ?? {})).toEqual(['nClusters'])
+    expect(Object.keys(kernelKMeans.with({ gamma: 5 }).hyperSpace?.spaces ?? {})).toEqual(['nClusters', 'gamma'])
+  })
+
   it('feature-space distances are zero at the cluster mean of a point alone', () => {
     expect(featureSpaceDistances([1, 1], [1, 0, 0, 1], [1, 0, 0, 1], [0, 1], 2)).toEqual([0, 2, 2, 0])
   })

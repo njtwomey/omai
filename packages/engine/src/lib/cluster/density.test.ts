@@ -85,6 +85,15 @@ describe('density clustering', () => {
     expect(toFlat(f.predict(blobData.x)).length).toBe(90)
   })
 
+  it('mean shift fits at its default hyperparameters: the estimated bandwidth finds the 3 blobs', () => {
+    const f = meanShift.fit(blobData)
+    expect(f.params.bandwidth).toBe(estimateBandwidth(blobData.x))
+    expect(f.params.centres.length).toBe(3)
+    expect(ari(blobData.y, f.params.labels)).toBeGreaterThan(0.99)
+    expect(meanShift.hyperSpace).toBeUndefined()
+    expect(Object.keys(meanShift.with({ bandwidth: 2 }).hyperSpace?.spaces ?? {})).toEqual(['bandwidth'])
+  })
+
   it('mean shift finds the blob modes and runs one move per step', () => {
     const f = meanShift.with({ bandwidth: 2 }).fit(blobData)
     expect(f.params.centres.length).toBe(3)

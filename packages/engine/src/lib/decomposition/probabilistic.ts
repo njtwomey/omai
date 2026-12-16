@@ -163,7 +163,9 @@ export const probabilisticPca: IterativeEstimator<ProbabilisticPcaHyper, PcaStat
     name: 'decomposition/probabilistic-pca',
     kind: 'transformer',
     defaults: { nComponents: null },
-    hyperSpace: (h) => dict({ nComponents: int(1, 50, { default: h.nComponents ?? 2, label: 'components' }) }),
+    // With `nComponents: null` (min(n, d) - 1, the default) the count is not a knob of the space.
+    hyperSpace: (h) =>
+      dict(h.nComponents === null ? {} : { nComponents: int(1, 50, { default: h.nComponents, label: 'components' }) }),
     algorithm: (data, h) => {
       const m = matrixView(data.x, 'probabilisticPca', { minSamples: 2 })
       return pcaSvdAlgorithm(data.x, h.nComponents ?? Math.max(1, Math.min(m.n, m.d) - 1))

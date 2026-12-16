@@ -419,7 +419,13 @@ function ebmEstimator(name: string, classifier: boolean, options: ExplainableBoo
   return iterative<ExplainableBoostingOptions, CyclicState, EbmParams, EbmVerbs, CyclicPath>({
     name,
     kind: classifier ? 'classifier' : 'regressor',
-    defaults: options,
+    // The knobs of the space have their values here, so that a knob left out is at its default and not outside the space.
+    defaults: {
+      ...options,
+      rounds: options.rounds ?? 200,
+      learningRate: options.learningRate ?? 0.05,
+      bins: options.bins ?? 32,
+    },
     hyperSpace: (h) =>
       dict({
         rounds: int(1, Math.max(500, h.rounds ?? 200), { default: h.rounds ?? 200, label: 'rounds' }),

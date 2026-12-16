@@ -92,6 +92,14 @@ describe('factor analysis', () => {
 })
 
 describe('probabilistic PCA', () => {
+  it('fits at its default hyperparameters: min(n, d) - 1 = 4 components of the 5 features', () => {
+    const p = probabilisticPca.fit(data).params
+    expect(p.components.length).toBe(4)
+    expect(p.noiseVariance.every((v) => v > 0)).toBe(true)
+    expect(probabilisticPca.hyperSpace).toBeUndefined()
+    expect(Object.keys(probabilisticPca.with({ nComponents: 2 }).hyperSpace?.spaces ?? {})).toEqual(['nComponents'])
+  })
+
   it('has PCA axes with loadings sqrt(ev - sigma^2) and isotropic noise', () => {
     const p = probabilisticPca.with({ nComponents: 2 }).fit(data).params
     const q = pca.with({ nComponents: 2 }).fit(data).params

@@ -643,10 +643,11 @@ export const kernelKMeans: IterativeEstimator<KernelKMeansHyper, KernelKMeansSta
     name: 'cluster/kernel-kmeans',
     kind: 'clusterer',
     defaults: { nClusters: 2, kernel: 'rbf', gamma: null, maxIter: 100, init: 'k-means++', nInit: 3 },
+    // With `gamma: null` (1 / d, the default) the width is not a knob of the space.
     hyperSpace: (h) =>
       dict({
         nClusters: clusterCount(h.nClusters),
-        gamma: real(1e-3, 100, { log: true, default: h.gamma ?? 1, label: 'kernel gamma' }),
+        ...(h.gamma === null ? {} : { gamma: real(1e-3, 100, { log: true, default: h.gamma, label: 'kernel gamma' }) }),
       }),
     algorithm: (data, h, key) => {
       const m = matrixView(data.x, 'kernelKMeans')

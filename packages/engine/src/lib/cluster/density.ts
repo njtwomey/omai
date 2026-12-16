@@ -1397,7 +1397,13 @@ export const meanShift: IterativeEstimator<MeanShiftHyper, MeanShiftState, MeanS
   name: 'cluster/mean-shift',
   kind: 'clusterer',
   defaults: { bandwidth: null, kernel: 'flat', maxIter: 300, clusterAll: true },
-  hyperSpace: (h) => dict({ bandwidth: real(0.05, 10, { log: true, default: h.bandwidth ?? 1, label: 'bandwidth' }) }),
+  // With `bandwidth: null` (estimated from the data, the default) the width is not a knob of the space.
+  hyperSpace: (h) =>
+    dict(
+      h.bandwidth === null
+        ? {}
+        : { bandwidth: real(0.05, 10, { log: true, default: h.bandwidth, label: 'bandwidth' }) },
+    ),
   algorithm: (data, h) => meanShiftAlgorithm(data.x, undefined, h.bandwidth ?? estimateBandwidth(data.x), h.kernel),
   maxSteps: (h) => h.maxIter,
   params: (s, data, h) => {
