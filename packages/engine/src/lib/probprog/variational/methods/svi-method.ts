@@ -9,13 +9,11 @@
  */
 
 import { choice, type DictSpace } from '../../../space/index.ts'
-import type { Config } from '../../../trace/index.ts'
-import type { MethodModel, ModelAnalysis } from '../../inference/_support.ts'
-import type { InferenceMethod } from '../../inference/method.ts'
-import type { SviState } from '../engines/svi.ts'
+import type { MethodModel } from '../../inference/_support.ts'
 import { exposeKnobs } from '../registry/define.ts'
 import { estimators } from '../registry/estimators.ts'
 import {
+  type VariationalMethod,
   type VariationalOptions,
   type VariationalPath,
   type VariationalSpec,
@@ -93,9 +91,6 @@ export const sviKnobs: DictSpace = variationalKnobs(sviSpec)
  * Math.abs(item(method.posterior?.(s.state, s.config).mean('m') ?? 0) - 1) < 0.15 // => true
  * ```
  */
-export function sviMethod(
-  model: MethodModel,
-  options: VariationalOptions = {},
-): InferenceMethod<SviState, Config, SviPath, ModelAnalysis> {
+export function sviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, sviSpec, options)
 }

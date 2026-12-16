@@ -34,13 +34,19 @@ import { bool, choice, type DictSpace, dict, int, real } from '../../space/index
 import { add, arange, exp, item, log, max, sub, sum, tensor, toFlat, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
+  channelSources,
   defineContract,
   derived,
   Log,
+  type ObservableMethod,
+  observableMethod,
+  type RealSteps,
   runAlgorithm,
-  scalar,
+  stepChannels,
 } from '../../trace/index.ts'
 import { type BoundModel, bind } from '../model/bind.ts'
 import { doSpec } from '../model/compose.ts'
@@ -91,8 +97,24 @@ export interface GridAxis {
   readonly to: number
 }
 
+/** What an EP grid can report, a value per grid node. */
+export interface EpGridChannels {
+  readonly 'ep-grid/nodes': CountSteps
+  readonly 'ep-grid/logEvidence': RealSteps
+  readonly 'ep-grid/sweeps': CountSteps
+}
+
+const gridChannels: ChannelTable<EpGridChannels> = {
+  'ep-grid/nodes': stepChannels.integer('EP runs made so far (one per grid node)'),
+  'ep-grid/logEvidence': stepChannels.real('the running estimate of log p(data): the grid integral of the EP evidence'),
+  'ep-grid/sweeps': stepChannels.integer('the sweeps the last EP run took'),
+}
+
 /** EP inside a grid over hyperparameters, as a method. */
-export type EpGridMethod = InferenceMethod<EpGridState, Config, EpGridPath, ModelAnalysis>
+export type EpGridMethod = ObservableMethod<
+  InferenceMethod<EpGridState, Config, EpGridPath, ModelAnalysis>,
+  EpGridChannels
+>
 
 /** The state of {@link epGridMethod}: the axes, the nodes still to run (in order) and the nodes run. */
 export interface EpGridState {
@@ -609,7 +631,7 @@ export function epGridMethod(model: MethodModel, options: EpGridOptions = {}): E
     })
   }
 
-  return defineInferenceMethod<EpGridState, Config, EpGridPath, ModelAnalysis>({
+  const method = defineInferenceMethod<EpGridState, Config, EpGridPath, ModelAnalysis>({
     name,
     family: 'message-passing',
     description:
@@ -620,11 +642,7 @@ export function epGridMethod(model: MethodModel, options: EpGridOptions = {}): E
     defaults: { 'ep-grid/nodes': Log(), 'ep-grid/logEvidence': Log() },
     contract: (config): Contract<EpGridState, EpGridPath> =>
       defineContract({
-        'ep-grid/nodes': scalar({ description: 'EP runs made so far (one per grid node)' }),
-        'ep-grid/logEvidence': scalar({
-          description: 'the running estimate of log p(data): the grid integral of the EP evidence',
-        }),
-        'ep-grid/sweeps': scalar({ description: 'the sweeps the last EP run took' }),
+        ...channelSources(gridChannels),
         'ep-grid/snapshot': derived<EpGridState>({
           cost: 'dear',
           description: 'the evidence-weighted posterior of the nodes run so far as JSON',
@@ -720,6 +738,7 @@ export function epGridMethod(model: MethodModel, options: EpGridOptions = {}): E
       }
     },
   })
+  return observableMethod(method, gridChannels)
 }
 
 /**

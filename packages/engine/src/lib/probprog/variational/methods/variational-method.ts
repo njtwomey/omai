@@ -15,14 +15,23 @@ import { foldIn } from '../../../random/index.ts'
 import { completeOption, type DictSpace, dict, type Space } from '../../../space/index.ts'
 import { item, primalOf, type Tensor } from '../../../tensor/index.ts'
 import {
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
+  channelSources,
   defineContract,
   derived,
   Log,
+  type ObservableMethod,
+  observableMethod,
+  onlyWhen,
+  type RealSteps,
   type StepContext,
-  scalar,
-  tensor,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
 } from '../../../trace/index.ts'
 import {
   flag,
@@ -36,7 +45,7 @@ import {
   restorable,
   yes,
 } from '../../inference/_support.ts'
-import { defineInferenceMethod, type InferenceMethod, type Verdict } from '../../inference/method.ts'
+import { defineInferenceMethod, type InferenceMethod, type SiteValues, type Verdict } from '../../inference/method.ts'
 import type { Model } from '../../primitives.ts'
 import { subsampled } from '../engines/_subsample.ts'
 import { type SviState, sviAlgorithm, sviFitSignals, sviGuideParams } from '../engines/svi.ts'
@@ -71,6 +80,66 @@ export type VariationalPath =
   | `svi/diag/${string}`
   | `svi/params/${string}`
   | 'svi/snapshot'
+
+/** What a variational method of the `svi/` family can report. */
+export interface VariationalChannels {
+  readonly 'svi/elbo': RealSteps
+  readonly 'svi/loss': RealSteps
+  readonly 'svi/surrogate': RealSteps
+  readonly 'svi/smoothed': RealSteps
+  readonly 'svi/gradNorm': RealSteps
+  readonly 'svi/gradVariance': RealSteps
+  readonly 'svi/start': CountSteps
+  /** What the estimator reports about its last estimate, by name. */
+  readonly 'svi/diag/*': Stepped<readonly Readonly<Record<string, number>>[]>
+  /** The guide's parameters on the unconstrained scale, by name. */
+  readonly 'svi/params/*': Stepped<readonly SiteValues[]>
+}
+
+/** A method that `variationalMethod` builds. */
+export type VariationalMethod = ObservableMethod<
+  InferenceMethod<SviState, Config, VariationalPath, ModelAnalysis>,
+  VariationalChannels
+>
+
+const variationalChannels: ChannelTable<VariationalChannels> = {
+  // The method's contract says which bound the number is for its configuration.
+  'svi/elbo': stepChannels.real('the number the fit raises: a bound on the log evidence for most estimators', 'higher'),
+  'svi/loss': stepChannels.real(
+    'minus svi/elbo, the number the fit lowers (for the estimators whose gradient is taken of a surrogate it is not that surrogate: svi/surrogate is)',
+    'lower',
+  ),
+  'svi/surrogate': stepChannels.real(
+    'the value of the surrogate loss whose gradient the optimiser follows: minus svi/elbo for the plain estimators, not for those with score-function terms or stopped gradients',
+    'lower',
+  ),
+  'svi/smoothed': stepChannels.real('the ELBO as a moving average (what the tolerance reads)', 'higher'),
+  'svi/gradNorm': stepChannels.real('the norm of the gradient the optimiser was given', 'lower'),
+  'svi/gradVariance': onlyWhen(
+    'varianceEvery above 0',
+    stepChannels.real(
+      'the total variance of the gradient estimator at the current state, over repeated estimates',
+      'lower',
+    ),
+  ),
+  'svi/start': onlyWhen(
+    'restarts above 0',
+    stepChannels.integer(
+      'the start the run is on: its pilot while the restarts run, then the one that won (logged when restarts > 0)',
+    ),
+  ),
+  'svi/diag/*': onlyWhen(
+    'an estimator that reports diagnostics',
+    stepChannel(
+      'what the estimator reports about its last estimate (baselines, costs, cells, weights)',
+      valueTypes.map(valueTypes.real()),
+    ),
+  ),
+  'svi/params/*': stepChannel(
+    'a guide parameter on the unconstrained scale (one path per parameter)',
+    valueTypes.map(valueTypes.float64(['...'])),
+  ),
+}
 
 /** One option of an estimator knob: the entry of the `estimators` table it stands for, and the knobs of the method it reads. */
 export interface EstimatorChoice {
@@ -257,7 +326,7 @@ export function variationalMethod(
   model: MethodModel,
   spec: VariationalSpec,
   options: VariationalOptions = {},
-): InferenceMethod<SviState, Config, VariationalPath, ModelAnalysis> {
+): VariationalMethod {
   const program = programOf(model)
   const name = options.name ?? spec.name
   const knobs = variationalKnobs(spec)
@@ -335,7 +404,7 @@ export function variationalMethod(
         ? yes('a guide written by hand')
         : latentsVerdict(a)
   const ensure = guard(name, model, check)
-  return defineInferenceMethod<SviState, Config, VariationalPath, ModelAnalysis>({
+  const method = defineInferenceMethod<SviState, Config, VariationalPath, ModelAnalysis>({
     name,
     family: 'variational',
     description: spec.description,
@@ -343,45 +412,18 @@ export function variationalMethod(
     check,
     posterior,
     defaults: { 'svi/elbo': Log(), 'svi/loss': Log() },
-    contract: (config): Contract<SviState, VariationalPath> =>
-      defineContract({
-        'svi/elbo': scalar({ description: elboDescription(spec, config, custom), direction: 'higher' }),
-        'svi/loss': scalar({
-          description:
-            'minus svi/elbo, the number the fit lowers (for the estimators whose gradient is taken of a surrogate it is not that surrogate: svi/surrogate is)',
-          direction: 'lower',
-        }),
-        'svi/surrogate': scalar({
-          description:
-            'the value of the surrogate loss whose gradient the optimiser follows: minus svi/elbo for the plain estimators, not for those with score-function terms or stopped gradients',
-          direction: 'lower',
-        }),
-        'svi/smoothed': scalar({
-          description: 'the ELBO as a moving average (what the tolerance reads)',
-          direction: 'higher',
-        }),
-        'svi/gradNorm': scalar({ description: 'the norm of the gradient the optimiser was given', direction: 'lower' }),
-        'svi/gradVariance': scalar({
-          description: 'the total variance of the gradient estimator at the current state, over repeated estimates',
-          direction: 'lower',
-        }),
-        'svi/start': scalar({
-          description:
-            'the start the run is on: its pilot while the restarts run, then the one that won (logged when restarts > 0)',
-        }),
-        'svi/diag/*': scalar({
-          description: 'what the estimator reports about its last estimate (baselines, costs, cells, weights)',
-        }),
-        'svi/params/*': tensor({
-          role: 'param',
-          description: 'a guide parameter on the unconstrained scale (one path per parameter)',
-        }),
+    contract: (config): Contract<SviState, VariationalPath> => {
+      const sources = channelSources(variationalChannels, { 'svi/params/*': { role: 'param' } })
+      return defineContract({
+        ...sources,
+        'svi/elbo': { ...sources['svi/elbo'], description: elboDescription(spec, config, custom) },
         'svi/snapshot': derived<SviState>({
           cost: 'dear',
           description: 'the variational posterior of the state as JSON: means, sds, quantiles',
           compute: (s) => posteriorJson(posterior(s, config)),
         }),
-      }),
+      })
+    },
     make: (config, key) => {
       const estimator = estimatorOf(spec, config)
       let last: Readonly<Record<string, number>> = {}
@@ -476,4 +518,5 @@ export function variationalMethod(
       }
     },
   })
+  return observableMethod(method, variationalChannels)
 }

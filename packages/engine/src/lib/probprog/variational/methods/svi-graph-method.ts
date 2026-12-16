@@ -24,13 +24,18 @@ import { foldIn, type Key } from '../../../random/index.ts'
 import { choice, dict, int, real } from '../../../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  channelSources,
   defineContract,
   derived,
   Log,
+  type ObservableMethod,
+  observableMethod,
+  type RealSteps,
   type StepContext,
-  scalar,
+  stepChannels,
 } from '../../../trace/index.ts'
 import {
   guard,
@@ -161,6 +166,24 @@ function verdictOf(prepared: Prepared | undefined, chosen: string, analysis?: Mo
   )
 }
 
+/** What SVI on a factor graph can report. */
+export interface SviGraphChannels {
+  readonly 'svi/elbo': RealSteps
+  readonly 'svi/loss': RealSteps
+  readonly 'svi/rate': RealSteps
+  readonly 'svi/globalChange': RealSteps
+}
+
+const graphChannels: ChannelTable<SviGraphChannels> = {
+  'svi/elbo': stepChannels.real(
+    'the full-data variational lower bound at the state, from a local pass over every row',
+    'higher',
+  ),
+  'svi/loss': stepChannels.real('minus the bound', 'lower'),
+  'svi/rate': stepChannels.real('the rate of the natural-gradient step of the global beliefs'),
+  'svi/globalChange': stepChannels.real('the largest change of a global belief over the step', 'lower'),
+}
+
 /**
  * Stochastic natural-gradient variational inference over the factor graph of a model spec (gap 23 of the audit: variational
  * message passing and SVI joined). The local variables of a minibatch of rows are updated exactly by the variational message
@@ -197,7 +220,7 @@ function verdictOf(prepared: Prepared | undefined, chosen: string, analysis?: Mo
 export function graphSviMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<StochasticVmpState, Config, SviGraphPath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<StochasticVmpState, Config, SviGraphPath, ModelAnalysis>, SviGraphChannels> {
   const name = options.name ?? 'svi-graph'
   const prepared = prepare(model, 'expand', false, false)
   const dims = [...new Set(prepared?.compiled.sites.flatMap((s) => s.dims) ?? [])]
@@ -234,7 +257,7 @@ export function graphSviMethod(
       status: tol > 0 && state.change < tol ? 'converged' : 'completed',
     })
   }
-  return defineInferenceMethod<StochasticVmpState, Config, SviGraphPath, ModelAnalysis>({
+  const method = defineInferenceMethod<StochasticVmpState, Config, SviGraphPath, ModelAnalysis>({
     name,
     family: 'variational',
     description:
@@ -297,16 +320,7 @@ export function graphSviMethod(
     defaults: { 'svi/elbo': Log(), 'svi/globalChange': Log() },
     contract: (config): Contract<StochasticVmpState, SviGraphPath> =>
       defineContract({
-        'svi/elbo': scalar({
-          description: 'the full-data variational lower bound at the state, from a local pass over every row',
-          direction: 'higher',
-        }),
-        'svi/loss': scalar({ description: 'minus the bound', direction: 'lower' }),
-        'svi/rate': scalar({ description: 'the rate of the natural-gradient step of the global beliefs' }),
-        'svi/globalChange': scalar({
-          description: 'the largest change of a global belief over the step',
-          direction: 'lower',
-        }),
+        ...channelSources(graphChannels),
         'svi/snapshot': derived<StochasticVmpState>({
           cost: 'dear',
           description: 'the variational posterior of the state as JSON',
@@ -334,4 +348,5 @@ export function graphSviMethod(
       return alg
     },
   })
+  return observableMethod(method, graphChannels)
 }

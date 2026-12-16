@@ -39,7 +39,7 @@ omai-engine/graphics	188	b447cf8b60eb
 omai-engine/information	252	c561507fa0f0
 omai-engine/kernel-methods	162	ffee1daf6789
 omai-engine/kernels	143	a1eda9cf86d6
-omai-engine/learn	1135	d1ea254ab09d
+omai-engine/learn	1134	46c2779c0a22
 omai-engine/learn/model-selection	166	f8f8b43d3c89
 omai-engine/learn/preprocessing	176	4739a4f5f3cf
 omai-engine/linear	521	bf4752c025b1
@@ -74,14 +74,14 @@ omai-engine/pgm/learning	123	bc09798f8798
 omai-engine/problems	55	af621d373b9a
 omai-engine/probprog	592	ef0ed1e43746
 omai-engine/probprog/ep	68	3e9bedc20e6a
-omai-engine/probprog/inference	179	f4162c2f7188
-omai-engine/probprog/methods	86	4e1269a88a9f
+omai-engine/probprog/inference	213	5a10cba8bb88
+omai-engine/probprog/methods	99	ab94511f4097
 omai-engine/probprog/model	166	3fa8e69f6299
 omai-engine/probprog/model/dists	43	104c99efc22b
-omai-engine/probprog/models	171	d8da49db38db
+omai-engine/probprog/models	171	f46558aced5f
 omai-engine/probprog/params	47	d5eb2a72cea8
 omai-engine/probprog/targets	13	1037603fbe6d
-omai-engine/probprog/validation	105	c885db18377e
+omai-engine/probprog/validation	106	2cc6b9d2049e
 omai-engine/random	56	589a8df99edf
 omai-engine/rl	350	65b4e12e92d4
 omai-engine/rules	112	7876e7ee176b
@@ -105,7 +105,7 @@ omai-engine/tensor	263	cbfc4a8636d0
 omai-engine/text	366	79c2199d3d63
 omai-engine/text/subword	32	544e2a9ad3ce
 omai-engine/timeseries	313	8b3857af9a46
-omai-engine/trace	259	6af4d6fa527e
+omai-engine/trace	269	efa54c872b9b
 omai-engine/trees	267	b34d81d9b7d9
 omai-engine/tune	177	dfe0ffcb90ec
 omai-engine/vision	350	6437bbd7733e
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	23304	de5af3e52015
+total	23361	34c2336daf28

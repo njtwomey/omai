@@ -169,3 +169,75 @@ describe('typed channels', () => {
     expect(valueProblem(valueTypes.float64(['n', 3]), tensor([[1, 2]]))).toMatch(/size 3 on axis 1/)
   })
 })
+
+describe('lists, maps and tensors of any shape', () => {
+  interface Sites {
+    'site/*': Stepped<readonly Readonly<Record<string, ReturnType<typeof tensor>>>[]>
+    'window/end': Stepped<readonly { readonly diagonal: readonly number[] }[]>
+  }
+  const table: ChannelTable<Sites> = {
+    'site/*': stepChannel('the value of each site', valueTypes.map(valueTypes.float64(['...']))),
+    'window/end': stepChannel('a window', valueTypes.record({ diagonal: valueTypes.list(valueTypes.real()) })),
+  }
+
+  it('checks every item of a list and every value of a map', () => {
+    const list = valueTypes.list(valueTypes.integer())
+    expect(valueProblem(list, [1, 2])).toBeUndefined()
+    expect(valueProblem(list, [1, 2.5])).toMatch(/value\[1\]: expected a whole number/)
+    expect(valueProblem(list, 3)).toMatch(/expected a list/)
+    const map = valueTypes.map(valueTypes.float64(['...']))
+    expect(valueProblem(map, { a: tensor(1), b: tensor([[1, 2]]) })).toBeUndefined()
+    expect(valueProblem(map, { a: rows([1]) })).toMatch(/value\.a: expected dtype float64/)
+    expect(valueProblem(map, [1])).toMatch(/expected a map/)
+  })
+
+  it('reads the metrics under a pattern as one map of numbers a step', () => {
+    interface Diagnostics {
+      'diag/*': Stepped<readonly Readonly<Record<string, number>>[]>
+    }
+    const diagnostics: ChannelTable<Diagnostics> = {
+      'diag/*': stepChannel('what an estimator reports', valueTypes.map(valueTypes.real())),
+    }
+    expect(channelSources(diagnostics)['diag/*'].kind).toBe('scalar')
+    const resolved = resolve(channelSources(diagnostics), channelLogs(diagnostics, 'all', 'sites'))
+    const sink = recorder()
+    const sched = scheduler(resolved)
+    const run = startRun(gated(sink, resolved, sched), { name: 'sites', seed: 0, config: {}, policy: resolved.policy })
+    const ctx = logContext(run, resolved, sched, 0, { stop: () => {} })
+    ctx.log('diag/ess' as never, 2)
+    ctx.log('diag/cells' as never, 3)
+    run.end('completed', 1)
+    const tape: Run = { schema: 'omai.run/1', events: sink.events }
+    expect(readChannel(tape, diagnostics, 'diag/*').values).toEqual([{ ess: 2, cells: 3 }])
+  })
+
+  it('takes any plain data for a json value, and nothing that is not data', () => {
+    const any = valueTypes.json()
+    for (const value of [1, 'a', true, null, [1, [2]], { a: { b: 1 } }])
+      expect(valueProblem(any, value)).toBeUndefined()
+    expect(valueProblem(any, undefined)).toMatch(/expected data/)
+    expect(valueProblem(valueTypes.map(any), { a: 1, b: 'x' })).toBeUndefined()
+  })
+
+  it('reads the paths under a pattern as one map a step, after a trip through JSON too', () => {
+    const resolved = resolve(channelSources(table), channelLogs(table, 'all', 'sites'))
+    const sink = recorder()
+    const sched = scheduler(resolved)
+    const run = startRun(gated(sink, resolved, sched), { name: 'sites', seed: 0, config: {}, policy: resolved.policy })
+    for (const t of [0, 1]) {
+      const ctx = logContext(run, resolved, sched, t, { stop: () => {} })
+      ctx.log('site/mu' as never, tensor(t))
+      ctx.log('site/z' as never, rows([t, 1]))
+      ctx.log('window/end', { diagonal: [t, 2] })
+    }
+    run.end('completed', 2)
+    const recorded: Run = { schema: 'omai.run/1', events: sink.events }
+    for (const tape of [recorded, parseRun(exportRun(recorded))]) {
+      const sites = readChannel(tape, table, 'site/*')
+      expect(toArray(sites.steps)).toEqual([0, 1])
+      expect(Object.keys(sites.values[1] ?? {})).toEqual(['mu', 'z'])
+      expect(toArray(sites.values[1]?.['z'] as never)).toEqual([1, 1])
+      expect(readChannel(tape, table, 'window/end').values).toEqual([{ diagonal: [0, 2] }, { diagonal: [1, 2] }])
+    }
+  })
+})
