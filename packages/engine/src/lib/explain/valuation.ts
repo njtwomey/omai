@@ -14,15 +14,8 @@ import { solve } from '../numerics/linalg/index.ts'
 import { lgamma as logGamma } from '../numerics/special/_kernels.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { add, asTensor, fromStorage, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
-import {
-  logShapley,
-  type ShapleyPath,
-  type ShapleyState,
-  shapleyAccumulate,
-  shapleyEstimates,
-  shapleyStart,
-} from './permutation-estimates.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, divergedIfNotFinite, withContract } from '../trace/index.ts'
+import { logShapley, type ShapleyPath, type ShapleyState, shapleyAccumulate, shapleyEstimates, shapleyStart, shapleyContract } from './permutation-estimates.ts'
 
 /** A per-example loss of flat parameters `[p]`, one input row `[d]` and its target. */
 export type ExampleLoss = (params: Value, x: Value, y: number) => Value
@@ -214,7 +207,7 @@ function dataShapleyRun(
   const algorithm: Algorithm<ShapleyState, ShapleyPath> = {
     name: 'data-shapley',
     config: { estimator: estimator.name, n, nPermutations: nPerm, truncationTolerance: tol },
-    schema: channels({ metrics: { permutations: { description: 'orders sampled' } } }),
+    schema: withContract(channels({ metrics: { permutations: { description: 'orders sampled' } } }), shapleyContract),
     init: () => shapleyStart(n),
     step: (s, ctx) => {
       const order = toFlat(permutation(foldIn(key, 1 + s.count), n))
@@ -236,7 +229,9 @@ function dataShapleyRun(
       logShapley(ctx, next, marginal)
       return next
     },
-    done: (s) => (s.count >= nPerm ? 'completed' : undefined),
+    done: (s) => (s.count >= nPerm ? (divergedIfNotFinite(s.sum) ?? 'completed') : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a marginal contribution is not finite' : 'every order has been sampled',
     observe: (s) => ({ metrics: { permutations: s.count } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ShapleyState,

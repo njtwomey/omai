@@ -13,16 +13,9 @@ import { type MatrixView, matrixView } from '../learn/validation.ts'
 import { choleskyJitter, pinv, solve } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, permutation, randint } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, divergedIfNotFinite, withContract } from '../trace/index.ts'
 import type { TreeModel } from '../trees/tree.ts'
-import {
-  logShapley,
-  type ShapleyPath,
-  type ShapleyState,
-  shapleyAccumulate,
-  shapleyEstimates,
-  shapleyStart,
-} from './permutation-estimates.ts'
+import { logShapley, type ShapleyPath, type ShapleyState, shapleyAccumulate, shapleyEstimates, shapleyStart, shapleyContract } from './permutation-estimates.ts'
 
 /** A cooperative game: the value of each coalition (a membership mask over the players). */
 export type CoalitionValue = (coalition: readonly boolean[]) => number
@@ -311,7 +304,7 @@ function samplingShapleyRun(
   const algorithm: Algorithm<ShapleyState, ShapleyPath> = {
     name: 'sampling-shapley',
     config: { features: d, nPermutations: nPerm },
-    schema: channels({ metrics: { count: { description: 'permutations so far' } } }),
+    schema: withContract(channels({ metrics: { count: { description: 'permutations so far' } } }), shapleyContract),
     init: () => shapleyStart(d),
     step: (s, ctx) => {
       const k = foldIn(key, s.count)
@@ -334,7 +327,9 @@ function samplingShapleyRun(
       logShapley(ctx, next, marginal)
       return next
     },
-    done: (s) => (s.count >= nPerm ? 'completed' : undefined),
+    done: (s) => (s.count >= nPerm ? (divergedIfNotFinite(s.sum) ?? 'completed') : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a marginal contribution is not finite' : 'every order has been sampled',
     observe: (s) => ({ metrics: { count: s.count } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ShapleyState,
@@ -1103,7 +1098,7 @@ function sageRun(
   const algorithm: Algorithm<ShapleyState, ShapleyPath> = {
     name: 'sage',
     config: { features: d, nPermutations: nPerm },
-    schema: channels({ metrics: { count: { description: 'permutations so far' } } }),
+    schema: withContract(channels({ metrics: { count: { description: 'permutations so far' } } }), shapleyContract),
     init: () => shapleyStart(d),
     step: (st, ctx) => {
       const k = foldIn(key, st.count)
@@ -1122,7 +1117,9 @@ function sageRun(
       logShapley(ctx, next, marginal)
       return next
     },
-    done: (st) => (st.count >= nPerm ? 'completed' : undefined),
+    done: (st) => (st.count >= nPerm ? (divergedIfNotFinite(st.sum) ?? 'completed') : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a marginal contribution is not finite' : 'every order has been sampled',
     observe: (st) => ({ metrics: { count: st.count } }),
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as ShapleyState,

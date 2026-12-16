@@ -11,45 +11,10 @@ import { valueAndGrad } from '../autodiff/index.ts'
 import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { matrixView } from '../learn/validation.ts'
-import { adam, applyUpdates, type LearningRate } from '../optim/index.ts'
+import { adam, applyUpdates, type LearningRate, globalNorm } from '../optim/index.ts'
 import { foldIn, type Key, normal, permutation } from '../random/index.ts'
-import {
-  add,
-  asTensor,
-  cast,
-  concat,
-  div,
-  full,
-  greater,
-  less,
-  matmul,
-  mean,
-  mul,
-  primalOf,
-  relu,
-  reshape,
-  sliceAxis,
-  sqrt,
-  square,
-  sub,
-  sum,
-  type Tensor,
-  type TensorLike,
-  take,
-  toFlat,
-  type Value,
-  where,
-  zeros,
-} from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type Contract,
-  defineContract,
-  scalar,
-  stateFromJson,
-  stateToJson,
-  tensor as tensorSource,
-} from '../trace/index.ts'
+import { add, asTensor, cast, concat, div, full, greater, less, matmul, mean, mul, primalOf, relu, reshape, sliceAxis, sqrt, square, sub, sum, type Tensor, type TensorLike, take, toFlat, type Value, where, zeros, item } from '../tensor/index.ts'
+import { type Algorithm, type Contract, defineContract, scalar, stateFromJson, stateToJson, tensor as tensorSource, channels, divergedIfNotFinite, withContract } from '../trace/index.ts'
 import { jumpRelu, type SparseMode, topkMask, unitRows } from './_sparse-code.ts'
 import type { ResidualModel, TokenRows } from './residual.ts'
 
@@ -107,17 +72,32 @@ export interface TranscoderState {
 
 /** The paths of {@link transcoderAlgorithm}. */
 export type TranscoderPath =
+  | 'transcoder/gradNorm'
   | 'transcoder/loss'
   | 'transcoder/reconstruction'
   | 'transcoder/l0'
   | 'transcoder/dead'
   | 'transcoder/dictionary'
 
+/** The metrics both transcoders record of their state. */
+const transcoderMetrics = {
+  loss: { description: 'the objective on the batch', direction: 'lower', quantity: 'objective' },
+  reconstruction: { description: 'the mean squared reconstruction error', direction: 'lower' },
+  l0: { description: 'the mean number of active features per row' },
+  dead: { description: 'the number of features that fire on no row' },
+} as const
+
 /** What a transcoder run logs. */
 export const transcoderContract: Contract<TranscoderState, TranscoderPath> = defineContract({
   'transcoder/loss': scalar({
     description: 'the objective on the batch: reconstruction plus the sparsity penalty',
     direction: 'lower',
+    quantity: 'objective',
+  }),
+  'transcoder/gradNorm': scalar({
+    description: 'the L2 norm of the gradient of the objective',
+    direction: 'lower',
+    quantity: 'stationarity',
   }),
   'transcoder/reconstruction': scalar({
     description: 'the mean squared error between the target and the transcoder output over the data',
@@ -310,6 +290,7 @@ export function transcoderAlgorithm(
       const xs = rows === undefined ? x : take(x, rows, 0)
       const ys = rows === undefined ? y : take(y, rows, 0)
       const { value, grad } = valueAndGrad<TranscoderParams>((p) => objective(p, xs, ys))(s.params)
+      if (ctx.wants('transcoder/gradNorm')) ctx.log('transcoder/gradNorm', item(globalNorm(grad)))
       const { updates, state } = optimiser.update(grad, s.optimiser as unknown[], s.params)
       const moved = applyUpdates(s.params, updates) as TranscoderParams
       const params: TranscoderParams = { ...moved, decoder: unitRows(primalOf(moved.decoder)) }
@@ -322,7 +303,16 @@ export function transcoderAlgorithm(
       if (ctx.wants('transcoder/dictionary')) ctx.log('transcoder/dictionary', asTensor(params.decoder) as Tensor)
       return { params, optimiser: state, step: s.step + 1, loss, ...stats }
     },
-    done: (s) => (s.step >= steps ? 'completed' : undefined),
+    done: (s) => (s.step > 0 ? divergedIfNotFinite(s.loss, s.reconstruction) : undefined) ?? (s.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the loss is not finite' : 'every training step has been taken',
+    schema: withContract(
+      channels({
+        metrics: transcoderMetrics,
+        tensors: { dictionary: { role: 'param', description: 'the decoder directions, one per row' } },
+      }),
+      transcoderContract,
+    ),
     observe: (s) => ({
       metrics: { loss: s.loss, reconstruction: s.reconstruction, l0: s.l0, dead: s.dead },
       tensors: { dictionary: { role: 'param', value: s.params.decoder } },
@@ -404,6 +394,7 @@ export interface CrossLayerTranscoderState {
 
 /** The paths of {@link crossLayerTranscoderAlgorithm}. */
 export type CrossLayerTranscoderPath =
+  | 'crosslayer/gradNorm'
   | 'crosslayer/loss'
   | 'crosslayer/reconstruction'
   | 'crosslayer/l0'
@@ -415,6 +406,12 @@ export const crossLayerTranscoderContract: Contract<CrossLayerTranscoderState, C
     'crosslayer/loss': scalar({
       description: 'the objective on the batch: reconstruction of every layer plus the sparsity penalty',
       direction: 'lower',
+      quantity: 'objective',
+    }),
+    'crosslayer/gradNorm': scalar({
+      description: 'the L2 norm of the gradient of the objective',
+      direction: 'lower',
+      quantity: 'stationarity',
     }),
     'crosslayer/reconstruction': scalar({
       description: 'the mean over layers of the squared error of each layer output',
@@ -600,6 +597,7 @@ export function crossLayerTranscoderAlgorithm(
       const bx = rows === undefined ? xs : xs.map((x) => take(x, rows, 0))
       const by = rows === undefined ? ys : ys.map((y) => take(y, rows, 0))
       const { value, grad } = valueAndGrad<CrossLayerTranscoderParams>((p) => objective(p, bx, by))(s.params)
+      if (ctx.wants('crosslayer/gradNorm')) ctx.log('crosslayer/gradNorm', item(globalNorm(grad)))
       const { updates, state } = optimiser.update(grad, s.optimiser as unknown[], s.params)
       const params = jointNormalised(applyUpdates(s.params, updates) as CrossLayerTranscoderParams)
       const stats = measureAll(params)
@@ -610,7 +608,10 @@ export function crossLayerTranscoderAlgorithm(
       ctx.log('crosslayer/dead', stats.dead)
       return { params, optimiser: state, step: s.step + 1, loss, ...stats }
     },
-    done: (s) => (s.step >= steps ? 'completed' : undefined),
+    done: (s) => (s.step > 0 ? divergedIfNotFinite(s.loss, s.reconstruction) : undefined) ?? (s.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the loss is not finite' : 'every training step has been taken',
+    schema: withContract(channels({ metrics: transcoderMetrics }), crossLayerTranscoderContract),
     observe: (s) => ({ metrics: { loss: s.loss, reconstruction: s.reconstruction, l0: s.l0, dead: s.dead } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as CrossLayerTranscoderState,

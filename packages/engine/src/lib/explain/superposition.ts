@@ -12,42 +12,10 @@ import { OmaiError } from '../base/index.ts'
 import { generate } from '../data/index.ts'
 import { toySuperposition } from '../datasets/index.ts'
 import { matrixView } from '../learn/validation.ts'
-import { adam, applyUpdates, type LearningRate } from '../optim/index.ts'
+import { adam, applyUpdates, type LearningRate, globalNorm } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, normal } from '../random/index.ts'
-import {
-  add,
-  arange,
-  asTensor,
-  div,
-  less,
-  matmul,
-  mean,
-  mul,
-  pow,
-  primalOf,
-  relu,
-  sqrt,
-  square,
-  sub,
-  sum,
-  type Tensor,
-  type TensorLike,
-  toFlat,
-  transpose,
-  type Value,
-  where,
-  zeros,
-} from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type Contract,
-  defineContract,
-  runAlgorithm,
-  scalar,
-  stateFromJson,
-  stateToJson,
-  tensor as tensorSource,
-} from '../trace/index.ts'
+import { add, arange, asTensor, div, less, matmul, mean, mul, pow, primalOf, relu, sqrt, square, sub, sum, type Tensor, type TensorLike, toFlat, transpose, type Value, where, zeros, item } from '../tensor/index.ts'
+import { type Algorithm, type Contract, defineContract, runAlgorithm, scalar, stateFromJson, stateToJson, tensor as tensorSource, channels, divergedIfNotFinite, type TraceTarget, traceTarget, withContract } from '../trace/index.ts'
 
 /** The parameters of the toy model: the projection `[hidden, features]` (column i is feature i's direction) and the bias `[features]`. */
 export interface SuperpositionParams {
@@ -77,13 +45,19 @@ export interface SuperpositionState {
 }
 
 /** The paths of {@link superpositionAlgorithm}. */
-export type SuperpositionPath = 'superposition/loss' | 'superposition/weights'
+export type SuperpositionPath = 'superposition/loss' | 'superposition/gradNorm' | 'superposition/weights'
 
 /** What a toy-model-of-superposition run logs. */
 export const superpositionContract: Contract<SuperpositionState, SuperpositionPath> = defineContract({
   'superposition/loss': scalar({
     description: 'the importance-weighted squared reconstruction error',
     direction: 'lower',
+    quantity: 'objective',
+  }),
+  'superposition/gradNorm': scalar({
+    description: 'the L2 norm of the gradient of the objective',
+    direction: 'lower',
+    quantity: 'stationarity',
   }),
   'superposition/weights': tensorSource({
     role: 'param',
@@ -161,6 +135,7 @@ export function superpositionAlgorithm(
     },
     step: (s, ctx) => {
       const { value, grad } = valueAndGrad<SuperpositionParams>((p) => weightedLoss(p, x, importance))(s.params)
+      if (ctx.wants('superposition/gradNorm')) ctx.log('superposition/gradNorm', item(globalNorm(grad)))
       const { updates, state } = optimiser.update(grad, s.optimiser as unknown[], s.params)
       const params = applyUpdates(s.params, updates) as SuperpositionParams
       const loss = toFlat(asTensor(value))[0] as number
@@ -168,7 +143,16 @@ export function superpositionAlgorithm(
       if (ctx.wants('superposition/weights')) ctx.log('superposition/weights', primalOf(params.weights) as Tensor)
       return { params, optimiser: state, step: s.step + 1, loss }
     },
-    done: (s) => (s.step >= steps ? 'completed' : undefined),
+    done: (s) => (s.step > 0 ? divergedIfNotFinite(s.loss) : undefined) ?? (s.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the loss is not finite' : 'every training step has been taken',
+    schema: withContract(
+      channels({
+        metrics: { loss: { description: 'the weighted reconstruction error', direction: 'lower', quantity: 'objective' } },
+        tensors: { weights: { role: 'param', description: 'the projection W' } },
+      }),
+      superpositionContract,
+    ),
     observe: (s) => ({
       metrics: { loss: s.loss },
       tensors: { weights: { role: 'param', value: s.params.weights } },
@@ -203,7 +187,7 @@ export function featureDimensionality(weights: TensorLike): Tensor {
 }
 
 /** Options of {@link superpositionToy}. */
-export interface SuperpositionOptions {
+export interface SuperpositionOptions extends TraceTarget {
   /** Features n. */
   readonly features: number
   /** Hidden dimensions m. */
@@ -283,7 +267,7 @@ export function superpositionToy(options: SuperpositionOptions): SuperpositionRe
   let best: { loss: number; params: SuperpositionParams } | undefined
   const restartLosses: number[] = []
   for (let r = 0; r < restarts; r++) {
-    const run = runAlgorithm(algorithm, { maxSteps: steps, key: foldIn(base, 1 + r) })
+    const run = runAlgorithm(algorithm, { maxSteps: steps, key: foldIn(base, 1 + r), ...traceTarget(options) })
     const loss = toFlat(primalOf(weightedLoss(run.state.params, asTensor(data), importance)))[0] ?? Number.NaN
     restartLosses.push(loss)
     if (best === undefined || loss < best.loss) best = { loss, params: run.state.params }

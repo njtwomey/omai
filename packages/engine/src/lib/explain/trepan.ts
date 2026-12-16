@@ -27,15 +27,7 @@ import {
   take,
   toFlat,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type Contract,
-  defineContract,
-  runAlgorithm,
-  scalar,
-  stateFromJson,
-  stateToJson,
-} from '../trace/index.ts'
+import { type Algorithm, type Contract, defineContract, runAlgorithm, scalar, stateFromJson, stateToJson, channels, withContract } from '../trace/index.ts'
 import { searchSplits, splitProblem, treeData } from '../trees/index.ts'
 import type { PredictFunction, TreeModel } from './shapley.ts'
 
@@ -392,6 +384,16 @@ export function trepanAlgorithm(
       return { nodes, open: next, internal: s.internal + 1, queries }
     },
     done: (s) => (s.open.length === 0 || s.internal >= maxInternal ? 'completed' : undefined),
+    reason: (s) => (s.open.length === 0 ? 'no leaf is left to split' : 'the cap on internal nodes was reached'),
+    schema: withContract(
+      channels({
+        metrics: {
+          internalNodes: { description: 'split nodes so far' },
+          queries: { description: 'queries put to the black box so far' },
+        },
+      }),
+      trepanContract,
+    ),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as TrepanState,
     observe: (s) => ({ metrics: { internalNodes: s.internal, queries: s.queries } }),

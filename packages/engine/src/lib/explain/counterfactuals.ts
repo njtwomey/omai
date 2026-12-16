@@ -14,39 +14,8 @@ import type { FitOptions } from '../learn/estimator.ts'
 import { columnOf, matrixView } from '../learn/validation.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import {
-  add,
-  asTensor,
-  div,
-  fromStorage,
-  log,
-  maximum,
-  mul,
-  relu,
-  reshape,
-  sliceAxis,
-  sqrt,
-  square,
-  squeeze,
-  sub,
-  sum,
-  type Tensor,
-  type TensorLike,
-  toFlat,
-  type Value,
-} from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type Contract,
-  channels,
-  defineContract,
-  runAlgorithm,
-  type StepContext,
-  scalar,
-  stateFromJson,
-  stateToJson,
-  tensor as tensorSource,
-} from '../trace/index.ts'
+import { add, asTensor, div, fromStorage, log, maximum, mul, relu, reshape, sliceAxis, sqrt, square, squeeze, sub, sum, type Tensor, type TensorLike, toFlat, type Value, abs, item, max, tensor } from '../tensor/index.ts'
+import { type Algorithm, type Contract, channels, defineContract, runAlgorithm, type StepContext, scalar, stateFromJson, stateToJson, tensor as tensorSource, divergedIfNotFinite, toleranceStop, traceTarget, type TraceTarget, withContract } from '../trace/index.ts'
 import { lambdaSchedules } from './counterfactual-options.ts'
 import type { DifferentiableModel } from './gradients.ts'
 
@@ -129,6 +98,7 @@ export type CounterfactualPath =
   | 'cf/validity'
   | 'cf/lambda'
   | 'cf/round'
+  | 'cf/change'
 
 /**
  * The state of {@link wachterAlgorithm}: the current point, the weight of the prediction loss, where the search is in
@@ -156,13 +126,22 @@ export interface WachterState {
 
 /** What a stepped Wachter search logs: the point, the model's output, the objective, the distance, validity and lambda. */
 export const counterfactualContract: Contract<WachterState, CounterfactualPath> = defineContract({
-  'cf/x': tensorSource({ role: 'state', description: 'the counterfactual point after the iteration' }),
+  'cf/x': tensorSource({ role: 'state', shape: ['features'], description: 'the counterfactual point after the iteration' }),
   'cf/prediction': scalar({ description: "the model's output at the point" }),
-  'cf/loss': scalar({ description: 'lambda (f(x) - target)^2 + the weighted L1 distance', direction: 'lower' }),
+  'cf/loss': scalar({
+    description: 'lambda (f(x) - target)^2 + the weighted L1 distance',
+    direction: 'lower',
+    quantity: 'objective',
+  }),
   'cf/distance': scalar({ description: 'the weighted L1 distance from the original point', direction: 'lower' }),
   'cf/validity': scalar({ description: '1 when the output is within tolerance of the target, else 0' }),
   'cf/lambda': scalar({ description: 'the weight of the prediction loss in this round' }),
   'cf/round': scalar({ description: 'lambda rounds finished' }),
+  'cf/change': scalar({
+    description: 'the largest change of a feature over the iteration',
+    direction: 'lower',
+    quantity: 'change',
+  }),
 })
 
 /**
@@ -240,12 +219,15 @@ export function wachterAlgorithm(
       tolerance: tol,
       schedule: lambdaSchedules.optionOf(settings.lambdaSchedule).name,
     },
-    schema: channels({
-      metrics: {
-        lambda: { description: 'the weight of the prediction loss' },
-        gap: { description: "|f(x') - target|", direction: 'lower' },
-      },
-    }),
+    schema: withContract(
+      channels({
+        metrics: {
+          lambda: { description: 'the weight of the prediction loss' },
+          gap: { description: "|f(x') - target|", direction: 'lower' },
+        },
+      }),
+      counterfactualContract,
+    ),
     init: () => measure(0, 0, Float64Array.from(x0), settings.lambda ?? 0.1, 1, true),
     step: (s, ctx) => {
       const lambda = s.lambda
@@ -287,14 +269,21 @@ export function wachterAlgorithm(
       ctx.log('cf/validity', Math.abs(out.value - settings.target) <= tol ? 1 : 0)
       ctx.log('cf/lambda', lambda)
       ctx.log('cf/round', out.round)
+      ctx.log('cf/change', moved)
       return out
     },
-    done: (s) =>
-      s.roundEnd && Math.abs(s.value - settings.target) <= tol
-        ? 'converged'
-        : s.round >= maxRounds
-          ? 'completed'
-          : undefined,
+    done: (s) => {
+      // An output that is not a number gives no gradient to follow.
+      if (!Number.isFinite(s.value)) return 'diverged'
+      if (s.roundEnd && Math.abs(s.value - settings.target) <= tol) return 'converged'
+      return s.round >= maxRounds ? 'completed' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return "the model's output is not finite"
+      if (status === 'converged')
+        return toleranceStop('output within tolerance of the target', Math.abs(s.value - settings.target), tol)
+      return 'every round of the prediction weight has been run'
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as WachterState,
     observe: (s) => ({ metrics: { lambda: s.lambda, gap: Math.abs(s.value - settings.target) } }),
@@ -373,7 +362,14 @@ export interface DiverseCounterfactuals {
 }
 
 /** The paths {@link diverseCounterfactualsAlgorithm} logs. */
-export type DicePath = 'dice/x' | 'dice/loss' | 'dice/validity' | 'dice/proximity' | 'dice/diversity' | 'dice/iteration'
+export type DicePath =
+  | 'dice/x'
+  | 'dice/loss'
+  | 'dice/validity'
+  | 'dice/proximity'
+  | 'dice/diversity'
+  | 'dice/iteration'
+  | 'dice/change'
 
 /** What a stepped DiCE search logs: the points, the objective, how many are valid, their proximity and diversity. */
 export const diceContract: Contract<unknown, DicePath> = defineContract({
@@ -382,7 +378,11 @@ export const diceContract: Contract<unknown, DicePath> = defineContract({
     shape: ['count', 'features'],
     description: 'the counterfactual points after the iteration',
   }),
-  'dice/loss': scalar({ description: 'the DiCE objective: hinge + proximity - diversity', direction: 'lower' }),
+  'dice/loss': scalar({
+    description: 'the DiCE objective: hinge + proximity - diversity',
+    direction: 'lower',
+    quantity: 'objective',
+  }),
   'dice/validity': scalar({ description: 'how many of the points reach the desired class', direction: 'higher' }),
   'dice/proximity': scalar({
     description: 'the mean scaled-L1 distance of the points from the original',
@@ -390,6 +390,11 @@ export const diceContract: Contract<unknown, DicePath> = defineContract({
   }),
   'dice/diversity': scalar({ description: 'det(K) of the diversity kernel of the points', direction: 'higher' }),
   'dice/iteration': scalar({ description: 'Adam iterations done' }),
+  'dice/change': scalar({
+    description: 'the largest change of a feature of a point over the step',
+    direction: 'lower',
+    quantity: 'change',
+  }),
 })
 
 /** The state of {@link diverseCounterfactualsAlgorithm}: the points `[k, d]` row-major, Adam's moments and its step count. */
@@ -447,7 +452,10 @@ function diceRun(model: DifferentiableModel, x: TensorLike, options: DiverseOpti
   const algorithm: Algorithm<DiceState, DicePath> = {
     name: 'diverse-counterfactuals',
     config: { count: k, features: d },
-    schema: channels({ metrics: { loss: { description: 'the DiCE objective', direction: 'lower' } } }),
+    schema: withContract(
+      channels({ metrics: { loss: { description: 'the DiCE objective', direction: 'lower', quantity: 'objective' } } }),
+      diceContract,
+    ),
     init: () => {
       const z = toFlat(normal(foldIn(key, 0), [k, d]))
       return {
@@ -473,8 +481,11 @@ function diceRun(model: DifferentiableModel, x: TensorLike, options: DiverseOpti
         ctx.log('dice/validity', predictionsOf(c).filter((p) => (desired === 1 ? p > 0.5 : p < 0.5)).length)
       if (ctx.wants('dice/proximity')) ctx.log('dice/proximity', (toFlat(proximity(asTensorK(c)))[0] ?? 0) / k)
       if (ctx.wants('dice/diversity')) ctx.log('dice/diversity', diversityOf(c))
+      if (ctx.wants('dice/change')) ctx.log('dice/change', item(max(abs(sub(asTensorK(c), asTensorK(s.c))))))
       return { c, m, v, t }
     },
+    done: (s) => (s.t > 0 ? divergedIfNotFinite(s.c) : undefined),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a counterfactual point is not finite' : undefined),
     observe: (s) => ({ metrics: { loss: toFlat(loss(asTensorK(s.c)))[0] ?? 0 } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as DiceState,
@@ -577,7 +588,7 @@ function logDetKernel(c: Value, scales: Tensor, k: number): Value {
 }
 
 /** Options of {@link faceCounterfactual}. */
-export interface FaceOptions {
+export interface FaceOptions extends TraceTarget {
   /** Neighbours per point in the graph (default 5). */
   readonly kNeighbors?: number
   /** The predicted label (or a predicate on the model's output) the end point must have. */
@@ -663,6 +674,7 @@ function faceRun(
   const g = graph(edges, { nodes: n, duplicates: 'min' })
   const inner = dijkstraAlgorithm(g, 0)
   const preds = toFlat(predict(fromStorage(m.data, [m.n, d], 'float64')))
+  const lost = divergedIfNotFinite(preds) !== undefined
   const dens = pts.slice(1).map(density)
   const sorted = [...dens].sort((a, b) => a - b)
   const cut = sorted[Math.floor((options.densityQuantile ?? 0.1) * (sorted.length - 1))] ?? 0
@@ -670,7 +682,13 @@ function faceRun(
   const algorithm: Algorithm<FaceState, FacePathName> = {
     name: 'face-counterfactual',
     config: { nodes: n, kNeighbors: kk },
-    schema: channels({ metrics: { best: { description: 'the cheapest qualifying node so far' } } }),
+    schema: withContract(
+      channels({
+        ...inner.schema,
+        metrics: { ...inner.schema?.metrics, best: { description: 'the cheapest qualifying node so far' } },
+      }),
+      faceContract,
+    ),
     init: () => ({ search: inner.init(key0), best: -1 }),
     step: (s, ctx) => {
       // The search settles nodes in order of cost, so the first qualifying node is the cheapest; settling goes on while
@@ -692,15 +710,21 @@ function faceRun(
       return { search, best }
     },
     done: (s) => {
-      if (inner.done?.(s.search, 0) !== undefined) return 'converged'
-      const u = s.search.current
-      if (
-        s.best >= 0 &&
-        u >= 0 &&
-        (s.search.distance[u] ?? 0) > (s.search.distance[s.best] ?? Number.POSITIVE_INFINITY)
-      )
-        return 'converged'
-      return undefined
+      if (inner.done?.(s.search, 0) === undefined) {
+        const u = s.search.current
+        const past =
+          s.best >= 0 &&
+          u >= 0 &&
+          (s.search.distance[u] ?? 0) > (s.search.distance[s.best] ?? Number.POSITIVE_INFINITY)
+        return past ? 'converged' : undefined
+      }
+      if (s.best >= 0) return 'converged'
+      return lost ? 'diverged' : 'completed'
+    },
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return "the model's output is not finite"
+      if (status === 'completed') return 'no point with the wanted outcome and enough density can be reached'
+      return 'the cheapest qualifying point is found'
     },
     observe: (s) => ({ metrics: { best: s.best } }),
     serialise: (s) => ({ search: inner.serialise?.(s.search) ?? null, best: s.best }),
@@ -780,7 +804,7 @@ export function faceCounterfactual(
   options: FaceOptions,
 ): FacePath | undefined {
   const { algorithm, finish, nodes } = faceRun(predict, x, data, options)
-  return finish(runAlgorithm(algorithm, { maxSteps: nodes + 1 }).state)
+  return finish(runAlgorithm(algorithm, { maxSteps: nodes + 1, ...traceTarget(options) }).state)
 }
 
 /** Options of {@link linearRecourse}. */
@@ -950,7 +974,7 @@ export function projectActions(x: TensorLike, counterfactual: TensorLike, constr
 }
 
 /** Options of {@link growingSpheres}. */
-export interface GrowingSpheresOptions {
+export interface GrowingSpheresOptions extends TraceTarget {
   /** Whether a model output is the desired outcome. */
   readonly accept: (prediction: number) => boolean
   /** The first sphere's radius (default 0.1, in units of the scales). */
@@ -1000,6 +1024,8 @@ export interface GrowingSpheresState {
   readonly order: readonly number[]
   readonly next: number
   readonly restored: number
+  /** Set once an output of the model is not a finite number. */
+  readonly lost?: boolean
 }
 
 function growingSpheresRun(
@@ -1050,13 +1076,15 @@ function growingSpheresRun(
   const algorithm: Algorithm<GrowingSpheresState, GrowingSpheresPath> = {
     name: 'growing-spheres',
     config: { features: d, nSamples: ns, maxLayers },
-    schema: channels({ metrics: { radius: { description: 'the radius' } } }),
+    schema: withContract(channels({ metrics: { radius: { description: 'the radius' } } }), growingSpheresContract),
     init: () => empty,
     step: (s, ctx) => {
       if (s.phase === 'shrink') {
         // Shrink the first ball until it holds no enemy (at most 30 halvings).
         const pts = layer(0, s.radius, s.t)
-        const enemies = evalRows(pts).filter(options.accept).length
+        const outputs = evalRows(pts)
+        if (divergedIfNotFinite(outputs) !== undefined) s = { ...s, lost: true }
+        const enemies = outputs.filter(options.accept).length
         ctx.log('gs/radius', s.radius)
         ctx.log('gs/layer', 0)
         ctx.log('gs/enemies', enemies)
@@ -1070,6 +1098,7 @@ function growingSpheresRun(
         const t = s.t + s.layers
         const pts = layer(s.lo, hi, 100 + t)
         const f = evalRows(pts)
+        if (divergedIfNotFinite(f) !== undefined) s = { ...s, lost: true }
         let best = Number.POSITIVE_INFINITY
         let found: GrowingSpheresState['found'] = null
         let enemies = 0
@@ -1125,7 +1154,16 @@ function growingSpheresRun(
         phase: next >= s.order.length ? 'done' : 'sparsify',
       }
     },
-    done: (s) => (s.phase === 'done' ? (s.found === null ? 'completed' : 'converged') : undefined),
+    done: (s) => {
+      if (s.phase !== 'done') return undefined
+      if (s.found !== null) return 'converged'
+      return s.lost === true ? 'diverged' : 'completed'
+    },
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return "the model's output is not finite"
+      if (status === 'completed') return 'no accepted point within the radius searched'
+      return 'an accepted point was found and its features moved back'
+    },
     observe: (s) => ({ metrics: { radius: s.radius } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as GrowingSpheresState,
@@ -1195,11 +1233,11 @@ export function growingSpheres(
   options: GrowingSpheresOptions,
 ): Counterfactual | undefined {
   const { algorithm, finish, maxSteps } = growingSpheresRun(predict, x, options)
-  return finish(runAlgorithm(algorithm, { maxSteps }).state)
+  return finish(runAlgorithm(algorithm, { maxSteps, ...traceTarget(options) }).state)
 }
 
 /** Options shared by the contrastive explanations (CEM) and prototype-guided counterfactuals. */
-export interface ContrastiveOptions {
+export interface ContrastiveOptions extends TraceTarget {
   /** The confidence margin kappa the class gap must exceed (default 0). */
   readonly kappa?: number
   /** The L1 weight beta (default 0.1). */
@@ -1243,6 +1281,7 @@ export type ElasticSearchPath =
   | 'search/round'
   | 'search/valid'
   | 'search/best'
+  | 'search/change'
 
 /** What a stepped elastic-net search logs: the perturbation, its size, the class-loss weight and the best valid size. */
 export const elasticSearchContract: Contract<unknown, ElasticSearchPath> = defineContract({
@@ -1252,6 +1291,11 @@ export const elasticSearchContract: Contract<unknown, ElasticSearchPath> = defin
     description: 'the perturbation after the FISTA iteration',
   }),
   'search/distance': scalar({ description: 'the L2 norm of the perturbation', direction: 'lower' }),
+  'search/change': scalar({
+    description: 'the largest change of a feature over the iteration',
+    direction: 'lower',
+    quantity: 'change',
+  }),
   'search/c': scalar({ description: 'the weight of the class loss in this round' }),
   'search/round': scalar({ description: 'the round of c (from 0)' }),
   'search/valid': scalar({ description: '1 when the perturbation changes the class as wanted' }),
@@ -1320,7 +1364,10 @@ function elasticSearchAlgorithm(
   return {
     name,
     config: { features: d, beta, learningRate: lr, rounds, iterations },
-    schema: channels({ metrics: { distance: { description: 'the size of the perturbation', direction: 'lower' } } }),
+    schema: withContract(
+      channels({ metrics: { distance: { description: 'the size of the perturbation', direction: 'lower' } } }),
+      elasticSearchContract,
+    ),
     init: () => fresh(0, options.c ?? 10),
     step: (s, ctx) => {
       const gv = toFlat(gradAt(s.c)(fromStorage(Float64Array.from(s.y), [d], 'float64')) as Tensor)
@@ -1353,6 +1400,8 @@ function elasticSearchAlgorithm(
       ctx.log('search/round', s.round)
       ctx.log('search/valid', ok ? 1 : 0)
       ctx.log('search/best', bestSize)
+      if (ctx.wants('search/change'))
+        ctx.log('search/change', item(max(abs(sub(tensor(dv), tensor([...s.delta]))))))
       const found = s.found || ok
       const advanced: ElasticSearchState = {
         round: s.round,
@@ -1368,7 +1417,12 @@ function elasticSearchAlgorithm(
       // Doubling c pushes harder towards validity; once valid, halving searches for a smaller perturbation.
       return advanced.iteration >= iterations ? fresh(s.round + 1, found ? s.c / 2 : s.c * 2, advanced) : advanced
     },
-    done: (s) => (s.round >= rounds ? 'completed' : undefined),
+    done: (s) => divergedIfNotFinite(s.delta) ?? (s.round >= rounds ? 'completed' : undefined),
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the perturbation is not finite'
+      if (s.bestSize < 0) return 'no valid perturbation was found in any round'
+      return 'every round of the class-loss weight has been run'
+    },
     observe: (s) => ({ metrics: { distance: Math.sqrt(s.delta.reduce((a, v) => a + v * v, 0)) } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ElasticSearchState,
@@ -1386,7 +1440,7 @@ function elasticSearch(
   const rounds = options.rounds ?? 6
   const iterations = options.iterations ?? 300
   const alg = elasticSearchAlgorithm(name, objective, valid, d, box, options)
-  const end = runAlgorithm(alg, { maxSteps: rounds * iterations }).state
+  const end = runAlgorithm(alg, { maxSteps: rounds * iterations, ...traceTarget(options) }).state
   return end.best === null ? undefined : [...end.best]
 }
 
@@ -1675,7 +1729,7 @@ export function prototypeCounterfactual(
   options: PrototypeOptions = {},
 ): PrototypeResult | undefined {
   const { algorithm, finish, maxSteps } = prototypeRun(model, x, train, labels, options)
-  return finish(runAlgorithm(algorithm, { maxSteps }).state)
+  return finish(runAlgorithm(algorithm, { maxSteps, ...traceTarget(options) }).state)
 }
 
 /**

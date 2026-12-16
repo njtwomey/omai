@@ -29,6 +29,7 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
+import { type TraceTarget, traceTarget } from '../trace/index.ts'
 
 /** Options of {@link probeAccuracy}. */
 export interface ProbeOptions {
@@ -225,7 +226,7 @@ export function probeLayers(
 }
 
 /** Options of {@link trainProbe} and {@link onlineCodelength}. */
-export interface TrainProbeOptions {
+export interface TrainProbeOptions extends TraceTarget {
   /** The number of classes (labels are 0 to classes - 1). */
   readonly classes: number
   /** The ridge weight on the probe's weights (default 0.01). */
@@ -255,7 +256,7 @@ export interface TrainedProbe {
  *
  * @param x - Features `[n, d]`.
  * @param labels - One label per row, 0 to classes - 1.
- * @param options - The classes, the ridge weight, the iteration cap and the key.
+ * @param options - The classes, the ridge weight, the iteration cap, the key and where to trace the fit.
  * @param rows - The rows to train on (default all).
  * @returns The probe.
  * @throws OmaiError with code `shape` if the labels do not match the rows.
@@ -292,6 +293,7 @@ export function trainProbe(
       loss: (logits, target) => crossEntropy(logits, target),
       penalty: (p) => mul(alpha / 2, sum(square(p['weight'] as Value))),
       phases: [{ lbfgs: {}, steps: options.maxIter ?? 100 }],
+      ...traceTarget(options),
     },
   )
   const scores = (rowsOf: TensorLike): Value => model.apply(params, asTensor(rowsOf))
