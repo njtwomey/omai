@@ -191,6 +191,14 @@ describe('lists, maps and tensors of any shape', () => {
     expect(valueProblem(map, [1])).toMatch(/expected a map/)
   })
 
+  it('takes any plain data for a json value, and nothing that is not data', () => {
+    const any = valueTypes.json()
+    for (const value of [1, 'a', true, null, [1, [2]], { a: { b: 1 } }])
+      expect(valueProblem(any, value)).toBeUndefined()
+    expect(valueProblem(any, undefined)).toMatch(/expected data/)
+    expect(valueProblem(valueTypes.map(any), { a: 1, b: 'x' })).toBeUndefined()
+  })
+
   it('reads the paths under a pattern as one map a step, after a trip through JSON too', () => {
     const resolved = resolve(channelSources(table), channelLogs(table, 'all', 'sites'))
     const sink = recorder()

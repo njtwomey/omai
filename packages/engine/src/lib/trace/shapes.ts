@@ -11,7 +11,7 @@
  * @index structure Value types of typed channels, and the check of a value.
  */
 
-import type { MetricDirection } from '../base/index.ts'
+import type { Json, MetricDirection } from '../base/index.ts'
 import { type DType, isTensor, type Tensor } from '../tensor/index.ts'
 
 /** A tensor of one dtype, with a name (or a fixed size) for every axis. */
@@ -84,6 +84,12 @@ export interface MapType<V = ValueType> {
   readonly description: string
 }
 
+/** Plain data of any shape: a payload whose fields differ from one value to the next. */
+export interface JsonType {
+  readonly kind: 'json'
+  readonly description: string
+}
+
 /** A value that may be `null`. */
 export interface NullableType<V = ValueType> {
   readonly kind: 'nullable'
@@ -112,6 +118,7 @@ export type ValueType =
   | EitherType
   | ListType
   | MapType
+  | JsonType
   | NullableType
   | OptionalType
   | SelfType
@@ -168,7 +175,7 @@ type BodyFor<T, R> = [T] extends [boolean]
         : [T] extends [readonly (infer W)[]]
           ? ListType<NullableFor<W, R>>
           : string extends keyof T
-            ? MapType<NullableFor<T[keyof T], R>>
+            ? MapType<ValueTypeFor<T[keyof T]>>
             : IsUnion<T> extends true
               ? EitherType<
                   TagOf<T>,
@@ -181,7 +188,11 @@ type BodyFor<T, R> = [T] extends [boolean]
  * The description a written type `T` requires: a tensor of its dtype, a number, a record with every field (and no
  * other), and `self` where a field has the type of the whole.
  */
-export type ValueTypeFor<T> = null extends T ? NullableType<BodyFor<Exclude<T, null>, Exclude<T, null>>> : BodyFor<T, T>
+export type ValueTypeFor<T> = [Json] extends [T]
+  ? JsonType
+  : null extends T
+    ? NullableType<BodyFor<Exclude<T, null>, Exclude<T, null>>>
+    : BodyFor<T, T>
 
 /** The description a series needs: that of one written value. */
 export type ChannelTypeFor<T> =
@@ -214,6 +225,8 @@ export interface ValueTypeBuilders {
   list<V extends ValueType>(of: V, description?: string): ListType<V>
   /** One type under each of any names. */
   map<V extends ValueType>(of: V, description?: string): MapType<V>
+  /** Plain data of any shape. */
+  json(description?: string): JsonType
   /** A record with a type per field. */
   record<F extends Readonly<Record<string, ValueType>>>(fields: F, description?: string): RecordType<F>
   /** One of two records, told apart by the boolean field `tag`. */
@@ -258,6 +271,7 @@ export const valueTypes: ValueTypeBuilders = {
   text: (description = '') => ({ kind: 'text', description }),
   list: (of, description = '') => ({ kind: 'list', of, description }),
   map: (of, description = '') => ({ kind: 'map', of, description }),
+  json: (description = '') => ({ kind: 'json', description }),
   record: (fields, description = '') => ({ kind: 'record', fields, description }),
   either: (tag, whenTrue, whenFalse, description = '') => ({ kind: 'either', tag, whenTrue, whenFalse, description }),
   nullable: (of, description) => ({
@@ -458,6 +472,10 @@ function check(type: ValueType, value: unknown, at: string, scope: Scope): strin
       }
       return undefined
     }
+    case 'json':
+      return value === undefined || typeof value === 'function'
+        ? `${at}: expected data, got ${describe(value)}`
+        : undefined
     case 'number':
       if (typeof value !== 'number') return `${at}: expected a number, got ${describe(value)}`
       return type.dtype === 'int32' && !Number.isInteger(value)

@@ -7,12 +7,17 @@ import { categorical, normal } from '../../dists/index.ts'
 import { filtering } from '../../dynamics/index.ts'
 import { key, normal as noise } from '../../random/index.ts'
 import { mul, take, toFlat, type Value } from '../../tensor/index.ts'
+import * as priors from '../model/dists/index.ts'
+import { defineModel, ops } from '../model/index.ts'
 import { ar1CoefficientFamily, ar1Observations } from '../models/ar1-parameters.ts'
+import { benchmarkModel } from '../models/index.ts'
 import { markov, observe, param, plate, sample } from '../primitives.ts'
 import { abcRejectionMethod, abcSmcMethod } from './abc-methods.ts'
 import { cheesMethod } from './chees-method.ts'
 import { emMethod } from './em-method.ts'
 import { aiesMethod, ensembleSliceMethod } from './ensemble-methods.ts'
+import { epGridMethod } from './ep-grid.ts'
+import { epMultiStartMethod } from './ep-multistart.ts'
 import {
   bridgeSamplingMethod,
   importanceEvidenceMethod,
@@ -34,6 +39,7 @@ import {
   sgldMethod,
   sliceMethod,
 } from './mcmc-methods.ts'
+import { bpSpecMethod, epSpecMethod, vmpSpecMethod } from './mp.ts'
 import { nestedMethod } from './nested-method.ts'
 import { nutsMethod } from './nuts-method.ts'
 import { particleGibbsMethod, pmmhMethod } from './pmcmc-methods.ts'
@@ -123,6 +129,36 @@ const weighted: readonly MethodRow[] = [
   },
 ]
 
+const gaussian = defineModel('normal', (b) => {
+  b.observe('y', priors.normal(b.latent('mu', priors.normal(0, 2)), 1), b.data('y', { dims: ['row'] }))
+}).bind({ y: [1, 2, 3] })
+const coin = defineModel('coin', (b) => {
+  const p = b.latent('p', priors.beta(1, 1))
+  b.observe('y', priors.bernoulli({ probs: p }), b.data('y', { dims: ['flip'], support: 'binary' }))
+}).bind({ y: [1, 1, 0, 1] })
+const wet = defineModel('wet', (b) => {
+  const rain = b.latent('rain', priors.bernoulli({ probs: 0.3 }))
+  b.observe('wet', priors.bernoulli({ probs: ops.where(rain, 0.9, 0.1) }), b.data('wet', { support: 'binary' }))
+}).bind({ wet: 1 })
+/** Two signs of the mean explain the data, so restarts find two modes. */
+const squared = defineModel('squared', (b) => {
+  const mu = b.latent('mu', priors.normal(0, 3))
+  b.observe('y', priors.normal(ops.square(mu), 1), b.data('y', { dims: ['row'] }))
+}).bind({ y: [4, 4.2, 3.8] })
+
+const messages: readonly MethodRow[] = [
+  { name: 'ep', make: () => epSpecMethod(gaussian), steps: 50 },
+  { name: 'vmp', make: () => vmpSpecMethod(coin), steps: 50 },
+  { name: 'bp', make: () => bpSpecMethod(wet), config: { schedule: 'tree' }, steps: 20 },
+  {
+    name: 'ep grid',
+    make: () => epGridMethod(benchmarkModel('gaussian-process-regression').bound()),
+    config: { points: 9 },
+    steps: 9,
+  },
+  { name: 'ep multi-start', make: () => epMultiStartMethod(squared), steps: 100 },
+]
+
 /** The one-step methods: the evidence is the one thing they write. */
 const oneStep: readonly MethodRow[] = [
   { name: 'conjugate', make: () => conjugateMethod(model) },
@@ -136,6 +172,7 @@ describeMethodChannels([
   ...kernels,
   ...weighted,
   ...oneStep,
+  ...messages,
   { name: 'mclmc', make: () => mclmcMethod(MODELS['mvn'] as never), config: small },
   { name: 'aies', make: () => aiesMethod(model), config: { ...small, numWalkers: 6 } },
   { name: 'ensemble slice', make: () => ensembleSliceMethod(model), config: { ...small, numWalkers: 6 } },

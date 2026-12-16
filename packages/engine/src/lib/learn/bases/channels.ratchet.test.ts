@@ -15,7 +15,7 @@ import { ar1CoefficientFamily, ar1Observations } from '../../probprog/models/ar1
 import { decisionTreeClassifier, decisionTreeRegressor } from '../../trees/index.ts'
 
 /** How many names the list holds: lower it when a name goes; it never rises. */
-const CEILING = 88
+const CEILING = 83
 
 interface Entry {
   readonly kind: string
@@ -47,6 +47,7 @@ const onModels = [
   'abcSmc',
   'aies',
   'barker',
+  'bpSpec',
   'bridgeSampling',
   'chain',
   'chees',
@@ -55,6 +56,9 @@ const onModels = [
   'em',
   'ensembleSlice',
   'enumeration',
+  'epGrid',
+  'epMultiStart',
+  'epSpec',
   'gaussian',
   'gibbs',
   'hmc',
@@ -73,6 +77,7 @@ const onModels = [
   'temperedSmc',
   'tempering',
   'thermodynamicIntegration',
+  'vmpSpec',
 ]
 
 const ARGUMENTS: Readonly<Record<string, () => readonly unknown[]>> = {
