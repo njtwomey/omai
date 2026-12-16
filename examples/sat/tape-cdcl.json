@@ -49,23 +49,10 @@
               "literals": "literals implied"
             }
           },
-          "pure": {
-            "description": "pure literal elimination",
-            "payload": {
-              "literals": "literals assigned"
-            }
-          },
           "conflict": {
             "description": "a falsified clause",
             "payload": {
               "literals": "the clause"
-            }
-          },
-          "backtrack": {
-            "description": "undo to a decision and flip it",
-            "payload": {
-              "literals": "the flipped literal",
-              "level": "level"
             }
           },
           "learn": {
@@ -79,12 +66,6 @@
             "description": "a restart",
             "payload": {
               "literals": "[]"
-            }
-          },
-          "flip": {
-            "description": "a local-search flip",
-            "payload": {
-              "literals": "the variable flipped (signed new value)"
             }
           },
           "solution": {
