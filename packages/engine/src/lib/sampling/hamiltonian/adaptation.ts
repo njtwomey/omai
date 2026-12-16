@@ -16,10 +16,12 @@ import {
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
+  withContract,
 } from '../../trace/index.ts'
 import { squareMatrix, vectorOf } from '../_linear.ts'
-import { welfordCovariance, welfordInit, welfordUpdate } from '../_mcmc.ts'
-import { type AdaptPath, chainFromJson, chainToJson } from '../adaptation-contract.ts'
+import { warmupDone, warmupReason, welfordCovariance, welfordInit, welfordUpdate } from '../_mcmc.ts'
+import { type AdaptPath, adaptContract, chainFromJson, chainToJson } from '../adaptation-contract.ts'
 import type { Adaptation, MCMCKernel, MCMCState, TransitionInfo, Warmup } from '../chains.ts'
 import { lowRankInverseMassMatrix } from './low-rank.ts'
 
@@ -199,6 +201,12 @@ export function findReasonableStepSizeAlgorithm<S extends MCMCState>(
       return { stepSize, direction, previous: s.direction, tries: s.tries + 1, acceptanceRate: info.acceptanceRate }
     },
     done: (s) => (s.tries >= maxIter ? 'completed' : proceeds(s) ? undefined : 'converged'),
+    reason: (s, _, status) => {
+      if (status === 'completed') return `no flip of the direction in ${s.tries} tries`
+      return s.previous !== 0 && s.direction !== s.previous
+        ? 'the acceptance crossed the target: the direction flipped'
+        : 'the step size reached the limit of the floating-point numbers'
+    },
     serialise: (s) => ({ ...s, acceptanceRate: numberToJson(s.acceptanceRate) }),
     deserialise: (j) => {
       const o = j as unknown as StepSizeSearchState & { acceptanceRate: Json }
@@ -216,7 +224,7 @@ export function findReasonableStepSizeAlgorithm<S extends MCMCState>(
  *
  * @param kernelFor - The kernel at a given step size.
  * @param state - The reference state.
- * @param options - Key, starting step size, target acceptance and iteration cap.
+ * @param options - Key, starting step size, target acceptance and iteration cap; a tracer, policy or parent run.
  * @returns The step size.
  * @concept dual-averaging
  * @example
@@ -231,10 +239,11 @@ export function findReasonableStepSizeAlgorithm<S extends MCMCState>(
 export function findReasonableStepSize<S extends MCMCState>(
   kernelFor: (stepSize: number) => MCMCKernel<S>,
   state: S,
-  options: ReasonableStepSizeOptions,
+  options: ReasonableStepSizeOptions & TraceTarget,
 ): number {
+  const { key, initialStepSize, targetAcceptance, maxIter, ...run } = options
   const algorithm = findReasonableStepSizeAlgorithm(kernelFor, state, options)
-  return runAlgorithm(algorithm, { maxSteps: options.maxIter ?? 100 }).state.stepSize
+  return runAlgorithm(algorithm, { ...run, maxSteps: maxIter ?? 100 }).state.stepSize
 }
 
 /** The state of mass-matrix adaptation: the inverse mass matrix in force and Welford's running moments. */
@@ -513,21 +522,33 @@ export function windowAdaptationAlgorithm<S extends MCMCState>(
       targetAcceptance: daOptions.targetAcceptance ?? 0.8,
       regularisation,
     },
-    schema: channels({
-      metrics: {
-        stepSize: { description: 'step size used in the transition' },
-        acceptanceRate: { description: 'acceptance rate of the transition', direction: 'higher' },
-        logDensity: { description: 'log density at the current position' },
-        divergent: { description: '1 when the transition diverged', direction: 'lower' },
-        treeDepth: { description: 'NUTS tree depth' },
-      },
-      messages: {
-        windowEnd: {
-          description: 'a slow window ended: new mass matrix and restarted dual averaging',
-          payload: { stepSize: 'number', inverseMassMatrix: 'number[]' },
+    schema: withContract(
+      channels({
+        metrics: {
+          stepSize: { description: 'step size used in the transition', quantity: 'step' },
+          acceptanceRate: { description: 'acceptance rate of the transition', direction: 'higher' },
+          logDensity: { description: 'log density at the current position' },
+          divergent: { description: '1 when the transition diverged', direction: 'lower' },
+          treeDepth: { description: 'NUTS tree depth' },
         },
+        messages: {
+          windowEnd: {
+            description: 'a slow window ended: new mass matrix and restarted dual averaging',
+            payload: { stepSize: 'number', inverseMassMatrix: 'number[]' },
+          },
+        },
+      }),
+      {
+        'adapt/stepSize': adaptContract['adapt/stepSize'],
+        'adapt/accept': adaptContract['adapt/accept'],
+        'adapt/window': adaptContract['adapt/window'],
+        'adapt/logDensity': adaptContract['adapt/logDensity'],
+        'adapt/divergent': adaptContract['adapt/divergent'],
+        'adapt/treeDepth': adaptContract['adapt/treeDepth'],
+        'adapt/massMatrix': adaptContract['adapt/massMatrix'],
+        'adapt/windowEnd': adaptContract['adapt/windowEnd'],
       },
-    }),
+    ),
     init: (key) => {
       const mm = massMatrixInit(dim, {
         dense,
@@ -613,7 +634,8 @@ export function windowAdaptationAlgorithm<S extends MCMCState>(
           }
         : {}),
     }),
-    done: (_, t) => (t >= options.numWarmup ? 'completed' : undefined),
+    done: (s, t) => warmupDone(t, options.numWarmup, s.chain.position, s.stepSize),
+    reason: (_, __, status) => warmupReason(options.numWarmup, status),
     serialise: (s) => ({
       chain: chainToJson(s.chain),
       ...(s.info === undefined ? {} : { info: stateToJson(s.info) }),

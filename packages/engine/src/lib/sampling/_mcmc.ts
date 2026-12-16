@@ -1,6 +1,7 @@
 /** Shared pieces of the Markov kernels: accept/reject with a key, starting states, and Welford accumulators. */
 import { OmaiError } from '../base/index.ts'
 import { type Key, uniform } from '../random/index.ts'
+import { divergedIfNotFinite, type RunStatus } from '../trace/index.ts'
 import type { MCMCState } from './chains.ts'
 import type { LogDensity } from './target.ts'
 
@@ -19,6 +20,27 @@ export function checkStepSize(stepSize: number, name: string): void {
 /** One uniform draw in [0, 1). */
 export function uniformOne(key: Key): number {
   return uniform(key, [1]).data[0] ?? 0
+}
+
+/**
+ * The verdict of a warm-up: `diverged` when the chain has left the finite numbers or the step size is no longer a positive
+ * number (an infinite one is allowed: the adaptation shrinks it), `completed` once the warm-up length is done.
+ */
+export function warmupDone(
+  t: number,
+  numWarmup: number,
+  position: ArrayLike<number>,
+  stepSize: number,
+): 'diverged' | 'completed' | undefined {
+  if (!(stepSize > 0) || divergedIfNotFinite(position) !== undefined) return 'diverged'
+  return t >= numWarmup ? 'completed' : undefined
+}
+
+/** Why a warm-up ended, for the `end` event. */
+export function warmupReason(numWarmup: number, status: RunStatus): string {
+  return status === 'diverged'
+    ? 'the chain position or the step size left the finite numbers'
+    : `the warm-up of ${numWarmup} iterations is done`
 }
 
 /** A starting state of a gradient-free kernel. */

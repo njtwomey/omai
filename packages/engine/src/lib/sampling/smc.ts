@@ -18,6 +18,7 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   tensor,
 } from '../trace/index.ts'
 import { welfordCovariance, welfordInit, welfordUpdate } from './_mcmc.ts'
@@ -445,7 +446,7 @@ export function smcAlgorithm(
       metrics: {
         temperature: { description: 'the tempering parameter lambda' },
         ess: { description: 'ESS of the incremental weights before resampling' },
-        logEvidence: { description: 'running estimate of log Z' },
+        logEvidence: { description: 'running estimate of log Z', quantity: 'evidence' },
         acceptanceRate: { description: 'mean acceptance rate of the MCMC moves', direction: 'higher' },
       },
       tensors: { particles: { role: 'state', description: 'the particles', shape: [n, dim] } },
@@ -493,7 +494,16 @@ export function smcAlgorithm(
         stage: s.stage + 1,
       }
     },
-    done: (s) => (s.temperature >= 1 ? 'converged' : undefined),
+    done: (s) => {
+      if (s.logLikelihood.every((v) => v === Number.NEGATIVE_INFINITY)) return 'failed'
+      if (!Number.isFinite(s.logEvidence) || s.logLikelihood.includes(Number.POSITIVE_INFINITY)) return 'diverged'
+      return s.temperature >= 1 ? 'converged' : undefined
+    },
+    reason: (_, __, status) => {
+      if (status === 'failed') return 'no particle has positive likelihood'
+      if (status === 'diverged') return 'the likelihood or the log evidence is not finite'
+      return 'the temperature reached 1'
+    },
     observe: (s) => ({
       metrics: {
         temperature: s.temperature,
@@ -615,7 +625,10 @@ export const aisContract: Contract<AISState, AISPath> = defineContract({
   'ais/beta': scalar({ description: 'the temperature reached', direction: 'higher' }),
   'ais/ess': scalar({ description: 'the effective sample size of the weights', direction: 'higher' }),
   'ais/log-weight': scalar({ description: 'the mean log weight' }),
-  'ais/log-z': scalar({ description: 'the log-evidence estimate so far: log of the mean weight' }),
+  'ais/log-z': scalar({
+    description: 'the log-evidence estimate so far: log of the mean weight',
+    quantity: 'evidence',
+  }),
   'ais/particles': tensor({ role: 'state', shape: ['particles', 'dim'], description: 'the particles after the move' }),
 })
 
@@ -697,10 +710,19 @@ export function aisAlgorithm(
       if (ctx.wants('ais/ess')) ctx.log('ais/ess', effectiveSize(logW))
       if (ctx.wants('ais/log-weight')) ctx.log('ais/log-weight', logW.reduce((a, b) => a + b, 0) / n)
       if (ctx.wants('ais/log-z')) ctx.log('ais/log-z', logSumExpOf(logW) - Math.log(n))
-      if (ctx.wants('ais/particles')) ctx.log('ais/particles', moved)
+      if (ctx.wants('ais/particles')) ctx.log('ais/particles', fromStorage(moved, [n, dim], 'float64'))
       return { rung: t, particles: Array.from(moved), logWeights: logW }
     },
-    done: (s) => (s.rung >= ladder.length - 1 ? 'converged' : undefined),
+    done: (s) => {
+      if (s.rung > 0 && s.logWeights.every((v) => v === Number.NEGATIVE_INFINITY)) return 'failed'
+      if (s.logWeights.some((v) => Number.isNaN(v) || v === Number.POSITIVE_INFINITY)) return 'diverged'
+      return s.rung >= ladder.length - 1 ? 'converged' : undefined
+    },
+    reason: (s, _, status) => {
+      if (status === 'failed') return 'every particle has weight zero'
+      if (status === 'diverged') return 'a log weight is not finite'
+      return `the ladder of ${ladder.length - 1} temperatures is done (rung ${s.rung})`
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as AISState,
   }
@@ -714,7 +736,7 @@ export function aisAlgorithm(
  *
  * @param prior - The prior.
  * @param logLikelihood - log L(x).
- * @param options - Key, particles, temperature ladder, MCMC steps and move.
+ * @param options - Key, particles, temperature ladder, MCMC steps and move; a tracer, policy or parent run for the tape.
  * @returns The final particles, their log weights, the log-evidence estimate and the weights' ESS.
  * @throws OmaiError with code `value` for a ladder that does not increase from 0 to 1.
  * @concept annealed-importance-sampling
@@ -731,13 +753,14 @@ export function aisAlgorithm(
 export function annealedImportanceSampling(
   prior: ChainProposal,
   logLikelihood: (x: Float64Array) => number,
-  options: AISOptions,
+  options: AISOptions & TraceTarget,
 ): AISResult {
-  const n = options.numParticles ?? 500
+  const { key, numParticles, temperatures, mcmcSteps, move, ...run } = options
+  const n = numParticles ?? 500
   const dim = prior.dim
   const algorithm = aisAlgorithm(prior, logLikelihood, options)
   const rungs = aisLadder(options).length - 1
-  const s = runAlgorithm(algorithm, { maxSteps: rungs }).state
+  const s = runAlgorithm(algorithm, { ...run, maxSteps: rungs }).state
   const logW = Float64Array.from(s.logWeights)
   const value = logSumExpOf(logW) - Math.log(n)
   let sq = 0

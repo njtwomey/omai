@@ -37,7 +37,7 @@ export type AdaptPath =
  * `windowEnd` message when a slow window closes; random-walk adaptation logs the proposal scale as `adapt/stepSize`.
  */
 export const adaptContract: Contract<unknown, AdaptPath> = defineContract({
-  'adapt/stepSize': scalar({ description: 'the step size (or proposal scale) of the transition' }),
+  'adapt/stepSize': scalar({ description: 'the step size (or proposal scale) of the transition', quantity: 'step' }),
   'adapt/window': scalar({ description: 'the slow window the iteration is in, 0 in a fast buffer' }),
   'adapt/accept': scalar({ description: 'the acceptance probability of the transition', direction: 'higher' }),
   'adapt/logDensity': scalar({ description: 'the log density at the current position' }),

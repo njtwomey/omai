@@ -13,10 +13,18 @@ import { dnrm2 } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import { fromStorage } from '../tensor/index.ts'
-import { type Algorithm, channels, numberFromJson, numberToJson, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  numberFromJson,
+  numberToJson,
+  stateFromJson,
+  stateToJson,
+  withContract,
+} from '../trace/index.ts'
 import { vectorOf } from './_linear.ts'
-import { checkStepSize } from './_mcmc.ts'
-import { type AdaptPath, chainFromJson, chainToJson } from './adaptation-contract.ts'
+import { checkStepSize, warmupDone, warmupReason } from './_mcmc.ts'
+import { type AdaptPath, adaptContract, chainFromJson, chainToJson } from './adaptation-contract.ts'
 import type { MCMCKernel, MCMCState } from './chains.ts'
 import { ess } from './diagnostics/index.ts'
 import { INTEGRATOR_COEFFICIENTS, type IntegratorScheme } from './hamiltonian/integrators.ts'
@@ -294,13 +302,20 @@ export function mclmcAdaptationAlgorithm(
   return {
     name: 'sampling/mclmc-adaptation',
     config: { dim, numWarmup: options.numWarmup, desiredEnergyVar: desired, diagonalPreconditioning: preconditioning },
-    schema: channels({
-      metrics: {
-        stepSize: { description: 'step size in force' },
-        energyChange: { description: 'energy change of the transition' },
-        logDensity: { description: 'log density at the current position' },
+    schema: withContract(
+      channels({
+        metrics: {
+          stepSize: { description: 'step size in force', quantity: 'step' },
+          energyChange: { description: 'energy change of the transition' },
+          logDensity: { description: 'log density at the current position' },
+        },
+      }),
+      {
+        'adapt/stepSize': adaptContract['adapt/stepSize'],
+        'adapt/accept': adaptContract['adapt/accept'],
+        'adapt/logDensity': adaptContract['adapt/logDensity'],
       },
-    }),
+    ),
     init: () => {
       const inverseMassMatrix = new Float64Array(dim).fill(1)
       const stepSize = Math.sqrt(dim) * 0.25
@@ -396,7 +411,8 @@ export function mclmcAdaptationAlgorithm(
     observe: (s) => ({
       metrics: { stepSize: s.stepSize, logDensity: s.chain.logDensity, energyChange: s.chain.energyChange },
     }),
-    done: (_, t) => (t >= options.numWarmup ? 'completed' : undefined),
+    done: (s, t) => warmupDone(t, options.numWarmup, s.chain.position, s.stepSize),
+    reason: (_, __, status) => warmupReason(options.numWarmup, status),
     serialise: (s) => ({
       chain: chainToJson(s.chain),
       stepSize: numberToJson(s.stepSize),

@@ -17,8 +17,10 @@ import {
   numberToJson,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../../trace/index.ts'
-import { type AdaptPath, chainFromJson, chainToJson } from '../adaptation-contract.ts'
+import { warmupDone, warmupReason } from '../_mcmc.ts'
+import { type AdaptPath, adaptContract, chainFromJson, chainToJson } from '../adaptation-contract.ts'
 import type { MCMCKernel, MCMCState } from '../chains.ts'
 import type { LogDensity } from '../target.ts'
 import { type DualAveragingState, dualAveragingInit, dualAveragingUpdate } from './adaptation.ts'
@@ -289,14 +291,22 @@ export function cheesAdaptationAlgorithm(
   return {
     name: 'sampling/chees-adaptation',
     config: { numChains: c, numWarmup: options.numWarmup, targetAcceptance: goal, learningRate: lr },
-    schema: channels({
-      metrics: {
-        stepSize: { description: 'step size in force' },
-        trajectoryLength: { description: 'trajectory length in force' },
-        acceptanceRate: { description: 'mean acceptance probability of the chains', direction: 'higher' },
-        logDensity: { description: 'summed log density of the chains' },
+    schema: withContract(
+      channels({
+        metrics: {
+          stepSize: { description: 'step size in force', quantity: 'step' },
+          trajectoryLength: { description: 'trajectory length in force' },
+          acceptanceRate: { description: 'mean acceptance probability of the chains', direction: 'higher' },
+          logDensity: { description: 'summed log density of the chains' },
+        },
+      }),
+      {
+        'adapt/stepSize': adaptContract['adapt/stepSize'],
+        'adapt/accept': adaptContract['adapt/accept'],
+        'adapt/logDensity': adaptContract['adapt/logDensity'],
+        'adapt/window': adaptContract['adapt/window'],
       },
-    }),
+    ),
     init: () => ({
       chain: kernelOf({ stepSize: eps0, trajectoryLength: eps0 }).init(positions),
       stepSize: eps0,
@@ -392,7 +402,8 @@ export function cheesAdaptationAlgorithm(
         logDensity: s.chain.logDensity,
       },
     }),
-    done: (_, t) => (t >= options.numWarmup ? 'completed' : undefined),
+    done: (s, t) => warmupDone(t, options.numWarmup, s.chain.position, s.stepSize),
+    reason: (_, __, status) => warmupReason(options.numWarmup, status),
     serialise: (s) => ({
       chain: chainToJson(s.chain),
       stepSize: numberToJson(s.stepSize),
