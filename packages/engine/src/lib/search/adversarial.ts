@@ -113,20 +113,32 @@ interface EngineState<S, A> {
   readonly stack: Frame<S, A>[]
   /** A value waiting to be returned to the top frame (from a leaf or a finished child), with its line. */
   pending: { value: number; line: A[] } | null
+  /** Whether a leaf was valued at not-a-number (comparisons then pass over it, so the root value cannot be trusted). */
+  undefinedLeaf?: boolean
 }
 
-const GAME_SCHEMA: TraceSchema = channels({
-  metrics: {
-    nodes: { description: 'nodes visited so far' },
-    cutoffs: { description: 'alpha-beta cutoffs so far' },
-    value: { description: 'the root value so far' },
+const GAME_METRICS = {
+  nodes: { description: 'nodes visited so far' },
+  cutoffs: { description: 'alpha-beta cutoffs so far' },
+  value: { description: 'the root value so far' },
+}
+
+const GAME_MESSAGES = {
+  visit: {
+    description: 'the node visited',
+    payload: { node: 'state label', depth: 'ply', kind: 'max, min, chance or leaf' },
   },
+  value: { description: 'values backed up', payload: { nodes: 'labels and values' } },
+}
+
+/** The channels of a game search that visits every child. */
+const GAME_SCHEMA: TraceSchema = channels({ metrics: GAME_METRICS, messages: GAME_MESSAGES })
+
+/** The channels of a game search that prunes. */
+const PRUNED_GAME_SCHEMA: TraceSchema = channels({
+  metrics: GAME_METRICS,
   messages: {
-    visit: {
-      description: 'the node visited',
-      payload: { node: 'state label', depth: 'ply', kind: 'max, min, chance or leaf' },
-    },
-    value: { description: 'values backed up', payload: { nodes: 'labels and values' } },
+    ...GAME_MESSAGES,
     prune: { description: 'cutoffs', payload: { nodes: 'labels and the number of moves skipped' } },
   },
 })
@@ -214,7 +226,7 @@ function gameEngine<S, A>(
   return {
     name,
     config: { mode, depth: Number.isFinite(limit) ? limit : null } as Json,
-    schema: GAME_SCHEMA,
+    schema: prunes ? PRUNED_GAME_SCHEMA : GAME_SCHEMA,
     init: () => {
       const s: EngineState<S, A> = {
         status: 'running',
@@ -247,6 +259,7 @@ function gameEngine<S, A>(
           // Back up a child's value into its parent frame.
           const { value: raw, line } = s.pending
           s.pending = null
+          if (Number.isNaN(raw)) s.undefinedLeaf = true
           const child = f.index - 1
           if (f.kind === 'chance') {
             f.value += (f.chances[child]?.probability ?? 0) * raw
@@ -313,21 +326,34 @@ function gameEngine<S, A>(
         return s
       }
     },
-    done: (s) => (s.status === 'solved' ? 'converged' : s.nodes >= maxNodes ? 'stopped' : undefined),
-    observe: (s) => ({
-      metrics: {
-        nodes: s.nodes,
-        cutoffs: s.cutoffs,
-        value: s.status === 'solved' ? s.value : (s.stack[0]?.value ?? 0),
-      },
-      messages: [
-        ...(s.visited === null ? [] : [{ kind: 'visit', payload: s.visited as Json }]),
-        ...(s.backedUp.length === 0
-          ? []
-          : [{ kind: 'value', payload: { nodes: s.backedUp.map((b) => ({ node: b.node, value: b.value })) } }]),
-        ...(s.pruned.length === 0 ? [] : [{ kind: 'prune', payload: { nodes: s.pruned } as Json }]),
-      ],
-    }),
+    done: (s) => {
+      const over = s.status === 'solved' || s.nodes >= maxNodes
+      if (!over) return undefined
+      if (s.undefinedLeaf === true || (s.status === 'solved' && Number.isNaN(s.value))) return 'diverged'
+      return s.status === 'solved' ? 'converged' : 'stopped'
+    },
+    reason: (_s, _t, status) =>
+      status === 'diverged'
+        ? 'a utility, evaluation or probability was not a number'
+        : status === 'stopped'
+          ? `maximum number of nodes (${maxNodes}) reached`
+          : undefined,
+    observe: (s) => {
+      const top = s.stack[0]
+      // A max or min root has no value until a child has been backed up (it holds an infinity until then).
+      const value =
+        s.status === 'solved' ? s.value : top?.kind === 'chance' || top?.best !== undefined ? top.value : undefined
+      return {
+        metrics: { nodes: s.nodes, cutoffs: s.cutoffs, ...(value === undefined ? {} : { value }) },
+        messages: [
+          ...(s.visited === null ? [] : [{ kind: 'visit', payload: s.visited as Json }]),
+          ...(s.backedUp.length === 0
+            ? []
+            : [{ kind: 'value', payload: { nodes: s.backedUp.map((b) => ({ node: b.node, value: b.value })) } }]),
+          ...(s.pruned.length === 0 ? [] : [{ kind: 'prune', payload: { nodes: s.pruned } as Json }]),
+        ],
+      }
+    },
   }
 }
 
@@ -617,7 +643,15 @@ function mctsEngine<S, A>(
   game: Game<S, A>,
   state: S,
   options: MctsOptions<S, A>,
-): Algorithm<MctsState<S, A> & { readonly tree: TreeNode<S, A>; path: string[]; simulations: number }> {
+): Algorithm<
+  MctsState<S, A> & {
+    readonly tree: TreeNode<S, A>
+    path: string[]
+    simulations: number
+    /** Whether a return was not a number, which the means it enters cannot recover from. */
+    undefinedReturn?: boolean
+  }
+> {
   const key = stateKeyOf(game)
   const label = (s: S): string => game.label?.(s) ?? String(key(s))
   const puct = options.prior !== undefined
@@ -706,6 +740,7 @@ function mctsEngine<S, A>(
         const known = memo.get(p)
         if (known !== undefined) return known
         const v = scored === undefined ? 0 : scored(p)
+        if (Number.isNaN(v)) s.undefinedReturn = true
         memo.set(p, v)
         return v
       }
@@ -719,6 +754,8 @@ function mctsEngine<S, A>(
       s.path = path.map((x) => label(x.state))
       return s
     },
+    done: (s) => (s.undefinedReturn === true ? 'diverged' : undefined),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a return was not a number' : undefined),
     observe: (s) => ({
       metrics: {
         simulations: s.simulations,

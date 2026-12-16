@@ -447,6 +447,8 @@ function ac3Engine<D>(problem: Csp<D>, domains?: Readonly<Record<string, readonl
       return s
     },
     done: (s) => (s.done ? (s.consistent ? 'converged' : 'stopped') : undefined),
+    reason: (_s, _t, status) =>
+      status === 'stopped' ? 'a domain is empty: the constraints cannot all be met' : undefined,
     observe: (s) => ({
       metrics: { revisions: s.revisions, queued: s.queued },
       messages: s.last === null ? [] : [{ kind: 'revise', payload: s.last }],
@@ -547,22 +549,32 @@ interface BtState<D> extends BacktrackingState {
   attempts: number
 }
 
-const CSP_SCHEMA: TraceSchema = channels({
-  metrics: {
-    assignments: { description: 'values assigned so far' },
-    backtracks: { description: 'backtracks so far' },
-    depth: { description: 'variables assigned' },
-    solutions: { description: 'solutions found' },
+const CSP_METRICS = {
+  assignments: { description: 'values assigned so far' },
+  backtracks: { description: 'backtracks so far' },
+  depth: { description: 'variables assigned' },
+  solutions: { description: 'solutions found' },
+}
+
+const CSP_MESSAGES = {
+  assign: {
+    description: 'a value assigned',
+    payload: { variable: 'name', value: 'value', pruned: 'removed values' },
   },
+  conflict: { description: 'a value rejected by a constraint', payload: { variable: 'name', value: 'value' } },
+  backtrack: { description: 'a variable ran out of values', payload: { variable: 'name' } },
+  solution: { description: 'a solution', payload: { assignment: 'variable to value' } },
+}
+
+/** The channels of backtracking without inference. */
+const CSP_SCHEMA: TraceSchema = channels({ metrics: CSP_METRICS, messages: CSP_MESSAGES })
+
+/** The channels of backtracking with inference, which can empty a domain. */
+const INFERENCE_CSP_SCHEMA: TraceSchema = channels({
+  metrics: CSP_METRICS,
   messages: {
-    assign: {
-      description: 'a value assigned',
-      payload: { variable: 'name', value: 'value', pruned: 'removed values' },
-    },
-    conflict: { description: 'a value rejected by a constraint', payload: { variable: 'name', value: 'value' } },
+    ...CSP_MESSAGES,
     wipeout: { description: 'inference emptied a domain', payload: { variable: 'name', value: 'value' } },
-    backtrack: { description: 'a variable ran out of values', payload: { variable: 'name' } },
-    solution: { description: 'a solution', payload: { assignment: 'variable to value' } },
   },
 })
 
@@ -652,7 +664,7 @@ function backtracking<D>(problem: Csp<D>, options: BacktrackingOptions): Algorit
   return {
     name: 'backtracking',
     config: { variableOrder, valueOrder, inference, all },
-    schema: CSP_SCHEMA,
+    schema: inference === 'none' ? CSP_SCHEMA : INFERENCE_CSP_SCHEMA,
     init: () => {
       const model = compile(problem, 'backtrackingSearch')
       const s: BtState<D> = {
@@ -738,6 +750,12 @@ function backtracking<D>(problem: Csp<D>, options: BacktrackingOptions): Algorit
           : s.attempts >= maxAttempts
             ? 'stopped'
             : undefined,
+    reason: (s, _t, status) =>
+      status !== 'stopped'
+        ? undefined
+        : s.status === 'failure'
+          ? 'no assignment satisfies every constraint'
+          : `maximum number of value attempts (${maxAttempts}) reached`,
     observe: (s) => ({
       metrics: { assignments: s.assignments, backtracks: s.backtracks, depth: s.depth, solutions: s.solutions },
       messages: s.event === null ? [] : [s.event],
@@ -858,7 +876,7 @@ function minConflictsEngine<D>(problem: Csp<D>, options: { readonly initial?: As
     name: 'min-conflicts',
     config: {},
     schema: channels({
-      metrics: { conflicts: { description: 'violated constraints' } },
+      metrics: { conflicts: { description: 'violated constraints', quantity: 'objective', direction: 'lower' } },
       messages: { change: { description: 'a variable reassigned', payload: { variable: 'name', value: 'value' } } },
     }),
     init: (key) => {
