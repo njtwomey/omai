@@ -34,13 +34,21 @@ describe('NUTS on programs', () => {
       const p = sample('p', beta(2, 2))
       plate('n', flips.length, () => observe('y', bernoulli({ probs: p }), flips))
     }
+    // The density on the unconstrained scale u = logit p, exactly: Beta(2, 2), five heads, two tails and the Jacobian
+    // p (1 - p). The moments of a few hundred draws cannot tell a missing Jacobian from noise.
+    const u = 0.3
+    const p = 1 / (1 + Math.exp(-u))
+    const logJoint = Math.log(6 * p * (1 - p)) + 5 * Math.log(p) + 2 * Math.log(1 - p)
+    expect(potentialEnergy(coin, undefined).potential([u])).toBeCloseTo(-(logJoint + Math.log(p * (1 - p))), 12)
+    // Five leapfrog steps: at eight the fixed-length trajectory comes back near its start, and 15 keys of 100 failed the
+    // moments below even with 600 draws.
     const post = mcmc(coin, undefined, {
       key: key(2),
       numChains: 1,
-      numWarmup: 300,
-      numDraws: 600,
+      numWarmup: 150,
+      numDraws: 200,
       algorithm: 'hmc',
-      numSteps: 8,
+      numSteps: 5,
     })
     // Beta(2 + 5, 2 + 2).
     const a = 7

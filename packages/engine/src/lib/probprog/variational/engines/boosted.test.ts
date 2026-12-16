@@ -74,12 +74,14 @@ describe('boosted variational inference on an even mixture of two Gaussians', ()
   })
 
   it('weights the new component by the Frank-Wolfe step 2 / (t + 2), or a constant, when it is not learned', () => {
-    const fw = run(program, { components: 2, inner: 400, stepSchedule: 'frankWolfe', elboDraws: 2000 })
+    // A fixed weight is exact whatever the fit, and the learned one beats it by twice the margin asked from 150 steps on.
+    const size = { components: 2, inner: 150, elboDraws: 1000 }
+    const fw = run(program, { ...size, stepSchedule: 'frankWolfe' })
     expect(newestWeight(fw)).toBeCloseTo(2 / 3, 8)
-    const constant = run(program, { components: 2, inner: 400, stepSchedule: 'constant', weight: 0.4, elboDraws: 2000 })
+    const constant = run(program, { ...size, stepSchedule: 'constant', weight: 0.4 })
     expect(newestWeight(constant)).toBeCloseTo(0.4, 8)
     // The learned weight is no worse than the fixed one: the exact weights of the modes are 0.5 and 0.5.
-    const learned = run(program, { components: 2, inner: 400, elboDraws: 2000 })
+    const learned = run(program, size)
     expect(toFlat(learned.elbos as never)[1] ?? 0).toBeGreaterThan((toFlat(fw.elbos as never)[1] ?? 0) + 0.02)
   })
 })
@@ -94,7 +96,9 @@ describe('boosted variational inference on a Gaussian posterior', () => {
   const logEvidence = Math.log(1 / Math.sqrt(2 * Math.PI * 5)) - (0.5 * Y * Y) / 5
 
   it('is exact with one component, and further components neither help nor go above the evidence', () => {
-    const state = run(normalModel, { components: 3, inner: 500, elboDraws: 4000 })
+    // The steps are what this needs: at 500 per component 2 seeds of 16 are outside the bounds, at 400 6 are. 1,000 draws of
+    // the ELBO do as well as 4,000.
+    const state = run(normalModel, { components: 3, inner: 500, elboDraws: 1000 })
     const elbos = toFlat(state.elbos as never)
     expect(Math.abs((elbos[0] ?? 0) - logEvidence)).toBeLessThan(0.03)
     for (const e of elbos) expect(e).toBeLessThan(logEvidence + 0.03)
