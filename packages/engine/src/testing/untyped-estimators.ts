@@ -111,8 +111,6 @@ export const untyped: readonly string[] = [
   'learn/treeAugmentedNaiveBayes',
   'learn/triTraining',
   'learn/varianceThreshold',
-  'mixture/bayesianGaussianMixture',
-  'mixture/gaussianMixture',
   'nn/esnFit',
   'nn/variational/lastLayerLaplace',
   'optim/hutchinsonDiagonal',

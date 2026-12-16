@@ -215,8 +215,23 @@ export function expectedWeights(post: Pick<VariationalPosterior, 'concentration'
   return w.map((v) => v / sum(w))
 }
 
-/** Per-row, per-component expected log joint (sklearn's `_estimate_weighted_log_prob`). */
-function weightedLogProb(x: TensorLike, d: number, post: VariationalPosterior): number[][] {
+/**
+ * The expected log joint of each row and component under a variational posterior (scikit-learn's
+ * `_estimate_weighted_log_prob`): what {@link variationalResponsibilities} normalises.
+ *
+ * @param x - Points `[m, d]`.
+ * @param post - The posterior.
+ * @returns The log joint `[m][k]`.
+ * @example
+ * ```ts
+ * import { variationalLogJoint } from 'omai-engine/mixture'
+ * const post = { concentration: [5, 5], meanPrecision: [5, 5], means: [[0], [10]], degreesOfFreedom: [6, 6], covariances: [[[1]], [[1]]] }
+ * const [first] = variationalLogJoint([[0.1]], post)
+ * first[0] > first[1] // => true
+ * ```
+ */
+export function variationalLogJoint(x: TensorLike, post: VariationalPosterior): number[][] {
+  const d = post.means[0]?.length ?? 0
   const k = post.means.length
   const logGauss = componentLogDensities(x, new Array<number>(k).fill(1), post.means, post.covariances)
   const logW = expectedLogWeights(post)
@@ -245,7 +260,7 @@ export function variationalResponsibilities(
   x: TensorLike,
   post: VariationalPosterior,
 ): { readonly resp: number[][]; readonly logNorm: number[] } {
-  return normaliseLogDensities(weightedLogProb(x, post.means[0]?.length ?? 0, post))
+  return normaliseLogDensities(variationalLogJoint(x, post))
 }
 
 /** sklearn's variational lower bound (up to a constant). */
