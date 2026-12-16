@@ -45,11 +45,16 @@ const noObjective = (why: string): Record<string, string> => ({ 'R3.objective': 
 const neither = (why: string): Record<string, string> => ({ R3: why })
 const linearSystem =
   'it relaxes a linear system A u = f: there is no objective, and its residual norm is untagged (README 2.8)'
+// A path an algorithm emits only on an event: another row of the table runs the case that emits it.
+const conditional = (paths: string, rows: string): Record<string, string> => ({
+  'R1.never-emitted': `${paths} is emitted only when its event happens in the run, and ${rows} makes it happen`,
+})
 const passOnce =
   'a filter passes once over its observations: there is no iterate to be stationary at, and it ends when the series does'
 
 const decay = (_t: number, y: Value): Value => neg(y)
 const explode = (_t: number, y: Value): Value => mul(y, 1e6)
+const stiff = (_t: number, y: Value): Value => mul(y, -50)
 const notANumber = (_t: number, y: Value): Value => mul(y, Number.NaN)
 const nan = Number.NaN
 
@@ -131,7 +136,11 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => ode.flowAlgorithm(explode, tensor([1]), { dt: 1, steps: 20 })),
   }),
   simulationCase('solveIvpAlgorithm', () => ode.solveIvpAlgorithm(decay, [0, 1], tensor([1])).algorithm, {
+    skip: conditional('rejected and event', 'solveIvpAlgorithm:rejects and solveIvpAlgorithm:events'),
     failure: failureFixture(() => ode.solveIvpAlgorithm(notANumber, [0, 1], tensor([1])).algorithm),
+  }),
+  simulationCase('solveIvpAlgorithm:rejects', () => ode.solveIvpAlgorithm(stiff, [0, 5], tensor([1])).algorithm, {
+    skip: conditional('event', 'solveIvpAlgorithm:events'),
   }),
   simulationCase(
     'solveIvpAlgorithm:events',
@@ -139,6 +148,7 @@ export const cases: readonly ObservableCase[] = [
       ode.solveIvpAlgorithm(decay, [0, 3], tensor([1]), {
         events: { fn: (_t, y) => (toFlat(y)[0] ?? 0) - 0.5, terminal: true },
       }).algorithm,
+    { skip: conditional('rejected', 'solveIvpAlgorithm:rejects') },
   ),
   contractCase(
     'solver',
@@ -290,6 +300,7 @@ export const cases: readonly ObservableCase[] = [
   ),
   contractCase('simulation', 'lightRayAlgorithm', () => celestial.lightRayAlgorithm(1, 8), celestial.rayContract, {
     steps: 20,
+    skip: conditional('ray/captured', 'lightRayAlgorithm:captured'),
   }),
   contractCase(
     'simulation',
@@ -315,6 +326,7 @@ export const cases: readonly ObservableCase[] = [
       ),
     celestial.nBodyContract,
     {
+      skip: conditional('bodies/close', 'nBodyAlgorithm:close'),
       failure: failureFixture(() =>
         celestial.nBodyAlgorithm(
           two,
@@ -396,7 +408,9 @@ export const cases: readonly ObservableCase[] = [
   simulationCase('sandpileAlgorithm', () => automata.sandpileAlgorithm({ width: 3, height: 3 })),
   simulationCase('schelling', () => automata.schelling({ width: 6, height: 6 })),
   simulationCase('sugarscape', () => automata.sugarscape({ size: 10, agents: 10 })),
-  simulationCase('waTor', () => automata.waTor({ width: 8, height: 8 })),
+  simulationCase('waTor', () => automata.waTor({ width: 8, height: 8 }), {
+    skip: conditional('world/extinct', 'waTor:extinct'),
+  }),
   simulationCase('waTor:extinct', () => automata.waTor({ width: 8, height: 8, fish: 0, sharks: 0.2 })),
   // fractals
   simulationCase('chaosGame', () => fractals.chaosGame({ batch: 20 })),

@@ -12,14 +12,7 @@ export const exemptions: ObservableExemptions = {
     {
       rule: 'R1.never-emitted',
       why: 'day one: declared and never emitted (O-F06)',
-      cases: [
-        'solveIvpAlgorithm',
-        'solveIvpAlgorithm:events',
-        'lightRayAlgorithm',
-        'nBodyAlgorithm',
-        'langtonsAnt',
-        'waTor',
-      ],
+      cases: ['langtonsAnt'],
     },
     {
       rule: 'R1.schema',
@@ -59,6 +52,7 @@ export const exemptions: ObservableExemptions = {
       why: 'day one: a tensor has no declared shape (O-F09)',
       cases: [
         'solveIvpAlgorithm',
+        'solveIvpAlgorithm:rejects',
         'solveIvpAlgorithm:events',
         'heat1dAlgorithm',
         'wave1dAlgorithm',
@@ -132,6 +126,7 @@ export const exemptions: ObservableExemptions = {
   floors: [
     ['flowAlgorithm', 0, 0, 0, 0],
     ['solveIvpAlgorithm', 0, 0, 0, 2],
+    ['solveIvpAlgorithm:rejects', 0, 0, 0, 2],
     ['solveIvpAlgorithm:events', 0, 0, 0, 2],
     ['solveBvpAlgorithm', 2, 0, 2, 0],
     ['singleShootingAlgorithm', 2, 0, 2, 0],
