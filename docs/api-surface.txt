@@ -93,7 +93,7 @@ omai-engine/signal/audio	86	fe25e9b7c0f3
 omai-engine/signal/image	104	cf318be31d8c
 omai-engine/sketches	105	ef0b45733d03
 omai-engine/space	52	64cd6a08e840
-omai-engine/stats	331	05011fca1580
+omai-engine/stats	331	6c7cb2f5deac
 omai-engine/stats/smoothing	45	2f2ffeb56546
 omai-engine/stats/tests	175	30ba9d1446c3
 omai-engine/stochastic	453	0b212868b34e
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	23306	8120cf24616b
+total	23306	3d1844706466

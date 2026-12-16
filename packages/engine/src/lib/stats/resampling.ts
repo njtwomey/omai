@@ -199,6 +199,11 @@ function resamplingPValue(
   return Math.min(1, Math.max(0, p))
 }
 
+/** How a finished resampling ended: a statistic that is not a number makes the p-value or interval meaningless. */
+function nullStatus(observed: number, distribution: readonly number[]): 'converged' | 'diverged' {
+  return Number.isNaN(observed) || distribution.some(Number.isNaN) ? 'diverged' : 'converged'
+}
+
 const RESAMPLING_SCHEMA = channels({
   metrics: {
     resamples: { description: 'null statistics computed so far' },
@@ -252,11 +257,16 @@ export function permutationTestAlgorithm(
       for (let r = s.done; r < end; r++) next.push(statistic(...arrange(type, data, exact ? r : foldIn(ctx.key, r))))
       return { done: end, total: s.total, nullDistribution: next }
     },
-    done: (s) => (s.done >= s.total ? 'converged' : undefined),
+    done: (s) => (s.done >= s.total ? nullStatus(observed, s.nullDistribution) : undefined),
+    reason: (s, _t, status) =>
+      status === 'diverged'
+        ? 'a statistic is not a number'
+        : `${exact ? 'every one of the' : 'all'} ${s.total} ${exact ? 'arrangements enumerated' : 'resamples computed'}`,
     observe: (s) => ({
       metrics: {
         resamples: s.done,
-        pValue: s.done === 0 ? Number.NaN : resamplingPValue(alternative, observed, s.nullDistribution, exact ? 0 : 1),
+        // There is no p-value before the first resample.
+        ...(s.done === 0 ? {} : { pValue: resamplingPValue(alternative, observed, s.nullDistribution, exact ? 0 : 1) }),
       },
     }),
   }
@@ -447,7 +457,9 @@ export function bootstrapAlgorithm(
       }
       return { done: end, distribution: dist, studentized: stud }
     },
-    done: (s) => (s.done >= total ? 'converged' : undefined),
+    done: (s) => (s.done >= total ? nullStatus(theta, s.distribution) : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a statistic is not a number' : `all ${total} resamples drawn`,
     observe: (s) => ({ metrics: { resamples: s.done } }),
   }
 }
@@ -643,11 +655,13 @@ export function monteCarloTest(
       }
       return { done: end, total, nullDistribution: next }
     },
-    done: (s) => (s.done >= total ? 'converged' : undefined),
+    done: (s) => (s.done >= total ? nullStatus(observed, s.nullDistribution) : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a statistic is not a number' : `all ${total} resamples computed`,
     observe: (s) => ({
       metrics: {
         resamples: s.done,
-        pValue: s.done === 0 ? Number.NaN : resamplingPValue(alternative, observed, s.nullDistribution, 1),
+        ...(s.done === 0 ? {} : { pValue: resamplingPValue(alternative, observed, s.nullDistribution, 1) }),
       },
     }),
   }
