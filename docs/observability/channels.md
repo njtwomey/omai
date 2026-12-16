@@ -186,7 +186,8 @@ there).
 3. Describe prediction as a chain, and build the verbs from it.
 4. Write the fit channels with `channelWriter`, or with `report.at(step)` in a one-call fit.
 5. Add a row to the conformance test of the domain (`testing/channels.ts` holds the checks), and take the name off
-   `testing/untyped-estimators.ts`.
+   `testing/untyped-estimators.ts`. The checks hold every answer of a query to the verb that returns it (`predicted` to
+   `predict`, `transformed` to `transform`, and so on).
 
 ```ts
 return observable<Hyper, State, Params, Verbs, Path, ClassifierAnswers, FitChannels, PredictChannels>({
@@ -318,6 +319,68 @@ the contributions of a row add up to its score. The exceptions are stated in the
 | theilSen                                                                       | 'solver/change', 'solver/coefficients'                                                                                                     | 'query/score', 'query/contributions'                                                                                                 |
 | tobit                                                                          | 'solver/objective', 'solver/gradNorm', 'solver/step', 'solver/lr', 'solver/gradient', 'solver/parameters'                                  | 'query/score', 'query/contributions', 'query/censored'                                                                               |
 
+### Clustering
+
+Every estimator of `lib/cluster`. The fit channels are the paths each algorithm already logged, under the same names.
+The dimensions of a query channel are `[queries, clusters]` for the centre models, `[queries, rows]` for the kernel
+values, and `[queries, points]` with `[queries]` for a model that labels a query by a reference point
+(`query/nearest` is -1 when no point is near enough). The biclusterers label only the matrix they were fitted to, so
+they have no answers and no query channels.
+
+| estimators                          | fit channels                                                                                                             | predict channels                   |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
+| affinityPropagation                 | 'solver/exemplars', 'solver/labels'                                                                                      | 'query/distances', 'query/nearest' |
+| agglomerativeClustering             | 'solver/height', 'solver/clusters', 'solver/labels', 'solver/merges'                                                     | 'query/distances'                  |
+| birch                               | 'solver/subclusters', 'solver/centres'                                                                                   | 'query/distances', 'query/nearest' |
+| bisectingKMeans                     | 'solver/inertia', 'solver/centres', 'solver/labels'                                                                      | 'query/distances'                  |
+| copKMeans                           | 'solver/inertia', 'solver/relaxed', 'solver/centres', 'solver/labels'                                                    | 'query/distances'                  |
+| dbscan                              | 'solver/clusters', 'solver/unlabelled', 'solver/labels'                                                                  | 'query/distances', 'query/nearest' |
+| elkanKMeans                         | 'solver/inertia', 'solver/moved', 'solver/centres', 'solver/labels', 'solver/computed', 'solver/skipped', 'solver/upper' | 'query/distances'                  |
+| fuzzyCMeans                         | 'solver/objective', 'solver/shift', 'solver/centres', 'solver/memberships'                                               | 'query/distances'                  |
+| hdbscanClustering, hdbscanEstimator | 'solver/merges', 'solver/clusters', 'solver/selected', 'hdbscan/phase', `tree/*`, `condense/*`, `select/*`, `labels/*`   | 'query/distances', 'query/nearest' |
+| kMeans, miniBatchKMeans             | 'solver/inertia', 'solver/moved', 'solver/centres', 'solver/labels'                                                      | 'query/distances'                  |
+| kMedoids                            | 'solver/cost', 'solver/medoids', 'solver/labels'                                                                         | 'query/distances'                  |
+| kernelKMeans                        | 'solver/inertia', 'solver/labels'                                                                                        | 'query/kernel', 'query/distances'  |
+| meanShift                           | 'solver/moving', 'solver/seeds'                                                                                          | 'query/distances', 'query/nearest' |
+| optics                              | 'solver/reachability', 'solver/ordering'                                                                                 | 'query/distances', 'query/nearest' |
+| spectralBiclustering                | 'solver/rowInertia', 'solver/columnInertia', 'solver/stage', 'solver/rowLabels', 'solver/columnLabels'                   | none                               |
+| spectralClustering                  | 'solver/inertia', 'solver/moved', 'solver/centres', 'solver/labels'                                                      | 'query/distances', 'query/nearest' |
+| spectralCoclustering                | 'solver/inertia', 'solver/moved', 'solver/centres', 'solver/labels'                                                      | none                               |
+
+### Decompositions
+
+Every estimator of `lib/decomposition`. `query` answers `transformed`, and also `logDensity` (the latent variable
+models), `lowRank` and `sparsePart` (robust PCA) or `predicted` (the regressors).
+
+`query/contributions` is what each feature added to the main answer, `[queries, features]` with the components or the
+targets last. It adds up, with the intercept, to `transformed` for a transformer and to `predicted` for a regressor,
+whose scores are broken down by `query/scoreContributions`. The coders report `query/codes` (signed, before any split)
+and `query/reconstruction`.
+
+| estimators                  | fit channels                                                                                                                                         | predict channels                                                        |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| cca, plsCanonical           | 'solver/correlation', 'solver/xWeights'                                                                                                              | 'query/standardised', 'query/contributions'                             |
+| dictionaryLearning          | 'solver/objective', 'solver/error', 'solver/sparsity', 'solver/coherence', 'solver/unused', 'solver/change', 'solver/dictionary', 'solver/codes'     | 'query/codes', 'query/reconstruction'                                   |
+| factorAnalysis              | 'solver/logLikelihood', 'solver/components'                                                                                                          | 'query/centred', 'query/projections', 'query/mahalanobis'               |
+| fastIca                     | 'solver/change', 'solver/unmixing'                                                                                                                   | 'query/centred', 'query/contributions'                                  |
+| incrementalPca              | 'solver/seen', 'solver/explained', 'solver/components'                                                                                               | 'query/centred', 'query/contributions'                                  |
+| latentDirichletAllocation   | 'solver/bound', 'solver/perplexity', 'solver/components', 'solver/docTopic'                                                                          | 'query/gamma'                                                           |
+| miniBatchDictionaryLearning | 'solver/objective', 'solver/batchCost', 'solver/sparsity', 'solver/coherence', 'solver/change', 'solver/unused', 'solver/dictionary', 'solver/codes' | 'query/codes', 'query/reconstruction'                                   |
+| miniBatchNmf                | 'solver/batchCost', 'solver/hChange', 'solver/noImprovement', 'solver/components', 'solver/weights'                                                  | 'query/reconstruction', 'query/iterations'                              |
+| nmf                         | 'solver/error', 'solver/components', 'solver/weights'                                                                                                | 'query/reconstruction', 'query/iterations'                              |
+| ojaPca                      | 'solver/captured', 'solver/rate', 'solver/seen', 'solver/components'                                                                                 | 'query/centred', 'query/contributions'                                  |
+| pca                         | 'solver/explained', 'solver/found', 'solver/components'                                                                                              | 'query/centred', 'query/contributions'                                  |
+| pcr                         | none                                                                                                                                                 | 'query/standardised', 'query/contributions', 'query/scoreContributions' |
+| plsRegression               | 'solver/correlation', 'solver/xWeights'                                                                                                              | 'query/standardised', 'query/contributions', 'query/scoreContributions' |
+| plsSvd                      | none                                                                                                                                                 | 'query/standardised', 'query/contributions'                             |
+| probabilisticPca            | 'solver/explained', 'solver/found', 'solver/components'                                                                                              | 'query/centred', 'query/projections', 'query/mahalanobis'               |
+| randomProjection            | none                                                                                                                                                 | 'query/contributions'                                                   |
+| reducedRankRegression       | none                                                                                                                                                 | 'query/centred', 'query/contributions', 'query/scoreContributions'      |
+| robustPca                   | 'solver/residual', 'solver/change', 'solver/rank', 'solver/nonzero', 'solver/objective', 'solver/mu', 'solver/low', 'solver/sparse'                  | 'query/contributions'                                                   |
+| sparseCoder                 | none                                                                                                                                                 | 'query/codes', 'query/reconstruction'                                   |
+| sparsePca                   | 'solver/explained', 'solver/found', 'solver/components'                                                                                              | 'query/centred', 'query/projections'                                    |
+| truncatedSvd                | 'solver/explained', 'solver/components'                                                                                                              | 'query/contributions'                                                   |
+
 ## 6. What is converted
 
 The counts are of the estimators in the agent index.
@@ -329,8 +392,8 @@ The counts are of the estimators in the agent index.
 | probprog       | 79         | 0         |                                                                                                            |
 | linear         | 40         | 40        | all of them                                                                                                |
 | ensembles      | 27         | 0         |                                                                                                            |
-| decomposition  | 23         | 0         |                                                                                                            |
-| cluster        | 19         | 0         |                                                                                                            |
+| decomposition  | 23         | 22        | all but `convolutionalDictionaryMethod`                                                                    |
+| cluster        | 19         | 19        | all of them                                                                                                |
 | kernel-methods | 14         | 0         |                                                                                                            |
 | covariance     | 12         | 0         |                                                                                                            |
 | manifold       | 10         | 0         |                                                                                                            |
@@ -339,6 +402,9 @@ The counts are of the estimators in the agent index.
 | pgm, rules     | 7 each     | 0         |                                                                                                            |
 | gam, gp        | 5 each     | 0         |                                                                                                            |
 | all others     | 23         | 0         | agents, embedding, fields, mixture, nn, optim, stats, survival, timeseries, tune, vision                   |
+
+`convolutionalDictionaryMethod` is a method with a demonstration of its own, not an estimator: it takes no data, has no
+fitted model and answers no query, so it has no channels to declare and stays on the ratchet.
 
 Close relatives that are not converted are `nearestCentroid` and the classic, Hoeffding, oblique and soft trees. An
 unconverted estimator behaves as before: a fit records its method's default paths. The class form `LinearModel` has no

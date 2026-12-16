@@ -3,13 +3,13 @@ omai-engine/anomaly	91	24c755e00558
 omai-engine/autodiff	58	64c23164b928
 omai-engine/base	89	ede79f773557
 omai-engine/causal	145	d7654979b881
-omai-engine/cluster	190	dcb8c1e96b9e
+omai-engine/cluster	232	e38b01a4e8c7
 omai-engine/context	11	172aca3d0e69
 omai-engine/covariance	183	7032e304bb0b
 omai-engine/data	253	0c9813a43cc0
 omai-engine/datasets	384	0fdfcb3508ce
 omai-engine/datasets/outlines	14	320562518bb3
-omai-engine/decomposition	154	af8d788d9751
+omai-engine/decomposition	210	fd70058b6760
 omai-engine/distances	50	4481fd5d3da0
 omai-engine/dists	123	bf7c633002c7
 omai-engine/dists/bijectors	52	824d659dd918
@@ -39,10 +39,10 @@ omai-engine/graphics	188	b447cf8b60eb
 omai-engine/information	252	c561507fa0f0
 omai-engine/kernel-methods	134	f0f33635bdb1
 omai-engine/kernels	143	a1eda9cf86d6
-omai-engine/learn	944	3b2322b02d0d
+omai-engine/learn	948	e010607fb41d
 omai-engine/learn/model-selection	164	437cf9b61454
 omai-engine/learn/preprocessing	143	5bfaec7734c0
-omai-engine/linear	520	df7e987d2ed3
+omai-engine/linear	520	3a7a98ecd19d
 omai-engine/logic	435	babced02c9c7
 omai-engine/logic/ilp	65	e55805f239eb
 omai-engine/losses	220	5feb051d7a19
@@ -105,7 +105,7 @@ omai-engine/tensor	259	68c8da39f584
 omai-engine/text	366	79c2199d3d63
 omai-engine/text/subword	32	544e2a9ad3ce
 omai-engine/timeseries	307	1985fc660de6
-omai-engine/trace	248	d78937d93fa4
+omai-engine/trace	254	b2e9d8b44977
 omai-engine/trees	243	4dfb6ee79f92
 omai-engine/tune	172	635c26ee3445
 omai-engine/vision	347	d064cb45a23c
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	22682	61e64cc861f2
+total	22790	9eab5ee50857

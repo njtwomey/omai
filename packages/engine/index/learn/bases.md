@@ -15,7 +15,7 @@ Part of [learn](../learn.md).
 
 - function `defineTrainer`: Build an estimator over the trainer base. `src/lib/learn/bases/trainer.ts:277` `omai-engine/learn`
 - function `iterative`: Build an estimator over the iterative base. `src/lib/learn/bases/iterative.ts:230` `omai-engine/learn`
-- function `observable`: Build an estimator with typed, opt-in observables. `src/lib/learn/bases/observable.ts:251` `omai-engine/learn`
+- function `observable`: Build an estimator with typed, opt-in observables. `src/lib/learn/bases/observable.ts:269` `omai-engine/learn`
 - function `observableEstimator`: Build a one-call estimator with typed observables. `src/lib/learn/bases/observable-direct.ts:293` `omai-engine/learn`
 - function `observableExplained`: Build a one-call estimator with exposition and typed observables. `src/lib/learn/bases/observable-direct.ts:332` `omai-engine/learn`
 
