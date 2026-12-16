@@ -14,12 +14,20 @@ import {
   type MetricSlot,
   pairwiseDistances,
 } from '../distances/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { type Chain, type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { subsample } from '../random/index.ts'
 import { choice, dict } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
+import { type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
-import { clusterCount, rowsAt } from './_support.ts'
+import { predictVerbs } from './_chains.ts'
+import { clusterCount, rowsAt, rowsTensor, smallestOfRows } from './_support.ts'
+import {
+  type CentrePredictChannels,
+  MEDOID_FIT,
+  MEDOID_PREDICT,
+  type MedoidFitChannels,
+  type ObservableClusterer,
+} from './channels.ts'
 
 /** The state of PAM and CLARA: the medoid rows, the medoid each row is nearest (an index into `medoids`) and the cost. */
 export interface MedoidState {
@@ -313,52 +321,60 @@ export interface MedoidVerbs {
  * kMedoids.with({ nClusters: 2 }).fit({ x: [[0], [1], [10], [11]] }).params.medoidIndices // => [1, 2]
  * ```
  */
-export const kMedoids: IterativeEstimator<KMedoidsHyper, MedoidState, KMedoidsParams, MedoidVerbs> = iterative<
-  KMedoidsHyper,
-  MedoidState,
-  KMedoidsParams,
-  MedoidVerbs
->({
-  name: 'cluster/k-medoids',
-  kind: 'clusterer',
-  defaults: { nClusters: 3, method: 'pam', sampleSize: null, samples: 5, maxIter: 100, metric: 'euclidean' },
-  hyperSpace: (h) =>
-    dict({
-      nClusters: clusterCount(h.nClusters),
-      method: choice(['pam', 'clara'] as const, { default: h.method }),
-    }),
-  algorithm: (data, h) =>
-    h.method === 'clara'
-      ? claraAlgorithm(data.x, {
-          nClusters: h.nClusters,
-          metric: h.metric,
-          maxIter: h.maxIter,
-          ...(h.sampleSize === null ? {} : { sampleSize: h.sampleSize }),
-        })
-      : pamAlgorithm(data.x, { nClusters: h.nClusters, metric: h.metric }),
-  maxSteps: (h) => (h.method === 'clara' ? h.samples : h.maxIter + h.nClusters),
-  params: (s, data, h) => {
-    const m = matrixView(data.x, 'kMedoids')
-    return {
-      medoidIndices: [...s.medoids],
-      centres: rowsAt(m.data, m.d, s.medoids),
-      labels: [...s.labels],
-      inertia: s.cost,
-      metric: h.metric,
-    }
-  },
-  verbs: (p) => ({
-    predict: (x) => {
-      const m = matrixView(x, 'kMedoids.predict', { nFeatures: p.centres[0]?.length ?? 0 })
-      const dist = toFlat(pairwiseDistances(fromStorage(m.data, [m.n, m.d], 'float64'), p.centres, p.metric))
-      const k = p.centres.length
-      return tensor(
-        Array.from({ length: m.n }, (_, i) => {
-          let best = 0
-          for (let c = 1; c < k; c++) if ((dist[i * k + c] ?? 0) < (dist[i * k + best] ?? 0)) best = c
-          return best
-        }),
-      )
+/** One query of a k-medoids model: the dissimilarity to every medoid, then the nearest. */
+const medoidChain =
+  (p: KMedoidsParams): Chain<ClustererAnswers, CentrePredictChannels> =>
+  (x, step) => {
+    const k = p.centres.length
+    const rows = step('design', () => matrixView(x, 'kMedoids.predict', { nFeatures: p.centres[0]?.length ?? 0 }))
+    const distances = step(
+      'query/distances',
+      () => pairwiseDistances(rowsTensor(rows()), p.centres, p.metric) as Tensor<'float64'>,
+    )
+    const predicted = step('predicted', () => tensor(smallestOfRows(toFlat(distances()), rows().n, k)))
+    return { answers: { predicted }, channels: { 'query/distances': distances } }
+  }
+
+export const kMedoids: ObservableClusterer<KMedoidsHyper, MedoidState, KMedoidsParams, MedoidVerbs, MedoidFitChannels> =
+  observable<
+    KMedoidsHyper,
+    MedoidState,
+    KMedoidsParams,
+    MedoidVerbs,
+    never,
+    ClustererAnswers,
+    MedoidFitChannels,
+    CentrePredictChannels
+  >({
+    name: 'cluster/k-medoids',
+    kind: 'clusterer',
+    defaults: { nClusters: 3, method: 'pam', sampleSize: null, samples: 5, maxIter: 100, metric: 'euclidean' },
+    hyperSpace: (h) =>
+      dict({
+        nClusters: clusterCount(h.nClusters),
+        method: choice(['pam', 'clara'] as const, { default: h.method }),
+      }),
+    algorithm: (data, h) =>
+      h.method === 'clara'
+        ? claraAlgorithm(data.x, {
+            nClusters: h.nClusters,
+            metric: h.metric,
+            maxIter: h.maxIter,
+            ...(h.sampleSize === null ? {} : { sampleSize: h.sampleSize }),
+          })
+        : pamAlgorithm(data.x, { nClusters: h.nClusters, metric: h.metric }),
+    maxSteps: (h) => (h.method === 'clara' ? h.samples : h.maxIter + h.nClusters),
+    params: (s, data, h) => {
+      const m = matrixView(data.x, 'kMedoids')
+      return {
+        medoidIndices: [...s.medoids],
+        centres: rowsAt(m.data, m.d, s.medoids),
+        labels: [...s.labels],
+        inertia: s.cost,
+        metric: h.metric,
+      }
     },
-  }),
-})
+    channels: { fit: MEDOID_FIT, predict: MEDOID_PREDICT },
+    chain: medoidChain,
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  })

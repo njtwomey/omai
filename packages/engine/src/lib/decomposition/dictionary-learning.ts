@@ -13,7 +13,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { componentsRecord } from '../exposition/index.ts'
-import { type IterativeEstimator, iterative } from '../learn/index.ts'
+import { observable, type TransformerAnswers } from '../learn/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -22,6 +22,7 @@ import {
   asRows,
   coherenceOf,
   type DictionaryVerbs,
+  dictionaryChain,
   dictionaryContract,
   dictionaryVerbs,
   encode,
@@ -38,6 +39,14 @@ import {
   worstRepresented,
 } from './_dictionary.ts'
 import { mm, pinvRows, thinSvd, tr } from './_linear.ts'
+import {
+  CODING_PREDICT,
+  type CodingPredictChannels,
+  DICTIONARY_FIT,
+  type DictionaryFitChannels,
+  type DictionaryPath,
+  type ObservableTransformer,
+} from './channels.ts'
 import type { SparseCodeAlgorithm } from './sparse-coding.ts'
 
 /** The update of the atoms: block coordinate descent (scikit-learn's), the method of optimal directions, or K-SVD. */
@@ -349,12 +358,25 @@ function startingAtoms(
  * [f.params.components.length, f.transform(x).shape] // => [2, [6, 2]]
  * ```
  */
-export const dictionaryLearning: IterativeEstimator<
+export const dictionaryLearning: ObservableTransformer<
   DictionaryLearningHyper,
   DictionaryLearningState,
   DictionaryLearningParams,
-  DictionaryVerbs
-> = iterative<DictionaryLearningHyper, DictionaryLearningState, DictionaryLearningParams, DictionaryVerbs>({
+  DictionaryVerbs,
+  DictionaryFitChannels,
+  CodingPredictChannels,
+  TransformerAnswers,
+  DictionaryPath
+> = observable<
+  DictionaryLearningHyper,
+  DictionaryLearningState,
+  DictionaryLearningParams,
+  DictionaryVerbs,
+  DictionaryPath,
+  TransformerAnswers,
+  DictionaryFitChannels,
+  CodingPredictChannels
+>({
   name: 'decomposition/dictionary-learning',
   kind: 'transformer',
   defaults: {
@@ -409,7 +431,9 @@ export const dictionaryLearning: IterativeEstimator<
       scores: s.code,
     }),
   ],
-  verbs: (p, h) => dictionaryVerbs(p.components, h),
+  channels: { fit: DICTIONARY_FIT, predict: CODING_PREDICT },
+  chain: (p, h) => dictionaryChain(p.components, h),
+  verbs: (p, h, chain) => dictionaryVerbs(p.components, h, chain),
 })
 
 /** The result of {@link dictLearning}. */

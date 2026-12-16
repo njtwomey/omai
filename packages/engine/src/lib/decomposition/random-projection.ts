@@ -7,11 +7,19 @@
 
 import { maxOf, minOf } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import { defineEstimator, type Estimator, type Fitted, matrixView } from '../learn/index.ts'
+import {
+  matrixView,
+  NO_CHANNELS,
+  type NoChannels,
+  observableEstimator,
+  type TransformerAnswers,
+} from '../learn/index.ts'
 import { geometry, linalg } from '../numerics/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
+import { linearMapChain } from './_chains.ts'
 import { project, reconstruct } from './_linear.ts'
+import { CONTRIBUTION_PREDICT, type ContributionPredictChannels, type DirectTransformer } from './channels.ts'
 
 /** Hyperparameters of {@link randomProjection}. */
 export interface RandomProjectionHyper {
@@ -56,11 +64,25 @@ export interface RandomProjectionVerbs {
  */
 export function randomProjection(
   hyper: Partial<RandomProjectionHyper> = {},
-): Estimator<RandomProjectionHyper, Fitted<RandomProjectionParams> & RandomProjectionVerbs> {
-  return defineEstimator<RandomProjectionHyper, RandomProjectionParams, RandomProjectionVerbs>(
+): DirectTransformer<
+  RandomProjectionHyper,
+  RandomProjectionParams,
+  RandomProjectionVerbs,
+  ContributionPredictChannels
+> {
+  return observableEstimator<
+    RandomProjectionHyper,
+    RandomProjectionParams,
+    RandomProjectionVerbs,
+    TransformerAnswers,
+    NoChannels,
+    ContributionPredictChannels
+  >(
     {
       name: 'decomposition/random-projection',
       kind: 'transformer',
+      defaults: { nComponents: 2, eps: 0.1, kind: 'gaussian', density: null },
+      channels: { fit: NO_CHANNELS, predict: CONTRIBUTION_PREDICT },
       hyperSpace: (h) =>
         dict({
           nComponents: int(1, 100, {
@@ -91,10 +113,11 @@ export function randomProjection(
           },
         }
       },
-      methods: (p) => {
+      chain: (p) => linearMapChain({ weights: p.components, d: p.components[0]?.length ?? 0 }),
+      verbs: (p, _h, chain) => {
         const zero = new Array<number>(p.components[0]?.length ?? 0).fill(0)
         return {
-          transform: (x) => project(x, zero, p.components),
+          transform: (x) => chain(x).answers.transformed(),
           inverseTransform: (z) => reconstruct(z, zero, p.components),
           nFeaturesIn: zero.length,
         }

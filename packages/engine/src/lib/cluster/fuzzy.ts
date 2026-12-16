@@ -5,7 +5,7 @@
  */
 
 import { maxOf, OmaiError, toRows } from '../base/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { type Chain, type ClassifierAnswers, matrixView, observable } from '../learn/index.ts'
 import { dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
 import {
@@ -17,6 +17,13 @@ import {
   toleranceStop,
 } from '../trace/index.ts'
 import { clusterCount } from './_support.ts'
+import {
+  CENTRE_PREDICT,
+  type CentrePredictChannels,
+  FUZZY_FIT,
+  type FuzzyFitChannels,
+  type ObservableClusterer,
+} from './channels.ts'
 import { initialCentres, type Rows, squaredDistancesToCentres } from './kmeans.ts'
 
 /** The state of fuzzy c-means: the centres, the memberships `[n, c]` (flat), the objective and the last centre shift. */
@@ -46,8 +53,11 @@ export function fuzzyMemberships(
   centres: Rows,
   m: number,
 ): { readonly memberships: number[]; readonly objective: number } {
-  const c = centres.length
-  const sq = squaredDistancesToCentres(x, centres)
+  return membershipsOf(squaredDistancesToCentres(x, centres), centres.length, m)
+}
+
+/** {@link fuzzyMemberships} from the squared distances `[n, c]` flat. */
+function membershipsOf(sq: readonly number[], c: number, m: number): { memberships: number[]; objective: number } {
   const n = sq.length / Math.max(c, 1)
   const memberships = new Array<number>(n * c).fill(0)
   let objective = 0
@@ -183,11 +193,47 @@ export interface FuzzyVerbs {
  * fuzzyCMeans.with({ nClusters: 2 }).fit({ x: [[0], [0.5], [10], [10.5]] }).params.labels.length // => 4
  * ```
  */
-export const fuzzyCMeans: IterativeEstimator<FuzzyCMeansHyper, FuzzyState, FuzzyCMeansParams, FuzzyVerbs> = iterative<
+/** One query of a fuzzy c-means model: the distances, then the memberships they give. */
+const fuzzyChain =
+  (p: FuzzyCMeansParams): Chain<ClassifierAnswers, CentrePredictChannels> =>
+  (x, step) => {
+    const c = p.centres.length
+    const squared = step('squared-distances', () => {
+      matrixView(x, 'fuzzyCMeans', { nFeatures: p.centres[0]?.length ?? 0 })
+      return squaredDistancesToCentres(x, p.centres)
+    })
+    const u = step('memberships', () => membershipsOf(squared(), c, p.m).memberships)
+    const rows = (): number => u().length / Math.max(c, 1)
+    const distances = step(
+      'query/distances',
+      () => fromStorage(Float64Array.from(squared(), Math.sqrt), [rows(), c], 'float64') as Tensor<'float64'>,
+    )
+    return {
+      answers: {
+        predicted: step('predicted', () => tensor(hardLabels(u(), c))),
+        proba: step('proba', () => fromStorage(Float64Array.from(u()), [rows(), c], 'float64')),
+      },
+      channels: { 'query/distances': distances },
+    }
+  }
+
+export const fuzzyCMeans: ObservableClusterer<
   FuzzyCMeansHyper,
   FuzzyState,
   FuzzyCMeansParams,
-  FuzzyVerbs
+  FuzzyVerbs,
+  FuzzyFitChannels,
+  CentrePredictChannels,
+  ClassifierAnswers
+> = observable<
+  FuzzyCMeansHyper,
+  FuzzyState,
+  FuzzyCMeansParams,
+  FuzzyVerbs,
+  never,
+  ClassifierAnswers,
+  FuzzyFitChannels,
+  CentrePredictChannels
 >({
   name: 'cluster/fuzzy-c-means',
   kind: 'clusterer',
@@ -210,22 +256,10 @@ export const fuzzyCMeans: IterativeEstimator<FuzzyCMeansHyper, FuzzyState, Fuzzy
       m: h.m,
     }
   },
-  verbs: (p) => {
-    const d = p.centres[0]?.length ?? 0
-    const u = (x: TensorLike): number[] => {
-      matrixView(x, 'fuzzyCMeans', { nFeatures: d })
-      return fuzzyMemberships(x, p.centres, p.m).memberships
-    }
-    return {
-      predict: (x) => tensor(hardLabels(u(x), p.centres.length)),
-      predictProba: (x) => {
-        const r = u(x)
-        return fromStorage(
-          Float64Array.from(r),
-          [r.length / Math.max(p.centres.length, 1), p.centres.length],
-          'float64',
-        )
-      },
-    }
-  },
+  channels: { fit: FUZZY_FIT, predict: CENTRE_PREDICT },
+  chain: fuzzyChain,
+  verbs: (_p, _h, chain) => ({
+    predict: (x) => chain(x).answers.predicted(),
+    predictProba: (x) => chain(x).answers.proba(),
+  }),
 })

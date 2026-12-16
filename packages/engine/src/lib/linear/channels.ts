@@ -7,38 +7,42 @@
  * @index structure The typed channels of the linear estimators.
  */
 
-import type { Json, MetricDirection } from '../base/index.ts'
-import type {
-  ClassifierAnswers,
-  DirectValue,
-  ExplainedValue,
-  FittedFacts,
-  Hyper,
-  ObservableDirectEstimator,
-  ObservableEstimator,
-  RegressorAnswers,
-  Verbs,
+import type { Json } from '../base/index.ts'
+import {
+  type ClassifierAnswers,
+  type DirectValue,
+  type ExplainedValue,
+  type FittedFacts,
+  type Hyper,
+  NO_CHANNELS,
+  type ObservableDirectEstimator,
+  type ObservableEstimator,
+  type RegressorAnswers,
+  type Verbs,
 } from '../learn/index.ts'
 import { type SolverChannels, type SolverStepChannels, solverChannels, solverStepChannels } from '../optim/index.ts'
 import type { Tensor } from '../tensor/index.ts'
-import { type ChannelTable, onceChannel, onlyWhen, type Stepped, stepChannel, valueTypes } from '../trace/index.ts'
+import {
+  type ChannelTable,
+  type CountSteps,
+  onceChannel,
+  onlyWhen,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../trace/index.ts'
 import type { LarsEvent } from './lars.ts'
 
-/** A real number at each step. */
-type Reals = Stepped<Tensor<'float64'>>
-/** A count at each step. */
-type Counts = Stepped<Tensor<'int32'>>
-/** A vector or matrix of numbers at each step. */
-type Vectors = Stepped<readonly Tensor<'float64'>[]>
 /** A yes or no per row or feature at each step. */
-type Indicators = Stepped<readonly Tensor<'bool'>[]>
+type Indicators = TensorSteps<'bool'>
 
-const real = (description: string, direction?: MetricDirection) =>
-  stepChannel(description, valueTypes.real(), direction)
-const count = (description: string, direction?: MetricDirection) =>
-  stepChannel(description, valueTypes.integer(), direction)
-const floats = (description: string, ...axes: string[]) => stepChannel(description, valueTypes.float64(axes))
-const flags = (description: string, axis: string) => stepChannel(description, valueTypes.bool([axis]))
+const real = stepChannels.real
+const count = stepChannels.integer
+const floats = stepChannels.float64
+const flags = stepChannels.bool
 
 /** A linear regressor on the observable base: its queries answer `predicted`. */
 export type LinearEstimator<
@@ -84,12 +88,12 @@ export type LinearClassifier<
 
 /** What a fit by automatic relevance determination can report. */
 export interface ArdFitChannels {
-  readonly 'solver/alpha': Reals
-  readonly 'solver/change': Reals
-  readonly 'solver/active': Counts
-  readonly 'solver/logEvidence': Reals
-  readonly 'solver/coefficients': Vectors
-  readonly 'solver/precisions': Vectors
+  readonly 'solver/alpha': RealSteps
+  readonly 'solver/change': RealSteps
+  readonly 'solver/active': CountSteps
+  readonly 'solver/logEvidence': RealSteps
+  readonly 'solver/coefficients': TensorSteps
+  readonly 'solver/precisions': TensorSteps
 }
 
 /** The fit channels of `ardRegression`. */
@@ -104,9 +108,9 @@ export const ARD_FIT: ChannelTable<ArdFitChannels> = {
 
 /** What a fit with autoregressive errors can report. */
 export interface GlsarFitChannels {
-  readonly 'solver/change': Reals
-  readonly 'solver/rho': Vectors
-  readonly 'solver/parameters': Vectors
+  readonly 'solver/change': RealSteps
+  readonly 'solver/rho': TensorSteps
+  readonly 'solver/parameters': TensorSteps
 }
 
 /** The fit channels of `glsar`. */
@@ -118,7 +122,7 @@ export const GLSAR_FIT: ChannelTable<GlsarFitChannels> = {
 
 /** The objective and largest gradient entry of a model fitted through the solver slot, with the solver's own. */
 export interface SlotFitChannels extends SolverChannels {
-  readonly 'solver/gradient': Reals
+  readonly 'solver/gradient': RealSteps
 }
 
 const SLOT: ChannelTable<SlotFitChannels> = {
@@ -128,7 +132,7 @@ const SLOT: ChannelTable<SlotFitChannels> = {
 
 /** {@link SlotFitChannels} with the parameter vector. */
 export interface ParameterFitChannels extends SlotFitChannels {
-  readonly 'solver/parameters': Vectors
+  readonly 'solver/parameters': TensorSteps
 }
 
 const parameters = (description: string): ChannelTable<ParameterFitChannels> => ({
@@ -152,7 +156,7 @@ export const MULTI_TASK_RIDGE_FIT: ChannelTable<SlotFitChannels> = SLOT
 
 /** What a fit of a multinomial model can report. */
 export interface MultinomialFitChannels extends SlotFitChannels {
-  readonly 'solver/coefficients': Vectors
+  readonly 'solver/coefficients': TensorSteps
 }
 
 /** The fit channels of `multinomial`. */
@@ -163,10 +167,10 @@ export const MULTINOMIAL_FIT: ChannelTable<MultinomialFitChannels> = {
 
 /** What a fit of a mixed model can report: the deviance is its objective. */
 export interface MixedFitChannels extends SolverStepChannels {
-  readonly 'solver/deviance': Reals
-  readonly 'solver/gradient': Reals
-  readonly 'solver/sigma2': Reals
-  readonly 'solver/theta': Vectors
+  readonly 'solver/deviance': RealSteps
+  readonly 'solver/gradient': RealSteps
+  readonly 'solver/sigma2': RealSteps
+  readonly 'solver/theta': TensorSteps
 }
 
 /** The fit channels of `mixedModel`. */
@@ -180,7 +184,7 @@ export const MIXED_FIT: ChannelTable<MixedFitChannels> = {
 
 /** What a fit of a zero-inflated or hurdle count model can report. */
 export interface CountFitChannels extends ParameterFitChannels {
-  readonly 'solver/structuralProbability': Vectors
+  readonly 'solver/structuralProbability': TensorSteps
 }
 
 /** The fit channels of `zeroInflated` and `hurdle`. */
@@ -194,9 +198,9 @@ export const COUNT_FIT: ChannelTable<CountFitChannels> = {
  * `gamma` by `fgls`, the solver's channels by `ml`. The other method's series are empty.
  */
 export interface HeteroscedasticFitChannels extends SlotFitChannels {
-  readonly 'solver/change': Reals
-  readonly 'solver/parameters': Vectors
-  readonly 'solver/gamma': Vectors
+  readonly 'solver/change': RealSteps
+  readonly 'solver/parameters': TensorSteps
+  readonly 'solver/gamma': TensorSteps
 }
 
 const ML = 'method ml'
@@ -219,10 +223,10 @@ export const HETEROSCEDASTIC_FIT: ChannelTable<HeteroscedasticFitChannels> = {
 
 /** What a fit of a group lasso can report. */
 export interface GroupLassoFitChannels {
-  readonly 'solver/objective': Reals
-  readonly 'solver/kkt': Reals
-  readonly 'solver/active': Counts
-  readonly 'solver/coefficients': Vectors
+  readonly 'solver/objective': RealSteps
+  readonly 'solver/kkt': RealSteps
+  readonly 'solver/active': CountSteps
+  readonly 'solver/coefficients': TensorSteps
 }
 
 const groupLasso = (...axes: string[]): ChannelTable<GroupLassoFitChannels> => ({
@@ -240,9 +244,9 @@ export const MULTI_TASK_LASSO_FIT: ChannelTable<GroupLassoFitChannels> = groupLa
 
 /** What a path by least angle regression can report, one step per knot. */
 export interface LarsFitChannels {
-  readonly 'solver/alpha': Reals
-  readonly 'solver/active': Counts
-  readonly 'solver/coefficients': Vectors
+  readonly 'solver/alpha': RealSteps
+  readonly 'solver/active': CountSteps
+  readonly 'solver/coefficients': TensorSteps
   /** The variables that entered or left at a knot; a knot with two events is there twice. */
   readonly 'solver/event': Stepped<readonly LarsEvent[]>
 }
@@ -260,9 +264,9 @@ export const LARS_FIT: ChannelTable<LarsFitChannels> = {
 
 /** What a search over elemental subsets can report. */
 export interface LmsFitChannels {
-  readonly 'solver/objective': Reals
-  readonly 'solver/tried': Counts
-  readonly 'solver/coefficients': Vectors
+  readonly 'solver/objective': RealSteps
+  readonly 'solver/tried': CountSteps
+  readonly 'solver/coefficients': TensorSteps
   readonly 'solver/subset': Indicators
 }
 
@@ -276,9 +280,9 @@ export const LMS_FIT: ChannelTable<LmsFitChannels> = {
 
 /** What a fit by least trimmed squares can report. */
 export interface LtsFitChannels {
-  readonly 'solver/objective': Reals
-  readonly 'solver/active': Counts
-  readonly 'solver/coefficients': Vectors
+  readonly 'solver/objective': RealSteps
+  readonly 'solver/active': CountSteps
+  readonly 'solver/coefficients': TensorSteps
   readonly 'solver/subset': Indicators
 }
 
@@ -292,10 +296,10 @@ export const LTS_FIT: ChannelTable<LtsFitChannels> = {
 
 /** What an S-estimate can report. */
 export interface SFitChannels {
-  readonly 'solver/scale': Reals
-  readonly 'solver/active': Counts
-  readonly 'solver/coefficients': Vectors
-  readonly 'solver/weights': Vectors
+  readonly 'solver/scale': RealSteps
+  readonly 'solver/active': CountSteps
+  readonly 'solver/coefficients': TensorSteps
+  readonly 'solver/weights': TensorSteps
 }
 
 /** The fit channels of `sEstimator`. */
@@ -308,8 +312,8 @@ export const S_FIT: ChannelTable<SFitChannels> = {
 
 /** What an MM-estimate can report: the S search, then the M iterations at its scale. */
 export interface MmFitChannels extends SFitChannels {
-  readonly 'solver/change': Reals
-  readonly 'solver/rejected': Counts
+  readonly 'solver/change': RealSteps
+  readonly 'solver/rejected': CountSteps
 }
 
 /** The fit channels of `mmEstimator`. */
@@ -322,11 +326,11 @@ export const MM_FIT: ChannelTable<MmFitChannels> = {
 
 /** What a robust M-estimate can report. */
 export interface RobustFitChannels {
-  readonly 'solver/scale': Reals
-  readonly 'solver/change': Reals
-  readonly 'solver/rejected': Counts
-  readonly 'solver/coefficients': Vectors
-  readonly 'solver/weights': Vectors
+  readonly 'solver/scale': RealSteps
+  readonly 'solver/change': RealSteps
+  readonly 'solver/rejected': CountSteps
+  readonly 'solver/coefficients': TensorSteps
+  readonly 'solver/weights': TensorSteps
 }
 
 /** The fit channels of `robustLinearModel`. */
@@ -340,8 +344,8 @@ export const ROBUST_FIT: ChannelTable<RobustFitChannels> = {
 
 /** What a Theil-Sen fit can report. */
 export interface TheilSenFitChannels {
-  readonly 'solver/change': Reals
-  readonly 'solver/coefficients': Vectors
+  readonly 'solver/change': RealSteps
+  readonly 'solver/coefficients': TensorSteps
 }
 
 /** The fit channels of `theilSen`. */
@@ -352,10 +356,10 @@ export const THEIL_SEN_FIT: ChannelTable<TheilSenFitChannels> = {
 
 /** What a Huber regression can report. */
 export interface HuberFitChannels {
-  readonly 'solver/objective': Reals
-  readonly 'solver/scale': Reals
-  readonly 'solver/change': Reals
-  readonly 'solver/coefficients': Vectors
+  readonly 'solver/objective': RealSteps
+  readonly 'solver/scale': RealSteps
+  readonly 'solver/change': RealSteps
+  readonly 'solver/coefficients': TensorSteps
 }
 
 /** The fit channels of `huber`. */
@@ -368,9 +372,9 @@ export const HUBER_FIT: ChannelTable<HuberFitChannels> = {
 
 /** What a stochastic gradient regression can report, one step per epoch. */
 export interface SgdFitChannels {
-  readonly 'solver/loss': Reals
-  readonly 'solver/nonzero': Counts
-  readonly 'solver/coefficients': Vectors
+  readonly 'solver/loss': RealSteps
+  readonly 'solver/nonzero': CountSteps
+  readonly 'solver/coefficients': TensorSteps
 }
 
 /** The fit channels of `sgdRegressor`. */
@@ -382,8 +386,8 @@ export const SGD_FIT: ChannelTable<SgdFitChannels> = {
 
 /** What a subset selection can report. */
 export interface SubsetFitChannels {
-  readonly 'solver/criterion': Reals
-  readonly 'solver/size': Counts
+  readonly 'solver/criterion': RealSteps
+  readonly 'solver/size': CountSteps
   readonly 'solver/support': Indicators
 }
 
@@ -396,9 +400,9 @@ export const SUBSET_FIT: ChannelTable<SubsetFitChannels> = {
 
 /** What a seemingly unrelated regression can report. */
 export interface SurFitChannels {
-  readonly 'solver/change': Reals
-  readonly 'solver/parameters': Vectors
-  readonly 'solver/sigma': Vectors
+  readonly 'solver/change': RealSteps
+  readonly 'solver/parameters': TensorSteps
+  readonly 'solver/sigma': TensorSteps
 }
 
 /** The fit channels of `sur`. */
@@ -410,9 +414,9 @@ export const SUR_FIT: ChannelTable<SurFitChannels> = {
 
 /** What a RANSAC fit can report, one step per trial. */
 export interface RansacFitChannels {
-  readonly 'solver/inliers': Counts
-  readonly 'solver/required': Counts
-  readonly 'solver/trialInliers': Counts
+  readonly 'solver/inliers': CountSteps
+  readonly 'solver/required': CountSteps
+  readonly 'solver/trialInliers': CountSteps
   readonly 'solver/sample': Indicators
   readonly 'solver/consensus': Indicators
 }
@@ -428,13 +432,13 @@ export const RANSAC_FIT: ChannelTable<RansacFitChannels> = {
 
 /** What a perceptron can report, one step per example. */
 export interface PerceptronFitChannels {
-  readonly 'solver/mistakes': Counts
-  readonly 'solver/epoch': Counts
+  readonly 'solver/mistakes': CountSteps
+  readonly 'solver/epoch': CountSteps
   /** The `voted` variant only. */
-  readonly 'solver/votes': Counts
+  readonly 'solver/votes': CountSteps
   /** The `pocket` variant only. */
-  readonly 'solver/pocketErrors': Counts
-  readonly 'solver/weights': Vectors
+  readonly 'solver/pocketErrors': CountSteps
+  readonly 'solver/weights': TensorSteps
 }
 
 /** The fit channels of `perceptron`. */
@@ -448,9 +452,9 @@ export const PERCEPTRON_FIT: ChannelTable<PerceptronFitChannels> = {
 
 /** What a kernel perceptron can report, one step per example. */
 export interface KernelPerceptronFitChannels {
-  readonly 'solver/mistakes': Counts
-  readonly 'solver/epoch': Counts
-  readonly 'solver/support': Counts
+  readonly 'solver/mistakes': CountSteps
+  readonly 'solver/epoch': CountSteps
+  readonly 'solver/support': CountSteps
   readonly 'solver/alpha': Stepped<readonly Tensor<'int32'>[]>
 }
 
@@ -464,11 +468,11 @@ export const KERNEL_PERCEPTRON_FIT: ChannelTable<KernelPerceptronFitChannels> = 
 
 /** What a passive-aggressive learner can report, one step per example. */
 export interface PassiveAggressiveFitChannels {
-  readonly 'solver/mistakes': Counts
-  readonly 'solver/loss': Reals
-  readonly 'solver/updates': Counts
-  readonly 'solver/epoch': Counts
-  readonly 'solver/weights': Vectors
+  readonly 'solver/mistakes': CountSteps
+  readonly 'solver/loss': RealSteps
+  readonly 'solver/updates': CountSteps
+  readonly 'solver/epoch': CountSteps
+  readonly 'solver/weights': TensorSteps
 }
 
 /** The fit channels of `passiveAggressive` and `passiveAggressiveRegressor`. */
@@ -482,12 +486,12 @@ export const PASSIVE_AGGRESSIVE_FIT: ChannelTable<PassiveAggressiveFitChannels> 
 
 /** What an online Bayesian linear regression can report, one step per row. */
 export interface BayesianOnlineFitChannels {
-  readonly 'blr/mean': Vectors
-  readonly 'blr/covariance': Vectors
-  readonly 'blr/log-evidence': Reals
-  readonly 'blr/surprise': Reals
-  readonly 'blr/predictive-std': Reals
-  readonly 'blr/observation': Vectors
+  readonly 'blr/mean': TensorSteps
+  readonly 'blr/covariance': TensorSteps
+  readonly 'blr/log-evidence': RealSteps
+  readonly 'blr/surprise': RealSteps
+  readonly 'blr/predictive-std': RealSteps
+  readonly 'blr/observation': TensorSteps
 }
 
 /** The fit channels of `bayesianOnlineLinear`. */
@@ -503,7 +507,7 @@ export const BAYESIAN_ONLINE_FIT: ChannelTable<BayesianOnlineFitChannels> = {
 /** What a generalised linear model fitted in one call can report. */
 export interface GlmFitChannels {
   /** The solver's objective after each iteration (one value from a direct solve). */
-  readonly 'solver/objective': Reals
+  readonly 'solver/objective': RealSteps
 }
 
 /** The fit channels of `linearModel`. */
@@ -515,7 +519,7 @@ export const GLM_FIT: ChannelTable<GlmFitChannels> = {
 export type NoFitChannels = Record<never, never>
 
 /** The empty table of fit channels. */
-export const NO_FIT: ChannelTable<NoFitChannels> = {}
+export const NO_FIT: ChannelTable<NoFitChannels> = NO_CHANNELS
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Answers.

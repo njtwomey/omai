@@ -8,21 +8,28 @@
 
 import { OmaiError, toRows } from '../base/index.ts'
 import {
-  defineEstimator,
-  type Estimator,
-  type Fitted,
+  type Chain,
   type LearnData,
   matrixView,
+  NO_CHANNELS,
+  type NoChannels,
+  observableEstimator,
   requireTargets,
   targetVector,
   withDefaultScore,
 } from '../learn/index.ts'
 import { dict, int, real } from '../space/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { centred, columnMeans, mm, pinvRows, thinSvd, tr } from './_linear.ts'
-
-const matrixTensor = (rows: readonly (readonly number[])[], d: number): Tensor =>
-  fromStorage(Float64Array.from(rows.flat()), [rows.length, d], 'float64')
+import { asTensor, fromStorage, mul, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
+import { contributionsOf, matrixTensor, rowsTensor } from './_chains.ts'
+import { centred, columnMeans, mm, pinvRows, projectCentred, thinSvd, tr } from './_linear.ts'
+import {
+  type DirectTransformer,
+  PCR_PREDICT,
+  REDUCED_RANK_PREDICT,
+  type ReducedRankPredictChannels,
+  type ScoreRegressorAnswers,
+  type StandardisedRegressorPredictChannels,
+} from './channels.ts'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Principal-component regression
@@ -64,6 +71,47 @@ export interface PcrVerbs {
   readonly score: (data: LearnData) => number
 }
 
+/** The steps of principal components regression: the standardised row, its scores and the prediction. */
+function pcrChain(p: PcrParams): Chain<ScoreRegressorAnswers, StandardisedRegressorPredictChannels> {
+  const d = p.coef.length
+  return (x, step) => {
+    const read = step('design', () => matrixView(x, 'pcr', { nFeatures: d }))
+    const standardised = step('query/standardised', () => {
+      const m = read()
+      const z = centred(m, p.mean).map((v, i) => v / (p.std[i % d] ?? 1))
+      return fromStorage(z, [m.n, d], 'float64') as Tensor<'float64'>
+    })
+    return {
+      answers: {
+        predicted: step('predicted', (): Tensor => {
+          const m = read()
+          return fromStorage(
+            Float64Array.from({ length: m.n }, (_, i) => {
+              let v = p.intercept
+              for (let j = 0; j < d; j++) v += (m.data[i * d + j] ?? 0) * (p.coef[j] ?? 0)
+              return v
+            }),
+            [m.n],
+            'float64',
+          )
+        }),
+        transformed: step('transformed', () =>
+          projectCentred(standardised().data as Float64Array, read().n, d, p.components),
+        ),
+      },
+      channels: {
+        'query/standardised': standardised,
+        'query/contributions': step('query/contributions', () => {
+          return mul(rowsTensor(read()), tensor([...p.coef])) as Tensor<'float64'>
+        }),
+        'query/scoreContributions': step('query/scoreContributions', () =>
+          contributionsOf(standardised(), p.components, d),
+        ),
+      },
+    }
+  }
+}
+
 /**
  * Principal-component regression: least squares of the target on the scores of the leading `nComponents` principal
  * components of the (centred, optionally standardised) features, with the coefficients mapped back to the original
@@ -84,11 +132,22 @@ export interface PcrVerbs {
  * Math.round((toFlat(f.predict([[5, 5]]))[0] ?? 0) * 10) / 10 // => 11.1
  * ```
  */
-export function pcr(hyper: Partial<PcrHyper> = {}): Estimator<PcrHyper, Fitted<PcrParams> & PcrVerbs> {
-  return defineEstimator<PcrHyper, PcrParams, PcrVerbs>(
+export function pcr(
+  hyper: Partial<PcrHyper> = {},
+): DirectTransformer<PcrHyper, PcrParams, PcrVerbs, StandardisedRegressorPredictChannels, ScoreRegressorAnswers> {
+  return observableEstimator<
+    PcrHyper,
+    PcrParams,
+    PcrVerbs,
+    ScoreRegressorAnswers,
+    NoChannels,
+    StandardisedRegressorPredictChannels
+  >(
     {
       name: 'pcr',
       kind: 'regressor',
+      defaults: { nComponents: 1, fitIntercept: true, scale: false },
+      channels: { fit: NO_CHANNELS, predict: PCR_PREDICT },
       hyperSpace: (h) => dict({ nComponents: int(1, 50, { default: h.nComponents }) }),
       fit: (data, h) => {
         if (data.weights !== undefined) throw new OmaiError('value', 'pcr: sample weights are not supported')
@@ -137,35 +196,12 @@ export function pcr(hyper: Partial<PcrHyper> = {}): Estimator<PcrHyper, Fitted<P
           std,
         }
       },
-      methods: (p) => {
-        const d = p.coef.length
+      chain: pcrChain,
+      verbs: (p, _h, chain) => {
         const base = {
-          nFeaturesIn: d,
-          predict: (x: TensorLike): Tensor => {
-            const m = matrixView(x, 'pcr', { nFeatures: d })
-            return fromStorage(
-              Float64Array.from({ length: m.n }, (_, i) => {
-                let v = p.intercept
-                for (let j = 0; j < d; j++) v += (m.data[i * d + j] ?? 0) * (p.coef[j] ?? 0)
-                return v
-              }),
-              [m.n],
-              'float64',
-            )
-          },
-          transform: (x: TensorLike): Tensor => {
-            const m = matrixView(x, 'pcr', { nFeatures: d })
-            const k = p.components.length
-            const out = new Float64Array(m.n * k)
-            for (let i = 0; i < m.n; i++)
-              for (let c = 0; c < k; c++) {
-                let v = 0
-                for (let j = 0; j < d; j++)
-                  v += (((m.data[i * d + j] ?? 0) - (p.mean[j] ?? 0)) / (p.std[j] ?? 1)) * (p.components[c]?.[j] ?? 0)
-                out[i * k + c] = v
-              }
-            return fromStorage(out, [m.n, k], 'float64')
-          },
+          nFeaturesIn: p.coef.length,
+          predict: (x: TensorLike): Tensor => chain(x).answers.predicted(),
+          transform: (x: TensorLike): Tensor => chain(x).answers.transformed(),
           featureImportances: p.coef.map(Math.abs),
         }
         return { ...base, score: withDefaultScore('regressor', base).score ?? ((): number => Number.NaN) }
@@ -243,6 +279,42 @@ function covarianceRoots(yc: Float64Array, n: number, k: number): { root: number
   return { root: build(1), inverse: build(-1) }
 }
 
+/** The steps of reduced-rank regression: the prediction through the low-rank coefficients and the scores. */
+function rrrChain(p: RrrParams): Chain<ScoreRegressorAnswers, ReducedRankPredictChannels> {
+  const d = p.coef.length
+  const k = p.intercept.length
+  const weights = tr(p.coef)
+  const loadings = tr(p.inputLoadings)
+  return (x, step) => {
+    const read = step('design', () => matrixView(x, 'reducedRankRegression', { nFeatures: d }))
+    const about = step('query/centred', () => {
+      const m = read()
+      return fromStorage(centred(m, p.mean), [m.n, d], 'float64') as Tensor<'float64'>
+    })
+    return {
+      answers: {
+        predicted: step('predicted', (): Tensor => {
+          const m = read()
+          const rows = Array.from({ length: m.n }, (_, i) =>
+            Array.from({ length: k }, (_, c) => {
+              let v = p.intercept[c] ?? 0
+              for (let j = 0; j < d; j++) v += (m.data[i * d + j] ?? 0) * (p.coef[j]?.[c] ?? 0)
+              return v
+            }),
+          )
+          return matrixTensor(rows, k)
+        }),
+        transformed: step('transformed', () => projectCentred(about().data as Float64Array, read().n, d, loadings)),
+      },
+      channels: {
+        'query/centred': about,
+        'query/contributions': step('query/contributions', () => contributionsOf(rowsTensor(read()), weights, d)),
+        'query/scoreContributions': step('query/scoreContributions', () => contributionsOf(about(), loadings, d)),
+      },
+    }
+  }
+}
+
 /**
  * Reduced-rank regression: the multi-output least-squares fit `Y ~ X B` whose coefficient matrix `B` has at most the
  * given rank. It is the full least-squares (or ridge) fit projected onto the leading right singular directions of its
@@ -268,11 +340,20 @@ function covarianceRoots(yc: Float64Array, n: number, k: number): { root: number
  */
 export function reducedRankRegression(
   hyper: Partial<RrrHyper> = {},
-): Estimator<RrrHyper, Fitted<RrrParams> & RrrVerbs> {
-  return defineEstimator<RrrHyper, RrrParams, RrrVerbs>(
+): DirectTransformer<RrrHyper, RrrParams, RrrVerbs, ReducedRankPredictChannels, ScoreRegressorAnswers> {
+  return observableEstimator<
+    RrrHyper,
+    RrrParams,
+    RrrVerbs,
+    ScoreRegressorAnswers,
+    NoChannels,
+    ReducedRankPredictChannels
+  >(
     {
       name: 'reduced-rank-regression',
       kind: 'regressor',
+      defaults: { rank: 1, weighting: 'identity', alpha: 0, fitIntercept: true },
+      channels: { fit: NO_CHANNELS, predict: REDUCED_RANK_PREDICT },
       hyperSpace: (h) => dict({ rank: int(1, 20, { default: h.rank }), alpha: real(0, 10, { default: h.alpha }) }),
       fit: (data, h) => {
         if (data.weights !== undefined)
@@ -328,40 +409,19 @@ export function reducedRankRegression(
           mean: xMean,
         }
       },
-      methods: (p) => {
-        const d = p.coef.length
+      chain: rrrChain,
+      verbs: (p, _h, chain) => {
         const k = p.intercept.length
-        const rankOf = p.rank
-        const predictRows = (x: TensorLike): number[][] => {
-          const m = matrixView(x, 'reducedRankRegression', { nFeatures: d })
-          return Array.from({ length: m.n }, (_, i) =>
-            Array.from({ length: k }, (_, c) => {
-              let v = p.intercept[c] ?? 0
-              for (let j = 0; j < d; j++) v += (m.data[i * d + j] ?? 0) * (p.coef[j]?.[c] ?? 0)
-              return v
-            }),
-          )
-        }
         return {
-          nFeaturesIn: d,
-          predict: (x) => matrixTensor(predictRows(x), k),
-          transform: (x) => {
-            const m = matrixView(x, 'reducedRankRegression', { nFeatures: d })
-            const out = Array.from({ length: m.n }, (_, i) =>
-              Array.from({ length: rankOf }, (_, c) => {
-                let v = 0
-                for (let j = 0; j < d; j++)
-                  v += ((m.data[i * d + j] ?? 0) - (p.mean[j] ?? 0)) * (p.inputLoadings[j]?.[c] ?? 0)
-                return v
-              }),
-            )
-            return matrixTensor(out, rankOf)
-          },
+          nFeaturesIn: p.coef.length,
+          predict: (x) => chain(x).answers.predicted(),
+          transform: (x) => chain(x).answers.transformed(),
           featureImportances: p.coef.map((row) => row.reduce((a, v) => a + Math.abs(v), 0)),
           score: (data) => {
             const yt = toFlat(asTensor(requireTargets(data, 'reducedRankRegression score')))
-            const pred = predictRows(data.x)
-            const n = pred.length
+            const predicted = chain(data.x).answers.predicted()
+            const pred = toFlat(predicted)
+            const n = predicted.shape[0] ?? 0
             let total = 0
             for (let c = 0; c < k; c++) {
               let mean = 0
@@ -369,7 +429,7 @@ export function reducedRankRegression(
               let res = 0
               let tot = 0
               for (let i = 0; i < n; i++) {
-                res += ((yt[i * k + c] ?? 0) - (pred[i]?.[c] ?? 0)) ** 2
+                res += ((yt[i * k + c] ?? 0) - (pred[i * k + c] ?? 0)) ** 2
                 tot += ((yt[i * k + c] ?? 0) - mean) ** 2
               }
               total += tot === 0 ? 0 : 1 - res / tot

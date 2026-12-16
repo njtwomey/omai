@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
@@ -20,7 +20,15 @@ import {
   stateToJson,
   toleranceStop,
 } from '../trace/index.ts'
+import { solveChain } from './_chains.ts'
 import { mm, tr } from './_linear.ts'
+import {
+  MINI_BATCH_NMF_FIT,
+  type MiniBatchNmfFitChannels,
+  NMF_PREDICT,
+  type NmfPredictChannels,
+  type ObservableTransformer,
+} from './channels.ts'
 import { initialNmfFactors, type NmfHyper } from './nmf.ts'
 
 type Rows = readonly (readonly number[])[]
@@ -271,18 +279,29 @@ export function solveWeights(
     readonly tol: number
   },
 ): number[][] {
+  return countedWeights(x, h, options).weights
+}
+
+/** {@link solveWeights}, with the number of updates it made. */
+function countedWeights(
+  x: Rows,
+  h: Rows,
+  options: Parameters<typeof solveWeights>[2],
+): { weights: number[][]; iterations: number } {
   const beta = betaOf(options.betaLoss ?? 'frobenius')
   const { l1W, l2W } = penalties(x.length, x[0]?.length ?? 0, options.alphaW ?? 0, 0, options.l1Ratio ?? 0)
   const k = h.length
   const avg = Math.sqrt(mean(x) / k)
   let w: number[][] = x.map(() => new Array<number>(k).fill(avg))
   let previous = w
-  for (let it = 0; it < options.maxIter; it++) {
+  let iterations = 0
+  while (iterations < options.maxIter) {
     w = updateW(x, w, h, beta, l1W, l2W)
+    iterations++
     if (options.tol > 0 && relativeChange(w, previous) <= options.tol) break
     previous = w
   }
-  return w
+  return { weights: w, iterations }
 }
 
 /** Options of {@link miniBatchNmfAlgorithm} (scikit-learn's names and defaults). */
@@ -566,12 +585,23 @@ const startOf = (data: { readonly x: TensorLike }, h: MiniBatchNmfHyper, key: Ke
  * f.params.components.length // => 2
  * ```
  */
-export const miniBatchNmf: IterativeEstimator<
+export const miniBatchNmf: ObservableTransformer<
   MiniBatchNmfHyper,
   MiniBatchNmfState,
   MiniBatchNmfParams,
-  MiniBatchNmfVerbs
-> = iterative<MiniBatchNmfHyper, MiniBatchNmfState, MiniBatchNmfParams, MiniBatchNmfVerbs>({
+  MiniBatchNmfVerbs,
+  MiniBatchNmfFitChannels,
+  NmfPredictChannels
+> = observable<
+  MiniBatchNmfHyper,
+  MiniBatchNmfState,
+  MiniBatchNmfParams,
+  MiniBatchNmfVerbs,
+  never,
+  TransformerAnswers,
+  MiniBatchNmfFitChannels,
+  NmfPredictChannels
+>({
   name: 'decomposition/mini-batch-nmf',
   kind: 'transformer',
   defaults: {
@@ -646,20 +676,24 @@ export const miniBatchNmf: IterativeEstimator<
       tol: h.tol,
     }
   },
-  verbs: (p) => {
+  channels: { fit: MINI_BATCH_NMF_FIT, predict: NMF_PREDICT },
+  chain: (p) =>
+    solveChain(
+      (x) =>
+        countedWeights(rowsOf(x, 'miniBatchNmf transform', p.components[0]?.length ?? 0), p.components, {
+          betaLoss: p.betaLoss,
+          alphaW: p.alphaW,
+          l1Ratio: p.l1Ratio,
+          maxIter: p.transformMaxIter,
+          tol: p.tol,
+        }),
+      p.components,
+    ),
+  verbs: (p, _h, chain) => {
     const d = p.components[0]?.length ?? 0
     const k = p.components.length
     return {
-      transform: (x) =>
-        toTensor(
-          solveWeights(rowsOf(x, 'miniBatchNmf transform', d), p.components, {
-            betaLoss: p.betaLoss,
-            alphaW: p.alphaW,
-            l1Ratio: p.l1Ratio,
-            maxIter: p.transformMaxIter,
-            tol: p.tol,
-          }),
-        ),
+      transform: (x) => chain(x).answers.transformed(),
       inverseTransform: (w) => toTensor(mm(rowsOf(w, 'miniBatchNmf inverseTransform', k), p.components)),
       nFeaturesIn: d,
       featureNamesOut: () => p.components.map((_, c) => `minibatchnmf${c}`),

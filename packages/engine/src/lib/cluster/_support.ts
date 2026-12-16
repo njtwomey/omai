@@ -1,12 +1,11 @@
 /**
  * What the clusterers of this folder share and nobody else needs: rows picked out of a flat matrix, labels renumbered by
- * first appearance, the prediction verb of a clusterer defined by labelled points (a new row takes the label of the
- * nearest labelled point within a radius, or -1), and a memo for the results that restarts and replays would otherwise
- * compute again.
+ * first appearance, the nearest column of each row of a distance matrix, and a memo for the results that restarts and
+ * replays would otherwise compute again.
  */
 
-import { type DistanceAlias, type DistanceName, pairwiseDistances } from '../distances/index.ts'
-import { type MatrixView, matrixView } from '../learn/index.ts'
+import type { MatrixView } from '../learn/index.ts'
+import { geometry } from '../numerics/index.ts'
 import { nearestColumns } from '../numerics/spatial/index.ts'
 import { type IntSpace, int } from '../space/index.ts'
 import { asTensor, fromStorage, isTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -51,35 +50,28 @@ export function kthInRow(dist: Float64Array, n: number, i: number, k: number): n
   return dist[i * n + (columns[rank - 1] ?? 0)] ?? 0
 }
 
+/** The rows of a matrix view as a tensor `[n, d]`. */
+export function rowsTensor(m: MatrixView): Tensor {
+  return fromStorage(m.data as Float64Array<ArrayBuffer>, [m.n, m.d], 'float64')
+}
+
+/** Squared Euclidean distances from every row of `x` to every centre, `[n, k]` flat: see `squaredDistancesToCentres`. */
+export function squaredRows(x: TensorLike, centres: Rows): number[] {
+  return toFlat(geometry.cdist(x, centres as number[][], 'sqeuclidean'))
+}
+
 /**
- * The `predict` verb of a clusterer defined by labelled points: a new row takes the label of the nearest of the points
- * within `radius` (-1 when none is).
+ * The column of the smallest entry of each row of a flat `[n, k]` matrix, the first of equals (a NaN is never smaller,
+ * so a row that starts with one gives column 0).
  */
-export function labelledPredict(
-  points: Rows,
-  labels: readonly number[],
-  radius: number,
-  metric: DistanceName | DistanceAlias,
-  d: number,
-): (x: TensorLike) => Tensor {
-  return (x) => {
-    const m = matrixView(x, 'predict', points.length === 0 ? {} : { nFeatures: d })
-    const out = new Int32Array(m.n).fill(-1)
-    if (points.length > 0) {
-      const dist = toFlat(pairwiseDistances(fromStorage(m.data, [m.n, d], 'float64'), points as number[][], metric))
-      for (let i = 0; i < m.n; i++) {
-        let best = radius
-        for (let j = 0; j < points.length; j++) {
-          const v = dist[i * points.length + j] ?? 0
-          if (v <= best) {
-            best = v
-            out[i] = labels[j] ?? -1
-          }
-        }
-      }
-    }
-    return fromStorage(out, [m.n], 'int32')
+export function smallestOfRows(d: ArrayLike<number>, n: number, k: number): number[] {
+  const out: number[] = []
+  for (let i = 0; i < n; i++) {
+    let best = 0
+    for (let j = 1; j < k; j++) if ((d[i * k + j] ?? 0) < (d[i * k + best] ?? 0)) best = j
+    out.push(best)
   }
+  return out
 }
 
 /**

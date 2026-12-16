@@ -5,13 +5,21 @@
 
 import { OmaiError } from '../base/index.ts'
 import { distanceMatrix } from '../distances/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { quantile } from '../stats/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
-import { labelledPredict, rowsAt } from './_support.ts'
+import { nearestChain, predictVerbs } from './_chains.ts'
+import { rowsAt } from './_support.ts'
+import {
+  AFFINITY_FIT,
+  type AffinityFitChannels,
+  type NearestPredictChannels,
+  nearestPredict,
+  type ReferenceClusterer,
+} from './channels.ts'
 
 /** The state of affinity propagation: responsibilities and availabilities (flat `[n, n]`), recent exemplars, labels. */
 export interface AffinityPropagationState {
@@ -232,12 +240,22 @@ export interface ExemplarVerbs {
  * affinityPropagation.with({ preference: -10 }).fit({ x }).params.labels // => [0, 0, 0, 1, 1, 1]
  * ```
  */
-export const affinityPropagation: IterativeEstimator<
+export const affinityPropagation: ReferenceClusterer<
   AffinityPropagationHyper,
   AffinityPropagationState,
   AffinityPropagationParams,
-  ExemplarVerbs
-> = iterative<AffinityPropagationHyper, AffinityPropagationState, AffinityPropagationParams, ExemplarVerbs>({
+  ExemplarVerbs,
+  AffinityFitChannels
+> = observable<
+  AffinityPropagationHyper,
+  AffinityPropagationState,
+  AffinityPropagationParams,
+  ExemplarVerbs,
+  never,
+  ClustererAnswers,
+  AffinityFitChannels,
+  NearestPredictChannels
+>({
   name: 'cluster/affinity-propagation',
   kind: 'clusterer',
   defaults: { damping: 0.5, preference: null, maxIter: 200, convergenceIter: 15 },
@@ -260,15 +278,16 @@ export const affinityPropagation: IterativeEstimator<
     const { exemplars, labels } = affinityExemplars(st, s, m.n)
     return { exemplarIndices: exemplars, centres: rowsAt(m.data, m.d, exemplars), labels }
   },
-  verbs: (p) => ({
-    predict: labelledPredict(
+  channels: { fit: AFFINITY_FIT, predict: nearestPredict('exemplar') },
+  chain: (p) =>
+    nearestChain(
       p.centres,
       p.centres.map((_, j) => j),
       Number.POSITIVE_INFINITY,
       'sqeuclidean',
       p.centres[0]?.length ?? 0,
     ),
-  }),
+  verbs: (_p, _h, chain) => predictVerbs(chain),
 })
 
 /**

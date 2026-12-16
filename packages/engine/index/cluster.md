@@ -4,34 +4,33 @@
 
 Clustering as traced `Algorithm`s with estimators on the iterative base: k-means (Lloyd, mini-batch, Elkan's bounds, bisecting, kernel), density clustering (DBSCAN, OPTICS, HDBSCAN with its condensed tree, mean shift), hierarchical (agglomerative with the linkage matrix and cophenetic correlation, BIRCH), medoids (PAM, CLARA), fuzzy c-means, spectral clustering, spectral co-clustering and biclustering of a matrix with the consensus score, affinity propagation, constrained k-means, and the choice of k (elbow, gap statistic, stability). States keep no history; the tape records the labels, centres and objectives of every step.
 
+- structure `channels.ts` (file): The typed channels of the clustering estimators. `src/lib/cluster/channels.ts:1` `omai-engine/cluster`
+
 - function `clusterwiseStability`: Cluster-wise Jaccard stability of a clustering under bootstrap or subsampling. `src/lib/cluster/stability.ts:68` `omai-engine/cluster`
 - function `gapStatistic`: Gap statistic for choosing the number of clusters. `src/lib/cluster/validity.ts:131` `omai-engine/cluster`
 - function `hopkinsStatistic`: Hopkins statistic of clustering tendency against uniform reference points. `src/lib/cluster/tendency.ts:74` `omai-engine/cluster`
-- function `kmeansPlusPlus`: k-means++ seeding as a standalone function: centres and the rows they came from. `src/lib/cluster/kmeans.ts:360` `omai-engine/cluster`
+- function `kmeansPlusPlus`: k-means++ seeding as a standalone function: centres and the rows they came from. `src/lib/cluster/kmeans.ts:370` `omai-engine/cluster`
 
-- estimator `affinityPropagation`: Affinity propagation clustering by message passing. `src/lib/cluster/exemplar.ts:235` `omai-engine/cluster`
-- estimator `agglomerativeClustering`: Agglomerative clustering with the linkage matrix. `src/lib/cluster/hierarchical.ts:498` `omai-engine/cluster`
-- estimator `birch`: BIRCH clustering: a tree of clustering features, one row at a time. `src/lib/cluster/hierarchical.ts:772` `omai-engine/cluster`
-- estimator `bisectingKMeans`: Bisecting k-means; Elkan and kernel k-means beside it. `src/lib/cluster/kmeans-variants.ts:390` `omai-engine/cluster`
-- estimator `copKMeans`: k-means under must-link and cannot-link constraints. `src/lib/cluster/constrained.ts:237` `omai-engine/cluster`
-- estimator `dbscan`: DBSCAN density clustering. `src/lib/cluster/density.ts:169` `omai-engine/cluster`
-- estimator `elkanKMeans`: k-means with Elkan's triangle-inequality speed-up. `src/lib/cluster/kmeans-variants.ts:429` `omai-engine/cluster`
-- estimator `fuzzyCMeans`: Fuzzy c-means: soft memberships in each cluster. `src/lib/cluster/fuzzy.ts:186` `omai-engine/cluster`
-- estimator `hdbscanClustering`: HDBSCAN with its condensed tree. `src/lib/cluster/density.ts:1228` `omai-engine/cluster`
-- estimator `hdbscanEstimator`: HDBSCAN hierarchical density clustering with noise. `src/lib/cluster/density.ts:1153` `omai-engine/cluster`
-- estimator `kMeans`: k-means with restarts: predict, transform to centre distances, score as minus inertia. `src/lib/cluster/kmeans.ts:480` `omai-engine/cluster`
-- estimator `kMedoids`: k-medoids (PAM, CLARA). `src/lib/cluster/medoids.ts:316` `omai-engine/cluster`
-- estimator `kernelKMeans`: k-means in a kernel's feature space. `src/lib/cluster/kmeans-variants.ts:659` `omai-engine/cluster`
-- estimator `meanShift`: Mean shift: every row climbs the kernel density. `src/lib/cluster/density.ts:1398` `omai-engine/cluster`
-- estimator `miniBatchKMeans`: Mini-batch k-means with restarts; same verbs as kMeans. `src/lib/cluster/kmeans.ts:529` `omai-engine/cluster`
-- estimator `optics`: OPTICS density ordering with DBSCAN extraction. `src/lib/cluster/density.ts:449` `omai-engine/cluster`
-- estimator `spectralBiclustering`: Spectral biclustering of a matrix into a checkerboard of biclusters. `src/lib/cluster/biclustering.ts:219` `omai-engine/cluster`
-- estimator `spectralClustering`: Spectral clustering on an affinity graph. `src/lib/cluster/spectral.ts:168` `omai-engine/cluster`
-- estimator `spectralCoclustering`: Spectral co-clustering of a matrix into diagonal biclusters. `src/lib/cluster/biclustering.ts:146` `omai-engine/cluster`
+- estimator `affinityPropagation`: Affinity propagation clustering by message passing. `src/lib/cluster/exemplar.ts:243` `omai-engine/cluster`
+- estimator `agglomerativeClustering`: Agglomerative clustering with the linkage matrix. `src/lib/cluster/hierarchical.ts:510` `omai-engine/cluster`
+- estimator `bisectingKMeans`: Bisecting k-means; Elkan and kernel k-means beside it. `src/lib/cluster/kmeans-variants.ts:400` `omai-engine/cluster`
+- estimator `copKMeans`: k-means under must-link and cannot-link constraints. `src/lib/cluster/constrained.ts:245` `omai-engine/cluster`
+- estimator `dbscan`: DBSCAN density clustering. `src/lib/cluster/density.ts:183` `omai-engine/cluster`
+- estimator `elkanKMeans`: k-means with Elkan's triangle-inequality speed-up. `src/lib/cluster/kmeans-variants.ts:455` `omai-engine/cluster`
+- estimator `hdbscanClustering`: HDBSCAN with its condensed tree. `src/lib/cluster/density.ts:1263` `omai-engine/cluster`
+- estimator `hdbscanEstimator`: HDBSCAN hierarchical density clustering with noise. `src/lib/cluster/density.ts:1178` `omai-engine/cluster`
+- estimator `kMeans`: k-means with restarts: predict, transform to centre distances, score as minus inertia. `src/lib/cluster/kmeans.ts:508` `omai-engine/cluster`
+- estimator `kernelKMeans`: k-means in a kernel's feature space. `src/lib/cluster/kmeans-variants.ts:718` `omai-engine/cluster`
+- estimator `meanShift`: Mean shift: every row climbs the kernel density. `src/lib/cluster/density.ts:1433` `omai-engine/cluster`
+- estimator `miniBatchKMeans`: Mini-batch k-means with restarts; same verbs as kMeans. `src/lib/cluster/kmeans.ts:563` `omai-engine/cluster`
+- estimator `optics`: OPTICS density ordering with DBSCAN extraction. `src/lib/cluster/density.ts:469` `omai-engine/cluster`
+- estimator `spectralBiclustering`: Spectral biclustering of a matrix into a checkerboard of biclusters. `src/lib/cluster/biclustering.ts:241` `omai-engine/cluster`
+- estimator `spectralClustering`: Spectral clustering on an affinity graph. `src/lib/cluster/spectral.ts:176` `omai-engine/cluster`
+- estimator `spectralCoclustering`: Spectral co-clustering of a matrix into diagonal biclusters. `src/lib/cluster/biclustering.ts:156` `omai-engine/cluster`
 
-- algorithm `agglomerativeAlgorithm`: Agglomerative clustering, one merge per step. `src/lib/cluster/hierarchical.ts:160` `omai-engine/cluster`
+- algorithm `agglomerativeAlgorithm`: Agglomerative clustering, one merge per step. `src/lib/cluster/hierarchical.ts:172` `omai-engine/cluster`
 - algorithm `bistochasticNormalizeAlgorithm`: Bistochastic normalisation for biclustering. `src/lib/cluster/bicluster-normalise.ts:102` `omai-engine/cluster`
-- algorithm `claraAlgorithm`: CLARA k-medoids on samples. `src/lib/cluster/medoids.ts:237` `omai-engine/cluster`
-- algorithm `lloydAlgorithm`: Lloyd's k-means, one step at a time; the `kMeans` estimator wraps it. `src/lib/cluster/kmeans.ts:173` `omai-engine/cluster`
-- algorithm `miniBatchKMeansAlgorithm`: Mini-batch k-means, one batch at a time; the `miniBatchKMeans` estimator wraps it. `src/lib/cluster/kmeans.ts:274` `omai-engine/cluster`
-- algorithm `pamAlgorithm`: PAM k-medoids swaps. `src/lib/cluster/medoids.ts:184` `omai-engine/cluster`
+- algorithm `claraAlgorithm`: CLARA k-medoids on samples. `src/lib/cluster/medoids.ts:245` `omai-engine/cluster`
+- algorithm `lloydAlgorithm`: Lloyd's k-means, one step at a time; the `kMeans` estimator wraps it. `src/lib/cluster/kmeans.ts:183` `omai-engine/cluster`
+- algorithm `miniBatchKMeansAlgorithm`: Mini-batch k-means, one batch at a time; the `miniBatchKMeans` estimator wraps it. `src/lib/cluster/kmeans.ts:284` `omai-engine/cluster`
+- algorithm `pamAlgorithm`: PAM k-medoids swaps. `src/lib/cluster/medoids.ts:192` `omai-engine/cluster`

@@ -117,8 +117,26 @@ export interface RegressorAnswers {
   readonly predicted: Tensor
 }
 
+/** The answers of a clusterer's query. */
+export interface ClustererAnswers {
+  /** The cluster of each query `[queries]`, what `predict` returns (-1 for noise where the model has it). */
+  readonly predicted: Tensor
+}
+
+/** The answers of a transformer's query. */
+export interface TransformerAnswers {
+  /** The queries mapped forwards `[queries, components]`, what `transform` returns. */
+  readonly transformed: Tensor
+}
+
+/** The answers of a model that says nothing about new rows (a biclustering of the matrix it was fitted to). */
+export type NoAnswers = Record<never, never>
+
 /** The choice of nothing: the default of `withObservables`. */
 export type NoChannels = Record<never, never>
+
+/** The table of a model with nothing to report in a phase. */
+export const NO_CHANNELS: ChannelTable<NoChannels> = {}
 
 /**
  * A choice as `withObservables` takes it: what was written (`S`), with no name outside the table (`V`). The table's own
