@@ -17,6 +17,7 @@ import {
 import { kNearest } from '../numerics/spatial/index.ts'
 import { dict, int } from '../space/index.ts'
 import { type TensorLike, toArray, toFlat } from '../tensor/index.ts'
+import { traceFit } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import { type EmbeddingParams, type EmbeddingVerbs, trainingRows } from './_support.ts'
 import { EMBEDDING_PREDICT, type EmbeddingModel, type EmbeddingPredictChannels } from './channels.ts'
@@ -121,16 +122,18 @@ export function isomap(hyper: Partial<IsomapHyper> = {}): EmbeddingModel<IsomapH
           nNeighbors: int(2, 50, { default: h.nNeighbors, label: 'neighbours' }),
           nComponents: int(1, 3, { default: h.nComponents, label: 'dimensions' }),
         }),
-      fit: (data, h) => {
-        matrixView(data.x, 'isomap', { minSamples: 3 })
-        const { distances } = geodesicDistances(data.x, h.nNeighbors)
-        const { embedding, eigenvalues } = classicalMds(distances, h.nComponents)
-        return {
-          embedding,
-          data: trainingRows(data.x, 'isomap'),
-          objective: eigenvalues.reduce((a, v) => a + v, 0),
-        }
-      },
+      fit: (data, h, options) =>
+        // A closed form: the tape gets the run of the fit and its end.
+        traceFit('manifold/isomap', options ?? {}, () => {
+          matrixView(data.x, 'isomap', { minSamples: 3 })
+          const { distances } = geodesicDistances(data.x, h.nNeighbors)
+          const { embedding, eigenvalues } = classicalMds(distances, h.nComponents)
+          return {
+            embedding,
+            data: trainingRows(data.x, 'isomap'),
+            objective: eigenvalues.reduce((a, v) => a + v, 0),
+          }
+        }),
       chain: (p) => embeddingChain(p),
       verbs: (p, _h, query) => embeddingVerbs(p, 'isomap', query),
     },

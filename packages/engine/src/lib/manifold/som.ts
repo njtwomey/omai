@@ -11,7 +11,7 @@ import { geometry } from '../numerics/index.ts'
 import { permutation, subsample } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { SOM_FIT, SOM_PREDICT, type SomAnswers, type SomFitChannels, type SomPredictChannels } from './channels.ts'
 
 /** The state of a self-organising map: the node weights in row-major grid order, and the quantisation error. */
@@ -83,6 +83,7 @@ export function somAlgorithm(
         quantisationError: {
           description: 'the mean distance of the rows to their best-matching units',
           direction: 'lower',
+          quantity: 'objective',
         },
       },
       tensors: {
@@ -125,7 +126,9 @@ export function somAlgorithm(
       }
       return { weights, error: bestUnits(x, weights).error }
     },
-    done: (_s, t) => (t >= options.epochs ? 'completed' : undefined),
+    done: (s, t) => divergedIfNotFinite(s.error) ?? (t >= options.epochs ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the quantisation error is not finite' : `all ${options.epochs} epochs done`,
     observe: (s) => ({
       metrics: { quantisationError: s.error },
       tensors: {

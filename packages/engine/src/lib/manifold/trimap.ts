@@ -14,7 +14,7 @@ import { analyticObjective, type OptimiserShape, optimisers, type SmoothProblem 
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { asTensor, primalOf, type TensorLike, toArray, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import {
   drawIndices,
@@ -306,9 +306,9 @@ export function trimapAlgorithm(
     },
     schema: channels({
       metrics: {
-        loss: { description: 'the weighted triplet loss', direction: 'lower' },
+        loss: { description: 'the weighted triplet loss', direction: 'lower', quantity: 'objective' },
         violations: { description: 'triplets whose embedded order is wrong', direction: 'lower' },
-        gradNorm: { description: 'the norm of the gradient', direction: 'lower' },
+        gradNorm: { description: 'the norm of the gradient', direction: 'lower', quantity: 'stationarity' },
         lr: { description: 'the step size' },
       },
       tensors: { embedding: { role: 'state', description: 'the embedding', shape: ['n', 'k'] } },
@@ -349,7 +349,9 @@ export function trimapAlgorithm(
       const next = evaluate(y)
       return { ...s, y, vel, gain, lr: next.loss > s.loss + 1e-7 ? s.lr * 0.9 : s.lr * 1.01, ...next }
     },
-    done: (_s, t) => (t >= nIters ? 'completed' : undefined),
+    done: (s, t) => divergedIfNotFinite(s.loss, s.gradNorm) ?? (t >= nIters ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the loss or its gradient is not finite' : `all ${nIters} iterations done`,
     observe: (s) => ({
       metrics: { loss: s.loss, violations: s.violations, gradNorm: s.gradNorm, lr: s.lr },
       tensors: { embedding: { role: 'state', value: s.y.flat(), shape: [n, k] } },

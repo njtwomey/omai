@@ -46,7 +46,7 @@ omai-engine/linear	521	bf4752c025b1
 omai-engine/logic	435	babced02c9c7
 omai-engine/logic/ilp	65	e55805f239eb
 omai-engine/losses	220	5feb051d7a19
-omai-engine/manifold	105	2b90a0c9cb0e
+omai-engine/manifold	105	bf0fec73f7cf
 omai-engine/message-passing	414	8b5751ee2c2b
 omai-engine/metrics	351	6724ce0d0514
 omai-engine/mixture	51	e69db5c2b71e
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	23305	b89c41536906
+total	23305	1c4112c3addf

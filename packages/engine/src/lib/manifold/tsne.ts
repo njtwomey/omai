@@ -11,7 +11,7 @@ import { matrixView, observable, type TransformerAnswers } from '../learn/index.
 import { normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { type TensorLike, toArray } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import { type EmbeddingParams, type EmbeddingVerbs, pcaStart, trainingRows } from './_support.ts'
 import {
@@ -529,8 +529,16 @@ export function tsneAlgorithm(
     config: { learningRate: lr, earlyExaggeration: ex, exaggerationIter: exIter, dof, theta: sparse ? theta : null },
     schema: channels({
       metrics: {
-        kl: { description: 'the KL divergence between the data and embedding affinities', direction: 'lower' },
-        gradNorm: { description: 'the norm of the gain-scaled gradient (-1 before the first step)' },
+        kl: {
+          description: 'the KL divergence between the data and embedding affinities',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        gradNorm: {
+          description: 'the norm of the gain-scaled gradient',
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
       },
       tensors: { embedding: { role: 'state', description: 'the embedding', shape: ['n', 'k'] } },
     }),
@@ -576,9 +584,16 @@ export function tsneAlgorithm(
       }
       return { y: next, update, gains, kl, gradNorm: Math.sqrt(norm) }
     },
-    done: (s, t) => (minGrad > 0 && t % 50 === 0 && s.gradNorm <= minGrad ? 'converged' : undefined),
+    done: (s, t) =>
+      divergedIfNotFinite(s.kl, s.gradNorm) ??
+      (minGrad > 0 && t % 50 === 0 && s.gradNorm <= minGrad ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'diverged'
+        ? 'the divergence or its gradient is not finite'
+        : `the gradient norm, ${s.gradNorm}, is at most ${minGrad}`,
     observe: (s) => ({
-      metrics: { kl: s.kl, gradNorm: s.gradNorm === Number.MAX_VALUE ? -1 : s.gradNorm },
+      // There is no gradient before the first step.
+      metrics: { kl: s.kl, ...(s.gradNorm === Number.MAX_VALUE ? {} : { gradNorm: s.gradNorm }) },
       tensors: { embedding: { role: 'state', value: s.y.flat(), shape: [n, k] } },
     }),
     serialise: (s) => stateToJson(s),
