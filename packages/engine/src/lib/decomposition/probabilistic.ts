@@ -94,11 +94,16 @@ export function latentVerbs(p: LatentGaussianParams): LatentVerbs {
     }),
   )
   const covZ = k === 0 ? [] : toFlat(linalg.inv(inner))
-  const cov = latentCovariance(p)
-  const precision = toFlat(linalg.inv(cov))
-  const logdet = toFlat(linalg.slogdet(cov).logabsdet)[0] ?? 0
+  const density = (): { precision: number[]; logdet: number } => {
+    const cov = latentCovariance(p)
+    return { precision: toFlat(linalg.inv(cov)), logdet: toFlat(linalg.slogdet(cov).logabsdet)[0] ?? 0 }
+  }
+  // A model with no components, such as the empty first state of a session, may have no noise either and so no density:
+  // its covariance is inverted only when a score is asked for, and its transform is the empty [n, 0].
+  const known = k === 0 ? undefined : density()
   const logpdf = (x: TensorLike): number[] => {
     const m = matrixView(x, 'latent score', { nFeatures: d })
+    const { precision, logdet } = known ?? density()
     return Array.from({ length: m.n }, (_, i) => {
       let q = 0
       for (let a = 0; a < d; a++)

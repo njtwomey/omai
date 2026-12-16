@@ -100,6 +100,15 @@ describe('probabilistic PCA', () => {
     expect(Object.keys(probabilisticPca.with({ nComponents: 2 }).hyperSpace?.spaces ?? {})).toEqual(['nComponents'])
   })
 
+  it('a session runs from its empty first state with every path subscribed', () => {
+    const s = probabilisticPca.with({ nComponents: 2 }).session(data, { key: key(0), logs: 'all' })
+    expect(s.fittedAt(0).params.components).toEqual([])
+    expect(s.fittedAt(0).transform(data.x).shape).toEqual([80, 0])
+    s.advance()
+    expect(s.fittedAt(s.t).transform(data.x).shape).toEqual([80, 2])
+    expect(s.run().events.at(-1)).toMatchObject({ type: 'end', status: 'completed' })
+  })
+
   it('has PCA axes with loadings sqrt(ev - sigma^2) and isotropic noise', () => {
     const p = probabilisticPca.with({ nComponents: 2 }).fit(data).params
     const q = pca.with({ nComponents: 2 }).fit(data).params
