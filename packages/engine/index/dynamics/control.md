@@ -6,7 +6,7 @@ Control theory for steering dynamical systems: linear-quadratic regulators and e
 
 Part of [dynamics](../dynamics.md).
 
-- function `acker`: Ackermann's formula for single-input pole placement. `src/lib/dynamics/control/placement.ts:644` `omai-engine/dynamics/control`
+- function `acker`: Ackermann's formula for single-input pole placement. `src/lib/dynamics/control/placement.ts:648` `omai-engine/dynamics/control`
 - function `ddp`: Differential dynamic programming. `src/lib/dynamics/control/trajectory.ts:479` `omai-engine/dynamics/control`
 - function `directCollocation`: Direct collocation with the trapezoidal rule. `src/lib/dynamics/control/trajectory.ts:708` `omai-engine/dynamics/control`
 - function `dlqr`: The discrete-time linear-quadratic regulator. `src/lib/dynamics/control/optimal.ts:99` `omai-engine/dynamics/control`
@@ -25,7 +25,7 @@ Part of [dynamics](../dynamics.md).
 - algorithm `ilqrAlgorithm`: Iterative LQR trajectory optimisation. `src/lib/dynamics/control/trajectory.ts:271` `omai-engine/dynamics/control`
 - algorithm `mracAlgorithm`: Model-reference adaptive control loop. `src/lib/dynamics/control/adaptive.ts:135` `omai-engine/dynamics/control`
 - algorithm `pidLoopAlgorithm`: PID control loop on a plant. `src/lib/dynamics/control/pid.ts:194` `omai-engine/dynamics/control`
-- algorithm `placeAlgorithm`: Pole placement. `src/lib/dynamics/control/placement.ts:476` `omai-engine/dynamics/control`
+- algorithm `placeAlgorithm`: Pole placement. `src/lib/dynamics/control/placement.ts:480` `omai-engine/dynamics/control`
 - algorithm `pontryaginAlgorithm`: Optimal control by Pontryagin shooting. `src/lib/dynamics/control/indirect.ts:211` `omai-engine/dynamics/control`
 - algorithm `recedingHorizonAlgorithm`: Receding-horizon (model predictive) control. `src/lib/dynamics/control/predictive.ts:269` `omai-engine/dynamics/control`
 - algorithm `relayAutotuneAlgorithm`: Relay auto-tuning of a PID controller. `src/lib/dynamics/control/pid.ts:411` `omai-engine/dynamics/control`
