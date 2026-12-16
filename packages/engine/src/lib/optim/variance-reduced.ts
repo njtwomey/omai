@@ -8,7 +8,7 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { daxpy, idamax } from '../numerics/linalg/index.ts'
 import { randint } from '../random/index.ts'
 import type { Value } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, channels, type RunOptions, runAlgorithm, toleranceStop } from '../trace/index.ts'
 import { flatOf, vectorOf } from './_vector.ts'
 import { type FlatObjective, flatObjective, type MinimizeResult, type Parameters } from './minimize/objective.ts'
 import type { Prox } from './proximal.ts'
@@ -78,7 +78,7 @@ const SCHEMA = channels({
     change: { description: 'relative change of the iterate over the epoch', quantity: 'change' },
     evaluations: { description: 'term-gradient evaluations so far', quantity: 'evaluations' },
   },
-  tensors: { x: { role: 'param', description: 'iterate' } },
+  tensors: { x: { role: 'param', description: 'iterate', shape: ['n'] } },
 })
 
 interface Setup {
@@ -147,6 +147,8 @@ function algorithm(
     step: (state, ctx) => epoch(state, randint(ctx.key, [draws], 0, n).data as Int32Array),
     done: (state) =>
       !state.x.every(Number.isFinite) ? 'diverged' : state.epoch > 0 && state.change <= s.tol ? 'converged' : undefined,
+    reason: (state, _t, status) =>
+      status === 'converged' ? toleranceStop('change over an epoch below tolerance', state.change, s.tol) : undefined,
     observe: (state) => ({
       metrics: { loss: s.value(state.x), change: state.change, evaluations: state.evaluations },
       tensors: { x: { role: 'param', value: state.x } },

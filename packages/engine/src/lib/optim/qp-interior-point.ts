@@ -129,11 +129,15 @@ export function qpInteriorPointAlgorithm(qp: QpArrays, options: QpOptions = {}):
     schema: channels({
       metrics: {
         objective: { description: 'objective value', direction: 'lower', quantity: 'objective' },
-        dualResidual: { description: 'infinity norm of P x + q + A^T y + G^T z' },
+        dualResidual: {
+          description: 'infinity norm of P x + q + A^T y + G^T z',
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
         primalResidual: { description: 'infinity norm of the equality and inequality residuals' },
         mu: { description: 'complementarity s^T z / m' },
       },
-      tensors: { x: { role: 'param', description: 'current iterate' } },
+      tensors: { x: { role: 'param', description: 'current iterate', shape: ['n'] } },
     }),
     init: () => {
       // Start from the minimiser of 1/2 x^T P x + q^T x + 1/2 |G x - h|^2 subject to A x = b, then shift s and z inside.

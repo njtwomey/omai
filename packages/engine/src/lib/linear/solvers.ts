@@ -35,7 +35,15 @@ import {
   toVector,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  type RunOptions,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  toleranceStop,
+} from '../trace/index.ts'
 import { centre, type Design, interceptFor, matrixTensor, vectorTensor } from './design.ts'
 import { penaltyFactorsOf, projectOutUnpenalised } from './penalty-factor.ts'
 
@@ -453,11 +461,20 @@ export function irlsAlgorithm(problem: GlmDesignProblem, options: SolveOptions =
         change: { description: 'largest coefficient change, relative', quantity: 'change' },
         halvings: { description: 'step halvings' },
       },
-      tensors: { coef: { role: 'param', description: 'coefficients' } },
+      tensors: { coef: { role: 'param', description: 'coefficients', shape: [d] } },
     }),
     init: (k) => toState(inner.init(k)),
     step: (s, ctx) => toState(inner.step(fromState(s), ctx)),
-    done: (s) => (s.change <= (options.tol ?? 1e-10) ? 'converged' : undefined),
+    done: (s, t) =>
+      t > 0 && !Number.isFinite(s.objective)
+        ? 'diverged'
+        : s.change <= (options.tol ?? 1e-10)
+          ? 'converged'
+          : undefined,
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('relative change of the coefficients below tolerance', s.change, options.tol ?? 1e-10)
+        : undefined,
     observe: (state) => ({
       metrics: { objective: state.objective, change: state.change, halvings: state.halvings },
       tensors: { coef: { role: 'param', value: state.coef } },
@@ -493,7 +510,7 @@ function elasticNetIrlsAlgorithm(problem: GlmDesignProblem, options: SolveOption
         change: { description: 'largest coefficient change, relative', quantity: 'change' },
         halvings: { description: 'step halvings' },
       },
-      tensors: { coef: { role: 'param', description: 'coefficients' } },
+      tensors: { coef: { role: 'param', description: 'coefficients', shape: [x.d] } },
     }),
     init: () => {
       if (options.start !== undefined) {
@@ -559,7 +576,12 @@ function elasticNetIrlsAlgorithm(problem: GlmDesignProblem, options: SolveOption
       const change = first ? Infinity : delta / (1 + size)
       return { coef, intercept, objective, change, halvings }
     },
-    done: (state) => (state.change <= tol ? 'converged' : undefined),
+    done: (state, t) =>
+      t > 0 && !Number.isFinite(state.objective) ? 'diverged' : state.change <= tol ? 'converged' : undefined,
+    reason: (state, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('relative change of the coefficients below tolerance', state.change, tol)
+        : undefined,
     observe: (state) => ({
       metrics: { objective: state.objective, change: state.change, halvings: state.halvings },
       tensors: { coef: { role: 'param', value: state.coef } },

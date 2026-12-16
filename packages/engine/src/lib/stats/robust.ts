@@ -335,7 +335,7 @@ export function ransacAlgorithm<P, M>(
     config: { minSamples: m, residualThreshold: thr, maxTrials, stopProbability: stopP },
     schema: channels({
       metrics: {
-        inliers: { description: 'inliers of the best model so far', direction: 'higher' },
+        inliers: { description: 'inliers of the best model so far', direction: 'higher', quantity: 'objective' },
         required: { description: 'trials needed for the stop probability' },
         trialInliers: { description: 'inliers of the latest trial' },
       },
@@ -380,6 +380,12 @@ export function ransacAlgorithm<P, M>(
       return { trials: s.trials + 1, bestInliers: inliers, bestModel: fitted, bestScore: score, required, ...latest }
     },
     done: (s) => (s.trials >= Math.min(maxTrials, s.required) ? 'converged' : undefined),
+    reason: (s, _t, status) => {
+      if (status !== 'converged') return undefined
+      return s.required < maxTrials
+        ? `enough trials for the stop probability, given the ${s.bestInliers.length} inliers found (${s.required})`
+        : `the ${maxTrials} trials that maxTrials allows are done`
+    },
     observe: (s) => ({
       metrics: { inliers: s.bestInliers.length, required: s.required, trialInliers: s.lastInliers.length },
       tensors: {

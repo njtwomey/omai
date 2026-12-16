@@ -510,11 +510,12 @@ export function dualAscentAlgorithm(
     name: rho > 0 ? 'methodOfMultipliers' : 'dualAscent',
     config: configOf({ stepSize: alpha, augmented: rho, tol }),
     schema: vectorSchema({
+      gradient: false,
       metrics: {
-        violation: { description: '|A x - b|' },
+        violation: { description: '|A x - b|', direction: 'lower', quantity: 'stationarity' },
         dual: { description: 'Lagrangian at the inner minimiser (the dual function when not augmented)' },
       },
-      tensors: { y: { role: 'state', description: 'Lagrange multipliers' } },
+      tensors: { y: { role: 'state', description: 'Lagrange multipliers', shape: ['m'] } },
     }),
     init: () => {
       const x = Float64Array.from(obj.x0)

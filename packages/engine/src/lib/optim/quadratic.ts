@@ -7,7 +7,15 @@
 import { OmaiError } from '../base/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { type Tensor, type TensorLike, toVector } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm, runStatusOf } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  type RunOptions,
+  type RunStatus,
+  runAlgorithm,
+  runStatusOf,
+  toleranceStop,
+} from '../trace/index.ts'
 import { rethrowUnless } from './_catch.ts'
 import {
   boundVectorFrom,
@@ -419,11 +427,15 @@ export function boxQpAlgorithm(
     schema: channels({
       metrics: {
         loss: { description: 'objective value', direction: 'lower', quantity: 'objective' },
-        projectedGradient: { description: 'infinity norm of x - proj(x - grad)', quantity: 'stationarity' },
+        projectedGradient: {
+          description: 'infinity norm of x - proj(x - grad)',
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
         step: { description: 'accepted step along the projection arc', quantity: 'step' },
         active: { description: 'variables held at a bound' },
       },
-      tensors: { x: { role: 'param', description: 'current iterate' } },
+      tensors: { x: { role: 'param', description: 'current iterate', shape: ['n'] } },
     }),
     init: () => stateAt(project(x0 ?? new Float64Array(n), lo, hi), [], 0, 1),
     step: (s) => {
@@ -483,7 +495,11 @@ export function boxQpAlgorithm(
       }
       return s
     },
-    done: (s) => (s.projectedGradient <= tol ? 'converged' : Number.isFinite(s.value) ? undefined : 'diverged'),
+    done: (s) => (!Number.isFinite(s.value) ? 'diverged' : s.projectedGradient <= tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('projected gradient below tolerance', s.projectedGradient, tol)
+        : undefined,
     observe: (s) => ({
       metrics: { loss: s.value, projectedGradient: s.projectedGradient, step: s.step, active: s.active.length },
       tensors: { x: { role: 'param', value: s.x } },

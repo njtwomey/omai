@@ -7,7 +7,14 @@
 import { allFinite, OmaiError } from '../../base/index.ts'
 import { daxpy, ddot, dnrm2, dscal } from '../../numerics/linalg/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  type RunOptions,
+  type RunStatus,
+  runAlgorithm,
+  toleranceStop,
+} from '../../trace/index.ts'
 import { flatOf } from '../_vector.ts'
 import { jtv, jv, lstsqSvd, passiveLeastSquares } from './_least-squares.ts'
 import { type Bounds, boxOf } from './objective.ts'
@@ -122,10 +129,10 @@ function subsolve(
 const SCHEMA = channels({
   metrics: {
     cost: { description: 'half the sum of squared residuals', direction: 'lower', quantity: 'objective' },
-    optimality: { description: 'KKT violation', quantity: 'stationarity' },
+    optimality: { description: 'KKT violation', direction: 'lower', quantity: 'stationarity' },
     free: { description: 'free (passive) variables' },
   },
-  tensors: { x: { role: 'param', description: 'current solution' } },
+  tensors: { x: { role: 'param', description: 'current solution', shape: ['n'] } },
 })
 
 const observe = (s: ActiveSetState) => ({
@@ -247,6 +254,12 @@ function nnlsOf({ A, bv, m, n }: Problem, options: LinearLeastSquaresOptions): A
       }
     },
     done: (s) => (s.done ? 'converged' : undefined),
+    reason: (s, _t, status) => {
+      if (status !== 'converged') return undefined
+      return s.optimality <= tol
+        ? toleranceStop('largest violation of the optimality conditions below tolerance', s.optimality, tol)
+        : 'no variable can leave its bound and lower the cost'
+    },
     observe,
   }
 }
@@ -448,6 +461,12 @@ function bvlsOf(
       return { x, onBound, cost, optimality: opt, done: opt < tol || change < tol * cost, moves: s.moves + 1 }
     },
     done: (s) => (s.done ? 'converged' : undefined),
+    reason: (s, _t, status) => {
+      if (status !== 'converged') return undefined
+      return s.optimality <= tol
+        ? toleranceStop('largest violation of the optimality conditions below tolerance', s.optimality, tol)
+        : 'the cost stopped falling: its change is below tolerance relative to it'
+    },
     observe,
   }
 }

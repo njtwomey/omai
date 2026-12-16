@@ -22,7 +22,15 @@ import { r2Score } from '../metrics/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { dict, int } from '../space/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toArray, toFlat, zeros } from '../tensor/index.ts'
-import { type Algorithm, type ChannelTable, channels, type Steps, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type Steps,
+  stateFromJson,
+  stateToJson,
+  traceFit,
+} from '../trace/index.ts'
 import { contributionsOf, matrixTensor } from './_chains.ts'
 import { mm, pinvRows, thinSvd, tr } from './_linear.ts'
 import {
@@ -521,43 +529,44 @@ export function plsSvd(
       defaults: { nComponents: 2, scale: true },
       channels: { fit: NO_CHANNELS, predict: PLS_PREDICT },
       hyperSpace: (h) => dict({ nComponents: int(1, 20, { default: h.nComponents, label: 'components' }) }),
-      fit: (data, h) => {
-        const b = blocksOf(data, h.scale)
-        const p = b.x.z[0]?.length ?? 0
-        const q = b.y.z[0]?.length ?? 1
-        const limit = Math.min(b.x.z.length, p, q)
-        if (!(Number.isInteger(h.nComponents) && h.nComponents >= 1 && h.nComponents <= limit))
-          throw new OmaiError('value', `plsSvd: nComponents must be in 1..${limit}`)
-        const c = mm(tr(b.x.z), b.y.z)
-        const { u, vt } = thinSvd(Float64Array.from(c.flat()), p, q)
-        const xWeights: number[][] = []
-        const yWeights: number[][] = []
-        for (let j = 0; j < h.nComponents; j++) {
-          let xw = column(u, j)
-          let yw = vt[j] ?? []
-          const big = xw.reduce((bi, v, i) => (Math.abs(v) > Math.abs(xw[bi] ?? 0) ? i : bi), 0)
-          const sign = Math.sign(xw[big] ?? 1) || 1
-          xw = xw.map((v) => v * sign)
-          yw = yw.map((v) => v * sign)
-          xWeights.push(xw)
-          yWeights.push(yw)
-        }
-        return {
-          variant: 'svd',
-          xMean: b.x.mean,
-          yMean: b.y.mean,
-          xStd: b.x.std,
-          yStd: b.y.std,
-          xWeights: tr(xWeights),
-          yWeights: tr(yWeights),
-          xLoadings: [],
-          yLoadings: [],
-          xRotations: tr(xWeights),
-          yRotations: tr(yWeights),
-          correlations: [],
-          coef: [],
-        }
-      },
+      fit: (data, h, options) =>
+        traceFit('decomposition/pls-svd', options, () => {
+          const b = blocksOf(data, h.scale)
+          const p = b.x.z[0]?.length ?? 0
+          const q = b.y.z[0]?.length ?? 1
+          const limit = Math.min(b.x.z.length, p, q)
+          if (!(Number.isInteger(h.nComponents) && h.nComponents >= 1 && h.nComponents <= limit))
+            throw new OmaiError('value', `plsSvd: nComponents must be in 1..${limit}`)
+          const c = mm(tr(b.x.z), b.y.z)
+          const { u, vt } = thinSvd(Float64Array.from(c.flat()), p, q)
+          const xWeights: number[][] = []
+          const yWeights: number[][] = []
+          for (let j = 0; j < h.nComponents; j++) {
+            let xw = column(u, j)
+            let yw = vt[j] ?? []
+            const big = xw.reduce((bi, v, i) => (Math.abs(v) > Math.abs(xw[bi] ?? 0) ? i : bi), 0)
+            const sign = Math.sign(xw[big] ?? 1) || 1
+            xw = xw.map((v) => v * sign)
+            yw = yw.map((v) => v * sign)
+            xWeights.push(xw)
+            yWeights.push(yw)
+          }
+          return {
+            variant: 'svd',
+            xMean: b.x.mean,
+            yMean: b.y.mean,
+            xStd: b.x.std,
+            yStd: b.y.std,
+            xWeights: tr(xWeights),
+            yWeights: tr(yWeights),
+            xLoadings: [],
+            yLoadings: [],
+            xRotations: tr(xWeights),
+            yRotations: tr(yWeights),
+            correlations: [],
+            coef: [],
+          }
+        }),
       chain: plsChain,
       verbs: (p, _h, chain) => plsVerbs(p, chain),
     },

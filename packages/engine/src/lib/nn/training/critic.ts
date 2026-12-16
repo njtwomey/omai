@@ -46,9 +46,14 @@ export type CriticPath = AlternatingPath<'critic'> | 'critic/estimate' | 'critic
 export const criticContract: Contract<AlternatingState, CriticPath> = defineContract({
   'player/critic/loss': scalar({
     description: 'the critic’s loss at its last update, penalty included',
+    direction: 'lower',
     quantity: 'objective',
   }),
-  'player/critic/gradNorm': scalar({ description: 'the norm of the critic’s gradient', quantity: 'stationarity' }),
+  'player/critic/gradNorm': scalar({
+    description: 'the norm of the critic’s gradient',
+    direction: 'lower',
+    quantity: 'stationarity',
+  }),
   'schedule/round': scalar({ description: 'updates taken' }),
   'critic/estimate': scalar({ description: 'the critic’s estimate E f(real) - E f(fake) on the whole samples' }),
   'critic/slope': scalar({ description: 'the mean norm of the critic’s input gradient at the generated samples' }),

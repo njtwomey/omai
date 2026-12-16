@@ -9,9 +9,17 @@
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { type LearnData, matrixView, observable, type RegressorAnswers, requireTargets } from '../learn/index.ts'
+import { slogdet } from '../numerics/linalg/index.ts'
 import { dict, int } from '../space/index.ts'
-import { asTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { asTensor, fromStorage, item, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  stateFromJson,
+  stateToJson,
+  toleranceStop,
+} from '../trace/index.ts'
 import { outputsChain } from './_chains.ts'
 import { inverseOf, nested } from './_cov.ts'
 import {
@@ -201,6 +209,11 @@ export function surAlgorithm(
     config: { equations: options.equations ?? 'all', fitIntercept: sys.fitIntercept, tol } as Json,
     schema: channels({
       metrics: {
+        objective: {
+          description: 'the log determinant of the covariance of the residuals across equations',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         change: { description: 'the largest change of the coefficients', direction: 'lower', quantity: 'change' },
       },
       tensors: {
@@ -224,9 +237,16 @@ export function surAlgorithm(
         change: maxOf(beta.map((v, j) => Math.abs(v - (s.beta[j] ?? 0)))),
       }
     },
-    done: (s) => (s.iteration > 0 && s.change <= tol ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.beta) ?? (s.iteration > 0 && s.change <= tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('largest change of the coefficients below tolerance', s.change, tol)
+        : undefined,
     observe: (s) => ({
-      metrics: { change: Number.isFinite(s.change) ? s.change : 0 },
+      metrics: {
+        objective: item(slogdet(fromStorage(residualCovariance(sys, s.beta), [k, k], 'float64')).logabsdet as Tensor),
+        change: Number.isFinite(s.change) ? s.change : 0,
+      },
       tensors: {
         parameters: { role: 'param', value: s.beta, shape: [total] },
         sigma: { role: 'state', value: s.sigma.flat(), shape: [k, k] },

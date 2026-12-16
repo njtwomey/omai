@@ -21,7 +21,15 @@ import {
   toFlat,
   toVector,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type RunOptions,
+  type RunStatus,
+  runAlgorithm,
+  toleranceStop,
+} from '../trace/index.ts'
 import { rethrowUnless } from './_catch.ts'
 import { type DenseMatrix, flatOf } from './_vector.ts'
 import { admmAlgorithm } from './admm.ts'
@@ -107,7 +115,7 @@ const PURSUIT_SCHEMA = channels({
     residualNorm: { description: 'norm of the residual y - D x', direction: 'lower' },
     supportSize: { description: 'number of selected atoms' },
   },
-  tensors: { x: { role: 'param', description: 'coefficients' } },
+  tensors: { x: { role: 'param', description: 'coefficients', shape: ['k'] } },
   messages: { select: { description: 'the atom selected in this iteration' } },
 })
 
@@ -196,7 +204,7 @@ export function matchingPursuitAlgorithm(
             : undefined
       return { x, residual, support, residualNorm: rn, history: [...s.history, rn], ...(stop ? { stop } : {}) }
     },
-    done: (s) => s.stop?.status,
+    done: (s) => divergedIfNotFinite(s.residualNorm) ?? s.stop?.status,
     reason: (s) => s.stop?.message,
     observe: observePursuit,
   }
@@ -322,7 +330,7 @@ export function orthogonalMatchingPursuitAlgorithm(
             : undefined
       return { x, residual, support, residualNorm: rn, history: [...s.history, rn], ...(stop ? { stop } : {}) }
     },
-    done: (s) => s.stop?.status,
+    done: (s) => divergedIfNotFinite(s.residualNorm) ?? s.stop?.status,
     reason: (s) => s.stop?.message,
     observe: observePursuit,
   }
@@ -412,7 +420,7 @@ export function cosampAlgorithm(
             : undefined
       return { x, residual, support: keep, residualNorm: rn, history: [...s.history, rn], ...(stop ? { stop } : {}) }
     },
-    done: (s) => s.stop?.status,
+    done: (s) => divergedIfNotFinite(s.residualNorm) ?? s.stop?.status,
     reason: (s) => s.stop?.message,
     observe: observePursuit,
   }
@@ -531,7 +539,7 @@ export function iterativeHardThresholdingAlgorithm(
         ...(stop ? { stop } : {}),
       }
     },
-    done: (s) => s.stop?.status,
+    done: (s) => divergedIfNotFinite(s.residualNorm) ?? s.stop?.status,
     reason: (s) => s.stop?.message,
     observe: observePursuit,
   }
@@ -810,7 +818,7 @@ export function lassoCoordinateDescentAlgorithm(
         gap: { description: 'duality gap' },
         maxUpdate: { description: 'largest coordinate change in the sweep', quantity: 'change' },
       },
-      tensors: { x: { role: 'param', description: 'coefficients' } },
+      tensors: { x: { role: 'param', description: 'coefficients', shape: ['k'] } },
     }),
     init: () => {
       const x = Float64Array.from(options.x0 === undefined ? new Float64Array(d.cols) : toVector(options.x0, 'lasso'))
@@ -844,7 +852,9 @@ export function lassoCoordinateDescentAlgorithm(
       const gap = small ? dualityGap(x, r) : Infinity
       return { x, residual: r, gap, maxUpdate, objective: objective(x, r) }
     },
-    done: (s) => (s.gap <= tol ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.objective) ?? (s.gap <= tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('duality gap below tolerance', s.gap, tol) : undefined,
     observe: (s) => ({
       metrics: { objective: s.objective, gap: s.gap, maxUpdate: s.maxUpdate },
       tensors: { x: { role: 'param', value: s.x } },
@@ -933,7 +943,7 @@ export function lassoCoordinateDescentGramAlgorithm(
         gap: { description: 'duality gap' },
         maxUpdate: { description: 'largest coordinate change in the sweep', quantity: 'change' },
       },
-      tensors: { x: { role: 'param', description: 'coefficients' } },
+      tensors: { x: { role: 'param', description: 'coefficients', shape: ['k'] } },
     }),
     init: () => {
       const x = Float64Array.from(options.x0 === undefined ? new Float64Array(k) : toVector(options.x0, 'lasso'))
@@ -965,7 +975,9 @@ export function lassoCoordinateDescentGramAlgorithm(
       const gap = small ? dualityGap(x, qx) : Infinity
       return { x, qx, gap, maxUpdate, objective: objective(x, qx) }
     },
-    done: (s) => (s.gap <= tol ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.objective) ?? (s.gap <= tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('duality gap below tolerance', s.gap, tol) : undefined,
     observe: (s) => ({
       metrics: { objective: s.objective, gap: s.gap, maxUpdate: s.maxUpdate },
       tensors: { x: { role: 'param', value: s.x } },

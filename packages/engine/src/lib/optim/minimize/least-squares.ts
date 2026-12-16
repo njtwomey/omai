@@ -84,7 +84,7 @@ export interface LeastSquaresResult extends MinimizeResult {
 }
 
 const SCHEMA_EXTRA: { readonly metrics: Readonly<Record<string, MetricChannel>> } = {
-  metrics: { cost: { description: 'half the sum of squared residuals', quantity: 'objective' } },
+  metrics: { cost: { description: 'half the sum of squared residuals', direction: 'lower', quantity: 'objective' } },
 }
 
 /** Options of {@link gaussNewton}. */

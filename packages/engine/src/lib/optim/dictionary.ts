@@ -9,7 +9,15 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { ddot, dnrm2, lstsq, svd } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../random/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type RunOptions,
+  type RunStatus,
+  runAlgorithm,
+  toleranceStop,
+} from '../trace/index.ts'
 import type { DenseMatrix } from './_vector.ts'
 import { lassoCoordinateDescent, orthogonalMatchingPursuit } from './sparse.ts'
 
@@ -135,10 +143,10 @@ export interface DictionaryResult {
 
 const DICT_SCHEMA = channels({
   metrics: {
-    error: { description: 'Frobenius norm of X - code @ dictionary', direction: 'lower' },
+    error: { description: 'Frobenius norm of X - code @ dictionary', direction: 'lower', quantity: 'objective' },
     change: { description: 'relative change of the error', quantity: 'change' },
   },
-  tensors: { dictionary: { role: 'param', description: 'atoms as rows' } },
+  tensors: { dictionary: { role: 'param', description: 'atoms as rows', shape: ['k', 'm'] } },
 })
 
 function reconstructionError(X: DenseMatrix, dictionary: Float64Array, code: Float64Array, k: number): number {
@@ -277,7 +285,11 @@ export function ksvdAlgorithm(
       const error = reconstructionError(X, dictionary, code, k)
       return { dictionary, code, error, change: step(s.error, error) }
     },
-    done: (s) => (s.change <= tol ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.error) ?? (s.change <= tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('change of the reconstruction error below tolerance', s.change, tol)
+        : undefined,
     observe: (s) => ({
       metrics: { error: s.error, change: s.change },
       tensors: { dictionary: { role: 'param', value: s.dictionary, shape: [k, m] } },
@@ -399,7 +411,11 @@ export function modAlgorithm(
       const error = reconstructionError(X, dictionary, recoded, k)
       return { dictionary, code: recoded, error, change: step(s.error, error) }
     },
-    done: (s) => (s.change <= tol ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.error) ?? (s.change <= tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('change of the reconstruction error below tolerance', s.change, tol)
+        : undefined,
     observe: (s) => ({
       metrics: { error: s.error, change: s.change },
       tensors: { dictionary: { role: 'param', value: s.dictionary, shape: [k, m] } },
@@ -524,7 +540,11 @@ export function onlineDictionaryLearningAlgorithm(
       const error = reconstructionError(X, dictionary, full, k)
       return { dictionary, code: full, error, change: step(s.error, error), a, b }
     },
-    done: (s) => (s.change <= (options.tol ?? 0) ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.error) ?? (s.change <= (options.tol ?? 0) ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('change of the reconstruction error below tolerance', s.change, options.tol ?? 0)
+        : undefined,
     observe: (s) => ({
       metrics: { error: s.error, change: s.change },
       tensors: { dictionary: { role: 'param', value: s.dictionary, shape: [k, m] } },

@@ -23,7 +23,14 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  type RunOptions,
+  type RunStatus,
+  runAlgorithm,
+  toleranceStop,
+} from '../trace/index.ts'
 import { emd, sinkhorn } from './transport.ts'
 
 /** The pointwise loss L(c1, c2) between structure entries: squared or Kullback-Leibler. */
@@ -160,7 +167,7 @@ export function gromovWassersteinAlgorithm(
         step: { description: 'line-search step', quantity: 'step' },
         change: { description: 'absolute change of the loss', quantity: 'change' },
       },
-      tensors: { plan: { role: 'param', description: 'transport plan' } },
+      tensors: { plan: { role: 'param', description: 'transport plan', shape: ['n', 'm'] } },
     }),
     init: () => {
       const plan = s0.start(options.g0)
@@ -185,6 +192,12 @@ export function gromovWassersteinAlgorithm(
     },
     done: (s) =>
       s.change < tolAbs || (s.loss !== 0 && s.change / Math.abs(s.loss) < tolRel) ? 'converged' : undefined,
+    reason: (s, _t, status) => {
+      if (status !== 'converged') return undefined
+      return s.change < tolAbs
+        ? toleranceStop('change of the loss below tolerance', s.change, tolAbs)
+        : toleranceStop('relative change of the loss below tolerance', s.change / Math.abs(s.loss), tolRel)
+    },
     observe: (s) => ({
       metrics: { loss: s.loss, step: s.step, change: s.change },
       tensors: { plan: { role: 'param', value: s.plan } },
@@ -283,7 +296,7 @@ export function entropicGromovWassersteinAlgorithm(
         loss: { description: 'GW discrepancy of the plan', direction: 'lower', quantity: 'objective' },
         change: { description: 'Frobenius change of the plan', quantity: 'change' },
       },
-      tensors: { plan: { role: 'param', description: 'transport plan' } },
+      tensors: { plan: { role: 'param', description: 'transport plan', shape: ['n', 'm'] } },
     }),
     init: () => {
       const plan = s0.start(options.g0)
@@ -298,6 +311,8 @@ export function entropicGromovWassersteinAlgorithm(
       return { plan, loss: s0.lossOf(plan), step: 1, change: Math.sqrt(change) }
     },
     done: (s) => (s.change <= tol ? 'converged' : Number.isNaN(s.change) ? 'diverged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('change of the plan below tolerance', s.change, tol) : undefined,
     observe: (s) => ({
       metrics: { loss: s.loss, change: s.change },
       tensors: { plan: { role: 'param', value: s.plan } },

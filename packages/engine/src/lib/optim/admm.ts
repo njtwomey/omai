@@ -21,7 +21,14 @@ import {
   toVector,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  type RunOptions,
+  type RunStatus,
+  runAlgorithm,
+  toleranceStop,
+} from '../trace/index.ts'
 import { flatOf } from './_vector.ts'
 import { type Prox, proxL1 } from './proximal.ts'
 
@@ -118,13 +125,13 @@ const SCHEMA = channels({
   metrics: {
     objective: { description: 'f(x) + g(z)', direction: 'lower', quantity: 'objective' },
     primalResidual: { description: '|A x + B z - c|' },
-    dualResidual: { description: '|rho A^T B (z - z_prev)|' },
+    dualResidual: { description: '|rho A^T B (z - z_prev)|', direction: 'lower', quantity: 'stationarity' },
     rho: { description: 'penalty parameter' },
   },
   tensors: {
-    x: { role: 'param', description: 'x iterate' },
-    z: { role: 'state', description: 'z iterate' },
-    u: { role: 'state', description: 'scaled dual variable' },
+    x: { role: 'param', description: 'x iterate', shape: ['n'] },
+    z: { role: 'state', description: 'z iterate', shape: ['m'] },
+    u: { role: 'state', description: 'scaled dual variable', shape: ['m'] },
   },
 })
 
@@ -211,6 +218,10 @@ export function admmAlgorithm(problem: AdmmProblem, options: AdmmOptions = {}): 
         : Number.isNaN(s.primalResidual)
           ? 'diverged'
           : undefined,
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('primal residual below tolerance, and the dual residual too', s.primalResidual, s.epsPrimal)
+        : undefined,
     observe: (s) => ({
       metrics: {
         objective: s.objective,
@@ -423,15 +434,26 @@ export function consensusAdmmAlgorithm(
   const absTol = options.absTol ?? 1e-9
   const relTol = options.relTol ?? 1e-9
   const shaped = (v: ArrayLike<number>): Value => fromStorage(Float64Array.from(v), shape, 'float64')
+  /** The two tolerances of the stop test at a state (Boyd et al. section 3.3.1). */
+  const thresholds = (s: ConsensusState): { primal: number; dual: number } => {
+    let xn = 0
+    for (const x of s.xs) xn += dnrm2(x) ** 2
+    let un = 0
+    for (const u of s.us) un += dnrm2(u) ** 2
+    return {
+      primal: Math.sqrt(n * N) * absTol + relTol * Math.max(Math.sqrt(xn), Math.sqrt(N) * dnrm2(s.z)),
+      dual: Math.sqrt(n * N) * absTol + relTol * rho * Math.sqrt(un),
+    }
+  }
   return {
     name: 'consensusAdmm',
     config: { rho, terms: N, absTol, relTol } as Json,
     schema: channels({
       metrics: {
         primalResidual: { description: 'sqrt(sum_i |x_i - z|^2)' },
-        dualResidual: { description: 'sqrt(N) rho |z - z_prev|' },
+        dualResidual: { description: 'sqrt(N) rho |z - z_prev|', direction: 'lower', quantity: 'stationarity' },
       },
-      tensors: { z: { role: 'param', description: 'consensus variable' } },
+      tensors: { z: { role: 'param', description: 'consensus variable', shape: ['m'] } },
     }),
     init: () => {
       const z = Float64Array.from(start.data)
@@ -455,14 +477,18 @@ export function consensusAdmmAlgorithm(
       return { xs, us, z, primalResidual: Math.sqrt(pr), dualResidual: Math.sqrt(N) * rho * dnrm2(daxpy(-1, s.z, z)) }
     },
     done: (s) => {
-      let xn = 0
-      for (const x of s.xs) xn += dnrm2(x) ** 2
-      let un = 0
-      for (const u of s.us) un += dnrm2(u) ** 2
-      const epsP = Math.sqrt(n * N) * absTol + relTol * Math.max(Math.sqrt(xn), Math.sqrt(N) * dnrm2(s.z))
-      const epsD = Math.sqrt(n * N) * absTol + relTol * rho * Math.sqrt(un)
-      return s.primalResidual <= epsP && s.dualResidual <= epsD ? 'converged' : undefined
+      if (Number.isNaN(s.primalResidual)) return 'diverged'
+      const { primal, dual } = thresholds(s)
+      return s.primalResidual <= primal && s.dualResidual <= dual ? 'converged' : undefined
     },
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop(
+            'primal residual below tolerance, and the dual residual too',
+            s.primalResidual,
+            thresholds(s).primal,
+          )
+        : undefined,
     observe: (s) => ({
       metrics: { primalResidual: s.primalResidual, dualResidual: s.dualResidual },
       tensors: { z: { role: 'param', value: s.z, shape } },

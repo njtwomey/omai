@@ -310,8 +310,12 @@ export function nsga2Algorithm(f: VectorObjective, x0: Parameters, options: Nsga
         feasible: { description: 'feasible members' },
       },
       tensors: {
-        objectives: { role: 'state', description: 'objective vectors of the population [N, m]' },
-        population: { role: 'param', description: 'variables of the population [N, n]' },
+        objectives: {
+          role: 'state',
+          description: 'objective vectors of the population [N, m]',
+          shape: ['population', 'objectives'],
+        },
+        population: { role: 'param', description: 'variables of the population [N, n]', shape: ['population', 'n'] },
       },
     }),
     init: (key) => {

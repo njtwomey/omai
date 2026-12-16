@@ -9,7 +9,7 @@ import { daxpy, ddot, dnrm2 } from '../numerics/linalg/index.ts'
 import { asOperator, type CsrMatrix, type LinearOperator } from '../numerics/sparse/index.ts'
 import { key, normal } from '../random/index.ts'
 import { asTensor, fromStorage, item, primalOf, type TensorLike, type Value } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, divergedIfNotFinite, runAlgorithm } from '../trace/index.ts'
 import { flatOf } from './_vector.ts'
 import {
   configOf,
@@ -363,11 +363,16 @@ export function chambollePockAlgorithm(
     name: 'chambollePock',
     config: configOf({ tau, sigma, theta, tol, m, n }),
     schema: vectorSchema({
+      gradient: false,
       metrics: {
         primalResidual: { description: 'primal residual |(x - x+) / tau - K^T (y - y+)|' },
-        dualResidual: { description: 'dual residual |(y - y+) / sigma - K (x - x+)|' },
+        dualResidual: {
+          description: 'dual residual |(y - y+) / sigma - K (x - x+)|',
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
       },
-      tensors: { y: { role: 'state', description: 'dual variable' } },
+      tensors: { y: { role: 'state', description: 'dual variable', shape: ['m'] } },
     }),
     init: () => {
       const x = flatOf(asTensor(x0))
@@ -430,7 +435,7 @@ export function chambollePockAlgorithm(
         ...(stop === undefined ? {} : { stop }),
       }
     },
-    done: (s) => (s.stop !== undefined ? s.stop.status : undefined),
+    done: (s) => divergedIfNotFinite(s.x, s.y) ?? s.stop?.status,
     reason: vectorReason,
     observe: (s) =>
       observeVector(s, {

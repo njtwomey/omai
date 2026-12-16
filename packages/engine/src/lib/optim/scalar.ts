@@ -182,11 +182,13 @@ export function bracketAlgorithm(
     done: (s) =>
       exhausted(s) ? 'failed' : s.found || !(s.fc < s.fb) ? (validBracket(s) ? 'converged' : 'failed') : undefined,
     reason: (s, _t, status) =>
-      status !== 'failed'
-        ? undefined
-        : exhausted(s)
-          ? `no bracket found in ${maxiter} iterations`
-          : 'the points found do not bracket a minimum',
+      status === 'converged'
+        ? 'three points bracket a minimum'
+        : status !== 'failed'
+          ? undefined
+          : exhausted(s)
+            ? `no bracket found in ${maxiter} iterations`
+            : 'the points found do not bracket a minimum',
     serialise: (s) => ({
       xa: numberToJson(s.xa),
       xb: numberToJson(s.xb),
@@ -438,7 +440,9 @@ export function brentAlgorithm(f: ScalarFunction, options: ScalarOptions = {}): 
         internal: { w, v, fw, fv, deltax, rat },
       }
     },
-    done: (s) => (s.done ? 'converged' : Number.isNaN(s.fx) ? 'diverged' : undefined),
+    done: (s) => (Number.isNaN(s.fx) ? 'diverged' : s.done ? 'converged' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'converged' ? 'the interval about the best point is within the tolerance' : undefined,
     observe,
   }
 }
@@ -499,7 +503,9 @@ export function goldenAlgorithm(f: ScalarFunction, options: ScalarOptions = {}):
       }
       return state({ x0, x1, x2, x3, f1, f2 }, s.nfev + 1, 'golden')
     },
-    done: (s) => (s.done ? 'converged' : Number.isNaN(s.fx) ? 'diverged' : undefined),
+    done: (s) => (Number.isNaN(s.fx) ? 'diverged' : s.done ? 'converged' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'converged' ? 'the interval about the best point is within the tolerance' : undefined,
     observe,
   }
 }
@@ -622,6 +628,8 @@ export function fminboundAlgorithm(f: ScalarFunction, options: ScalarOptions = {
       }
     },
     done: (s) => (Number.isNaN(s.fx) ? 'diverged' : s.done ? 'converged' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'converged' ? 'the interval about the best point is within the tolerance' : undefined,
     observe,
   }
 }

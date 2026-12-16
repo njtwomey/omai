@@ -14,6 +14,7 @@ import type { SpaceValue } from '../space/index.ts'
 import {
   type Algorithm,
   channels,
+  divergedIfNotFinite,
   type ModeSpec,
   type ModeTable,
   modes,
@@ -165,6 +166,7 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem>(spec
     init: (k) => wrap(inner.init(k)),
     step: (s, ctx) => wrap(inner.step(s.solver, ctx)),
     done: (s, t) => {
+      if (!Number.isFinite(reached(s).value)) return 'diverged'
       const status = inner.done?.(s.solver, t)
       if (status !== undefined) return status
       return infNorm(reached(s).grad) <= spec.tol ? 'converged' : undefined
@@ -302,9 +304,10 @@ export function slotted<S extends { readonly solver: unknown }>(spec: SlottedSpe
       return wrap(reachedAt(next, Math.sqrt(moved)))
     },
     done: (s, t) =>
-      (mode === 'closed-form' ? t >= 1 : infNorm((s.solver as SolverReached).grad) <= spec.tol)
+      divergedIfNotFinite((s.solver as SolverReached).value) ??
+      ((mode === 'closed-form' ? t >= 1 : infNorm((s.solver as SolverReached).grad) <= spec.tol)
         ? 'converged'
-        : undefined,
+        : undefined),
     reason: (s, _t, status) => {
       if (status !== 'converged') return undefined
       if (mode === 'closed-form') return 'closed-form solution: one step'

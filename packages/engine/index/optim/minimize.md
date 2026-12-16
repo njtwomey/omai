@@ -7,22 +7,22 @@ Minimisation of functions of parameter trees, scipy.optimize style: the `minimiz
 Part of [optim](../optim.md).
 
 - function `bfgs`: BFGS minimisation, a port of scipy's, gradients by autodiff. `src/lib/optim/minimize/quasi-newton.ts:262` `omai-engine/optim`
-- function `cmaes`: Covariance matrix adaptation evolution strategy. `src/lib/optim/minimize/cmaes.ts:329` `omai-engine/optim`
+- function `cmaes`: Covariance matrix adaptation evolution strategy. `src/lib/optim/minimize/cmaes.ts:330` `omai-engine/optim`
 - function `curveFit`: Fit a parametric curve to data by nonlinear least squares. `src/lib/optim/minimize/least-squares.ts:330` `omai-engine/optim`
-- function `differentialEvolution`: Population-based global minimiser. `src/lib/optim/minimize/differential-evolution.ts:463` `omai-engine/optim`
+- function `differentialEvolution`: Population-based global minimiser. `src/lib/optim/minimize/differential-evolution.ts:469` `omai-engine/optim`
 - function `lbfgs`: L-BFGS minimisation without bounds. `src/lib/optim/minimize/quasi-newton.ts:509` `omai-engine/optim`
-- function `lbfgsb`: L-BFGS-B minimisation under box bounds. `src/lib/optim/minimize/lbfgsb.ts:584` `omai-engine/optim`
+- function `lbfgsb`: L-BFGS-B minimisation under box bounds. `src/lib/optim/minimize/lbfgsb.ts:588` `omai-engine/optim`
 - function `leastSquares`: Nonlinear least squares, scipy style, with bounds and robust losses. `src/lib/optim/minimize/least-squares.ts:274` `omai-engine/optim`
-- function `minimize`: Minimise an objective scipy-style with a method chosen by value. `src/lib/optim/minimize/minimizer.ts:134` `omai-engine/optim`
-- function `nelderMead`: Derivative-free Nelder-Mead simplex minimiser. `src/lib/optim/minimize/derivative-free.ts:294` `omai-engine/optim`
+- function `minimize`: Minimise an objective scipy-style with a method chosen by value. `src/lib/optim/minimize/minimizer.ts:138` `omai-engine/optim`
+- function `nelderMead`: Derivative-free Nelder-Mead simplex minimiser. `src/lib/optim/minimize/derivative-free.ts:297` `omai-engine/optim`
 - function `newton`: Newton's method with modified Cholesky and line search. `src/lib/optim/minimize/newton.ts:254` `omai-engine/optim`
 
 - algorithm `augmentedLagrangianAlgorithm`: Augmented Lagrangian constrained optimisation. `src/lib/optim/minimize/penalty.ts:395` `omai-engine/optim`
 - algorithm `barrierMethodAlgorithm`: Log-barrier interior-point method. `src/lib/optim/minimize/penalty.ts:274` `omai-engine/optim`
-- algorithm `basinHoppingAlgorithm`: Basin hopping global optimisation. `src/lib/optim/minimize/global.ts:326` `omai-engine/optim`
-- algorithm `bvlsAlgorithm`: Bounded-variable least squares. `src/lib/optim/minimize/least-squares-linear.ts:324` `omai-engine/optim`
+- algorithm `basinHoppingAlgorithm`: Basin hopping global optimisation. `src/lib/optim/minimize/global.ts:327` `omai-engine/optim`
+- algorithm `bvlsAlgorithm`: Bounded-variable least squares. `src/lib/optim/minimize/least-squares-linear.ts:337` `omai-engine/optim`
 - algorithm `cobylaAlgorithm`: COBYLA derivative-free constrained optimisation. `src/lib/optim/minimize/cobyla.ts:179` `omai-engine/optim`
-- algorithm `compassSearchAlgorithm`: Compass (pattern) search. `src/lib/optim/minimize/pattern-search.ts:256` `omai-engine/optim`
+- algorithm `compassSearchAlgorithm`: Compass (pattern) search. `src/lib/optim/minimize/pattern-search.ts:257` `omai-engine/optim`
 - algorithm `conjugateGradientAlgorithm`: Nonlinear conjugate gradients. `src/lib/optim/minimize/gradient.ts:261` `omai-engine/optim`
 - algorithm `coordinateDescentAlgorithm`: Coordinate descent. `src/lib/optim/minimize/gradient.ts:429` `omai-engine/optim`
 - algorithm `dogboxAlgorithm`: Dogbox bounded nonlinear least squares. `src/lib/optim/minimize/least-squares-bounded.ts:168` `omai-engine/optim`
@@ -36,7 +36,7 @@ Part of [optim](../optim.md).
 - algorithm `minimizer`: Turn a gradient transformation into a steppable minimising Algorithm. `src/lib/optim/minimize/minimizer.ts:51` `omai-engine/optim`
 - algorithm `mirrorDescentAlgorithm`: Mirror descent. `src/lib/optim/minimize/convex.ts:310` `omai-engine/optim`
 - algorithm `newtonCgAlgorithm`: Truncated Newton (Newton-CG). `src/lib/optim/minimize/newton.ts:297` `omai-engine/optim`
-- algorithm `nnlsAlgorithm`: Non-negative least squares (Lawson-Hanson). `src/lib/optim/minimize/least-squares-linear.ts:154` `omai-engine/optim`
+- algorithm `nnlsAlgorithm`: Non-negative least squares (Lawson-Hanson). `src/lib/optim/minimize/least-squares-linear.ts:161` `omai-engine/optim`
 - algorithm `owlqnAlgorithm`: OWL-QN for L1-penalised objectives. `src/lib/optim/minimize/owlqn.ts:131` `omai-engine/optim`
 - algorithm `particleSwarmAlgorithm`: Particle swarm optimisation. `src/lib/optim/minimize/particle-swarm.ts:86` `omai-engine/optim`
 - algorithm `penaltyMethodAlgorithm`: Quadratic penalty method. `src/lib/optim/minimize/penalty.ts:139` `omai-engine/optim`

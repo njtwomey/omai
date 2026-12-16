@@ -42,7 +42,7 @@ omai-engine/kernels	143	a1eda9cf86d6
 omai-engine/learn	948	e010607fb41d
 omai-engine/learn/model-selection	164	437cf9b61454
 omai-engine/learn/preprocessing	143	5bfaec7734c0
-omai-engine/linear	520	3a7a98ecd19d
+omai-engine/linear	521	bf4752c025b1
 omai-engine/logic	435	babced02c9c7
 omai-engine/logic/ilp	65	e55805f239eb
 omai-engine/losses	220	5feb051d7a19
@@ -66,7 +66,7 @@ omai-engine/numerics/roots	55	4ca0cee48512
 omai-engine/numerics/sparse	81	11de7867cef2
 omai-engine/numerics/spatial	59	436ba082df4e
 omai-engine/numerics/special	81	07a615ede25e
-omai-engine/optim	889	b3b3dd38c066
+omai-engine/optim	890	570a80f99db0
 omai-engine/patterns	63	d3340c16b350
 omai-engine/pgm	618	6db249c97295
 omai-engine/pgm/causal	59	1dc2cc4bcf4f
@@ -105,7 +105,7 @@ omai-engine/tensor	263	cbfc4a8636d0
 omai-engine/text	366	79c2199d3d63
 omai-engine/text/subword	32	544e2a9ad3ce
 omai-engine/timeseries	307	1985fc660de6
-omai-engine/trace	254	b2e9d8b44977
+omai-engine/trace	257	ab1f11c093b7
 omai-engine/trees	243	4dfb6ee79f92
 omai-engine/tune	172	635c26ee3445
 omai-engine/vision	347	d064cb45a23c
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	22799	bb3dbae12092
+total	22804	3e2412328444

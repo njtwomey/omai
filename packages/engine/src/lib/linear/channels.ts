@@ -108,6 +108,7 @@ export const ARD_FIT: ChannelTable<ArdFitChannels> = {
 
 /** What a fit with autoregressive errors can report. */
 export interface GlsarFitChannels {
+  readonly 'solver/objective': RealSteps
   readonly 'solver/change': RealSteps
   readonly 'solver/rho': TensorSteps
   readonly 'solver/parameters': TensorSteps
@@ -115,6 +116,7 @@ export interface GlsarFitChannels {
 
 /** The fit channels of `glsar`. */
 export const GLSAR_FIT: ChannelTable<GlsarFitChannels> = {
+  'solver/objective': real('the sum of squared residuals of the whitened fit', 'lower'),
   'solver/change': real('the largest relative change of the coefficients', 'lower'),
   'solver/rho': floats('the AR coefficients', 'order'),
   'solver/parameters': floats('the slopes then the intercept', 'parameters'),
@@ -208,7 +210,7 @@ const FGLS = 'method fgls'
 
 /** The fit channels of `heteroscedasticRegressor`. */
 export const HETEROSCEDASTIC_FIT: ChannelTable<HeteroscedasticFitChannels> = {
-  'solver/objective': onlyWhen(ML, SLOT['solver/objective']),
+  'solver/objective': real('the negative log-likelihood per observation, constants dropped', 'lower'),
   'solver/gradient': onlyWhen(ML, SLOT['solver/gradient']),
   'solver/gradNorm': onlyWhen(ML, SLOT['solver/gradNorm']),
   'solver/step': onlyWhen(ML, SLOT['solver/step']),
@@ -312,6 +314,7 @@ export const S_FIT: ChannelTable<SFitChannels> = {
 
 /** What an MM-estimate can report: the S search, then the M iterations at its scale. */
 export interface MmFitChannels extends SFitChannels {
+  readonly 'solver/objective': RealSteps
   readonly 'solver/change': RealSteps
   readonly 'solver/rejected': CountSteps
 }
@@ -322,10 +325,12 @@ export const MM_FIT: ChannelTable<MmFitChannels> = {
   'solver/scale': real('the S scale of the residuals, held fixed in the M step', 'lower'),
   'solver/change': real('the largest coefficient change', 'lower'),
   'solver/rejected': count('the rows with weight zero'),
+  'solver/objective': onlyWhen('the M step', real('the mean biweight loss at the S scale', 'lower')),
 }
 
 /** What a robust M-estimate can report. */
 export interface RobustFitChannels {
+  readonly 'solver/objective': RealSteps
   readonly 'solver/scale': RealSteps
   readonly 'solver/change': RealSteps
   readonly 'solver/rejected': CountSteps
@@ -335,6 +340,7 @@ export interface RobustFitChannels {
 
 /** The fit channels of `robustLinearModel`. */
 export const ROBUST_FIT: ChannelTable<RobustFitChannels> = {
+  'solver/objective': real('the mean loss of the residuals over the scale', 'lower'),
   'solver/scale': real('the estimated scale of the errors'),
   'solver/change': real('the largest coefficient change', 'lower'),
   'solver/rejected': count('the rows with weight zero'),
@@ -372,6 +378,7 @@ export const HUBER_FIT: ChannelTable<HuberFitChannels> = {
 
 /** What a stochastic gradient regression can report, one step per epoch. */
 export interface SgdFitChannels {
+  readonly 'solver/change': RealSteps
   readonly 'solver/loss': RealSteps
   readonly 'solver/nonzero': CountSteps
   readonly 'solver/coefficients': TensorSteps
@@ -380,6 +387,7 @@ export interface SgdFitChannels {
 /** The fit channels of `sgdRegressor`. */
 export const SGD_FIT: ChannelTable<SgdFitChannels> = {
   'solver/loss': onlyWhen('the loss stays finite', real('the mean loss over the epoch', 'lower')),
+  'solver/change': real('the largest change of a coefficient over the epoch', 'lower'),
   'solver/nonzero': count('the coefficients that are not zero'),
   'solver/coefficients': floats('the slopes', 'features'),
 }
@@ -400,6 +408,7 @@ export const SUBSET_FIT: ChannelTable<SubsetFitChannels> = {
 
 /** What a seemingly unrelated regression can report. */
 export interface SurFitChannels {
+  readonly 'solver/objective': RealSteps
   readonly 'solver/change': RealSteps
   readonly 'solver/parameters': TensorSteps
   readonly 'solver/sigma': TensorSteps
@@ -407,6 +416,7 @@ export interface SurFitChannels {
 
 /** The fit channels of `sur`. */
 export const SUR_FIT: ChannelTable<SurFitChannels> = {
+  'solver/objective': real('the log determinant of the covariance of the residuals', 'lower'),
   'solver/change': real('the largest change of the coefficients', 'lower'),
   'solver/parameters': floats('the coefficients of the equations, stacked', 'parameters'),
   'solver/sigma': floats('the covariance of the errors across equations', 'equations', 'equations'),

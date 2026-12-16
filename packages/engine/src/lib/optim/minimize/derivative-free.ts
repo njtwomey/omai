@@ -135,11 +135,14 @@ export function nelderMeadAlgorithm(
     name: 'nelderMead',
     config: configOf({ xatol, fatol, adaptive, maxEvaluations: maxfun }),
     schema: vectorSchema({
+      gradient: false,
       metrics: {
         simplexSize: { description: 'largest coordinate distance from a vertex to the best vertex' },
         valueSpread: { description: 'largest value difference from a vertex to the best vertex' },
       },
-      tensors: { simplex: { role: 'state', description: 'the simplex vertices, best first' } },
+      tensors: {
+        simplex: { role: 'state', description: 'the simplex vertices, best first', shape: ['vertices', 'n'] },
+      },
       messages: { move: { description: 'the simplex move of the step' } },
     }),
     init: () => {

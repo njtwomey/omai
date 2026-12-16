@@ -7,7 +7,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { asTensor, primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, channels, type RunOptions, runAlgorithm, toleranceStop } from '../trace/index.ts'
 
 /** Result of {@link linearSumAssignment} and {@link auction}: matched rows and columns (scipy's row_ind, col_ind). */
 export interface AssignmentResult {
@@ -70,8 +70,8 @@ export function hungarianAlgorithm(cost: TensorLike): Algorithm<HungarianState> 
         matched: { description: 'rows assigned so far' },
       },
       tensors: {
-        u: { role: 'state', description: 'row potentials' },
-        v: { role: 'state', description: 'column potentials' },
+        u: { role: 'state', description: 'row potentials', shape: ['n'] },
+        v: { role: 'state', description: 'column potentials', shape: ['m'] },
       },
     }),
     init: () => ({ u: new Float64Array(n + 1), v: new Float64Array(m + 1), p: new Int32Array(m + 1), row: 0 }),
@@ -122,6 +122,8 @@ export function hungarianAlgorithm(cost: TensorLike): Algorithm<HungarianState> 
       return { u, v, p, row: i }
     },
     done: (s) => (s.row >= n ? 'converged' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'converged' ? 'every row is assigned: the assignment is optimal' : undefined,
     observe: (s) => {
       let dual = 0
       for (let i = 1; i <= n; i++) dual += s.u[i] ?? 0
@@ -256,9 +258,13 @@ export function auctionAlgorithm(cost: TensorLike, options: AuctionOptions = {})
       metrics: {
         epsilon: { description: 'current epsilon of the scaling phase' },
         unassigned: { description: 'persons without an object' },
-        value: { description: 'total of the current (partial) assignment in the original matrix' },
+        value: {
+          description: 'total of the current (partial) assignment in the original matrix',
+          direction: 'higher',
+          quantity: 'objective',
+        },
       },
-      tensors: { prices: { role: 'state', description: 'object prices' } },
+      tensors: { prices: { role: 'state', description: 'object prices', shape: ['objects'] } },
       messages: { bid: { description: 'a bid: person, object and price increment' } },
     }),
     init: () => ({
@@ -303,6 +309,10 @@ export function auctionAlgorithm(cost: TensorLike, options: AuctionOptions = {})
       return { prices, owner, holder, epsilon: s.epsilon, bids: s.bids + 1, last: { person, object: best, increment } }
     },
     done: (s) => (s.epsilon <= epsMin && !s.owner.includes(-1) ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('every object is owned and epsilon is at its minimum', s.epsilon, epsMin)
+        : undefined,
     observe: (s) => ({
       metrics: {
         epsilon: s.epsilon,
@@ -456,6 +466,8 @@ export function galeShapleyAlgorithm(
       }
     },
     done: (s) => (free(s) < 0 ? 'converged' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'converged' ? 'no proposer is left to propose: the matching is stable' : undefined,
     observe: (s) => ({
       metrics: { matched: s.proposerMatch.reduce((c, j) => c + (j >= 0 ? 1 : 0), 0), proposals: s.proposals },
       ...(s.last === undefined ? {} : { messages: [{ kind: 'proposal', payload: { ...s.last } }] }),

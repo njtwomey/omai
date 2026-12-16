@@ -30,7 +30,14 @@ import {
   toVector,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  type RunOptions,
+  type RunStatus,
+  runAlgorithm,
+  toleranceStop,
+} from '../trace/index.ts'
 import { flatOf } from './_vector.ts'
 import { emd } from './transport.ts'
 
@@ -265,7 +272,7 @@ export function sinkhornBarycenterAlgorithm(
     config: { reg, tol, weights: Array.from(w) } as Json,
     schema: channels({
       metrics: { spread: { description: 'sum over the support of the std of the inputs’ marginals' } },
-      tensors: { barycenter: { role: 'output', description: 'current barycentre' } },
+      tensors: { barycenter: { role: 'output', description: 'current barycentre', shape: ['n'] } },
     }),
     init: () => {
       const logU = new Float64Array(n * N)
@@ -283,6 +290,8 @@ export function sinkhornBarycenterAlgorithm(
       return { logU, logMarginals: logM, spread: spreadOf(logM) }
     },
     done: (s) => (s.spread <= tol ? 'converged' : Number.isNaN(s.spread) ? 'diverged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('spread of the marginals below tolerance', s.spread, tol) : undefined,
     observe: (s) => ({
       metrics: { spread: s.spread },
       tensors: { barycenter: { role: 'output', value: barycentreOf(s, w, n, N) } },
@@ -407,7 +416,7 @@ export function freeSupportBarycenterAlgorithm(
     config: { k, d, inputs: N, tol } as Json,
     schema: channels({
       metrics: { displacement: { description: 'squared displacement of the support', direction: 'lower' } },
-      tensors: { x: { role: 'param', description: 'barycentre support' } },
+      tensors: { x: { role: 'param', description: 'barycentre support', shape: ['k', 'd'] } },
     }),
     init: () => ({ x: Float64Array.from(X0.data), displacement: Infinity }),
     step: (s) => {
@@ -433,7 +442,9 @@ export function freeSupportBarycenterAlgorithm(
       for (let q = 0; q < next.length; q++) displacement += ((next[q] ?? 0) - (s.x[q] ?? 0)) ** 2
       return { x: next, displacement }
     },
-    done: (s) => (s.displacement <= tol ? 'converged' : undefined),
+    done: (s) => (Number.isNaN(s.displacement) ? 'diverged' : s.displacement <= tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged' ? toleranceStop('support displacement below tolerance', s.displacement, tol) : undefined,
     observe: (s) => ({
       metrics: { displacement: s.displacement },
       tensors: { x: { role: 'param', value: s.x, shape: [k, d] } },

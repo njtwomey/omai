@@ -108,10 +108,12 @@ export const cases: readonly ObservableCase[] = [
       ]),
     { steps: 50, skip: { 'R3.stop': sequential } },
   ),
-  bayesianCase(
+  contractCase(
+    'bayesian',
     'maximiseEvidenceAlgorithm',
     () =>
       Lin.maximiseEvidenceAlgorithm(Lin.designOf(regressionOne, 'maximiseEvidenceAlgorithm'), { alpha: 1, beta: 1 }),
+    Lin.evidenceContract,
     { steps: 100 },
   ),
   // algorithms: penalised, quantile-like and structured regressions
@@ -417,9 +419,11 @@ export const cases: readonly ObservableCase[] = [
     plain: plainFit,
   }),
   // paths: functions that return a grid of fits
-  pathCase('glmPath', () => Lin.glmPath(regression, { family: 'gaussian', nAlphas: 8 })),
-  pathCase('cvGlmPath', () => Lin.cvGlmPath(regression, { family: 'gaussian', nAlphas: 8, folds: 3 })),
-  pathCase('larsPath', () => Lin.larsPath(regression, { method: 'lasso' })),
+  pathCase('glmPath', (tracer, policy) => Lin.glmPath(regression, { family: 'gaussian', nAlphas: 8, tracer, policy })),
+  pathCase('cvGlmPath', (tracer, policy) =>
+    Lin.cvGlmPath(regression, { family: 'gaussian', nAlphas: 8, folds: 3, tracer, policy }),
+  ),
+  pathCase('larsPath', (tracer, policy) => Lin.larsPath(regression, { method: 'lasso', tracer, policy })),
 ]
 
 /** The indexed algorithms and estimators with no case, each with why. */

@@ -398,6 +398,29 @@ skipped), and pages name paths directly (`solver/objective`, `solver/gradNorm` i
 
 ## 6. Ranked gaps
 
+### State on 2026-12-16
+
+What the gap pass after this audit left of the ranked findings. The conformance test of optim and linear now has one
+exemption: `consensusAdmmAlgorithm` has no objective, because the problem is given only by its proximal operators.
+
+| finding | state                           | what is left                                                                                                          |
+| ------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| O-F01   | fixed                           | a run that ends on a count (all LMS starts tried, all rows seen) still says `converged`: the owner's call             |
+| O-F02   | fixed                           |                                                                                                                       |
+| O-F03   | open                            | no estimator reports residuals, leverage, degrees of freedom or the rank of the design                                |
+| O-F04   | partly                          | every fit of linear leaves a tape with an end when given a tracer; a session for the closed forms is the owner's call |
+| O-F05   | fixed                           | the GLM paths write one step per penalty once the path is fitted, not one as each is solved                           |
+| O-F06   | fixed                           |                                                                                                                       |
+| O-F07   | open                            | `ngev` and `nhev` are on no tape                                                                                      |
+| O-F08   | partly                          | non-finite states end `diverged`; where an overflowing but finite loss should count as diverged is the owner's call   |
+| O-F09   | fixed for directions and shapes | no units                                                                                                              |
+| O-F10   | open                            | contract-based methods end with an empty summary                                                                      |
+| O-F11   | open                            | no record for a solver's convergence                                                                                  |
+| O-F12   | fixed                           | the two names of the CDL and evidence series are both declared                                                        |
+| O-F13   | open                            |                                                                                                                       |
+| O-F14   | open                            | the owner's call                                                                                                      |
+
+
 Ranked by value, then by cost. Value: high, medium, low. Cost: S under an hour a method, M a day for a family, L days or a core
 change. "Searched" says what was looked for before proposing, and what the fix reuses.
 

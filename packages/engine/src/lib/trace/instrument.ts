@@ -9,7 +9,7 @@ import { isTensor } from '../tensor/index.ts'
 import { failRun } from './_end.ts'
 import type { TensorRole } from './events.ts'
 import { policies, type TracePolicy } from './policy.ts'
-import { channels, type TraceSchema } from './schema.ts'
+import { channels, type MetricChannel, type TraceSchema } from './schema.ts'
 import { nullTracer, type RunHandle, startRun, type Tracer } from './tracer.ts'
 
 /** Options for {@link instrument}. */
@@ -141,6 +141,105 @@ export function traceCall<T>(
   try {
     const result = fn(run)
     run.end('completed', 1)
+    return result
+  } catch (error) {
+    failRun(run, 0, error)
+    throw error
+  }
+}
+
+/** Where a fit or a grid of fits writes its tape: the run options that name a tracer or a parent run. */
+export interface TraceTarget {
+  readonly tracer?: Tracer
+  readonly policy?: TracePolicy
+  readonly parent?: RunHandle
+}
+
+/**
+ * A one-call fit under the caller's tracer. Such a fit has no algorithm to record it, so when it writes nothing itself
+ * the tape gets a run of its own, `<name>/fit`, with its end: a tape then says that the fit ran and how it ended. A fit
+ * that does record (its solver runs under the tracer) is left as it is. With no tracer, and as a child of a parent run,
+ * nothing is added.
+ *
+ * @param name - The estimator.
+ * @param options - The options of the fit; `fit` receives them with a tracer that notes whether anything is written.
+ * @param fit - The fit.
+ * @returns What the fit returned.
+ * @concept tracing
+ * @example
+ * ```ts
+ * import { recorder, traceFit } from 'omai-engine/trace'
+ * const rec = recorder()
+ * traceFit('mean', { tracer: rec }, () => 2) // => 2
+ * rec.events.map((e) => e.type) // => ['run', 'end']
+ * ```
+ */
+export function traceFit<O extends TraceTarget, T>(name: string, options: O, fit: (options: O) => T): T {
+  const { tracer } = options
+  if (tracer === undefined || !tracer.enabled || options.parent !== undefined) return fit(options)
+  let recorded = false
+  const watched: Tracer = {
+    enabled: true,
+    emit: (event) => {
+      recorded = true
+      tracer.emit(event)
+    },
+  }
+  const close = (end: (run: RunHandle) => void): void => {
+    if (!recorded) end(startRun(tracer, { name: `${name}/fit`, seed: null, config: {} }))
+  }
+  try {
+    const result = fit({ ...options, tracer: watched })
+    close((run) => run.end('completed', 1, {}, 'the fit is one call: it has no iterations to record'))
+    return result
+  } catch (error) {
+    close((run) => failRun(run, 0, error))
+    throw error
+  }
+}
+
+/**
+ * A grid of fits under the caller's tracer: one step per point of the grid, with the figures of that point as metrics,
+ * written once the whole grid is fitted. With no tracer and no parent run it costs nothing.
+ *
+ * @param name - The run name.
+ * @param options - The tracer and policy, or the parent run.
+ * @param metrics - What is recorded at each point.
+ * @param compute - Fit the grid.
+ * @param series - The figures of the result: for each metric, one value per point of the grid.
+ * @returns What `compute` returned.
+ * @concept tracing
+ * @example
+ * ```ts
+ * import { metricSeries, recorder, traceGrid } from 'omai-engine/trace'
+ * const rec = recorder()
+ * traceGrid('squares', { tracer: rec }, { square: { description: 'k squared' } }, () => [1, 4], (r) => ({ square: r }))
+ * metricSeries(rec.run(), 'square').values // => [1, 4]
+ * ```
+ */
+export function traceGrid<T>(
+  name: string,
+  options: TraceTarget,
+  metrics: Readonly<Record<string, MetricChannel>>,
+  compute: () => T,
+  series: (result: T) => Readonly<Record<string, ArrayLike<number>>>,
+): T {
+  if (options.tracer === undefined && options.parent === undefined) return compute()
+  const info = {
+    name,
+    seed: null,
+    config: {},
+    schema: channels({ metrics }),
+    ...(options.policy === undefined ? {} : { policy: options.policy }),
+  }
+  const run = options.parent !== undefined ? options.parent.child(info) : startRun(options.tracer ?? nullTracer, info)
+  try {
+    const result = compute()
+    const values = Object.entries(series(result))
+    const points = Math.max(0, ...values.map(([, v]) => v.length))
+    for (let i = 0; i < points; i++)
+      for (const [metric, v] of values) if (i < v.length) run.metric(i + 1, metric, v[i] as number)
+    run.end('completed', points, {}, `every point of the grid is fitted (${points})`)
     return result
   } catch (error) {
     failRun(run, 0, error)

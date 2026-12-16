@@ -133,12 +133,13 @@ export function cmaesAlgorithm(f: Objective, x0: Parameters, options: CmaesOptio
     name: 'cmaes',
     config: configOf({ lambda, mu, sigma0, tolFun, tolX, cc, cs, c1, cmu, damps }),
     schema: vectorSchema({
+      gradient: false,
       metrics: {
         sigma: { description: 'global step size' },
         condition: { description: 'condition number of the covariance matrix' },
         spread: { description: 'range of the objective over the generation' },
       },
-      tensors: { mean: { role: 'state', description: 'mean of the search distribution' } },
+      tensors: { mean: { role: 'state', description: 'mean of the search distribution', shape: ['n'] } },
     }),
     init: () => {
       const m = box === undefined ? Float64Array.from(obj.x0) : clipInto(obj.x0, box)

@@ -73,6 +73,8 @@ export type SgdState = {
   /** The cumulative L1 penalty that could have been applied, and what each coefficient has received. */
   readonly cumulative: number
   readonly applied: number[]
+  /** The largest change of a coefficient or the intercept over the last epoch (absent before the first). */
+  readonly change?: number
   /** With `average`, the mean of the iterates after every example so far: the model the estimator reports. */
   readonly averaged?: { readonly coef: number[]; readonly intercept: number }
 }
@@ -190,6 +192,11 @@ export function sgdAlgorithm(
     schema: channels({
       metrics: {
         loss: { description: 'the mean loss over the epoch', direction: 'lower', quantity: 'objective' },
+        change: {
+          description: 'the largest change of a coefficient or the intercept over the epoch',
+          direction: 'lower',
+          quantity: 'change',
+        },
         nonzero: { description: 'coefficients that are not zero' },
       },
       tensors: { coefficients: { role: 'param', description: 'the slopes', shape: [d] } },
@@ -247,7 +254,10 @@ export function sgdAlgorithm(
       }
       const loss1 = total / n
       const improved = loss1 < s.best - tol
+      let change = Math.abs(b - s.intercept)
+      for (let j = 0; j < d; j++) change = Math.max(change, Math.abs((w[j] ?? 0) - (s.coef[j] ?? 0)))
       return {
+        change,
         coef: Array.from(w),
         intercept: b,
         t,
@@ -264,9 +274,12 @@ export function sgdAlgorithm(
     done: (s) =>
       (s.epoch > 0 ? divergedIfNotFinite(s.loss) : undefined) ??
       (tol > 0 && s.sinceBest >= patience ? 'converged' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'converged' ? `the loss did not improve by tol in ${patience} epochs` : undefined,
     observe: (s) => ({
       metrics: {
         ...(Number.isFinite(s.loss) ? { loss: s.loss } : {}),
+        ...(s.change === undefined || !Number.isFinite(s.change) ? {} : { change: s.change }),
         nonzero: (s.averaged ?? s).coef.filter((v) => v !== 0).length,
       },
       tensors: { coefficients: { role: 'param', value: (s.averaged ?? s).coef, shape: [d] } },

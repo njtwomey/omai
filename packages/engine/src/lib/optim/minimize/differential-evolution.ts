@@ -321,11 +321,14 @@ export function differentialEvolutionAlgorithm(
       constraints: constraints.length,
     }),
     schema: vectorSchema({
+      gradient: false,
       metrics: {
         convergence: { description: 'std / |mean| of the population energies' },
         meanEnergy: { description: 'mean objective of the population' },
       },
-      tensors: { population: { role: 'state', description: 'the population, scaled to the bounds' } },
+      tensors: {
+        population: { role: 'state', description: 'the population, scaled to the bounds', shape: ['members', 'n'] },
+      },
     }),
     init: (key) => {
       let unit: Float64Array[]
@@ -424,9 +427,12 @@ export function differentialEvolutionAlgorithm(
       }
       return next
     },
-    // Infeasible members have infinite energy, so an infinite best value is not divergence here.
-    done: (s) => s.stop?.status,
-    reason: vectorReason,
+    // Infeasible members have infinite energy, so an infinite value is not divergence here; NaN in every member is.
+    done: (s) => (s.energies.every(Number.isNaN) ? 'diverged' : s.stop?.status),
+    reason: (s, t, status) =>
+      status === 'diverged' && s.energies.every(Number.isNaN)
+        ? 'the objective is not a number anywhere tried'
+        : vectorReason(s, t, status),
     observe: (s) => {
       const flat = new Float64Array(members * n)
       for (const [k, p] of s.population.entries()) flat.set(scale(p), k * n)

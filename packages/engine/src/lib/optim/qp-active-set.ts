@@ -19,6 +19,8 @@ export interface QpActiveSetState {
   readonly iterations: number
   /** The last change: a row added (blocking) or removed (negative multiplier), and the step length. */
   readonly last?: { readonly added: number; readonly removed: number; readonly step: number }
+  /** The largest entry of the subproblem's step at the last iteration (absent before the first). */
+  readonly direction?: number
   readonly solution: QpSolution
   readonly finished: boolean
 }
@@ -149,9 +151,14 @@ export function qpActiveSetAlgorithm(qp: QpArrays, options: QpOptions = {}): Alg
       metrics: {
         objective: { description: 'objective value', direction: 'lower', quantity: 'objective' },
         workingSet: { description: 'size of the working set' },
+        direction: {
+          description: 'the largest entry of the step the working set asks for: zero at its optimum',
+          direction: 'lower',
+          quantity: 'change',
+        },
         step: { description: 'step length along the subproblem direction', quantity: 'step' },
       },
-      tensors: { x: { role: 'param', description: 'current iterate' } },
+      tensors: { x: { role: 'param', description: 'current iterate', shape: ['n'] } },
       messages: { workingSet: { description: 'a row added to (blocking) or removed from the working set' } },
     }),
     init: () => {
@@ -214,6 +221,7 @@ export function qpActiveSetAlgorithm(qp: QpArrays, options: QpOptions = {}): Alg
           const { last: _last, ...rest } = s
           return {
             ...rest,
+            direction: pNorm,
             iterations,
             solution: solutionOf(s.x, s.working, lambda, 'optimal', iterations),
             finished: true,
@@ -224,6 +232,7 @@ export function qpActiveSetAlgorithm(qp: QpArrays, options: QpOptions = {}): Alg
           ...s,
           working,
           iterations,
+          direction: pNorm,
           last: { added: -1, removed: worst, step: 0 },
           solution: solutionOf(s.x, working, undefined, 'iteration limit', iterations),
         }
@@ -258,6 +267,7 @@ export function qpActiveSetAlgorithm(qp: QpArrays, options: QpOptions = {}): Alg
         x,
         working,
         iterations,
+        direction: pNorm,
         last: { added: blocking, removed: -1, step: alpha },
         solution: solutionOf(x, working, undefined, 'iteration limit', iterations),
       }
@@ -268,6 +278,7 @@ export function qpActiveSetAlgorithm(qp: QpArrays, options: QpOptions = {}): Alg
       metrics: {
         objective: s.solution.fun,
         workingSet: s.working.length,
+        ...(s.direction === undefined ? {} : { direction: s.direction }),
         ...(s.last === undefined ? {} : { step: s.last.step }),
       },
       tensors: { x: { role: 'param', value: s.x } },

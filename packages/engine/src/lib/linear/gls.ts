@@ -16,7 +16,15 @@ import { dgemv, dpotrf, weightedGram } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, int, type SpaceValue } from '../space/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  stateFromJson,
+  stateToJson,
+  toleranceStop,
+  traceFit,
+} from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { inverseOf, nested } from './_cov.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
@@ -241,10 +249,11 @@ export function gls(hyper: Partial<GlsHyper> = {}): ExplainedLinearEstimator<Gls
       kind: 'regressor',
       defaults: { sigma: 1, fitIntercept: true },
       channels: { fit: NO_FIT, predict: LINEAR_PREDICT },
-      fit: (data, h) => {
-        const params = glsFit(data, h)
-        return { params, exposition: [tableOf(params, h.fitIntercept)] }
-      },
+      fit: (data, h, options) =>
+        traceFit('gls', options, () => {
+          const params = glsFit(data, h)
+          return { params, exposition: [tableOf(params, h.fitIntercept)] }
+        }),
       chain: (p) => affineChain(p.coef, p.intercept, 'gls'),
       verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
@@ -274,6 +283,8 @@ export type GlsarState = {
   readonly rho: number[]
   /** The coefficients of the last whitened fit (the slopes, then the intercept). */
   readonly coef: number[]
+  /** The sum of squared residuals of that fit (absent before the first). */
+  readonly ssr?: number
   readonly iteration: number
   /** The largest relative change of the coefficients in the last round (infinite on the first). */
   readonly change: number
@@ -369,6 +380,11 @@ export function glsarAlgorithm(data: LearnData, options: GlsarOptions = {}): Alg
     config: { order, rtol, maxIter, fitIntercept } as Json,
     schema: channels({
       metrics: {
+        objective: {
+          description: 'the sum of squared residuals of the whitened fit at the AR coefficients it started from',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         change: {
           description: 'the largest relative change of the coefficients',
           direction: 'lower',
@@ -387,13 +403,26 @@ export function glsarAlgorithm(data: LearnData, options: GlsarOptions = {}): Alg
       let change = Number.POSITIVE_INFINITY
       if (s.iteration > 0) {
         change = maxOf(coef.map((v, j) => Math.abs((s.coef[j] ?? 0) - v) / Math.abs(s.coef[j] ?? 0)))
-        if (change < rtol) return { ...s, coef, change, converged: true, iteration: s.iteration + 1 }
+        if (change < rtol) return { ...s, coef, change, ssr: fit.ssr, converged: true, iteration: s.iteration + 1 }
       }
-      return { rho: yuleWalker(residuals, order), coef, iteration: s.iteration + 1, change, converged: false }
+      const rho = yuleWalker(residuals, order)
+      return { rho, coef, ssr: fit.ssr, iteration: s.iteration + 1, change, converged: false }
     },
-    done: (s) => (s.converged || s.iteration >= Math.max(maxIter - 1, 0) ? 'converged' : undefined),
+    done: (s) => {
+      if (s.coef.some((v) => !Number.isFinite(v))) return 'diverged'
+      if (s.converged) return 'converged'
+      return s.iteration >= Math.max(maxIter - 1, 0) ? 'completed' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'converged')
+        return toleranceStop('largest relative change of the coefficients below tolerance', s.change, rtol)
+      return status === 'completed' ? `the ${s.iteration} rounds that maxIter allows are done` : undefined
+    },
     observe: (s) => ({
-      metrics: { change: Number.isFinite(s.change) ? s.change : 0 },
+      metrics: {
+        ...(s.ssr === undefined ? {} : { objective: s.ssr }),
+        change: Number.isFinite(s.change) ? s.change : 0,
+      },
       tensors: {
         rho: { role: 'param', value: s.rho, shape: [order] },
         parameters: { role: 'param', value: s.coef.length === p ? s.coef : new Array<number>(p).fill(0), shape: [p] },
@@ -591,6 +620,12 @@ function fglsAlgorithm(problem: HeteroProblem, tol: number): Algorithm<FglsState
     config: { tol } as Json,
     schema: channels({
       metrics: {
+        objective: {
+          description:
+            'the negative log-likelihood per observation, constants dropped; the regressions do not minimise it',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         change: { description: 'the largest change of the mean coefficients', direction: 'lower', quantity: 'change' },
       },
       tensors: {
@@ -614,9 +649,16 @@ function fglsAlgorithm(problem: HeteroProblem, tol: number): Algorithm<FglsState
         s.iteration === 0 ? Number.POSITIVE_INFINITY : maxOf(beta.map((v, j) => Math.abs(v - (s.beta[j] ?? 0))))
       return { beta, gamma: Array.from(reg.beta), iteration: s.iteration + 1, change }
     },
-    done: (s) => (s.change <= tol ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.beta) ?? (s.change <= tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('largest change of the mean coefficients below tolerance', s.change, tol)
+        : undefined,
     observe: (s) => ({
-      metrics: { change: Number.isFinite(s.change) ? s.change : 0 },
+      metrics: {
+        ...(s.iteration === 0 ? {} : { objective: heteroObjective(problem, [...s.beta, ...s.gamma]).value }),
+        change: Number.isFinite(s.change) ? s.change : 0,
+      },
       tensors: {
         parameters: { role: 'param', value: s.beta, shape: [p] },
         gamma: { role: 'param', value: s.gamma, shape: [q] },

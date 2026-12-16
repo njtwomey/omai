@@ -10,6 +10,7 @@ import { OmaiError } from '../base/index.ts'
 import { type LearnData, observableEstimator, type RegressorAnswers, takeColumns } from '../learn/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { toFlat, zeros } from '../tensor/index.ts'
+import { traceFit } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
 import {
@@ -146,25 +147,26 @@ export function adaptiveLasso(
       kind: 'regressor',
       defaults: ADAPTIVE_DEFAULTS,
       channels: { fit: NO_FIT, predict: LINEAR_PREDICT },
-      fit: (data, h) => {
-        const design = designOf(data, 'adaptiveLasso')
-        const { weights, initial } = adaptiveWeightsOf(design, h)
-        const fit = linearModel({
-          alpha: h.alpha,
-          l1Ratio: 1,
-          fitIntercept: h.fitIntercept,
-          penaltyFactor: Array.from(weights),
-        }).fit(data)
-        const finite = Array.from(weights).filter(Number.isFinite)
-        const cap = finite.length > 0 ? Math.max(...finite) : 1
-        return {
-          coef: fit.params.coef,
-          intercept: fit.params.intercept,
-          weights: Array.from(weights, (w) => (Number.isFinite(w) ? w : cap)),
-          initial: Array.from(initial),
-          excluded: Array.from(weights.keys()).filter((j) => !Number.isFinite(weights[j])),
-        }
-      },
+      fit: (data, h, options) =>
+        traceFit('adaptive-lasso', options, () => {
+          const design = designOf(data, 'adaptiveLasso')
+          const { weights, initial } = adaptiveWeightsOf(design, h)
+          const fit = linearModel({
+            alpha: h.alpha,
+            l1Ratio: 1,
+            fitIntercept: h.fitIntercept,
+            penaltyFactor: Array.from(weights),
+          }).fit(data)
+          const finite = Array.from(weights).filter(Number.isFinite)
+          const cap = finite.length > 0 ? Math.max(...finite) : 1
+          return {
+            coef: fit.params.coef,
+            intercept: fit.params.intercept,
+            weights: Array.from(weights, (w) => (Number.isFinite(w) ? w : cap)),
+            initial: Array.from(initial),
+            excluded: Array.from(weights.keys()).filter((j) => !Number.isFinite(weights[j])),
+          }
+        }),
       chain: (p) => affineChain(p.coef, p.intercept, 'adaptiveLasso'),
       verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
@@ -287,29 +289,30 @@ export function relaxedLasso(
       kind: 'regressor',
       defaults: { alpha: 0.1, phi: 0.5, fitIntercept: true },
       channels: { fit: NO_FIT, predict: LINEAR_PREDICT },
-      fit: (data, h) => {
-        if (!(h.phi >= 0 && h.phi <= 1))
-          throw new OmaiError('value', `relaxedLasso: phi must be in [0, 1], got ${'¤'}{h.phi}`)
-        const design = designOf(data, 'relaxedLasso')
-        const { d } = design.x
-        const lasso = linearModel({ alpha: h.alpha, l1Ratio: 1, fitIntercept: h.fitIntercept }).fit(data)
-        const support = lasso.params.coef.flatMap((b, j) => (b !== 0 ? [j] : []))
-        const coef = Array.from(toFlat(zeros([d])))
-        let intercept = lasso.params.intercept
-        if (support.length > 0) {
-          const sub = {
-            x: matrixTensor(takeColumns(design.x, support).data, design.x.n, support.length),
-            y: vectorTensor(design.y),
-            weights: vectorTensor(design.w),
+      fit: (data, h, options) =>
+        traceFit('relaxed-lasso', options, () => {
+          if (!(h.phi >= 0 && h.phi <= 1))
+            throw new OmaiError('value', `relaxedLasso: phi must be in [0, 1], got ${'¤'}{h.phi}`)
+          const design = designOf(data, 'relaxedLasso')
+          const { d } = design.x
+          const lasso = linearModel({ alpha: h.alpha, l1Ratio: 1, fitIntercept: h.fitIntercept }).fit(data)
+          const support = lasso.params.coef.flatMap((b, j) => (b !== 0 ? [j] : []))
+          const coef = Array.from(toFlat(zeros([d])))
+          let intercept = lasso.params.intercept
+          if (support.length > 0) {
+            const sub = {
+              x: matrixTensor(takeColumns(design.x, support).data, design.x.n, support.length),
+              y: vectorTensor(design.y),
+              weights: vectorTensor(design.w),
+            }
+            const refit = linearModel({ alpha: h.alpha * h.phi, l1Ratio: 1, fitIntercept: h.fitIntercept }).fit(sub)
+            support.forEach((j, k) => {
+              coef[j] = refit.params.coef[k] ?? 0
+            })
+            intercept = refit.params.intercept
           }
-          const refit = linearModel({ alpha: h.alpha * h.phi, l1Ratio: 1, fitIntercept: h.fitIntercept }).fit(sub)
-          support.forEach((j, k) => {
-            coef[j] = refit.params.coef[k] ?? 0
-          })
-          intercept = refit.params.intercept
-        }
-        return { coef, intercept, support, lasso: lasso.params.coef }
-      },
+          return { coef, intercept, support, lasso: lasso.params.coef }
+        }),
       chain: (p) => affineChain(p.coef, p.intercept, 'relaxedLasso'),
       verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
