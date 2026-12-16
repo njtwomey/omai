@@ -7,7 +7,14 @@
 
 import { type Estimate, estimate, type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type RunOptions,
+  runAlgorithm,
+  toleranceStop,
+} from '../trace/index.ts'
 import type { Transition } from './agent.ts'
 import type { TabularPolicy } from './mdp.ts'
 
@@ -320,10 +327,10 @@ export function tabularFqeAlgorithm(
     config: { nStates: nS, nActions: nA, gamma, tol, transitions: transitions.length } as Json,
     schema: channels({
       metrics: {
-        delta: { description: 'largest change of the action values', direction: 'lower' },
+        delta: { description: 'largest change of the action values', direction: 'lower', quantity: 'change' },
         startValue: { description: 'value of the initial distribution under the target policy' },
       },
-      tensors: { Q: { role: 'state', description: 'action values of the target policy' } },
+      tensors: { Q: { role: 'state', description: 'action values of the target policy', shape: [nS, nA] } },
     }),
     init: () => ({ Q: new Float64Array(nS * nA), delta: Infinity, iteration: 0 }),
     step: (s) => {
@@ -339,9 +346,14 @@ export function tabularFqeAlgorithm(
       }
       return { Q, delta, iteration: s.iteration + 1 }
     },
-    done: (s) => (s.delta < tol ? 'converged' : undefined),
+    done: (s) =>
+      s.iteration === 0 ? undefined : (divergedIfNotFinite(s.delta) ?? (s.delta < tol ? 'converged' : undefined)),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the largest change of an action value fell below the tolerance', s.delta, tol)
+        : undefined,
     observe: (s) => ({
-      metrics: { delta: Number.isFinite(s.delta) ? s.delta : Number.MAX_VALUE, startValue: startValue(s.Q) },
+      metrics: { ...(s.iteration === 0 ? {} : { delta: s.delta }), startValue: startValue(s.Q) },
       tensors: { Q: { role: 'state', value: s.Q, shape: [nS, nA] } },
     }),
   }
@@ -504,7 +516,11 @@ export function fittedQEvaluationAlgorithm<O>(
     config: { nActions: nA, gamma, tol, transitions: transitions.length } as Json,
     schema: channels({
       metrics: {
-        delta: { description: 'largest change of the predicted values on the data', direction: 'lower' },
+        delta: {
+          description: 'largest change of the predicted values on the data',
+          direction: 'lower',
+          quantity: 'change',
+        },
         startValue: { description: 'mean value of the initial observations under the target policy' },
       },
     }),
@@ -518,14 +534,16 @@ export function fittedQEvaluationAlgorithm<O>(
       for (const [i, q] of current.entries()) delta = Math.max(delta, Math.abs(q - (s.current[i] ?? 0)))
       return { predict, current, delta, iteration: s.iteration + 1 }
     },
-    done: (s) => (s.delta < tol ? 'converged' : undefined),
+    done: (s) =>
+      s.iteration === 0 ? undefined : (divergedIfNotFinite(s.delta) ?? (s.delta < tol ? 'converged' : undefined)),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the largest change of a predicted value fell below the tolerance', s.delta, tol)
+        : undefined,
     observe: (s) => {
       const v = policyValues(s.predict, startInputs, startProbs)
       return {
-        metrics: {
-          delta: Number.isFinite(s.delta) ? s.delta : Number.MAX_VALUE,
-          startValue: v.length === 0 ? 0 : meanOf(v),
-        },
+        metrics: { ...(s.iteration === 0 ? {} : { delta: s.delta }), startValue: v.length === 0 ? 0 : meanOf(v) },
       }
     },
   }
@@ -566,7 +584,13 @@ export function fittedQIterationAlgorithm<O>(
     name: 'fittedQIteration',
     config: { nActions: nA, gamma, tol, transitions: transitions.length } as Json,
     schema: channels({
-      metrics: { delta: { description: 'largest change of the predicted values on the data', direction: 'lower' } },
+      metrics: {
+        delta: {
+          description: 'largest change of the predicted values on the data',
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
     }),
     init: () => ({ current: transitions.map(() => 0), delta: Infinity, iteration: 0 }),
     step: (s) => {
@@ -583,8 +607,13 @@ export function fittedQIterationAlgorithm<O>(
       for (const [i, q] of current.entries()) delta = Math.max(delta, Math.abs(q - (s.current[i] ?? 0)))
       return { predict, current, delta, iteration: s.iteration + 1 }
     },
-    done: (s) => (s.delta < tol ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { delta: Number.isFinite(s.delta) ? s.delta : Number.MAX_VALUE } }),
+    done: (s) =>
+      s.iteration === 0 ? undefined : (divergedIfNotFinite(s.delta) ?? (s.delta < tol ? 'converged' : undefined)),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the largest change of a predicted value fell below the tolerance', s.delta, tol)
+        : undefined,
+    observe: (s) => ({ metrics: s.iteration === 0 ? {} : { delta: s.delta } }),
   }
 }
 
