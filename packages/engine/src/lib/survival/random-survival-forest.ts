@@ -10,10 +10,33 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import {
+  type Chain,
+  type DirectValue,
+  type LearnData,
+  type NoChannels,
+  type ObservableDirectEstimator,
+  type ObservableFitOptions,
+  observableEstimator,
+  type Verbs,
+  type WrittenChoices,
+} from '../learn/index.ts'
 import { bootstrapIndices, foldIn, type Key, key as makeKey, permutation, randint } from '../random/index.ts'
 import { asTensor, bincount, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import type { RunOptions } from '../trace/index.ts'
-import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelChoices,
+  runAlgorithm,
+  type StandardChannels,
+  stateFromJson,
+  stateToJson,
+} from '../trace/index.ts'
+import {
+  SURVIVAL_FOREST_FIT,
+  SURVIVAL_FOREST_PREDICT,
+  type SurvivalForestFitChannels,
+  type SurvivalForestPredictChannels,
+} from './channels.ts'
 import { concordanceIndex } from './concordance.ts'
 import { survivalSample } from './data.ts'
 
@@ -394,17 +417,19 @@ export interface FittedSurvivalForest {
   permutationImportance(options?: { readonly key?: Key; readonly repeats?: number }): Tensor
 }
 
+/** Rows of covariates to ask about, checked against the forest's. */
+function rowsOf(x: TensorLike, p: number): { readonly m: number; readonly data: Float64Array } {
+  const t = asTensor(x)
+  const m = t.shape[0] ?? 0
+  const d = t.shape.length === 1 ? 1 : (t.shape[1] ?? 0)
+  if (d !== p) throw new OmaiError('shape', `randomSurvivalForest: expected ${p} features, got ${d}`)
+  return { m, data: Float64Array.from(toFlat(t)) }
+}
+
 function fitted(prep: Prepared, state: SurvivalForestState): FittedSurvivalForest {
   const { n, p } = prep
-  const rowsOf = (x: TensorLike): { m: number; data: Float64Array } => {
-    const t = asTensor(x)
-    const m = t.shape[0] ?? 0
-    const d = t.shape.length === 1 ? 1 : (t.shape[1] ?? 0)
-    if (d !== p) throw new OmaiError('shape', `randomSurvivalForest: expected ${p} features, got ${d}`)
-    return { m, data: Float64Array.from(toFlat(t)) }
-  }
   const curve = (x: TensorLike, times: ArrayLike<number>, transform: (h: number) => number): Tensor => {
-    const { m, data } = rowsOf(x)
+    const { m, data } = rowsOf(x, p)
     const out = new Float64Array(m * times.length)
     for (let i = 0; i < m; i++) {
       const row = data.subarray(i * p, (i + 1) * p)
@@ -455,7 +480,7 @@ function fitted(prep: Prepared, state: SurvivalForestState): FittedSurvivalFores
     cumulativeHazard: (x, times = prep.eventTimes) => curve(x, times, (h) => h),
     survival: (x, times = prep.eventTimes) => curve(x, times, (h) => Math.exp(-h)),
     mortality: (x) => {
-      const { m, data } = rowsOf(x)
+      const { m, data } = rowsOf(x, p)
       const out = new Float64Array(m)
       for (let i = 0; i < m; i++) {
         const row = data.subarray(i * p, (i + 1) * p)
@@ -516,17 +541,116 @@ export function survivalForestFromState(data: SurvivalForestData, state: Surviva
   return fitted(prep, state)
 }
 
+/** The learnt parameters of the forest as plain data: the sample it was grown on and its trees. */
+export type SurvivalForestParams = {
+  /** The covariates, row-major `[n, features]`. */
+  readonly x: readonly number[]
+  readonly features: number
+  readonly time: readonly number[]
+  readonly event: readonly number[]
+  readonly trees: readonly SurvivalTree[]
+  readonly inBag: readonly (readonly number[])[]
+}
+
+/** The answers of the forest's query, each at the training event times where it is a curve. */
+export interface SurvivalForestAnswers {
+  /** The mortality of each query `[queries]`, what `mortality` returns. */
+  readonly mortality: Tensor
+  /** The survival curve of each query `[queries, times]`, what `survival` returns. */
+  readonly survival: Tensor
+  /** The cumulative hazard of each query `[queries, times]`, what `cumulativeHazard` returns. */
+  readonly cumulativeHazard: Tensor
+}
+
+/** A fitted forest as the estimator returns it: the forest's verbs, its parameters and the tape of its fit. */
+export type SurvivalForestValue = DirectValue<SurvivalForestParams, FittedSurvivalForest & Verbs>
+
+type Direct<FC, C> = ObservableDirectEstimator<
+  SurvivalForestHyper,
+  SurvivalForestValue,
+  SurvivalForestAnswers,
+  SurvivalForestFitChannels,
+  SurvivalForestPredictChannels,
+  FC,
+  C
+>
+
 /** The random survival forest estimator: `fit` grows the trees and returns the fitted forest. */
-export interface SurvivalForestEstimator {
-  readonly name: string
+export interface SurvivalForestEstimator<FC = NoChannels, C = NoChannels>
+  extends Omit<Direct<FC, C>, 'fit' | 'with' | 'withObservables'> {
   readonly hyper: SurvivalForestHyper
   /** The forest as an algorithm, for a traced or stepped run. */
   algorithm(data: SurvivalForestData): Algorithm<SurvivalForestState>
   /** Grow the forest. */
   fit(
     data: SurvivalForestData,
-    run?: Partial<Pick<RunOptions, 'key' | 'tracer' | 'policy' | 'parent'>>,
-  ): FittedSurvivalForest
+    run?: ObservableFitOptions<SurvivalForestFitChannels, never>,
+  ): ReturnType<Direct<FC, C>['fit']>
+  /** The same estimator with these channels switched on and every other off. */
+  withObservables<
+    const U extends ChannelChoices<SurvivalForestFitChannels & StandardChannels> = NoChannels,
+    const W extends ChannelChoices<SurvivalForestPredictChannels & StandardChannels> = NoChannels,
+  >(choices: {
+    readonly fit?: WrittenChoices<U, SurvivalForestFitChannels & StandardChannels>
+    readonly predict?: WrittenChoices<W, SurvivalForestPredictChannels & StandardChannels>
+  }): SurvivalForestEstimator<U, W>
+  with(changes: Readonly<Record<string, unknown>>): SurvivalForestEstimator<FC, C>
+}
+
+/** The forest of some parameters, with the sample they hold. */
+function forestOf(params: SurvivalForestParams): { readonly prep: Prepared; readonly forest: FittedSurvivalForest } {
+  const { x, features, time, event, trees, inBag } = params
+  const covariates = fromStorage(Float64Array.from(x), [time.length, features], 'float64')
+  const prep = prepare({ x: covariates, time: [...time], event: [...event] }, 'randomSurvivalForest')
+  return { prep, forest: fitted(prep, { trees, inBag }) }
+}
+
+function forestChain(params: SurvivalForestParams): Chain<SurvivalForestAnswers, SurvivalForestPredictChannels> {
+  const { prep, forest } = forestOf(params)
+  const trees = params.trees
+  return (x, step) => {
+    const leaves = step('leaves', () => {
+      const { m, data } = rowsOf(x, prep.p)
+      const out = new Int32Array(m * trees.length)
+      for (let i = 0; i < m; i++) {
+        const row = data.subarray(i * prep.p, (i + 1) * prep.p)
+        for (const [b, tree] of trees.entries()) out[i * trees.length + b] = leafOf(tree, row)
+      }
+      return fromStorage(out, [m, trees.length], 'int32') as Tensor<'int32'>
+    })
+    return {
+      answers: {
+        mortality: step('mortality', () => forest.mortality(x)),
+        survival: step('survival', () => forest.survival(x)),
+        cumulativeHazard: step('cumulativeHazard', () => forest.cumulativeHazard(x)),
+      },
+      channels: {
+        'query/leaves': leaves,
+        'query/members': step('members', () => {
+          const reached = leaves()
+          const values = Float64Array.from(
+            toFlat(reached),
+            (leaf, k) => (trees[k % trees.length] as SurvivalTree).leafMortality[leaf] as number,
+          )
+          return fromStorage(values, [...reached.shape], 'float64') as Tensor<'float64'>
+        }),
+      },
+    }
+  }
+}
+
+function forestEstimator(inner: Direct<NoChannels, NoChannels>): SurvivalForestEstimator {
+  return {
+    ...inner,
+    hyper: inner.hyper,
+    algorithm: (data: SurvivalForestData) => survivalForestAlgorithm(data, inner.hyper),
+    fit: (data: SurvivalForestData, run?: ObservableFitOptions<SurvivalForestFitChannels, never>) =>
+      inner.fit(data as unknown as LearnData, run),
+    withObservables: (choices: object) =>
+      forestEstimator(inner.withObservables(choices as never) as unknown as Direct<NoChannels, NoChannels>),
+    with: (changes: Readonly<Record<string, unknown>>) =>
+      forestEstimator(inner.with(changes) as unknown as Direct<NoChannels, NoChannels>),
+  } as unknown as SurvivalForestEstimator
 }
 
 /**
@@ -549,16 +673,50 @@ export interface SurvivalForestEstimator {
  * ```
  */
 export function randomSurvivalForest(hyper: Partial<SurvivalForestHyper> = {}): SurvivalForestEstimator {
-  const h = survivalForestDefaults(hyper)
-  return {
-    name: 'random-survival-forest',
-    hyper: h,
-    algorithm: (data) => survivalForestAlgorithm(data, h),
-    fit: (data, run = {}) => {
-      const prep = prepare(data, 'randomSurvivalForest')
-      const key = run.key ?? makeKey(0)
-      const result = runAlgorithm(survivalForestAlgorithm(data, h), { ...run, key, maxSteps: h.trees })
-      return fitted(prep, result.state)
+  const defaults = survivalForestDefaults(hyper)
+  const inner = observableEstimator<
+    SurvivalForestHyper,
+    SurvivalForestParams,
+    FittedSurvivalForest & Verbs,
+    SurvivalForestAnswers,
+    SurvivalForestFitChannels,
+    SurvivalForestPredictChannels
+  >(
+    {
+      name: 'random-survival-forest',
+      kind: 'other',
+      defaults,
+      update: (h, changes) => survivalForestDefaults({ ...h, ...changes }),
+      channels: { fit: SURVIVAL_FOREST_FIT, predict: SURVIVAL_FOREST_PREDICT },
+      fit: (given, h, options, report) => {
+        const data = given as unknown as SurvivalForestData
+        const prep = prepare(data, 'randomSurvivalForest')
+        const { tracer, policy, parent } = options
+        const { state } = runAlgorithm(survivalForestAlgorithm(data, h), {
+          key: options.key ?? makeKey(0),
+          ...(tracer === undefined ? {} : { tracer }),
+          ...(policy === undefined ? {} : { policy }),
+          ...(parent === undefined ? {} : { parent }),
+          maxSteps: h.trees,
+        })
+        for (const [i, tree] of state.trees.entries()) {
+          const at = report.at(i)
+          at('forest/trees', () => i + 1)
+          at('forest/leaves', () => tree.feature.filter((f) => f < 0).length)
+        }
+        return {
+          x: Array.from(prep.x),
+          features: prep.p,
+          time: Array.from(prep.time),
+          event: Array.from(prep.event),
+          trees: state.trees,
+          inBag: state.inBag,
+        }
+      },
+      chain: (params) => forestChain(params),
+      verbs: (params) => forestOf(params).forest,
     },
-  }
+    defaults,
+  )
+  return forestEstimator(inner)
 }

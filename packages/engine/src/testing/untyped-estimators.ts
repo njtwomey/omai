@@ -200,5 +200,4 @@ export const untyped: readonly string[] = [
   'probprog/variational/methods/vimcoSviMethod',
   'stats/noiseContrastiveEstimation',
   'stats/rankingNce',
-  'survival/randomSurvivalForest',
 ]
