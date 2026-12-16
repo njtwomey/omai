@@ -286,7 +286,8 @@ function direct<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, 
  * })
  * const fitted = meanRegressor.withObservables({ predict: { 'query/rows': true } }).fit({ x: [[0], [1]], y: [1, 3] })
  * const q = fitted.query([[5]])
- * ;[toFlat(q.predicted)[0], q.observed['query/rows']] // => [2, 1]
+ * const seen = [toFlat(q.predicted)[0], q.observed['query/rows']]
+ * seen // => [2, 1]
  * ```
  */
 export function observableEstimator<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, A, F, Q, O = never>(

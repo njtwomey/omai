@@ -83,6 +83,7 @@ function Run(props: { readonly controls: Controls; readonly reset: () => void })
   const method = useMemo(
     () =>
       bayesianOnlineLinear
+        .withObservables({ fit: { 'blr/log-evidence': true } })
         .with({ alpha: 1 / controls.priorStd ** 2, beta: 1 / controls.modelNoise ** 2, intercept: true })
         .method({ x: data.x.map((v) => [v]), y: data.y }),
     [data, controls.priorStd, controls.modelNoise],

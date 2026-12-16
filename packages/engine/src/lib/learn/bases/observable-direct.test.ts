@@ -1,22 +1,43 @@
 import { describe, expect, it } from 'vitest'
-import { full, item, mean, type TensorLike, toFlat } from '../../tensor/index.ts'
-import { onceChannel, stepChannel, type TimingSpan, valueTypes } from '../../trace/index.ts'
+import { full, item, mean, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import {
+  type ChannelTable,
+  onceChannel,
+  type Stepped,
+  stepChannel,
+  type TimingSpan,
+  valueTypes,
+} from '../../trace/index.ts'
+import type { RegressorAnswers } from './observable.ts'
 import { observableEstimator, observableExplained } from './observable-direct.ts'
 
 type Mean = { readonly mean: number }
+type Empty = Record<never, never>
+
+interface MeanFit {
+  readonly 'solver/mean': Stepped<Tensor<'float64'>>
+}
+
+interface MeanPredict {
+  readonly 'query/rows': number
+}
+
+interface Verbs_ {
+  readonly predict: (x: TensorLike) => Tensor
+}
+
+const FIT: ChannelTable<MeanFit> = { 'solver/mean': stepChannel('the mean', valueTypes.real()) }
+const PREDICT: ChannelTable<MeanPredict> = { 'query/rows': onceChannel('rows asked about', valueTypes.integer()) }
 
 /** Counts the calls of the work only a channel needs. */
 const work = { fit: 0, query: 0 }
 
-const model = observableEstimator({
+const model = observableEstimator<{ readonly shift: number }, Mean, Verbs_, RegressorAnswers, MeanFit, MeanPredict>({
   name: 'mean',
   kind: 'regressor',
   defaults: { shift: 0 },
-  channels: {
-    fit: { 'solver/mean': stepChannel('the mean', valueTypes.real()) },
-    predict: { 'query/rows': onceChannel('rows asked about', valueTypes.integer()) },
-  },
-  fit: (data, h, _options, report): Mean => {
+  channels: { fit: FIT, predict: PREDICT },
+  fit: (data, h, _options, report) => {
     const m = item(mean(data.y as TensorLike)) + h.shift
     report.at(0)('solver/mean', () => {
       work.fit++
@@ -63,7 +84,7 @@ describe('observableEstimator', () => {
 
   it('times the fit, and a part of it, on the clock it is given', () => {
     let now = 0
-    const timed = observableExplained({
+    const timed = observableExplained<Empty, Empty, Verbs_, RegressorAnswers, Empty, Empty>({
       name: 'timed',
       kind: 'regressor',
       defaults: {},
