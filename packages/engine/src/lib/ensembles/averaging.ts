@@ -13,7 +13,9 @@ import { foldIn, type Key, randint, subsample } from '../random/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  channelSources,
   channelWriter,
+  divergedIfNotFinite,
   type ScalarSource,
   type StepContext,
   scalar,
@@ -21,6 +23,8 @@ import {
   stateToJson,
   type TensorSource,
   tensor,
+  channels as traceChannels,
+  withContract,
 } from '../trace/index.ts'
 import { scoreOfSum, stagesOf } from './_stages.ts'
 import { averagingChannels } from './channels.ts'
@@ -170,6 +174,8 @@ export function averagingAlgorithm<P extends Json, K extends string = never>(
   return {
     name,
     config: { nEstimators: options.nEstimators, bootstrap: options.bootstrap, maxSamples: size },
+    // What a step writes, so that the algorithm run on its own declares it (an estimator types the same channels).
+    schema: withContract(traceChannels({}), channelSources(channels)),
     init: () => ({
       members: [],
       bags: [],
@@ -226,7 +232,11 @@ export function averagingAlgorithm<P extends Json, K extends string = never>(
         oobScores: [...s.oobScores, oobScore],
       }
     },
-    done: (s) => (s.members.length >= options.nEstimators ? 'completed' : undefined),
+    done: (s) => divergedIfNotFinite(s.sum) ?? (s.members.length >= options.nEstimators ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged'
+        ? 'a member answered with a number that is not finite'
+        : `all ${options.nEstimators} members grown`,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as AveragingState<P>,
   }

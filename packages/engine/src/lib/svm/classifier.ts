@@ -39,11 +39,24 @@ import {
   channels,
   defineContract,
   derived,
+  type RunStatus,
+  type StopReason,
   scalar,
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
-import { cSvcDual, type Dual, nuSvcDual, plainNumbers, submatrix, toLive } from './_dual.ts'
+import {
+  cSvcDual,
+  type Dual,
+  dualMetrics,
+  dualReason,
+  dualStatus,
+  type EndedState,
+  nuSvcDual,
+  plainNumbers,
+  submatrix,
+  toLive,
+} from './_dual.ts'
 import {
   checkSolver,
   type SvcLoss,
@@ -168,6 +181,9 @@ export interface SvcState {
   readonly margins: number[]
   readonly solved: PairSolution[]
   readonly platt: ({ readonly a: number; readonly b: number } | null)[]
+  /** The verdict and the words of a smooth solver that stopped a pair short of its optimum. */
+  readonly ended?: RunStatus
+  readonly why?: string | StopReason
 }
 
 /** The layout of a fit: classes, the pairs of the decomposition with their rows, the resolved kernel. */
@@ -592,6 +608,7 @@ export const svc: SvmEstimator<
   algorithm: (data, h): Algorithm<SvcState, SvmPath> => {
     const { layout, gram, C, dualOf } = prepare(data, h)
     const pairCount = layout.pairs.length
+    const smooth = svcSolvers.modeOf(h.solver).name !== 'smo'
     const start = (k: number, key: Key): Pick<SvcState, 'smo' | 'live' | 'margins'> => {
       const dual = dualOf(k, key)
       const smo = dual.algorithm.init(key)
@@ -611,20 +628,21 @@ export const svc: SvmEstimator<
       },
       schema: channels({
         metrics: {
-          dual: { description: 'the dual objective of the pair being solved (to be maximised)', direction: 'higher' },
-          gap: {
-            description: 'the primal-dual gap of the pair being solved (zero at the optimum)',
-            direction: 'lower',
-          },
-          violation: { description: 'the largest KKT violation m(alpha) - M(alpha) of the working-set selection' },
+          ...dualMetrics(smooth, ' of the pair being solved'),
           support: { description: 'the support vectors of the pair being solved' },
         },
-        tensors: { alphas: { role: 'param', description: 'the dual variables of the pair being solved' } },
-        messages: {
-          pair: {
-            description: 'the working pair (i, j) of the step, as training rows, and the classes being separated',
-          },
+        tensors: {
+          alphas: { role: 'param', description: 'the dual variables of the pair being solved', shape: ['variables'] },
         },
+        ...(smooth
+          ? {}
+          : {
+              messages: {
+                pair: {
+                  description: 'the working pair (i, j) of the step, as training rows, and the classes being separated',
+                },
+              },
+            }),
       }),
       init: (key) => ({
         phase: 'fit',
@@ -667,17 +685,31 @@ export const svc: SvmEstimator<
         }
         const live = toLive(dual.expansion(smo))
         const margins = plainNumbers(dual.margins(smo))
-        if (!smo.finished) return { ...s, smo, live, margins }
+        const status = dualStatus(smo)
+        if (status === undefined) return { ...s, smo, live, margins }
+        // A pair that did not converge says why, and a lost one ends the run there.
+        const why = status === 'converged' ? undefined : dualReason(smo, status, h.tol)
+        const ending = why === undefined ? {} : { ended: status, why }
+        if (status === 'diverged' || status === 'failed') return { ...s, smo, live, margins, ...ending, phase: 'done' }
         const solved = [...s.solved, { coef: live.coef, rho: live.rho, iterations: smo.iterations }]
-        if (s.current + 1 < pairCount) return { ...s, current: s.current + 1, ...start(s.current + 1, ctx.key), solved }
-        return { ...s, smo, live, margins, solved, phase: h.probability ? 'calibrate' : 'done' }
+        if (s.current + 1 < pairCount)
+          return { ...s, ...ending, current: s.current + 1, ...start(s.current + 1, ctx.key), solved }
+        return { ...s, ...ending, smo, live, margins, solved, phase: h.probability ? 'calibrate' : 'done' }
       },
-      done: (s) => (s.phase === 'done' ? 'converged' : undefined),
+      done: (s) => (s.phase === 'done' ? (s.ended ?? 'converged') : undefined),
+      reason: (s, _t, status) => {
+        if (s.why !== undefined) return s.why
+        if (status !== 'converged') return undefined
+        return pairCount === 1
+          ? dualReason(s.smo, status, h.tol)
+          : `every one of the ${pairCount} pairs of classes solved to tolerance ${h.tol}`
+      },
       observe: (s) => {
         const dual = dualOf(s.current)
         const pair = layout.pairs[s.current] as Layout['pairs'][number]
         return {
           metrics: {
+            ...(smooth ? { objective: (s.smo as EndedState).objective ?? 0 } : {}),
             dual: dual.dual(s.smo),
             gap: dual.gap(s.smo),
             ...(Number.isFinite(s.smo.violation) ? { violation: s.smo.violation } : {}),

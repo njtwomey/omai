@@ -577,8 +577,12 @@ export function approximateKernelRidge(
           config: { features: h.features, nComponents: h.nComponents, alpha: h.alpha, fitIntercept: h.fitIntercept },
           schema: {
             metrics: {
-              objective: { description: 'the ridge objective in feature space', direction: 'lower' },
-              gradient: { description: 'the largest gradient entry', direction: 'lower' },
+              objective: {
+                description: 'the ridge objective in feature space',
+                direction: 'lower',
+                quantity: 'objective',
+              },
+              gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
             },
             tensors: {},
           },

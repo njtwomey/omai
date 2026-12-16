@@ -14,7 +14,16 @@ import { fitGlm, glmSolvers, solverConfigOf } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { fromStorage, item, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 import {
   assemblePenalty,
   type Gram,
@@ -197,6 +206,38 @@ function devianceAt(problem: GamProblem, eta: ArrayLike<number>): number {
   return item(problem.family.deviance(vec(problem.y), mu, vec(problem.prior)))
 }
 
+/**
+ * The deviance plus the wiggliness penalty `beta' S beta`, what penalised least squares lowers.
+ *
+ * @param problem - The prepared problem.
+ * @param eta - The linear predictor at the data.
+ * @param beta - The coefficients.
+ * @param S - The penalty matrix `[p, p]` at the smoothing parameters.
+ * @returns The penalised deviance.
+ * @concept generalized-additive-models
+ * @example
+ * ```ts
+ * import { GAM_DEFAULTS, gamProblem, penalisedDevianceAt } from 'omai-engine/gam'
+ * const p = gamProblem([[0], [1], [2], [3]], [1, 2, 3, 4], { ...GAM_DEFAULTS, terms: [] })
+ * penalisedDevianceAt(p, [1, 2, 3, 5], [1], Float64Array.of(2)) // => 3
+ * ```
+ */
+export function penalisedDevianceAt(
+  problem: GamProblem,
+  eta: ArrayLike<number>,
+  beta: ArrayLike<number>,
+  S: Float64Array,
+): number {
+  const p = problem.design.p
+  let pen = 0
+  for (let a = 0; a < p; a++) {
+    let row = 0
+    for (let b = 0; b < p; b++) row += (S[a * p + b] ?? 0) * (beta[b] ?? 0)
+    pen += (beta[a] ?? 0) * row
+  }
+  return devianceAt(problem, eta) + pen
+}
+
 /** The state of {@link gamAlgorithm}. */
 export type GamState = {
   /** Iterations done. */
@@ -215,6 +256,8 @@ export type GamState = {
   readonly criterion: number
   readonly scale: number
   readonly converged: boolean
+  /** The relative change of the penalised deviance in the last iteration (performance iteration). */
+  readonly change?: number
 }
 
 /**
@@ -351,16 +394,6 @@ export function gamAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key = ma
     )
   }
   const start = Array.from({ length: nPen }, (_, r) => Math.log(Math.max(hyper.sp?.[r] ?? 1, 1e-300)))
-  const penalisedDeviance = (eta: ArrayLike<number>, beta: ArrayLike<number>, S: Float64Array): number => {
-    let pen = 0
-    const p = design.p
-    for (let a = 0; a < p; a++) {
-      let row = 0
-      for (let b = 0; b < p; b++) row += (S[a * p + b] ?? 0) * (beta[b] ?? 0)
-      pen += (beta[a] ?? 0) * row
-    }
-    return devianceAt(problem, eta) + pen
-  }
   const inner = glmSolvers.modeOf(hyper.solver).name === 'irls' ? undefined : hyper.solver
   const slotSolution = (S: Float64Array, start: ArrayLike<number>): { beta: Float64Array; eta: Float64Array } => {
     const p = design.p
@@ -399,10 +432,19 @@ export function gamAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key = ma
     schema: channels({
       metrics: {
         deviance: { description: 'the deviance of the model', direction: 'lower' },
-        penalisedDeviance: { description: 'the deviance plus the wiggliness penalty', direction: 'lower' },
+        penalisedDeviance: {
+          description: 'the deviance plus the wiggliness penalty',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         edf: { description: 'the total effective degrees of freedom' },
         criterion: { description: 'the smoothing-parameter criterion at the chosen smoothing parameters' },
         scale: { description: 'the scale (dispersion) estimate' },
+        change: {
+          description: 'the relative change of the penalised deviance in the iteration',
+          direction: 'lower',
+          quantity: 'change',
+        },
       },
       tensors: {
         coef: { role: 'param', description: 'the coefficients', shape: [design.p] },
@@ -446,20 +488,21 @@ export function gamAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key = ma
       const target = inner === undefined ? sol : slotSolution(S, s.iteration === 0 ? sol.beta : s.beta)
       let beta: ArrayLike<number> = target.beta
       let eta: ArrayLike<number> = target.eta
-      let pdev = penalisedDeviance(eta, beta, S)
+      let pdev = penalisedDevianceAt(problem, eta, beta, S)
       if (s.iteration > 0) {
-        const before = penalisedDeviance(s.eta, s.beta, S)
+        const before = penalisedDevianceAt(problem, s.eta, s.beta, S)
         let a = 1
         while (pdev > before + 1e-12 * (Math.abs(before) + 1) && a > 1e-4) {
           a /= 2
           beta = Float64Array.from(target.beta, (v, i) => (s.beta[i] ?? 0) + a * (v - (s.beta[i] ?? 0)))
           eta = Float64Array.from(target.eta, (v, i) => (s.eta[i] ?? 0) + a * (v - (s.eta[i] ?? 0)))
-          pdev = penalisedDeviance(eta, beta, S)
+          pdev = penalisedDevianceAt(problem, eta, beta, S)
         }
       }
       const mu = flat(problem.link.inverse(vec(eta)))
       const edf = sol.edfTotal
       const dLambda = logLambda.reduce((m, v, r) => Math.max(m, Math.abs(v - (s.logLambda[r] ?? 0))), 0)
+      const change = Math.abs(pdev - s.penalisedDeviance) / (Math.abs(pdev) + 0.1)
       const converged =
         s.iteration > 0 && Math.abs(pdev - s.penalisedDeviance) < hyper.tol * (Math.abs(pdev) + 0.1) && dLambda < 0.05
       return {
@@ -474,9 +517,15 @@ export function gamAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key = ma
         criterion,
         scale: pearsonScale(problem, mu, edf),
         converged,
+        ...(s.iteration > 0 ? { change } : {}),
       }
     },
-    done: (s) => (s.converged ? 'converged' : undefined),
+    done: (s) =>
+      divergedIfNotFinite(s.iteration > 0 ? s.penalisedDeviance : 0) ?? (s.converged ? 'converged' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged'
+        ? 'the penalised deviance is not finite'
+        : `the penalised deviance and the smoothing parameters stopped changing (tol ${hyper.tol})`,
     observe: (s) => ({
       metrics: {
         deviance: s.deviance,
@@ -484,6 +533,7 @@ export function gamAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key = ma
         edf: s.edf,
         ...(Number.isFinite(s.criterion) ? { criterion: s.criterion } : {}),
         scale: s.scale,
+        ...(s.change === undefined ? {} : { change: s.change }),
       },
       tensors: {
         coef: { role: 'param', value: s.beta, shape: [design.p] },
@@ -500,6 +550,7 @@ export function gamAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key = ma
  *
  * @param problem - The prepared problem.
  * @param hyper - The hyperparameters.
+ * @param options - `tracer`, `policy` and `parent` to record the run.
  * @returns The final state and whether it converged.
  * @concept generalized-additive-models
  * @example
@@ -513,7 +564,8 @@ export function gamAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key = ma
 export function fitGam(
   problem: GamProblem,
   hyper: GamHyper,
+  options: TraceTarget = {},
 ): { readonly state: GamState; readonly converged: boolean } {
-  const result = runAlgorithm(gamAlgorithm(problem, hyper), { maxSteps: hyper.maxIter })
+  const result = runAlgorithm(gamAlgorithm(problem, hyper), { maxSteps: hyper.maxIter, ...traceTarget(options) })
   return { state: result.state, converged: result.state.converged }
 }

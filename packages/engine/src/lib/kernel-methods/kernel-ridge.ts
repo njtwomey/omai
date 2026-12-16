@@ -5,7 +5,7 @@
  * `looPress`) without refitting, and the `kernelRidge` estimator on the iterative base.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, toRows } from '../base/index.ts'
 import { type Distribution, normal } from '../dists/index.ts'
 import {
   type Kernel,
@@ -25,9 +25,10 @@ import {
   type RegressorAnswers,
 } from '../learn/index.ts'
 import { r2Score } from '../metrics/index.ts'
+import { ddot } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
-import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { invRidged } from './_ridged.ts'
 import {
   KERNEL_RIDGE_FIT,
@@ -357,7 +358,7 @@ function verbsOf(
 /**
  * Kernel ridge regression (scikit-learn `KernelRidge`): minimises `||y - K c||^2 + alpha c' K c` in closed form by
  * `c = (K + alpha I)^(-1) y`, over a named kernel (`linear`, `rbf`, `poly`, `sigmoid`, `laplacian`, ...) or any `Kernel`
- * of the library. The fit is one step of the dual solve, which reports the leave-one-out error and the effective degrees
+ * of the library. The fit is one step of the dual solve, which reports the objective, the leave-one-out error and the effective degrees
  * of freedom when `withObservables` switches them on; the fitted value predicts, gives a normal predictive distribution and the exact leave-one-out diagnostics
  * (`hatDiagonal`, `looPredictions`, `looPress`) without refitting. Targets may be a matrix (one output per column).
  *
@@ -417,13 +418,19 @@ export const kernelRidge: KernelEstimator<
       config: { alpha: h.alpha, kernel: p.kernel.kernel, gamma: p.kernel.gamma },
       schema: channels({
         metrics: {
+          objective: {
+            description: "the penalised sum of squares ||y - K c||^2 + alpha c' K c, summed over the outputs",
+            direction: 'lower',
+            quantity: 'objective',
+          },
           looMse: { description: 'the exact leave-one-out mean squared error', direction: 'lower' },
           effectiveDf: { description: 'the effective degrees of freedom tr(K (K + alpha I)^(-1))' },
         },
       }),
       init: () => ({ solved: false, dual: [], inverseDiagonal: [], rss: 0 }),
       step: () => solve(),
-      done: (s) => (s.solved ? 'converged' : undefined),
+      done: (s) => divergedIfNotFinite(s.rss) ?? (s.solved ? 'converged' : undefined),
+      reason: (_s, _t, status) => (status === 'converged' ? 'closed-form solution: one step' : undefined),
       observe: (s) => {
         if (!s.solved) return {}
         let press = 0
@@ -433,7 +440,9 @@ export const kernelRidge: KernelEstimator<
           }
         }
         const edf = s.inverseDiagonal.reduce((a, v) => a + 1 - h.alpha * v, 0)
-        return { metrics: { looMse: press / (p.n * p.k), effectiveDf: edf } }
+        const c = Float64Array.from(s.dual.flat())
+        const objective = s.rss + h.alpha * ddot(c, matmulRows(p.gram, c, p.n, p.k))
+        return { metrics: { objective, looMse: press / (p.n * p.k), effectiveDf: edf } }
       },
       serialise: (s) => stateToJson(s),
       deserialise: (j) => stateFromJson(j) as KernelRidgeState,
@@ -442,8 +451,11 @@ export const kernelRidge: KernelEstimator<
   maxSteps: () => 1,
   params: (s, data, h) => {
     const p = prepare(data, h)
-    let press = 0
-    for (let i = 0; i < p.n; i++) {
+    // Before the one solve the model is f = 0, with all of the targets as its error: the kind's probes read it at step 0.
+    const dual = s.solved ? s.dual : toRows(toFlat(zeros([p.n, p.k])), p.n, p.k)
+    const rss = s.solved ? s.rss : ddot(p.y, p.y)
+    let press = s.solved ? 0 : rss
+    for (let i = 0; s.solved && i < p.n; i++) {
       for (let j = 0; j < p.k; j++) press += ((s.dual[i]?.[j] ?? 0) / (s.inverseDiagonal[i] ?? 1)) ** 2
     }
     const edf = s.inverseDiagonal.reduce((a, v) => a + 1 - h.alpha * v, 0)
@@ -452,11 +464,11 @@ export const kernelRidge: KernelEstimator<
       kernel: p.kernel,
       alpha: h.alpha,
       xFit: Array.from({ length: m.n }, (_, i) => Array.from(m.data.subarray(i * m.d, (i + 1) * m.d))),
-      dualCoef: s.dual,
+      dualCoef: dual,
       multiOutput: p.multi,
       effectiveDf: edf,
       looPress: press,
-      residualStd: Math.sqrt(s.rss / Math.max(p.n * p.k - edf * p.k, 1)),
+      residualStd: Math.sqrt(rss / Math.max(p.n * p.k - edf * p.k, 1)),
     }
   },
   channels: { fit: KERNEL_RIDGE_FIT, predict: OUTPUTS_PREDICT },

@@ -71,7 +71,15 @@ import {
   steps,
   tensor,
 } from '../trace/index.ts'
-import { currentOf, defaultSearchSolver, gradNormOf, lbfgsbSearch, type SearchState } from './_search.ts'
+import {
+  currentOf,
+  defaultSearchSolver,
+  gradNormOf,
+  lbfgsbSearch,
+  type SearchState,
+  searchReason,
+  searchStatus,
+} from './_search.ts'
 import { SPARSE_GP_FIT, SPARSE_GP_PREDICT, type SparseGpFitChannels, type SparseGpPredictChannels } from './channels.ts'
 
 /** The approximations: they differ in the diagonal correction of the training covariance and in the predictive variance. */
@@ -526,7 +534,11 @@ export const sparseGp: ObservableEstimator<
       },
       schema: channels({
         metrics: {
-          gradNorm: { description: 'the infinity norm of the projected gradient of the bound' },
+          gradNorm: {
+            description: 'the infinity norm of the projected gradient of the bound',
+            direction: 'lower',
+            quantity: 'stationarity',
+          },
           run: { description: 'the optimiser run in progress' },
         },
       }),
@@ -547,7 +559,8 @@ export const sparseGp: ObservableEstimator<
         }
         return next
       },
-      done: (s) => (s.finished ? 'converged' : undefined),
+      done: (s) => searchStatus(s),
+      reason: (s) => searchReason(s),
       observe: (s) => ({
         metrics: { run: s.run, ...(s.inner === null ? {} : { gradNorm: gradNormOf(s.inner) }) },
       }),
@@ -571,12 +584,18 @@ export const sparseGp: ObservableEstimator<
       'gp/bound': scalar({
         description: 'the bound (or approximate log marginal likelihood) being maximised',
         direction: 'higher',
+        quantity: 'evidence',
       }),
       'gp/hyper': tensor({
         role: 'param',
         description: 'the kernel hyperparameters in natural units, then the noise variance',
+        shape: ['hyperparameters'],
       }),
-      'gp/inducing': tensor({ role: 'param', description: 'the inducing inputs [m, d]' }),
+      'gp/inducing': tensor({
+        role: 'param',
+        description: 'the inducing inputs [m, d]',
+        shape: ['inducing', 'features'],
+      }),
       'model/posterior': derived<SparseState>({
         description: 'the posterior over the first feature with the training data (args: resolution)',
         cost: 'dear',

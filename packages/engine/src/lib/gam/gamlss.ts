@@ -35,11 +35,15 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
+  traceTarget,
+  withContract,
 } from '../trace/index.ts'
 import {
   EXTENDED_DEFAULTS,
@@ -228,6 +232,10 @@ export function gamlssAlgorithm(
   key: Key = makeKey(0),
 ): Algorithm<ExtendedState, GamlssPath> {
   const base = extendedAlgorithm(model, hyper, key)
+  // What a step logs: the extended iteration's paths, at the sizes of this model, and the global deviance.
+  const schema = withContract(base.schema ?? channels({}), {
+    'gamlss/globalDeviance': gamlssContract['gamlss/globalDeviance'],
+  })
   const logDeviance = (ctx: { log: (path: 'gamlss/globalDeviance', v: number) => void }, s: ExtendedState): void => {
     ctx.log('gamlss/globalDeviance', -2 * s.logLik)
   }
@@ -235,6 +243,7 @@ export function gamlssAlgorithm(
     return {
       ...base,
       name: 'gamlss-newton',
+      schema,
       step: (s, ctx) => {
         const next = base.step(s, ctx)
         logDeviance(ctx, next)
@@ -304,6 +313,11 @@ export function gamlssAlgorithm(
   return {
     ...base,
     name: `gamlss-${hyper.mode}`,
+    schema,
+    reason: (_s, _t, status) =>
+      status === 'diverged'
+        ? 'the log-likelihood is not finite'
+        : `the penalised log-likelihood and the smoothing parameters stopped changing (tol ${hyper.tol})`,
     // The classical algorithms begin at the family's starting values, not at the converged joint fit of the extended iteration.
     init:
       hyper.init === 'fitted'
@@ -422,6 +436,7 @@ export interface GamlssFit extends ExtendedFitResult {
  * @param model - The model.
  * @param hyper - The hyperparameters.
  * @param key - The run's key.
+ * @param options - `tracer`, `policy` and `parent` to record the run.
  * @returns The fit.
  * @concept distributional-regression
  * @example
@@ -438,8 +453,13 @@ export function fitGamlss(
   model: ExtendedModel,
   hyper: GamlssHyper = GAMLSS_DEFAULTS,
   key: Key = makeKey(0),
+  options: TraceTarget = {},
 ): GamlssFit {
-  const result = runAlgorithm(gamlssAlgorithm(model, hyper, key), { key, maxSteps: hyper.maxIter })
+  const result = runAlgorithm(gamlssAlgorithm(model, hyper, key), {
+    key,
+    maxSteps: hyper.maxIter,
+    ...traceTarget(options),
+  })
   const state = result.state
   const evaluation = evaluateExtended(model, state.logLambda, state.aux, {
     warm: Float64Array.from(state.beta),

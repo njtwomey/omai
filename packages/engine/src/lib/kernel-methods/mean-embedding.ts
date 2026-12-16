@@ -29,7 +29,16 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 
 function rowsOf(x: TensorLike, who: string): Tensor {
   const t = primalOf(asTensor(x))
@@ -453,7 +462,7 @@ export function kernelSteinDiscrepancy(kernel: Kernel, score: ScoreFunction, x: 
 }
 
 /** Options of {@link steinGoodnessOfFit}. */
-export interface SteinTestOptions {
+export interface SteinTestOptions extends TraceTarget {
   /** Bootstrap draws (default 500). */
   readonly nBootstrap?: number
   readonly key?: Key
@@ -484,7 +493,8 @@ function bootstrapAlgorithm(u: Float64Array, n: number, total: number): Algorith
       }
       return { done: end, draws }
     },
-    done: (s) => (s.done >= total ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.draws) ?? (s.done >= total ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? `all ${total} bootstrap statistics drawn` : undefined),
     observe: (s) => ({ metrics: { draws: s.done } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as BootstrapState,
@@ -526,7 +536,11 @@ export function steinGoodnessOfFit(
   stat /= n
   const total = options.nBootstrap ?? 500
   const key = options.key ?? resolveKey({}, 'steinGoodnessOfFit')
-  const run = runAlgorithm(bootstrapAlgorithm(u, n, total), { key, maxSteps: Number.MAX_SAFE_INTEGER })
+  const run = runAlgorithm(bootstrapAlgorithm(u, n, total), {
+    ...traceTarget(options),
+    key,
+    maxSteps: Number.MAX_SAFE_INTEGER,
+  })
   const scaled = run.state.draws.map((v) => v * n)
   const exceed = scaled.filter((v) => v >= stat).length
   return testResult({

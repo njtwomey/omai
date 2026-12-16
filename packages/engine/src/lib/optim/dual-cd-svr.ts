@@ -10,7 +10,14 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Key, key as makeKey, permutation } from '../random/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunStatus, runAlgorithm, toleranceStop } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type RunStatus,
+  runAlgorithm,
+  toleranceStop,
+} from '../trace/index.ts'
 
 /** The loss on the residual outside the tube: the epsilon-insensitive (L1) or its square (L2). */
 export type DualCdSvrLoss = 'l1' | 'l2'
@@ -116,6 +123,8 @@ export function linearSvrDualCdAlgorithm(
     for (let j = 0; j < d; j++) s += (data[i * d + j] ?? 0) ** 2
     return s
   })
+  // A row whose squared norm overflows cannot be moved by any step, so the run could only end at its sweep cap.
+  const lost = !qii.every((v) => Number.isFinite(v))
   const dot = (w: Float64Array, i: number): number => {
     let z = 0
     for (let j = 0; j < d; j++) z += (w[j] ?? 0) * (data[i * d + j] ?? 0)
@@ -181,11 +190,15 @@ export function linearSvrDualCdAlgorithm(
       }
       return { beta, w, sweep: s.sweep + 1, violation: worst, ...objectives(beta, w), converged: worst <= tol }
     },
-    done: (s) => (s.converged ? 'converged' : undefined),
-    reason: (s, _t, status) =>
-      status === 'converged'
+    done: (s) =>
+      lost ? 'diverged' : (divergedIfNotFinite(s.primal, s.dual) ?? (s.converged ? 'converged' : undefined)),
+    reason: (s, _t, status) => {
+      if (status === 'diverged')
+        return lost ? 'the squared norm of a row is not finite' : 'the objective left the finite numbers'
+      return status === 'converged'
         ? toleranceStop('largest violation of the optimality conditions below tolerance', s.violation, tol)
-        : undefined,
+        : undefined
+    },
     observe: (s) => ({
       metrics: {
         primal: s.primal,

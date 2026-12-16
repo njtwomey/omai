@@ -489,22 +489,24 @@ choice down to the models inside it.
 | kernelExpectileRegression, kernelLogisticRegression | 'solver/objective', 'solver/gradNorm', 'solver/step', 'solver/lr', 'solver/gradient'          | 'query/score', 'query/support', 'query/kernel'                  |
 | kernelPassiveAggressive, kernelPerceptron           | 'solver/loss', 'solver/mistakes', 'solver/supportVectors', 'solver/residual', 'solver/coef'   | 'query/score', 'query/support', 'query/kernel'                  |
 | kernelPlsRegression                                 | 'solver/residual', 'solver/iterations'                                                        | 'query/kernel', 'query/support', 'query/score', 'query/centred' |
-| kernelRidge                                         | 'solver/looMse', 'solver/effectiveDf'                                                         | 'query/kernel', 'query/support', 'query/score'                  |
+| kernelRidge                                         | 'solver/objective', 'solver/looMse', 'solver/effectiveDf'                                     | 'query/kernel', 'query/support', 'query/score'                  |
 | kernelRidgeClassifier, lssvm                        | 'solver/objective', 'solver/gradNorm', 'solver/step', 'solver/lr', 'solver/gradient'          | 'query/kernel', 'query/support', 'query/score'                  |
 | klms, norma, qklms                                  | 'solver/loss', 'solver/meanLoss', 'solver/centres', 'solver/coef'                             | 'query/score', 'query/support', 'query/kernel'                  |
 | krls                                                | 'solver/dictionarySize', 'solver/novelty', 'solver/loss', 'solver/runningMse', 'solver/alpha' | 'query/score', 'query/support', 'query/kernel'                  |
 
 ### Support vector machines
 
-`solver/pair` and `query/pairwise` belong to more than two classes.
+`solver/pair` and `query/pairwise` belong to more than two classes. `solver/objective` of a kernel machine is written by a smooth
+solver only, which writes neither `solver/pair` nor `smo/alphaChanged`; a linear machine writes `solver/violation` under dual
+coordinate descent and `solver/gradNorm` under every other solver.
 
-| estimators        | fit channels                                                                                                          | predict channels                                                                |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| linearSvc         | 'solver/objective', 'solver/problem', 'solver/weights'                                                                | 'query/contributions', 'query/score'                                            |
-| linearSvr         | 'solver/objective', 'solver/problem', 'solver/weights'                                                                | 'query/score', 'query/contributions'                                            |
-| nuSvc, svc        | 'solver/dual', 'solver/gap', 'solver/violation', 'solver/support', 'solver/alphas', 'smo/alphaChanged', 'solver/pair' | 'query/kernel', 'query/support', 'query/score', 'query/votes', 'query/pairwise' |
-| nuSvr, svr        | 'solver/dual', 'solver/gap', 'solver/violation', 'solver/support', 'solver/alphas', 'smo/alphaChanged', 'solver/tube' | 'query/score', 'query/support', 'query/kernel'                                  |
-| oneClassSvm, svdd | 'solver/dual', 'solver/gap', 'solver/violation', 'solver/support', 'solver/alphas', 'smo/alphaChanged'                | 'query/score', 'query/support', 'query/kernel', 'query/self'                    |
+| estimators        | fit channels                                                                                                                              | predict channels                                                                |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| linearSvc         | 'solver/objective', 'solver/violation', 'solver/gradNorm', 'solver/problem', 'solver/weights'                                             | 'query/contributions', 'query/score'                                            |
+| linearSvr         | 'solver/objective', 'solver/violation', 'solver/gradNorm', 'solver/problem', 'solver/weights'                                             | 'query/score', 'query/contributions'                                            |
+| nuSvc, svc        | 'solver/objective', 'solver/dual', 'solver/gap', 'solver/violation', 'solver/support', 'solver/alphas', 'smo/alphaChanged', 'solver/pair' | 'query/kernel', 'query/support', 'query/score', 'query/votes', 'query/pairwise' |
+| nuSvr, svr        | 'solver/objective', 'solver/dual', 'solver/gap', 'solver/violation', 'solver/support', 'solver/alphas', 'smo/alphaChanged', 'solver/tube' | 'query/score', 'query/support', 'query/kernel'                                  |
+| oneClassSvm, svdd | 'solver/objective', 'solver/dual', 'solver/gap', 'solver/violation', 'solver/support', 'solver/alphas', 'smo/alphaChanged'                | 'query/score', 'query/support', 'query/kernel', 'query/self'                    |
 
 ### Covariance
 
@@ -575,7 +577,7 @@ A query places new rows in the embedding from their neighbours among the fitted 
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | gpClassifier           | 'gp/logMarginalLikelihood', 'gp/hyper', 'gp/latent', 'solver/run', 'solver/gradNorm'                                                                             | 'query/kernel', 'query/score', 'query/variance'    |
 | gpRegression           | 'gp/logMarginalLikelihood', 'gp/hyper', 'solver/run', 'solver/gradNorm'                                                                                          | 'query/kernel', 'query/contributions', 'query/std' |
-| relevanceVectorMachine | 'solver/logEvidence', 'solver/relevant', 'solver/noise', 'solver/precisions'                                                                                     | 'query/kernel', 'query/contributions', 'query/std' |
+| relevanceVectorMachine | 'solver/logEvidence', 'solver/relevant', 'solver/noise', 'solver/change', 'solver/precisions'                                                                    | 'query/kernel', 'query/contributions', 'query/std' |
 | sparseGp               | 'gp/bound', 'gp/hyper', 'gp/inducing', 'solver/run', 'solver/gradNorm'                                                                                           | 'query/kernel', 'query/std'                        |
 | svgp                   | 'svgp/elbo', 'svgp/expectedLogLik', 'svgp/kl', 'svgp/hyper', 'svgp/likelihood', 'svgp/inducing', 'solver/gradNorm', 'solver/lengthScale', 'solver/noiseVariance' | 'query/kernel', 'query/score', 'query/variance'    |
 
@@ -585,12 +587,12 @@ The additive networks are on the trainer base (`lib/learn/bases/observable-train
 (`train/loss` and `eval/`) are recorded whether or not a channel is on (rule 1); `train/gradNorm` and `train/lr` only
 when switched on.
 
-| estimators           | fit channels                                                                                                                                          | predict channels                                         |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| additiveClassifier   | 'train/loss', 'train/gradNorm', 'train/lr', 'eval/loss', 'eval/accuracy'                                                                              | 'query/contributions', 'query/score'                     |
-| additiveDistribution | 'train/loss', 'train/gradNorm', 'train/lr', 'eval/loss'                                                                                               | 'query/contributions', 'query/score', 'query/parameters' |
-| additiveRegressor    | 'train/loss', 'train/gradNorm', 'train/lr', 'eval/loss', 'eval/rmse'                                                                                  | 'query/contributions', 'query/score'                     |
-| gam, gamClassifier   | 'solver/deviance', 'solver/penalisedDeviance', 'solver/edf', 'solver/criterion', 'solver/scale', 'solver/gradNorm', 'solver/coef', 'solver/logLambda' | 'query/contributions', 'query/score', 'query/std'        |
+| estimators           | fit channels                                                                                                                                                           | predict channels                                         |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| additiveClassifier   | 'train/loss', 'train/gradNorm', 'train/lr', 'eval/loss', 'eval/accuracy'                                                                                               | 'query/contributions', 'query/score'                     |
+| additiveDistribution | 'train/loss', 'train/gradNorm', 'train/lr', 'eval/loss'                                                                                                                | 'query/contributions', 'query/score', 'query/parameters' |
+| additiveRegressor    | 'train/loss', 'train/gradNorm', 'train/lr', 'eval/loss', 'eval/rmse'                                                                                                   | 'query/contributions', 'query/score'                     |
+| gam, gamClassifier   | 'solver/deviance', 'solver/penalisedDeviance', 'solver/edf', 'solver/criterion', 'solver/scale', 'solver/gradNorm', 'solver/change', 'solver/coef', 'solver/logLambda' | 'query/contributions', 'query/score', 'query/std'        |
 
 ### Searches
 

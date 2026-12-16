@@ -19,6 +19,7 @@ import {
   type SmoothProblem,
   type SolverPath,
   smoothSolverConfig,
+  smoothSolvers,
   solverContract,
 } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
@@ -42,7 +43,18 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, type Contract, defineContract, runAlgorithm, tensor } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channels,
+  defineContract,
+  runAlgorithm,
+  type TraceTarget,
+  tensor,
+  traceFit,
+  traceTarget,
+  withContract,
+} from '../trace/index.ts'
 import { invRidged } from './_ridged.ts'
 
 function gramsOf(grams: readonly TensorLike[], who: string): { flat: Float64Array[]; n: number } {
@@ -334,7 +346,11 @@ export type MklPath = SolverPath | GradientPath | 'mkl/weights'
 export const mklContract: Contract<unknown, MklPath> = defineContract({
   ...solverContract,
   ...gradientContract,
-  'mkl/weights': tensor({ role: 'param', description: 'the kernel weights (softmax of the unknowns), summing to one' }),
+  'mkl/weights': tensor({
+    role: 'param',
+    description: 'the kernel weights (softmax of the unknowns), summing to one',
+    shape: ['kernels'],
+  }),
 })
 
 /**
@@ -361,19 +377,27 @@ export function mklAlgorithm(
   y: TensorLike,
   options: { readonly lambda?: number; readonly solver?: SpaceValue; readonly key?: Key } = {},
 ): Algorithm<unknown, MklPath> {
-  return loggedSolver<'mkl/weights'>(
+  const solver = options.solver ?? smoothSolverConfig({ kind: 'lbfgs' })
+  const algorithm = loggedSolver<'mkl/weights'>(
     mklProblem(grams, y, options.lambda ?? 1),
-    options.solver ?? smoothSolverConfig({ kind: 'lbfgs' }),
+    solver,
     options.key ?? makeKey(0),
     (x, ctx) => ctx.log('mkl/weights', softmaxOf(x)),
   )
+  // Declared for a run outside a session; only the stochastic mode writes a learning rate.
+  const paths = {
+    ...solverContract,
+    ...(smoothSolvers.modeOf(solver).name === 'gradient' ? gradientContract : {}),
+    'mkl/weights': mklContract['mkl/weights'],
+  } as Contract<unknown, MklPath>
+  return { ...algorithm, schema: withContract(channels({}), paths) }
 }
 
 /** How {@link fitMultipleKernel} chooses the weights. */
 export type MklMethod = 'alignment' | 'alignment-closed-form' | 'easy' | 'simple'
 
 /** Options of {@link fitMultipleKernel}. */
-export interface MultipleKernelOptions {
+export interface MultipleKernelOptions extends TraceTarget {
   /** The criterion (default `alignment`). */
   readonly method?: MklMethod
   /** The ridge of the `simple` criterion and the `lambda` of `easy` (defaults 1 and 0.1). */
@@ -421,37 +445,37 @@ export function fitMultipleKernel(
   options: MultipleKernelOptions = {},
 ): MultipleKernelFit {
   if (kernels.length === 0) throw new OmaiError('value', 'fitMultipleKernel: need at least one kernel')
-  const method = options.method ?? 'alignment'
-  const grams = kernels.map((k) => primalOf(k.k(x)) as Tensor)
-  let weights: number[]
-  if (method === 'easy')
-    weights = easyMkl(grams, y, { ...(options.lambda === undefined ? {} : { lambda: options.lambda }) }).weights
-  else if (method === 'simple') {
-    const run = runAlgorithm(
-      mklAlgorithm(grams, y, {
-        ...(options.lambda === undefined ? {} : { lambda: options.lambda }),
-        ...(options.solver === undefined ? {} : { solver: options.solver }),
-      }),
-      {
-        maxSteps: options.maxSteps ?? 200,
-      },
-    )
-    weights = softmaxOf((run.state as { readonly x: Float64Array }).x)
-  } else
-    weights = alignmentWeights(grams, y, {
-      method: method === 'alignment' ? 'projected-gradient' : 'closed-form',
-    }).weights
-  const combined = sumKernel(...kernels.map((k, i) => scaleKernel(k, Math.max(weights[i] ?? 0, 1e-300))))
-  const gramValue = weights.reduce<Value | undefined>(
-    (acc, w, i) => (acc === undefined ? mul(grams[i] as Tensor, w) : add(acc, mul(grams[i] as Tensor, w))),
-    undefined,
-  ) as Value
-  const g = primalOf(gramValue) as Tensor
-  return {
-    method,
-    weights,
-    kernel: combined,
-    gram: g,
-    alignment: alignmentWeights([g], y, { method: 'closed-form' }).individual[0] ?? Number.NaN,
-  }
+  return traceFit('fitMultipleKernel', options, (traced) => {
+    const method = traced.method ?? 'alignment'
+    const grams = kernels.map((k) => primalOf(k.k(x)) as Tensor)
+    let weights: number[]
+    if (method === 'easy')
+      weights = easyMkl(grams, y, { ...(traced.lambda === undefined ? {} : { lambda: traced.lambda }) }).weights
+    else if (method === 'simple') {
+      const run = runAlgorithm(
+        mklAlgorithm(grams, y, {
+          ...(traced.lambda === undefined ? {} : { lambda: traced.lambda }),
+          ...(traced.solver === undefined ? {} : { solver: traced.solver }),
+        }),
+        { ...traceTarget(traced), maxSteps: traced.maxSteps ?? 200 },
+      )
+      weights = softmaxOf((run.state as { readonly x: Float64Array }).x)
+    } else
+      weights = alignmentWeights(grams, y, {
+        method: method === 'alignment' ? 'projected-gradient' : 'closed-form',
+      }).weights
+    const combined = sumKernel(...kernels.map((k, i) => scaleKernel(k, Math.max(weights[i] ?? 0, 1e-300))))
+    const gramValue = weights.reduce<Value | undefined>(
+      (acc, w, i) => (acc === undefined ? mul(grams[i] as Tensor, w) : add(acc, mul(grams[i] as Tensor, w))),
+      undefined,
+    ) as Value
+    const g = primalOf(gramValue) as Tensor
+    return {
+      method,
+      weights,
+      kernel: combined,
+      gram: g,
+      alignment: alignmentWeights([g], y, { method: 'closed-form' }).individual[0] ?? Number.NaN,
+    }
+  })
 }

@@ -1,0 +1,194 @@
+/**
+ * The table of the observability test of ensembles: one row per indexed algorithm and estimator, and one more where a knob
+ * takes another path through the fit. The data are twenty-four rows of two features; the failures are targets or features
+ * so large that sums of their squares overflow. Not part of the public API: `lib/ensembles/observables.test.ts` reads it,
+ * with the exemptions beside it.
+ */
+
+import * as E from '../lib/ensembles/index.ts'
+import { key } from '../lib/random/index.ts'
+import { defaults } from '../lib/space/index.ts'
+import { add, arange, cos, greater, mul, sin, stack, where } from '../lib/tensor/index.ts'
+import {
+  type Algorithm,
+  estimatorCase,
+  failureFixture,
+  type ObservableCase,
+  pathCase,
+  solverCase,
+} from '../lib/trace/index.ts'
+import { decisionTreeClassifier, decisionTreeRegressor } from '../lib/trees/index.ts'
+
+const i = arange(24)
+const x = stack([sin(mul(i, 1.3)), cos(mul(i, 0.7))], 1)
+const y = add(sin(mul(i, 1.3)), mul(cos(mul(i, 0.7)), 0.5))
+const labels = where(greater(y, 0), 1, 0)
+const regression = { x, y }
+const binary = { x, y: labels }
+const unlabelled = { x }
+// Targets so large that their squares overflow.
+const hugeRegression = { x, y: mul(y, 1e200) }
+
+/** The algorithm of an estimator's method on a dataset, at the method's own defaults: what a failure fixture runs. */
+const algorithmOf = <Data, St, C extends Record<string, unknown>, P extends string>(
+  estimator: {
+    method(data: Data): {
+      readonly config: Parameters<typeof defaults>[0]
+      make(config: C, k: ReturnType<typeof key>): Algorithm<St, P>
+    }
+  },
+  data: Data,
+): Algorithm<St, P> => {
+  const method = estimator.method(data)
+  return method.make(defaults(method.config) as C, key(0))
+}
+const times = add(mul(cos(mul(i, 0.9)), 3), 4)
+const events = where(greater(sin(mul(i, 2.1)), -0.5), 1, 0)
+const survival = { x, y: stack([times, events], 1) }
+const domain = where(greater(i, 15), 1, 0)
+const transfer = E.transferData(x, labels, domain)
+
+// Members fitted on their own and then combined optimise nothing, and boosting by reweighting keeps no loss of its own.
+const independent = {
+  R3: 'members are fitted on their own and combined: nothing is optimised and nothing stops on a test',
+}
+const reweighting = {
+  R3: 'records the weighted error of each member and the training score, not a loss; it stops on a count of rounds',
+}
+// Boosting a loss lowers it for a count of rounds (or until a held-out loss stops improving): no stop test of its own.
+const count = { 'R3.stop': 'it runs a count of rounds: there is no first-order stop test' }
+
+const member = {
+  fit: (counts: Float64Array) => ({ m: counts.length }),
+  outputs: () => new Float64Array(24),
+}
+
+// A member whose predictions are not finite.
+const lostMember = {
+  fit: member.fit,
+  outputs: () => Float64Array.from({ length: 24 }, () => Number.NaN),
+}
+
+const bases = (): [string, ReturnType<typeof decisionTreeClassifier>][] => [
+  ['stump', decisionTreeClassifier({ maxDepth: 1 })],
+  ['deep', decisionTreeClassifier({ maxDepth: 3 })],
+]
+const regressors = (): [string, ReturnType<typeof decisionTreeRegressor>][] => [
+  ['stump', decisionTreeRegressor({ maxDepth: 1 })],
+  ['deep', decisionTreeRegressor({ maxDepth: 3 })],
+]
+
+/** The cases of ensembles. */
+export const cases: readonly ObservableCase[] = [
+  solverCase(
+    'averagingAlgorithm',
+    () => E.averagingAlgorithm('mean', { y: new Float64Array(24), k: 0 }, { nEstimators: 3, bootstrap: true }, member),
+    {
+      skip: independent,
+      failure: failureFixture(() =>
+        E.averagingAlgorithm(
+          'mean',
+          { y: new Float64Array(24), k: 0 },
+          { nEstimators: 3, bootstrap: true },
+          lostMember,
+        ),
+      ),
+    },
+  ),
+  solverCase(
+    'randomTreesEmbeddingAlgorithm',
+    () => E.randomTreesEmbeddingAlgorithm(unlabelled, { nEstimators: 3, maxDepth: 2, minSamplesSplit: 2 }),
+    { skip: { R3: 'random splits fit nothing: there is no objective and no stop test' } },
+  ),
+  estimatorCase('adaBoostClassifier', () => E.adaBoostClassifier({ nEstimators: 5 }), binary, { skip: reweighting }),
+  estimatorCase('adaBoostRegressor', () => E.adaBoostRegressor({ nEstimators: 5 }), regression, {
+    skip: reweighting,
+  }),
+  estimatorCase('rusBoostClassifier', () => E.rusBoostClassifier({ nEstimators: 5 }), binary, { skip: reweighting }),
+  estimatorCase('baggingClassifier', () => E.baggingClassifier({ nEstimators: 5 }), binary, { skip: independent }),
+  estimatorCase('baggingRegressor', () => E.baggingRegressor({ nEstimators: 5 }), regression, {
+    skip: independent,
+  }),
+  estimatorCase('balancedBaggingClassifier', () => E.balancedBaggingClassifier({ nEstimators: 5 }), binary, {
+    skip: independent,
+  }),
+  estimatorCase('easyEnsembleClassifier', () => E.easyEnsembleClassifier({ nEstimators: 3 }), binary, {
+    skip: reweighting,
+  }),
+  estimatorCase('balancedRandomForestClassifier', () => E.balancedRandomForestClassifier({ nEstimators: 5 }), binary, {
+    skip: independent,
+  }),
+  estimatorCase('randomForestClassifier', () => E.randomForestClassifier({ nEstimators: 5 }), binary, {
+    skip: independent,
+  }),
+  estimatorCase('randomForestRegressor', () => E.randomForestRegressor({ nEstimators: 5 }), regression, {
+    skip: independent,
+    failure: failureFixture(() => algorithmOf(E.randomForestRegressor({ nEstimators: 5 }), hugeRegression)),
+  }),
+  estimatorCase('extraTreesClassifier', () => E.extraTreesClassifier({ nEstimators: 5 }), binary, {
+    skip: independent,
+  }),
+  estimatorCase('extraTreesRegressor', () => E.extraTreesRegressor({ nEstimators: 5 }), regression, {
+    skip: independent,
+  }),
+  estimatorCase('randomTreesEmbedding', () => E.randomTreesEmbedding({ nEstimators: 5 }), unlabelled, {
+    skip: { R3: 'random splits fit nothing: there is no objective and no stop test' },
+  }),
+  estimatorCase('quantileForest', () => E.quantileForest({ nEstimators: 5 }), regression, {
+    skip: independent,
+    plain: 'one forest fitted and kept with its training targets: it has no steps of its own',
+  }),
+  estimatorCase('explainableBoostingRegressor', () => E.explainableBoostingRegressor({ rounds: 5 }), regression, {
+    skip: count,
+    failure: failureFixture(() => algorithmOf(E.explainableBoostingRegressor({ rounds: 5 }), hugeRegression)),
+  }),
+  estimatorCase('explainableBoostingClassifier', () => E.explainableBoostingClassifier({ rounds: 5 }), binary, {
+    skip: count,
+  }),
+  estimatorCase('gradientBoostingRegressor', () => E.gradientBoostingRegressor({ nEstimators: 5 }), regression, {
+    skip: count,
+    failure: failureFixture(() => algorithmOf(E.gradientBoostingRegressor({ nEstimators: 5 }), hugeRegression)),
+  }),
+  estimatorCase('gradientBoostingClassifier', () => E.gradientBoostingClassifier({ nEstimators: 5 }), binary, {
+    skip: count,
+  }),
+  estimatorCase('gradientBoostingSurvival', () => E.gradientBoostingSurvival({ nEstimators: 5 }), survival, {
+    skip: count,
+  }),
+  estimatorCase(
+    'histGradientBoostingRegressor',
+    () => E.histGradientBoostingRegressor({ nEstimators: 5 }),
+    regression,
+    {
+      skip: count,
+      failure: failureFixture(() => algorithmOf(E.histGradientBoostingRegressor({ nEstimators: 5 }), hugeRegression)),
+    },
+  ),
+  estimatorCase('histGradientBoostingClassifier', () => E.histGradientBoostingClassifier({ nEstimators: 5 }), binary, {
+    skip: count,
+  }),
+  estimatorCase('ngboost', () => E.ngboost({ nEstimators: 5 }), regression, {
+    skip: count,
+    failure: failureFixture(() => algorithmOf(E.ngboost({ nEstimators: 5 }), hugeRegression)),
+  }),
+  estimatorCase('votingClassifier', () => E.votingClassifier({ estimators: bases() }), binary, { skip: independent }),
+  estimatorCase('votingRegressor', () => E.votingRegressor({ estimators: regressors() }), regression, {
+    skip: independent,
+    failure: failureFixture(() => algorithmOf(E.votingRegressor({ estimators: regressors() }), hugeRegression)),
+  }),
+  estimatorCase('stackingClassifier', () => E.stackingClassifier({ estimators: bases(), cv: 3 }), binary, {
+    skip: independent,
+  }),
+  estimatorCase('stackingRegressor', () => E.stackingRegressor({ estimators: regressors(), cv: 3 }), regression, {
+    skip: independent,
+    failure: failureFixture(() =>
+      algorithmOf(E.stackingRegressor({ estimators: regressors(), cv: 3 }), hugeRegression),
+    ),
+  }),
+  // a function that runs cyclic boosting in a single call
+  pathCase('explainableBoosting', (tracer, policy) => E.explainableBoosting(regression, { rounds: 5, tracer, policy })),
+  estimatorCase('trAdaBoostClassifier', () => E.trAdaBoostClassifier({ rounds: 5 }), transfer, { skip: reweighting }),
+]
+
+/** Indexed methods of ensembles with no case, and why. */
+export const notCovered: Readonly<Record<string, string>> = {}

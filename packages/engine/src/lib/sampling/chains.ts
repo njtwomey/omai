@@ -191,7 +191,7 @@ export function samplerAlgorithm<S extends MCMCState>(
     init: () => ({ state: kernel.init(position) }),
     step: (s, ctx) => kernel.step(ctx.key, s.state),
     done: (s) => divergedIfNotFinite(s.state.position),
-    reason: () => 'the position is not finite',
+    reason: (_s, _t, status) => (status === 'diverged' ? 'the position is not finite' : undefined),
     observe: (s) => {
       // A kernel with no target (stochastic gradients) has no log density to report.
       const { logDensity, ...rest } = infoMetrics(s.info, s.state.logDensity)

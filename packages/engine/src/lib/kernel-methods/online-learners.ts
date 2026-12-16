@@ -27,7 +27,15 @@ import { solve } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { choice, dict, int, real, type Space } from '../space/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, type Steps, stateFromJson, stateToJson, steps } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type Steps,
+  stateFromJson,
+  stateToJson,
+  steps,
+} from '../trace/index.ts'
 import {
   classifierVerbs,
   KERNEL_DEFAULTS,
@@ -172,7 +180,7 @@ export function klmsAlgorithm(data: LearnData, hyper: KlmsHyper): Algorithm<Expa
         meanLoss: { description: 'the mean squared error so far', direction: 'lower' },
         centres: { description: 'the number of centres' },
       },
-      tensors: { coef: { role: 'param', description: 'the coefficients of the expansion' } },
+      tensors: { coef: { role: 'param', description: 'the coefficients of the expansion', shape: ['centres'] } },
     }),
     init: () => EMPTY,
     step: (s) => {
@@ -203,7 +211,8 @@ export function klmsAlgorithm(data: LearnData, hyper: KlmsHyper): Algorithm<Expa
       }
       return trimOldest(next, hyper.budget)
     },
-    done: (s) => (s.step >= total ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.loss, s.coef) ?? (s.step >= total ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? `all ${total} observations absorbed` : undefined),
     observe: (s) => ({
       metrics: {
         loss: s.last * s.last,
@@ -558,7 +567,7 @@ function classifierAlgorithm(
           description: 'the squared distance to the span of the dictionary of the last Projectron projection',
         },
       },
-      tensors: { coef: { role: 'param', description: 'the coefficients of the expansion' } },
+      tensors: { coef: { role: 'param', description: 'the coefficients of the expansion', shape: ['centres'] } },
     }),
     init: () => EMPTY,
     step: (s, ctx) => {
@@ -567,18 +576,22 @@ function classifierAlgorithm(
       const label = y[i] ?? 1
       const margin = label * predictAt(hyper, kernel, s, point)
       const mistake = margin <= 0
-      const weight = rule(margin, kernelMatrix(hyper, kernel, [point])[0] ?? 1)
+      const selfK = kernelMatrix(hyper, kernel, [point])[0] ?? 1
+      const weight = rule(margin, selfK)
       const base: ExpansionState = {
         ...s,
         step: s.step + 1,
         mistakes: s.mistakes + (mistake ? 1 : 0),
         loss: s.loss + Math.max(0, 1 - margin),
-        last: margin,
+        // A kernel value that overflows makes the step size zero without a trace: the margin of the row is lost.
+        last: Number.isFinite(selfK) ? margin : Number.NaN,
         residual: 0,
       }
       return weight === 0 ? base : classifierUpdate(base, point, label, weight, hyper, kernel, foldIn(ctx.key, s.step))
     },
-    done: (s) => (s.step >= total ? 'converged' : undefined),
+    // An infinite margin of the right sign costs no loss, so the margin itself is watched too.
+    done: (s) => divergedIfNotFinite(s.loss, s.last, s.coef) ?? (s.step >= total ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? `all ${total} observations absorbed` : undefined),
     observe: (s) => ({
       metrics: {
         loss: s.step === 0 ? 0 : Math.max(0, 1 - s.last),
