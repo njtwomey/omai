@@ -12,7 +12,7 @@ import { type IterativeEstimator, iterative, matrixView } from '../learn/index.t
 import type { Key } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { mm, tr } from './_linear.ts'
 import { initialNmfFactors, type NmfHyper } from './nmf.ts'
 
@@ -456,7 +456,9 @@ export function miniBatchNmfAlgorithm(
         converged,
       }
     },
-    done: (s) => (s.converged ? 'converged' : s.step >= budget ? 'completed' : undefined),
+    // Asked first: a NaN cost never improves, so `noImprovement` would reach its limit and call the run converged.
+    done: (s) =>
+      divergedIfNotFinite(s.batchCost) ?? (s.converged ? 'converged' : s.step >= budget ? 'completed' : undefined),
     observe: (s) => ({
       metrics:
         s.step === 0

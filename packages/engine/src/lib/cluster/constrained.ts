@@ -8,7 +8,7 @@ import { OmaiError } from '../base/index.ts'
 import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
 import { dict } from '../space/index.ts'
 import { type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { clusterCount } from './_support.ts'
 import { initialCentres, nearestCentres, type Rows, squaredDistancesToCentres } from './kmeans.ts'
 
@@ -180,7 +180,7 @@ export function copKMeansAlgorithm(
       const next = constrainedAssignment(x, centres, constraints, strict)
       return { centres, ...next, changed: next.labels.some((l, i) => l !== s.labels[i]) }
     },
-    done: (s, t) => (t > 0 && !s.changed ? 'converged' : undefined),
+    done: (s, t) => divergedIfNotFinite(s.inertia) ?? (t > 0 && !s.changed ? 'converged' : undefined),
     observe: (s) => ({
       metrics: { inertia: s.inertia, relaxed: s.relaxed.length },
       tensors: {

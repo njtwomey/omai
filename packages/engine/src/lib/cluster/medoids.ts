@@ -18,7 +18,7 @@ import { type IterativeEstimator, iterative, matrixView } from '../learn/index.t
 import { subsample } from '../random/index.ts'
 import { choice, dict } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { clusterCount, rowsAt } from './_support.ts'
 
 /** The state of PAM and CLARA: the medoid rows, the medoid each row is nearest (an index into `medoids`) and the cost. */
@@ -206,7 +206,9 @@ export function pamAlgorithm(x: TensorLike, options: MedoidOptions): Algorithm<M
       const next = bestSwap(data, n, s.medoids, s.cost)
       return state(next, next !== s.medoids, 'swap')
     },
-    done: (s) => (s.phase === 'swap' && !s.improved ? 'converged' : undefined),
+    // The cost is the objective once every medoid is placed, so BUILD is judged when it is done.
+    done: (s) =>
+      s.phase === 'swap' ? (divergedIfNotFinite(s.cost) ?? (s.improved ? undefined : 'converged')) : undefined,
     observe: (s) => observeMedoids(s, n),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as MedoidState,
@@ -258,10 +260,13 @@ export function claraAlgorithm(
         for (const [b, j] of sample.entries()) sub[a * size + b] = data[i * n + j] ?? 0
       const medoids = pamSolve(sub, size, k, options.maxIter ?? 100).medoids.map((i) => sample[i] ?? 0)
       const { labels, cost } = assign(data, n, medoids)
-      return cost < s.cost
+      // A first sample whose cost is not finite (overflowing distances) is kept, so that `done` and the tape see it:
+      // no such cost is below the starting one, and the run would otherwise keep Number.MAX_VALUE to its end.
+      return cost < s.cost || (s.round === 0 && !Number.isFinite(cost))
         ? { medoids, labels, cost, improved: true, phase: 'sample', round: s.round + 1 }
         : { ...s, improved: false, round: s.round + 1 }
     },
+    done: (s) => divergedIfNotFinite(s.cost),
     observe: (s) => observeMedoids(s, n),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as MedoidState,

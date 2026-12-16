@@ -10,7 +10,7 @@ import { type IterativeEstimator, iterative, matrixView } from '../learn/index.t
 import { linalg } from '../numerics/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { flipSigns, project, reconstruct, thinSvd } from './_linear.ts'
 
 /** The state of {@link truncatedSvdAlgorithm}: the axes and their spectrum; empty before the step. */
@@ -123,7 +123,9 @@ export function truncatedSvdAlgorithm(
         nFeatures: m.d,
       }
     },
-    done: (s) => (s.components.length >= k ? 'completed' : undefined),
+    done: (s) =>
+      divergedIfNotFinite(s.explainedVariance, s.explainedVarianceRatio) ??
+      (s.components.length >= k ? 'completed' : undefined),
     observe: (s) => ({
       metrics: { explained: s.explainedVarianceRatio.reduce((a, v) => a + v, 0) },
       tensors: { components: { role: 'state', value: s.components.flat(), shape: [s.components.length, m.d] } },

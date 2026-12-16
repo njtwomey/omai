@@ -11,7 +11,14 @@ import { dnrm2 } from '../numerics/linalg/index.ts'
 import { type Key, normal } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+} from '../trace/index.ts'
 import { mm, thinSvd, tr } from './_linear.ts'
 
 /** The divergence NMF minimises: squared Frobenius (beta = 2) or generalised Kullback-Leibler (beta = 1). */
@@ -203,7 +210,7 @@ export function nmfAlgorithm(x: Rows, w0: Rows, h0: Rows, options: NmfOptions = 
         stalled: check && (s.checked - error) / (s.initialError || 1) < tol,
       }
     },
-    done: (s) => (s.stalled ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.error) ?? (s.stalled ? 'converged' : undefined),
     observe: (s) => ({
       metrics: { error: s.error },
       tensors: {

@@ -13,7 +13,7 @@ import { kmeansCodebook } from '../numerics/spatial/index.ts'
 import { type Key, subsample, uniform } from '../random/index.ts'
 import { dict } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, take, tensor, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { clusterCount } from './_support.ts'
 
 /** Rows of a matrix as plain arrays. */
@@ -198,7 +198,7 @@ export function lloydAlgorithm(
         shift,
       }
     },
-    done: (s) => (s.shift <= tol ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.inertia) ?? (s.shift <= tol ? 'converged' : undefined),
     observe: (s) => ({
       metrics: { inertia: s.inertia, moved: Number.isFinite(s.shift) ? s.shift : -1 },
       tensors: {
@@ -310,6 +310,8 @@ export function miniBatchKMeansAlgorithm(
         moved: squaredShift(centres, s.centres),
       }
     },
+    // A state with `assign: 'batch'` keeps no inertia before the last batch, so how far the centres moved is watched too.
+    done: (s, t) => divergedIfNotFinite(s.labels.length > 0 ? s.inertia : 0, t > 0 ? s.moved : 0, ...s.centres),
     observe: (s) => {
       // A state that kept no assignment of all the rows has it found from its centres, as the step would have.
       const { labels, inertia } = lazy && s.labels.length !== m.n ? nearestCentres(data, s.centres) : s

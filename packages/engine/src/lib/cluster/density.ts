@@ -29,7 +29,7 @@ import {
   stateToJson,
   tensor,
 } from '../trace/index.ts'
-import { concreteRows, kthInRow, labelledPredict, matrixMemo, rowsAt } from './_support.ts'
+import { concreteRows, divergedTree, kthInRow, labelledPredict, matrixMemo, rowsAt } from './_support.ts'
 import { type ClusterSelectionRule, hdbscanSelections } from './density-options.ts'
 import type { Merge } from './hierarchical.ts'
 
@@ -1050,7 +1050,9 @@ export function hdbscanAlgorithm(x: TensorLike, options: HdbscanOptions = {}): A
       ctx.log('hdbscan/phase', PHASE_INDEX[t.phase])
       return settle(t)
     },
-    done: (s) => (s.phase === 'done' ? 'converged' : undefined),
+    // Judged when the pipeline is through, so that a diverged run has the labels of every row, as a healthy one does.
+    done: (s) =>
+      s.phase === 'done' ? (divergedTree(s.merges, options.metric === 'precomputed') ?? 'converged') : undefined,
     observe: (s) => ({
       metrics: {
         merges: s.merges.length,
