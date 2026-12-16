@@ -219,6 +219,26 @@ describe('the observability check', () => {
     expect(checkObservables(silent).map(ruleOf)).toEqual([])
   })
 
+  it('R7 takes a failure fixture whose step throws, as the runner leaves it: a tape ended failed with the message', () => {
+    const guard = (): Algorithm<number> =>
+      halving({
+        step: () => {
+          throw new Error('the guard fired')
+        },
+      })
+    const guarded = solverCase('halving', () => halving(), { failure: failureFixture(guard) })
+    expect(checkObservables(guarded)).toEqual([])
+    const wrong = solverCase('halving', () => halving(), { failure: failureFixture(guard, ['diverged']) })
+    expect(checkObservables(wrong)).toEqual(['R7.failure: the failure fixture ended failed, expected diverged'])
+    // A fixture that cannot be built did not run, and a main run that throws is still a case that did not run.
+    const unbuilt = solverCase('halving', () => halving(), {
+      failure: failureFixture(() => {
+        throw new Error('cannot build')
+      }),
+    })
+    expect(checkObservables(unbuilt)).toEqual(['R0.case: R7 (the failure fixture) threw: cannot build'])
+  })
+
   it('R10 finds a path with two events at one step', () => {
     // Two writers of one tensor: observe and a second source that logs the same path at the same step.
     const twice = solverCase('halving', () =>

@@ -32,6 +32,7 @@ import {
   type Algorithm,
   type Contract,
   defineContract,
+  divergedIfNotFinite,
   scalar,
   stateFromJson,
   stateToJson,
@@ -818,7 +819,8 @@ export function rlsAlgorithm(regression: Regression, options: RlsOptions = {}): 
       ctx.log('fit/covarianceTrace', trace)
       return next
     },
-    done: (s) => (s.t >= n ? 'completed' : undefined),
+    done: (s) => divergedIfNotFinite(s.theta, s.covariance, s.error, s.gain) ?? (s.t >= n ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `the last of ${n} samples was used` : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as RlsState,
   }

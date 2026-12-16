@@ -282,6 +282,20 @@ describe('residual flows', () => {
   )
   const g = (v: Value): Value => tanh(matmul(v, w))
 
+  it('normalises a weight with a subnormal entry beside ordinary ones, finite and of the requested norm', () => {
+    // The Golub-Kahan singular values of this matrix were NaN, so the spectral norm and the whole weight were.
+    const weight = B.lipschitzNormalise(
+      [
+        [0, 0, 0],
+        [0, 0, 0.1],
+        [1.1547005383792517, -1.504580737639114, -3.5e-323],
+      ],
+      0.6,
+    )
+    for (const x of toFlat(weight)) expect(Number.isFinite(x)).toBe(true)
+    expect(item(norm(weight, 2))).toBeCloseTo(0.6, 12)
+  })
+
   it('normalises the spectral norm of a weight', () => {
     expect(item(norm(w, 2))).toBeCloseTo(0.7, 12)
     expect(

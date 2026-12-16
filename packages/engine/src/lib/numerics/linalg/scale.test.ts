@@ -4,7 +4,21 @@
 import { describe, expect, it } from 'vitest'
 import { grad } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
-import { eye, item, mul, tensor, toArray, type Value, zeros } from '../../tensor/index.ts'
+import {
+  abs,
+  eye,
+  item,
+  matmul,
+  max,
+  mul,
+  sub,
+  swapaxes,
+  tensor,
+  toArray,
+  toFlat,
+  type Value,
+  zeros,
+} from '../../tensor/index.ts'
 import * as L from './index.ts'
 
 const SQRT2 = Math.SQRT2
@@ -417,5 +431,90 @@ describe('sqrtm of a singular symmetric positive semidefinite matrix (F15)', () 
 describe('expm of the empty matrix (F37)', () => {
   it('is the empty matrix', () => {
     expect(L.expm(zeros([0, 0])).shape).toEqual([0, 0])
+  })
+})
+
+describe('Golub-Kahan with a subnormal entry beside ordinary ones (singular values of 3.5e-323 were NaN)', () => {
+  // The last row is (1.1547005383792517, -1.504580737639114, e) and the row before it is (0, 0, 0.1): for a tiny e the singular values
+  // are 1.8966013100828527, 0.1 and a third no larger than |e|. A Householder step whose column or row sum is subnormal had its
+  // reflector multiplied by that sum and later divided by it (the quotient overflows), and the rotations of the QR sweeps took
+  // the reciprocal of a subnormal (infinite, and zero times it is NaN).
+  const withEntry = (e: number): number[][] => [
+    [0, 0, 0],
+    [0, 0, 0.1],
+    [1.1547005383792517, -1.504580737639114, e],
+  ]
+  const LARGEST = 1.8966013100828527
+
+  it.each([-3.5e-323, -1e-320, -1e-310, -1e-300, 1e-200, 0])(
+    'finds the three singular values with the entry %s, as the Jacobi route does',
+    (e) => {
+      const [first = 0, second = 0, third = 1] = toFlat(L.svdvals(withEntry(e), { method: 'golub-kahan' }))
+      expect(first).toBeCloseTo(LARGEST, 14)
+      expect(second).toBeCloseTo(0.1, 14)
+      expect(third).toBeGreaterThanOrEqual(0)
+      expect(third).toBeLessThanOrEqual(Math.abs(e))
+      const [jacobi = 0] = toFlat(L.svdvals(withEntry(e)))
+      expect(Math.abs(first - jacobi)).toBeLessThan(1e-15)
+    },
+  )
+
+  it('gives the spectral and the nuclear norm of the reproduction', () => {
+    expect(item(L.norm(withEntry(-3.5e-323), 2))).toBeCloseTo(LARGEST, 14)
+    expect(item(L.norm(withEntry(-3.5e-323), 'nuc'))).toBeCloseTo(LARGEST + 0.1, 14)
+    expect(item(L.norm(withEntry(-1e-310), 2))).toBeCloseTo(LARGEST, 14)
+    expect(item(L.norm(withEntry(-1e-310), 'nuc'))).toBeCloseTo(LARGEST + 0.1, 14)
+  })
+
+  it('finds the singular values of a matrix scaled entirely into the subnormal range', () => {
+    // The entries are multiples of 2^-1074, so the scaling by 2^-1070 is exact; [[2, 1], [1, 2]] has the values 3 and 1.
+    const scale = 2 ** -1070
+    const [first = 0, second = 0] = toFlat(
+      L.svdvals(
+        [
+          [2 * scale, scale],
+          [scale, 2 * scale],
+        ],
+        { method: 'golub-kahan' },
+      ),
+    )
+    expect(first / scale).toBeCloseTo(3, 13)
+    expect(second / scale).toBeCloseTo(1, 13)
+  })
+
+  it.each([
+    ['the reproduction', withEntry(-3.5e-323)],
+    [
+      'a tall matrix with the entries 1e-320, 2e-308 and 1e-323',
+      [
+        [0, 0, 0.6548022693023086],
+        [1e-320, 0, 2e-308],
+        [0, 0, -0.753749517723918],
+        [0, 1e-323, 1.8491071732714772],
+      ],
+    ],
+    [
+      'a wide matrix with the entries -5e-324, 1e-323 and 1e-200',
+      [
+        [1.692275146022439, -5e-324, 0],
+        [1e-323, -0.31304645631462336, 1e-200],
+      ],
+    ],
+    [
+      'a wide matrix with the entry 1e-320',
+      [
+        [-0.4219385804608464, 0.7960169287398458, 0, -1.637871703132987],
+        [0, 1.2520750416442752, 0, -0.7576206028461456],
+        [0, 0, -0.6186928562819958, 1e-320],
+      ],
+    ],
+  ] as const)('reconstructs %s from its Golub-Kahan factors, which are orthonormal', (_, rows) => {
+    const a = tensor(rows)
+    const { u, s, vh } = L.svd(a, { method: 'golub-kahan' })
+    const k = s.shape[0] ?? 0
+    const gap = (x: Value, y: Value): number => item(max(abs(sub(x, y))))
+    expect(gap(matmul(mul(u, s), vh), a)).toBeLessThan(1e-14)
+    expect(gap(matmul(swapaxes(u, -1, -2), u), eye(k))).toBeLessThan(1e-14)
+    expect(gap(matmul(vh, swapaxes(vh, -1, -2)), eye(k))).toBeLessThan(1e-14)
   })
 })

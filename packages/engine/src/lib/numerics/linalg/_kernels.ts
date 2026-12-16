@@ -6,6 +6,19 @@ import { dgemm, dnrm2 } from './blas.ts'
 const EPS = Number.EPSILON
 
 /**
+ * The smallest normal double, 2^-1022. Below it a reciprocal overflows (1 / 5e-324 is Infinity), so a rotation built as `x * (1 / h)`
+ * for a subnormal `h` is `x / h` instead; at or above it nothing changes.
+ */
+export const MIN_NORMAL: number = 2 ** -1022
+
+/**
+ * A Householder step of the Golub-Kahan reduction with vectors keeps its vector multiplied by `scale` (the sum of the magnitudes it
+ * was normalised by) and divides by `scale * g` later. Below this scale the product leaves the normal range (the stored vector
+ * loses its digits, the quotient overflows), so the step keeps the normalised vector and the bare `g`; above it nothing changes.
+ */
+const SAFE_SCALE = 2 ** -500
+
+/**
  * (A + A^T) / 2 of an n x n matrix: the factorisations of symmetric matrices read A through this. Each entry is
  * `0.5 a_ij + 0.5 a_ji` (the sum of the halves is the half of the sum, exactly, in the normal range), so that two
  * entries near the largest double do not overflow in their sum.
@@ -1044,7 +1057,9 @@ function svdTall(a: Float64Array, m: number, n: number): { u: Float64Array; s: F
 
 /**
  * Reduced SVD of a tall or square matrix (m >= n) by Golub-Kahan bidiagonalisation and the implicit-shift QR iteration
- * on the bidiagonal (Golub and Reinsch 1970; the Numerical Recipes svdcmp form).
+ * on the bidiagonal (Golub and Reinsch 1970; the Numerical Recipes svdcmp form). A reflector whose column or row sum is below
+ * {@link SAFE_SCALE} keeps its normalised vector (the Numerical Recipes form multiplies it by that sum), so a subnormal entry
+ * beside ordinary ones no longer turns the factors into NaN or into a wrong rotation; at ordinary scale the bits are unchanged.
  */
 function svdGolubKahan(
   input: Float64Array,
@@ -1055,6 +1070,9 @@ function svdGolubKahan(
   const v = new Float64Array(n * n)
   const w = new Float64Array(n)
   const rv1 = new Float64Array(n)
+  // The factor g of each left and right reflector in the units its stored vector is kept in (see `SAFE_SCALE`).
+  const gl = new Float64Array(n)
+  const gr = new Float64Array(n)
   const A = (i: number, j: number): number => a[i * n + j] ?? 0
   const setA = (i: number, j: number, x: number): void => {
     a[i * n + j] = x
@@ -1092,7 +1110,9 @@ function svdGolubKahan(
           const ff = t / h
           for (let k = i; k < m; k++) setA(k, j, A(k, j) + ff * A(k, i))
         }
-        for (let k = i; k < m; k++) setA(k, i, A(k, i) * scale)
+        const keep = scale >= SAFE_SCALE
+        gl[i] = keep ? scale * g : g
+        if (keep) for (let k = i; k < m; k++) setA(k, i, A(k, i) * scale)
       }
     }
     w[i] = scale * g
@@ -1116,7 +1136,9 @@ function svdGolubKahan(
           for (let k = l; k < n; k++) t += A(j, k) * A(i, k)
           for (let k = l; k < n; k++) setA(j, k, A(j, k) + t * (rv1[k] ?? 0))
         }
-        for (let k = l; k < n; k++) setA(i, k, A(i, k) * scale)
+        const keep = scale >= SAFE_SCALE
+        gr[i] = keep ? scale * g : g
+        if (keep) for (let k = l; k < n; k++) setA(i, k, A(i, k) * scale)
       }
     }
     anorm = Math.max(anorm, Math.abs(w[i] ?? 0) + Math.abs(rv1[i] ?? 0))
@@ -1138,13 +1160,13 @@ function svdGolubKahan(
       }
     }
     setV(i, i, 1)
-    g = rv1[i] ?? 0
+    g = i > 0 ? (gr[i - 1] ?? 0) : 0
     l = i
   }
   // Accumulate the left-hand transformations.
   for (let i = Math.min(m, n) - 1; i >= 0; i--) {
     l = i + 1
-    g = w[i] ?? 0
+    g = gl[i] ?? 0
     for (let j = l; j < n; j++) setA(i, j, 0)
     if (g !== 0) {
       g = 1 / g
@@ -1181,9 +1203,14 @@ function svdGolubKahan(
           const gg = w[i] ?? 0
           let h = Math.hypot(f, gg)
           w[i] = h
-          h = 1 / h
-          c = gg * h
-          s = -f * h
+          if (h >= MIN_NORMAL) {
+            h = 1 / h
+            c = gg * h
+            s = -f * h
+          } else {
+            c = gg / h
+            s = -f / h
+          }
           for (let j = 0; j < m; j++) {
             const y = A(j, nm)
             const z = A(j, i)
@@ -1233,10 +1260,13 @@ function svdGolubKahan(
         }
         z = Math.hypot(f, h)
         w[j] = z
-        if (z !== 0) {
+        if (z >= MIN_NORMAL) {
           z = 1 / z
           c = f * z
           s = h * z
+        } else if (z !== 0) {
+          c = f / z
+          s = h / z
         }
         f = c * g + s * y
         x = c * y - s * g

@@ -21,6 +21,7 @@ import {
   type Contract,
   channels,
   defineContract,
+  divergedIfNotFinite,
   type RunOptions,
   runAlgorithm,
   scalar,
@@ -362,7 +363,8 @@ function pfAlgorithm(
       if (ctx.wants('pf/ancestors')) ctx.log('pf/ancestors', ancestors)
       return next
     },
-    done: (s) => (s.t >= T ? 'converged' : undefined),
+    // A filter whose every particle is ruled out has NaN weights and so a NaN `ess` and `logEvidence`.
+    done: (s) => divergedIfNotFinite(s.logEvidence, s.ess.at(-1) ?? 1) ?? (s.t >= T ? 'converged' : undefined),
     observe: (s) => ({ metrics: { ess: s.ess.at(-1) ?? 0, logEvidence: s.logEvidence } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PfState,

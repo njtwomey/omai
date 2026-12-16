@@ -6,6 +6,7 @@
 
 import type { Json } from '../base/index.ts'
 import { isTensor } from '../tensor/index.ts'
+import { failRun } from './_end.ts'
 import type { TensorRole } from './events.ts'
 import { policies, type TracePolicy } from './policy.ts'
 import { channels, type TraceSchema } from './schema.ts'
@@ -96,7 +97,7 @@ export function instrument<A extends readonly unknown[], R>(
       run.end('completed', 1)
       return result
     } catch (error) {
-      run.end('failed', 0, {}, error instanceof Error ? error.message : String(error))
+      failRun(run, 0, error)
       throw error
     }
   }
@@ -142,7 +143,7 @@ export function traceCall<T>(
     run.end('completed', 1)
     return result
   } catch (error) {
-    run.end('failed', 0, {}, error instanceof Error ? error.message : String(error))
+    failRun(run, 0, error)
     throw error
   }
 }

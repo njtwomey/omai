@@ -366,7 +366,7 @@ The findings keep their ids (`O-F01` and on, section 4); the generated reason of
    one with it off and one with it on, or its paths show as never emitted. A path emitted only when something happens (a collision, a capture, an extinction) needs a row that makes it happen (a start state that forces it); the
    other rows skip `R1.never-emitted` with the name of that row, and where no affordable row reaches the event the exemption stays. Give it a failure fixture
    (`failure: failureFixture(() => ...)`) where the method has a natural one: an objective that is NaN, an infeasible program,
-   a step size that blows up. A method that logs by a contract and has no schema (a line search) goes through `contractCase`.
+   a step size that blows up. A fixture whose step throws is read from the `failed` tape the runner leaves (the runner ends a tape that stops short, section 6); a main row that throws is still `R0.case`. A method that logs by a contract and has no schema (a line search) goes through `contractCase`.
 2. Run the test (section 5.1). A row that fails a rule is a real gap or a wrong row: fix the method or the row. If the gap is
    to stay for now, the owner agrees to it, and the exemptions are rewritten (section 5.5); the diff of the generated file
    must add only that case.
@@ -443,3 +443,8 @@ constructor (N-B4), and the three sessions that threw run (L-B1, L-B2, L-B3). Th
 The `dynamics` round (2026-12-16, branch `agent-o8a-dynamics`) wrote the case table for its 55 indexed methods (65 cases: the five exported algorithms the index leaves out and five configurations that reach an event the base row does not), the generated exemptions (45 cases, 76 entries over 9 rule parts)
 and the test (1.1 s at one worker). It added the `simulation` kind and `simulationCase` to the helper (section 5.2, checklist 2.10), tagged 14 declarations in 13 methods, and found twelve gaps (D-F01 to D-F12) and two bugs (D-B1, D-B2): a non-finite state that ends `completed` or `converged` in 12 methods,
 18 runs that end `converged` having tested nothing, and a runner that leaves no end event when a step throws. The audit is [dynamics.md](dynamics.md).
+
+**The fixes after the dynamics audit** (2026-12-16, branch `agent-o9a-dynfix`, one commit each). A non-finite state ends a run `diverged` with `divergedIfNotFinite` in 12 methods of `dynamics` (D-F01; PELT and binary segmentation also refuse a series with a NaN or an infinity at construction, by the failure convention), and
+`runAlgorithm` and a session now end a tape `failed` with the error's message when a step, `init`, an observation or `done` throws, and rethrow the same error (D-F10, D-B2; the shared runner fix, with `failRun` in `trace/_end.ts`, which `instrument` and `traceCall` use too).
+The reasons of the `completed`, `stopped` and `failed` ends of the flow base, n-body, RLS, the conservation law, the light ray and `solveIvp` are said (D-F03). The ratchet then took the dynamics exemptions from 76 entries over 9 rule parts to 49 over 6 (R4.reason, R7.budget and R7.failure gone);
+optim, linear, learn and nn are unchanged (172 over 6, 44 over 7, 157 over 12, 62 over 8). D-F02 (the status word of the 18 runs that tested nothing) is the owner's and is untouched.

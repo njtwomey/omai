@@ -11,7 +11,7 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { contains, type DictSpace, defaults, type SpaceValue } from '../space/index.ts'
 import { captureState } from './_capture.ts'
-import { closeRun } from './_end.ts'
+import { closeRun, failRun } from './_end.ts'
 import { keyTags } from './_keys.ts'
 import { type Algorithm, initialSlice, runAlgorithm, runFor, type Slice, type SliceBudget } from './algorithm.ts'
 import { seek } from './checkpoint.ts'
@@ -320,6 +320,8 @@ export function session<S, C extends Config, K extends string = string>(
       logs.log(l.path, l.source.compute(state, l.spec.args))
     }
   }
+  // The step the algorithm last reached: a throw inside step t ends the run with t steps taken.
+  let reached = startAt
   const algorithm: Algorithm<S> = {
     ...raw,
     init: (k) => {
@@ -328,9 +330,11 @@ export function session<S, C extends Config, K extends string = string>(
       return s
     },
     step: (s, ctx) => {
+      reached = ctx.t
       const logs = logContext(run, resolved, sched, ctx.t, control)
       const next = raw.step(s, { ...ctx, log: logs.log, wants: logs.wants, emit: logs.emit, taps: logs.taps })
       derive(next, ctx.t + 1)
+      reached = ctx.t + 1
       return next
     },
     done: (s, t) => stopped ?? raw.done?.(s, t),
@@ -355,13 +359,28 @@ export function session<S, C extends Config, K extends string = string>(
     if (slice === undefined) slice = initialSlice(algorithm, { key: root, run, due })
     return slice
   }
+  // A throw from the initial state or a step ends the run `failed` once, with the message, and goes on to the caller; the
+  // session then stands where it was, with the status `failed`, so another `advance` does not take the failed step again.
+  let ended = false
   const advance = (budget: SliceBudget = { steps: Number.POSITIVE_INFINITY }): Slice<S> => {
-    const from = current()
-    if (from.status !== undefined) return from
-    const next = runFor(algorithm, budget, { key: root, maxSteps: total, from, run, due })
-    slice = next
-    if (next.status !== undefined) closeRun(run, algorithm, next.state, next.t, next.status, {}, total)
-    return next
+    try {
+      const from = current()
+      if (from.status !== undefined) return from
+      const next = runFor(algorithm, budget, { key: root, maxSteps: total, from, run, due })
+      slice = next
+      if (next.status !== undefined) {
+        closeRun(run, algorithm, next.state, next.t, next.status, {}, total)
+        ended = true
+      }
+      return next
+    } catch (error) {
+      if (!ended) {
+        ended = true
+        failRun(run, reached, error)
+        if (slice !== undefined && slice.status === undefined) slice = { ...slice, status: 'failed' }
+      }
+      throw error
+    }
   }
   const stop = (): void => {
     const from = current()

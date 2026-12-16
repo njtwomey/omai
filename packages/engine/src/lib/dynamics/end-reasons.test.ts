@@ -1,0 +1,87 @@
+/**
+ * The runs of dynamics that end `completed` or `stopped` by their own rule say why (observability audit D-F03): the
+ * integrator's own words for `solveIvp`, the step or sample count for the loops, the horizon for a captured ray. A run
+ * that ran out of the caller's budget is still worded by the runner, and one that diverged by its default.
+ */
+
+import { describe, expect, it } from 'vitest'
+import { cases } from '../../testing/observables-dynamics-cases.ts'
+import { neg, tensor } from '../tensor/index.ts'
+import { type EndEvent, type RunStatus, recorder, runAlgorithm, session } from '../trace/index.ts'
+import { celestial, ode } from './index.ts'
+
+const row = (id: string): (typeof cases)[number] => {
+  const found = cases.find((c) => c.id === id)
+  if (found === undefined) throw new Error(`no case ${id}`)
+  return found
+}
+
+/** The end event of the main run of a row of the observability table. */
+function endOf(id: string): EndEvent {
+  const c = row(id)
+  const subject = c.subject
+  if (subject.type === 'algorithm') {
+    const rec = recorder()
+    runAlgorithm(subject.make(), { maxSteps: c.steps, seed: 0, tracer: rec })
+    return rec.run().events.at(-1) as EndEvent
+  }
+  if (subject.type !== 'method') throw new Error(`${id}: unexpected subject`)
+  const options = {
+    mode: 'eager' as const,
+    steps: c.steps,
+    seed: 0,
+    ...(subject.config === undefined ? {} : { config: subject.config }),
+  }
+  return session(subject.make(), options).run().events.at(-1) as EndEvent
+}
+
+const lastStep = 'the last of 8 steps was taken'
+const reasons = [
+  // The integrator on a flow, and the methods built on it.
+  ['flowAlgorithm', 'completed', lastStep],
+  ['kuramotoAlgorithm', 'completed', lastStep],
+  ['restrictedThreeBodyAlgorithm', 'completed', lastStep],
+  ['mracAlgorithm', 'completed', lastStep],
+  ['nBodyAlgorithm', 'completed', lastStep],
+  ['nBodyAlgorithm:close', 'completed', lastStep],
+  ['rlsAlgorithm', 'completed', 'the last of 4 samples was used'],
+  ['conservationLawAlgorithm', 'completed', 'the end time 0.05 was reached'],
+  // solveIvp passes on the message its state holds (scipy's words).
+  ['solveIvpAlgorithm', 'completed', 'The solver successfully reached the end of the integration interval.'],
+  ['solveIvpAlgorithm:events', 'stopped', 'A termination event occurred.'],
+  ['lightRayAlgorithm:captured', 'stopped', 'the ray was captured: it crossed the horizon at r = 2'],
+] as const satisfies readonly (readonly [string, RunStatus, string])[]
+
+describe('a run that ends by its own rule says why', () => {
+  it.each(reasons)('%s ends %s: %s', (id, status, reason) => {
+    expect(endOf(id)).toMatchObject({ status, reason })
+  })
+
+  it('a ray that returns to the start radius says it escaped', () => {
+    const rec = recorder()
+    runAlgorithm(celestial.lightRayAlgorithm(1, 8), { maxSteps: 20000, seed: 0, tracer: rec })
+    expect(rec.run().events.at(-1)).toMatchObject({
+      status: 'completed',
+      reason: 'the ray escaped: it returned to the start radius 1600',
+    })
+  })
+
+  it('a solveIvp that gives up ends failed with the integrator’s message', () => {
+    const failure = row('solveIvpAlgorithm').failure?.make()
+    if (failure === undefined) throw new Error('no failure fixture')
+    const rec = recorder()
+    runAlgorithm(failure, { maxSteps: 30, seed: 0, tracer: rec })
+    expect(rec.run().events.at(-1)).toMatchObject({ status: 'failed', reason: 'rk45: 50 consecutive step rejections' })
+  })
+
+  it('a run that runs out of the caller’s budget is worded by the runner, not by the algorithm', () => {
+    const rec = recorder()
+    const decay = ode.flowAlgorithm((_t, y) => neg(y), tensor([1]), { dt: 0.1, steps: 8 })
+    runAlgorithm(decay, { maxSteps: 3, seed: 0, tracer: rec })
+    expect(rec.run().events.at(-1)).toMatchObject({
+      status: 'completed',
+      steps: 3,
+      reason: 'maximum number of iterations (3) reached',
+    })
+  })
+})

@@ -17,7 +17,7 @@ import { allFinite, type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { Value } from '../tensor/index.ts'
 import { captureState } from './_capture.ts'
-import { closeRun } from './_end.ts'
+import { closeRun, failRun } from './_end.ts'
 import { keyTags } from './_keys.ts'
 import type { RunStatus, TensorRole } from './events.ts'
 import { defaultLogContext, type LogContext } from './logging.ts'
@@ -396,9 +396,14 @@ function stepper<S>(
  * with an interval (see `checkpointEvery`) and the algorithm serialises, a checkpoint is stored at every multiple of the
  * interval.
  *
+ * When `init`, a step, an observation or `done` throws, a traced run ends with an `end` event of status `failed` and the
+ * error's message as its reason, and the error is thrown on unchanged: a tape never stops short with no end. With no
+ * tracer nothing is recorded and the throw is all there is.
+ *
  * @param algorithm - The algorithm.
  * @param options - Step budget, seed or key, tracer and policy (or a parent run), and a start state.
  * @returns The final state, steps taken, status and run id.
+ * @throws Whatever the algorithm throws, after the run has ended `failed`.
  * @concept algorithm-protocol
  * @index function Run an Algorithm and record a traced run.
  * @example
@@ -435,22 +440,30 @@ export function runAlgorithm<S>(algorithm: Algorithm<S>, options: RunOptions): R
   const restore = options.start
   const t0 = restore?.step ?? 0
   const steps = stepper(algorithm, rootKey(options), run, t0 + options.maxSteps)
-  let state: S =
-    restore === undefined
-      ? steps.init()
-      : restore.serialised === true && algorithm.deserialise !== undefined
-        ? algorithm.deserialise(restore.state as Json)
-        : (restore.state as S)
   let t = t0
-  steps.open(state, t)
-  if (restore === undefined) steps.mark(state, t)
-  let status = steps.verdict(state, t)
-  while (status === undefined) {
-    state = steps.advance(state, t)
-    t += 1
+  let state: S
+  let status: RunStatus | undefined
+  // Whatever throws (init, a step, an observation, `done`) leaves a tape that ends `failed` with the message, and goes on.
+  try {
+    state =
+      restore === undefined
+        ? steps.init()
+        : restore.serialised === true && algorithm.deserialise !== undefined
+          ? algorithm.deserialise(restore.state as Json)
+          : (restore.state as S)
+    steps.open(state, t)
+    if (restore === undefined) steps.mark(state, t)
     status = steps.verdict(state, t)
+    while (status === undefined) {
+      state = steps.advance(state, t)
+      t += 1
+      status = steps.verdict(state, t)
+    }
+    closeRun(run, algorithm, state, t, status, steps.close(state, t), t0 + options.maxSteps)
+  } catch (error) {
+    failRun(run, t, error)
+    throw error
   }
-  closeRun(run, algorithm, state, t, status, steps.close(state, t), t0 + options.maxSteps)
   return { state, steps: t, status, runId: run.runId }
 }
 

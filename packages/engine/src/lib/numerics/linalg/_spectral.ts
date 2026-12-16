@@ -4,7 +4,16 @@
 // not depend on the vectors); the Jacobi singular values likewise. Nothing here is differentiated: the public functions send a
 // traced input to the full decompositions, whose rules differentiate it.
 import { OmaiError } from '../../base/index.ts'
-import { jacobiColumns, qrKernel, scaleByPow2, scaleExponent, symmetrised, TALL_RATIO, transposed } from './_kernels.ts'
+import {
+  jacobiColumns,
+  MIN_NORMAL,
+  qrKernel,
+  scaleByPow2,
+  scaleExponent,
+  symmetrised,
+  TALL_RATIO,
+  transposed,
+} from './_kernels.ts'
 import { activeStart, SQUARES_HIGH, SQUARES_LOW, schurEigenvalues, shiftColumn } from './_schur.ts'
 
 const EPS = Number.EPSILON
@@ -298,7 +307,8 @@ function francisStep(
  * The singular values of a tall or square matrix (rows >= cols), descending, by Golub-Kahan bidiagonalisation without the
  * accumulation of the Householder vectors and implicit-shift QR on the bidiagonal without rotating vectors (the Numerical Recipes
  * svdcmp of `_kernels.ts` with its vector work removed; the loops run along the rows). Absolute accuracy eps |A|, as LAPACK's
- * gesvd: a singular value far below the largest has no relative accuracy (the Jacobi route keeps it).
+ * gesvd: a singular value far below the largest has no relative accuracy (the Jacobi route keeps it). A rotation whose length is
+ * subnormal is divided by, not multiplied by its reciprocal (the reciprocal of a subnormal overflows, and zero times it is NaN).
  */
 function golubKahanValues(input: Float64Array, m: number, n: number): Float64Array {
   const a = input.slice()
@@ -392,9 +402,14 @@ function golubKahanValues(input: Float64Array, m: number, n: number): Float64Arr
           const gg = w[i] ?? 0
           let h = Math.hypot(f, gg)
           w[i] = h
-          h = 1 / h
-          c = gg * h
-          s = -f * h
+          if (h >= MIN_NORMAL) {
+            h = 1 / h
+            c = gg * h
+            s = -f * h
+          } else {
+            c = gg / h
+            s = -f / h
+          }
         }
       }
       let z = w[k] ?? 0
@@ -429,10 +444,14 @@ function golubKahanValues(input: Float64Array, m: number, n: number): Float64Arr
         y *= c
         z = Math.hypot(f, h)
         w[j] = z
-        if (z !== 0) {
+        // A subnormal z has an infinite reciprocal (0 * Infinity is NaN): divide, which is exact in the same sense.
+        if (z >= MIN_NORMAL) {
           z = 1 / z
           c = f * z
           s = h * z
+        } else if (z !== 0) {
+          c = f / z
+          s = h / z
         }
         f = c * g + s * y
         x = c * y - s * g

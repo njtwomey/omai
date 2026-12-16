@@ -6,11 +6,12 @@
  * segmentation, as in ruptures.
  */
 
-import { logSumExpOf, OmaiError } from '../../base/index.ts'
+import { allFinite, logSumExpOf, OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
   type Contract,
   defineContract,
+  divergedIfNotFinite,
   type RunOptions,
   runAlgorithm,
   scalar,
@@ -382,6 +383,12 @@ export interface PeltState {
   readonly end: number
 }
 
+// A series with a NaN or an infinity is invalid input (the failure convention): it throws before any run, so a
+// non-finite number on a tape is one the run made (a cost that overflowed), which ends the run diverged.
+function assertFiniteSeries(y: readonly number[], who: string): void {
+  if (!allFinite(y)) throw new OmaiError('value', `${who}: the series must be finite`)
+}
+
 /** The paths {@link peltAlgorithm} logs, as a type. */
 export type PeltPath = 'pelt/end' | 'pelt/F' | 'pelt/last' | 'pelt/admissible' | 'pelt/pruned'
 
@@ -414,7 +421,7 @@ export const peltContract: Contract<PeltState, PeltPath> = defineContract({
  * @param penalty - The penalty per segment.
  * @param options - Cost (default l2), minimum segment length and grid step.
  * @returns The algorithm; it is done after the last candidate end.
- * @throws OmaiError with code `value` when the series is shorter than one minimum segment.
+ * @throws OmaiError with code `value` when the series is shorter than one minimum segment or is not finite.
  * @concept changepoint-detection
  * @index algorithm PELT optimal changepoint detection.
  * @example
@@ -436,6 +443,7 @@ export function peltAlgorithm(
   const minSize = Math.max(options.minSize ?? 2, c.minSize)
   const jump = options.jump ?? 1
   if (n < minSize) throw new OmaiError('value', 'pelt: the series is shorter than the minimum segment')
+  assertFiniteSeries(y, 'pelt')
   const ends: number[] = []
   for (let k = 0; k < n; k += jump) if (k >= minSize) ends.push(k)
   ends.push(n)
@@ -482,7 +490,7 @@ export function peltAlgorithm(
       if (ctx.wants('pelt/pruned')) ctx.log('pelt/pruned', dropped)
       return { k: s.k + 1, F, last, prunableAt, admissible, end: b }
     },
-    done: (s) => (s.k >= ends.length ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.F[s.end] ?? 0) ?? (s.k >= ends.length ? 'converged' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PeltState,
   }
@@ -522,7 +530,7 @@ export function peltSegments(state: Pick<PeltState, 'last'>, n: number): number[
  * @param penalty - The penalty per segment (BIC: 2 log n for a mean change at unit variance).
  * @param options - Cost (default l2), minimum segment length and grid step.
  * @returns The segment end indices (sorted, the last is n), as ruptures reports them.
- * @throws OmaiError with code `value` when the series is shorter than one minimum segment.
+ * @throws OmaiError with code `value` when the series is shorter than one minimum segment or is not finite.
  * @concept changepoint-detection
  * @index function PELT, pruned exact linear time optimal partitioning.
  * @example
@@ -581,7 +589,7 @@ export const binsegContract: Contract<BinsegState, BinsegPath> = defineContract(
  * @param stop - `{ changepoints }` or `{ penalty }`.
  * @param options - Cost (default l2), minimum segment length and grid step.
  * @returns The algorithm; its state's `bkps` are the segment ends.
- * @throws OmaiError with code `value` without a stopping rule.
+ * @throws OmaiError with code `value` without a stopping rule or for a series that is not finite.
  * @concept changepoint-detection
  * @index algorithm Changepoint detection by binary segmentation.
  * @example
@@ -600,6 +608,7 @@ export function binarySegmentationAlgorithm(
   if (stop.changepoints === undefined && stop.penalty === undefined) {
     throw new OmaiError('value', 'binarySegmentation: give a number of changepoints or a penalty')
   }
+  assertFiniteSeries(y, 'binarySegmentation')
   const n = y.length
   const c = costOf(y, options.cost ?? 'l2')
   const minSize = Math.max(options.minSize ?? 2, c.minSize)
@@ -652,7 +661,8 @@ export function binarySegmentationAlgorithm(
       if (ctx.wants('binseg/next-gain')) ctx.log('binseg/next-gain', next.gain)
       return { step: s.step + 1, bkps, next, split: bkp, gain: s.next.gain }
     },
-    done: (s) => (wanted(s) ? undefined : 'converged'),
+    // A split with no finite gain is a cost that overflowed: the sentinel of an empty search is -Infinity.
+    done: (s) => divergedIfNotFinite(s.gain, s.next.gain) ?? (wanted(s) ? undefined : 'converged'),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as BinsegState,
   }
@@ -666,7 +676,7 @@ export function binarySegmentationAlgorithm(
  * @param stop - `{ changepoints }` or `{ penalty }`.
  * @param options - Cost (default l2), minimum segment length and grid step.
  * @returns The segment end indices (sorted, the last is n).
- * @throws OmaiError with code `value` without a stopping rule.
+ * @throws OmaiError with code `value` without a stopping rule or for a series that is not finite.
  * @concept changepoint-detection
  * @index function Binary segmentation.
  * @example

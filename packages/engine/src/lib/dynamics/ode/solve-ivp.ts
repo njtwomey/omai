@@ -596,6 +596,8 @@ export function solveIvpAlgorithm(
           : s.status === 'event'
             ? 'stopped'
             : 'completed',
+    // The words the integrator left in its state: how it ended, or why it gave up.
+    reason: (s) => (s.message === '' ? undefined : s.message),
     observe: (s) => {
       const acc = s.stepper.attempts.find((a) => a.accepted)
       return {

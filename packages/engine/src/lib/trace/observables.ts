@@ -946,15 +946,25 @@ function estimatorProblems(subject: ObservableSubject, s: SessionLike | undefine
   return problems
 }
 
-// R7's failure fixture: it must end with one of its statuses and a reason.
+// R7's failure fixture: it must end with one of its statuses and a reason. A fixture whose step throws is a way to fail:
+// the runner ends its tape `failed` with the message before the error goes on, so the tape is read as any other. One that
+// cannot be built throws from `make`, and the case did not run (R0).
 function failureProblems(failure: FailureFixture, steps: number): string[] {
   const rec = recorder()
-  const result = runAlgorithm(failure.make(), { maxSteps: steps, seed: 0, tracer: rec, policy: observablePolicy })
-  if (!failure.status.includes(result.status))
-    return [`R7.failure: the failure fixture ended ${result.status}, expected ${failure.status.join(' or ')}`]
-  const reason = tapeOf(rec.run().events, undefined).end?.reason
-  return reason === undefined || reason.trim() === ''
-    ? [`R7.failure: the failure fixture ended ${result.status} with no reason`]
+  const algorithm = failure.make()
+  let threw = false
+  try {
+    runAlgorithm(algorithm, { maxSteps: steps, seed: 0, tracer: rec, policy: observablePolicy })
+  } catch {
+    threw = true
+  }
+  const end = tapeOf(rec.run().events, undefined).end
+  if (end === undefined)
+    return [`R7.failure: the failure fixture ${threw ? 'threw and left' : 'ended and left'} no end event`]
+  if (!failure.status.includes(end.status))
+    return [`R7.failure: the failure fixture ended ${end.status}, expected ${failure.status.join(' or ')}`]
+  return end.reason === undefined || end.reason.trim() === ''
+    ? [`R7.failure: the failure fixture ended ${end.status} with no reason`]
     : []
 }
 

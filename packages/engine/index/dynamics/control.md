@@ -17,15 +17,15 @@ Part of [dynamics](../dynamics.md).
 - function `lqg`: The linear-quadratic-Gaussian controller. `src/lib/dynamics/control/optimal.ts:208` `omai-engine/dynamics/control`
 - function `lqr`: Continuous-time linear-quadratic regulator. `src/lib/dynamics/control/optimal.ts:68` `omai-engine/dynamics/control`
 - function `nonlinearMpc`: Nonlinear MPC. `src/lib/dynamics/control/predictive.ts:367` `omai-engine/dynamics/control`
-- function `pid`: Discrete PID controller with anti-windup. `src/lib/dynamics/control/pid.ts:77` `omai-engine/dynamics/control`
-- function `simulatePid`: Simulate a PID loop around a single-input single-output plant. `src/lib/dynamics/control/pid.ts:273` `omai-engine/dynamics/control`
-- function `zieglerNichols`: Ziegler-Nichols tuning from the ultimate gain Ku and period Tu. `src/lib/dynamics/control/pid.ts:329` `omai-engine/dynamics/control`
+- function `pid`: Discrete PID controller with anti-windup. `src/lib/dynamics/control/pid.ts:78` `omai-engine/dynamics/control`
+- function `simulatePid`: Simulate a PID loop around a single-input single-output plant. `src/lib/dynamics/control/pid.ts:275` `omai-engine/dynamics/control`
+- function `zieglerNichols`: Ziegler-Nichols tuning from the ultimate gain Ku and period Tu. `src/lib/dynamics/control/pid.ts:331` `omai-engine/dynamics/control`
 
 - algorithm `hinfBisectionAlgorithm`: H-infinity control level by bisection. `src/lib/dynamics/control/robust.ts:323` `omai-engine/dynamics/control`
 - algorithm `ilqrAlgorithm`: Iterative LQR trajectory optimisation. `src/lib/dynamics/control/trajectory.ts:271` `omai-engine/dynamics/control`
 - algorithm `mracAlgorithm`: Model-reference adaptive control loop. `src/lib/dynamics/control/adaptive.ts:135` `omai-engine/dynamics/control`
-- algorithm `pidLoopAlgorithm`: PID control loop on a plant. `src/lib/dynamics/control/pid.ts:194` `omai-engine/dynamics/control`
+- algorithm `pidLoopAlgorithm`: PID control loop on a plant. `src/lib/dynamics/control/pid.ts:195` `omai-engine/dynamics/control`
 - algorithm `placeAlgorithm`: Pole placement. `src/lib/dynamics/control/placement.ts:480` `omai-engine/dynamics/control`
 - algorithm `pontryaginAlgorithm`: Optimal control by Pontryagin shooting. `src/lib/dynamics/control/indirect.ts:211` `omai-engine/dynamics/control`
 - algorithm `recedingHorizonAlgorithm`: Receding-horizon (model predictive) control. `src/lib/dynamics/control/predictive.ts:269` `omai-engine/dynamics/control`
-- algorithm `relayAutotuneAlgorithm`: Relay auto-tuning of a PID controller. `src/lib/dynamics/control/pid.ts:411` `omai-engine/dynamics/control`
+- algorithm `relayAutotuneAlgorithm`: Relay auto-tuning of a PID controller. `src/lib/dynamics/control/pid.ts:413` `omai-engine/dynamics/control`

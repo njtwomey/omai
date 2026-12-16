@@ -10,7 +10,15 @@ import { OmaiError } from '../../base/index.ts'
 import { fixedQuad } from '../../numerics/quadrature/index.ts'
 import { brentq } from '../../numerics/roots/index.ts'
 import { add, div, item, tensor as makeTensor, mul, sliceAxis, sqrt, stack, sub, sum } from '../../tensor/index.ts'
-import { type Algorithm, type Contract, defineContract, event, scalar, tensor } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  defineContract,
+  divergedIfNotFinite,
+  event,
+  scalar,
+  tensor,
+} from '../../trace/index.ts'
 import { type FlowState, flowAlgorithm } from '../ode/flow.ts'
 import type { OdeVectorField } from '../ode/problem.ts'
 
@@ -304,7 +312,15 @@ export function lightRayAlgorithm(M: number, b: number, options: RayOptions = {}
       ctx.log('ray/weakField', weakFieldDeflection(b, M))
       return { ...next, fate, closest, exitAngle }
     },
-    done: (s) => (s.fate === 'travelling' ? undefined : s.fate === 'captured' ? 'stopped' : 'completed'),
+    done: (s) =>
+      divergedIfNotFinite(s.y) ??
+      (s.fate === 'travelling' ? undefined : s.fate === 'captured' ? 'stopped' : 'completed'),
+    reason: (_s, _t, status) =>
+      status === 'stopped'
+        ? `the ray was captured: it crossed the horizon at r = ${2 * M}`
+        : status === 'completed'
+          ? `the ray escaped: it returned to the start radius ${rStart}`
+          : undefined,
     serialise: (s) => inner.serialise?.(s) as never,
     deserialise: (j) => inner.deserialise?.(j) as RayState,
   }

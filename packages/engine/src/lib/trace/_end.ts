@@ -1,6 +1,7 @@
 /**
- * How a run is ended: the `end` event with its reason and its summary. Internal to `trace`: `runAlgorithm` and a session
- * close a run with it, so the words of an `end` event come from one place. Nothing is computed for a run with no tracer.
+ * How a run is ended: the `end` event with its reason and its summary. Internal to `trace`: `runAlgorithm`, a session and
+ * the instrumented calls close a run with it, so the words of an `end` event come from one place. Nothing is computed for a
+ * run with no tracer.
  */
 
 import type { Algorithm, StopReason } from './algorithm.ts'
@@ -67,4 +68,19 @@ export function closeRun<S>(
     },
     reason,
   )
+}
+
+/**
+ * End a run whose computation threw: status `failed`, the steps it had taken and the error's message as the reason (the
+ * error itself is the caller's to rethrow). `runAlgorithm` and a session close a run this way when `init`, a step, an
+ * observation or the algorithm's own `done` throws, and `instrument` and `traceCall` when the wrapped function does, so
+ * a tape that stops short has an `end` event that says why.
+ *
+ * @param run - The run to end.
+ * @param t - The steps taken before the throw.
+ * @param error - What was thrown (an `Error`'s message, else the value as text).
+ */
+export function failRun(run: RunHandle, t: number, error: unknown): void {
+  if (!run.enabled) return
+  run.end('failed', t, {}, error instanceof Error ? error.message : String(error))
 }
