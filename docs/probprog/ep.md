@@ -315,8 +315,13 @@ generated.
 Noted 2026-12-16, not scheduled. The Student-t row of `likelihood-triple` (location, scale and degrees of freedom all random)
 integrates each observation over a three-dimensional grid, roughly 100,000 density evaluations per factor update by the grid
 settings. On 12 observations and 20 sweeps EP took about 2.4 s. The grid in use (4 coarse and 6 fine panels) gave the same
-marginals as a finer one (6 and 9); a coarser one (3 and 4) was three times faster and moved one variance by 8%. To decide:
-whether the library needs this likelihood, and whether a cheaper integral exists for it.
+marginals as a finer one (6 and 9); a coarser one (3 and 4) was three times faster and moved one variance by 8%.
+
+A closer look the same day found two ways to make it much cheaper, neither done. The cache of integrals misses because
+recomputed inputs differ in their last bits (557 integrals where 240 are needed); matching keys to ten digits took EP from
+2.35 s to between 0.9 and 1.4 s with the same marginals. Gauss-Hermite quadrature ran the whole fit in under 60 ms, within
+7e-4 of a standard deviation, on one dataset only; it would need the grid as a fallback for wide inputs. To decide:
+whether the library needs this likelihood, and if so which of these to build.
 
 ## 7. The suite
 

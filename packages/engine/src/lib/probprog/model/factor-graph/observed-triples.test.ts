@@ -8,8 +8,8 @@ import { lgammaOf, logPhi } from '../../../message-passing/numerics/_scalar.ts'
 import * as d from '../dists/index.ts'
 import { defineModel, ops, type toFactorGraph } from '../index.ts'
 
-function ep(bound: Parameters<typeof toFactorGraph>[0]) {
-  const { c, g, r } = runEp(bound, { tol: 1e-6, damping: 0.3, maxSteps: 300, verdict: true, converged: true })
+function ep(bound: Parameters<typeof toFactorGraph>[0], damping = 0.3) {
+  const { c, g, r } = runEp(bound, { tol: 1e-6, damping, maxSteps: 300, verdict: true, converged: true })
   return { c, marginals: marginalsOf(g, r.state as MpState) as Record<string, Record<string, unknown>> }
 }
 
@@ -83,7 +83,8 @@ describe('a Student-t likelihood whose location, scale and degrees of freedom ar
     b.observe('y', d.studentT(df, mu, scale), b.data('y', { dims: ['i'], role: 'response' }))
   })
   it('compiles to likelihood-triple factors; EP agrees with the exact posterior of the three unknowns', () => {
-    const { c, marginals } = ep(model.bind({ y }))
+    // Undamped: the same fixed point to 1e-6 as with a damping of 0.3, in 11 sweeps instead of 20.
+    const { c, marginals } = ep(model.bind({ y }), 0)
     expect(c.issues).toEqual([])
     expect(factorsOf(c, 'likelihood-triple')).toBe(y.length)
     const logT = (v: number, mu: number, s: number, df: number): number =>
@@ -103,7 +104,8 @@ describe('a Student-t likelihood whose location, scale and degrees of freedom ar
         [-2.5, 1.5],
         [-0.5, 4.5],
       ],
-      90,
+      // 30 cells per coordinate: the grid of 90 (1.3 s against 0.05 s) gives the same means and sds to 3e-4
+      30,
     )
     agree(post(marginals, 'mu'), ref.mean[0] as number, ref.sd[0] as number, 0.2, 0.25, 'mu')
     // the scale and the degrees of freedom are positive: compared as values (the moments of exp of the coordinate)

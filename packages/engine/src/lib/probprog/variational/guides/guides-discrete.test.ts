@@ -164,6 +164,7 @@ function fitReference(
   estimator: ReturnType<typeof traceEnumElbo> | ReturnType<typeof traceGraphElbo>,
   steps: number,
   lr: number,
+  average = 200,
 ) {
   const model = mixtureProgram(REFERENCE, 'categorical')
   const guide = autoDiscrete(model)
@@ -173,7 +174,7 @@ function fitReference(
     elbo: estimator,
     numSteps: steps,
     optimiser: adam({ learningRate: lr }),
-    average: 200,
+    average,
   })
   const probabilities = flat(softmax(r.params['z_auto_logits'] as Value, -1))
   return { probabilities, elbo: r.elbos.slice(-50).reduce((a, b) => a + b, 0) / 50, guide, model, params: r.params }
@@ -184,7 +185,9 @@ describe('the fit of the automatic guide, against the exact posterior', () => {
   const logZ = flat(exactLogEvidence(REFERENCE))[0] as number
 
   it('recovers the exact posterior marginals when the posterior factorises, with a lower bound that reaches the evidence', () => {
-    const fit = fitReference(traceEnumElbo(), 800, 0.15)
+    // The gradient is exact, so there is no noise to average away: 300 steps leave the error at a seventh of the bound and
+    // the gap at a third of its bound (200 steps: two thirds; 100 steps fail).
+    const fit = fitReference(traceEnumElbo(), 300, 0.15, 100)
     expect(max(fit.probabilities.map((p, i) => Math.abs(p - (exact[i] as number))))).toBeLessThan(0.02)
     expect(fit.elbo).toBeLessThanOrEqual(logZ + 1e-9)
     expect(logZ - fit.elbo).toBeLessThan(0.01)

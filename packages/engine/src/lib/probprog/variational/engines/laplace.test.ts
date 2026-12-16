@@ -60,15 +60,15 @@ describe('Laplace diagnostics of the mode', () => {
   })
 
   it('says the mode of the centred eight schools is on the boundary tau -> 0', () => {
-    for (const k of [0, 1, 2]) {
-      const post = laplaceApproximation(centred, undefined, { key: key(k) })
-      // The fit itself is unchanged: it ends, with the normal at the point the optimiser reached.
-      expect(['completed', 'converged', 'failed']).toContain(post.status)
-      const text = [post.diagnostics['messages'], post.diagnostics['reason']].flat().join(' ')
-      expect(post.diagnostics['degenerateMode'] ?? true, `key ${k}: ${text}`).toBe(true)
-      expect(text, `key ${k}`).toMatch(/boundary|ill-conditioned|not positive definite/)
-      if (post.status !== 'failed') expect(String(post.diagnostics['boundary'])).toMatch(/tau/)
-    }
+    // One key: the optimiser runs tau towards 0 from every start, and ten keys report the same.
+    const post = laplaceApproximation(centred, undefined, { key: key(0) })
+    // The fit itself is unchanged: it ends, with the normal at the point the optimiser reached.
+    expect(['completed', 'converged', 'failed']).toContain(post.status)
+    const text = [post.diagnostics['messages'], post.diagnostics['reason']].flat().join(' ')
+    // It has to name the boundary and tau: a Hessian that is only not positive definite is not enough.
+    expect(text).toMatch(/boundary/)
+    expect(text).toMatch(/tau \(unconstrained -\d\d\./)
+    if (post.status !== 'failed') expect(post.diagnostics['degenerateMode']).toBe(true)
   })
 
   it('reports the same for a scale floored where it enters the likelihood: the fit completes, and says so', () => {
