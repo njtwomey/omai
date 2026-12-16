@@ -7,14 +7,12 @@
  */
 
 import { choice, dict } from '../../space/index.ts'
-import type { Config } from '../../trace/index.ts'
 import { chainEngine, chainInference } from '../engines/chain.ts'
 import { conjugateEngine, conjugateInference } from '../engines/conjugate.ts'
 import { enumerationEngine, enumerationPosterior } from '../engines/enumeration.ts'
 import { gaussianEngine, gaussianInference } from '../engines/gaussian.ts'
-import { checkOf, type MethodModel, type ModelAnalysis, no, pick, programOf, yes } from './_support.ts'
-import type { InferenceMethod } from './method.ts'
-import { type OneShotPath, type OneShotState, oneShotMethod } from './one-step.ts'
+import { checkOf, type MethodModel, no, pick, programOf, yes } from './_support.ts'
+import { type OneShotMethod, oneShotMethod } from './one-step.ts'
 
 /**
  * Closed-form conjugate posteriors as a method: every latent node a conjugate prior of its observed children.
@@ -35,9 +33,7 @@ import { type OneShotPath, type OneShotState, oneShotMethod } from './one-step.t
  * item(m.posterior?.(s.state, s.config).mean('mu') ?? 0) // => 1
  * ```
  */
-export function conjugateMethod(
-  model: MethodModel,
-): InferenceMethod<OneShotState, Config, OneShotPath<'conjugate'>, ModelAnalysis> {
+export function conjugateMethod(model: MethodModel): OneShotMethod<'conjugate'> {
   const program = programOf(model)
   return oneShotMethod({
     name: 'conjugate',
@@ -82,9 +78,7 @@ export function conjugateMethod(
  * item(m.posterior?.(s.state, s.config).mean('mu') ?? 0) // => 1
  * ```
  */
-export function gaussianMethod(
-  model: MethodModel,
-): InferenceMethod<OneShotState, Config, OneShotPath<'gaussian'>, ModelAnalysis> {
+export function gaussianMethod(model: MethodModel): OneShotMethod<'gaussian'> {
   const program = programOf(model)
   return oneShotMethod({
     name: 'gaussian',
@@ -131,9 +125,7 @@ export function gaussianMethod(
  * Math.abs(item(m.posterior?.(s.state, s.config).mean('rain') ?? 0) - 0.18 / 0.26) < 1e-12 // => true
  * ```
  */
-export function enumerationMethod(
-  model: MethodModel,
-): InferenceMethod<OneShotState, Config, OneShotPath<'enumeration'>, ModelAnalysis> {
+export function enumerationMethod(model: MethodModel): OneShotMethod<'enumeration'> {
   const program = programOf(model)
   return oneShotMethod({
     name: 'enumeration',
@@ -193,9 +185,7 @@ export function enumerationMethod(
  * m.posterior?.(s.state, s.config).diagnostics['mapPath'] // => [1, 1, 1]
  * ```
  */
-export function chainMethod(
-  model: MethodModel,
-): InferenceMethod<OneShotState, Config, OneShotPath<'chain'>, ModelAnalysis> {
+export function chainMethod(model: MethodModel): OneShotMethod<'chain'> {
   const program = programOf(model)
   return oneShotMethod({
     name: 'chain',

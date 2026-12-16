@@ -289,6 +289,7 @@ export function reservoirAlgorithm(options: ReservoirAlgorithmOptions): Algorith
       return { indices, priorities, seen: i + 1, replacements, entered }
     },
     done: (s) => (s.seen >= length ? 'completed' : undefined),
+    reason: () => `every position of the stream has been seen (${length})`,
     observe: (s) => ({ metrics: { replacements: s.replacements, entered: s.entered ? 1 : 0 } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as ReservoirState,

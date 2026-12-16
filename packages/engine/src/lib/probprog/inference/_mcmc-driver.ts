@@ -6,8 +6,8 @@
  * warm-up algorithms tunes them; the driver runs the chains one transition per step (warm-up, then draws, then, for a model
  * with enumerated discrete sites, one step per draw to recover them), keeps the draws in a state that serialises, reads
  * them as a posterior at any time, and logs the tape. Every method built on it has its own knobs (the family's own beside
- * the chains, warm-up, draws and thinning) and its own contract (the shared `mcmc/` paths plus the family's). Internal to
- * the folder.
+ * the chains, warm-up, draws and thinning) and its own contract (the shared `mcmc/` paths plus the family's), both
+ * built from typed channel tables. Internal to the folder.
  */
 
 import type { Json } from '../../base/index.ts'
@@ -45,17 +45,19 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  channelSources,
   defineContract,
   derived,
   Log,
-  message,
+  type ObservableMethod,
+  observableMethod,
+  type SourceOverride,
   type StepContext,
-  scalar,
   stateFromJson,
   stateToJson,
-  tensor,
 } from '../../trace/index.ts'
 import {
   constrainDraws,
@@ -82,6 +84,7 @@ import {
   programOf,
   yes,
 } from './_support.ts'
+import { type McmcChannels, mcmcChannels } from './mcmc-channels.ts'
 import { defineInferenceMethod, type InferenceMethod, type Verdict } from './method.ts'
 
 /** The paths every kernel method logs (a family adds its own). */
@@ -101,6 +104,12 @@ export type McmcPath =
   | 'mcmc/windowEnd'
   | 'mcmc/site'
   | 'mcmc/snapshot'
+
+/** What the contract of a kernel method declares beyond the channel types: the position is a state, logged flat. */
+export const MCMC_DECLARED: { readonly [N in keyof McmcChannels]?: SourceOverride } = {
+  'mcmc/position': { role: 'state', shape: ['chains', 'dim'] },
+  'mcmc/windowEnd': { payload: { chain: 'number', stepSize: 'number', inverseMassMatrix: 'number[]' } },
+}
 
 /** The columns of one kept draw before the position: the statistics `samplerAlgorithm` reports, in this order. */
 const STATS: readonly SamplerStat[] = [
@@ -162,13 +171,15 @@ export interface McmcBuild {
 }
 
 /** A kernel method: its name, knobs, extra tape paths, check and how a run is planned. */
-export interface McmcSpec<T, K extends string> {
+export interface McmcSpec<T, X> {
   readonly name: string
   readonly description: string
   /** The method's own knobs. `numChains`, `numWarmup`, `numDraws` and `thin` are added unless it declares them. */
   readonly knobs: DictSpace
-  /** The tape paths beyond {@link McmcPath}. */
-  readonly extraPaths?: Contract<McmcRunState, K>
+  /** The channels beyond {@link McmcChannels}; their paths join the contract and the default tape. */
+  readonly extra?: ChannelTable<X>
+  /** What the contract declares of some of them instead of what follows from their types. */
+  readonly declared?: { readonly [N in keyof X]?: SourceOverride }
   /** What the family needs of the model beyond continuous latents and a differentiable density; a verdict when it does not hold. */
   readonly check?: (a: ModelAnalysis) => Verdict | undefined
   readonly plan: (build: McmcBuild) => McmcPlan<T>
@@ -282,12 +293,15 @@ const failedPosterior = (engine: string, reason: string, extra: Readonly<Record<
  * @param options - The method's name.
  * @returns The method.
  */
-export function mcmcMethodOf<T, K extends string = never>(
-  spec: McmcSpec<T, K>,
+export function mcmcMethodOf<T, X = Record<never, never>>(
+  spec: McmcSpec<T, X>,
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<McmcRunState, Config, McmcPath | K, ModelAnalysis> {
-  type Path = McmcPath | K
+): ObservableMethod<
+  InferenceMethod<McmcRunState, Config, McmcPath | (keyof X & string), ModelAnalysis>,
+  McmcChannels & X
+> {
+  type Path = McmcPath | (keyof X & string)
   const name = options.name ?? spec.name
   const raw = programOf(model)
   // A stochastic-gradient family may run on subsampled plates; its full-density evaluations (the start, the tape, the posterior's
@@ -434,9 +448,11 @@ export function mcmcMethodOf<T, K extends string = never>(
   }
   const ensure = guard(name, model, check)
 
-  const extraEntries = (spec.extraPaths ?? {}) as Readonly<Record<string, ReturnType<typeof scalar>>>
+  const extra = (spec.extra ?? {}) as ChannelTable<X>
+  const extraEntries = channelSources(extra, spec.declared)
+  const channels = { ...mcmcChannels, ...extra } as ChannelTable<McmcChannels & X>
 
-  return defineInferenceMethod<McmcRunState, Config, Path, ModelAnalysis>({
+  const method = defineInferenceMethod<McmcRunState, Config, Path, ModelAnalysis>({
     name,
     family: 'mcmc',
     description: spec.description,
@@ -454,58 +470,7 @@ export function mcmcMethodOf<T, K extends string = never>(
     } as never,
     contract: (config): Contract<McmcRunState, Path> =>
       defineContract({
-        'init/tries': tensor({
-          role: 'output',
-          shape: ['chains'],
-          description: "tries the search for each chain's start made",
-        }),
-        'init/potential': tensor({
-          role: 'output',
-          shape: ['chains'],
-          description: "the potential energy at each chain's starting point",
-        }),
-        'mcmc/stage': scalar({ description: '1 while adapting, 2 while drawing, 3 while recovering enumerated sites' }),
-        'mcmc/logDensity': tensor({
-          role: 'output',
-          shape: ['chains'],
-          description: 'the log density of each chain now',
-        }),
-        'mcmc/stepSize': tensor({
-          role: 'output',
-          shape: ['chains'],
-          description: 'the step size, proposal scale or friction-scaled step each chain used',
-        }),
-        'mcmc/accept': tensor({
-          role: 'output',
-          shape: ['chains'],
-          description: "the acceptance probability of each chain's transition",
-        }),
-        'mcmc/divergent': tensor({
-          role: 'output',
-          shape: ['chains'],
-          description: '1 for each chain whose transition diverged',
-        }),
-        'mcmc/treeDepth': tensor({
-          role: 'output',
-          shape: ['chains'],
-          description: 'the NUTS tree depth of each chain',
-        }),
-        'mcmc/energy': tensor({ role: 'output', shape: ['chains'], description: 'the Hamiltonian of each chain now' }),
-        'mcmc/position': tensor({
-          role: 'state',
-          shape: ['chains', 'dim'],
-          description: "every chain's position on the unconstrained scale",
-        }),
-        'mcmc/divergences': scalar({
-          description: 'divergent transitions after warm-up, all chains, so far',
-          direction: 'lower',
-        }),
-        'mcmc/kept': scalar({ description: 'draws kept per chain so far' }),
-        'mcmc/windowEnd': message({
-          description: 'a chain finished a slow warm-up window: its new step size and inverse mass matrix',
-          payload: { chain: 'number', stepSize: 'number', inverseMassMatrix: 'number[]' },
-        }),
-        'mcmc/site': scalar({ description: 'the draw whose enumerated discrete sites are being recovered' }),
+        ...channelSources(mcmcChannels, MCMC_DECLARED),
         'mcmc/snapshot': derived<McmcRunState>({
           cost: 'dear',
           description: 'the posterior so far as JSON: means, sds, R-hat and ESS, divergences, parameters',
@@ -803,4 +768,5 @@ export function mcmcMethodOf<T, K extends string = never>(
       return algorithm
     },
   })
+  return observableMethod(method, channels)
 }

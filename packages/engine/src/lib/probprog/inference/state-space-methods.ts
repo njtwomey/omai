@@ -22,6 +22,7 @@ import {
 import type { Key } from '../../random/index.ts'
 import { choice, type DictSpace, dict, int, real } from '../../space/index.ts'
 import { asTensor, primalOf, type TensorLike } from '../../tensor/index.ts'
+import { PARTICLE_FILTER_FIT, type ParticleFilterFitChannels } from '../../timeseries/index.ts'
 import {
   type Algorithm,
   type Config,
@@ -29,6 +30,8 @@ import {
   defineContract,
   derived,
   Log,
+  type ObservableMethod,
+  observableMethod,
   stateFromJson,
   stateToJson,
 } from '../../trace/index.ts'
@@ -87,7 +90,7 @@ export function stateSpaceFilterMethod(
   model: ParticleModel,
   observations: TensorLike,
   options: { readonly name?: string } = {},
-): InferenceMethod<PfState, Config, StateSpaceFilterPath, ParticleModel> {
+): ObservableMethod<InferenceMethod<PfState, Config, StateSpaceFilterPath, ParticleModel>, ParticleFilterFitChannels> {
   const name = options.name ?? 'state-space-filter'
   const T = asTensor(observations).shape[0] ?? 0
   const check = (m: ParticleModel): Verdict => {
@@ -116,7 +119,7 @@ export function stateSpaceFilterMethod(
       },
     })
   }
-  return defineInferenceMethod<PfState, Config, StateSpaceFilterPath, ParticleModel>({
+  const method = defineInferenceMethod<PfState, Config, StateSpaceFilterPath, ParticleModel>({
     name,
     family: 'smc',
     description:
@@ -162,4 +165,5 @@ export function stateSpaceFilterMethod(
       } as Algorithm<PfState, StateSpaceFilterPath>
     },
   })
+  return observableMethod(method, PARTICLE_FILTER_FIT)
 }

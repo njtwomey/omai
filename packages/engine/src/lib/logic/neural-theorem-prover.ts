@@ -47,12 +47,12 @@ import {
 import {
   type Algorithm,
   type Contract,
-  contractSchema,
   defineContract,
   runAlgorithm,
   scalar,
   tensor as tensorSource,
 } from '../trace/index.ts'
+import { solverFitSchema } from './_schema.ts'
 
 /** An atom: a predicate applied to constants (lower-case) and variables (upper-case). A predicate starting with `#` is a learnable template. */
 export interface NtpAtom {
@@ -498,8 +498,8 @@ export const ntpContract: Contract<unknown, NtpPath> = defineContract({
   ...gradientContract,
   'ntp/embeddings': tensorSource({
     role: 'param',
-    shape: ['symbols', 'dimension'],
-    description: 'the symbol embeddings',
+    shape: ['parameters'],
+    description: 'the symbol embeddings, one symbol after another',
   }),
   'ntp/positive': scalar({ description: 'the mean proof score of the positive examples', direction: 'higher' }),
   'ntp/negative': scalar({ description: 'the mean proof score of the negative examples', direction: 'lower' }),
@@ -535,9 +535,10 @@ export function ntpAlgorithm(
   } = {},
 ): Algorithm<unknown, NtpPath> {
   const problem = prover.problem(examples, options.l2 === undefined ? {} : { l2: options.l2 })
+  const solver = options.solver ?? smoothSolverConfig({ kind: 'lbfgs', gradTol: 1e-6 })
   const inner = loggedSolver<'ntp/embeddings' | 'ntp/positive' | 'ntp/negative'>(
     options.start === undefined ? problem : { ...problem, x0: [...options.start] },
-    options.solver ?? smoothSolverConfig({ kind: 'lbfgs', gradTol: 1e-6 }),
+    solver,
     options.key ?? makeKey(0),
     (x, ctx) => {
       ctx.log('ntp/embeddings', x)
@@ -552,7 +553,7 @@ export function ntpAlgorithm(
       ctx.log('ntp/negative', mean(0))
     },
   )
-  return { ...inner, schema: contractSchema(ntpContract) }
+  return { ...inner, schema: solverFitSchema(ntpContract, solver) }
 }
 
 /** A trained prover. */

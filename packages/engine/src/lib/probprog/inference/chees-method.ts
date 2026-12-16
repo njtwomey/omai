@@ -17,16 +17,42 @@ import {
 } from '../../sampling/index.ts'
 import { bool, dict, int, real } from '../../space/index.ts'
 import { toFlat, zeros } from '../../tensor/index.ts'
-import { type Config, defineContract, scalar, stateFromJson, stateToJson, tensor } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type Config,
+  type CountSteps,
+  type ObservableMethod,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../../trace/index.ts'
 import { type McmcPath, type McmcPlan, type McmcRunState, mcmcMethodOf, type Warmer } from './_mcmc-driver.ts'
 import { flag, type MethodModel, type ModelAnalysis, num } from './_support.ts'
+import type { McmcChannels } from './mcmc-channels.ts'
 import type { InferenceMethod } from './method.ts'
 
 /** The paths ChEES-HMC adds to the shared ones. */
 export type CheesPath = 'chees/trajectoryLength' | 'chees/numSteps'
 
+/** What a ChEES-HMC run can report beyond the shared channels. */
+export interface CheesChannels {
+  readonly 'chees/trajectoryLength': TensorSteps
+  readonly 'chees/numSteps': CountSteps
+}
+
+const cheesChannels: ChannelTable<CheesChannels> = {
+  'chees/trajectoryLength': stepChannels.float64('the trajectory length of each ensemble', 'chains'),
+  'chees/numSteps': stepChannels.integer(
+    'the leapfrog steps of the last trajectory (the jitter is shared by the chains)',
+  ),
+}
+
 /** The type of the ChEES-HMC method. */
-export type CheesMethod = InferenceMethod<McmcRunState, Config, McmcPath | CheesPath, ModelAnalysis>
+export type CheesMethod = ObservableMethod<
+  InferenceMethod<McmcRunState, Config, McmcPath | CheesPath, ModelAnalysis>,
+  McmcChannels & CheesChannels
+>
 
 /**
  * ChEES-HMC as a method: `numWalkers` chains per ensemble share a step size and a jittered trajectory length, both tuned in warm-up
@@ -52,21 +78,12 @@ export type CheesMethod = InferenceMethod<McmcRunState, Config, McmcPath | Chees
  * ```
  */
 export function cheesMethod(model: MethodModel, options: { readonly name?: string } = {}): CheesMethod {
-  return mcmcMethodOf<CheesParameters, CheesPath>(
+  return mcmcMethodOf<CheesParameters, CheesChannels>(
     {
       name: 'chees',
       description:
         'ChEES-HMC: jittered HMC over many chains with an adapted trajectory length, one transition of every ensemble per step',
-      extraPaths: defineContract({
-        'chees/trajectoryLength': tensor({
-          role: 'output',
-          shape: ['chains'],
-          description: 'the trajectory length of each ensemble',
-        }),
-        'chees/numSteps': scalar({
-          description: 'the leapfrog steps of the last trajectory (the jitter is shared by the chains)',
-        }),
-      }) as never,
+      extra: cheesChannels,
       knobs: dict({
         numChains: int(1, 64, { default: 1, label: 'ensembles' }),
         numWarmup: int(0, 1_000_000, { default: 400, label: 'warm-up iterations' }),
@@ -137,5 +154,5 @@ export function cheesMethod(model: MethodModel, options: { readonly name?: strin
     },
     model,
     options,
-  ) as unknown as CheesMethod
+  )
 }

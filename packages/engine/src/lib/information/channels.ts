@@ -224,7 +224,7 @@ export function blahutArimotoAlgorithm(
         upper: { description: 'upper bound on the capacity', unit: 'nats' },
         gap: { description: 'upper minus lower bound', unit: 'nats', direction: 'lower' },
       },
-      tensors: { input: { role: 'state', description: 'the input distribution' } },
+      tensors: { input: { role: 'state', description: 'the input distribution', shape: [c.nx] } },
     }),
     init: () => bounds(start),
     step: (s, ctx) => {

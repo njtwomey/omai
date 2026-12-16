@@ -10,7 +10,15 @@ import { OmaiError } from '../base/index.ts'
 import { type PruningPath, pruningPath } from '../exposition/index.ts'
 import type { LearnData } from '../learn/estimator.ts'
 import { codesFor, matrixView, sampleWeightsOf, targetVector } from '../learn/validation.ts'
-import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 import { type FittedTree, isLeaf, routesLeft } from './tree.ts'
 
 /** The state of {@link weakestLinkAlgorithm}: the subtree so far and the path walked. */
@@ -259,6 +267,15 @@ function prunedState(tree: FittedTree, stopAlpha: number): Working {
   return s
 }
 
+/** The pruning up to `stopAlpha`: run as the algorithm when a tracer watches, in place when none does. */
+function prunedBy(tree: FittedTree, stopAlpha: number, options: TraceTarget): PruneState {
+  if (options.tracer === undefined && options.parent === undefined) return prunedState(tree, stopAlpha)
+  return runAlgorithm(weakestLinkAlgorithm(tree, stopAlpha), {
+    maxSteps: tree.feature.length + 1,
+    ...traceTarget(options),
+  }).state
+}
+
 /**
  * Minimal cost-complexity pruning (scikit-learn's `_cost_complexity_prune`) as an algorithm: each step cuts the weakest
  * link, the internal node with the smallest effective alpha (its risk minus its subtree's, per leaf removed), and
@@ -288,6 +305,19 @@ export function weakestLinkAlgorithm(
   return {
     name: 'costComplexityPruning',
     config: { stopAlpha: Number.isFinite(stopAlpha) ? stopAlpha : null },
+    schema: channels({
+      metrics: {
+        'prune/alpha': { description: 'the effective alpha of the link cut at this step' },
+        'prune/leaves': { description: 'leaves of the pruned tree' },
+        'prune/trainError': { description: 'total weighted impurity of the leaves', direction: 'lower' },
+      },
+      messages: {
+        'prune/pruned': {
+          description: 'the node turned into a leaf',
+          payload: { node: 'number', alpha: 'number' },
+        },
+      },
+    }),
     init: () => startOf(tree, p),
     step: (s, ctx) => {
       const { alpha, node: pruned } = weakest(p, s)
@@ -314,6 +344,7 @@ export function weakestLinkAlgorithm(
       return next
     },
     done: (s) => (!s.candidate[0] || weakest(p, s).alpha > stopAlpha ? 'converged' : undefined),
+    reason: (s) => (s.candidate[0] ? 'the weakest link costs more than the alpha asked for' : 'only the root is left'),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PruneState,
   }
@@ -375,8 +406,8 @@ export function collapseTree(tree: FittedTree, isLeafNow: ArrayLike<number | boo
  * costComplexityPath({ ...stumpTree({ feature: 0, threshold: 0.5, left: 0, right: 2 }), impurity: [1, 0, 0] }).alphas // => [0, 1]
  * ```
  */
-export function costComplexityPath(tree: FittedTree): PruningPath {
-  const s = prunedState(tree, Number.POSITIVE_INFINITY)
+export function costComplexityPath(tree: FittedTree, options: TraceTarget = {}): PruningPath {
+  const s = prunedBy(tree, Number.POSITIVE_INFINITY, options)
   return pruningPath({ alphas: [...s.alphas], impurities: [...s.impurities], leaves: [...s.leaves] })
 }
 
@@ -395,9 +426,9 @@ export function costComplexityPath(tree: FittedTree): PruningPath {
  * pruneTree(t, 1).left.length // => 1
  * ```
  */
-export function pruneTree(tree: FittedTree, alpha: number): FittedTree {
+export function pruneTree(tree: FittedTree, alpha: number, options: TraceTarget = {}): FittedTree {
   if (!(alpha > 0)) return tree
-  return collapseTree(tree, prunedState(tree, alpha).leaf)
+  return collapseTree(tree, prunedBy(tree, alpha, options).leaf)
 }
 
 /** The state of {@link reducedErrorAlgorithm}. */
@@ -473,6 +504,13 @@ export function reducedErrorAlgorithm(tree: FittedTree, held: LearnData): Algori
   return {
     name: 'reducedErrorPruning',
     config: { nodes: n },
+    schema: channels({
+      metrics: {
+        'prune/leaves': { description: 'leaves of the tree pruned so far' },
+        'prune/trainError': { description: 'held-out error of the pruned tree', direction: 'lower' },
+      },
+      messages: { 'prune/pruned': { description: 'the node turned into a leaf', payload: { node: 'number' } } },
+    }),
     init: () => ({ at: 0, pruned: new Array<number>(n).fill(0), error: new Array<number>(n).fill(0) }),
     step: (s, ctx) => {
       const node = order[s.at] ?? 0
@@ -491,10 +529,12 @@ export function reducedErrorAlgorithm(tree: FittedTree, held: LearnData): Algori
         const now = collapseTree(tree, pruned)
         if (ctx.wants('prune/leaves')) ctx.log('prune/leaves', now.left.filter((l) => l < 0).length)
       }
-      if (ctx.wants('prune/trainError')) ctx.log('prune/trainError', error[0] ?? 0)
+      // The error of the whole tree exists once the root, the last node, is decided.
+      if (node === 0 && ctx.wants('prune/trainError')) ctx.log('prune/trainError', error[0] ?? 0)
       return { at: s.at + 1, pruned, error }
     },
     done: (s) => (s.at >= order.length ? 'converged' : undefined),
+    reason: () => 'every node is decided',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ReducedErrorState,
   }
@@ -514,7 +554,10 @@ export function reducedErrorAlgorithm(tree: FittedTree, held: LearnData): Algori
  * reducedErrorPrune(t, { x: [[0], [1]], y: [0, 1] }).left // => [1, -1, -1]
  * ```
  */
-export function reducedErrorPrune(tree: FittedTree, held: LearnData): FittedTree {
-  const r = runAlgorithm(reducedErrorAlgorithm(tree, held), { maxSteps: tree.feature.length + 1 })
+export function reducedErrorPrune(tree: FittedTree, held: LearnData, options: TraceTarget = {}): FittedTree {
+  const r = runAlgorithm(reducedErrorAlgorithm(tree, held), {
+    maxSteps: tree.feature.length + 1,
+    ...traceTarget(options),
+  })
   return collapseTree(tree, r.state.pruned)
 }

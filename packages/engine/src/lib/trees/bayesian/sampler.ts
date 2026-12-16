@@ -11,7 +11,7 @@ import { foldIn, type Key, key as makeKey, uniform } from '../../random/index.ts
 import { ess, rhat } from '../../sampling/diagnostics/index.ts'
 import { metropolisAcceptance } from '../../sampling/index.ts'
 import { div, stack, sum, type TensorLike, tensor, toFlat, type Value } from '../../tensor/index.ts'
-import type { Algorithm } from '../../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, type TraceTarget, traceTarget } from '../../trace/index.ts'
 import type { LeafPrediction } from './leaf.ts'
 import { type PlacedNode, placeNodes, scoreTree, type TreeSpace } from './space.ts'
 import { type BayesTree, bayesLeaf, bayesLeafCount, bayesSplit, treeSummary } from './tree.ts'
@@ -169,6 +169,15 @@ export function treeSampler(
   return {
     name: 'treeSampler',
     config: { ...moves, maxDepth: space.prior.maxDepth, rules: space.rules.features.length },
+    schema: channels({
+      metrics: {
+        'sampler/logPosterior': { description: 'unnormalised log posterior of the tree held', direction: 'higher' },
+        'sampler/leaves': { description: 'leaves of the tree held' },
+      },
+    }),
+    // A chain whose posterior is not a number accepts nothing: it stops.
+    done: (state) => (Number.isFinite(state.logPosterior) ? undefined : 'diverged'),
+    reason: (_state, _t, status) => (status === 'diverged' ? 'the log posterior is not finite' : undefined),
     init: () => ({ tree: bayesLeaf, logPosterior: scoreTree(space, bayesLeaf).logPosterior, moves: noMoves }),
     step: (state, ctx) => {
       const next = treeStep(space, state, ctx.key, moves)
@@ -234,7 +243,7 @@ export interface TreeSamples {
  * sampleTrees(space, { chains: 2, iterations: 100, warmup: 20, thin: 10 }).draws.length // => 20
  * ```
  */
-export function sampleTrees(space: TreeSpace, options: SampleTreesOptions = {}): TreeSamples {
+export function sampleTrees(space: TreeSpace, options: SampleTreesOptions & TraceTarget = {}): TreeSamples {
   const chains = options.chains ?? 4
   const iterations = options.iterations ?? 2000
   const warmup = options.warmup ?? 500
@@ -250,24 +259,29 @@ export function sampleTrees(space: TreeSpace, options: SampleTreesOptions = {}):
     prune: { proposed: 0, accepted: 0 },
     change: { proposed: 0, accepted: 0 },
   }
+  const sampler = treeSampler(space, moves)
   for (let c = 0; c < chains; c++) {
     const chainKey = foldIn(base, c)
-    let state: TreeChainState = {
-      tree: bayesLeaf,
-      logPosterior: scoreTree(space, bayesLeaf).logPosterior,
-      moves: noMoves,
-    }
     const lp: number[] = []
     const lv: number[] = []
-    for (let t = 0; t < warmup + iterations; t++) {
-      state = treeStep(space, state, foldIn(chainKey, t), moves)
-      if (t >= warmup && (t - warmup) % thin === 0) {
-        draws.push(state.tree)
-        chainOf.push(c)
-        lp.push(state.logPosterior)
-        lv.push(bayesLeafCount(state.tree))
-      }
+    // The sampler, with each move drawn from the chain's own key and the thinned draws kept aside.
+    const chain: Algorithm<TreeChainState, TreeSamplerPath> = {
+      ...sampler,
+      // Every chain makes all its moves, so that the draws are complete; one that is not finite says so at its end.
+      done: (s, t) => (t >= warmup + iterations && !Number.isFinite(s.logPosterior) ? 'diverged' : undefined),
+      step: (s, ctx) => {
+        const t = ctx.t
+        const next = sampler.step(s, { ...ctx, key: foldIn(chainKey, t) })
+        if (t >= warmup && (t - warmup) % thin === 0) {
+          draws.push(next.tree)
+          chainOf.push(c)
+          lp.push(next.logPosterior)
+          lv.push(bayesLeafCount(next.tree))
+        }
+        return next
+      },
     }
+    const { state } = runAlgorithm(chain, { maxSteps: warmup + iterations, seed: c, ...traceTarget(options) })
     logs.push(lp)
     sizes.push(lv)
     for (const kind of ['grow', 'prune', 'change'] as const) {

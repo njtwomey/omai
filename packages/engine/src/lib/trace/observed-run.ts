@@ -1,0 +1,155 @@
+/**
+ * Typed, opt-in channels on a plain `Algorithm`, one with no estimator or method around it. The algorithm is left as it
+ * is: a `ChannelTable` beside it names what its run writes, and `observedRun` runs it with the chosen channels and gives
+ * them back typed. The compiler holds the two to each other: the algorithm declares the names it writes in its type
+ * (`Algorithm<S, keyof V>`), a table of other names does not compile against it, `ctx.log` of a name it does not
+ * declare does not compile, and neither does an `observe` annotated `ObservationOf<V>` that reports one.
+ *
+ * @index structure Typed, opt-in channels on a plain algorithm.
+ */
+
+import type { Json } from '../base/index.ts'
+import type { DType, Tensor, Value } from '../tensor/index.ts'
+import { type Algorithm, type RunOptions, type RunResult, runAlgorithm } from './algorithm.ts'
+import {
+  type ChannelChoices,
+  type ChannelSources,
+  type Chosen,
+  channelLogs,
+  channelSources,
+  observedOn,
+  type WrittenChoices,
+} from './channels.ts'
+import { isPattern, resolve } from './contract.ts'
+import type { TensorRole } from './events.ts'
+import { gated, scheduler } from './logging.ts'
+import { channelSelected, type TracePolicy, tracePolicy } from './policy.ts'
+import type { ChannelTable, Written } from './shapes.ts'
+import { recorder, tee } from './tracer.ts'
+
+/** One tensor as `observe` reports it. */
+interface ObservedTensor {
+  readonly role: TensorRole
+  readonly value: Value | ArrayLike<number>
+  readonly shape?: readonly number[]
+}
+
+/** The message of a channel that holds neither a number nor a tensor, under the channel's name. */
+type MessageOf<V> = {
+  [N in keyof V]: [Written<V[N]>] extends [number | boolean | Tensor<DType>]
+    ? never
+    : { readonly kind: N & string; readonly payload: Written<V[N]> }
+}[keyof V]
+
+/**
+ * What `observe` may report for the channels `V`: a number under `metrics`, a tensor under `tensors`, anything else as a
+ * message of the channel's name with a payload of its type. Annotate the function that observes with it, so that a name
+ * the table lacks, or a number reported as a tensor, does not compile. The annotation matters: TypeScript does not look
+ * for extra names in what an unannotated callback returns.
+ *
+ * @example
+ * ```ts
+ * import type { CountSteps, ObservationOf } from 'omai-engine/trace'
+ * const observe = (n: number): ObservationOf<{ count: CountSteps }> => ({ metrics: { count: n } })
+ * observe(3).metrics // => { count: 3 }
+ * ```
+ */
+export type ObservationOf<V> = {
+  readonly metrics?: {
+    readonly [N in keyof V as [Written<V[N]>] extends [number | boolean] ? N : never]?: number
+  }
+  readonly tensors?: {
+    readonly [N in keyof V as [Written<V[N]>] extends [Tensor<DType>] ? N : never]?: ObservedTensor
+  }
+  readonly messages?: readonly (MessageOf<V> & { readonly payload: Json })[]
+}
+
+/**
+ * Nothing when a table's names are the names an algorithm declares, and otherwise a property no table has, so the call
+ * does not compile and the error lists the names that are on one side only. An algorithm that declares no names (`string`)
+ * fits no table.
+ *
+ * @example
+ * ```ts
+ * import type { SameChannels } from 'omai-engine/trace'
+ * type Fits = SameChannels<{ error: number }, 'error'> // unknown
+ * type Differs = SameChannels<{ error: number }, 'loss'> // { namesOnOneSideOnly: 'error' | 'loss' }
+ * ```
+ */
+export type SameChannels<V, K extends string> = [Exclude<keyof V, K>, Exclude<K, keyof V>] extends [never, never]
+  ? unknown
+  : { readonly namesOnOneSideOnly: Exclude<keyof V, K> | Exclude<K, keyof V> }
+
+/** Every role a tensor can have: a chosen tensor is recorded whatever its role. */
+const ROLES: readonly TensorRole[] = ['param', 'grad', 'state', 'activation', 'output']
+
+/** The policy when the caller gives none: the chosen channels in full, and every metric for a caller who is recording. */
+function chosenPolicy(names: readonly string[], recording: boolean): TracePolicy {
+  // A name ending in `*` stands for every path under it, which a list of names cannot say.
+  const selection = names.some(isPattern) ? true : names
+  return tracePolicy({
+    metrics: recording ? true : selection,
+    tensors: selection,
+    messages: selection,
+    roles: ROLES,
+    detail: 'full',
+    maxTensorSize: Number.POSITIVE_INFINITY,
+  })
+}
+
+/**
+ * Run an algorithm with some of its channels switched on, and give them back typed.
+ *
+ * With nothing chosen this is `runAlgorithm`: no tracer is made and nothing is recorded or computed for the table.
+ * With a `tracer` of the caller's, the caller's tape holds what it held without the table, and the chosen channels
+ * beside it. With a `policy` too, that policy says what is recorded, and reading a chosen channel it leaves out throws.
+ *
+ * @param algorithm - The algorithm. Its type declares the names it writes.
+ * @param table - A type and a description for each of those names, no more and no fewer.
+ * @param choices - The channels to record: `true` or a `Log` (to thin a series) by name, or `'all'`.
+ * @param options - As for `runAlgorithm`, without a parent run.
+ * @returns The result of the run, and `observed` with one field per chosen channel, each read when first asked for.
+ * @throws OmaiError with code `value` for a name the table does not have, and on reading a channel the caller's policy
+ *   does not record.
+ * @index function Run an algorithm with chosen channels, typed.
+ * @example
+ * ```ts
+ * import { type Algorithm, type CountSteps, type ChannelTable, observedRun, stepChannels } from 'omai-engine/trace'
+ * const count: Algorithm<number, 'n'> = {
+ *   name: 'count', config: {}, init: () => 0,
+ *   step: (s, ctx) => { ctx.log('n', s); return s + 1 },
+ * }
+ * const table: ChannelTable<{ n: CountSteps }> = { n: stepChannels.integer('the count') }
+ * const out = observedRun(count, table, { n: true }, { maxSteps: 3 })
+ * Array.from(out.observed.n.values.data) // => [0, 1, 2]
+ * out.state // => 3
+ * ```
+ */
+export function observedRun<S, K extends string, V, const U extends ChannelChoices<V>>(
+  algorithm: Algorithm<S, K>,
+  table: ChannelTable<V> & SameChannels<V, NoInfer<K>>,
+  choices: WrittenChoices<U, V>,
+  options: Omit<RunOptions, 'parent'>,
+): RunResult<S> & { readonly observed: Chosen<V, U> } {
+  const channels: ChannelTable<V> = table
+  const logs = channelLogs(channels, choices as ChannelChoices<V>, algorithm.name)
+  const names = Object.keys(logs)
+  if (names.length === 0) return { ...runAlgorithm(algorithm, options), observed: {} as Chosen<V, U> }
+  const sources: ChannelSources<string> = channelSources(channels)
+  const policy = options.policy ?? chosenPolicy(names, options.tracer !== undefined)
+  // The channels the policy records. Reading another throws, rather than giving an empty series.
+  const recorded = names.filter((name) => {
+    const kind = sources[name]?.kind
+    if (kind !== 'tensor') return channelSelected(policy, { kind: kind === 'scalar' ? 'metric' : 'message', name })
+    // A run's schema declares each tensor's role; a path logged through `ctx.log` alone is an output.
+    return channelSelected(policy, { kind, name, role: algorithm.schema?.tensors[name]?.role ?? 'output' })
+  })
+  // The private tape holds only the chosen channels, each thinned as its `Log` says.
+  const tape = recorder()
+  const resolved = resolve(sources, logs)
+  const own = gated(tape, resolved, scheduler(resolved))
+  const tracer = options.tracer === undefined ? own : tee(options.tracer, own)
+  const result = runAlgorithm(algorithm, { ...options, tracer, policy })
+  const kept = Object.fromEntries(Object.entries(logs).filter(([name]) => recorded.includes(name)))
+  return { ...result, observed: observedOn(tape.run(), channels, names, kept) as Chosen<V, U> }
+}

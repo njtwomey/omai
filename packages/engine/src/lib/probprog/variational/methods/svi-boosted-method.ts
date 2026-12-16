@@ -8,7 +8,20 @@
 import { foldIn } from '../../../random/index.ts'
 import { choice, dict, int, real } from '../../../space/index.ts'
 import { toFlat } from '../../../tensor/index.ts'
-import { type Config, type Contract, defineContract, derived, Log, scalar } from '../../../trace/index.ts'
+import {
+  type ChannelTable,
+  type Config,
+  type Contract,
+  type CountSteps,
+  channelSources,
+  defineContract,
+  derived,
+  Log,
+  type ObservableMethod,
+  observableMethod,
+  type RealSteps,
+  stepChannels,
+} from '../../../trace/index.ts'
 import {
   guard,
   type MethodModel,
@@ -28,6 +41,22 @@ import { failedPosterior, variationalPosterior } from './variational-posterior.t
 
 /** The paths the boosted method logs. */
 export type BoostedPath = 'boost/elbo' | 'boost/weight' | 'boost/components' | 'boost/snapshot'
+
+/** What boosted variational inference can report. */
+export interface BoostedChannels {
+  readonly 'boost/elbo': RealSteps
+  readonly 'boost/weight': RealSteps
+  readonly 'boost/components': CountSteps
+}
+
+const boostedChannels: ChannelTable<BoostedChannels> = {
+  'boost/elbo': stepChannels.real(
+    'the ELBO of the mixture of the components so far, a lower bound on the log evidence, estimated at fresh draws of the mixture',
+    'higher',
+  ),
+  'boost/weight': stepChannels.real('the weight of the newest component in the mixture'),
+  'boost/components': stepChannels.integer('the components so far'),
+}
 
 /**
  * Boosted variational inference (Guo et al. 2016; Miller, Foti and Adams 2016; Locatello et al. 2018) as a steppable, resumable
@@ -56,7 +85,7 @@ export type BoostedPath = 'boost/elbo' | 'boost/weight' | 'boost/components' | '
 export function boostedSviMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<BoostedState, Config, BoostedPath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<BoostedState, Config, BoostedPath, ModelAnalysis>, BoostedChannels> {
   const program = programOf(model)
   const name = options.name ?? 'svi-boosted'
   const check = latentsVerdict
@@ -86,7 +115,7 @@ export function boostedSviMethod(
       },
     )
   }
-  return defineInferenceMethod<BoostedState, Config, BoostedPath, ModelAnalysis>({
+  const method = defineInferenceMethod<BoostedState, Config, BoostedPath, ModelAnalysis>({
     name,
     family: 'variational',
     description: 'boosted variational inference: a mixture of Gaussians grown one fitted component at a time',
@@ -130,13 +159,7 @@ export function boostedSviMethod(
     defaults: { 'boost/elbo': Log(), 'boost/weight': Log() },
     contract: (): Contract<BoostedState, BoostedPath> =>
       defineContract({
-        'boost/elbo': scalar({
-          description:
-            'the ELBO of the mixture of the components so far, a lower bound on the log evidence, estimated at fresh draws of the mixture',
-          direction: 'higher',
-        }),
-        'boost/weight': scalar({ description: 'the weight of the newest component in the mixture' }),
-        'boost/components': scalar({ description: 'the components so far' }),
+        ...channelSources(boostedChannels),
         'boost/snapshot': derived<BoostedState>({
           cost: 'dear',
           description: 'the mixture so far as JSON: means, sds, quantiles',
@@ -175,4 +198,5 @@ export function boostedSviMethod(
       }
     },
   })
+  return observableMethod(method, boostedChannels)
 }

@@ -296,6 +296,7 @@ export function hingeMrfAdmmAlgorithm(
         objective: {
           description: 'the weighted sum of distances to satisfaction at the consensus',
           direction: 'lower',
+          quantity: 'objective',
         },
         primal: { description: 'primal residual: how far the local copies are from the consensus', direction: 'lower' },
         dual: { description: 'dual residual: how far the consensus moved, scaled by rho', direction: 'lower' },
@@ -355,12 +356,14 @@ export function hingeMrfAdmmAlgorithm(
         dual <= scale * absolute + relative * rho * Math.sqrt(uNorm2)
       return { z, x, u, iteration: s.iteration + 1, primal, dual, objective: objectiveOf(z), converged }
     },
-    done: (s) => (s.converged ? 'converged' : undefined),
+    // A potential with a coefficient that is not a number would otherwise be iterated to the budget.
+    done: (s) =>
+      Number.isNaN(s.objective) || Number.isNaN(s.primal) ? 'diverged' : s.converged ? 'converged' : undefined,
     observe: (s) => ({
       metrics: {
         objective: s.objective,
-        primal: Number.isFinite(s.primal) ? s.primal : 0,
-        dual: Number.isFinite(s.dual) ? s.dual : 0,
+        // No residual is measured before the first iteration.
+        ...(s.iteration === 0 ? {} : { primal: s.primal, dual: s.dual }),
       },
       tensors: { truth: { role: 'param', value: [...s.z] } },
     }),

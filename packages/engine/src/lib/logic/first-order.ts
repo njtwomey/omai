@@ -769,6 +769,8 @@ function proverMachine(
     },
     done: (s) =>
       s.status !== 'running' ? 'converged' : s.usable.length + s.sos.length >= maxClauses ? 'stopped' : undefined,
+    reason: (_, __, status) =>
+      status === 'stopped' ? `the search holds ${maxClauses} clauses and no proof` : undefined,
     observe: (s) => {
       const messages: { kind: string; payload: Json }[] = []
       if (s.given !== null)

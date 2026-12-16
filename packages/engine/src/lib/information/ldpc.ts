@@ -217,7 +217,7 @@ export function beliefPropagationAlgorithm(
     config: { variables: n, checks: h.length, edges, method: minSum ? 'minSum' : 'sumProduct', scale } as Json,
     schema: channels({
       metrics: { unsatisfied: { description: 'checks failed by the hard decision', direction: 'lower' } },
-      tensors: { posterior: { role: 'state', description: 'posterior LLR of each variable' } },
+      tensors: { posterior: { role: 'state', description: 'posterior LLR of each variable', shape: [n] } },
     }),
     init: () => {
       const posterior = Float64Array.from(llr)
@@ -254,7 +254,9 @@ export function beliefPropagationAlgorithm(
       for (let e = 0; e < edges; e++) posterior[edgeVar[e] ?? 0] = (posterior[edgeVar[e] ?? 0] ?? 0) + (r[e] ?? 0)
       return { iteration: s.iteration + 1, messages: r, posterior, unsatisfied: unsatisfiedOf(posterior) }
     },
-    done: (s) => (s.unsatisfied === 0 ? 'converged' : undefined),
+    // A posterior that is not a number would read as a zero bit, and could satisfy every check.
+    done: (s) => (s.posterior.some(Number.isNaN) ? 'diverged' : s.unsatisfied === 0 ? 'converged' : undefined),
+    reason: (_, __, status) => (status === 'diverged' ? 'a posterior is not a number' : undefined),
     observe: (s) => ({
       metrics: { unsatisfied: s.unsatisfied },
       tensors: { posterior: { role: 'state', value: s.posterior } },
@@ -312,6 +314,6 @@ export function ldpcDecode(
     message: code.information.map((i) => codeword[i] ?? 0),
     posterior: result.state.posterior,
     iterations: result.state.iteration,
-    converged: result.state.unsatisfied === 0,
+    converged: result.status !== 'diverged' && result.state.unsatisfied === 0,
   }
 }

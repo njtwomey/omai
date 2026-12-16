@@ -473,7 +473,10 @@ const encoderPaths = {
     shape: ['symbols'],
     description: 'the frequency of each symbol now (adaptive models change)',
   }),
-  'code/done': event({ context: { bits: 'the length of the finished code in bits' } }),
+  'code/done': event({
+    description: 'the message is encoded',
+    context: { bits: 'the length of the finished code in bits' },
+  }),
 } as const
 
 /** The log contract of {@link rangeEncoderAlgorithm}. */
@@ -619,6 +622,7 @@ export function arithmeticEncoderAlgorithm(
       return next
     },
     done: (s) => (s.finished ? 'completed' : undefined),
+    reason: (s) => `the message is encoded, in ${s.output.length} bits`,
     observe: (s) => encoderObserve(s, 1, false),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as StreamEncoderState,
@@ -682,6 +686,7 @@ export function rangeEncoderAlgorithm(
       return next
     },
     done: (s) => (s.finished ? 'completed' : undefined),
+    reason: (s) => `the message is encoded, in ${s.output.length} bytes`,
     observe: (s) => encoderObserve(s, 8, true),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as StreamEncoderState,
@@ -810,6 +815,7 @@ export function arithmeticDecoderAlgorithm(
       }
     },
     done: (s) => (s.index >= length ? 'completed' : undefined),
+    reason: () => `every symbol is decoded (${length})`,
     observe: (s) => decoderObserve(s, false),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as StreamDecoderState,
@@ -884,6 +890,7 @@ export function rangeDecoderAlgorithm(
       }
     },
     done: (s) => (s.index >= length ? 'completed' : undefined),
+    reason: () => `every symbol is decoded (${length})`,
     observe: (s) => decoderObserve(s, true),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as StreamDecoderState,

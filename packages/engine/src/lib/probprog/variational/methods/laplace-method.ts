@@ -14,15 +14,22 @@ import { choice, type DictSpace, dict, int, real } from '../../../space/index.ts
 import { fromStorage, neg, primalOf, toFlat, type Value, zeros } from '../../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
+  channelSources,
   defineContract,
   derived,
   Log,
-  scalar,
+  type ObservableMethod,
+  observableMethod,
+  onlyWhen,
+  type RealSteps,
   stateFromJson,
   stateToJson,
-  tensor,
+  stepChannels,
+  type TensorSteps,
 } from '../../../trace/index.ts'
 import {
   findInitialParams,
@@ -102,6 +109,28 @@ const initFor = (name: string): InitStrategy =>
         ? initToUniform()
         : initToMedian()
 
+/** What the Laplace method can report. */
+export interface LaplaceChannels {
+  readonly 'laplace/stage': CountSteps
+  readonly 'laplace/logDensity': RealSteps
+  readonly 'laplace/gradNorm': RealSteps
+  readonly 'laplace/iteration': CountSteps
+  readonly 'laplace/logEvidence': RealSteps
+  readonly 'laplace/mode': TensorSteps
+}
+
+const laplaceChannels: ChannelTable<LaplaceChannels> = {
+  'laplace/stage': stepChannels.integer('1 while optimising, 2 at the Hessian'),
+  'laplace/logDensity': stepChannels.real('the log density at the iterate', 'higher'),
+  'laplace/gradNorm': stepChannels.real('the infinity norm of the gradient at the iterate', 'lower'),
+  'laplace/iteration': stepChannels.integer('optimiser iterations done'),
+  'laplace/logEvidence': onlyWhen(
+    'the Hessian is taken and gives an estimate',
+    stepChannels.real('the Laplace estimate of log p(data), once the Hessian is taken'),
+  ),
+  'laplace/mode': stepChannels.float64('the iterate, on the unconstrained scale', 'dim'),
+}
+
 /**
  * The Laplace approximation on a model as a method with a fine step: L-BFGS to the MAP point of the unconstrained density
  * one iteration per step, then one step for the Hessian. The run ends `converged` (or `completed` at the iteration cap) after
@@ -133,7 +162,7 @@ const initFor = (name: string): InitStrategy =>
 export function laplaceMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<LaplaceRunState, Config, LaplacePath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<LaplaceRunState, Config, LaplacePath, ModelAnalysis>, LaplaceChannels> {
   const program = programOf(model)
   let umCache: UnconstrainedModel | undefined
   const unconstrained = (): UnconstrainedModel => {
@@ -181,7 +210,7 @@ export function laplaceMethod(
     )
   })
   const ensure = guard(options.name ?? 'laplace', model, check)
-  return defineInferenceMethod<LaplaceRunState, Config, LaplacePath, ModelAnalysis>({
+  const method = defineInferenceMethod<LaplaceRunState, Config, LaplacePath, ModelAnalysis>({
     name: options.name ?? 'laplace',
     family: 'variational',
     description: 'the Laplace approximation: L-BFGS to the mode, one iteration per step, then the Hessian',
@@ -191,21 +220,7 @@ export function laplaceMethod(
     defaults: { 'laplace/logDensity': Log(), 'laplace/gradNorm': Log() },
     contract: (): Contract<LaplaceRunState, LaplacePath> =>
       defineContract({
-        'laplace/stage': scalar({ description: '1 while optimising, 2 at the Hessian' }),
-        'laplace/logDensity': scalar({ description: 'the log density at the iterate', direction: 'higher' }),
-        'laplace/gradNorm': scalar({
-          description: 'the infinity norm of the gradient at the iterate',
-          direction: 'lower',
-        }),
-        'laplace/iteration': scalar({ description: 'optimiser iterations done' }),
-        'laplace/logEvidence': scalar({
-          description: 'the Laplace estimate of log p(data), once the Hessian is taken',
-        }),
-        'laplace/mode': tensor({
-          role: 'param',
-          shape: ['dim'],
-          description: 'the iterate, on the unconstrained scale',
-        }),
+        ...channelSources(laplaceChannels, { 'laplace/mode': { role: 'param' } }),
         'laplace/snapshot': derived<LaplaceRunState>({
           cost: 'dear',
           description:
@@ -316,4 +331,5 @@ export function laplaceMethod(
       }
     },
   })
+  return observableMethod(method, laplaceChannels)
 }

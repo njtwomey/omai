@@ -419,6 +419,7 @@ function datalogMachine(p: DatalogProgram, options: DatalogOptions): Algorithm<D
       return s
     },
     done: (s) => (s.status === 'fixpoint' ? 'converged' : s.facts >= maxFacts ? 'stopped' : undefined),
+    reason: (_, __, status) => (status === 'stopped' ? `the model grew past ${maxFacts} facts` : undefined),
     observe: (s) => {
       const last = s.history[s.history.length - 1]
       return {

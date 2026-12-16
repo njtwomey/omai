@@ -10,12 +10,17 @@ import { type Json, OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   tensor,
+  traceTarget,
+  withContract,
 } from '../trace/index.ts'
 import { elements, type Sequence } from './_sequence.ts'
 
@@ -148,6 +153,13 @@ export function dpAlgorithm<T>(a: Sequence<T>, b: Sequence<T>, options: DpOption
   return {
     name: `text/dp-${kind}`,
     config: { kind, rows: n, columns: m, k },
+    // The traceback is recorded by the kinds that trace one.
+    schema: withContract(
+      channels({}),
+      kind === 'lcs' || kind === 'edit-counts'
+        ? dpContract
+        : { 'dp/row': dpContract['dp/row'], 'dp/cell': dpContract['dp/cell'] },
+    ),
     init: () => {
       const table = new Float64Array((n + 1) * w)
       for (let j = 0; j <= m; j++)
@@ -255,7 +267,12 @@ export function dpAlgorithm<T>(a: Sequence<T>, b: Sequence<T>, options: DpOption
       if (s.path.length > 0) ctx.log('dp/path', s.path.flat())
       return s
     },
-    done: (s) => (s.finished ? 'converged' : undefined),
+    done: (s) => {
+      if (!s.finished) return undefined
+      return divergedIfNotFinite(s.table[n * w + m] ?? 0) ?? 'converged'
+    },
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a cost in the table is not finite' : 'the table is filled and read',
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as DpState,
   }
@@ -275,6 +292,6 @@ export function dpAlgorithm<T>(a: Sequence<T>, b: Sequence<T>, options: DpOption
  * dpTable('ab', 'b', { kind: 'lcs' }).subsequence // => [1]
  * ```
  */
-export function dpTable<T>(a: Sequence<T>, b: Sequence<T>, options: DpOptions = {}): DpState {
-  return runAlgorithm(dpAlgorithm(a, b, options), { maxSteps: Number.MAX_SAFE_INTEGER }).state
+export function dpTable<T>(a: Sequence<T>, b: Sequence<T>, options: DpOptions & TraceTarget = {}): DpState {
+  return runAlgorithm(dpAlgorithm(a, b, options), { maxSteps: Number.MAX_SAFE_INTEGER, ...traceTarget(options) }).state
 }

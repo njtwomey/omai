@@ -66,25 +66,6 @@
               "level": "level"
             }
           },
-          "learn": {
-            "description": "a learned clause and the level jumped back to",
-            "payload": {
-              "literals": "clause",
-              "level": "backjump level"
-            }
-          },
-          "restart": {
-            "description": "a restart",
-            "payload": {
-              "literals": "[]"
-            }
-          },
-          "flip": {
-            "description": "a local-search flip",
-            "payload": {
-              "literals": "the variable flipped (signed new value)"
-            }
-          },
           "solution": {
             "description": "a satisfying assignment",
             "payload": {

@@ -24,10 +24,12 @@ import {
   type Contract,
   channels,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../trace/index.ts'
 
 /** Options of {@link permutationImportance}. */
@@ -100,9 +102,10 @@ function permutationImportanceRun(
   const algorithm: Algorithm<PermutationImportanceState, PermutationImportancePath> = {
     name: 'permutation-importance',
     config: { estimator: fitted.estimator, features: groups.length, nRepeats },
-    schema: channels({
-      metrics: { importance: { description: 'the mean drop in score of the feature just permuted' } },
-    }),
+    schema: withContract(
+      channels({ metrics: { importance: { description: 'the mean drop in score of the feature just permuted' } } }),
+      permutationImportanceContract,
+    ),
     init: () => ({ drops: [] }),
     step: (s, ctx) => {
       const cols = groups[s.drops.length] ?? []
@@ -119,7 +122,9 @@ function permutationImportanceRun(
       ctx.log('importance/baseline', baseline)
       return { drops: [...s.drops, drops] }
     },
-    done: (s) => (s.drops.length >= groups.length ? 'completed' : undefined),
+    done: (s) => (s.drops.length >= groups.length ? (divergedIfNotFinite(s.drops.flat()) ?? 'completed') : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a drop in score is not finite' : 'every feature has been permuted',
     observe: (s) => ({
       metrics: s.drops.length === 0 ? {} : { importance: meanOf(s.drops[s.drops.length - 1] ?? []) },
     }),

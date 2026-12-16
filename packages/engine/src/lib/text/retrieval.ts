@@ -6,7 +6,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import type { Algorithm } from '../trace/index.ts'
+import { type Algorithm, channels } from '../trace/index.ts'
 
 /** One document's entry in a term's postings list. */
 export interface Posting {
@@ -118,12 +118,20 @@ export function indexingAlgorithm(corpus: readonly (readonly string[])[]): Algor
   return {
     name: 'invertedIndex',
     config: { documents: corpus.length },
+    schema: channels({
+      metrics: {
+        documents: { description: 'documents indexed so far' },
+        vocabulary: { description: 'terms with a posting list' },
+        tokens: { description: 'tokens indexed so far' },
+      },
+    }),
     init: () => ({ index: invertedIndex(), next: 0 }),
     step: (s) => {
       s.index.add(corpus[s.next] ?? [])
       return { index: s.index, next: s.next + 1 }
     },
     done: (s) => (s.next >= corpus.length ? 'converged' : undefined),
+    reason: () => 'every document is indexed',
     observe: (s) => ({
       metrics: { documents: s.index.documents, vocabulary: s.index.postings.size, tokens: s.index.tokens },
     }),

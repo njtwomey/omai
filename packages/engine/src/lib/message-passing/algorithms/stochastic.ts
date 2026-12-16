@@ -31,11 +31,13 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  toleranceStop,
 } from '../../trace/index.ts'
 import { assertDamping } from '../core/_messages.ts'
 import { ParameterError } from '../core/errors.ts'
 import type { CompiledFactor, CompiledGraph } from '../core/graph.ts'
 import type { Arg, Eta, Family } from '../core/types.ts'
+import { lostData } from '../engine/_restart.ts'
 import { repairImproper } from '../engine/_update.ts'
 import { operatorMessage } from '../engine/dispatch.ts'
 import { momentProjection } from '../engine/projections.ts'
@@ -120,7 +122,12 @@ export type SepPath =
  * @concept stochastic-ep
  */
 export const sepContract: Contract<SepState, SepPath> = defineContract({
-  'sep/change': scalar({ from: 'change', description: 'the change of the belief over the last completed sweep' }),
+  'sep/change': scalar({
+    from: 'change',
+    description: 'the change of the belief over the last completed sweep',
+    direction: 'lower',
+    quantity: 'change',
+  }),
   'sep/sweeps': scalar({ from: 'sweeps', description: 'completed sweeps (N updates each)' }),
   'sep/updates': scalar({ from: 'updates', description: 'updates so far, one data factor each' }),
   'sep/improper': scalar({
@@ -357,7 +364,11 @@ export function stochasticEpAlgorithm(
     } as Json,
     schema: channels({
       metrics: {
-        change: { description: 'the change of the belief over the last completed sweep' },
+        change: {
+          description: 'the change of the belief over the last completed sweep',
+          direction: 'lower',
+          quantity: 'change',
+        },
         sweeps: { description: 'completed sweeps (N updates each)' },
         updates: { description: 'updates so far, one data factor each' },
         improper: { description: 'updates that would have made the belief improper, or failed' },
@@ -402,8 +413,16 @@ export function stochasticEpAlgorithm(
     },
     done: (state): RunStatus | undefined => {
       if (state.site.some((v) => Number.isNaN(v) || !Number.isFinite(v))) return 'diverged'
-      if (state.sweeps >= 1 && state.cursor === 0 && state.change < o.tol) return 'converged'
-      return state.sweeps >= o.maxSweeps ? 'completed' : undefined
+      const settled = state.sweeps >= 1 && state.cursor === 0 && state.change < o.tol
+      if (!settled && state.sweeps < o.maxSweeps) return undefined
+      if (lostData(g)) return 'diverged'
+      return settled ? 'converged' : 'completed'
+    },
+    reason: (state, _t, status) => {
+      if (status === 'diverged')
+        return lostData(g) ? 'an observation or a constant of the graph is not a number' : 'a site is not finite'
+      if (status === 'converged') return toleranceStop('belief change below tolerance', state.change, o.tol)
+      return 'the sweep budget ran out'
     },
     observe: (state) => {
       const marginals = marginalsOf(g, l, state)

@@ -21,7 +21,7 @@ import {
   type Value,
   zeros,
 } from '../../tensor/index.ts'
-import type { Algorithm } from '../../trace/index.ts'
+import { type Algorithm, channels } from '../../trace/index.ts'
 import { childRules, splitLogOdds } from './grow.ts'
 import type { LeafModel, LeafPosterior } from './leaf.ts'
 import type { TreePrior } from './prior.ts'
@@ -302,6 +302,16 @@ export function streamAlgorithm(
   return {
     name: 'streamTree',
     config: { batch, checkEvery: options.checkEvery ?? 10, ...(options.prior ?? treePrior()) },
+    schema: channels({
+      metrics: {
+        'stream/seen': { description: 'rows seen so far' },
+        'stream/leaves': { description: 'leaves of the tree' },
+      },
+      tensors: {
+        'stream/stepSizes': { role: 'output', shape: ['leaves'], description: 'the step size of each leaf' },
+      },
+      messages: { 'stream/split': { description: 'a split the stream made' } },
+    }),
     init: () => streamInit(model, data.d),
     step: (state, ctx) => {
       const from = ctx.t * batch
@@ -321,6 +331,7 @@ export function streamAlgorithm(
       return next
     },
     done: (state) => (state.seen >= data.n ? 'converged' : undefined),
+    reason: () => 'every row of the stream is seen',
   }
 }
 

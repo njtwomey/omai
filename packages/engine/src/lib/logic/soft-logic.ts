@@ -259,7 +259,7 @@ export function softLogicWeightsAlgorithm(
     schema: channels({
       metrics: {
         energyGap: { description: 'energy of the observed state minus that of the MAP state', direction: 'lower' },
-        change: { description: 'largest change in a weight in this step' },
+        change: { description: 'largest change in a weight in this step', quantity: 'change' },
       },
       tensors: { weights: { role: 'param', description: 'the rule weights', shape: ['rules'] } },
     }),

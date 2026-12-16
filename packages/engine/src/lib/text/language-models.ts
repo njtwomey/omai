@@ -8,7 +8,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { categorical, foldIn, type Key } from '../random/index.ts'
-import type { Algorithm } from '../trace/index.ts'
+import { type Algorithm, channels } from '../trace/index.ts'
 
 /** How the probabilities of unseen events are made. */
 export type NgramSmoothing =
@@ -494,6 +494,15 @@ export function ngramTrainingAlgorithm(
   return {
     name: 'ngramTraining',
     config: { order: options.order ?? 3, smoothing: options.smoothing ?? 'kneser-ney', sentences: sentences.length },
+    schema: channels({
+      metrics: {
+        documents: { description: 'sentences counted so far' },
+        ngrams: { description: 'distinct n-grams counted, over the orders' },
+        ...(heldOut.length > 0
+          ? { perplexity: { description: 'perplexity of the held-out sentences', direction: 'lower' as const } }
+          : {}),
+      },
+    }),
     init: () => ({ counts: emptyCounts(options), next: 0, tokens: 0 }),
     step: (s) => {
       const sentence = sentences[s.next] ?? []
@@ -501,6 +510,7 @@ export function ngramTrainingAlgorithm(
       return { counts: s.counts, next: s.next + 1, tokens: s.tokens + sentence.length + 1 }
     },
     done: (s) => (s.next >= sentences.length ? 'converged' : undefined),
+    reason: () => 'every sentence is counted',
     observe: (s) => {
       const metrics: Record<string, number> = {
         documents: s.next,

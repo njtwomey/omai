@@ -286,6 +286,7 @@ export function hyperLogLogAlgorithm(options: HyperLogLogAlgorithmOptions): Algo
       return report(registers, s.seen + 1)
     },
     done: (s) => (s.seen >= items.length ? 'completed' : undefined),
+    reason: () => `every item of the stream has been counted (${items.length})`,
     observe: (s) => ({
       metrics: { estimate: s.estimate, trueCardinality: s.trueCardinality, relativeError: s.relativeError },
       tensors: { registers: { role: 'state', value: s.registers } },

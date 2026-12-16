@@ -52,7 +52,7 @@ import {
 } from '../../tensor/index.ts'
 import { type Config, derived } from '../../trace/index.ts'
 import { type MethodSpace, methodSpace } from '../inference/method-space.ts'
-import { type AnyInferenceMethod, methodKinds } from '../inference/models.ts'
+import { type AnyInferenceMethod, methodKinds, type ObservableKindMethod } from '../inference/models.ts'
 import * as d from '../model/dists/index.ts'
 import { type DataInput, defineModel, type ModelDefinition } from '../model/index.ts'
 import type { Posterior } from '../posterior.ts'
@@ -983,6 +983,7 @@ export function bayesianGamAgreement(
  * An inference method of a kind (`nuts`, `svi`, `laplace`, ... of {@link methodKinds}) on a Bayesian GAM, with one derived path
  * added to its tape, `gam/fit`: the {@link bayesianGamFit} of the posterior at the step viewed (JSON), so a page, or a worker
  * serving it, reads the curve and band of the run as it goes and at any step it is scrubbed to, from the library's own probe.
+ * The method lists the channels of its kind (`channels.fit`), switched on with `withObservables`.
  *
  * @param kind - A key of {@link methodKinds}.
  * @param model - The model.
@@ -1006,7 +1007,7 @@ export function bayesianGamMethod(
   kind: string,
   model: BayesianGam,
   options: { readonly name?: string; readonly fit?: BayesianGamFitOptions } = {},
-): AnyInferenceMethod {
+): ObservableKindMethod {
   const make = methodKinds[kind]
   if (make === undefined) throw new OmaiError('value', `bayesianGamMethod: no inference method of kind '${kind}'`)
   const name = options.name ?? kind
@@ -1021,7 +1022,8 @@ export function bayesianGamMethod(
       ? chosen
       : { ...chosen, config: startingConfig(chosen.config, form) }
   const contractOf = method.contract
-  return {
+  // Every kind of the table lists its channels, and a copy keeps them.
+  const onTheModel = {
     ...method,
     contract: (config: Config, key: Key) => ({
       ...(typeof contractOf === 'function' ? contractOf(config, key) : contractOf),
@@ -1041,6 +1043,7 @@ export function bayesianGamMethod(
       }),
     }),
   }
+  return onTheModel as unknown as ObservableKindMethod
 }
 
 /**

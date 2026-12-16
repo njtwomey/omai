@@ -9,13 +9,20 @@
  */
 
 import type { Json } from '../../base/index.ts'
-import { type Algorithm, channels, type RunStatus, stateFromJson, stateToJson } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  type RunStatus,
+  stateFromJson,
+  stateToJson,
+  toleranceStop,
+} from '../../trace/index.ts'
 import { assertDamping } from '../core/_messages.ts'
 import { ParameterError } from '../core/errors.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import type { Eta } from '../core/types.ts'
 import { advancerOf } from './_advance.ts'
-import { isStalled, restartOf } from './_restart.ts'
+import { isStalled, largestOf, restartOf } from './_restart.ts'
 import { adoptSums } from './_sums.ts'
 import { beliefOf, marginalsOf } from './cavity.ts'
 import { evidenceOf } from './evidence.ts'
@@ -138,7 +145,11 @@ export function messagePassingAlgorithm(g: CompiledGraph, settings: EngineSettin
     config: configOf(settings),
     schema: channels({
       metrics: {
-        change: { description: 'the largest change of a belief over the last completed sweep' },
+        change: {
+          description: 'the largest change of a belief over the last completed sweep',
+          direction: 'lower',
+          quantity: 'change',
+        },
         sweeps: { description: 'completed sweeps' },
         updates: { description: 'messages sent so far' },
         improper: { description: 'updates that would have made a belief improper, or failed' },
@@ -154,6 +165,8 @@ export function messagePassingAlgorithm(g: CompiledGraph, settings: EngineSettin
           description:
             evidenceName === 'elbo' ? 'the variational lower bound' : 'the EP (or Bethe) estimate of the log evidence',
           direction: 'higher',
+          // The bound is what variational message passing maximises; the other projections only estimate the evidence.
+          quantity: evidenceName === 'elbo' ? 'objective' : 'evidence',
         },
       },
       messages: {
@@ -168,6 +181,13 @@ export function messagePassingAlgorithm(g: CompiledGraph, settings: EngineSettin
     init,
     step,
     done: (state): RunStatus | undefined => mpVerdict(g, state, settings).status,
+    reason: (state, _t, status) => {
+      const why = mpVerdict(g, state, settings).reason
+      if (why !== undefined || status !== 'converged') return why
+      return settings.schedule === 'residual'
+        ? toleranceStop('largest residual below tolerance', largestOf(state.residuals, 0), settings.tol)
+        : toleranceStop('largest change of a belief below tolerance', state.change, settings.tol)
+    },
     observe: (state) => {
       const ev = evidenceNow(state)
       const metrics: Record<string, number> = {

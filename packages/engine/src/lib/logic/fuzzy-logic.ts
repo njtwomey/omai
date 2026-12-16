@@ -56,12 +56,12 @@ import {
 import {
   type Algorithm,
   type Contract,
-  contractSchema,
   defineContract,
   runAlgorithm,
   scalar,
   tensor as tensorSource,
 } from '../trace/index.ts'
+import { solverFitSchema } from './_schema.ts'
 import { type FolFormula, parseFol } from './first-order.ts'
 import { type Formula, parseFormula } from './propositional.ts'
 
@@ -733,9 +733,10 @@ export function fuzzyTheoryAlgorithm(
   theory: FuzzyTheory,
   options: { readonly solver?: SpaceValue; readonly key?: Key } = {},
 ): Algorithm<unknown, FuzzyTheoryPath> {
+  const solver = options.solver ?? smoothSolverConfig({ kind: 'lbfgs', gradTol: 1e-8 })
   const inner = loggedSolver<'theory/satisfaction' | 'theory/axioms' | 'theory/parameters'>(
     theory.problem(),
-    options.solver ?? smoothSolverConfig({ kind: 'lbfgs', gradTol: 1e-8 }),
+    solver,
     options.key ?? makeKey(0),
     (x, ctx) => {
       ctx.log('theory/parameters', x)
@@ -744,7 +745,7 @@ export function fuzzyTheoryAlgorithm(
       ctx.log('theory/axioms', s.axioms)
     },
   )
-  return { ...inner, schema: contractSchema(fuzzyTheoryContract) }
+  return { ...inner, schema: solverFitSchema(fuzzyTheoryContract, solver) }
 }
 
 /** A fitted theory. */

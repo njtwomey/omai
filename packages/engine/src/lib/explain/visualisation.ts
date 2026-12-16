@@ -12,7 +12,7 @@ import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { affineGrid, gridSample } from '../nn/index.ts'
 import { ifft2 } from '../numerics/fourier/index.ts'
-import { adam, applyUpdates, type LearningRate, sgd } from '../optim/index.ts'
+import { adam, applyUpdates, globalNorm, type LearningRate, sgd } from '../optim/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { gaussianFilter } from '../signal/image/index.ts'
 import {
@@ -21,6 +21,7 @@ import {
   asTensor,
   complex,
   fromStorage,
+  item,
   mean,
   mul,
   primalOf,
@@ -39,11 +40,14 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   scalar,
   stateFromJson,
   stateToJson,
   tensor as tensorSource,
+  withContract,
 } from '../trace/index.ts'
 
 /** A network seen through an image: `[1, C, H, W]` in, anything out (logits `[1, K]`, a feature map `[1, C', h, w]`). */
@@ -124,7 +128,7 @@ export interface FeatureVisualisationState {
 }
 
 /** The paths of {@link featureVisualisation}. */
-export type FeatureVisualisationPath = 'vis/activation' | 'vis/loss' | 'vis/image'
+export type FeatureVisualisationPath = 'vis/activation' | 'vis/loss' | 'vis/gradNorm' | 'vis/image'
 
 /** What a feature-visualisation run logs. */
 export const featureVisualisationContract: Contract<FeatureVisualisationState, FeatureVisualisationPath> =
@@ -133,6 +137,12 @@ export const featureVisualisationContract: Contract<FeatureVisualisationState, F
     'vis/loss': scalar({
       description: 'minus the objective on the transformed image plus the penalties',
       direction: 'lower',
+      quantity: 'objective',
+    }),
+    'vis/gradNorm': scalar({
+      description: 'the L2 norm of the gradient of the loss',
+      direction: 'lower',
+      quantity: 'stationarity',
     }),
     'vis/image': tensorSource({
       role: 'state',
@@ -285,6 +295,7 @@ export function featureVisualisation(
         return add(mul(sum(raised), -1), penalty)
       }
       const { value, grad } = valueAndGrad<FeatureVisualisationState['params']>(loss)(s.params)
+      if (ctx.wants('vis/gradNorm')) ctx.log('vis/gradNorm', item(globalNorm(grad)))
       const { updates, state } = optimiser.update(grad, s.optimiser as unknown[], s.params)
       let params = applyUpdates(s.params, updates) as FeatureVisualisationState['params']
       const t = s.step + 1
@@ -300,7 +311,19 @@ export function featureVisualisation(
       if (ctx.wants('vis/image')) ctx.log('vis/image', image)
       return { params, optimiser: state, step: t, activation, image }
     },
-    done: (s) => (s.step >= steps ? 'completed' : undefined),
+    done: (s) =>
+      (s.step > 0 ? divergedIfNotFinite(s.activation) : undefined) ?? (s.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the objective of the image is not finite' : 'every ascent step has been taken',
+    schema: withContract(
+      channels({
+        metrics: { activation: { description: 'the objective on the current image', direction: 'higher' } },
+        tensors: {
+          image: { role: 'state', shape: ['channels', 'height', 'width'], description: 'the image so far, in [0, 1]' },
+        },
+      }),
+      featureVisualisationContract,
+    ),
     observe: (s) => ({
       metrics: { activation: s.activation },
       tensors: { image: { role: 'state', value: s.image } },

@@ -484,9 +484,11 @@ export function bayesianOptimisationAlgorithm(
     schema: channels({
       metrics: {
         best: { description: 'the smallest value observed', direction: 'lower' },
-        value: { description: 'the value of the last evaluation' },
-        evaluations: { description: 'evaluations of the objective so far' },
-        beta: { description: 'the confidence parameter of the last proposal (lower confidence bound)' },
+        value: { description: 'the value of the last evaluation', direction: 'lower', quantity: 'objective' },
+        evaluations: { description: 'evaluations of the objective so far', quantity: 'evaluations' },
+        ...(kind === 'ucb'
+          ? { beta: { description: 'the confidence parameter of the last proposal (lower confidence bound)' } }
+          : {}),
       },
       tensors: {
         mean: { role: 'state', description: 'the posterior mean on the grid', shape: [grid.length] },

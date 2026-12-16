@@ -23,7 +23,15 @@ import { linalg } from '../numerics/index.ts'
 import { foldIn, type Key, keys, key as makeKey, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, item, type Tensor, type TensorLike, toArray } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type RunStatus,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+} from '../trace/index.ts'
 import { covarianceChain, mahalanobisSteps } from './_chains.ts'
 import {
   type CovarianceModel,
@@ -82,6 +90,33 @@ const logdetOf = (c: readonly (readonly number[])[]): number => {
   return item(r.sign) > 0 ? item(r.logabsdet) : Number.NEGATIVE_INFINITY
 }
 
+/** What the two concentration loops read of their state. */
+interface Fall {
+  readonly covariance: readonly (readonly number[])[]
+  readonly logdet: number
+  readonly previous: number
+}
+
+/** The fall of the log-determinant in a step, once there is a step before it to fall from. */
+const fallOf = (s: Fall): { change?: number } =>
+  Number.isFinite(s.previous) && Number.isFinite(s.logdet) ? { change: s.previous - s.logdet } : {}
+
+/** A covariance that is not finite diverged; a singular one (an exact fit) or a step that no longer falls converged. */
+const stepsEnd = (s: Fall): 'diverged' | 'converged' | undefined => {
+  if (divergedIfNotFinite(s.covariance.flat())) return 'diverged'
+  return !Number.isFinite(s.logdet) || !(s.logdet < s.previous) || Math.abs(s.logdet - s.previous) < 1e-12
+    ? 'converged'
+    : undefined
+}
+
+const stepsReason = (s: Fall, status: RunStatus): string | undefined => {
+  if (status === 'diverged') return 'the covariance of the subset is not finite'
+  if (status !== 'converged') return undefined
+  return Number.isFinite(s.logdet)
+    ? 'the log-determinant no longer falls'
+    : 'the subset lies on a hyperplane: its covariance is singular'
+}
+
 function oneCStep(m: MatrixView, s: CStepState, h: number): CStepState {
   const precision = toArray(linalg.pinv(s.covariance)) as number[][]
   const flat = Array.from({ length: m.n }, (_, i) => Array.from(m.data.subarray(i * m.d, (i + 1) * m.d)))
@@ -120,8 +155,13 @@ export function cStepAlgorithm(x: TensorLike | MatrixView, support: readonly num
     config: { h },
     schema: channels({
       metrics: {
-        logdet: { description: 'log-determinant of the current h-subset covariance', direction: 'lower' },
+        logdet: {
+          description: 'log-determinant of the current h-subset covariance',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         determinant: { description: 'determinant of the current h-subset covariance', direction: 'lower' },
+        change: { description: 'the fall of the log-determinant in the step', quantity: 'change' },
       },
       tensors: {
         subset: { role: 'state', description: 'row indices in the current h-subset', shape: ['h'] },
@@ -133,12 +173,10 @@ export function cStepAlgorithm(x: TensorLike | MatrixView, support: readonly num
       return { support: rows, location, covariance, logdet: logdetOf(covariance), previous: Number.POSITIVE_INFINITY }
     },
     step: (s) => oneCStep(m, s, h),
-    done: (s) =>
-      !Number.isFinite(s.logdet) || !(s.logdet < s.previous) || Math.abs(s.logdet - s.previous) < 1e-12
-        ? 'converged'
-        : undefined,
+    done: (s) => stepsEnd(s),
+    reason: (s, _t, status) => stepsReason(s, status),
     observe: (s) => ({
-      metrics: Number.isFinite(s.logdet) ? { logdet: s.logdet, determinant: Math.exp(s.logdet) } : {},
+      metrics: Number.isFinite(s.logdet) ? { logdet: s.logdet, determinant: Math.exp(s.logdet), ...fallOf(s) } : {},
       tensors: { subset: { role: 'state', value: s.support, shape: [h] } },
     }),
     serialise: (s) => stateToJson(s),
@@ -241,7 +279,12 @@ export function fastMcdAlgorithm(x: TensorLike, options: FastMcdOptions = {}): A
     schema: channels({
       metrics: {
         determinant: { description: 'determinant of the current h-subset covariance', direction: 'lower' },
-        logdet: { description: 'log-determinant of the current h-subset covariance', direction: 'lower' },
+        logdet: {
+          description: 'log-determinant of the current h-subset covariance',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        change: { description: 'the fall of the log-determinant in the step', quantity: 'change' },
       },
       tensors: {
         subset: { role: 'state', description: 'row indices in the current h-subset', shape: ['h'] },
@@ -282,12 +325,10 @@ export function fastMcdAlgorithm(x: TensorLike, options: FastMcdOptions = {}): A
       const next = oneCStep(m, cState, hSize)
       return reweightMcd(m, next)
     },
-    done: (s) =>
-      !Number.isFinite(s.logdet) || !(s.logdet < s.previous) || Math.abs(s.logdet - s.previous) < 1e-12
-        ? 'converged'
-        : undefined,
+    done: (s) => stepsEnd(s),
+    reason: (s, _t, status) => stepsReason(s, status),
     observe: (s) => ({
-      metrics: Number.isFinite(s.logdet) ? { determinant: s.determinant, logdet: s.logdet } : {},
+      metrics: Number.isFinite(s.logdet) ? { determinant: s.determinant, logdet: s.logdet, ...fallOf(s) } : {},
       tensors: { subset: { role: 'state', value: s.subset, shape: [hSize] } },
     }),
     serialise: (s) => stateToJson(s),
@@ -553,7 +594,9 @@ export function ellipticEnvelope(
         }),
         init: (k) => wrap(inner.init(k), Number.POSITIVE_INFINITY),
         step: (s) => ({ ...s, previous: s.logdet }),
-        done: (s) => (s.previous === s.logdet ? 'completed' : undefined),
+        done: (s) => (s.previous === s.logdet ? (divergedIfNotFinite(s.covariance.flat()) ?? 'completed') : undefined),
+        reason: (_s, _t, status) =>
+          status === 'diverged' ? 'the estimate is not finite' : 'a closed form: solved in one step',
         observe: (s) => ({
           metrics: Number.isFinite(s.logdet) ? { determinant: s.determinant, logdet: s.logdet } : {},
         }),

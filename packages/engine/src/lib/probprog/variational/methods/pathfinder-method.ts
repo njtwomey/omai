@@ -7,7 +7,24 @@
 
 import { foldIn } from '../../../random/index.ts'
 import { choice, dict, int } from '../../../space/index.ts'
-import { type Config, type Contract, defineContract, derived, Log, scalar } from '../../../trace/index.ts'
+import {
+  type ChannelTable,
+  type Config,
+  type Contract,
+  type CountSteps,
+  channelSources,
+  defineContract,
+  derived,
+  Log,
+  type ObservableMethod,
+  observableMethod,
+  onlyWhen,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../../../trace/index.ts'
 import {
   guard,
   type MethodModel,
@@ -32,6 +49,33 @@ export type PathfinderPath =
   | 'pathfinder/paretoK'
   | 'pathfinder/ess'
   | 'pathfinder/snapshot'
+
+/** What Pathfinder can report. */
+export interface PathfinderChannels {
+  readonly 'pathfinder/elbo': RealSteps
+  readonly 'pathfinder/iterate': CountSteps
+  readonly 'pathfinder/path/*': Stepped<readonly Readonly<Record<string, number>>[]>
+  readonly 'pathfinder/paretoK': RealSteps
+  readonly 'pathfinder/ess': RealSteps
+}
+
+const pathfinderChannels: ChannelTable<PathfinderChannels> = {
+  'pathfinder/elbo': stepChannels.real('the best ELBO over every path and iterate so far', 'higher'),
+  'pathfinder/iterate': stepChannels.integer('the furthest L-BFGS iteration of any path'),
+  'pathfinder/path/*': stepChannel(
+    'the ELBO of the normal at the latest iterate of one path',
+    valueTypes.map(valueTypes.real()),
+    'higher',
+  ),
+  'pathfinder/paretoK': onlyWhen(
+    'the final approximation is made',
+    stepChannels.real('the Pareto k-hat of the importance weights of the final approximation', 'lower'),
+  ),
+  'pathfinder/ess': onlyWhen(
+    'the final approximation is made',
+    stepChannels.real('the effective sample size of the importance weights'),
+  ),
+}
 
 /**
  * Pathfinder (Zhang et al. 2022) as a steppable, resumable method: L-BFGS paths from random starts, a normal approximation
@@ -62,7 +106,7 @@ export type PathfinderPath =
 export function pathfinderMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<PathfinderState, Config, PathfinderPath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<PathfinderState, Config, PathfinderPath, ModelAnalysis>, PathfinderChannels> {
   const program = programOf(model)
   const name = options.name ?? 'pathfinder'
   const check = latentsVerdict
@@ -74,7 +118,7 @@ export function pathfinderMethod(
       return failedPosterior('pathfinder', e instanceof Error ? e.message : String(e))
     }
   }
-  return defineInferenceMethod<PathfinderState, Config, PathfinderPath, ModelAnalysis>({
+  const method = defineInferenceMethod<PathfinderState, Config, PathfinderPath, ModelAnalysis>({
     name,
     family: 'variational',
     description: 'Pathfinder: normal approximations along an L-BFGS path, the best ELBO, importance draws',
@@ -113,20 +157,7 @@ export function pathfinderMethod(
     defaults: { 'pathfinder/elbo': Log(), 'pathfinder/iterate': Log() },
     contract: (): Contract<PathfinderState, PathfinderPath> =>
       defineContract({
-        'pathfinder/elbo': scalar({
-          description: 'the best ELBO over every path and iterate so far',
-          direction: 'higher',
-        }),
-        'pathfinder/iterate': scalar({ description: 'the furthest L-BFGS iteration of any path' }),
-        'pathfinder/path/*': scalar({
-          description: 'the ELBO of the normal at the latest iterate of one path',
-          direction: 'higher',
-        }),
-        'pathfinder/paretoK': scalar({
-          description: 'the Pareto k-hat of the importance weights of the final approximation',
-          direction: 'lower',
-        }),
-        'pathfinder/ess': scalar({ description: 'the effective sample size of the importance weights' }),
+        ...channelSources(pathfinderChannels),
         'pathfinder/snapshot': derived<PathfinderState>({
           cost: 'dear',
           description: 'the approximation so far as JSON: means, sds, quantiles',
@@ -167,4 +198,5 @@ export function pathfinderMethod(
       }
     },
   })
+  return observableMethod(method, pathfinderChannels)
 }

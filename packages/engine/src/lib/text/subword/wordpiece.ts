@@ -7,14 +7,18 @@
 import { OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
+  channels,
   runAlgorithm,
   stateFromJson,
   stateToJson,
   type TracePolicy,
   type Tracer,
+  type TraceTarget,
+  traceTarget,
+  withContract,
 } from '../../trace/index.ts'
 import { compareCodePoints } from '../_classes.ts'
-import type { TokenizerPath } from '../tokenizer-contract.ts'
+import { type TokenizerPath, tokenizerContract } from '../tokenizer-contract.ts'
 import { type BpeTrainingOptions, type SubwordToken, trainBpe } from './bpe.ts'
 
 /** A WordPiece model (HF tokenizers' `models.WordPiece`). */
@@ -104,6 +108,7 @@ export function wordPieceAlgorithm(model: WordPieceModel, word: string): Algorit
   return {
     name: 'text/wordpiece',
     config: { word, vocab: model.vocab.size },
+    schema: withContract(channels({}), { 'tok/piece': tokenizerContract['tok/piece'] }),
     init: () =>
       tooLong ? { pieces: [unk], start: word.length, unknown: true } : { pieces: [], start: 0, unknown: false },
     step: (s, ctx) => {
@@ -126,6 +131,7 @@ export function wordPieceAlgorithm(model: WordPieceModel, word: string): Algorit
       return { pieces: [...s.pieces, found], start: found.end, unknown: false }
     },
     done: (s) => (s.start >= word.length ? 'converged' : undefined),
+    reason: (s) => (s.unknown ? 'the word has no split into pieces: it is unknown' : 'the word is split into pieces'),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as WordPieceState,
   }
@@ -149,9 +155,12 @@ export function wordPieceAlgorithm(model: WordPieceModel, word: string): Algorit
  * [wordPieceTokenize(m, 'unaffable').map((t) => t.token), wordPieceTokenize(m, 'unx').map((t) => t.token)] // => [['un', '##aff', '##able'], ['[UNK]']]
  * ```
  */
-export function wordPieceTokenize(model: WordPieceModel, word: string): SubwordToken[] {
+export function wordPieceTokenize(model: WordPieceModel, word: string, options: TraceTarget = {}): SubwordToken[] {
   if (word.length === 0) return []
-  return runAlgorithm(wordPieceAlgorithm(model, word), { maxSteps: Number.MAX_SAFE_INTEGER }).state.pieces
+  return runAlgorithm(wordPieceAlgorithm(model, word), {
+    maxSteps: Number.MAX_SAFE_INTEGER,
+    ...traceTarget(options),
+  }).state.pieces
 }
 
 /** Options of WordPiece training. */

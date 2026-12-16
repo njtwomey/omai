@@ -86,9 +86,19 @@ export function rateDistortionAlgorithm(
       metrics: {
         rate: { description: 'I(X; Xhat) of the current test channel', unit: 'nats' },
         distortion: { description: 'expected distortion of the current test channel' },
-        change: { description: 'largest change of the reproduction distribution', direction: 'lower' },
+        objective: {
+          description: 'rate + beta distortion, what the iteration minimises',
+          unit: 'nats',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        change: {
+          description: 'largest change of the reproduction distribution',
+          direction: 'lower',
+          quantity: 'change',
+        },
       },
-      tensors: { output: { role: 'state', description: 'the reproduction distribution q(xhat)' } },
+      tensors: { output: { role: 'state', description: 'the reproduction distribution q(xhat)', shape: [ny] } },
     }),
     init: () => evaluate(new Float64Array(ny).fill(1 / ny), Number.POSITIVE_INFINITY),
     step: (s) => {
@@ -97,9 +107,9 @@ export function rateDistortionAlgorithm(
       for (let j = 0; j < ny; j++) change = Math.max(change, Math.abs((next.output[j] ?? 0) - (s.output[j] ?? 0)))
       return { ...next, change }
     },
-    done: (s) => (s.change < tol ? 'converged' : undefined),
+    done: (s) => (Number.isNaN(s.change) ? 'diverged' : s.change < tol ? 'converged' : undefined),
     observe: (s) => ({
-      metrics: { rate: s.rate, distortion: s.distortion, change: s.change },
+      metrics: { rate: s.rate, distortion: s.distortion, objective: s.rate + beta * s.distortion, change: s.change },
       tensors: { output: { role: 'state', value: s.output } },
     }),
   }
