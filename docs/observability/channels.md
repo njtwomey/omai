@@ -717,19 +717,19 @@ The models over weak labels. A fit reports its steps; a fit with nothing switche
 A method's channels are the paths it writes while it runs; the derived paths (`mp/posterior`, `svi/snapshot`) are
 computed when a step is viewed and are not channels.
 
-| methods                                                                                                   | fit channels                                                        |
-| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| methods                                                                                                       | fit channels                                                        |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | the kernel methods (`rwmMethod`, `hmcMethod`, `sliceMethod`, `aiesMethod`, `temperingMethod`, and the others) | 'mcmc/position', 'mcmc/logDensity', 'mcmc/stepSize', and more       |
-| nutsMethod                                                                                                | 'mcmc/treeDepth', 'mcmc/divergent', 'mcmc/energy', and more         |
-| gibbsMethod, emMethod, hybridMethod                                                                       | 'gibbs/value/*', 'em/estimate/*', and more                          |
-| the importance, sequential Monte Carlo, particle MCMC, ABC, nested and evidence methods                   | the weights, populations and estimates of each step                 |
-| the exact methods                                                                                         | the evidence                                                        |
-| epSpecMethod, vmpSpecMethod, bpSpecMethod                                                                 | 'mp/marginals', 'mp/message', 'mp/evidence' or 'mp/elbo', and more  |
-| epGridMethod, epMultiStartMethod                                                                          | the runs made so far and their evidence                             |
-| the `svi` methods                                                                                         | 'svi/elbo', 'svi/gradNorm', 'svi/params/*', 'svi/diag/*', and more  |
-| the other variational methods                                                                             | the bound and the movement of each method, its particles or iterate |
-| sbcMethod                                                                                                 | 'sbc/replications'                                                  |
-| bayesianGamMethod                                                                                         | those of the kind it wraps                                          |
+| nutsMethod                                                                                                    | 'mcmc/treeDepth', 'mcmc/divergent', 'mcmc/energy', and more         |
+| gibbsMethod, emMethod, hybridMethod                                                                           | 'gibbs/value/_', 'em/estimate/_', and more                          |
+| the importance, sequential Monte Carlo, particle MCMC, ABC, nested and evidence methods                       | the weights, populations and estimates of each step                 |
+| the exact methods                                                                                             | the evidence                                                        |
+| epSpecMethod, vmpSpecMethod, bpSpecMethod                                                                     | 'mp/marginals', 'mp/message', 'mp/evidence' or 'mp/elbo', and more  |
+| epGridMethod, epMultiStartMethod                                                                              | the runs made so far and their evidence                             |
+| the `svi` methods                                                                                             | 'svi/elbo', 'svi/gradNorm', 'svi/params/_', 'svi/diag/_', and more  |
+| the other variational methods                                                                                 | the bound and the movement of each method, its particles or iterate |
+| sbcMethod                                                                                                     | 'sbc/replications'                                                  |
+| bayesianGamMethod                                                                                             | those of the kind it wraps                                          |
 
 ## 6. What is converted
 
@@ -776,7 +776,7 @@ The others stay on the ratchet:
 | `convolutionalDictionaryMethod`, `fitFieldMethod`, `fitNerfMethod`, `fitSplatsMethod`                                                                                          | methods with a demonstration of their own: no dataset in, no fitted model, no query                                  |
 | `generalCrfOracle`, `graphOracle`, `hiddenStateOracle`, `partialLabelOracle`, `semiMarkovOracle`                                                                               | oracles that a structured learner calls: nothing is fitted                                                           |
 | `hutchinsonDiagonal`                                                                                                                                                           | a curvature estimate an optimiser calls: nothing is fitted                                                           |
-| `traceGraphElbo`, `traceEnumElbo`, `stlElbo`, `dregElbo` and the other eight ELBO estimators of `probprog/variational`                                                        | objectives the variational loop calls: nothing is fitted, and the methods that call them report their numbers        |
+| `traceGraphElbo`, `traceEnumElbo`, `stlElbo`, `dregElbo` and the other eight ELBO estimators of `probprog/variational`                                                         | objectives the variational loop calls: nothing is fitted, and the methods that call them report their numbers        |
 | `maxAbsScaler`, `binarizer`, `functionTransformer`, `interactionFeatures`, `polynomialFeatures`, `labelEncoder`                                                                | closed-form fits that log nothing, with nothing between the input and the answer                                     |
 | `kMeansSmote`, `smoten`, `smotenc`, `svmSmote`, `editedNearestNeighbours`, `smoteEnn`, `smoteTomek`                                                                            | resamplers: no fit and no query; what they made, and from which rows, is in the result                               |
 | `varianceThreshold`, `selectKBest`, `selectPercentile`, `selectByPValue`, `selectFromModel`, `stabilitySelection`                                                              | selectors that log nothing of their own, and a query only keeps columns                                              |
