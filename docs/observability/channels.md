@@ -23,12 +23,53 @@ const path = query.observed['query/path']
 const quiet = model.withObservables({ predict: {} })
 ```
 
+### 1.1 The keys
+
+An estimator lists what it can report, by phase and by name.
+
+```ts
+const knn = kNeighboursClassifier()
+const votes = knn.channels.predict['query/votes']
+// name, phase, written ('once' or 'perStep'), description, type
+const description = votes.description
+```
+
+`FitKey<typeof knn>` and `PredictKey<typeof knn>` (from `omai-engine/learn`) are the names of a phase as a union of
+literal strings, for a name held in a variable.
+
+```ts
+const key: PredictKey<typeof knn> = 'query/votes'
+const query = knn.withObservables({ predict: 'all' }).fit(data).query(x)
+// Typed as the value of query/votes
+const value = query.observed[key]
+```
+
+| where                                        | an editor lists                             | a name it does not have                                     |
+| -------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------- |
+| `withObservables` on an estimator or a model | the names of the phase, quoted or not; all  | does not compile, and neither does a name of the other phase |
+| `observed['…']` on a fit and on a query      | the names switched on                       | does not compile, and neither does a name that is off       |
+| `channels.fit['…']`, `channels.predict['…']` | every name of the phase                     | does not compile                                            |
+| a `FitKey` or `PredictKey` variable          | every name of the phase                     | does not compile                                            |
+| `logs` of `fit` and `session`                | the fit channels and the paths of the base  | does not compile                                            |
+
+`FitKey` and `PredictKey` are every declared name, on or off. A `const` given one name is that name to the compiler, so
+`observed[key]` compiles when that channel is on. A parameter typed `PredictKey<typeof knn>` can be any of the names, so
+`observed[name]` compiles only when all of them are on. For a partial choice type the parameter as
+`keyof typeof query.observed`. A `string` never indexes `observed` or `channels`.
+
+The lists an editor shows come from the language server, not from the type checker, and a changed signature can lose
+them while every compile test still passes. `lib/learn/bases/observable.editor.test.ts` asks the server.
+
+Three things take any string, so a wrong name is found only when the code runs or not at all: a pattern in `logs`
+(`'tree/*'`), the `logs` of `method(data).session()` for a path under `solver/`, and a tape read by name
+(`metricSeries(run, name)`). `readChannel` throws for a name its table does not have.
+
 ## 2. The rules
 
 1. Nothing is observed by default. A converted model with nothing switched on writes no channel and computes nothing
    for one.
 2. A channel is declared once, in the table of its model: its name, whether it is written once or at every step, a
-   description and its value type. `estimator.catalogue` lists them at run time.
+   description and its value type. `estimator.channels` lists them by name (section 1.1).
 3. Fit and predict have separate tables. A fit channel is on the fit tape (`model.run`), a predict channel on the tape
    of its query (`query.run`).
 4. `withObservables` returns a new estimator. It replaces the whole choice. `.with(hyperparameters)` keeps it. A choice

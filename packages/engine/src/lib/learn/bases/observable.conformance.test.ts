@@ -1,5 +1,5 @@
 /**
- * Every estimator with typed observables, held to its own catalogue: one row per model. With everything switched on each
+ * Every estimator with typed observables, held to the channels it lists: one row per model. With everything switched on each
  * declared channel is written and has its declared dtype, rank and dimensions; with nothing switched on nothing is; and
  * the channels of a fit and of a query never share a tape. A converted estimator with no row here fails the last test.
  */
@@ -23,7 +23,10 @@ import * as learn from '../index.ts'
 
 /** What the checks read of an estimator, whatever its channels. */
 interface Model {
-  readonly catalogue: readonly ChannelInfo[]
+  readonly channels: {
+    readonly fit: Readonly<Record<string, ChannelInfo>>
+    readonly predict: Readonly<Record<string, ChannelInfo>>
+  }
   fit(data: learn.LearnData, options?: { readonly key?: ReturnType<typeof key> }): Fitted
   session(data: learn.LearnData): { advance(): unknown; run(): Run }
   withObservables(choices: { readonly fit?: 'all'; readonly predict?: 'all' }): Model
@@ -83,14 +86,19 @@ function querySizes(type: ValueType, value: unknown): [string, number][] {
 
 describe.each(ROWS)('the channels of %s', (_name, create, data) => {
   const model = create() as Model
-  const fitNames = model.catalogue.filter((c) => c.phase === 'fit').map((c) => c.name)
-  const predictNames = model.catalogue.filter((c) => c.phase === 'predict').map((c) => c.name)
+  const catalogue = [...Object.values(model.channels.fit), ...Object.values(model.channels.predict)]
+  const fitNames = Object.keys(model.channels.fit)
+  const predictNames = Object.keys(model.channels.predict)
 
-  it('are catalogued', () => {
-    expect(new Set([...fitNames, ...predictNames]).size).toBe(model.catalogue.length)
+  it('are listed by name, each with its phase and a description', () => {
+    expect(new Set([...fitNames, ...predictNames]).size).toBe(catalogue.length)
     expect(fitNames.length).toBeGreaterThan(0)
     expect(predictNames.length).toBeGreaterThan(0)
-    for (const channel of model.catalogue) expect(channel.description, channel.name).not.toBe('')
+    for (const phase of ['fit', 'predict'] as const)
+      for (const [name, channel] of Object.entries(model.channels[phase])) {
+        expect([channel.name, channel.phase]).toEqual([name, phase])
+        expect(channel.description, name).not.toBe('')
+      }
   })
 
   it('are all written when all are on, with their declared types, live and from a saved tape', () => {
@@ -100,7 +108,7 @@ describe.each(ROWS)('the channels of %s', (_name, create, data) => {
       ['fit', fitted.observed, fitted.run],
       ['predict', q.observed, q.run],
     ] as const) {
-      const declared = model.catalogue.filter((c) => c.phase === phase)
+      const declared = Object.values(model.channels[phase])
       expect(Object.keys(observed).sort()).toEqual(declared.map((c) => c.name).sort())
       const saved = parseRun(exportRun(run))
       for (const channel of declared) {

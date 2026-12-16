@@ -89,7 +89,9 @@ describe('the observable base', () => {
   })
 
   it('lists what it can report', () => {
-    expect(doubler.catalogue.map((c) => [c.name, c.phase, c.written])).toEqual([
+    expect(
+      Object.values({ ...doubler.channels.fit, ...doubler.channels.predict }).map((c) => [c.name, c.phase, c.written]),
+    ).toEqual([
       ['solver/rows', 'fit', 'perStep'],
       ['query/doubled', 'predict', 'once'],
     ])

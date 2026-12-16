@@ -12,7 +12,7 @@ import type { Tensor, TensorLike } from '../../tensor/index.ts'
 import {
   type ChannelChoices,
   type ChannelDecl,
-  type ChannelInfo,
+  type ChannelIndex,
   type ChannelTable,
   type Chosen,
   type Contract,
@@ -41,11 +41,42 @@ import {
   type IterativeSessionOptions,
   iterative,
 } from './iterative.ts'
+import type { KindPath } from './kinds.ts'
 
 /** The channels of a model: what a fit can report, and what a query can. */
 export interface ModelChannels<F, Q> {
   readonly fit: ChannelTable<F>
   readonly predict: ChannelTable<Q>
+}
+
+/** What a model can report, listed by phase and by name: `estimator.channels.fit['tree/split'].description`. */
+export interface ChannelListing<F, Q> {
+  /** What a fit can report. */
+  readonly fit: ChannelIndex<F>
+  /** What a query can report. */
+  readonly predict: ChannelIndex<Q>
+}
+
+/**
+ * The names of the channels a fit of the estimator `E` can report, as a union of literals: `FitKey<typeof model>`. A
+ * variable of this type holds only a name the estimator has, and `observed[key]` has the type of that channel.
+ */
+export type FitKey<E> = E extends { readonly channels: { readonly fit: infer I } } ? keyof I & string : never
+
+/** The names of the channels a query of the estimator `E` can report: `PredictKey<typeof model>`. */
+export type PredictKey<E> = E extends { readonly channels: { readonly predict: infer I } } ? keyof I & string : never
+
+/** The paths `logs` may name on an observable estimator: its fit channels, `K` and the paths the base adds. */
+export type ObservableLogPath<F, K extends string> =
+  | (keyof F & string)
+  | K
+  | 'fit/iteration/end'
+  | 'model/params'
+  | KindPath
+
+/** The options of an observable estimator's `fit`: those of every estimator, with `logs` naming only its paths. */
+export interface ObservableFitOptions<F, K extends string> extends Omit<FitOptions, 'logs'> {
+  readonly logs?: Subscription<ObservableLogPath<F, K>>
 }
 
 /**
@@ -105,7 +136,7 @@ export type ObservableFitted<P extends Json, V, A, F, Q, FC, C> = IterativeFitte
   }
 
 /**
- * An estimator on the observable base: the iterative estimator with a catalogue of channels and `withObservables`.
+ * An estimator on the observable base: the iterative estimator with its channels listed and `withObservables`.
  * `FC` and `C` are the fit and predict channels switched on (none by default).
  */
 export interface ObservableEstimator<
@@ -119,9 +150,9 @@ export interface ObservableEstimator<
   Q,
   FC = NoChannels,
   C = NoChannels,
-> extends IterativeEstimator<H, S, P, V & Queryable<A, Q, C>, K> {
-  /** What this model can report: name, phase, how often, description and type of each channel. */
-  readonly catalogue: readonly ChannelInfo[]
+> extends IterativeEstimator<H, S, P, V & Queryable<A, Q, C>, K, ObservableLogPath<F, K>> {
+  /** What this model can report: name, phase, how often, description and type of each channel, by phase and name. */
+  readonly channels: ChannelListing<F, Q>
   /**
    * The same estimator with these channels switched on and every other off: a new model. A choice is `true`, `false`,
    * for a series a `Log` to thin it, or `'all'` for a whole phase.
@@ -133,7 +164,7 @@ export interface ObservableEstimator<
     readonly fit?: Selection<U, F>
     readonly predict?: Selection<W, Q>
   }): ObservableEstimator<H, S, P, V, K, A, F, Q, U, W>
-  fit(data: LearnData, options?: FitOptions): ObservableFitted<P, V, A, F, Q, FC, C>
+  fit(data: LearnData, options?: ObservableFitOptions<F, K>): ObservableFitted<P, V, A, F, Q, FC, C>
   revive(params: Json): ObservableFitted<P, V, A, F, Q, FC, C>
   with(changes: Partial<H>): ObservableEstimator<H, S, P, V, K, A, F, Q, FC, C>
 }
@@ -208,7 +239,7 @@ function queries<A, Q, C>(
  * @param p - The particular.
  * @param hyper - Its hyperparameters (default the particular's defaults).
  * @param choices - The channels switched on (default none).
- * @returns The estimator, with `catalogue` and `withObservables` beside the iterative base's surface.
+ * @returns The estimator, with `channels` and `withObservables` beside the iterative base's surface.
  * @concept log-contract
  * @index function Build an estimator with typed, opt-in observables.
  * @example
@@ -298,16 +329,19 @@ export function observable<
       query: queries<A, Q, U>(p.name, p.channels.predict, predict, chainOf(fitted.params, hyper)),
       withObservables: (next: { readonly predict?: ChannelChoices<Q> }) => finish(fitted, observed, next.predict),
     }) as unknown as ObservableFitted<P, V, A, F, Q, FC, U>
-  const catalogue = [...channelInfo('fit', p.channels.fit), ...channelInfo('predict', p.channels.predict)]
+  const channels: ChannelListing<F, Q> = {
+    fit: channelInfo('fit', p.channels.fit),
+    predict: channelInfo('predict', p.channels.predict),
+  }
   const withLogs = <O extends { readonly logs?: unknown }>(options: O): O =>
     options.logs === undefined && fitNames.length > 0 ? { ...options, logs: fitLogs } : options
   return {
     ...base,
-    catalogue,
+    channels,
     withObservables: (next: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> }) =>
       observable(p, hyper, next),
     fit: (data: LearnData, options: FitOptions = {}) => {
-      const given = withLogs(options)
+      const given: FitOptions = withLogs(options)
       const fitted = base.fit(data, given)
       const observed = observedOn(fitted.run, p.channels.fit, fitNames, given.logs ?? fitLogs)
       return finish<C>(fitted, observed, choices.predict)

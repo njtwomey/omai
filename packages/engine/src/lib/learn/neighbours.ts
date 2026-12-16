@@ -707,7 +707,7 @@ type NeighbourEstimator<H extends object, P extends Json, V extends Verbs & Fitt
   RowsState,
   P,
   V,
-  string,
+  never,
   A,
   NeighbourFitChannels,
   Q

@@ -3,7 +3,7 @@
 
 import { describe, expectTypeOf, it } from 'vitest'
 import type { Tensor } from '../../tensor/index.ts'
-import type { Stepped } from '../../trace/index.ts'
+import { Log, type Stepped } from '../../trace/index.ts'
 import {
   decisionTreeClassifier,
   decisionTreeRegressor,
@@ -18,6 +18,7 @@ import {
   type RadiusNeighbours,
   radiusNeighboursClassifier,
 } from '../neighbours.ts'
+import type { FitKey, PredictKey } from './observable.ts'
 
 const data = { x: [[0], [1]], y: [0, 1] }
 const x = [[0.5]]
@@ -93,5 +94,68 @@ describe('observables', () => {
       .fit(data)
       .query(x)
     expectTypeOf(q.observed['query/votes']).toEqualTypeOf<Tensor<'float64'> | undefined>()
+  })
+
+  it('lists the channels by name, and a wrong name does not compile', () => {
+    const model = decisionTreeClassifier()
+    expectTypeOf(model.channels.fit['tree/search'].name).toEqualTypeOf<'tree/search'>()
+    expectTypeOf(model.channels.fit['tree/search'].written).toEqualTypeOf<'once'>()
+    expectTypeOf(model.channels.fit['tree/split'].written).toEqualTypeOf<'perStep'>()
+    expectTypeOf(model.channels.predict['query/leaf'].written).toEqualTypeOf<'once'>()
+    // @ts-expect-error misspelled
+    model.channels.fit['tree/serach']
+    // @ts-expect-error a query channel is not listed under fit
+    model.channels.fit['query/leaf']
+    // @ts-expect-error a fit channel is not listed under predict
+    model.channels.predict['tree/search']
+    // @ts-expect-error a regressor has no votes
+    kNeighboursRegressor().channels.predict['query/votes']
+  })
+
+  it('has the keys of each phase as a union of literals', () => {
+    const knn = kNeighboursClassifier()
+    expectTypeOf<FitKey<typeof knn>>().toEqualTypeOf<'solver/rows'>()
+    expectTypeOf<PredictKey<typeof knn>>().toEqualTypeOf<'query/neighbours' | 'query/votes'>()
+    // The keys are the model's, whatever is switched on.
+    expectTypeOf<PredictKey<ReturnType<typeof knn.withObservables<object, { 'query/votes': true }>>>>().toEqualTypeOf<
+      PredictKey<typeof knn>
+    >()
+    // @ts-expect-error misspelled
+    const wrong: FitKey<typeof knn> = 'solver/rosw'
+    // @ts-expect-error a query key is not a fit key
+    const other: FitKey<typeof knn> = 'query/votes'
+    expectTypeOf([wrong, other]).not.toBeNever()
+  })
+
+  it('types observed[key] for a key held in a variable', () => {
+    const q = kNeighboursClassifier().withObservables({ predict: 'all' }).fit(data).query(x)
+    const model = kNeighboursClassifier()
+    const key: PredictKey<typeof model> = 'query/votes'
+    expectTypeOf(q.observed[key]).toEqualTypeOf<Tensor<'float64'>>()
+    const read = (name: PredictKey<typeof model>): Tensor<'float64'> | Neighbours => q.observed[name]
+    expectTypeOf(read).returns.toEqualTypeOf<Tensor<'float64'> | Neighbours>()
+    const some = kNeighboursClassifier()
+      .withObservables({ predict: { 'query/votes': true } })
+      .fit(data)
+      .query(x)
+    const off: PredictKey<typeof model> = 'query/neighbours'
+    // @ts-expect-error that key is not switched on here
+    some.observed[off]
+    const anything: string = key
+    // @ts-expect-error any string is not a key
+    some.observed[anything]
+  })
+
+  it('refuses an undeclared path in the logs of a fit and of a session', () => {
+    const tree = decisionTreeClassifier()
+    tree.fit(data, { logs: { 'tree/split': Log(), 'fit/iteration/end': Log(), 'eval/accuracy': Log() } })
+    tree.session(data, { logs: { 'tree/*': Log() } })
+    tree.with({ maxDepth: 2 }).session(data, { logs: 'all' })
+    // @ts-expect-error misspelled
+    tree.fit(data, { logs: { 'tree/splti': Log() } })
+    // @ts-expect-error misspelled
+    tree.session(data, { logs: { 'tree/splti': Log() } })
+    // @ts-expect-error no such solver path
+    kNeighboursClassifier().fit(data, { logs: { 'solver/rosw': Log() } })
   })
 })

@@ -37,14 +37,20 @@ import {
 /** When a channel is written: while fitting, or while predicting. */
 export type ChannelPhase = 'fit' | 'predict'
 
-/** One entry of a model's catalogue of channels. */
-export interface ChannelInfo {
-  readonly name: string
+/** One channel as a model lists it: the name, and what there is to know about it. */
+export interface ChannelInfo<N extends string = string, W extends 'once' | 'perStep' = 'once' | 'perStep'> {
+  readonly name: N
   readonly phase: ChannelPhase
-  readonly written: 'once' | 'perStep'
+  /** `perStep`: written at many steps and read back as a series; `once`: one value. */
+  readonly written: W
   readonly description: string
   /** The type of one written value: dtype, named dimensions, fields. Plain data. */
   readonly type: ValueType
+}
+
+/** The channels of one phase by name, from the interface `V` of what each is read as. */
+export type ChannelIndex<V> = {
+  readonly [N in keyof V & string]: ChannelInfo<N, V[N] extends Stepped<unknown> ? 'perStep' : 'once'>
 }
 
 /** A choice for one channel: on or off, and for a series a `Log` to thin it. */
@@ -74,26 +80,25 @@ const entries = <V>(table: ChannelTable<V>): readonly (readonly [string, Channel
   Object.entries(table as Readonly<Record<string, ChannelDecl>>)
 
 /**
- * The catalogue of a channel table: name, phase, how often, description and type of each channel.
+ * The channels of a table listed by name: phase, how often, description and type of each.
  *
  * @param phase - When these channels are written.
  * @param table - The channels.
- * @returns One entry per channel, plain data.
+ * @returns One entry per channel under its name, plain data, in the order the table declares them.
  * @example
  * ```ts
  * import { channelInfo, onceChannel, valueTypes } from 'omai-engine/trace'
  * const table = { 'query/leaf': onceChannel('the leaf of each query', valueTypes.int32(['queries'])) }
- * channelInfo('predict', table).map((c) => c.name) // => ['query/leaf']
+ * Object.keys(channelInfo('predict', table)) // => ['query/leaf']
  * ```
  */
-export function channelInfo<V>(phase: ChannelPhase, table: ChannelTable<V>): readonly ChannelInfo[] {
-  return entries(table).map(([name, d]) => ({
-    name,
-    phase,
-    written: d.written,
-    description: d.description,
-    type: d.type,
-  }))
+export function channelInfo<V>(phase: ChannelPhase, table: ChannelTable<V>): ChannelIndex<V> {
+  return Object.fromEntries(
+    entries(table).map(([name, d]) => [
+      name,
+      { name, phase, written: d.written, description: d.description, type: d.type },
+    ]),
+  ) as unknown as ChannelIndex<V>
 }
 
 const sourceOf = (d: ChannelDecl): Source<never> => {

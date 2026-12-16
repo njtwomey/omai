@@ -1101,7 +1101,7 @@ oracle: jax and torch for derivative values; finite differences in property test
   numbers, records, a choice by a flag, nullable, optional, and the record itself for a recursive one), `ChannelDecl`
   (`onceChannel`, `stepChannel`), `ChannelTable<V>` (the table that declares the channels of an interface `V`), and
   `valueProblem` (what is wrong with a value for its declared type).
-- `channels.ts`: a channel table as contract sources (`channelSources`), as a catalogue (`channelInfo`), as a
+- `channels.ts`: a channel table as contract sources (`channelSources`), listed by name (`channelInfo`), as a
   subscription from a choice (`channelLogs`), written (`channelWriter`, which builds a value only when it is wanted) and
   read back with its type (`readChannel`, `observedOn`). `docs/observability/channels.md`.
 - `query.ts`: `metricSeries`, `tensorSeries`, `messages`, `subSteps` (the message events of a step in order, numbered
@@ -4596,8 +4596,9 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
 ### 4.33 `learn/`: the toolkit around models (scikit-learn's non-model modules)
 
 - `bases/` (inlined; `docs/methods_port/bases.md`): the bases methods are built on. `observable.ts`: the iterative base
-  with typed, opt-in channels (`observable(particular)`: `catalogue`, `withObservables`, `observed` on a fitted model and
-  `query(x)`, prediction described once as a chain of memoised steps; `docs/observability/channels.md`). The neighbour
+  with typed, opt-in channels (`observable(particular)`: `channels` listed by name, `FitKey` and `PredictKey`,
+  `withObservables`, `observed` on a fitted model and `query(x)`, prediction described once as a chain of memoised steps;
+  `docs/observability/channels.md`). The neighbour
   learners and the CART and extra trees are on it. `iterative.ts`: the iterative base
   (`iterative(particular)`: a library `Algorithm` over the data run as a session behind scikit-learn's `fit`, with the
   solver's channels as `solver/...` paths, `fit/iteration/end`, `model/params`, restarts, the records' rows, and
@@ -9913,6 +9914,8 @@ implicit, optuna).
   the pydantic model.
 - `packages/engine/src/testing/observables.ts` (not published): `observableSuite`, the tests of a domain's observability table (a test per
   case, the completeness check against `index/index.json`, the exemption modes `OMAI_OBSERVABLES=day-one|shrink`), and `indexedMethods`.
+- `packages/engine/src/testing/editor.ts` (not published): `completionsAt`, the names the TypeScript language server offers at
+  marked places of a snippet, for tests of what an editor lists.
 - `packages/engine/src/testing/checkpoints.ts` (not published): `expectCheckpointsEqual`, an algorithm's checkpoints compared
   encoded at once (`OMAI_EAGER_CHECKPOINTS=1`), captured as a copy and encoded on first read, and (for a `persistent` algorithm)
   captured by reference: the same tape and the same seeks. An algorithm declares `persistent` only where this holds.

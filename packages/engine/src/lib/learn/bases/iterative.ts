@@ -143,9 +143,10 @@ export interface IterativeSession<S, P extends Json, V extends Verbs & FittedFac
 }
 
 /**
- * An estimator on the iterative base: scikit-learn's surface, plus its method and a session of its fit. The last
- * parameter is the type of the paths the particular adds (see {@link IterativeParticular}); the method and the sessions
- * carry it together with the base's, `IterativePath<K>`.
+ * An estimator on the iterative base: scikit-learn's surface, plus its method and a session of its fit. `K` is the
+ * type of the paths the particular adds (see {@link IterativeParticular}); the method and the sessions carry it
+ * together with the base's, `IterativePath<K>`. `L` is what a session's `logs` may name (those paths, unless an
+ * estimator that declares every one of its channels names fewer).
  */
 export interface IterativeEstimator<
   H extends object,
@@ -153,15 +154,13 @@ export interface IterativeEstimator<
   P extends Json,
   V extends Verbs & FittedFacts,
   K extends string = string,
+  L extends string = IterativePath<K>,
 > extends Estimator<H, IterativeFitted<P, V>> {
   /** The method of this estimator on a dataset (to drive as a session, or to read its contract). */
   method(data: LearnData): Method<S, Config, IterativePath<K>>
   /** A session of the fit on a dataset: the tape to advance, seek, probe and fork, and the fitted value at any step. */
-  session(
-    data: LearnData,
-    options?: IterativeSessionOptions<IterativePath<K>>,
-  ): IterativeSession<S, P, V, IterativePath<K>>
-  with(changes: Partial<H>): IterativeEstimator<H, S, P, V, K>
+  session(data: LearnData, options?: IterativeSessionOptions<L>): IterativeSession<S, P, V, IterativePath<K>>
+  with(changes: Partial<H>): IterativeEstimator<H, S, P, V, K, L>
 }
 
 /**
