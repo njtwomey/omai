@@ -41,6 +41,7 @@ it where a finding overlaps and does not repeat it). Started 2026-12-15 with a p
 | [ensembles.md](ensembles.md)             | the `ensembles` round: the gaps, the judgements and the open questions                                                                                                                                               |
 | [gam.md](gam.md)                         | the `gam` round: the gaps, the judgements and the open questions                                                                                                                                                     |
 | [mixture.md](mixture.md)                 | the `mixture` round: the gaps, the judgements and the open questions                                                                                                                                                 |
+| [probprog.md](probprog.md)               | the `probprog` round, first half (engines and inference): the gaps (PP-F01 to PP-F07) and the open questions                                                                                                          |
 
 ## 1. What an observable is here
 

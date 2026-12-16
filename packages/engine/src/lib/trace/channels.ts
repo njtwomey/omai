@@ -25,6 +25,7 @@ import {
 import type { Run, TensorEvent, TensorRole } from './events.ts'
 import type { LogContext } from './logging.ts'
 import { messages, metricSeries, tensorSeries } from './query.ts'
+import type { MetricQuantity } from './schema.ts'
 import { stateFromJson, stateToJson } from './serialise.ts'
 import {
   type ChannelDecl,
@@ -162,7 +163,7 @@ const sourceOf = (d: ChannelDecl): ScalarSource | TensorSource | MessageSource =
     return scalar({ ...own, ...(d.direction === undefined ? {} : { direction: d.direction }) })
   if (type.kind === 'tensor') return tensor({ ...own, role: 'output', shape: type.dims })
   // A map of tensors is written one path per name, under a pattern (`gibbs/value/*`).
-  if (type.kind === 'map' && type.of.kind === 'tensor') return tensor({ ...own, role: 'output' })
+  if (type.kind === 'map' && type.of.kind === 'tensor') return tensor({ ...own, role: 'output', shape: type.of.dims })
   // And a map of numbers one metric per name (`svi/diag/*`).
   if (type.kind === 'map' && (type.of.kind === 'number' || type.of.kind === 'boolean'))
     return scalar({ ...own, ...(d.direction === undefined ? {} : { direction: d.direction }) })
@@ -181,10 +182,11 @@ export type ChannelSources<K extends string> = Readonly<Record<K, ScalarSource |
 
 /**
  * What a contract says of a path beyond the channel: the role of a tensor, the shape it declares where the log holds
- * the values flat, and the payload of a message.
+ * the values flat, the payload of a message and the quantity a number is.
  */
 export interface SourceOverride {
   readonly role?: TensorRole
+  readonly quantity?: MetricQuantity
   readonly shape?: readonly (number | string)[]
   readonly payload?: Readonly<Record<string, string>>
 }

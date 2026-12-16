@@ -169,7 +169,8 @@ export function temperedSmcMethod(
     contract: (): Contract<SMCState, TemperedSmcPath> =>
       defineContract({
         ...channelSources(temperedSmcChannels, {
-          'smc/particles': { role: 'state', shape: ['particles', 'dim'] },
+          'smc/logEvidence': { quantity: 'evidence' },
+          'smc/particles': { role: 'state' },
         }),
         'smc/snapshot': derived<SMCState>({
           cost: 'dear',
@@ -203,6 +204,7 @@ export function temperedSmcMethod(
           return next
         },
         done: (s, t) => inner.done?.(s, t),
+        reason: (s, t, status) => inner.reason?.(s, t, status),
         serialise: (s) => stateToJson(s),
         deserialise: (j: Json) => stateFromJson(j) as SMCState,
       }
@@ -340,7 +342,7 @@ export function particleFilterMethod(
     defaults: { 'filter/ess': Log(), 'filter/logEvidence': Log() },
     contract: (): Contract<ParticleFilterState, ParticleFilterPath> =>
       defineContract({
-        ...channelSources(particleFilterChannels),
+        ...channelSources(particleFilterChannels, { 'filter/logEvidence': { quantity: 'evidence' } }),
         'filter/snapshot': derived<ParticleFilterState>({
           cost: 'dear',
           description: 'the filtering posterior up to the step as JSON',
@@ -370,6 +372,7 @@ export function particleFilterMethod(
           return next
         },
         done: (s, t) => inner.done?.(s, t),
+        reason: (s, t, status) => inner.reason?.(s, t, status),
         serialise: (s) =>
           stateToJson({
             t: s.t,

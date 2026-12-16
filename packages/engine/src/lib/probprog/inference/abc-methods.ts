@@ -197,6 +197,7 @@ export function abcSmcMethod(
           return { smc, draws }
         },
         done: (s, t) => base.done?.(s.smc, t),
+        reason: (s, t, status) => base.reason?.(s.smc, t, status),
         // The traces hold distributions and do not serialise; the population is kept as its draws, and the count stands in
         // for the traces (the algorithm reads only how many there are, before the next generation replaces them).
         serialise: (s) => stateToJson({ ...s.smc, traces: s.smc.traces.length, draws: s.draws }),

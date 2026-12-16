@@ -27,6 +27,8 @@ import { type SbcOptions, type SbcResult, sbcReplication, sbcSummary } from './s
 export interface SbcState {
   readonly ranks: Record<string, number[]>
   readonly done: number
+  /** True when a replication drew a true value or a posterior draw that is not a finite number: its rank means nothing. */
+  readonly lost?: boolean
 }
 
 /** What {@link sbcMethod} takes: the simulator and the fit of {@link sbc}, and how many replications it may take. */
@@ -109,18 +111,31 @@ export function sbcMethod<D>(options: SbcMethodOptions<D>): SbcMethod {
       init: () => ({ ranks: {}, done: 0 }),
       step: (state, ctx) => {
         const ranks: Record<string, number[]> = { ...state.ranks }
+        let lost = state.lost === true
+        const simulate: typeof options.simulate = (k) => {
+          const sim = options.simulate(k)
+          lost ||= !Object.values(sim.truth).every((v) => Number.isFinite(v))
+          return sim
+        }
+        const fit: typeof options.fit = (data, k) => {
+          const draws = options.fit(data, k)
+          lost ||= !Object.values(draws).every((d) => Array.prototype.every.call(d, Number.isFinite))
+          return draws
+        }
         for (const [q, rank] of Object.entries(
-          sbcReplication(
-            { simulate: options.simulate, fit: options.fit, numRanks: options.numRanks, key: root },
-            state.done,
-          ),
+          sbcReplication({ simulate, fit, numRanks: options.numRanks, key: root }, state.done),
         ))
           ranks[q] = [...(ranks[q] ?? []), rank]
         ctx.log('sbc/replications', state.done + 1)
-        return { ranks, done: state.done + 1 }
+        return { ranks, done: state.done + 1, ...(lost ? { lost } : {}) }
       },
-      done: (state) => (state.done >= total ? 'completed' : undefined),
-      serialise: (state) => ({ ranks: state.ranks, done: state.done }) as unknown as Json,
+      done: (state) => (state.lost === true ? 'diverged' : state.done >= total ? 'completed' : undefined),
+      reason: (state, _t, status) =>
+        status === 'diverged'
+          ? `replication ${state.done} has a true value or a posterior draw that is not a finite number`
+          : `the ${state.done} replications asked for were run`,
+      serialise: (state) =>
+        ({ ranks: state.ranks, done: state.done, ...(state.lost === true ? { lost: true } : {}) }) as unknown as Json,
       deserialise: (json) => json as unknown as SbcState,
     }),
     contract: channelSources(sbcChannels),
