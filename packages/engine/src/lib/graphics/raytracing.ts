@@ -24,7 +24,7 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../trace/index.ts'
 import { check3, dot3, madd3, mul3, normalise3, reflect3, refract3, scale3 } from './_vec3.ts'
 import { type Bvh, type BvhOptions, buildBvh, intersectBvh, occludedBvh } from './bvh.ts'
 import { cameraRays, type Ray, type RenderCamera } from './camera.ts'
@@ -554,6 +554,7 @@ export function whittedAlgorithm(
         shadowRays: { description: 'shadow rays traced so far' },
         meanRadiance: { description: 'mean pixel radiance so far (all channels)' },
       },
+      tensors: { image: { role: 'state', description: 'the radiance per pixel so far', shape: [height, width, 3] } },
     }),
     init: () => {
       const bundle = cameraRays(cam, width, height)
@@ -576,12 +577,17 @@ export function whittedAlgorithm(
       return initialState(tasks, width * height)
     },
     step: (state) => generation(s, state, options),
-    done: (state) => (state.tasks.length === 0 ? 'converged' : undefined),
+    done: (state) => (state.tasks.length === 0 ? (divergedIfNotFinite(state.image) ?? 'converged') : undefined),
+    reason: (state, _t, status) => {
+      if (status === 'diverged') return 'a pixel is not finite'
+      return state.tasks.length === 0 ? 'no ray is left to trace' : undefined
+    },
     observe: (state) => {
       let total = 0
       for (const v of state.image) total += v
       return {
         metrics: { rays: state.tasks.length, shadowRays: state.shadowRays, meanRadiance: total / state.image.length },
+        tensors: { image: { role: 'state', value: state.image, shape: [height, width, 3] } },
       }
     },
   }
