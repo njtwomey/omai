@@ -33,10 +33,18 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import { Log } from '../trace/index.ts'
+import {
+  type ChannelTable,
+  type CountSteps,
+  onceChannel,
+  steps as querySteps,
+  stepChannels,
+  valueTypes,
+} from '../trace/index.ts'
 import { prefixOf, type RowsState, rowsAlgorithm } from './_classify.ts'
-import { type IterativeEstimator, iterative } from './bases/index.ts'
+import { type Chain, type ObservableEstimator, observable } from './bases/observable.ts'
 import type { LearnData } from './estimator.ts'
+import { K_CLASSIFIER_CHANNELS, type Neighbours } from './neighbours.ts'
 import { matrixView, rowsOf } from './validation.ts'
 
 /** The hyperparameters of {@link mlKnn}. */
@@ -66,6 +74,49 @@ export type MlKnnParams = {
   readonly x: number[][]
   readonly y: number[][]
 }
+
+/** The answers of an ML-kNN query. */
+export interface MlKnnAnswers {
+  readonly predicted: Tensor
+  readonly proba: Tensor
+}
+
+/** What a fit of ML-kNN can report. */
+export interface MlKnnFitChannels {
+  /** The training rows held in memory after each step. */
+  readonly 'solver/rows': CountSteps
+}
+
+/** What a query of ML-kNN can report. */
+export interface MlKnnPredictChannels {
+  readonly 'query/neighbours': Neighbours
+  /** How many of the neighbours carry each label `[queries, labels]`. */
+  readonly 'query/counts': Tensor<'float64'>
+}
+
+const ML_KNN_FIT: ChannelTable<MlKnnFitChannels> = {
+  'solver/rows': stepChannels.integer('training rows held in memory', 'higher'),
+}
+
+const ML_KNN_PREDICT: ChannelTable<MlKnnPredictChannels> = {
+  'query/neighbours': K_CLASSIFIER_CHANNELS['query/neighbours'],
+  'query/counts': onceChannel('how many of the neighbours carry each label', valueTypes.float64(['queries', 'labels'])),
+}
+
+/**
+ * ML-kNN with typed observables: a query reports the neighbours and how many of them carry each label. Nothing is
+ * recorded unless switched on.
+ */
+export type MlKnnEstimator = ObservableEstimator<
+  MlKnnHyper,
+  RowsState,
+  MlKnnParams,
+  MlKnnVerbs,
+  never,
+  MlKnnAnswers,
+  MlKnnFitChannels,
+  MlKnnPredictChannels
+>
 
 /** What a fitted ML-kNN offers. */
 export interface MlKnnVerbs {
@@ -144,23 +195,52 @@ function memoryOf(data: LearnData, n: number): { readonly x: Tensor; readonly y:
   return { x: tensorOf(head.x), y: tensorOf(head.y ?? []) }
 }
 
-function verbsOf(p: MlKnnParams, h: MlKnnHyper): MlKnnVerbs {
+/** The verbs of a fitted ML-kNN, and its queries as steps: the neighbours, the labels among them, the answers. */
+function readingOf(
+  p: MlKnnParams,
+  h: MlKnnHyper,
+): { readonly verbs: MlKnnVerbs; readonly chain: Chain<MlKnnAnswers, MlKnnPredictChannels> } {
   const x = tensorOf(p.x)
   const y = tensorOf(p.y)
   const posterior = tensorOf(p.posterior)
   const [n = 0, d = 0] = x.shape
   const labels = y.shape[1] ?? 0
+  const k = Math.min(h.k, n)
   const counts = (queries: TensorLike): Tensor => {
     matrixView(queries, 'mlKnn', { nFeatures: d })
-    return countsOf(x, y, tensorOf(queries), Math.min(h.k, n), h)
+    return countsOf(x, y, tensorOf(queries), k, h)
   }
-  const predictProba = (queries: TensorLike): Tensor => {
-    const c = counts(queries)
-    return primalOf(reshape(take(reshape(posterior, [-1]), cellsOf(c, h.k), 0), [c.shape[0] ?? 0, labels]))
+  /** The posterior of each label given how many of the neighbours carry it. */
+  const probabilities = (c: Tensor): Tensor =>
+    primalOf(reshape(take(reshape(posterior, [-1]), cellsOf(c, h.k), 0), [c.shape[0] ?? 0, labels]))
+  const chain: Chain<MlKnnAnswers, MlKnnPredictChannels> = (queries, step) => {
+    const hits = step('search', () => {
+      matrixView(queries, 'mlKnn', { nFeatures: d })
+      return kNearest(x, tensorOf(queries), k, { ...h.metricOptions, metric: h.metric })
+    })
+    const carried = step('counts', () => {
+      const q = hits().indices.shape[0] ?? 0
+      const rows = take(y, reshape(hits().indices, [-1]), 0)
+      return primalOf(sum(reshape(rows, [q, k, labels]), 1))
+    })
+    const proba = step('proba', () => probabilities(carried()))
+    return {
+      answers: {
+        proba,
+        predicted: step('predicted', () => primalOf(cast(greaterEqual(proba(), h.threshold), 'float64'))),
+      },
+      channels: {
+        'query/neighbours': step('query/neighbours', () => ({
+          indices: hits().indices as Tensor<'int32'>,
+          distances: hits().distances as Tensor<'float64'>,
+        })),
+        'query/counts': step('query/counts', () => carried() as Tensor<'float64'>),
+      },
+    }
   }
-  const predict = (queries: TensorLike): Tensor =>
-    primalOf(cast(greaterEqual(predictProba(queries), h.threshold), 'float64'))
-  return {
+  const predictProba = (queries: TensorLike): Tensor => chain(queries, querySteps()).answers.proba()
+  const predict = (queries: TensorLike): Tensor => chain(queries, querySteps()).answers.predicted()
+  const verbs: MlKnnVerbs = {
     nFeaturesIn: d,
     predict,
     predictProba,
@@ -171,6 +251,7 @@ function verbsOf(p: MlKnnParams, h: MlKnnHyper): MlKnnVerbs {
       return toFlat(mean(cast(equal(right, labels), 'float64')))[0] ?? Number.NaN
     },
   }
+  return { verbs, chain }
 }
 
 const space = (h: MlKnnHyper) =>
@@ -206,11 +287,30 @@ const space = (h: MlKnnHyper) =>
  * toArray(f.predict([[0.05], [5.05]])) // => [[1, 0], [0, 1]]
  * ```
  */
-export function mlKnn(
-  hyper: Partial<MlKnnHyper> = {},
-): IterativeEstimator<MlKnnHyper, RowsState, MlKnnParams, MlKnnVerbs> {
-  return iterative<MlKnnHyper, RowsState, MlKnnParams, MlKnnVerbs>(
+export function mlKnn(hyper: Partial<MlKnnHyper> = {}): MlKnnEstimator {
+  // The queries and the verbs of one set of parameters read the same training tensors.
+  const readings = new WeakMap<MlKnnParams, ReturnType<typeof readingOf>>()
+  const reading = (p: MlKnnParams, h: MlKnnHyper): ReturnType<typeof readingOf> => {
+    let found = readings.get(p)
+    if (found === undefined) {
+      found = readingOf(p, h)
+      readings.set(p, found)
+    }
+    return found
+  }
+  return observable<
+    MlKnnHyper,
+    RowsState,
+    MlKnnParams,
+    MlKnnVerbs,
+    never,
+    MlKnnAnswers,
+    MlKnnFitChannels,
+    MlKnnPredictChannels
+  >(
     {
+      channels: { fit: ML_KNN_FIT, predict: ML_KNN_PREDICT },
+      chain: (p, h) => reading(p, h).chain,
       name: 'ml-knn',
       kind: 'other',
       defaults: DEFAULTS,
@@ -220,12 +320,15 @@ export function mlKnn(
         return rowsAlgorithm('ml-knn', rowsOf(data.x), { k: h.k })
       },
       maxSteps: (_h, data) => rowsOf(data.x),
-      logs: { 'solver/rows': Log() },
       params: (s, data, h) => {
         const { x, y } = memoryOf(data, s.n)
         return { ...statistics(x, y, h), x: toArray(x) as number[][], y: toArray(y) as number[][] }
       },
-      verbs: verbsOf,
+      verbs: (p, h, chain) => ({
+        ...reading(p, h).verbs,
+        predict: (x) => chain(x).answers.predicted(),
+        predictProba: (x) => chain(x).answers.proba(),
+      }),
     },
     { ...DEFAULTS, ...hyper },
   )

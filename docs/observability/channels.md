@@ -618,13 +618,29 @@ were given, on their own runs.
 | calibratedClassifierCV                               | none                      | 'query/score' (record), 'query/members' |
 | fixedThresholdClassifier, tunedThresholdClassifierCV | none                      | 'query/score'                           |
 
+A reduction solves one problem per step, so its fit channel is `solver/problems`. A query reports what each model
+says (`query/problems`), before the votes, code words or products that make the answer of them.
+
+| estimators                                        | predict channels                                         |
+| ------------------------------------------------- | -------------------------------------------------------- |
+| oneVsRest, nestedDichotomies                      | 'query/problems' (record)                                |
+| oneVsOne                                          | 'query/problems', 'query/votes', 'query/score' (records) |
+| outputCode                                        | 'query/problems', 'query/distances' (records)            |
+| binaryRelevance, classifierChain, regressorChain, | 'query/problems' (record)                                |
+| independentOutputs, multiOutputClassifier,        |                                                          |
+| multiOutputRegressor                              |                                                          |
+| labelPowerset                                     | 'query/combination', 'query/combinations'                |
+| ensembleOfChains                                  | 'query/members'                                          |
+| rakel                                             | 'query/members', 'query/votes'                           |
+| mlKnn (fit: 'solver/rows')                        | 'query/neighbours', 'query/counts'                       |
+
 ## 6. What is converted
 
-The counts are of the estimators in the agent index: 229 of 398 are converted.
+The counts are of the estimators in the agent index: 243 of 398 are converted.
 
 | domain         | estimators | converted | converted names                                                                                          |
 | -------------- | ---------- | --------- | -------------------------------------------------------------------------------------------------------- |
-| learn          | 100        | 30        | the four neighbour learners, 17 transformers of `preprocessing`, 3 wrappers and 6 composers              |
+| learn          | 100        | 44        | the four neighbour learners, 17 transformers, 3 wrappers, 6 composers and 14 reductions                  |
 | probprog       | 79         | 0         |                                                                                                          |
 | linear         | 40         | 40        | all of them                                                                                              |
 | ensembles      | 27         | 27        | all of them                                                                                              |

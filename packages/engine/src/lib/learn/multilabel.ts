@@ -7,18 +7,16 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { Log } from '../trace/index.ts'
+import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { matrix, type StagedState, stagedAlgorithm } from './_staged.ts'
-import { type IterativeEstimator, iterative } from './bases/index.ts'
+import { type Chain, type ObservableEstimator, observable } from './bases/observable.ts'
+import { POWERSET_PREDICT, type PowersetPredictChannels, PROBLEM_FIT, type ProblemFitChannels } from './channels.ts'
 import type { Estimator, LearnData } from './estimator.ts'
 import {
   type ChainMethod,
   independentOutputs,
+  type OutputsEstimator,
   type OutputsHyper,
-  type OutputsParams,
-  type OutputsPlan,
-  type OutputsVerbs,
   outputChain,
 } from './multioutput.ts'
 import { matrixView, takeData } from './validation.ts'
@@ -41,9 +39,7 @@ import { matrixView, takeData } from './validation.ts'
  * toArray(f.predict([[0.4], [10.6]])) // => [[1, 0], [1, 1]]
  * ```
  */
-export function binaryRelevance(
-  estimator: Estimator,
-): IterativeEstimator<OutputsHyper, StagedState<OutputsPlan>, OutputsParams, OutputsVerbs> {
+export function binaryRelevance(estimator: Estimator): OutputsEstimator {
   return independentOutputs('binary-relevance', estimator, 'classification')
 }
 
@@ -71,7 +67,7 @@ export function binaryRelevance(
 export function classifierChain(
   estimator: Estimator,
   options: { readonly order?: OutputsHyper['order']; readonly chainMethod?: ChainMethod } = {},
-): IterativeEstimator<OutputsHyper, StagedState<OutputsPlan>, OutputsParams, OutputsVerbs> {
+): OutputsEstimator {
   return outputChain('classifier-chain', estimator, 'classification', options)
 }
 
@@ -101,6 +97,27 @@ export type LabelPowersetParams = {
   readonly plan: LabelPowersetPlan
   readonly models: Json[]
 }
+
+/** The answers of a label powerset's query: the labels, and each label's probability when the base gives them. */
+export interface LabelPowersetAnswers {
+  readonly predicted: Tensor
+  readonly proba?: Tensor
+}
+
+/**
+ * A label powerset with typed observables: a query reports the combination the base chose and, when it gives
+ * probabilities, that of every combination. Nothing is recorded unless switched on.
+ */
+export type LabelPowersetEstimator = ObservableEstimator<
+  LabelPowersetHyper,
+  StagedState<LabelPowersetPlan>,
+  LabelPowersetParams,
+  LabelPowersetVerbs,
+  never,
+  LabelPowersetAnswers,
+  ProblemFitChannels,
+  PowersetPredictChannels
+>
 
 /** What a fitted label powerset offers. */
 export interface LabelPowersetVerbs {
@@ -218,14 +235,35 @@ function prunedRows(
 export function labelPowerset(
   estimator: Estimator,
   options: { readonly minCount?: number; readonly reintroduce?: number } = {},
-): IterativeEstimator<LabelPowersetHyper, StagedState<LabelPowersetPlan>, LabelPowersetParams, LabelPowersetVerbs> {
+): LabelPowersetEstimator {
   const hyper: LabelPowersetHyper = {
     estimator,
     minCount: options.minCount ?? 1,
     reintroduce: options.reintroduce ?? 0,
   }
-  return iterative<LabelPowersetHyper, StagedState<LabelPowersetPlan>, LabelPowersetParams, LabelPowersetVerbs>(
+  // The queries and the verbs of one set of parameters read the same revived base.
+  const readings = new WeakMap<LabelPowersetParams, PowersetReading>()
+  const readingOf = (p: LabelPowersetParams, h: LabelPowersetHyper): PowersetReading => {
+    let reading = readings.get(p)
+    if (reading === undefined) {
+      reading = powersetReading(p, h)
+      readings.set(p, reading)
+    }
+    return reading
+  }
+  return observable<
+    LabelPowersetHyper,
+    StagedState<LabelPowersetPlan>,
+    LabelPowersetParams,
+    LabelPowersetVerbs,
+    never,
+    LabelPowersetAnswers,
+    ProblemFitChannels,
+    PowersetPredictChannels
+  >(
     {
+      channels: { fit: PROBLEM_FIT, predict: POWERSET_PREDICT },
+      chain: (p, h) => readingOf(p, h).chain,
       name: 'label-powerset',
       kind: 'other',
       defaults: hyper,
@@ -259,63 +297,102 @@ export function labelPowerset(
         plan: s.plan,
         models: s.models,
       }),
-      verbs: (p, h) => {
-        const fitted = h.estimator.revive(p.models[0] as Json)
-        const combos = p.plan.combinations
-        const L = p.nLabels
-        const classes = fitted.classes ?? combos.map((_, i) => i)
-        const probabilities = (x: TensorLike): { readonly n: number; readonly p: Float64Array } => {
-          const pr = (fitted.predictProba as (x: TensorLike) => Tensor | undefined)?.(x)
-          if (pr === undefined) throw new OmaiError('value', 'labelPowerset: the base estimator has no predictProba')
-          const flat = toFlat(pr)
-          const k = pr.shape[1] ?? classes.length
-          const out = new Float64Array((flat.length / k) * combos.length)
-          for (let r = 0; r < flat.length / k; r++)
-            classes.forEach((cls, c) => {
-              out[r * combos.length + cls] = flat[r * k + c] ?? 0
-            })
-          return { n: flat.length / k, p: out }
-        }
-        const predict = (x: TensorLike): Tensor => {
-          const labels = toFlat((fitted.predict as (x: TensorLike) => Tensor)(x))
-          const out = new Float64Array(labels.length * L)
-          labels.forEach((cls, r) => {
-            for (let j = 0; j < L; j++) out[r * L + j] = combos[cls]?.[j] ?? 0
-          })
-          return matrix(out, [labels.length, L])
-        }
+      verbs: (p, h, chain) => {
+        const { verbs, gives } = readingOf(p, h)
         return {
-          nFeaturesIn: p.nFeatures,
-          predict,
-          predictProba: (x) => {
-            const { n, p: pc } = probabilities(x)
-            const out = new Float64Array(n * L)
-            for (let r = 0; r < n; r++)
-              combos.forEach((combo, c) => {
-                for (let j = 0; j < L; j++)
-                  out[r * L + j] = (out[r * L + j] ?? 0) + (pc[r * combos.length + c] ?? 0) * (combo[j] ?? 0)
-              })
-            return matrix(out, [n, L])
-          },
-          predictCombinations: (x) => {
-            const { n, p: pc } = probabilities(x)
-            return matrix(pc, [n, combos.length])
-          },
-          score: (data) => {
-            const pred = toFlat(predict(data.x))
-            const truth = labelMatrix(data)
-            let hits = 0
-            for (let i = 0; i < truth.n; i++) {
-              let all = true
-              for (let j = 0; j < L; j++) if (pred[i * L + j] !== truth.data[i * L + j]) all = false
-              if (all) hits++
-            }
-            return hits / truth.n
-          },
+          ...verbs,
+          predict: (x) => chain(x).answers.predicted(),
+          ...(gives ? { predictProba: (x) => chain(x).answers.proba?.() as Tensor } : {}),
         }
       },
-      logs: { 'solver/problems': Log() },
     },
     hyper,
   )
+}
+
+/** The verbs of a fitted label powerset, and its queries as steps. */
+interface PowersetReading {
+  readonly verbs: LabelPowersetVerbs
+  /** Whether the base gives probabilities. */
+  readonly gives: boolean
+  readonly chain: Chain<LabelPowersetAnswers, PowersetPredictChannels>
+}
+
+function powersetReading(p: LabelPowersetParams, h: LabelPowersetHyper): PowersetReading {
+  const fitted = h.estimator.revive(p.models[0] as Json)
+  const combos = p.plan.combinations
+  const L = p.nLabels
+  const classes = fitted.classes ?? combos.map((_, i) => i)
+  const probabilities = (x: TensorLike): { readonly n: number; readonly p: Float64Array } => {
+    const pr = (fitted.predictProba as (x: TensorLike) => Tensor | undefined)?.(x)
+    if (pr === undefined) throw new OmaiError('value', 'labelPowerset: the base estimator has no predictProba')
+    const flat = toFlat(pr)
+    const k = pr.shape[1] ?? classes.length
+    const out = new Float64Array((flat.length / k) * combos.length)
+    for (let r = 0; r < flat.length / k; r++)
+      classes.forEach((cls, c) => {
+        out[r * combos.length + cls] = flat[r * k + c] ?? 0
+      })
+    return { n: flat.length / k, p: out }
+  }
+  const chosen = (x: TensorLike): number[] => toFlat((fitted.predict as (x: TensorLike) => Tensor)(x))
+  const labelled = (labels: readonly number[]): Tensor => {
+    const out = new Float64Array(labels.length * L)
+    labels.forEach((cls, r) => {
+      for (let j = 0; j < L; j++) out[r * L + j] = combos[cls]?.[j] ?? 0
+    })
+    return matrix(out, [labels.length, L])
+  }
+  const predict = (x: TensorLike): Tensor => labelled(chosen(x))
+  /** The probability of each label: the combinations that hold it, summed. */
+  const marginals = ({ n, p: pc }: ReturnType<typeof probabilities>): Tensor => {
+    const out = new Float64Array(n * L)
+    for (let r = 0; r < n; r++)
+      combos.forEach((combo, c) => {
+        for (let j = 0; j < L; j++)
+          out[r * L + j] = (out[r * L + j] ?? 0) + (pc[r * combos.length + c] ?? 0) * (combo[j] ?? 0)
+      })
+    return matrix(out, [n, L])
+  }
+  const gives = fitted.predictProba !== undefined
+  const chain: Chain<LabelPowersetAnswers, PowersetPredictChannels> = (x, step) => {
+    const labels = step('combination', () => chosen(x))
+    const combinations = step('probabilities', () => probabilities(x))
+    return {
+      answers: {
+        predicted: step('predicted', () => labelled(labels())),
+        ...(gives ? { proba: step('proba', () => marginals(combinations())) } : {}),
+      },
+      channels: {
+        'query/combination': step(
+          'query/combination',
+          () => fromStorage(Int32Array.from(labels()), [labels().length], 'int32') as Tensor<'int32'>,
+        ),
+        'query/combinations': step('query/combinations', () =>
+          gives ? (matrix(combinations().p, [combinations().n, combos.length]) as Tensor<'float64'>) : null,
+        ),
+      },
+    }
+  }
+  const verbs: LabelPowersetVerbs = {
+    nFeaturesIn: p.nFeatures,
+    predict,
+    predictProba: (x) => marginals(probabilities(x)),
+    predictCombinations: (x) => {
+      const { n, p: pc } = probabilities(x)
+      return matrix(pc, [n, combos.length])
+    },
+    score: (data) => {
+      const pred = toFlat(predict(data.x))
+      const truth = labelMatrix(data)
+      let hits = 0
+      for (let i = 0; i < truth.n; i++) {
+        let all = true
+        for (let j = 0; j < L; j++) if (pred[i * L + j] !== truth.data[i * L + j]) all = false
+        if (all) hits++
+      }
+      return hits / truth.n
+    },
+  }
+  return { verbs, gives, chain }
 }

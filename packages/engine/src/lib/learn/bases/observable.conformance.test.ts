@@ -12,7 +12,7 @@ import { untyped } from '../../../testing/untyped-estimators.ts'
 import { key, normal } from '../../random/index.ts'
 import { type Tensor, toArray, toFlat } from '../../tensor/index.ts'
 import { recorder, type Stepped } from '../../trace/index.ts'
-import { decisionTreeClassifier } from '../../trees/index.ts'
+import { decisionTreeClassifier, decisionTreeRegressor } from '../../trees/index.ts'
 import * as learn from '../index.ts'
 import { predefinedSplit } from '../model-selection/splitters.ts'
 import { fixedThresholdClassifier, tunedThresholdClassifierCV } from '../model-selection/threshold.ts'
@@ -37,6 +37,11 @@ const row = (name: string, make: () => unknown, data: learn.LearnData, rest: Par
   queries,
   ...rest,
 })
+
+/** A label matrix of two labels, and two targets. */
+const labelled: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => [a > 0 ? 1 : 0, b > 0 ? 1 : 0]) }
+const targets: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => [a - 2 * b, a * b]) }
+const regressor = decisionTreeRegressor({ maxDepth: 3 })
 
 const ROWS: readonly ChannelRow[] = [
   row('kNeighboursClassifier', () => learn.kNeighboursClassifier({ nNeighbors: 3 }), classes),
@@ -68,6 +73,20 @@ const ROWS: readonly ChannelRow[] = [
   row('tunedThresholdClassifierCV', () => tunedThresholdClassifierCV({ estimator: tree, cv: 3 }), wideClasses, {
     queries: wideQueries,
   }),
+  row('oneVsRest', () => learn.oneVsRest(tree), classes),
+  row('oneVsOne', () => learn.oneVsOne(tree), classes),
+  row('outputCode', () => learn.outputCode(tree), classes),
+  row('nestedDichotomies', () => learn.nestedDichotomies(tree), classes),
+  row('binaryRelevance', () => learn.binaryRelevance(tree), labelled),
+  row('classifierChain', () => learn.classifierChain(tree), labelled),
+  row('labelPowerset', () => learn.labelPowerset(tree), labelled, { atOnce: true }),
+  row('ensembleOfChains', () => learn.ensembleOfChains(tree, { nChains: 3 }), labelled),
+  row('rakel', () => learn.rakel(tree, { k: 2, nSets: 2 }), labelled),
+  row('independentOutputs', () => learn.independentOutputs('outputs', tree, 'classification'), labelled),
+  row('multiOutputClassifier', () => learn.multiOutputClassifier(tree), labelled),
+  row('multiOutputRegressor', () => learn.multiOutputRegressor(regressor), targets),
+  row('regressorChain', () => learn.regressorChain(regressor), targets),
+  row('mlKnn', () => learn.mlKnn({ k: 3 }), labelled),
   // A selector's query only keeps columns, so it has an answer and no channel behind it.
   row(
     'sequentialFeatureSelector',

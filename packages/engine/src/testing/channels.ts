@@ -86,6 +86,8 @@ export interface ChannelRow {
   readonly answers?: Readonly<Record<string, string>>
   /** The channels a fit records with nothing switched on: a network's training curves (default none). */
   readonly defaults?: readonly string[]
+  /** The fit ends as it starts (a single solve), so a timed one has no step. */
+  readonly atOnce?: boolean
 }
 
 const DEFAULT_SUM: Sum = {
@@ -248,7 +250,9 @@ export function describeChannels(rows: readonly ChannelRow[]): void {
         expect(readChannel(parseRun(exportRun(run)), standardChannels, 'timing').values).toEqual(spans)
       }
       if (model.session !== undefined)
-        expect(spansOf(fitted.observed).map((s) => s.label)).toEqual(expect.arrayContaining(['init', 'step']))
+        expect(spansOf(fitted.observed).map((s) => s.label)).toEqual(
+          expect.arrayContaining(row.atOnce === true ? ['init'] : ['init', 'step']),
+        )
       const labels = spansOf(q.observed).map((s) => s.label)
       const answers = answersOf(off)
       for (const [answer] of answers) expect(labels).toContain(answer)

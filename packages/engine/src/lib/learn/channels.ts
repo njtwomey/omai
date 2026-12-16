@@ -161,3 +161,113 @@ export interface ThresholdPredictChannels {
 export const THRESHOLD_PREDICT: ChannelTable<ThresholdPredictChannels> = {
   'query/score': onceChannel("the positive class's score of each query", valueTypes.float64(['queries'])),
 }
+
+/** What a fit of a reduction to binary problems can report, one value per problem solved. */
+export interface ProblemFitChannels {
+  readonly 'solver/problems': CountSteps
+}
+
+/** The fit channels of the multiclass, multilabel and multi-output reductions. */
+export const PROBLEM_FIT: ChannelTable<ProblemFitChannels> = {
+  'solver/problems': integer('binary problems solved so far'),
+}
+
+/** What lies behind the answer of a reduction over binary models. */
+export interface ProblemPredictChannels {
+  /** What each binary model says of each query, `values` `[queries, problems]`: a decision value or a probability. */
+  readonly 'query/problems': { readonly values: Tensor<'float64'> }
+}
+
+const problems = onceChannel(
+  'what each binary model says of each query',
+  valueTypes.record({ values: valueTypes.float64(['queries', 'problems']) }),
+)
+
+/** The predict channels of `oneVsRest` and `nestedDichotomies`. */
+export const PROBLEM_PREDICT: ChannelTable<ProblemPredictChannels> = { 'query/problems': problems }
+
+/** What lies behind the answer of `oneVsOne`. */
+export interface OneVsOnePredictChannels extends ProblemPredictChannels {
+  /** The votes each class got, `values` `[queries, classes]`. */
+  readonly 'query/votes': { readonly values: Tensor<'float64'> }
+  /** The votes with the confidences as tie-break, which the label is read from, `values` `[queries, classes]`. */
+  readonly 'query/score': { readonly values: Tensor<'float64'> }
+}
+
+const perClass = (description: string) =>
+  onceChannel(description, valueTypes.record({ values: valueTypes.float64(['queries', 'classes']) }))
+
+/** The predict channels of `oneVsOne`. */
+export const ONE_VS_ONE_PREDICT: ChannelTable<OneVsOnePredictChannels> = {
+  'query/problems': problems,
+  'query/votes': perClass('the votes each class got'),
+  'query/score': perClass('the votes with the confidences as tie-break, which the label is read from'),
+}
+
+/** What lies behind the answer of `outputCode`. */
+export interface OutputCodePredictChannels extends ProblemPredictChannels {
+  /** The distance of the confidences from each class's code word, `values` `[queries, classes]`. */
+  readonly 'query/distances': { readonly values: Tensor<'float64'> }
+}
+
+/** The predict channels of `outputCode`. */
+export const OUTPUT_CODE_PREDICT: ChannelTable<OutputCodePredictChannels> = {
+  'query/problems': problems,
+  'query/distances': perClass("the distance of the confidences from each class's code word"),
+}
+
+/** The predict channels of the multi-output models and chains. */
+export const OUTPUTS_PREDICT: ChannelTable<ProblemPredictChannels> = {
+  'query/problems': onceChannel(
+    'what each model gives the next of its chain, or predicts when there is none, in the order fitted',
+    valueTypes.record({ values: valueTypes.float64(['queries', 'problems']) }),
+  ),
+}
+
+/** What lies behind the answer of `labelPowerset`. */
+export interface PowersetPredictChannels {
+  /** The combination of labels the base chose for each query, an index into `params.plan.combinations`. */
+  readonly 'query/combination': Tensor<'int32'>
+  /** The probability of each combination `[queries, combinations]`; null when the base gives none. */
+  readonly 'query/combinations': Tensor<'float64'> | null
+}
+
+/** The predict channels of `labelPowerset`. */
+export const POWERSET_PREDICT: ChannelTable<PowersetPredictChannels> = {
+  'query/combination': onceChannel('the combination of labels the base chose', valueTypes.int32(['queries'])),
+  'query/combinations': onceChannel(
+    'the probability of each combination of labels',
+    valueTypes.nullable(valueTypes.float64(['queries', 'combinations'])),
+  ),
+}
+
+/** What lies behind the answer of `ensembleOfChains`. */
+export interface EnsembleOfChainsPredictChannels {
+  /** Each chain's label probabilities `[queries, members, labels]`; the answer's probabilities are their mean. */
+  readonly 'query/members': Tensor<'float64'>
+}
+
+/** The predict channels of `ensembleOfChains`. */
+export const ENSEMBLE_OF_CHAINS_PREDICT: ChannelTable<EnsembleOfChainsPredictChannels> = {
+  'query/members': onceChannel(
+    'the label probabilities of each chain',
+    valueTypes.float64(['queries', 'members', 'labels']),
+  ),
+}
+
+/** What lies behind the answer of `rakel`. */
+export interface RakelPredictChannels {
+  /** Each model's labels at their places among all labels `[queries, members, labels]`. */
+  readonly 'query/members': Tensor<'float64'>
+  /** The votes each label got `[queries, labels]`; the answer's probabilities are these over the label's coverage. */
+  readonly 'query/votes': Tensor<'float64'>
+}
+
+/** The predict channels of `rakel`. */
+export const RAKEL_PREDICT: ChannelTable<RakelPredictChannels> = {
+  'query/members': onceChannel(
+    'the labels each model gave, at their places among all labels',
+    valueTypes.float64(['queries', 'members', 'labels']),
+  ),
+  'query/votes': onceChannel('the votes each label got', valueTypes.float64(['queries', 'labels'])),
+}
