@@ -25,6 +25,7 @@ it where a finding overlaps and does not repeat it). Started 2026-12-15 with a p
 | [stochastic.md](stochastic.md)       | the `stochastic` round: the gaps (ST-F01 to ST-F08), the judgements and the open questions                                                                                                                           |
 | [fairness.md](fairness.md)           | the `fairness` round: the gaps (FA-F01 to FA-F06), the judgements and the open questions                                                                                                                             |
 | [fields.md](fields.md)               | the `fields` round: the gaps (FD-F01 to FD-F03)                                                                                                                                                                      |
+| [sketches.md](sketches.md)           | the `sketches` round: the gaps (SK-F01, SK-F02)                                                                                                                                                                      |
 
 ## 1. What an observable is here
 

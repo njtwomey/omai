@@ -332,6 +332,7 @@ export function skipListAlgorithm(options: SkipListAlgorithmOptions): Algorithm<
       }
     },
     done: (s) => (s.inserted >= keys.length ? 'completed' : undefined),
+    reason: () => `every key has been inserted (${keys.length})`,
     observe: (s) => ({
       metrics: {
         size: s.keys.length,
