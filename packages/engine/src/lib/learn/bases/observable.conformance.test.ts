@@ -6,7 +6,7 @@
 
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { type ChannelRow, describeChannels } from '../../../testing/channels.ts'
+import { type ChannelRow, describeChannels, type Sum } from '../../../testing/channels.ts'
 import { leastSquares } from '../../../testing/learn.ts'
 import { untyped } from '../../../testing/untyped-estimators.ts'
 import { key, normal } from '../../random/index.ts'
@@ -42,6 +42,27 @@ const row = (name: string, make: () => unknown, data: learn.LearnData, rest: Par
 const labelled: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => [a > 0 ? 1 : 0, b > 0 ? 1 : 0]) }
 const targets: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => [a - 2 * b, a * b]) }
 const regressor = decisionTreeRegressor({ maxDepth: 3 })
+
+/** The signs of the features, for the estimators of discrete features. */
+const signsOf = (rows: readonly (readonly number[])[]): number[][] => rows.map((r) => r.map((v) => (v > 0 ? 1 : 0)))
+const signs: learn.LearnData = { x: signsOf(x), y: classes.y as number[] }
+const signQueries = signsOf(queries)
+/** Two attributes of the three classes of `classes` and of one never seen. */
+const ATTRIBUTES = [
+  [0, 0],
+  [1, 0],
+  [0, 1],
+  [1, 1],
+]
+
+/** The score of each class is its intercept plus what each feature adds. */
+const scoreSum = (intercept: Sum['intercept']): Sum => ({
+  contributions: 'query/contributions',
+  score: 'query/score',
+  intercept,
+})
+/** A linear map of the row is what each feature adds. */
+const MAP_SUM: Sum = { contributions: 'query/contributions', score: 'transformed', intercept: () => 0 }
 
 const ROWS: readonly ChannelRow[] = [
   row('kNeighboursClassifier', () => learn.kNeighboursClassifier({ nNeighbors: 3 }), classes),
@@ -87,6 +108,27 @@ const ROWS: readonly ChannelRow[] = [
   row('multiOutputRegressor', () => learn.multiOutputRegressor(regressor), targets),
   row('regressorChain', () => learn.regressorChain(regressor), targets),
   row('mlKnn', () => learn.mlKnn({ k: 3 }), labelled),
+  row('discriminantAnalysis', () => learn.discriminantAnalysis(), classes, {
+    sums: [scoreSum((p) => p['intercept'] as number[])],
+  }),
+  row('kernelFisherDiscriminant', () => learn.kernelFisherDiscriminant(), classes),
+  row('naiveBayes', () => learn.naiveBayes(), classes, {
+    sums: [scoreSum((p) => (p['classCount'] as number[]).map((n) => Math.log(n / x.length)))],
+  }),
+  row('treeAugmentedNaiveBayes', () => learn.treeAugmentedNaiveBayes(), signs, {
+    queries: signQueries,
+    sums: [scoreSum((p) => p['logPrior'] as number[])],
+  }),
+  row('aode', () => learn.aode(), signs, { queries: signQueries }),
+  row('nearestCentroid', () => learn.nearestCentroid(), classes),
+  row('prototypeClassifier', () => learn.prototypeClassifier(), classes),
+  row('attributeClassifier', () => learn.attributeClassifier({ attributes: ATTRIBUTES, estimator: tree }), classes),
+  row('largeMarginNearestNeighbour', () => learn.largeMarginNearestNeighbour({ maxIter: 4 }), classes, {
+    sums: [MAP_SUM],
+  }),
+  row('neighbourhoodComponentsAnalysis', () => learn.neighbourhoodComponentsAnalysis({ maxIter: 4 }), classes, {
+    sums: [MAP_SUM],
+  }),
   // A selector's query only keeps columns, so it has an answer and no channel behind it.
   row(
     'sequentialFeatureSelector',
@@ -194,5 +236,30 @@ describe('the feature selection wrappers', () => {
     )
     expect(toFlat((fitted.observed['score'] as Stepped<Tensor>).values)).toEqual(traced)
     expect(fitted.query(wideQueries).transformed.shape).toEqual([5, 2])
+  })
+})
+
+describe('what lies behind a probabilistic classifier', () => {
+  it('is the distances under a class covariance, and the parents AODE averages over', () => {
+    const quadratic = learn.discriminantAnalysis({ covariance: 'class' }).fit(classes).query(queries)
+    const observed = learn
+      .discriminantAnalysis({ covariance: 'class' })
+      .withObservables({ predict: 'all' })
+      .fit(classes)
+      .query(queries).observed
+    expect(observed['query/contributions']).toBeNull()
+    expect((observed['query/distances'] as Tensor).shape).toEqual([5, 3])
+    expect(quadratic.observed).toEqual({})
+
+    const counted = learn.aode({ minCount: 1 }).withObservables({ predict: 'all' }).fit(signs).query(signQueries)
+    const { values: terms } = counted.observed['query/terms'] as { readonly values: Tensor }
+    const { values: score } = counted.observed['query/score'] as { readonly values: Tensor }
+    const parents = toArray(counted.observed['query/parents'] as Tensor) as boolean[][]
+    for (const [i, row] of (toArray(terms) as number[][][]).entries())
+      for (const c of [0, 1, 2]) {
+        const used = row.filter((_, j) => parents[i]?.[j]).map((t) => t[c] as number)
+        const mean = used.reduce((total, t) => total + Math.exp(t), 0) / used.length
+        expect((toArray(score) as number[][])[i]?.[c]).toBeCloseTo(Math.log(mean), 10)
+      }
   })
 })

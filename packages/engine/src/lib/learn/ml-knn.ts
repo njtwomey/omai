@@ -33,16 +33,10 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import {
-  type ChannelTable,
-  type CountSteps,
-  onceChannel,
-  steps as querySteps,
-  stepChannels,
-  valueTypes,
-} from '../trace/index.ts'
+import { type ChannelTable, onceChannel, steps as querySteps, valueTypes } from '../trace/index.ts'
 import { prefixOf, type RowsState, rowsAlgorithm } from './_classify.ts'
 import { type Chain, type ObservableEstimator, observable } from './bases/observable.ts'
+import { ROWS_FIT, type RowsFitChannels } from './channels.ts'
 import type { LearnData } from './estimator.ts'
 import { K_CLASSIFIER_CHANNELS, type Neighbours } from './neighbours.ts'
 import { matrixView, rowsOf } from './validation.ts'
@@ -81,21 +75,11 @@ export interface MlKnnAnswers {
   readonly proba: Tensor
 }
 
-/** What a fit of ML-kNN can report. */
-export interface MlKnnFitChannels {
-  /** The training rows held in memory after each step. */
-  readonly 'solver/rows': CountSteps
-}
-
 /** What a query of ML-kNN can report. */
 export interface MlKnnPredictChannels {
   readonly 'query/neighbours': Neighbours
   /** How many of the neighbours carry each label `[queries, labels]`. */
   readonly 'query/counts': Tensor<'float64'>
-}
-
-const ML_KNN_FIT: ChannelTable<MlKnnFitChannels> = {
-  'solver/rows': stepChannels.integer('training rows held in memory', 'higher'),
 }
 
 const ML_KNN_PREDICT: ChannelTable<MlKnnPredictChannels> = {
@@ -114,7 +98,7 @@ export type MlKnnEstimator = ObservableEstimator<
   MlKnnVerbs,
   never,
   MlKnnAnswers,
-  MlKnnFitChannels,
+  RowsFitChannels,
   MlKnnPredictChannels
 >
 
@@ -305,11 +289,11 @@ export function mlKnn(hyper: Partial<MlKnnHyper> = {}): MlKnnEstimator {
     MlKnnVerbs,
     never,
     MlKnnAnswers,
-    MlKnnFitChannels,
+    RowsFitChannels,
     MlKnnPredictChannels
   >(
     {
-      channels: { fit: ML_KNN_FIT, predict: ML_KNN_PREDICT },
+      channels: { fit: ROWS_FIT, predict: ML_KNN_PREDICT },
       chain: (p, h) => reading(p, h).chain,
       name: 'ml-knn',
       kind: 'other',

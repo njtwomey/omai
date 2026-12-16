@@ -138,13 +138,17 @@ function seriesOf(value: unknown): unknown[] {
 const numbers = (v: unknown): number[] => toFlat(asTensor(v as TensorLike))
 
 /** `contributions` summed over the features, plus the intercept, against the score. */
+/** The tensor of a channel written as `{ values }`, for values that may not be finite. */
+const unwrapped = (value: unknown): unknown =>
+  typeof value === 'object' && value !== null && 'values' in value ? (value as { values: unknown }).values : value
+
 function checkSum(sum: Sum, q: ReturnType<Fitted['query']>, params: Fitted['params']): void {
-  const contributions = q.observed[sum.contributions]
+  const contributions = unwrapped(q.observed[sum.contributions])
   if (contributions === null || contributions === undefined) return
   const { shape } = contributions as { readonly shape: readonly number[] }
   const [queries = 0, features = 0, outputs = 1] = shape
   const values = numbers(contributions)
-  const score = numbers(q.observed[sum.score] ?? q[sum.score])
+  const score = numbers(unwrapped(q.observed[sum.score] ?? q[sum.score]))
   const given = sum.intercept(params)
   expect(score.length, sum.score).toBe(queries * outputs)
   for (let q = 0; q < queries; q++)

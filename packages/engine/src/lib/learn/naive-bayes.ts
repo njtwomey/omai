@@ -11,17 +11,19 @@
 import { logSumExpOf } from '../base/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { type Algorithm, type Contract, channels, defineContract, stateFromJson, stateToJson } from '../trace/index.ts'
+import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from './_classify.ts'
+import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
 import {
-  type Algorithm,
-  type Contract,
-  channels,
-  defineContract,
-  Log,
-  stateFromJson,
-  stateToJson,
-} from '../trace/index.ts'
-import { classifierFromScores, type ScoreClassifierVerbs } from './_classify.ts'
-import { type IterativeEstimator, iterative } from './bases/index.ts'
+  AODE_PREDICT,
+  type AodePredictChannels,
+  NAIVE_BAYES_PREDICT,
+  type NaiveBayesPredictChannels,
+  PREQUENTIAL_FIT,
+  type PrequentialFitChannels,
+  TREE_FIT,
+  type TreeFitChannels,
+} from './channels.ts'
 import type { LearnData } from './estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, rowsOf, sampleWeightsOf, targetVector } from './validation.ts'
 
@@ -273,7 +275,47 @@ function scorer(p: NaiveBayesParams, h: NaiveBayesHyper): FeatureScores {
   }
 }
 
-function naiveBayesVerbs(p: NaiveBayesParams, h: NaiveBayesHyper): NaiveBayesVerbs {
+/** A query of a classifier whose score is a prior plus one term per feature. */
+function additiveChain(
+  classes: readonly number[],
+  d: number,
+  who: string,
+  scores: (m: MatrixView) => Float64Array,
+  term: (m: MatrixView, i: number, c: number, j: number) => number,
+): Chain<ClassifierAnswers, NaiveBayesPredictChannels> {
+  const k = classes.length
+  const terms = (m: MatrixView): Float64Array => {
+    const out = new Float64Array(m.n * d * k)
+    for (let i = 0; i < m.n; i++)
+      for (let j = 0; j < d; j++) for (let c = 0; c < k; c++) out[(i * d + j) * k + c] = term(m, i, c, j)
+    return out
+  }
+  return (x, step) => {
+    const rows = step('rows', () => matrixView(x, who, { nFeatures: d }))
+    const scored = step('score', () => scores(rows()))
+    return {
+      answers: scoredAnswers(classes, step, scored),
+      channels: {
+        'query/contributions': step('query/contributions', () => ({
+          values: fromStorage(terms(rows()), [rows().n, d, k], 'float64') as Tensor<'float64'>,
+        })),
+        'query/score': step('query/score', () => ({
+          values: fromStorage(scored(), [rows().n, k], 'float64') as Tensor<'float64'>,
+        })),
+      },
+    }
+  }
+}
+
+/** The scores of naive Bayes, `[n, k]`, its term per feature, and the log prior of each class. */
+function naiveBayesScores(
+  p: NaiveBayesParams,
+  h: NaiveBayesHyper,
+): {
+  readonly logPrior: number[]
+  readonly term: FeatureScores
+  readonly scores: (m: MatrixView) => Float64Array
+} {
   const k = p.classes.length
   const d = p.nFeatures
   const logPrior = logPriorOf(p, h)
@@ -290,7 +332,14 @@ function naiveBayesVerbs(p: NaiveBayesParams, h: NaiveBayesHyper): NaiveBayesVer
       }
     return out
   }
-  const base = classifierFromScores(p.classes, d, useScores, 'naiveBayes')
+  return { logPrior, term: score, scores: useScores }
+}
+
+function naiveBayesVerbs(p: NaiveBayesParams, h: NaiveBayesHyper): NaiveBayesVerbs {
+  const k = p.classes.length
+  const d = p.nFeatures
+  const { logPrior, term: score, scores } = naiveBayesScores(p, h)
+  const base = classifierFromScores(p.classes, d, scores, 'naiveBayes')
   return {
     ...base,
     classLogPrior: logPrior,
@@ -409,6 +458,21 @@ const NB_DEFAULTS: NaiveBayesHyper = {
 }
 
 /**
+ * `naiveBayes` with typed observables: a query reports each feature's log likelihood under each class. Nothing is
+ * recorded unless switched on.
+ */
+export type NaiveBayesEstimator = ObservableEstimator<
+  NaiveBayesHyper,
+  NaiveBayesState,
+  NaiveBayesParams,
+  NaiveBayesVerbs,
+  never,
+  ClassifierAnswers,
+  PrequentialFitChannels,
+  NaiveBayesPredictChannels
+>
+
+/**
  * Naive Bayes (`sklearn.naive_bayes`): features independent given the class, five families for the feature
  * likelihoods. `gaussian` fits a mean and variance per class and feature (with `varSmoothing` of the largest variance
  * added); `multinomial` counts, `bernoulli` binarised presence, `categorical` integer codes, each smoothed by `alpha`;
@@ -427,11 +491,23 @@ const NB_DEFAULTS: NaiveBayesHyper = {
  * toFlat(nb.predict([[4, 0], [0, 4]])) // => [0, 1]
  * ```
  */
-export function naiveBayes(
-  hyper: Partial<NaiveBayesHyper> = {},
-): IterativeEstimator<NaiveBayesHyper, NaiveBayesState, NaiveBayesParams, NaiveBayesVerbs> {
-  return iterative<NaiveBayesHyper, NaiveBayesState, NaiveBayesParams, NaiveBayesVerbs>(
+export function naiveBayes(hyper: Partial<NaiveBayesHyper> = {}): NaiveBayesEstimator {
+  return observable<
+    NaiveBayesHyper,
+    NaiveBayesState,
+    NaiveBayesParams,
+    NaiveBayesVerbs,
+    never,
+    ClassifierAnswers,
+    PrequentialFitChannels,
+    NaiveBayesPredictChannels
+  >(
     {
+      channels: { fit: PREQUENTIAL_FIT, predict: NAIVE_BAYES_PREDICT },
+      chain: (p, h) => {
+        const { scores, term } = naiveBayesScores(p, h)
+        return additiveChain(p.classes, p.nFeatures, 'naiveBayes', scores, term)
+      },
       name: 'naive-bayes',
       kind: 'classifier',
       defaults: NB_DEFAULTS,
@@ -446,7 +522,6 @@ export function naiveBayes(
       maxSteps: (_h, data) => rowsOf(data.x),
       params: (s) => s.stats,
       verbs: naiveBayesVerbs,
-      logs: { 'solver/rows': Log(), 'solver/accuracy': Log(), 'solver/logLoss': Log() },
     },
     { ...NB_DEFAULTS, ...hyper },
   )
@@ -731,30 +806,33 @@ function tanParams(s: DiscreteCounts, edges: readonly TreeEdge[], alpha: number)
   }
 }
 
-function tanVerbs(p: TanParams): ScoreClassifierVerbs & { readonly edges: readonly TreeEdge[] } {
+/** The term of feature `j` in the score of class `c` for row `i`: its probability given the class and its parent. */
+function tanTerm(p: TanParams, m: MatrixView, i: number, c: number, j: number): number {
+  const d = p.nCategories.length
+  const v = Math.round(m.data[i * d + j] ?? 0)
+  const pa = p.parent[j] ?? -1
+  const u = pa < 0 ? 0 : Math.round(m.data[i * d + pa] ?? 0)
+  // A value never seen in training says nothing: the uniform distribution over the feature's values.
+  return p.logCpt[j]?.[c]?.[u]?.[v] ?? -Math.log(p.nCategories[j] ?? 1)
+}
+
+/** The scores of a tree-augmented naive Bayes, `[n, k]`. */
+function tanScores(p: TanParams, m: MatrixView): Float64Array {
   const d = p.nCategories.length
   const k = p.classes.length
-  const base = classifierFromScores(
-    p.classes,
-    d,
-    (m) => {
-      const out = new Float64Array(m.n * k)
-      for (let i = 0; i < m.n; i++)
-        for (let c = 0; c < k; c++) {
-          let s = p.logPrior[c] ?? 0
-          for (let j = 0; j < d; j++) {
-            const v = Math.round(m.data[i * d + j] ?? 0)
-            const pa = p.parent[j] ?? -1
-            const u = pa < 0 ? 0 : Math.round(m.data[i * d + pa] ?? 0)
-            // A value never seen in training says nothing: the uniform distribution over the feature's values.
-            s += p.logCpt[j]?.[c]?.[u]?.[v] ?? -Math.log(p.nCategories[j] ?? 1)
-          }
-          out[i * k + c] = s
-        }
-      return out
-    },
-    'treeAugmentedNaiveBayes',
-  )
+  const out = new Float64Array(m.n * k)
+  for (let i = 0; i < m.n; i++)
+    for (let c = 0; c < k; c++) {
+      let s = p.logPrior[c] ?? 0
+      for (let j = 0; j < d; j++) s += tanTerm(p, m, i, c, j)
+      out[i * k + c] = s
+    }
+  return out
+}
+
+function tanVerbs(p: TanParams): ScoreClassifierVerbs & { readonly edges: readonly TreeEdge[] } {
+  const d = p.nCategories.length
+  const base = classifierFromScores(p.classes, d, (m) => tanScores(p, m), 'treeAugmentedNaiveBayes')
   return { ...base, edges: p.edges }
 }
 
@@ -850,6 +928,21 @@ export function tanAlgorithm(
 }
 
 /**
+ * `treeAugmentedNaiveBayes` with typed observables: a query reports each feature's term in each class's score. Nothing
+ * is recorded unless switched on.
+ */
+export type TreeAugmentedEstimator = ObservableEstimator<
+  DiscreteBayesHyper,
+  TanState,
+  TanParams,
+  ScoreClassifierVerbs & { readonly edges: readonly TreeEdge[] },
+  never,
+  ClassifierAnswers,
+  TreeFitChannels,
+  NaiveBayesPredictChannels
+>
+
+/**
  * Tree-augmented naive Bayes on integer-coded features: naive Bayes whose features may each depend on one other
  * feature, the dependences forming the spanning tree of greatest conditional mutual information. The fit is
  * {@link tanAlgorithm} (one edge per step), so a session shows the structure growing and the accuracy against naive
@@ -869,11 +962,27 @@ export function tanAlgorithm(
  * toFlat(treeAugmentedNaiveBayes().fit({ x, y }).predict(x)) // => [0, 1, 1, 0, 0, 1, 1, 0]
  * ```
  */
-export function treeAugmentedNaiveBayes(
-  hyper: Partial<DiscreteBayesHyper> = {},
-): IterativeEstimator<DiscreteBayesHyper, TanState, TanParams, ReturnType<typeof tanVerbs>, never> {
-  return iterative<DiscreteBayesHyper, TanState, TanParams, ReturnType<typeof tanVerbs>, never>(
+export function treeAugmentedNaiveBayes(hyper: Partial<DiscreteBayesHyper> = {}): TreeAugmentedEstimator {
+  return observable<
+    DiscreteBayesHyper,
+    TanState,
+    TanParams,
+    ReturnType<typeof tanVerbs>,
+    never,
+    ClassifierAnswers,
+    TreeFitChannels,
+    NaiveBayesPredictChannels
+  >(
     {
+      channels: { fit: TREE_FIT, predict: NAIVE_BAYES_PREDICT },
+      chain: (p) =>
+        additiveChain(
+          p.classes,
+          p.nCategories.length,
+          'treeAugmentedNaiveBayes',
+          (m) => tanScores(p, m),
+          (m, i, c, j) => tanTerm(p, m, i, c, j),
+        ),
       name: 'tree-augmented-naive-bayes',
       kind: 'classifier',
       defaults: DISCRETE_DEFAULTS,
@@ -884,7 +993,6 @@ export function treeAugmentedNaiveBayes(
       params: (s, data, h) => tanParams(countsOf(data, h.minCategories ?? 0), s.edges, h.alpha),
       verbs: tanVerbs,
       contract: (): Contract<TanState, never> => defineContract({}),
-      logs: { 'solver/edges': Log(), 'solver/weight': Log() },
     },
     { ...DISCRETE_DEFAULTS, ...hyper },
   )
@@ -907,7 +1015,11 @@ export interface AodeVerbs extends ScoreClassifierVerbs {
   readonly partialFit: (x: TensorLike, y: TensorLike, weights?: TensorLike) => AodeParams
 }
 
-function aodeScores(s: DiscreteCounts, h: DiscreteBayesHyper): (m: MatrixView) => Float64Array {
+function aodeScores(
+  s: DiscreteCounts,
+  h: DiscreteBayesHyper,
+  visit?: (row: number, c: number, parent: number, term: number) => void,
+): (m: MatrixView) => Float64Array {
   const d = s.nCategories.length
   const k = s.classes.length
   const n = s.classCount.reduce((a, b) => a + b, 0)
@@ -945,12 +1057,48 @@ function aodeScores(s: DiscreteCounts, h: DiscreteBayesHyper): (m: MatrixView) =
             const ncij = inRange[j] === true ? pairCount(s, i, j, c, v[i] ?? 0, v[j] ?? 0) : 0
             t += Math.log((ncij + alpha / vj) / (nci + alpha))
           }
+          visit?.(r, c, i, t)
           return t
         })
         out[r * k + c] = logSumExpOf(terms) - Math.log(terms.length)
       }
     }
     return out
+  }
+}
+
+/** A query of AODE: each parent's joint with the class, their mean, and the answers read from it. */
+function aodeChain(p: AodeParams, h: DiscreteBayesHyper): Chain<ClassifierAnswers, AodePredictChannels> {
+  const d = p.nCategories.length
+  const k = p.classes.length
+  return (x, step) => {
+    const rows = step('rows', () => matrixView(x, 'aode', { nFeatures: d }))
+    const evaluated = step('score', () => {
+      const { n } = rows()
+      const terms = new Float64Array(n * d * k).fill(Number.NEGATIVE_INFINITY)
+      const parents = new Uint8Array(n * d)
+      const scores = aodeScores(p, h, (r, c, i, t) => {
+        terms[(r * d + i) * k + c] = t
+        parents[r * d + i] = 1
+      })(rows())
+      return { scores, terms, parents }
+    })
+    const scored = step('scores', () => evaluated().scores)
+    return {
+      answers: scoredAnswers(p.classes, step, scored),
+      channels: {
+        'query/parents': step(
+          'query/parents',
+          () => fromStorage(evaluated().parents, [rows().n, d], 'bool') as Tensor<'bool'>,
+        ),
+        'query/terms': step('query/terms', () => ({
+          values: fromStorage(evaluated().terms, [rows().n, d, k], 'float64') as Tensor<'float64'>,
+        })),
+        'query/score': step('query/score', () => ({
+          values: fromStorage(scored(), [rows().n, k], 'float64') as Tensor<'float64'>,
+        })),
+      },
+    }
   }
 }
 
@@ -1022,6 +1170,21 @@ function aodeAlgorithm(data: LearnData, h: DiscreteBayesHyper): Algorithm<AodeSt
 }
 
 /**
+ * `aode` with typed observables: a query reports the parents and each one's joint with the class. Nothing is recorded
+ * unless switched on.
+ */
+export type AodeEstimator = ObservableEstimator<
+  DiscreteBayesHyper,
+  AodeState,
+  AodeParams,
+  AodeVerbs,
+  never,
+  ClassifierAnswers,
+  PrequentialFitChannels,
+  AodePredictChannels
+>
+
+/**
  * Averaged one-dependence estimators (Webb, Boughton and Wang) on integer-coded features: the class posterior is
  * proportional to the average, over every feature `x_i` seen at least `minCount` times, of the one-dependence
  * estimator `P(c, x_i) prod_{j != i} P(x_j | c, x_i)` in which every feature depends on `x_i` as well as the class.
@@ -1042,11 +1205,20 @@ function aodeAlgorithm(data: LearnData, h: DiscreteBayesHyper): Algorithm<AodeSt
  * toFlat(aode({ alpha: 0.1 }).fit({ x, y }).predict(x)) // => [0, 1, 1, 0, 0, 1, 1, 0]
  * ```
  */
-export function aode(
-  hyper: Partial<DiscreteBayesHyper> = {},
-): IterativeEstimator<DiscreteBayesHyper, AodeState, AodeParams, AodeVerbs> {
-  return iterative<DiscreteBayesHyper, AodeState, AodeParams, AodeVerbs>(
+export function aode(hyper: Partial<DiscreteBayesHyper> = {}): AodeEstimator {
+  return observable<
+    DiscreteBayesHyper,
+    AodeState,
+    AodeParams,
+    AodeVerbs,
+    never,
+    ClassifierAnswers,
+    PrequentialFitChannels,
+    AodePredictChannels
+  >(
     {
+      channels: { fit: PREQUENTIAL_FIT, predict: AODE_PREDICT },
+      chain: aodeChain,
       name: 'aode',
       kind: 'classifier',
       defaults: DISCRETE_DEFAULTS,
@@ -1056,7 +1228,6 @@ export function aode(
       maxSteps: (_h, data) => rowsOf(data.x),
       params: (s) => s.stats,
       verbs: aodeVerbs,
-      logs: { 'solver/rows': Log(), 'solver/accuracy': Log(), 'solver/logLoss': Log() },
     },
     { ...DISCRETE_DEFAULTS, ...hyper },
   )
