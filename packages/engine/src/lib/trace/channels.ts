@@ -1,0 +1,362 @@
+/**
+ * Typed channels over the log contract: what a model reports, declared once as a `ChannelTable`, switched on by name.
+ * From a table come the contract's sources (a number is a scalar path, a tensor a tensor path, anything else a message),
+ * the catalogue (`channelInfo`), the writer an algorithm logs through (nothing is computed for a path nobody asked for),
+ * the subscription a choice of channels stands for, and the reader that gives a channel back from a tape with its
+ * declared type, checked. This is not a second log: it is the log contract with a type on each path.
+ *
+ * @index structure Typed, opt-in channels: declare, switch on, read back.
+ */
+
+import { type Json, OmaiError } from '../base/index.ts'
+import { type DType, fromStorage, isTensor, type Tensor } from '../tensor/index.ts'
+import {
+  type Contract,
+  Log,
+  type LogSpec,
+  matchesPath,
+  message,
+  type Source,
+  type Subscription,
+  scalar,
+  tensor,
+} from './contract.ts'
+import type { Run } from './events.ts'
+import type { LogContext } from './logging.ts'
+import { messages, metricSeries, tensorSeries } from './query.ts'
+import { stateFromJson, stateToJson } from './serialise.ts'
+import {
+  type ChannelDecl,
+  type ChannelTable,
+  type Stepped,
+  type ValueType,
+  valueProblem,
+  type Written,
+} from './shapes.ts'
+
+/** When a channel is written: while fitting, or while predicting. */
+export type ChannelPhase = 'fit' | 'predict'
+
+/** One entry of a model's catalogue of channels. */
+export interface ChannelInfo {
+  readonly name: string
+  readonly phase: ChannelPhase
+  readonly written: 'once' | 'perStep'
+  readonly description: string
+  /** The type of one written value: dtype, named dimensions, fields. Plain data. */
+  readonly type: ValueType
+}
+
+/** A choice for one channel: on or off, and for a series a `Log` to thin it. */
+export type ChannelChoice<T> = T extends Stepped<unknown> ? boolean | LogSpec : boolean
+
+/** Which channels of one phase to record: a choice per name, or `'all'`. Nothing is recorded for a name left out. */
+export type ChannelChoices<V> = 'all' | { readonly [N in keyof V]?: ChannelChoice<V[N]> }
+
+/** The intersection that makes a name outside `V` a compile error in an inferred choice. */
+export type NoOtherNames<S, V> = S extends object ? Readonly<Record<Exclude<keyof S, keyof V>, never>> : unknown
+
+/**
+ * The channels a choice `S` puts on a result: those switched on with their types, those off absent, and those whose
+ * switch is only known at run time (a `boolean`) possibly `undefined`.
+ */
+export type Chosen<V, S> = [S] extends ['all']
+  ? V
+  : {
+      readonly [N in keyof V as N extends keyof S
+        ? [S[N]] extends [false | undefined]
+          ? never
+          : N
+        : never]: N extends keyof S ? ([S[N]] extends [true | LogSpec] ? V[N] : V[N] | undefined) : never
+    }
+
+const entries = <V>(table: ChannelTable<V>): readonly (readonly [string, ChannelDecl])[] =>
+  Object.entries(table as Readonly<Record<string, ChannelDecl>>)
+
+/**
+ * The catalogue of a channel table: name, phase, how often, description and type of each channel.
+ *
+ * @param phase - When these channels are written.
+ * @param table - The channels.
+ * @returns One entry per channel, plain data.
+ * @example
+ * ```ts
+ * import { channelInfo, onceChannel, valueTypes } from 'omai-engine/trace'
+ * const table = { 'query/leaf': onceChannel('the leaf of each query', valueTypes.int32(['queries'])) }
+ * channelInfo('predict', table).map((c) => c.name) // => ['query/leaf']
+ * ```
+ */
+export function channelInfo<V>(phase: ChannelPhase, table: ChannelTable<V>): readonly ChannelInfo[] {
+  return entries(table).map(([name, d]) => ({
+    name,
+    phase,
+    written: d.written,
+    description: d.description,
+    type: d.type,
+  }))
+}
+
+const sourceOf = (d: ChannelDecl): Source<never> => {
+  const { type, description } = d
+  const own = { description, declared: d, ...(d.from === undefined ? {} : { from: d.from }) }
+  if (type.kind === 'number' || type.kind === 'boolean')
+    return scalar({ ...own, ...(d.direction === undefined ? {} : { direction: d.direction }) })
+  if (type.kind === 'tensor') return tensor({ ...own, role: 'output', shape: type.dims })
+  const fields = type.kind === 'record' ? type.fields : type.kind === 'either' ? type.whenFalse.fields : undefined
+  const payload =
+    fields === undefined
+      ? undefined
+      : Object.fromEntries(
+          Object.entries(fields).map(([field, of]) => [field, 'description' in of ? of.description : '']),
+        )
+  return message({ ...own, ...(payload === undefined ? {} : { payload }) })
+}
+
+/**
+ * The contract paths of a channel table, to spread into a method's contract: a number or flag is a scalar path, a
+ * tensor a tensor path, anything else a message path with its fields as the payload.
+ *
+ * @param table - The channels.
+ * @returns The sources by path.
+ * @example
+ * ```ts
+ * import { channelSources, stepChannel, valueTypes } from 'omai-engine/trace'
+ * channelSources({ 'tree/leaves': stepChannel('leaves so far', valueTypes.integer()) })['tree/leaves'].kind // => 'scalar'
+ * ```
+ */
+export function channelSources<V>(table: ChannelTable<V>): Contract<never, keyof V & string> {
+  return Object.fromEntries(entries(table).map(([name, d]) => [name, sourceOf(d)])) as Contract<never, keyof V & string>
+}
+
+/**
+ * The value of a channel as the log holds it: a number, flag or tensor as it is, anything else as JSON with its tensors
+ * (and non-finite numbers) encoded.
+ *
+ * @param type - The channel's value type.
+ * @param value - The value.
+ * @returns What to log.
+ * @example
+ * ```ts
+ * import { logged, valueTypes } from 'omai-engine/trace'
+ * logged(valueTypes.record({ x: valueTypes.real() }), { x: Number.NaN }) // => { x: { $number: 'nan' } }
+ * ```
+ */
+export function logged(type: ValueType, value: unknown): number | boolean | Tensor | Json {
+  if (type.kind === 'number' || type.kind === 'boolean') return value as number | boolean
+  if (type.kind === 'tensor') return value as Tensor
+  return stateToJson(value)
+}
+
+/** Writes channels of a table into a log context. */
+export type ChannelWriter<V> = <N extends keyof V & string>(name: N, value: () => Written<V[N]>) => void
+
+/**
+ * The writer of a table into a log context: `write(name, value)` calls `value` only when the path is subscribed and due,
+ * so a channel that is off costs one lookup. The name and the value's shape are checked by the compiler.
+ *
+ * @param ctx - The log context of the step.
+ * @param table - The channels.
+ * @returns The writer.
+ * @example
+ * ```ts
+ * import { channelWriter, defaultLogContext, recorder, startRun, stepChannel, valueTypes } from 'omai-engine/trace'
+ * const rec = recorder()
+ * const ctx = defaultLogContext(startRun(rec, { name: 'x', seed: 0, config: {} }), 0)
+ * channelWriter(ctx, { 'a/n': stepChannel('a count', valueTypes.integer()) })('a/n', () => 3)
+ * rec.events.at(-1)?.type // => 'metric'
+ * ```
+ */
+export function channelWriter<V>(ctx: Pick<LogContext, 'wants' | 'log'>, table: ChannelTable<V>): ChannelWriter<V> {
+  const declared = table as Readonly<Record<string, ChannelDecl>>
+  return (name, value) => {
+    if (!ctx.wants(name)) return
+    const d = declared[name]
+    if (d !== undefined) ctx.log(name, logged(d.type, value()))
+  }
+}
+
+/**
+ * The names a choice switches on, with the `Log` of each. Values are always kept in full.
+ *
+ * @param table - The channels.
+ * @param choices - The choice (`undefined`: nothing).
+ * @param who - The model, for messages.
+ * @returns The subscription of the channels switched on.
+ * @throws OmaiError with code `value` for a name the table does not have.
+ * @example
+ * ```ts
+ * import { channelLogs, onceChannel, valueTypes } from 'omai-engine/trace'
+ * const table = { 'query/leaf': onceChannel('the leaf', valueTypes.int32(['queries'])) }
+ * Object.keys(channelLogs(table, 'all', 'tree')) // => ['query/leaf']
+ * Object.keys(channelLogs(table, { 'query/leaf': false }, 'tree')) // => []
+ * ```
+ */
+export function channelLogs<V>(
+  table: ChannelTable<V>,
+  choices: ChannelChoices<V> | undefined,
+  who: string,
+): Readonly<Record<string, LogSpec>> {
+  const out: Record<string, LogSpec> = {}
+  if (choices === undefined) return out
+  const names = entries(table).map(([name]) => name)
+  if (choices !== 'all') {
+    const unknown = Object.keys(choices).find((name) => !names.includes(name))
+    if (unknown !== undefined)
+      throw new OmaiError(
+        'value',
+        `${who}: no channel '${unknown}' (there ${names.length === 1 ? 'is' : 'are'} ${names.join(', ')})`,
+      )
+  }
+  for (const name of names) {
+    const choice = choices === 'all' ? true : (choices as Readonly<Record<string, boolean | LogSpec | undefined>>)[name]
+    if (choice === undefined || choice === false) continue
+    out[name] = choice === true ? Log({ detail: 'full' }) : { ...choice, detail: 'full' }
+  }
+  return out
+}
+
+/**
+ * Whether a subscription asks for a path: what tells a channel that was never written from one that was not recorded.
+ *
+ * @param logs - A subscription.
+ * @param path - The path.
+ * @returns `true` for `all`, `defaults` and a map with the path or a pattern over it.
+ * @example
+ * ```ts
+ * import { asksFor, Log } from 'omai-engine/trace'
+ * ;[asksFor({ 'tree/*': Log() }, 'tree/leaves'), asksFor('off', 'tree/leaves')] // => [true, false]
+ * ```
+ */
+export function asksFor(logs: Subscription, path: string): boolean {
+  if (typeof logs === 'string') return logs !== 'off'
+  return Object.keys(logs).some((key) => matchesPath(key, path))
+}
+
+function tensorOf(values: readonly number[], shape: readonly number[], dtype: DType, name: string): Tensor {
+  if (dtype === 'float64') return fromStorage(Float64Array.from(values), [...shape], 'float64') as Tensor
+  if (!values.every(Number.isInteger))
+    throw new OmaiError('schema', `${name}: the tape holds a ${dtype} that is not whole`)
+  if (dtype === 'int32') return fromStorage(Int32Array.from(values), [...shape], 'int32') as unknown as Tensor
+  if (dtype === 'bool') return fromStorage(Uint8Array.from(values), [...shape], 'bool') as unknown as Tensor
+  return fromStorage(Float32Array.from(values), [...shape], 'float32') as unknown as Tensor
+}
+
+/** The values a channel's path holds on a run, each with its step. */
+function recorded(
+  run: Run,
+  name: string,
+  type: ValueType,
+): { readonly steps: readonly number[]; readonly values: readonly unknown[] } {
+  const root = run.events.find((e) => e.type === 'run')?.runId
+  if (type.kind === 'number' || type.kind === 'boolean') {
+    const series = metricSeries(run, name, root)
+    return { steps: series.steps, values: type.kind === 'number' ? series.values : series.values.map((v) => v !== 0) }
+  }
+  if (type.kind === 'tensor') {
+    const events = tensorSeries(run, name, root)
+    return {
+      steps: events.map((e) => e.step),
+      values: events.map((e) => {
+        if (isTensor(e.values)) return e.values
+        if (e.values === undefined || e.indices !== undefined)
+          throw new OmaiError(
+            'value',
+            `${name}: the tape holds a summary, not the values; ask for it with Log({ detail: 'full' })`,
+          )
+        return tensorOf(e.values, e.shape, type.dtype, name)
+      }),
+    }
+  }
+  const events = messages(run, name).filter((e) => e.runId === root)
+  return {
+    steps: events.map((e) => e.step),
+    values: events.map((e) => stateFromJson(e.payload)),
+  }
+}
+
+/**
+ * A channel read from a tape with its declared type: a `Stepped` series, or the last value written. Every value is
+ * checked against the declaration, so a tape loaded from JSON comes back as the types say or not at all.
+ *
+ * @param run - The tape of a fit or of a query.
+ * @param table - The channels.
+ * @param name - The channel.
+ * @returns The value.
+ * @throws OmaiError with code `value` when a channel written once is not on the tape (or a tensor only as a summary),
+ *   and `schema` when a value on the tape does not fit the declared type.
+ * @example
+ * ```ts
+ * import { readChannel, recorder, startRun, stepChannel, valueTypes } from 'omai-engine/trace'
+ * const rec = recorder()
+ * startRun(rec, { name: 'x', seed: 0, config: {} }).metric(0, 'a/n', 3)
+ * const table = { 'a/n': stepChannel('a count', valueTypes.integer()) }
+ * readChannel<{ 'a/n': import('omai-engine/trace').Stepped<unknown> }, 'a/n'>(
+ *   { schema: 'omai.run/1', events: rec.events },
+ *   table,
+ *   'a/n',
+ * ).kind // => 'series'
+ * ```
+ */
+export function readChannel<V, N extends keyof V & string>(run: Run, table: ChannelTable<V>, name: N): V[N] {
+  const d = (table as Readonly<Record<string, ChannelDecl>>)[name]
+  if (d === undefined) throw new OmaiError('value', `readChannel: no channel '${name}'`)
+  const { steps, values } = recorded(run, name, d.type)
+  for (const [i, v] of values.entries()) {
+    const problem = valueProblem(d.type, v, `${name} at step ${steps[i]}`)
+    if (problem !== undefined) throw new OmaiError('schema', problem)
+  }
+  if (d.written === 'once') {
+    if (values.length === 0) throw new OmaiError('value', `${name}: the tape does not hold this channel`)
+    return values[values.length - 1] as V[N]
+  }
+  const stacked =
+    d.type.kind === 'number'
+      ? tensorOf(values as number[], [values.length], d.type.dtype, name)
+      : d.type.kind === 'boolean'
+        ? tensorOf((values as boolean[]).map(Number), [values.length], 'bool', name)
+        : values
+  return {
+    kind: 'series',
+    steps: tensorOf(steps, [steps.length], 'int32', name),
+    values: stacked,
+  } as unknown as V[N]
+}
+
+/**
+ * The record of the channels switched on, each read from the tape when first asked for and then kept.
+ *
+ * @param run - The tape.
+ * @param table - The channels.
+ * @param names - The channels switched on.
+ * @param logs - The subscription the tape was recorded under: a channel it left out throws when read.
+ * @returns An object with one field per name.
+ * @example
+ * ```ts
+ * import { observedOn } from 'omai-engine/trace'
+ * Object.keys(observedOn({ schema: 'omai.run/1', events: [] }, {}, [], 'all')) // => []
+ * ```
+ */
+export function observedOn<V>(
+  run: Run,
+  table: ChannelTable<V>,
+  names: readonly string[],
+  logs: Subscription,
+): Readonly<Record<string, unknown>> {
+  const out: Record<string, unknown> = {}
+  for (const name of names) {
+    let value: unknown
+    Object.defineProperty(out, name, {
+      enumerable: true,
+      get: () => {
+        if (!asksFor(logs, name))
+          throw new OmaiError(
+            'value',
+            `${name} is switched on, but this tape does not record it: a revived model has no fit, and logs given to a run leave out what they do not name`,
+          )
+        value ??= readChannel(run, table, name as keyof V & string)
+        return value
+      },
+    })
+  }
+  return out
+}
