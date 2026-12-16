@@ -10,7 +10,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import type { Config } from '../../trace/index.ts'
+import type { Config, LogSpec, MethodChannelListing, Run, Stepped } from '../../trace/index.ts'
 import type { BindOptions, BoundModel, DataInput } from '../model/bind.ts'
 import type { ModelDefinition } from '../model/definition.ts'
 import { laplaceMethod } from '../variational/methods/laplace-method.ts'
@@ -105,6 +105,22 @@ export function modelRegistry(entries: Readonly<Record<string, ModelEntry>>): Mo
 /** An inference method of any state, configuration and path type, as a list of the methods an app offers holds it. */
 // biome-ignore lint/suspicious/noExplicitAny: a list of methods is generic over their states and paths
 export type AnyInferenceMethod = InferenceMethod<any, any, any, any>
+
+/** The channels of a method made from a kind: which they are is known only when it runs. */
+export type KindChannels = Readonly<Record<string, Stepped<unknown>>>
+
+/**
+ * A method made from a kind given by name. It lists the channels of that kind and records those switched on, but the
+ * compiler does not know which they are.
+ */
+export type ObservableKindMethod = AnyInferenceMethod & {
+  /** What a run can report, by name. */
+  readonly channels: MethodChannelListing<KindChannels>
+  /** The same method with these channels recorded beside its defaults. */
+  withObservables(choices: { readonly fit?: 'all' | Readonly<Record<string, boolean | LogSpec>> }): ObservableKindMethod
+  /** The channels switched on, read from a run of this method. */
+  observed(run: Run): Readonly<Partial<KindChannels>>
+}
 
 /** A function that makes a method for a model. */
 export type MethodMaker = (model: MethodModel, options?: { readonly name?: string }) => AnyInferenceMethod

@@ -35,16 +35,23 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
+  channelSources,
   defineContract,
   derived,
   Log,
+  type ObservableMethod,
+  observableMethod,
+  onceChannel,
   type StepContext,
-  scalar,
   stateFromJson,
   stateToJson,
-  tensor,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
 } from '../../trace/index.ts'
 import { findInitialParams, initToUniform, potentialEnergy, type UnconstrainedModel } from '../density.ts'
 import { gibbsAlgorithm } from '../engines/gibbs.ts'
@@ -255,6 +262,33 @@ const blockStats = (
   info: { readonly acceptanceRate: number; readonly stepSize?: number | undefined } | undefined,
 ): [number, number] => [info?.acceptanceRate ?? 1, info?.stepSize ?? Number.NaN]
 
+/** What a hybrid run can report, a value per sweep. The statistics of `[chains, blocks]` are read as the log holds them: flat. */
+export interface HybridChannels {
+  readonly 'init/tries': Tensor<'int32'>
+  readonly 'hybrid/stage': CountSteps
+  readonly 'hybrid/logJoint': TensorSteps
+  readonly 'hybrid/accept': TensorSteps
+  readonly 'hybrid/stepSize': TensorSteps
+  readonly 'hybrid/order': TensorSteps<'int32'>
+  readonly 'hybrid/kept': CountSteps
+}
+
+const hybridChannels: ChannelTable<HybridChannels> = {
+  'init/tries': onceChannel("tries the search for each chain's start made", valueTypes.int32(['chains'])),
+  'hybrid/stage': stepChannels.integer('1 while adapting, 2 while drawing'),
+  'hybrid/logJoint': stepChannels.float64('the log joint density of every chain now', 'chains'),
+  'hybrid/accept': stepChannels.float64(
+    "the acceptance probability of each block's last move in each chain (1 for an exact update)",
+    'chains * blocks',
+  ),
+  'hybrid/stepSize': stepChannels.float64(
+    "the step size of each block's last move in each chain (NaN where the kernel has none)",
+    'chains * blocks',
+  ),
+  'hybrid/order': stepChannels.int32('the order the blocks were visited in this sweep', 'blocks'),
+  'hybrid/kept': stepChannels.integer('draws kept per chain so far'),
+}
+
 /**
  * The hybrid sampler as a method: the user's plan of blocks, each a set of latent sites with the kernel that moves them given
  * every other site, run as one sampler with a composite state. A sweep moves every block once, in the plan's order (or a random
@@ -294,7 +328,7 @@ export function hybridMethod(
   model: MethodModel,
   plan: HybridPlan,
   options: { readonly name?: string } = {},
-): InferenceMethod<HybridRunState, Config, HybridPath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<HybridRunState, Config, HybridPath, ModelAnalysis>, HybridChannels> {
   const name = options.name ?? 'hybrid'
   const program: Model = programOf(model)
   const check = (a: ModelAnalysis): Verdict => planVerdict(plan, { latent: a.latent, continuous: a.continuous })
@@ -446,7 +480,7 @@ export function hybridMethod(
     })
   }
 
-  return defineInferenceMethod<HybridRunState, Config, HybridPath, ModelAnalysis>({
+  const method = defineInferenceMethod<HybridRunState, Config, HybridPath, ModelAnalysis>({
     name,
     family: 'composite',
     description: 'the plan of blocks the user wrote, each with its own kernel, one sweep of every block per step',
@@ -462,33 +496,10 @@ export function hybridMethod(
     },
     contract: (): Contract<HybridRunState, HybridPath> =>
       defineContract({
-        'init/tries': tensor({
-          role: 'output',
-          shape: ['chains'],
-          description: "tries the search for each chain's start made",
+        ...channelSources(hybridChannels, {
+          'hybrid/accept': { shape: ['chains', 'blocks'] },
+          'hybrid/stepSize': { shape: ['chains', 'blocks'] },
         }),
-        'hybrid/stage': scalar({ description: '1 while adapting, 2 while drawing' }),
-        'hybrid/logJoint': tensor({
-          role: 'output',
-          shape: ['chains'],
-          description: 'the log joint density of every chain now',
-        }),
-        'hybrid/accept': tensor({
-          role: 'output',
-          shape: ['chains', 'blocks'],
-          description: "the acceptance probability of each block's last move in each chain (1 for an exact update)",
-        }),
-        'hybrid/stepSize': tensor({
-          role: 'output',
-          shape: ['chains', 'blocks'],
-          description: "the step size of each block's last move in each chain (NaN where the kernel has none)",
-        }),
-        'hybrid/order': tensor({
-          role: 'output',
-          shape: ['blocks'],
-          description: 'the order the blocks were visited in this sweep',
-        }),
-        'hybrid/kept': scalar({ description: 'draws kept per chain so far' }),
         'hybrid/snapshot': derived<HybridRunState>({
           cost: 'dear',
           description: 'the posterior so far as JSON: means, sds, R-hat and ESS of every latent site',
@@ -771,4 +782,5 @@ export function hybridMethod(
       return algorithm
     },
   })
+  return observableMethod(method, hybridChannels)
 }

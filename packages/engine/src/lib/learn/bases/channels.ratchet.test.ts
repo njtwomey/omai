@@ -8,11 +8,16 @@
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { MODELS } from '../../../testing/probprog.ts'
 import { untyped } from '../../../testing/untyped-estimators.ts'
+import { filtering } from '../../dynamics/index.ts'
+import { ar1CoefficientFamily, ar1Observations } from '../../probprog/models/ar1-parameters.ts'
+import { bayesianGam } from '../../probprog/models/bayesian-gam.ts'
+import { linspace, toFlat } from '../../tensor/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../../trees/index.ts'
 
 /** How many names the list holds: lower it when a name goes; it never rises. */
-const CEILING = 122
+const CEILING = 55
 
 interface Entry {
   readonly kind: string
@@ -32,7 +37,65 @@ const wrapped = (): readonly unknown[] => [{ estimator: decisionTreeClassifier()
 const based = (): readonly unknown[] => [decisionTreeClassifier()]
 const regressed = (): readonly unknown[] => [decisionTreeRegressor()]
 
+const linearParticles = () =>
+  filtering.gaussianParticleModel({ f: (x) => x, h: (x) => x, Q: [[1]], R: [[1]], x0: [0], P0: [[1]] })
+
+/** An inference method is bound to a model. */
+const programmed = (): readonly unknown[] => [MODELS['normalMean']]
+
+/** The methods of `probprog/inference` that are made from a model alone. */
+const onModels = [
+  'abcRejection',
+  'abcSmc',
+  'aies',
+  'barker',
+  'bpSpec',
+  'bridgeSampling',
+  'chain',
+  'chees',
+  'conjugate',
+  'ellipticalSlice',
+  'em',
+  'ensembleSlice',
+  'enumeration',
+  'epGrid',
+  'epMultiStart',
+  'epSpec',
+  'gaussian',
+  'gibbs',
+  'hmc',
+  'importance',
+  'importanceEvidence',
+  'mala',
+  'mclmc',
+  'nested',
+  'nuts',
+  'particleFilter',
+  'rwm',
+  'sghmc',
+  'sgld',
+  'slice',
+  'steppingStone',
+  'temperedSmc',
+  'tempering',
+  'thermodynamicIntegration',
+  'vmpSpec',
+]
+
 const ARGUMENTS: Readonly<Record<string, () => readonly unknown[]>> = {
+  ...Object.fromEntries(onModels.map((name) => [`probprog/inference/${name}Method`, programmed])),
+  'probprog/variational/methods/amortisedSviMethod': () => [MODELS['normalMean'], { sites: ['mu'], input: () => 0 }],
+  'probprog/variational/methods/collapsedSviMethod': programmed,
+  'probprog/variational/methods/graphSviMethod': programmed,
+  'probprog/models/bayesianGamMethod': () => [
+    'laplace',
+    bayesianGam(toFlat(linspace(0, 1, 8)), toFlat(linspace(1, 2, 8)), { k: 5 }),
+  ],
+  'probprog/validation/sbcMethod': () => [{ numRanks: 1, simulate: () => ({ data: 0, truth: {} }), fit: () => ({}) }],
+  'probprog/inference/hybridMethod': () => [MODELS['normalMean'], { blocks: [] }],
+  'probprog/inference/particleGibbsMethod': () => [ar1CoefficientFamily, ar1Observations],
+  'probprog/inference/pmmhMethod': () => [ar1CoefficientFamily, ar1Observations],
+  'probprog/inference/stateSpaceFilterMethod': () => [linearParticles(), [0]],
   'ensembles/stackingClassifier': () => [{ estimators: [['tree', decisionTreeClassifier()]] }],
   'ensembles/stackingRegressor': () => [{ estimators: [['tree', decisionTreeRegressor()]] }],
   'ensembles/votingClassifier': () => [{ estimators: [['tree', decisionTreeClassifier()]] }],

@@ -53,7 +53,7 @@ import {
   transpose,
   zeros,
 } from '../../tensor/index.ts'
-import type { Config } from '../../trace/index.ts'
+import type { Config, ObservableMethod } from '../../trace/index.ts'
 import { analyse, type ProgramAnalysis } from '../analysis.ts'
 import { potentialEnergy } from '../density.ts'
 import { substitute } from '../handlers.ts'
@@ -68,10 +68,11 @@ import {
 } from './_mcmc-driver.ts'
 import { fixedPlan, massDiagonal, massOf, windowKnobs, windowPlan } from './_mcmc-families.ts'
 import { flag, isProgramAnalysis, type MethodModel, type ModelAnalysis, no, num, pick, yes } from './_support.ts'
+import type { McmcChannels } from './mcmc-channels.ts'
 import type { InferenceMethod } from './method.ts'
 
-/** The type of an MCMC method on a model: its state, knobs, tape paths and analysis. */
-export type McmcMethod = InferenceMethod<McmcRunState, Config, McmcPath, ModelAnalysis>
+/** The type of an MCMC method on a model: its state, knobs, tape paths and analysis, and the channels of a run. */
+export type McmcMethod = ObservableMethod<InferenceMethod<McmcRunState, Config, McmcPath, ModelAnalysis>, McmcChannels>
 
 /**
  * Random-walk Metropolis as a method: Gaussian steps on the unconstrained scale, a proposal tuned in warm-up by the

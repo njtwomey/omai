@@ -29,14 +29,20 @@ import {
 import { bool, choice, type DictSpace, dict, int, real } from '../../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
+  channelSources,
   defineContract,
   derived,
   Log,
-  scalar,
+  type ObservableMethod,
+  observableMethod,
+  type RealSteps,
   stateFromJson,
   stateToJson,
+  stepChannels,
 } from '../../trace/index.ts'
 import { constrainDraws } from '../density.ts'
 import { type TemperedProblem, temperedPosterior, temperedProblem } from '../engines/smc.ts'
@@ -99,6 +105,31 @@ export interface LadderState {
   readonly logLiks: readonly Float64Array[]
 }
 
+/** What a run of the tempering-ladder estimators can report, a value per temperature. */
+export interface LadderEvidenceChannels {
+  readonly 'evidence/estimate': RealSteps
+  readonly 'evidence/se': RealSteps
+  readonly 'evidence/temperature': RealSteps
+  readonly 'evidence/meanLogLik': RealSteps
+  readonly 'evidence/ess': RealSteps
+}
+
+const ladderChannels: ChannelTable<LadderEvidenceChannels> = {
+  'evidence/estimate': stepChannels.real(
+    'the estimate of the log evidence of the tempered posterior at the current temperature',
+    'higher',
+  ),
+  'evidence/se': stepChannels.real(
+    "the Monte Carlo error of the estimate (the rule's discretisation error is not in it)",
+    'lower',
+  ),
+  'evidence/temperature': stepChannels.real('the temperature reached, 0 at the prior and 1 at the posterior'),
+  'evidence/meanLogLik': stepChannels.real(
+    'the mean log likelihood of the particles at this temperature: the integrand of thermodynamic integration',
+  ),
+  'evidence/ess': stepChannels.real('the ESS of the incremental weights before resampling'),
+}
+
 function ladderMethod(
   model: MethodModel,
   options: { readonly name?: string },
@@ -108,7 +139,7 @@ function ladderMethod(
     readonly estimator: (rungs: readonly LadderRung[]) => { readonly value: number; readonly standardError: number }
     readonly label: string
   },
-): InferenceMethod<LadderState, Config, LadderEvidencePath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<LadderState, Config, LadderEvidencePath, ModelAnalysis>, LadderEvidenceChannels> {
   const name = options.name ?? spec.name
   const problem = problemOf(model)
   const rungsOf = (s: LadderState): LadderRung[] =>
@@ -135,7 +166,15 @@ function ladderMethod(
     return { ...p, logEvidence: { value: e.value, standardError: e.standardError, method: spec.label } }
   }
   const ensure = guard(name, model, continuousCheck)
-  return defineInferenceMethod<LadderState, Config, LadderEvidencePath, ModelAnalysis>({
+  // The estimate is named after the rule that reads the ladder.
+  const channels: ChannelTable<LadderEvidenceChannels> = {
+    ...ladderChannels,
+    'evidence/estimate': stepChannels.real(
+      `the ${spec.label} estimate of the log evidence of the tempered posterior at the current temperature (the evidence at 1)`,
+      'higher',
+    ),
+  }
+  const method = defineInferenceMethod<LadderState, Config, LadderEvidencePath, ModelAnalysis>({
     name,
     family: 'smc',
     description: spec.description,
@@ -154,22 +193,7 @@ function ladderMethod(
     defaults: { 'evidence/estimate': Log(), 'evidence/se': Log(), 'evidence/temperature': Log() },
     contract: (): Contract<LadderState, LadderEvidencePath> =>
       defineContract({
-        'evidence/estimate': scalar({
-          description: `the ${spec.label} estimate of the log evidence of the tempered posterior at the current temperature (the evidence at 1)`,
-          direction: 'higher',
-        }),
-        'evidence/se': scalar({
-          description: "the Monte Carlo error of the estimate (the rule's discretisation error is not in it)",
-          direction: 'lower',
-        }),
-        'evidence/temperature': scalar({
-          description: 'the temperature reached, 0 at the prior and 1 at the posterior',
-        }),
-        'evidence/meanLogLik': scalar({
-          description:
-            'the mean log likelihood of the particles at this temperature: the integrand of thermodynamic integration',
-        }),
-        'evidence/ess': scalar({ description: 'the ESS of the incremental weights before resampling' }),
+        ...channelSources(channels),
         'evidence/snapshot': derived<LadderState>({
           cost: 'dear',
           description: 'the particles at the current temperature as JSON with the evidence estimate and its error',
@@ -214,6 +238,7 @@ function ladderMethod(
       }
     },
   })
+  return observableMethod(method, channels)
 }
 
 /**
@@ -244,7 +269,7 @@ function ladderMethod(
 export function steppingStoneMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<LadderState, Config, LadderEvidencePath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<LadderState, Config, LadderEvidencePath, ModelAnalysis>, LadderEvidenceChannels> {
   return ladderMethod(model, options, {
     name: 'stepping-stone',
     description: 'stepping-stone evidence over the adaptive tempering ladder, one temperature per step',
@@ -279,7 +304,7 @@ export function steppingStoneMethod(
 export function thermodynamicIntegrationMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<LadderState, Config, LadderEvidencePath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<LadderState, Config, LadderEvidencePath, ModelAnalysis>, LadderEvidenceChannels> {
   return ladderMethod(model, options, {
     name: 'thermodynamic-integration',
     description: 'thermodynamic integration of the mean log likelihood over the adaptive tempering ladder',
@@ -336,6 +361,29 @@ export const bridgeKnobs: DictSpace = dict({
   }),
 })
 
+/** What a bridge sampling run can report, a value per draw. */
+export interface BridgeSamplingChannels {
+  readonly 'evidence/estimate': RealSteps
+  readonly 'evidence/se': RealSteps
+  readonly 'evidence/draws': CountSteps
+  readonly 'evidence/posteriorEss': RealSteps
+  readonly 'evidence/logPosterior': RealSteps
+}
+
+const bridgeChannels: ChannelTable<BridgeSamplingChannels> = {
+  'evidence/estimate': stepChannels.real(
+    'the bridge sampling estimate of the log evidence (after the proposal is fitted)',
+    'higher',
+  ),
+  'evidence/se': stepChannels.real(
+    "the delta-method error of the estimate, with the posterior draws' autocorrelation",
+    'lower',
+  ),
+  'evidence/draws': stepChannels.integer('bridge draws taken so far (each a posterior draw and a proposal draw)'),
+  'evidence/posteriorEss': stepChannels.real('the effective size of the posterior draws the error used', 'higher'),
+  'evidence/logPosterior': stepChannels.real("the unnormalised log posterior at the chain's current point"),
+}
+
 /**
  * Bridge sampling of the evidence as a method with a fine step: a slice-sampling chain on the unconstrained posterior (a
  * sweep per step) supplies the posterior draws, a Gaussian fitted to the first of them is the proposal, and each later step
@@ -364,7 +412,7 @@ export const bridgeKnobs: DictSpace = dict({
 export function bridgeSamplingMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<BridgeState, Config, BridgePath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<BridgeState, Config, BridgePath, ModelAnalysis>, BridgeSamplingChannels> {
   const name = options.name ?? 'bridge-sampling'
   const problem = problemOf(model)
   const result = (s: BridgeState): BridgeResult | undefined =>
@@ -401,7 +449,7 @@ export function bridgeSamplingMethod(
     }
   }
   const ensure = guard(name, model, continuousCheck)
-  return defineInferenceMethod<BridgeState, Config, BridgePath, ModelAnalysis>({
+  const method = defineInferenceMethod<BridgeState, Config, BridgePath, ModelAnalysis>({
     name,
     family: 'mcmc',
     description: 'bridge sampling: slice-sampling posterior draws and a fitted Gaussian, one pair per step',
@@ -411,22 +459,7 @@ export function bridgeSamplingMethod(
     defaults: { 'evidence/estimate': Log(), 'evidence/se': Log() },
     contract: (config): Contract<BridgeState, BridgePath> =>
       defineContract({
-        'evidence/estimate': scalar({
-          description: 'the bridge sampling estimate of the log evidence (after the proposal is fitted)',
-          direction: 'higher',
-        }),
-        'evidence/se': scalar({
-          description: "the delta-method error of the estimate, with the posterior draws' autocorrelation",
-          direction: 'lower',
-        }),
-        'evidence/draws': scalar({
-          description: 'bridge draws taken so far (each a posterior draw and a proposal draw)',
-        }),
-        'evidence/posteriorEss': scalar({
-          description: 'the effective size of the posterior draws the error used',
-          direction: 'higher',
-        }),
-        'evidence/logPosterior': scalar({ description: "the unnormalised log posterior at the chain's current point" }),
+        ...channelSources(bridgeChannels),
         'evidence/snapshot': derived<BridgeState>({
           cost: 'dear',
           description: 'the chain so far as JSON with the evidence estimate and its error',
@@ -525,6 +558,7 @@ export function bridgeSamplingMethod(
       }
     },
   })
+  return observableMethod(method, bridgeChannels)
 }
 
 /** The paths the importance evidence method logs. */
@@ -585,6 +619,29 @@ export const importanceEvidenceKnobs: DictSpace = dict({
   }),
 })
 
+/** What an importance-sampling evidence run can report, a value per batch. */
+export interface ImportanceEvidenceChannels {
+  readonly 'evidence/estimate': RealSteps
+  readonly 'evidence/se': RealSteps
+  readonly 'evidence/draws': CountSteps
+  readonly 'evidence/ess': RealSteps
+  readonly 'evidence/paretoK': RealSteps
+}
+
+const importanceEvidenceChannels: ChannelTable<ImportanceEvidenceChannels> = {
+  'evidence/estimate': stepChannels.real(
+    'the importance-sampling estimate of the log evidence from the batches after the pilot',
+    'higher',
+  ),
+  'evidence/se': stepChannels.real('the delta-method error of the log evidence', 'lower'),
+  'evidence/draws': stepChannels.integer('draws in the estimate so far'),
+  'evidence/ess': stepChannels.real("Kish's effective sample size of the weights", 'higher'),
+  'evidence/paretoK': stepChannels.real(
+    'the Pareto k-hat of the weights: above 0.7 the estimate is not to be trusted',
+    'lower',
+  ),
+}
+
 /**
  * Importance sampling of the evidence as a method with a fine step: a batch of draws per step from a proposal that the first
  * (pilot) batches fit to the weighted draws so far (a Gaussian on the unconstrained scale, inflated, with a defensive share
@@ -613,7 +670,10 @@ export const importanceEvidenceKnobs: DictSpace = dict({
 export function importanceEvidenceMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<ImportanceEvidenceState, Config, ImportanceEvidencePath, ModelAnalysis> {
+): ObservableMethod<
+  InferenceMethod<ImportanceEvidenceState, Config, ImportanceEvidencePath, ModelAnalysis>,
+  ImportanceEvidenceChannels
+> {
   const name = options.name ?? 'importance-evidence'
   const problem = problemOf(model)
   const proposalOf = (
@@ -654,7 +714,7 @@ export function importanceEvidenceMethod(
     })
   }
   const ensure = guard(name, model, continuousCheck)
-  return defineInferenceMethod<ImportanceEvidenceState, Config, ImportanceEvidencePath, ModelAnalysis>({
+  const method = defineInferenceMethod<ImportanceEvidenceState, Config, ImportanceEvidencePath, ModelAnalysis>({
     name,
     family: 'smc',
     description: 'importance-sampling evidence with a pilot-fitted Gaussian proposal, with the Pareto k-hat',
@@ -664,17 +724,7 @@ export function importanceEvidenceMethod(
     defaults: { 'evidence/estimate': Log(), 'evidence/se': Log(), 'evidence/paretoK': Log() },
     contract: (config): Contract<ImportanceEvidenceState, ImportanceEvidencePath> =>
       defineContract({
-        'evidence/estimate': scalar({
-          description: 'the importance-sampling estimate of the log evidence from the batches after the pilot',
-          direction: 'higher',
-        }),
-        'evidence/se': scalar({ description: 'the delta-method error of the log evidence', direction: 'lower' }),
-        'evidence/draws': scalar({ description: 'draws in the estimate so far' }),
-        'evidence/ess': scalar({ description: "Kish's effective sample size of the weights", direction: 'higher' }),
-        'evidence/paretoK': scalar({
-          description: 'the Pareto k-hat of the weights: above 0.7 the estimate is not to be trusted',
-          direction: 'lower',
-        }),
+        ...channelSources(importanceEvidenceChannels),
         'evidence/snapshot': derived<ImportanceEvidenceState>({
           cost: 'dear',
           description: 'the weighted posterior of the draws so far as JSON with the evidence estimate and k-hat',
@@ -745,6 +795,7 @@ export function importanceEvidenceMethod(
       return algorithm
     },
   })
+  return observableMethod(method, importanceEvidenceChannels)
 }
 
 /** One entry of {@link evidenceEstimators}. */

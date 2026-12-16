@@ -9,11 +9,16 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { dict, knobOption, type OptionTable, optionTable } from '../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   defineContract,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
 } from '../trace/index.ts'
 import { loggedSchema } from './_run.ts'
@@ -35,6 +40,37 @@ export const spanningTreeContract: Contract<unknown, SpanningTreePath> = defineC
   'mst/components': scalar({ description: 'the number of components of the forest so far (nodes minus edges chosen)' }),
   'mst/chosen': tensor({ role: 'state', shape: ['chosen'], description: 'the indices of the edges chosen so far' }),
 })
+
+/** What the spanning-tree algorithms write, under the paths of {@link spanningTreeContract}. */
+export interface SpanningTreeChannels {
+  readonly 'mst/edge': CountSteps
+  readonly 'mst/accepted': CountSteps
+  readonly 'mst/weight': RealSteps
+  readonly 'mst/components': CountSteps
+  readonly 'mst/chosen': TensorSteps<'int32'>
+}
+
+const said = (path: SpanningTreePath): string => spanningTreeContract[path].description
+
+/**
+ * The channels of the spanning-tree algorithms (Kruskal, Prim and Boruvka), for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { graph, kruskalAlgorithm, spanningTreeChannels } from 'omai-engine/graph'
+ * import { observedRun } from 'omai-engine/trace'
+ * const g = graph([[0, 1, 4], [0, 2, 1], [1, 2, 2]])
+ * const out = observedRun(kruskalAlgorithm(g), spanningTreeChannels, { 'mst/weight': true }, { maxSteps: 9 })
+ * Array.from(out.observed['mst/weight'].values.data) // => [1, 3]
+ * ```
+ */
+export const spanningTreeChannels: ChannelTable<SpanningTreeChannels> = {
+  'mst/edge': stepChannels.integer(said('mst/edge')),
+  'mst/accepted': stepChannels.integer(said('mst/accepted')),
+  'mst/weight': stepChannels.real(said('mst/weight')),
+  'mst/components': stepChannels.integer(said('mst/components')),
+  'mst/chosen': stepChannels.int32(said('mst/chosen'), 'chosen'),
+}
 
 /** The algorithm behind a spanning tree. */
 export type SpanningTreeAlgorithm = 'kruskal' | 'prim' | 'boruvka'

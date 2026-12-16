@@ -1,0 +1,145 @@
+/**
+ * The checks every plain algorithm with a channel table is held to, one row per algorithm. Its run writes exactly the
+ * names of the table, in both directions, and its schema declares the same ones. Every channel reads back with its type.
+ * With nothing chosen nothing is recorded or observed, and a caller's tape holds what it held without the table.
+ */
+
+import { describe, expect, it } from 'vitest'
+import {
+  type Algorithm,
+  type ChannelTable,
+  observedRun,
+  policies,
+  type Recorder,
+  type Run,
+  recorder,
+  runAlgorithm,
+  stateToJson,
+} from '../lib/trace/index.ts'
+
+/** One algorithm to check. */
+export interface AlgorithmChannelsRow {
+  readonly name: string
+  readonly make: () => Algorithm<unknown>
+  readonly table: ChannelTable<Record<string, unknown>>
+  readonly names: readonly string[]
+  /** The most steps a run takes; the run must write every channel within them. */
+  readonly maxSteps: number
+}
+
+/**
+ * A row. The compiler holds the table to the names the algorithm declares.
+ *
+ * @param make - A fresh algorithm on a small input on which it writes every channel.
+ * @param table - Its channels.
+ * @param maxSteps - The step budget.
+ * @returns The row.
+ */
+export function algorithmRow<S, V>(
+  make: () => Algorithm<S, keyof V & string>,
+  table: ChannelTable<V>,
+  maxSteps: number,
+): AlgorithmChannelsRow {
+  return {
+    name: make().name,
+    make: make as unknown as () => Algorithm<unknown>,
+    table: table as unknown as ChannelTable<Record<string, unknown>>,
+    names: Object.keys(table).sort(),
+    maxSteps,
+  }
+}
+
+/** The names a run holds values under, its own and no nested run's. */
+function written(run: Run): string[] {
+  const root = run.events.find((e) => e.type === 'run')?.runId
+  const names = run.events.flatMap((e) => {
+    if ((e.type !== 'metric' && e.type !== 'tensor' && e.type !== 'message') || e.runId !== root) return []
+    return [e.type === 'message' ? e.kind : e.name]
+  })
+  return [...new Set(names)].sort()
+}
+
+/** A state as data, for comparing two runs: as the algorithm saves it when it does (a queue is not plain data). */
+const saved = (algorithm: Algorithm<unknown>, state: unknown): unknown =>
+  algorithm.serialise?.(state) ?? stateToJson(state)
+
+/**
+ * Hold every row to the channels its table lists.
+ *
+ * @param rows - One per algorithm.
+ */
+export function describeAlgorithmChannels(rows: readonly AlgorithmChannelsRow[]): void {
+  describe.each(rows.map((row) => [row.name, row] as const))('the channels of %s', (_name, row) => {
+    const { table, names, maxSteps, make } = row
+    /** The tape of a run without the table. */
+    const bare = (policy = policies.debug): Recorder => {
+      const tape = recorder()
+      runAlgorithm(make(), { maxSteps, tracer: tape, policy })
+      return tape
+    }
+
+    it('are what a run writes, no more and no fewer, and what its schema declares', () => {
+      const paths = written(bare().run())
+      expect({
+        'never written': names.filter((n) => !paths.includes(n)),
+        'written and not in the table': paths.filter((p) => !names.includes(p)),
+      }).toEqual({ 'never written': [], 'written and not in the table': [] })
+      const { schema } = make()
+      const declared = [schema?.metrics, schema?.tensors, schema?.messages].flatMap((of) => Object.keys(of ?? {}))
+      expect(declared.sort()).toEqual(names)
+    })
+
+    it('are all given back with their types', () => {
+      const out = observedRun(make(), table, 'all', { maxSteps })
+      const observed = out.observed as Readonly<Record<string, { readonly values: unknown } | undefined>>
+      expect(Object.keys(observed).sort()).toEqual(names)
+      // Reading checks every value against the declared type.
+      for (const name of names) expect(observed[name]?.values, name).toBeDefined()
+    })
+
+    it('leave a run with nothing chosen as it was, with nothing observed', () => {
+      let looked = 0
+      const algorithm = make()
+      const watched: Algorithm<unknown> = {
+        ...algorithm,
+        step: (state, ctx) => {
+          if (names.some((n) => ctx.wants(n))) looked++
+          return algorithm.step(state, ctx)
+        },
+        ...(algorithm.observe === undefined
+          ? {}
+          : {
+              observe: (state: unknown, t: number) => {
+                looked++
+                return algorithm.observe?.(state, t) ?? {}
+              },
+            }),
+      }
+      const out = observedRun(watched, table, {}, { maxSteps })
+      const plain = runAlgorithm(make(), { maxSteps })
+      expect([looked, out.observed, out.steps, out.status]).toEqual([0, {}, plain.steps, plain.status])
+      expect(saved(algorithm, out.state)).toEqual(saved(algorithm, plain.state))
+    })
+
+    it("leave a caller's tape as it was, and add only what was chosen", () => {
+      // Nothing chosen: the same tape.
+      const none = recorder()
+      observedRun(make(), table, {}, { maxSteps, tracer: none, policy: policies.debug })
+      expect(none.events).toEqual(bare().events)
+      // Everything chosen under the caller's own policy: the same tape again, and the channels are read from the run.
+      const chosen = recorder()
+      observedRun(make(), table, 'all', { maxSteps, tracer: chosen, policy: policies.debug })
+      expect(chosen.events).toEqual(bare().events)
+      // No policy: today's tape (the metrics), with the chosen channels beside it.
+      const beside = recorder()
+      observedRun(make(), table, 'all', { maxSteps, tracer: beside })
+      const today = bare(policies.minimal)
+      const metrics = written(today.run())
+      expect(written(beside.run())).toEqual(names)
+      const kept = beside.events.filter(
+        (e) => e.type === 'run' || e.type === 'end' || (e.type === 'metric' && metrics.includes(e.name)),
+      )
+      expect(kept).toEqual(today.events)
+    })
+  })
+}

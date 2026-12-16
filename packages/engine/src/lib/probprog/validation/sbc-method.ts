@@ -9,7 +9,17 @@
 import type { Json } from '../../base/index.ts'
 import { type Key, key as makeKey } from '../../random/index.ts'
 import { dict } from '../../space/index.ts'
-import { type Config, defineMethod, type Method, scalar } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type Config,
+  type CountSteps,
+  channelSources,
+  defineMethod,
+  type Method,
+  type ObservableMethod,
+  observableMethod,
+  stepChannels,
+} from '../../trace/index.ts'
 import { withAnytime } from '../inference/method.ts'
 import { type SbcOptions, type SbcResult, sbcReplication, sbcSummary } from './sbc.ts'
 
@@ -33,11 +43,23 @@ export interface SbcMethodOptions<D>
 /** The paths an SBC run logs. */
 export type SbcPath = 'sbc/replications'
 
-/** A calibration method, with a reading of its state as the tests of the ranks so far. */
-export type SbcMethod = Method<SbcState, Config, SbcPath> & {
-  /** The tests of the ranks of a state (a snapshot's, say), or `undefined` before the tenth replication. */
-  result(state: SbcState): SbcResult | undefined
+/** What a calibration run can report. */
+export interface SbcChannels {
+  readonly 'sbc/replications': CountSteps
 }
+
+const sbcChannels: ChannelTable<SbcChannels> = {
+  'sbc/replications': stepChannels.integer('the replications done'),
+}
+
+/** A calibration method, with a reading of its state as the tests of the ranks so far. */
+export type SbcMethod = ObservableMethod<
+  Method<SbcState, Config, SbcPath> & {
+    /** The tests of the ranks of a state (a snapshot's, say), or `undefined` before the tenth replication. */
+    result(state: SbcState): SbcResult | undefined
+  },
+  SbcChannels
+>
 
 /**
  * Simulation-based calibration as a steppable method: a step is one replication, the tape carries the number done, the
@@ -101,7 +123,7 @@ export function sbcMethod<D>(options: SbcMethodOptions<D>): SbcMethod {
       serialise: (state) => ({ ranks: state.ranks, done: state.done }) as unknown as Json,
       deserialise: (json) => json as unknown as SbcState,
     }),
-    contract: { 'sbc/replications': scalar({ description: 'the replications done' }) },
+    contract: channelSources(sbcChannels),
   })
-  return { ...method, result }
+  return observableMethod({ ...method, result }, sbcChannels)
 }

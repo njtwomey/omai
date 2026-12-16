@@ -398,12 +398,11 @@ describe('check says whether a method applies to a spec, and why not', () => {
     expect(gibbsMethod(normalMean).check?.(bimodal)?.reason).toMatch(/no observed nodes/)
     expect(gibbsMethod(normalMean).check?.(prior)?.reason).toContain('no discrete or conjugate')
     // Methods that are about data (the posterior of parameters given observations) still ask for it.
-    for (const m of [conjugateMethod(normalMean), emMethod(normalMean), abcSmcMethod(normalMean)] as InferenceMethod<
-      never,
-      Config,
-      string,
-      ModelAnalysis
-    >[])
+    for (const m of [
+      conjugateMethod(normalMean),
+      emMethod(normalMean),
+      abcSmcMethod(normalMean),
+    ] as unknown as InferenceMethod<never, Config, string, ModelAnalysis>[])
       expect(m.check?.(prior)?.applies, m.name).toBe(false)
   })
 

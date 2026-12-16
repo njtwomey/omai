@@ -7,22 +7,19 @@
 
 import { choice, int } from '../../../space/index.ts'
 import type { TensorLike } from '../../../tensor/index.ts'
-import type { Config } from '../../../trace/index.ts'
-import { type MethodModel, type ModelAnalysis, programOf } from '../../inference/_support.ts'
-import type { InferenceMethod } from '../../inference/method.ts'
+import { type MethodModel, programOf } from '../../inference/_support.ts'
 import type { Model } from '../../primitives.ts'
-import type { SviState } from '../engines/svi.ts'
 import { exposeKnobs } from '../registry/define.ts'
 import { estimators } from '../registry/estimators.ts'
 import { guides } from '../registry/guides.ts'
 import {
+  type VariationalMethod,
   type VariationalOptions,
-  type VariationalPath,
   type VariationalSpec,
   variationalMethod,
 } from './variational-method.ts'
 
-type Made = InferenceMethod<SviState, Config, VariationalPath, ModelAnalysis>
+type Made = VariationalMethod
 
 // The `estimator` knob of `svi-structured` and of the amortised method: the names it has always had, each an entry of the table.
 const STRUCTURED = { stl: 'stl', trace: 'trace', meanField: 'traceMeanField' } as const
