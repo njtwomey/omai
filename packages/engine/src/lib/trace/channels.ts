@@ -11,17 +11,18 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { type DType, fromStorage, isTensor, type Tensor } from '../tensor/index.ts'
 import {
-  type Contract,
   Log,
   type LogSpec,
+  type MessageSource,
   matchesPath,
   message,
-  type Source,
+  type ScalarSource,
   type Subscription,
   scalar,
+  type TensorSource,
   tensor,
 } from './contract.ts'
-import type { Run } from './events.ts'
+import type { Run, TensorRole } from './events.ts'
 import type { LogContext } from './logging.ts'
 import { messages, metricSeries, tensorSeries } from './query.ts'
 import { stateFromJson, stateToJson } from './serialise.ts'
@@ -101,6 +102,14 @@ export type ChannelChoices<V> =
 export type NoOtherNames<S, V> = S extends object ? Readonly<Record<Exclude<keyof S, keyof V>, never>> : unknown
 
 /**
+ * A choice as `withObservables` takes it: what was written (`S`), with no name outside the table (`V`). The table's own
+ * choices are intersected in so that an editor lists every name as it is typed; without them it offers nothing. They are
+ * left out when `S` is `'all'`, or the editor would offer the methods of a string.
+ */
+export type WrittenChoices<S, V> = S &
+  (S extends string ? unknown : Exclude<ChannelChoices<V>, string> & NoOtherNames<S, V>)
+
+/**
  * The channels a choice `S` puts on a result: those switched on with their types, those off absent, and those whose
  * switch is only known at run time (a `boolean`) possibly `undefined`.
  */
@@ -146,7 +155,7 @@ export function channelInfo<V>(phase: ChannelPhase, table: ChannelTable<V>): Cha
   ) as unknown as ChannelIndex<V>
 }
 
-const sourceOf = (d: ChannelDecl): Source<never> => {
+const sourceOf = (d: ChannelDecl): ScalarSource | TensorSource | MessageSource => {
   const { type, description } = d
   const own = { description, declared: d }
   if (type.kind === 'number' || type.kind === 'boolean')
@@ -162,11 +171,25 @@ const sourceOf = (d: ChannelDecl): Source<never> => {
   return message({ ...own, ...(payload === undefined ? {} : { payload }) })
 }
 
+/** The contract entries of a channel table: each is a source that holds for a method of any state. */
+export type ChannelSources<K extends string> = Readonly<Record<K, ScalarSource | TensorSource | MessageSource>>
+
+/**
+ * What a contract says of a path beyond the channel: the role of a tensor, the shape it declares where the log holds
+ * the values flat, and the payload of a message.
+ */
+export interface SourceOverride {
+  readonly role?: TensorRole
+  readonly shape?: readonly (number | string)[]
+  readonly payload?: Readonly<Record<string, string>>
+}
+
 /**
  * The contract paths of a channel table, to spread into a method's contract: a number or flag is a scalar path, a
  * tensor a tensor path, anything else a message path with its fields as the payload.
  *
  * @param table - The channels.
+ * @param declared - What the contract says of some paths instead of what follows from their types.
  * @returns The sources by path.
  * @example
  * ```ts
@@ -174,8 +197,14 @@ const sourceOf = (d: ChannelDecl): Source<never> => {
  * channelSources({ 'tree/leaves': stepChannel('leaves so far', valueTypes.integer()) })['tree/leaves'].kind // => 'scalar'
  * ```
  */
-export function channelSources<V>(table: ChannelTable<V>): Contract<never, keyof V & string> {
-  return Object.fromEntries(entries(table).map(([name, d]) => [name, sourceOf(d)])) as Contract<never, keyof V & string>
+export function channelSources<V>(
+  table: ChannelTable<V>,
+  declared: { readonly [N in keyof V]?: SourceOverride } = {},
+): ChannelSources<keyof V & string> {
+  const said = declared as Readonly<Record<string, SourceOverride | undefined>>
+  return Object.fromEntries(
+    entries(table).map(([name, d]) => [name, { ...sourceOf(d), ...said[name] }]),
+  ) as ChannelSources<keyof V & string>
 }
 
 /**

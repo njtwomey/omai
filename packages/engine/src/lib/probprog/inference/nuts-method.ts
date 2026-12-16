@@ -45,19 +45,21 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  channelSources,
   defineContract,
   derived,
   Log,
-  message,
   numberFromJson,
   numberToJson,
+  type ObservableMethod,
+  observableMethod,
   type StepContext,
-  scalar,
   stateFromJson,
   stateToJson,
-  tensor,
+  stepChannels,
 } from '../../trace/index.ts'
 import {
   constrainDraws,
@@ -68,6 +70,7 @@ import {
 } from '../density.ts'
 import { inferDiscrete, nutsEngine } from '../engines/nuts.ts'
 import { definePosterior, type Posterior } from '../posterior.ts'
+import { MCMC_DECLARED } from './_mcmc-driver.ts'
 import {
   checkOf,
   compileKnob,
@@ -83,6 +86,7 @@ import {
   programOf,
   yes,
 } from './_support.ts'
+import { type McmcChannels, mcmcChannels } from './mcmc-channels.ts'
 import { defineInferenceMethod, type InferenceMethod } from './method.ts'
 
 /** The paths the fine-grained MCMC method logs. */
@@ -102,6 +106,18 @@ export type NutsPath =
   | 'mcmc/windowEnd'
   | 'mcmc/site'
   | 'mcmc/snapshot'
+
+/** The channels of a NUTS run: those of a kernel method, its Hamiltonian statistics written by every run. */
+const nutsChannels: ChannelTable<McmcChannels> = {
+  ...mcmcChannels,
+  'mcmc/stepSize': stepChannels.float64('the step size each chain used', 'chains'),
+  'mcmc/divergent': stepChannels.int32('1 for each chain whose transition diverged', 'chains'),
+  'mcmc/treeDepth': stepChannels.int32('the NUTS tree depth of each chain', 'chains'),
+  'mcmc/energy': stepChannels.float64('the Hamiltonian of each chain now', 'chains'),
+}
+
+/** The type of the NUTS method: its state, knobs, tape paths and analysis, and the channels of a run. */
+export type NutsMethod = ObservableMethod<InferenceMethod<NutsRunState, Config, NutsPath, ModelAnalysis>, McmcChannels>
 
 /** The columns of one kept draw before the position: the statistics `samplerAlgorithm` reports, in this order. */
 const STATS: readonly SamplerStat[] = [
@@ -301,10 +317,7 @@ function chainsOf(um: UnconstrainedModel, state: NutsRunState): Chains | undefin
  * [r.reason, r.t] // => ['budget', 15]
  * ```
  */
-export function nutsMethod(
-  model: MethodModel,
-  options: { readonly name?: string } = {},
-): InferenceMethod<NutsRunState, Config, NutsPath, ModelAnalysis> {
+export function nutsMethod(model: MethodModel, options: { readonly name?: string } = {}): NutsMethod {
   const program = programOf(model)
   // The unconstrained model, built once per method: its prototype run only gives shapes, so no key is needed.
   let umCache: UnconstrainedModel | undefined
@@ -370,7 +383,7 @@ export function nutsMethod(
     )
   })
   const ensure = guard(options.name ?? 'nuts', model, check)
-  return defineInferenceMethod<NutsRunState, Config, NutsPath, ModelAnalysis>({
+  const method = defineInferenceMethod<NutsRunState, Config, NutsPath, ModelAnalysis>({
     name: options.name ?? 'nuts',
     family: 'mcmc',
     description: 'NUTS and HMC, one iteration of every chain per step, with Stan window adaptation',
@@ -388,54 +401,7 @@ export function nutsMethod(
     },
     contract: (config): Contract<NutsRunState, NutsPath> =>
       defineContract({
-        'init/tries': tensor({
-          role: 'output',
-          shape: ['chains'],
-          description: "tries the search for each chain's start made",
-        }),
-        'init/potential': tensor({
-          role: 'output',
-          shape: ['chains'],
-          description: "the potential energy at each chain's starting point",
-        }),
-        'mcmc/stage': scalar({ description: '1 while adapting, 2 while drawing, 3 while recovering enumerated sites' }),
-        'mcmc/logDensity': tensor({
-          role: 'output',
-          shape: ['chains'],
-          description: 'the log density of each chain now',
-        }),
-        'mcmc/stepSize': tensor({ role: 'output', shape: ['chains'], description: 'the step size each chain used' }),
-        'mcmc/accept': tensor({
-          role: 'output',
-          shape: ['chains'],
-          description: "the acceptance probability of each chain's transition",
-        }),
-        'mcmc/divergent': tensor({
-          role: 'output',
-          shape: ['chains'],
-          description: '1 for each chain whose transition diverged',
-        }),
-        'mcmc/treeDepth': tensor({
-          role: 'output',
-          shape: ['chains'],
-          description: 'the NUTS tree depth of each chain',
-        }),
-        'mcmc/energy': tensor({ role: 'output', shape: ['chains'], description: 'the Hamiltonian of each chain now' }),
-        'mcmc/position': tensor({
-          role: 'state',
-          shape: ['chains', 'dim'],
-          description: "every chain's position on the unconstrained scale",
-        }),
-        'mcmc/divergences': scalar({
-          description: 'divergent transitions after warm-up, all chains, so far',
-          direction: 'lower',
-        }),
-        'mcmc/kept': scalar({ description: 'draws kept per chain so far' }),
-        'mcmc/windowEnd': message({
-          description: 'a chain finished a slow warm-up window: its new step size and inverse mass matrix',
-          payload: { chain: 'number', stepSize: 'number', inverseMassMatrix: 'number[]' },
-        }),
-        'mcmc/site': scalar({ description: 'the draw whose enumerated discrete sites are being recovered' }),
+        ...channelSources(nutsChannels, MCMC_DECLARED),
         'mcmc/snapshot': derived<NutsRunState>({
           cost: 'dear',
           description: 'the posterior so far as JSON: means, sds, R-hat and ESS, divergences, step sizes',
@@ -701,4 +667,5 @@ export function nutsMethod(
       return algorithm
     },
   })
+  return observableMethod(method, nutsChannels)
 }

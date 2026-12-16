@@ -1,6 +1,6 @@
 /**
  * What a typed channel holds, described at run time and as a TypeScript type: a tensor with its dtype and a name for
- * every axis, a number, a flag, a string, a record of these, one of two records, a value that may be `null`, or the enclosing
+ * every axis, a number, a flag, a string, a list, a record of these, one of two records, a value that may be `null`, or the enclosing
  * record again (the children of a tree node). `ValueTypeFor<T>` is the description a type `T` requires, so a
  * description that does not fit its type does not compile, and `valueProblem` checks a value against a description
  * at run time (a value read back from a saved tape, for one).
@@ -70,6 +70,13 @@ export interface EitherType<G extends string = string, A = AnyRecordType, B = An
   readonly description: string
 }
 
+/** A plain array of one type, of any length (what a tape holds as a list, not as a tensor). */
+export interface ListType<V = ValueType> {
+  readonly kind: 'list'
+  readonly of: V
+  readonly description: string
+}
+
 /** A value that may be `null`. */
 export interface NullableType<V = ValueType> {
   readonly kind: 'nullable'
@@ -96,6 +103,7 @@ export type ValueType =
   | TextType
   | AnyRecordType
   | EitherType
+  | ListType
   | NullableType
   | OptionalType
   | SelfType
@@ -149,13 +157,15 @@ type BodyFor<T, R> = [T] extends [boolean]
       ? TextType
       : [T] extends [Tensor<infer D>]
         ? TensorType<D>
-        : IsUnion<T> extends true
-          ? EitherType<
-              TagOf<T>,
-              RecordFor<Extract<T, Readonly<Record<TagOf<T>, true>>>, R>,
-              RecordFor<Extract<T, Readonly<Record<TagOf<T>, false>>>, R>
-            >
-          : RecordFor<T, R>
+        : [T] extends [readonly (infer W)[]]
+          ? ListType<NullableFor<W, R>>
+          : IsUnion<T> extends true
+            ? EitherType<
+                TagOf<T>,
+                RecordFor<Extract<T, Readonly<Record<TagOf<T>, true>>>, R>,
+                RecordFor<Extract<T, Readonly<Record<TagOf<T>, false>>>, R>
+              >
+            : RecordFor<T, R>
 
 /**
  * The description a written type `T` requires: a tensor of its dtype, a number, a record with every field (and no
@@ -190,6 +200,8 @@ export interface ValueTypeBuilders {
   flag(description?: string): BooleanType
   /** A lone string. */
   text(description?: string): TextType
+  /** A plain array of one type. */
+  list<V extends ValueType>(of: V, description?: string): ListType<V>
   /** A record with a type per field. */
   record<F extends Readonly<Record<string, ValueType>>>(fields: F, description?: string): RecordType<F>
   /** One of two records, told apart by the boolean field `tag`. */
@@ -232,6 +244,7 @@ export const valueTypes: ValueTypeBuilders = {
   real: (description = '') => ({ kind: 'number', dtype: 'float64', description }),
   flag: (description = '') => ({ kind: 'boolean', description }),
   text: (description = '') => ({ kind: 'text', description }),
+  list: (of, description = '') => ({ kind: 'list', of, description }),
   record: (fields, description = '') => ({ kind: 'record', fields, description }),
   either: (tag, whenTrue, whenFalse, description = '') => ({ kind: 'either', tag, whenTrue, whenFalse, description }),
   nullable: (of, description) => ({
@@ -394,6 +407,7 @@ export function holdsTensors(type: ValueType): boolean {
       return Object.values(type.fields).some(holdsTensors)
     case 'either':
       return holdsTensors(type.whenTrue) || holdsTensors(type.whenFalse)
+    case 'list':
     case 'nullable':
     case 'optional':
       return holdsTensors(type.of)
@@ -438,6 +452,15 @@ function check(type: ValueType, value: unknown, at: string, scope: Scope): strin
       return typeof value === 'boolean' ? undefined : `${at}: expected a boolean, got ${describe(value)}`
     case 'text':
       return typeof value === 'string' ? undefined : `${at}: expected a string, got ${describe(value)}`
+    case 'list': {
+      if (!Array.isArray(value)) return `${at}: expected a list, got ${describe(value)}`
+      for (const [i, item] of value.entries()) {
+        // Each item is its own scope for named sizes, as a nested record of the same type is.
+        const problem = check(type.of, item, `${at}[${i}]`, { record: scope.record, sizes: new Map(scope.sizes) })
+        if (problem !== undefined) return problem
+      }
+      return undefined
+    }
     case 'nullable':
       return value === null ? undefined : check(type.of, value, at, scope)
     case 'optional':
