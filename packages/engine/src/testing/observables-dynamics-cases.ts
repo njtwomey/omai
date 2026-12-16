@@ -537,7 +537,12 @@ export const cases: readonly ObservableCase[] = [
     'binarySegmentationAlgorithm',
     () => filtering.binarySegmentationAlgorithm(jump, { changepoints: 2 }),
     filtering.binsegContract,
-    { skip: neither('a greedy splitting of the series: it has no iterate to be stationary at') },
+    {
+      skip: neither('a greedy splitting of the series: it has no iterate to be stationary at'),
+      failure: failureFixture(() =>
+        filtering.binarySegmentationAlgorithm([0, 0, nan, 5, 5, 5, 5, 5], { changepoints: 1 }),
+      ),
+    },
   ),
   solverCase('emAlgorithm', () => filtering.emAlgorithm(linear, observations)),
   // the algorithms of the folder that the index leaves out

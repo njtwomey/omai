@@ -120,6 +120,7 @@ export const exemptions: ObservableExemptions = {
         'bootstrapParticleAlgorithm',
         'auxiliaryParticleAlgorithm',
         'peltAlgorithm',
+        'binarySegmentationAlgorithm',
       ],
     },
   ],
