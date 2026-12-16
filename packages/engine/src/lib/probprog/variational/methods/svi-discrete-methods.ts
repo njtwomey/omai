@@ -22,8 +22,6 @@ import {
   variationalMethod,
 } from './variational-method.ts'
 
-type Made = VariationalMethod
-
 /** The first verdict that refuses, else the last. */
 const firstRefusal = (verdicts: readonly Verdict[]): Verdict =>
   verdicts.find((v) => !v.applies) ?? (verdicts[verdicts.length - 1] as Verdict)
@@ -157,7 +155,7 @@ export const straightThroughSpec: VariationalSpec = {
  * s.status // => 'completed'
  * ```
  */
-export function discreteSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function discreteSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, discreteSpec, options)
 }
 
@@ -185,7 +183,7 @@ export function discreteSviMethod(model: MethodModel, options: VariationalOption
  * s.status // => 'completed'
  * ```
  */
-export function vimcoSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function vimcoSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, vimcoSpec, options)
 }
 
@@ -215,7 +213,7 @@ export function vimcoSviMethod(model: MethodModel, options: VariationalOptions =
  * s.status // => 'completed'
  * ```
  */
-export function relaxedSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function relaxedSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, relaxedSpec, options)
 }
 
@@ -243,6 +241,6 @@ export function relaxedSviMethod(model: MethodModel, options: VariationalOptions
  * s.status // => 'completed'
  * ```
  */
-export function straightThroughSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function straightThroughSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, straightThroughSpec, options)
 }

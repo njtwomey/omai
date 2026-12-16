@@ -36,7 +36,7 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { KERNEL_DEFAULTS, type KernelOptions, queryView } from './_classifier.ts'
 import { invRidged } from './_ridged.ts'
 import {
@@ -313,7 +313,8 @@ export function kernelPlsAlgorithm(data: LearnData, hyper: KernelPlsHyper): Algo
         iterations,
       }
     },
-    done: (st) => (st.found >= hyper.nComponents ? 'converged' : undefined),
+    done: (st) => divergedIfNotFinite(st.targets) ?? (st.found >= hyper.nComponents ? 'converged' : undefined),
+    reason: (_st, _t, status) => (status === 'converged' ? `all ${hyper.nComponents} components found` : undefined),
     observe: (st) => ({ metrics: { residual: st.targets.reduce((a, v) => a + v * v, 0), iterations: st.iterations } }),
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as KernelPlsState,

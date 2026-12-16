@@ -31,6 +31,7 @@ export interface GamFitChannels {
   readonly 'solver/criterion': RealSteps
   readonly 'solver/scale': RealSteps
   readonly 'solver/gradNorm': RealSteps
+  readonly 'solver/change': RealSteps
   readonly 'solver/coef': TensorSteps
   readonly 'solver/logLambda': TensorSteps
 }
@@ -47,6 +48,10 @@ export const GAM_FIT: ChannelTable<GamFitChannels> = {
   'solver/gradNorm': onlyWhen(
     'the outer iteration',
     real('the largest absolute gradient of the criterion in log lambda', 'lower'),
+  ),
+  'solver/change': onlyWhen(
+    'the performance iteration',
+    real('the relative change of the penalised deviance in the iteration', 'lower'),
   ),
   'solver/coef': float64('the coefficients', 'coefficients'),
   'solver/logLambda': onlyWhen(PENALISED, float64('the log smoothing parameters', 'penalties')),

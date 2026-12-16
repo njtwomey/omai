@@ -18,8 +18,6 @@ import {
   variationalMethod,
 } from './variational-method.ts'
 
-type Made = VariationalMethod
-
 /**
  * The spec of `svi-forward-kl`: the `standard` guides that have a density, the `forwardKl` estimator and its knobs (the
  * particles and the model step).
@@ -102,7 +100,7 @@ export const tailAdaptiveSpec: VariationalSpec = {
  * Math.abs(item(method.posterior?.(s.state, s.config).mean('m') ?? 0) - 1) < 0.3 // => true
  * ```
  */
-export function forwardKlSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function forwardKlSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, forwardKlSpec, options)
 }
 
@@ -126,7 +124,7 @@ export function forwardKlSviMethod(model: MethodModel, options: VariationalOptio
  * session(cuboSviMethod(model), { steps: 20, mode: 'eager' }).status // => 'completed'
  * ```
  */
-export function cuboSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function cuboSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, cuboSpec, options)
 }
 
@@ -152,7 +150,7 @@ export function cuboSviMethod(model: MethodModel, options: VariationalOptions = 
  * session(fDivergenceSviMethod(model), { steps: 20, mode: 'eager', config: { generator: 'hellinger' } }).status // => 'completed'
  * ```
  */
-export function fDivergenceSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function fDivergenceSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, fDivergenceSpec, options)
 }
 
@@ -177,6 +175,6 @@ export function fDivergenceSviMethod(model: MethodModel, options: VariationalOpt
  * session(tailAdaptiveSviMethod(model), { steps: 20, mode: 'eager' }).status // => 'completed'
  * ```
  */
-export function tailAdaptiveSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function tailAdaptiveSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, tailAdaptiveSpec, options)
 }

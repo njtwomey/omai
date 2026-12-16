@@ -24,7 +24,16 @@ import { solverConfigOf, type VectorParams } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, real, type SpaceValue } from '../space/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, type ModeTable, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type ModeTable,
+  metricsOfQuantity,
+  type StopReason,
+  stateFromJson,
+  stateToJson,
+} from '../trace/index.ts'
 import {
   checkLinearSvc,
   checkLinearSvr,
@@ -71,6 +80,11 @@ export interface LinearSvmState {
   readonly finished: boolean
   /** Whether some problem stopped at the iteration cap before its solver converged. */
   readonly capped: boolean
+  /** The value of the solver's stop measure at the last step, when it has one. */
+  readonly stationarity?: number
+  /** The verdict that ended the run on a lost problem, and the words of the solver that stopped last. */
+  readonly lost?: 'diverged' | 'failed'
+  readonly why?: string | StopReason
 }
 
 /** What the runner of problems in turn needs. */
@@ -97,6 +111,14 @@ function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
     return a
   }
   const zeros = (): number[][] => problems.map(() => new Array<number>(spec.width).fill(0))
+  // Dual coordinate descent reads the spread of its projected gradient; every other solver reads a gradient.
+  const measure = table.modeOf(solver).name === 'dcd' ? 'violation' : 'gradNorm'
+  /** The value of the current solver's stop measure, when it has one. */
+  const measureOf = (alg: Algorithm<unknown>, inner: unknown, t: number): number | undefined => {
+    const name = alg.schema === undefined ? undefined : metricsOfQuantity(alg.schema, 'stationarity')[0]
+    const value = name === undefined ? undefined : alg.observe?.(inner, t).metrics?.[name]
+    return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  }
   return {
     name: spec.name,
     config: { problems: problems.length, solver: solver as never, maxIter: spec.maxIter },
@@ -105,6 +127,15 @@ function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
         objective: {
           description: 'the primal objective of the problem being solved, at its weights',
           direction: 'lower',
+          quantity: 'objective',
+        },
+        [measure]: {
+          description:
+            measure === 'violation'
+              ? 'the spread of the projected gradient over the sweep, which its stop test reads'
+              : 'the size of the gradient of the problem being solved, which the stop test reads',
+          direction: 'lower',
+          quantity: 'stationarity',
         },
         problem: { description: 'the index of the problem being solved' },
       },
@@ -131,10 +162,19 @@ function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
       const w = table.params(solver, inner).x
       const weights = s.weights.map((row, k) => (k === s.problem ? w : row))
       const steps = s.steps + 1
-      const solved = alg.done?.(inner, steps) !== undefined
-      const capped = !solved && steps >= spec.maxIter
+      const status = alg.done?.(inner, steps)
       const objective = spec.primal(problems[s.problem] as P, w)
-      if (!(solved || capped)) return { ...s, inner, steps, weights, objective }
+      // A problem whose solver or objective is lost ends the whole run where it stands.
+      const lost = status === 'diverged' || status === 'failed' ? status : divergedIfNotFinite(objective)
+      const solved = lost !== undefined || status !== undefined
+      const capped = !solved && steps >= spec.maxIter
+      const stationarity = measureOf(alg, inner, steps)
+      const at = stationarity === undefined ? {} : { stationarity }
+      const base = { inner, steps, weights, objective, ...at }
+      if (!(solved || capped)) return { ...s, ...base }
+      const why = status === undefined ? undefined : alg.reason?.(inner, steps, status)
+      const words = why === undefined ? {} : { why }
+      if (lost !== undefined) return { ...s, ...base, ...words, finished: true, lost }
       const last = s.problem + 1 >= problems.length
       return {
         problem: last ? s.problem : s.problem + 1,
@@ -142,13 +182,24 @@ function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
         inner: last ? inner : algorithmOf(s.problem + 1, ctx.key).init(ctx.key),
         weights,
         objective,
+        ...at,
+        ...(last ? words : {}),
         finished: last,
-        capped: s.capped || capped,
+        capped: s.capped || capped || status === 'completed',
       }
     },
-    done: (s) => (s.finished ? (s.capped ? 'completed' : 'converged') : undefined),
+    done: (s) => (s.finished ? (s.lost ?? (s.capped ? 'completed' : 'converged')) : undefined),
+    reason: (s, _t, status) => {
+      if (status === 'completed') return `a problem reached the cap of ${spec.maxIter} steps`
+      if (s.lost !== undefined) return s.why ?? 'the objective left the finite numbers'
+      return problems.length === 1 ? s.why : `every one of the ${problems.length} problems solved by its stop test`
+    },
     observe: (s) => ({
-      metrics: { objective: s.objective, problem: s.problem },
+      metrics: {
+        objective: s.objective,
+        ...(s.stationarity === undefined ? {} : { [measure]: s.stationarity }),
+        problem: s.problem,
+      },
       tensors: { weights: { role: 'param', value: s.weights.flat(), shape: [problems.length, spec.width] } },
     }),
     serialise: (s) => stateToJson(s),

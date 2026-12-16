@@ -13,6 +13,7 @@ import { matrixView, targetVector } from '../learn/index.ts'
 import type { Key } from '../random/index.ts'
 import { type CoxTies, coxData, coxProblem } from '../survival/index.ts'
 import { fromStorage, type TensorLike } from '../tensor/index.ts'
+import type { TraceTarget } from '../trace/index.ts'
 import {
   differencedLikelihood,
   EXTENDED_DEFAULTS,
@@ -148,6 +149,7 @@ export function coxBaseline(model: CoxGamModel, fit: ExtendedFitResult): CoxBase
  * @param model - The model.
  * @param hyper - The hyperparameters (default REML).
  * @param key - The key for a stochastic inner solver.
+ * @param options - `tracer`, `policy` and `parent` to record the run.
  * @returns The fit.
  * @concept generalized-additive-models
  * @example
@@ -159,8 +161,13 @@ export function coxBaseline(model: CoxGamModel, fit: ExtendedFitResult): CoxBase
  * fitCoxGam(model).converged // => true
  * ```
  */
-export function fitCoxGam(model: CoxGamModel, hyper: ExtendedHyper = EXTENDED_DEFAULTS, key?: Key): ExtendedFitResult {
-  return fitExtended(model, hyper, key)
+export function fitCoxGam(
+  model: CoxGamModel,
+  hyper: ExtendedHyper = EXTENDED_DEFAULTS,
+  key?: Key,
+  options: TraceTarget = {},
+): ExtendedFitResult {
+  return fitExtended(model, hyper, key, options)
 }
 
 /**

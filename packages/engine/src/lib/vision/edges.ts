@@ -12,15 +12,20 @@ import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/ind
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   tensor as tensorSource,
+  traceTarget,
+  withContract,
 } from '../trace/index.ts'
 import { greyOf } from './_image.ts'
-import type { GreedyPath } from './greedy-contract.ts'
+import { type GreedyPath, greedyContract } from './greedy-contract.ts'
 
 /** The stages of {@link cannyAlgorithm}, in order. */
 export const CANNY_STAGES = ['input', 'smoothed', 'gradient', 'suppressed', 'thresholded', 'hysteresis'] as const
@@ -76,6 +81,7 @@ export function cannyAlgorithm(x: TensorLike, options: CannyOptions = {}): Algor
   const stages = cannyStages(x, options)
   const thr = toFlat(stages.thresholded)
   const count = (m: ArrayLike<number>): number => Array.from(m).filter((v) => v > 0).length
+  const lost = divergedIfNotFinite(input.data) !== undefined
   const tensorOf = (d: Float64Array): Tensor => fromStorage(d, [h, w], 'float64')
   const stageImage: Record<string, Tensor> = {
     input: tensorOf(Float64Array.from(input.data)),
@@ -87,6 +93,13 @@ export function cannyAlgorithm(x: TensorLike, options: CannyOptions = {}): Algor
   return {
     name: 'cannyStages',
     config: { sigma: options.sigma ?? 1, low: stages.low, high: stages.high } as Json,
+    schema: withContract(
+      channels({
+        metrics: { edgePixels: { description: 'the edge pixels accepted so far' } },
+        tensors: { image: { role: 'state', shape: ['height', 'width'], description: 'the image of the stage' } },
+      }),
+      cannyContract,
+    ),
     init: () => ({ stage: 'input', image: stageImage['input'] as Tensor, round: 0, edgePixels: 0, added: 0, step: 0 }),
     step: (s, ctx) => {
       let next: CannyState
@@ -126,7 +139,12 @@ export function cannyAlgorithm(x: TensorLike, options: CannyOptions = {}): Algor
       ctx.log('canny/edgePixels', next.edgePixels)
       return next
     },
-    done: (s) => (s.stage === 'hysteresis' && s.round > 1 && s.added === 0 ? 'converged' : undefined),
+    done: (s) => {
+      if (!(s.stage === 'hysteresis' && s.round > 1 && s.added === 0)) return undefined
+      return lost ? 'diverged' : 'converged'
+    },
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a pixel of the image is not finite' : 'hysteresis joins no more pixels',
     observe: (s) => ({ metrics: { edgePixels: s.edgePixels }, tensors: { image: { role: 'state', value: s.image } } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as CannyState,
@@ -206,9 +224,20 @@ export function houghLineAlgorithm(
   for (let i = 0; i < p.h * p.w; i++) if ((p.data[i] ?? 0) !== 0) pixels.push(i)
   const per = Math.max(1, options.pixelsPerStep ?? 1)
   const round = (v: number): number => (v < 0 ? -Math.round(-v) : Math.round(v))
+  const lost = divergedIfNotFinite(p.data) !== undefined
   const algorithm: Algorithm<HoughState, HoughPath> = {
     name: 'houghLine',
     config: { angles: nt, edgePixels: pixels.length, pixelsPerStep: per } as Json,
+    schema: withContract(
+      channels({
+        metrics: {
+          voted: { description: 'the edge pixels that have voted' },
+          maxVotes: { description: 'the largest cell of the accumulator', direction: 'higher' },
+        },
+        tensors: { accumulator: { role: 'state', shape: ['distances', 'angles'], description: 'the votes so far' } },
+      }),
+      houghContract,
+    ),
     init: () => ({ accumulator: new Float64Array(nd * nt), voted: 0, step: 0 }),
     step: (s, ctx) => {
       const acc = Float64Array.from(s.accumulator)
@@ -227,7 +256,11 @@ export function houghLineAlgorithm(
       if (ctx.wants('hough/accumulator')) ctx.log('hough/accumulator', fromStorage(acc, [nd, nt], 'float64'))
       return { accumulator: acc, voted: end, step: s.step + 1 }
     },
-    done: (s) => (s.voted >= pixels.length ? 'completed' : undefined),
+    done: (s) => {
+      if (s.voted < pixels.length) return undefined
+      return lost ? 'diverged' : 'completed'
+    },
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a pixel is not finite' : 'every edge pixel has voted'),
     observe: (s) => ({
       metrics: { voted: s.voted, maxVotes: maxOf(s.accumulator) },
       tensors: { accumulator: { role: 'state', value: s.accumulator, shape: [nd, nt] } },
@@ -303,9 +336,15 @@ export function houghPeaksAlgorithm(
   const dist = options.minDistance ?? 9
   const ang = options.minAngle ?? 10
   const limit = options.numPeaks ?? Number.POSITIVE_INFINITY
+  const lost = divergedIfNotFinite(acc0) !== undefined
   return {
     name: 'vision/hough-peaks',
     config: { threshold, minDistance: dist, minAngle: ang, numPeaks: Number.isFinite(limit) ? limit : null },
+    schema: withContract(channels({}), {
+      'greedy/pick': greedyContract['greedy/pick'],
+      'greedy/score': greedyContract['greedy/score'],
+      'greedy/suppress': greedyContract['greedy/suppress'],
+    }),
     init: () => ({ accumulator: acc0, peaks: [], finished: false }),
     step: (s, ctx) => {
       const acc = s.accumulator
@@ -334,7 +373,14 @@ export function houghPeaksAlgorithm(
       ctx.log('greedy/suppress', zeroed)
       return s
     },
-    done: (s) => (s.finished ? 'converged' : s.peaks.length >= limit ? 'completed' : undefined),
+    done: (s) => {
+      const end = s.finished ? 'converged' : s.peaks.length >= limit ? 'completed' : undefined
+      return end !== undefined && lost ? 'diverged' : end
+    },
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'a cell of the accumulator is not finite'
+      return status === 'converged' ? 'no cell is left above the threshold' : 'the number of peaks asked for is found'
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as HoughPeaksState,
   }
@@ -364,8 +410,10 @@ export function houghPeaksAlgorithm(
 export function houghLinePeaks(
   accumulator: Tensor,
   geometry: HoughGeometry,
-  options: HoughPeakOptions = {},
+  options: HoughPeakOptions & TraceTarget = {},
 ): HoughPeak[] {
-  return runAlgorithm(houghPeaksAlgorithm(accumulator, geometry, options), { maxSteps: Number.MAX_SAFE_INTEGER }).state
-    .peaks
+  return runAlgorithm(houghPeaksAlgorithm(accumulator, geometry, options), {
+    maxSteps: Number.MAX_SAFE_INTEGER,
+    ...traceTarget(options),
+  }).state.peaks
 }

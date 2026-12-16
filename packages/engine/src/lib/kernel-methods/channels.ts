@@ -58,12 +58,14 @@ export const KERNEL_SLOT_FIT: ChannelTable<KernelSlotFitChannels> = {
 
 /** What the fit of `kernelRidge` can report. */
 export interface KernelRidgeFitChannels {
+  readonly 'solver/objective': RealSteps
   readonly 'solver/looMse': RealSteps
   readonly 'solver/effectiveDf': RealSteps
 }
 
 /** The fit channels of `kernelRidge`. */
 export const KERNEL_RIDGE_FIT: ChannelTable<KernelRidgeFitChannels> = {
+  'solver/objective': real("the penalised sum of squares ||y - K c||^2 + alpha c' K c", 'lower'),
   'solver/looMse': real('the exact leave-one-out mean squared error', 'lower'),
   'solver/effectiveDf': real('the effective degrees of freedom tr(K (K + alpha I)^(-1))'),
 }

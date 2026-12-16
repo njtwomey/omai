@@ -42,8 +42,10 @@ import {
   channels,
   defineContract,
   derived,
+  divergedIfNotFinite,
   stateFromJson,
   stateToJson,
+  toleranceStop,
 } from '../trace/index.ts'
 import { RVM_FIT, RVM_PREDICT, type RvmFitChannels, type RvmPredictChannels } from './channels.ts'
 
@@ -77,6 +79,8 @@ export interface RvmState {
   readonly iteration: number
   /** The log evidence log p(t | precisions) of the centred targets at this iterate. */
   readonly logEvidence: number
+  /** The L1 change of the weights in the last step (none before the first). */
+  readonly change?: number
   readonly converged: boolean
 }
 
@@ -419,10 +423,15 @@ export const relevanceVectorMachine: ObservableEstimator<
           logEvidence: {
             description: 'the log evidence of the targets under the current precisions',
             direction: 'higher',
+            quantity: 'evidence',
           },
           relevant: { description: 'the relevance vectors left' },
           noise: { description: 'the noise precision' },
-          change: { description: 'the L1 change of the weights in the last step' },
+          change: {
+            description: 'the L1 change of the weights in the last step',
+            direction: 'lower',
+            quantity: 'change',
+          },
         },
         tensors: {
           precisions: { role: 'param', description: 'the precision of every weight (large: pruned)', shape: ['n'] },
@@ -467,12 +476,27 @@ export const relevanceVectorMachine: ObservableEstimator<
           converged: false,
         }
         const converged = (s.iteration !== 0 && change < h.tol) || keep.every((v) => v === 0)
-        return { ...next, logEvidence: evidence(next), converged }
+        return { ...next, change, logEvidence: evidence(next), converged }
       },
-      done: (s) => (s.converged ? 'converged' : undefined),
+      // Targets whose variance overflows start the noise precision at zero, where no step can move the weights.
+      done: (s) =>
+        s.iteration === 0
+          ? undefined
+          : (divergedIfNotFinite(variance, s.noise, s.coef) ?? (s.converged ? 'converged' : undefined)),
+      reason: (s, _t, status) => {
+        if (status === 'diverged')
+          return Number.isFinite(variance)
+            ? 'the weights or the noise precision left the finite numbers'
+            : 'the variance of the targets is not finite'
+        if (status !== 'converged') return undefined
+        return s.keep.every((v) => v === 0)
+          ? 'every weight was pruned'
+          : toleranceStop('change of the weights below tolerance', s.change ?? 0, h.tol)
+      },
       observe: (s) => ({
         metrics: {
           ...(Number.isFinite(s.logEvidence) ? { logEvidence: s.logEvidence } : {}),
+          ...(s.change === undefined ? {} : { change: s.change }),
           relevant: s.keep.reduce((a, b) => a + b, 0),
           noise: s.noise,
         },

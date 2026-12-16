@@ -5,13 +5,13 @@ Searched first and reused: the case builders, `failureFixture` and the run handl
 
 ## 1. Numbers
 
-| what                                                     | count                                                                                  |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| entries tagged `@index estimator` or `@index algorithm`   | 8                                                                                      |
-| cases                                                    | 11: the study (twice), TPE, Bayesian optimisation (twice), the schedule simulation, four searches and `tune` |
-| indexed, not covered                                     | 0                                                                                      |
-| exemptions left                                          | none                                                                                   |
-| failure fixtures                                         | 3 (the study, TPE, Bayesian optimisation)                                              |
+| what                                                    | count                                                                                                        |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| entries tagged `@index estimator` or `@index algorithm` | 8                                                                                                            |
+| cases                                                   | 11: the study (twice), TPE, Bayesian optimisation (twice), the schedule simulation, four searches and `tune` |
+| indexed, not covered                                    | 0                                                                                                            |
+| exemptions left                                         | none                                                                                                         |
+| failure fixtures                                        | 3 (the study, TPE, Bayesian optimisation)                                                                    |
 
 ## 2. Judgements
 

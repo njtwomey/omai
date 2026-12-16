@@ -9,15 +9,20 @@ import { heap, type Json, OmaiError } from '../../base/index.ts'
 import { type Key, randomBits, split } from '../../random/index.ts'
 import {
   type Algorithm,
+  channels,
+  divergedIfNotFinite,
   runAlgorithm,
   stateFromJson,
   stateToJson,
   type TracePolicy,
   type Tracer,
+  type TraceTarget,
+  traceTarget,
+  withContract,
 } from '../../trace/index.ts'
 import { compareCodePoints } from '../_classes.ts'
 import { utf8Bytes } from '../hashing.ts'
-import type { TokenizerPath } from '../tokenizer-contract.ts'
+import { type TokenizerPath, tokenizerContract } from '../tokenizer-contract.ts'
 import { namesOf } from './_shared.ts'
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -237,9 +242,23 @@ export function bpeTrainingAlgorithm(
   const suffix = options.endOfWordSuffix
   const maxLength = options.maxTokenLength ?? Number.POSITIVE_INFINITY
   const minFrequency = options.minFrequency ?? 0
+  // A count that is not a number never wins a merge: the run says so when it ends.
+  const lost = divergedIfNotFinite(entries.map(([, c]) => c)) !== undefined
   return {
     name: 'bpeTraining',
     config: { vocabSize, minFrequency, byteLevel, prefix: prefix ?? null, suffix: suffix ?? null } as Json,
+    schema: channels({
+      metrics: {
+        vocabSize: { description: 'tokens in the vocabulary' },
+        count: { description: 'occurrences of the pair merged at this step' },
+      },
+      messages: {
+        merge: {
+          description: 'the merge made at this step',
+          payload: { pair: 'string[]', token: 'string', count: 'number' },
+        },
+      },
+    }),
     init: () => {
       const tokens: string[] = []
       const index = new Map<string, number>()
@@ -338,7 +357,14 @@ export function bpeTrainingAlgorithm(
         }
       }
     },
-    done: (state) => (state.stopped ? 'converged' : undefined),
+    done: (state) => {
+      if (!state.stopped) return undefined
+      return lost ? 'diverged' : 'converged'
+    },
+    reason: (state, _t, status) => {
+      if (status === 'diverged') return 'a word count is not finite'
+      return state.tokens.length >= vocabSize ? 'the vocabulary has the size asked for' : 'no pair is left to merge'
+    },
     observe: (state) => ({
       metrics: { vocabSize: state.tokens.length, count: state.last?.count ?? 0 },
       ...(state.last === undefined
@@ -610,6 +636,10 @@ export function bpeTokenizeAlgorithm(
   return {
     name: 'text/bpe-tokenize',
     config: { word, dropout, merges: model.merges.length },
+    schema: withContract(channels({}), {
+      'tok/merge': tokenizerContract['tok/merge'],
+      'tok/symbols': tokenizerContract['tok/symbols'],
+    }),
     init: () => startSymbols(model, word),
     step: (s, ctx) => {
       // Merge the best-ranked adjacent pair (leftmost on ties); with dropout, skipped candidates are tried again after
@@ -643,6 +673,7 @@ export function bpeTokenizeAlgorithm(
       return { symbols: next, draws: s.draws, finished: false, lastRank: chosen.rank }
     },
     done: (s) => (s.finished ? 'converged' : undefined),
+    reason: () => 'no merge applies to the symbols left',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as BpeTokenizeState,
   }
@@ -752,10 +783,14 @@ function mergeAll(
 export function bpeTokenize(
   model: BpeModel,
   word: string,
-  options: { readonly dropout?: number; readonly key?: Key } = {},
+  options: { readonly dropout?: number; readonly key?: Key } & TraceTarget = {},
 ): SubwordToken[] {
-  if (!((options.dropout ?? model.dropout ?? 0) <= 0)) {
-    const run = runAlgorithm(bpeTokenizeAlgorithm(model, word, options), { maxSteps: Number.MAX_SAFE_INTEGER })
+  // With dropout the merges are drawn one at a time; a tracer asks to see them.
+  if (!((options.dropout ?? model.dropout ?? 0) <= 0) || options.tracer !== undefined) {
+    const run = runAlgorithm(bpeTokenizeAlgorithm(model, word, options), {
+      maxSteps: Number.MAX_SAFE_INTEGER,
+      ...traceTarget(options),
+    })
     return bpeTokens(model, run.state)
   }
   const start = startSymbols(model, word)

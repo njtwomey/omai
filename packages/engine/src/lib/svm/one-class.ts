@@ -45,7 +45,17 @@ import {
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
-import { type Dual, oneClassDual, plainNumbers, svddDual, toLive } from './_dual.ts'
+import {
+  type Dual,
+  dualMetrics,
+  dualReason,
+  dualStatus,
+  type EndedState,
+  oneClassDual,
+  plainNumbers,
+  svddDual,
+  toLive,
+} from './_dual.ts'
 import {
   checkSmoothSolver,
   type SvddLoss,
@@ -261,6 +271,8 @@ function noveltyEstimator<H extends Hyper>(
     hyperSpace: (h) => dict({ ...knob(h), ...kernelSpace(h) }),
     algorithm: (data, h): Algorithm<NoveltyState, SvmPath | 'solver/pair'> => {
       const { kernel, dualOf } = prepare(data, h, svdd)
+      // The one-class machine has no solver slot; the SVDD's is SMO when nothing is chosen.
+      const smooth = svdd && h.solver !== undefined && svddSolvers.modeOf(h.solver).name !== 'smo'
       return {
         name: svdd ? 'svdd' : 'one-class-svm',
         config: {
@@ -271,13 +283,13 @@ function noveltyEstimator<H extends Hyper>(
         },
         schema: channels({
           metrics: {
-            dual: { description: 'the dual objective (to be maximised)', direction: 'higher' },
-            gap: { description: 'the primal-dual gap (zero at the optimum)', direction: 'lower' },
-            violation: { description: 'the largest KKT violation of the working-set selection' },
+            ...dualMetrics(smooth),
             support: { description: 'the support vectors (alpha > 0)' },
           },
-          tensors: { alphas: { role: 'param', description: 'the dual variables' } },
-          messages: { pair: { description: 'the working pair (i, j) of the step, as training rows' } },
+          tensors: { alphas: { role: 'param', description: 'the dual variables', shape: ['variables'] } },
+          ...(smooth
+            ? {}
+            : { messages: { pair: { description: 'the working pair (i, j) of the step, as training rows' } } }),
         }),
         init: (key) => snapshot(dualOf(key), dualOf(key).algorithm.init(key)),
         step: (s, ctx) => {
@@ -293,9 +305,11 @@ function noveltyEstimator<H extends Hyper>(
           }
           return snapshot(dual, smo)
         },
-        done: (s) => (s.smo.finished ? 'converged' : undefined),
+        done: (s) => dualStatus(s.smo),
+        reason: (s, _t, status) => dualReason(s.smo, status, h.tol),
         observe: (s) => ({
           metrics: {
+            ...(smooth ? { objective: (s.smo as EndedState).objective ?? 0 } : {}),
             dual: dualOf().dual(s.smo),
             gap: dualOf().gap(s.smo),
             ...(Number.isFinite(s.smo.violation) ? { violation: s.smo.violation } : {}),

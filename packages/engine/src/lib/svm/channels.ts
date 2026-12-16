@@ -56,6 +56,7 @@ export interface SvcAnswers {
 
 /** What a fit by sequential minimal optimisation can report. */
 export interface SmoFitChannels {
+  readonly 'solver/objective': RealSteps
   readonly 'solver/dual': RealSteps
   readonly 'solver/gap': RealSteps
   readonly 'solver/violation': RealSteps
@@ -66,12 +67,16 @@ export interface SmoFitChannels {
 
 /** The fit channels of `oneClassSvm` and `svdd`. */
 export const SMO_FIT: ChannelTable<SmoFitChannels> = {
+  'solver/objective': onlyWhen(
+    'with a smooth solver',
+    real('the primal objective at the iterate, which a smooth solver lowers', 'lower'),
+  ),
   'solver/dual': real('the dual objective, to be maximised', 'higher'),
   'solver/gap': real('the primal-dual gap, zero at the optimum', 'lower'),
   'solver/violation': real('the largest KKT violation of the working-set selection'),
   'solver/support': integer('the support vectors so far'),
   'solver/alphas': float64('the dual variables', 'variables'),
-  'smo/alphaChanged': real('the change of the two dual variables updated in the step'),
+  'smo/alphaChanged': onlyWhen('with the smo solver', real('the change of the two dual variables updated in the step')),
 }
 
 /** One working pair of a classifier's step: the training rows and the labels being separated. */
@@ -90,14 +95,17 @@ export interface SvcFitChannels extends SmoFitChannels {
 /** The fit channels of `svc` and `nuSvc`. */
 export const SVC_FIT: ChannelTable<SvcFitChannels> = {
   ...SMO_FIT,
-  'solver/pair': stepChannel(
-    'the working pair of the step (record): its training rows and the labels being separated',
-    valueTypes.record({
-      i: valueTypes.integer(),
-      j: valueTypes.integer(),
-      positive: valueTypes.real(),
-      negative: valueTypes.real(),
-    }),
+  'solver/pair': onlyWhen(
+    'with the smo solver',
+    stepChannel(
+      'the working pair of the step (record): its training rows and the labels being separated',
+      valueTypes.record({
+        i: valueTypes.integer(),
+        j: valueTypes.integer(),
+        positive: valueTypes.real(),
+        negative: valueTypes.real(),
+      }),
+    ),
   ),
 }
 
@@ -115,6 +123,8 @@ export const SVR_FIT: ChannelTable<SvrFitChannels> = {
 /** What a fit of a linear support vector machine can report. */
 export interface LinearSvmFitChannels {
   readonly 'solver/objective': RealSteps
+  readonly 'solver/violation': RealSteps
+  readonly 'solver/gradNorm': RealSteps
   readonly 'solver/problem': CountSteps
   readonly 'solver/weights': TensorSteps
 }
@@ -122,6 +132,14 @@ export interface LinearSvmFitChannels {
 /** The fit channels of `linearSvc` and `linearSvr`. */
 export const LINEAR_SVM_FIT: ChannelTable<LinearSvmFitChannels> = {
   'solver/objective': real('the primal objective of the problem being solved, at its weights', 'lower'),
+  'solver/violation': onlyWhen(
+    'with dual coordinate descent',
+    real('the spread of the projected gradient over the sweep, which its stop test reads', 'lower'),
+  ),
+  'solver/gradNorm': onlyWhen(
+    'with a smooth solver or owlqn',
+    real('the size of the gradient of the problem being solved, which the stop test reads', 'lower'),
+  ),
   'solver/problem': integer('the index of the problem being solved'),
   'solver/weights': float64('the weights and the scaled intercept of each problem', 'problems', 'width'),
 }

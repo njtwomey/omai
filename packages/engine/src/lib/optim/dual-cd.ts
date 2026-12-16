@@ -11,7 +11,14 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Key, key as makeKey, permutation } from '../random/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunStatus, runAlgorithm, toleranceStop } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type RunStatus,
+  runAlgorithm,
+  toleranceStop,
+} from '../trace/index.ts'
 
 /** The loss on the margin violation: the hinge (L1) or its square (L2). */
 export type DualCdLoss = 'l1' | 'l2'
@@ -167,6 +174,8 @@ export function linearSvmDualCdAlgorithm(
     for (let j = 0; j < p.d; j++) s += (p.x[i * p.d + j] ?? 0) ** 2
     return s
   })
+  // A row whose squared norm overflows cannot be moved by any step, so the run could only end where it began.
+  const lost = !qii.every((v) => Number.isFinite(v))
   return {
     name: 'linear-svm-dual-cd',
     config: { n: p.n, d: p.d, C, loss, tol, shrinking, weighted: weights !== undefined } as Json,
@@ -260,11 +269,15 @@ export function linearSvmDualCdAlgorithm(
         converged,
       }
     },
-    done: (s) => (s.converged ? 'converged' : undefined),
-    reason: (s, _t, status) =>
-      status === 'converged'
+    done: (s) =>
+      lost ? 'diverged' : (divergedIfNotFinite(s.primal, s.dual) ?? (s.converged ? 'converged' : undefined)),
+    reason: (s, _t, status) => {
+      if (status === 'diverged')
+        return lost ? 'the squared norm of a row is not finite' : 'the objective left the finite numbers'
+      return status === 'converged'
         ? toleranceStop('spread of the projected gradient below tolerance', s.maxViolation - s.minViolation, tol)
-        : undefined,
+        : undefined
+    },
     observe: (s) => ({
       metrics: {
         primal: s.primal,

@@ -7,10 +7,10 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { assemblePenalty, gram, solvePenalised } from './penalised.ts'
 import type { GamHyper, GamProblem } from './pirls.ts'
-import { startingPredictor, workingResponse } from './pirls.ts'
+import { penalisedDevianceAt, startingPredictor, workingResponse } from './pirls.ts'
 
 /** The state of {@link backfittingAlgorithm}. */
 export type BackfitState = {
@@ -22,6 +22,8 @@ export type BackfitState = {
   readonly eta: number[]
   /** The largest change of the linear predictor in the last cycle. */
   readonly change: number
+  /** The deviance plus the wiggliness penalty after the last cycle. */
+  readonly penalisedDeviance: number
   readonly converged: boolean
 }
 
@@ -77,7 +79,16 @@ export function backfittingAlgorithm(problem: GamProblem, hyper: GamHyper): Algo
     config: { family: problem.family.name, link: problem.link.name },
     schema: channels({
       metrics: {
-        change: { description: 'the largest change of the linear predictor in the cycle', direction: 'lower' },
+        change: {
+          description: 'the largest change of the linear predictor in the cycle',
+          direction: 'lower',
+          quantity: 'change',
+        },
+        penalisedDeviance: {
+          description: 'the deviance plus the wiggliness penalty',
+          direction: 'lower',
+          quantity: 'objective',
+        },
       },
       tensors: { coef: { role: 'param', description: 'the coefficients', shape: [p] } },
     }),
@@ -86,6 +97,7 @@ export function backfittingAlgorithm(problem: GamProblem, hyper: GamHyper): Algo
       beta: new Array<number>(p).fill(0),
       eta: new Array<number>(n).fill(0),
       change: Number.POSITIVE_INFINITY,
+      penalisedDeviance: Number.POSITIVE_INFINITY,
       converged: false,
     }),
     step: (s) => {
@@ -119,12 +131,19 @@ export function backfittingAlgorithm(problem: GamProblem, hyper: GamHyper): Algo
         beta: Array.from(beta),
         eta: Array.from(eta),
         change,
+        penalisedDeviance: penalisedDevianceAt(problem, eta, beta, S),
         converged: s.cycle > 0 && change < hyper.tol * scale,
       }
     },
-    done: (s) => (s.converged ? 'converged' : undefined),
+    done: (s) =>
+      divergedIfNotFinite(...(s.cycle > 0 ? [s.change, s.penalisedDeviance] : [])) ??
+      (s.converged ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'diverged'
+        ? 'the linear predictor or its deviance is not finite'
+        : `the largest change of the linear predictor, ${s.change}, is below tol ${hyper.tol} of its size`,
     observe: (s) => ({
-      metrics: { change: s.change },
+      metrics: { change: s.change, penalisedDeviance: s.penalisedDeviance },
       tensors: { coef: { role: 'param', value: s.beta, shape: [p] } },
     }),
     serialise: (s) => stateToJson(s),

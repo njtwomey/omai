@@ -5,13 +5,13 @@ Searched first and reused: the case builders, `failureFixture`, `contractSchema`
 
 ## 1. Numbers
 
-| what                              | count                                                                                    |
-| --------------------------------- | ---------------------------------------------------------------------------------------- |
-| entries tagged `@index algorithm` | 32                                                                                       |
+| what                              | count                                                                                   |
+| --------------------------------- | --------------------------------------------------------------------------------------- |
+| entries tagged `@index algorithm` | 32                                                                                      |
 | cases                             | 45: the 32, and a second input for the runs that can end without an answer or be capped |
-| indexed, not covered              | 0                                                                                        |
-| exemptions left                   | none                                                                                     |
-| failure fixtures                  | 1 (hinge-loss ADMM)                                                                      |
+| indexed, not covered              | 0                                                                                       |
+| exemptions left                   | none                                                                                    |
+| failure fixtures                  | 1 (hinge-loss ADMM)                                                                     |
 
 ## 2. Judgements
 

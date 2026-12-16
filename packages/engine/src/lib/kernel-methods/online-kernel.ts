@@ -37,6 +37,7 @@ import {
   channels,
   defineContract,
   derived,
+  divergedIfNotFinite,
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
@@ -439,12 +440,13 @@ export function krlsAlgorithm(data: LearnData, hyper: OnlineKernelHyper): Algori
         loss: { description: 'the squared one-step-ahead error of the observation', direction: 'lower' },
         runningMse: { description: 'the mean squared one-step-ahead error so far', direction: 'lower' },
       },
-      tensors: { alpha: { role: 'param', description: 'the coefficients over the dictionary' } },
+      tensors: { alpha: { role: 'param', description: 'the coefficients over the dictionary', shape: ['centres'] } },
       messages: { dictionaryAdd: { description: 'an observation entered the dictionary: [row, size]' } },
     }),
     init: () => createKrlsState(m.d),
     step: (s) => krlsStep(s, row(s.step), y[s.step] ?? 0, hyper, kernel),
-    done: (s) => (s.step >= m.n ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.sse, s.alpha) ?? (s.step >= m.n ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? `all ${m.n} observations absorbed` : undefined),
     observe: (s) => ({
       metrics: {
         dictionarySize: s.dictionary.length,
@@ -688,7 +690,7 @@ export function normaAlgorithm(data: LearnData, hyper: NormaHyper): Algorithm<No
         meanLoss: { description: 'the mean online loss so far', direction: 'lower' },
         centres: { description: 'the number of centres in the expansion' },
       },
-      tensors: { coef: { role: 'param', description: 'the coefficients of the expansion' } },
+      tensors: { coef: { role: 'param', description: 'the coefficients of the expansion', shape: ['centres'] } },
     }),
     init: () => ({ step: 0, centres: [], coef: [], error: 0, cumulativeLoss: 0 }),
     step: (s) => {
@@ -716,7 +718,8 @@ export function normaAlgorithm(data: LearnData, hyper: NormaHyper): Algorithm<No
         cumulativeLoss: s.cumulativeLoss + loss,
       }
     },
-    done: (s) => (s.step >= total ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.cumulativeLoss, s.coef) ?? (s.step >= total ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? `all ${total} observations absorbed` : undefined),
     observe: (s) => ({
       metrics: {
         loss: s.step === 0 ? 0 : lossOf(hyper, s.error),

@@ -61,7 +61,16 @@ import {
   steps,
   tensor,
 } from '../trace/index.ts'
-import { currentOf, defaultSearchSolver, gradNormOf, lbfgsbSearch, type SearchState, thetaBox } from './_search.ts'
+import {
+  currentOf,
+  defaultSearchSolver,
+  gradNormOf,
+  lbfgsbSearch,
+  type SearchState,
+  searchReason,
+  searchStatus,
+  thetaBox,
+} from './_search.ts'
 import {
   GP_REGRESSION_FIT,
   GP_REGRESSION_PREDICT,
@@ -444,7 +453,11 @@ export const gpRegression: ObservableEstimator<
       config: { alpha: h.alpha, normalizeY: h.normalizeY, restarts: h.restarts, optimise: h.optimise },
       schema: channels({
         metrics: {
-          gradNorm: { description: 'the infinity norm of the projected gradient of the likelihood in theta' },
+          gradNorm: {
+            description: 'the infinity norm of the projected gradient of the likelihood in theta',
+            direction: 'lower',
+            quantity: 'stationarity',
+          },
           run: { description: 'the optimiser run in progress (0 is the kernel’s own start)' },
         },
       }),
@@ -458,7 +471,8 @@ export const gpRegression: ObservableEstimator<
         }
         return next
       },
-      done: (s) => (s.finished ? 'converged' : undefined),
+      done: (s) => searchStatus(s),
+      reason: (s) => searchReason(s),
       observe: (s) => ({
         metrics: {
           run: s.run,
@@ -535,10 +549,12 @@ export const gpRegression: ObservableEstimator<
       'gp/logMarginalLikelihood': scalar({
         description: 'the log marginal likelihood at the current hyperparameters',
         direction: 'higher',
+        quantity: 'evidence',
       }),
       'gp/hyper': tensor({
         role: 'param',
         description: 'the kernel hyperparameters in natural units, in the order of `hyperparameters(kernel)`',
+        shape: ['hyperparameters'],
       }),
       'model/posterior': derived<GpState>({
         description:

@@ -15,7 +15,7 @@ import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from
 import { linalg } from '../numerics/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import { item, type TensorLike, tensor, toArray, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import {
   conditionOf,
@@ -462,7 +462,9 @@ export function spectralCleaningAlgorithm(
     }),
     init: () => cleaningState(x, h, false),
     step: (s) => ({ ...s, done: true }),
-    done: (s) => (s.done ? 'completed' : undefined),
+    done: (s) => (s.done ? (divergedIfNotFinite(s.covariance.flat()) ?? 'completed') : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the estimate is not finite' : 'a closed form: solved in one step',
     observe: (s) => ({
       metrics: {
         nSignal: s.nSignal,

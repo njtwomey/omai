@@ -16,7 +16,16 @@ import { fitGlm, fminbound, glmSolvers, nelderMead } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { asTensor, fromStorage, item, primalOf, type Tensor, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 import {
   assemblePenalty,
   gram,
@@ -503,7 +512,7 @@ function startingLogLambda(problem: GamProblem, sp: readonly number[] | undefine
 }
 
 /** The state of {@link gamOuterAlgorithm}: a {@link GamState} and the criterion's gradient. */
-export type OuterState = GamState & { readonly gradNorm: number }
+export type OuterState = GamState & { readonly gradNorm: number; readonly stalled?: boolean }
 
 /**
  * The outer iteration as an algorithm, one outer iteration per step. For REML and ML a step is one Newton step on
@@ -575,8 +584,21 @@ export function gamOuterAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key
         deviance: { description: 'the deviance of the model', direction: 'lower' },
         penalisedDeviance: { description: 'the deviance plus the wiggliness penalty', direction: 'lower' },
         edf: { description: 'the total effective degrees of freedom' },
-        criterion: { description: 'the smoothing-parameter criterion of the converged fit' },
-        gradNorm: { description: 'the largest absolute gradient of the criterion in log lambda' },
+        criterion: {
+          description: 'the smoothing-parameter criterion of the converged fit',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        // The simplex search of GCV and UBRE has no gradient.
+        ...(derivative
+          ? {
+              gradNorm: {
+                description: 'the largest absolute gradient of the criterion in log lambda',
+                direction: 'lower' as const,
+                quantity: 'stationarity' as const,
+              },
+            }
+          : {}),
         scale: { description: 'the scale (dispersion) estimate' },
       },
       tensors: {
@@ -648,15 +670,23 @@ export function gamOuterAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key
           // No step helps, or the criterion is flat to rounding (a term penalised towards its null space): done.
           const gain = best === undefined ? 0 : ev0.value - best.value
           const flat = gain <= 1e-9 * (Math.abs(ev0.value) + 1) && Math.max(0, maxOf(Array.from(g, Math.abs))) < 1e-3
+          const stuck = best === undefined || gain <= 1e-12 * (Math.abs(ev0.value) + 1)
           next =
-            best === undefined || gain <= 1e-12 * (Math.abs(ev0.value) + 1)
-              ? stateAt(ev0, s.iteration + 1, true)
-              : stateAt(best, s.iteration + 1, flat)
+            best === undefined || stuck ? stateAt(ev0, s.iteration + 1, true) : stateAt(best, s.iteration + 1, flat)
+          // The criterion cannot be lowered though its gradient is not small: a stall, and the status says so.
+          if (stuck && Math.max(0, maxOf(Array.from(g, Math.abs))) >= 1e-3) next = { ...next, stalled: true }
         }
       }
       return next
     },
-    done: (s) => (s.converged ? 'converged' : undefined),
+    done: (s) =>
+      divergedIfNotFinite(s.iteration > 0 ? s.penalisedDeviance : 0) ??
+      (s.stalled === true ? 'stopped' : s.converged ? 'converged' : undefined),
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the penalised deviance is not finite'
+      if (status === 'stopped') return `no step lowers the criterion, with a largest gradient of ${s.gradNorm}`
+      return derivative ? 'the criterion is flat in the log smoothing parameters' : 'the simplex search returned'
+    },
     observe: (s) => ({
       metrics: {
         deviance: s.deviance,
@@ -682,6 +712,7 @@ export function gamOuterAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key
  * @param problem - The prepared problem.
  * @param hyper - The hyperparameters.
  * @param key - The key for a stochastic inner solver.
+ * @param options - `tracer`, `policy` and `parent` to record the run.
  * @returns The final state and whether it converged.
  * @concept generalized-additive-models
  * @example
@@ -696,7 +727,12 @@ export function fitGamOuter(
   problem: GamProblem,
   hyper: GamHyper,
   key: Key = makeKey(0),
+  options: TraceTarget = {},
 ): { readonly state: OuterState; readonly converged: boolean } {
-  const result = runAlgorithm(gamOuterAlgorithm(problem, hyper, key), { maxSteps: hyper.maxIter, key })
+  const result = runAlgorithm(gamOuterAlgorithm(problem, hyper, key), {
+    maxSteps: hyper.maxIter,
+    key,
+    ...traceTarget(options),
+  })
   return { state: result.state, converged: result.state.converged }
 }

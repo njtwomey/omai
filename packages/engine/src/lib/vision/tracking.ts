@@ -12,18 +12,22 @@ import { filtering } from '../dynamics/index.ts'
 import { boxIou } from '../metrics/index.ts'
 import { linearSumAssignment } from '../optim/index.ts'
 import { image } from '../signal/index.ts'
-import { primalOf, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
+import { asTensor, primalOf, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
   channels,
   defineContract,
+  divergedIfNotFinite,
   type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   tensor,
+  traceTarget,
+  withContract,
 } from '../trace/index.ts'
 import { greyOf } from './_image.ts'
 import { type BoxCoords, type BoxesLike, boxesOf } from './boxes.ts'
@@ -184,6 +188,7 @@ export function sortAlgorithm(frames: readonly BoxesLike[], options: SortOptions
       return { frame, nextId, tracks, output }
     },
     done: (s) => (s.frame >= dets.length ? 'converged' : undefined),
+    reason: () => 'every frame has been processed',
     observe: (s) => ({ metrics: { tracks: s.tracks.length, reported: s.output.length } }),
   }
 }
@@ -257,8 +262,16 @@ export type TrackPath = 'track/window' | 'track/moment' | 'track/shift' | 'track
  */
 export const trackContract: Contract<unknown, TrackPath> = defineContract({
   'track/window': tensor({ role: 'state', shape: [4], description: 'the window [x, y, width, height]' }),
-  'track/moment': scalar({ description: 'the probability mass under the window (the zeroth moment)' }),
-  'track/shift': scalar({ description: 'the squared distance the window moved', direction: 'lower' }),
+  'track/moment': scalar({
+    description: 'the probability mass under the window (the zeroth moment)',
+    direction: 'higher',
+    quantity: 'objective',
+  }),
+  'track/shift': scalar({
+    description: 'the squared distance the window moved',
+    direction: 'lower',
+    quantity: 'change',
+  }),
   'track/box': tensor({
     role: 'output',
     shape: [5],
@@ -319,9 +332,16 @@ export function meanShiftAlgorithm(
   const niters = Math.max(options.maxIter ?? 100, 1)
   const ww = window[2]
   const wh = window[3]
+  // A probability that is not a number reads as no mass or moves the window nowhere: the run says so when it ends.
+  const lost = divergedIfNotFinite(p.data) !== undefined
   return {
     name: 'vision/mean-shift',
     config: { window, maxIter: niters, eps: options.eps ?? 1 },
+    schema: withContract(channels({}), {
+      'track/window': trackContract['track/window'],
+      'track/moment': trackContract['track/moment'],
+      'track/shift': trackContract['track/shift'],
+    }),
     init: () => ({ window: [...window], iterations: 0, converged: false, phase: 'shift', box: null }),
     step: (s, ctx) => {
       let cur = intersect(s.window, p.w, p.h)
@@ -343,7 +363,14 @@ export function meanShiftAlgorithm(
         ? { ...s, window: cur, converged: true }
         : { ...s, window: cur, iterations: s.iterations + 1 }
     },
-    done: (s) => (s.converged ? 'converged' : s.iterations >= niters ? 'completed' : undefined),
+    done: (s) => {
+      const end = s.converged ? 'converged' : s.iterations >= niters ? 'completed' : undefined
+      return end !== undefined && lost ? 'diverged' : end
+    },
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'a value of the probability image is not finite'
+      return status === 'converged' ? 'the window has stopped moving' : `every window update has been made (${niters})`
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as MeanShiftState,
   }
@@ -370,9 +397,12 @@ export function meanShiftAlgorithm(
 export function meanShift(
   prob: TensorLike,
   window: Rect,
-  options: MeanShiftOptions = {},
+  options: MeanShiftOptions & TraceTarget = {},
 ): { readonly window: Rect; readonly iterations: number } {
-  const run = runAlgorithm(meanShiftAlgorithm(prob, window, options), { maxSteps: Number.MAX_SAFE_INTEGER })
+  const run = runAlgorithm(meanShiftAlgorithm(prob, window, options), {
+    maxSteps: Number.MAX_SAFE_INTEGER,
+    ...traceTarget(options),
+  })
   return { window: run.state.window, iterations: run.state.iterations }
 }
 
@@ -405,9 +435,11 @@ export function camShiftAlgorithm(
   const p = greyOf(prob, 'camShift')
   const inner = meanShiftAlgorithm(prob, window, options)
   const niters = Math.max(options.maxIter ?? 100, 1)
+  const lost = divergedIfNotFinite(p.data) !== undefined
   return {
     ...inner,
     name: 'vision/cam-shift',
+    schema: withContract(channels({}), trackContract),
     step: (s, ctx) => {
       if (s.phase === 'shift') {
         const next = inner.step(s, ctx)
@@ -464,7 +496,12 @@ export function camShiftAlgorithm(
       ctx.log('track/window', [x, y, w, h])
       return { ...s, window: [x, y, w, h], phase: 'done', box }
     },
-    done: (s) => (s.phase === 'done' ? 'converged' : undefined),
+    done: (s) => {
+      if (s.phase !== 'done') return undefined
+      return lost ? 'diverged' : 'converged'
+    },
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a value of the probability image is not finite' : 'the box is fitted to the window',
   }
 }
 
@@ -489,9 +526,12 @@ export function camShiftAlgorithm(
 export function camShift(
   prob: TensorLike,
   window: Rect,
-  options: MeanShiftOptions = {},
+  options: MeanShiftOptions & TraceTarget = {},
 ): { readonly box: RotatedRect; readonly window: Rect } {
-  const run = runAlgorithm(camShiftAlgorithm(prob, window, options), { maxSteps: Number.MAX_SAFE_INTEGER })
+  const run = runAlgorithm(camShiftAlgorithm(prob, window, options), {
+    maxSteps: Number.MAX_SAFE_INTEGER,
+    ...traceTarget(options),
+  })
   return { box: run.state.box as RotatedRect, window: run.state.window }
 }
 
@@ -673,6 +713,7 @@ export function kltAlgorithm(
   points: readonly (readonly [number, number])[],
   options: PyrLKOptions = {},
 ): Algorithm<KltState> {
+  const lost = frames.some((f) => divergedIfNotFinite(toFlat(asTensor(f))) !== undefined)
   return {
     name: 'klt',
     config: { frames: frames.length, points: points.length } as Json,
@@ -694,7 +735,12 @@ export function kltAlgorithm(
         status: r.status.map((v, i) => (v === 1 && (s.status[i] ?? 0) === 1 ? 1 : 0)),
       }
     },
-    done: (s) => (s.frame >= frames.length - 1 ? 'converged' : undefined),
+    done: (s) => {
+      if (s.frame < frames.length - 1) return undefined
+      return lost ? 'diverged' : 'converged'
+    },
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a pixel of a frame is not finite' : 'every pair of frames has been tracked',
     observe: (s) => ({
       metrics: { alive: s.status.reduce((a, b) => a + b, 0) },
       tensors: { points: { role: 'state', value: s.points.flat(), shape: [s.points.length, 2] } },

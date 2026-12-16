@@ -27,6 +27,22 @@ function finiteMessage(m: readonly number[] | undefined): boolean {
  */
 const knownFinite = new WeakSet<object>()
 
+/** Graphs already looked at for a value that is not a number, and what was found. */
+const lostGraphs = new WeakMap<CompiledGraph, boolean>()
+
+/**
+ * Whether the graph holds an observation or a constant that is not a number. Every update that reads one is skipped or
+ * misreads it, so a run can come to rest without that data: its verdict is then `diverged`.
+ */
+export function lostData(g: CompiledGraph): boolean {
+  let lost = lostGraphs.get(g)
+  if (lost === undefined) {
+    lost = g.factors.some((f) => f.ports.some((p) => p.value !== undefined && [p.value].flat().some(Number.isNaN)))
+    lostGraphs.set(g, lost)
+  }
+  return lost
+}
+
 /** Whether no message is NaN or +Infinity: a scan, unless the array is known to be finite. */
 export function allFinite(messages: readonly (readonly number[])[]): boolean {
   if (knownFinite.has(messages)) return true

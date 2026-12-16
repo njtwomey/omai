@@ -317,13 +317,17 @@ export function adaBoostAlgorithm(
       return { weights, weak, error: best.error, trainingError: strongError(weak) }
     },
     done: (s) => (s.weak.length > 0 && s.error <= 1e-12 ? 'converged' : undefined),
-    observe: (s) => ({
-      metrics: {
-        error: Number.isFinite(s.error) ? s.error : -1,
-        trainingError: s.trainingError,
-        alpha: s.weak.at(-1)?.alpha ?? 0,
-      },
-    }),
+    reason: (_s, _t, status) => (status === 'converged' ? 'the chosen stump has no weighted error' : undefined),
+    observe: (s) => {
+      const stump = s.weak.at(-1)
+      // Before the first round there is no stump, so no error of one and no vote.
+      return {
+        metrics: {
+          ...(stump === undefined ? {} : { error: s.error, alpha: stump.alpha }),
+          trainingError: s.trainingError,
+        },
+      }
+    },
   }
 }
 

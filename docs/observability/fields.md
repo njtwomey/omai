@@ -5,13 +5,13 @@ Searched first and reused: the case builders, `failureFixture`, `contractSchema`
 
 ## 1. Numbers
 
-| what                              | count                                                                              |
-| --------------------------------- | ---------------------------------------------------------------------------------- |
-| entries tagged `@index estimator` | 3                                                                                  |
+| what                              | count                                                                             |
+| --------------------------------- | --------------------------------------------------------------------------------- |
+| entries tagged `@index estimator` | 3                                                                                 |
 | cases                             | 10: 3 algorithms (and density control as a fourth), 3 methods and 3 one-call fits |
-| indexed, not covered              | 0                                                                                  |
-| exemptions left                   | none                                                                               |
-| failure fixtures                  | 3                                                                                  |
+| indexed, not covered              | 0                                                                                 |
+| exemptions left                   | none                                                                              |
+| failure fixtures                  | 3                                                                                 |
 
 ## 2. Judgements
 

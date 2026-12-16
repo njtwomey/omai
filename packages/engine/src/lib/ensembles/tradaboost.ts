@@ -328,6 +328,7 @@ export function trAdaBoostClassifier(hyper: Partial<TrAdaBoostHyper> = {}): TrAd
         }
       },
       done: (s) => (s.members.length >= h.rounds ? 'completed' : undefined),
+      reason: () => `all ${h.rounds} rounds done`,
       serialise: (s) => stateToJson(s),
       deserialise: (j) => stateFromJson(j) as TrAdaBoostState,
     }

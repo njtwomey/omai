@@ -7,9 +7,19 @@
 import { OmaiError } from '../base/index.ts'
 import { image } from '../signal/index.ts'
 import { type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+  withContract,
+} from '../trace/index.ts'
 import { f32, greyOf, imageTensor, rasterOf, rasterTensor } from './_image.ts'
 import type { GreedyPath } from './greedy-contract.ts'
+import { greedyContract } from './greedy-contract.ts'
 
 /** The output of {@link connectedComponentsWithStats}. */
 export interface ComponentStats {
@@ -216,6 +226,10 @@ export function floodFillAlgorithm(
   return {
     name: 'vision/flood-fill',
     config: { seed: [sx, sy], connectivity: eight ? 8 : 4, fixedRange: fixed, h, w },
+    schema: withContract(channels({}), {
+      'fill/span': greedyContract['fill/span'],
+      'fill/area': greedyContract['fill/area'],
+    }),
     init: () => {
       const st: FloodFillState = {
         h,
@@ -317,6 +331,7 @@ export function floodFillAlgorithm(
       return st
     },
     done: (st) => (st.stack.length === 0 ? 'converged' : undefined),
+    reason: () => 'no span is left to fill',
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as FloodFillState,
   }
@@ -368,9 +383,12 @@ export function floodFill(
   x: TensorLike,
   seed: readonly [number, number],
   newVal: number | readonly number[],
-  options: FloodFillOptions = {},
+  options: FloodFillOptions & TraceTarget = {},
 ): FloodFillResult {
   return floodFillResult(
-    runAlgorithm(floodFillAlgorithm(x, seed, newVal, options), { maxSteps: Number.MAX_SAFE_INTEGER }).state,
+    runAlgorithm(floodFillAlgorithm(x, seed, newVal, options), {
+      maxSteps: Number.MAX_SAFE_INTEGER,
+      ...traceTarget(options),
+    }).state,
   )
 }

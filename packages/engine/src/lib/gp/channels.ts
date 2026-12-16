@@ -73,6 +73,7 @@ export interface RvmFitChannels {
   readonly 'solver/logEvidence': RealSteps
   readonly 'solver/relevant': CountSteps
   readonly 'solver/noise': RealSteps
+  readonly 'solver/change': RealSteps
   readonly 'solver/precisions': TensorSteps
 }
 
@@ -81,6 +82,7 @@ export const RVM_FIT: ChannelTable<RvmFitChannels> = {
   'solver/logEvidence': real('the log evidence of the targets under the current precisions', 'higher'),
   'solver/relevant': integer('the relevance vectors left'),
   'solver/noise': real('the noise precision'),
+  'solver/change': real('the L1 change of the weights in the step', 'lower'),
   'solver/precisions': float64('the precision of every weight (large: pruned)', 'rows'),
 }
 

@@ -11,7 +11,14 @@ import { multivariateNormal } from '../dists/index.ts'
 import { type MatrixView, matrixView } from '../learn/index.ts'
 import { type Key, uniform } from '../random/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+} from '../trace/index.ts'
 
 /** How component covariances are shared and shaped (sklearn's `covariance_type`). */
 export type CovarianceType = 'full' | 'tied' | 'diag' | 'spherical'
@@ -191,8 +198,9 @@ const emSchema = channels({
     logLikelihood: {
       description: 'mean log likelihood per row under the parameters before this step',
       direction: 'higher',
+      quantity: 'objective',
     },
-    change: { description: 'how much the mean log likelihood moved this step' },
+    change: { description: 'how much the mean log likelihood moved this step', direction: 'lower', quantity: 'change' },
   },
   tensors: {
     responsibilities: { role: 'state', description: 'the posterior of each component for each row', shape: ['n', 'k'] },
@@ -253,7 +261,11 @@ export function gaussianEmAlgorithm(
         resp,
       }
     },
-    done: (s) => (s.change < tol ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.logLikelihood) ?? (s.change < tol ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'diverged'
+        ? 'the log likelihood is not finite'
+        : `the mean log likelihood moved ${s.change}, below tol ${tol}`,
     observe: (s) => ({
       metrics:
         s.logLikelihood === -Number.MAX_VALUE

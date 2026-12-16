@@ -27,7 +27,7 @@ import {
   shrunkCovariance,
 } from '../stats/index.ts'
 import { eye, fromStorage, item, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import { squaredDistances } from './_matrix.ts'
 import {
@@ -279,7 +279,9 @@ export function shrinkageAlgorithm(x: TensorLike, options: CovarianceHyper = {})
     }),
     init: () => computeCovarianceState(x, h, false),
     step: (s) => ({ ...s, done: true }),
-    done: (s) => (s.done ? 'completed' : undefined),
+    done: (s) => (s.done ? (divergedIfNotFinite(s.covariance.flat()) ?? 'completed') : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the estimate is not finite' : 'a closed form: solved in one step',
     observe: (s) => ({
       metrics: {
         shrinkage: s.shrinkage,

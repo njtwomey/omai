@@ -34,7 +34,7 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { runAlgorithm, type TraceTarget, traceTarget } from '../trace/index.ts'
 import { invRidged } from './_ridged.ts'
 
 /** What a kernel is selected by: the log evidence (maximised), the leave-one-out error or the GCV score (minimised). */
@@ -164,7 +164,7 @@ export function criterionValue(
 }
 
 /** What the kernel criterion problem and the tuners take. */
-export interface KernelTuneOptions {
+export interface KernelTuneOptions extends TraceTarget {
   /** The criterion (default `evidence`). */
   readonly criterion?: SelectionCriterion
   /** The ridge to start from, or to hold when `tuneAlpha` is false (default 1). */
@@ -264,7 +264,11 @@ export function tuneKernelRidge(
   const problem = kernelCriterionProblem(kernel, x, y, options)
   const solver = options.solver ?? smoothSolverConfig({ kind: 'lbfgs' })
   const key = options.key ?? makeKey(0)
-  const run = runAlgorithm(smoothSolvers.make(problem, solver, key), { key, maxSteps: options.maxSteps ?? 200 })
+  const run = runAlgorithm(smoothSolvers.make(problem, solver, key), {
+    ...traceTarget(options),
+    key,
+    maxSteps: options.maxSteps ?? 200,
+  })
   const r = run.state as SolverReached
   const p = (problem.x0 as ArrayLike<number>).length - ((options.tuneAlpha ?? true) ? 1 : 0)
   const at = Array.from(r.x)

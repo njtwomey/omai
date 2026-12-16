@@ -25,12 +25,17 @@ import { fromStorage, primalOf, type TensorLike, toFlat } from '../tensor/index.
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   tensor as tensorSource,
+  traceTarget,
+  withContract,
 } from '../trace/index.ts'
 import { referenceTest } from './inference.ts'
 import { logDetDerivative } from './outer.ts'
@@ -836,6 +841,8 @@ export type ExtendedState = {
   readonly edf: number
   readonly edfCoef: number[]
   readonly converged: boolean
+  /** Set when no step lowered the criterion although its gradient was not small: the run ends `stopped`. */
+  readonly stalled?: boolean
 }
 
 /** The contract of {@link extendedAlgorithm}. */
@@ -845,13 +852,47 @@ export const extendedContract: Contract<ExtendedState, ExtendedPath> = defineCon
   'extended/criterion': scalar({
     description: 'the Laplace-approximate marginal likelihood (lower is better)',
     direction: 'lower',
+    quantity: 'objective',
   }),
-  'extended/gradNorm': scalar({ description: 'the largest absolute gradient of the criterion' }),
+  'extended/gradNorm': scalar({
+    description: 'the largest absolute gradient of the criterion',
+    direction: 'lower',
+    quantity: 'stationarity',
+  }),
   'extended/edf': scalar({ description: 'the total effective degrees of freedom' }),
   'extended/coef': tensorSource({ role: 'param', description: 'the coefficients' }),
   'extended/logLambda': tensorSource({ role: 'param', description: 'the log smoothing parameters' }),
   'extended/aux': tensorSource({ role: 'param', description: 'the family parameters that are not predictors' }),
 })
+
+// {@link extendedContract} with the shapes of a model's tensors, and without the ones the model has none of.
+function shapedContract(model: ExtendedModel): Contract<ExtendedState, ExtendedPath> {
+  const m = model.structure.blocks.length
+  const q = model.aux.length
+  const { 'extended/coef': _coef, 'extended/logLambda': _lambda, 'extended/aux': _aux, ...scalars } = extendedContract
+  return {
+    ...scalars,
+    'extended/coef': tensorSource({ role: 'param', description: 'the coefficients', shape: [model.likelihood.p] }),
+    ...(m > 0
+      ? {
+          'extended/logLambda': tensorSource({
+            role: 'param',
+            description: 'the log smoothing parameters',
+            shape: [m],
+          }),
+        }
+      : {}),
+    ...(q > 0
+      ? {
+          'extended/aux': tensorSource({
+            role: 'param',
+            description: 'the family parameters that are not predictors',
+            shape: [q],
+          }),
+        }
+      : {}),
+  } as Contract<ExtendedState, ExtendedPath>
+}
 
 /** The hyperparameters of the extended fit. */
 export interface ExtendedHyper {
@@ -961,6 +1002,8 @@ export function extendedAlgorithm(
   const startAux = (): number[] => clampAux(hyper.aux ?? model.aux.map((a) => a.start))
   return {
     name: 'gam-extended',
+    // What a step logs, at the sizes of this model.
+    schema: withContract(channels({}), shapedContract(model)),
     config: {
       method: hyper.method,
       family: model.family?.name ?? 'custom',
@@ -1020,10 +1063,11 @@ export function extendedAlgorithm(
           }
           const gain = best === undefined ? 0 : ev0.value - best.value
           const flat = gain <= 1e-9 * (Math.abs(ev0.value) + 1) && Math.max(0, maxOf(Array.from(g, Math.abs))) < 1e-3
+          const stuck = best === undefined || gain <= 1e-12 * (Math.abs(ev0.value) + 1)
           next =
-            best === undefined || gain <= 1e-12 * (Math.abs(ev0.value) + 1)
-              ? stateAt(ev0, s.iteration + 1, true)
-              : stateAt(best, s.iteration + 1, flat)
+            best === undefined || stuck ? stateAt(ev0, s.iteration + 1, true) : stateAt(best, s.iteration + 1, flat)
+          // The criterion cannot be lowered though its gradient is not small: a stall, and the status says so.
+          if (stuck && Math.max(0, maxOf(Array.from(g, Math.abs))) >= 1e-3) next = { ...next, stalled: true }
         }
       }
       ctx.log('extended/logLik', next.logLik)
@@ -1036,7 +1080,16 @@ export function extendedAlgorithm(
       if (q > 0) ctx.log('extended/aux', next.aux)
       return next
     },
-    done: (s) => (s.converged ? 'converged' : undefined),
+    done: (s) =>
+      divergedIfNotFinite(s.iteration > 0 ? s.logLik : 0) ??
+      (s.stalled === true ? 'stopped' : s.converged ? 'converged' : undefined),
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the log-likelihood is not finite'
+      if (status === 'stopped') return `no step lowers the criterion, with a largest gradient of ${s.gradNorm}`
+      return reml
+        ? 'the criterion is flat in the log smoothing parameters'
+        : 'the penalised fit at the given parameters'
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ExtendedState,
   }
@@ -1062,6 +1115,7 @@ export interface ExtendedFitResult {
  * @param model - The model.
  * @param hyper - The hyperparameters (default REML).
  * @param key - The key for a stochastic inner solver.
+ * @param options - `tracer`, `policy` and `parent` to record the run.
  * @returns The fit.
  * @concept generalized-additive-models
  * @example
@@ -1078,8 +1132,13 @@ export function fitExtended(
   model: ExtendedModel,
   hyper: ExtendedHyper = EXTENDED_DEFAULTS,
   key: Key = makeKey(0),
+  options: TraceTarget = {},
 ): ExtendedFitResult {
-  const result = runAlgorithm(extendedAlgorithm(model, hyper, key), { key, maxSteps: hyper.maxIter })
+  const result = runAlgorithm(extendedAlgorithm(model, hyper, key), {
+    key,
+    maxSteps: hyper.maxIter,
+    ...traceTarget(options),
+  })
   const state = result.state
   const evaluation = evaluateExtended(model, state.logLambda, state.aux, {
     warm: Float64Array.from(state.beta),
