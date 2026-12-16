@@ -37,12 +37,13 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
+import { channels, nullTracer, type RunHandle, startRun, type TraceTarget } from '../trace/index.ts'
 
 /** Where the scatter is taken about: a rule, or a point `[p]`. */
 export type ScatterLocation = 'spatial-median' | 'median' | 'mean' | TensorLike
 
 /** Options shared by {@link tylerScatter} and {@link mEstimatorScatter}. */
-export interface ScatterOptions {
+export interface ScatterOptions extends TraceTarget {
   /** The location (default `'spatial-median'`, the geometric median by Weiszfeld's iteration). */
   readonly location?: ScatterLocation
   /** Stop when the largest change of the scatter, relative to its largest entry, is below this (default 1e-9). */
@@ -120,9 +121,54 @@ interface Loop {
   readonly location: ScatterLocation | 'joint'
   readonly tol: number
   readonly maxIter: number
+  /** Where the iterations are recorded. */
+  readonly trace: TraceTarget
 }
 
+/** The run that records the iterations, when a tracer or a parent run is given. */
+function scatterRun(o: Loop): RunHandle | undefined {
+  const { tracer, policy, parent } = o.trace
+  if (tracer === undefined && parent === undefined) return undefined
+  const info = {
+    name: o.who,
+    seed: null,
+    config: { tol: o.tol, maxIter: o.maxIter },
+    schema: channels({
+      metrics: {
+        change: {
+          description: 'the largest change of the scatter, relative to its largest entry',
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
+      tensors: { scatter: { role: 'param', description: 'the scatter matrix', shape: ['p', 'p'] } },
+    }),
+    ...(policy === undefined ? {} : { policy }),
+  }
+  return parent !== undefined ? parent.child(info) : startRun(tracer ?? nullTracer, info)
+}
+
+/** The fixed point, under its run: a run that throws ends `failed`. */
 function fixedPoint(x: Value, n: number, p: number, o: Loop): ScatterFit & { logDet: number } {
+  const run = scatterRun(o)
+  try {
+    const fit = iterate(x, n, p, o, run)
+    const [status, reason] = fit.converged
+      ? (['converged', 'the scatter stopped changing'] as const)
+      : Number.isFinite(sumOf(fit.scatter))
+        ? (['completed', `maximum number of iterations (${o.maxIter}) reached`] as const)
+        : (['diverged', 'the scatter is not finite'] as const)
+    run?.end(status, fit.iterations, {}, reason)
+    return fit
+  } catch (error) {
+    run?.end('failed', 0, {}, error instanceof Error ? error.message : String(error))
+    throw error
+  }
+}
+
+const sumOf = (v: Value): number => item(sum(v))
+
+function iterate(x: Value, n: number, p: number, o: Loop, run: RunHandle | undefined): ScatterFit & { logDet: number } {
   const joint = o.location === 'joint'
   let mu = joint ? mean(x, 0) : locationOf(o.who, x, n, p, o.location as ScatterLocation)
   let z = sub(x, mu)
@@ -155,6 +201,8 @@ function fixedPoint(x: Value, n: number, p: number, o: Loop): ScatterFit & { log
     v = next
     inverse = invert(o.who, v, p)
     converged = change < o.tol
+    run?.metric(iterations + 1, 'change', change)
+    run?.tensor(iterations + 1, 'scatter', 'param', v, [p, p])
   }
   const distances = sum(mul(matmul(z, inverse.inverse), z), 1)
   return { scatter: v, location: mu, distances, iterations, converged, logDet: inverse.logDet }
@@ -199,6 +247,7 @@ export function tylerScatter(x: TensorLike, options: TylerOptions = {}): Scatter
     location: options.location ?? 'spatial-median',
     tol: options.tol ?? 1e-9,
     maxIter: options.maxIter ?? 500,
+    trace: options,
   })
   const rule = options.normalise ?? 'chi2-median'
   // The factor that multiplies the trace-p scatter; the squared distances divide by it.
@@ -248,6 +297,7 @@ export function mEstimatorScatter(x: TensorLike, options: MEstimatorOptions): Sc
     location: options.location ?? 'joint',
     tol: options.tol ?? 1e-9,
     maxIter: options.maxIter ?? 500,
+    trace: options,
   })
   return fit
 }

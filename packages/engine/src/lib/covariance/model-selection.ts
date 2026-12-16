@@ -15,7 +15,15 @@ import { type Key, permutation } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import { empiricalCovariance, ledoitWolf, oas } from '../stats/index.ts'
 import { type TensorLike, toArray } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import { gaussianLogLikelihood, moments, type Rows } from './_matrix.ts'
 import {
@@ -261,7 +269,14 @@ export function selectCovarianceAlgorithm(
       const f = winner.fit(rows)
       return { ...s, best: winner.name, location: f.location, covariance: f.covariance, done: true }
     },
-    done: (s) => (s.done ? 'completed' : undefined),
+    done: (s) => {
+      if (!s.done) return undefined
+      return s.scores.some((c) => Number.isFinite(c.mean)) ? 'completed' : 'diverged'
+    },
+    reason: (s, _t, status) =>
+      status === 'diverged'
+        ? 'no candidate has a finite held-out log likelihood'
+        : `every candidate has been scored; ${s.best} is refitted on all the data`,
     observe: (s) => {
       const last = s.scores[s.scores.length - 1]
       const top = s.scores.find((c) => c.name === s.best)
@@ -313,9 +328,12 @@ export interface CovarianceSelection {
 export function selectCovariance(
   x: TensorLike,
   candidates: readonly CovarianceCandidate[] = defaultCovarianceCandidates(),
-  options: SelectCovarianceOptions = {},
+  options: SelectCovarianceOptions & TraceTarget = {},
 ): CovarianceSelection {
-  const out = runAlgorithm(selectCovarianceAlgorithm(x, candidates, options), { maxSteps: candidates.length + 2 })
+  const out = runAlgorithm(selectCovarianceAlgorithm(x, candidates, options), {
+    maxSteps: candidates.length + 2,
+    ...traceTarget(options),
+  })
   return {
     best: out.state.best,
     scores: out.state.scores,
@@ -401,7 +419,8 @@ export function covarianceSelectionEstimator(
     params: (s) => ({
       location: s.location,
       covariance: s.covariance,
-      precision: toArray(linalg.pinv(s.covariance)) as number[][],
+      // Before the last step there is no refitted covariance to invert.
+      precision: s.covariance.length === 0 ? [] : (toArray(linalg.pinv(s.covariance)) as number[][]),
       shrinkage: 0,
       selected: s.best,
       candidates: s.scores.map((c) => c.name),

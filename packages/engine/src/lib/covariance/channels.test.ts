@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { type ChannelRow, describeChannels } from '../../testing/channels.ts'
 import { indexedMethods } from '../../testing/observables.ts'
 import { key, normal } from '../random/index.ts'
-import { toArray } from '../tensor/index.ts'
+import { toArray, toFlat } from '../tensor/index.ts'
 import * as covariance from './index.ts'
 
 const x = toArray(normal(key(1), [20, 3])) as number[][]
@@ -58,5 +58,16 @@ describe('what a covariance estimator records', () => {
       .fit({ x })
     const subsets = fitted.observed['solver/subset'].values
     expect(subsets.at(-1)?.dtype).toBe('int32')
+  })
+
+  it('records how far the log-determinant fell in each concentration step', () => {
+    const fitted = covariance
+      .minCovDet({ nTrials: 5 })
+      .withObservables({ fit: { 'solver/change': true } })
+      .fit({ x })
+    const falls = toFlat(fitted.observed['solver/change'].values)
+    expect(falls.length).toBeGreaterThan(0)
+    // A step that changes nothing may come out below zero by rounding.
+    expect(falls.every((v) => v > -1e-12)).toBe(true)
   })
 })

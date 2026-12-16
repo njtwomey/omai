@@ -23,7 +23,7 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import { moments, type Rows } from './_matrix.ts'
 import {
@@ -271,7 +271,9 @@ export function poetAlgorithm(x: TensorLike, options: PoetHyper = {}): Algorithm
     }),
     init: () => poetState(x, h, false),
     step: (s) => ({ ...s, done: true }),
-    done: (s) => (s.done ? 'completed' : undefined),
+    done: (s) => (s.done ? (divergedIfNotFinite(s.covariance.flat()) ?? 'completed') : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the estimate is not finite' : 'a closed form: solved in one step',
     observe: (s) => ({
       metrics: {
         factors: s.factors,
