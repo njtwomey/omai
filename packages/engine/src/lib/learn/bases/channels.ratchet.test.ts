@@ -1,0 +1,93 @@
+/**
+ * The ratchet of typed channels: every estimator of the agent index either lists its channels or is named in
+ * `testing/untyped-estimators.ts`, and that list only shrinks. A new estimator without channels fails here; a converted
+ * one fails until its name is taken off. Run with `OMAI_OBSERVABLES=shrink` to take the converted names off. When the
+ * list is empty, it, this test and the untyped bases go, and channels become required by the types
+ * (`docs/observability/channels.md`, "Making channels mandatory").
+ */
+
+import { readFileSync, writeFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { untyped } from '../../../testing/untyped-estimators.ts'
+
+/** How many names the list holds: lower it when a name goes; it never rises. */
+const CEILING = 350
+
+interface Entry {
+  readonly kind: string
+  readonly name: string
+  readonly level: string
+  readonly folder: string
+}
+
+const index = JSON.parse(readFileSync(new URL('../../../../index/index.json', import.meta.url), 'utf8')) as {
+  readonly entries: readonly Entry[]
+}
+const estimators = index.entries.filter((e) => e.kind === 'estimator' && e.level === 'symbol')
+
+/** Whether what an export makes (or is) lists typed channels. A factory that needs arguments counts as not. */
+function typed(exported: unknown): boolean {
+  let made = exported
+  if (typeof exported === 'function') {
+    const isClass = /^class\b/.test(Function.prototype.toString.call(exported))
+    try {
+      made = isClass ? new (exported as new () => unknown)() : (exported as () => unknown)()
+    } catch {
+      return false
+    }
+  }
+  const model = made as { readonly channels?: unknown; readonly withObservables?: unknown } | null | undefined
+  return model?.channels !== undefined && typeof model.withObservables === 'function'
+}
+
+const folders = [...new Set(estimators.map((e) => e.folder))]
+const modules = new Map<string, Readonly<Record<string, unknown>>>(
+  await Promise.all(
+    folders.map(async (folder) => {
+      const url = new URL(`../../${folder}/index.ts`, import.meta.url)
+      return [folder, (await import(/* @vite-ignore */ url.pathname)) as Readonly<Record<string, unknown>>] as const
+    }),
+  ),
+)
+
+const without = estimators
+  .filter((e) => !typed(modules.get(e.folder)?.[e.name]))
+  .map((e) => `${e.folder}/${e.name}`)
+  .sort()
+
+/** The list as its file holds it. */
+function write(names: readonly string[]): void {
+  const file = new URL('../../../testing/untyped-estimators.ts', import.meta.url)
+  const head = readFileSync(file, 'utf8').split('export const untyped')[0] as string
+  const body = names.map((name) => `  '${name}',\n`).join('')
+  writeFileSync(file, `${head}export const untyped: readonly string[] = [\n${body}]\n`)
+}
+
+describe('the ratchet of typed channels', () => {
+  it('finds every indexed estimator', () => {
+    const missing = estimators.filter((e) => modules.get(e.folder)?.[e.name] === undefined)
+    expect(missing.map((e) => `${e.folder}/${e.name}`)).toEqual([])
+  })
+
+  it('has no estimator without channels but the listed ones', () => {
+    const listed = new Set(untyped)
+    expect(
+      without.filter((name) => !listed.has(name)),
+      'a new estimator lists its channels: build it on observable(), observableEstimator() or observableExplained()',
+    ).toEqual([])
+  })
+
+  it('lists no estimator that has them, or that is gone', () => {
+    const still = new Set(without)
+    const done = untyped.filter((name) => !still.has(name))
+    if (process.env['OMAI_OBSERVABLES'] === 'shrink' && done.length > 0) {
+      write(untyped.filter((name) => still.has(name)))
+      return
+    }
+    expect(done, 'take these off testing/untyped-estimators.ts (OMAI_OBSERVABLES=shrink) and lower CEILING').toEqual([])
+  })
+
+  it('has a list that only shrinks', () => {
+    expect(untyped.length).toBe(CEILING)
+  })
+})
