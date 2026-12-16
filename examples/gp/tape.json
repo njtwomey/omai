@@ -40,20 +40,24 @@
             "channels": {
               "metrics": {
                 "solver/gradNorm": {
-                  "description": "the infinity norm of the projected gradient of the likelihood in theta"
+                  "description": "the infinity norm of the projected gradient of the likelihood in theta",
+                  "direction": "lower",
+                  "quantity": "stationarity"
                 },
                 "solver/run": {
                   "description": "the optimiser run in progress (0 is the kernel’s own start)"
                 },
                 "gp/logMarginalLikelihood": {
                   "description": "the log marginal likelihood at the current hyperparameters",
-                  "direction": "higher"
+                  "direction": "higher",
+                  "quantity": "evidence"
                 }
               },
               "tensors": {
                 "gp/hyper": {
                   "role": "param",
-                  "description": "the kernel hyperparameters in natural units, in the order of `hyperparameters(kernel)`"
+                  "description": "the kernel hyperparameters in natural units, in the order of `hyperparameters(kernel)`",
+                  "shape": ["hyperparameters"]
                 }
               },
               "messages": {
@@ -721,7 +725,11 @@
             "runId": "gp/regression:0",
             "status": "converged",
             "steps": 11,
-            "summary": {}
+            "summary": {
+              "stopValue": 0.0000041879997930848074,
+              "stopTolerance": 0.00001
+            },
+            "reason": "norm of projected gradient below gtol (0.00000419 against 0.00001)"
           }
         ]
       },

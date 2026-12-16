@@ -41,17 +41,24 @@
               "metrics": {
                 "solver/dual": {
                   "description": "the dual objective of the pair being solved (to be maximised)",
-                  "direction": "higher"
+                  "direction": "higher",
+                  "quantity": "objective"
                 },
                 "solver/gap": {
                   "description": "the primal-dual gap of the pair being solved (zero at the optimum)",
                   "direction": "lower"
                 },
                 "solver/violation": {
-                  "description": "the largest KKT violation m(alpha) - M(alpha) of the working-set selection"
+                  "description": "the largest KKT violation m(alpha) - M(alpha) of the working-set selection",
+                  "direction": "lower",
+                  "quantity": "stationarity"
                 },
                 "solver/support": {
                   "description": "the support vectors of the pair being solved"
+                },
+                "solver/objective": {
+                  "description": "the primal objective at the iterate, which a smooth solver lowers",
+                  "direction": "lower"
                 },
                 "smo/alphaChanged": {
                   "description": "the change of the two dual variables updated in the step, |da_i| + |da_j|"
@@ -60,7 +67,8 @@
               "tensors": {
                 "solver/alphas": {
                   "role": "param",
-                  "description": "the dual variables of the pair being solved"
+                  "description": "the dual variables of the pair being solved",
+                  "shape": ["variables"]
                 }
               },
               "messages": {
@@ -480,7 +488,11 @@
             "runId": "svm/svc:0",
             "status": "converged",
             "steps": 119,
-            "summary": {}
+            "summary": {
+              "stopValue": 0.0008826849195067155,
+              "stopTolerance": 0.001
+            },
+            "reason": "largest violation of the optimality conditions below tolerance (0.000883 against 0.001)"
           }
         ]
       },
@@ -495,6 +507,7 @@
         "model/params": "derived",
         "model/decision-surface": "derived",
         "model/predictions": "derived",
+        "solver/objective": "scalar",
         "smo/alphaChanged": "scalar",
         "model/support-vectors": "derived"
       },
