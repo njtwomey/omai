@@ -40,12 +40,15 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
   tensor as tensorSource,
+  withContract,
 } from '../trace/index.ts'
 import { onlineSoftmaxMerge, onlineSoftmaxOutput } from './functional/online-softmax.ts'
 
@@ -219,7 +222,22 @@ export function ringAttentionAlgorithm(
         output,
       }
     },
-    done: (s) => (s.t >= P ? 'completed' : undefined),
+    // A NaN score wins no comparison and would drop out of the softmax unnoticed, so the scores are asked to be finite
+    // too. Only the last output is exact, so only it is.
+    done: (s) => (s.t >= P ? (divergedIfNotFinite(toFlat(scores), toFlat(s.output)) ?? 'completed') : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'completed') return `every device has held every block (${P} hops)`
+      return status === 'diverged' ? 'the query-key scores or the output are not finite' : undefined
+    },
+    schema: withContract(
+      channels({
+        metrics: {
+          pairs: { description: 'query-key pairs computed at the step' },
+          busiest: { description: 'the pairs of the busiest device at the step' },
+        },
+      }),
+      ringAttentionContract,
+    ),
     observe: (s) => {
       const last = s.work[s.work.length - 1] ?? []
       return { metrics: { pairs: last.reduce((a, b) => a + b, 0), busiest: Math.max(0, ...last) } }

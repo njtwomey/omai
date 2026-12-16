@@ -218,6 +218,10 @@ export class MambaBlock extends SequenceMixer {
     return neg(exp(params['aLog'] as Value))
   }
 
+  protected override ownTaps(): readonly string[] {
+    return ['dt']
+  }
+
   protected mix(params: Params, x: Value, state: MixerState | undefined, ctx: ApplyContext): MixerOutput {
     const { inner, rank, state: n } = this.config
     const p = this.parts(params, ctx)
@@ -382,6 +386,10 @@ export class Mamba2Block extends SequenceMixer {
   /** The decay rates `-exp(aLog)` of the heads `[H]` (negative: the state decays). */
   decayRates(params: Params = this.params): Value {
     return neg(exp(params['aLog'] as Value))
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['dt']
   }
 
   protected mix(params: Params, x: Value, state: MixerState | undefined, ctx: ApplyContext): MixerOutput {

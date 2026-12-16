@@ -45,12 +45,14 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   divergedIfNotFinite,
   metricSeries,
   recorder,
   runAlgorithm,
   scalar,
+  withContract,
 } from '../../trace/index.ts'
 import { concreteTree, type Module, type Params } from '../module/module.ts'
 import type { RecurrentInput, RecurrentOutput } from '../module/recurrent.ts'
@@ -459,6 +461,9 @@ export function truncatedBpttAlgorithm<S>(
     done: (s) =>
       (s.update > 0 ? divergedIfNotFinite(s.loss) : undefined) ??
       (s.update >= epochs * perPass ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'completed' ? `all ${epochs} epochs done (${epochs * perPass} updates)` : undefined,
+    schema: withContract(channels({}), truncatedBpttContract),
     step: (s, ctx) => {
       const j = s.update % perPass
       const previousEnd = j * k1

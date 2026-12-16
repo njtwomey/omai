@@ -38,9 +38,15 @@ import {
   type Algorithm,
   type Contract,
   defineContract,
+  onlyWhen,
+  type ScalarSource,
   scalar,
   stateFromJson,
+  stepChannel,
+  type TraceSchema,
   tensor as tensorSource,
+  valueTypes,
+  withContract,
 } from '../../trace/index.ts'
 import type { Module, Params } from '../module/module.ts'
 import { type AlternatingPath, type AlternatingState, alternatingAlgorithm, type Player } from './alternating.ts'
@@ -60,6 +66,10 @@ export type CyclePath =
 /** The paths of {@link cycleGanAlgorithm}. */
 export type CycleGanPath = AlternatingPath<CyclePlayer> | CyclePath
 
+// A track that only a CycleGAN with identity terms writes.
+const identityTrack = (description: string): ScalarSource =>
+  scalar({ description, declared: onlyWhen('identityWeight is positive', stepChannel(description, valueTypes.real())) })
+
 /** What a CycleGAN run logs. */
 export const cycleGanContract: Contract<CycleGanState, CycleGanPath> = defineContract({
   'player/generatorAB/loss': scalar({ description: 'the loss of the generator A to B at its last update' }),
@@ -73,10 +83,18 @@ export const cycleGanContract: Contract<CycleGanState, CycleGanPath> = defineCon
   'schedule/round': scalar({ description: 'rounds completed' }),
   'cycle/errorA': scalar({ description: 'the cycle error E |G_BA(G_AB(a)) - a|_1 on a fresh batch of domain A' }),
   'cycle/errorB': scalar({ description: 'the cycle error E |G_AB(G_BA(b)) - b|_1 on a fresh batch of domain B' }),
-  'cycle/identityA': scalar({ description: 'the identity error E |G_BA(a) - a|_1 on a fresh batch of domain A' }),
-  'cycle/identityB': scalar({ description: 'the identity error E |G_AB(b) - b|_1 on a fresh batch of domain B' }),
-  'cycle/translatedAB': tensorSource({ role: 'state', description: 'a fixed batch of domain A translated to B' }),
-  'cycle/translatedBA': tensorSource({ role: 'state', description: 'a fixed batch of domain B translated to A' }),
+  'cycle/identityA': identityTrack('the identity error E |G_BA(a) - a|_1 on a fresh batch of domain A'),
+  'cycle/identityB': identityTrack('the identity error E |G_AB(b) - b|_1 on a fresh batch of domain B'),
+  'cycle/translatedAB': tensorSource({
+    role: 'state',
+    description: 'a fixed batch of domain A translated to B',
+    shape: ['n', '...'],
+  }),
+  'cycle/translatedBA': tensorSource({
+    role: 'state',
+    description: 'a fixed batch of domain B translated to A',
+    shape: ['n', '...'],
+  }),
 })
 
 /** The state of a CycleGAN run: the alternating state and the replay pools of past generated samples. */
@@ -329,8 +347,15 @@ export function cycleGanAlgorithm(options: CycleGanOptions): Algorithm<CycleGanS
     },
   })
   const { done, reason, observe, serialise } = inner
+  const schema = withContract(inner.schema as TraceSchema, cycleGanContract)
+  // The identity terms that are off are never written, so the run does not declare them.
+  const off = identityWeight > 0 ? [] : ['cycle/identityA', 'cycle/identityB']
   return {
     name: inner.name,
+    schema: {
+      ...schema,
+      metrics: Object.fromEntries(Object.entries(schema.metrics).filter(([p]) => !off.includes(p))),
+    },
     config: { ...(inner.config as object), cycleWeight, identityWeight, historySize: history, objective },
     init: (key) => ({ ...inner.init(key), poolA: null, poolB: null }),
     step: (s, ctx) => {

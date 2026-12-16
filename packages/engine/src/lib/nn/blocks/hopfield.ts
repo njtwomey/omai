@@ -26,7 +26,7 @@ import {
   transpose,
   type Value,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels } from '../../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, toleranceStop } from '../../trace/index.ts'
 import { normalInit } from '../init.ts'
 import { initKey, Module, type Params } from '../module/module.ts'
 
@@ -221,7 +221,7 @@ export interface HopfieldRecallState {
 }
 
 /** The paths of {@link hopfieldRecallAlgorithm}. */
-export type HopfieldRecallPath = 'recall/state' | 'recall/energy' | 'recall/overlap' | 'recall/flips'
+export type HopfieldRecallPath = 'recall/state' | 'recall/energy' | 'recall/overlap' | 'recall/flips' | 'recall/change'
 
 const isStable = (memory: AssociativeMemory, s: ArrayLike<number>): boolean => {
   for (let i = 0; i < memory.size; i++) if (memory.update(s, i) !== s[i]) return false
@@ -277,6 +277,11 @@ export function hopfieldRecallAlgorithm(
         'recall/energy': { description: 'the energy of the network', direction: 'lower', quantity: 'objective' },
         'recall/overlap': { description: 'the largest overlap with a stored pattern', direction: 'higher' },
         'recall/flips': { description: 'updates that changed a unit so far' },
+        'recall/change': {
+          description: `units changed by this update (the run stops once ${n} updates in a row change none)`,
+          direction: 'lower',
+          quantity: 'change',
+        },
       },
       tensors: { 'recall/state': { role: 'state', description: 'the state of the units', shape: [n] } },
     }),
@@ -288,9 +293,13 @@ export function hopfieldRecallAlgorithm(
       const state = s.state.map((v, j) => (j === i ? next : v))
       return { state, energy: memory.energy(state), quiet: 0, flips: s.flips + 1 }
     },
-    done: (s) => (s.quiet >= n && isStable(memory, s.state) ? 'converged' : undefined),
-    observe: (s) => {
+    done: (s) => divergedIfNotFinite(s.energy) ?? (s.quiet >= n && isStable(memory, s.state) ? 'converged' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'converged' ? `no unit changed in ${n} updates and the state is stable` : undefined,
+    observe: (s, t) => {
       const metrics: Record<string, number> = { 'recall/energy': s.energy, 'recall/flips': s.flips }
+      // A quiet count of zero after an update says that the update changed its unit.
+      if (t > 0) metrics['recall/change'] = s.quiet === 0 ? 1 : 0
       if (stored !== undefined) metrics['recall/overlap'] = overlap(s.state)
       return { metrics, tensors: { 'recall/state': { role: 'state', value: s.state } } }
     },
@@ -405,15 +414,38 @@ export function modernHopfieldAlgorithm(
   return {
     name: 'modern-hopfield',
     config: { beta, tolerance },
+    schema: channels({
+      metrics: {
+        'recall/energy': { description: 'the energy of the network', direction: 'lower', quantity: 'objective' },
+        'recall/overlap': { description: 'the largest cosine with a stored pattern', direction: 'higher' },
+        'recall/change': {
+          description: 'the largest change of a coordinate in this step',
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
+      tensors: { 'recall/state': { role: 'state', description: 'the retrieved state', shape: [initial.length] } },
+    }),
     init: () => ({ state: initial, energy: energyOf(initial), change: Infinity }),
     step: (s) => {
       const next = toFlat(modernHopfieldUpdate(x, s.state, beta))
       const change = maxOf(next.map((v, j) => Math.abs(v - (s.state[j] as number))))
       return { state: next, energy: energyOf(next), change }
     },
-    done: (s) => (s.change <= tolerance ? 'converged' : undefined),
+    // The change is infinite before the first step, which is not a failure.
+    done: (s) =>
+      divergedIfNotFinite(s.energy, s.change === Infinity ? 0 : s.change) ??
+      (s.change <= tolerance ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the largest change of a coordinate fell to its tolerance', s.change, tolerance)
+        : undefined,
     observe: (s) => ({
-      metrics: { 'recall/energy': s.energy, 'recall/overlap': cosineBest(s.state) },
+      metrics: {
+        'recall/energy': s.energy,
+        'recall/overlap': cosineBest(s.state),
+        ...(s.change === Infinity ? {} : { 'recall/change': s.change }),
+      },
       tensors: { 'recall/state': { role: 'state', value: s.state } },
     }),
     serialise: (s) => ({ state: [...s.state], energy: s.energy, change: Number.isFinite(s.change) ? s.change : null }),

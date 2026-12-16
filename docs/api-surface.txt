@@ -50,8 +50,8 @@ omai-engine/manifold	86	0bdc7d0b59df
 omai-engine/message-passing	414	8b5751ee2c2b
 omai-engine/metrics	351	6724ce0d0514
 omai-engine/mixture	42	3ac1e9f8cb18
-omai-engine/nn	1090	162b5294e3b3
-omai-engine/nn/blocks	290	44556d9c740a
+omai-engine/nn	1093	f8e6e0469af7
+omai-engine/nn/blocks	290	b852d2f20c79
 omai-engine/numerics/approximation	41	9d0b57241c97
 omai-engine/numerics/convolution	22	b55fba6d51e6
 omai-engine/numerics/differentiate	12	5e874ff708eb
@@ -105,7 +105,7 @@ omai-engine/tensor	263	cbfc4a8636d0
 omai-engine/text	366	79c2199d3d63
 omai-engine/text/subword	32	544e2a9ad3ce
 omai-engine/timeseries	307	1985fc660de6
-omai-engine/trace	258	d4eb9f27abf1
+omai-engine/trace	258	b56f9d4745dd
 omai-engine/trees	243	4dfb6ee79f92
 omai-engine/tune	172	635c26ee3445
 omai-engine/vision	347	d064cb45a23c
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	22807	619fa3cf291c
+total	22810	6f87bbf0f379

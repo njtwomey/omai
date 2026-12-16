@@ -35,6 +35,7 @@ import {
   failureFixture,
   type ObservableCase,
   onlineCase,
+  pathCase,
   solverCase,
   trainerCase,
 } from '../lib/trace/index.ts'
@@ -208,6 +209,7 @@ export const cases: readonly ObservableCase[] = [
     },
     {
       steps: 5,
+      skip: { R3: game },
       failure: failureFixture(() => {
         const a = new Nn.Linear(1, 1, { key: key(3) })
         return Nn.alternatingAlgorithm({
@@ -533,11 +535,15 @@ export const cases: readonly ObservableCase[] = [
       skip: { R3: decoder },
     },
   ),
+  // The fits that are one solve: a run each, with its end.
+  pathCase('esnFit', (tracer, policy) =>
+    Nn.esnFit(Nn.reservoir({ units: 4, spectralRadius: 0.9 }, key(18)), c0, c1, { washout: 2, tracer, policy }),
+  ),
+  pathCase('lastLayerLaplace', (tracer, policy) => {
+    const model = net()
+    const likelihood = Nn.gaussianLikelihood({ noise: 0.1 })
+    return Nn.lastLayerLaplace(model, model.params, rows, { likelihood, tracer, policy })
+  }),
 ]
 
-export const notCovered: Readonly<Record<string, string>> = {
-  esnFit:
-    'a results-only function: one ridge solve on the reservoir states, with no tracer and no session (the model is the result)',
-  lastLayerLaplace:
-    'a results-only function: the Gauss-Newton posterior of a trained network is built at once, with no tracer and no session',
-}
+export const notCovered: Readonly<Record<string, string>> = {}

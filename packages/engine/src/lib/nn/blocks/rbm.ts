@@ -34,7 +34,7 @@ import {
   type Value,
   zeros,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels } from '../../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite } from '../../trace/index.ts'
 import { normalInit } from '../init.ts'
 import { initKey, Module, type Params } from '../module/module.ts'
 
@@ -458,8 +458,10 @@ export function contrastiveDivergenceAlgorithm(
           direction: 'lower',
         },
         'train/freeEnergy': { description: 'mean free energy of the batch', direction: 'lower' },
-        'train/freeEnergyGap': { description: 'held-out minus training mean free energy' },
-        'train/logPartition': { description: 'the exact log partition function (tiny machines)' },
+        ...(validation === undefined
+          ? {}
+          : { 'train/freeEnergyGap': { description: 'held-out minus training mean free energy' } }),
+        ...(exact ? { 'train/logPartition': { description: 'the exact log partition function (tiny machines)' } } : {}),
       },
       tensors: {
         'model/filters': { role: 'param', description: 'the weights, one column per hidden unit', shape: [nv, nh] },
@@ -509,15 +511,16 @@ export function contrastiveDivergenceAlgorithm(
         freeEnergy: toFlat(mean(rbmFreeEnergy(params, v0, visible)))[0] as number,
       }
     },
-    ...(options.steps === undefined
-      ? {}
-      : { done: (_s: CdState, t: number) => (t >= (options.steps ?? 0) ? ('completed' as const) : undefined) }),
-    observe: (s) => {
+    // Before the first update there is no batch to have measured, so nothing is non-finite yet.
+    done: (s, t) =>
+      (t > 0 ? divergedIfNotFinite(s.reconstructionError, s.freeEnergy) : undefined) ??
+      (options.steps !== undefined && t >= options.steps ? 'completed' : undefined),
+    reason: (_s, t, status) => (status === 'completed' ? `all ${t} updates done` : undefined),
+    observe: (s, t) => {
       const params = asParams(s)
-      const metrics: Record<string, number> = {
-        'train/reconstructionError': s.reconstructionError,
-        'train/freeEnergy': s.freeEnergy,
-      }
+      // No batch before the first update: its error and free energy are left out rather than written as NaN.
+      const metrics: Record<string, number> =
+        t === 0 ? {} : { 'train/reconstructionError': s.reconstructionError, 'train/freeEnergy': s.freeEnergy }
       if (validation !== undefined) {
         const train = toFlat(mean(rbmFreeEnergy(params, x, visible)))[0] as number
         metrics['train/freeEnergyGap'] = (toFlat(mean(rbmFreeEnergy(params, validation, visible)))[0] as number) - train

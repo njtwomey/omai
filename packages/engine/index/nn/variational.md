@@ -14,7 +14,7 @@ Part of [nn](../nn.md).
 - function `mcPredictive`: Monte Carlo predictive of a variational network: mean, epistemic and aleatoric variance, class probabilities. `src/lib/nn/variational/predictive.ts:135` `omai-engine/nn`
 - function `networkKl`: Closed-form KL(q || prior) summed over the variational layers of a network. `src/lib/nn/variational/bayes-network.ts:41` `omai-engine/nn`
 
-- estimator `lastLayerLaplace`: Last-layer Laplace of a trained network: Gauss-Newton posterior, linearised or sampled predictive, marginal likelihood. `src/lib/nn/variational/laplace.ts:182` `omai-engine/nn`
+- estimator `lastLayerLaplace`: Last-layer Laplace of a trained network: Gauss-Newton posterior, linearised or sampled predictive, marginal likelihood. `src/lib/nn/variational/laplace.ts:276` `omai-engine/nn`
 
 - table `bayesEstimators`: Forward estimators of a Bayesian linear layer: weight sampling, local reparameterisation, flipout. `src/lib/nn/variational/forward.ts:142` `omai-engine/nn`
 

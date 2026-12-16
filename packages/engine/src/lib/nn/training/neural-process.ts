@@ -28,12 +28,14 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../../trace/index.ts'
 import type { Params } from '../module/module.ts'
 import { latentKl, type NeuralProcess, type PointSet } from '../module/neural-process.ts'
@@ -244,6 +246,11 @@ export function neuralProcessAlgorithm(
       const lost = last === undefined ? undefined : divergedIfNotFinite(last.loss, last.gradNorm)
       return lost ?? (s.iteration >= options.iterations ? 'completed' : undefined)
     },
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${options.iterations} iterations done` : undefined),
+    schema: withContract(
+      channels({ metrics: { loss: { description: 'the loss on the batch of tasks', direction: 'lower' } } }),
+      neuralProcessContract,
+    ),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as NeuralProcessState,
     observe: (s) => {

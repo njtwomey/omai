@@ -144,6 +144,10 @@ export class GATConv extends GraphConv {
     }
   }
 
+  protected override ownTaps(): readonly string[] {
+    return ['attention']
+  }
+
   apply(params: Params, input: GraphInput, ctx: ApplyContext = {}): Value {
     const r = gatConv(
       input.x,
@@ -230,6 +234,10 @@ export class GATv2Conv extends GraphConv {
       att: xavierUniform(foldIn(key, 2), [1, h, c]),
       ...(this.bias ? { bias: zeros([this.concat ? h * c : c]) } : {}),
     }
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return ['attention']
   }
 
   apply(params: Params, input: GraphInput, ctx: ApplyContext = {}): Value {

@@ -35,6 +35,8 @@ import {
   recorder,
   runAlgorithm,
   scalar,
+  type TraceSchema,
+  withContract,
 } from '../../trace/index.ts'
 import type { Module, Params } from '../module/module.ts'
 import { type AlternatingPath, type AlternatingState, alternatingAlgorithm } from './alternating.ts'
@@ -152,7 +154,7 @@ export function criticAlgorithm(
       ctx.log('critic/slope', item(mean(sqrt(sum(square(reshape(g, [nFake, -1])), 1)))))
     },
   })
-  return alg
+  return { ...alg, schema: withContract(alg.schema as TraceSchema, criticContract) }
 }
 
 /** A fitted critic and the trace of its estimate. */

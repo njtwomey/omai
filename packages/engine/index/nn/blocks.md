@@ -21,7 +21,7 @@ Part of [nn](../nn.md).
 - algorithm `contrastiveDivergenceAlgorithm`: Train an RBM by contrastive divergence. `src/lib/nn/blocks/rbm.ts:433` `omai-engine/nn/blocks`
 - algorithm `generationAlgorithm`: Text generation, one token per step. `src/lib/nn/blocks/sequence-generation.ts:82` `omai-engine/nn/blocks`
 - algorithm `hopfieldRecallAlgorithm`: Hopfield network recall. `src/lib/nn/blocks/hopfield.ts:250` `omai-engine/nn/blocks`
-- algorithm `modernHopfieldAlgorithm`: Modern Hopfield retrieval. `src/lib/nn/blocks/hopfield.ts:380` `omai-engine/nn/blocks`
+- algorithm `modernHopfieldAlgorithm`: Modern Hopfield retrieval. `src/lib/nn/blocks/hopfield.ts:389` `omai-engine/nn/blocks`
 
 - table `sequenceMixers`: Every sequence mixer (Mamba, RetNet, RWKV, attention) as one slot. `src/lib/nn/blocks/mixers.ts:117` `omai-engine/nn/blocks`
 

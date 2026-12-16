@@ -4,15 +4,16 @@
  * reducing the learning rate on a plateau.
  */
 
-import { item, norm, treePaths, type Value } from '../../tensor/index.ts'
-import type { RunHandle, TensorRole } from '../../trace/index.ts'
+import { item, norm, toFlat, treePaths, type Value } from '../../tensor/index.ts'
+import type { MetricChannel, RunHandle, TensorChannel, TensorRole } from '../../trace/index.ts'
 import type { Params } from '../module/module.ts'
 
 /**
  * The paths the logging callbacks write, which have a computed part (a parameter's path in the network, a tap's name),
- * hence template literals: the norms (`grad_norm/total`, `grad_norm/<parameter>`, `param_norm/...`), the full tensors
- * (`grad/<parameter>`, `param/<parameter>`), the learning rate (`lr`, `lr_scale`) and the tapped activations
- * (`activation/<name>`, `activation_norm/<name>`).
+ * hence template literals: the norms (`grad_norm/total`, `grad_norm/<parameter>`, `param_norm/...`), the size of the
+ * updates (`updateNorm/...`, `updateRatio/<parameter>`, `clipped`), the full tensors (`grad/<parameter>`,
+ * `param/<parameter>`), the learning rate (`lr`, `lr_scale`) and the tapped activations (`activation/<name>`,
+ * `activation_norm/<name>`, `activation_zeros/<name>`).
  *
  * @example
  * ```ts
@@ -32,6 +33,11 @@ export type CallbackPath =
   | 'lr_scale'
   | `activation/${string}`
   | `activation_norm/${string}`
+  | `activation_zeros/${string}`
+  | 'updateNorm/total'
+  | `updateNorm/${string}`
+  | `updateRatio/${string}`
+  | 'clipped'
 
 /**
  * What a training hook sees (the ideas of PyTorch Lightning's hooks, without its machinery): where training is, the
@@ -60,6 +66,21 @@ export interface TrainingHookContext<K extends string = string> {
 }
 
 /**
+ * The channels a callback writes, declared with the run's own.
+ *
+ * @example
+ * ```ts
+ * import type { CallbackChannels } from 'omai-engine/nn'
+ * const channels: CallbackChannels = { metrics: { lr: { description: 'learning rate' } } }
+ * Object.keys(channels.metrics ?? {}) // => ['lr']
+ * ```
+ */
+export interface CallbackChannels {
+  readonly metrics?: Readonly<Record<string, MetricChannel>>
+  readonly tensors?: Readonly<Record<string, TensorChannel>>
+}
+
+/**
  * A training callback: any subset of the hooks, called by `fit` in Lightning's order. Callbacks may keep their own state
  * (early stopping's patience counter, the best checkpoint).
  *
@@ -69,13 +90,20 @@ export interface Callback<K extends string = string> {
   readonly name: string
   /** Ask the loop to tap activations in the forward pass (delivered to `onBatchEnd`). */
   readonly tapsActivations?: boolean
+  /** What the callback writes for a network of these parameters and tap names, for the run's schema. */
+  declares?(model: { readonly params: Params; readonly taps: readonly string[] }): CallbackChannels
   onTrainStart?(ctx: TrainingHookContext<K>): void
   onEpochStart?(ctx: TrainingHookContext<K>): void
   onBatchStart?(ctx: TrainingHookContext<K>): void
   /** After the loss has been differentiated: the gradients by parameter path's tree. */
   onAfterBackward?(ctx: TrainingHookContext<K> & { readonly loss: number; readonly grads: Params }): void
-  /** Just before the updates are applied (after any clipping by the optimiser chain). */
-  onBeforeOptimizerStep?(ctx: TrainingHookContext<K> & { readonly grads: Params; readonly updates: Params }): void
+  /**
+   * Just before the updates are applied (after any clipping by the optimiser chain). `clipped`, given when the run
+   * clips gradients (`clipNorm`), says whether this update's gradient was clipped.
+   */
+  onBeforeOptimizerStep?(
+    ctx: TrainingHookContext<K> & { readonly grads: Params; readonly updates: Params; readonly clipped?: boolean },
+  ): void
   /** After the update, with the loss and the activations tapped in the forward pass (when a callback asked). */
   onBatchEnd?(
     ctx: TrainingHookContext<K> & { readonly loss: number; readonly activations: ReadonlyMap<string, Value> },
@@ -88,6 +116,13 @@ export interface Callback<K extends string = string> {
 
 /** The L2 norm of a value, as a number. */
 const l2 = (v: Value): number => item(norm(v))
+
+/** One channel for the whole and, when `each`, one per name under a prefix. */
+const perName = (prefix: string, names: readonly string[], what: string, each: boolean): CallbackChannels => ({
+  metrics: Object.fromEntries(
+    [...(each ? names : []), 'total'].map((n) => [`${prefix}/${n}`, { description: `${what}: ${n}` }]),
+  ),
+})
 
 /** Options of the logging callbacks. */
 export interface LoggerOptions {
@@ -114,6 +149,8 @@ export function gradNormLogger(options: LoggerOptions = {}): Callback<'grad_norm
   const every = options.every ?? 1
   return {
     name: 'gradNormLogger',
+    declares: (m) =>
+      perName('grad_norm', Object.keys(treePaths(m.params)), 'gradient norm', options.perParameter ?? true),
     onAfterBackward: (ctx) => {
       if (ctx.step % every !== 0) return
       let total = 0
@@ -142,6 +179,8 @@ export function paramNormLogger(options: LoggerOptions = {}): Callback<'param_no
   const every = options.every ?? 1
   return {
     name: 'paramNormLogger',
+    declares: (m) =>
+      perName('param_norm', Object.keys(treePaths(m.params)), 'parameter norm', options.perParameter ?? true),
     onBatchEnd: (ctx) => {
       if (ctx.step % every !== 0) return
       let total = 0
@@ -151,6 +190,61 @@ export function paramNormLogger(options: LoggerOptions = {}): Callback<'param_no
         if (options.perParameter ?? true) ctx.log(`param_norm/${path}`, n)
       }
       ctx.log('param_norm/total', Math.sqrt(total))
+    },
+  }
+}
+
+/**
+ * Log the size of each update, after the optimiser chain: `updateNorm/<path>` and `updateRatio/<path>` (the norm of the
+ * update over the norm of the parameter it changes, which a healthy run keeps small: about 1e-3 as a rule of thumb),
+ * `updateNorm/total` and, when the run clips gradients (`clipNorm`), `clipped` (1 when this update's gradient was
+ * clipped, else 0).
+ *
+ * @param options - Frequency and whether to log per parameter.
+ * @returns The callback.
+ * @concept training-callbacks
+ * @index function A training callback logging update norms, update ratios and clipping.
+ * @example
+ * ```ts
+ * import { updateLogger } from 'omai-engine/nn'
+ * updateLogger().name // => 'updateLogger'
+ * ```
+ */
+export function updateLogger(
+  options: LoggerOptions = {},
+): Callback<'updateNorm/total' | `updateNorm/${string}` | `updateRatio/${string}` | 'clipped'> {
+  const every = options.every ?? 1
+  const each = options.perParameter ?? true
+  return {
+    name: 'updateLogger',
+    declares: (m) => {
+      const names = Object.keys(treePaths(m.params))
+      return {
+        metrics: {
+          ...perName('updateNorm', names, 'update norm', each).metrics,
+          ...(each
+            ? Object.fromEntries(
+                names.map((n) => [`updateRatio/${n}`, { description: `update norm over parameter norm: ${n}` }]),
+              )
+            : {}),
+          clipped: { description: 'whether the gradient of this update was clipped' },
+        },
+      }
+    },
+    onBeforeOptimizerStep: (ctx) => {
+      if (ctx.step % every !== 0) return
+      const params = treePaths(ctx.params)
+      let total = 0
+      for (const [path, u] of Object.entries(treePaths(ctx.updates))) {
+        const n = l2(u)
+        total += n * n
+        if (!each) continue
+        ctx.log(`updateNorm/${path}`, n)
+        const size = l2(params[path] as Value)
+        if (size > 0) ctx.log(`updateRatio/${path}`, n / size)
+      }
+      ctx.log('updateNorm/total', Math.sqrt(total))
+      if (ctx.clipped !== undefined) ctx.log('clipped', ctx.clipped ? 1 : 0)
     },
   }
 }
@@ -171,6 +265,14 @@ export function valueLogger(options: { readonly every?: number } = {}): Callback
   const every = options.every ?? 1
   return {
     name: 'valueLogger',
+    declares: (m) => ({
+      tensors: Object.fromEntries(
+        Object.keys(treePaths(m.params)).flatMap((n): [string, TensorChannel][] => [
+          [`grad/${n}`, { role: 'grad', description: `the gradient of ${n}` }],
+          [`param/${n}`, { role: 'param', description: `the parameter ${n}` }],
+        ]),
+      ),
+    }),
     onAfterBackward: (ctx) => {
       if (ctx.step % every !== 0) return
       for (const [path, g] of Object.entries(treePaths(ctx.grads))) ctx.logTensor(`grad/${path}`, 'grad', g)
@@ -193,6 +295,7 @@ export function valueLogger(options: { readonly every?: number } = {}): Callback
 export function learningRateMonitor(learningRate: number | ((step: number) => number)): Callback<'lr'> {
   return {
     name: 'learningRateMonitor',
+    declares: () => ({ metrics: { lr: { description: 'learning rate' } } }),
     onBatchStart: (ctx) => ctx.log('lr', typeof learningRate === 'number' ? learningRate : learningRate(ctx.step)),
   }
 }
@@ -360,6 +463,7 @@ export function reduceLROnPlateau(
   }
   return {
     name: 'reduceLROnPlateau',
+    declares: () => ({ metrics: { lr_scale: { description: 'the factor on the learning rate after a reduction' } } }),
     scale: () => scale,
     onValidationEnd: (ctx) => {
       if (monitor !== 'loss') check(ctx, ctx.metrics[monitor])
@@ -372,10 +476,11 @@ export function reduceLROnPlateau(
 
 /**
  * Log activations tapped in the forward pass (`tap(ctx, name, value)` inside modules: attention weights, hidden
- * states) as tensors with role `activation` under `activation/<path>`, recorded in full or as summaries by the run's
- * policy, and optionally their norms as metrics.
+ * states, and the output of every layer under `<path>.output`) as tensors with role `activation` under
+ * `activation/<name>`, recorded in full or as summaries by the run's policy, and optionally their norms and their share
+ * of exact zeros (the dead units of a ReLU) as metrics.
  *
- * @param options - Frequency, a name filter, and whether to log norms.
+ * @param options - Frequency, a name filter, and whether to log norms and zero shares.
  * @returns The callback.
  * @concept training-callbacks
  * @example
@@ -385,18 +490,42 @@ export function reduceLROnPlateau(
  * ```
  */
 export function activationLogger(
-  options: { readonly every?: number; readonly filter?: (name: string) => boolean; readonly norms?: boolean } = {},
-): Callback<`activation/${string}` | `activation_norm/${string}`> {
+  options: {
+    readonly every?: number
+    readonly filter?: (name: string) => boolean
+    readonly norms?: boolean
+    readonly zeros?: boolean
+  } = {},
+): Callback<`activation/${string}` | `activation_norm/${string}` | `activation_zeros/${string}`> {
   const every = options.every ?? 1
+  const shown = (name: string): boolean => options.filter === undefined || options.filter(name)
   return {
     name: 'activationLogger',
     tapsActivations: true,
+    declares: (m) => {
+      const names = m.taps.filter(shown)
+      const each = (prefix: string, what: string): [string, MetricChannel][] =>
+        names.map((n) => [`${prefix}/${n}`, { description: `${what}: ${n}` }])
+      return {
+        metrics: Object.fromEntries([
+          ...(options.norms === true ? each('activation_norm', 'norm of the activations') : []),
+          ...(options.zeros === true ? each('activation_zeros', 'share of activations that are zero') : []),
+        ]),
+        tensors: Object.fromEntries(
+          names.map((n) => [`activation/${n}`, { role: 'activation' as const, description: `activations: ${n}` }]),
+        ),
+      }
+    },
     onBatchEnd: (ctx) => {
       if ((ctx.step - 1) % every !== 0) return
       for (const [name, value] of ctx.activations) {
-        if (options.filter !== undefined && !options.filter(name)) continue
+        if (!shown(name)) continue
         ctx.logTensor(`activation/${name}`, 'activation', value)
         if (options.norms === true) ctx.log(`activation_norm/${name}`, l2(value))
+        if (options.zeros === true) {
+          const flat = toFlat(value)
+          ctx.log(`activation_zeros/${name}`, flat.length === 0 ? 0 : flat.filter((v) => v === 0).length / flat.length)
+        }
       }
     },
   }

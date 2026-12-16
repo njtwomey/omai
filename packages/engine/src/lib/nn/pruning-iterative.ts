@@ -10,12 +10,15 @@ import { fromStorage, type Tensor, toFlat, treeMap, treePaths, type Value } from
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
   tensor as tensorSource,
+  withContract,
 } from '../trace/index.ts'
 import type { Params } from './module/module.ts'
 import { applyMasks, type Masks, rewind } from './pruning.ts'
@@ -150,7 +153,23 @@ export function iterativeMagnitudePruningAlgorithm(
         history: [...s.history, { sparsity, trained }],
       }
     },
-    done: (s) => (s.round >= rounds ? 'completed' : undefined),
+    // Masks chosen from weights with a NaN or an infinity mean nothing: the run stops at the round that trained them.
+    done: (s) => {
+      const trained = s.history[s.history.length - 1]?.trained
+      const lost =
+        trained === undefined
+          ? undefined
+          : divergedIfNotFinite(...Object.values(treePaths(trained)).map((v) => toFlat(v as Value)))
+      return lost ?? (s.round >= rounds ? 'completed' : undefined)
+    },
+    reason: (_s, _t, status) => {
+      if (status === 'completed') return `all ${rounds} rounds of pruning done`
+      return status === 'diverged' ? 'the trained parameters have a NaN or an infinite entry' : undefined
+    },
+    schema: withContract(
+      channels({ metrics: { sparsity: { description: 'the fraction of eligible weights pruned' } } }),
+      pruneContract,
+    ),
     observe: (s) => ({
       metrics: s.history.length === 0 ? {} : { sparsity: s.history[s.history.length - 1]?.sparsity ?? 0 },
     }),

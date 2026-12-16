@@ -6,11 +6,12 @@ Decoding for language models, part of `omai-engine/nn`: autoregressive generatio
 
 Part of [nn](../nn.md).
 
-- function `generate`: Autoregressive text generation with temperature, top-k and top-p. `src/lib/nn/decoding/generate.ts:221` `omai-engine/nn`
+- function `generate`: Autoregressive text generation with temperature, top-k and top-p. `src/lib/nn/decoding/generate.ts:237` `omai-engine/nn`
 - function `jsonSchemaAutomaton`: Compile a JSON Schema into a token automaton for constrained decoding. `src/lib/nn/decoding/json-schema.ts:398` `omai-engine/nn`
 - function `maskSchedule`: Masked positions left after each round of a MaskGIT-style parallel decoder. `src/lib/nn/decoding/masked.ts:82` `omai-engine/nn`
 - function `maskedDecode`: MaskGIT-style parallel decoding by unmasking: schedule, confidence or random selection. `src/lib/nn/decoding/masked.ts:188` `omai-engine/nn`
 - function `validateJsonSchema`: Validate a parsed value against a JSON Schema subset, listing each violation. `src/lib/nn/decoding/json-schema.ts:524` `omai-engine/nn`
 
-- algorithm `decodingAlgorithm`: Autoregressive decoding (greedy, sampling or beam). `src/lib/nn/decoding/generate.ts:109` `omai-engine/nn`
-- algorithm `speculativeAlgorithm`: Speculative decoding. `src/lib/nn/decoding/speculative.ts:105` `omai-engine/nn`
+- algorithm `beamSearchAlgorithm`: Beam search over a language model, one token a step. `src/lib/nn/decoding/beam.ts:134` `omai-engine/nn`
+- algorithm `decodingAlgorithm`: Autoregressive decoding (greedy, sampling or beam). `src/lib/nn/decoding/generate.ts:110` `omai-engine/nn`
+- algorithm `speculativeAlgorithm`: Speculative decoding. `src/lib/nn/decoding/speculative.ts:106` `omai-engine/nn`
