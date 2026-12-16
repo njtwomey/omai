@@ -8,8 +8,7 @@ import type { ObservableExemptions } from '../lib/trace/index.ts'
 
 /** A case is listed under a rule while it fails it; the test says to remove it once it passes. */
 export const exemptions: ObservableExemptions = {
-  rules: [
-  ],
+  rules: [],
   floors: [
     ['bocpdDetector', 1, 0, 1, 1],
     ['nonlinearFilter', 2, 0, 7, 1],
