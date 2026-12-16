@@ -86,6 +86,13 @@ export interface RegressorAnswers {
 /** The choice of nothing: the default of `withObservables`. */
 export type NoChannels = Record<never, never>
 
+/**
+ * A choice as `withObservables` takes it: what was written (`S`), with no name outside the table (`V`). The table's own
+ * choices are intersected in so that an editor lists every name as it is typed; without them it offers nothing. They are
+ * left out when `S` is `'all'`, or the editor would offer the methods of a string.
+ */
+export type Selection<S, V> = S & (S extends string ? unknown : Exclude<ChannelChoices<V>, string> & NoOtherNames<S, V>)
+
 /** A fitted value of the observable base: `FC` and `C` are the fit and predict channels switched on. */
 export type ObservableFitted<P extends Json, V, A, F, Q, FC, C> = IterativeFitted<P, V> &
   Queryable<A, Q, C> & {
@@ -93,7 +100,7 @@ export type ObservableFitted<P extends Json, V, A, F, Q, FC, C> = IterativeFitte
     readonly observed: Chosen<F, FC>
     /** The same fitted model with other predict channels. */
     withObservables<const U extends ChannelChoices<Q> = NoChannels>(choices: {
-      readonly predict?: U & NoOtherNames<U, Q>
+      readonly predict?: Selection<U, Q>
     }): ObservableFitted<P, V, A, F, Q, FC, U>
   }
 
@@ -123,8 +130,8 @@ export interface ObservableEstimator<
     const U extends ChannelChoices<F> = NoChannels,
     const W extends ChannelChoices<Q> = NoChannels,
   >(choices: {
-    readonly fit?: U & NoOtherNames<U, F>
-    readonly predict?: W & NoOtherNames<W, Q>
+    readonly fit?: Selection<U, F>
+    readonly predict?: Selection<W, Q>
   }): ObservableEstimator<H, S, P, V, K, A, F, Q, U, W>
   fit(data: LearnData, options?: FitOptions): ObservableFitted<P, V, A, F, Q, FC, C>
   revive(params: Json): ObservableFitted<P, V, A, F, Q, FC, C>
