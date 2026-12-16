@@ -10,6 +10,7 @@ it where a finding overlaps and does not repeat it). Started 2026-12-15 with a p
 | [optim-linear.md](optim-linear.md) | the pilot: the inventory matrix of `lib/optim` and `lib/linear`, the ranked gaps (O-F01 to O-F14), the name-variant table, the conformance test (design and status), and what the pilot says about auditing the rest |
 | [learn.md](learn.md)               | the `learn` round: the ranked gaps (L-F01 to L-F10), the bugs (L-B1 to L-B6), the quantities tagged and the status of its conformance test                                                                           |
 | [nn.md](nn.md)                     | the `nn` round: the ranked gaps (N-F01 to N-F13), the bugs (N-B1 to N-B4), the per-layer observables of a training loop, the `trainer` kind of the helper and the status of its conformance test                     |
+| [dynamics.md](dynamics.md)         | the `dynamics` round: the ranked gaps (D-F01 to D-F12), the bugs (D-B1, D-B2), what "converged" and a failure mean in each sub-folder, the `simulation` kind of the helper and the status of its conformance test    |
 
 ## 1. What an observable is here
 
@@ -184,6 +185,25 @@ Status in nn (nn.md): T1, T2, T4 and T7 exist in `fitAlgorithm` (T4 one step off
 T6 exists in four files of attention and Mamba and in no other layer (N-F06); T8 fails (N-F01); T9 holds for divergence and fails for completion and for a stop by callback (N-F02, N-F03).
 The learn trainer base (7 estimators) inherits all of it from `fitAlgorithm`.
 
+### 2.10 Simulations (a system run forward to a time or a step count)
+
+The kind `simulation` (section 5.2): an integrator, a time-stepping PDE solver, an automaton, an agent model, a control loop, a flow of bodies or oscillators. It has no objective and no stop test (R3 does not apply); what a viewer wants is the state, how well the scheme did, what the
+system conserved, the events, and an end that says which of the four things happened.
+
+| id  | item                                                                                                                                                                                               | canonical name                                                 | cost                            |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------- |
+| M1  | the time (or the step count) and the state at each step                                                                                                                                            | a metric for the time, a tensor of role `state` with its shape | cheap; the state can be large   |
+| M2  | the step size and, for an adaptive integrator, the local error estimate, the order and whether the step was rejected                                                                               | quantity `step` (`h`), `error`, `order`, `rejected`            | cheap                           |
+| M3  | the evaluations of the right-hand side so far                                                                                                                                                      | quantity `evaluations` (`nfev`)                                | cheap                           |
+| M4  | what the system conserves, and its drift from the start value (energy, momentum, mass, the Jacobi constant)                                                                                        | per method; no quantity yet (dynamics.md, D-F09)               | one evaluation of the invariant |
+| M5  | what the system does that a reader waits for (a collision, a capture, an extinction, a settled board), each as an event with a description and a payload; a run that has reached such a state ends | a message path, and the end                                    | none                            |
+| M6  | how close the scheme is to instability, where a number exists (a Courant or diffusion number, the step ratio)                                                                                      | per method                                                     | cheap                           |
+| M7  | the end: `completed` when the end time or the step count was reached, `stopped` on a terminal event, `converged` only where a test fired, `diverged` when the state is not finite, with the reason | the end event                                                  | none                            |
+| M8  | a failure fixture: a field or a start state that makes the state non-finite ends `diverged` at once, with the last finite state on the tape                                                        | the end event (F2)                                             | none                            |
+
+Status in dynamics (dynamics.md): M1 exists for every method but the generic integrator (D-F04); M2 and M3 only in `solveIvp`; M4 in the celestial runs and the conservation laws, with no quantity (D-F09); M5 in five methods, none of which ends the run (D-F06); M6 nowhere;
+M7 fails for 18 runs that end `converged` having tested nothing and for 11 with no reason (D-F02, D-F03); M8 fails for 12 of the 19 fixtures (D-F01).
+
 ## 3. How an inventory is made
 
 An inventory has two parts that must agree: what a method **declares** (its `schema` or its contract) and what it **emits** when
@@ -232,7 +252,7 @@ what is missing, its value (high, medium or low: how much a reader or a test gai
 an hour for one method, M a day for a family, L several days or a change in the core), and the proposed fix. Evidence is either
 a line of source, a number from a script run, or the word "suspected".
 
-Checklist items have their own ids (C1 to C10, S1 to S10, E1 to E9, P1 to P5, O1 to O4, B1 to B4, F1 to F5) so that a finding can
+Checklist items have their own ids (C1 to C10, S1 to S10, E1 to E9, P1 to P5, O1 to O4, B1 to B4, F1 to F5, T1 to T9, M1 to M8) so that a finding can
 cite the item it fails.
 
 ## 5. The conformance test
@@ -249,7 +269,7 @@ domain. Each domain has a table of cases, one row per method, and a test file th
 | the exemptions of a domain (generated)                                                      | `testing/observables-<domain>-exemptions.ts`                                            |
 | the test of a domain                                                                        | `lib/<domain>/observables.test.ts`                                                      |
 
-Done: `optim` (100 cases), `linear` (79), `learn` (133) and `nn` (29). The rest of the library is the next rounds (section 5.6).
+Done: `optim` (100 cases), `linear` (79), `learn` (133), `nn` (29) and `dynamics` (65). The rest of the library is the next rounds (section 5.6).
 
 ### 5.1 Running it
 
@@ -270,31 +290,35 @@ has four parts; its failure names which: `unexpected` (a problem that is not exe
 
 The table is `observableRules` in the helper (the test of the helper checks that every rule has a cell for every kind, and a
 reason for every cell that does not apply). This copy was printed from it. A kind is chosen by the builder of the case:
-`solverCase`, `onlineCase`, `bayesianCase`, `trainerCase` (a neural trainer, section 2.9), `estimatorCase` (with `kind:` for an estimator of the online, Bayesian or trainer kind),
+`solverCase`, `onlineCase`, `bayesianCase`, `trainerCase` (a neural trainer, section 2.9), `simulationCase` (a system run forward, section 2.10), `estimatorCase` (with `kind:` for an estimator of the online, Bayesian or trainer kind),
 `pathCase`; `methodCase` and `contractCase` run an algorithm that logs by a contract and has no schema of its own as a session of
 a method. Required means every case of the kind is checked; optional means it is checked when the case has what the rule needs
 (a failure fixture, a contract, an estimator) and nothing is wrong when it has not.
 
-| rule | what it checks                                                                                                                                                                                  | checklist          | solver   | estimator | path     | online   | bayesian | trainer  |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | -------- | --------- | -------- | -------- | -------- | -------- |
-| R1   | declared equals emitted, on the root run. Parts: `R1.never-emitted`, `R1.undeclared`, `R1.schema`.                                                                                              | C9                 | required | required  | optional | required | required | required |
-| R2   | metadata: every path described, a direction on objective and stationarity scalars, a shape on tensors, and the rest a ratchet. Parts: `R2.description`, `R2.direction`, `R2.shape`, `R2.floor`. | C7                 | required | required  | optional | required | required | required |
-| R3   | the method declares a metric of quantity objective and one of stationarity or change (a trainer: its gradient norm, of stationarity). Parts: `R3.objective`, `R3.stop`.                         | S1, S2, S6, T1, T3 | required | required  | n/a (1)  | n/a (2)  | required | required |
-| R4   | the root run ends with a status of the vocabulary and, unless it converged, a reason. Parts: `R4.end`, `R4.status`, `R4.reason`.                                                                | C5, C6, S10, F1    | required | required  | required | required | required | required |
-| R5   | with no tracer, observe is never called.                                                                                                                                                        | C8                 | required | required  | n/a (3)  | required | required | required |
-| R6   | with one path subscribed, no dear derived path is computed.                                                                                                                                     | C8                 | optional | optional  | optional | optional | optional | optional |
-| R7   | a budget of two steps ends with a status of the vocabulary and a reason; a failure fixture ends diverged or failed with a reason. Parts: `R7.budget`, `R7.failure`.                             | F1, F2             | required | required  | optional | required | required | required |
-| R8   | an estimator has a method, every derived and frame path of its contract is described, every cheap probe answers. Parts: `R8.method`, `R8.described`, `R8.probe`.                                | E1, C7             | n/a (4)  | required  | n/a (5)  | optional | optional | optional |
-| R9   | completeness: every indexed algorithm and estimator of the domain has a case or a reason; every case names a real export. Parts: `R9.index`, `R9.export`, `R9.case`.                            | all                | required | required  | required | required | required | required |
-| R10  | no path has two events at one step in one run, and the series recorded once per step (per-layer beside global) share their step labels. Parts: `R10.duplicate`, `R10.labels`.                   | C3                 | required | required  | optional | required | required | required |
+| rule | what it checks                                                                                                                                                                                  | checklist          | solver   | estimator | path     | online   | bayesian | trainer  | simulation |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | -------- | --------- | -------- | -------- | -------- | -------- | ---------- |
+| R1   | declared equals emitted, on the root run. Parts: `R1.never-emitted`, `R1.undeclared`, `R1.schema`.                                                                                              | C9                 | required | required  | optional | required | required | required | required   |
+| R2   | metadata: every path described, a direction on objective and stationarity scalars, a shape on tensors, and the rest a ratchet. Parts: `R2.description`, `R2.direction`, `R2.shape`, `R2.floor`. | C7                 | required | required  | optional | required | required | required | required   |
+| R3   | the method declares a metric of quantity objective and one of stationarity or change (a trainer: its gradient norm, of stationarity). Parts: `R3.objective`, `R3.stop`.                         | S1, S2, S6, T1, T3 | required | required  | n/a (1)  | n/a (2)  | required | required | n/a (6)    |
+| R4   | the root run ends with a status of the vocabulary and, unless it converged, a reason. Parts: `R4.end`, `R4.status`, `R4.reason`.                                                                | C5, C6, S10, F1    | required | required  | required | required | required | required | required   |
+| R5   | with no tracer, observe is never called.                                                                                                                                                        | C8                 | required | required  | n/a (3)  | required | required | required | required   |
+| R6   | with one path subscribed, no dear derived path is computed.                                                                                                                                     | C8                 | optional | optional  | optional | optional | optional | optional | optional   |
+| R7   | a budget of two steps ends with a status of the vocabulary and a reason; a failure fixture ends diverged or failed with a reason. Parts: `R7.budget`, `R7.failure`.                             | F1, F2             | required | required  | optional | required | required | required | required   |
+| R8   | an estimator has a method, every derived and frame path of its contract is described, every cheap probe answers. Parts: `R8.method`, `R8.described`, `R8.probe`.                                | E1, C7             | n/a (4)  | required  | n/a (5)  | optional | optional | optional | optional   |
+| R9   | completeness: every indexed algorithm and estimator of the domain has a case or a reason; every case names a real export. Parts: `R9.index`, `R9.export`, `R9.case`.                            | all                | required | required  | required | required | required | required | required   |
+| R10  | no path has two events at one step in one run, and the series recorded once per step (per-layer beside global) share their step labels. Parts: `R10.duplicate`, `R10.labels`.                   | C3                 | required | required  | optional | required | required | required | required   |
 1. R3, kind path: a path function returns a grid of fits; the solver under each fit is a case of its own
 2. R3, kind online: an online learner has no iterate to be stationary at: its loss, regret and mistakes are per round (checklist O1)
 3. R5, kind path: a path function has no observe of its own; the algorithms it runs are cases of their own
 4. R8, kind solver: an algorithm is run directly; only an estimator has a method and a contract of its own
 5. R8, kind path: a path function has no method or contract
+6. R3, kind simulation: a simulation runs a system forward to a time or a step count: it has no objective and no stop test (what it conserves or measures is a state quantity, not an objective)
 
 The kind `trainer` (a neural network fitted by minibatches: `fitAlgorithm`, the critic, the neural process, truncated BPTT, the games; section 2.9) reads R3 differently: the stop value it needs is a metric of
 quantity `stationarity`, its global gradient norm, and a `change` does not satisfy it. R6 and R8 are optional for it.
+
+The kind `simulation` (an integrator, a time-stepping PDE solver, an automaton, a control loop; section 2.10) has no R3. The rest apply, and R7.failure matters most: a run whose state has become non-finite must end `diverged` or `failed`, and a simulation
+that ends `completed` with NaN on its tape fails it. R6 and R8 are optional for it.
 
 R0 is not a rule of the checklist: it reports that the case itself did not run (building it or running it threw), so a broken
 table row cannot pass by saying nothing.
@@ -339,7 +363,8 @@ The findings keep their ids (`O-F01` and on, section 4); the generated reason of
    milliseconds, at most about a hundred steps) and its data come from the tensor library (`arange`, `sin`, `stack`, `where`),
    never a hand-built array; a literal start point such as `tensor([3, -3])` is fine. Choose data on which the fit takes at least one
    step: a fit that starts at its optimum ends at step 0 and the events of its iterations are never emitted. A knob that adds paths (a penalty, an identity term) needs two rows,
-   one with it off and one with it on, or its paths show as never emitted. Give it a failure fixture
+   one with it off and one with it on, or its paths show as never emitted. A path emitted only when something happens (a collision, a capture, an extinction) needs a row that makes it happen (a start state that forces it); the
+   other rows skip `R1.never-emitted` with the name of that row, and where no affordable row reaches the event the exemption stays. Give it a failure fixture
    (`failure: failureFixture(() => ...)`) where the method has a natural one: an objective that is NaN, an infeasible program,
    a step size that blows up. A method that logs by a contract and has no schema (a line search) goes through `contractCase`.
 2. Run the test (section 5.1). A row that fails a rule is a real gap or a wrong row: fix the method or the row. If the gap is
@@ -414,3 +439,7 @@ at construction. `fit` labels all it records with the step after the update and 
 constructor (N-B4), and the three sessions that threw run (L-B1, L-B2, L-B3). The ratchet then dropped the R7.failure exemptions (nn 73 to 62 entries and 9 to 8 rules; learn 156 to 156 with the two new rows and the two gone,
 12 to 11 rules; linear 45 to 44 and 8 to 7; optim unchanged at 172 over 6) and rule R10, on the step labels, was added (section 5.2): it flags one case, `attributeClassifier` (L-B6), and on the commit before the fit fix it flags
 `fitAlgorithm` on both of its parts. After R10, learn has 157 entries over 12 rules and 99 cases exempt of 135. Open: L-B6; the rest of the ranked gaps of the three documents.
+
+The `dynamics` round (2026-12-16, branch `agent-o8a-dynamics`) wrote the case table for its 55 indexed methods (65 cases: the five exported algorithms the index leaves out and five configurations that reach an event the base row does not), the generated exemptions (45 cases, 76 entries over 9 rule parts)
+and the test (1.1 s at one worker). It added the `simulation` kind and `simulationCase` to the helper (section 5.2, checklist 2.10), tagged 14 declarations in 13 methods, and found twelve gaps (D-F01 to D-F12) and two bugs (D-B1, D-B2): a non-finite state that ends `completed` or `converged` in 12 methods,
+18 runs that end `converged` having tested nothing, and a runner that leaves no end event when a step throws. The audit is [dynamics.md](dynamics.md).
