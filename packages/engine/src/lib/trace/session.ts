@@ -325,7 +325,7 @@ export function session<S, C extends Config, K extends string = string>(
   const algorithm: Algorithm<S> = {
     ...raw,
     init: (k) => {
-      const s = raw.init(k)
+      const s = raw.init(k, (path) => sched.entry(path) !== undefined)
       derive(s, 0)
       return s
     },
@@ -359,6 +359,12 @@ export function session<S, C extends Config, K extends string = string>(
     if (slice === undefined) slice = initialSlice(algorithm, { key: root, run, due })
     return slice
   }
+  // What an algorithm reports once per run is logged as the run ends, before its `end` event.
+  const conclude = (state: S, t: number): void => {
+    if (raw.conclude === undefined || !run.enabled) return
+    const logs = logContext(run, resolved, sched, t, control)
+    raw.conclude(state, { t, log: logs.log, wants: logs.wants })
+  }
   // A throw from the initial state or a step ends the run `failed` once, with the message, and goes on to the caller; the
   // session then stands where it was, with the status `failed`, so another `advance` does not take the failed step again.
   let ended = false
@@ -369,6 +375,7 @@ export function session<S, C extends Config, K extends string = string>(
       const next = runFor(algorithm, budget, { key: root, maxSteps: total, from, run, due })
       slice = next
       if (next.status !== undefined) {
+        conclude(next.state, next.t)
         closeRun(run, algorithm, next.state, next.t, next.status, {}, total)
         ended = true
       }
@@ -386,6 +393,7 @@ export function session<S, C extends Config, K extends string = string>(
     const from = current()
     if (from.status !== undefined) return
     slice = { ...from, status: 'stopped' }
+    conclude(from.state, from.t)
     run.end('stopped', from.t, {}, 'stopped by the caller')
   }
   const stateAt = (t: number): S => {

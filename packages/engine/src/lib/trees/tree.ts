@@ -237,6 +237,39 @@ export function applyTree(tree: FittedTree, x: TensorLike): Int32Array {
 }
 
 /**
+ * The walk of each row from the root to its leaf, one row after another: the nodes of row `i` are those from
+ * `offsets[i]` up to `offsets[i + 1]`, and the last of them is its leaf.
+ *
+ * @param tree - The tree.
+ * @param x - Features `[m, d]`.
+ * @returns The offsets `[m + 1]` and the nodes.
+ * @example
+ * ```ts
+ * import { stumpTree, walkTree } from 'omai-engine/trees'
+ * const walk = walkTree(stumpTree({ feature: 0, threshold: 0.5, left: 0, right: 1 }), [[0], [1]])
+ * ;[Array.from(walk.offsets), Array.from(walk.nodes)] // => [[0, 2, 4], [0, 1, 0, 2]]
+ * ```
+ */
+export function walkTree(
+  tree: FittedTree,
+  x: TensorLike,
+): { readonly offsets: Int32Array; readonly nodes: Int32Array } {
+  const m = matrixView(x, 'walkTree', { nFeatures: tree.nFeatures, allowNaN: true })
+  const offsets = new Int32Array(m.n + 1)
+  const nodes: number[] = []
+  for (let i = 0; i < m.n; i++) {
+    let node = 0
+    nodes.push(node)
+    while (!isLeaf(tree, node)) {
+      node = routesLeft(tree, node, m.data, i * m.d) ? (tree.left[node] ?? 0) : (tree.right[node] ?? 0)
+      nodes.push(node)
+    }
+    offsets[i + 1] = nodes.length
+  }
+  return { offsets, nodes: Int32Array.from(nodes) }
+}
+
+/**
  * The nodes each row passes through from the root to its leaf (scikit-learn's `decision_path`, as lists).
  *
  * @param tree - The tree.
@@ -249,16 +282,61 @@ export function applyTree(tree: FittedTree, x: TensorLike): Int32Array {
  * ```
  */
 export function decisionPath(tree: FittedTree, x: TensorLike): number[][] {
-  const m = matrixView(x, 'decisionPath', { nFeatures: tree.nFeatures, allowNaN: true })
-  return Array.from({ length: m.n }, (_, i) => {
-    const path = [0]
-    let node = 0
-    while (!isLeaf(tree, node)) {
-      node = routesLeft(tree, node, m.data, i * m.d) ? (tree.left[node] ?? 0) : (tree.right[node] ?? 0)
-      path.push(node)
-    }
-    return path
-  })
+  const { offsets, nodes } = walkTree(tree, x)
+  return Array.from({ length: offsets.length - 1 }, (_, i) => Array.from(nodes.subarray(offsets[i], offsets[i + 1])))
+}
+
+/**
+ * The outputs of rows that reached given leaves: class proportions `[m, k]` for a classifier, means `[m]` for a
+ * regressor.
+ *
+ * @param tree - The tree.
+ * @param leaves - The leaf of each row.
+ * @returns The outputs.
+ * @example
+ * ```ts
+ * import { leafOutputs, stumpTree } from 'omai-engine/trees'
+ * import { toFlat } from 'omai-engine/tensor'
+ * toFlat(leafOutputs(stumpTree({ feature: 0, threshold: 0.5, left: 3, right: 5 }), [2, 1])) // => [5, 3]
+ * ```
+ */
+export function leafOutputs(tree: FittedTree, leaves: ArrayLike<number>): Tensor<'float64'> {
+  if (tree.task === 'regression')
+    return fromStorage(
+      Float64Array.from(leaves, (l) => tree.value[l]?.[0] ?? 0),
+      [leaves.length],
+      'float64',
+    )
+  const k = tree.classes.length
+  const out = new Float64Array(leaves.length * k)
+  for (let i = 0; i < leaves.length; i++) {
+    const v = tree.value[leaves[i] as number] ?? []
+    const total = v.reduce((a, b) => a + b, 0) || 1
+    for (let c = 0; c < k; c++) out[i * k + c] = (v[c] ?? 0) / total
+  }
+  return fromStorage(out, [leaves.length, k], 'float64')
+}
+
+/**
+ * The predictions of rows that reached given leaves: the leaf's majority class, or its mean.
+ *
+ * @param tree - The tree.
+ * @param leaves - The leaf of each row.
+ * @returns Class labels or means `[m]`.
+ * @example
+ * ```ts
+ * import { leafLabels, stumpTree } from 'omai-engine/trees'
+ * import { toFlat } from 'omai-engine/tensor'
+ * toFlat(leafLabels(stumpTree({ feature: 0, threshold: 0.5, left: 1, right: 2 }), [2])) // => [2]
+ * ```
+ */
+export function leafLabels(tree: FittedTree, leaves: ArrayLike<number>): Tensor<'float64'> {
+  if (tree.task === 'regression') return leafOutputs(tree, leaves)
+  return fromStorage(
+    Float64Array.from(leaves, (l) => tree.classes[argmaxOf(tree.value[l] ?? [])] ?? 0),
+    [leaves.length],
+    'float64',
+  )
 }
 
 /**
@@ -276,21 +354,7 @@ export function decisionPath(tree: FittedTree, x: TensorLike): number[][] {
  * ```
  */
 export function treeOutputs(tree: FittedTree, x: TensorLike): Tensor {
-  const leaves = applyTree(tree, x)
-  if (tree.task === 'regression')
-    return fromStorage(
-      Float64Array.from(leaves, (l) => tree.value[l]?.[0] ?? 0),
-      [leaves.length],
-      'float64',
-    )
-  const k = tree.classes.length
-  const out = new Float64Array(leaves.length * k)
-  leaves.forEach((l, i) => {
-    const v = tree.value[l] ?? []
-    const total = v.reduce((a, b) => a + b, 0) || 1
-    for (let c = 0; c < k; c++) out[i * k + c] = (v[c] ?? 0) / total
-  })
-  return fromStorage(out, [leaves.length, k], 'float64')
+  return leafOutputs(tree, applyTree(tree, x))
 }
 
 /**
@@ -307,13 +371,7 @@ export function treeOutputs(tree: FittedTree, x: TensorLike): Tensor {
  * ```
  */
 export function predictTree(tree: FittedTree, x: TensorLike): Tensor {
-  if (tree.task === 'regression') return treeOutputs(tree, x)
-  const leaves = applyTree(tree, x)
-  return fromStorage(
-    Float64Array.from(leaves, (l) => tree.classes[argmaxOf(tree.value[l] ?? [])] ?? 0),
-    [leaves.length],
-    'float64',
-  )
+  return leafLabels(tree, applyTree(tree, x))
 }
 
 /**

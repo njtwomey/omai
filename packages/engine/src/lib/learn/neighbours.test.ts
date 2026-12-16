@@ -280,7 +280,13 @@ describe('the channels of the neighbour learners', () => {
     // The input is read once for one search: a query reads it as often as one predict does, however much is asked of it.
     let reads = 0
     const row = [0, 0]
-    Object.defineProperty(row, 0, { enumerable: true, get: () => (++reads, 0.4) })
+    Object.defineProperty(row, 0, {
+      enumerable: true,
+      get: () => {
+        reads += 1
+        return 0.4
+      },
+    })
     fitted.predict([row])
     const once = reads
     reads = 0

@@ -183,8 +183,17 @@ export interface Algorithm<S, K extends string = string> {
   readonly name: string
   readonly config: Json
   readonly schema?: TraceSchema
-  init(key: Key): S
+  /**
+   * The first state. A session says through `watching` which paths are subscribed, for an algorithm that must keep more
+   * from its first state for a report it makes when the run ends (`conclude`).
+   */
+  init(key: Key, watching?: (path: string) => boolean): S
   step(state: S, ctx: StepContext<K>): S
+  /**
+   * Log what is reported once per run, with the state it ended in: a session calls it before the `end` event of a run
+   * that ends on its own or is stopped (not one that threw, nor a bare `runAlgorithm`).
+   */
+  conclude?(state: S, ctx: Pick<StepContext<K>, 't' | 'log' | 'wants'>): void
   /** A status to stop with, or `undefined` to continue. */
   done?(state: S, t: number): RunStatus | undefined
   /**

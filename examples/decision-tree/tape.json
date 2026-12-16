@@ -57,18 +57,36 @@
               },
               "messages": {
                 "fit/iteration/end": {
-                  "description": "",
+                  "description": "the fit finished an iteration of its algorithm",
                   "payload": {
                     "t": "the iteration just finished"
                   }
                 },
                 "tree/split": {
-                  "description": "the node just decided: its feature, threshold and impurity decrease, or that it is a leaf",
+                  "description": "the node just decided: its test and children, or that it is a leaf",
                   "payload": {
                     "node": "node id",
+                    "depth": "depth of the node",
+                    "samples": "training rows at the node",
+                    "impurity": "impurity of the node",
+                    "leaf": "whether the node is a leaf",
                     "feature": "feature index",
                     "threshold": "cut",
-                    "decrease": "weighted impurity decrease"
+                    "decrease": "weighted impurity decrease",
+                    "left": "left child",
+                    "right": "right child"
+                  }
+                },
+                "tree/search": {
+                  "description": "every cut scored at every node, following the tree as grown, before cost-complexity pruning",
+                  "payload": {
+                    "rows": "training rows that reached the node",
+                    "scores": "impurity decrease of the cut at each value",
+                    "rank": "what the splitter ranked the cuts by, when not the decrease",
+                    "subsets": "splits by subsets of category codes",
+                    "chosen": "the split taken, null at a leaf",
+                    "left": "the search below the left child, null at a leaf",
+                    "right": "the search below the right child, null at a leaf"
                   }
                 }
               },
@@ -791,6 +809,7 @@
         "tree/leaves": "scalar",
         "tree/depth": "scalar",
         "tree/impurity": "scalar",
+        "tree/search": "message",
         "eval/accuracy": "scalar",
         "model/structure": "derived",
         "model/importances": "derived"

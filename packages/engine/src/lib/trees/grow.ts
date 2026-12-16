@@ -15,9 +15,10 @@ import { type SplitCandidate, type TreeNode, type TreeRecord, treeRecord } from 
 import type { FitOptions, LearnData } from '../learn/estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, sampleWeightsOf, targetVector } from '../learn/validation.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
-import { toFlat } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { tensor, toFlat } from '../tensor/index.ts'
+import { type Algorithm, channelWriter, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import { deepest, MajorityScore, OrderedSum, SquaredScore } from './_running.ts'
+import { TREE_GROW } from './channels.ts'
 import {
   type Criterion,
   impurityOf,
@@ -28,6 +29,7 @@ import {
   type SplitSearch,
   searchSplits,
 } from './criteria.ts'
+import { type NodeScores, nodeSearch, searchTree } from './search.ts'
 import type { FittedTree, Surrogate } from './tree.ts'
 
 /** How many features a split may look at: all, a count, a fraction, or sqrt / log2 of the number of features. */
@@ -107,6 +109,8 @@ export interface GrownNode {
   readonly right: number
   /** The step at which the node was decided, -1 while it waits. */
   readonly order: number
+  /** The key the node's search drew with (which features, which thresholds), so that the search can be run again. */
+  readonly drawn?: Key
 }
 
 /** The state of {@link growTreeAlgorithm}: the nodes so far and the ones waiting. */
@@ -120,7 +124,8 @@ export interface GrowState {
 
 /**
  * The paths {@link growTreeAlgorithm} logs: the node just decided, its candidate splits, the tree's size and impurity,
- * and the training score (`eval/accuracy` for classification, `eval/r2` for regression).
+ * the training score (`eval/accuracy` for classification, `eval/r2` for regression) and, once at the end of a session's
+ * run, the whole split search (`tree/search`).
  *
  * @example
  * ```ts
@@ -135,6 +140,7 @@ export type GrowPath =
   | 'tree/leaves'
   | 'tree/depth'
   | 'tree/impurity'
+  | 'tree/search'
   | 'eval/accuracy'
   | 'eval/r2'
 
@@ -167,7 +173,8 @@ function withoutFound(node: GrownNode): GrownNode {
  * message naming the node, its feature, threshold and decrease), `tree/candidates` (the candidate splits kept for the
  * node, as rows of feature, threshold, left and right impurity, decrease), `tree/leaves`, `tree/depth`,
  * `tree/impurity` (the weighted impurity of the leaves), and `eval/accuracy` (classification) or `eval/r2` on the
- * training rows.
+ * training rows. When a session watches `tree/search` from its start, every node also keeps the score of every valid
+ * cut, and the tree of them is logged once as the run ends; otherwise nothing more is kept.
  *
  * @param problem - Data, criterion and leaf limits.
  * @param options - Growth options.
@@ -211,16 +218,29 @@ export function growTreeAlgorithm(
   // here, under the rows of the node they are for, until it is searched.
   const handDown = nf >= x.d && options.splitter === 'best'
   const handed = new WeakMap<Int32Array, NodeOrders>()
-  const search = (rows: Int32Array, key: Key, childDepth: number): SplitSearch => {
+  const ranked = problem.criterion === 'friedman_mse' || problem.criterion === 'gain_ratio'
+  // What the splitter reported while `tree/search` was watched, under each node's rows. It is beside the state and not in
+  // it, so that a state is the same whatever is watched.
+  const heard = new WeakMap<Int32Array, NodeScores>()
+  // With `recording`, the scores of every cut of the features looked at come back too: the splitter reports them.
+  const search = (
+    rows: Int32Array,
+    key: Key,
+    childDepth: number,
+    recording: boolean,
+  ): SplitSearch & { readonly scores?: NodeScores } => {
     const order = featuresFor(foldIn(key, 0))
     const inherited = handDown ? handed.get(rows) : undefined
     // Look at nf features, continuing past them until a valid split is found (scikit-learn's rule).
     let result: SplitSearch = { candidates: [] }
+    let record: ReturnType<typeof nodeSearch> | undefined
     const seen: number[] = []
     for (const j of order) {
       seen.push(j)
       if (seen.length < nf && seen.length < order.length) continue
+      if (recording) record = nodeSearch(rows, x.d, ranked)
       result = searchSplits(problem, rows, seen, {
+        ...(record === undefined ? {} : { cuts: record.sink }),
         splitter: options.splitter,
         key: foldIn(key, 1),
         record: options.record ?? RECORDED,
@@ -237,23 +257,25 @@ export function growTreeAlgorithm(
       })
       if (result.best !== undefined || seen.length >= order.length) break
     }
-    return result
+    return record === undefined ? result : { ...result, scores: record.scores() }
   }
   /** Search a node's splits: its candidates and, if it is to split, the split and the rows each way. */
-  const decide = (node: GrownNode, key: Key): GrownNode => {
+  const decide = (node: GrownNode, key: Key, recording: boolean): GrownNode => {
     if (stopsHere(node.rows, node.weight, node.depth, node.impurity)) {
       handed.delete(node.rows)
       return node
     }
-    const s = search(node.rows, key, node.depth + 1)
+    const s = search(node.rows, key, node.depth + 1, recording)
     handed.delete(node.rows)
     const b = s.best
+    if (s.scores !== undefined) heard.set(node.rows, s.scores)
+    const searched = { ...node, drawn: key }
     if (b === undefined || b.decrease + EPSILON < options.minImpurityDecrease)
-      return { ...node, candidates: s.candidates }
+      return { ...searched, candidates: s.candidates }
     if (b.leftOrders !== undefined) handed.set(b.leftRows, b.leftOrders)
     if (b.rightOrders !== undefined) handed.set(b.rightRows, b.rightOrders)
     return {
-      ...node,
+      ...searched,
       candidates: s.candidates,
       split: {
         feature: b.feature,
@@ -293,13 +315,14 @@ export function growTreeAlgorithm(
   return {
     name: 'growTree',
     config: { criterion: problem.criterion, splitter: options.splitter, growth },
-    init: (key) => {
+    init: (key, watching) => {
       const root = birth(0, allRows, -1, false, 0)
       if (!isBest) return { nodes: [root], open: [0], decided: 0 }
-      const searched = decide(root, key)
+      const searched = decide(root, key, watching?.('tree/search') === true)
       return { nodes: [{ ...searched, order: 0 }], open: searched.split === undefined ? [] : [0], decided: 0 }
     },
     step: (s, ctx) => {
+      const recording = ctx.wants('tree/search')
       const nodes = [...s.nodes]
       let open = [...s.open]
       let id: number
@@ -312,7 +335,7 @@ export function growTreeAlgorithm(
         node = nodes[id] as GrownNode
       } else {
         id = (growth === 'depth' ? open.pop() : open.shift()) ?? 0
-        node = decide(nodes[id] as GrownNode, ctx.key)
+        node = decide(nodes[id] as GrownNode, ctx.key, recording)
       }
       const split = node.split
       const found = node.found
@@ -324,7 +347,7 @@ export function growTreeAlgorithm(
           [false, found.right],
         ] as const) {
           const child = birth(nodes.length + kids.length, rows, id, side, node.depth + 1)
-          kids.push(isBest ? { ...decide(child, foldIn(ctx.key, side ? 1 : 2)), order: child.id } : child)
+          kids.push(isBest ? { ...decide(child, foldIn(ctx.key, side ? 1 : 2), recording), order: child.id } : child)
         }
         const [l, r] = kids as [GrownNode, GrownNode]
         decided = { ...decided, left: l.id, right: r.id }
@@ -337,34 +360,51 @@ export function growTreeAlgorithm(
       // Best-first stops at the leaf limit: the nodes still waiting stay leaves. Every split gave birth to two nodes, so a
       // tree of n nodes has (n - 1) / 2 internal nodes and (n + 1) / 2 leaves.
       if (isBest && (nodes.length - 1) / 2 >= maxLeaves - 1) open = []
-      if (ctx.wants('tree/split'))
-        ctx.log('tree/split', {
+      // Each value is built only when its path is watched and due.
+      const write = channelWriter(ctx, TREE_GROW)
+      write('tree/split', () => {
+        const node_ = {
           node: isBest ? id : s.decided,
           depth: node.depth,
           samples: node.rows.length,
           impurity: node.impurity,
-          ...(split === undefined
-            ? { leaf: true }
-            : {
-                leaf: false,
-                feature: split.feature,
-                threshold: split.threshold,
-                decrease: split.decrease,
-                left: decided.left,
-                right: decided.right,
-              }),
-        })
-      if (ctx.wants('tree/candidates') && node.candidates.length > 0)
-        ctx.log(
-          'tree/candidates',
-          node.candidates.map((c) => [c.feature, c.threshold, c.impurityLeft, c.impurityRight, c.decrease]),
+        }
+        return split === undefined
+          ? { ...node_, leaf: true }
+          : {
+              ...node_,
+              leaf: false,
+              feature: split.feature,
+              threshold: split.threshold,
+              decrease: split.decrease,
+              left: decided.left,
+              right: decided.right,
+            }
+      })
+      if (node.candidates.length > 0)
+        write('tree/candidates', () =>
+          tensor(node.candidates.map((c) => [c.feature, c.threshold, c.impurityLeft, c.impurityRight, c.decrease])),
         )
-      if (ctx.wants('tree/leaves')) ctx.log('tree/leaves', (nodes.length + 1) / 2)
-      if (ctx.wants('tree/depth')) ctx.log('tree/depth', deepest(s.nodes, nodes))
-      if (ctx.wants('tree/impurity')) ctx.log('tree/impurity', impurityLog.total(s.nodes, nodes, id))
-      const scorePath = info.task === 'classification' ? 'eval/accuracy' : 'eval/r2'
-      if (ctx.wants(scorePath)) ctx.log(scorePath, scoreLog.score(s.nodes, nodes, id))
+      write('tree/leaves', () => (nodes.length + 1) / 2)
+      write('tree/depth', () => deepest(s.nodes, nodes))
+      write('tree/impurity', () => impurityLog.total(s.nodes, nodes, id))
+      write(info.task === 'classification' ? 'eval/accuracy' : 'eval/r2', () => scoreLog.score(s.nodes, nodes, id))
       return { nodes, open, decided: s.decided + 1 }
+    },
+    conclude: (s, ctx) => {
+      channelWriter(ctx, TREE_GROW)('tree/search', () =>
+        searchTree(
+          s.nodes.map((node) => {
+            // A node that was decided and may split was searched. A run resumed from a checkpoint did not hear the nodes
+            // decided before it, and searches them again with their keys.
+            const searched = node.order >= 0 && !stopsHere(node.rows, node.weight, node.depth, node.impurity)
+            if (!searched) return node
+            const scores = heard.get(node.rows) ?? search(node.rows, node.drawn as Key, node.depth + 1, true).scores
+            return { ...node, search: scores as NodeScores }
+          }),
+          x.d,
+        ),
+      )
     },
     done: (s) => (s.open.length === 0 ? 'converged' : undefined),
     serialise: (s) => stateToJson(s),

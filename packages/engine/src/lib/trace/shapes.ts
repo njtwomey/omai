@@ -221,7 +221,11 @@ export const valueTypes: ValueTypeBuilders = {
   flag: (description = '') => ({ kind: 'boolean', description }),
   record: (fields, description = '') => ({ kind: 'record', fields, description }),
   either: (tag, whenTrue, whenFalse, description = '') => ({ kind: 'either', tag, whenTrue, whenFalse, description }),
-  nullable: (of, description = '') => ({ kind: 'nullable', of, description }),
+  nullable: (of, description) => ({
+    kind: 'nullable',
+    of,
+    description: description ?? ('description' in of ? of.description : ''),
+  }),
   optional: (of) => ({ kind: 'optional', of }),
   self: () => ({ kind: 'self' }),
 }
