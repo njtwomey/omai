@@ -781,18 +781,6 @@ export type BirchParams = {
   readonly labels: number[]
 }
 
-/**
- * BIRCH (sklearn.cluster.Birch) on the iterative base: one row inserted into the tree per step; the fitted value groups
- * the leaf subclusters by Ward agglomeration into `nClusters` clusters and gives each row the cluster of its nearest
- * subcluster centre.
- *
- * @index estimator BIRCH clustering: a tree of clustering features, one row at a time.
- * @example
- * ```ts
- * import { birch } from 'omai-engine/cluster'
- * birch.with({ nClusters: 2, threshold: 1 }).fit({ x: [[0], [0.2], [9], [9.2]] }).params.labels // => [0, 0, 1, 1]
- * ```
- */
 /** One query of a BIRCH model: the nearest subcluster and the group it belongs to (-1 with no subcluster). */
 const birchChain =
   (p: BirchParams): Chain<ClustererAnswers, NearestPredictChannels> =>
@@ -817,6 +805,18 @@ const birchChain =
     return { answers: { predicted }, channels: { 'query/distances': distances, 'query/nearest': nearest } }
   }
 
+/**
+ * BIRCH (sklearn.cluster.Birch) on the iterative base: one row inserted into the tree per step; the fitted value groups
+ * the leaf subclusters by Ward agglomeration into `nClusters` clusters and gives each row the cluster of its nearest
+ * subcluster centre.
+ *
+ * @index estimator BIRCH clustering: a tree of clustering features, one row at a time.
+ * @example
+ * ```ts
+ * import { birch } from 'omai-engine/cluster'
+ * birch.with({ nClusters: 2, threshold: 1 }).fit({ x: [[0], [0.2], [9], [9.2]] }).params.labels // => [0, 0, 1, 1]
+ * ```
+ */
 export const birch: ObservableClusterer<
   BirchHyper,
   BirchState,

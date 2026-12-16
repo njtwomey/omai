@@ -310,7 +310,6 @@ export function ardCoefficients(state: ArdState, design: Design, fitIntercept: b
   }
 }
 
-/** Hyperparameters of {@link ardRegression}. */
 /** The predictive standard deviation of each row: the weights' uncertainty and the noise. */
 function ardStd(p: ArdPosterior, m: MatrixView): Float64Array {
   const cols = p.keep.flatMap((k, j) => (k ? [j] : []))
@@ -328,6 +327,7 @@ function ardStd(p: ArdPosterior, m: MatrixView): Float64Array {
   return out
 }
 
+/** Hyperparameters of {@link ardRegression}. */
 export interface ArdHyper {
   readonly alpha1: number
   readonly alpha2: number

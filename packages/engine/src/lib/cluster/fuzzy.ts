@@ -183,16 +183,6 @@ export interface FuzzyVerbs {
   readonly predictProba: (x: TensorLike) => Tensor
 }
 
-/**
- * Fuzzy c-means on the iterative base, from k-means++ centres.
- *
- * @index estimator Fuzzy c-means: soft memberships in each cluster.
- * @example
- * ```ts
- * import { fuzzyCMeans } from 'omai-engine/cluster'
- * fuzzyCMeans.with({ nClusters: 2 }).fit({ x: [[0], [0.5], [10], [10.5]] }).params.labels.length // => 4
- * ```
- */
 /** One query of a fuzzy c-means model: the distances, then the memberships they give. */
 const fuzzyChain =
   (p: FuzzyCMeansParams): Chain<ClassifierAnswers, CentrePredictChannels> =>
@@ -217,6 +207,16 @@ const fuzzyChain =
     }
   }
 
+/**
+ * Fuzzy c-means on the iterative base, from k-means++ centres.
+ *
+ * @index estimator Fuzzy c-means: soft memberships in each cluster.
+ * @example
+ * ```ts
+ * import { fuzzyCMeans } from 'omai-engine/cluster'
+ * fuzzyCMeans.with({ nClusters: 2 }).fit({ x: [[0], [0.5], [10], [10.5]] }).params.labels.length // => 4
+ * ```
+ */
 export const fuzzyCMeans: ObservableClusterer<
   FuzzyCMeansHyper,
   FuzzyState,
