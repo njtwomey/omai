@@ -6,7 +6,7 @@
 
 import type { Json } from '../../base/index.ts'
 import type { Eta } from '../core/types.ts'
-import type { Projection } from './projections.ts'
+import type { EvidenceKind, Projection } from './projections.ts'
 import type { CustomOrder, Granularity, ScheduleKind } from './schedules.ts'
 
 /** What to do when an update would make a proper belief improper (a negative precision: the usual failure of EP). */
@@ -22,9 +22,9 @@ export interface InitialMessage {
 }
 
 /** The slots of the engine. */
-export interface EngineSettings {
+export interface EngineSettings<E extends EvidenceKind = EvidenceKind> {
   /** The message rule: moment matching, expected log, sum-product. */
-  readonly projection: Projection
+  readonly projection: Projection<E>
   /** The order of a sweep. */
   readonly schedule: ScheduleKind
   /** The order of a `custom` schedule. */

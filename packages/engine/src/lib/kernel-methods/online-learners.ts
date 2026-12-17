@@ -648,7 +648,7 @@ function classifierAlgorithm(
     // An infinite margin of the right sign costs no loss, so the margin itself is watched too.
     done: (s) => divergedIfNotFinite(s.loss, s.last, s.coef) ?? (s.step >= total ? 'converged' : undefined),
     reason: (_s, _t, status) => (status === 'converged' ? `all ${total} observations absorbed` : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<ExpansionChannels> => ({
       metrics: {
         loss: s.step === 0 ? 0 : Math.max(0, 1 - s.last),
         mistakes: s.mistakes,

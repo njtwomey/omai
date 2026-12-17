@@ -16,9 +16,18 @@ import {
   outer,
   sub,
   type Tensor,
+  toArray,
   toFlat,
 } from '../tensor/index.ts'
-import { type Algorithm, iterate, messages, metricSeries, recorder, runAlgorithm, tracePolicy } from '../trace/index.ts'
+import {
+  type Algorithm,
+  iterate,
+  metricSeries,
+  observedRun,
+  recorder,
+  runAlgorithm,
+  tracePolicy,
+} from '../trace/index.ts'
 import * as O from './index.ts'
 
 const fixture = { cases: ['optim/sparse', 'optim/dictionary'].flatMap((f) => loadFixture(f).cases) }
@@ -114,8 +123,19 @@ describe('greedy pursuits and thresholding', () => {
     const r = O.matchingPursuit(d, y, { maxIterations: 50, tracer: rec, policy: tracePolicy({ messages: true }) })
     const h = r.history
     expect(h.every((v, i) => i === 0 || v <= (h[i - 1] ?? Infinity) + 1e-12)).toBe(true)
-    expect(messages(rec.run(), 'select').length).toBeGreaterThan(0)
+    expect(metricSeries(rec.run(), 'select').values.length).toBeGreaterThan(0)
     expect(O.matchingPursuit(d, y, { nNonzeroCoefs: 2 }).support.length).toBe(2)
+  })
+
+  it('reads the selected atoms back through the typed channel', () => {
+    const { d, y } = compressed(1, 20, 30, 3)
+    const run = observedRun(
+      O.orthogonalMatchingPursuitAlgorithm(d, y, { nNonzeroCoefs: 3 }),
+      O.pursuitChannels,
+      { select: true },
+      { maxSteps: 10 },
+    )
+    expect(toArray(run.observed.select.values)).toEqual([...run.state.support])
   })
 
   it('OMP, CoSaMP and IHT recover a sparse signal from noiseless measurements', () => {

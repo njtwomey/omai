@@ -166,10 +166,7 @@ function randomNeighbour<S>(problem: LocalSearchProblem<S>, state: S, rng: Gener
   return pick(rng, problem.neighbours(state))
 }
 
-function observeLocal<S>(s: LocalSearchState<S>): {
-  metrics: Record<string, number>
-  messages: { kind: string; payload: Json }[]
-} {
+function observeLocal<S>(s: LocalSearchState<S>): ObservationOf<SimulatedAnnealingChannels> {
   return {
     metrics: {
       value: s.value,

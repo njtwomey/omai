@@ -13,6 +13,7 @@ import {
   type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -199,7 +200,7 @@ export function lanczosAlgorithm(
     done: (s) => divergedIfNotFinite(s.alpha, s.beta) ?? (s.invariant ? 'converged' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'an entry of the tridiagonal matrix is not finite' : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<LanczosChannels> => ({
       metrics: {
         orthogonalityLoss: s.orthogonalityLoss,
         maxResidual: Math.max(0, maxOf(s.ritzResiduals)),

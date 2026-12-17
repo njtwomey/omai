@@ -11,6 +11,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -189,7 +190,7 @@ export function mazeAlgorithm(options: MazeOptions = {}): Algorithm<MazeState, k
       }
     },
     done: (s) => (s.done ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<MazeChannels> => ({
       metrics: { carved: s.carved, remaining: s.remaining },
       tensors: { walls: { role: 'state', value: s.walls } },
       frame: { current: s.current, stack: [...s.stack] },

@@ -15,6 +15,7 @@ import {
   type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -167,7 +168,7 @@ function streamRun(
       return { ...next, scores: [...next.scores, score] }
     },
     done: (s) => (s.t >= stream.n ? 'completed' : undefined),
-    observe: (s) => ({ metrics: { labeled: s.queried.length } }),
+    observe: (s): ObservationOf<StreamActiveLearningChannels> => ({ metrics: { labeled: s.queried.length } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as StreamState,
   }

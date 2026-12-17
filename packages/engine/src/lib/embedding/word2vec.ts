@@ -24,7 +24,7 @@ import {
   type ModeSpec,
   type ModeTable,
   modes,
-  type Observation,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -519,7 +519,9 @@ export function word2vecSgdAlgorithm(
     done: (s) => (s.t > 0 ? divergedIfNotFinite(s.value) : undefined) ?? (s.t >= total ? 'converged' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss of the step is not finite' : `every epoch done (${epochs})`,
-    observe: (s): Observation => ({ metrics: s.t > 0 ? { loss: s.value, lr: s.lr, change: s.step } : { lr: s.lr } }),
+    observe: (s): ObservationOf<Word2vecSgdChannels> => ({
+      metrics: s.t > 0 ? { loss: s.value, lr: s.lr, change: s.step } : { lr: s.lr },
+    }),
     serialise: (s) =>
       ({
         x: Array.from(s.x),

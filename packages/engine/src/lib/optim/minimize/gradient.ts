@@ -223,7 +223,7 @@ function gradientDescentOn(obj: FlatObjective, options: GradientDescentOptions):
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<GradientDescentChannels>(s, {
         metrics: { alpha: s.alpha },
         ...(s.lineSearch === undefined ? {} : { messages: [lineSearchMessage(s.lineSearch)] }),
       }),
@@ -478,7 +478,7 @@ function conjugateGradientOn(obj: FlatObjective, options: ConjugateGradientOptio
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<ConjugateGradientChannels>(s, {
         metrics: { beta: s.beta },
         ...(s.lineSearch === undefined ? {} : { messages: [lineSearchMessage(s.lineSearch)] }),
       }),
@@ -694,7 +694,7 @@ function coordinateDescentOn(obj: FlatObjective, options: CoordinateDescentOptio
     },
     done: vectorDone,
     reason: vectorReason,
-    observe: (s) => observeVector(s, { metrics: { maxChange: s.maxChange } }),
+    observe: (s) => observeVector<CoordinateDescentChannels>(s, { metrics: { maxChange: s.maxChange } }),
   }
 }
 

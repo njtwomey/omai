@@ -5,13 +5,15 @@
  * finite models.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import { type Structure, type StructureNode, structure } from '../scene/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
+  type ObservedMessage,
   type RunOptions,
   runAlgorithm,
   type Stepped,
@@ -783,8 +785,8 @@ function proverMachine(
       s.status !== 'running' ? 'converged' : s.usable.length + s.sos.length >= maxClauses ? 'stopped' : undefined,
     reason: (_, __, status) =>
       status === 'stopped' ? `the search holds ${maxClauses} clauses and no proof` : undefined,
-    observe: (s) => {
-      const messages: { kind: string; payload: Json }[] = []
+    observe: (s): ObservationOf<ResolutionChannels> => {
+      const messages: ObservedMessage<ResolutionChannels>[] = []
       if (s.given !== null)
         messages.push({ kind: 'given', payload: { clause: clauseText(s.given.clause), id: s.given.id } })
       if (s.kept.length > 0) {

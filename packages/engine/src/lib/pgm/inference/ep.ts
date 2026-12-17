@@ -209,8 +209,8 @@ export function expectationPropagationAlgorithm(
     },
     reason: (state, _t, status) =>
       status === 'converged' ? toleranceStop('largest site change below tolerance', state.change, tol) : undefined,
-    observe: (state) => ({
-      metrics: Number.isFinite(state.change) ? { change: state.change } : ({} as Record<string, number>),
+    observe: (state): ObservationOf<ExpectationPropagationChannels> => ({
+      metrics: Number.isFinite(state.change) ? { change: state.change } : {},
       messages: c.edges.map((e, k) => ({
         kind: 'site',
         payload: { factor: e.factor, variable: c.names[e.variable] ?? '', values: Array.from(state.sites[k] ?? []) },
@@ -534,7 +534,7 @@ export function gaussianEpAlgorithm(
     reason: (state, _t, status) =>
       status === 'converged' ? toleranceStop('largest site change below tolerance', state.change, tol) : undefined,
     observe: (state): ObservationOf<GaussianEpChannels> => ({
-      metrics: Number.isFinite(state.change) ? { change: state.change } : ({} as Record<string, number>),
+      metrics: Number.isFinite(state.change) ? { change: state.change } : {},
     }),
   }
 }

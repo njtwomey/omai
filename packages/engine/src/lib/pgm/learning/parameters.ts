@@ -398,7 +398,7 @@ export function emAlgorithm(
       metrics: {
         ...(Number.isFinite(s.logLikelihood) ? { logLikelihood: s.logLikelihood } : {}),
         ...(Number.isFinite(s.change) ? { change: s.change } : {}),
-      } as Record<string, number>,
+      },
     }),
   }
 }

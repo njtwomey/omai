@@ -15,6 +15,8 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type Observation,
+  type ObservedMetrics,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -371,7 +373,7 @@ export function coveringAlgorithm(
       const left = countClasses(rd, Int32Array.from(s.remaining)).filter((c) => c > 0).length
       return left <= 1 ? 'the rows left are of one class' : 'no further rule passes the test'
     },
-    observe: (s) => {
+    observe: (s): Observation => {
       const model = modelOf(rd, s, mode)
       const counts = predictCounts(model, rd.x)
       let right = 0
@@ -383,28 +385,28 @@ export function coveringAlgorithm(
       for (let i = 0; i < rd.n; i++) if (argmaxOf(counts.subarray(i * rd.k, (i + 1) * rd.k)) === rd.y[i]) right++
       const last = s.rules[s.rules.length - 1]
       const n = last === undefined ? 0 : last.counts.reduce((a, v) => a + v, 0)
-      return {
-        metrics: {
-          rules: s.rules.length,
-          remaining: s.remaining.length,
-          coverage: n,
-          precision: n === 0 || last === undefined ? 0 : (last.counts[last.label] ?? 0) / n,
-          accuracy: right / Math.max(1, rd.n),
-          covered: covered.reduce((a, v) => a + v, 0),
-        },
-        messages:
-          s.last === null
-            ? []
-            : [
-                {
-                  kind: 'rule',
-                  payload: stateToJson({
-                    literals: s.last.literals.map((l) => literalText(l)).join(' AND '),
-                    trail: fromStorage(Int32Array.from(s.last.trail), [s.last.trail.length], 'int32'),
-                  }),
-                },
-              ],
+      const metrics: ObservedMetrics<CoveringChannels> = {
+        rules: s.rules.length,
+        remaining: s.remaining.length,
+        coverage: n,
+        precision: n === 0 || last === undefined ? 0 : (last.counts[last.label] ?? 0) / n,
+        accuracy: right / Math.max(1, rd.n),
+        covered: covered.reduce((a, v) => a + v, 0),
       }
+      // The rule holds a tensor, so it goes on the log encoded and is checked as the value it encodes.
+      const messages =
+        s.last === null
+          ? []
+          : [
+              {
+                kind: 'rule' satisfies keyof CoveringChannels,
+                payload: stateToJson({
+                  literals: s.last.literals.map((l) => literalText(l)).join(' AND '),
+                  trail: fromStorage(Int32Array.from(s.last.trail), [s.last.trail.length], 'int32'),
+                } satisfies FoundRule),
+              },
+            ]
+      return { metrics, messages }
     },
     serialise: (s) => s as unknown as Json,
     deserialise: (j) => j as unknown as CoveringState,

@@ -614,7 +614,9 @@ function diceRun(model: DifferentiableModel, x: TensorLike, options: DiverseOpti
     },
     done: (s) => (s.t > 0 ? divergedIfNotFinite(s.c) : undefined),
     reason: (_s, _t, status) => (status === 'diverged' ? 'a counterfactual point is not finite' : undefined),
-    observe: (s) => ({ metrics: { loss: toFlat(loss(asTensorK(s.c)))[0] ?? 0 } }),
+    observe: (s): ObservationOf<DiverseCounterfactualsChannels> => ({
+      metrics: { loss: toFlat(loss(asTensorK(s.c)))[0] ?? 0 },
+    }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as DiceState,
   }
@@ -899,7 +901,7 @@ function faceRun(
       if (status === 'completed') return 'no point with the wanted outcome and enough density can be reached'
       return 'the cheapest qualifying point is found'
     },
-    observe: (s) => ({ metrics: { best: s.best } }),
+    observe: (s): ObservationOf<FaceCounterfactualChannels> => ({ metrics: { best: s.best } }),
     serialise: (s) => ({ search: inner.serialise?.(s.search) ?? null, best: s.best }),
     deserialise: (j) => {
       const o = j as unknown as { readonly search: Json; readonly best: number }
@@ -1368,7 +1370,7 @@ function growingSpheresRun(
       if (status === 'completed') return 'no accepted point within the radius searched'
       return 'an accepted point was found and its features moved back'
     },
-    observe: (s) => ({ metrics: { radius: s.radius } }),
+    observe: (s): ObservationOf<GrowingSpheresChannels> => ({ metrics: { radius: s.radius } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as GrowingSpheresState,
   }
@@ -1632,7 +1634,9 @@ function elasticSearchAlgorithm(
       if (s.bestSize < 0) return 'no valid perturbation was found in any round'
       return 'every round of the class-loss weight has been run'
     },
-    observe: (s) => ({ metrics: { distance: Math.sqrt(s.delta.reduce((a, v) => a + v * v, 0)) } }),
+    observe: (s): ObservationOf<PrototypeCounterfactualChannels> => ({
+      metrics: { distance: Math.sqrt(s.delta.reduce((a, v) => a + v * v, 0)) },
+    }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ElasticSearchState,
   }

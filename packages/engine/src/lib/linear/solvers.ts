@@ -615,7 +615,7 @@ function elasticNetIrlsAlgorithm(problem: GlmDesignProblem, options: SolveOption
       status === 'converged'
         ? toleranceStop('relative change of the coefficients below tolerance', state.change, tol)
         : undefined,
-    observe: (state) => ({
+    observe: (state): ObservationOf<IrlsChannels> => ({
       metrics: { objective: state.objective, change: state.change, halvings: state.halvings },
       tensors: { coef: { role: 'param', value: state.coef } },
     }),

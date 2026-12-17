@@ -46,6 +46,7 @@ import {
   frame,
   type Method,
   message,
+  type ObservationOf,
   type RealSteps,
   type RunStatus,
   type Stepped,
@@ -750,7 +751,7 @@ export function regionBpAlgorithm(
       if (status === 'converged') return toleranceStop('largest marginal change below tolerance', state.change, o.tol)
       return 'the sweep budget ran out'
     },
-    observe: (state) => {
+    observe: (state): ObservationOf<RegionBpChannels> => {
       const marginals = marginalsOf(g, plan, state)
       const evidence = evidenceFor(g, plan, state.messages)
       return {
@@ -764,13 +765,13 @@ export function regionBpAlgorithm(
           ...state.sent.map((e) => {
             const edge = g.edges[e] as { parent: number; child: number }
             return {
-              kind: 'message',
+              kind: 'message' as const,
               from: `region:${edge.parent}`,
               to: `region:${edge.child}`,
-              payload: { parent: edge.parent, child: edge.child, edge: e } as Json,
+              payload: { parent: edge.parent, child: edge.child, edge: e },
             }
           }),
-          { kind: 'marginals', payload: marginals as Json },
+          { kind: 'marginals', payload: marginals },
         ],
         frame: { marginals: marginals as Json },
       }

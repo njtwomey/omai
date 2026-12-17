@@ -487,7 +487,7 @@ export function factorialHmmAlgorithm(
       metrics: {
         ...(s.objective === null ? {} : { objective: s.objective }),
         ...(s.gain === null || !Number.isFinite(s.gain) ? {} : { change: s.gain }),
-      } as Record<string, number>,
+      },
       tensors: { bias: { role: 'param', value: s.params.bias, shape: [D] } },
     }),
     serialise: (s) => stateToJson(s),

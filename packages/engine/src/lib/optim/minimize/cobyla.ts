@@ -479,7 +479,7 @@ export function cobylaAlgorithm(
     observe: (s) => {
       const flat = new Float64Array((n + 1) * n)
       for (const [k, v] of s.vertices.entries()) flat.set(v.x, k * n)
-      return observeVector(s, {
+      return observeVector<CobylaChannels>(s, {
         metrics: { rho: s.rho, mu: s.mu, maxcv: s.maxcv },
         tensors: { simplex: { role: 'state', value: flat, shape: [n + 1, n] } },
         messages: [{ kind: 'action', payload: { action: s.action, rho: s.rho } }],

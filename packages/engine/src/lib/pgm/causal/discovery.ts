@@ -867,7 +867,7 @@ export function notearsAlgorithm(
         : toleranceStop('penalty coefficient at its cap, the constraint still above tolerance: h', s.h, hTol)
     },
     observe: (s): ObservationOf<NotearsChannels> => ({
-      metrics: { ...(Number.isFinite(s.h) ? { h: s.h } : {}), loss: s.loss, rho: s.rho } as Record<string, number>,
+      metrics: { ...(Number.isFinite(s.h) ? { h: s.h } : {}), loss: s.loss, rho: s.rho },
     }),
   }
 }

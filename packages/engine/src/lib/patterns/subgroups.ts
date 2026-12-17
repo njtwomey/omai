@@ -21,6 +21,7 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -488,7 +489,7 @@ function emptyCovering(n: number): CoveringSubgroupState {
 function observeCovering(
   s: CoveringSubgroupState,
   positive: ArrayLike<number>,
-): ReturnType<NonNullable<Algorithm<CoveringSubgroupState>['observe']>> {
+): ObservationOf<CoveringSubgroupChannels> {
   let cp = 0
   s.covered.forEach((c, i) => {
     if (c > 0 && (positive[i] ?? 0) > 0) cp++

@@ -67,6 +67,7 @@ import {
   type ChannelTable,
   type ModeSpec,
   type ModeTable,
+  type ObservationOf,
   type RealSteps,
   stateFromJson,
   stateToJson,
@@ -607,7 +608,7 @@ export function countModelAlgorithm(
             ? Array.from(toFlat(where(equal(fromStorage(problem.y, [problem.n], 'float64'), 0), 1, 0)))
             : countStructuralProbability(problem, family, r.x),
     }),
-    observe: (s) => ({
+    observe: (s): ObservationOf<CountModelChannels> => ({
       metrics: { objective: s.objective, gradient: s.gradient },
       tensors: {
         parameters: { role: 'param', value: s.theta, shape: [m] },

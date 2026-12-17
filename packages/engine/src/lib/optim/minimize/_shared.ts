@@ -8,14 +8,19 @@ import {
   type MessageChannel,
   type MetricChannel,
   type Observation,
+  type ObservationOf,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
   type StopReason,
   type TensorChannel,
+  type TensorSteps,
   type TraceSchema,
   toleranceStop,
 } from '../../trace/index.ts'
 import type { LineSearchResult } from '../line-search.ts'
+import type { LineSearchRecord } from './gradient.ts'
+import type { CurvaturePair } from './lbfgsb.ts'
 import { type FlatObjective, infNorm, type MinimizeResult, type VectorMethodOptions } from './objective.ts'
 
 /** The state every vector method carries (extended by each method). */
@@ -130,7 +135,26 @@ export function vectorSchema(
   })
 }
 
-/** The common observation of a vector state, with extra metrics, tensors and messages. */
+/**
+ * What every vector method with a channel table writes through {@link observeVector}. `gradNorm` and `grad` come with a
+ * gradient, so a table lists them only when its method has one.
+ */
+export interface VectorObserved {
+  readonly loss: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The common observation of a vector state, with extra metrics, tensors and messages. With the table of the method as
+ * the type argument, the extras are checked against it, and so are the types of what every method writes.
+ */
+export function observeVector(s: VectorState, extra?: Observation): Observation
+export function observeVector<V extends VectorObserved>(
+  s: VectorState,
+  extra?: ObservationOf<NoInfer<V>>,
+): ObservationOf<V>
 export function observeVector(s: VectorState, extra: Observation = {}): Observation {
   const tensors: Record<string, { role: 'param' | 'grad' | 'state'; value: Float64Array }> = {
     x: { role: 'param', value: s.x },
@@ -257,7 +281,10 @@ export function runVectorState<S extends VectorState>(
 }
 
 /** A line search as a trace message: the accepted step, its evaluations and every trial point. */
-export function lineSearchMessage(r: LineSearchResult): { readonly kind: string; readonly payload: Json } {
+export function lineSearchMessage(r: LineSearchResult): {
+  readonly kind: 'lineSearch'
+  readonly payload: LineSearchRecord
+} {
   return {
     kind: 'lineSearch',
     payload: {
@@ -282,7 +309,7 @@ export function curvatureMessage(
   y: Float64Array,
   used: boolean,
   theta = 1,
-): { readonly kind: string; readonly payload: Json } {
+): { readonly kind: 'curvature'; readonly payload: CurvaturePair } {
   return { kind: 'curvature', payload: { sy, s: dnrm2(s), y: dnrm2(y), used, theta } }
 }
 

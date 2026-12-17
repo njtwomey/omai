@@ -310,7 +310,7 @@ export function nelderMeadAlgorithm(
       const { dx, df } = simplexSpread(s.simplex, s.fsim)
       const flat = new Float64Array((n + 1) * n)
       for (const [k, v] of s.simplex.entries()) flat.set(v, k * n)
-      return observeVector(s, {
+      return observeVector<NelderMeadChannels>(s, {
         metrics: { simplexSize: dx, valueSpread: df },
         tensors: { simplex: { role: 'state', value: flat, shape: [n + 1, n] } },
         messages: [{ kind: 'move', payload: { operation: s.operation } }],

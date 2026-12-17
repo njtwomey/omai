@@ -5,13 +5,16 @@
  * search.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import { Generator } from '../random/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
+  type ObservedMessage,
+  type ObservedMetrics,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -263,20 +266,22 @@ function observeSat(
   level: number,
   assigned: number,
 ) {
-  return {
-    metrics: {
-      decisions: s.stats.decisions,
-      propagations: s.stats.propagations,
-      conflicts: s.stats.conflicts,
-      learned: s.stats.learned,
-      level,
-      assigned,
-    },
-    messages: s.events.map((e) => ({
-      kind: e.kind,
-      payload: { literals: [...e.literals], ...(e.level === undefined ? {} : { level: e.level }) } as Json,
-    })),
+  const metrics: ObservedMetrics<DpllChannels & CdclChannels> = {
+    decisions: s.stats.decisions,
+    propagations: s.stats.propagations,
+    conflicts: s.stats.conflicts,
+    learned: s.stats.learned,
+    level,
+    assigned,
   }
+  // Both solvers report through here; a kind must be a channel of one of the three tables that share the event type.
+  const messages: ObservedMessage<DpllChannels & CdclChannels & Pick<WalksatChannels, 'flip'>>[] = s.events.map(
+    (e) => ({
+      kind: e.kind,
+      payload: { literals: [...e.literals], ...(e.level === undefined ? {} : { level: e.level }) },
+    }),
+  )
+  return { metrics, messages }
 }
 
 function dpllMachine(f: Cnf, options: DpllOptions): Algorithm<DpllMachine> {
@@ -882,20 +887,23 @@ export interface WalksatOptions extends SatRunOptions {
   readonly maxFlips?: number
 }
 
+/** What a WalkSAT step records: a flip, or the solution it reaches. */
+export type WalksatEvent = SatEvent & { readonly kind: 'flip' | 'solution' }
+
 /** The observable state of a WalkSAT run. */
 export interface WalksatState {
   readonly status: 'running' | 'sat'
   readonly assignment: readonly boolean[]
   readonly unsatisfied: number
   readonly stats: SatStats
-  readonly events: readonly SatEvent[]
+  readonly events: readonly WalksatEvent[]
 }
 
 interface WalksatMachine extends WalksatState {
   status: 'running' | 'sat'
   assignment: boolean[]
   unsatisfied: number
-  events: SatEvent[]
+  events: WalksatEvent[]
   stats: ReturnType<typeof zeroStats>
 }
 
@@ -964,9 +972,9 @@ function walksatMachine(f: Cnf, options: WalksatOptions): Algorithm<WalksatMachi
     },
     done: (s) => (s.status === 'sat' ? 'converged' : s.stats.flips >= maxFlips ? 'stopped' : undefined),
     reason: (_, __, status) => (status === 'stopped' ? `${maxFlips} flips made without a model` : undefined),
-    observe: (s) => ({
-      metrics: { flips: s.stats.flips, unsatisfied: s.unsatisfied } as Record<string, number>,
-      messages: s.events.map((e) => ({ kind: e.kind, payload: { literals: [...e.literals] } as Json })),
+    observe: (s): ObservationOf<WalksatChannels> => ({
+      metrics: { flips: s.stats.flips, unsatisfied: s.unsatisfied },
+      messages: s.events.map((e) => ({ kind: e.kind, payload: { literals: [...e.literals] } })),
     }),
   }
 }

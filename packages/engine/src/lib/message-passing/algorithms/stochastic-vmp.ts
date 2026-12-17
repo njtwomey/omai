@@ -20,6 +20,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   type Stepped,
   stateFromJson,
@@ -565,7 +566,7 @@ export function stochasticVmpAlgorithm(
       if (status !== 'converged') return undefined
       return toleranceStop('largest change of a global belief below tolerance', s.change, tol)
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<StochasticVmpChannels> => ({
       metrics: {
         ...(Number.isFinite(s.rate) ? { rate: s.rate } : {}),
         ...(Number.isFinite(s.change) ? { change: s.change } : {}),

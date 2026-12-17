@@ -518,7 +518,11 @@ export interface StreamEncoderState {
   readonly finished: boolean
 }
 
-function encoderObserve(s: StreamEncoderState, bitsPerUnit: number, range: boolean) {
+function encoderObserve(
+  s: StreamEncoderState,
+  bitsPerUnit: number,
+  range: boolean,
+): ObservationOf<ArithmeticEncoderChannels> {
   return {
     metrics: {
       'symbol/index': s.index,
@@ -821,7 +825,7 @@ export interface StreamDecoderState {
   readonly output: readonly number[]
 }
 
-function decoderObserve(s: StreamDecoderState, range: boolean) {
+function decoderObserve(s: StreamDecoderState, range: boolean): ObservationOf<StreamDecoderChannels> {
   return {
     metrics: {
       'symbol/index': s.index,

@@ -61,6 +61,7 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  type ObservationOf,
   type RealSteps,
   stateFromJson,
   stateToJson,
@@ -558,7 +559,7 @@ function mixtureAlgorithm(
       status === 'converged'
         ? toleranceStop('the largest change of a label probability fell below the tolerance', s.change, tol)
         : 'a label probability is not a number',
-    observe: (s) => ({
+    observe: (s): ObservationOf<MixtureChannels> => ({
       metrics: {
         ...(Number.isFinite(s.bound) ? { bound: s.bound } : {}),
         ...(Number.isFinite(s.change) ? { change: s.change } : {}),

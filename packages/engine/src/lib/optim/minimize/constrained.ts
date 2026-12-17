@@ -315,7 +315,10 @@ function projectedGradientOn(obj: FlatObjective, options: ProjectedGradientOptio
     },
     done: vectorDone,
     reason: vectorReason,
-    observe: (s) => observeVector(s, { metrics: { projectedGradNorm: s.projectedGradNorm, lambda: s.lambda } }),
+    observe: (s) =>
+      observeVector<ProjectedGradientChannels>(s, {
+        metrics: { projectedGradNorm: s.projectedGradNorm, lambda: s.lambda },
+      }),
   }
 }
 

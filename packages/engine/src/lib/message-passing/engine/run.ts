@@ -14,6 +14,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   type RunStatus,
   type Stepped,
@@ -34,6 +35,7 @@ import { isStalled, largestOf, restartOf } from './_restart.ts'
 import { adoptSums } from './_sums.ts'
 import { beliefOf, marginalsOf } from './cavity.ts'
 import { evidenceOf } from './evidence.ts'
+import type { EvidenceKind } from './projections.ts'
 import { type Plan, planOf } from './schedules.ts'
 import type { EngineSettings, ImproperCounts, MpState } from './state.ts'
 import { mpVerdict } from './verdict.ts'
@@ -110,6 +112,17 @@ export const messagePassingChannels: ChannelTable<MessagePassingChannels> = {
 }
 
 /**
+ * The names the engine writes under a projection whose evidence is `E`: the variational bound is `elbo`, the EP (or
+ * Bethe) estimate `evidence`, and the rest are those of {@link MessagePassingChannels} either way.
+ */
+export type MessagePassingPath<E extends EvidenceKind = EvidenceKind> =
+  | Exclude<keyof MessagePassingChannels, 'evidence'>
+  | (E extends 'elbo' ? 'elbo' : 'evidence')
+
+/** Everything a step may report: the engine's channels, and the bound that takes the place of `evidence` under VMP. */
+type EngineObserved = MessagePassingChannels & { readonly elbo: RealSteps }
+
+/**
  * The engine: a factor graph run as an `Algorithm`. A step sends the messages of one group of the plan (the whole
  * sweep, one factor or one message, by `granularity`); at the end of a sweep the change of the beliefs is measured
  * and the run is done when it falls below `tol` (`converged`), when a belief or message stops being finite
@@ -140,10 +153,10 @@ export const messagePassingChannels: ChannelTable<MessagePassingChannels> = {
  * runAlgorithm(alg, { maxSteps: 10 }).status // => 'converged'
  * ```
  */
-export function messagePassingAlgorithm(
+export function messagePassingAlgorithm<E extends EvidenceKind>(
   g: CompiledGraph,
-  settings: EngineSettings,
-): Algorithm<MpState, keyof MessagePassingChannels> {
+  settings: EngineSettings<E>,
+): Algorithm<MpState, MessagePassingPath<E>> {
   assertDamping(settings.damping, 'message passing')
   if (g.edges.length === 0) throw new ParameterError('message passing: the graph has no edge to send a message on')
   const plan: Plan = planOf(g, settings.schedule, settings.granularity, settings.order)
@@ -253,9 +266,9 @@ export function messagePassingAlgorithm(
         ? toleranceStop('largest residual below tolerance', largestOf(state.residuals, 0), settings.tol)
         : toleranceStop('largest change of a belief below tolerance', state.change, settings.tol)
     },
-    observe: (state) => {
+    observe: (state): ObservationOf<EngineObserved> => {
       const ev = evidenceNow(state)
-      const metrics: Record<string, number> = {
+      const metrics: ObservationOf<EngineObserved>['metrics'] = {
         sweeps: state.sweeps,
         updates: state.updates,
         improper: state.improper.events,
@@ -265,7 +278,7 @@ export function messagePassingAlgorithm(
         unresolved: state.unresolved,
         restarts: state.restarts,
         ...(Number.isFinite(state.change) ? { change: state.change } : {}),
-        ...(Number.isFinite(ev) ? { [evidenceName]: ev } : {}),
+        ...(Number.isFinite(ev) ? (evidenceName === 'elbo' ? { elbo: ev } : { evidence: ev }) : {}),
       }
       const marginals = marginalsOf(g, state)
       const verdict = mpVerdict(g, state, settings)
@@ -274,12 +287,12 @@ export function messagePassingAlgorithm(
         messages: [
           ...(verdict.reason === undefined
             ? []
-            : [{ kind: 'verdict', payload: { status: verdict.status ?? 'running', reason: verdict.reason } as Json }]),
+            : [{ kind: 'verdict' as const, payload: { status: verdict.status ?? 'running', reason: verdict.reason } }]),
           ...state.sent.map((e) => {
             const edge = g.edges[e] as CompiledGraph['edges'][number]
             const name = (g.variables[edge.variable] as CompiledGraph['variables'][number]).name
             return {
-              kind: 'message',
+              kind: 'message' as const,
               from: (g.factors[edge.factor] as CompiledGraph['factors'][number]).id,
               to: name,
               payload: {
@@ -287,10 +300,10 @@ export function messagePassingAlgorithm(
                 variable: name,
                 operator: (g.factors[edge.factor] as CompiledGraph['factors'][number]).operator.name,
                 eta: [...(state.messages[e] as Eta)],
-              } as Json,
+              },
             }
           }),
-          { kind: 'marginals', payload: marginals as Json },
+          { kind: 'marginals' as const, payload: marginals },
         ],
         frame: {
           marginals: marginals as Json,

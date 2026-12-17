@@ -209,7 +209,7 @@ export const ecChannels: ChannelTable<EcChannels> = {
  */
 export function ecAlgorithm(g: CompiledGraph, options: EcOptions = {}): Algorithm<MpState, keyof EcChannels> {
   const alg = messagePassingAlgorithm(g, messagePassingSettings(momentProjection, ecDefaults, options))
-  return { ...alg, name: 'ec' } as Algorithm<MpState, keyof EcChannels>
+  return { ...alg, name: 'ec' }
 }
 
 /**

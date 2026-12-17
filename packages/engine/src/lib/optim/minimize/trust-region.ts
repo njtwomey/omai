@@ -365,7 +365,7 @@ export function trustRegionOn<H>(
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<TrustRegionChannels>(s, {
         metrics: { radius: s.radius, rho: s.rho, subproblemIterations: s.subproblemIterations },
         messages: [
           { kind: 'stepOutcome', payload: { accepted: s.accepted, rho: Number.isFinite(s.rho) ? s.rho : null } },

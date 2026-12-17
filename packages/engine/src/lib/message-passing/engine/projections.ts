@@ -7,6 +7,9 @@
 
 import type { Mode, TiltedRule } from '../core/types.ts'
 
+/** What a projection estimates of the evidence: the EP free energy, or the variational lower bound. */
+export type EvidenceKind = 'ep-energy' | 'elbo'
+
 /**
  * A projection: the rule an operator is asked for (`hook`), what it is shown as the incoming message of each port
  * (`arguments`: the cavity, the belief with the factor's own message divided out; or the belief itself), and the
@@ -15,14 +18,14 @@ import type { Mode, TiltedRule } from '../core/types.ts'
  * @concept message-passing-projections
  * @index structure The projection slot: moment matching, expected log, sum-product.
  */
-export interface Projection {
+export interface Projection<E extends EvidenceKind = EvidenceKind> {
   readonly name: string
   /** The operator rule: `ep` moment matching, `vmp` expected log factor, `bp` sum-product. */
   readonly hook: Mode
   /** What an operator sees of each port: the cavity (EP, BP) or the belief (VMP). */
   readonly arguments: 'cavity' | 'belief'
   /** The estimate this projection reports: the EP free energy (also the Bethe value for BP) or the variational bound. */
-  readonly evidence: 'ep-energy' | 'elbo'
+  readonly evidence: E
   readonly description: string
   /**
    * The alpha of an alpha-divergence projection (`alphaProjection`): the update minimises D_alpha of the tilted
@@ -39,7 +42,7 @@ export interface Projection {
 }
 
 /** Moment matching: expectation propagation. */
-export const momentProjection: Projection = {
+export const momentProjection: Projection<'ep-energy'> = {
   name: 'moment',
   hook: 'ep',
   arguments: 'cavity',
@@ -48,7 +51,7 @@ export const momentProjection: Projection = {
 }
 
 /** The expected log factor: variational message passing. */
-export const klqpProjection: Projection = {
+export const klqpProjection: Projection<'elbo'> = {
   name: 'klqp',
   hook: 'vmp',
   arguments: 'belief',
@@ -57,7 +60,7 @@ export const klqpProjection: Projection = {
 }
 
 /** The sum-product rule: belief propagation. */
-export const sumProductProjection: Projection = {
+export const sumProductProjection: Projection<'ep-energy'> = {
   name: 'sum-product',
   hook: 'bp',
   arguments: 'cavity',

@@ -10,6 +10,7 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  type ObservationOf,
   type RealSteps,
   runStatusOf,
   type Stepped,
@@ -326,7 +327,7 @@ export function qpActiveSetAlgorithm(
     },
     done: (s) => (s.finished ? runStatusOf(s.solution.status) : undefined),
     reason: (s) => (s.finished ? programmingReason(s.solution.status) : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<QpActiveSetChannels> => ({
       metrics: {
         objective: s.solution.fun,
         workingSet: s.working.length,

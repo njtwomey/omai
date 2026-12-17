@@ -373,7 +373,7 @@ export function dualAnnealingAlgorithm(
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<DualAnnealingChannels>(s, {
         metrics: { temperature: s.temperature, currentValue: s.currentValue, restarts: s.restarts },
         tensors: { current: { role: 'state', value: s.current } },
       }),

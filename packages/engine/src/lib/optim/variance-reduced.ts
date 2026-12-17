@@ -12,6 +12,7 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -159,7 +160,7 @@ function algorithm(
       !state.x.every(Number.isFinite) ? 'diverged' : state.epoch > 0 && state.change <= s.tol ? 'converged' : undefined,
     reason: (state, _t, status) =>
       status === 'converged' ? toleranceStop('change over an epoch below tolerance', state.change, s.tol) : undefined,
-    observe: (state) => ({
+    observe: (state): ObservationOf<VarianceReducedChannels> => ({
       metrics: { loss: s.value(state.x), change: state.change, evaluations: state.evaluations },
       tensors: { x: { role: 'param', value: state.x } },
     }),

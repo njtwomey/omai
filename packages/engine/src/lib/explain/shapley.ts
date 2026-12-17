@@ -18,6 +18,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stateFromJson,
@@ -380,7 +381,7 @@ function samplingShapleyRun(
     done: (s) => (s.count >= nPerm ? (s.sum.some(Number.isNaN) ? 'diverged' : 'completed') : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a marginal contribution is not a number' : 'every order has been sampled',
-    observe: (s) => ({ metrics: { count: s.count } }),
+    observe: (s): ObservationOf<ShapleyChannels> => ({ metrics: { count: s.count } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ShapleyState,
   }
@@ -1173,7 +1174,7 @@ function sageRun(
     done: (st) => (st.count >= nPerm ? (st.sum.some(Number.isNaN) ? 'diverged' : 'completed') : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a marginal contribution is not a number' : 'every order has been sampled',
-    observe: (st) => ({ metrics: { count: st.count } }),
+    observe: (st): ObservationOf<ShapleyChannels> => ({ metrics: { count: st.count } }),
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as ShapleyState,
   }

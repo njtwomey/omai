@@ -278,7 +278,7 @@ export function simulatedAnnealingAlgorithm(
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<SimulatedAnnealingChannels>(s, {
         metrics: { temperature: s.temperature, acceptance: s.acceptance, currentValue: s.currentValue },
         tensors: { current: { role: 'state', value: s.current } },
       }),
@@ -516,7 +516,7 @@ export function basinHoppingAlgorithm(
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<BasinHoppingChannels>(s, {
         metrics: {
           currentValue: s.currentValue,
           stepSize: s.stepSize,

@@ -11,6 +11,7 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  type ObservationOf,
   type RealSteps,
   type Stepped,
   stepChannel,
@@ -368,9 +369,9 @@ export function evidenceAlgorithm(
       }
     },
     done: (s) => (s.used >= evidence.length ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<EvidenceChannels> => ({
       metrics: { conflict: s.conflict, totalConflict: s.totalConflict, ignorance: s.mass[whole] ?? 0 },
-      messages: [{ kind: 'interval', payload: { intervals: s.intervals } as unknown as Json }],
+      messages: [{ kind: 'interval', payload: { intervals: s.intervals } }],
     }),
     serialise: (s) => s as unknown as Json,
     deserialise: (j) => j as unknown as EvidenceState,

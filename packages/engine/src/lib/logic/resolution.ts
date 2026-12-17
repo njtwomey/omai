@@ -7,13 +7,16 @@
  * @index function A small Prolog engine: consult programs, answer queries by SLD resolution.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import { type Structure, type StructureNode, structure } from '../scene/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
   channels,
+  type Observation,
+  type ObservedMessage,
+  type ObservedMetrics,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -941,8 +944,8 @@ function machine(db0: Database, query: string | Term, options: SolveOptions): Al
     done: (s) => (s.status === 'running' ? undefined : s.status === 'error' ? 'stopped' : 'converged'),
     reason: (s) =>
       s.error === null ? undefined : `an error no goal caught: ${termToString(s.error, { operators: ops })}`,
-    observe: (s) => {
-      const messages: { kind: string; payload: Json }[] = []
+    observe: (s): Observation => {
+      const messages: ObservedMessage<SldChannels>[] = []
       for (const e of s.events) {
         const goalText = e.goal === null ? null : termToString(e.goal, { operators: ops })
         if (e.kind === 'solution') messages.push({ kind: 'solution', payload: { answer: e.via ?? 'true' } })
@@ -955,10 +958,13 @@ function machine(db0: Database, query: string | Term, options: SolveOptions): Al
             payload: { goal: goalText, depth: e.depth, ...(e.via === undefined ? {} : { via: e.via }) },
           })
       }
-      return {
-        metrics: { inferences: s.inferences, choicepoints: s.cps.length, depth: s.depth, answers: s.answers.length },
-        messages,
+      const metrics: ObservedMetrics<SldChannels> = {
+        inferences: s.inferences,
+        choicepoints: s.cps.length,
+        depth: s.depth,
+        answers: s.answers.length,
       }
+      return { metrics, messages }
     },
   }
 }

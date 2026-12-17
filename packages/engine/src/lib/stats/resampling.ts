@@ -705,7 +705,7 @@ export function monteCarloTest(
     done: (s) => (s.done >= total ? nullStatus(observed, s.nullDistribution) : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a statistic is not a number' : `all ${total} resamples computed`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<PermutationTestChannels> => ({
       metrics: {
         resamples: s.done,
         ...(s.done === 0 ? {} : { pValue: resamplingPValue(alternative, observed, s.nullDistribution, 1) }),

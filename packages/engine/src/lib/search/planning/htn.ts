@@ -11,6 +11,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   type Stepped,
@@ -188,7 +189,7 @@ function htnEngine(domain: HtnDomain, initial: readonly string[], tasks: readonl
     },
     done: (s) => (s.status === 'solved' ? 'converged' : s.status === 'failure' ? 'stopped' : undefined),
     reason: (_s, _t, status) => (status === 'stopped' ? 'no decomposition accomplishes the tasks' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<HtnPlanChannels> => {
       const last = s.tree[s.tree.length - 1]
       return {
         metrics: { expansions: s.expansions, frontier: s.frontier },

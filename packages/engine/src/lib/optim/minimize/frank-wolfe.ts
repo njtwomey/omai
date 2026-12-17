@@ -391,7 +391,7 @@ export function frankWolfeAlgorithm(
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<FrankWolfeChannels>(s, {
         metrics: { gap: s.gap, lipschitz: s.lipschitz, activeAtoms: s.active.length },
         messages: [{ kind: 'stepKind', payload: s.kind }],
       }),

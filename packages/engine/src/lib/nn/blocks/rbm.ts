@@ -40,6 +40,7 @@ import {
   channels,
   divergedIfNotFinite,
   type ObservationOf,
+  type ObservedMetrics,
   type RealSteps,
   stepChannels,
   type TensorSteps,
@@ -571,7 +572,7 @@ export function contrastiveDivergenceAlgorithm(
     observe: (s, t): ObservationOf<ContrastiveDivergenceChannels> => {
       const params = asParams(s)
       // No batch before the first update: its error and free energy are left out rather than written as NaN.
-      const metrics: Record<string, number> =
+      const metrics: ObservedMetrics<ContrastiveDivergenceChannels> =
         t === 0 ? {} : { 'train/reconstructionError': s.reconstructionError, 'train/freeEnergy': s.freeEnergy }
       if (validation !== undefined) {
         const train = toFlat(mean(rbmFreeEnergy(params, x, visible)))[0] as number

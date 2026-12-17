@@ -17,7 +17,7 @@ import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/i
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
 import { primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import type { Algorithm } from '../trace/index.ts'
+import type { Algorithm, ObservationOf } from '../trace/index.ts'
 import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { affineSteps } from './_chains.ts'
 import { inverseOf, nested } from './_cov.ts'
@@ -315,7 +315,7 @@ export function tobitAlgorithm(
       evaluations,
       stalled,
     }),
-    observe: (s) => ({
+    observe: (s): ObservationOf<TobitChannels> => ({
       metrics: { objective: s.objective, gradient: s.gradient },
       tensors: { parameters: { role: 'param', value: s.theta, shape: [problem.p + 1] } },
     }),

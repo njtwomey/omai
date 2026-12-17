@@ -32,12 +32,9 @@ import {
   type RunOptions,
   type RunStatus,
   runAlgorithm,
-  type Stepped,
-  stepChannel,
   stepChannels,
   type TensorSteps,
   toleranceStop,
-  valueTypes,
 } from '../trace/index.ts'
 import { rethrowUnless } from './_catch.ts'
 import { type DenseMatrix, flatOf } from './_vector.ts'
@@ -124,7 +121,7 @@ export interface PursuitChannels {
   readonly residualNorm: RealSteps
   readonly supportSize: CountSteps
   readonly x: TensorSteps<'float64'>
-  readonly select: Stepped<readonly number[]>
+  readonly select: CountSteps
 }
 
 /**
@@ -140,22 +137,26 @@ export const pursuitChannels: ChannelTable<PursuitChannels> = {
   residualNorm: stepChannels.real('norm of the residual y - D x', 'lower'),
   supportSize: stepChannels.integer('number of selected atoms'),
   x: stepChannels.float64('coefficients', 'k'),
-  select: stepChannel('the atom selected in this iteration', valueTypes.integer()),
+  select: stepChannels.integer('the atom selected in this iteration'),
 }
 
 const PURSUIT_SCHEMA = channels({
   metrics: {
     residualNorm: { description: pursuitChannels.residualNorm.description, direction: 'lower', quantity: 'residual' },
     supportSize: { description: pursuitChannels.supportSize.description },
+    select: { description: pursuitChannels.select.description },
   },
   tensors: { x: { role: 'param', description: pursuitChannels.x.description, shape: ['k'] } },
-  messages: { select: { description: pursuitChannels.select.description } },
 })
 
-const observePursuit = (s: PursuitState) => ({
-  metrics: { residualNorm: s.residualNorm, supportSize: s.support.length },
+const observePursuit = (s: PursuitState): ObservationOf<PursuitChannels> => ({
+  metrics: {
+    residualNorm: s.residualNorm,
+    supportSize: s.support.length,
+    // No atom is selected before the first iteration.
+    ...(s.support.length > 0 ? { select: s.support.at(-1) ?? -1 } : {}),
+  },
   tensors: { x: { role: 'param' as const, value: s.x } },
-  messages: s.support.length > 0 ? [{ kind: 'select', payload: s.support.at(-1) ?? -1 }] : [],
 })
 
 const initial = (d: DenseMatrix, y: Float64Array): PursuitState => {

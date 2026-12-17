@@ -15,7 +15,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
-  type Observation,
+  type ObservationOf,
   type RealSteps,
   type RunStatus,
   runAlgorithm,
@@ -551,7 +551,7 @@ export function minimizationAlgorithm(
     done: (state: MinimizationState): RunStatus | undefined => (state.step >= state.n ? 'completed' : undefined),
     reason: () => `all ${n} units allocated`,
     // There is no arm before the first unit.
-    observe: (state: MinimizationState): Observation => ({
+    observe: (state: MinimizationState): ObservationOf<MinimizationChannels> => ({
       metrics: { imbalance: state.imbalance, ...(state.step > 0 ? { assignedArm: state.lastAssignedArm } : {}) },
     }),
     serialise: (state: MinimizationState): Json => stateToJson(state),

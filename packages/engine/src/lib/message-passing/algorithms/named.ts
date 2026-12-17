@@ -27,7 +27,13 @@ import {
 } from '../../trace/index.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import type { Mode } from '../core/types.ts'
-import { klqpProjection, momentProjection, sumProductProjection } from '../engine/projections.ts'
+import {
+  type EvidenceKind,
+  klqpProjection,
+  momentProjection,
+  type Projection,
+  sumProductProjection,
+} from '../engine/projections.ts'
 import { messagePassingAlgorithm } from '../engine/run.ts'
 import type { CustomOrder, Granularity, ScheduleKind } from '../engine/schedules.ts'
 import type { EngineSettings, ImproperPolicy, InitialMessage, MpState } from '../engine/state.ts'
@@ -102,11 +108,11 @@ export function warmupOf(c: Config): { readonly warmup?: number | 'auto' } {
  * @param o - The options given.
  * @returns The settings.
  */
-export function messagePassingSettings(
-  projection: EngineSettings['projection'],
+export function messagePassingSettings<E extends EvidenceKind>(
+  projection: Projection<E>,
   defaults: Required<Omit<MessagePassingOptions, 'order' | 'initial'>>,
   o: MessagePassingOptions,
-): EngineSettings {
+): EngineSettings<E> {
   return {
     projection,
     schedule: o.schedule ?? defaults.schedule,
@@ -336,7 +342,7 @@ export function epAlgorithm(g: CompiledGraph, options: EpOptions = {}): Algorith
   return messagePassingAlgorithm(g, {
     ...messagePassingSettings(momentProjection, epDefaults, common),
     ...(sweeps > 0 ? { warmup: sweeps } : {}),
-  }) as Algorithm<MpState, keyof MpChannels>
+  })
 }
 
 /** What {@link vmpAlgorithm} writes. */
@@ -424,10 +430,7 @@ export function vmpAlgorithm(
   g: CompiledGraph,
   options: MessagePassingOptions = {},
 ): Algorithm<MpState, keyof VmpChannels> {
-  return messagePassingAlgorithm(g, messagePassingSettings(klqpProjection, vmpDefaults, options)) as Algorithm<
-    MpState,
-    keyof VmpChannels
-  >
+  return messagePassingAlgorithm(g, messagePassingSettings(klqpProjection, vmpDefaults, options))
 }
 
 /**
@@ -458,10 +461,7 @@ export function bpAlgorithm(
   g: CompiledGraph,
   options: MessagePassingOptions = {},
 ): Algorithm<MpState, keyof MpChannels> {
-  return messagePassingAlgorithm(g, messagePassingSettings(sumProductProjection, bpDefaults, options)) as Algorithm<
-    MpState,
-    keyof MpChannels
-  >
+  return messagePassingAlgorithm(g, messagePassingSettings(sumProductProjection, bpDefaults, options))
 }
 
 /**

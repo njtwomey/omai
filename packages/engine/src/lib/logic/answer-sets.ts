@@ -5,11 +5,12 @@
  * traced algorithm.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
   channels,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -271,9 +272,9 @@ function stableMachine(p: NormalProgram, options: StableModelOptions): Algorithm
       return s
     },
     done: (s) => (s.status === 'done' ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<StableModelsChannels> => ({
       metrics: { candidate: s.candidate, models: s.models.length },
-      messages: s.last === null ? [] : [{ kind: 'check', payload: s.last as unknown as Json }],
+      messages: s.last === null ? [] : [{ kind: 'check', payload: s.last }],
     }),
   }
 }

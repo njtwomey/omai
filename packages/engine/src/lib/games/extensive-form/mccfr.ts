@@ -218,7 +218,7 @@ export function mccfrAlgorithm<S>(
     },
     done: (s) => verdict(s.regrets),
     reason: (_s, _t, status) => (status === 'diverged' ? 'a payoff or a regret is not a finite number' : undefined),
-    observe: (s) => cfrObservation(tree, s.t, s.regrets, s.policySums),
+    observe: (s) => cfrObservation<MccfrChannels>(tree, s.t, s.regrets, s.policySums),
   }
 }
 

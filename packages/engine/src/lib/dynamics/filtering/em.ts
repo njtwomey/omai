@@ -25,7 +25,7 @@ import {
   type ChannelTable,
   channels,
   divergedIfNotFinite,
-  type Observation,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -244,7 +244,7 @@ export function emAlgorithm(
         ? toleranceStop('the log likelihood changed by less than the tolerance', s.change ?? 0, tol)
         : undefined,
     // Before the first pass there is no log likelihood.
-    observe: (s): Observation => ({
+    observe: (s): ObservationOf<EmChannels> => ({
       metrics:
         s.history.length === 0
           ? {}

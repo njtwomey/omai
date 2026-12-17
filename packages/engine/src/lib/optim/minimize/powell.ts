@@ -317,7 +317,7 @@ export function powellAlgorithm(
     observe: (s) => {
       const flat = new Float64Array(n * n)
       for (const [k, d] of s.directions.entries()) flat.set(d, k * n)
-      return observeVector(s, {
+      return observeVector<PowellChannels>(s, {
         metrics: { largestDecrease: s.largestDecrease, largestIndex: s.largestIndex },
         tensors: { directions: { role: 'state', value: flat, shape: [n, n] } },
       })

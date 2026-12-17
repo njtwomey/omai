@@ -11,6 +11,7 @@ import {
   type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   type RunStatus,
@@ -145,7 +146,7 @@ function stateOf(
   }
 }
 
-const observeState = (s: RegularisingState) => ({
+const observeState = (s: RegularisingState): ObservationOf<RegularisingChannels> => ({
   metrics: {
     residualNorm: s.residualNorm,
     solutionNorm: s.solutionNorm,

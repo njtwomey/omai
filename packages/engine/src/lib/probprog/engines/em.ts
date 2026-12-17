@@ -41,6 +41,7 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stepChannels,
@@ -716,7 +717,7 @@ function emParts<D = void>(
       status === 'diverged'
         ? 'the objective is not a finite number'
         : toleranceStop('the relative change of the objective fell to the tolerance', relativeChange(s), tol),
-    observe: (s) => {
+    observe: (s): ObservationOf<EmRunChannels> => {
       if (!Number.isFinite(s.objective)) return { metrics: {} }
       const change = relativeChange(s)
       return { metrics: Number.isFinite(change) ? { objective: s.objective, change } : { objective: s.objective } }

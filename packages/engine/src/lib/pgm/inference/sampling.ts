@@ -563,9 +563,7 @@ export function gibbsSamplingAlgorithm(
     },
     done: (state) => (Number.isNaN(state.logProbability) ? 'diverged' : undefined),
     observe: (state): ObservationOf<GibbsSamplingChannels> => ({
-      metrics: Number.isNaN(state.logProbability)
-        ? ({} as Record<string, number>)
-        : { logProbability: state.logProbability },
+      metrics: Number.isNaN(state.logProbability) ? {} : { logProbability: state.logProbability },
     }),
   }
 }

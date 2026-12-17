@@ -16,6 +16,7 @@ import {
   type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   type Stepped,
@@ -282,7 +283,7 @@ function evaluateRun(
       return { rows }
     },
     done: (s) => (s.rows.length >= candidates.length ? 'completed' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<EvaluateCandidatesChannels> => {
       const means = s.rows.map((r) => meanOf(r.test[refitBy] ?? []))
       return {
         metrics:
@@ -654,7 +655,9 @@ function nestedRun(
       }
     },
     done: (s) => (s.scores.length >= outer.length ? 'completed' : undefined),
-    observe: (s) => ({ metrics: s.scores.length === 0 ? {} : { score: s.scores[s.scores.length - 1] ?? 0 } }),
+    observe: (s): ObservationOf<NestedCrossValidationChannels> => ({
+      metrics: s.scores.length === 0 ? {} : { score: s.scores[s.scores.length - 1] ?? 0 },
+    }),
     serialise: (s) =>
       stateToJson({
         scores: scoresToJson(s.scores),

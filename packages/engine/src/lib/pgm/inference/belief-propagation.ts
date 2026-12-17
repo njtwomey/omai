@@ -10,6 +10,8 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  type ObservationOf,
+  type ObservedMetrics,
   type RealSteps,
   type RunStatus,
   runAlgorithm,
@@ -412,8 +414,10 @@ export function beliefPropagationAlgorithm(
       status === 'converged' && schedule !== 'tree'
         ? toleranceStop('largest message change below tolerance', state.residual, tol)
         : undefined,
-    observe: (state) => {
-      const metrics: Record<string, number> = Number.isFinite(state.residual) ? { residual: state.residual } : {}
+    observe: (state): ObservationOf<BeliefPropagationChannels> => {
+      const metrics: ObservedMetrics<BeliefPropagationChannels> = Number.isFinite(state.residual)
+        ? { residual: state.residual }
+        : {}
       const current = bethe(c, state, mode)
       if (mode === 'sum') metrics['betheFreeEnergy'] = current.free
       // The current belief of every variable (probabilities, or max-marginals scaled to 1 at the largest), so a view

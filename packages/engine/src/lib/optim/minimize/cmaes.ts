@@ -212,7 +212,7 @@ export function cmaesAlgorithm(
         lo = Math.min(lo, d)
         hi = Math.max(hi, d)
       }
-      return observeVector(s, {
+      return observeVector<CmaesChannels>(s, {
         metrics: { sigma: s.sigma, condition: (hi / lo) ** 2, spread: s.spread },
         tensors: { mean: { role: 'state', value: s.mean } },
       })

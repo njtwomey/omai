@@ -29,6 +29,7 @@ import {
   frame,
   type Method,
   message,
+  type ObservationOf,
   type RealSteps,
   type RunStatus,
   type Stepped,
@@ -463,7 +464,7 @@ export function stochasticEpAlgorithm(
       if (status === 'converged') return toleranceStop('belief change below tolerance', state.change, o.tol)
       return 'the sweep budget ran out'
     },
-    observe: (state) => {
+    observe: (state): ObservationOf<StochasticEpChannels> => {
       const marginals = marginalsOf(g, l, state)
       return {
         metrics: {

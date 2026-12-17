@@ -17,6 +17,8 @@ import {
   contractSchema,
   defineContract,
   type ObservationOf,
+  type ObservedMetrics,
+  type ObservedTensors,
   type RealSteps,
   scalar,
   stepChannels,
@@ -98,12 +100,12 @@ function observeGrowth(
   n: number,
   flat: Int32Array,
   extra: { readonly clustering?: boolean; readonly pathLength?: boolean } = {},
-): { metrics: Record<string, number>; tensors: Record<string, { role: 'state'; value: Int32Array; shape: number[] }> } {
+): { metrics: ObservedMetrics<RewiringChannels>; tensors: ObservedTensors<EdgeByEdgeChannels> } {
   const g = growthGraph(n, flat)
   const degrees = new Int32Array(n)
   for (let v = 0; v < n; v++) degrees[v] = (g.out.indptr[v + 1] ?? 0) - (g.out.indptr[v] ?? 0)
   const comps = connectedComponents(g)
-  const metrics: Record<string, number> = {
+  const metrics: ObservedMetrics<RewiringChannels> = {
     'graph/nodes': n,
     'graph/edges': g.edges.length,
     'graph/giantShare': n === 0 ? 0 : maxOf(comps.components.map((c) => c.length)) / n,

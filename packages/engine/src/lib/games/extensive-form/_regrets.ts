@@ -1,5 +1,13 @@
 // Regret matching, policy averages and the trace channels shared by the CFR family.
-import { channels, divergedIfNotFinite, type Observation, type TraceSchema } from '../../trace/index.ts'
+import {
+  channels,
+  divergedIfNotFinite,
+  type Observation,
+  type ObservationOf,
+  type RealSteps,
+  type TensorSteps,
+  type TraceSchema,
+} from '../../trace/index.ts'
 import { TERMINAL, tablePolicy } from './_tree.ts'
 import { exploitability } from './best-response.ts'
 import type { GameTree } from './tree.ts'
@@ -49,7 +57,21 @@ export const CFR_SCHEMA: TraceSchema = channels({
   },
 })
 
+/** What every regret method writes; the channel table of each lists at least these. */
+export interface CfrObserved {
+  readonly exploitability: RealSteps
+  readonly averageRegret: RealSteps
+  readonly regrets: TensorSteps<'float64'>
+  readonly average: TensorSteps<'float64'>
+}
+
 /** Exploitability, average regret, and the regrets and average policy flattened in tree order. */
+export function cfrObservation<V extends CfrObserved>(
+  tree: GameTree,
+  t: number,
+  regrets: readonly Float64Array[],
+  sums: readonly Float64Array[],
+): ObservationOf<V>
 export function cfrObservation(
   tree: GameTree,
   t: number,
@@ -64,8 +86,9 @@ export function cfrObservation(
     bound += top
   }
   const flat = (xs: readonly Float64Array[]): number[] => xs.flatMap((x) => Array.from(x))
-  return {
+  const observed: ObservationOf<CfrObserved> = {
     metrics: { exploitability: exploitability(tree, tablePolicy(tree, average)), averageRegret: t > 0 ? bound / t : 0 },
     tensors: { regrets: { role: 'state', value: flat(regrets) }, average: { role: 'state', value: flat(average) } },
   }
+  return observed
 }

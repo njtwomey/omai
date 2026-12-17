@@ -459,7 +459,7 @@ export function ioHmmAlgorithm(
           ? {}
           : { objective: s.objective, logLikelihood: s.logLikelihood }),
         ...(s.gain === null || !Number.isFinite(s.gain) ? {} : { change: s.gain }),
-      } as Record<string, number>,
+      },
       tensors: { start: { role: 'param', value: s.params.start, shape: [K] } },
     }),
     serialise: (s) => stateToJson(s),
