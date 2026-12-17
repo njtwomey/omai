@@ -22,6 +22,7 @@ import { type LineSearch, type LineSearchResult, lineFunction } from '../line-se
 import { moreThuente, wolfe12 } from '../line-search-interval.ts'
 import {
   CURVATURE_CHANNEL,
+  componentLeft,
   configOf,
   curvatureMessage,
   gradientStop,
@@ -252,6 +253,7 @@ function bfgsOn(obj: FlatObjective, options: BfgsOptions): Algorithm<BfgsState> 
             gtol,
             () => gradNormAtStart(obj),
             'desired error not necessarily achieved due to precision loss',
+            () => componentLeft(obj, s, gtol),
           ),
         }
       }
@@ -475,7 +477,8 @@ export const lbfgsChannels: ChannelTable<LbfgsChannels> = {
 /**
  * L-BFGS as a traced algorithm: the two-loop recursion over the last `memory` curvature pairs gives the direction, a
  * More-Thuente line search the step (starting from 1 / |g| on the first iteration, as L-BFGS-B), and pairs with
- * s'y <= eps y'y are skipped. Stops on the gradient's infinity norm or a relative reduction below `ftol`.
+ * s'y <= eps y'y are skipped. Stops on the gradient's infinity norm or a relative reduction below `ftol`; the second
+ * is `converged` only if no component of the gradient is still far from flat, otherwise `stopped`.
  *
  * @param f - The objective.
  * @param x0 - The start.
@@ -590,7 +593,14 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
           nfev,
           ngev,
           lineSearch: ls,
-          stop: stallStop(st, infNorm(st.grad), gtol, () => gradNormAtStart(obj), `line search failed: ${ls.message}`),
+          stop: stallStop(
+            st,
+            infNorm(st.grad),
+            gtol,
+            () => gradNormAtStart(obj),
+            `line search failed: ${ls.message}`,
+            () => componentLeft(obj, st, gtol),
+          ),
         }
       }
       const step = dscal(ls.alpha, p)
@@ -610,7 +620,12 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
         infNorm(grad) <= gtol
           ? gradientStop(grad, gtol)
           : reduction <= ftol
-            ? { status: 'converged' as const, message: 'relative reduction of f below ftol' }
+            ? componentLeft(obj, { x, value: ls.value, grad }, gtol)
+              ? {
+                  status: 'stopped' as const,
+                  message: 'relative reduction of f below ftol, with a component of the gradient not yet down',
+                }
+              : { status: 'converged' as const, message: 'relative reduction of f below ftol' }
             : undefined
       return {
         x,

@@ -321,8 +321,16 @@ The NUTS change is by reading: no input found reaches it.
 - A solver that cannot get more precise ends `converged` within tolerance, else `stopped` (`failed` only if it never
   moved). Conjugate gradient (f8ad16af2) and L-BFGS (1b1e57ad8) now take a first step shorter than their search floor
   when every trial overshot. Runs that had failed there now go on; multiclass linearSvc on features scaled by 1000 and
-  10000 reaches Newton's weights. At a scale of 1e6 L-BFGS now ends converged on the relative reduction of f with the
-  intercept unfitted, where it failed with zero weights before.
+  10000 reaches Newton's weights. At a scale of 1e6 L-BFGS now moves, where it failed with zero
+  weights before, and ends stopped with the intercept unfitted.
+- A stop short of the absolute gradient test (L-BFGS's ftol, or a line search of a smooth solver that can do no better)
+  is `converged` only when no component of the gradient above the tolerance is still far from flat: one that started at
+  1 or more has come down to a tenth of its start, and one that started smaller has |g| max(1, |x|) within a twentieth of
+  max(1, |f|). Otherwise it is `stopped`. Weights and steps are unchanged. In 1900 runs (squared hinge, logistic and
+  ridge at scales 0.001 to 1e6) none within 1e-3 (relative) of Newton's objective changed status; 148 L-BFGS runs further
+  from it went from converged to stopped. 38 such runs stay converged: 32 with objectives below 0.01, and 6 with an
+  objective of 0.1 that is 0.45% above Newton's. A per-component test against `gradTol` itself was measured and not used:
+  it stopped 277 of the 384 ftol stops that had reached the optimum.
 - A candidate with a NaN value is passed over, or ranked last where the search's success is reaching a goal; the run
   finishes its budget, counts `candidates: { succeeded, nan }` and says so in the end reason; diverged only when no
   candidate gave a number (808483794): local and evolutionary searches, swarms, quality-diversity, the beam searches,

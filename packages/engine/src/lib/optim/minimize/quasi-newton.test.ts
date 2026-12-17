@@ -62,6 +62,17 @@ describe('BFGS', () => {
 })
 
 describe('L-BFGS and L-BFGS-B', () => {
+  it('is stopped where the reduction of f is below ftol with a component of the gradient not yet down', () => {
+    // A large constant hides the reduction of the first step from 0, which leaves a gradient of 8 out of 10.
+    const offset = (target: number) => (x: Value) => add(1e12, sum(square(sub(x, target))))
+    const far = O.lbfgs(offset(5), [0])
+    expect([far.converged, far.steps]).toEqual([false, 1])
+    expect(far.message).toMatch(/component of the gradient not yet down/)
+    // From 1.05 the same first step leaves 0.1 out of 2.1: down, and the ftol stop stands.
+    const near = O.lbfgs(offset(1.05), [0])
+    expect([near.converged, near.steps, near.message]).toEqual([true, 1, 'relative reduction of f below ftol'])
+  })
+
   it('takes a first step shorter than the search floor when the parameters are badly scaled', () => {
     // f = 5e9 x^2 from 1e-3: the minimum along the first direction is at a step of 1e-10, under More-Thuente's 1e-8.
     const r = O.lbfgs((x: Value) => mul(5e9, sum(square(x))), [1e-3])

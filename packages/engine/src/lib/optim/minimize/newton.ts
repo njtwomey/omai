@@ -20,6 +20,7 @@ import { defaultGradTol } from '../_knobs.ts'
 import { backtracking, type LineSearch, type LineSearchResult, lineFunction } from '../line-search.ts'
 import { wolfe12 } from '../line-search-interval.ts'
 import {
+  componentLeft,
   configOf,
   gradientStop,
   gradientThreshold,
@@ -242,7 +243,14 @@ function newtonOn(obj: FlatObjective, options: NewtonOptions): Algorithm<NewtonS
           nhev: s.nhev + 1,
           tau: dir.tau,
           lineSearch: ls,
-          stop: stallStop(s, infNorm(s.grad), gtol, () => gradNormAtStart(obj), `line search failed: ${ls.message}`),
+          stop: stallStop(
+            s,
+            infNorm(s.grad),
+            gtol,
+            () => gradNormAtStart(obj),
+            `line search failed: ${ls.message}`,
+            () => componentLeft(obj, s, gtol),
+          ),
         }
       }
       const x = daxpy(ls.alpha, dir.p, s.x)
@@ -277,6 +285,7 @@ function newtonOn(obj: FlatObjective, options: NewtonOptions): Algorithm<NewtonS
                   gtol,
                   () => gradNormAtStart(obj),
                   'no decrease: the step changes neither the objective nor the gradient norm (the tolerance is below the noise floor)',
+                  () => componentLeft(obj, { x, value, grad }, gtol),
                 ),
               }
             : {}),

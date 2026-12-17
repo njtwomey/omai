@@ -57,17 +57,46 @@ export function gradientStop(
 export const gradNormAtStart = (obj: FlatObjective): number => infNorm(obj.valueAndGrad(obj.x0).grad)
 
 /**
+ * Whether some component of the gradient is still far from flat where a method stops without passing its absolute test,
+ * so that a small component (an intercept beside weights on a large scale) is not hidden under the largest one. A
+ * component above the tolerance is left when it started with a gradient of 1 or more and has not come down to a tenth
+ * of it, or started with less and its gradient times max(1, the parameter) is over a twentieth of max(1, |objective|).
+ *
+ * @param obj - The objective; its gradient at the start is evaluated only when a component is above the tolerance.
+ * @param at - The iterate where the method stops, its objective value and gradient.
+ * @param tolerance - The gradient tolerance of the method.
+ * @returns Whether a component is left.
+ */
+export function componentLeft(
+  obj: FlatObjective,
+  at: Pick<VectorState, 'x' | 'value' | 'grad'>,
+  tolerance: number,
+): boolean {
+  let start: Float64Array | undefined
+  for (let i = 0; i < at.grad.length; i++) {
+    const g = Math.abs(at.grad[i] as number)
+    if (!(g > tolerance)) continue
+    start ??= obj.valueAndGrad(obj.x0).grad
+    const g0 = Math.abs(start[i] as number)
+    const relative = (g * Math.max(1, Math.abs(at.x[i] as number))) / Math.max(1, Math.abs(at.value))
+    if (g0 >= 1 ? g > 0.1 * g0 : relative > 0.05) return true
+  }
+  return false
+}
+
+/**
  * The stop of a method that can make no further step: its line search found nothing better, usually because the
  * objective cannot be told apart at this precision. An absolute gradient tolerance can be out of reach on a large
- * objective, so a gradient within the tolerance times max(1, the gradient norm at the start) is `converged`. Short of
- * that the method has `stopped` at the point it reached, or `failed` when it never left its start. The point is the
- * same in all three.
+ * objective, so a gradient within the tolerance times max(1, the gradient norm at the start), with no component left
+ * ({@link componentLeft}), is `converged`. Short of that the method has `stopped` at the point it reached, or
+ * `failed` when it never left its start. The point is the same in all three.
  *
  * @param s - The objective value at the iterate and the last accepted step (0 before the first).
  * @param gradNorm - The infinity norm of the gradient (the projected or pseudo-gradient where that is the stop test).
  * @param tolerance - The gradient tolerance of the method.
  * @param startGradNorm - The same norm at the start, evaluated only here.
  * @param message - What the line search said.
+ * @param left - Whether a component of the gradient is left, asked only of a norm within the tolerance.
  * @returns The stop.
  */
 export function stallStop(
@@ -76,11 +105,12 @@ export function stallStop(
   tolerance: number,
   startGradNorm: () => number,
   message: string,
+  left: () => boolean = () => false,
 ): NonNullable<VectorState['stop']> {
   if (!Number.isFinite(s.value)) return { status: 'failed', message, stalled: true }
   const start = startGradNorm()
   const scaled = tolerance * Math.max(1, Number.isFinite(start) ? start : 1)
-  if (gradNorm <= scaled) {
+  if (gradNorm <= scaled && !left()) {
     return {
       status: 'converged',
       message: `gradient norm within the tolerance relative to the start, and no further step: ${message}`,
