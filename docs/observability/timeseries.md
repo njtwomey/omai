@@ -34,7 +34,7 @@ Fixed:
 - **TS-F09.** The closed-form VECM on an ill-conditioned problem, with its gradient above the tolerance, repeated the same point to the cap of 500 steps. It now ends after one step.
 
 Left:
-- **TS-F10.** `nonlinearFilter` and `particleFilter` declare `filter/*` and `pf/*`, which a session never writes (it writes `solver/filter/*` and `solver/pf/*`), and the renamed tensors have the role `state` where the declaration says `output`. Typed observables collect them correctly. The fix is in the observable base (`lib/learn/bases`), which another change is working on.
+- **TS-F10.** `nonlinearFilter` and `particleFilter` declare `filter/*` and `pf/*`, which a session never writes (it writes `solver/filter/*` and `solver/pf/*`), and the renamed tensors have the role `state` where the declaration says `output`. Typed observables collect them correctly. The fix is in the observable base (`lib/learn/bases`), which another change is working on. Since fixed: the iterative base gives a particular's path to the record the solver already writes, and the suite passes R1 with no exemption for both.
 
 ## 4. Behaviour changes
 

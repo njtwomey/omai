@@ -33,7 +33,7 @@ Fitted results on finite inputs are unchanged (compared case by case before and 
 
 ## 5. Left
 
-- The mode search inside `laplaceMarginal` and `epMarginal`, run at every step of the classifier's hyperparameter search, takes no tracer.
+- The mode search inside `laplaceMarginal` and `epMarginal` now takes `tracer`, `policy` and `parent` (fixed later). The classifier's hyperparameter search, which runs one at every step, does not pass them on.
 - `gpRegression` with its hyperparameters held writes no log marginal likelihood on the tape (the channel says so); it is in the fitted parameters.
 
 ## 6. Open, for the owner

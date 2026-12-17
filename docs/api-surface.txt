@@ -33,16 +33,16 @@ omai-engine/fields	117	c5cfdddb8334
 omai-engine/foundations	360	ba6e6ecf1cfd
 omai-engine/gam	183	0aae3b506fcb
 omai-engine/games	204	4c228966d899
-omai-engine/gp	104	4ae6db444531
+omai-engine/gp	104	41030d297c96
 omai-engine/graph	459	39d1da306e6c
 omai-engine/graphics	188	e3d407abd68a
 omai-engine/information	252	c561507fa0f0
-omai-engine/kernel-methods	162	7f3419d59a19
+omai-engine/kernel-methods	162	b73c127eb8e0
 omai-engine/kernels	143	a9a0d5bdcdc7
 omai-engine/learn	1134	46c2779c0a22
 omai-engine/learn/model-selection	166	f8f8b43d3c89
 omai-engine/learn/preprocessing	176	4739a4f5f3cf
-omai-engine/linear	521	bf4752c025b1
+omai-engine/linear	521	963f9352edf4
 omai-engine/logic	435	babced02c9c7
 omai-engine/logic/ilp	65	e55805f239eb
 omai-engine/losses	220	5feb051d7a19
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	23384	77100bfe93cb
+total	23384	9d0548aa601c

@@ -8,7 +8,7 @@ Kernel methods built on the kernels of `kernels`: closed-form kernel ridge regre
 
 - estimator `approximateKernelRidge`: Kernel ridge through a Nyström or random feature map. `src/lib/kernel-methods/feature-ridge.ts:527` `omai-engine/kernel-methods`
 - estimator `importVectorMachine`: Sparse greedy kernel logistic regression. `src/lib/kernel-methods/kernel-classifiers.ts:471` `omai-engine/kernel-methods`
-- estimator `kernelExpectileRegression`: Kernel expectile regression. `src/lib/kernel-methods/kernel-quantile.ts:185` `omai-engine/kernel-methods`
+- estimator `kernelExpectileRegression`: Kernel expectile regression. `src/lib/kernel-methods/kernel-quantile.ts:186` `omai-engine/kernel-methods`
 - estimator `kernelLogisticRegression`: Kernel logistic regression. `src/lib/kernel-methods/kernel-classifiers.ts:288` `omai-engine/kernel-methods`
 - estimator `kernelPassiveAggressive`: Online kernel passive-aggressive classifier. `src/lib/kernel-methods/online-learners.ts:814` `omai-engine/kernel-methods`
 - estimator `kernelPerceptron`: Online kernel perceptron. `src/lib/kernel-methods/online-learners.ts:771` `omai-engine/kernel-methods`

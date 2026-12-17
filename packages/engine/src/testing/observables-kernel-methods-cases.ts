@@ -148,6 +148,7 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('kernelPassiveAggressive', () => K.kernelPassiveAggressive(), binary, { kind: 'online' }),
 
   // functions that run one of them in a single call
+  pathCase('kernelQuantileRegression', (tracer, policy) => K.kernelQuantileRegression(x, y, { tracer, policy })),
   pathCase('tuneKernelRidge', (tracer, policy) => K.tuneKernelRidge(rbfKernel(), x, y, { tracer, policy })),
   pathCase('fitMultipleKernel', (tracer, policy) =>
     K.fitMultipleKernel([linearKernel(), rbfKernel()], x, signs, { method: 'simple', tracer, policy }),

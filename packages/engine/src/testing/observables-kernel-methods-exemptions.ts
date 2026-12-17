@@ -38,6 +38,7 @@ export const exemptions: ObservableExemptions = {
     ['qklms', 2, 0, 1, 1],
     ['kernelPerceptron', 2, 0, 1, 1],
     ['kernelPassiveAggressive', 2, 0, 1, 1],
+    ['kernelQuantileRegression', 2, 0, 1, 0],
     ['tuneKernelRidge', 2, 0, 2, 0],
     ['fitMultipleKernel', 2, 0, 1, 0],
     ['steinGoodnessOfFit', 0, 0, 0, 0],

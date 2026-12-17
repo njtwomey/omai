@@ -15,9 +15,12 @@ import {
   type Algorithm,
   channels,
   divergedIfNotFinite,
+  runAlgorithm,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   toleranceStop,
+  traceTarget,
 } from '../trace/index.ts'
 
 /** The likelihoods of the classifier: the logistic sigmoid and the normal CDF (probit) of the latent function. */
@@ -252,7 +255,15 @@ export interface LaplacePosterior extends ApproximateMarginal {
   readonly iterations: number
 }
 
-function runToConvergence<S extends { readonly converged: boolean }>(alg: Algorithm<S>, maxSteps: number): S {
+function runToConvergence<S extends { readonly converged: boolean }>(
+  alg: Algorithm<S>,
+  maxSteps: number,
+  options: TraceTarget = {},
+): S {
+  // Watched, the search is a run of its own; unwatched, it is stepped here and costs nothing more.
+  if (options.tracer !== undefined || options.parent !== undefined) {
+    return runAlgorithm(alg, { ...traceTarget(options), maxSteps }).state
+  }
   const ctx = {} as never
   let s = alg.init({} as never)
   for (let i = 0; i < maxSteps && !s.converged; i++) s = alg.step(s, ctx)
@@ -268,7 +279,8 @@ function runToConvergence<S extends { readonly converged: boolean }>(alg: Algori
  * @param kernel - The kernel.
  * @param x - Inputs `[n, d]`.
  * @param y - Labels `[n]`, 0 or 1.
- * @param options - The likelihood, a theta to evaluate at, the iteration cap (default 100) and tolerance of the mode search.
+ * @param options - The likelihood, a theta to evaluate at, the iteration cap (default 100) and tolerance of the mode
+ *   search, and a tracer, policy or parent run for the search's tape.
  * @returns The value, the gradient and the mode.
  * @concept gaussian-process-classification
  * @example
@@ -288,7 +300,7 @@ export function laplaceMarginal(
     readonly theta?: TensorLike
     readonly maxIterations?: number
     readonly tol?: number
-  } = {},
+  } & TraceTarget = {},
 ): LaplacePosterior {
   const at = options.theta === undefined ? kernel : withTheta(kernel, options.theta)
   const { gram: Kv, gradient } = gramGradient(at, x)
@@ -301,7 +313,7 @@ export function laplaceMarginal(
     t.map((v) => (v + 1) / 2),
     { likelihood, tol: options.tol ?? 1e-10 },
   )
-  const s = runToConvergence(alg, options.maxIterations ?? 100)
+  const s = runToConvergence(alg, options.maxIterations ?? 100, options)
   const lik = latentTerms(likelihood, s.f, t)
   const sw = lik.w.map(Math.sqrt)
   const L = laplaceFactor(K, n, sw)
@@ -590,7 +602,7 @@ export function epMarginal(
     readonly maxSweeps?: number
     readonly tol?: number
     readonly damping?: number
-  } = {},
+  } & TraceTarget = {},
 ): EpPosterior {
   const at = options.theta === undefined ? kernel : withTheta(kernel, options.theta)
   const { gram: Kv, gradient } = gramGradient(at, x)
@@ -605,9 +617,7 @@ export function epMarginal(
       damping: options.damping ?? 0,
     },
   )
-  const ctx = {} as never
-  let s = alg.init({} as never)
-  for (let i = 0, cap = (options.maxSweeps ?? 200) * n; i < cap && !s.converged; i++) s = alg.step(s, ctx)
+  const s = runToConvergence(alg, (options.maxSweeps ?? 200) * n, options)
   const tau = s.tau.map((v) => Math.max(v, 1e-12))
   const A = Float64Array.from(K)
   for (let i = 0; i < n; i++) A[i * n + i] = (A[i * n + i] ?? 0) + 1 / (tau[i] ?? 1)

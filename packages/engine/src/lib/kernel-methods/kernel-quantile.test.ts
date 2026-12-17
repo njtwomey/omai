@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { pairwiseKernels } from '../kernels/index.ts'
 import { flatObjective, smoothSolverConfig } from '../optim/index.ts'
 import { toFlat } from '../tensor/index.ts'
+import { recorder } from '../trace/index.ts'
 import { normals, uniformRows } from './_testdata.ts'
 import { kernelExpectileProblem, kernelExpectileRegression, kernelQuantileRegression, kernelRidge } from './index.ts'
 
@@ -127,5 +128,16 @@ describe('sparse kernel quantile regression', () => {
 
   it('refuses a quantile outside (0, 1)', () => {
     expect(() => kernelQuantileRegression(x, y, { quantile: 1 })).toThrow()
+  })
+})
+
+describe('the tape of the quantile linear programme', () => {
+  it('records the solve and changes no coefficient', () => {
+    const x = [[0], [1], [2], [3], [4]]
+    const y = [0, 1, 2, 3, 50]
+    const tape = recorder()
+    const watched = kernelQuantileRegression(x, y, { tracer: tape })
+    expect(watched.coef).toEqual(kernelQuantileRegression(x, y).coef)
+    expect(tape.events.flatMap((e) => (e.type === 'end' ? [e.status] : []))).toEqual(['converged'])
   })
 })

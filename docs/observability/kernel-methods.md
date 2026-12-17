@@ -35,7 +35,7 @@ Fitted results on finite inputs are unchanged (compared case by case before and 
 ## 5. Left
 
 - `alignmentWeights` and `easyMkl` are loops inside a function, not algorithms: through `fitMultipleKernel` their tape is one run with an end and no steps.
-- `kernelQuantileRegression` is one linear program, which takes no tracer.
+- `kernelQuantileRegression` is one linear program. Fixed later: it and `quantileRegression` take `tracer`, `policy` and `parent` and pass them to the solver.
 - The inner NIPALS iteration of kernel PLS records how many passes it took, not whether it settled.
 
 ## 6. Open, for the owner

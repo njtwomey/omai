@@ -15,6 +15,7 @@ import { solve } from '../numerics/linalg/index.ts'
 import { type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import { dict, real } from '../space/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { type TraceTarget, traceTarget } from '../trace/index.ts'
 import { KERNEL_DEFAULTS, type KernelOptions, queryView } from './_classifier.ts'
 import { infNorm, problemOf, type SlotState, type Smooth, type SolverChoice, slotted } from './_slot.ts'
 import {
@@ -275,7 +276,7 @@ export function kernelExpectileRegression(
 }
 
 /** Options of {@link kernelQuantileRegression}. */
-export interface KernelQuantileOptions {
+export interface KernelQuantileOptions extends TraceTarget {
   /** The kernel (default RBF with `gamma = 1 / d`). */
   readonly kernel?: KernelOptions
   /** The quantile level in (0, 1) (default 0.5). */
@@ -305,7 +306,8 @@ export interface KernelQuantileFit {
  *
  * @param x - Features `[n, d]`.
  * @param y - Targets `[n]`.
- * @param options - The kernel, the quantile and the penalty.
+ * @param options - The kernel, the quantile, the penalty, and a tracer, policy or parent run for the linear
+ *   programme's tape.
  * @returns The fit, with a `predict`.
  * @throws OmaiError `value` for a quantile outside (0, 1) or a failed programme.
  * @concept kernel-regression
@@ -335,7 +337,7 @@ export function kernelQuantileRegression(
   const gram = fromStorage(kernelMatrix(choice, resolved, x), [m.n, m.n], 'float64')
   const fit = quantileRegression(
     { x: gram, y: targets },
-    { quantile: tau, alpha: options.alpha ?? 0.01, fitIntercept: true },
+    { quantile: tau, alpha: options.alpha ?? 0.01, fitIntercept: true, ...traceTarget(options) },
   )
   const centres = Array.from({ length: m.n }, (_, i) => Array.from(m.data.subarray(i * m.d, (i + 1) * m.d)))
   return {

@@ -43,7 +43,7 @@ Linear and generalised linear models as library pieces: the design matrix, the s
 - estimator `glsar`: Regression with autoregressive errors. `src/lib/linear/gls.ts:479` `omai-engine/linear`
 - estimator `groupLasso`: Group lasso over blocks of coefficients. `src/lib/linear/group-lasso.ts:536` `omai-engine/linear`
 - estimator `heteroscedasticRegressor`: Regression that also models the noise variance. `src/lib/linear/gls.ts:835` `omai-engine/linear`
-- estimator `huber`: Huber regression, robust to outliers. `src/lib/linear/robust.ts:532` `omai-engine/linear`
+- estimator `huber`: Huber regression, robust to outliers. `src/lib/linear/robust.ts:534` `omai-engine/linear`
 - estimator `hurdle`: Hurdle regression for counts with excess zeros. `src/lib/linear/zero-inflated.ts:898` `omai-engine/linear`
 - estimator `kernelPerceptron`: Perceptron with a kernel boundary, over a smooth solver. `src/lib/linear/online.ts:615` `omai-engine/linear`
 - estimator `lars`: Least angle regression: the lasso path one knot per step. `src/lib/linear/lars.ts:524` `omai-engine/linear`
@@ -61,7 +61,7 @@ Linear and generalised linear models as library pieces: the design matrix, the s
 - estimator `passiveAggressive`: Online passive-aggressive linear classifier. `src/lib/linear/online.ts:850` `omai-engine/linear`
 - estimator `passiveAggressiveRegressor`: Online passive-aggressive regression. `src/lib/linear/online.ts:927` `omai-engine/linear`
 - estimator `perceptron`: Perceptron family of online linear classifiers. `src/lib/linear/online.ts:377` `omai-engine/linear`
-- estimator `quantileRegressor`: Linear quantile regression. `src/lib/linear/robust.ts:698` `omai-engine/linear`
+- estimator `quantileRegressor`: Linear quantile regression. `src/lib/linear/robust.ts:701` `omai-engine/linear`
 - estimator `ransacRegressor`: RANSAC regression of a base estimator on random minimal samples. `src/lib/linear/ransac.ts:134` `omai-engine/linear`
 - estimator `relaxedLasso`: Relaxed lasso: lasso selection, refit on the support with a smaller penalty. `src/lib/linear/adaptive-lasso.ts:276` `omai-engine/linear`
 - estimator `robustLinearModel`: Robust linear model by M-estimation with Huber, Tukey and other norms. `src/lib/linear/robust-m.ts:406` `omai-engine/linear`
@@ -69,7 +69,7 @@ Linear and generalised linear models as library pieces: the design matrix, the s
 - estimator `sgdRegressor`: Linear regression by stochastic gradient descent, epoch per step. `src/lib/linear/sgd.ts:369` `omai-engine/linear`
 - estimator `subsetRegression`: Best-subset regression by an information criterion. `src/lib/linear/subset.ts:351` `omai-engine/linear`
 - estimator `sur`: Seemingly unrelated regressions. `src/lib/linear/sur.ts:308` `omai-engine/linear`
-- estimator `theilSen`: Theil-Sen robust regression. `src/lib/linear/robust.ts:278` `omai-engine/linear`
+- estimator `theilSen`: Theil-Sen robust regression. `src/lib/linear/robust.ts:280` `omai-engine/linear`
 - estimator `tobit`: Censored (Tobit) regression. `src/lib/linear/tobit.ts:447` `omai-engine/linear`
 - estimator `totalLeastSquares`: Total least squares (errors in variables). `src/lib/linear/errors-in-variables.ts:67` `omai-engine/linear`
 - estimator `zeroInflated`: Zero-inflated count regression. `src/lib/linear/zero-inflated.ts:876` `omai-engine/linear`
