@@ -13,7 +13,7 @@ Time-series models and mining, statsmodels and stumpy style: differencing and sa
 - function `arimaFit`: Fit ARIMA or seasonal ARIMA by exact Gaussian likelihood. `src/lib/timeseries/arima.ts:259` `omai-engine/timeseries`
 - function `arimaForecast`: Forecast steps ahead on the original scale with normal prediction intervals. `src/lib/timeseries/arima.ts:341` `omai-engine/timeseries`
 - function `armaFilter`: The Kalman filter of the Harvey form of an ARMA. `src/lib/timeseries/state-space.ts:178` `omai-engine/timeseries`
-- function `asymmetricFit`: Fit an EGARCH or APARCH model by maximum likelihood. `src/lib/timeseries/asymmetric-volatility.ts:349` `omai-engine/timeseries`
+- function `asymmetricFit`: Fit an EGARCH or APARCH model by maximum likelihood. `src/lib/timeseries/asymmetric-volatility.ts:374` `omai-engine/timeseries`
 - function `cusum`: Run the two-sided CUSUM over a series. `src/lib/timeseries/online-detection.ts:183` `omai-engine/timeseries`
 - function `difference`: Lagged differencing of a series. `src/lib/timeseries/differencing.ts:29` `omai-engine/timeseries`
 - function `discords`: Top discords from a matrix profile. `src/lib/timeseries/motifs.ts:207` `omai-engine/timeseries`

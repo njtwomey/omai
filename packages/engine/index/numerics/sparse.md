@@ -9,17 +9,17 @@ Part of [numerics](../numerics.md).
 - function `iterative.ts` (file): Krylov solvers: CG, BiCGSTAB, GMRES and MINRES with preconditioners. `src/lib/numerics/sparse/iterative.ts:1` `omai-engine/numerics/sparse`
 
 - function `batchedCg`: Block conjugate gradients returning each column's Lanczos tridiagonal. `src/lib/numerics/sparse/batched-cg.ts:252` `omai-engine/numerics/sparse`
-- function `cg`: Conjugate gradients for symmetric positive-definite systems. `src/lib/numerics/sparse/iterative.ts:286` `omai-engine/numerics/sparse`
+- function `cg`: Conjugate gradients for symmetric positive-definite systems. `src/lib/numerics/sparse/iterative.ts:288` `omai-engine/numerics/sparse`
 - function `eigsh`: Extreme eigenpairs of a symmetric operator by Lanczos. `src/lib/numerics/sparse/eigen.ts:609` `omai-engine/numerics/sparse`
 - function `slqLogdet`: Log-determinant by stochastic Lanczos quadrature. `src/lib/numerics/sparse/batched-cg.ts:311` `omai-engine/numerics/sparse`
 
 - algorithm `arnoldiAlgorithm`: Arnoldi Krylov basis. `src/lib/numerics/sparse/eigen.ts:258` `omai-engine/numerics/sparse`
-- algorithm `bicgstabAlgorithm`: BiCGSTAB linear solver. `src/lib/numerics/sparse/iterative.ts:320` `omai-engine/numerics/sparse`
-- algorithm `gmresAlgorithm`: Restarted GMRES linear solver. `src/lib/numerics/sparse/iterative.ts:441` `omai-engine/numerics/sparse`
-- algorithm `lanczosAlgorithm`: Lanczos tridiagonalisation. `src/lib/numerics/sparse/lanczos-steps.ts:136` `omai-engine/numerics/sparse`
-- algorithm `minresAlgorithm`: MINRES linear solver. `src/lib/numerics/sparse/iterative.ts:607` `omai-engine/numerics/sparse`
-- algorithm `multigridAlgorithm`: Multigrid cycles. `src/lib/numerics/sparse/multigrid.ts:432` `omai-engine/numerics/sparse`
-- algorithm `stationaryAlgorithm`: Jacobi, Gauss-Seidel and SOR iteration. `src/lib/numerics/sparse/stationary.ts:102` `omai-engine/numerics/sparse`
+- algorithm `bicgstabAlgorithm`: BiCGSTAB linear solver. `src/lib/numerics/sparse/iterative.ts:322` `omai-engine/numerics/sparse`
+- algorithm `gmresAlgorithm`: Restarted GMRES linear solver. `src/lib/numerics/sparse/iterative.ts:443` `omai-engine/numerics/sparse`
+- algorithm `lanczosAlgorithm`: Lanczos tridiagonalisation. `src/lib/numerics/sparse/lanczos-steps.ts:139` `omai-engine/numerics/sparse`
+- algorithm `minresAlgorithm`: MINRES linear solver. `src/lib/numerics/sparse/iterative.ts:609` `omai-engine/numerics/sparse`
+- algorithm `multigridAlgorithm`: Multigrid cycles. `src/lib/numerics/sparse/multigrid.ts:436` `omai-engine/numerics/sparse`
+- algorithm `stationaryAlgorithm`: Jacobi, Gauss-Seidel and SOR iteration. `src/lib/numerics/sparse/stationary.ts:108` `omai-engine/numerics/sparse`
 - algorithm `svdsAlgorithm`: Largest singular triplets. `src/lib/numerics/sparse/eigen.ts:679` `omai-engine/numerics/sparse`
 
 - structure `csr`: Compressed sparse row matrix from a dense matrix or its arrays. `src/lib/numerics/sparse/csr.ts:72` `omai-engine/numerics/sparse`

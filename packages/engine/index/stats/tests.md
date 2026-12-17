@@ -29,10 +29,10 @@ Part of [stats](../stats.md).
 - function `gTest`: The G test of independence. `src/lib/stats/tests/contingency.ts:128` `omai-engine/stats/tests`
 - function `generalisedEsd`: Generalised ESD test for up to r outliers in a normal sample. `src/lib/stats/tests/outliers.ts:119` `omai-engine/stats/tests`
 - function `grubbsTest`: Grubbs' test for a single outlier in a normal sample. `src/lib/stats/tests/outliers.ts:47` `omai-engine/stats/tests`
-- function `highestDensityInterval`: The highest-density interval of posterior draws. `src/lib/stats/tests/bayesian.ts:272` `omai-engine/stats/tests`
+- function `highestDensityInterval`: The highest-density interval of posterior draws. `src/lib/stats/tests/bayesian.ts:273` `omai-engine/stats/tests`
 - function `holm`: Holm's step-down adjusted p-values (uniformly more powerful than Bonferroni, same family-wise control). `src/lib/stats/tests/multiple.ts:168` `omai-engine/stats/tests`
 - function `hotellingT2`: Hotelling's T-squared test of a mean vector. `src/lib/stats/tests/multivariate.ts:51` `omai-engine/stats/tests`
-- function `hsicTest`: The HSIC test of independence. `src/lib/stats/tests/kernel.ts:431` `omai-engine/stats/tests`
+- function `hsicTest`: The HSIC test of independence. `src/lib/stats/tests/kernel.ts:433` `omai-engine/stats/tests`
 - function `jarqueBera`: The Jarque-Bera test of normality. `src/lib/stats/tests/distribution.ts:432` `omai-engine/stats/tests`
 - function `kpss`: The KPSS test of stationarity. `src/lib/stats/tests/timeseries.ts:298` `omai-engine/stats/tests`
 - function `kruskal`: The Kruskal-Wallis H test. `src/lib/stats/tests/nonparametric.ts:254` `omai-engine/stats/tests`
@@ -43,7 +43,7 @@ Part of [stats](../stats.md).
 - function `mannWhitneyU`: Mann-Whitney U rank test. `src/lib/stats/tests/nonparametric.ts:80` `omai-engine/stats/tests`
 - function `manova`: One-way multivariate analysis of variance. `src/lib/stats/tests/multivariate.ts:133` `omai-engine/stats/tests`
 - function `mcnemar`: McNemar's test of marginal homogeneity for a paired 2 x 2 table. `src/lib/stats/tests/contingency.ts:273` `omai-engine/stats/tests`
-- function `mmdTest`: The kernel two-sample test by the maximum mean discrepancy. `src/lib/stats/tests/kernel.ts:294` `omai-engine/stats/tests`
+- function `mmdTest`: The kernel two-sample test by the maximum mean discrepancy. `src/lib/stats/tests/kernel.ts:296` `omai-engine/stats/tests`
 - function `msprt`: The mixture SPRT of a normal mean as a test. `src/lib/stats/tests/sequential.ts:409` `omai-engine/stats/tests`
 - function `nemenyi`: The Nemenyi post-hoc test after a Kruskal-Wallis test. `src/lib/stats/tests/nonparametric.ts:379` `omai-engine/stats/tests`
 - function `oddsRatio`: The odds ratio of a 2 x 2 table. `src/lib/stats/tests/contingency.ts:342` `omai-engine/stats/tests`
@@ -51,7 +51,7 @@ Part of [stats](../stats.md).
 - function `proportionsZtest`: The z test of one proportion against a value. `src/lib/stats/tests/proportions.ts:182` `omai-engine/stats/tests`
 - function `relativeRisk`: The relative risk of an exposed and a control group. `src/lib/stats/tests/contingency.ts:414` `omai-engine/stats/tests`
 - function `rmAnova`: One-way repeated-measures ANOVA on a subjects x conditions matrix. `src/lib/stats/tests/means.ts:424` `omai-engine/stats/tests`
-- function `rope`: The region of practical equivalence. `src/lib/stats/tests/bayesian.ts:303` `omai-engine/stats/tests`
+- function `rope`: The region of practical equivalence. `src/lib/stats/tests/bayesian.ts:304` `omai-engine/stats/tests`
 - function `shapiro`: Shapiro-Wilk normality test. `src/lib/stats/tests/distribution.ts:407` `omai-engine/stats/tests`
 - function `signTest`: The sign test of a median. `src/lib/stats/tests/nonparametric.ts:421` `omai-engine/stats/tests`
 - function `sprtBernoulli`: The log-likelihood ratio of one Bernoulli observation, p1 against p0. `src/lib/stats/tests/sequential.ts:169` `omai-engine/stats/tests`

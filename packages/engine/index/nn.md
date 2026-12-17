@@ -27,7 +27,7 @@ Files in `src/lib/nn/`; import from `omai-engine/nn`. One line per name: [nn/top
 - `pruning-iterative.ts`: `iterativeMagnitudePruningAlgorithm`
 - `pruning.ts`: `randomMasks`
 - `quantise.ts`: `awqAlgorithm`, `gptqAlgorithm`
-- `reservoir.ts`: `esnGenerate`, `esnPredict`, `reservoir`, `reservoirStates`, `esnFit`
+- `reservoir.ts`: `esnFit`, `esnGenerate`, `esnPredict`, `reservoir`, `reservoirStates`
 - `ring-attention.ts`: `ringAttention`, `ringOwners`, `ringAttentionAlgorithm`
 - `swag.ts`: `swagAlgorithm`
 

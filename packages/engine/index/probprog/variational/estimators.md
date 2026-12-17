@@ -6,17 +6,17 @@ The estimators of the evidence lower bound: a loss from a draw of the guide whos
 
 Part of [probprog](../../probprog.md).
 
-- estimator `cuboElbo`: CUBO, the chi upper bound on the log evidence, in the stable log-sum-exp form. `src/lib/probprog/variational/estimators/elbo-divergence.ts:130` `omai-engine/probprog`
-- estimator `discreteElbo`: ELBO for discrete guide sites: summed when they fit, else score function. `src/lib/probprog/variational/estimators/elbo-relaxed.ts:235` `omai-engine/probprog`
-- estimator `dregElbo`: Importance-weighted ELBO with the doubly reparameterised (DReG) gradient. `src/lib/probprog/variational/estimators/elbo-extra.ts:126` `omai-engine/probprog`
-- estimator `fDivergenceElbo`: f-divergence objective on self-normalised importance ratios with a table of generators. `src/lib/probprog/variational/estimators/elbo-divergence.ts:250` `omai-engine/probprog`
-- estimator `forwardKlElbo`: Forward-KL fit by self-normalised importance weighting (reweighted wake-sleep, wake-phi); not a bound. `src/lib/probprog/variational/estimators/elbo-forward-kl.ts:76` `omai-engine/probprog`
-- estimator `relaxedElbo`: Concrete (Gumbel-softmax) relaxation of Bernoulli and one-hot guide sites with an annealed temperature. `src/lib/probprog/variational/estimators/elbo-relaxed.ts:165` `omai-engine/probprog`
-- estimator `stlElbo`: Sticking-the-landing ELBO: pathwise gradient without the zero-mean score of the guide. `src/lib/probprog/variational/estimators/elbo-extra.ts:84` `omai-engine/probprog`
-- estimator `straightThroughElbo`: Straight-through estimator: hard Bernoulli and one-hot draws forward, the relaxed gradient backward. `src/lib/probprog/variational/estimators/elbo-relaxed.ts:192` `omai-engine/probprog`
-- estimator `tailAdaptiveElbo`: Tail-adaptive f-divergence gradient: importance weights adapted to their own tail (rank or Pareto-smoothed). `src/lib/probprog/variational/estimators/elbo-divergence.ts:346` `omai-engine/probprog`
-- estimator `traceEnumElbo`: ELBO with finite discrete latents summed out exactly: the model's by contraction, the guide's by cells. `src/lib/probprog/variational/estimators/elbo-enum.ts:126` `omai-engine/probprog`
-- estimator `traceGraphElbo`: Rao-Blackwellised score-function ELBO with baselines for non-reparameterised sites. `src/lib/probprog/variational/estimators/elbo-graph.ts:255` `omai-engine/probprog`
-- estimator `vimcoElbo`: VIMCO: multi-sample importance-weighted bound with leave-one-out score-function baselines for discrete sites. `src/lib/probprog/variational/estimators/elbo-vimco.ts:112` `omai-engine/probprog`
+- function `cuboElbo`: CUBO, the chi upper bound on the log evidence, in the stable log-sum-exp form. `src/lib/probprog/variational/estimators/elbo-divergence.ts:130` `omai-engine/probprog`
+- function `discreteElbo`: ELBO for discrete guide sites: summed when they fit, else score function. `src/lib/probprog/variational/estimators/elbo-relaxed.ts:235` `omai-engine/probprog`
+- function `dregElbo`: Importance-weighted ELBO with the doubly reparameterised (DReG) gradient. `src/lib/probprog/variational/estimators/elbo-extra.ts:126` `omai-engine/probprog`
+- function `fDivergenceElbo`: f-divergence objective on self-normalised importance ratios with a table of generators. `src/lib/probprog/variational/estimators/elbo-divergence.ts:250` `omai-engine/probprog`
+- function `forwardKlElbo`: Forward-KL fit by self-normalised importance weighting (reweighted wake-sleep, wake-phi); not a bound. `src/lib/probprog/variational/estimators/elbo-forward-kl.ts:76` `omai-engine/probprog`
+- function `relaxedElbo`: Concrete (Gumbel-softmax) relaxation of Bernoulli and one-hot guide sites with an annealed temperature. `src/lib/probprog/variational/estimators/elbo-relaxed.ts:165` `omai-engine/probprog`
+- function `stlElbo`: Sticking-the-landing ELBO: pathwise gradient without the zero-mean score of the guide. `src/lib/probprog/variational/estimators/elbo-extra.ts:84` `omai-engine/probprog`
+- function `straightThroughElbo`: Straight-through estimator: hard Bernoulli and one-hot draws forward, the relaxed gradient backward. `src/lib/probprog/variational/estimators/elbo-relaxed.ts:192` `omai-engine/probprog`
+- function `tailAdaptiveElbo`: Tail-adaptive f-divergence gradient: importance weights adapted to their own tail (rank or Pareto-smoothed). `src/lib/probprog/variational/estimators/elbo-divergence.ts:346` `omai-engine/probprog`
+- function `traceEnumElbo`: ELBO with finite discrete latents summed out exactly: the model's by contraction, the guide's by cells. `src/lib/probprog/variational/estimators/elbo-enum.ts:126` `omai-engine/probprog`
+- function `traceGraphElbo`: Rao-Blackwellised score-function ELBO with baselines for non-reparameterised sites. `src/lib/probprog/variational/estimators/elbo-graph.ts:255` `omai-engine/probprog`
+- function `vimcoElbo`: VIMCO: multi-sample importance-weighted bound with leave-one-out score-function baselines for discrete sites. `src/lib/probprog/variational/estimators/elbo-vimco.ts:112` `omai-engine/probprog`
 
 - table `fDivergences`: The f-divergence generators (reverse and forward KL, Hellinger, chi-square, Jensen-Shannon, alpha) for f-VI. `src/lib/probprog/variational/estimators/elbo-divergence.ts:184` `omai-engine/probprog`

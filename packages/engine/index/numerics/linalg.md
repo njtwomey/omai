@@ -34,4 +34,4 @@ Part of [numerics](../numerics.md).
 - algorithm `sgdCompletionAlgorithm`: Matrix factorisation by SGD. `src/lib/numerics/linalg/completion.ts:303` `omai-engine/numerics/linalg`
 - algorithm `softImputeAlgorithm`: Soft-impute matrix completion. `src/lib/numerics/linalg/completion.ts:616` `omai-engine/numerics/linalg`
 - algorithm `solveDareAlgorithm`: Discrete algebraic Riccati equation by doubling. `src/lib/numerics/linalg/equations.ts:330` `omai-engine/numerics/linalg`
-- algorithm `subspaceIterationAlgorithm`: Subspace iteration for leading eigenvectors. `src/lib/numerics/linalg/subspace.ts:164` `omai-engine/numerics/linalg`
+- algorithm `subspaceIterationAlgorithm`: Subspace iteration for leading eigenvectors. `src/lib/numerics/linalg/subspace.ts:168` `omai-engine/numerics/linalg`

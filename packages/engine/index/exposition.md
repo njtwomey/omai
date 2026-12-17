@@ -52,7 +52,7 @@ Typed exposition records: the plain, serialisable data that methods return besid
 - function `marginRecord`: Record of margins and support vectors. `src/lib/exposition/margins.ts:45` `omai-engine/exposition`
 - function `markedTable`: Record of a table with highlighted cells. `src/lib/exposition/tables.ts:59` `omai-engine/exposition`
 - function `mixtureSteps`: Record of mixture fitting over steps. `src/lib/exposition/clustering.ts:125` `omai-engine/exposition`
-- function `modelRun`: Record of inference over a model graph. `src/lib/exposition/model-run.ts:120` `omai-engine/exposition`
+- function `modelRun`: Record of inference over a model graph. `src/lib/exposition/model-run.ts:130` `omai-engine/exposition`
 - function `modelRunFromTape`: Model-graph inference record from a tape or anytime snapshots. `src/lib/exposition/model-run-tape.ts:345` `omai-engine/exposition`
 - function `neighbourRecord`: Record of nearest neighbours. `src/lib/exposition/neighbours.ts:36` `omai-engine/exposition`
 - function `paretoFront`: Record of a Pareto front. `src/lib/exposition/frontiers.ts:51` `omai-engine/exposition`

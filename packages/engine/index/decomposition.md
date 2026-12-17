@@ -12,7 +12,6 @@ Linear and factor decompositions as transformers: PCA (exact, randomised or by p
 - function `sparseCode`: Sparse codes of signals over a dictionary by OMP, LARS, lasso or thresholding. `src/lib/decomposition/sparse-coding.ts:83` `omai-engine/decomposition`
 
 - estimator `cca`: Canonical correlation analysis between two views. `src/lib/decomposition/cross-decomposition.ts:523` `omai-engine/decomposition`
-- estimator `convolutionalDictionaryMethod`: Learn filters from a planted pulse train as a session, with the recovery. `src/lib/decomposition/convolutional-method.ts:172` `omai-engine/decomposition`
 - estimator `dictionaryLearning`: Dictionary learning by alternating sparse coding and a cd, MOD or K-SVD atom update. `src/lib/decomposition/dictionary-learning.ts:405` `omai-engine/decomposition`
 - estimator `factorAnalysis`: Factor analysis by EM. `src/lib/decomposition/probabilistic.ts:615` `omai-engine/decomposition`
 - estimator `fastIca`: FastICA independent component analysis. `src/lib/decomposition/ica.ts:390` `omai-engine/decomposition`
@@ -35,6 +34,7 @@ Linear and factor decompositions as transformers: PCA (exact, randomised or by p
 - estimator `sparsePca`: PCA with sparse loadings, one component per step. `src/lib/decomposition/pca.ts:979` `omai-engine/decomposition`
 - estimator `truncatedSvd`: Truncated SVD of uncentred data (LSA); exact or randomised. `src/lib/decomposition/truncated-svd.ts:216` `omai-engine/decomposition`
 
+- algorithm `convolutionalDictionaryMethod`: Learn filters from a planted pulse train as a session, with the recovery. `src/lib/decomposition/convolutional-method.ts:172` `omai-engine/decomposition`
 - algorithm `fastIcaDeflationAlgorithm`: FastICA, one component at a time. `src/lib/decomposition/ica.ts:259` `omai-engine/decomposition`
 - algorithm `ldaAlgorithm`: Latent Dirichlet allocation topic model. `src/lib/decomposition/lda.ts:343` `omai-engine/decomposition`
 - algorithm `miniBatchNmfAlgorithm`: Online NMF, one mini-batch of rows per step, with forgetting. `src/lib/decomposition/minibatch-nmf.ts:420` `omai-engine/decomposition`

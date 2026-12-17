@@ -29,7 +29,7 @@ Decision trees: the fitted tree as arrays (prediction, decision paths, node regi
 - algorithm `growTreeAlgorithm`: Grow a decision tree node by node. `src/lib/trees/grow.ts:205` `omai-engine/trees`
 - algorithm `hoeffdingTreeAlgorithm`: Hoeffding tree on a stream. `src/lib/trees/hoeffding.ts:257` `omai-engine/trees`
 - algorithm `obliqueGrowAlgorithm`: Grow an oblique tree. `src/lib/trees/oblique.ts:821` `omai-engine/trees`
-- algorithm `reducedErrorAlgorithm`: Reduced-error pruning. `src/lib/trees/prune.ts:526` `omai-engine/trees`
+- algorithm `reducedErrorAlgorithm`: Reduced-error pruning. `src/lib/trees/prune.ts:527` `omai-engine/trees`
 - algorithm `softTreeAlgorithm`: Fit a soft decision tree. `src/lib/trees/soft-tree.ts:553` `omai-engine/trees`
 - algorithm `weakestLinkAlgorithm`: Cost-complexity pruning. `src/lib/trees/prune.ts:337` `omai-engine/trees`
 
@@ -39,7 +39,7 @@ Bayesian decision trees with conjugate leaves: the leaf models (Normal-Gamma, Di
 
 - function `dirichletLeaf`: Dirichlet leaf model (Beta-Bernoulli for two classes): exact evidence for a classification leaf. `src/lib/trees/bayesian/leaf.ts:245` `omai-engine/trees`
 - function `enumerateTrees`: Exact posterior over all depth-two trees over a rule set. `src/lib/trees/bayesian/enumerate.ts:98` `omai-engine/trees`
-- function `growBayesTree`: Grow a Bayesian tree greedily; returns the tree, leaf posteriors and decisions. `src/lib/trees/bayesian/grow.ts:388` `omai-engine/trees`
+- function `growBayesTree`: Grow a Bayesian tree greedily; returns the tree, leaf posteriors and decisions. `src/lib/trees/bayesian/grow.ts:389` `omai-engine/trees`
 - function `normalGammaLeaf`: Normal-Gamma leaf model: exact evidence and predictive for a regression leaf. `src/lib/trees/bayesian/leaf.ts:125` `omai-engine/trees`
 - function `predictEnumerated`: Exact posterior-predictive average over all trees of an enumeration. `src/lib/trees/bayesian/enumerate.ts:255` `omai-engine/trees`
 - function `predictSampled`: Posterior-predictive average over drawn trees. `src/lib/trees/bayesian/sampler.ts:371` `omai-engine/trees`

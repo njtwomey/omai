@@ -15,6 +15,7 @@ Part of [nn](../nn.md).
 - function `decodeAttentionIntensity`: Attention FLOPs per byte of KV cache read when decoding one token. `src/lib/nn/kv-cache.ts:144` `omai-engine/nn`
 - function `describe`: A module as a drawable Structure: layers, shapes, parameters. `src/lib/nn/describe.ts:347` `omai-engine/nn`
 - function `documentAttentionMask`: Attention mask separating documents packed into one sequence. `src/lib/nn/packing.ts:149` `omai-engine/nn`
+- function `esnFit`: Echo state network: a fixed random reservoir with a ridge-regression readout. `src/lib/nn/reservoir.ts:252` `omai-engine/nn`
 - function `esnGenerate`: Run a fitted echo state network on past the data, teacher forced or free running. `src/lib/nn/reservoir.ts:310` `omai-engine/nn`
 - function `esnPredict`: Teacher-forced readout of an echo state network. `src/lib/nn/reservoir.ts:276` `omai-engine/nn`
 - function `frameAverage`: Average a function over PCA frames: exactly invariant or equivariant output. `src/lib/nn/frames.ts:252` `omai-engine/nn`
@@ -30,8 +31,8 @@ Part of [nn](../nn.md).
 - function `randomMasks`: Random pruning masks, per layer or over the whole network. `src/lib/nn/pruning.ts:147` `omai-engine/nn`
 - function `reservoir`: A random recurrent reservoir at a chosen spectral radius, for an echo state network. `src/lib/nn/reservoir.ts:94` `omai-engine/nn`
 - function `reservoirStates`: The leaky tanh state trajectory of a reservoir driven by an input sequence. `src/lib/nn/reservoir.ts:163` `omai-engine/nn`
-- function `ringAttention`: Simulated ring attention across devices. `src/lib/nn/ring-attention.ts:305` `omai-engine/nn`
-- function `ringOwners`: Which device owns each token in ring attention. `src/lib/nn/ring-attention.ts:129` `omai-engine/nn`
+- function `ringAttention`: Simulated ring attention across devices. `src/lib/nn/ring-attention.ts:288` `omai-engine/nn`
+- function `ringOwners`: Which device owns each token in ring attention. `src/lib/nn/ring-attention.ts:128` `omai-engine/nn`
 - function `roofline`: Roofline time and bound of work from its FLOPs and bytes and a device's peak rates. `src/lib/nn/cost-transformer.ts:424` `omai-engine/nn`
 - function `sequenceLogProbs`: Per-position log-probability of each next token of a sequence, from one logits call. `src/lib/nn/language-model.ts:235` `omai-engine/nn`
 - function `summary`: A torchinfo-style text summary of a module. `src/lib/nn/describe.ts:475` `omai-engine/nn`
@@ -40,15 +41,13 @@ Part of [nn](../nn.md).
 - function `transformerCost`: Parameter counts of a decoder-only transformer by component, from its sizes alone. `src/lib/nn/cost-transformer.ts:326` `omai-engine/nn`
 - function `transformerFlops`: Forward FLOPs per token of a decoder-only transformer by component. `src/lib/nn/cost-transformer.ts:366` `omai-engine/nn`
 
-- estimator `esnFit`: Echo state network: a fixed random reservoir with a ridge-regression readout. `src/lib/nn/reservoir.ts:252` `omai-engine/nn`
-
-- algorithm `awqAlgorithm`: AWQ activation-aware weight quantisation. `src/lib/nn/quantise.ts:773` `omai-engine/nn`
-- algorithm `carliniWagnerAlgorithm`: Carlini-Wagner adversarial attack. `src/lib/nn/adversarial.ts:591` `omai-engine/nn`
-- algorithm `deepFoolAlgorithm`: DeepFool adversarial attack. `src/lib/nn/adversarial.ts:835` `omai-engine/nn`
-- algorithm `gptqAlgorithm`: GPTQ quantisation. `src/lib/nn/quantise.ts:588` `omai-engine/nn`
-- algorithm `iterativeMagnitudePruningAlgorithm`: Iterative magnitude pruning (lottery ticket). `src/lib/nn/pruning-iterative.ts:144` `omai-engine/nn`
-- algorithm `pgdAlgorithm`: Projected gradient descent adversarial attack. `src/lib/nn/adversarial.ts:399` `omai-engine/nn`
-- algorithm `ringAttentionAlgorithm`: Ring attention schedule over devices with the online-softmax merge, one hop per step. `src/lib/nn/ring-attention.ts:194` `omai-engine/nn`
-- algorithm `smoothingAlgorithm`: Randomised smoothing certification. `src/lib/nn/certify.ts:349` `omai-engine/nn`
-- algorithm `squareAlgorithm`: Square black-box adversarial attack. `src/lib/nn/adversarial.ts:1142` `omai-engine/nn`
+- algorithm `awqAlgorithm`: AWQ activation-aware weight quantisation. `src/lib/nn/quantise.ts:777` `omai-engine/nn`
+- algorithm `carliniWagnerAlgorithm`: Carlini-Wagner adversarial attack. `src/lib/nn/adversarial.ts:562` `omai-engine/nn`
+- algorithm `deepFoolAlgorithm`: DeepFool adversarial attack. `src/lib/nn/adversarial.ts:797` `omai-engine/nn`
+- algorithm `gptqAlgorithm`: GPTQ quantisation. `src/lib/nn/quantise.ts:592` `omai-engine/nn`
+- algorithm `iterativeMagnitudePruningAlgorithm`: Iterative magnitude pruning (lottery ticket). `src/lib/nn/pruning-iterative.ts:141` `omai-engine/nn`
+- algorithm `pgdAlgorithm`: Projected gradient descent adversarial attack. `src/lib/nn/adversarial.ts:381` `omai-engine/nn`
+- algorithm `ringAttentionAlgorithm`: Ring attention schedule over devices with the online-softmax merge, one hop per step. `src/lib/nn/ring-attention.ts:189` `omai-engine/nn`
+- algorithm `smoothingAlgorithm`: Randomised smoothing certification. `src/lib/nn/certify.ts:350` `omai-engine/nn`
+- algorithm `squareAlgorithm`: Square black-box adversarial attack. `src/lib/nn/adversarial.ts:1097` `omai-engine/nn`
 - algorithm `swagAlgorithm`: Collect SWAG weight moments along training. `src/lib/nn/swag.ts:253` `omai-engine/nn`

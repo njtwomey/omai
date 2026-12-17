@@ -18,10 +18,10 @@ Part of [nn](../nn.md).
 - function `ntmWrite`: Neural Turing machine memory write. `src/lib/nn/blocks/memory.ts:229` `omai-engine/nn/blocks`
 - function `softMixtureRouting`: Soft mixture-of-experts routing: dispatch and combine weights over tokens and slots. `src/lib/nn/blocks/experts.ts:298` `omai-engine/nn/blocks`
 
-- algorithm `contrastiveDivergenceAlgorithm`: Train an RBM by contrastive divergence. `src/lib/nn/blocks/rbm.ts:470` `omai-engine/nn/blocks`
+- algorithm `contrastiveDivergenceAlgorithm`: Train an RBM by contrastive divergence. `src/lib/nn/blocks/rbm.ts:471` `omai-engine/nn/blocks`
 - algorithm `generationAlgorithm`: Text generation, one token per step. `src/lib/nn/blocks/sequence-generation.ts:121` `omai-engine/nn/blocks`
-- algorithm `hopfieldRecallAlgorithm`: Hopfield network recall. `src/lib/nn/blocks/hopfield.ts:290` `omai-engine/nn/blocks`
-- algorithm `modernHopfieldAlgorithm`: Modern Hopfield retrieval. `src/lib/nn/blocks/hopfield.ts:462` `omai-engine/nn/blocks`
+- algorithm `hopfieldRecallAlgorithm`: Hopfield network recall. `src/lib/nn/blocks/hopfield.ts:291` `omai-engine/nn/blocks`
+- algorithm `modernHopfieldAlgorithm`: Modern Hopfield retrieval. `src/lib/nn/blocks/hopfield.ts:463` `omai-engine/nn/blocks`
 
 - table `sequenceMixers`: Every sequence mixer (Mamba, RetNet, RWKV, attention) as one slot. `src/lib/nn/blocks/mixers.ts:117` `omai-engine/nn/blocks`
 

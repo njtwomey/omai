@@ -5,6 +5,8 @@
 Reinforcement learning infrastructure, gymnasium style: environment and agent contracts, wrappers, rollouts, replay buffers, returns and advantage estimates, tabular MDPs with exact solutions, and policy evaluation. Named environments and agents are the `environments` and `agents` domains.
 
 - structure `env.ts` (file): The environment contract: pure reset and step functions with keys. `src/lib/rl/env.ts:1` `omai-engine/rl`
+- structure `observable-agent.ts` (file): Observable agent: typed learn and act channels switched on by name. `src/lib/rl/observable-agent.ts:1` `omai-engine/rl`
+- structure `wrapped-agent.ts` (file): Wrapped agent: a wrapper that keeps the wrapped agent's channels. `src/lib/rl/wrapped-agent.ts:1` `omai-engine/rl`
 
 - function `actionSuccessorFeatures`: Action-conditioned successor features of a policy. `src/lib/rl/successor.ts:170` `omai-engine/rl`
 - function `actionSuccessorTd`: TD learning of action-conditioned successor features. `src/lib/rl/successor.ts:348` `omai-engine/rl`
@@ -21,6 +23,7 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - function `lagrangeStep`: One Lagrange multiplier update from a measured cost. `src/lib/rl/constrained.ts:195` `omai-engine/rl`
 - function `make`: Make an environment by name with wrappers, like gymnasium.make. `src/lib/rl/gym.ts:74` `omai-engine/rl`
 - function `mdpFromCounts`: The empirical MDP of a transition count table. `src/lib/rl/counts.ts:195` `omai-engine/rl`
+- function `observableAgent`: Give an agent typed, opt-in learn and act channels. `src/lib/rl/observable-agent.ts:150` `omai-engine/rl`
 - function `perDecisionIs`: Per-decision importance sampling estimate of a policy's return from logged trajectories. `src/lib/rl/off-policy-sequential.ts:165` `omai-engine/rl`
 - function `pointBasedValueIteration`: Point-based POMDP value iteration; returns the alpha vectors. `src/lib/rl/pomdp.ts:738` `omai-engine/rl`
 - function `pomdpValueIteration`: Exact finite-horizon POMDP value iteration; returns the alpha-vector layers. `src/lib/rl/pomdp.ts:575` `omai-engine/rl`
@@ -35,13 +38,14 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - function `successorMatrix`: Exact successor matrix of a policy on a tabular MDP. `src/lib/rl/successor.ts:102` `omai-engine/rl`
 - function `successorTd`: Temporal-difference learning of the successor representation from transitions. `src/lib/rl/successor.ts:275` `omai-engine/rl`
 - function `tigerPomdp`: The tiger POMDP of Kaelbling, Littman and Cassandra. `src/lib/rl/pomdp.ts:170` `omai-engine/rl`
-- function `trainAgent`: Train an agent in an environment, with periodic evaluation. `src/lib/rl/training.ts:421` `omai-engine/rl`
+- function `trainAgent`: Train an agent in an environment, with periodic evaluation. `src/lib/rl/training.ts:437` `omai-engine/rl`
 - function `transformTransition`: Wrapper that rewrites each reward from the observation, action, next observation and reward. `src/lib/rl/wrappers.ts:581` `omai-engine/rl`
 - function `transitionCounts`: Empty transition count table. `src/lib/rl/counts.ts:74` `omai-engine/rl`
 - function `valueIteration`: Exact value iteration on a tabular MDP. `src/lib/rl/mdp.ts:355` `omai-engine/rl`
 - function `weightedPerDecisionIs`: Weighted per-decision importance sampling estimate from logged trajectories. `src/lib/rl/off-policy-sequential.ts:197` `omai-engine/rl`
+- function `wrappedAgent`: Wrap an agent in another and keep its typed channels. `src/lib/rl/wrapped-agent.ts:115` `omai-engine/rl`
 
-- algorithm `cemPlannerAlgorithm`: Cross-entropy method planning over action sequences. `src/lib/rl/planning.ts:735` `omai-engine/rl`
+- algorithm `cemPlannerAlgorithm`: Cross-entropy method planning over action sequences. `src/lib/rl/planning.ts:778` `omai-engine/rl`
 - algorithm `fittedQEvaluationAlgorithm`: Fitted Q off-policy evaluation. `src/lib/rl/off-policy.ts:543` `omai-engine/rl`
 - algorithm `modifiedPolicyIterationAlgorithm`: Modified policy iteration: greedy improvement then m warm-started sweeps. `src/lib/rl/mdp.ts:813` `omai-engine/rl`
 - algorithm `pointBasedValueIterationAlgorithm`: Point-based POMDP value iteration over a fixed set of beliefs. `src/lib/rl/pomdp.ts:662` `omai-engine/rl`
@@ -50,13 +54,13 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - algorithm `pomdpValueIterationAlgorithm`: Exact POMDP value iteration over alpha vectors with incremental pruning. `src/lib/rl/pomdp.ts:515` `omai-engine/rl`
 - algorithm `primalDualPolicyGradientAlgorithm`: Primal-dual policy gradient on a tabular constrained MDP, exact values. `src/lib/rl/constrained.ts:322` `omai-engine/rl`
 - algorithm `rolloutAlgorithm`: Run a policy in an environment. `src/lib/rl/rollout.ts:79` `omai-engine/rl`
-- algorithm `rolloutPlannerAlgorithm`: Monte Carlo rollout planning. `src/lib/rl/planning.ts:524` `omai-engine/rl`
+- algorithm `rolloutPlannerAlgorithm`: Monte Carlo rollout planning. `src/lib/rl/planning.ts:552` `omai-engine/rl`
 - algorithm `tabularFqeAlgorithm`: Tabular fitted Q evaluation. `src/lib/rl/off-policy.ts:334` `omai-engine/rl`
-- algorithm `trainingAlgorithm`: The RL training loop: act, step, learn, evaluate. `src/lib/rl/training.ts:333` `omai-engine/rl`
+- algorithm `trainingAlgorithm`: The RL training loop: act, step, learn, evaluate. `src/lib/rl/training.ts:347` `omai-engine/rl`
 - algorithm `valueIterationAlgorithm`: Value iteration, one sweep per step. `src/lib/rl/mdp.ts:285` `omai-engine/rl`
 
 - structure `Pomdp`: A finite POMDP: transitions, observations, rewards, discount. `src/lib/rl/pomdp.ts:36` `omai-engine/rl`
 - structure `replayBuffer`: Replay buffer for off-policy learners. `src/lib/rl/buffers.ts:49` `omai-engine/rl`
 - structure `tabularMdp`: A tabular MDP from transitions and rewards. `src/lib/rl/mdp.ts:72` `omai-engine/rl`
 
-- agent `policyAgent`: Agent following a fixed policy. `src/lib/rl/agent.ts:106` `omai-engine/rl`
+- agent `policyAgent`: Agent following a fixed policy. `src/lib/rl/agent.ts:195` `omai-engine/rl`

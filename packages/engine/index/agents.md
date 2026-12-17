@@ -4,7 +4,7 @@
 
 The reinforcement-learning agents, constructables over the contracts of `rl`: tabular and deep value-based learners, policy gradients and actor-critics, distributional, model-based and planning agents, offline, imitation, hierarchical, safe and exploration methods, multi-agent learners and bandit agents. All follow the agent contract of `lib/rl`, so any of them can be trained and evaluated on any environment whose spaces it supports.
 
-118 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+119 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## agents
@@ -28,7 +28,7 @@ Files in `src/lib/agents/`; import from `omai-engine/agents`. One line per name:
 - `group-relative.ts`: `groupAdvantages`, `grpoAlgorithm`
 - `hierarchical.ts`: `timeLimitedOption`, `intraOptionQLearning`, `optionCritic`, `smdpQLearning`
 - `imitation.ts`: `daggerPolicy`, `daggerAlgorithm`, `maxEntIrlAlgorithm`, `gail`
-- `learned-dynamics.ts`: `controlModelFromNetworks`, `fitDynamicsEnsemble`
+- `learned-dynamics.ts`: `controlModelFromNetworks`, `fitDynamicsEnsemble`, `dynamicsEnsemble`
 - `model-based.ts`: `dreamer`, `mbpo`, `muZero`, `pets`
 - `multi-agent.ts`: `fictitiousSelfPlayAlgorithm`, `selfPlayAlgorithm`, `independentLearners`, `minimaxQ`
 - `non-stationary-bandits.ts`: `discountedUcb`, `slidingWindowUcb`

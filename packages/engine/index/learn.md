@@ -4,7 +4,7 @@
 
 The toolkit around models, scikit-learn style: the estimator protocol, preprocessing (scalers, encoders, imputers), composition (pipelines, column transformers), model selection (cross-validation, searches), calibration, conformal prediction, active learning and privacy. Explanation lives in `explain`, fairness in `fairness`.
 
-183 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+189 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## learn
@@ -14,7 +14,7 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `channels.ts`: The typed channels of the learning estimators.
 - `conformal.ts`: Conformal prediction: split, cross and adaptive prediction sets. Names: `adaptiveConformalAlgorithm`, `crossConformalAlgorithm`
 - `drift.ts`: Concept-drift detectors: DDM, EDDM, ADWIN, KSWIN. Names: `adwinAlgorithm`, `ddmAlgorithm`, `eddmAlgorithm`, `kswinAlgorithm`
-- `estimator.ts`: The estimator protocol: hyperparameters, fitted values with verbs, cloning, serialisation. Names: `cloneEstimator`, `defineEstimator`
+- `estimator.ts`: The estimator protocol: hyperparameters, fitted values with verbs, channels, serialisation. Names: `cloneEstimator`
 - `feature-selection-wrappers.ts`: RFE, sequential selection and stability selection around any estimator. Names: `rfe`, `rfecv`, `sequentialFeatureSelector`, `stabilitySelection`
 - `active-learning.ts`: `activeLearning`
 - `bayes-by-backprop-vi-fit.ts`: `bayesByBackpropViFitter`
@@ -28,13 +28,13 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `domain-adaptation.ts`: `adaptDomains`, `dannSchedule`, `domainAdaptationAlgorithm`
 - `dp-sgd.ts`: `dpSgdAlgorithm`
 - `dummy.ts`: `dummyClassifier`, `dummyRegressor`
-- `explained.ts`: `defineExplainedEstimator`
 - `feature-alignment.ts`: `coralTransform`
 - `feature-selection.ts`: `selectByPValue`, `selectFromModel`, `selectKBest`, `selectPercentile`, `varianceThreshold`
 - `isotonic-2d.ts`: `isotonicRegression2d`
 - `kan-progressive.ts`: `progressiveKan`
 - `kan.ts`: `kanClassifier`, `kanRegressor`
 - `knockoffs.ts`: `knockoffScaleAlgorithm`
+- `laplace.ts`: `lastLayerLaplaceEstimator`
 - `metric-learning.ts`: `largeMarginNearestNeighbour`, `neighbourhoodComponentsAnalysis`, `lmnnSolvers`
 - `ml-knn.ts`: `mlKnn`
 - `mlp.ts`: `mlpClassifier`, `mlpRegressor`
@@ -45,12 +45,14 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `multioutput.ts`: `independentOutputs`, `multiOutputClassifier`, `multiOutputRegressor`, `regressorChain`
 - `naive-bayes.ts`: `aode`, `naiveBayes`, `treeAugmentedNaiveBayes`
 - `neighbours.ts`: `kNeighboursClassifier`, `kNeighboursRegressor`, `nearestCentroid`, `radiusNeighboursClassifier`, `radiusNeighboursRegressor`
+- `noise-contrastive.ts`: `nceEstimator`, `rankingNceEstimator`
 - `noisy-labels.ts`: `coTeaching`
 - `pava.ts`: `pavaAlgorithm`
 - `privacy-attacks.ts`: `gradientLeakageAlgorithm`, `modelInversionAlgorithm`
 - `prototype-classifier.ts`: `scoreEpisode`, `prototypeClassifier`
 - `relief.ts`: `reliefAlgorithm`
 - `representation.ts`: `anisotropy`
+- `reservoir.ts`: `echoStateNetwork`
 - `semi-supervised.ts`: `harmonicLabels`, `spreadLabels`, `coTraining`, `labelPropagation`, `labelSpreading`, `laplacianRlsClassifier`, `laplacianRlsRegressor`, `s3vm`, `selfTraining`, `triTraining`
 - `sequence-model.ts`: `sequenceModelTrainer`
 - `shift.ts`: `emPriorAdjustmentAlgorithm`
@@ -69,12 +71,13 @@ The bases methods are built on (`docs/methods_port/bases.md`): one per way of ru
 Files in `src/lib/learn/bases/`; import from `omai-engine/learn`. One line per name: [learn/bases.md](learn/bases.md).
 
 - `agent.ts`: Agent base: an RL agent learning in an environment, as a session.
-- `iterative.ts`: Iterative base: an estimator whose fit is an Algorithm run live. Names: `iterative`
+- `defined.ts`: Bases for estimators with nothing to observe: a declared, empty channel table. Names: `defineEstimator`, `defineExplainedEstimator`
+- `iterative.ts`: Iterative base: an estimator whose fit is an Algorithm run live.
 - `observable-direct.ts`: Observable surface for one-call estimators: typed, opt-in channels. Names: `observableComposite`, `observableEstimator`, `observableExplained`
 - `observable-trainer.ts`: Observable trainer base: network training with typed, opt-in channels. Names: `observableTrainer`
 - `observable.ts`: Observable base: an estimator with typed, opt-in channels. Names: `observable`
 - `sweep.ts`: Sweep and race: run an inner method over a grid of knobs. Names: `sweep`
-- `trainer.ts`: Trainer base: minibatch training of an nn module as a session. Names: `defineTrainer`
+- `trainer.ts`: Trainer base: minibatch training of an nn module as a session.
 
 ## learn/model-selection
 
@@ -96,6 +99,7 @@ Data preprocessing, the `learn.preprocessing` namespace, scikit-learn and imbala
 Files in `src/lib/learn/preprocessing/`; import from `omai-engine/learn/preprocessing`. One line per name: [learn/preprocessing.md](learn/preprocessing.md).
 
 - `channels.ts`: The typed channels of the preprocessing transformers.
+- `resampler.ts`: The resampler protocol and its bases, with typed channels. Names: `defineResampler`, `observableResampler`
 - `combined.ts`: `smoteEnn`, `smoteTomek`
 - `encoders.ts`: `labelBinarizer`, `labelEncoder`, `oneHotEncoder`, `ordinalEncoder`, `targetEncoder`
 - `features.ts`: `binarizer`, `functionTransformer`, `interactionFeatures`, `kBinsDiscretizer`, `polynomialFeatures`, `splineFeatures`

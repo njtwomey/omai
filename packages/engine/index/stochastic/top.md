@@ -58,7 +58,7 @@ Part of [stochastic](../stochastic.md).
 - function `preconditionedDenoiser`: A denoiser from a raw network and its preconditioning scalings. `src/lib/stochastic/few-step.ts:248` `omai-engine/stochastic`
 - function `progressiveDistillationTarget`: Progressive-distillation target: the denoised value whose DDIM step equals two teacher steps. `src/lib/stochastic/few-step.ts:462` `omai-engine/stochastic`
 - function `reflowPairs`: Reflow coupling: noise samples paired with the end points of the current flow. `src/lib/stochastic/flow-matching.ts:464` `omai-engine/stochastic`
-- function `sampleDiffusion`: Run a diffusion sampler to the end and return the samples. `src/lib/stochastic/diffusion-samplers.ts:441` `omai-engine/stochastic`
+- function `sampleDiffusion`: Run a diffusion sampler to the end and return the samples. `src/lib/stochastic/diffusion-samplers.ts:445` `omai-engine/stochastic`
 - function `samplerTimes`: Times a sampler visits: uniform, quadratic, log-SNR or Karras spacing. `src/lib/stochastic/diffusion-models.ts:475` `omai-engine/stochastic`
 - function `sdeint`: Solve a stochastic differential equation with Euler-Maruyama or Milstein. `src/lib/stochastic/sde.ts:195` `omai-engine/stochastic`
 - function `shortcutTarget`: Shortcut-model target: one step of size d equals two steps of size d / 2. `src/lib/stochastic/mean-flow.ts:141` `omai-engine/stochastic`
@@ -79,9 +79,9 @@ Part of [stochastic](../stochastic.md).
 - algorithm `chineseRestaurantAlgorithm`: Chinese restaurant process. `src/lib/stochastic/random-measures.ts:194` `omai-engine/stochastic`
 - algorithm `consistencyTrainer`: Consistency distillation or training with an EMA target network. `src/lib/stochastic/few-step-training.ts:265` `omai-engine/stochastic`
 - algorithm `ctmcAlgorithm`: Continuous-time Markov chain (Gillespie). `src/lib/stochastic/ctmc.ts:250` `omai-engine/stochastic`
-- algorithm `ddimSampler`: DDIM sampler (deterministic, or noisy with eta) as a steppable Algorithm. `src/lib/stochastic/diffusion-samplers.ts:419` `omai-engine/stochastic`
-- algorithm `ddpmSampler`: DDPM ancestral sampler as a steppable Algorithm. `src/lib/stochastic/diffusion-samplers.ts:400` `omai-engine/stochastic`
-- algorithm `diffusionSampler`: Reverse diffusion sampler: DDPM, DDIM, Euler, Heun or DPM-Solver-2. `src/lib/stochastic/diffusion-samplers.ts:224` `omai-engine/stochastic`
+- algorithm `ddimSampler`: DDIM sampler (deterministic, or noisy with eta) as a steppable Algorithm. `src/lib/stochastic/diffusion-samplers.ts:423` `omai-engine/stochastic`
+- algorithm `ddpmSampler`: DDPM ancestral sampler as a steppable Algorithm. `src/lib/stochastic/diffusion-samplers.ts:404` `omai-engine/stochastic`
+- algorithm `diffusionSampler`: Reverse diffusion sampler: DDPM, DDIM, Euler, Heun or DPM-Solver-2. `src/lib/stochastic/diffusion-samplers.ts:228` `omai-engine/stochastic`
 - algorithm `diffusionTrainer`: Train a diffusion network: minibatch, time, noise, weighted loss, optimiser step. `src/lib/stochastic/diffusion-training.ts:214` `omai-engine/stochastic`
 - algorithm `dppAlgorithm`: Exact determinantal point process sampling. `src/lib/stochastic/dpp.ts:358` `omai-engine/stochastic`
 - algorithm `flowMatchingTrainer`: Train a velocity network by flow matching: minibatch, pairing, time, optimiser step. `src/lib/stochastic/flow-matching.ts:318` `omai-engine/stochastic`
@@ -114,6 +114,6 @@ Part of [stochastic](../stochastic.md).
 - structure `ScoreNetwork`: A score network: module, time encoding and size for diffusion data. `src/lib/stochastic/diffusion-training.ts:54` `omai-engine/stochastic`
 - structure `ShortcutModel`: A shortcut function (x, t, d) giving the velocity for a step of size d. `src/lib/stochastic/mean-flow.ts:119` `omai-engine/stochastic`
 
-- table `samplerProperties`: Order, evaluations per step and stochasticity of each diffusion sampler. `src/lib/stochastic/diffusion-samplers.ts:471` `omai-engine/stochastic`
+- table `samplerProperties`: Order, evaluations per step and stochasticity of each diffusion sampler. `src/lib/stochastic/diffusion-samplers.ts:475` `omai-engine/stochastic`
 
 - module `scoreNetwork`: Small MLP over a noisy sample and a Fourier time encoding. `src/lib/stochastic/diffusion-training.ts:79` `omai-engine/stochastic`
