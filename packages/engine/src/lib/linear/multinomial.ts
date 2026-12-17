@@ -22,7 +22,7 @@ import {
   withDefaultScore,
 } from '../learn/index.ts'
 import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
-import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
+import { analyticObjective, type SmoothProblem, smoothSolvers, solverRecordChannels } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
 import {
@@ -575,6 +575,7 @@ export function multinomial(
         return paramsOf(problem, classes, h, s)
       },
       channels: { fit: MULTINOMIAL_FIT, predict: CLASS_SCORE_PREDICT },
+      onRequest: Object.keys(solverRecordChannels),
       chain: (p) => multinomialChain(p),
       verbs: (p, _h, chain) => {
         const d = p.coef[0]?.length ?? 0

@@ -50,6 +50,21 @@ describe('linearModel, logistic', () => {
 })
 
 describe('multinomial, on the slot', () => {
+  it('declares the records only in a run that asks for them', () => {
+    const paths = (model: ReturnType<typeof multinomial>): string[] =>
+      Object.keys(model.session(data, { key: key(2) }).contract).filter((p) => p.startsWith('solver/'))
+    expect(paths(multinomial())).toEqual([
+      'solver/objective',
+      'solver/gradient',
+      'solver/gradNorm',
+      'solver/step',
+      'solver/coefficients',
+      'solver/lr',
+    ])
+    const asked = multinomial().withObservables({ fit: { 'solver/hessianShift': true } })
+    expect(paths(asked as ReturnType<typeof multinomial>)).toContain('solver/hessianShift')
+  })
+
   it('reads the line searches of its solver', () => {
     const fitted = multinomial({ alpha: 0.1 })
       .withObservables({ fit: { 'solver/lineSearch': true, 'solver/evaluations': true } })

@@ -83,6 +83,8 @@ export interface IterativeParticular<
   verbs(params: P, hyper: H): V
   /** What the state can tell beyond the solver's channels: aliases, derived paths, events. */
   contract?(data: LearnData, hyper: H): Contract<S, K>
+  /** Paths of the contract left out of a run, header and all: channels it records only when asked for. */
+  readonly undeclared?: readonly string[]
   /** The step budget of a fit, which may depend on the data (default 10,000; the algorithm's `done` usually ends it sooner). */
   readonly maxSteps?: (hyper: H, data: LearnData) => number
   /** Restarts: how many, and which final state wins. */

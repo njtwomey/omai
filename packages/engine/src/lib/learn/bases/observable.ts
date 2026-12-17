@@ -293,6 +293,11 @@ export interface ObservableParticular<
   /** What a fit and a query can report. The algorithm writes the fit ones by path; the chain gives the others. */
   readonly channels: ModelChannels<F, Q>
   /**
+   * Fit channels declared only where switched on, so that a run which does not ask for them has the header it had
+   * without them (default none: every channel is declared).
+   */
+  readonly onRequest?: readonly string[]
+  /**
    * Prediction from fitted parameters, described once: the answers and each predict channel as steps over `x`, made with
    * `step('label', compute)` (and `step.span` for a finer timed part of one).
    */
@@ -369,6 +374,7 @@ export function observable<
     {
       ...p,
       logs: recorded as unknown as Subscription<IterativePath<K>>,
+      undeclared: (p.onRequest ?? []).filter((path) => !chosen.names.includes(path as keyof F & string)),
       ...(chosen.timing === undefined ? {} : { timing: chosen.timing }),
       contract: (data, h) => {
         const typed = channelSources(p.channels.fit) as unknown as Record<string, { readonly declared?: unknown }>
