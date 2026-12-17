@@ -66,6 +66,7 @@ import { multigridChannels } from './sparse/multigrid.ts'
 import { stationaryChannels } from './sparse/stationary.ts'
 import { hnswChannels, nnDescentChannels } from './spatial/graphs.ts'
 import { hnswAlgorithm, nnDescentAlgorithm } from './spatial/index.ts'
+import { residualQuantiserAlgorithm, residualQuantiserChannels } from './spatial/quantisation.ts'
 
 const spd = [
   [4, 1, 0],
@@ -108,6 +109,7 @@ describeAlgorithmChannels([
   algorithmRow(() => landweberAlgorithm(spd, rhs), regularisingChannels, 10),
   algorithmRow(() => cglsAlgorithm(general, rhs), regularisingChannels, 10),
   algorithmRow(() => lsqrAlgorithm(general, rhs), regularisingChannels, 10),
+  algorithmRow(() => residualQuantiserAlgorithm(spd, { levels: 2, codewords: 2 }), residualQuantiserChannels, 5),
   algorithmRow(() => alsCompletionAlgorithm(observed, { rank: 1 }), factorChannels, 5),
   algorithmRow(() => sgdCompletionAlgorithm(observed, { rank: 1, learningRate: 0.05 }), factorChannels, 5),
   algorithmRow(() => implicitAlsAlgorithm(observed, { rank: 1 }), factorChannels, 5),

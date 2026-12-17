@@ -1414,7 +1414,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `graphs.ts`: `hnswIndex` (insertion, layered search with logs), `hnswAlgorithm` (one insertion per step, `hnsw/` paths,
   what `hnswIndex` runs to build), `nnDescent` and `nnDescentAlgorithm` (traced); `graphs-options.ts`: `hnswProfiles`.
 - `quantisation.ts`: `kmeansCodebook` (k-means++ and Lloyd; the vector-quantisation trainer that
-  `methods/clustering/kmeans.ts` builds on), `productQuantiser` (encode, decode, asymmetric and symmetric distances),
+  `methods/clustering/kmeans.ts` builds on), `productQuantiser` (encode, decode, asymmetric and symmetric distances), `residualQuantiser` (a codebook per level of what
+  the last left over, `residualQuantiserAlgorithm` one level per step, and `codePrefixTree`),
   `ivfIndex` (IVF and IVF-PQ).
 - `binary-codes.ts`: `binaryCodes` (sign bits packed 32 to an int32 word), `unpackCodes` (the signs, +-1), `hammingSimilarities` (bits that
   agree by XOR and popcount, float queries binarised) and `rescore` (the best k of the candidates by an accurate score: the
