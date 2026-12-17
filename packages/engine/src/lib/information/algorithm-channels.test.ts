@@ -4,6 +4,7 @@ import {
   bottleneckCurveChannels,
   informationBottleneckChannels,
 } from './bottleneck.ts'
+import { blahutArimotoChannels } from './channels.ts'
 import { lempelZivComplexityChannels } from './complexity.ts'
 import { viterbiChannels } from './convolutional.ts'
 import { lz77Channels } from './dictionary-coding.ts'
@@ -70,6 +71,15 @@ describeAlgorithmChannels([
   algorithmRow(() => information.rateDistortionAlgorithm([0.3, 0.7], hamming, 2), rateDistortionChannels, 60),
   algorithmRow(() => information.rsDecodeAlgorithm(solomon(), damaged([1])), rsDecodeChannels, 30),
   algorithmRow(() => information.huffmanAlgorithm([0.5, 0.25, 0.25]), huffmanChannels, 30),
+  algorithmRow(
+    () =>
+      information.blahutArimotoAlgorithm([
+        [0.9, 0.1],
+        [0.2, 0.8],
+      ]),
+    blahutArimotoChannels,
+    30,
+  ),
   algorithmRow(
     () => information.prefixEncoderAlgorithm(information.canonicalCode([1, 2, 2]), [0, 2, 1]),
     prefixEncoderChannels,

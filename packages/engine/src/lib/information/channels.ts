@@ -10,7 +10,17 @@
 import { type Json, logSumExpOf, maxOf, OmaiError, pairwiseSum } from '../base/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { expandDims, mul, type Tensor, type TensorLike, tensor, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { type Channel, channelOf, checkProbability, distribution, h2 } from './_matrices.ts'
 import { float, logOfBase } from './_shared.ts'
 import { mutualInformation } from './discrete.ts'
@@ -178,6 +188,30 @@ export interface BlahutArimotoState {
   readonly upper: number
 }
 
+/** What {@link blahutArimotoAlgorithm} writes. */
+export interface BlahutArimotoChannels {
+  readonly lower: RealSteps
+  readonly upper: RealSteps
+  readonly gap: RealSteps
+  readonly input: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link blahutArimotoAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { blahutArimotoChannels } from 'omai-engine/information'
+ * Object.keys(blahutArimotoChannels) // => ['lower', 'upper', 'gap', 'input']
+ * ```
+ */
+export const blahutArimotoChannels: ChannelTable<BlahutArimotoChannels> = {
+  lower: stepChannels.real('lower bound on the capacity'),
+  upper: stepChannels.real('upper bound on the capacity'),
+  gap: stepChannels.real('upper minus lower bound', 'lower'),
+  input: stepChannels.float64('the input distribution', 'inputs'),
+}
+
 /**
  * The Blahut-Arimoto algorithm (1972) for the capacity of a discrete memoryless channel, as a traced algorithm: each
  * step reweights the input distribution by exp(D(W_x || q)), the divergence of each input's output distribution from
@@ -202,7 +236,7 @@ export interface BlahutArimotoState {
 export function blahutArimotoAlgorithm(
   transition: TensorLike,
   options: { readonly tol?: number; readonly init?: TensorLike } = {},
-): Algorithm<BlahutArimotoState> {
+): Algorithm<BlahutArimotoState, keyof BlahutArimotoChannels> {
   const c = channelOf(transition, 'blahutArimotoAlgorithm')
   const tol = options.tol ?? 1e-10
   const start =
@@ -240,7 +274,7 @@ export function blahutArimotoAlgorithm(
       return candidate.upper - candidate.lower < next.upper - next.lower ? candidate : next
     },
     done: (s) => (s.upper - s.lower < tol ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<BlahutArimotoChannels> => ({
       metrics: { lower: s.lower, upper: s.upper, gap: s.upper - s.lower },
       tensors: { input: { role: 'state', value: s.input } },
     }),

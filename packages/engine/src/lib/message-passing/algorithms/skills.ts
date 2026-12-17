@@ -17,11 +17,16 @@ import { ndtri } from '../../numerics/special/index.ts'
 import { item } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
+  type ObservationOf,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
   type TraceTarget,
   traceTarget,
 } from '../../trace/index.ts'
@@ -325,6 +330,28 @@ function estimates(h: SkillHistoryGraph, mp: MpState): SkillEstimate[] {
   return h.skills.map((_, k) => estimateOf(h, mp, k))
 }
 
+/** What {@link trueskillThroughTimeAlgorithm} writes. */
+export interface SkillHistoryChannels {
+  readonly change: RealSteps
+  readonly sweep: CountSteps
+  readonly match: CountSteps
+}
+
+/**
+ * The channels of {@link trueskillThroughTimeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { skillHistoryChannels } from 'omai-engine/message-passing'
+ * Object.keys(skillHistoryChannels) // => ['change', 'sweep', 'match']
+ * ```
+ */
+export const skillHistoryChannels: ChannelTable<SkillHistoryChannels> = {
+  change: stepChannels.real('the largest change of a belief over the last completed sweep', 'lower'),
+  sweep: stepChannels.integer('completed sweeps (a forward and a backward pass each)'),
+  match: stepChannels.integer('the match just updated (-1 for a prior or a drift)'),
+}
+
 /**
  * TrueSkill through time as an `Algorithm` that updates one block of the schedule per step: a match (its
  * performances, teams, differences and outcomes, out and back) or the prior or drift of one player's skill, through a
@@ -357,10 +384,11 @@ function estimates(h: SkillHistoryGraph, mp: MpState): SkillEstimate[] {
 export function trueskillThroughTimeAlgorithm(
   matches: readonly SkillMatch[],
   options: SkillHistoryOptions = {},
-): Algorithm<SkillHistoryState> & { readonly history: SkillHistoryGraph } {
+): Algorithm<SkillHistoryState, keyof SkillHistoryChannels> & { readonly history: SkillHistoryGraph } {
   const history = trueskillThroughTimeGraph(matches, options)
   const g = history.graph
-  const inner = epAlgorithm(g, {
+  // Widened: each step runs the engine with the context of this run.
+  const inner: Algorithm<MpState> = epAlgorithm(g, {
     schedule: 'custom',
     order: history.order,
     granularity: 'factor',
@@ -445,7 +473,7 @@ export function trueskillThroughTimeAlgorithm(
     },
     done: (s, t) => (verdicts.has(s.mp) ? verdicts.get(s.mp) : inner.done?.(s.mp, t)),
     reason: (s, t, status) => inner.reason?.(s.mp, t, status),
-    observe: (s) => ({
+    observe: (s): ObservationOf<SkillHistoryChannels> => ({
       metrics: { sweep: s.sweep, match: s.match, ...(Number.isFinite(s.change) ? { change: s.change } : {}) },
     }),
     serialise: (s) => stateToJson(s),

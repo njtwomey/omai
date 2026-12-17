@@ -7,6 +7,7 @@ import { mpChannels, vmpChannels } from './algorithms/named.ts'
 import { numericEpChannels } from './algorithms/numerical.ts'
 import { powerEpChannels } from './algorithms/power.ts'
 import { regionBpChannels } from './algorithms/regions.ts'
+import { skillHistoryChannels } from './algorithms/skills.ts'
 import { stochasticEpChannels } from './algorithms/stochastic.ts'
 import { stochasticVmpChannels } from './algorithms/stochastic-vmp.ts'
 import { structuredVmpChannels } from './algorithms/structured.ts'
@@ -144,6 +145,11 @@ const settings: mp.EngineSettings = {
 const once = { maxSweeps: 1 }
 
 describeAlgorithmChannels([
+  algorithmRow(
+    () => mp.trueskillThroughTimeAlgorithm([{ teams: [0, 1] }, { teams: [0, 1] }]),
+    skillHistoryChannels,
+    200,
+  ),
   algorithmRow(() => mp.alphaEpAlgorithm(probit(1), { alpha: 0.5, ...once }), alphaEpChannels, 30),
   algorithmRow(() => mp.ampAlgorithm(measurements(1), shrink), ampChannels, 30),
   algorithmRow(() => mp.ecAlgorithm(spins(2), once), ecChannels, 60),
