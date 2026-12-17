@@ -30,12 +30,18 @@ import { median } from '../stats/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type Step,
   type Steps,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
 } from '../trace/index.ts'
 import { chainVerbs, matrix, outlierAnswers, plain, vector } from './_chains.ts'
 import {
@@ -127,6 +133,32 @@ export interface LofState {
   readonly lof: number[]
 }
 
+/** What {@link lofAlgorithm} writes. */
+export interface LofChannels {
+  readonly stage: CountSteps
+  readonly maxFactor: RealSteps
+  readonly kDistance: TensorSteps<'float64'>
+  readonly lrd: TensorSteps<'float64'>
+  readonly lof: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link lofAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lofChannels } from 'omai-engine/anomaly'
+ * Object.keys(lofChannels) // => ['stage', 'maxFactor', 'kDistance', 'lrd', 'lof']
+ * ```
+ */
+export const lofChannels: ChannelTable<LofChannels> = {
+  stage: stepChannels.integer('the stage reached: 1 neighbourhoods, 2 densities, 3 factors'),
+  maxFactor: stepChannels.real('the largest local outlier factor'),
+  kDistance: stepChannels.float64('distance to the k-th neighbour of each row', 'n'),
+  lrd: stepChannels.float64('local reachability density of each row', 'n'),
+  lof: stepChannels.float64('local outlier factor of each row', 'n'),
+}
+
 /**
  * The local outlier factor (Breunig, Kriegel, Ng and Sander 2000; scikit-learn's `LocalOutlierFactor`) as a stepped
  * {@link Algorithm}: step 1 finds each row's `k` nearest other rows and its k-distance, step 2 the local reachability
@@ -146,7 +178,7 @@ export interface LofState {
  * lof[4] > 2 // => true
  * ```
  */
-export function lofAlgorithm(x: TensorLike, options: LofAlgorithmOptions = {}): Algorithm<LofState> {
+export function lofAlgorithm(x: TensorLike, options: LofAlgorithmOptions = {}): Algorithm<LofState, keyof LofChannels> {
   const m = matrixView(x, 'localOutlierFactor', { minSamples: 2 })
   const k = effectiveK(options.nNeighbors ?? 20, m.n, 'localOutlierFactor')
   const empty = (): LofState => ({ stage: 0, k, neighbours: [], distances: [], kDistance: [], lrd: [], lof: [] })
@@ -155,13 +187,13 @@ export function lofAlgorithm(x: TensorLike, options: LofAlgorithmOptions = {}): 
     config: { nNeighbors: k, metric: options.metric ?? 'euclidean' },
     schema: channels({
       metrics: {
-        stage: { description: 'the stage reached: 1 neighbourhoods, 2 densities, 3 factors' },
-        maxFactor: { description: 'the largest local outlier factor' },
+        stage: { description: lofChannels.stage.description },
+        maxFactor: { description: lofChannels.maxFactor.description },
       },
       tensors: {
-        kDistance: { role: 'state', description: 'distance to the k-th neighbour of each row', shape: ['n'] },
-        lrd: { role: 'state', description: 'local reachability density of each row', shape: ['n'] },
-        lof: { role: 'state', description: 'local outlier factor of each row', shape: ['n'] },
+        kDistance: { role: 'state', description: lofChannels.kDistance.description, shape: ['n'] },
+        lrd: { role: 'state', description: lofChannels.lrd.description, shape: ['n'] },
+        lof: { role: 'state', description: lofChannels.lof.description, shape: ['n'] },
       },
     }),
     init: empty,
@@ -189,7 +221,7 @@ export function lofAlgorithm(x: TensorLike, options: LofAlgorithmOptions = {}): 
     done: (s) => (s.stage >= 3 ? (divergedIfNotFinite(s.lof) ?? 'completed') : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a factor is not finite' : 'neighbourhoods, densities and factors are computed',
-    observe: (s) => ({
+    observe: (s): ObservationOf<LofChannels> => ({
       metrics: { stage: s.stage, ...(s.stage >= 3 ? { maxFactor: maxOf(s.lof) } : {}) },
       tensors: {
         ...(s.stage >= 1 ? { kDistance: { role: 'state' as const, value: s.kDistance, shape: [m.n] } } : {}),
@@ -541,6 +573,30 @@ const connectivity = (acPoint: number, acNeighbours: readonly number[]): number 
   return m > 0 ? acPoint / m : acPoint > 0 ? Number.POSITIVE_INFINITY : 1
 }
 
+/** What {@link cofAlgorithm} writes. */
+export interface CofChannels {
+  readonly stage: CountSteps
+  readonly maxFactor: RealSteps
+  readonly acDist: TensorSteps<'float64'>
+  readonly cof: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link cofAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cofChannels } from 'omai-engine/anomaly'
+ * Object.keys(cofChannels) // => ['stage', 'maxFactor', 'acDist', 'cof']
+ * ```
+ */
+export const cofChannels: ChannelTable<CofChannels> = {
+  stage: stepChannels.integer('the stage reached: 1 neighbourhoods, 2 chaining distances, 3 factors'),
+  maxFactor: stepChannels.real('the largest connectivity-based outlier factor'),
+  acDist: stepChannels.float64('average chaining distance of each row', 'n'),
+  cof: stepChannels.float64('connectivity-based outlier factor of each row', 'n'),
+}
+
 /**
  * The connectivity-based outlier factor (Tang, Chen, Fu and Cheung 2002) as a stepped {@link Algorithm}: step 1 finds
  * the `k` nearest other rows of each row, step 2 the average chaining distance of each row through them, step 3 the
@@ -560,7 +616,7 @@ const connectivity = (acPoint: number, acNeighbours: readonly number[]): number 
  * cof[5] > 2 // => true
  * ```
  */
-export function cofAlgorithm(x: TensorLike, options: CofAlgorithmOptions = {}): Algorithm<CofState> {
+export function cofAlgorithm(x: TensorLike, options: CofAlgorithmOptions = {}): Algorithm<CofState, keyof CofChannels> {
   const m = matrixView(x, 'connectivityOutlierFactor', { minSamples: 2 })
   const k = effectiveK(options.nNeighbors ?? 20, m.n, 'connectivityOutlierFactor')
   const rows = rowsOf(m)
@@ -569,12 +625,12 @@ export function cofAlgorithm(x: TensorLike, options: CofAlgorithmOptions = {}): 
     config: { nNeighbors: k, metric: options.metric ?? 'euclidean' },
     schema: channels({
       metrics: {
-        stage: { description: 'the stage reached: 1 neighbourhoods, 2 chaining distances, 3 factors' },
-        maxFactor: { description: 'the largest connectivity-based outlier factor' },
+        stage: { description: cofChannels.stage.description },
+        maxFactor: { description: cofChannels.maxFactor.description },
       },
       tensors: {
-        acDist: { role: 'state', description: 'average chaining distance of each row', shape: ['n'] },
-        cof: { role: 'state', description: 'connectivity-based outlier factor of each row', shape: ['n'] },
+        acDist: { role: 'state', description: cofChannels.acDist.description, shape: ['n'] },
+        cof: { role: 'state', description: cofChannels.cof.description, shape: ['n'] },
       },
     }),
     init: () => ({ stage: 0, k, neighbours: [], distances: [], acDist: [], cof: [] }),
@@ -614,7 +670,7 @@ export function cofAlgorithm(x: TensorLike, options: CofAlgorithmOptions = {}): 
       status === 'diverged'
         ? 'a chaining distance is not finite'
         : 'neighbourhoods, chaining distances and factors are computed',
-    observe: (s) => ({
+    observe: (s): ObservationOf<CofChannels> => ({
       metrics: { stage: s.stage, ...(s.stage >= 3 ? { maxFactor: maxOf(s.cof) } : {}) },
       tensors: {
         ...(s.stage >= 2 ? { acDist: { role: 'state' as const, value: s.acDist, shape: [m.n] } } : {}),
@@ -861,6 +917,28 @@ export interface KnnAlgorithmOptions extends Partial<NeighbourSearch> {
   readonly aggregation?: KnnAggregation
 }
 
+/** What {@link knnAlgorithm} writes. */
+export interface KnnChannels {
+  readonly stage: CountSteps
+  readonly maxScore: RealSteps
+  readonly scores: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link knnAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { knnChannels } from 'omai-engine/anomaly'
+ * Object.keys(knnChannels) // => ['stage', 'maxScore', 'scores']
+ * ```
+ */
+export const knnChannels: ChannelTable<KnnChannels> = {
+  stage: stepChannels.integer('the stage reached: 1 neighbourhoods, 2 scores'),
+  maxScore: stepChannels.real('the largest neighbour-distance score'),
+  scores: stepChannels.float64('neighbour-distance score of each row', 'n'),
+}
+
 /**
  * The k-nearest-neighbour distance score as a stepped {@link Algorithm}: step 1 finds each row's `k` nearest other
  * rows, step 2 aggregates their distances.
@@ -875,7 +953,7 @@ export interface KnnAlgorithmOptions extends Partial<NeighbourSearch> {
  * runAlgorithm(knnAlgorithm([[0], [1], [3], [10]], { nNeighbors: 1 }), { maxSteps: 2 }).state.scores // => [1, 1, 2, 7]
  * ```
  */
-export function knnAlgorithm(x: TensorLike, options: KnnAlgorithmOptions = {}): Algorithm<KnnState> {
+export function knnAlgorithm(x: TensorLike, options: KnnAlgorithmOptions = {}): Algorithm<KnnState, keyof KnnChannels> {
   const m = matrixView(x, 'knnDetector', { minSamples: 2 })
   const k = effectiveK(options.nNeighbors ?? 5, m.n, 'knnDetector')
   const how = options.aggregation ?? 'largest'
@@ -884,10 +962,10 @@ export function knnAlgorithm(x: TensorLike, options: KnnAlgorithmOptions = {}): 
     config: { nNeighbors: k, aggregation: how, metric: options.metric ?? 'euclidean' },
     schema: channels({
       metrics: {
-        stage: { description: 'the stage reached: 1 neighbourhoods, 2 scores' },
-        maxScore: { description: 'the largest neighbour-distance score' },
+        stage: { description: knnChannels.stage.description },
+        maxScore: { description: knnChannels.maxScore.description },
       },
-      tensors: { scores: { role: 'state', description: 'neighbour-distance score of each row', shape: ['n'] } },
+      tensors: { scores: { role: 'state', description: knnChannels.scores.description, shape: ['n'] } },
     }),
     init: () => ({ stage: 0, k, neighbours: [], distances: [], scores: [] }),
     step: (s) => {
@@ -905,7 +983,7 @@ export function knnAlgorithm(x: TensorLike, options: KnnAlgorithmOptions = {}): 
     done: (s) => (s.stage >= 2 ? (divergedIfNotFinite(s.scores) ?? 'completed') : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a score is not finite' : 'neighbourhoods and scores are computed',
-    observe: (s) => ({
+    observe: (s): ObservationOf<KnnChannels> => ({
       metrics: { stage: s.stage, ...(s.stage >= 2 ? { maxScore: maxOf(s.scores) } : {}) },
       tensors: s.stage >= 2 ? { scores: { role: 'state' as const, value: s.scores, shape: [m.n] } } : {},
     }),
