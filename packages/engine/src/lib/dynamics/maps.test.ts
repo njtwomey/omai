@@ -7,8 +7,10 @@ import {
   cobweb,
   henonMap,
   logisticMap,
+  lyapunovCurve,
   lyapunovExponents,
   orbit,
+  sineMap,
   standardMap,
   tentMap,
 } from './maps.ts'
@@ -48,5 +50,16 @@ describe('iterated maps', () => {
     expect(toFlat(circleMap(0.25, 0)(orbit(circleMap(0.25, 0), [0], { n: 1 })))).toEqual([0.25])
     // An orbit that leaves to infinity stops with a diverged run.
     expect(orbit(logisticMap(10), [0.5], { n: 50 }).shape[0]).toBeLessThan(50)
+  })
+})
+
+describe('lyapunovCurve', () => {
+  it('is ln 2 at the fully chaotic logistic map and negative on a stable cycle', () => {
+    const { exponent } = lyapunovCurve(logisticMap, [3.2, 4], { x0: [0.3], n: 4000 })
+    const [cycle = 0, chaos = 0] = toFlat(exponent) as number[]
+    // On the 2-cycle at r = 3.2 the multiplier is 4 + 2r - r^2, so the exponent is half its log.
+    expect(cycle).toBeCloseTo(0.5 * Math.log(Math.abs(4 + 2 * 3.2 - 3.2 ** 2)), 6)
+    expect(Math.abs(chaos - Math.LN2)).toBeLessThan(0.02)
+    expect(toFlat(lyapunovCurve(sineMap, [0.5], { n: 500 }).exponent)[0]).toBeLessThan(0)
   })
 })
