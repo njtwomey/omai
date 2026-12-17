@@ -864,7 +864,8 @@ Recommendation: leave it unlimited while it is off by default, and add a byte bu
 An agent has two sides: what a learning step reports (`learn/...`) and what lies behind an action (`act/...`). Both are
 tables of channels with one value per step. `observableAgent` (`rl/observable-agent.ts`) is the one place this is done.
 Converted: `dqn`, every bandit (`agents/bandits.ts` and `agents/non-stationary-bandits.ts`), `rmaxAgent`, `ucbviAgent`,
-`psrlAgent` and the wrapper `intrinsicReward` (section 8.2).
+`psrlAgent`, the wrapper `intrinsicReward` (section 8.2), and the tabular, linear, hierarchical and off-policy Monte
+Carlo agents (`tabular.ts`, `approximation.ts`, `hierarchical.ts`, `two-level.ts`, `off-policy-monte-carlo.ts`).
 
 ```ts
 const agent = dqn(env).withObservables({ learn: { 'learn/loss': true }, act: { 'act/values': true } })
@@ -903,10 +904,16 @@ with their types, and can add learn channels of its own, as `intrinsicReward` an
 wrapping switches on none of the wrapper's own. `mbpo` reports the update from the real transition, not those from
 model rollouts. A wrapper that builds a new agent without it drops the channels.
 
-A loop that calls `agent.act` and `agent.learn` itself writes nothing, as the self-play loops of
-`agents/multi-agent.ts` do. A session of `defineAgentMethod` declares the paths of its agent. By default it records the
-channels switched on in the agent; a `logs` of the session replaces the defaults, as for any path, and may name any
-channel. A value is at the step of the session, so in episode units it is that of the episode's last environment step.
+A loop that calls `agent.act` and `agent.learn` itself writes nothing. The self-play loops of `agents/multi-agent.ts`
+go through the two hooks: `selfPlay` writes an observable learner's channels into its own run, at the learner's steps,
+and returns them as `observed`; fictitious self-play, which makes its best responses itself, takes the channels in
+`observe`, writes each player's under the player's name (`player_0/learn/loss`) and returns them by player. A session of
+`defineAgentMethod` declares the paths of its agent. By default it records the channels switched on in the agent; a
+`logs` of the session replaces the defaults, as for any path, and may name any channel. A value is at the step of the
+session, so in episode units it is that of the episode's last environment step.
+
+An agent with more on it than the contract (`twoLevelAgent` and its `rollout`) wraps `withObservables` so that the type
+keeps it, as `two-level.ts` does.
 
 ### 8.2 Bandits and exploration
 

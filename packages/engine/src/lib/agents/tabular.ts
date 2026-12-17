@@ -3,15 +3,30 @@
  * state-action pair. TD control (Q-learning, SARSA, expected SARSA, n-step SARSA, SARSA(lambda) and double Q-learning),
  * Monte Carlo control, the planning learners Dyna-Q and prioritised sweeping, and TD(0), n-step TD and TD(lambda)
  * prediction of a fixed policy's values; helpers read the learnt tables back as value, action-value and greedy-policy grids for
- * figures.
+ * figures. Every agent has typed, opt-in channels (`withObservables`): the tables and errors a step leaves, and behind
+ * each action the state it was coded to and the values, probabilities and exploration it was drawn from.
  */
 
 import { argmaxOf, heap, type Json, maxOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey, uniform } from '../random/index.ts'
-import type { Agent, Policy, TabularState, Transition } from '../rl/index.ts'
 import {
+  type Agent,
+  epsilonGreedyProbabilities,
+  type LearnReport,
+  type ObservableAgent,
+  observableAgent,
+  type PerStep,
+  type Policy,
+  type TabularState,
+  type Transition,
+} from '../rl/index.ts'
+import { fromVector, full } from '../tensor/index.ts'
+import { type ChannelTable, type CountSteps, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
+import {
+  countTensor,
   epsilonGreedyRow,
   epsilonGreedyValue,
+  explores,
   filled,
   maxAmong,
   type Rate,
@@ -23,6 +38,7 @@ import {
   type TabularCoding,
   type TabularCodingOptions,
   type TabularEnvLike,
+  tableTensor,
   tabularCoding,
   unit,
   type WorkingTables,
@@ -116,7 +132,37 @@ const argmaxAt = (Q: Float64Array, s: number, c: Context): number => {
   return legal.find((a) => (Q[s * c.nA + a] ?? -Infinity) === top) ?? 0
 }
 
-interface ControlSpec<O, G extends TabularState> {
+/** What a learning step of a tabular control agent can report. */
+export interface TabularLearnChannels {
+  readonly 'learn/q-values': TensorSteps<'float64'>
+  readonly 'learn/visits': TensorSteps<'int32'>
+  readonly 'learn/td-error': RealSteps
+  readonly 'learn/epsilon': RealSteps
+}
+
+const tabularLearnChannels: ChannelTable<TabularLearnChannels> = {
+  'learn/q-values': stepChannels.float64('the value of every action in every state', 'states', 'actions'),
+  'learn/visits': stepChannels.int32('the real updates of every state-action pair so far', 'states', 'actions'),
+  'learn/td-error': stepChannels.real('TD error of the last update (of an earlier step while one waits)'),
+  'learn/epsilon': stepChannels.real('exploration rate'),
+}
+
+/** What lies behind an action of a tabular control agent. */
+export interface TabularActChannels {
+  readonly 'act/state': CountSteps
+  readonly 'act/values': TensorSteps<'float64'>
+  readonly 'act/probabilities': TensorSteps<'float64'>
+  readonly 'act/explored': CountSteps
+}
+
+const tabularActChannels: ChannelTable<TabularActChannels> = {
+  'act/state': stepChannels.integer('the row of the table the observation is coded to'),
+  'act/values': stepChannels.float64('the value of each action in that state', 'actions'),
+  'act/probabilities': stepChannels.float64('the probability of each action under the behaviour policy', 'actions'),
+  'act/explored': stepChannels.integer('1 for an action drawn at random, 0 for one of largest value'),
+}
+
+interface ControlSpec<O, G extends TabularState, L> {
   readonly name: string
   readonly env: TabularEnvLike<O>
   readonly options: TabularOptions<O>
@@ -126,12 +172,18 @@ interface ControlSpec<O, G extends TabularState> {
   readonly defaults?: { readonly alpha?: StepSize; readonly epsilon?: Rate }
   extend(base: TabularState): G
   update(state: G, t: Coded, key: Key, ctx: Context): G
-  /** The behaviour policy (default epsilon-greedy on `Q` with random tie-breaking). */
-  act?(state: G, s: number, key: Key, ctx: Context): number
+  /** Whether the next action is drawn from all the actions whatever their values (exploring starts). */
+  startsAnywhere?(state: G): boolean
   stats?(state: G): Readonly<Record<string, number>>
+  /** The learn channels, those of every control agent among them. */
+  readonly channels: ChannelTable<L>
+  /** The learn channels after a step; `shared` reads those of every control agent. */
+  report(state: G, shared: LearnReport<TabularLearnChannels>): LearnReport<L>
 }
 
-function controlAgent<O, G extends TabularState>(spec: ControlSpec<O, G>): Agent<G, O, number> {
+function controlAgent<O, G extends TabularState, L extends PerStep<L>>(
+  spec: ControlSpec<O, G, L>,
+): ObservableAgent<G, O, number, L, TabularActChannels> {
   const coding: TabularCoding<O> = tabularCoding(spec.env, spec.options, spec.name)
   const { nStates: nS, nActions: nA } = coding
   const o = spec.options
@@ -165,7 +217,7 @@ function controlAgent<O, G extends TabularState>(spec: ControlSpec<O, G>): Agent
     }
     return code
   }
-  return {
+  return observableAgent<G, O, number, L, TabularActChannels>({
     name: spec.name,
     config: {
       nStates: nS,
@@ -191,13 +243,34 @@ function controlAgent<O, G extends TabularState>(spec: ControlSpec<O, G>): Agent
         episodes: 0,
         tdError: 0,
       }),
-    act: (s, obs, k) => {
+    channels: { learn: spec.channels, act: tabularActChannels },
+    decide: (s, obs, k, step) => {
       const code = check(coding.encode(obs))
       const c = ctx(s)
-      return spec.act === undefined
-        ? epsilonGreedyRow(s.Q, code, nA, c.epsilon, k, legal?.(code))
-        : spec.act(s, code, k, c)
+      const anywhere = spec.startsAnywhere?.(s) === true
+      return {
+        action: step('action', () =>
+          anywhere ? randomIndex(foldIn(k, 3), nA) : epsilonGreedyRow(s.Q, code, nA, c.epsilon, k, legal?.(code)),
+        ),
+        channels: {
+          'act/state': step('act/state', () => code),
+          'act/values': step('act/values', () => fromVector(row(s.Q, code, nA))),
+          'act/probabilities': step('act/probabilities', () => {
+            if (anywhere) return full([nA], 1 / nA)
+            const among = legal === undefined ? {} : { legal: legal(code) }
+            return fromVector(epsilonGreedyProbabilities(row(s.Q, code, nA), c.epsilon, { ties: 'random', ...among }))
+          }),
+          'act/explored': step('act/explored', () => Number(anywhere || explores(c.epsilon, k))),
+        },
+      }
     },
+    report: (s) =>
+      spec.report(s, {
+        'learn/q-values': () => tableTensor(s.Q, nS, nA),
+        'learn/visits': () => countTensor(s.visits, nS, nA),
+        'learn/td-error': () => s.tdError,
+        'learn/epsilon': () => ctx(s).epsilon,
+      }),
     greedy: (s, obs) => argmaxAt(s.Q, check(coding.encode(obs)), ctx(s)),
     learn: (s, t: Transition<O, number>, k) => {
       const coded: Coded = {
@@ -212,7 +285,7 @@ function controlAgent<O, G extends TabularState>(spec: ControlSpec<O, G>): Agent
       return { ...next, steps: s.steps + 1, episodes: s.episodes + (t.terminated || t.truncated ? 1 : 0) }
     },
     stats: (s) => ({ epsilon: ctx(s).epsilon, tdError: s.tdError, ...(spec.stats === undefined ? {} : spec.stats(s)) }),
-  }
+  })
 }
 
 // ------------------------------------------------------------------------------------- one-step TD control
@@ -236,12 +309,27 @@ function controlAgent<O, G extends TabularState>(spec: ControlSpec<O, G>): Agent
  * const s = agent.learn(agent.init(key(0)), { observation: 36, action: 0, reward: -1, nextObservation: 24, terminated: false, truncated: false }, key(1))
  * s.Q[36 * 4] // => -0.5
  * ```
+ *
+ * @example
+ * ```ts
+ * import { qLearning } from 'omai-engine/agents'
+ * import { cliffWalking } from 'omai-engine/environments'
+ * import { key } from 'omai-engine/random'
+ * import { toFlat } from 'omai-engine/tensor'
+ * const agent = qLearning(cliffWalking.create(), { epsilon: 0 }).withObservables({ act: { 'act/probabilities': true } })
+ * toFlat(agent.query(agent.init(key(0)), 36, key(1)).observed['act/probabilities']) // => [0.25, 0.25, 0.25, 0.25]
+ * ```
  */
-export function qLearning<O>(env: TabularEnvLike<O>, options: TabularOptions<O> = {}): Agent<TabularState, O, number> {
-  return controlAgent<O, TabularState>({
+export function qLearning<O>(
+  env: TabularEnvLike<O>,
+  options: TabularOptions<O> = {},
+): ObservableAgent<TabularState, O, number, TabularLearnChannels, TabularActChannels> {
+  return controlAgent<O, TabularState, TabularLearnChannels>({
     name: 'qLearning',
     env,
     options,
+    channels: tabularLearnChannels,
+    report: (_, shared) => shared,
     extend: (b) => b,
     update: (s, t, _k, c) => {
       const target = t.r + (t.terminated ? 0 : c.gamma * bestAt(s.Q, t.s2, c))
@@ -279,11 +367,16 @@ export interface SarsaState extends TabularState {
  * agent.learn(agent.init(key(0)), t, key(1)).previous // => { s: 36, a: 0, r: -1, s2: 24 }
  * ```
  */
-export function sarsa<O>(env: TabularEnvLike<O>, options: TabularOptions<O> = {}): Agent<SarsaState, O, number> {
-  return controlAgent<O, SarsaState>({
+export function sarsa<O>(
+  env: TabularEnvLike<O>,
+  options: TabularOptions<O> = {},
+): ObservableAgent<SarsaState, O, number, TabularLearnChannels, TabularActChannels> {
+  return controlAgent<O, SarsaState, TabularLearnChannels>({
     name: 'sarsa',
     env,
     options,
+    channels: tabularLearnChannels,
+    report: (_, shared) => shared,
     extend: (b) => b,
     update: (s, t, _k, c) => {
       const w = workingTables(s)
@@ -333,11 +426,13 @@ export interface ExpectedSarsaOptions<O> extends TabularOptions<O> {
 export function expectedSarsa<O>(
   env: TabularEnvLike<O>,
   options: ExpectedSarsaOptions<O> = {},
-): Agent<TabularState, O, number> {
-  return controlAgent<O, TabularState>({
+): ObservableAgent<TabularState, O, number, TabularLearnChannels, TabularActChannels> {
+  return controlAgent<O, TabularState, TabularLearnChannels>({
     name: 'expectedSarsa',
     env,
     options,
+    channels: tabularLearnChannels,
+    report: (_, shared) => shared,
     config: { targetEpsilon: options.targetEpsilon ?? 'behaviour' },
     extend: (b) => b,
     update: (s, t, _k, c) => {
@@ -399,7 +494,7 @@ export interface NStepSarsaState extends TabularState {
 export function nStepSarsa<O>(
   env: TabularEnvLike<O>,
   options: NStepSarsaOptions<O> = {},
-): Agent<NStepSarsaState, O, number> {
+): ObservableAgent<NStepSarsaState, O, number, TabularLearnChannels, TabularActChannels> {
   const n = options.n ?? 4
   if (!(Number.isInteger(n) && n >= 1)) throw new OmaiError('value', 'nStepSarsa: n must be a positive integer')
   const expected = options.expected ?? false
@@ -429,10 +524,12 @@ export function nStepSarsa<O>(
     }
     return last
   }
-  return controlAgent<O, NStepSarsaState>({
+  return controlAgent<O, NStepSarsaState, TabularLearnChannels>({
     name: 'nStepSarsa',
     env,
     options,
+    channels: tabularLearnChannels,
+    report: (_, shared) => shared,
     config: { n, expected },
     extend: (b) => ({ ...b, window: [] }),
     update: (s, t, _k, c) => {
@@ -505,20 +602,19 @@ export interface MonteCarloState extends TabularState {
 export function monteCarloControl<O>(
   env: TabularEnvLike<O>,
   options: MonteCarloOptions<O> = {},
-): Agent<MonteCarloState, O, number> {
+): ObservableAgent<MonteCarloState, O, number, TabularLearnChannels, TabularActChannels> {
   const everyVisit = options.everyVisit ?? false
   const es = options.exploringStarts ?? false
-  return controlAgent<O, MonteCarloState>({
+  return controlAgent<O, MonteCarloState, TabularLearnChannels>({
     name: 'monteCarloControl',
     env,
     options,
+    channels: tabularLearnChannels,
+    report: (_, shared) => shared,
     defaults: { alpha: 'sample-average', epsilon: es ? 0 : 0.1 },
     config: { everyVisit, exploringStarts: es },
     extend: (b) => ({ ...b, episode: [] }),
-    act: (s, code, k, c) =>
-      es && s.episode.length === 0
-        ? randomIndex(foldIn(k, 3), c.nA)
-        : epsilonGreedyRow(s.Q, code, c.nA, c.epsilon, k, c.legal?.(code)),
+    startsAnywhere: (s) => es && s.episode.length === 0,
     update: (s, t, _k, c) => {
       const episode = [...s.episode, { s: t.s, a: t.a, r: t.r, s2: t.s2 }]
       if (!(t.terminated || t.truncated)) return { ...s, episode }
@@ -559,6 +655,11 @@ export interface SarsaLambdaOptions<O> extends TabularOptions<O> {
   readonly trace?: 'accumulating' | 'replacing'
 }
 
+/** What a learning step of {@link sarsaLambda} can report. */
+export interface SarsaLambdaLearnChannels extends TabularLearnChannels {
+  readonly 'learn/traces': TensorSteps<'float64'>
+}
+
 /** The state of {@link sarsaLambda}: the table, the eligibility traces and the transition waiting for `a'`. */
 export interface SarsaLambdaState extends SarsaState {
   readonly z: Float64Array
@@ -586,7 +687,7 @@ export interface SarsaLambdaState extends SarsaState {
 export function sarsaLambda<O>(
   env: TabularEnvLike<O>,
   options: SarsaLambdaOptions<O> = {},
-): Agent<SarsaLambdaState, O, number> {
+): ObservableAgent<SarsaLambdaState, O, number, SarsaLambdaLearnChannels, TabularActChannels> {
   const lambda = options.lambda ?? 0.9
   const kind = options.trace ?? 'accumulating'
   const process = (
@@ -611,11 +712,20 @@ export function sarsaLambda<O>(
     }
     return delta
   }
-  return controlAgent<O, SarsaLambdaState>({
+  return controlAgent<O, SarsaLambdaState, SarsaLambdaLearnChannels>({
     name: 'sarsaLambda',
     env,
     options,
     config: { lambda, trace: kind },
+    channels: {
+      ...tabularLearnChannels,
+      'learn/traces': stepChannels.float64(
+        'the eligibility of every state-action pair carried to the next step (zero once an episode ends)',
+        'states',
+        'actions',
+      ),
+    },
+    report: (s, shared) => ({ ...shared, 'learn/traces': () => tableTensor(s.z, s.nStates, s.nActions) }),
     extend: (b) => ({ ...b, z: new Float64Array(b.Q.length) }),
     update: (s, t, _k, c) => {
       const Q = s.Q.slice()
@@ -647,6 +757,12 @@ export interface DoubleQState extends TabularState {
   readonly QB: Float64Array
 }
 
+/** What a learning step of {@link doubleQLearning} can report. */
+export interface DoubleQLearnChannels extends TabularLearnChannels {
+  readonly 'learn/q-a': TensorSteps<'float64'>
+  readonly 'learn/q-b': TensorSteps<'float64'>
+}
+
 /**
  * Double Q-learning (van Hasselt 2010; Sutton and Barto, section 6.7): two independent estimates; each step a fair
  * coin (`uniform(foldIn(key, 0)) < 0.5`) picks one to update, with the action chosen by that estimate and evaluated by
@@ -669,11 +785,21 @@ export interface DoubleQState extends TabularState {
 export function doubleQLearning<O>(
   env: TabularEnvLike<O>,
   options: TabularOptions<O> = {},
-): Agent<DoubleQState, O, number> {
-  return controlAgent<O, DoubleQState>({
+): ObservableAgent<DoubleQState, O, number, DoubleQLearnChannels, TabularActChannels> {
+  return controlAgent<O, DoubleQState, DoubleQLearnChannels>({
     name: 'doubleQLearning',
     env,
     options,
+    channels: {
+      ...tabularLearnChannels,
+      'learn/q-a': stepChannels.float64('the first of the two estimates', 'states', 'actions'),
+      'learn/q-b': stepChannels.float64('the second of the two estimates', 'states', 'actions'),
+    },
+    report: (s, shared) => ({
+      ...shared,
+      'learn/q-a': () => tableTensor(s.QA, s.nStates, s.nActions),
+      'learn/q-b': () => tableTensor(s.QB, s.nStates, s.nActions),
+    }),
     extend: (b) => ({ ...b, QA: b.Q.slice(), QB: b.Q.slice() }),
     update: (s, t, k, c) => {
       const useA = unit(foldIn(k, 0)) < 0.5
@@ -755,6 +881,13 @@ export interface DynaQState extends TabularState {
   readonly model: TabularModel
 }
 
+/** What a learning step of {@link dynaQ} can report. */
+export interface DynaQLearnChannels extends TabularLearnChannels {
+  readonly 'learn/model-size': CountSteps
+}
+
+const modelSizeChannel = stepChannels.integer('state-action pairs in the learned model')
+
 /**
  * Dyna-Q (Sutton and Barto, section 8.2): Q-learning from real experience, a deterministic model of the last outcome of
  * each tried pair, and `planningSteps` Q-learning updates per real step on pairs sampled uniformly from the model.
@@ -775,15 +908,20 @@ export interface DynaQState extends TabularState {
  * agent.learn(agent.init(key(0)), t, key(1)).model.observed // => [144]
  * ```
  */
-export function dynaQ<O>(env: TabularEnvLike<O>, options: DynaQOptions<O> = {}): Agent<DynaQState, O, number> {
+export function dynaQ<O>(
+  env: TabularEnvLike<O>,
+  options: DynaQOptions<O> = {},
+): ObservableAgent<DynaQState, O, number, DynaQLearnChannels, TabularActChannels> {
   const planning = options.planningSteps ?? 10
   const kappa = options.kappa ?? 0
-  return controlAgent<O, DynaQState>({
+  return controlAgent<O, DynaQState, DynaQLearnChannels>({
     name: kappa > 0 ? 'dynaQPlus' : 'dynaQ',
     env,
     options,
     config: { planningSteps: planning, kappa },
     metrics: { modelSize: { description: 'state-action pairs in the learned model' } },
+    channels: { ...tabularLearnChannels, 'learn/model-size': modelSizeChannel },
+    report: (s, shared) => ({ ...shared, 'learn/model-size': () => s.model.observed.length }),
     extend: (b) => ({ ...b, model: emptyModel(b.Q.length) }),
     update: (s, t, k, c) => {
       const real = t.r + (t.terminated ? 0 : c.gamma * bestAt(s.Q, t.s2, c))
@@ -835,6 +973,19 @@ export interface SweepEntry {
   readonly pair: number
 }
 
+/** What a learning step of {@link prioritizedSweeping} can report. */
+export interface PrioritizedSweepingLearnChannels extends TabularLearnChannels {
+  readonly 'learn/model-size': CountSteps
+  readonly 'learn/queue-size': CountSteps
+}
+
+/** The pairs waiting in the queue: those with a current priority. */
+const queueSize = (s: { readonly queued: Float64Array }): number => {
+  let n = 0
+  for (const x of s.queued) if (x > 0) n += 1
+  return n
+}
+
 /** The state of {@link prioritizedSweeping}: the table, the model, predecessors and the priority queue. */
 export interface PrioritizedSweepingState extends TabularState {
   readonly model: TabularModel
@@ -874,15 +1025,25 @@ const sweepOrder = (x: SweepEntry, y: SweepEntry): number => y.priority - x.prio
 export function prioritizedSweeping<O>(
   env: TabularEnvLike<O>,
   options: PrioritizedSweepingOptions<O> = {},
-): Agent<PrioritizedSweepingState, O, number> {
+): ObservableAgent<PrioritizedSweepingState, O, number, PrioritizedSweepingLearnChannels, TabularActChannels> {
   const planning = options.planningSteps ?? 10
   const theta = options.theta ?? 1e-4
-  return controlAgent<O, PrioritizedSweepingState>({
+  return controlAgent<O, PrioritizedSweepingState, PrioritizedSweepingLearnChannels>({
     name: 'prioritizedSweeping',
     env,
     options,
     config: { planningSteps: planning, theta },
     metrics: { queueSize: { description: 'pairs waiting in the priority queue' } },
+    channels: {
+      ...tabularLearnChannels,
+      'learn/model-size': modelSizeChannel,
+      'learn/queue-size': stepChannels.integer('pairs waiting in the priority queue'),
+    },
+    report: (s, shared) => ({
+      ...shared,
+      'learn/model-size': () => s.model.observed.length,
+      'learn/queue-size': () => queueSize(s),
+    }),
     extend: (b) => ({
       ...b,
       model: emptyModel(b.Q.length),
@@ -930,11 +1091,7 @@ export function prioritizedSweeping<O>(
       }
       return { ...s, Q, visits, tdError: delta, model, predecessors, queue: q.toArray(), queued }
     },
-    stats: (s) => {
-      let n = 0
-      for (const x of s.queued) if (x > 0) n += 1
-      return { queueSize: n }
-    },
+    stats: (s) => ({ queueSize: queueSize(s) }),
   })
 }
 
@@ -987,13 +1144,39 @@ export interface TdStep {
   readonly alpha: number
 }
 
-function predictionAgent<O>(
+/** What a learning step of a tabular prediction agent can report. */
+export interface TdLearnChannels {
+  readonly 'learn/values': TensorSteps<'float64'>
+  readonly 'learn/visits': TensorSteps<'int32'>
+  readonly 'learn/td-error': RealSteps
+}
+
+const tdLearnChannels: ChannelTable<TdLearnChannels> = {
+  'learn/values': stepChannels.float64('the value of every state', 'states'),
+  'learn/visits': stepChannels.int32('the visits of every state so far', 'states'),
+  'learn/td-error': stepChannels.real('TD error of the last update (of an earlier step while one waits)'),
+}
+
+/** What lies behind an action of a tabular prediction agent; the action itself follows the given policy. */
+export interface TdActChannels {
+  readonly 'act/state': CountSteps
+  readonly 'act/value': RealSteps
+}
+
+const tdActChannels: ChannelTable<TdActChannels> = {
+  'act/state': stepChannels.integer('the row of the table the observation is coded to'),
+  'act/value': stepChannels.real('the value learnt so far for that state'),
+}
+
+function predictionAgent<O, L extends PerStep<L>>(
   name: string,
   env: TabularEnvLike<O>,
   options: TdOptions<O>,
   config: Readonly<Record<string, Json>>,
+  channels: ChannelTable<L>,
+  report: (state: TdState, shared: LearnReport<TdLearnChannels>) => LearnReport<L>,
   update: (s: TdState, t: Coded, alpha: number, gamma: number) => TdState,
-): Agent<TdState, O, number> {
+): ObservableAgent<TdState, O, number, L, TdActChannels> {
   const coding = tabularCoding(env, options, name)
   const { nStates: nS, nActions: nA } = coding
   const gamma = options.gamma ?? 0.99
@@ -1011,7 +1194,7 @@ function predictionAgent<O>(
     }
     return probs.length - 1
   }
-  return {
+  return observableAgent<TdState, O, number, L, TdActChannels>({
     name,
     config: {
       nStates: nS,
@@ -1031,7 +1214,20 @@ function predictionAgent<O>(
       episodes: 0,
       tdError: 0,
     }),
-    act: (_, obs, k) => pick(obs, k),
+    channels: { learn: channels, act: tdActChannels },
+    decide: (s, obs, k, step) => {
+      const state = step('state', () => coding.encode(obs))
+      return {
+        action: step('action', () => pick(obs, k)),
+        channels: { 'act/state': state, 'act/value': step('act/value', () => s.V[state()] ?? 0) },
+      }
+    },
+    report: (s) =>
+      report(s, {
+        'learn/values': () => tableTensor(s.V, nS),
+        'learn/visits': () => countTensor(s.visits, nS),
+        'learn/td-error': () => s.tdError,
+      }),
     greedy: (_, obs) =>
       policy !== undefined && typeof policy !== 'function'
         ? argmaxOf(policy[coding.encode(obs)] ?? [0])
@@ -1050,7 +1246,7 @@ function predictionAgent<O>(
       return { ...next, steps: s.steps + 1, episodes: s.episodes + (t.terminated || t.truncated ? 1 : 0) }
     },
     stats: (s) => ({ tdError: s.tdError }),
-  }
+  })
 }
 
 /**
@@ -1073,11 +1269,15 @@ function predictionAgent<O>(
  * agent.learn(agent.init(key(0)), t, key(1)).V[0] // => 0.5
  * ```
  */
-export function td0<O>(env: TabularEnvLike<O>, options: TdOptions<O> = {}): Agent<TdState, O, number> {
-  return predictionAgent('td0', env, options, {}, (s, t, alpha, gamma) => {
+export function td0<O>(
+  env: TabularEnvLike<O>,
+  options: TdOptions<O> = {},
+): ObservableAgent<TdState, O, number, TdLearnChannels, TdActChannels> {
+  const update = (s: TdState, t: Coded, alpha: number, gamma: number): TdState => {
     const delta = t.r + (t.terminated ? 0 : gamma * (s.V[t.s2] ?? 0)) - (s.V[t.s] ?? 0)
     return { ...s, V: withEntry(s.V, t.s, (s.V[t.s] ?? 0) + alpha * delta), tdError: delta }
-  })
+  }
+  return predictionAgent('td0', env, options, {}, tdLearnChannels, (_, shared) => shared, update)
 }
 
 /** Options of {@link tdLambda}. */
@@ -1086,6 +1286,11 @@ export interface TdLambdaOptions<O> extends TdOptions<O> {
   readonly lambda?: number
   /** Accumulating (default), replacing, or dutch traces (true online TD(lambda)). */
   readonly trace?: TraceKind
+}
+
+/** What a learning step of {@link tdLambda} can report. */
+export interface TdLambdaLearnChannels extends TdLearnChannels {
+  readonly 'learn/traces': TensorSteps<'float64'>
 }
 
 /**
@@ -1110,10 +1315,21 @@ export interface TdLambdaOptions<O> extends TdOptions<O> {
  * agent.learn(agent.init(key(0)), t, key(1)).V[0] // => 0.5
  * ```
  */
-export function tdLambda<O>(env: TabularEnvLike<O>, options: TdLambdaOptions<O> = {}): Agent<TdState, O, number> {
+export function tdLambda<O>(
+  env: TabularEnvLike<O>,
+  options: TdLambdaOptions<O> = {},
+): ObservableAgent<TdState, O, number, TdLambdaLearnChannels, TdActChannels> {
   const lambda = options.lambda ?? 0.9
   const kind = options.trace ?? 'accumulating'
-  return predictionAgent('tdLambda', env, options, { lambda, trace: kind }, (s, t, alpha, gamma) => {
+  const channels: ChannelTable<TdLambdaLearnChannels> = {
+    ...tdLearnChannels,
+    'learn/traces': stepChannels.float64('the eligibility that weighted the last update, per state', 'states'),
+  }
+  const report = (s: TdState, shared: LearnReport<TdLearnChannels>): LearnReport<TdLambdaLearnChannels> => ({
+    ...shared,
+    'learn/traces': () => tableTensor(s.lastTraces ?? new Float64Array(s.nStates), s.nStates),
+  })
+  const update = (s: TdState, t: Coded, alpha: number, gamma: number): TdState => {
     const V = s.V.slice()
     const z = s.z === undefined ? new Float64Array(V.length) : s.z.slice()
     const v = V[t.s] ?? 0
@@ -1136,7 +1352,8 @@ export function tdLambda<O>(env: TabularEnvLike<O>, options: TdLambdaOptions<O> 
     }
     const ended = t.terminated || t.truncated
     return { ...s, V, z: ended ? new Float64Array(V.length) : z, lastTraces: z, vOld: ended ? 0 : v2, tdError: delta }
-  })
+  }
+  return predictionAgent('tdLambda', env, options, { lambda, trace: kind }, channels, report, update)
 }
 
 /** Options of {@link nStepTd}. */
@@ -1170,11 +1387,14 @@ export interface NStepTdOptions<O> extends TdOptions<O> {
  * agent.learn(agent.init(key(0)), t, key(1)).window?.length // => 1
  * ```
  */
-export function nStepTd<O>(env: TabularEnvLike<O>, options: NStepTdOptions<O>): Agent<TdState, O, number> {
+export function nStepTd<O>(
+  env: TabularEnvLike<O>,
+  options: NStepTdOptions<O>,
+): ObservableAgent<TdState, O, number, TdLearnChannels, TdActChannels> {
   const n = options.n
   if (!((Number.isInteger(n) && n >= 1) || n === Number.POSITIVE_INFINITY))
     throw new OmaiError('value', 'nStepTd: n must be a positive integer or Infinity')
-  return predictionAgent('nStepTd', env, options, { n: Number.isFinite(n) ? n : 'Infinity' }, (s, t, alpha, gamma) => {
+  const update = (s: TdState, t: Coded, alpha: number, gamma: number): TdState => {
     const V = s.V.slice()
     // Move the value of the oldest step of `steps` towards its return, bootstrapping from `boot` after the last one.
     const update = (steps: readonly TdStep[], boot: number): number => {
@@ -1208,7 +1428,9 @@ export function nStepTd<O>(env: TabularEnvLike<O>, options: NStepTdOptions<O>): 
       window = []
     }
     return { ...s, V, tdError: delta, window }
-  })
+  }
+  const config = { n: Number.isFinite(n) ? n : 'Infinity' }
+  return predictionAgent('nStepTd', env, options, config, tdLearnChannels, (_, shared) => shared, update)
 }
 
 // ------------------------------------------------------------------------------------------------- inspection

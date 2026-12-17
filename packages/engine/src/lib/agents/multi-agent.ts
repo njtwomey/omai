@@ -14,10 +14,16 @@ import { foldIn, type Key, key as makeKey, uniform } from '../random/index.ts'
 import {
   type AecEnv,
   type Agent,
+  type AgentObserved,
+  type AgentRecording,
+  actAndRecord,
   aecSingleAgentView,
   behaviourPolicy,
   type Env,
   greedyPolicyOf,
+  learnAndRecord,
+  type NoAgentChannels,
+  type ObservableAgent,
   type ParallelEnv,
   type PerAgent,
   type Policy,
@@ -29,15 +35,22 @@ import type { Space } from '../space/index.ts'
 import { fromStorage, softmax, toFlat, type Value } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelChoices,
   type ChannelTable,
   type CountSteps,
   channels,
+  defaultLogContext,
   divergedIfNotFinite,
+  type LogContext,
   type ObservationOf,
   type RealSteps,
   type RunOptions,
+  recordedRun,
   runAlgorithm,
+  type StepContext,
   stepChannels,
+  type WrittenChoices,
+  withContract,
 } from '../trace/index.ts'
 import { actionCount, gradientNormMetric, gradientStep, rowsTensor } from './_common.ts'
 import {
@@ -53,7 +66,7 @@ import {
   type TabularQOptions,
   tabularQ,
 } from './_multi-agent.ts'
-import { type DqnOptions, type DqnState, dqn } from './value-based.ts'
+import { type DqnActChannels, type DqnLearnChannels, type DqnOptions, type DqnState, dqn } from './value-based.ts'
 
 /** What a multi-agent learner needs from an environment: its agents and their spaces (any `ParallelEnv`). */
 export interface MultiAgentSpaces {
@@ -358,11 +371,39 @@ export const selfPlayChannels: ChannelTable<SelfPlayChannels> = {
 }
 
 /**
+ * A learner's switched-on channels written into the run of the loop that trains it, at the learner's own step count
+ * (`before` steps were taken earlier), and not into the run of one generation's training.
+ */
+function onRunOf<G, O, A>(
+  recording: AgentRecording<G, O, A>,
+  ctx: Pick<StepContext, 'run' | 'wants'>,
+  before: number,
+): AgentRecording<G, O, A> {
+  // Training takes one decision and one learning step per environment step: the steps learnt say which one this is.
+  let learnt = 0
+  const here = (): Pick<LogContext, 'wants' | 'log'> => ({
+    wants: (path) => ctx.wants(path),
+    log: defaultLogContext(ctx.run, before + learnt + 1).log,
+  })
+  return {
+    ...recording,
+    act: (agent, state, observation, key) => recording.act(agent, state, observation, key, here()),
+    learn: (agent, state, transition, key) => {
+      const next = recording.learn(agent, state, transition, key, here())
+      learnt += 1
+      return next
+    },
+  }
+}
+
+/**
  * Self-play against a pool of past selves (as in fictitious-play-style league training): each generation picks an
  * opponent snapshot (the latest with probability `latestProbability`, otherwise uniformly from the pool), trains the
  * single-agent learner for `stepsPerGeneration` steps in the one-seat view of the game with every other seat played
  * by that snapshot (`aecSingleAgentView` for turn-based games, `singleAgentView` for simultaneous ones), and then
- * adds the learner to the pool. Records the mean training return per generation.
+ * adds the learner to the pool. Records the mean training return per generation. The typed channels an observable
+ * learner has switched on are written into this run at the learner's own step count, 1 to
+ * `generations * stepsPerGeneration`; the decisions of the frozen opponents are not.
  *
  * @param env - The game (turn-based or simultaneous).
  * @param learner - A single-agent learner for the seat's observations and actions (DQN, tabular, ...).
@@ -399,15 +440,17 @@ export function selfPlayAlgorithm<G, S, O, A>(
       A
     >
   }
+  const { recording } = learner
+  const schema = channels({
+    metrics: {
+      meanReturn: { description: selfPlayChannels.meanReturn.description, direction: 'higher' },
+      opponent: { description: selfPlayChannels.opponent.description },
+    },
+  })
   return {
     name: `selfPlay:${learner.name}`,
     config: { env: env.spec.id, learner: learner.config, stepsPerGeneration: steps, poolSize, latest } as Json,
-    schema: channels({
-      metrics: {
-        meanReturn: { description: selfPlayChannels.meanReturn.description, direction: 'higher' },
-        opponent: { description: selfPlayChannels.opponent.description },
-      },
-    }),
+    schema: recording === undefined ? schema : withContract(schema, recording.sources),
     // A game may give -Infinity for a forbidden move or a loss; only a mean that is not a number is a lost generation.
     done: (s) => (Number.isNaN(s.meanReturn) ? 'diverged' : undefined),
     reason: (_s, _t, status) => (status === 'diverged' ? 'the mean return of a generation is not a number' : undefined),
@@ -422,16 +465,17 @@ export function selfPlayAlgorithm<G, S, O, A>(
       const seat = seats[s.generation % seats.length] ?? first
       const opponent = s.pool[index] as G
       const current = s.learner
-      const trained = trainAgent(
-        viewFor(seat, opponent),
-        { ...learner, init: () => current },
-        {
-          maxSteps: steps,
-          key: foldIn(ctx.key, 1),
-          checkpoints: false,
-          parent: ctx.run,
-        },
-      )
+      const seated: Agent<G, O, A> = {
+        ...learner,
+        init: () => current,
+        ...(recording === undefined ? {} : { recording: onRunOf(recording, ctx, s.generation * steps) }),
+      }
+      const trained = trainAgent(viewFor(seat, opponent), seated, {
+        maxSteps: steps,
+        key: foldIn(ctx.key, 1),
+        checkpoints: false,
+        parent: ctx.run,
+      })
       return {
         learner: trained.agent,
         pool: [...s.pool, trained.agent].slice(-poolSize),
@@ -458,7 +502,8 @@ export interface SelfPlayResult<G> {
 }
 
 /**
- * Train a learner by self-play against snapshots of itself (see {@link selfPlayAlgorithm}).
+ * Train a learner by self-play against snapshots of itself (see {@link selfPlayAlgorithm}). For an
+ * {@link ObservableAgent} the result has `observed`: the channels switched on, a series each over all the generations.
  *
  * @param env - The game.
  * @param learner - The single-agent learner.
@@ -473,11 +518,21 @@ export interface SelfPlayResult<G> {
  * selfPlay(matrixGame.create({ rounds: 5 }), policyAgent(() => 1), { generations: 2, stepsPerGeneration: 5 }).state.meanReturn // => 5
  * ```
  */
+export function selfPlay<G, S, O, A, L, Q, LC, QC>(
+  env: AecEnv<S, O, A> | ParallelEnv<S, O, A>,
+  learner: ObservableAgent<G, O, A, L, Q, LC, QC>,
+  options?: SelfPlayOptions & { readonly generations?: number } & Partial<Omit<RunOptions, 'maxSteps'>>,
+): SelfPlayResult<G> & { readonly observed: AgentObserved<L, Q, LC, QC> }
+export function selfPlay<G, S, O, A>(
+  env: AecEnv<S, O, A> | ParallelEnv<S, O, A>,
+  learner: Agent<G, O, A>,
+  options?: SelfPlayOptions & { readonly generations?: number } & Partial<Omit<RunOptions, 'maxSteps'>>,
+): SelfPlayResult<G>
 export function selfPlay<G, S, O, A>(
   env: AecEnv<S, O, A> | ParallelEnv<S, O, A>,
   learner: Agent<G, O, A>,
   options: SelfPlayOptions & { readonly generations?: number } & Partial<Omit<RunOptions, 'maxSteps'>> = {},
-): SelfPlayResult<G> {
+): SelfPlayResult<G> & { readonly observed?: Readonly<Record<string, unknown>> } {
   const {
     generations,
     seed: _seed,
@@ -489,11 +544,21 @@ export function selfPlay<G, S, O, A>(
     start: _s,
     ...rest
   } = options
-  const result = runAlgorithm(selfPlayAlgorithm(env, learner, rest), {
-    ...runOptions(options),
-    maxSteps: generations ?? 10,
-  })
-  return { learner: result.state.learner, pool: result.state.pool, state: result.state, runId: result.runId }
+  const algorithm = selfPlayAlgorithm(env, learner, rest)
+  const settings = { ...runOptions(options), maxSteps: generations ?? 10 }
+  const { recording } = learner
+  const result =
+    recording === undefined
+      ? { ...runAlgorithm(algorithm, settings), observed: {} }
+      : recordedRun(algorithm, recording.table, recording.logs, settings)
+  return {
+    // An observable agent with nothing switched on has an empty record of it, as its type says.
+    ...('withObservables' in learner ? { observed: result.observed } : {}),
+    learner: result.state.learner,
+    pool: result.state.pool,
+    state: result.state,
+    runId: result.runId,
+  }
 }
 
 // ---------------------------------------------------------------------------------------- fictitious self-play
@@ -509,6 +574,33 @@ export interface FictitiousSelfPlayOptions extends DqnOptions {
   readonly reservoirSize?: number
   readonly averageBatchSize?: number
   readonly averageUpdates?: number
+  /**
+   * The channels of each player's best response to record, as `dqn(...).withObservables` takes them (default none).
+   * They are written under the player's name (`player_0/learn/loss`), at the player's own learning step; there is an
+   * `act/...` value only for the decisions the best response made, not those of the average policy.
+   */
+  readonly observe?: {
+    readonly learn?: ChannelChoices<DqnLearnChannels>
+    readonly act?: ChannelChoices<DqnActChannels>
+  }
+}
+
+/** The channels of each player's best response, by player: those switched on (`LC` and `QC`), a series each. */
+export type PlayersObserved<LC, QC> = Readonly<Record<string, AgentObserved<DqnLearnChannels, DqnActChannels, LC, QC>>>
+
+/** Entries of one player, under the player's name. */
+const underPlayers = <T>(players: readonly string[], entries: Readonly<Record<string, T>>): Record<string, T> =>
+  Object.fromEntries(
+    players.flatMap((p) => Object.entries(entries).map(([name, entry]) => [`${p}/${name}`, entry] as const)),
+  )
+
+/** A log context whose paths are those of one player, writing at one of the player's steps. */
+function playersLog(ctx: StepContext, player: string, step: number): Pick<LogContext, 'wants' | 'log'> {
+  const at = defaultLogContext(ctx.run, step)
+  return {
+    wants: (path) => ctx.wants(`${player}/${path}`),
+    log: (path, value) => at.log(`${player}/${path}`, value),
+  }
 }
 
 /** One player's state in neural fictitious self-play. */
@@ -547,8 +639,9 @@ function fspModel<S>(env: AecEnv<S, readonly number[], number>, options: Fictiti
   const net = mlp([size, ...(options.averageHidden ?? [64]), nActions], {
     key: foldIn(options.key ?? makeKey(0), 77),
   })
+  const best = dqn({ observationSpace, actionSpace }, options)
   return {
-    best: dqn({ observationSpace, actionSpace }, options),
+    best: options.observe === undefined ? best : best.withObservables(options.observe),
     averageApply: (p, x) => net.apply(p as typeof net.params, x),
     averageParams: net.params,
     size,
@@ -602,7 +695,8 @@ export const fictitiousSelfPlayChannels: ChannelTable<FictitiousSelfPlayChannels
  * a reservoir of its best response's own actions, so it tracks the average of past best responses: fictitious play
  * in sample-based form. In each episode a player plays its best response (epsilon-greedy) with the anticipatory
  * probability `eta` and its average policy otherwise; the average policy approaches a Nash equilibrium in two-player
- * zero-sum games. Records the players' returns and average-policy losses.
+ * zero-sum games. Records the players' returns and average-policy losses, and the channels of the best responses
+ * named in `options.observe`.
  *
  * @param env - A turn-based game with number-array observations (Kuhn and Leduc poker's information states).
  * @param options - DQN options for the best responses, `eta`, and the average network and reservoir.
@@ -631,20 +725,22 @@ export function fictitiousSelfPlayAlgorithm<S>(
     string,
     { observation: readonly number[]; action: number; reward: number } | undefined
   > => ({})
+  const { recording } = model.best
+  const schema = channels({
+    metrics: {
+      averageLoss: {
+        description: fictitiousSelfPlayChannels.averageLoss.description,
+        direction: 'lower',
+        quantity: 'objective',
+      },
+      gradientNorm: gradientNormMetric,
+      firstPlayerReturn: { description: fictitiousSelfPlayChannels.firstPlayerReturn.description },
+    },
+  })
   return {
     name: 'fictitiousSelfPlay',
     config: { env: env.spec.id, eta, reservoirSize: capacity, averageBatchSize: batch } as Json,
-    schema: channels({
-      metrics: {
-        averageLoss: {
-          description: fictitiousSelfPlayChannels.averageLoss.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        gradientNorm: gradientNormMetric,
-        firstPlayerReturn: { description: fictitiousSelfPlayChannels.firstPlayerReturn.description },
-      },
-    }),
+    schema: recording === undefined ? schema : withContract(schema, underPlayers(agents, recording.sources)),
     init: (k) => ({
       players: Object.fromEntries(
         agents.map((a, i) => [
@@ -682,7 +778,8 @@ export function fictitiousSelfPlayAlgorithm<S>(
           terminated,
           truncated: false,
         }
-        players[a] = { ...pl, br: model.best.learn(pl.br, t, k) }
+        const br = learnAndRecord(model.best, pl.br, t, k, playersLog(ctx, a, pl.br.steps + 1))
+        players[a] = { ...pl, br }
         last[a] = undefined
       }
       for (let t = 0; t < 10_000; t++) {
@@ -694,7 +791,9 @@ export function fictitiousSelfPlayAlgorithm<S>(
         const pl = players[mover] as FspPlayer
         let action: number
         if (modes[mover] === 'best') {
-          action = model.best.act(pl.br, observation, foldIn(kt, 1))
+          // The step that will learn from this decision is the player's next.
+          const log = playersLog(ctx, mover, pl.br.steps + 1)
+          action = actAndRecord(model.best, pl.br, observation, foldIn(kt, 1), log)
           players[mover] = { ...pl, reservoir: reservoirAdd(pl.reservoir, { observation, action }, foldIn(kt, 2)) }
         } else {
           const legal = env.legalActions?.(state, mover)
@@ -775,7 +874,8 @@ export interface FictitiousSelfPlayResult {
 
 /**
  * Train by neural fictitious self-play (see {@link fictitiousSelfPlayAlgorithm}) for a number of episodes; the
- * result exposes each player's average policy, the strategy that approaches equilibrium.
+ * result exposes each player's average policy, the strategy that approaches equilibrium. With `observe` it also has
+ * `observed`: the chosen channels of each player's best response.
  *
  * @param env - The turn-based game.
  * @param options - Algorithm options, `episodes` (default 1000) and run options.
@@ -789,10 +889,27 @@ export interface FictitiousSelfPlayResult {
  * r.averagePolicy('player_0', [1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]).length // => 2
  * ```
  */
+export function fictitiousSelfPlay<
+  S,
+  const U extends ChannelChoices<DqnLearnChannels> = NoAgentChannels,
+  const W extends ChannelChoices<DqnActChannels> = NoAgentChannels,
+>(
+  env: AecEnv<S, readonly number[], number>,
+  options: FictitiousSelfPlayOptions & { readonly episodes?: number } & Partial<Omit<RunOptions, 'maxSteps'>> & {
+      readonly observe: {
+        readonly learn?: WrittenChoices<U, DqnLearnChannels>
+        readonly act?: WrittenChoices<W, DqnActChannels>
+      }
+    },
+): FictitiousSelfPlayResult & { readonly observed: PlayersObserved<U, W> }
+export function fictitiousSelfPlay<S>(
+  env: AecEnv<S, readonly number[], number>,
+  options?: FictitiousSelfPlayOptions & { readonly episodes?: number } & Partial<Omit<RunOptions, 'maxSteps'>>,
+): FictitiousSelfPlayResult
 export function fictitiousSelfPlay<S>(
   env: AecEnv<S, readonly number[], number>,
   options: FictitiousSelfPlayOptions & { readonly episodes?: number } & Partial<Omit<RunOptions, 'maxSteps'>> = {},
-): FictitiousSelfPlayResult {
+): FictitiousSelfPlayResult & { readonly observed?: Readonly<Record<string, Readonly<Record<string, unknown>>>> } {
   const {
     episodes,
     seed: _seed,
@@ -805,16 +922,33 @@ export function fictitiousSelfPlay<S>(
     ...rest
   } = options
   const model = fspModel(env, rest)
-  const result = runAlgorithm(fictitiousSelfPlayAlgorithm(env, rest), {
-    ...runOptions(options),
-    maxSteps: episodes ?? 1000,
-  })
+  const algorithm = fictitiousSelfPlayAlgorithm(env, rest)
+  const settings = { ...runOptions(options), maxSteps: episodes ?? 1000 }
+  const { recording } = model.best
+  const players = env.possibleAgents
+  const result =
+    recording === undefined
+      ? { ...runAlgorithm(algorithm, settings), observed: {} }
+      : recordedRun(algorithm, underPlayers(players, recording.table), underPlayers(players, recording.logs), settings)
+  const written: Readonly<Record<string, unknown>> = result.observed
+  // Each player's channels under their own names, each still read from the tape when first asked for.
+  const ofPlayer = (player: string): Readonly<Record<string, unknown>> =>
+    Object.defineProperties(
+      {},
+      Object.fromEntries(
+        Object.keys(recording?.logs ?? {}).map((name) => [
+          name,
+          { enumerable: true, get: () => written[`${player}/${name}`] },
+        ]),
+      ),
+    )
   const params = (agent: string): ParamTree => {
     const p = result.state.players[agent]
     if (p === undefined) throw new OmaiError('value', `fictitiousSelfPlay: no agent ${agent}`)
     return p.average
   }
   return {
+    ...(rest.observe === undefined ? {} : { observed: Object.fromEntries(players.map((p) => [p, ofPlayer(p)])) }),
     state: result.state,
     averagePolicy: (agent, observation, legal) => averageProbabilities(model, params(agent), observation, legal),
     policy: (agent) => (o, k) => sampleIndex(k, averageProbabilities(model, params(agent), o)),
