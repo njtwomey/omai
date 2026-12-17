@@ -457,7 +457,8 @@ export interface PoincareState {
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const isA = [[1, 0], [2, 0], [3, 1], [4, 1]]
- * const { state } = runAlgorithm(poincareAlgorithm(isA, 5, { dimension: 2, epochs: 3, rate: 0.1 }, key(0)))
+ * const algorithm = poincareAlgorithm(isA, 5, { dimension: 2, epochs: 3, rate: 0.1 }, key(0))
+ * const { state } = runAlgorithm(algorithm, { maxSteps: 3 })
  * ;[state.epoch, state.loss.length] // => [3, 3]
  * ```
  */
