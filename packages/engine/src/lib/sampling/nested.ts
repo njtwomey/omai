@@ -282,7 +282,8 @@ export const nestedChannels: ChannelTable<NestedChannels> = {
  * of lowest likelihood, adds its share to the evidence (`X_{i-1} - X_i` with `X_i = exp(-i / n)`, the expected volume), and
  * replaces it by a draw from the prior restricted to the likelihood above that point's, taken by `innerSteps` slice sweeps or
  * random-walk moves from another live point (the width or covariance from the live points). It ends `converged` when the
- * live points could add less than `tolerance` to log Z. The state serialises, and every step's randomness comes from the
+ * live points could add less than `tolerance` to log Z, and `failed` when no point of positive likelihood has been found
+ * by the time the prior volume left is below the precision of a double (after `52 ln 2` removals per live point). The state serialises, and every step's randomness comes from the
  * step's key, so a resumed run is the uninterrupted one.
  *
  * @param prior - The prior (its draws and log density).
@@ -321,6 +322,14 @@ export function nestedAlgorithm(
     const v = logLikelihood(x)
     return Number.isNaN(v) ? Number.NEGATIVE_INFINITY : v
   }
+  // A plateau of zero likelihood excludes nothing, so its removals shrink the recorded volume without shrinking the true
+  // one. Past this many of them the volume left is below the precision of a double (exp(-t / n) < 2^-52): anything found
+  // later would be weighted by a volume that means nothing, so the run has no evidence to give.
+  const hopeless = Math.ceil(52 * Math.LN2 * n)
+  const nothingFound = (s: NestedState): boolean =>
+    s.iteration >= hopeless &&
+    s.logZDead === Number.NEGATIVE_INFINITY &&
+    s.liveLogL.every((v) => v === Number.NEGATIVE_INFINITY)
   const spread = (live: Float64Array): { mean: Float64Array; sd: Float64Array } => {
     const mean = new Float64Array(dim)
     for (let i = 0; i < n; i++) for (let a = 0; a < dim; a++) mean[a] = (mean[a] ?? 0) + (live[i * dim + a] ?? 0) / n
@@ -444,10 +453,13 @@ export function nestedAlgorithm(
     done: (s) => {
       if (Number.isNaN(s.logZDead) || s.logZDead === Number.POSITIVE_INFINITY) return 'diverged'
       if (s.liveLogL.includes(Number.POSITIVE_INFINITY)) return 'diverged'
+      if (nothingFound(s)) return 'failed'
       return s.finished ? 'converged' : undefined
     },
     reason: (s, _, status) => {
       if (status === 'diverged') return 'the log likelihood or the log evidence is not finite'
+      if (status === 'failed')
+        return `every point drawn has zero likelihood after ${s.iteration} removals: there is no evidence to estimate`
       const top = s.liveLogL.reduce((a, b) => Math.max(a, b), Number.NEGATIVE_INFINITY)
       const left = logAddExp(s.logZDead, top + logVolumeAt(s.iteration, n)) - s.logZDead
       return toleranceStop('the live points could add less than the tolerance to log Z', left, tolerance)

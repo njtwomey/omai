@@ -157,6 +157,24 @@ describe('nested sampling as an algorithm', () => {
     expect(Math.abs(((logs['ns/logZ'] ?? []).at(-1) ?? Number.NaN) - gaussianTruth(y))).toBeLessThan(0.7)
   })
 
+  it('ends failed, and soon, when the likelihood is zero at every point drawn', () => {
+    const none = nestedAlgorithm(prior, () => Number.NEGATIVE_INFINITY, { numLive: 20 })
+    const run = runAlgorithm(none, { seed: 1, maxSteps: 100_000 })
+    expect(run.status).toBe('failed')
+    // 52 ln 2 removals per live point: the prior volume left is then below the precision of a double.
+    expect(run.steps).toBe(Math.ceil(52 * Math.LN2 * 20))
+    expect(none.reason?.(run.state, run.steps, run.status)).toContain('zero likelihood')
+  })
+
+  it('carries on when only part of the prior has zero likelihood', () => {
+    const half = nestedSampler(prior, (x) => ((x[0] ?? 0) > 0 ? logL(x) : Number.NEGATIVE_INFINITY), {
+      key: key(8),
+      numLive: 100,
+    })
+    expect(half.converged).toBe(true)
+    expect(Number.isFinite(half.logZ)).toBe(true)
+  })
+
   it('rejects bad options', () => {
     expect(() => nestedAlgorithm(prior, logL, { numLive: 1 })).toThrow(/live points/)
     expect(() => nestedAlgorithm(prior, logL, { tolerance: 0 })).toThrow(/tolerance/)
