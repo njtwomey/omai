@@ -15,7 +15,7 @@ import {
   summary,
 } from 'omai-engine/sampling'
 import { toFlat } from 'omai-engine/tensor'
-import { type Run, recorder, tracePolicy } from 'omai-engine/trace'
+import { filtered, type Run, recorder, tracePolicy } from 'omai-engine/trace'
 import { cartesian, contours, lines, points } from 'omai-render/charts'
 import { figure } from 'omai-render/figure'
 import type { Mode } from '../_shared/colours.ts'
@@ -76,8 +76,9 @@ export function run(): Outcome<Result> {
     numDraws: DRAWS,
     numIntegrationSteps: 12,
     init: [[-6, 3]],
-    tracer: tape,
-    policy: tracePolicy({ metrics: ['logDensity'], schedule: { every: 5 } }),
+    // The warm-up logs under `adapt/` as it steps, which the schedule does not thin, so the tape is thinned to match.
+    tracer: filtered(tape, (e) => e.type !== 'metric' || e.step % 5 === 0),
+    policy: tracePolicy({ metrics: ['logDensity', 'adapt/logDensity'], schedule: { every: 5 } }),
   })
   const xs = Array.from({ length: GRID }, (_, i) => X[0] + ((X[1] - X[0]) * i) / (GRID - 1))
   const ys = Array.from({ length: GRID }, (_, j) => Y[0] + ((Y[1] - Y[0]) * j) / (GRID - 1))

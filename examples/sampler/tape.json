@@ -74,6 +74,706 @@
       }
     },
     {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 0,
+      "name": "adapt/logDensity",
+      "value": -2.9836842176474105
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 0,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 10,
+      "name": "adapt/logDensity",
+      "value": -3.8075900903392323
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 10,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 20,
+      "name": "adapt/logDensity",
+      "value": -3.6217856129712245
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 20,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 30,
+      "name": "adapt/logDensity",
+      "value": -3.257106344422914
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 30,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 40,
+      "name": "adapt/logDensity",
+      "value": -3.4380786841239317
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 40,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 50,
+      "name": "adapt/logDensity",
+      "value": -3.2289001472425927
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 50,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 60,
+      "name": "adapt/logDensity",
+      "value": -4.819460156662878
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 60,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 70,
+      "name": "adapt/logDensity",
+      "value": -3.6021301531037424
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 70,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 80,
+      "name": "adapt/logDensity",
+      "value": -3.9286879527672944
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 80,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 90,
+      "name": "adapt/logDensity",
+      "value": -3.677917507213092
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 90,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 100,
+      "name": "adapt/logDensity",
+      "value": -4.556269147232068
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 100,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 110,
+      "name": "adapt/logDensity",
+      "value": -3.5879528328880697
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 110,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 120,
+      "name": "adapt/logDensity",
+      "value": -3.810636206277588
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 120,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 130,
+      "name": "adapt/logDensity",
+      "value": -3.4224518127536405
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 130,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 140,
+      "name": "adapt/logDensity",
+      "value": -3.1147936979027975
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 140,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 150,
+      "name": "adapt/logDensity",
+      "value": -3.0109925628730063
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 150,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 160,
+      "name": "adapt/logDensity",
+      "value": -5.705702567124615
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 160,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 170,
+      "name": "adapt/logDensity",
+      "value": -3.20436371385646
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 170,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 180,
+      "name": "adapt/logDensity",
+      "value": -3.437334687795885
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 180,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 190,
+      "name": "adapt/logDensity",
+      "value": -3.144741029751117
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 190,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 200,
+      "name": "adapt/logDensity",
+      "value": -4.167112429662992
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 200,
+      "name": "adapt/treeDepth",
+      "value": 5
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 210,
+      "name": "adapt/logDensity",
+      "value": -3.264859580444253
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 210,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 220,
+      "name": "adapt/logDensity",
+      "value": -4.458151477564748
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 220,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 230,
+      "name": "adapt/logDensity",
+      "value": -3.0419625145037186
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 230,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 240,
+      "name": "adapt/logDensity",
+      "value": -3.132537340136076
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 240,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 250,
+      "name": "adapt/logDensity",
+      "value": -3.4744195857474343
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 250,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 260,
+      "name": "adapt/logDensity",
+      "value": -3.1633780006942844
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 260,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 270,
+      "name": "adapt/logDensity",
+      "value": -3.923051791446111
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 270,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 280,
+      "name": "adapt/logDensity",
+      "value": -3.667257164423759
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 280,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 290,
+      "name": "adapt/logDensity",
+      "value": -3.22870264908019
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 290,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 300,
+      "name": "adapt/logDensity",
+      "value": -2.998172931242122
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 300,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 310,
+      "name": "adapt/logDensity",
+      "value": -3.2854004825189964
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 310,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 320,
+      "name": "adapt/logDensity",
+      "value": -3.100590584141479
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 320,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 330,
+      "name": "adapt/logDensity",
+      "value": -3.312109111321012
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 330,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 340,
+      "name": "adapt/logDensity",
+      "value": -5.159309366093874
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 340,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 350,
+      "name": "adapt/logDensity",
+      "value": -4.021790514782101
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 350,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 360,
+      "name": "adapt/logDensity",
+      "value": -3.2197901760611263
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 360,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 370,
+      "name": "adapt/logDensity",
+      "value": -3.4248889828339726
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 370,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 380,
+      "name": "adapt/logDensity",
+      "value": -3.4018245850377893
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 380,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 390,
+      "name": "adapt/logDensity",
+      "value": -3.4403026225153766
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 390,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 400,
+      "name": "adapt/logDensity",
+      "value": -3.0472132788771074
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 400,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 410,
+      "name": "adapt/logDensity",
+      "value": -5.163230651169006
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 410,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 420,
+      "name": "adapt/logDensity",
+      "value": -4.384326655435247
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 420,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 430,
+      "name": "adapt/logDensity",
+      "value": -5.33150045568132
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 430,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 440,
+      "name": "adapt/logDensity",
+      "value": -3.580046910192638
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 440,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 450,
+      "name": "adapt/logDensity",
+      "value": -4.485316941501344
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 450,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 460,
+      "name": "adapt/logDensity",
+      "value": -3.3332321840448884
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 460,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 470,
+      "name": "adapt/logDensity",
+      "value": -4.141321818485981
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 470,
+      "name": "adapt/treeDepth",
+      "value": 5
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 480,
+      "name": "adapt/logDensity",
+      "value": -4.6411631349922295
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 480,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 490,
+      "name": "adapt/logDensity",
+      "value": -3.364496876862007
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#1",
+      "step": 490,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
       "type": "end",
       "runId": "sampleChains:none/sampling/window-adaptation#1",
       "status": "completed",
@@ -617,6 +1317,706 @@
         "episodes": false,
         "frames": false
       }
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 0,
+      "name": "adapt/logDensity",
+      "value": -3.142844961862259
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 0,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 10,
+      "name": "adapt/logDensity",
+      "value": -3.351922083458684
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 10,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 20,
+      "name": "adapt/logDensity",
+      "value": -3.123526551426807
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 20,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 30,
+      "name": "adapt/logDensity",
+      "value": -3.7418315691261266
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 30,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 40,
+      "name": "adapt/logDensity",
+      "value": -3.1693771941456683
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 40,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 50,
+      "name": "adapt/logDensity",
+      "value": -3.0366261854999435
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 50,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 60,
+      "name": "adapt/logDensity",
+      "value": -3.754857809776003
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 60,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 70,
+      "name": "adapt/logDensity",
+      "value": -4.065541423870032
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 70,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 80,
+      "name": "adapt/logDensity",
+      "value": -3.0781463290999485
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 80,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 90,
+      "name": "adapt/logDensity",
+      "value": -4.166412075092339
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 90,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 100,
+      "name": "adapt/logDensity",
+      "value": -3.4314112367966403
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 100,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 110,
+      "name": "adapt/logDensity",
+      "value": -3.0493142195455802
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 110,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 120,
+      "name": "adapt/logDensity",
+      "value": -5.928437479689306
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 120,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 130,
+      "name": "adapt/logDensity",
+      "value": -3.2700857809303057
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 130,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 140,
+      "name": "adapt/logDensity",
+      "value": -5.034391031256062
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 140,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 150,
+      "name": "adapt/logDensity",
+      "value": -2.96588919887982
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 150,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 160,
+      "name": "adapt/logDensity",
+      "value": -3.4937078909730035
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 160,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 170,
+      "name": "adapt/logDensity",
+      "value": -3.201417840048302
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 170,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 180,
+      "name": "adapt/logDensity",
+      "value": -3.397183356883146
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 180,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 190,
+      "name": "adapt/logDensity",
+      "value": -3.03028184488363
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 190,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 200,
+      "name": "adapt/logDensity",
+      "value": -3.8663298007628164
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 200,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 210,
+      "name": "adapt/logDensity",
+      "value": -3.512364917234933
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 210,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 220,
+      "name": "adapt/logDensity",
+      "value": -3.7167880994149503
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 220,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 230,
+      "name": "adapt/logDensity",
+      "value": -4.157379866140111
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 230,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 240,
+      "name": "adapt/logDensity",
+      "value": -5.583101793657094
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 240,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 250,
+      "name": "adapt/logDensity",
+      "value": -3.7986879948696024
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 250,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 260,
+      "name": "adapt/logDensity",
+      "value": -4.259140917780391
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 260,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 270,
+      "name": "adapt/logDensity",
+      "value": -3.0646326105229775
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 270,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 280,
+      "name": "adapt/logDensity",
+      "value": -6.910083642860403
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 280,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 290,
+      "name": "adapt/logDensity",
+      "value": -3.0653897398631025
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 290,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 300,
+      "name": "adapt/logDensity",
+      "value": -3.1295496883203704
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 300,
+      "name": "adapt/treeDepth",
+      "value": 5
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 310,
+      "name": "adapt/logDensity",
+      "value": -3.022527634139653
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 310,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 320,
+      "name": "adapt/logDensity",
+      "value": -5.757661542986389
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 320,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 330,
+      "name": "adapt/logDensity",
+      "value": -4.8076051721718445
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 330,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 340,
+      "name": "adapt/logDensity",
+      "value": -3.1569782120896184
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 340,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 350,
+      "name": "adapt/logDensity",
+      "value": -4.016314380322038
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 350,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 360,
+      "name": "adapt/logDensity",
+      "value": -3.201975538625087
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 360,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 370,
+      "name": "adapt/logDensity",
+      "value": -4.28017594250084
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 370,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 380,
+      "name": "adapt/logDensity",
+      "value": -3.6601945297003993
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 380,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 390,
+      "name": "adapt/logDensity",
+      "value": -4.567001951634997
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 390,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 400,
+      "name": "adapt/logDensity",
+      "value": -3.2116237175198794
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 400,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 410,
+      "name": "adapt/logDensity",
+      "value": -3.2009213384242594
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 410,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 420,
+      "name": "adapt/logDensity",
+      "value": -3.9221947813755667
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 420,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 430,
+      "name": "adapt/logDensity",
+      "value": -3.201063496521655
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 430,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 440,
+      "name": "adapt/logDensity",
+      "value": -3.1061078592899527
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 440,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 450,
+      "name": "adapt/logDensity",
+      "value": -3.089777813862095
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 450,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 460,
+      "name": "adapt/logDensity",
+      "value": -3.629863043602553
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 460,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 470,
+      "name": "adapt/logDensity",
+      "value": -2.9733618670975623
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 470,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 480,
+      "name": "adapt/logDensity",
+      "value": -4.244237003648513
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 480,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 490,
+      "name": "adapt/logDensity",
+      "value": -3.153160092010181
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#3",
+      "step": 490,
+      "name": "adapt/treeDepth",
+      "value": 3
     },
     {
       "type": "end",
@@ -1164,6 +2564,706 @@
       }
     },
     {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 0,
+      "name": "adapt/logDensity",
+      "value": -3.1733393676668196
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 0,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 10,
+      "name": "adapt/logDensity",
+      "value": -5.200752157675552
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 10,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 20,
+      "name": "adapt/logDensity",
+      "value": -3.7649873378000906
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 20,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 30,
+      "name": "adapt/logDensity",
+      "value": -3.2994997556883323
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 30,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 40,
+      "name": "adapt/logDensity",
+      "value": -3.1887926472545804
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 40,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 50,
+      "name": "adapt/logDensity",
+      "value": -5.361628341622426
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 50,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 60,
+      "name": "adapt/logDensity",
+      "value": -2.991633027734217
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 60,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 70,
+      "name": "adapt/logDensity",
+      "value": -3.0588486245025845
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 70,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 80,
+      "name": "adapt/logDensity",
+      "value": -3.5850814367673736
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 80,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 90,
+      "name": "adapt/logDensity",
+      "value": -3.3693089600752097
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 90,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 100,
+      "name": "adapt/logDensity",
+      "value": -5.00765175315019
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 100,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 110,
+      "name": "adapt/logDensity",
+      "value": -3.3531059002388517
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 110,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 120,
+      "name": "adapt/logDensity",
+      "value": -3.8320936313452205
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 120,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 130,
+      "name": "adapt/logDensity",
+      "value": -2.967578030183579
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 130,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 140,
+      "name": "adapt/logDensity",
+      "value": -2.9485614122387145
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 140,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 150,
+      "name": "adapt/logDensity",
+      "value": -3.3187062845547186
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 150,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 160,
+      "name": "adapt/logDensity",
+      "value": -3.4335026682181065
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 160,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 170,
+      "name": "adapt/logDensity",
+      "value": -3.226043762502213
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 170,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 180,
+      "name": "adapt/logDensity",
+      "value": -3.8969581745308983
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 180,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 190,
+      "name": "adapt/logDensity",
+      "value": -3.21054590826049
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 190,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 200,
+      "name": "adapt/logDensity",
+      "value": -3.597753072918598
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 200,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 210,
+      "name": "adapt/logDensity",
+      "value": -4.09417591048631
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 210,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 220,
+      "name": "adapt/logDensity",
+      "value": -3.062528042065357
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 220,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 230,
+      "name": "adapt/logDensity",
+      "value": -3.922939895658369
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 230,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 240,
+      "name": "adapt/logDensity",
+      "value": -3.639314160865188
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 240,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 250,
+      "name": "adapt/logDensity",
+      "value": -3.9189214904785157
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 250,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 260,
+      "name": "adapt/logDensity",
+      "value": -3.2502916845029377
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 260,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 270,
+      "name": "adapt/logDensity",
+      "value": -4.621158157434284
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 270,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 280,
+      "name": "adapt/logDensity",
+      "value": -3.6755790405154647
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 280,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 290,
+      "name": "adapt/logDensity",
+      "value": -3.199567734044809
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 290,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 300,
+      "name": "adapt/logDensity",
+      "value": -3.529932411071071
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 300,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 310,
+      "name": "adapt/logDensity",
+      "value": -3.327600200655968
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 310,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 320,
+      "name": "adapt/logDensity",
+      "value": -4.003968243266035
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 320,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 330,
+      "name": "adapt/logDensity",
+      "value": -3.2157751279039837
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 330,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 340,
+      "name": "adapt/logDensity",
+      "value": -3.7703458900699025
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 340,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 350,
+      "name": "adapt/logDensity",
+      "value": -3.8858787939169783
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 350,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 360,
+      "name": "adapt/logDensity",
+      "value": -3.697098077659114
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 360,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 370,
+      "name": "adapt/logDensity",
+      "value": -2.9675104993268606
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 370,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 380,
+      "name": "adapt/logDensity",
+      "value": -4.972255727503198
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 380,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 390,
+      "name": "adapt/logDensity",
+      "value": -3.909397844476502
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 390,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 400,
+      "name": "adapt/logDensity",
+      "value": -4.12898168444744
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 400,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 410,
+      "name": "adapt/logDensity",
+      "value": -3.077234003003266
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 410,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 420,
+      "name": "adapt/logDensity",
+      "value": -3.1133909535658453
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 420,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 430,
+      "name": "adapt/logDensity",
+      "value": -3.2265627160401924
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 430,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 440,
+      "name": "adapt/logDensity",
+      "value": -3.6500504104969984
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 440,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 450,
+      "name": "adapt/logDensity",
+      "value": -3.320826713213034
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 450,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 460,
+      "name": "adapt/logDensity",
+      "value": -5.458493430248382
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 460,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 470,
+      "name": "adapt/logDensity",
+      "value": -3.2953162432412353
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 470,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 480,
+      "name": "adapt/logDensity",
+      "value": -3.3785949886678273
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 480,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 490,
+      "name": "adapt/logDensity",
+      "value": -3.8079870636527158
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#5",
+      "step": 490,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
       "type": "end",
       "runId": "sampleChains:none/sampling/window-adaptation#5",
       "status": "completed",
@@ -1707,6 +3807,706 @@
         "episodes": false,
         "frames": false
       }
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 0,
+      "name": "adapt/logDensity",
+      "value": -3.209299560086457
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 0,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 10,
+      "name": "adapt/logDensity",
+      "value": -3.355373860135417
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 10,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 20,
+      "name": "adapt/logDensity",
+      "value": -3.385965706112046
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 20,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 30,
+      "name": "adapt/logDensity",
+      "value": -2.945497950438789
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 30,
+      "name": "adapt/treeDepth",
+      "value": 5
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 40,
+      "name": "adapt/logDensity",
+      "value": -2.9419272626199082
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 40,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 50,
+      "name": "adapt/logDensity",
+      "value": -3.0101454570761415
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 50,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 60,
+      "name": "adapt/logDensity",
+      "value": -4.1984157777627935
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 60,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 70,
+      "name": "adapt/logDensity",
+      "value": -5.038702919407978
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 70,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 80,
+      "name": "adapt/logDensity",
+      "value": -3.8645042691776528
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 80,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 90,
+      "name": "adapt/logDensity",
+      "value": -5.796832167508517
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 90,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 100,
+      "name": "adapt/logDensity",
+      "value": -5.2172717185286235
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 100,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 110,
+      "name": "adapt/logDensity",
+      "value": -3.8428420666015937
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 110,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 120,
+      "name": "adapt/logDensity",
+      "value": -4.637589713190513
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 120,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 130,
+      "name": "adapt/logDensity",
+      "value": -3.4322151687712728
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 130,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 140,
+      "name": "adapt/logDensity",
+      "value": -3.013501652097418
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 140,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 150,
+      "name": "adapt/logDensity",
+      "value": -2.9485870329788724
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 150,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 160,
+      "name": "adapt/logDensity",
+      "value": -3.8138931170216184
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 160,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 170,
+      "name": "adapt/logDensity",
+      "value": -2.982268865357818
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 170,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 180,
+      "name": "adapt/logDensity",
+      "value": -3.9672334114227246
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 180,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 190,
+      "name": "adapt/logDensity",
+      "value": -3.3520740200913837
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 190,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 200,
+      "name": "adapt/logDensity",
+      "value": -3.291727316216894
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 200,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 210,
+      "name": "adapt/logDensity",
+      "value": -3.1401720705708134
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 210,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 220,
+      "name": "adapt/logDensity",
+      "value": -3.273841450382729
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 220,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 230,
+      "name": "adapt/logDensity",
+      "value": -4.0997514146715925
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 230,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 240,
+      "name": "adapt/logDensity",
+      "value": -3.5472422631389997
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 240,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 250,
+      "name": "adapt/logDensity",
+      "value": -5.367232857930599
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 250,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 260,
+      "name": "adapt/logDensity",
+      "value": -3.343338994941024
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 260,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 270,
+      "name": "adapt/logDensity",
+      "value": -3.540051461079553
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 270,
+      "name": "adapt/treeDepth",
+      "value": 5
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 280,
+      "name": "adapt/logDensity",
+      "value": -3.496593552007031
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 280,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 290,
+      "name": "adapt/logDensity",
+      "value": -3.5972531318947705
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 290,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 300,
+      "name": "adapt/logDensity",
+      "value": -4.962012812570354
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 300,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 310,
+      "name": "adapt/logDensity",
+      "value": -3.9867707553654244
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 310,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 320,
+      "name": "adapt/logDensity",
+      "value": -3.2202248870074754
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 320,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 330,
+      "name": "adapt/logDensity",
+      "value": -3.577566133535993
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 330,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 340,
+      "name": "adapt/logDensity",
+      "value": -4.1436846459214465
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 340,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 350,
+      "name": "adapt/logDensity",
+      "value": -5.512285795964575
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 350,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 360,
+      "name": "adapt/logDensity",
+      "value": -3.1410184366597647
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 360,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 370,
+      "name": "adapt/logDensity",
+      "value": -3.2866481121007682
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 370,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 380,
+      "name": "adapt/logDensity",
+      "value": -3.9374466828576837
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 380,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 390,
+      "name": "adapt/logDensity",
+      "value": -4.851998595364296
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 390,
+      "name": "adapt/treeDepth",
+      "value": 4
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 400,
+      "name": "adapt/logDensity",
+      "value": -3.407399322475995
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 400,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 410,
+      "name": "adapt/logDensity",
+      "value": -2.988566509169974
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 410,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 420,
+      "name": "adapt/logDensity",
+      "value": -4.385236184364796
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 420,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 430,
+      "name": "adapt/logDensity",
+      "value": -4.353312609171013
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 430,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 440,
+      "name": "adapt/logDensity",
+      "value": -3.8309352493588325
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 440,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 450,
+      "name": "adapt/logDensity",
+      "value": -3.0947263802143845
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 450,
+      "name": "adapt/treeDepth",
+      "value": 2
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 460,
+      "name": "adapt/logDensity",
+      "value": -3.732840476772454
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 460,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 470,
+      "name": "adapt/logDensity",
+      "value": -5.287455432577404
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 470,
+      "name": "adapt/treeDepth",
+      "value": 1
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 480,
+      "name": "adapt/logDensity",
+      "value": -7.211899767323219
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 480,
+      "name": "adapt/treeDepth",
+      "value": 3
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 490,
+      "name": "adapt/logDensity",
+      "value": -3.0879807259111485
+    },
+    {
+      "type": "metric",
+      "runId": "sampleChains:none/sampling/window-adaptation#7",
+      "step": 490,
+      "name": "adapt/treeDepth",
+      "value": 2
     },
     {
       "type": "end",
