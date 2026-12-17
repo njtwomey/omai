@@ -14,7 +14,7 @@ Part of [numerics](../numerics.md).
 - function `rescore`: Rescoring pass of binary-code retrieval. `src/lib/numerics/spatial/binary-codes.ts:148` `omai-engine/numerics/spatial`
 - function `unpackCodes`: Binary codes unpacked to plus or minus one coordinates. `src/lib/numerics/spatial/binary-codes.ts:84` `omai-engine/numerics/spatial`
 
-- algorithm `hnswAlgorithm`: HNSW index construction. `src/lib/numerics/spatial/graphs.ts:221` `omai-engine/numerics/spatial`
-- algorithm `nnDescentAlgorithm`: Approximate k-nearest-neighbour graph by NN-descent. `src/lib/numerics/spatial/graphs.ts:352` `omai-engine/numerics/spatial`
+- algorithm `hnswAlgorithm`: HNSW index construction. `src/lib/numerics/spatial/graphs.ts:253` `omai-engine/numerics/spatial`
+- algorithm `nnDescentAlgorithm`: Approximate k-nearest-neighbour graph by NN-descent. `src/lib/numerics/spatial/graphs.ts:402` `omai-engine/numerics/spatial`
 
 - structure `kdTree`: KD tree for nearest-neighbour and radius queries. `src/lib/numerics/spatial/trees.ts:407` `omai-engine/numerics/spatial`

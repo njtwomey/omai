@@ -15,36 +15,36 @@ Monte Carlo, BlackJAX and ArviZ style: log-density targets, Metropolis, Barker, 
 - function `importanceEstimate`: Unbiased importance sampling estimate with its standard error. `src/lib/sampling/importance.ts:129` `omai-engine/sampling`
 - function `importanceSampling`: Importance sampling from a proposal: weighted draws, evidence and ESS. `src/lib/sampling/importance.ts:211` `omai-engine/sampling`
 - function `logEvidence`: Log normalising constant from importance weights, with standard error. `src/lib/sampling/importance.ts:163` `omai-engine/sampling`
-- function `mclmcKernel`: Microcanonical Langevin Monte Carlo kernel: isokinetic dynamics, no accept step. `src/lib/sampling/mclmc.ts:127` `omai-engine/sampling`
-- function `nestedSampler`: Nested sampling: log evidence with error bar and weighted posterior sample. `src/lib/sampling/nested.ts:465` `omai-engine/sampling`
+- function `mclmcKernel`: Microcanonical Langevin Monte Carlo kernel: isokinetic dynamics, no accept step. `src/lib/sampling/mclmc.ts:131` `omai-engine/sampling`
+- function `nestedSampler`: Nested sampling: log evidence with error bar and weighted posterior sample. `src/lib/sampling/nested.ts:499` `omai-engine/sampling`
 - function `normaliseLogWeights`: Normalise log importance weights stably (a softmax). `src/lib/sampling/importance.ts:37` `omai-engine/sampling`
 - function `parallelTemperingKernel`: Parallel tempering (replica exchange) over any kernel, with swap statistics. `src/lib/sampling/tempering.ts:145` `omai-engine/sampling`
 - function `paretoKHat`: Pareto k-hat tail diagnostic of draws. `src/lib/sampling/importance.ts:447` `omai-engine/sampling`
 - function `paretoSmoothedWeights`: Pareto-smoothed importance weights (PSIS, as ArviZ). `src/lib/sampling/importance.ts:398` `omai-engine/sampling`
 - function `pseudoMarginalMetropolis`: Pseudo-marginal random-walk Metropolis on a noisy unbiased likelihood estimate. `src/lib/sampling/pmcmc.ts:61` `omai-engine/sampling`
-- function `randomWalkMetropolis`: Random-walk Metropolis kernel; Langevin kernels sit in langevin.ts. `src/lib/sampling/metropolis.ts:153` `omai-engine/sampling`
-- function `sampleChains`: Run several chains of any MCMC kernel. `src/lib/sampling/chains.ts:434` `omai-engine/sampling`
+- function `randomWalkMetropolis`: Random-walk Metropolis kernel; Langevin kernels sit in langevin.ts. `src/lib/sampling/metropolis.ts:165` `omai-engine/sampling`
+- function `sampleChains`: Run several chains of any MCMC kernel. `src/lib/sampling/chains.ts:474` `omai-engine/sampling`
 - function `selfNormalisedEstimate`: Self-normalised importance estimate with delta-method standard error and ESS. `src/lib/sampling/importance.ts:82` `omai-engine/sampling`
 - function `sghmcKernel`: Stochastic-gradient Hamiltonian Monte Carlo kernel with friction, for minibatch gradients. `src/lib/sampling/sghmc.ts:60` `omai-engine/sampling`
-- function `smcSampler`: Sequential Monte Carlo sampler with adaptive tempering. `src/lib/sampling/smc.ts:552` `omai-engine/sampling`
+- function `smcSampler`: Sequential Monte Carlo sampler with adaptive tempering. `src/lib/sampling/smc.ts:583` `omai-engine/sampling`
 - function `steppingStone`: Stepping-stone estimator of the evidence over a ladder of power posteriors. `src/lib/sampling/evidence.ts:411` `omai-engine/sampling`
 - function `stretchMoveKernel`: Affine-invariant ensemble sampler (stretch and differential moves), gradient-free. `src/lib/sampling/ensemble.ts:108` `omai-engine/sampling`
 - function `thermodynamicIntegration`: Thermodynamic integration of the mean log likelihood over a ladder of power posteriors. `src/lib/sampling/evidence.ts:375` `omai-engine/sampling`
 - function `weightDiagnostics`: Diagnostics of importance weights: ESS, largest weight, k-hat and its threshold. `src/lib/sampling/importance.ts:505` `omai-engine/sampling`
 
-- algorithm `adaptiveRejectionAlgorithm`: Adaptive rejection sampling. `src/lib/sampling/rejection.ts:454` `omai-engine/sampling`
-- algorithm `aisAlgorithm`: Annealed importance sampling. `src/lib/sampling/smc.ts:679` `omai-engine/sampling`
-- algorithm `mclmcAdaptationAlgorithm`: MCLMC tuning. `src/lib/sampling/mclmc.ts:276` `omai-engine/sampling`
-- algorithm `nestedAlgorithm`: Nested sampling, one live-point replacement per step, with evidence and error. `src/lib/sampling/nested.ts:271` `omai-engine/sampling`
-- algorithm `randomWalkAdaptationAlgorithm`: Random-walk Metropolis warm-up. `src/lib/sampling/metropolis.ts:385` `omai-engine/sampling`
-- algorithm `ratioOfUniformsAlgorithm`: Ratio-of-uniforms sampling. `src/lib/sampling/rejection.ts:697` `omai-engine/sampling`
-- algorithm `rejectionAlgorithm`: Rejection sampling. `src/lib/sampling/rejection.ts:199` `omai-engine/sampling`
-- algorithm `samplerAlgorithm`: Run any MCMC kernel as a steppable Algorithm. `src/lib/sampling/chains.ts:182` `omai-engine/sampling`
-- algorithm `smcAlgorithm`: Sequential Monte Carlo, one tempering step at a time. `src/lib/sampling/smc.ts:424` `omai-engine/sampling`
-- algorithm `svgdAlgorithm`: Stein variational gradient descent. `src/lib/sampling/langevin.ts:453` `omai-engine/sampling`
-- algorithm `varianceReductionAlgorithm`: Antithetic, control-variate and stratified Monte Carlo. `src/lib/sampling/variance-reduction.ts:667` `omai-engine/sampling`
+- algorithm `adaptiveRejectionAlgorithm`: Adaptive rejection sampling. `src/lib/sampling/rejection.ts:525` `omai-engine/sampling`
+- algorithm `aisAlgorithm`: Annealed importance sampling. `src/lib/sampling/smc.ts:736` `omai-engine/sampling`
+- algorithm `mclmcAdaptationAlgorithm`: MCLMC tuning. `src/lib/sampling/mclmc.ts:308` `omai-engine/sampling`
+- algorithm `nestedAlgorithm`: Nested sampling, one live-point replacement per step, with evidence and error. `src/lib/sampling/nested.ts:305` `omai-engine/sampling`
+- algorithm `randomWalkAdaptationAlgorithm`: Random-walk Metropolis warm-up. `src/lib/sampling/metropolis.ts:427` `omai-engine/sampling`
+- algorithm `ratioOfUniformsAlgorithm`: Ratio-of-uniforms sampling. `src/lib/sampling/rejection.ts:796` `omai-engine/sampling`
+- algorithm `rejectionAlgorithm`: Rejection sampling. `src/lib/sampling/rejection.ts:236` `omai-engine/sampling`
+- algorithm `samplerAlgorithm`: Run any MCMC kernel as a steppable Algorithm. `src/lib/sampling/chains.ts:222` `omai-engine/sampling`
+- algorithm `smcAlgorithm`: Sequential Monte Carlo, one tempering step at a time. `src/lib/sampling/smc.ts:455` `omai-engine/sampling`
+- algorithm `svgdAlgorithm`: Stein variational gradient descent. `src/lib/sampling/langevin.ts:482` `omai-engine/sampling`
+- algorithm `varianceReductionAlgorithm`: Antithetic, control-variate and stratified Monte Carlo. `src/lib/sampling/variance-reduction.ts:713` `omai-engine/sampling`
 
-- table `rejectionSamplers`: The exact samplers as one slot. `src/lib/sampling/rejection-options.ts:88` `omai-engine/sampling`
+- table `rejectionSamplers`: The exact samplers as one slot. `src/lib/sampling/rejection-options.ts:89` `omai-engine/sampling`
 
 ## sampling/diagnostics
 
@@ -57,10 +57,10 @@ MCMC diagnostics, as ArviZ, part of `omai-engine/sampling`: autocorrelation, R-h
 
 Hamiltonian Monte Carlo, BlackJAX and Stan style, part of `omai-engine/sampling`: symplectic integrators and Euclidean metrics, the HMC, NUTS and Riemannian HMC kernels, and Stan's windowed adaptation of step size and mass matrix, with ready-made multi-chain runners.
 
-- function `cheesKernel`: Jittered HMC for an ensemble of chains with a shared step size and trajectory length. `src/lib/sampling/hamiltonian/chees.ts:96` `omai-engine/sampling`
+- function `cheesKernel`: Jittered HMC for an ensemble of chains with a shared step size and trajectory length. `src/lib/sampling/hamiltonian/chees.ts:101` `omai-engine/sampling`
 - function `hmc`: Hamiltonian Monte Carlo chains. `src/lib/sampling/hamiltonian/hmc.ts:260` `omai-engine/sampling`
 - function `nuts`: No-U-Turn sampler chains. `src/lib/sampling/hamiltonian/nuts.ts:274` `omai-engine/sampling`
 
-- algorithm `cheesAdaptationAlgorithm`: ChEES-HMC warm-up adaptation. `src/lib/sampling/hamiltonian/chees.ts:275` `omai-engine/sampling`
-- algorithm `findReasonableStepSizeAlgorithm`: Heuristic initial HMC step size. `src/lib/sampling/hamiltonian/adaptation.ts:177` `omai-engine/sampling`
-- algorithm `windowAdaptationAlgorithm`: Stan-style windowed warm-up. `src/lib/sampling/hamiltonian/adaptation.ts:504` `omai-engine/sampling`
+- algorithm `cheesAdaptationAlgorithm`: ChEES-HMC warm-up adaptation. `src/lib/sampling/hamiltonian/chees.ts:312` `omai-engine/sampling`
+- algorithm `findReasonableStepSizeAlgorithm`: Heuristic initial HMC step size. `src/lib/sampling/hamiltonian/adaptation.ts:208` `omai-engine/sampling`
+- algorithm `windowAdaptationAlgorithm`: Stan-style windowed warm-up. `src/lib/sampling/hamiltonian/adaptation.ts:588` `omai-engine/sampling`

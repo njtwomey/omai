@@ -10,4 +10,4 @@ Part of [numerics](../numerics.md).
 - function `interp1d`: 1-D interpolation: linear, nearest, previous, next or spline. `src/lib/numerics/interpolate/grid.ts:444` `omai-engine/numerics/interpolate`
 - function `rbfInterpolator`: Radial-basis interpolation of scattered data. `src/lib/numerics/interpolate/scattered.ts:134` `omai-engine/numerics/interpolate`
 
-- algorithm `univariateSplineAlgorithm`: FITPACK smoothing spline by knot insertion. `src/lib/numerics/interpolate/smoothing.ts:223` `omai-engine/numerics/interpolate`
+- algorithm `univariateSplineAlgorithm`: FITPACK smoothing spline by knot insertion. `src/lib/numerics/interpolate/smoothing.ts:249` `omai-engine/numerics/interpolate`

@@ -8,7 +8,7 @@ Part of [message-passing](../message-passing.md).
 
 - module `run.ts` (file): The message-passing engine: one algorithm, slots for projection, schedule, damping, improper handling. `src/lib/message-passing/engine/run.ts:1` `omai-engine/message-passing`
 
-- algorithm `messagePassingAlgorithm`: The message-passing engine on a factor graph: projection, schedule, damping slots. `src/lib/message-passing/engine/run.ts:80` `omai-engine/message-passing`
+- algorithm `messagePassingAlgorithm`: The message-passing engine on a factor graph: projection, schedule, damping slots. `src/lib/message-passing/engine/run.ts:143` `omai-engine/message-passing`
 
 - structure `Projection`: The projection slot: moment matching, expected log, sum-product. `src/lib/message-passing/engine/projections.ts:18` `omai-engine/message-passing`
 

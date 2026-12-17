@@ -13,40 +13,40 @@ Part of [message-passing](../message-passing.md).
 - module `regions.ts` (file): Region graphs and generalised belief propagation: Bethe, Kikuchi and junction regions on discrete models. `src/lib/message-passing/algorithms/regions.ts:1` `omai-engine/message-passing`
 - module `stochastic.ts` (file): Stochastic and averaged EP: one averaged factor for N exchangeable data factors, memory independent of N. `src/lib/message-passing/algorithms/stochastic.ts:1` `omai-engine/message-passing`
 
-- function `alphaEpMethod`: The alpha-divergence method of a graph: an alpha knob beside the EP ones, typed tape. `src/lib/message-passing/algorithms/alpha.ts:141` `omai-engine/message-passing`
-- function `alphaProjection`: The alpha-divergence projection slot: alpha 1 is EP, toward 0 variational. `src/lib/message-passing/algorithms/alpha.ts:63` `omai-engine/message-passing`
-- function `ampDenoiser`: The AMP denoiser: posterior mean and derivative for a Gaussian or Bernoulli-Gaussian prior. `src/lib/message-passing/algorithms/amp.ts:81` `omai-engine/message-passing`
-- function `ampMethod`: The AMP method of a linear problem: the prior's kind and parameters as knobs, typed tape. `src/lib/message-passing/algorithms/amp.ts:494` `omai-engine/message-passing`
-- function `ampStateEvolution`: The state evolution of AMP: the predicted noise level of every iteration. `src/lib/message-passing/algorithms/amp.ts:164` `omai-engine/message-passing`
-- function `bpMethod`: The belief propagation method of a graph: knobs as a space, typed tape. `src/lib/message-passing/algorithms/named.ts:509` `omai-engine/message-passing`
-- function `ecMethod`: The expectation consistent method of a graph: knobs as a space, typed tape. `src/lib/message-passing/algorithms/consistent.ts:160` `omai-engine/message-passing`
-- function `epMethod`: The expectation propagation method of a graph: knobs as a space, typed tape. `src/lib/message-passing/algorithms/named.ts:463` `omai-engine/message-passing`
-- function `expectationConsistentGraph`: The factor graph of a Gaussian part times one-dimensional sites, for EC inference. `src/lib/message-passing/algorithms/consistent.ts:72` `omai-engine/message-passing`
-- function `messagePassingKnobs`: The knobs (a Space) and the typed tape of a message rule, with no graph. `src/lib/message-passing/algorithms/named.ts:440` `omai-engine/message-passing`
-- function `numericEpMethod`: The numeric EP method of a graph: a rule knob (quadrature, Gauss-Hermite, Laplace, sample, unscented). `src/lib/message-passing/algorithms/numerical.ts:107` `omai-engine/message-passing`
-- function `numericProjection`: The numerical projection slot: moment matching with a chosen numeric rule. `src/lib/message-passing/algorithms/numerical.ts:41` `omai-engine/message-passing`
-- function `powerEpMethod`: The power EP method of a graph: a power knob beside the EP ones, typed tape. `src/lib/message-passing/algorithms/power.ts:148` `omai-engine/message-passing`
-- function `regionBpMethod`: The generalised BP method of a model: regions (Bethe, Kikuchi, junction) as a knob, typed tape. `src/lib/message-passing/algorithms/regions.ts:757` `omai-engine/message-passing`
-- function `regionEvidence`: The Bethe/Kikuchi estimate of log Z from the beliefs of a region graph run. `src/lib/message-passing/algorithms/regions.ts:490` `omai-engine/message-passing`
-- function `regionGraph`: Build a region graph (Bethe, Kikuchi clusters, junction tree) with counting numbers. `src/lib/message-passing/algorithms/regions.ts:159` `omai-engine/message-passing`
+- function `alphaEpMethod`: The alpha-divergence method of a graph: an alpha knob beside the EP ones, typed tape. `src/lib/message-passing/algorithms/alpha.ts:223` `omai-engine/message-passing`
+- function `alphaProjection`: The alpha-divergence projection slot: alpha 1 is EP, toward 0 variational. `src/lib/message-passing/algorithms/alpha.ts:76` `omai-engine/message-passing`
+- function `ampDenoiser`: The AMP denoiser: posterior mean and derivative for a Gaussian or Bernoulli-Gaussian prior. `src/lib/message-passing/algorithms/amp.ts:87` `omai-engine/message-passing`
+- function `ampMethod`: The AMP method of a linear problem: the prior's kind and parameters as knobs, typed tape. `src/lib/message-passing/algorithms/amp.ts:524` `omai-engine/message-passing`
+- function `ampStateEvolution`: The state evolution of AMP: the predicted noise level of every iteration. `src/lib/message-passing/algorithms/amp.ts:170` `omai-engine/message-passing`
+- function `bpMethod`: The belief propagation method of a graph: knobs as a space, typed tape. `src/lib/message-passing/algorithms/named.ts:636` `omai-engine/message-passing`
+- function `ecMethod`: The expectation consistent method of a graph: knobs as a space, typed tape. `src/lib/message-passing/algorithms/consistent.ts:229` `omai-engine/message-passing`
+- function `epMethod`: The expectation propagation method of a graph: knobs as a space, typed tape. `src/lib/message-passing/algorithms/named.ts:588` `omai-engine/message-passing`
+- function `expectationConsistentGraph`: The factor graph of a Gaussian part times one-dimensional sites, for EC inference. `src/lib/message-passing/algorithms/consistent.ts:86` `omai-engine/message-passing`
+- function `messagePassingKnobs`: The knobs (a Space) and the typed tape of a message rule, with no graph. `src/lib/message-passing/algorithms/named.ts:565` `omai-engine/message-passing`
+- function `numericEpMethod`: The numeric EP method of a graph: a rule knob (quadrature, Gauss-Hermite, Laplace, sample, unscented). `src/lib/message-passing/algorithms/numerical.ts:179` `omai-engine/message-passing`
+- function `numericProjection`: The numerical projection slot: moment matching with a chosen numeric rule. `src/lib/message-passing/algorithms/numerical.ts:55` `omai-engine/message-passing`
+- function `powerEpMethod`: The power EP method of a graph: a power knob beside the EP ones, typed tape. `src/lib/message-passing/algorithms/power.ts:220` `omai-engine/message-passing`
+- function `regionBpMethod`: The generalised BP method of a model: regions (Bethe, Kikuchi, junction) as a knob, typed tape. `src/lib/message-passing/algorithms/regions.ts:801` `omai-engine/message-passing`
+- function `regionEvidence`: The Bethe/Kikuchi estimate of log Z from the beliefs of a region graph run. `src/lib/message-passing/algorithms/regions.ts:497` `omai-engine/message-passing`
+- function `regionGraph`: Build a region graph (Bethe, Kikuchi clusters, junction tree) with counting numbers. `src/lib/message-passing/algorithms/regions.ts:166` `omai-engine/message-passing`
 - function `runAnytime`: Run message passing under a time budget with periodic marginals snapshots. `src/lib/message-passing/algorithms/anytime.ts:75` `omai-engine/message-passing`
 - function `runAnytimeWith`: The anytime loop for any state with a snapshot: budget, clock, cancellation, resume. `src/lib/message-passing/algorithms/anytime.ts:100` `omai-engine/message-passing`
-- function `stochasticEpMethod`: The stochastic EP method of a graph: knobs as a space, typed tape. `src/lib/message-passing/algorithms/stochastic.ts:470` `omai-engine/message-passing`
-- function `vmpMethod`: The variational message passing method of a graph: knobs as a space, typed tape. `src/lib/message-passing/algorithms/named.ts:486` `omai-engine/message-passing`
+- function `stochasticEpMethod`: The stochastic EP method of a graph: knobs as a space, typed tape. `src/lib/message-passing/algorithms/stochastic.ts:509` `omai-engine/message-passing`
+- function `vmpMethod`: The variational message passing method of a graph: knobs as a space, typed tape. `src/lib/message-passing/algorithms/named.ts:612` `omai-engine/message-passing`
 
-- algorithm `alphaEpAlgorithm`: Alpha-divergence message passing: one alpha knob from EP (1) toward variational (0). `src/lib/message-passing/algorithms/alpha.ts:111` `omai-engine/message-passing`
-- algorithm `ampAlgorithm`: AMP for y = A x + w with an iid prior, with state evolution. `src/lib/message-passing/algorithms/amp.ts:376` `omai-engine/message-passing`
-- algorithm `bpAlgorithm`: Sum-product belief propagation on a factor graph of discrete variables. `src/lib/message-passing/algorithms/named.ts:335` `omai-engine/message-passing`
-- algorithm `ecAlgorithm`: Expectation consistent (adaptive TAP) inference: a Gaussian times 1-D sites. `src/lib/message-passing/algorithms/consistent.ts:141` `omai-engine/message-passing`
-- algorithm `epAlgorithm`: Expectation propagation on a factor graph of exponential families. `src/lib/message-passing/algorithms/named.ts:269` `omai-engine/message-passing`
-- algorithm `numericEpAlgorithm`: EP with numeric factors projected by quadrature, Laplace, sample or sigma-point rules. `src/lib/message-passing/algorithms/numerical.ts:86` `omai-engine/message-passing`
-- algorithm `powerEpAlgorithm`: Power and fractional EP: per-factor powers on the message-passing engine. `src/lib/message-passing/algorithms/power.ts:120` `omai-engine/message-passing`
-- algorithm `regionBpAlgorithm`: Generalised belief propagation on a region graph: Bethe, Kikuchi or junction regions. `src/lib/message-passing/algorithms/regions.ts:616` `omai-engine/message-passing`
-- algorithm `stochasticEpAlgorithm`: Stochastic (averaged) EP: one averaged site for N data factors, memory independent of N. `src/lib/message-passing/algorithms/stochastic.ts:298` `omai-engine/message-passing`
-- algorithm `stochasticVmpAlgorithm`: Stochastic natural-gradient VI over a factor graph: minibatch rows, global rate steps. `src/lib/message-passing/algorithms/stochastic-vmp.ts:302` `omai-engine/message-passing`
-- algorithm `structuredVmpAlgorithm`: Structured variational message passing: Gaussian groups updated jointly, keeping their correlation. `src/lib/message-passing/algorithms/structured.ts:309` `omai-engine/message-passing`
-- algorithm `trueskillThroughTimeAlgorithm`: TrueSkill through time: drifting skills over a match history by EP, one match per step. `src/lib/message-passing/algorithms/skills.ts:357` `omai-engine/message-passing`
-- algorithm `vmpAlgorithm`: Variational message passing on a factor graph of exponential families. `src/lib/message-passing/algorithms/named.ts:304` `omai-engine/message-passing`
+- algorithm `alphaEpAlgorithm`: Alpha-divergence message passing: one alpha knob from EP (1) toward variational (0). `src/lib/message-passing/algorithms/alpha.ts:190` `omai-engine/message-passing`
+- algorithm `ampAlgorithm`: AMP for y = A x + w with an iid prior, with state evolution. `src/lib/message-passing/algorithms/amp.ts:406` `omai-engine/message-passing`
+- algorithm `bpAlgorithm`: Sum-product belief propagation on a factor graph of discrete variables. `src/lib/message-passing/algorithms/named.ts:457` `omai-engine/message-passing`
+- algorithm `ecAlgorithm`: Expectation consistent (adaptive TAP) inference: a Gaussian times 1-D sites. `src/lib/message-passing/algorithms/consistent.ts:210` `omai-engine/message-passing`
+- algorithm `epAlgorithm`: Expectation propagation on a factor graph of exponential families. `src/lib/message-passing/algorithms/named.ts:333` `omai-engine/message-passing`
+- algorithm `numericEpAlgorithm`: EP with numeric factors projected by quadrature, Laplace, sample or sigma-point rules. `src/lib/message-passing/algorithms/numerical.ts:155` `omai-engine/message-passing`
+- algorithm `powerEpAlgorithm`: Power and fractional EP: per-factor powers on the message-passing engine. `src/lib/message-passing/algorithms/power.ts:189` `omai-engine/message-passing`
+- algorithm `regionBpAlgorithm`: Generalised belief propagation on a region graph: Bethe, Kikuchi or junction regions. `src/lib/message-passing/algorithms/regions.ts:657` `omai-engine/message-passing`
+- algorithm `stochasticEpAlgorithm`: Stochastic (averaged) EP: one averaged site for N data factors, memory independent of N. `src/lib/message-passing/algorithms/stochastic.ts:337` `omai-engine/message-passing`
+- algorithm `stochasticVmpAlgorithm`: Stochastic natural-gradient VI over a factor graph: minibatch rows, global rate steps. `src/lib/message-passing/algorithms/stochastic-vmp.ts:345` `omai-engine/message-passing`
+- algorithm `structuredVmpAlgorithm`: Structured variational message passing: Gaussian groups updated jointly, keeping their correlation. `src/lib/message-passing/algorithms/structured.ts:376` `omai-engine/message-passing`
+- algorithm `trueskillThroughTimeAlgorithm`: TrueSkill through time: drifting skills over a match history by EP, one match per step. `src/lib/message-passing/algorithms/skills.ts:384` `omai-engine/message-passing`
+- algorithm `vmpAlgorithm`: Variational message passing on a factor graph of exponential families. `src/lib/message-passing/algorithms/named.ts:423` `omai-engine/message-passing`
 
-- dataset `ampProblem`: A compressed-sensing problem (Gaussian matrix, sparse signal, noise) with its truth, for AMP. `src/lib/message-passing/algorithms/amp.ts:212` `omai-engine/message-passing`
+- dataset `ampProblem`: A compressed-sensing problem (Gaussian matrix, sparse signal, noise) with its truth, for AMP. `src/lib/message-passing/algorithms/amp.ts:218` `omai-engine/message-passing`
 - dataset `clutterProblem`: Minka's clutter problem: a mean with outliers, whose posterior is lumpy; seeded, with its truth. `src/lib/message-passing/algorithms/clutter.ts:68` `omai-engine/message-passing`

@@ -6,39 +6,39 @@ Causal inference from data: estimators of average treatment effects (regression 
 
 - structure `data.ts` (file): CausalData: covariates, binary treatment and outcome shared by estimators. `src/lib/causal/data.ts:1` `omai-engine/causal`
 
-- function `aipw`: Augmented inverse-probability-weighted treatment effect. `src/lib/causal/estimation.ts:558` `omai-engine/causal`
-- function `aipwFrom`: The AIPW estimate and its influence values from given nuisance predictions. `src/lib/causal/estimation.ts:498` `omai-engine/causal`
+- function `aipw`: Augmented inverse-probability-weighted treatment effect. `src/lib/causal/estimation.ts:562` `omai-engine/causal`
+- function `aipwFrom`: The AIPW estimate and its influence values from given nuisance predictions. `src/lib/causal/estimation.ts:502` `omai-engine/causal`
 - function `backdoorEffect`: Treatment effect adjusted for a back-door set from a graph. `src/lib/causal/graph.ts:70` `omai-engine/causal`
 - function `balanceTable`: Standardised mean differences of every covariate before and after weighting. `src/lib/causal/nuisance.ts:396` `omai-engine/causal`
-- function `causalForest`: A causal forest, grown to the end. `src/lib/causal/causal-forest.ts:300` `omai-engine/causal`
-- function `differenceInDifferences`: Difference-in-differences with event studies and synthetic control. `src/lib/causal/designs.ts:161` `omai-engine/causal`
-- function `doubleMachineLearning`: Double machine learning treatment effect with cross-fitting. `src/lib/causal/estimation.ts:886` `omai-engine/causal`
+- function `causalForest`: A causal forest, grown to the end. `src/lib/causal/causal-forest.ts:322` `omai-engine/causal`
+- function `differenceInDifferences`: Difference-in-differences with event studies and synthetic control. `src/lib/causal/designs.ts:166` `omai-engine/causal`
+- function `doubleMachineLearning`: Double machine learning treatment effect with cross-fitting. `src/lib/causal/estimation.ts:915` `omai-engine/causal`
 - function `drLearner`: The doubly robust DR-learner. `src/lib/causal/heterogeneous.ts:262` `omai-engine/causal`
 - function `eValue`: The E-value of an observed association. `src/lib/causal/sensitivity.ts:67` `omai-engine/causal`
-- function `entropyBalancing`: Entropy balancing estimate of a treatment effect. `src/lib/causal/balancing.ts:188` `omai-engine/causal`
-- function `eventStudy`: An event study. `src/lib/causal/designs.ts:358` `omai-engine/causal`
+- function `entropyBalancing`: Entropy balancing estimate of a treatment effect. `src/lib/causal/balancing.ts:208` `omai-engine/causal`
+- function `eventStudy`: An event study. `src/lib/causal/designs.ts:363` `omai-engine/causal`
 - function `frontdoorEffect`: The effect of a binary treatment through the front-door criterion. `src/lib/causal/graph.ts:225` `omai-engine/causal`
-- function `ipw`: Inverse probability weighting. `src/lib/causal/estimation.ts:181` `omai-engine/causal`
+- function `ipw`: Inverse probability weighting. `src/lib/causal/estimation.ts:185` `omai-engine/causal`
 - function `liml`: Limited-information maximum likelihood. `src/lib/causal/instrumental.ts:335` `omai-engine/causal`
 - function `matching`: Matching estimator of a treatment effect. `src/lib/causal/matching.ts:174` `omai-engine/causal`
 - function `omittedVariableBias`: Omitted-variable bias for a regression effect. `src/lib/causal/sensitivity.ts:352` `omai-engine/causal`
-- function `placeboInSpace`: The placebo-in-space test of a synthetic control. `src/lib/causal/designs.ts:680` `omai-engine/causal`
+- function `placeboInSpace`: The placebo-in-space test of a synthetic control. `src/lib/causal/designs.ts:709` `omai-engine/causal`
 - function `propensityScores`: The fitted propensity scores of every unit. `src/lib/causal/nuisance.ts:283` `omai-engine/causal`
 - function `rLearner`: The R-learner. `src/lib/causal/heterogeneous.ts:227` `omai-engine/causal`
 - function `refute`: Refute an estimator. `src/lib/causal/sensitivity.ts:531` `omai-engine/causal`
 - function `regressionDiscontinuity`: Regression discontinuity. `src/lib/causal/discontinuity.ts:220` `omai-engine/causal`
 - function `rosenbaumBounds`: Rosenbaum bounds for matched pairs with measured outcomes. `src/lib/causal/sensitivity.ts:127` `omai-engine/causal`
 - function `sLearner`: The S-learner. `src/lib/causal/heterogeneous.ts:85` `omai-engine/causal`
-- function `syntheticControl`: Synthetic control. `src/lib/causal/designs.ts:570` `omai-engine/causal`
+- function `syntheticControl`: Synthetic control. `src/lib/causal/designs.ts:575` `omai-engine/causal`
 - function `tLearner`: The T-learner: an outcome model per arm, the effect their difference. `src/lib/causal/heterogeneous.ts:146` `omai-engine/causal`
-- function `tmle`: Targeted maximum likelihood estimation of the ATE. `src/lib/causal/estimation.ts:667` `omai-engine/causal`
+- function `tmle`: Targeted maximum likelihood estimation of the ATE. `src/lib/causal/estimation.ts:671` `omai-engine/causal`
 - function `twoStageLeastSquares`: Two-stage least squares, the k-class estimator with kappa 1. `src/lib/causal/instrumental.ts:312` `omai-engine/causal`
-- function `twoWayFixedEffects`: The two-way fixed-effects regression. `src/lib/causal/designs.ts:226` `omai-engine/causal`
+- function `twoWayFixedEffects`: The two-way fixed-effects regression. `src/lib/causal/designs.ts:231` `omai-engine/causal`
 - function `upliftForest`: A bagged forest of uplift trees. `src/lib/causal/uplift-tree.ts:267` `omai-engine/causal`
 - function `upliftTree`: Grow an uplift tree. `src/lib/causal/uplift-tree.ts:201` `omai-engine/causal`
 - function `xLearner`: The X-learner. `src/lib/causal/heterogeneous.ts:179` `omai-engine/causal`
 
-- algorithm `causalForestAlgorithm`: Grow a causal forest, one tree per step. `src/lib/causal/causal-forest.ts:142` `omai-engine/causal`
-- algorithm `doubleMachineLearningAlgorithm`: Double machine learning as an algorithm with one cross-fitting fold per step. `src/lib/causal/estimation.ts:799` `omai-engine/causal`
-- algorithm `entropyBalancingAlgorithm`: Entropy-balancing weights for causal effects. `src/lib/causal/balancing.ts:122` `omai-engine/causal`
-- algorithm `placeboInSpaceAlgorithm`: Placebo-in-space test for synthetic control. `src/lib/causal/designs.ts:622` `omai-engine/causal`
+- algorithm `causalForestAlgorithm`: Grow a causal forest, one tree per step. `src/lib/causal/causal-forest.ts:164` `omai-engine/causal`
+- algorithm `doubleMachineLearningAlgorithm`: Double machine learning as an algorithm with one cross-fitting fold per step. `src/lib/causal/estimation.ts:825` `omai-engine/causal`
+- algorithm `entropyBalancingAlgorithm`: Entropy-balancing weights for causal effects. `src/lib/causal/balancing.ts:142` `omai-engine/causal`
+- algorithm `placeboInSpaceAlgorithm`: Placebo-in-space test for synthetic control. `src/lib/causal/designs.ts:649` `omai-engine/causal`
