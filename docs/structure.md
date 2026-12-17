@@ -4820,6 +4820,10 @@ modAL for active learning, diffprivlib and opacus for privacy
   over one linear output per target; the verbs of the kind, session and tape of the base. Without hidden layers the
   classifier is multinomial logistic regression (tested against `linear/multinomial`) and the regressor ridge
   regression (tested against the closed form).
+- `autoencoder.ts`: `autoencoder`, an encoder and a mirrored decoder (`mlp`, linear code and output) on the trainer
+  base, trained on the mean squared error of rebuilding each row; `hidden: []` is the linear autoencoder, held to PCA's
+  reconstruction error; `noise` (Gaussian) and `masking` make it a denoising autoencoder; `transform` and
+  `inverseTransform`; derived paths `ae/error` and `ae/code` on up to 256 rows, channels `query/code` and `query/error`.
 - `kan.ts`: `kanRegressor` and `kanClassifier`, Kolmogorov-Arnold networks (`nn/kan`) on the trainer base: widths, grid,
   degree, the edge family (`kanBases`), the base function (`kanBaseFunctions`), the knots (`splineKnots`), the optimiser
   and schedule as slots, and the paper's sparsification penalties (`lambdaL1`, `lambdaEntropy`, `lambdaCoef`) through the

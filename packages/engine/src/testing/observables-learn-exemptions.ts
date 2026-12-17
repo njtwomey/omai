@@ -251,6 +251,7 @@ export const exemptions: ObservableExemptions = {
     ['stabilitySelection', 0, 0, 0, 0],
     ['mlpClassifier', 1, 0, 0, 2],
     ['mlpRegressor', 1, 0, 0, 2],
+    ['autoencoder', 2, 0, 14, 2],
     ['kanClassifier', 1, 0, 0, 2],
     ['kanRegressor', 1, 0, 0, 2],
     ['progressiveKan', 1, 0, 0, 4],

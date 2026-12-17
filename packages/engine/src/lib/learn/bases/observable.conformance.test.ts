@@ -222,6 +222,13 @@ const ROWS: readonly ChannelRow[] = [
   row('mlpRegressor', () => learn.mlpRegressor({ hidden: [4], epochs: 2, batchSize: 10 }), values, {
     defaults: ['train/loss'],
   }),
+  // The trainer base answers `predicted` and `proba` alone, so a query has no `transformed`: the code is a channel, held
+  // to what `transform` returns.
+  row('autoencoder', () => learn.autoencoder({ code: 1, hidden: [3], epochs: 2, batchSize: 10 }), values, {
+    defaults: ['train/loss'],
+    answers: { predicted: 'predict' },
+    same: { transform: 'query/code' },
+  }),
   row('kanClassifier', () => learn.kanClassifier.with({ hidden: [2], epochs: 2, batchSize: 10 }), classes, {
     defaults: ['train/loss'],
   }),
