@@ -26,11 +26,12 @@ import {
   type WorldTask,
   windyGridWorld as windyWorld,
 } from '../worlds/index.ts'
+import type { GridEnv } from './grid-env.ts'
 
 export type { FrozenLakeOptions } from '../worlds/index.ts'
 
 /** How a grid environment is described and drawn: its spec fields and the picture's title, scale and extras. */
-interface GridEnvSpec {
+interface WorldEnvSpec {
   readonly id: string
   readonly description: string
   readonly title: string
@@ -48,14 +49,14 @@ interface GridEnvSpec {
  * A tabular environment from a world task: its transition model (`lib/worlds`, outcome for outcome gymnasium's `P`
  * table) as the model, drawn by `toScene` with the agent in its cell.
  */
-function worldEnv(t: WorldTask, spec: GridEnvSpec): Env<number, number, number> {
+function worldEnv(t: WorldTask, spec: WorldEnvSpec): GridEnv<number, number> {
   const m = transitionModel(t.world, t.rules, t.options)
   const cell = spec.cell ?? 64
   const render = (s: number): Scene => {
     const pic = toScene(t.world, { agent: m.state(s).cell, cell })
     return scene(pic.width, pic.height, [...pic.children, ...(spec.overlay ?? [])], { title: spec.title })
   }
-  return tabularEnv({
+  const env = tabularEnv({
     id: spec.id,
     description: spec.description,
     nStates: m.nStates,
@@ -74,6 +75,7 @@ function worldEnv(t: WorldTask, spec: GridEnvSpec): Env<number, number, number> 
     stateLabel: spec.stateLabel,
     actionLabel: spec.actionLabel,
   })
+  return { ...env, worldOf: () => t.world, cellOf: (s) => m.state(s).cell }
 }
 
 // ------------------------------------------------------------------------------------------------------- FrozenLake
@@ -452,7 +454,9 @@ export function makeKeyMaze(
     .flatMap((ch, i) => (ch === 'S' ? [i] : []))
   if (starts.length === 0) throw new OmaiError('value', 'keyMaze: the map has no start cell S')
   for (const s of starts) initial[s] = 1 / starts.length
-  return tabularEnv({
+  // The world of a state: once the key is held it is gone from the floor.
+  const worldOf = (s: number) => fromAscii(s >= cells ? map.map((row) => row.replaceAll('K', '.')) : map)
+  const env = tabularEnv({
     id: 'KeyMaze-v0',
     description: 'Fetch the key, open the door and reach the goal while avoiding traps.',
     nStates: 2 * cells,
@@ -460,16 +464,15 @@ export function makeKeyMaze(
     transitions,
     initial,
     render: (s) => {
-      const cell = s % cells
-      const held = s >= cells
-      const rows = held ? map.map((row) => row.replaceAll('K', '.')) : map
-      const pic = toScene(fromAscii(rows), { agent: cell, cell: 64 })
-      return scene(pic.width, pic.height, pic.children, { title: held ? 'KeyMaze (key held)' : 'KeyMaze' })
+      const pic = toScene(worldOf(s), { agent: s % cells, cell: 64 })
+      return scene(pic.width, pic.height, pic.children, { title: s >= cells ? 'KeyMaze (key held)' : 'KeyMaze' })
     },
     maxEpisodeSteps: 200,
     stateLabel: 'cell + cells * hasKey',
     actionLabel: 'up (0), right (1), down (2), left (3)',
   })
+  const grid: GridEnv<number, number> = { ...env, worldOf, cellOf: (s) => s % cells }
+  return grid
 }
 
 /**

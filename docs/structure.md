@@ -8594,7 +8594,11 @@ oracle: gymnasium and MinAtar (step-for-step dynamics), PettingZoo, OpenSpiel; s
 curves as loose references
 built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `scene`
 
-`rl/environments/` (each file exports `EnvDefinition`s; every environment has `render`)
+`rl/environments/` (each file exports `EnvDefinition`s; every environment has `render`; an episode as a list of
+scenes is `runEpisode(env, policy, key, { frames: true }).frames`)
+- `grid-env.ts`: `GridEnv`, what the grid environments add to the contract (`worldOf` and `cellOf`, so values, a
+  path or a policy can be laid over the picture), and `isGridEnv`: the grid worlds, the changing mazes, the procedural
+  mazes and Taxi.
 - `bandits.ts`: Bernoulli, Gaussian (the 10-armed testbed), contextual linear, adversarial and non-stationary bandits,
   with oracles for regret.
 - `gridworlds.ts`: grid world (AIMA 4 x 3 by default), cliff walking (and slippery), frozen lake (4 x 4, 8 x 8, random
@@ -8633,7 +8637,7 @@ built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `s
   worlds' `generateMaze` draws other random streams (every level would change) and thin-walled worlds, where these
   levels place keys and doors in the passages of a character grid.
 - `models.ts`: differentiable dynamics models of the control environments (`ControlModel`, matching each environment's
-  step), `linearize`, trajectory derivatives and rollouts, for LQR, MPC and model-based agents.
+  step and drawn as it draws), `linearize`, trajectory derivatives and rollouts, for LQR, MPC and model-based agents.
 
 `rl/agents/` (each file exports agents implementing the `Agent` contract)
 - `random.ts`: random and constant agents.
