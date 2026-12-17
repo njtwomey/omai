@@ -43,6 +43,13 @@ const smallGraphs = stackGraphs(
 // The rows of a query are whole graphs, so the queries are three-dimensional.
 const queryGraphs = smallGraphs as unknown as number[][]
 
+// A query of a link predictor is pairs of node indices.
+const somePairs = [
+  [0, 1],
+  [3, 4],
+  [0, 7],
+]
+
 /** Two cliques of four nodes joined by one edge, as an adjacency matrix. */
 const joined = toArray(adjacencyMatrix(barbellGraph(4, 0), { weighted: false })) as number[][]
 
@@ -292,6 +299,18 @@ const ROWS: readonly ChannelRow[] = [
     () => learn.graphRegressor({ hidden: 3, layers: 2, epochs: 2, batchSize: 3 }),
     { x: smallGraphs, y: [1, 2, 3, 4, 5, 6] },
     { queries: queryGraphs, answers: { predicted: 'predict' } },
+  ),
+  row(
+    'graphAutoencoder',
+    () => learn.graphAutoencoder({ hidden: 3, latent: 2, steps: 3, validationFraction: 0.25 }),
+    { x: joined },
+    { queries: somePairs, answers: { predicted: 'predict', decision: 'decisionFunction' } },
+  ),
+  row(
+    'variationalGraphAutoencoder',
+    () => learn.variationalGraphAutoencoder({ hidden: 3, latent: 2, steps: 3, validationFraction: 0.25 }),
+    { x: joined },
+    { queries: somePairs, answers: { predicted: 'predict', decision: 'decisionFunction' } },
   ),
   row(
     'federatedClassifier',

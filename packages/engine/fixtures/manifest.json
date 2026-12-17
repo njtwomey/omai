@@ -1575,6 +1575,14 @@
       "cases": 23
     },
     {
+      "fixture": "learn/graph_autoencoder.json",
+      "source": "oracle/cases/learn/graph_autoencoder.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 2
+    },
+    {
       "fixture": "learn/graph_classification.json",
       "source": "oracle/cases/learn/graph_classification.py",
       "reference": {

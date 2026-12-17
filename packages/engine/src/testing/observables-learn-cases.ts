@@ -596,6 +596,18 @@ export const cases: readonly ObservableCase[] = [
     { x: smallGraphs, y: [1, 2, 3, 4, 5, 6] },
     { steps: 4, skip: noStop('a fixed number of epochs: nothing is tested') },
   ),
+  estimatorCase(
+    'graphAutoencoder',
+    () => Learn.graphAutoencoder({ hidden: 3, latent: 2, steps: 4, validationFraction: 0.25 }),
+    { x: joined },
+    { steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
+  ),
+  estimatorCase(
+    'variationalGraphAutoencoder',
+    () => Learn.variationalGraphAutoencoder({ hidden: 3, latent: 2, steps: 4, validationFraction: 0.25 }),
+    { x: joined },
+    { steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
+  ),
   solverCase('federatedAveragingAlgorithm', () => Learn.federatedAveragingAlgorithm(federatedProblem()), {
     steps: 3,
     skip: byRounds,

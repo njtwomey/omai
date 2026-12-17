@@ -1693,8 +1693,9 @@ in it (`checkPrimitive`).
   `vf2Contract`, the slot `matchModes`), `isIsomorphic`,
   `subgraphIsomorphisms`, `isSubgraphIsomorphic`.
 - `link-prediction.ts`: `linkPredictionScores` (common neighbours, Jaccard, Adamic-Adar, resource allocation,
-  preferential attachment; NetworkX's `link_prediction`) and `splitEdges` (held-out positive edges and as many
-  sampled non-edges, PyTorch Geometric's `RandomLinkSplit`).
+  preferential attachment; NetworkX's `link_prediction`), `splitEdges` (held-out positive edges and as many sampled
+  non-edges, for testing and optionally for validation, PyTorch Geometric's `RandomLinkSplit`) and `linkExamples` (a
+  split's pairs with 0/1 targets).
 - `colouring.ts`: `greedyColouring` (largest-first, smallest-last, random-sequential, independent-set,
   connected-sequential BFS/DFS, DSATUR), `isProperColouring`, `maximalIndependentSet`, `maximalCliques`
   (Bron-Kerbosch with Tomita pivoting), `maximumClique`, `cliqueNumber`.
@@ -4840,7 +4841,10 @@ modAL for active learning, diffprivlib and opacus for privacy
   describe are in `_trainer-paths.ts`.
 - `graph-classification.ts`: `graphClassifier` and `graphRegressor`, message passing over the disjoint union of a batch
   of graphs, a pooling over each graph and a two-layer head, with the slots `graphLayers` (GIN, GCN, GraphSAGE, GATv2)
-  and `graphPoolings` (sum, mean, max, attention, top-k and DiffPool) and the node inputs (features, constant, degree, random-walk return probabilities).
+  and `graphPoolings` (sum, mean, max, attention, top-k and DiffPool) and the node inputs (features, constant, degree,
+  random-walk return probabilities).
+- `graph-autoencoder.ts`: `graphAutoencoder` and `variationalGraphAutoencoder` (Kipf and Welling 2016): a GCN encoder of
+  one graph and an inner-product decoder, for link prediction and node vectors.
 - `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix with a few nodes
   labelled (`-1` unlabelled); `gnn/distance` (how far apart the nodes stay, layer by layer) shows over-smoothing, and
   `harmonicLabels` is the label-propagation baseline.
