@@ -212,7 +212,7 @@ export function latticeBoltzmannContract(
       shape: ['height', 'width', 2],
       description: latticeBoltzmannChannels['lbm/velocity'].description,
     }),
-    'flow/mass': scalar({ description: latticeBoltzmannChannels['flow/mass'].description }),
+    'flow/mass': scalar({ description: latticeBoltzmannChannels['flow/mass'].description, quantity: 'invariant' }),
     'flow/maxSpeed': scalar({
       description: latticeBoltzmannChannels['flow/maxSpeed'].description,
     }),

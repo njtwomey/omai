@@ -289,13 +289,20 @@ export type NBodyPath =
 
 /** What an n-body run logs. */
 export const nBodyContract: Contract<NBodyState, NBodyPath> = defineContract({
-  'bodies/t': scalar({ description: 'time' }),
+  'bodies/t': scalar({ description: 'time', quantity: 'progress' }),
   'bodies/positions': tensor({ role: 'state', shape: ['n', 'dim'], description: 'positions of the bodies' }),
   'bodies/momenta': tensor({ role: 'state', shape: ['n', 'dim'], description: 'momenta of the bodies' }),
-  'bodies/energy': scalar({ description: 'the Hamiltonian H(q, p), conserved by the flow' }),
-  'bodies/energyDrift': scalar({ description: 'the energy error |H - H0| / |H0|', direction: 'lower' }),
-  'bodies/angularMomentum': scalar({ description: 'the length of the angular momentum about the origin (conserved)' }),
-  'bodies/momentum': scalar({ description: 'the length of the total momentum (conserved)' }),
+  'bodies/energy': scalar({ description: 'the Hamiltonian H(q, p), conserved by the flow', quantity: 'invariant' }),
+  'bodies/energyDrift': scalar({
+    description: 'the energy error |H - H0| / |H0|',
+    direction: 'lower',
+    quantity: 'invariant',
+  }),
+  'bodies/angularMomentum': scalar({
+    description: 'the length of the angular momentum about the origin (conserved)',
+    quantity: 'invariant',
+  }),
+  'bodies/momentum': scalar({ description: 'the length of the total momentum (conserved)', quantity: 'invariant' }),
   'bodies/minSeparation': scalar({ description: 'the distance between the closest pair' }),
   'bodies/close': event({
     description: 'two bodies came closer than the threshold',

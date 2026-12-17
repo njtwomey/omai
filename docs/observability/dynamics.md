@@ -71,7 +71,7 @@ Tags this round (additive; no name, description or value changes): 14 declaratio
 - **evidence (6):** `logLikelihood` of the Kalman filter, in the native schema of the extended, unscented and ensemble filters and as `filter/log-likelihood` in their contract; `logEvidence` of the two particle filters and `pf/log-evidence` in the contract; `bocpd/log-evidence`.
   The Kalman filter's is exact; the nonlinear and particle ones are approximations of the same quantity (a linearisation, a Monte Carlo estimate), and the tag does not say so: the description does not either (a note for the owner).
 - **step (2):** `h` of `solveIvp` and `alpha` of iLQR. **evaluations (1):** `nfev` of `solveIvp` (cumulative). **change (2):** `place/change` and `set/changed` of the deterministic IFS (a count of pixels, the stop test reads it).
-- **Left untagged, because not exactly the quantity:** every residual norm (`bvp/residual`, `shoot/miss`, `shot/miss`, `kepler/residual` and `kepler/error`, `system/residual`, `poisson/residual`: README 2.8 leaves them, and this domain has six methods whose stop value is one: D-F08);
+- **Left untagged, because not exactly the quantity:** every residual norm (`bvp/residual`, `shoot/miss`, `shot/miss`, `kepler/residual` and `kepler/error`, `system/residual`, `poisson/residual`: README 2.8 left them at the audit, and this domain has six methods whose stop value is one: D-F08; all but `kepler/error` are tagged `residual` since);
   `hinf/bracket` and `hinf/achieved`; the gain of binary segmentation; `place/conditioning`; iLQR's `mu` and `expected`; the `cost` of MPC (the optimum of a different problem each step); the PDE `norm`, `max` and `mass`; the invariants of the celestial runs
   (`energyDrift`, `jacobiDrift`, `angularMomentum`: D-F09); `rls`'s `fit/error`; the tracking error and the control of the loops; the polarisation of the boids; every metric of the automata and the fractals; `t` and `rejected`, `order`, `error` of `solveIvp`
   (`error` is the local error estimate: a step quantity, not the objective).
@@ -162,7 +162,7 @@ Status: fixed. Every tensor has a shape; n-body and placement log the shapes the
 
 ### D-F08. No stop value on the tape for six methods, and a decision on residuals (O-F02; R3.stop 6 rows)
 
-Status: fixed for iLQR and EM, which log the relative change they test. The four root-finders wait on the owner: a quantity `residual`.
+Status: fixed. iLQR and EM log the relative change they test. Decision 8 added the quantity `residual`, which tags `bvp/residual`, `shoot/miss`, `shot/miss`, `kepler/residual` and `poisson/residual`, so the shootings, Kepler and Pontryagin pass R3.stop, and the skips of `solveBvp` and `poisson` are down to the objective.
 - **Value** medium. **Cost** S per method. **Size** 6 rows; the residual decision touches four of them and two skips.
 - **Evidence.** iLQR stops on the relative reduction of `cost` below a tolerance (`trajectory.ts:353,372`), logs `cost` and the predicted `expected` (untagged) and no change; EM stops on `s.converged` (`em.ts:181-186`) and logs only `logLikelihood`; the two shootings log the boundary residual (`shoot/miss`, `boundary.ts:458`),
   Kepler on `kepler/error` (`kepler.ts:427-432`), Pontryagin on `shot/miss` (`indirect.ts:334,342`). The last four log the value the test reads, and it is a residual norm, which README 2.8 leaves untagged.
@@ -171,13 +171,13 @@ Status: fixed for iLQR and EM, which log the relative change they test. The four
 
 ### D-F09. What a simulation conserves has no quantity (no rule; checklist M4; owner decision)
 
-Status: left for the owner: a quantity `invariant`.
+Status: fixed (decision 8). `invariant` tags the energies, momenta and masses of the celestial runs, the conservation law, Fokker-Planck, the lattices and the symplectic integrator.
 - **Value** medium (energy drift is the first thing a viewer of an integrator reads). **Cost** S once the name exists. **Size** 6 methods.
 - **Evidence.** `bodies/energyDrift` (`nbody.ts:286`), `mass/jacobiDrift` (`three-body.ts:268`), the mass of `conservationLaw` (`finite-volume.ts:263`) and of Fokker-Planck (`fokker-planck.ts:243`), `flow/mass` of the lattice Boltzmann run and `lattice/mass` of the lattice gas are each the drift or the total of an invariant.
   The closed set of README 2.8 has no word for it, so a viewer must know the names.
 - **Fix.** A quantity `invariant` ("a quantity the system should conserve, or its drift from the start value"), tagged where a metric is exactly it. Not done: the set is closed.
 - **Same as the pilot.** Nothing: no earlier domain conserves anything.
-- **Status (2026-12-16, branch `agent-o17b-gaps`).** Open, a question for the owner (a quantity `invariant`).
+- **Status (2026-12-17).** Applied (decision 8).
 
 ### D-F10. A step that throws leaves a tape with no end (D-B2; no rule; R0 cannot give it a fixture)
 
@@ -259,12 +259,11 @@ The data are built with the tensor library: a decay and an oscillator for the in
 a literal start point is used where the API wants one. A row that needs more than the defaults says why in its options: the light ray starts at 50 with a step of 0.1 for the capture row, `waTor` with no fish for the extinction row, the stiff decay of `:rejects` rejects steps,
 `pontryagin` takes 20 steps (164 ms at its default), the failure fixtures of the loops use a gain of 1e300 (PID: a gain of 1e30 only grew the output to 1e298, which is finite), a large adaptation gain (MRAC) and a field that multiplies by 1e6 (`flow`), a step of 1e300 (the light ray), a series whose squares overflow (the changepoint methods) and a limit of 100 characters (the L-system, which ends `failed`).
 
-**Exemptions by rule** (65 cases, 2 rule parts, since the gaps were filled; at the audit 76 entries over 9 rule parts and 45 cases exempt):
+**Exemptions by rule** (65 cases, 1 rule part, since the gaps were filled; at the audit 76 entries over 9 rule parts and 45 cases exempt):
 
 | rule             | cases | what it is                                                                                                  | id    |
 | ---------------- | ----- | ----------------------------------------------------------------------------------------------------------- | ----- |
 | R1.never-emitted | 1     | `ant/highway`, which the case's board is too small to reach                                                 | D-F06 |
-| R3.stop          | 4     | the two shootings, Kepler and Pontryagin test a residual norm, which has no quantity (the owner's decision) | D-F08 |
 
 **Shared edits.** (1) The helper's `simulation` kind and `simulationCase` (section 8), with one more name in `docs/api-surface.txt`. (2) Quantity tags in nine source files (section 4), which touch no value and no name. The agent index is regenerated and checked and the `@example`s of the touched files pass.
 

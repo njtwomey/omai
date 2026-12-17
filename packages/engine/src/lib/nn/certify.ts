@@ -282,7 +282,7 @@ export type SmoothingPath = 'sample/n' | 'vote/counts' | 'vote/bound' | 'certify
 
 /** What a stepped smoothing certificate logs. */
 export const smoothingContract: Contract<SmoothingState, SmoothingPath> = defineContract({
-  'sample/n': scalar({ description: 'noisy samples drawn so far' }),
+  'sample/n': scalar({ description: 'noisy samples drawn so far', quantity: 'progress' }),
   'vote/counts': tensorSource({ role: 'state', description: 'votes per class', shape: ['k'] }),
   'vote/bound': scalar({
     description: 'the Clopper-Pearson lower bound on the selected class’s probability',

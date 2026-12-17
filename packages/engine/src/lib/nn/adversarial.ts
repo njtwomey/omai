@@ -272,7 +272,7 @@ export type PgdPath =
 
 /** What a stepped PGD attack logs. */
 export const pgdContract: Contract<PgdState, PgdPath> = defineContract({
-  'attack/step': scalar({ description: 'the gradient step' }),
+  'attack/step': scalar({ description: 'the gradient step', quantity: 'progress' }),
   'attack/point': tensorSource({
     role: 'state',
     description: 'the adversarial inputs after the step',
@@ -494,7 +494,7 @@ export interface CarliniWagnerState {
 
 /** What a stepped Carlini-Wagner attack logs: the perturbation, the objective, the mean margin, the distance and the share fooled. */
 export const carliniWagnerContract: Contract<CarliniWagnerState, CarliniWagnerPath> = defineContract({
-  'attack/step': scalar({ description: 'the optimiser step' }),
+  'attack/step': scalar({ description: 'the optimiser step', quantity: 'progress' }),
   'attack/delta': tensorSource({ role: 'state', description: 'the perturbation after the step', shape: ['n', '...'] }),
   'attack/loss': scalar({
     description: 'the mean of ||delta||^2 + c f(x + delta) before the step, the objective minimised',
@@ -736,7 +736,7 @@ export interface DeepFoolState {
 
 /** What a stepped DeepFool attack logs: the adversarial inputs, the mean margin to the original class, the mean l2 distance and the share fooled. */
 export const deepFoolContract: Contract<DeepFoolState, DeepFoolPath> = defineContract({
-  'attack/step': scalar({ description: 'the linearisation step' }),
+  'attack/step': scalar({ description: 'the linearisation step', quantity: 'progress' }),
   'attack/point': tensorSource({
     role: 'state',
     description: 'the adversarial inputs after the step',
@@ -1026,7 +1026,7 @@ export interface SquareState {
 
 /** What a stepped Square attack logs: the adversarial inputs, the mean margin and l-infinity distance, the share fooled and the queries used. */
 export const squareContract: Contract<SquareState, SquarePath> = defineContract({
-  'attack/step': scalar({ description: 'the query round' }),
+  'attack/step': scalar({ description: 'the query round', quantity: 'progress' }),
   'attack/point': tensorSource({
     role: 'state',
     description: 'the adversarial inputs after the round',

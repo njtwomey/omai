@@ -79,7 +79,7 @@ export type PdePath = 'pde/t' | 'pde/u' | 'pde/norm' | 'pde/max' | 'pde/failed'
  * largest absolute value, and whether it has become non-finite.
  */
 export const pdeContract: Contract<TimeStepState, PdePath> = defineContract({
-  'pde/t': scalar({ description: 'the time reached' }),
+  'pde/t': scalar({ description: 'the time reached', quantity: 'progress' }),
   'pde/u': tensor({ role: 'state', shape: ['node'], description: 'the field at the nodes' }),
   'pde/norm': scalar({ description: 'the l2 norm of the field' }),
   'pde/max': scalar({ description: 'the largest |u|' }),
@@ -598,7 +598,11 @@ export type PoissonPath = 'poisson/residual' | 'poisson/iterate' | 'poisson/chan
 
 /** What {@link poissonAlgorithm} logs, by path: the relative residual, the iterate and the size of the last update. */
 export const poissonContract: Contract<PoissonState, PoissonPath> = defineContract({
-  'poisson/residual': scalar({ description: 'the relative residual after this sweep or cycle', direction: 'lower' }),
+  'poisson/residual': scalar({
+    description: 'the relative residual after this sweep or cycle',
+    direction: 'lower',
+    quantity: 'residual',
+  }),
   'poisson/iterate': tensor({ role: 'state', shape: ['node'], description: 'the iterate at the nodes' }),
   'poisson/change': scalar({ description: 'the l2 norm of the update this sweep or cycle made', direction: 'lower' }),
 })

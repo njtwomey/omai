@@ -134,7 +134,9 @@ export function fictitiousPlayAlgorithm(
   const alternating = options.alternating ?? false
   const counts0 = startCounts(game, options.initialCounts)
   const schema: TraceSchema = channels({
-    metrics: { nashConv: { description: fictitiousPlayChannels.nashConv.description, direction: 'lower' } },
+    metrics: {
+      nashConv: { description: fictitiousPlayChannels.nashConv.description, direction: 'lower', quantity: 'gap' },
+    },
     tensors: playerTensors(game, 'strategy', 'the empirical strategy'),
     messages: { plays: { description: fictitiousPlayChannels.plays.description } },
   })

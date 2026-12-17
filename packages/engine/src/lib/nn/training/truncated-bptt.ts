@@ -402,7 +402,7 @@ export const truncatedBpttContract: Contract<TruncatedBpttState<unknown>, Trunca
     quantity: 'stationarity',
   }),
   'bptt/windowStart': scalar({ description: 'the first step the update backpropagates to (1-based)' }),
-  'bptt/windowEnd': scalar({ description: 'the step the update is taken after (1-based)' }),
+  'bptt/windowEnd': scalar({ description: 'the step the update is taken after (1-based)', quantity: 'progress' }),
 })
 
 /** Options of {@link truncatedBpttAlgorithm} and {@link truncatedBptt}. */

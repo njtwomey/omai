@@ -193,7 +193,7 @@ export function lofAlgorithm(x: TensorLike, options: LofAlgorithmOptions = {}): 
     config: { nNeighbors: k, metric: options.metric ?? 'euclidean' },
     schema: channels({
       metrics: {
-        stage: { description: lofChannels.stage.description },
+        stage: { description: lofChannels.stage.description, quantity: 'progress' },
         maxFactor: { description: lofChannels.maxFactor.description },
       },
       tensors: {
@@ -633,7 +633,7 @@ export function cofAlgorithm(x: TensorLike, options: CofAlgorithmOptions = {}): 
     config: { nNeighbors: k, metric: options.metric ?? 'euclidean' },
     schema: channels({
       metrics: {
-        stage: { description: cofChannels.stage.description },
+        stage: { description: cofChannels.stage.description, quantity: 'progress' },
         maxFactor: { description: cofChannels.maxFactor.description },
       },
       tensors: {
@@ -969,7 +969,7 @@ export function knnAlgorithm(x: TensorLike, options: KnnAlgorithmOptions = {}): 
     config: { nNeighbors: k, aggregation: how, metric: options.metric ?? 'euclidean' },
     schema: channels({
       metrics: {
-        stage: { description: knnChannels.stage.description },
+        stage: { description: knnChannels.stage.description, quantity: 'progress' },
         maxScore: { description: knnChannels.maxScore.description },
       },
       tensors: { scores: { role: 'state', description: knnChannels.scores.description, shape: ['n'] } },

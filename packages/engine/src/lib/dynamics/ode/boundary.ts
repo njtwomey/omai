@@ -112,9 +112,17 @@ export type BvpPath = 'bvp/residual' | 'bvp/mesh-size' | 'bvp/bc-residual' | 'bv
  * size and the mesh itself, the largest boundary residual, and the solution on the mesh.
  */
 export const bvpContract: Contract<BvpState, BvpPath> = defineContract({
-  'bvp/residual': scalar({ description: 'the largest relative collocation residual', direction: 'lower' }),
+  'bvp/residual': scalar({
+    description: 'the largest relative collocation residual',
+    direction: 'lower',
+    quantity: 'residual',
+  }),
   'bvp/mesh-size': scalar({ description: 'the number of mesh nodes' }),
-  'bvp/bc-residual': scalar({ description: 'the largest boundary-condition residual', direction: 'lower' }),
+  'bvp/bc-residual': scalar({
+    description: 'the largest boundary-condition residual',
+    direction: 'lower',
+    quantity: 'residual',
+  }),
   'bvp/mesh': tensor({ role: 'state', shape: ['node'], description: 'the mesh' }),
   'bvp/solution': tensor({ role: 'state', shape: ['component', 'node'], description: 'the solution on the mesh' }),
 })
@@ -469,7 +477,11 @@ export type ShootPath = SystemPath | 'shoot/miss' | 'shoot/slope'
  */
 export const shootContract: Contract<unknown, ShootPath> = defineContract({
   ...(systemContract as unknown as Contract<unknown, SystemPath>),
-  'shoot/miss': scalar({ description: 'the norm of the boundary residual at the iterate', direction: 'lower' }),
+  'shoot/miss': scalar({
+    description: 'the norm of the boundary residual at the iterate',
+    direction: 'lower',
+    quantity: 'residual',
+  }),
   'shoot/slope': tensor({
     role: 'state',
     shape: ['unknowns'],

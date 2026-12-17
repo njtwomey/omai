@@ -446,7 +446,7 @@ export function dualMetrics(smooth: boolean, of = ''): Record<'dual' | 'gap' | '
       direction: 'higher',
       ...(smooth ? {} : { quantity: 'objective' }),
     },
-    gap: { description: `the primal-dual gap${of} (zero at the optimum)`, direction: 'lower' },
+    gap: { description: `the primal-dual gap${of} (zero at the optimum)`, direction: 'lower', quantity: 'gap' },
     violation: {
       description: smooth
         ? 'the largest entry of the gradient of the primal'

@@ -14,11 +14,6 @@ export const exemptions: ObservableExemptions = {
       why: 'day one: declared and never emitted (O-F06)',
       cases: ['langtonsAnt'],
     },
-    {
-      rule: 'R3.stop',
-      why: 'day one: no metric carries the quantity stationarity or change (O-F02)',
-      cases: ['keplerAlgorithm', 'pontryaginAlgorithm'],
-    },
   ],
   floors: [
     ['flowAlgorithm', 0, 0, 1, 0],

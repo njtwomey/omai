@@ -148,7 +148,9 @@ const skip = {
   decomposition: notMinimised('it orthogonalises the columns and reports no value that it minimises'),
   earlyStop: { 'R3.stop': 'stopping early is the regularisation, so the run takes the steps asked' },
   sweeps: { 'R3.stop': 'it has no stopping test and takes the sweeps asked' },
-  exchange: { 'R3.stop': 'it stops when the levelled error and the grid maximum agree, a gap, which is no quantity' },
+  exchange: {
+    'R3.stop': 'it stops when the levelled error and the grid maximum agree, and no metric is their difference',
+  },
   knots: { 'R3.stop': 'it stops when the residual sum of squares, its objective, reaches the level asked' },
   sampling: {
     ...notMinimised('it samples a function until its coefficients decay and minimises nothing'),

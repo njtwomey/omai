@@ -38,7 +38,11 @@ export function stagedAlgorithm<Plan extends Json>(
   return {
     name: spec.name,
     config: { base: estimator.name },
-    schema: channels({ metrics: { problems: { description: 'binary problems solved so far', direction: 'higher' } } }),
+    schema: channels({
+      metrics: {
+        problems: { description: 'binary problems solved so far', direction: 'higher', quantity: 'progress' },
+      },
+    }),
     init: (key) => {
       const plan = spec.plan(key)
       return { plan, models: [solve(plan, 0, foldIn(key, 0))] }

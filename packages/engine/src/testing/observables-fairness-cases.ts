@@ -43,10 +43,8 @@ const stump = defineEstimator(
 )
 
 const algorithms: ObservableCase[] = [
-  solverCase(
-    'exponentiatedGradientAlgorithm',
-    () => fairness.exponentiatedGradientAlgorithm(stump, data, { iterations: 8 }),
-    { skip: { 'R3.stop': 'it stops on the duality gap, which is not a quantity' } },
+  solverCase('exponentiatedGradientAlgorithm', () =>
+    fairness.exponentiatedGradientAlgorithm(stump, data, { iterations: 8 }),
   ),
   solverCase('gridReductionAlgorithm', () => fairness.gridReductionAlgorithm(stump, data, { gridSize: 5 }), {
     skip: { 'R3.stop': 'it fits every point of a fixed grid: it has no stop test' },

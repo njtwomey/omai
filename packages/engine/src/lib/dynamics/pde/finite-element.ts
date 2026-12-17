@@ -369,7 +369,7 @@ export type HeatFemPath = 'pde/t' | 'pde/u' | 'pde/norm'
 
 /** What {@link heatFemAlgorithm} logs, by path: the time, the nodal values and their l2 norm. */
 export const heatFemContract: Contract<HeatFemState, HeatFemPath> = defineContract({
-  'pde/t': scalar({ description: 'the time reached' }),
+  'pde/t': scalar({ description: 'the time reached', quantity: 'progress' }),
   'pde/u': tensor({ role: 'state', shape: ['node'], description: 'the nodal values' }),
   'pde/norm': scalar({ description: 'the l2 norm of the nodal values' }),
 })

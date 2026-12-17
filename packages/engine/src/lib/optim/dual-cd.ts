@@ -220,7 +220,7 @@ export function linearSvmDualCdAlgorithm(
       metrics: {
         primal: { description: linearSvmDualCdChannels.primal.description, direction: 'lower', quantity: 'objective' },
         dual: { description: linearSvmDualCdChannels.dual.description, direction: 'higher' },
-        gap: { description: linearSvmDualCdChannels.gap.description, direction: 'lower' },
+        gap: { description: linearSvmDualCdChannels.gap.description, direction: 'lower', quantity: 'gap' },
         violation: {
           description: linearSvmDualCdChannels.violation.description,
           direction: 'lower',

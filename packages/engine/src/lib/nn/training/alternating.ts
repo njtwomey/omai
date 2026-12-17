@@ -337,7 +337,7 @@ export function alternatingAlgorithm<B, N extends string, K extends string = nev
               [`player/${n}/gradNorm`, { description: `the norm of the gradient of player ${n}`, direction: 'lower' }],
             ]),
         ),
-        'schedule/round': { description: ganChannels['schedule/round'].description },
+        'schedule/round': { description: ganChannels['schedule/round'].description, quantity: 'progress' },
       },
     }),
     serialise: (s) => stateToJson(s),
@@ -372,7 +372,7 @@ export const ganContract: Contract<AlternatingState, GanRunPath> = defineContrac
     description: ganChannels['player/discriminator/loss'].description,
   }),
   'player/discriminator/gradNorm': scalar({ description: ganChannels['player/discriminator/gradNorm'].description }),
-  'schedule/round': scalar({ description: ganChannels['schedule/round'].description }),
+  'schedule/round': scalar({ description: ganChannels['schedule/round'].description, quantity: 'progress' }),
   'gan/discriminatorAccuracy': scalar({
     description: ganChannels['gan/discriminatorAccuracy'].description,
   }),

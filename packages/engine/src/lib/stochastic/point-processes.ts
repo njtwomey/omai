@@ -82,7 +82,7 @@ export type PointProcessRunPath = PointProcessPath | 't' | 'count'
  * there (the thinning probability is that over the bound), whether it was kept and the events so far.
  */
 export const pointProcessContract: Contract<EventState, PointProcessPath> = defineContract({
-  'pp/time': scalar({ description: 'the candidate event time' }),
+  'pp/time': scalar({ description: 'the candidate event time', quantity: 'progress' }),
   'pp/intensity': scalar({ description: 'the intensity at the candidate (processes that have one)' }),
   'pp/accepted': scalar({ description: '1 when the candidate was kept as an event, 0 when thinned away' }),
   'pp/count': scalar({ description: 'events so far', direction: 'higher' }),
@@ -168,7 +168,7 @@ function eventAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          t: { description: eventChannels.t.description },
+          t: { description: eventChannels.t.description, quantity: 'progress' },
           count: { description: eventChannels.count.description },
         },
       }),

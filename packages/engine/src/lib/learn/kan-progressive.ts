@@ -276,7 +276,7 @@ function progressiveAlgorithm(
         parameters: { description: 'parameters of the current network' },
         activeEdges: { description: 'edges switched on' },
         grid: { description: 'the grid size of the current stage' },
-        stage: { description: 'refinements done so far' },
+        stage: { description: 'refinements done so far', quantity: 'progress' },
       },
     }),
     init: (k) => {

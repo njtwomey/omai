@@ -333,7 +333,7 @@ export function spectralBiclusteringAlgorithm(
           description: spectralBiclusteringChannels.columnInertia.description,
           direction: 'lower',
         },
-        stage: { description: spectralBiclusteringChannels.stage.description },
+        stage: { description: spectralBiclusteringChannels.stage.description, quantity: 'progress' },
         inertia: {
           description: spectralBiclusteringChannels.inertia.description,
           direction: 'lower',

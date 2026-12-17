@@ -182,8 +182,8 @@ export interface SymplecticTrajectory {
 
 const SCHEMA = channels({
   metrics: {
-    t: { description: 'time' },
-    energy: { description: 'the Hamiltonian H(q, p)' },
+    t: { description: 'time', quantity: 'progress' },
+    energy: { description: 'the Hamiltonian H(q, p)', quantity: 'invariant' },
   },
   tensors: {
     q: { role: 'state', description: 'positions', shape: ['dim'] },

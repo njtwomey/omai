@@ -353,7 +353,7 @@ export type SpectralPath = 'pde/t' | 'pde/u' | 'pde/norm'
 
 /** What {@link spectralEtdrk4Algorithm} logs, by path: the time, the field in physical space and its rms norm. */
 export const spectralContract: Contract<SpectralState, SpectralPath> = defineContract({
-  'pde/t': scalar({ description: 'the time reached' }),
+  'pde/t': scalar({ description: 'the time reached', quantity: 'progress' }),
   'pde/u': tensor({ role: 'state', shape: ['point'], description: 'the field in physical space' }),
   'pde/norm': scalar({ description: 'the root-mean-square of the field' }),
 })

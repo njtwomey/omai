@@ -86,7 +86,7 @@ export type NetworkEpidemicPath =
 
 /** The log contract of {@link networkEpidemicAlgorithm}. */
 export const networkEpidemicContract: Contract<NetworkEpidemicState, NetworkEpidemicPath> = defineContract({
-  'epidemic/t': scalar({ description: 'the time of the last event', unit: 'time' }),
+  'epidemic/t': scalar({ description: 'the time of the last event', unit: 'time', quantity: 'progress' }),
   'epidemic/counts': tensor({
     role: 'state',
     shape: [4],

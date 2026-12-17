@@ -195,7 +195,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 - **Evidence.** Section 4 lists them: a round (`schedule/round`, `prune/round`), a step of an attack, a column or a grid point of a quantiser, a sample count, a window of a truncated pass, a collected iterate.
 - **Fix.** The owner decides whether a `progress` quantity joins the closed set; then tag, as for the others.
 - **Same as the pilot.** O-F07 and L-F10.
-- **Status.** Open, a question for the owner (a `progress` quantity).
+- **Status.** Applied (decision 8): `progress` tags `schedule/round`, `prune/round`, `attack/step`, `quant/column`, `columns`, `sample/n`, `swag/collected`, `bptt/windowEnd` and `phase`; the names stay. `quant/alpha`, `bptt/windowStart`, `np/contextSize` and `attack/queries` are not the run's position and have none.
 
 ## 6. Layers and modules: what per-layer observables exist
 

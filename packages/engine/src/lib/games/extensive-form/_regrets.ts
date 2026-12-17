@@ -37,7 +37,7 @@ export function averageOf(sums: readonly Float64Array[]): Float64Array[] {
 /** The channels of the CFR family. */
 export const CFR_SCHEMA: TraceSchema = channels({
   metrics: {
-    exploitability: { description: 'exploitability of the average policy', direction: 'lower' },
+    exploitability: { description: 'exploitability of the average policy', direction: 'lower', quantity: 'gap' },
     averageRegret: {
       description: 'sum over information sets of the largest positive cumulative regret, over iterations',
       direction: 'lower',

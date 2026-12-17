@@ -59,7 +59,7 @@ export const criticContract: Contract<AlternatingState, CriticPath> = defineCont
     direction: 'lower',
     quantity: 'stationarity',
   }),
-  'schedule/round': scalar({ description: 'updates taken' }),
+  'schedule/round': scalar({ description: 'updates taken', quantity: 'progress' }),
   'critic/estimate': scalar({ description: 'the critic’s estimate E f(real) - E f(fake) on the whole samples' }),
   'critic/slope': scalar({ description: 'the mean norm of the critic’s input gradient at the generated samples' }),
 })

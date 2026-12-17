@@ -39,12 +39,10 @@ import {
 const { automata, celestial, control, filtering, fractals, ode, pde } = dynamics
 
 // Why a method has no objective or no stop value, by group of methods: the judgements of the audit.
-const rootFinding =
-  'it solves F(x) = 0: there is no objective, and a residual norm is not a first-order stationarity measure (README 2.8 leaves residual norms untagged)'
+const rootFinding = 'it solves F(x) = 0: there is no objective, only a residual'
 const noObjective = (why: string): Record<string, string> => ({ 'R3.objective': why })
 const neither = (why: string): Record<string, string> => ({ R3: why })
-const linearSystem =
-  'it relaxes a linear system A u = f: there is no objective, and its residual norm is untagged (README 2.8)'
+const linearSystem = 'it relaxes a linear system A u = f: there is no objective, only a residual'
 // A path an algorithm emits only on an event: another row of the table runs the case that emits it.
 const conditional = (paths: string, rows: string): Record<string, string> => ({
   'R1.never-emitted': `${paths} is emitted only when its event happens in the run, and ${rows} makes it happen`,
@@ -165,7 +163,7 @@ export const cases: readonly ObservableCase[] = [
         { tol: 1e-6 },
       ),
     ode.bvpContract,
-    { skip: neither(rootFinding) },
+    { skip: noObjective(rootFinding) },
   ),
   contractCase(
     'solver',
@@ -571,7 +569,7 @@ export const cases: readonly ObservableCase[] = [
         method: 'gauss-seidel',
         tol: 1e-8,
       }),
-    { skip: neither(linearSystem) },
+    { skip: noObjective(linearSystem) },
   ),
   simulationCase('heatAlgorithm', () =>
     pde.heatAlgorithm(

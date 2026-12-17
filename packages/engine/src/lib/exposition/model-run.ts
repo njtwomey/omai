@@ -65,7 +65,17 @@ export interface ModelRunStep {
  * `MetricQuantity` (`trace/schema.ts`), spelt here because the records sit below the trace in the layers (a test keeps the
  * two equal). A view chooses its series by it, whatever the method called them.
  */
-export type SeriesQuantity = 'objective' | 'stationarity' | 'step' | 'change' | 'evidence' | 'evaluations'
+export type SeriesQuantity =
+  | 'objective'
+  | 'stationarity'
+  | 'step'
+  | 'change'
+  | 'evidence'
+  | 'evaluations'
+  | 'gap'
+  | 'residual'
+  | 'invariant'
+  | 'progress'
 
 /** A series beside the picture: change over sweeps, the evidence estimate or the bound, a count of improper messages. */
 export interface ModelRunSeries {
@@ -80,7 +90,7 @@ export interface ModelRunSeries {
   /** Which way is better, where one is: `higher` for the evidence and the bound, `lower` for the change. */
   readonly direction?: 'higher' | 'lower'
   /**
-   * What the metric is, where the run's schema tags it (`objective`, `stationarity`, `change`, `evidence`); absent for a
+   * What the metric is, where the run's schema tags it (`objective`, `stationarity`, `gap`, `change`, ...); absent for a
    * metric the method does not tag and for a tape recorded before quantities existed.
    */
   readonly quantity?: SeriesQuantity

@@ -96,7 +96,7 @@ function schemaFor(game: NormalFormGame): TraceSchema {
   }
   return channels({
     metrics: {
-      nashConv: { description: noRegretChannels.nashConv.description, direction: 'lower' },
+      nashConv: { description: noRegretChannels.nashConv.description, direction: 'lower', quantity: 'gap' },
       externalRegret: { description: noRegretChannels.externalRegret.description, direction: 'lower' },
     },
     tensors,

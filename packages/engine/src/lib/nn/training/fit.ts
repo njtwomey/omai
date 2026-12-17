@@ -360,7 +360,8 @@ function fitSchema(model: Module, plan: readonly Planned[], options: FitOptions)
     for (const name of Object.keys(options.validation.metrics ?? {}))
       metrics[`val_${name}`] = metric(`validation ${name}`)
   }
-  if (plan.length > 1) metrics['phase'] = metric('the index of the phase the step belongs to')
+  if (plan.length > 1)
+    metrics['phase'] = { ...metric('the index of the phase the step belongs to'), quantity: 'progress' }
   for (const [path, p] of params) {
     const shape = [...(p as Tensor).shape]
     metrics[`paramNorm/${path}`] = metric(`norm of the parameter ${path}`)

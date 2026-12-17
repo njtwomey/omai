@@ -272,7 +272,11 @@ export const exponentiatedGradientContract: Contract<unknown, ExponentiatedGradi
     direction: 'lower',
   }),
   'eg/lambda': scalar({ description: 'the largest net price on a constraint' }),
-  'eg/gap': scalar({ description: 'the duality gap of the mixture this iteration', direction: 'lower' }),
+  'eg/gap': scalar({
+    description: 'the duality gap of the mixture this iteration',
+    direction: 'lower',
+    quantity: 'gap',
+  }),
   'eg/mixture': scalar({ description: 'classifiers kept so far (the mixture draws from these)' }),
 })
 

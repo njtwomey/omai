@@ -241,7 +241,7 @@ export function simulateSchedule(
     config: { schedule: schedule.kind, workers, maxConfigs: Number.isFinite(maxConfigs) ? maxConfigs : null },
     schema: channels({
       metrics: {
-        time: { description: simulateScheduleChannels.time.description },
+        time: { description: simulateScheduleChannels.time.description, quantity: 'progress' },
         evaluations: { description: simulateScheduleChannels.evaluations.description },
         incumbent: { description: simulateScheduleChannels.incumbent.description, direction: 'lower' },
         busy: { description: simulateScheduleChannels.busy.description },

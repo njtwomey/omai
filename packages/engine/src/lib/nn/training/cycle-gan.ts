@@ -84,7 +84,7 @@ export const cycleGanContract: Contract<CycleGanState, CycleGanPath> = defineCon
   'player/discriminatorA/gradNorm': scalar({ description: 'the norm of its gradient' }),
   'player/discriminatorB/loss': scalar({ description: 'the loss of the discriminator of domain B at its last update' }),
   'player/discriminatorB/gradNorm': scalar({ description: 'the norm of its gradient' }),
-  'schedule/round': scalar({ description: 'rounds completed' }),
+  'schedule/round': scalar({ description: 'rounds completed', quantity: 'progress' }),
   'cycle/errorA': scalar({ description: 'the cycle error E |G_BA(G_AB(a)) - a|_1 on a fresh batch of domain A' }),
   'cycle/errorB': scalar({ description: 'the cycle error E |G_AB(G_BA(b)) - b|_1 on a fresh batch of domain B' }),
   'cycle/identityA': identityTrack('the identity error E |G_BA(a) - a|_1 on a fresh batch of domain A'),

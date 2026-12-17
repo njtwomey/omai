@@ -167,6 +167,7 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 - **Value** medium. **Cost** S per method, plus an owner decision. **Size** 17 names in 37 methods (the 14 studies, EM and attacks, and the 23 lifted learners).
 - **Evidence.** Section 4 lists them: a fold, a trial, a replicate, a pass, a stage, a row, a step of an attack. A viewer that wants a progress bar or "step 3 of 10" has to know each one.
 - **Fix.** The owner decides whether a `progress` quantity joins the closed set (units of work done, and the total in the description); then tag, as for the others.
+- **Status.** Applied (decision 8): `progress` tags the folds, the outer fold, the trial and its repeat, the member, the pass, the replicate, the EM iteration, the stage, the row, the attack steps, `rows` and `problems`; the names stay.
 
 ## 6. Bugs the harness found
 

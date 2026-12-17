@@ -473,7 +473,7 @@ export type InversionPath = 'inversion/step' | 'inversion/input' | 'inversion/co
 
 /** What a model-inversion run logs. */
 export const inversionContract: Contract<InversionState, InversionPath> = defineContract({
-  'inversion/step': scalar({ description: 'the gradient step' }),
+  'inversion/step': scalar({ description: 'the gradient step', quantity: 'progress' }),
   'inversion/input': tensorSource({ role: 'state', description: 'the reconstructed input' }),
   'inversion/confidence': scalar({ description: 'the model’s probability of the class on the reconstructed input' }),
 })
@@ -622,7 +622,7 @@ export type LeakagePath = 'leak/step' | 'leak/match' | 'leak/input'
 
 /** What a gradient-leakage run logs. */
 export const leakageContract: Contract<LeakageState, LeakagePath> = defineContract({
-  'leak/step': scalar({ description: 'the optimisation step' }),
+  'leak/step': scalar({ description: 'the optimisation step', quantity: 'progress' }),
   'leak/match': scalar({
     description: 'the squared distance between the dummy input’s gradient and the leaked one',
     quantity: 'objective',

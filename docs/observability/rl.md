@@ -41,7 +41,7 @@ Final states and results of healthy runs are unchanged (compared case by case be
 
 - **RL-D1.** `policyIteration` and `rolloutPlanner` use the option `policy` for a policy of their own (the start, the rollouts), so a caller cannot set the trace policy, and with a tracer alone the tensors are not recorded. Rename one of the two names?
 - **RL-D2.** `rolloutPlanner` ends `converged` after its last batch, a count and not a test.
-- **RL-D3.** Primal-dual policy gradient and the cross-entropy planner have no quantity that says how far they are from done; one would be new.
+- **RL-D3.** Primal-dual policy gradient and the cross-entropy planner have no quantity that says how far they are from done; one would be new. Decision 12 added the quantity `gap`, but neither method reports a number that is one (they log returns, costs, the multiplier and the constraint violation), so neither carries it: that needs a new metric.
 
 Not verified: a training run is judged by its returns, so an agent whose own statistics stop being finite while the returns stay finite is not ended.
 

@@ -181,11 +181,11 @@ export type FokkerPlanckPath = 'pde/t' | 'pde/density' | 'pde/mean' | 'pde/varia
  * probability (conserved) and its differential entropy -int p ln p.
  */
 export const fokkerPlanckContract: Contract<FokkerPlanckState, FokkerPlanckPath> = defineContract({
-  'pde/t': scalar({ description: 'the time reached' }),
+  'pde/t': scalar({ description: 'the time reached', quantity: 'progress' }),
   'pde/density': tensor({ role: 'state', shape: ['cell'], description: 'the density on the cells' }),
   'pde/mean': scalar({ description: 'the mean of the density' }),
   'pde/variance': scalar({ description: 'the variance of the density' }),
-  'pde/mass': scalar({ description: 'the total probability' }),
+  'pde/mass': scalar({ description: 'the total probability', quantity: 'invariant' }),
   'pde/entropy': scalar({ description: 'the differential entropy -int p ln p' }),
 })
 

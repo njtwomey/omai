@@ -74,7 +74,13 @@ export const stationaryChannels: ChannelTable<StationaryChannels> = {
 
 const schemaOf = (n: number): TraceSchema =>
   channels({
-    metrics: { residualNorm: { description: stationaryChannels.residualNorm.description, direction: 'lower' } },
+    metrics: {
+      residualNorm: {
+        description: stationaryChannels.residualNorm.description,
+        direction: 'lower',
+        quantity: 'residual',
+      },
+    },
     tensors: { x: { role: 'state', description: stationaryChannels.x.description, shape: [n] } },
   })
 

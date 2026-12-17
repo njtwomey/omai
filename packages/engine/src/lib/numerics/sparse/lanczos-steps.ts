@@ -81,7 +81,7 @@ export const lanczosChannels: ChannelTable<LanczosChannels> = {
 const SCHEMA = channels({
   metrics: {
     orthogonalityLoss: { description: lanczosChannels.orthogonalityLoss.description, direction: 'lower' },
-    maxResidual: { description: lanczosChannels.maxResidual.description, direction: 'lower' },
+    maxResidual: { description: lanczosChannels.maxResidual.description, direction: 'lower', quantity: 'residual' },
     lastBeta: { description: lanczosChannels.lastBeta.description },
   },
   tensors: {

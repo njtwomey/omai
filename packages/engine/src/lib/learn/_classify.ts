@@ -128,7 +128,9 @@ export function rowsAlgorithm(
   return {
     name,
     config: { rows: total, ...config },
-    schema: channels({ metrics: { rows: { description: 'training rows absorbed so far', direction: 'higher' } } }),
+    schema: channels({
+      metrics: { rows: { description: 'training rows absorbed so far', direction: 'higher', quantity: 'progress' } },
+    }),
     init: () => ({ n: Math.min(1, total) }),
     step: (s) => ({ n: s.n + 1 }),
     done: (s) => (s.n >= total ? 'converged' : undefined),

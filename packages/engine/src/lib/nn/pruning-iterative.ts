@@ -68,7 +68,7 @@ export type PrunePath = 'prune/round' | 'prune/sparsity' | 'prune/loss' | 'prune
 
 /** What a stepped pruning logs: the round, the sparsity reached, the round's loss and the masks as one vector. */
 export const pruneContract: Contract<unknown, PrunePath> = defineContract({
-  'prune/round': scalar({ description: 'the prune-rewind-retrain round just done (from 1)' }),
+  'prune/round': scalar({ description: 'the prune-rewind-retrain round just done (from 1)', quantity: 'progress' }),
   'prune/sparsity': scalar({ description: 'the fraction of eligible weights pruned after the round' }),
   'prune/loss': scalar({
     description: 'the loss of the round’s trained, masked parameters (when `evaluate` is given)',

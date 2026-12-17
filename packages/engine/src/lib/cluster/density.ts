@@ -149,7 +149,7 @@ export function dbscanAlgorithm(
     schema: channels({
       metrics: {
         clusters: { description: dbscanChannels.clusters.description },
-        unlabelled: { description: dbscanChannels.unlabelled.description },
+        unlabelled: { description: dbscanChannels.unlabelled.description, quantity: 'progress' },
       },
       tensors: { labels: { role: 'state', description: dbscanChannels.labels.description, shape: ['n'] } },
     }),
@@ -998,7 +998,10 @@ export type HdbscanPath =
 
 /** What a stepped HDBSCAN logs, by phase: the tree growing, the condensing, the selection and the labels. */
 export const hdbscanContract: Contract<unknown, HdbscanPath> = defineContract({
-  'hdbscan/phase': scalar({ description: 'the phase: 0 tree, 1 condense, 2 select, 3 label, 4 done' }),
+  'hdbscan/phase': scalar({
+    description: 'the phase: 0 tree, 1 condense, 2 select, 3 label, 4 done',
+    quantity: 'progress',
+  }),
   'tree/merge': scalar({ description: 'merges of the single-linkage tree so far' }),
   'tree/height': scalar({ description: 'the mutual reachability distance of the merge just made' }),
   'tree/size': scalar({ description: 'the size of the cluster the merge just made' }),

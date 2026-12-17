@@ -270,7 +270,7 @@ export function frankWolfeAlgorithm(
     config: configOf({ ...options, variant, gapTol }),
     schema: vectorSchema({
       metrics: {
-        gap: { description: frankWolfeChannels.gap.description, direction: 'lower' },
+        gap: { description: frankWolfeChannels.gap.description, direction: 'lower', quantity: 'gap' },
         lipschitz: { description: frankWolfeChannels.lipschitz.description },
         activeAtoms: { description: frankWolfeChannels.activeAtoms.description },
       },

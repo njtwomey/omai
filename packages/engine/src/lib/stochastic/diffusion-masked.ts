@@ -328,7 +328,7 @@ export const unmaskContract: Contract<UnmaskState, UnmaskPath> = defineContract(
     description: 'the step that revealed each position (0: still masked)',
   }),
   'unmask/masked': scalar({ description: 'positions still masked after the step', direction: 'lower' }),
-  'unmask/time': scalar({ description: 'the diffusion time after the step', direction: 'lower' }),
+  'unmask/time': scalar({ description: 'the diffusion time after the step', direction: 'lower', quantity: 'progress' }),
   'unmask/step': scalar({ description: 'the steps taken' }),
 })
 

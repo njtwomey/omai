@@ -24,7 +24,7 @@ export const exemptions: ObservableExemptions = {
     ['probabilisticPca', 0, 0, 1, 1],
     ['ojaPca', 1, 0, 1, 1],
     ['factorAnalysis', 2, 0, 1, 1],
-    ['robustPca', 1, 0, 2, 1],
+    ['robustPca', 2, 0, 2, 1],
     ['randomProjection', 0, 0, 0, 0],
     ['fastIca', 1, 0, 1, 1],
     ['nmf', 2, 0, 2, 1],

@@ -180,7 +180,7 @@ export const replicatorContract: Contract<unknown, ReplicatorPath> = defineContr
     shape: ['strategies'],
     description: 'the population state at this time point',
   }),
-  'replicator/time': scalar({ description: 'the time point reached' }),
+  'replicator/time': scalar({ description: 'the time point reached', quantity: 'progress' }),
   'replicator/fitness': tensor({
     role: 'state',
     shape: ['strategies'],
@@ -481,7 +481,11 @@ export function projectedReplicatorDynamicsAlgorithm(
     reason: (_s, _t, status) => (status === 'diverged' ? 'a payoff or a strategy is not finite' : undefined),
     schema: channels({
       metrics: {
-        nashConv: { description: projectedReplicatorDynamicsChannels.nashConv.description, direction: 'lower' },
+        nashConv: {
+          description: projectedReplicatorDynamicsChannels.nashConv.description,
+          direction: 'lower',
+          quantity: 'gap',
+        },
       },
       tensors: Object.fromEntries(
         game.shape.map((k, p) => [

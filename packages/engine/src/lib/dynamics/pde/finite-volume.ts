@@ -164,9 +164,9 @@ export type FvPath = 'pde/t' | 'pde/u' | 'pde/mass' | 'pde/total-variation'
 
 /** What {@link conservationLawAlgorithm} logs, by path: the time, the cell averages, the total mass and the total variation. */
 export const fvContract: Contract<FvState, FvPath> = defineContract({
-  'pde/t': scalar({ description: 'the time reached' }),
+  'pde/t': scalar({ description: 'the time reached', quantity: 'progress' }),
   'pde/u': tensor({ role: 'state', shape: ['cell'], description: 'the cell averages' }),
-  'pde/mass': scalar({ description: 'the total mass' }),
+  'pde/mass': scalar({ description: 'the total mass', quantity: 'invariant' }),
   'pde/total-variation': scalar({ description: 'the total variation', direction: 'lower' }),
 })
 
