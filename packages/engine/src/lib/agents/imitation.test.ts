@@ -66,7 +66,7 @@ describe('DAgger', () => {
     }
     const expert = (o: readonly number[]): number => ((o[2] ?? 0) + 0.5 * (o[3] ?? 0) > 0 ? 1 : 0)
     const rec = recorder()
-    const result = dagger(falling, expert, { iterations: 3, episodes: 2, epochs: 10, tracer: rec })
+    const result = dagger(falling, expert, { iterations: 3, epochs: 10, tracer: rec })
     expect(result.iterations).toBe(3)
     expect(
       rec
