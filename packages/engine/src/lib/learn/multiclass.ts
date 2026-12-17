@@ -371,7 +371,10 @@ export function oneVsOne<E extends Estimator>(
                 const c = conf[m]?.[r] ?? 0
                 sums[r * k + a] = (sums[r * k + a] ?? 0) - c
                 sums[r * k + b] = (sums[r * k + b] ?? 0) + c
-                const target = (hard[m]?.[r] ?? 0) === 0 ? a : b
+                // The base's label where it gives one (0 or 1); a base whose `predict` is a mean response (a
+                // probability) votes by its confidence against the threshold.
+                const label = hard[m]?.[r] ?? 0
+                const target = label === 0 ? a : label === 1 ? b : c > threshold ? b : a
                 votes[r * k + target] = (votes[r * k + target] ?? 0) + 1
               }
             })

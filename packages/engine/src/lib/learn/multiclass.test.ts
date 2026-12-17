@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { linearModel } from '../linear/index.ts'
 import { key } from '../random/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
 import { metricSeries } from '../trace/index.ts'
@@ -42,6 +43,12 @@ describe('multiclass reductions', () => {
     expect(f.score({ x, y })).toBeGreaterThan(0.9)
     const back = revive(est as never, JSON.parse(JSON.stringify(serialiseFitted(f))))
     expect(toFlat((back as typeof f).predict(queries))).toEqual([0, 1, 2, 3])
+  })
+
+  it('counts the votes of a base whose predict is a probability rather than a label', () => {
+    const f = oneVsOne(linearModel({ family: 'binomial', alpha: 0.01 })).fit({ x, y })
+    expect(toFlat(f.predict(queries))).toEqual([0, 1, 2, 3])
+    expect(f.score({ x, y })).toBe(1)
   })
 
   it('gives probabilities that sum to one where the base does', () => {
