@@ -139,6 +139,15 @@ describe('linearSvc one class at a time', () => {
       close([...fitted.intercept], [...exact.intercept], 1e-5)
     }
   })
+
+  it('does not call the weights converged when a problem left the finite numbers', () => {
+    const three = blobs(3, 10, 2)
+    const vast = { x: three.x.map((row) => row.map((v) => v * 1e200)), y: three.y }
+    const s = linearSvc.session(vast, { key: key(0), logs: 'all' })
+    s.advance()
+    expect(s.status).toBe('diverged')
+    expect(linearSvc.fit(vast).params.converged).toBe(false)
+  })
 })
 
 describe('linearSvr', () => {

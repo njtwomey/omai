@@ -101,6 +101,9 @@ interface InTurn<P> {
   readonly primal: (problem: P, w: ArrayLike<number>) => number
 }
 
+/** Whether the fitted weights are settled: every problem was solved, none at its cap and none lost to non-finite numbers. */
+const settled = (s: LinearSvmState): boolean => s.finished && !s.capped && s.lost !== 'diverged'
+
 /** The problems solved one after another by the slot's solver, as one algorithm; each step is one step of the current solver. */
 function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
   const { problems, table, solver } = spec
@@ -490,7 +493,7 @@ export const linearSvc: SvmEstimator<
       classes,
       coef: parts.map((q) => q.coef),
       intercept: parts.map((q) => q.intercept),
-      converged: s.finished && !s.capped,
+      converged: settled(s),
     }
   },
   channels: { fit: LINEAR_SVM_FIT, predict: LINEAR_SVC_PREDICT },
@@ -659,7 +662,7 @@ export const linearSvr: SvmEstimator<
       h.interceptScaling,
     )
     const { coef, intercept } = splitWeights(s.weights[0] ?? [], design)
-    return { coef, intercept, converged: s.finished && !s.capped }
+    return { coef, intercept, converged: settled(s) }
   },
   channels: { fit: LINEAR_SVM_FIT, predict: LINEAR_PREDICT },
   chain: svrChain,
