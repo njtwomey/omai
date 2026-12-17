@@ -142,6 +142,12 @@ export interface TrainerParticular<H extends object, K extends string = string> 
     data: LearnData,
     hyper: H,
   ): Verbs & FittedFacts & Readonly<Record<string, unknown>>
+  /**
+   * Callbacks that only record, made for the network that was built, beside those of the settings, and the families of
+   * paths (`updateRatio/*`) they write: what they write there is logged at the session's own step, as the base's paths
+   * are. How the observable base writes what is switched on.
+   */
+  observers?(model: Module): { readonly callbacks: readonly Callback[]; readonly families: readonly string[] }
   /** What the state can tell beyond the standard paths. */
   contract?(data: LearnData, hyper: H): Contract<TrainState, K>
   records?(state: TrainState, data: LearnData, hyper: H): readonly Exposition[]

@@ -195,6 +195,8 @@ export interface LoggerOptions {
   readonly every?: number
   /** Also log one entry per parameter tensor (default true). */
   readonly perParameter?: boolean
+  /** Which parameters get their own entry, by path (default all); a total still counts every one. */
+  readonly filter?: (name: string) => boolean
 }
 
 /**
@@ -202,7 +204,7 @@ export interface LoggerOptions {
  * utility). The global norm is `fit`'s own `gradNorm`. When the run's policy records the `grad` role, `fit` writes
  * the same paths itself and the callback adds nothing.
  *
- * @param options - How often to log.
+ * @param options - How often to log, and which parameters.
  * @returns The callback.
  * @concept training-callbacks
  * @example
@@ -212,23 +214,23 @@ export interface LoggerOptions {
  * ```
  */
 export function gradNormLogger(
-  options: { readonly every?: number } = {},
+  options: Pick<LoggerOptions, 'every' | 'filter'> = {},
 ): Callback<`gradNorm/${string}`, GradNormChannels> {
   const every = options.every ?? 1
+  const shown = options.filter ?? (() => true)
   return {
     name: 'gradNormLogger',
     channels: { 'gradNorm/*': numbers('the gradient norm of each parameter') },
     declares: (m) => ({
       metrics: Object.fromEntries(
-        Object.keys(treePaths(m.params)).map((n) => [
-          `gradNorm/${n}`,
-          { description: `gradient norm of the parameter ${n}`, direction: 'lower' },
-        ]),
+        Object.keys(treePaths(m.params))
+          .filter(shown)
+          .map((n) => [`gradNorm/${n}`, { description: `gradient norm of the parameter ${n}`, direction: 'lower' }]),
       ),
     }),
     onAfterBackward: (ctx) => {
       if (ctx.step % every !== 0) return
-      for (const [path, g] of Object.entries(treePaths(ctx.grads))) ctx.log(`gradNorm/${path}`, l2(g))
+      for (const [path, g] of Object.entries(treePaths(ctx.grads))) if (shown(path)) ctx.log(`gradNorm/${path}`, l2(g))
     },
   }
 }
@@ -246,6 +248,7 @@ export function gradNormLogger(
  */
 export function paramNormLogger(options: LoggerOptions = {}): Callback<`paramNorm/${string}`, ParamNormChannels> {
   const every = options.every ?? 1
+  const shown = options.filter ?? (() => true)
   return {
     name: 'paramNormLogger',
     channels: {
@@ -253,14 +256,19 @@ export function paramNormLogger(options: LoggerOptions = {}): Callback<`paramNor
       'paramNorm/*': numbers('the norm of each parameter, and of all'),
     },
     declares: (m) =>
-      perName('paramNorm', Object.keys(treePaths(m.params)), 'parameter norm', options.perParameter ?? true),
+      perName(
+        'paramNorm',
+        Object.keys(treePaths(m.params)).filter(shown),
+        'parameter norm',
+        options.perParameter ?? true,
+      ),
     onBatchEnd: (ctx) => {
       if (ctx.step % every !== 0) return
       let total = 0
       for (const [path, p] of Object.entries(treePaths(ctx.params))) {
         const n = l2(p)
         total += n * n
-        if (options.perParameter ?? true) ctx.log(`paramNorm/${path}`, n)
+        if ((options.perParameter ?? true) && shown(path)) ctx.log(`paramNorm/${path}`, n)
       }
       ctx.log('paramNorm/total', Math.sqrt(total))
     },
@@ -288,6 +296,7 @@ export function updateLogger(
 ): Callback<'updateNorm/total' | `updateNorm/${string}` | `updateRatio/${string}` | 'clipped', UpdateChannels> {
   const every = options.every ?? 1
   const each = options.perParameter ?? true
+  const shown = options.filter ?? (() => true)
   return {
     name: 'updateLogger',
     channels: {
@@ -297,7 +306,7 @@ export function updateLogger(
       clipped: stepChannels.integer('whether the gradient of this update was clipped'),
     },
     declares: (m) => {
-      const names = Object.keys(treePaths(m.params))
+      const names = Object.keys(treePaths(m.params)).filter(shown)
       return {
         metrics: {
           ...perName('updateNorm', names, 'update norm', each).metrics,
@@ -317,7 +326,7 @@ export function updateLogger(
       for (const [path, u] of Object.entries(treePaths(ctx.updates))) {
         const n = l2(u)
         total += n * n
-        if (!each) continue
+        if (!each || !shown(path)) continue
         ctx.log(`updateNorm/${path}`, n)
         const size = l2(params[path] as Value)
         if (size > 0) ctx.log(`updateRatio/${path}`, n / size)
@@ -566,7 +575,8 @@ export function reduceLROnPlateau(
  * `activation/<name>`, recorded in full or as summaries by the run's policy, and optionally their norms and their share
  * of exact zeros (the dead units of a ReLU) as metrics.
  *
- * @param options - Frequency, a name filter, and whether to log norms and zero shares.
+ * @param options - Frequency, a name filter, whether to log norms and zero shares, whether to log the tensors
+ *   themselves (default true), and `label`, the name each tap is recorded under (default its own).
  * @returns The callback.
  * @concept training-callbacks
  * @example
@@ -581,10 +591,14 @@ export function activationLogger(
     readonly filter?: (name: string) => boolean
     readonly norms?: boolean
     readonly zeros?: boolean
+    readonly tensors?: boolean
+    readonly label?: (name: string) => string
   } = {},
 ): Callback<`activation/${string}` | `activation_norm/${string}` | `activation_zeros/${string}`, ActivationChannels> {
   const every = options.every ?? 1
   const shown = (name: string): boolean => options.filter === undefined || options.filter(name)
+  const label = options.label ?? ((name: string): string => name)
+  const tensors = options.tensors ?? true
   return {
     name: 'activationLogger',
     channels: {
@@ -594,7 +608,7 @@ export function activationLogger(
     },
     tapsActivations: true,
     declares: (m) => {
-      const names = m.taps.filter(shown)
+      const names = m.taps.filter(shown).map(label)
       const each = (prefix: string, what: string): [string, MetricChannel][] =>
         names.map((n) => [`${prefix}/${n}`, { description: `${what}: ${n}` }])
       return {
@@ -603,15 +617,19 @@ export function activationLogger(
           ...(options.zeros === true ? each('activation_zeros', 'share of activations that are zero') : []),
         ]),
         tensors: Object.fromEntries(
-          names.map((n) => [`activation/${n}`, { role: 'activation' as const, description: `activations: ${n}` }]),
+          (tensors ? names : []).map((n) => [
+            `activation/${n}`,
+            { role: 'activation' as const, description: `activations: ${n}` },
+          ]),
         ),
       }
     },
     onBatchEnd: (ctx) => {
       if ((ctx.step - 1) % every !== 0) return
-      for (const [name, value] of ctx.activations) {
-        if (!shown(name)) continue
-        ctx.logTensor(`activation/${name}`, 'activation', value)
+      for (const [tapped, value] of ctx.activations) {
+        if (!shown(tapped)) continue
+        const name = label(tapped)
+        if (tensors) ctx.logTensor(`activation/${name}`, 'activation', value)
         if (options.norms === true) ctx.log(`activation_norm/${name}`, l2(value))
         if (options.zeros === true) {
           const flat = toFlat(value)

@@ -11,7 +11,16 @@
  */
 
 import type { Json } from '../../base/index.ts'
-import type { Module, Params, TrainState } from '../../nn/index.ts'
+import {
+  activationLogger,
+  type Callback,
+  gradNormLogger,
+  type Module,
+  type NormSteps,
+  type Params,
+  type TrainState,
+  updateLogger,
+} from '../../nn/index.ts'
 import { asTensor, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import {
   type ChannelChoices,
@@ -26,7 +35,9 @@ import {
   type Step,
   type Steps,
   type Subscription,
+  stepChannel,
   stepChannels,
+  valueTypes,
 } from '../../trace/index.ts'
 import type { FitOptions, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { defineTrainer } from './_define-trainer.ts'
@@ -43,15 +54,26 @@ import type {
 } from './observable.ts'
 import type { TrainerEstimator, TrainerFitted, TrainerParams, TrainerParticular, TrainerPath } from './trainer.ts'
 
-/** What every training on the trainer base can report. */
+/**
+ * What every training on the trainer base can report. The names ending in `*` are read as one number per parameter, or
+ * per layer's output, at each step (per minibatch).
+ */
 export interface TrainerFitChannels {
   readonly 'train/loss': RealSteps
   readonly 'train/gradNorm': RealSteps
   readonly 'train/lr': RealSteps
   readonly 'eval/loss': RealSteps
+  readonly 'gradNorm/*': NormSteps
+  readonly 'updateNorm/*': NormSteps
+  readonly 'updateRatio/*': NormSteps
+  readonly 'activation_zeros/*': NormSteps
 }
 
 const VALIDATED = 'with validation rows'
+const BY_GRADIENT = 'for the minibatch steps of a gradient optimiser'
+
+const byName = (description: string) =>
+  onlyWhen(BY_GRADIENT, stepChannel(description, valueTypes.map(valueTypes.real())))
 
 /**
  * The fit channels of a training on the trainer base.
@@ -59,7 +81,8 @@ const VALIDATED = 'with validation rows'
  * @example
  * ```ts
  * import { TRAINER_FIT } from 'omai-engine/learn'
- * Object.keys(TRAINER_FIT) // => ['train/loss', 'train/gradNorm', 'train/lr', 'eval/loss']
+ * Object.keys(TRAINER_FIT).slice(0, 4) // => ['train/loss', 'train/gradNorm', 'train/lr', 'eval/loss']
+ * Object.keys(TRAINER_FIT).slice(4) // => ['gradNorm/*', 'updateNorm/*', 'updateRatio/*', 'activation_zeros/*']
  * ```
  */
 export const TRAINER_FIT: ChannelTable<TrainerFitChannels> = {
@@ -67,6 +90,45 @@ export const TRAINER_FIT: ChannelTable<TrainerFitChannels> = {
   'train/gradNorm': stepChannels.real('global gradient norm'),
   'train/lr': stepChannels.real('learning rate (times the plateau scale)'),
   'eval/loss': onlyWhen(VALIDATED, stepChannels.real('the objective on the validation rows', 'lower')),
+  'gradNorm/*': byName('the gradient norm of each parameter'),
+  'updateNorm/*': byName('the norm of the update of each parameter, and of all'),
+  'updateRatio/*': byName('the norm of each update over the norm of the parameter it changes'),
+  'activation_zeros/*': byName('the share of exact zeros in each layer’s output on the minibatch'),
+}
+
+/** The channels the training loop's own callbacks write, only where switched on. */
+const BY_CALLBACK: readonly string[] = ['gradNorm/*', 'updateNorm/*', 'updateRatio/*', 'activation_zeros/*']
+
+/** The name each layer output's tap is recorded under: the layer's path and kind (`1.relu`, `blocks.0.norm.rmsnorm`). */
+const outputSites = (model: Module): ReadonlyMap<string, string> => {
+  const out = new Map<string, string>()
+  const visit = (module: Module, path: string): void => {
+    const kind = module.kind.toLowerCase()
+    out.set(path === '' ? 'output' : `${path}.output`, path === '' ? kind : `${path}.${kind}`)
+    for (const [n, part] of module.children() as readonly (readonly [string, Module])[])
+      visit(part, path === '' ? n : `${path}.${n}`)
+  }
+  visit(model, '')
+  return out
+}
+
+/** The callbacks of `nn` that write the channels switched on. */
+function loopCallbacks(model: Module, on: readonly string[]): readonly Callback[] {
+  const out: Callback[] = []
+  if (on.includes('gradNorm/*')) out.push(gradNormLogger())
+  if (on.includes('updateNorm/*') || on.includes('updateRatio/*')) out.push(updateLogger())
+  if (on.includes('activation_zeros/*')) {
+    const sites = outputSites(model)
+    out.push(
+      activationLogger({
+        zeros: true,
+        tensors: false,
+        filter: (tapped) => sites.has(tapped),
+        label: (tapped) => sites.get(tapped) as string,
+      }),
+    )
+  }
+  return out
 }
 
 /** {@link TrainerFitChannels} of a regressor, with the error on the validation rows. */
@@ -258,13 +320,20 @@ export function observableTrainer<H extends object, K extends string, B, A, F, Q
       // With nothing switched on a fit still records its training curves; what is switched on is recorded beside them.
       logs: (known) => ({ ...curveLogs(known), ...(chosen.logs as object) }) as unknown as Subscription<TrainerPath<K>>,
       ...(chosen.timing === undefined ? {} : { timing: chosen.timing }),
+      observers: (model) => ({
+        callbacks: loopCallbacks(model, chosen.names),
+        families: BY_CALLBACK.filter((family) => chosen.names.includes(family as keyof F & string)),
+      }),
       // The base declares the `eval/` paths itself when there are validation rows, so a run without them declares one
-      // only when its channel is switched on: the run's header stays what it was before the channel existed.
+      // only when its channel is switched on, as for what the loop's callbacks write: the run's header stays what it
+      // was before the channel existed.
       contract: (data, h) =>
         ({
           ...Object.fromEntries(
             Object.entries(channelSources(p.channels.fit)).filter(
-              ([path]) => !path.startsWith('eval/') || chosen.names.includes(path as keyof F & string),
+              ([path]) =>
+                (!path.startsWith('eval/') && !BY_CALLBACK.includes(path)) ||
+                chosen.names.includes(path as keyof F & string),
             ),
           ),
           ...p.contract?.(data, h),

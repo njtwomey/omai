@@ -23,7 +23,9 @@ import {
   Log,
   type Method,
   type Run,
+  type RunHandle,
   type Session,
+  type StepContext,
   type Subscription,
   scalar,
   session,
@@ -38,11 +40,13 @@ import {
   curvesOf,
   defaultMetrics,
   evaluate,
+  hasOutput,
   heldOut,
   type Layer,
   layersOf,
   type Metrics,
   networkVerbs,
+  ownParams,
   recordLayers,
   tabular,
 } from './_trainer.ts'
@@ -87,6 +91,22 @@ interface Plan {
   readonly total: number
   /** Session steps: `total` minibatches, or epochs. */
   readonly steps: number
+}
+
+/**
+ * The step context the training loop is given when observers watch it: what it writes under their families goes through
+ * the session's log, so that it is checked, scheduled and numbered as the base's own paths are. The loop numbers what
+ * its callbacks write by the step it is at after the update; the session numbers a step's record by the step itself.
+ */
+function observing(ctx: StepContext<TrainerPath>, families: readonly string[]): StepContext<TrainerPath> {
+  const run: RunHandle = {
+    ...ctx.run,
+    metric: (step, name, value) => {
+      if (!families.some((family) => name.startsWith(family))) ctx.run.metric(step, name, value)
+      else if (ctx.wants(name as TrainerPath)) ctx.log(name as TrainerPath, value)
+    },
+  }
+  return { ...ctx, run }
 }
 
 /**
@@ -155,6 +175,10 @@ export function defineTrainer<H extends object, K extends string = string>(
     const lr: LearningRate =
       settings.schedule === undefined ? settings.learningRate : schedules.make(settings.schedule)(settings.learningRate)
     const phases = settings.phases
+    const observed = p.observers?.(model)
+    const callbacks = [...(settings.callbacks ?? []), ...(observed?.callbacks ?? [])]
+    // Under what the observers write: `updateRatio/` for the family `updateRatio/*`.
+    const families = (observed?.families ?? []).map((family) => family.slice(0, -1))
     const inner = fitAlgorithm(model, rows, {
       loss,
       ...(phases === undefined
@@ -165,7 +189,7 @@ export function defineTrainer<H extends object, K extends string = string>(
       ...(p.penalty === undefined ? {} : { penalty: p.penalty(h, data, model) }),
       ...(settings.clipNorm === undefined ? {} : { clipNorm: settings.clipNorm }),
       ...(settings.accumulateGradients === undefined ? {} : { accumulateGradients: settings.accumulateGradients }),
-      ...(settings.callbacks === undefined ? {} : { callbacks: settings.callbacks }),
+      ...(callbacks.length === 0 ? {} : { callbacks }),
       ...(settings.readouts === undefined ? {} : { readouts: settings.readouts }),
     })
     const metrics = p.metrics?.(h) ?? defaultMetrics(p.kind)
@@ -196,7 +220,7 @@ export function defineTrainer<H extends object, K extends string = string>(
         let used = rateAt(s)
         for (let i = 0; i < todo && (i === 0 || inner.done?.(st, ctx.t) === undefined); i++) {
           used = rateAt(st)
-          st = inner.step(st, ctx)
+          st = inner.step(st, families.length === 0 ? ctx : observing(ctx, families))
           sum += st.loss
         }
         ctx.log('train/loss', todo > 1 ? sum / todo : st.loss)
@@ -209,7 +233,7 @@ export function defineTrainer<H extends object, K extends string = string>(
             t: ctx.t,
             epoch: phases === undefined ? Math.ceil(st.step / plan.perEpoch) : st.epoch,
           })
-        recordLayers(layers, probe, st, ctx)
+        recordLayers(model, layers, probe, st, ctx)
         if (validation !== undefined && ctx.wants('eval/loss')) {
           const ev = evaluate(model, validation, st, loss, metrics)
           for (const [name, v] of Object.entries(ev)) ctx.log(`eval/${name}`, v)
@@ -265,18 +289,21 @@ export function defineTrainer<H extends object, K extends string = string>(
       out[`readout/${name}`] = r.tensor === true ? tensor({ role: 'output', description }) : scalar({ description })
     }
     for (const l of b.layers) {
-      out[`layer/${l.index}/activations`] = tensor({
-        role: 'activation',
-        description: 'the layer’s output on the probe rows',
-      })
-      if (Object.keys(treePaths(l.module.params)).length === 0) continue
+      // A layer of a flat network is known by its number; one further down is also said by its path.
+      const layer = l.name === undefined || l.name === String(l.index) ? 'the layer' : `the layer ${l.name}`
+      if (hasOutput(b.model, l))
+        out[`layer/${l.index}/activations`] = tensor({
+          role: 'activation',
+          description: `${layer}’s output on the probe rows`,
+        })
+      if (Object.keys(treePaths(ownParams(b.model.params, l))).length === 0) continue
       out[`layer/${l.index}/weights`] = tensor({
         role: 'param',
-        description: 'the layer’s weight (summarised unless asked in full)',
+        description: `${layer}’s weight (summarised unless asked in full)`,
       })
       out[`layer/${l.index}/params`] = tensor({
         role: 'param',
-        description: 'all of the layer’s parameters, flattened',
+        description: `all of ${layer}’s parameters, flattened`,
       })
     }
     const params = (s: TrainState): Json => ({ params: stateToJson(s.params), buffers: stateToJson(s.buffers) })
