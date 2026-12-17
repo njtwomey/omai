@@ -156,6 +156,21 @@ describe('linearSvc one class at a time', () => {
     close([...(fitted.coef[0] ?? []), ...fitted.intercept], [...(newton.coef[0] ?? []), ...newton.intercept], 1e-6)
   })
 
+  it('takes a shorter first step than scipy does when the features are far from unit scale', () => {
+    const unit = blobs(2, 45, 9)
+    for (const scale of [100, 1000]) {
+      const data = { x: unit.x.map((row) => row.map((v) => v * scale)), y: unit.y }
+      const h = { C: 1, maxIter: 2000 } as const
+      const est = linearSvc.with({ ...h, solver: svcSolver({ kind: 'conjugateGradient' }) })
+      const s = est.session(data, { key: key(0) })
+      s.advance()
+      expect(s.status, String(scale)).toBe('converged')
+      const newton = linearSvc.with({ ...h, solver: svcSolver({ kind: 'newton' }) }).fit(data).params
+      const fitted = est.fit(data).params
+      close([...(fitted.coef[0] ?? [])], [...(newton.coef[0] ?? [])], 1e-3 / scale)
+    }
+  })
+
   it('does not call the weights converged when a problem left the finite numbers', () => {
     const three = blobs(3, 10, 2)
     const vast = { x: three.x.map((row) => row.map((v) => v * 1e200)), y: three.y }

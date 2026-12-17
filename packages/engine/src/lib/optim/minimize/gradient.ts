@@ -419,11 +419,27 @@ function conjugateGradientOn(obj: FlatObjective, options: ConjugateGradientOptio
           return ddot(d, point.grad) <= -sigma3 * ddot(point.grad, point.grad)
         },
       })
-      const ls = search(lineFunction(obj, s.x, pk), {
-        value: s.value,
-        slope: ddot(s.grad, pk),
-        previousValue: s.previousValue,
-      })
+      const phi = lineFunction(obj, s.x, pk)
+      const start = { value: s.value, slope: ddot(s.grad, pk) }
+      let ls = search(phi, { ...start, previousValue: s.previousValue })
+      // On badly scaled parameters every trial of the first search can overshoot, and no point beyond the minimum
+      // along the line meets the descent condition, so scipy gives up before its first step. Starting below the
+      // shortest trial finds a step; a search that succeeds, here or later, is left as it was.
+      for (
+        let retry = 0;
+        retry < 3 && !ls.success && infNorm(s.grad) > gtol * Math.max(1, gradNormAtStart(obj));
+        retry++
+      ) {
+        const shortest = Math.min(...ls.trials.map((t) => t.alpha).filter((a) => a > 0))
+        if (!(shortest > 0 && Number.isFinite(shortest))) break
+        const again = search(phi, { ...start, alpha: shortest / 100 })
+        ls = {
+          ...again,
+          evaluations: ls.evaluations + again.evaluations,
+          gradEvaluations: ls.gradEvaluations + again.gradEvaluations,
+          trials: [...ls.trials, ...again.trials],
+        }
+      }
       if (!ls.success) {
         return {
           ...s,
