@@ -14,6 +14,7 @@ const own: ChannelTable<AveragingFitChannels & { readonly 'own/members': CountSt
 }
 
 describeAlgorithmChannels([
+  algorithmRow(() => E.bartAlgorithm({ x, y: target }, { trees: 4, burn: 2, draws: 4 }), E.bartChannels, 6),
   algorithmRow(
     () => E.randomTreesEmbeddingAlgorithm(unlabelled, { nEstimators: 3, maxDepth: 2, minSamplesSplit: 2 }),
     EMBEDDING_FIT,

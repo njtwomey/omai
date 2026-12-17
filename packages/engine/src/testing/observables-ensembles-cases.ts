@@ -100,6 +100,20 @@ export const cases: readonly ObservableCase[] = [
     () => E.randomTreesEmbeddingAlgorithm(unlabelled, { nEstimators: 3, maxDepth: 2, minSamplesSplit: 2 }),
     { skip: { R3: 'random splits fit nothing: there is no objective and no stop test' } },
   ),
+  // A posterior sampler optimises nothing and runs its sweeps to the count.
+  solverCase('bartAlgorithm', () => E.bartAlgorithm(regression, { trees: 4, burn: 2, draws: 4 }), {
+    skip: {
+      'R3.objective': 'a sampler of a posterior: nothing is optimised',
+      'R3.stop': 'it runs its burn-in and its draws: there is nothing to test for',
+      'R7.failure': 'the target is scaled to the unit range and only the order of a feature matters: nothing diverges',
+    },
+  }),
+  estimatorCase('bart', () => E.bart.with({ trees: 4, burn: 2, draws: 4 }), regression, {
+    skip: {
+      'R3.objective': 'a sampler of a posterior: nothing is optimised',
+      'R3.stop': 'it runs its burn-in and its draws: there is nothing to test for',
+    },
+  }),
   estimatorCase('adaBoostClassifier', () => E.adaBoostClassifier({ nEstimators: 5 }), binary, { skip: reweighting }),
   estimatorCase('adaBoostRegressor', () => E.adaBoostRegressor({ nEstimators: 5 }), regression, {
     skip: reweighting,

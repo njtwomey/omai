@@ -8161,6 +8161,9 @@ built from: `trees`, `learn`, `losses`
   subtraction, the best split of each feature with the missing direction), and `lossDerivatives` (the per-row gradient and
   Hessian of the boosting losses).
 - `stacking.ts`: voting and stacking ensembles.
+- `bart.ts`: Bayesian additive regression trees, `bartAlgorithm` and `bart`: a sum of small trees sampled by backfitting
+  (grow, prune, change and swap moves), one sweep per step; `predictDraws`, `sigmaTrace`, `variableCounts`; a known noise
+  with `sigma`. Checked against the exact posterior over trees on binary features.
 
 `neighbours/` (sklearn.neighbors)
 built from: `numerics/spatial`, `learn`
