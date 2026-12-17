@@ -4,13 +4,16 @@
  * with ordinary importance sampling (the mean of the ratio-weighted returns: unbiased, with a variance that can be
  * infinite) or weighted importance sampling (the ratio-weighted average: biased, consistent, with bounded variance), and
  * control learns the greedy policy from any soft behaviour policy by incremental weighted (or ordinary) importance
- * sampling, learning from the tail of each episode where the behaviour agreed with the greedy target.
+ * sampling, learning from the tail of each episode where the behaviour agreed with the greedy target. Both have typed,
+ * opt-in channels (`withObservables`): the estimates and weights after a step, and the policies behind each action.
  */
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import type { Key } from '../random/index.ts'
-import type { Agent } from '../rl/index.ts'
-import { type TabularCodingOptions, type TabularEnvLike, tabularCoding, unit } from './_tabular.ts'
+import { type ObservableAgent, observableAgent } from '../rl/index.ts'
+import { fromVector } from '../tensor/index.ts'
+import { type ChannelTable, type CountSteps, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
+import { row, type TabularCodingOptions, type TabularEnvLike, tableTensor, tabularCoding, unit } from './_tabular.ts'
 
 /** How the returns of an episode are weighted by the importance ratio of the rest of the episode. */
 export type ImportanceWeighting = 'weighted' | 'ordinary'
@@ -34,6 +37,39 @@ const sampleFrom = (probs: readonly number[], k: Key): number => {
     if (u < acc) return a
   }
   return probs.length - 1
+}
+
+const stateChannel = stepChannels.integer('the row of the table the observation is coded to')
+const behaviourChannel = stepChannels.float64('the probability of each action under the behaviour policy', 'actions')
+
+/** What a learning step of {@link offPolicyMonteCarloPrediction} can report. */
+export interface OffPolicyPredictionLearnChannels {
+  readonly 'learn/values': TensorSteps<'float64'>
+  readonly 'learn/weight-sums': TensorSteps<'float64'>
+  readonly 'learn/sample': RealSteps
+  readonly 'learn/max-ratio': RealSteps
+}
+
+const predictionLearnChannels: ChannelTable<OffPolicyPredictionLearnChannels> = {
+  'learn/values': stepChannels.float64('the estimate of every state’s value', 'states'),
+  'learn/weight-sums': stepChannels.float64('the sum of ratios (ordinary: the visits) behind each value', 'states'),
+  'learn/sample': stepChannels.real('the importance-weighted return of the last update'),
+  'learn/max-ratio': stepChannels.real('the largest importance ratio of an episode so far'),
+}
+
+/** What lies behind an action of {@link offPolicyMonteCarloPrediction}. */
+export interface OffPolicyPredictionActChannels {
+  readonly 'act/state': CountSteps
+  readonly 'act/value': RealSteps
+  readonly 'act/probabilities': TensorSteps<'float64'>
+  readonly 'act/target-probabilities': TensorSteps<'float64'>
+}
+
+const predictionActChannels: ChannelTable<OffPolicyPredictionActChannels> = {
+  'act/state': stateChannel,
+  'act/value': stepChannels.real('the estimate so far of that state’s value'),
+  'act/probabilities': behaviourChannel,
+  'act/target-probabilities': stepChannels.float64('the probability of each action under the target policy', 'actions'),
 }
 
 /** Options of {@link offPolicyMonteCarloPrediction}. */
@@ -94,7 +130,13 @@ export interface OffPolicyPredictionState {
 export function offPolicyMonteCarloPrediction<O>(
   env: TabularEnvLike<O>,
   options: OffPolicyPredictionOptions<O>,
-): Agent<OffPolicyPredictionState, O, number> {
+): ObservableAgent<
+  OffPolicyPredictionState,
+  O,
+  number,
+  OffPolicyPredictionLearnChannels,
+  OffPolicyPredictionActChannels
+> {
   const coding = tabularCoding(env, options, 'offPolicyMonteCarloPrediction')
   const { nStates, nActions } = coding
   const gamma = options.gamma ?? 1
@@ -102,7 +144,13 @@ export function offPolicyMonteCarloPrediction<O>(
   const firstVisit = options.firstVisit ?? true
   const uniformProbs = Array.from({ length: nActions }, () => 1 / nActions)
   const behaviour = options.behaviour ?? (() => uniformProbs)
-  return {
+  return observableAgent<
+    OffPolicyPredictionState,
+    O,
+    number,
+    OffPolicyPredictionLearnChannels,
+    OffPolicyPredictionActChannels
+  >({
     name: 'offPolicyMonteCarloPrediction',
     config: { nStates, nActions, gamma, weighting, firstVisit } as Json,
     metrics: {
@@ -120,7 +168,26 @@ export function offPolicyMonteCarloPrediction<O>(
       episodes: 0,
       steps: 0,
     }),
-    act: (_, o, k) => sampleFrom(behaviour(o), k),
+    channels: { learn: predictionLearnChannels, act: predictionActChannels },
+    decide: (s, o, k, step) => {
+      const probabilities = step('behaviour', () => behaviour(o))
+      const state = step('state', () => coding.encode(o))
+      return {
+        action: step('action', () => sampleFrom(probabilities(), k)),
+        channels: {
+          'act/state': state,
+          'act/value': step('act/value', () => s.V[state()] ?? 0),
+          'act/probabilities': step('act/probabilities', () => fromVector(probabilities())),
+          'act/target-probabilities': step('act/target-probabilities', () => fromVector(options.target(o))),
+        },
+      }
+    },
+    report: (s) => ({
+      'learn/values': () => tableTensor(s.V, nStates),
+      'learn/weight-sums': () => tableTensor(s.denominator, nStates),
+      'learn/sample': () => s.lastSample,
+      'learn/max-ratio': () => s.maxRatio,
+    }),
     greedy: (_, o) => argmaxOf(options.target(o)),
     learn: (s, t) => {
       const b = behaviour(t.observation)[t.action] ?? 0
@@ -161,10 +228,42 @@ export function offPolicyMonteCarloPrediction<O>(
       }
     },
     stats: (s) => ({ sample: s.lastSample, maxRatio: s.maxRatio }),
-  }
+  })
 }
 
 // ------------------------------------------------------------------------------------------------------ control
+
+/** What a learning step of {@link offPolicyMonteCarloControl} can report. */
+export interface OffPolicyControlLearnChannels {
+  readonly 'learn/q-values': TensorSteps<'float64'>
+  readonly 'learn/weight-sums': TensorSteps<'float64'>
+  readonly 'learn/last-weight': RealSteps
+  readonly 'learn/td-error': RealSteps
+}
+
+const controlLearnChannels: ChannelTable<OffPolicyControlLearnChannels> = {
+  'learn/q-values': stepChannels.float64('the value of every action in every state', 'states', 'actions'),
+  'learn/weight-sums': stepChannels.float64(
+    'the sum of weights (ordinary: the visits) behind each value',
+    'states',
+    'actions',
+  ),
+  'learn/last-weight': stepChannels.real('the importance weight at the earliest step of the last update'),
+  'learn/td-error': stepChannels.real('the error of the last value moved'),
+}
+
+/** What lies behind an action of {@link offPolicyMonteCarloControl}. */
+export interface OffPolicyControlActChannels {
+  readonly 'act/state': CountSteps
+  readonly 'act/values': TensorSteps<'float64'>
+  readonly 'act/probabilities': TensorSteps<'float64'>
+}
+
+const controlActChannels: ChannelTable<OffPolicyControlActChannels> = {
+  'act/state': stateChannel,
+  'act/values': stepChannels.float64('the target’s value of each action in that state', 'actions'),
+  'act/probabilities': behaviourChannel,
+}
 
 /** Options of {@link offPolicyMonteCarloControl}. */
 export interface OffPolicyControlOptions<O> extends TabularCodingOptions<O> {
@@ -220,7 +319,7 @@ export interface OffPolicyControlState {
 export function offPolicyMonteCarloControl<O>(
   env: TabularEnvLike<O>,
   options: OffPolicyControlOptions<O> = {},
-): Agent<OffPolicyControlState, O, number> {
+): ObservableAgent<OffPolicyControlState, O, number, OffPolicyControlLearnChannels, OffPolicyControlActChannels> {
   const coding = tabularCoding(env, options, 'offPolicyMonteCarloControl')
   const { nStates, nActions } = coding
   const gamma = options.gamma ?? 1
@@ -232,7 +331,7 @@ export function offPolicyMonteCarloControl<O>(
     for (let a = 1; a < nActions; a++) if ((Q[s * nActions + a] ?? 0) > (Q[s * nActions + best] ?? 0)) best = a
     return best
   }
-  return {
+  return observableAgent<OffPolicyControlState, O, number, OffPolicyControlLearnChannels, OffPolicyControlActChannels>({
     name: 'offPolicyMonteCarloControl',
     config: { nStates, nActions, gamma, weighting } as Json,
     metrics: { lastWeight: { description: 'the importance weight at the earliest step of the last update' } },
@@ -247,7 +346,25 @@ export function offPolicyMonteCarloControl<O>(
       lastWeight: 0,
       tdError: 0,
     }),
-    act: (_, o, k) => sampleFrom(behaviour(o), k),
+    channels: { learn: controlLearnChannels, act: controlActChannels },
+    decide: (s, o, k, step) => {
+      const probabilities = step('behaviour', () => behaviour(o))
+      const state = step('state', () => coding.encode(o))
+      return {
+        action: step('action', () => sampleFrom(probabilities(), k)),
+        channels: {
+          'act/state': state,
+          'act/values': step('act/values', () => fromVector(row(s.Q, state(), nActions))),
+          'act/probabilities': step('act/probabilities', () => fromVector(probabilities())),
+        },
+      }
+    },
+    report: (s) => ({
+      'learn/q-values': () => tableTensor(s.Q, nStates, nActions),
+      'learn/weight-sums': () => tableTensor(s.C, nStates, nActions),
+      'learn/last-weight': () => s.lastWeight,
+      'learn/td-error': () => s.tdError,
+    }),
     greedy: (s, o) => greedyAt(s.Q, coding.encode(o)),
     learn: (s, t) => {
       const b = behaviour(t.observation)[t.action] ?? 0
@@ -276,5 +393,5 @@ export function offPolicyMonteCarloControl<O>(
       return { ...s, Q, C, episode: [], episodes: s.episodes + 1, steps: s.steps + 1, lastWeight, tdError: delta }
     },
     stats: (s) => ({ lastWeight: s.lastWeight }),
-  }
+  })
 }
