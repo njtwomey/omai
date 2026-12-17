@@ -6716,6 +6716,9 @@ resolved kernel), so `revive` rebuilds the verbs and `fittedAt(t)` gives the mod
   `smoothSolvers` minimises (seen as duals by `smoothSvrDual`, `smoothSvddDual`, via `smoothAlgorithm` of `_squared.ts`);
   `smo` (default) solves the dual with `1 / (2C)` on the diagonal and no upper bound. The linear losses admit `smo` only.
   `oneClassSvm` has no slot: its nu form has no standard smooth variant (a squared slack is the squared-slack SVDD).
+- `inv-cal.ts`: learning from label proportions by inverse calibration (`invCal`): the regression dual over the mean
+  kernel of each bag with one tube width per bag. oracle: `svm/inv_cal` against `sklearn.svm.SVR` on a precomputed
+  kernel and scipy's SLSQP.
 - `classifier.ts`: `svc` (C-SVC; `form: 'nu'` is NuSVC, also `nuSvc`): any `kernels` kernel (`rbf`, `linear`, `poly`,
   `sigmoid`, `laplacian` by scikit-learn's names with `gamma` of `'scale'`, `'auto'` or a number, or a `Kernel` object),
   one-versus-one for more than two classes (the pairs solved in turn, libsvm's class order and scikit-learn's

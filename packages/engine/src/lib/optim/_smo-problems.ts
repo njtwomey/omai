@@ -101,15 +101,21 @@ export function svcSource(
  * @param K - The flat n x n Gram matrix.
  * @param t - The regression targets.
  * @param C - The penalty: one, or one per sample.
- * @param epsilon - Half-width of the insensitive tube.
+ * @param epsilon - Half-width of the insensitive tube: one, or one per sample.
  * @returns The source for {@link smoCore}.
  */
-export function svrSource(K: Float64Array, t: Float64Array, C: number | Float64Array, epsilon: number): SmoSource {
+export function svrSource(
+  K: Float64Array,
+  t: Float64Array,
+  C: number | Float64Array,
+  epsilon: number | Float64Array,
+): SmoSource {
   const n = t.length
   const y = regressionLabels(n)
+  const half = (i: number): number => (typeof epsilon === 'number' ? epsilon : (epsilon[i] ?? 0))
   return sourceOf(
     regressionGram(K, n, y),
-    Float64Array.from({ length: 2 * n }, (_, i) => (i < n ? epsilon - (t[i] ?? 0) : epsilon + (t[i - n] ?? 0))),
+    Float64Array.from({ length: 2 * n }, (_, i) => (i < n ? half(i) - (t[i] ?? 0) : half(i - n) + (t[i - n] ?? 0))),
     y,
     Float64Array.from({ length: 2 * n }, (_, i) => (typeof C === 'number' ? C : (C[i % n] ?? 0))),
   )

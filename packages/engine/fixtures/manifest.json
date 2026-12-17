@@ -5142,6 +5142,15 @@
       "cases": 16
     },
     {
+      "fixture": "svm/inv_cal.json",
+      "source": "oracle/cases/svm/inv_cal.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "sklearn": "1.9.1"
+      },
+      "cases": 3
+    },
+    {
       "fixture": "svm/linear.json",
       "source": "oracle/cases/svm/linear.py",
       "reference": {
