@@ -863,9 +863,25 @@ Recommendation: leave it unlimited while it is off by default, and add a byte bu
 
 An agent has two sides: what a learning step reports (`learn/...`) and what lies behind an action (`act/...`). Both are
 tables of channels with one value per step. `observableAgent` (`rl/observable-agent.ts`) is the one place this is done.
-Converted: `dqn`, every bandit (`agents/bandits.ts` and `agents/non-stationary-bandits.ts`), `rmaxAgent`, `ucbviAgent`,
-`psrlAgent`, the wrapper `intrinsicReward` (section 8.2), and the tabular, linear, hierarchical and off-policy Monte
-Carlo agents (`tabular.ts`, `approximation.ts`, `hierarchical.ts`, `two-level.ts`, `off-policy-monte-carlo.ts`).
+Of the 81 entries of kind `agent` in the agent index, 78 are converted:
+- tabular, linear, hierarchical, two-level and off-policy Monte Carlo agents (`tabular.ts`, `approximation.ts`,
+  `hierarchical.ts`, `two-level.ts`, `off-policy-monte-carlo.ts`);
+- bandits and exploration (`bandits.ts`, `non-stationary-bandits.ts`, `episodic-exploration.ts`, `exploration.ts`);
+- deep agents of values, distributions, policies and actor-critics, safe ones among them (`value-based.ts`,
+  `distributional.ts`, `distributional-td.ts`, `policy-gradient.ts`, `actor-critic.ts`, `safe.ts`);
+- model-based agents, planners and controllers (`model-based.ts`, `planning.ts`, `control.ts`);
+- imitation, goal-conditioned, in-context and offline agents (`imitation.ts`, `goal-conditioned.ts`,
+  `decision-transformer.ts`, `offline.ts`);
+- agents of several players (`cooperative.ts`, `multi-agent.ts`).
+
+The other three are not converted: `randomAgent` and `constantAgent` (`random.ts`) and `policyAgent` (`rl/agent.ts`)
+learn nothing, and nothing lies behind their action that the caller did not give them.
+
+Planners, controllers and `offlineAgent` learn nothing as they act, so they have act channels only. Two calls give a
+plain `Agent`, without channels: `independentLearners` with a `learner` of your own (the learners inside may be
+observable, but their channels are not carried out), and `offlineAgent` or `trainOffline` with an `OfflineLearner` of
+your own that has no `channels` and `behind` (`ObservableOfflineLearner`). A wrapper of a plain agent has only the
+channels it adds itself.
 
 ```ts
 const agent = dqn(env).withObservables({ learn: { 'learn/loss': true }, act: { 'act/values': true } })
@@ -900,7 +916,7 @@ records tensors. Keys and numbers are those of an agent without channels.
 A wrapper that spreads the agent and changes `act` keeps the channels, and they then tell what lay behind the choice it
 replaced. A wrapper that changes the state type must not spread the agent: `report` and `decide` read the inner state.
 A wrapper that builds a new agent uses `wrappedAgent` (`rl/wrapped-agent.ts`): it keeps the channels of the agent inside,
-with their types, and can add learn channels of its own, as `intrinsicReward` and `mbpo` do. A choice made before
+with their types, and can add learn channels of its own, as `intrinsicReward`, `mbpo` and `gail` do. A choice made before
 wrapping switches on none of the wrapper's own. `mbpo` reports the update from the real transition, not those from
 model rollouts. A wrapper that builds a new agent without it drops the channels.
 
@@ -934,5 +950,28 @@ keeps it, as `two-level.ts` does.
 
 With a known variance `thompsonGaussian` keeps no precision, shape or rate, and those channels hold empty tensors.
 `ucbviAgent` has no `values`: its bonus is not kept in the state, so a value read back would not be the one acted on.
-`randomAgent` and `constantAgent` learn nothing and have no channels. `independentLearners` is not converted: its
-channel names would follow the names of the environment's agents.
+
+### 8.3 Agents of several players, goals, demonstrations and datasets
+
+The names of a multi-agent series follow the environment's agents, which a table declared once cannot list. `minimaxQ`
+and `independentLearners` therefore declare families: a name ending in `*` with the type `valueTypes.map(...)`.
+`channelWriter` writes one path per agent (`learn/values/player_0`), and `observed` reads one map per step.
+
+| Agent                                | `learn/...`                                                                           | `act/...`                                   |
+| ------------------------------------ | ------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `minimaxQ`                           | `q/*`, `value/*`, `strategy/*`, `td-error/*`, `alpha/*`                               | `strategy/*`, `value/*`, `explored/*`       |
+| `independentLearners`                | `values/*`, `td-error/*`                                                              | `values/*`, `explored/*`                    |
+| `vdn`, `qmix`                        | `loss`, `epsilon`, `updates`                                                          | `values`, `joint-value`, `explored`         |
+| `maddpg`                             | `critic-loss`, `actor-loss`                                                           | `mean`, `noise`, `values`                   |
+| `goalConditionedQ`                   | `weights`, `td-error`, `weight-norm`, `success-rate`, `relabelled`, `epsilon`         | `values`, `probabilities`, `explored`       |
+| `gail`                               | PPO's, `discriminator-loss`, `expert-accuracy`, `policy-accuracy`, `imitation-reward` | PPO's                                       |
+| `decisionTransformerAgent`           | `return-to-go`, `context-length`                                                      | `outputs`, `return-to-go`, `context-length` |
+| `offlineAgent` of `behaviourCloning` |                                                                                       | `probabilities`, `mean`, `std`              |
+| of `cql`, `offlineDqn`               |                                                                                       | `values`                                    |
+| of `bcq`                             |                                                                                       | `values`, `probabilities`, `allowed`        |
+| of `iql`                             |                                                                                       | `probabilities`, `mean`, `std`, `value`     |
+| of `td3bc`                           |                                                                                       | `mean`, `value`                             |
+| of `decisionTransformer`             |                                                                                       | `outputs`                                   |
+
+An offline learner declares its `channels` and `behind(state, observation, step)`, which draws nothing. Over box
+actions `probabilities` is an empty tensor, and over discrete ones `mean` and `std` are.
