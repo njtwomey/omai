@@ -6565,6 +6565,13 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   observation per step: forecast, residual, states and the running likelihood as metrics; serialisable), `etsFitAlgorithm`
   and `etsFit` (BFGS on logistic-bounded smoothing parameters and the initial states), `etsForecast` (point forecasts,
   analytic standard errors and intervals for additive models). Recursions and likelihood follow statsmodels' `ETSModel`.
+- `forecasters.ts`: forecasters as estimators (`fit` takes a series, `forecast(horizon, { level, key })` gives the
+  means and a prediction interval): `seasonalNaive` (channel `solver/residuals`), `etsForecaster` and
+  `arimaForecaster` over `etsFitAlgorithm` and `arimaFitAlgorithm` on the iterative base (`session` steps through the fit,
+  channel `solver/logLikelihood`).
+- `backtest.ts`: `backtest(forecasters, series, splitter)`, each forecaster fitted to the training rows of each fold of a
+  time-ordered splitter and scored on the test rows (MAE, RMSE, MASE); a fold that would train on the rows it is scored
+  on is refused.
 - `decomposition.ts`: `seasonalDecompose` (classical, moving averages, additive or multiplicative, one- or two-sided,
   trend extrapolation) and the shared `DecompositionResult`.
 - `stl.ts`: `stlAlgorithm(y, options)` (STL by loess, a port of the netlib routine as statsmodels has it; one inner

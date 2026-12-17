@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { expectResumable, simulateArma } from '../../testing/series.ts'
+import { airPassengers } from '../datasets/index.ts'
 import { ljungBox } from '../stats/tests/index.ts'
+import { toFlat } from '../tensor/index.ts'
 import { metricSeries, recorder, runAlgorithm } from '../trace/index.ts'
 import { expandPolynomials } from './_arima-model.ts'
 import * as T from './index.ts'
@@ -8,6 +10,14 @@ import * as T from './index.ts'
 const near = (a: number, b: number, tol: number) => expect(Math.abs(a - b)).toBeLessThan(tol)
 
 describe('ARIMA fits', () => {
+  it('gives NaN standard errors, not an error, when the series is too short to say anything about a parameter', () => {
+    // 24 values are 11 after d = 1 and D = 1 with a season of 12, fewer than the lags of the two moving averages.
+    const y = toFlat(airPassengers().values).slice(0, 24)
+    const fit = T.arimaFit(y, { order: [0, 1, 1], seasonal: { order: [0, 1, 1], period: 12 } })
+    expect(fit.stdErrors.every((v) => Number.isNaN(v))).toBe(true)
+    expect(fit.ma).toHaveLength(1)
+  })
+
   const y = simulateArma(11, 400, [0.6], [0.3], 2)
 
   it('recovers the parameters of a simulated ARMA(1, 1) with a mean', () => {

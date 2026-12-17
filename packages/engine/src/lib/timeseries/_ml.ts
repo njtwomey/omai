@@ -4,6 +4,7 @@
  * algorithm gains the likelihood as a metric and a serialisable state.
  */
 import { customVjp } from '../autodiff/index.ts'
+import { OmaiError } from '../base/index.ts'
 import { inv, lstsq } from '../numerics/linalg/index.ts'
 import {
   analyticObjective,
@@ -149,8 +150,17 @@ export function numericalHessian(f: (x: Float64Array) => number, x: ArrayLike<nu
 export function inverseDiagonalRoots(h: Float64Array, n: number): number[] {
   // A Hessian with a non-finite entry (the likelihood was not finite near the optimum) has no inverse worth taking: `inv`
   // rejects it (the NaN rule of numerics), and the standard errors are NaN, as for a matrix that is not positive.
-  if (!h.every((v) => Number.isFinite(v))) return new Array<number>(n).fill(Number.NaN)
-  const covariance = toFlat(inv(fromStorage(h, [n, n], 'float64')))
+  const none = (): number[] => new Array<number>(n).fill(Number.NaN)
+  if (!h.every((v) => Number.isFinite(v))) return none()
+  let covariance: ArrayLike<number>
+  try {
+    covariance = toFlat(inv(fromStorage(h, [n, n], 'float64')))
+  } catch (error) {
+    // A singular Hessian (a parameter the data say nothing about, as in a series shorter than the model's lags) has no
+    // inverse either: the fit stands and its standard errors are NaN.
+    if (error instanceof OmaiError) return none()
+    throw error
+  }
   return Array.from({ length: n }, (_, i) => Math.sqrt(covariance[i * n + i] ?? Number.NaN))
 }
 
