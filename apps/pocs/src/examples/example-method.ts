@@ -536,36 +536,45 @@ export function defineExample<P extends ExampleProblem>(spec: ExampleSpec<P>): E
     return innerPosterior(b)(run.state)
   }
 
-  const declared: InferenceMethod<State, Config, string> = defineInferenceMethod<State, Config, string>({
-    name: spec.name,
-    family: 'composite',
-    description: spec.description,
-    config: dict(knobs.spaces),
-    posterior: (state, config) => innerPosterior(build(config))(state),
-    defaults: {},
-    contract: (config, k): Contract<State, string> => {
-      const b = build(config)
-      const inner = (
-        typeof b.inner.contract === 'function' ? b.inner.contract(b.innerConfig, k) : b.inner.contract
-      ) as Contract<State, string>
-      return {
-        ...inner,
-        ...spec.derived({ problem: b.problem, config, kind: b.kind, posterior: innerPosterior(b), fit: fitOf }),
-      }
+  // An example's paths are the chosen method's and the page's own, all read by path: it declares no typed channel.
+  const declared: InferenceMethod<State, Config, string> = defineInferenceMethod<
+    State,
+    Config,
+    Record<never, never>,
+    string
+  >(
+    {
+      name: spec.name,
+      family: 'composite',
+      description: spec.description,
+      config: dict(knobs.spaces),
+      posterior: (state, config) => innerPosterior(build(config))(state),
+      defaults: {},
+      contract: (config, k): Contract<State, string> => {
+        const b = build(config)
+        const inner = (
+          typeof b.inner.contract === 'function' ? b.inner.contract(b.innerConfig, k) : b.inner.contract
+        ) as Contract<State, string>
+        return {
+          ...inner,
+          ...spec.derived({ problem: b.problem, config, kind: b.kind, posterior: innerPosterior(b), fit: fitOf }),
+        }
+      },
+      make: (config, k) => {
+        const { inner, innerConfig, kind } = build(config)
+        // region inference:run
+        // The method's own algorithm, run until it is done or the step budget is used.
+        const algorithm = inner.make(innerConfig, k)
+        const limit = hasStepsKnob(kind) ? exampleSteps(config) : Number.POSITIVE_INFINITY
+        const done = (s: State, t: number): RunStatus | undefined =>
+          algorithm.done?.(s, t) ?? (t >= limit ? 'converged' : undefined)
+        const budgeted = { ...algorithm, done }
+        // endregion
+        return budgeted
+      },
     },
-    make: (config, k) => {
-      const { inner, innerConfig, kind } = build(config)
-      // region inference:run
-      // The method's own algorithm, run until it is done or the step budget is used.
-      const algorithm = inner.make(innerConfig, k)
-      const limit = hasStepsKnob(kind) ? exampleSteps(config) : Number.POSITIVE_INFINITY
-      const done = (s: State, t: number): RunStatus | undefined =>
-        algorithm.done?.(s, t) ?? (t >= limit ? 'converged' : undefined)
-      const budgeted = { ...algorithm, done }
-      // endregion
-      return budgeted
-    },
-  }) as never
+    {},
+  ) as never
   const budgetKnobs: DictSpace =
     spec.budgetMs === undefined
       ? exampleBudgetKnobs

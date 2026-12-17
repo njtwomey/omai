@@ -27,7 +27,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   type RealSteps,
   stateFromJson,
   stateToJson,
@@ -172,47 +171,50 @@ export function nestedMethod(
     return yes('continuous latents with a proper prior: the evidence is the likelihood integrated over prior volume')
   }
   const ensure = guard(options.name ?? 'nested', model, check)
-  const method = defineInferenceMethod<NestedState, Config, NestedMethodPath, ModelAnalysis>({
-    name: options.name ?? 'nested',
-    family: 'nested',
-    description: 'nested sampling with live points: the evidence with an error bar and the weighted posterior',
-    config: nestedKnobs,
-    check,
-    posterior,
-    defaults: { 'ns/logZ': Log(), 'ns/logZError': Log(), 'ns/logL': Log() },
-    contract: (config): Contract<NestedState, NestedMethodPath> =>
-      defineContract({
-        ...nestedContract,
-        'ns/snapshot': derived<NestedState>({
-          cost: 'dear',
-          description:
-            'the weighted posterior of the points so far as JSON: means, sds, quantiles, evidence and its error',
-          compute: (s) => posteriorJson(posterior(s, config)),
+  const method = defineInferenceMethod<NestedState, Config, NestedSamplingChannels, NestedMethodPath, ModelAnalysis>(
+    {
+      name: options.name ?? 'nested',
+      family: 'nested',
+      description: 'nested sampling with live points: the evidence with an error bar and the weighted posterior',
+      config: nestedKnobs,
+      check,
+      posterior,
+      defaults: { 'ns/logZ': Log(), 'ns/logZError': Log(), 'ns/logL': Log() },
+      contract: (config): Contract<NestedState, NestedMethodPath> =>
+        defineContract({
+          ...nestedContract,
+          'ns/snapshot': derived<NestedState>({
+            cost: 'dear',
+            description:
+              'the weighted posterior of the points so far as JSON: means, sds, quantiles, evidence and its error',
+            compute: (s) => posteriorJson(posterior(s, config)),
+          }),
         }),
-      }),
-    make: (config): Algorithm<NestedState, NestedMethodPath> => {
-      ensure()
-      const p = problem()
-      const inner = nestedAlgorithm(p.prior, p.logLikelihood, {
-        numLive: num(config, 'numLive'),
-        inner: pick(config, 'inner') as 'slice' | 'random-walk',
-        innerSteps: num(config, 'innerSteps'),
-        tolerance: num(config, 'tolerance'),
-      })
-      return {
-        name: inner.name,
-        config: inner.config,
-        init: (key: Key) => {
-          ensure()
-          return inner.init(key)
-        },
-        step: (s, ctx) => inner.step(s, ctx as never),
-        done: (s, t) => inner.done?.(s, t),
-        reason: (s, t, status) => inner.reason?.(s, t, status),
-        serialise: (s) => stateToJson(s),
-        deserialise: (j: Json) => stateFromJson(j) as NestedState,
-      }
+      make: (config): Algorithm<NestedState, NestedMethodPath> => {
+        ensure()
+        const p = problem()
+        const inner = nestedAlgorithm(p.prior, p.logLikelihood, {
+          numLive: num(config, 'numLive'),
+          inner: pick(config, 'inner') as 'slice' | 'random-walk',
+          innerSteps: num(config, 'innerSteps'),
+          tolerance: num(config, 'tolerance'),
+        })
+        return {
+          name: inner.name,
+          config: inner.config,
+          init: (key: Key) => {
+            ensure()
+            return inner.init(key)
+          },
+          step: (s, ctx) => inner.step(s, ctx as never),
+          done: (s, t) => inner.done?.(s, t),
+          reason: (s, t, status) => inner.reason?.(s, t, status),
+          serialise: (s) => stateToJson(s),
+          deserialise: (j: Json) => stateFromJson(j) as NestedState,
+        }
+      },
     },
-  })
-  return observableMethod(method, nestedChannels)
+    nestedChannels,
+  )
+  return method
 }

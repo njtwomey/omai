@@ -21,7 +21,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   type RealSteps,
   type StepContext,
   stateFromJson,
@@ -153,75 +152,81 @@ export function abcSmcMethod(
     )
   })
   const ensure = guard(options.name ?? 'abc-smc', model, check)
-  const method = defineInferenceMethod<AbcSmcRunState, Config, AbcSmcPath, ModelAnalysis>({
-    name: options.name ?? 'abc-smc',
-    family: 'likelihood-free',
-    description: 'ABC-SMC: generations of weighted particles under a shrinking tolerance',
-    config: abcSmcKnobs,
-    check,
-    posterior,
-    defaults: { 'abc/epsilon': Log(), 'abc/acceptance': Log(), 'abc/ess': Log() },
-    contract: (): Contract<AbcSmcRunState, AbcSmcPath> =>
-      defineContract({
-        ...channelSources(abcSmcChannels, { 'abc/particles': { role: 'state' } }),
-        'abc/snapshot': derived<AbcSmcRunState>({
-          cost: 'dear',
-          description: 'the weighted population as JSON: means, sds, quantiles',
-          compute: (s) => posteriorJson(posterior(s)),
+  const method = defineInferenceMethod<AbcSmcRunState, Config, AbcSmcChannels, AbcSmcPath, ModelAnalysis>(
+    {
+      name: options.name ?? 'abc-smc',
+      family: 'likelihood-free',
+      description: 'ABC-SMC: generations of weighted particles under a shrinking tolerance',
+      config: abcSmcKnobs,
+      check,
+      posterior,
+      defaults: { 'abc/epsilon': Log(), 'abc/acceptance': Log(), 'abc/ess': Log() },
+      contract: (): Contract<AbcSmcRunState, AbcSmcPath> =>
+        defineContract({
+          ...channelSources(abcSmcChannels, { 'abc/particles': { role: 'state' } }),
+          'abc/snapshot': derived<AbcSmcRunState>({
+            cost: 'dear',
+            description: 'the weighted population as JSON: means, sds, quantiles',
+            compute: (s) => posteriorJson(posterior(s)),
+          }),
         }),
-      }),
-    make: (config, key): Algorithm<AbcSmcRunState, AbcSmcPath> => {
-      const particles = num(config, 'numParticles')
-      const base = restorable(
-        abcSmcAlgorithm(program, undefined, {
-          numParticles: particles,
-          quantile: num(config, 'quantile'),
-          minEpsilon: num(config, 'minEpsilon'),
-          minAcceptance: num(config, 'minAcceptance'),
-          maxSimulations: num(config, 'maxSimulationsPerParticle') * particles,
-        }),
-        foldIn(key, 0),
-      )
-      return {
-        name: 'probprog/abc-smc-method',
-        config: base.config,
-        init: (k) => {
-          ensure()
-          const smc = base.init(k)
-          return { smc, draws: abcSmcDraws(smc.traces) }
-        },
-        step: (s, ctx) => {
-          const smc = base.step(s.smc, ctx as unknown as StepContext)
-          const draws = smc.traces === s.smc.traces ? s.draws : abcSmcDraws(smc.traces)
-          ctx.log('abc/generation', smc.generation)
-          if (Number.isFinite(smc.epsilon)) ctx.log('abc/epsilon', smc.epsilon)
-          ctx.log('abc/acceptance', smc.acceptance)
-          ctx.log('abc/ess', 1 / item(sum(exp(mul(smc.logWeights, 2)))))
-          if (ctx.wants('abc/particles')) ctx.log('abc/particles', smc.particles)
-          return { smc, draws }
-        },
-        done: (s, t) => base.done?.(s.smc, t),
-        reason: (s, t, status) => base.reason?.(s.smc, t, status),
-        // The traces hold distributions and do not serialise; the population is kept as its draws, and the count stands in
-        // for the traces (the algorithm reads only how many there are, before the next generation replaces them).
-        serialise: (s) => stateToJson({ ...s.smc, traces: s.smc.traces.length, draws: s.draws }),
-        deserialise: (j: Json) => {
-          const o = stateFromJson(j) as Omit<AbcSmcState, 'traces'> & { traces: number; draws: Record<string, Tensor> }
-          base.prime()
-          const { draws, traces, ...rest } = o
-          // A state saved before the population was held as tensors has typed arrays in these fields.
-          const population = {
-            ...rest,
-            particles: asTensor(rest.particles) as Tensor,
-            logWeights: asTensor(rest.logWeights) as Tensor,
-            distances: asTensor(rest.distances) as Tensor,
-          }
-          return { smc: { ...population, traces: Array.from({ length: traces }, () => emptyTrace) }, draws }
-        },
-      }
+      make: (config, key): Algorithm<AbcSmcRunState, AbcSmcPath> => {
+        const particles = num(config, 'numParticles')
+        const base = restorable(
+          abcSmcAlgorithm(program, undefined, {
+            numParticles: particles,
+            quantile: num(config, 'quantile'),
+            minEpsilon: num(config, 'minEpsilon'),
+            minAcceptance: num(config, 'minAcceptance'),
+            maxSimulations: num(config, 'maxSimulationsPerParticle') * particles,
+          }),
+          foldIn(key, 0),
+        )
+        return {
+          name: 'probprog/abc-smc-method',
+          config: base.config,
+          init: (k) => {
+            ensure()
+            const smc = base.init(k)
+            return { smc, draws: abcSmcDraws(smc.traces) }
+          },
+          step: (s, ctx) => {
+            const smc = base.step(s.smc, ctx as unknown as StepContext)
+            const draws = smc.traces === s.smc.traces ? s.draws : abcSmcDraws(smc.traces)
+            ctx.log('abc/generation', smc.generation)
+            if (Number.isFinite(smc.epsilon)) ctx.log('abc/epsilon', smc.epsilon)
+            ctx.log('abc/acceptance', smc.acceptance)
+            ctx.log('abc/ess', 1 / item(sum(exp(mul(smc.logWeights, 2)))))
+            if (ctx.wants('abc/particles')) ctx.log('abc/particles', smc.particles)
+            return { smc, draws }
+          },
+          done: (s, t) => base.done?.(s.smc, t),
+          reason: (s, t, status) => base.reason?.(s.smc, t, status),
+          // The traces hold distributions and do not serialise; the population is kept as its draws, and the count stands in
+          // for the traces (the algorithm reads only how many there are, before the next generation replaces them).
+          serialise: (s) => stateToJson({ ...s.smc, traces: s.smc.traces.length, draws: s.draws }),
+          deserialise: (j: Json) => {
+            const o = stateFromJson(j) as Omit<AbcSmcState, 'traces'> & {
+              traces: number
+              draws: Record<string, Tensor>
+            }
+            base.prime()
+            const { draws, traces, ...rest } = o
+            // A state saved before the population was held as tensors has typed arrays in these fields.
+            const population = {
+              ...rest,
+              particles: asTensor(rest.particles) as Tensor,
+              logWeights: asTensor(rest.logWeights) as Tensor,
+              distances: asTensor(rest.distances) as Tensor,
+            }
+            return { smc: { ...population, traces: Array.from({ length: traces }, () => emptyTrace) }, draws }
+          },
+        }
+      },
     },
-  })
-  return observableMethod(method, abcSmcChannels)
+    abcSmcChannels,
+  )
+  return method
 }
 
 /** The knobs of {@link abcRejectionMethod}. */

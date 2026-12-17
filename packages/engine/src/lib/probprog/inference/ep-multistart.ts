@@ -31,7 +31,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   type RealSteps,
   runAlgorithm,
   stepChannels,
@@ -479,141 +478,150 @@ export function epMultiStartMethod(
     })
   }
 
-  const method = defineInferenceMethod<EpMultiStartState, Config, EpMultiStartPath, ModelAnalysis>({
-    name,
-    family: 'message-passing',
-    description:
-      'expectation propagation from several starts of the discrete messages, the distinct fixed points mixed by their evidence',
-    config: epMultiStartKnobs,
-    check,
-    posterior,
-    defaults: { 'ep-multistart/starts': Log(), 'ep-multistart/modes': Log(), 'ep-multistart/logEvidence': Log() },
-    contract: (config): Contract<EpMultiStartState, EpMultiStartPath> =>
-      defineContract({
-        ...channelSources(multiStartChannels, { 'ep-multistart/logEvidence': { quantity: 'evidence' } }),
-        'ep-multistart/snapshot': derived<EpMultiStartState>({
-          cost: 'dear',
-          description: 'the evidence-weighted mixture of the modes found so far as JSON',
-          compute: (s) => posteriorJson(posterior(s, config)),
-        }),
-      }),
-    make: (config, key): Algorithm<EpMultiStartState, EpMultiStartPath> => {
-      const starts = num(config, 'starts')
-      const jitter = num(config, 'jitter')
-      const exclusions = flag(config, 'exclusions')
-      const settings = epRunSettings(config)
-      const maxSweeps = num(config, 'maxSweeps')
-      const power = powerOf(config)
-      const graph = (): CompiledGraph => {
-        if (prepared?.graph === undefined)
-          throw new OmaiError('value', `${name}: ${prepared?.failure ?? 'the model has no factor graph'}`)
-        return atPower(prepared.graph, power)
-      }
-      const merge = num(config, 'merge')
-      const labels = pick(config, 'labels')
-      /** One EP run from the given start messages. */
-      const run = (
-        index: number,
-        origin: StartRun['origin'],
-        initial: readonly InitialMessage[],
-        extra: { of?: number; perm?: readonly number[] } = {},
-      ): StartRun => {
-        const g = graph()
-        const r = runAlgorithm(
-          epAlgorithm(g, {
-            ...settings,
-            ...warmupOf(config),
-            ...(initial.length === 0 ? {} : { initial: warmed(g, initial) }),
+  const method = defineInferenceMethod<
+    EpMultiStartState,
+    Config,
+    EpMultiStartChannels,
+    EpMultiStartPath,
+    ModelAnalysis
+  >(
+    {
+      name,
+      family: 'message-passing',
+      description:
+        'expectation propagation from several starts of the discrete messages, the distinct fixed points mixed by their evidence',
+      config: epMultiStartKnobs,
+      check,
+      posterior,
+      defaults: { 'ep-multistart/starts': Log(), 'ep-multistart/modes': Log(), 'ep-multistart/logEvidence': Log() },
+      contract: (config): Contract<EpMultiStartState, EpMultiStartPath> =>
+        defineContract({
+          ...channelSources(multiStartChannels, { 'ep-multistart/logEvidence': { quantity: 'evidence' } }),
+          'ep-multistart/snapshot': derived<EpMultiStartState>({
+            cost: 'dear',
+            description: 'the evidence-weighted mixture of the modes found so far as JSON',
+            compute: (s) => posteriorJson(posterior(s, config)),
           }),
-          {
-            maxSteps: maxSweeps + 2,
-            seed: 1,
-          },
-        )
-        const final = r.state as MpState
-        const post = factorGraphPosterior((prepared as Prepared).compiled, g, final, { engine: name })
-        const sites: Record<string, SiteRecord> = {}
-        for (const s of post.sites) sites[s] = recordOf(post.marginal(s))
-        const ev = post.logEvidence?.value
-        return {
-          start: index,
-          origin,
-          ...extra,
-          // The message of a port; for the port of a prior, the belief of the label (the prior's own message is the model's, the belief is the reading).
-          discrete: discretePorts(g).map(
-            (p) => (p.prior ? beliefOf(g, final.messages, p.variable) : final.messages[p.edge]) ?? [],
-          ),
-          logEvidence: ev === undefined || !Number.isFinite(ev) ? Number.NEGATIVE_INFINITY : ev,
-          converged: r.status === 'converged',
-          sweeps: r.steps,
-          change: final.change,
-          sites,
+        }),
+      make: (config, key): Algorithm<EpMultiStartState, EpMultiStartPath> => {
+        const starts = num(config, 'starts')
+        const jitter = num(config, 'jitter')
+        const exclusions = flag(config, 'exclusions')
+        const settings = epRunSettings(config)
+        const maxSweeps = num(config, 'maxSweeps')
+        const power = powerOf(config)
+        const graph = (): CompiledGraph => {
+          if (prepared?.graph === undefined)
+            throw new OmaiError('value', `${name}: ${prepared?.failure ?? 'the model has no factor graph'}`)
+          return atPower(prepared.graph, power)
         }
-      }
-      /**
-       * The next run. First the relabellings of every new reading (a converged fixed point whose canonical form no earlier one has,
-       * that was not itself a relabelling): its discrete messages with the components permuted, every permutation once. Then the
-       * base starts: plain EP, one per excluded category (when asked), then random ones.
-       */
-      const next = (runs: readonly StartRun[]): StartRun => {
-        const g = graph()
-        const ports = discretePorts(g)
-        const canon = labels !== 'keep' ? componentsOf(runs) : undefined
-        if (canon !== undefined) {
-          const k = canon.k
-          const perms = permutations(k)
-          const seen: Readonly<Record<string, SiteRecord>>[] = []
-          for (const [i, r] of runs.entries()) {
-            if (!r.converged || (!Number.isFinite(r.logEvidence) && !unweighed(runs))) continue
-            const sites = canonicalSites(r.sites, canon.key, canon.k, canon.axesOf)
-            if (seen.some((q) => sameSites(q, sites, merge))) continue
-            seen.push(sites)
-            if (r.origin === 'relabel') continue
-            for (const perm of perms.slice(1)) {
-              if (runs.some((q) => q.of === i && q.perm?.every((v, j) => v === perm[j]) === true)) continue
-              return run(runs.length, 'relabel', relabelMessages(ports, r.discrete, perm, k), { of: i, perm })
-            }
+        const merge = num(config, 'merge')
+        const labels = pick(config, 'labels')
+        /** One EP run from the given start messages. */
+        const run = (
+          index: number,
+          origin: StartRun['origin'],
+          initial: readonly InitialMessage[],
+          extra: { of?: number; perm?: readonly number[] } = {},
+        ): StartRun => {
+          const g = graph()
+          const r = runAlgorithm(
+            epAlgorithm(g, {
+              ...settings,
+              ...warmupOf(config),
+              ...(initial.length === 0 ? {} : { initial: warmed(g, initial) }),
+            }),
+            {
+              maxSteps: maxSweeps + 2,
+              seed: 1,
+            },
+          )
+          const final = r.state as MpState
+          const post = factorGraphPosterior((prepared as Prepared).compiled, g, final, { engine: name })
+          const sites: Record<string, SiteRecord> = {}
+          for (const s of post.sites) sites[s] = recordOf(post.marginal(s))
+          const ev = post.logEvidence?.value
+          return {
+            start: index,
+            origin,
+            ...extra,
+            // The message of a port; for the port of a prior, the belief of the label (the prior's own message is the model's, the belief is the reading).
+            discrete: discretePorts(g).map(
+              (p) => (p.prior ? beliefOf(g, final.messages, p.variable) : final.messages[p.edge]) ?? [],
+            ),
+            logEvidence: ev === undefined || !Number.isFinite(ev) ? Number.NEGATIVE_INFINITY : ev,
+            converged: r.status === 'converged',
+            sweeps: r.steps,
+            change: final.change,
+            sites,
           }
         }
-        const base = runs.filter((r) => r.origin !== 'relabel').length
-        if (base === 0) return run(runs.length, 'plain', [])
-        const categories = Math.max(0, ...ports.map((p) => p.size))
-        // With exclusions, base starts 1..K rule out category 0..K-1; the rest are random.
-        const off = exclusions && base <= categories ? base - 1 : undefined
-        return run(
-          runs.length,
-          off === undefined ? 'random' : 'exclude',
-          startMessages(ports, foldIn(key, base), jitter, off),
-        )
-      }
-      return {
-        name: 'probprog/ep-multistart-method',
-        config: { starts, jitter, exclusions, labels, merge, ...settings, power },
-        init: (): EpMultiStartState => {
-          graph()
-          return { runs: [] }
-        },
-        step: (s, ctx) => {
-          const state: EpMultiStartState = { runs: [...s.runs, next(s.runs)] }
-          const modes = posteriorModes(state.runs, merge, canonicalOf(state.runs, labels))
-          ctx.log('ep-multistart/starts', state.runs.length)
-          ctx.log('ep-multistart/modes', modes.length)
-          if (modes.length > 0 && !unweighed(state.runs))
-            ctx.log('ep-multistart/logEvidence', logSumExp(modes.map((m) => m.logEvidence)))
-          return state
-        },
-        done: (s) => {
-          if (s.runs.length < starts) return undefined
-          return posteriorModes(s.runs, merge, canonicalOf(s.runs, labels)).length > 0 ? 'completed' : 'failed'
-        },
-        reason: (s, _t, status) =>
-          status === 'failed'
-            ? `none of the ${s.runs.length} starts reached a fixed point with an evidence`
-            : `all ${s.runs.length} starts were run, ${s.runs.filter((r) => r.converged).length} of them converged`,
-        serialise: (s) => JSON.parse(JSON.stringify(s)),
-        deserialise: (j) => j as unknown as EpMultiStartState,
-      }
+        /**
+         * The next run. First the relabellings of every new reading (a converged fixed point whose canonical form no earlier one has,
+         * that was not itself a relabelling): its discrete messages with the components permuted, every permutation once. Then the
+         * base starts: plain EP, one per excluded category (when asked), then random ones.
+         */
+        const next = (runs: readonly StartRun[]): StartRun => {
+          const g = graph()
+          const ports = discretePorts(g)
+          const canon = labels !== 'keep' ? componentsOf(runs) : undefined
+          if (canon !== undefined) {
+            const k = canon.k
+            const perms = permutations(k)
+            const seen: Readonly<Record<string, SiteRecord>>[] = []
+            for (const [i, r] of runs.entries()) {
+              if (!r.converged || (!Number.isFinite(r.logEvidence) && !unweighed(runs))) continue
+              const sites = canonicalSites(r.sites, canon.key, canon.k, canon.axesOf)
+              if (seen.some((q) => sameSites(q, sites, merge))) continue
+              seen.push(sites)
+              if (r.origin === 'relabel') continue
+              for (const perm of perms.slice(1)) {
+                if (runs.some((q) => q.of === i && q.perm?.every((v, j) => v === perm[j]) === true)) continue
+                return run(runs.length, 'relabel', relabelMessages(ports, r.discrete, perm, k), { of: i, perm })
+              }
+            }
+          }
+          const base = runs.filter((r) => r.origin !== 'relabel').length
+          if (base === 0) return run(runs.length, 'plain', [])
+          const categories = Math.max(0, ...ports.map((p) => p.size))
+          // With exclusions, base starts 1..K rule out category 0..K-1; the rest are random.
+          const off = exclusions && base <= categories ? base - 1 : undefined
+          return run(
+            runs.length,
+            off === undefined ? 'random' : 'exclude',
+            startMessages(ports, foldIn(key, base), jitter, off),
+          )
+        }
+        return {
+          name: 'probprog/ep-multistart-method',
+          config: { starts, jitter, exclusions, labels, merge, ...settings, power },
+          init: (): EpMultiStartState => {
+            graph()
+            return { runs: [] }
+          },
+          step: (s, ctx) => {
+            const state: EpMultiStartState = { runs: [...s.runs, next(s.runs)] }
+            const modes = posteriorModes(state.runs, merge, canonicalOf(state.runs, labels))
+            ctx.log('ep-multistart/starts', state.runs.length)
+            ctx.log('ep-multistart/modes', modes.length)
+            if (modes.length > 0 && !unweighed(state.runs))
+              ctx.log('ep-multistart/logEvidence', logSumExp(modes.map((m) => m.logEvidence)))
+            return state
+          },
+          done: (s) => {
+            if (s.runs.length < starts) return undefined
+            return posteriorModes(s.runs, merge, canonicalOf(s.runs, labels)).length > 0 ? 'completed' : 'failed'
+          },
+          reason: (s, _t, status) =>
+            status === 'failed'
+              ? `none of the ${s.runs.length} starts reached a fixed point with an evidence`
+              : `all ${s.runs.length} starts were run, ${s.runs.filter((r) => r.converged).length} of them converged`,
+          serialise: (s) => JSON.parse(JSON.stringify(s)),
+          deserialise: (j) => j as unknown as EpMultiStartState,
+        }
+      },
     },
-  })
-  return observableMethod(method, multiStartChannels)
+    multiStartChannels,
+  )
+  return method
 }
