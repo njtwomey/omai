@@ -604,14 +604,18 @@ export function initialSlice<S>(
   options: Pick<RunOptions, 'seed' | 'key'> & {
     readonly run?: RunHandle
     readonly due?: (t: number) => boolean
+    /** Begin at a state already reached instead of at `init`: it is observed if due, and no checkpoint is stored. */
+    readonly at?: { readonly state: S; readonly t: number }
   },
 ): Slice<S> {
   const run = options.run ?? quietRun(algorithm, options)
   const steps = stepper(algorithm, rootKey(options), run, Number.POSITIVE_INFINITY, -1, options.due)
-  const state = steps.init()
-  steps.open(state, 0)
-  steps.mark(state, 0)
-  return { state, t: 0, observedAt: steps.observedAt }
+  const { at } = options
+  const state = at === undefined ? steps.init() : at.state
+  const t = at?.t ?? 0
+  steps.open(state, t)
+  if (at === undefined) steps.mark(state, 0)
+  return { state, t, observedAt: steps.observedAt }
 }
 
 /**

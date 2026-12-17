@@ -22,6 +22,7 @@ import {
   type Derived,
   type EventSchedule,
   type Hook,
+  isPattern,
   Log,
   type LogSpec,
   type Resolved,
@@ -30,7 +31,7 @@ import {
 } from './contract.ts'
 import type { CheckpointEvent, Run, RunStatus } from './events.ts'
 import { gated, logContext, type Scheduler, scheduler } from './logging.ts'
-import type { TracePolicy } from './policy.ts'
+import { policies, type TracePolicy } from './policy.ts'
 import type { TimingChoice, TimingSpan } from './timing.ts'
 import { nullTracer, type Recorder, type RunHandle, recorder, startRun } from './tracer.ts'
 
@@ -226,6 +227,18 @@ function withTiming<S>(
   return { ...rest, timing: Log({ ...thinned, detail: 'full' }) } as Subscription
 }
 
+/** What a {@link Session.fork} changes. */
+export interface ForkOptions<K extends string = string> {
+  /** Draw the steps from this seed instead. */
+  readonly seed?: number
+  /** Knob values over the session's. */
+  readonly config?: Partial<Config>
+  /** What the fork keeps, instead of what the session does. The state it starts from is then recorded too. */
+  readonly logs?: Subscription<NoInfer<K>>
+  /** What runs inside the fork's steps keep (see {@link SessionOptions.inner}). */
+  readonly inner?: TracePolicy | 'off'
+}
+
 /**
  * A method running or run: the tape plus the verbs to advance it, seek it, fork it, probe it and export it.
  *
@@ -272,9 +285,9 @@ export interface Session<S, C extends Config = Config, K extends string = string
   /**
    * A new session starting from `stateAt(t)`. With no `seed`, or the session's own, it continues exactly. Another seed
    * branches: the steps from `t` draw from it, over what `make` built for this session (its data, model or
-   * environment), which the state at `t` belongs to.
+   * environment), which the state at `t` belongs to. With `logs` it records something else from there on.
    */
-  fork(t: number, options?: { readonly seed?: number; readonly config?: Partial<C> }): Session<S, C, K>
+  fork(t: number, options?: ForkOptions<K> & { readonly config?: Partial<C> }): Session<S, C, K>
   /** A derived path of the contract, computed on the state at a step. */
   probe(t: number, path: K, args?: Json): Derived
   /** A bespoke record of the method, from the tape so far. */
@@ -339,6 +352,8 @@ function openSession<S, C extends Config, K extends string>(
   options: SessionOptions<S, C, K>,
   root: Key,
   built: Key,
+  /** Record the state a fork starts from. */
+  recordStart = false,
 ): Session<S, C, K> {
   const config = configOf<C>(method.config, options.config, method.name)
   const given = options.seed ?? 0
@@ -466,6 +481,10 @@ function openSession<S, C extends Config, K extends string>(
     if (slice === undefined) slice = initialSlice(algorithm, { key: root, run, due })
     return slice
   }
+  if (recordStart && slice !== undefined) {
+    derive(slice.state, slice.t)
+    slice = initialSlice(algorithm, { key: root, run, due, at: slice })
+  }
   // What an algorithm reports once per run is logged as the run ends, before its `end` event.
   const conclude = (state: S, t: number): void => {
     if (!run.enabled) return
@@ -542,6 +561,7 @@ function openSession<S, C extends Config, K extends string>(
       // The same root continues exactly; a seed that is not the session's own branches, whatever key the session had.
       const branch = forkOptions.seed !== undefined && forkOptions.seed !== seed ? forkOptions.seed : undefined
       // A fork stands at its start until asked to advance, whatever mode its parent ran in.
+      const { logs, inner } = forkOptions
       return openSession(
         method,
         {
@@ -550,9 +570,12 @@ function openSession<S, C extends Config, K extends string>(
           config: { ...config, ...forkOptions.config } as Partial<C>,
           seed: branch ?? seed,
           start: { state: stateAt(t), t },
+          ...(logs === undefined ? {} : { logs }),
+          ...(inner === undefined ? {} : { inner }),
         },
         branch === undefined ? root : makeKey(branch),
         built,
+        logs !== undefined,
       )
     },
     probe: (t, path, args) => {
@@ -581,4 +604,73 @@ function openSession<S, C extends Config, K extends string>(
     }
   }
   return self
+}
+
+/** Options of {@link zoom}. */
+export interface ZoomOptions<K extends string = string> {
+  /** What to keep over the window (default every path of the contract, tensors in full, at every step). */
+  readonly logs?: Subscription<NoInfer<K>>
+  /** What runs inside the window's steps keep (default everything). */
+  readonly inner?: TracePolicy | 'off'
+}
+
+/** Every path of a contract at every step, in full; a derived pattern names nothing that could be computed. */
+function wholly<S>(contract: Contract<S>): Subscription {
+  return Object.fromEntries(
+    Object.entries(contract)
+      .filter(([path, source]) => !(source.kind === 'derived' && isPattern(path)))
+      .map(([path]) => [path, Log({ detail: 'full' })]),
+  )
+}
+
+/**
+ * Look closely at a stretch of a run that was recorded sparingly: a new session that starts from the state at `from`,
+ * draws the same numbers, records everything, and runs to `to`. Its state there is the one the run had. The session
+ * it was taken from is left as it is, and its hooks are not run.
+ *
+ * The state at `from` is rebuilt as {@link Session.stateAt} does, so the algorithm must serialise (or the session be
+ * one with `past: false`, which replays from its start). Derived paths are computed at every step of the window: name
+ * the ones wanted in `logs` where that is dear.
+ *
+ * @param s - A session that has run at least to `to`.
+ * @param from - The first step of the window.
+ * @param to - The last (default the step the session has reached).
+ * @param options - What to keep over the window.
+ * @returns The window's session, at `to`; it can be advanced further.
+ * @throws OmaiError with code `value` unless `0 <= from < to <= s.t`.
+ * @concept log-contract
+ * @index function Re-run a window of a session with everything recorded.
+ * @example
+ * ```ts
+ * import { defineMethod, Log, metricSeries, scalar, session, zoom } from 'omai-engine/trace'
+ * import { dict } from 'omai-engine/space'
+ * const count = defineMethod({
+ *   name: 'count', config: dict({}),
+ *   make: () => ({
+ *     name: 'count', config: {}, init: () => 0, step: (s: number, ctx) => { ctx.log('n', s); return s + 1 },
+ *     serialise: (s: number) => s, deserialise: (j) => j as number,
+ *   }),
+ *   contract: { n: scalar() },
+ * })
+ * const sparse = session(count, { mode: 'eager', steps: 100, logs: { n: Log({ every: 50 }) } })
+ * const close = zoom(sparse, 40, 43)
+ * metricSeries(close.run(), 'n').values // => [40, 41, 42]
+ * close.state === sparse.stateAt(43) // => true
+ * ```
+ */
+export function zoom<S, C extends Config, K extends string = string>(
+  s: Session<S, C, K>,
+  from: number,
+  to: number = s.t,
+  options: ZoomOptions<K> = {},
+): Session<S, C, K> {
+  if (!(Number.isInteger(from) && Number.isInteger(to) && from >= 0 && from < to && to <= s.t)) {
+    throw new OmaiError('value', `zoom: the window ${from} to ${to} is not within the ${s.t} steps run`)
+  }
+  const window = s.fork(from, {
+    logs: (options.logs ?? wholly(s.contract as Contract<S>)) as Subscription<K>,
+    inner: options.inner ?? policies.debug,
+  })
+  window.advance({ steps: to - from })
+  return window
 }

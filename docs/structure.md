@@ -1098,7 +1098,8 @@ oracle: jax and torch for derivative values; finite differences in property test
   projections; `K` inferred from the contract; a contract that is a value is checked when defined, one that is a
   function of the configuration and key when its first session reads it, from the constructables `make` builds, so
   the estimator bases build the algorithm of a fit once), `Session` (`advance`, `stateAt`, `fork`, `probe`, `project`, `run` (a
-  view of the tape in constant time), `stepsOf`) and `session` with its modes (eager, live, eager to a point). A session observes the state only at the
+  view of the tape in constant time), `stepsOf`), `session` with its modes (eager, live, eager to a point) and `zoom` (a
+  fork that re-runs a window of a session with every path recorded; `fork` takes its own `logs` and `inner`). A session observes the state only at the
   steps a subscribed path is due (none under `off`); with `past: false` (what `fit` passes) it keeps no checkpoints
   whatever it logs, and `stateAt`, `probe` and `fork` replay the run from its start.
 - `serialise.ts`: `stateToJson` and `stateFromJson`, generic checkpoint serialisation of states made of tensors, typed

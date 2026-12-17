@@ -10,7 +10,7 @@ import { policies } from './policy.ts'
 import { messages, metricSeries } from './query.ts'
 import { exportRun, parseRun } from './replay.ts'
 import { channels } from './schema.ts'
-import { defineMethod, type SessionOptions, session } from './session.ts'
+import { defineMethod, type SessionOptions, session, zoom } from './session.ts'
 
 /** Counts up by `by`, logging the count, firing `tick/end` every third step, with a native `twice` metric. */
 const counter = defineMethod<number, { readonly by: number }>({
@@ -527,5 +527,96 @@ describe('a state mutated in place', () => {
     const done = session(counter, { mode: 'eager', steps: 4 })
     done.stop?.()
     expect(done.status).toBe('completed')
+  })
+})
+
+/** A random walk that logs the draw it took and observes where it is. */
+const walk = defineMethod<{ readonly x: number }, Record<string, never>>({
+  name: 'walk',
+  config: dict({}),
+  make: () => ({
+    name: 'walk',
+    config: {},
+    init: () => ({ x: 0 }),
+    step: (s, ctx) => {
+      const draw = (randomBits(ctx.key, 1)[0] as number) / 2 ** 32
+      ctx.log('draw', draw)
+      return { x: s.x + draw }
+    },
+    observe: (s) => ({ metrics: { x: s.x } }),
+    serialise: (s) => ({ x: s.x }),
+    deserialise: (j) => j as { x: number },
+  }),
+  contract: { x: scalar(), draw: scalar() },
+  defaults: { x: Log({ every: 20 }) },
+})
+
+describe('zoom', () => {
+  it('records a window in full, reaches the states the run had and leaves its tape alone', () => {
+    const s = session(walk, { mode: 'eager', steps: 60, seed: 5 })
+    const before = s.run().events.length
+    expect(metricSeries(s.run(), 'draw').values).toEqual([])
+    const close = zoom(s, 23, 31)
+    expect(close.t).toBe(31)
+    expect(close.state).toEqual(s.stateAt(31))
+    expect(metricSeries(close.run(), 'x').steps).toEqual([23, 24, 25, 26, 27, 28, 29, 30, 31])
+    expect(metricSeries(close.run(), 'draw').steps).toEqual([23, 24, 25, 26, 27, 28, 29, 30])
+    expect(metricSeries(close.run(), 'x').values.at(-1)).toBe(s.stateAt(31).x)
+    expect(s.run().events.length).toBe(before)
+  })
+
+  it('runs to the end of the run by default and ends as it did', () => {
+    const s = session(walk, { mode: 'eager', steps: 60, seed: 5 })
+    const close = zoom(s, 50)
+    expect([close.t, close.status, close.state]).toEqual([60, 'completed', s.state])
+    const replayed = session(walk, { mode: 'eager', steps: 60, seed: 5, past: false })
+    expect(zoom(replayed, 0, 60).state).toEqual(s.state)
+  })
+
+  it('takes the paths asked for, and refuses a window the run has not covered', () => {
+    const s = session(walk, { mode: 'live', steps: 60 })
+    expect(() => zoom(s, 0)).toThrow(/not within the 0 steps run/)
+    s.advance({ steps: 10 })
+    expect(() => zoom(s, 4, 4)).toThrow(/not within/)
+    expect(() => zoom(s, 4, 11)).toThrow(/not within/)
+    expect(() => zoom(s, -1, 3)).toThrow(/not within/)
+    const only = zoom(s, 2, 5, { logs: { draw: Log() } })
+    expect(metricSeries(only.run(), 'draw').steps).toEqual([2, 3, 4])
+    expect(metricSeries(only.run(), 'x').values).toEqual([])
+  })
+
+  it('keeps what the runs inside its steps record', () => {
+    const inner: Algorithm<number> = {
+      name: 'inner',
+      config: {},
+      init: () => 0,
+      step: (s) => s + 1,
+      observe: (s) => ({ metrics: { gap: s } }),
+      done: (s) => (s >= 2 ? 'converged' : undefined),
+    }
+    const outer = defineMethod<number, Record<string, never>>({
+      name: 'outer',
+      config: dict({}),
+      make: () => ({
+        name: 'outer',
+        config: {},
+        init: () => 0,
+        step: (s, ctx) => {
+          subRun(ctx, inner, { maxSteps: 5 })
+          return s + 1
+        },
+        serialise: (s) => s,
+        deserialise: (j) => j as number,
+      }),
+      contract: {},
+    })
+    const s = session(outer, { mode: 'eager', steps: 4 })
+    const close = zoom(s, 1, 3)
+    expect(close.run().events.filter((e) => e.type === 'run')).toHaveLength(3)
+    expect(
+      zoom(s, 1, 3, { inner: 'off' })
+        .run()
+        .events.filter((e) => e.type === 'run'),
+    ).toHaveLength(1)
   })
 })
