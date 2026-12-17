@@ -183,7 +183,7 @@ export class ReteNetwork {
           if (m !== null) fresh.push({ s: m, facts: [...t.facts, id] })
         }
         for (let l = level; l < positives.length; l++) {
-          this.#beta[ri]?.[l]?.push(...fresh)
+          for (const v of fresh) this.#beta[ri]?.[l]?.push(v)
           if (l + 1 >= positives.length) break
           const next: { s: Substitution; facts: number[] }[] = []
           for (const t of fresh) {

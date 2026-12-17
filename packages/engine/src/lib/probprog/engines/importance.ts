@@ -46,16 +46,16 @@ export function stackSiteValues(traces: readonly ProgramTrace[], names: readonly
   const out: Record<string, Tensor> = {}
   const n = traces.length
   for (const name of names) {
-    const rows: number[] = []
+    const rows: number[][] = []
     let shape: readonly number[] = []
     for (const t of traces) {
       const s = t.sites.get(name)
       if (s === undefined || s.type === 'plate' || s.type === 'markov')
         throw new OmaiError('value', `site ${name} is missing from a draw`, { site: name })
       shape = s.value.shape
-      rows.push(...toFlat(primalOf(s.value)))
+      rows.push(toFlat(primalOf(s.value)))
     }
-    out[name] = fromStorage(Float64Array.from(rows), [n, ...shape], 'float64')
+    out[name] = fromStorage(Float64Array.from(rows.flat()), [n, ...shape], 'float64')
   }
   return out
 }

@@ -1462,11 +1462,11 @@ export function mlnMap(
     const positive = g.weight > 0
     const f: Formula = positive ? g.formula : { kind: 'not', arg: g.formula }
     if (isHard(g.weight)) {
-      hard.push(...enc.constraint(f))
+      for (const v of enc.constraint(f)) hard.push(v)
       continue
     }
     const e = enc.soft(f)
-    hard.push(...e.definitions)
+    for (const v of e.definitions) hard.push(v)
     if (e.clause === 'true' || e.clause === 'false') continue
     soft.push({ clause: e.clause, weight: Math.abs(g.weight) })
   }

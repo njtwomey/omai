@@ -370,7 +370,7 @@ export function boruvkaAlgorithm(
       const k = s.pending.shift()
       if (k === undefined) return s
       const next = consider(g, s, k)
-      if (next.pending.length === 0) next.pending.push(...round(next.components))
+      if (next.pending.length === 0) for (const v of round(next.components)) next.pending.push(v)
       logStep(next, g.n, ctx)
       return next
     },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../../random/index.ts'
-import { toFlat } from '../../tensor/index.ts'
+import { arange, less, reshape, toFlat } from '../../tensor/index.ts'
 import { pipeline } from '../compose.ts'
 import { naiveBayes } from '../naive-bayes.ts'
 import { chainResamplers, smoteEnn, smoteTomek } from './combined.ts'
@@ -162,5 +162,15 @@ describe('in a pipeline', () => {
     ]).fit({ x, y }, { key: key(0) })
     expect(toFlat(model.predict?.([[0.1], [1.4]]) as never)).toEqual([0, 1])
     expect(toFlat(randomUnderSampler().fitResample({ x, y }, { key: key(0) }).y).length).toBe(20)
+  })
+})
+
+describe('resampling more rows than a call takes as arguments', () => {
+  it('smote draws 150 000 synthetic rows', () => {
+    const n = 150_000
+    const x = reshape(arange(n), [n, 1])
+    const y = less(arange(n), 5)
+    const out = smote({ kNeighbors: 2 }).fitResample({ x, y }, { key: key(0) })
+    expect(toFlat(out.y as never)).toHaveLength(2 * (n - 5))
   })
 })

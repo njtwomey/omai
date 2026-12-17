@@ -697,8 +697,8 @@ export function stratifiedShuffleSplit(nSplits = 10, options: SizeOptions = {}):
         counts.forEach((_, c) => {
           const members = Array.from(codes.keys()).filter((i) => codes[i] === c)
           const perm = shuffled(foldIn(k, 2 + c), members.length).map((p) => members[p] ?? 0)
-          test.push(...perm.slice(0, testPer[c] ?? 0))
-          train.push(...perm.slice(testPer[c] ?? 0, (testPer[c] ?? 0) + (trainPer[c] ?? 0)))
+          for (const v of perm.slice(0, testPer[c] ?? 0)) test.push(v)
+          for (const v of perm.slice(testPer[c] ?? 0, (testPer[c] ?? 0) + (trainPer[c] ?? 0))) train.push(v)
         })
         return { train: sorted(train), test: sorted(test) }
       })

@@ -5,7 +5,7 @@
  * and the same path cross-validated by held-out deviance, with the best and one-standard-error penalties.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { maxOf, OmaiError } from '../base/index.ts'
 import type { DispersionFamily, Link, LinkName } from '../dists/families/index.ts'
 import type { CrossValidationCurve } from '../exposition/index.ts'
 import { type LearnData, takeData } from '../learn/index.ts'
@@ -220,7 +220,7 @@ function fitGlmPath(data: LearnData, options: GlmPathOptions): GlmPath {
   const effective = Math.max(l1Ratio, 1e-3)
   const alphaMax = Math.max(
     1e-12,
-    ...penalised.map((j) => Math.abs(score[j] ?? 0) / (total * (factors[j] ?? 1) * effective)),
+    maxOf(penalised.map((j) => Math.abs(score[j] ?? 0) / (total * (factors[j] ?? 1) * effective))),
   )
   const alphas = options.alphas === undefined ? logGrid(alphaMax, ratio, nAlphas) : [...options.alphas]
   const coefs = alphas.length === 0 ? [] : Array.from(factors.keys(), () => [] as number[])

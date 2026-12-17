@@ -187,7 +187,7 @@ export function band(bands: readonly Band[], options: LineOptions = {}): Layer {
       else flush()
     })
     flush()
-    for (const p of polygons) all.push(...p)
+    for (const p of polygons) for (const v of p) all.push(v)
     const colour = colourFor(b.colour, mode, offset + i)
     const opacity = b.opacity ?? 0.2
     series.push({
@@ -254,7 +254,7 @@ export function polygons(shapes: readonly Polygon[], options: LineOptions = {}):
   shapes.forEach((s, i) => {
     const pts = s.points.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))
     if (pts.length < 3) return
-    all.push(...pts)
+    for (const v of pts) all.push(v)
     const colour = colourFor(s.colour, mode, offset + i)
     const opacity = s.opacity ?? 0.15
     series.push({

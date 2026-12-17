@@ -108,8 +108,8 @@ export function points(
   const series: SeriesOption[] = []
   for (const p of sets) {
     const { x, y } = coordinates(p)
-    allX.push(...x)
-    allY.push(...y)
+    for (const v of x) allX.push(v)
+    for (const v of y) allY.push(v)
     const n = x.length
     // A symbol of 'none' draws no label in ECharts: the marker is a circle of size zero instead.
     const hidden = p.symbol === 'none'

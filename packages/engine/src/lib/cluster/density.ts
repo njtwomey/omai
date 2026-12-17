@@ -836,7 +836,7 @@ function selectNode(
       while (stack.length > 0) {
         const k = stack.pop() as number
         chosen[k - n] = 0
-        stack.push(...(p.children[k - n] ?? []))
+        for (const v of p.children[k - n] ?? []) stack.push(v)
       }
     }
   }

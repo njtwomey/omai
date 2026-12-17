@@ -7,7 +7,7 @@
  */
 
 import type { EChartsOption } from 'echarts'
-import { OmaiError, quantileOf } from 'omai-engine/base'
+import { maxOf, minOf, OmaiError, quantileOf } from 'omai-engine/base'
 import { normal } from 'omai-engine/dists'
 import type { ElboRun, GuideParameter, RunSeries } from 'omai-engine/exposition'
 import { type Panel, subplots } from '../charts/compose.ts'
@@ -69,10 +69,10 @@ function khatReading(k: number): string {
 function boundLimits(values: readonly number[]): [number, number] | undefined {
   if (values.length < 10) return undefined
   const lo = quantileOf(values, 0.05)
-  const hi = Math.max(...values)
+  const hi = maxOf(values)
   const median = quantileOf(values, 0.5)
   // Only when the start is far below the rest: more than the whole span of the rest again.
-  if (Math.min(...values) >= lo - 2 * Math.max(hi - lo, 1e-9) || median <= lo) return undefined
+  if (minOf(values) >= lo - 2 * Math.max(hi - lo, 1e-9) || median <= lo) return undefined
   const pad = 0.12 * (hi - lo)
   return [lo - pad, hi + pad]
 }

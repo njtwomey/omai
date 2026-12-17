@@ -124,7 +124,7 @@ export function observedGateFamilies(
     }
     const added = cx.g.factors.splice(before)
     const own = added.filter((f) => !VALUE_ALGEBRA_OPERATORS.some((a) => a === f.operator))
-    cx.g.factors.push(...added.filter((f) => !own.includes(f)))
+    for (const v of added.filter((f) => !own.includes(f))) cx.g.factors.push(v)
     const [factor] = own
     if (factor === undefined || own.length > 1)
       throw gateBranchNotOneLikelihood(node.name, k, family, `it maps to ${own.length} factors`)
