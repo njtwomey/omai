@@ -252,6 +252,8 @@ export const exemptions: ObservableExemptions = {
     ['mlpClassifier', 1, 0, 0, 2],
     ['mlpRegressor', 1, 0, 0, 2],
     ['autoencoder', 2, 0, 14, 2],
+    ['variationalAutoencoder', 2, 0, 15, 2],
+    ['vectorQuantisedAutoencoder', 2, 0, 17, 2],
     ['popularityRecommender', 0, 0, 0, 0],
     ['itemKnnRecommender', 0, 0, 0, 0],
     ['implicitAlsRecommender', 2, 0, 2, 1],

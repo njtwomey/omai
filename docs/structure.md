@@ -4824,6 +4824,10 @@ modAL for active learning, diffprivlib and opacus for privacy
   base, trained on the mean squared error of rebuilding each row; `hidden: []` is the linear autoencoder, held to PCA's
   reconstruction error; `noise` (Gaussian) and `masking` make it a denoising autoencoder; `transform` and
   `inverseTransform`; derived paths `ae/error` and `ae/code` on up to 256 rows, channels `query/code` and `query/error`.
+- `vae.ts`: `variationalAutoencoder` (Gaussian encoder, `beta`-weighted negative ELBO) and
+  `vectorQuantisedAutoencoder` (a codebook among the parameters, straight-through quantiser) on the trainer base;
+  `anomalyScore` is the error of rebuilding a row. Collapse is watched through `vae/klPerUnit`, `vae/activeUnits`,
+  `vq/usage` and `vq/perplexity`. What they share with `autoencoder.ts` is in `_autoencoding.ts`.
 - `recommender.ts`: recommenders over rows `[user, item]` (`interactionRows`) behind `fit` and `recommend(user, k)`:
   `popularityRecommender`, `itemKnnRecommender` (cosine neighbours, `columnNeighbours`) and `implicitAlsRecommender`
   (`implicitAlsAlgorithm` on the iterative base, the channels of `factorChannels`), with `leaveLastOut` and
@@ -8714,8 +8718,8 @@ of any intermediate state, and `onEpisode` reports progress for live pages.
 
 oracle: PyTorch (losses and single steps with fixed weights), diffusers schedules
 built from: `nn`, `losses/generative.ts`, `dists`, `stochastic` (SDEs and score dynamics), `sampling`, `probprog`
-- `autoencoders.ts`: autoencoders, VAEs (beta-VAE; Gaussian and Bernoulli likelihoods), conditional VAEs, ELBO terms
-  traced separately.
+- `autoencoders.ts`: conditional VAEs, Bernoulli likelihoods and ELBO terms traced separately (the plain
+  autoencoder, the Gaussian beta-VAE and the VQ-VAE are estimators of `learn/autoencoder.ts` and `learn/vae.ts`).
 - `vector-quantised.ts`: VQ-VAE (straight-through estimators, codebook and commitment losses, EMA codebooks), residual
   quantisation, codebook usage.
 - `gan.ts`: GANs (minimax and non-saturating), WGAN-GP, hinge GANs, conditional GANs, mode-coverage diagnostics.

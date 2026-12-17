@@ -523,6 +523,18 @@ export const cases: readonly ObservableCase[] = [
     steps: 6,
   }),
   estimatorCase('autoencoder', () => Learn.autoencoder({ code: 1, hidden: [4], epochs: 6 }), regression, { steps: 6 }),
+  estimatorCase(
+    'variationalAutoencoder',
+    () => Learn.variationalAutoencoder({ latent: 2, hidden: [4], epochs: 6 }),
+    regression,
+    { steps: 6 },
+  ),
+  estimatorCase(
+    'vectorQuantisedAutoencoder',
+    () => Learn.vectorQuantisedAutoencoder({ codes: 4, slots: 2, codeWidth: 2, hidden: [4], epochs: 6 }),
+    regression,
+    { steps: 6 },
+  ),
   // recommenders: the two that count are one call
   estimatorCase('popularityRecommender', () => Learn.popularityRecommender(), taken, {
     plain: plainFit,

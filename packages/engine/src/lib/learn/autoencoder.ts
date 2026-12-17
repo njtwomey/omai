@@ -26,20 +26,18 @@ import {
 import { optimisers } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { choice, completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
-import { asTensor, item, mean, square, sub, type Tensor, type TensorLike, type Value } from '../tensor/index.ts'
+import { asTensor, type Tensor, type TensorLike, type Value } from '../tensor/index.ts'
 import {
   type ChannelTable,
   type Contract,
   derived,
-  event,
   onceChannel,
   type RealSteps,
-  scalar,
   stepChannels,
   type TensorSteps,
-  tensor as tensorPath,
   valueTypes,
 } from '../trace/index.ts'
+import { described, errorOf, rowErrors } from './_autoencoding.ts'
 import { heldOut, type Layer, layersOf, under } from './bases/_trainer.ts'
 import type { RegressorAnswers } from './bases/observable.ts'
 import {
@@ -233,46 +231,6 @@ function halves(model: Module, state: State, h: AutoencoderHyper): AutoencoderVe
   return { transform: through(layers.slice(0, after)), inverseTransform: through(layers.slice(after)) }
 }
 
-/**
- * What the tape says of the trainer base's paths where the base says nothing: the direction of the gradient norm, what
- * the two events are and the shapes of the layers' tensors.
- */
-function described(model: Module): Contract<TrainState> {
-  const out: Record<string, Contract<TrainState>[string]> = {
-    'train/gradNorm': scalar({ description: 'global gradient norm', quantity: 'stationarity', direction: 'lower' }),
-    'train/step/end': event({
-      description: 'a training step has finished',
-      context: { t: 'the step just finished', step: 'minibatches so far' },
-    }),
-    'train/epoch/end': event({
-      description: 'a pass over the rows has finished',
-      context: { t: 'the step just finished', epoch: 'epochs so far' },
-    }),
-  }
-  for (const { index, module } of layersOf(model)) {
-    out[`layer/${index}/activations`] = tensorPath({
-      role: 'activation',
-      shape: ['rows', 'units'],
-      description: 'the layer’s output on the probe rows',
-    })
-    if (Object.keys(module.params).length === 0) continue
-    out[`layer/${index}/weights`] = tensorPath({
-      role: 'param',
-      shape: ['outputs', 'inputs'],
-      description: 'the layer’s weight (summarised unless asked in full)',
-    })
-    out[`layer/${index}/params`] = tensorPath({
-      role: 'param',
-      shape: ['parameters'],
-      description: 'all of the layer’s parameters, flattened',
-    })
-  }
-  return out
-}
-
-/** The mean squared reconstruction error of the rows of `x`, over every entry. */
-const errorOf = (x: TensorLike, rebuilt: TensorLike): number => item(mean(square(sub(asTensor(x), asTensor(rebuilt)))))
-
 /** The minibatch size: the one asked for, else `min(100, n)`; all the training rows for L-BFGS. */
 const batchOf = (h: AutoencoderHyper, data: LearnData): number => {
   const n = asTensor(data.x).shape[0] ?? 0
@@ -285,7 +243,7 @@ const queryOf =
   (model: Module, state: State, _data: LearnData, h: AutoencoderHyper): NetworkSteps<AutoencoderPredictChannels> =>
   (x, step, forward) => ({
     'query/code': step('query/code', () => halves(model, state, h).transform(x) as Tensor<'float64'>),
-    'query/error': step('query/error', () => mean(square(sub(asTensor(x), forward())), 1) as Tensor<'float64'>),
+    'query/error': step('query/error', () => rowErrors(x, forward())),
   })
 
 const withDefaults = (hyper: Partial<AutoencoderHyper>): AutoencoderHyper => ({

@@ -232,6 +232,22 @@ const ROWS: readonly ChannelRow[] = [
     answers: { predicted: 'predict' },
     same: { transform: 'query/code' },
   }),
+  row(
+    'variationalAutoencoder',
+    () => learn.variationalAutoencoder({ latent: 2, hidden: [3], epochs: 2, batchSize: 10 }),
+    values,
+    {
+      defaults: ['train/loss'],
+      answers: { predicted: 'predict' },
+      same: { transform: 'query/mean' },
+    },
+  ),
+  row(
+    'vectorQuantisedAutoencoder',
+    () => learn.vectorQuantisedAutoencoder({ codes: 4, slots: 2, codeWidth: 2, hidden: [3], epochs: 2, batchSize: 10 }),
+    values,
+    { defaults: ['train/loss'], answers: { predicted: 'predict' }, same: { codes: 'query/codes' } },
+  ),
   row('kanClassifier', () => learn.kanClassifier.with({ hidden: [2], epochs: 2, batchSize: 10 }), classes, {
     defaults: ['train/loss'],
   }),
