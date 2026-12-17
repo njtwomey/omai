@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { bernoulli, normal } from '../../dists/index.ts'
+import { bernoulli, gamma, normal, poisson } from '../../dists/index.ts'
 import { key } from '../../random/index.ts'
 import { add, asTensor, mul, tensor, toFlat } from '../../tensor/index.ts'
 import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import { findInitialParams, initContract, initialParamsAlgorithm, potentialEnergy } from '../density.ts'
-import { factor, observe, sample } from '../primitives.ts'
+import { factor, observe, plate, sample } from '../primitives.ts'
+import { gibbsAlgorithm } from './gibbs.ts'
 import { initStrategies, mcmcKernels } from './mcmc-options.ts'
 import { inferDiscrete, inferDiscreteAlgorithm, mcmc, mcmcAlgorithm, mcmcContract, mcmcPosterior } from './nuts.ts'
 
@@ -121,6 +122,21 @@ describe('initialParamsAlgorithm and inferDiscreteAlgorithm', () => {
     expect(toFlat(asTensor(run.state.fixed['c'] as never))).toEqual(
       toFlat(asTensor(inferDiscrete(m, undefined, values, key(1))['c'] as never)),
     )
+  })
+})
+
+describe('gibbsAlgorithm', () => {
+  it('runs on through a draw on a pole of the density, where the log density is +Infinity', () => {
+    // All counts 0 under a gamma(0.001, 1) rate: many draws of the rate are exactly 0.
+    const sparse = (): void => {
+      const r = sample('r', gamma(0.001, 1))
+      plate('n', 4, () => observe('y', poisson(r), [0, 0, 0, 0]))
+    }
+    const rec = recorder()
+    const run = runAlgorithm(gibbsAlgorithm(sparse, undefined), { maxSteps: 20, seed: 1, tracer: rec })
+    expect([run.status, run.steps]).toEqual(['completed', 20])
+    // The finite sweeps only are recorded: fewer than 20 shows that the poles were met.
+    expect(rec.events.filter((e) => e.type === 'metric' && e.name === 'logJoint').length).toBeLessThan(20)
   })
 })
 

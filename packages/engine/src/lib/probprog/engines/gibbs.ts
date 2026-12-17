@@ -541,7 +541,8 @@ export function gibbsAlgorithm<D = void>(model: Model<D>, data: D, options: Gibb
       const lj = item(primalOf(logJoint(model, data, values).logJoint))
       return { values, logJoint: lj }
     },
-    done: (s) => (Number.isNaN(s.logJoint) || s.logJoint === Number.POSITIVE_INFINITY ? 'diverged' : undefined),
+    // +Infinity is not a loss: a draw can sit on a pole of the density (a small gamma rate drawn as exactly 0).
+    done: (s) => (Number.isNaN(s.logJoint) ? 'diverged' : undefined),
     reason: (s) => `the log density of the state is ${s.logJoint}`,
     observe: (s) => ({ metrics: Number.isFinite(s.logJoint) ? { logJoint: s.logJoint } : {} }),
   }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { blobs, swissRoll } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { toArray, toFlat, zeros } from '../tensor/index.ts'
 import { metricSeries, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import { isomap } from './isomap.ts'
 import { classicalMds, mds } from './mds.ts'
@@ -115,6 +115,24 @@ describe('UMAP', () => {
       key: key(0),
     }).state
     expect(stateFromJson(stateToJson(state))).toEqual(state)
+  })
+})
+
+describe('the verdict of a large UMAP layout', () => {
+  it('judges more coordinates than a function call takes arguments', () => {
+    const alg = umapAlgorithm(
+      [
+        [0, 1],
+        [1, 0],
+      ],
+      [
+        [0, 0],
+        [1, 1],
+      ],
+      { nEpochs: 5, a: 1.5, b: 0.9 },
+    )
+    const y = toArray(zeros([100_000, 2])) as number[][]
+    expect(alg.done?.({ ...alg.init(key(0)), y }, 5)).toBe('completed')
   })
 })
 

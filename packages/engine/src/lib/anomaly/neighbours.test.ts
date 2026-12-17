@@ -2,7 +2,7 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { recordsOf } from '../exposition/index.ts'
 import { key, normal } from '../random/index.ts'
-import { toArray, toFlat } from '../tensor/index.ts'
+import { ones, toArray, toFlat } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
 import {
   averageChainingDistance,
@@ -175,6 +175,20 @@ describe('the connectivity-based outlier factor', () => {
     const alg = cofAlgorithm(x, { nNeighbors: 3 })
     const s = runAlgorithm(alg, { maxSteps: 3 }).state
     expect(alg.deserialise?.(alg.serialise?.(s) ?? null)).toEqual(s)
+  })
+
+  it('judges more factors and scores than a function call takes arguments', () => {
+    const many = toFlat(ones([200_000]))
+    const lof = lofAlgorithm([[0], [1]], { nNeighbors: 1 })
+    expect(lof.done?.({ ...lof.init(key(0)), stage: 3, lof: many }, 3)).toBe('completed')
+    const knn = knnAlgorithm([[0], [1]], { nNeighbors: 1 })
+    expect(knn.done?.({ ...knn.init(key(0)), stage: 2, scores: many }, 2)).toBe('completed')
+  })
+
+  it('completes on a row off a cluster of duplicates, whose factor is infinite', () => {
+    const r = runAlgorithm(cofAlgorithm([[0], [0], [0], [5]], { nNeighbors: 2 }), { maxSteps: 3 })
+    expect(r.state.cof).toEqual([1, 1, 1, Number.POSITIVE_INFINITY])
+    expect(r.status).toBe('completed')
   })
 
   it('is a detector with the outlier verbs and an exposition', () => {
