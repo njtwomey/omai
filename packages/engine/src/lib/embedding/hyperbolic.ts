@@ -42,6 +42,7 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
+import { channels, nullTracer, startRun, type TraceTarget } from '../trace/index.ts'
 import { lorentzSgd } from './_lorentz-sgd.ts'
 import { poincareSgd } from './_poincare-sgd.ts'
 
@@ -221,8 +222,13 @@ export function transitiveClosure(tree: RootedTree): TransitiveClosure {
   return { pairs, related }
 }
 
+// What a Poincare embedding records: the loss of each epoch.
+const EPOCH_SCHEMA = channels({
+  metrics: { loss: { description: 'the mean loss per pair of the epoch', direction: 'lower', quantity: 'objective' } },
+})
+
 /** Options of {@link poincareEmbedding}. */
-export interface PoincareEmbeddingOptions {
+export interface PoincareEmbeddingOptions extends TraceTarget {
   /** The geometry: the Poincare ball (default), the Lorentz hyperboloid or Euclidean space. */
   readonly geometry?: HyperbolicMetric
   /** The dimension of the space (the hyperboloid's points have one more coordinate). */
@@ -317,6 +323,14 @@ export function poincareEmbedding(
       : geometry === 'lorentz'
         ? lorentzSgd(toFlat(z), n, d + 1, curvature)
         : undefined
+  const info = {
+    name: 'poincare-embedding',
+    seed: null,
+    config: { geometry, dimension: d, epochs: options.epochs, rate: options.rate },
+    schema: EPOCH_SCHEMA,
+    ...(options.policy === undefined ? {} : { policy: options.policy }),
+  }
+  const run = options.parent?.child(info) ?? startRun(options.tracer ?? nullTracer, info)
   onEpoch?.(0, z, Number.NaN)
   const losses: number[] = []
   const batches = Math.ceil(usable.length / batchSize)
@@ -357,8 +371,17 @@ export function poincareEmbedding(
     if (fused !== undefined) z = fromStorage(Float64Array.from(fused.table), [n, z.shape[1] ?? d], 'float64')
     const mean = total / Math.max(usable.length, 1)
     losses.push(mean)
+    run.metric(epoch, 'loss', mean)
     onEpoch?.(epoch, z, mean)
   }
+  const last = losses.at(-1) ?? 0
+  const lost = !Number.isFinite(last)
+  run.end(
+    lost ? 'diverged' : 'completed',
+    losses.length,
+    lost ? {} : { loss: last },
+    lost ? 'the loss of the last epoch is not finite' : `all ${losses.length} epochs done`,
+  )
   return { embedding: z, loss: losses }
 }
 

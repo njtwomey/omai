@@ -8,7 +8,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { ddot } from '../numerics/linalg/blas.ts'
 import { primalOf, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../trace/index.ts'
 import { constant, float, samples } from './_shared.ts'
 
 // Adaptive FIR filters as padasip: least mean squares, normalised LMS and recursive least squares, one sample per
@@ -87,6 +87,10 @@ export function adaptiveFilterAlgorithm(
   return {
     name: method,
     config: { method, mu, eps, taps: width } as Json,
+    schema: channels({
+      metrics: { error: { description: 'the desired value minus the output at the sample just taken' } },
+      tensors: { weights: { role: 'param', description: 'the filter weights, one per tap', shape: ['taps'] } },
+    }),
     init: () => {
       let p: Float64Array | null = null
       if (method === 'rls') {
@@ -131,9 +135,12 @@ export function adaptiveFilterAlgorithm(
       }
       return { w, p, k: k + 1, y, e }
     },
-    done: (st) => (st.k >= count ? 'converged' : undefined),
+    // Judged at the end of the record: stopping a filter that has blown up would change the outputs it returns.
+    done: (st) => (st.k >= count ? (divergedIfNotFinite(st.e[st.k - 1] ?? 0, ...st.w) ?? 'converged') : undefined),
+    reason: (_st, _t, status) =>
+      status === 'diverged' ? 'the weights or the last error are not finite' : `all ${count} samples filtered`,
     observe: (st) => ({
-      metrics: { error: st.e[st.k - 1] ?? 0 },
+      metrics: st.k > 0 ? { error: st.e[st.k - 1] ?? 0 } : {},
       tensors: { weights: { role: 'param', value: st.w } },
     }),
   }

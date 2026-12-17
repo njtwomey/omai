@@ -18,6 +18,7 @@ import {
 import { linalg } from '../numerics/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, matmul, mul, sum, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
+import { traceFit } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import { type EmbeddingParams, type EmbeddingVerbs, trainingRows } from './_support.ts'
 import { EMBEDDING_PREDICT, type EmbeddingModel, type EmbeddingPredictChannels } from './channels.ts'
@@ -80,35 +81,37 @@ export function spectralEmbedding(hyper: Partial<SpectralEmbeddingHyper> = {}): 
           }),
           nNeighbors: int(2, 50, { default: h.nNeighbors, label: 'neighbours' }),
         }),
-      fit: (data, h) => {
-        const m = matrixView(data.x, 'spectralEmbedding', { minSamples: 3 })
-        const a =
-          h.affinity === 'heat'
-            ? heatAffinity(data.x, h.nNeighbors, h.heatWidth)
-            : affinityMatrix(data.x, h.affinity, {
-                nNeighbors: h.nNeighbors,
-                ...(h.gamma === null ? {} : { gamma: h.gamma }),
-              })
-        // sklearn's laplacian ignores self-loops.
-        for (let i = 0; i < m.n; i++) a[i * m.n + i] = 0
-        const degree = Array.from({ length: m.n }, (_, i) => {
-          let s = 0
-          for (let j = 0; j < m.n; j++) s += a[i * m.n + j] ?? 0
-          return Math.sqrt(s)
-        })
-        if (degree.some((v) => v === 0)) throw new OmaiError('value', 'spectralEmbedding: a row has no neighbours')
-        const affinities = fromStorage(Float64Array.from(a), [m.n, m.n], 'float64')
-        const vectors = graphSpectralEmbedding(affinities, h.nComponents, { dropFirst: true })
-        const u = toArray(vectors) as number[][]
-        // Rayleigh quotients: the columns are unit eigenvectors.
-        const eigenvalues = toFlat(sum(mul(vectors, matmul(normalisedLaplacian(affinities), vectors)), 0))
-        return {
-          eigenvalues,
-          embedding: u.map((r, i) => r.map((v) => v / (degree[i] ?? 1))),
-          data: trainingRows(data.x, 'spectralEmbedding'),
-          objective: 0,
-        }
-      },
+      fit: (data, h, options) =>
+        // A closed form: the tape gets the run of the fit and its end.
+        traceFit('manifold/spectral-embedding', options ?? {}, () => {
+          const m = matrixView(data.x, 'spectralEmbedding', { minSamples: 3 })
+          const a =
+            h.affinity === 'heat'
+              ? heatAffinity(data.x, h.nNeighbors, h.heatWidth)
+              : affinityMatrix(data.x, h.affinity, {
+                  nNeighbors: h.nNeighbors,
+                  ...(h.gamma === null ? {} : { gamma: h.gamma }),
+                })
+          // sklearn's laplacian ignores self-loops.
+          for (let i = 0; i < m.n; i++) a[i * m.n + i] = 0
+          const degree = Array.from({ length: m.n }, (_, i) => {
+            let s = 0
+            for (let j = 0; j < m.n; j++) s += a[i * m.n + j] ?? 0
+            return Math.sqrt(s)
+          })
+          if (degree.some((v) => v === 0)) throw new OmaiError('value', 'spectralEmbedding: a row has no neighbours')
+          const affinities = fromStorage(Float64Array.from(a), [m.n, m.n], 'float64')
+          const vectors = graphSpectralEmbedding(affinities, h.nComponents, { dropFirst: true })
+          const u = toArray(vectors) as number[][]
+          // Rayleigh quotients: the columns are unit eigenvectors.
+          const eigenvalues = toFlat(sum(mul(vectors, matmul(normalisedLaplacian(affinities), vectors)), 0))
+          return {
+            eigenvalues,
+            embedding: u.map((r, i) => r.map((v) => v / (degree[i] ?? 1))),
+            data: trainingRows(data.x, 'spectralEmbedding'),
+            objective: 0,
+          }
+        }),
       chain: (p) => embeddingChain(p),
       verbs: (p, _h, query) => embeddingVerbs(p, 'spectral', query),
     },
@@ -189,41 +192,43 @@ export function diffusionMap(hyper: Partial<DiffusionMapHyper> = {}): EmbeddingM
           alpha: real(0, 1, { default: h.alpha, label: 'density normalisation' }),
           bandwidth: real(0.01, 10, { log: true, default: h.bandwidth, label: 'kernel width' }),
         }),
-      fit: (data, h) => {
-        const m = matrixView(data.x, 'diffusionMap', { minSamples: 3 })
-        const k = h.nComponents
-        const { n, data: d } = distanceMatrix(data.x, 'squaredEuclidean')
-        const upper: number[] = []
-        for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) upper.push(d[i * n + j] ?? 0)
-        upper.sort((a, b) => a - b)
-        const eps = h.epsilon ?? h.bandwidth * (upper[Math.floor(upper.length / 2)] ?? 1)
-        const kept =
-          h.nNeighbors === null
-            ? null
-            : new Set(neighbourEdges(data.x, h.nNeighbors).edges.flatMap(([i, j]) => [i * n + j, j * n + i]))
-        const kern = Array.from({ length: n }, (_, i) =>
-          Array.from({ length: n }, (_, j) =>
-            kept === null || i === j || kept.has(i * n + j) ? Math.exp(-(d[i * n + j] ?? 0) / eps) : 0,
-          ),
-        )
-        const q = kern.map((r) => r.reduce((s, v) => s + v, 0) ** h.alpha)
-        const ka = kern.map((r, i) => r.map((v, j) => v / ((q[i] ?? 1) * (q[j] ?? 1))))
-        const deg = ka.map((r) => r.reduce((s, v) => s + v, 0))
-        const sym = ka.map((r, i) => r.map((v, j) => v / Math.sqrt((deg[i] ?? 1) * (deg[j] ?? 1))))
-        const { eigenvalues: spectrum, eigenvectors } = linalg.eigh(sym)
-        const values = toFlat(spectrum)
-        const vectors = toArray(eigenvectors) as number[][]
-        const top = Array.from({ length: k }, (_, c) => m.n - 2 - c)
-        const eigenvalues = top.map((c) => values[c] ?? 0)
-        const psi = vectors.map((r, i) => top.map((c) => (r[c] ?? 0) / Math.sqrt(deg[i] ?? 1)))
-        return {
-          eigenvalues,
-          psi,
-          embedding: psi.map((r) => r.map((v, c) => v * (eigenvalues[c] ?? 0) ** h.time)),
-          data: trainingRows(data.x, 'diffusionMap'),
-          objective: 0,
-        }
-      },
+      fit: (data, h, options) =>
+        // A closed form: the tape gets the run of the fit and its end.
+        traceFit('manifold/diffusion-map', options ?? {}, () => {
+          const m = matrixView(data.x, 'diffusionMap', { minSamples: 3 })
+          const k = h.nComponents
+          const { n, data: d } = distanceMatrix(data.x, 'squaredEuclidean')
+          const upper: number[] = []
+          for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) upper.push(d[i * n + j] ?? 0)
+          upper.sort((a, b) => a - b)
+          const eps = h.epsilon ?? h.bandwidth * (upper[Math.floor(upper.length / 2)] ?? 1)
+          const kept =
+            h.nNeighbors === null
+              ? null
+              : new Set(neighbourEdges(data.x, h.nNeighbors).edges.flatMap(([i, j]) => [i * n + j, j * n + i]))
+          const kern = Array.from({ length: n }, (_, i) =>
+            Array.from({ length: n }, (_, j) =>
+              kept === null || i === j || kept.has(i * n + j) ? Math.exp(-(d[i * n + j] ?? 0) / eps) : 0,
+            ),
+          )
+          const q = kern.map((r) => r.reduce((s, v) => s + v, 0) ** h.alpha)
+          const ka = kern.map((r, i) => r.map((v, j) => v / ((q[i] ?? 1) * (q[j] ?? 1))))
+          const deg = ka.map((r) => r.reduce((s, v) => s + v, 0))
+          const sym = ka.map((r, i) => r.map((v, j) => v / Math.sqrt((deg[i] ?? 1) * (deg[j] ?? 1))))
+          const { eigenvalues: spectrum, eigenvectors } = linalg.eigh(sym)
+          const values = toFlat(spectrum)
+          const vectors = toArray(eigenvectors) as number[][]
+          const top = Array.from({ length: k }, (_, c) => m.n - 2 - c)
+          const eigenvalues = top.map((c) => values[c] ?? 0)
+          const psi = vectors.map((r, i) => top.map((c) => (r[c] ?? 0) / Math.sqrt(deg[i] ?? 1)))
+          return {
+            eigenvalues,
+            psi,
+            embedding: psi.map((r) => r.map((v, c) => v * (eigenvalues[c] ?? 0) ** h.time)),
+            data: trainingRows(data.x, 'diffusionMap'),
+            objective: 0,
+          }
+        }),
       chain: (p) => embeddingChain(p),
       verbs: (p, _h, query) => embeddingVerbs(p, 'diffusion', query),
     },

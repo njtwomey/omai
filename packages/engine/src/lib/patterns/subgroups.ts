@@ -372,6 +372,8 @@ export interface CoveringSubgroupState {
   readonly candidates: readonly (readonly number[])[]
   readonly level: number
   readonly done: boolean
+  /** Set by the last step when it found no rule of positive quality, so no rule was added. */
+  readonly exhausted?: boolean
 }
 
 const COVERING_SCHEMA: TraceSchema = channels({
@@ -448,11 +450,25 @@ function observeCovering(
     if (c > 0 && (positive[i] ?? 0) > 0) cp++
   })
   const last = s.rules[s.rules.length - 1]
+  // There is no quality before the first rule, and a step that finds no rule chooses none.
   return {
-    metrics: { rules: s.rules.length, quality: s.lastQuality, candidates: s.candidates.length, coveredPositives: cp },
+    metrics: {
+      rules: s.rules.length,
+      ...(last === undefined ? {} : { quality: s.lastQuality }),
+      candidates: s.candidates.length,
+      coveredPositives: cp,
+    },
     messages:
-      last === undefined ? [] : [{ kind: 'rule', payload: { description: last.description, quality: s.lastQuality } }],
+      last === undefined || s.exhausted
+        ? []
+        : [{ kind: 'rule', payload: { description: last.description, quality: s.lastQuality } }],
   }
+}
+
+function coveringReason(s: CoveringSubgroupState, maxRules: number): string {
+  return s.rules.length >= maxRules
+    ? `the most rules asked for (${maxRules}) are chosen`
+    : 'no rule left has a positive quality'
 }
 
 /**
@@ -498,7 +514,7 @@ export function cn2SdAlgorithm(
       )
       const top = refinementBeamSearch(problem, { k: 1, maxDepth: options.depth ?? 3, width: options.width ?? 10 })
         .top[0]
-      if (top === undefined || !(top.quality > 1e-12)) return { ...s, done: true }
+      if (top === undefined || !(top.quality > 1e-12)) return { ...s, done: true, exhausted: true }
       const weights = [...s.weights]
       const covered = [...s.covered]
       updateWeights(weights, covered, coverageOf(selectors, top.pattern, n), positive, scheme, gamma)
@@ -506,6 +522,7 @@ export function cn2SdAlgorithm(
       return { ...s, weights, covered, rules, lastQuality: top.quality, done: rules.length >= maxRules }
     },
     done: (s) => (s.done ? 'converged' : undefined),
+    reason: (s) => coveringReason(s, maxRules),
     observe: (s) => observeCovering(s, positive),
     serialise: (s) => s as unknown as Json,
     deserialise: (j) => j as unknown as CoveringSubgroupState,
@@ -575,7 +592,7 @@ export function aprioriSdAlgorithm(
         if (s.rules.some((r) => r.selectors.join() === p.join())) continue
         if (best === undefined || quality > best.quality) best = { pattern: p, quality }
       }
-      if (best === undefined || !(best.quality > 1e-12)) return { ...s, level: depth, done: true }
+      if (best === undefined || !(best.quality > 1e-12)) return { ...s, level: depth, done: true, exhausted: true }
       const weights = [...s.weights]
       const covered = [...s.covered]
       updateWeights(weights, covered, coverageOf(selectors, best.pattern, n), positive, 'additive', 0)
@@ -591,6 +608,7 @@ export function aprioriSdAlgorithm(
       }
     },
     done: (s) => (s.done ? 'converged' : undefined),
+    reason: (s) => coveringReason(s, maxRules),
     observe: (s) => observeCovering(s, positive),
     serialise: (s) => s as unknown as Json,
     deserialise: (j) => j as unknown as CoveringSubgroupState,

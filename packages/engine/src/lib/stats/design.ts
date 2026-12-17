@@ -12,6 +12,7 @@ import { categorical, foldIn, type Key, key as makeKey, permutation, split, unif
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
+  channels,
   type Observation,
   type RunStatus,
   runAlgorithm,
@@ -441,6 +442,15 @@ export function minimizationAlgorithm(
   return {
     name: 'minimization',
     config: { n, nCovariates: p, nArms, pBiased, weights: Array.from(wArr) },
+    schema: channels({
+      metrics: {
+        imbalance: {
+          description: 'the weighted marginal imbalance over the units allocated so far',
+          direction: 'lower',
+        },
+        assignedArm: { description: 'the arm of the unit just allocated' },
+      },
+    }),
     init(): MinimizationState {
       return {
         step: 0,
@@ -515,8 +525,10 @@ export function minimizationAlgorithm(
       }
     },
     done: (state: MinimizationState): RunStatus | undefined => (state.step >= state.n ? 'completed' : undefined),
+    reason: () => `all ${n} units allocated`,
+    // There is no arm before the first unit.
     observe: (state: MinimizationState): Observation => ({
-      metrics: { imbalance: state.imbalance, assignedArm: state.lastAssignedArm },
+      metrics: { imbalance: state.imbalance, ...(state.step > 0 ? { assignedArm: state.lastAssignedArm } : {}) },
     }),
     serialise: (state: MinimizationState): Json => stateToJson(state),
     deserialise: (json: Json): MinimizationState => stateFromJson(json) as MinimizationState,

@@ -7,7 +7,14 @@
 import { type Json, OmaiError } from '../../base/index.ts'
 import { fft2, ifft2 } from '../../numerics/fourier/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
-import { type Algorithm, type RunOptions, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type Observation,
+  type RunOptions,
+  runAlgorithm,
+} from '../../trace/index.ts'
 import { type Plane, planeOf } from './_plane.ts'
 import { gaussianFilter, uniformFilter } from './filters.ts'
 
@@ -334,6 +341,15 @@ export function hornSchunckAlgorithm(
   return {
     name: 'horn-schunck',
     config: { alpha: options.alpha ?? 1, h, w } as Json,
+    schema: channels({
+      metrics: {
+        change: {
+          description: 'the largest change of a flow component in the iteration',
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
+    }),
     init: () => ({ u: new Float64Array(h * w), v: new Float64Array(h * w), change: Number.POSITIVE_INFINITY }),
     step: (st) => {
       const u = new Float64Array(h * w)
@@ -353,8 +369,15 @@ export function hornSchunckAlgorithm(
         }
       return { u, v, change }
     },
-    done: (st) => (st.change < (options.tol ?? 1e-6) ? 'converged' : undefined),
-    observe: (st) => ({ metrics: { change: st.change } }),
+    // There is no change before the first iteration.
+    done: (st, t) =>
+      (t > 0 ? divergedIfNotFinite(st.change) : undefined) ??
+      (st.change < (options.tol ?? 1e-6) ? 'converged' : undefined),
+    reason: (st, _t, status) =>
+      status === 'diverged'
+        ? 'the flow is not finite'
+        : `the largest change, ${st.change}, is below ${options.tol ?? 1e-6}`,
+    observe: (st): Observation => ({ metrics: Number.isFinite(st.change) ? { change: st.change } : {} }),
   }
 }
 

@@ -23,7 +23,7 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import { type EmbeddingParams, type EmbeddingVerbs, trainingRows } from './_support.ts'
 import {
@@ -227,6 +227,7 @@ export function umapAlgorithm(
         crossEntropy: {
           description: 'the fuzzy cross-entropy between the graph and the embedding',
           direction: 'lower',
+          quantity: 'objective',
         },
       },
       tensors: { embedding: { role: 'state', description: 'the embedding', shape: ['n', 'k'] } },
@@ -273,7 +274,9 @@ export function umapAlgorithm(
       }
       return { y, nextSample, nextNegative }
     },
-    done: (_s, t) => (t >= nEpochs ? 'completed' : undefined),
+    done: (s, t) => divergedIfNotFinite(...s.y.flat()) ?? (t >= nEpochs ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the embedding left the finite numbers' : `all ${nEpochs} epochs done`,
     observe: (s) => ({
       metrics: { crossEntropy: fuzzyCrossEntropy(weights, s.y, a, b) },
       tensors: { embedding: { role: 'state', value: s.y.flat(), shape: [n, k] } },

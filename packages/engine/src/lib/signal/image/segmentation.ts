@@ -10,12 +10,14 @@ import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
   tensor as tensorSource,
+  withContract,
 } from '../../trace/index.ts'
 import { float } from '../_shared.ts'
 import { gaussianFilter } from './filters.ts'
@@ -384,6 +386,17 @@ export function watershedAlgorithm(
   return {
     name: 'watershedLevels',
     config: { levels, connectivity: options.connectivity ?? 1 } as Json,
+    // The paths it logs, and the same numbers as `observe` returns them.
+    schema: withContract(
+      channels({
+        metrics: {
+          level: { description: 'the image value the flood has reached' },
+          labelled: { description: 'the pixels labelled so far' },
+        },
+        tensors: { labels: { role: 'state', description: 'the basins so far', shape: ['height', 'width'] } },
+      }),
+      watershedContract,
+    ),
     init: () => {
       const out = Float64Array.from(lab, (v, i) => ((mask[i] ?? 0) !== 0 ? v : 0))
       const heap = new Heap()
@@ -417,8 +430,9 @@ export function watershedAlgorithm(
       return { labels: out, queue: heap.snapshot(), age, level: shown, step: s.step + 1 }
     },
     done: (s) => (s.queue.v.length === 0 ? 'completed' : undefined),
+    reason: () => 'the queue is empty: every pixel the markers reach is labelled',
     observe: (s) => ({
-      metrics: { level: s.level, labelled: labelled(s.labels) },
+      metrics: { ...(Number.isFinite(s.level) ? { level: s.level } : {}), labelled: labelled(s.labels) },
       tensors: { labels: { role: 'state', value: toFlat(fromStorage(s.labels, [h, w], 'float64')), shape: [h, w] } },
     }),
     serialise: (s) => stateToJson(s),
@@ -548,6 +562,7 @@ export function felzenszwalbAlgorithm(
   return {
     name: 'signal/felzenszwalb',
     config: { h, w, scale: options.scale ?? 1, sigma, minSize },
+    schema: withContract(channels({}), felzenszwalbContract),
     init: () => ({
       h,
       w,
@@ -591,11 +606,16 @@ export function felzenszwalbAlgorithm(
       if (ctx.wants('seg/labels'))
         ctx.log(
           'seg/labels',
-          Array.from({ length: n }, (_, i) => find(parent, i)),
+          fromStorage(
+            Float64Array.from({ length: n }, (_, i) => find(parent, i)),
+            [h, w],
+            'float64',
+          ),
         )
       return s
     },
     done: (s) => (s.phase === 1 && s.edge >= order.length ? 'converged' : order.length === 0 ? 'converged' : undefined),
+    reason: () => 'every edge has been tried, then the small components joined',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as FelzenszwalbState,
   }

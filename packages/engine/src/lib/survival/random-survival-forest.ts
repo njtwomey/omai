@@ -26,6 +26,7 @@ import { asTensor, bincount, fromStorage, type Tensor, type TensorLike, toFlat }
 import {
   type Algorithm,
   type ChannelChoices,
+  channels,
   runAlgorithm,
   type StandardChannels,
   stateFromJson,
@@ -357,6 +358,12 @@ export function survivalForestAlgorithm(
   return {
     name: 'random-survival-forest',
     config: { trees: h.trees, minLeaf: h.minLeaf, nsplit: h.nsplit, splitRule: h.splitRule },
+    schema: channels({
+      metrics: {
+        trees: { description: 'the trees grown so far' },
+        leaves: { description: 'the leaves of the tree just grown' },
+      },
+    }),
     init: () => ({ trees: [], inBag: [] }),
     step: (s, ctx) => {
       const drawn = bootstrapIndices(foldIn(ctx.key, 0), prep.n)
@@ -366,6 +373,7 @@ export function survivalForestAlgorithm(
       return { trees: [...s.trees, tree], inBag: [...s.inBag, counts] }
     },
     done: (s) => (s.trees.length >= h.trees ? 'completed' : undefined),
+    reason: () => `all ${h.trees} trees grown`,
     observe: (s) => ({
       metrics: {
         trees: s.trees.length,

@@ -7,7 +7,14 @@
 
 import { type Json, OmaiError, resolveConfidenceLevel } from '../base/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, type Observation, type RunStatus, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  type Observation,
+  type RunStatus,
+  stateFromJson,
+  stateToJson,
+} from '../trace/index.ts'
 import { normPpf } from './_util.ts'
 import { eventTable, type SurvivalSample, survivalSample } from './data.ts'
 
@@ -328,6 +335,16 @@ export function kaplanMeierAlgorithm(time: TensorLike, event?: TensorLike): Algo
   return {
     name: 'kaplan-meier',
     config: { n: sample.n },
+    schema: channels({
+      metrics: {
+        time: { description: 'the time of the subject just taken' },
+        survival: { description: 'the estimated probability of surviving past that time' },
+        atRisk: { description: 'the subjects still to be taken' },
+        standardError: { description: "Greenwood's standard error of the survival estimate, while it is defined" },
+        events: { description: 'the events taken so far' },
+        censored: { description: 'the censored subjects taken so far' },
+      },
+    }),
     init: () => ({ i: 0, n: sample.n, time: t, event: e, survival: 1, greenwood: 0, now: 0, nEvents: 0, nCensored: 0 }),
     step: (s) => {
       if (s.i >= s.n) return s
@@ -348,12 +365,14 @@ export function kaplanMeierAlgorithm(time: TensorLike, event?: TensorLike): Algo
       }
     },
     done: (s): RunStatus | undefined => (s.i >= s.n ? 'completed' : undefined),
+    reason: () => `all ${sample.n} subjects taken`,
     observe: (s): Observation => ({
       metrics: {
         time: s.now,
         survival: s.survival,
         atRisk: s.n - s.i,
-        standardError: Number.isFinite(s.greenwood) ? s.survival * Math.sqrt(s.greenwood) : Number.NaN,
+        // Greenwood's sum is infinite once the last subject at risk has an event: there is no standard error then.
+        ...(Number.isFinite(s.greenwood) ? { standardError: s.survival * Math.sqrt(s.greenwood) } : {}),
         events: s.nEvents,
         censored: s.nCensored,
       },

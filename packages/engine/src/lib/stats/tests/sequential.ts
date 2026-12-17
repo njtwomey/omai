@@ -66,7 +66,16 @@ export function sprtAlgorithm(observations: TensorLike, options: SprtOptions): A
       const decision: SequentialDecision = llr >= upper ? 'reject H0' : llr <= lower ? 'accept H0' : 'continue'
       return { n: s.n + 1, llr, path: [...s.path, llr], decision }
     },
-    done: (s) => (s.decision !== 'continue' ? 'converged' : s.n >= x.length ? 'completed' : undefined),
+    done: (s) => {
+      if (Number.isNaN(s.llr)) return 'diverged'
+      return s.decision !== 'continue' ? 'converged' : s.n >= x.length ? 'completed' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the log-likelihood ratio is not a number'
+      return status === 'converged'
+        ? `the log-likelihood ratio crossed a boundary at observation ${s.n}: ${s.decision}`
+        : 'the observations ran out inside the boundaries'
+    },
     observe: (s) => ({ metrics: { llr: s.llr } }),
   }
 }

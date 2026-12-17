@@ -379,8 +379,12 @@ export function ransacAlgorithm<P, M>(
         w >= 1 ? 1 : w <= 0 ? maxTrials : Math.min(maxTrials, Math.ceil(Math.log(1 - stopP) / Math.log(1 - w ** m)))
       return { trials: s.trials + 1, bestInliers: inliers, bestModel: fitted, bestScore: score, required, ...latest }
     },
-    done: (s) => (s.trials >= Math.min(maxTrials, s.required) ? 'converged' : undefined),
+    done: (s) => {
+      if (s.trials < Math.min(maxTrials, s.required)) return undefined
+      return s.bestInliers.length === 0 ? 'failed' : 'converged'
+    },
     reason: (s, _t, status) => {
+      if (status === 'failed') return `none of the ${s.trials} trials had a row within the threshold`
       if (status !== 'converged') return undefined
       return s.required < maxTrials
         ? `enough trials for the stop probability, given the ${s.bestInliers.length} inliers found (${s.required})`

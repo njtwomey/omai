@@ -12,7 +12,15 @@ import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { dict, int, real, type SpaceValue } from '../space/index.ts'
 import { add, fromStorage, item, mul, reshape, sliceAxis, square, sub, sum, take, type Value } from '../tensor/index.ts'
 import { cooccurrence, type WordMatrix } from '../text/index.ts'
-import { type Algorithm, type ModeSpec, type ModeTable, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type ModeSpec,
+  type ModeTable,
+  type RunOptions,
+  runAlgorithm,
+} from '../trace/index.ts'
 import { solversWith } from './word2vec.ts'
 
 /** The knobs of the GloVe model and its co-occurrence counts. */
@@ -186,6 +194,20 @@ export function gloveAdaGradAlgorithm(
   return {
     name: 'gloveAdaGrad',
     config: { learningRate: lr, epochs, batch, entries: n } as Json,
+    schema: channels({
+      metrics: {
+        loss: {
+          description: 'the mean loss over the entries of the step',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        change: {
+          description: 'the largest change of any parameter in the step',
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
+    }),
     init: (key) => ({
       x: Float64Array.from(problem.x0 as Float64Array),
       accumulated: new Float64Array(2 * V * d + 2 * V).fill(1),
@@ -242,8 +264,12 @@ export function gloveAdaGradAlgorithm(
         order,
       }
     },
-    done: (s) => (s.t >= perEpoch * epochs ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { loss: s.value } }),
+    // There is no loss before the first step.
+    done: (s) =>
+      (s.t > 0 ? divergedIfNotFinite(s.value) : undefined) ?? (s.t >= perEpoch * epochs ? 'converged' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the loss of the step is not finite' : `every epoch done (${epochs})`,
+    observe: (s) => ({ metrics: s.t > 0 ? { loss: s.value, change: s.step } : {} }),
     serialise: (s) =>
       ({
         x: Array.from(s.x),

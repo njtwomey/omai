@@ -16,7 +16,17 @@ import { categorical, foldIn, type Key, permutation, uniform } from '../random/i
 import { bool, dict, int, real, type SpaceValue } from '../space/index.ts'
 import { add, expandDims, fromStorage, item, mul, reshape, sliceAxis, sum, take, type Value } from '../tensor/index.ts'
 import { fastTextBuckets, type WordMatrix } from '../text/index.ts'
-import { type Algorithm, type ModeSpec, type ModeTable, modes, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type ModeSpec,
+  type ModeTable,
+  modes,
+  type Observation,
+  type RunOptions,
+  runAlgorithm,
+} from '../trace/index.ts'
 
 /** A vocabulary for training: words by decreasing frequency (ties by code point), their counts and the index. */
 export interface Word2vecVocabulary {
@@ -386,6 +396,21 @@ export function word2vecSgdAlgorithm(
   return {
     name: 'word2vecSgd',
     config: { learningRate: lr0, epochs, batch, examples: n } as Json,
+    schema: channels({
+      metrics: {
+        loss: {
+          description: 'the mean loss over the examples of the step',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        lr: { description: 'the learning rate of the next step' },
+        change: {
+          description: 'the largest change of any parameter in the step',
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
+    }),
     init: (key) => ({
       x: Float64Array.from(problem.x0 as Float64Array),
       value: Number.NaN,
@@ -465,8 +490,11 @@ export function word2vecSgdAlgorithm(
         order: ord,
       }
     },
-    done: (s) => (s.t >= total ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { loss: s.value, lr: s.lr } }),
+    // There is no loss before the first step.
+    done: (s) => (s.t > 0 ? divergedIfNotFinite(s.value) : undefined) ?? (s.t >= total ? 'converged' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the loss of the step is not finite' : `every epoch done (${epochs})`,
+    observe: (s): Observation => ({ metrics: s.t > 0 ? { loss: s.value, lr: s.lr, change: s.step } : { lr: s.lr } }),
     serialise: (s) =>
       ({
         x: Array.from(s.x),
