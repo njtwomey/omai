@@ -4,9 +4,73 @@
  * reducing the learning rate on a plateau.
  */
 
-import { item, norm, toFlat, treePaths, type Value } from '../../tensor/index.ts'
-import type { MetricChannel, RunHandle, TensorChannel, TensorRole } from '../../trace/index.ts'
+import { item, norm, type Tensor, toFlat, treePaths, type Value } from '../../tensor/index.ts'
+import {
+  type ChannelTable,
+  type CountSteps,
+  type MetricChannel,
+  type RealSteps,
+  type RunHandle,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorChannel,
+  type TensorRole,
+  valueTypes,
+} from '../../trace/index.ts'
 import type { Params } from '../module/module.ts'
+
+/** One number per parameter (or tap) at each step, by name. */
+export type NormSteps = Stepped<readonly Readonly<Record<string, number>>[]>
+
+/** One tensor per parameter (or tap) at each step, by name. */
+export type LeafSteps = Stepped<readonly Readonly<Record<string, Tensor<'float64'>>>[]>
+
+/** What {@link gradNormLogger} writes. */
+export interface GradNormChannels {
+  readonly 'grad_norm/total': RealSteps
+  readonly 'grad_norm/*': NormSteps
+}
+
+/** What {@link paramNormLogger} writes. */
+export interface ParamNormChannels {
+  readonly 'param_norm/total': RealSteps
+  readonly 'param_norm/*': NormSteps
+}
+
+/** What {@link updateLogger} writes. */
+export interface UpdateChannels {
+  readonly 'updateNorm/total': RealSteps
+  readonly 'updateNorm/*': NormSteps
+  readonly 'updateRatio/*': NormSteps
+  readonly clipped: CountSteps
+}
+
+/** What {@link valueLogger} writes. */
+export interface ValueChannels {
+  readonly 'grad/*': LeafSteps
+  readonly 'param/*': LeafSteps
+}
+
+/** What {@link learningRateMonitor} writes. */
+export interface LearningRateChannels {
+  readonly lr: RealSteps
+}
+
+/** What {@link reduceLROnPlateau} writes. */
+export interface PlateauChannels {
+  readonly lr_scale: RealSteps
+}
+
+/** What {@link activationLogger} writes: the tensors, and their norms and fractions of zeros when asked for. */
+export interface ActivationChannels {
+  readonly 'activation/*': LeafSteps
+  readonly 'activation_norm/*': NormSteps
+  readonly 'activation_zeros/*': NormSteps
+}
+
+const numbers = (description: string) => stepChannel(description, valueTypes.map(valueTypes.real()))
+const leaves = (description: string) => stepChannel(description, valueTypes.map(valueTypes.float64(['...'])))
 
 /**
  * The paths the logging callbacks write, which have a computed part (a parameter's path in the network, a tap's name),
@@ -82,12 +146,15 @@ export interface CallbackChannels {
 
 /**
  * A training callback: any subset of the hooks, called by `fit` in Lightning's order. Callbacks may keep their own state
- * (early stopping's patience counter, the best checkpoint).
+ * (early stopping's patience counter, the best checkpoint). `V` is what each name it writes is read as, when it has a
+ * table of them.
  *
  * @concept training-callbacks
  */
-export interface Callback<K extends string = string> {
+export interface Callback<K extends string = string, V = unknown> {
   readonly name: string
+  /** The types of what it writes, one name per path or per family (`grad_norm/*`), for {@link fitChannels}. */
+  readonly channels?: ChannelTable<V>
   /** Ask the loop to tap activations in the forward pass (delivered to `onBatchEnd`). */
   readonly tapsActivations?: boolean
   /** What the callback writes for a network of these parameters and tap names, for the run's schema. */
@@ -145,10 +212,16 @@ export interface LoggerOptions {
  * gradNormLogger().name // => 'gradNormLogger'
  * ```
  */
-export function gradNormLogger(options: LoggerOptions = {}): Callback<'grad_norm/total' | `grad_norm/${string}`> {
+export function gradNormLogger(
+  options: LoggerOptions = {},
+): Callback<'grad_norm/total' | `grad_norm/${string}`, GradNormChannels> {
   const every = options.every ?? 1
   return {
     name: 'gradNormLogger',
+    channels: {
+      'grad_norm/total': stepChannels.real('the global gradient norm'),
+      'grad_norm/*': numbers('the gradient norm of each parameter, and of all'),
+    },
     declares: (m) =>
       perName('grad_norm', Object.keys(treePaths(m.params)), 'gradient norm', options.perParameter ?? true),
     onAfterBackward: (ctx) => {
@@ -175,10 +248,16 @@ export function gradNormLogger(options: LoggerOptions = {}): Callback<'grad_norm
  * paramNormLogger({ every: 10 }).name // => 'paramNormLogger'
  * ```
  */
-export function paramNormLogger(options: LoggerOptions = {}): Callback<'param_norm/total' | `param_norm/${string}`> {
+export function paramNormLogger(
+  options: LoggerOptions = {},
+): Callback<'param_norm/total' | `param_norm/${string}`, ParamNormChannels> {
   const every = options.every ?? 1
   return {
     name: 'paramNormLogger',
+    channels: {
+      'param_norm/total': stepChannels.real('the global parameter norm'),
+      'param_norm/*': numbers('the norm of each parameter, and of all'),
+    },
     declares: (m) =>
       perName('param_norm', Object.keys(treePaths(m.params)), 'parameter norm', options.perParameter ?? true),
     onBatchEnd: (ctx) => {
@@ -212,11 +291,17 @@ export function paramNormLogger(options: LoggerOptions = {}): Callback<'param_no
  */
 export function updateLogger(
   options: LoggerOptions = {},
-): Callback<'updateNorm/total' | `updateNorm/${string}` | `updateRatio/${string}` | 'clipped'> {
+): Callback<'updateNorm/total' | `updateNorm/${string}` | `updateRatio/${string}` | 'clipped', UpdateChannels> {
   const every = options.every ?? 1
   const each = options.perParameter ?? true
   return {
     name: 'updateLogger',
+    channels: {
+      'updateNorm/total': stepChannels.real('the global update norm'),
+      'updateNorm/*': numbers('the update norm of each parameter, and of all'),
+      'updateRatio/*': numbers('update norm over parameter norm'),
+      clipped: stepChannels.integer('whether the gradient of this update was clipped'),
+    },
     declares: (m) => {
       const names = Object.keys(treePaths(m.params))
       return {
@@ -261,10 +346,13 @@ export function updateLogger(
  * valueLogger().name // => 'valueLogger'
  * ```
  */
-export function valueLogger(options: { readonly every?: number } = {}): Callback<`grad/${string}` | `param/${string}`> {
+export function valueLogger(
+  options: { readonly every?: number } = {},
+): Callback<`grad/${string}` | `param/${string}`, ValueChannels> {
   const every = options.every ?? 1
   return {
     name: 'valueLogger',
+    channels: { 'grad/*': leaves('each gradient'), 'param/*': leaves('each parameter') },
     declares: (m) => ({
       tensors: Object.fromEntries(
         Object.keys(treePaths(m.params)).flatMap((n): [string, TensorChannel][] => [
@@ -292,9 +380,12 @@ export function valueLogger(options: { readonly every?: number } = {}): Callback
  * learningRateMonitor((t) => 0.1 / (1 + t)).name // => 'learningRateMonitor'
  * ```
  */
-export function learningRateMonitor(learningRate: number | ((step: number) => number)): Callback<'lr'> {
+export function learningRateMonitor(
+  learningRate: number | ((step: number) => number),
+): Callback<'lr', LearningRateChannels> {
   return {
     name: 'learningRateMonitor',
+    channels: { lr: stepChannels.real('learning rate') },
     declares: () => ({ metrics: { lr: { description: 'learning rate' } } }),
     onBatchStart: (ctx) => ctx.log('lr', typeof learningRate === 'number' ? learningRate : learningRate(ctx.step)),
   }
@@ -426,7 +517,7 @@ export interface PlateauOptions {
  */
 export function reduceLROnPlateau(
   options: PlateauOptions = {},
-): Callback<'lr_scale'> & { readonly scale: () => number } {
+): Callback<'lr_scale', PlateauChannels> & { readonly scale: () => number } {
   const monitor = options.monitor ?? 'valLoss'
   const sign = options.mode === 'max' ? -1 : 1
   const factor = options.factor ?? 0.1
@@ -463,6 +554,7 @@ export function reduceLROnPlateau(
   }
   return {
     name: 'reduceLROnPlateau',
+    channels: { lr_scale: stepChannels.real('the factor on the learning rate after a reduction') },
     declares: () => ({ metrics: { lr_scale: { description: 'the factor on the learning rate after a reduction' } } }),
     scale: () => scale,
     onValidationEnd: (ctx) => {
@@ -496,11 +588,16 @@ export function activationLogger(
     readonly norms?: boolean
     readonly zeros?: boolean
   } = {},
-): Callback<`activation/${string}` | `activation_norm/${string}` | `activation_zeros/${string}`> {
+): Callback<`activation/${string}` | `activation_norm/${string}` | `activation_zeros/${string}`, ActivationChannels> {
   const every = options.every ?? 1
   const shown = (name: string): boolean => options.filter === undefined || options.filter(name)
   return {
     name: 'activationLogger',
+    channels: {
+      'activation/*': leaves('each tapped activation'),
+      'activation_norm/*': numbers('the norm of each tapped activation'),
+      'activation_zeros/*': numbers('the fraction of zeros in each tapped activation'),
+    },
     tapsActivations: true,
     declares: (m) => {
       const names = m.taps.filter(shown)
