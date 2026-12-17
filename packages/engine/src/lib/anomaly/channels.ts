@@ -219,3 +219,92 @@ export const PCA_DETECTOR_PREDICT: ChannelTable<PcaDetectorPredictChannels> = {
   'query/q': perQuery('the squared reconstruction residual Q'),
   'query/t2': perQuery('Hotelling’s T-squared'),
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Detectors over a fit of something else: an autoencoder, a network drawn to a centre, a forest over a stream.
+
+/** What every detector over a fit can report while it is fitted, beside what the fit itself writes. */
+export interface DetectorFitChannels {
+  readonly 'detector/scores': TensorSteps<'float64'>
+  readonly 'detector/threshold': RealSteps
+}
+
+/** The fit channels of every detector over a fit. */
+export const DETECTOR_FIT: ChannelTable<DetectorFitChannels> = {
+  'detector/scores': float64('the anomaly score of each training row under the model at this step', 'rows'),
+  'detector/threshold': real('the score above which a row is flagged'),
+}
+
+/** What lies behind the score of a reconstruction detector. */
+export interface ReconstructionPredictChannels {
+  /** The code of each query `[queries, code]`. */
+  readonly 'query/code': Tensor<'float64'>
+  /** Each query rebuilt from its code `[queries, features]`. */
+  readonly 'query/reconstruction': Tensor<'float64'>
+  /** The squared error of each feature over the number of features; a row's terms add up to its score. */
+  readonly 'query/contributions': Tensor<'float64'>
+}
+
+/** The predict channels of `reconstructionDetector` and `autoencoderDetector`. */
+export const RECONSTRUCTION_PREDICT: ChannelTable<ReconstructionPredictChannels> = {
+  'query/code': onceChannel('the code of each query', valueTypes.float64(['queries', 'code'])),
+  'query/reconstruction': perFeature('each query rebuilt from its code'),
+  'query/contributions': perFeature('the squared error of each feature over their number, which add up to the score'),
+}
+
+/** What a deep SVDD fit writes, step by step. */
+export interface DeepSvddFitChannels {
+  readonly 'svdd/meanDistance': RealSteps
+  readonly 'svdd/radius2': RealSteps
+  readonly 'svdd/embedding': TensorSteps<'float64'>
+}
+
+/** The fit channels of `deepSvdd`, beside those of every detector over a fit. */
+export const DEEP_SVDD_FIT: ChannelTable<DeepSvddFitChannels> = {
+  'svdd/meanDistance': real('the mean squared distance of the training rows to the centre', 'lower'),
+  'svdd/radius2': real('the squared radius of the soft boundary (0 for the one-class objective)'),
+  'svdd/embedding': float64('where the network puts each training row', 'rows', 'code'),
+}
+
+/** What lies behind a deep SVDD score. */
+export interface DeepSvddPredictChannels {
+  /** Where the network puts each query `[queries, code]`. */
+  readonly 'query/embedding': Tensor<'float64'>
+  /** The squared distance of each query to the centre `[queries]`. */
+  readonly 'query/distance': Tensor<'float64'>
+}
+
+/** The predict channels of `deepSvdd`. */
+export const DEEP_SVDD_PREDICT: ChannelTable<DeepSvddPredictChannels> = {
+  'query/embedding': onceChannel('where the network puts each query', valueTypes.float64(['queries', 'code'])),
+  'query/distance': perQuery('the squared distance of each query to the centre'),
+}
+
+/** What a stream through `halfSpaceTrees` writes, row by row. */
+export interface HalfSpaceFitChannels {
+  readonly 'stream/score': RealSteps
+  readonly 'stream/windows': CountSteps
+}
+
+/** The fit channels of `halfSpaceTrees`, beside those of every detector over a fit. */
+export const HALF_SPACE_FIT: ChannelTable<HalfSpaceFitChannels> = {
+  'stream/score': real('the score of the row just consumed (1 while the first window is filling)'),
+  'stream/windows': integer('windows completed, after each of which the masses are replaced'),
+}
+
+/** What lies behind a score of half-space trees. */
+export interface HalfSpacePredictChannels {
+  /** The mass around each query over that of an even spread `[queries]`. */
+  readonly 'query/density': Tensor<'float64'>
+  /** The mass of the node each query ends in, in each tree `[queries, trees]`. */
+  readonly 'query/mass': Tensor<'float64'>
+  /** How deep it gets `[queries, trees]`. */
+  readonly 'query/depth': Tensor<'float64'>
+}
+
+/** The predict channels of `halfSpaceTrees`. */
+export const HALF_SPACE_PREDICT: ChannelTable<HalfSpacePredictChannels> = {
+  'query/density': perQuery('the mass around each query over an even spread'),
+  'query/mass': onceChannel('the mass of the node each query ends in', valueTypes.float64(['queries', 'trees'])),
+  'query/depth': onceChannel('how deep each query gets in each tree', valueTypes.float64(['queries', 'trees'])),
+}

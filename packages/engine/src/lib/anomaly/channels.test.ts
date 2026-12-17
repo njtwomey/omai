@@ -26,10 +26,13 @@ const row = (name: string, make: () => unknown, sums: readonly Sum[] = []): Chan
 })
 
 const ROWS: readonly ChannelRow[] = [
+  row('autoencoderDetector', () => anomaly.autoencoderDetector({ code: 2, epochs: 3 }), sum('scores')),
   row('connectivityOutlierFactor', () => anomaly.connectivityOutlierFactor({ nNeighbors: 4 })),
   row('copod', () => anomaly.copod(), sum('scores')),
+  row('deepSvdd', () => anomaly.deepSvdd({ epochs: 3, batchSize: 12 })),
   row('ecod', () => anomaly.ecod(), sum('scores')),
   row('extendedIsolationForest', () => anomaly.extendedIsolationForest({ nEstimators: 8 })),
+  row('halfSpaceTrees', () => anomaly.halfSpaceTrees({ trees: 5, height: 4, window: 12 })),
   row('hbos', () => anomaly.hbos(), sum('scores')),
   row('isolationForest', () => anomaly.isolationForest({ nEstimators: 8 })),
   row('knnDetector', () => anomaly.knnDetector({ nNeighbors: 3 })),

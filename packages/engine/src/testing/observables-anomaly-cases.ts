@@ -6,8 +6,17 @@
  */
 
 import * as A from '../lib/anomaly/index.ts'
+import { mlp } from '../lib/nn/index.ts'
+import { key } from '../lib/random/index.ts'
 import { add, arange, cos, greater, mul, sin, stack, where } from '../lib/tensor/index.ts'
-import { estimatorCase, failureFixture, type ObservableCase, solverCase } from '../lib/trace/index.ts'
+import {
+  estimatorCase,
+  failureFixture,
+  type ObservableCase,
+  onlineCase,
+  solverCase,
+  trainerCase,
+} from '../lib/trace/index.ts'
 
 const i = arange(30)
 const far = where(greater(i, 27), 8, 0)
@@ -63,6 +72,23 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('hbos', () => A.hbos(), data, closed('a histogram per feature')),
   estimatorCase('ecod', () => A.ecod(), data, closed('the empirical tail probabilities of each feature')),
   estimatorCase('copod', () => A.copod(), data, closed('the empirical tail probabilities of each feature')),
+  trainerCase(
+    'deepSvddAlgorithm',
+    () => A.deepSvddAlgorithm(x, { model: mlp([2, 4, 2], { key: key(0), bias: false }), epochs: 6, batchSize: 10 }),
+    { steps: 6, failure: failureFixture(() => A.deepSvddAlgorithm(huge, { model: mlp([2, 1]), epochs: 6 })) },
+  ),
+  estimatorCase('deepSvdd', () => A.deepSvdd({ hidden: [4], epochs: 6 }), data, { steps: 6 }),
+  estimatorCase('autoencoderDetector', () => A.autoencoderDetector({ code: 1, hidden: [4], epochs: 6 }), data, {
+    steps: 6,
+  }),
+  onlineCase('halfSpaceTreesAlgorithm', () => A.halfSpaceTreesAlgorithm(x, { trees: 5, height: 4, window: 10 }), {
+    steps: 30,
+    skip: scored,
+  }),
+  estimatorCase('halfSpaceTrees', () => A.halfSpaceTrees({ trees: 5, height: 4, window: 10 }), data, {
+    steps: 30,
+    skip: scored,
+  }),
 ]
 
 /** Indexed methods of anomaly with no case, and why. */

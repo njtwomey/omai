@@ -6,13 +6,55 @@
  * for ensembles of detectors (Kriegel et al. 2011; Aggarwal and Sathe 2015).
  */
 
-import { maxOf, minOf, OmaiError } from '../base/index.ts'
+import { type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
 import { type AnomalyScores, anomalyScores, type Exposition } from '../exposition/index.ts'
-import { decisionSurfaceOf, type Fitted, type LearnData, matrixView } from '../learn/index.ts'
+import {
+  decisionSurfaceOf,
+  type Fitted,
+  type LearnData,
+  matrixView,
+  type ObservableEstimator,
+  type OutlierAnswers,
+} from '../learn/index.ts'
 import { special } from '../numerics/index.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { fitGpd, peaksOverThreshold, quantile, ranksOf } from '../stats/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import type { DetectorFitChannels } from './channels.ts'
+
+/** The fitted parameters of a detector over a fit of something else: plain JSON, enough to score new rows. */
+export type DetectorParams<M extends Json, K extends Json> = {
+  readonly model: M
+  /** What the score needs beside the model: a scale of the training errors, the training windows. */
+  readonly calibration: K
+  /** The score above which a row is flagged. */
+  readonly threshold: number
+  readonly features: number
+}
+
+/**
+ * The type of an outlier detector over a fit: a network trained as it always is, a forest over a stream, the likelihood
+ * of a forecaster. It is stepped (`session`), its fit writes `detector/scores` and `detector/threshold` beside its own
+ * channels, and it has the verbs of every detector.
+ */
+export type FittedDetector<
+  H extends object,
+  S,
+  M extends Json,
+  K extends Json,
+  V extends object,
+  F,
+  Q,
+> = ObservableEstimator<
+  H,
+  S,
+  DetectorParams<M, K>,
+  OutlierVerbs & V,
+  string,
+  OutlierAnswers,
+  F & DetectorFitChannels,
+  Q
+>
 
 /** The verbs of an outlier detector: anomaly scores (higher is more anomalous) and labels (`-1` outlier, `1` inlier). */
 export interface OutlierVerbs {

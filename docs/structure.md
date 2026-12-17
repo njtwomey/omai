@@ -7324,11 +7324,24 @@ largest of the three sums; `dimensionalScores` gives the terms), closed-form est
 terms), Hotelling's T-squared on the kept scores, or the larger of the two over their control limits (`jacksonMudholkarLimit`,
 `hotellingLimit`), thresholded by the contamination fraction or by the control limit at a confidence.
 
+`_fitted-detector.ts` (private) is the detector over a fit of something else: it takes an `Algorithm`, the model a state
+of it holds and a chain that scores rows, and adds `detector/scores`, `detector/threshold`, the threshold and the
+verbs. `autoencoder-detector.ts` is `reconstructionDetector` (any autoencoder of `learn`, its own training stepped as the
+fit) and `autoencoderDetector` (the plain one with its knobs; the score is the mean squared reconstruction error and
+`query/contributions` is each feature's share). `deep-svdd.ts` is deep SVDD (Ruff et al.): `deepSvddAlgorithm` (a
+minibatch per step, the centre from the first outputs, no bias terms, the one-class or the soft-boundary objective) and
+`deepSvdd` (features brought to [0, 1], the threshold at the contamination fraction or at the radius).
+`half-space-trees.ts` is half-space trees for streams (Tan, Ting and Liu): `halfSpaceForest`,
+`halfSpaceTreesAlgorithm` (a row per step, scored against the last window and then counted) and `halfSpaceTrees`, whose
+`update` goes on along the stream.
+
 oracle: scikit-learn `LocalOutlierFactor` (training factors and novelty scores at two `k` and two metrics, the decision
 function, labels and threshold at a contamination and at `'auto'`). The isolation forest is tested through statistical
 properties (the outlier's score, the spread of the score falling with the trees, the contamination fraction flagged,
 reproducibility under a key), as its random trees do not match scikit-learn's draw for draw; the connectivity-based
-factor and the neighbour-distance score have no scikit-learn reference and are tested on hand-computed values. TODO:
+factor and the neighbour-distance score have no scikit-learn reference and are tested on hand-computed values. Deep
+SVDD's training is checked against the same written in torch (centre, loss at each step, distances, weights), the
+half-space masses against a recount, and the linear autoencoder detector against the PCA residual. TODO:
 the remaining statistical detectors (z-scores) and the one-class methods, which the chapter
 README lists.
 built from: `learn` (neighbours, iterative base), `distances`, `stats` (quantiles, ranks, extreme values), `random`,
