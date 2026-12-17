@@ -179,4 +179,17 @@ describe('mlpRegressor', () => {
     expect(a).toEqual(b)
     expect(a).not.toEqual(c)
   })
+
+  it('returns a training that diverged, with the curve up to where the loss stopped being a number', () => {
+    const net = mlpRegressor({ hidden: [8], solver: 'gradient', optimiser: 'sgd', learningRate: 1, epochs: 40 })
+    const steep = { x: linear.x, y: mul(asTensor(linear.y), 1000) }
+    const fitted = net.fit(steep, { key: key(29) })
+    expect(fitted.run.events.find((e) => e.type === 'end')).toMatchObject({ status: 'diverged' })
+    const curves = fitted.exposition.find((r) => r.kind === 'curves')
+    expect(curves?.kind).toBe('curves')
+    for (const s of curves?.kind === 'curves' ? curves.series : []) {
+      expect(s.y.length).toBeGreaterThan(0)
+      for (const v of s.y) expect(Number.isFinite(v)).toBe(true)
+    }
+  })
 })

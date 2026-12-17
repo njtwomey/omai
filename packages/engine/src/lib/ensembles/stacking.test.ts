@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { gaussianNB, leastSquares, logisticRegression } from '../../testing/learn.ts'
 import { classificationSet, regressionSet } from '../../testing/supervised.ts'
 import { iris } from '../datasets/index.ts'
+import { mlpClassifier } from '../learn/mlp.ts'
 import { crossValPredict } from '../learn/model-selection/cross-validation.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { Log, metricSeries, tensorSeries } from '../trace/index.ts'
+import { Log, metricSeries, type Run, tensorSeries } from '../trace/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../trees/decision-tree.ts'
 import { stackingClassifier, stackingRegressor, votingClassifier, votingRegressor } from './stacking.ts'
 
@@ -114,6 +115,22 @@ describe('stacking', () => {
     expect(s.fittedAt(s.t).score?.(sine)).toBeGreaterThan(0.8)
     // Before the last step there is no stack yet: the model is the vote of the bases so far.
     expect(s.fittedAt(2).params.final).toBeNull()
+  })
+
+  it('ends diverged when a fit of a base breaks down, as a network over features of 1e200 does', () => {
+    const network = mlpClassifier({ hidden: [4], optimiser: 'sgd', learningRate: 1, epochs: 5 })
+    const huge = {
+      x: Array.from({ length: 24 }, (_, i) => [1e200 * (Math.sin(i * 1.3) + (i % 2)), 1e200 * Math.cos(i * 0.7)]),
+      y: Array.from({ length: 24 }, (_, i) => i % 2),
+    }
+    for (const est of [votingClassifier, stackingClassifier]) {
+      const fitted = est({ estimators: [['network', network]], cv: 2 }).fit(huge, { key: key(0) })
+      const end = (fitted.run as Run).events.find((e) => e.type === 'end')
+      expect(end).toMatchObject({
+        status: 'diverged',
+        reason: 'a fit of the base estimator gives values that are not numbers',
+      })
+    }
   })
 
   it('rejects bad hyperparameters', () => {

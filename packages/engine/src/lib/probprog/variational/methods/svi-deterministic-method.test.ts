@@ -4,8 +4,10 @@
 import { describe, expect, it } from 'vitest'
 import { expectCancelAndContinue, expectResumeEqual, expectSnapshotCadence } from '../../../../testing/methods.ts'
 import { bernoulli, multivariateNormal, normal } from '../../../dists/index.ts'
+import { key } from '../../../random/index.ts'
+import { defaults } from '../../../space/index.ts'
 import { item, mul, tensor, toFlat } from '../../../tensor/index.ts'
-import { type Config, Log, session } from '../../../trace/index.ts'
+import { type Config, Log, recorder, runAlgorithm, session } from '../../../trace/index.ts'
 import { analyse } from '../../analysis.ts'
 import type { ModelAnalysis } from '../../inference/_support.ts'
 import type { InferenceMethod } from '../../inference/method.ts'
@@ -14,6 +16,13 @@ import { type Model, observe, sample } from '../../primitives.ts'
 import { deterministicSviMethod } from './svi-deterministic-method.ts'
 import { variationalKinds } from './svi-kinds.ts'
 
+// A posterior this sharp has a gradient that rounding keeps above the default tolerance of 1e-8, and no step lowers the
+// objective any further.
+const SHARP = Array.from({ length: 2000 }, (_, i) => 3 + 0.001 * Math.sin(i))
+const sharp: Model = () => {
+  const mu = sample('mu', normal(0, 10))
+  observe('y', normal(mu, 0.001), SHARP)
+}
 const RHO = 0.9
 const correlated: Model = () => {
   sample(
@@ -126,5 +135,16 @@ describe('the acceptance criteria of a method', () => {
     const snaps = expectSnapshotCadence(method, { config, steps: 400, budgetMs: 6000, everyMs: 1000, tick: 400 })
     expect(snaps.length).toBeGreaterThanOrEqual(2)
     expectCancelAndContinue(method, { config, steps: 400, cancelAfterSlices: 1 })
+  })
+})
+
+describe('the reason of a run that ends converged above the gradient tolerance', () => {
+  it('says that no step lowers the objective, not that the gradient test was met', () => {
+    const method = deterministicSviMethod(sharp)
+    const rec = recorder()
+    const alg = method.make(defaults(method.config) as Config, key(0))
+    expect(runAlgorithm(alg, { maxSteps: 400, seed: 0, tracer: rec }).status).toBe('converged')
+    const end = rec.run().events.find((e) => e.type === 'end')
+    expect(end?.type === 'end' && end.reason).toMatch(/^no step lowers the objective any further/)
   })
 })

@@ -50,7 +50,7 @@ import {
   stepChannels,
 } from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
-import { confidence } from './_staged.ts'
+import { BROKEN_BASE, brokenFit, confidence } from './_staged.ts'
 import {
   type Chain,
   type ClassifierAnswers,
@@ -1889,7 +1889,11 @@ export function elkanNoto<E extends Estimator>(
               const labelled = y.reduce((a, v) => a + (v === 1 ? 1 : 0), 0)
               return { ...s, stage: 2, labelFrequency: freq, prior: Math.min(1, labelled / n / Math.max(freq, 1e-12)) }
             },
-            done: (s) => (s.stage === 2 ? 'converged' : undefined),
+            done: (s) => {
+              if (s.stage !== 2) return undefined
+              return brokenFit(c.base, s.model, data.x) ? 'diverged' : 'converged'
+            },
+            reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
             observe: (s) => ({ metrics: { labelFrequency: s.labelFrequency, prior: s.prior } }),
             serialise: (s) => stateToJson(s),
             deserialise: (j) => stateFromJson(j) as ElkanNotoState,
@@ -2294,7 +2298,15 @@ export function multipleInstanceAlgorithm(
         iter: s.iter + 1,
       }
     },
-    done: (s) => (s.iter > 0 && s.changes === 0 ? 'converged' : s.iter >= hyper.maxIter ? 'completed' : undefined),
+    done: (s) =>
+      brokenFit(hyper.base, s.model, x)
+        ? 'diverged'
+        : s.iter > 0 && s.changes === 0
+          ? 'converged'
+          : s.iter >= hyper.maxIter
+            ? 'completed'
+            : undefined,
+    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
     observe: (s): ObservationOf<MultipleInstanceChannels> => ({
       metrics: { changes: s.changes, positives: s.selected.reduce((a, b) => a + b, 0) },
     }),

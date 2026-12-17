@@ -9,7 +9,7 @@ import { chi2, fDistribution, noncentralChi2, noncentralF, noncentralT } from '.
 import { brentq } from '../numerics/roots/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { item } from '../tensor/index.ts'
-import { normCdf, normPpf, normSf, tPpf } from './_util.ts'
+import { checkCount, normCdf, normPpf, normSf, tPpf } from './_util.ts'
 import { proportionConfint } from './tests/proportions.ts'
 
 /** The design of a t test: one sample, paired (the one-sample test of differences) or two independent samples. */
@@ -272,6 +272,7 @@ export function simulatePower(
   const alpha = options.alpha ?? 0.05
   checkAlpha(alpha)
   const m = options.nSimulations ?? 1000
+  checkCount('simulatePower', 'nSimulations', m)
   const root = options.key ?? makeKey(options.seed ?? 0)
   let rejections = 0
   for (let i = 0; i < m; i++) if (pValue(foldIn(root, i)) < alpha) rejections++

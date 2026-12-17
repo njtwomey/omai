@@ -34,6 +34,7 @@ import {
   stepChannels,
 } from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
+import { BROKEN_BASE, brokenFit } from './_staged.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
 import {
   CO_TEACHING_FIT,
@@ -292,7 +293,13 @@ export function coTeachingAlgorithm(
         agreement: chosenByA.filter((i) => both.has(i)).length / chosenByA.length,
       }
     },
-    done: (s) => (s.round >= hyper.maxRounds ? 'completed' : undefined),
+    done: (s) =>
+      brokenFit(hyper.base, s.modelA, data.x) || brokenFit(hyper.base, s.modelB, data.x)
+        ? 'diverged'
+        : s.round >= hyper.maxRounds
+          ? 'completed'
+          : undefined,
+    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
     observe: (s): ObservationOf<CoTeachingChannels> => {
       const la = lossesOf(s.modelA)
       const lb = lossesOf(s.modelB)

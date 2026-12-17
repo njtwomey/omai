@@ -22,6 +22,7 @@ import {
   type TensorSteps,
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
+import { BROKEN_BASE, brokenFit } from './_staged.ts'
 import { baldAcquisition, predictiveEntropy } from './active-learning.ts'
 import {
   type Estimator,
@@ -356,7 +357,11 @@ export function deepEnsembleAlgorithm(
       }
       return { members, disagreement: spread }
     },
-    done: (s) => (s.members.length >= count ? 'completed' : undefined),
+    done: (s) => {
+      if (s.members.length < count) return undefined
+      return s.members.some((m) => brokenFit(estimator, m.params, data.x)) ? 'diverged' : 'completed'
+    },
+    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
     observe: (s): ObservationOf<DeepEnsembleChannels> => ({
       metrics: { 'member/index': s.members.length, 'ensemble/disagreement': s.disagreement },
     }),

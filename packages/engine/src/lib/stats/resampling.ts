@@ -26,7 +26,7 @@ import {
   runAlgorithm,
   stepChannels,
 } from '../trace/index.ts'
-import { normCdf, normPpf, sample, vec } from './_util.ts'
+import { checkBatch, checkCount, normCdf, normPpf, sample, vec } from './_util.ts'
 import { quantile } from './quantiles.ts'
 import { resolveAlternative, resolveTestOptions, type TestOptions, testResult } from './tests/result.ts'
 
@@ -270,9 +270,13 @@ export function permutationTestAlgorithm(
   if (type === 'independent' && data.length < 2) throw new OmaiError('value', 'permutationTest: needs two samples')
   const nResamples = options.nResamples ?? 9999
   const count = arrangements(type, data)
+  // Infinity asks for the exact test, as in scipy, which there is only when the arrangements can be counted.
+  if (nResamples !== Number.POSITIVE_INFINITY || !Number.isFinite(count))
+    checkCount('permutationTest', 'nResamples', nResamples)
   const exact = count <= nResamples
   const total = exact ? count : nResamples
   const batch = options.batch ?? 200
+  checkBatch('permutationTest', batch)
   const alternative = resolveAlternative(options.alternative)
   const observed = statistic(...data)
   return {
@@ -481,7 +485,9 @@ export function bootstrapAlgorithm(
   if (paired && data.some((d) => d.length !== data[0]?.length))
     throw new OmaiError('shape', 'bootstrap: paired samples must have equal lengths')
   const total = options.nResamples ?? 9999
+  checkCount('bootstrap', 'nResamples', total)
   const batch = options.batch ?? 200
+  checkBatch('bootstrap', batch)
   const studentize = options.method === 'studentized'
   const theta = statistic(...data)
   const seOf =
@@ -681,7 +687,9 @@ export function monteCarloTest(
     throw new OmaiError('value', 'monteCarloTest: give one sampler per sample (or one for all)')
   const alternative = resolveAlternative(options.alternative)
   const total = options.nResamples ?? 9999
+  checkCount('monteCarloTest', 'nResamples', total)
   const batch = options.batch ?? 200
+  checkBatch('monteCarloTest', batch)
   const observed = statistic(...data)
   const alg: Algorithm<ResamplingState> = {
     name: 'monteCarloTest',

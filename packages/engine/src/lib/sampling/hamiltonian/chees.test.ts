@@ -38,6 +38,10 @@ describe('cheesKernel', () => {
   it('validates its settings', () => {
     expect(() => cheesKernel(standardNormal(1), { numChains: 0, stepSize: 0.1, trajectoryLength: 1 })).toThrow()
     expect(() => cheesKernel(standardNormal(1), { numChains: 2, stepSize: 0, trajectoryLength: 1 })).toThrow()
+    // A transition of an infinite length would never return.
+    expect(() =>
+      cheesKernel(standardNormal(1), { numChains: 2, stepSize: 0.1, trajectoryLength: Number.POSITIVE_INFINITY }),
+    ).toThrow(/finite/)
     expect(() =>
       cheesKernel(standardNormal(1), { numChains: 2, stepSize: 0.1, trajectoryLength: 1 }).init([0]),
     ).toThrow()
@@ -74,5 +78,12 @@ describe('cheesAdaptationAlgorithm', () => {
     expect(() =>
       cheesAdaptationAlgorithm(standardNormal(1), Float64Array.of(0), { numChains: 1, numWarmup: 10 }),
     ).toThrow()
+    expect(() =>
+      cheesAdaptationAlgorithm(standardNormal(1), Float64Array.of(0, 1), {
+        numChains: 2,
+        numWarmup: 10,
+        targetAcceptance: Number.POSITIVE_INFINITY,
+      }),
+    ).toThrow(/targetAcceptance/)
   })
 })

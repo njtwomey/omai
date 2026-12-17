@@ -24,7 +24,7 @@ import {
   stepChannels,
   withContract,
 } from '../../trace/index.ts'
-import { warmupDone, warmupReason } from '../_mcmc.ts'
+import { checkTargetAcceptance, warmupDone, warmupReason } from '../_mcmc.ts'
 import { adaptContract, chainFromJson, chainToJson } from '../adaptation-contract.ts'
 import type { MCMCKernel, MCMCState } from '../chains.ts'
 import type { LogDensity } from '../target.ts'
@@ -101,8 +101,9 @@ export interface CheesKernelOptions {
 export function cheesKernel(target: LogDensity, options: CheesKernelOptions): MCMCKernel<CheesState> {
   const { numChains: c, stepSize: eps, trajectoryLength: length } = options
   if (!(Number.isInteger(c) && c >= 1)) throw new OmaiError('value', 'cheesKernel: need at least one chain')
-  if (!(eps > 0 && length > 0))
-    throw new OmaiError('value', 'cheesKernel: the step size and trajectory length must be positive')
+  // The leapfrog steps of a transition count up to length / eps: an infinite length never returns.
+  if (!(eps > 0 && length > 0 && Number.isFinite(length)))
+    throw new OmaiError('value', 'cheesKernel: the step size and trajectory length must be positive, the length finite')
   if (!target.hasGradient) throw new OmaiError('value', 'cheesKernel: the target has no gradient')
   const dim = target.dim
   const jitter = options.jitter ?? true
@@ -312,6 +313,7 @@ export function cheesAdaptationAlgorithm(
   const dim = target.dim
   if (c < 2) throw new OmaiError('value', 'cheesAdaptationAlgorithm: the criterion needs at least two chains')
   const goal = options.targetAcceptance ?? 0.651
+  checkTargetAcceptance(goal, 'cheesAdaptationAlgorithm')
   const lr = options.learningRate ?? 0.025
   const decay = options.decayRate ?? 0.5
   const maxSteps = options.maxLeapfrogSteps ?? 1000

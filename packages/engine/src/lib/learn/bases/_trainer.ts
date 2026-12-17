@@ -147,12 +147,17 @@ export function sideBySideLayers(
   }
 }
 
-/** The training curves of a tape: the losses on the left axis, the validation metrics on the right. */
+/**
+ * The training curves of a tape: the losses on the left axis, the validation metrics on the right. A curve holds the
+ * steps whose value is a number: a run that ended `diverged` shows what it did before, and its status says the rest.
+ */
 export function curvesOf(run: Run, unit: string): Exposition | undefined {
   const series: CurveSeries[] = []
   const add = (path: string, name: string, extra: Partial<CurveSeries>): void => {
     const s = metricSeries(run, path)
-    if (s.steps.length > 0) series.push({ name, x: s.steps, y: s.values, ...extra })
+    const finite = s.values.map((v) => Number.isFinite(v))
+    const y = s.values.filter((_, i) => finite[i])
+    if (y.length > 0) series.push({ name, x: s.steps.filter((_, i) => finite[i]), y, ...extra })
   }
   add('train/loss', 'train loss', { group: 'loss' })
   add('eval/loss', 'validation loss', { group: 'loss' })

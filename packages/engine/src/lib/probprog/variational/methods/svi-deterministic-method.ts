@@ -31,7 +31,6 @@ import {
   stateToJson,
   stepChannel,
   stepChannels,
-  toleranceStop,
   valueTypes,
 } from '../../../trace/index.ts'
 import {
@@ -66,6 +65,7 @@ import {
 import { type LinearResponse, linearResponseOf } from '../engines/linear-response.ts'
 import { latentsVerdict } from '../registry/checks.ts'
 import { guides } from '../registry/guides.ts'
+import { gradientEndReason } from './_end-reason.ts'
 import { failedPosterior } from './variational-posterior.ts'
 
 /** The initialisation strategy the `init` knob names. */
@@ -431,12 +431,7 @@ export function deterministicSviMethod(
           },
           reason: (s, _t, status) => {
             if (s.failure !== null) return s.failure
-            if (status === 'converged' && s.opt !== null)
-              return toleranceStop(
-                'the largest component of the gradient fell below the tolerance',
-                infNorm(s.opt.grad),
-                gradTol,
-              )
+            if (status === 'converged' && s.opt !== null) return gradientEndReason(infNorm(s.opt.grad), gradTol)
             return `the optimiser stopped after ${s.iteration} iterations without meeting the gradient tolerance`
           },
           serialise: (s) => ({

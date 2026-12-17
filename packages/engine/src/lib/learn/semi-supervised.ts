@@ -53,7 +53,7 @@ import {
   stepChannels,
 } from '../trace/index.ts'
 import { accuracyOf, r2Of } from './_classify.ts'
-import { confidence, predicted } from './_staged.ts'
+import { BROKEN_BASE, brokenFit, confidence, predicted } from './_staged.ts'
 import {
   type Chain,
   type ClassifierAnswers,
@@ -418,7 +418,8 @@ export function selfTrainingAlgorithm(
         stop: stopOf(labels, round, chosen.length),
       }
     },
-    done: (s) => doneOf(s.stop),
+    done: (s) => (brokenFit(hyper.base, s.model, data.x) ? 'diverged' : doneOf(s.stop)),
+    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
     observe: (s): ObservationOf<SelfTrainingChannels> => ({
       metrics: {
         labelled: labelledRows(s.labels).length,
@@ -716,7 +717,11 @@ export function coTrainingAlgorithm(
         stop: stopOf(labels, round, chosen.size),
       }
     },
-    done: (s) => doneOf(s.stop),
+    done: (s) =>
+      brokenFit(hyper.base, s.modelA, fromView(views[0])) || brokenFit(hyper.base, s.modelB, fromView(views[1]))
+        ? 'diverged'
+        : doneOf(s.stop),
+    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
     observe: (s): ObservationOf<CoTrainingChannels> => ({
       metrics: { labelled: labelledRows(s.labels).length, added: s.added, disagreement: s.disagreement },
     }),
@@ -1074,7 +1079,8 @@ export function triTrainingAlgorithm(
         stop: updated === 0 ? 'no-change' : round >= hyper.maxRounds ? 'max-iter' : 'running',
       }
     },
-    done: (s) => doneOf(s.stop),
+    done: (s) => (s.models.some((model) => brokenFit(hyper.base, model, data.x)) ? 'diverged' : doneOf(s.stop)),
+    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
     observe: (s): ObservationOf<TriTrainingChannels> => ({
       metrics: {
         updated: s.updated,
@@ -2366,7 +2372,15 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
       const sm = sums(slacks(model, codes))
       return { codes, weight, model, switches, slackLabelled: sm.lab, slackUnlabelled: sm.unl, stop: 'running' }
     },
-    done: (s, t) => (s.stop === 'converged' ? 'converged' : t >= hyper.maxSteps ? 'completed' : undefined),
+    done: (s, t) =>
+      brokenFit(hyper.base, s.model, data.x)
+        ? 'diverged'
+        : s.stop === 'converged'
+          ? 'converged'
+          : t >= hyper.maxSteps
+            ? 'completed'
+            : undefined,
+    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
     observe: (s): ObservationOf<S3vmChannels> => ({
       metrics: {
         unlabelledWeight: s.weight,

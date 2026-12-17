@@ -62,9 +62,11 @@ const huge = tabularMdp({
     [0, 0],
   ],
 })
+// The states in which the expert acted: the terminal state 2 is no part of them.
 const demonstrations = [
-  [0, 1, 2],
-  [0, 0, 1, 2],
+  [0, 1],
+  [0, 0, 1],
+  [0, 1, 0, 1],
 ]
 const expert = [0, 1, 0]
 

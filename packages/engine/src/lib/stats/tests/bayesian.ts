@@ -9,7 +9,7 @@ import { betaBinomial, beta as betaDist, binomial } from '../../dists/index.ts'
 import { betainc } from '../../numerics/special/index.ts'
 import { beta as betaDraws, foldIn, type Key, key as makeKey } from '../../random/index.ts'
 import { item, type TensorLike, toFlat } from '../../tensor/index.ts'
-import { integrate, logGamma, sample, sortedCopy } from '../_util.ts'
+import { checkCount, integrate, logGamma, sample, sortedCopy } from '../_util.ts'
 import { quantile } from '../quantiles.ts'
 import { testResult } from './result.ts'
 
@@ -235,6 +235,7 @@ export function bayesianAbTest(
   const lossA = integrate((x) => dens(pdfA, x) * (meanB * (1 - I(aB + 1, bB, x)) - x * (1 - I(aB, bB, x))), 0, 1)
   const root = options.key ?? makeKey(options.seed ?? 0)
   const m = options.nDraws ?? 20000
+  checkCount('bayesianAbTest', 'nDraws', m)
   const da = toFlat(betaDraws(foldIn(root, 0), [m], aA, bA))
   const db = toFlat(betaDraws(foldIn(root, 1), [m], aB, bB))
   const diff = Float64Array.from(db, (v, i) => v - (da[i] ?? 0))

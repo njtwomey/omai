@@ -28,7 +28,14 @@ import {
   withContract,
 } from '../../trace/index.ts'
 import { squareMatrix, vectorOf } from '../_linear.ts'
-import { warmupDone, warmupReason, welfordCovariance, welfordInit, welfordUpdate } from '../_mcmc.ts'
+import {
+  checkTargetAcceptance,
+  warmupDone,
+  warmupReason,
+  welfordCovariance,
+  welfordInit,
+  welfordUpdate,
+} from '../_mcmc.ts'
 import { adaptContract, chainFromJson, chainToJson } from '../adaptation-contract.ts'
 import type { Adaptation, MCMCKernel, MCMCState, TransitionInfo, Warmup } from '../chains.ts'
 import { lowRankInverseMassMatrix } from './low-rank.ts'
@@ -210,6 +217,7 @@ export function findReasonableStepSizeAlgorithm<S extends MCMCState>(
   options: ReasonableStepSizeOptions,
 ): Algorithm<StepSizeSearchState, keyof FindReasonableStepSizeChannels> {
   const target = options.targetAcceptance ?? 0.65
+  checkTargetAcceptance(target, 'findReasonableStepSizeAlgorithm')
   const maxIter = options.maxIter ?? 100
   const initial = options.initialStepSize ?? 1
   // The search did its job when the direction turned at a step size that is still a number; otherwise it ran into the
@@ -580,6 +588,7 @@ export function windowAdaptationAlgorithm<S extends MCMCState>(
   options: WindowAdaptationRunOptions,
 ): Algorithm<WarmupState<S>, keyof WindowAdaptationChannels> {
   const dense = options.dense ?? false
+  checkTargetAcceptance(options.targetAcceptance ?? 0.8, 'windowAdaptationAlgorithm')
   const daOptions: DualAveragingOptions = {
     targetAcceptance: options.targetAcceptance ?? 0.8,
     ...(options.t0 === undefined ? {} : { t0: options.t0 }),

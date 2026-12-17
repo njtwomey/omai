@@ -24,6 +24,7 @@ import {
 import { lowerCholesky, squareMatrix, vectorOf } from './_linear.ts'
 import {
   acceptWith,
+  checkTargetAcceptance,
   initState,
   type Welford,
   warmupDone,
@@ -424,9 +425,7 @@ export function randomWalkAdaptationAlgorithm(
 ): Algorithm<RwmWarmupState, keyof RandomWalkAdaptationChannels> {
   const dim = target.dim
   const goal = options.targetAcceptance ?? 0.234
-  if (!(goal > 0 && goal < 1)) {
-    throw new OmaiError('value', 'randomWalkAdaptation: targetAcceptance must lie in (0, 1)')
-  }
+  checkTargetAcceptance(goal, 'randomWalkAdaptation')
   const learnShape = options.adaptCovariance ?? true
   const initialScale = options.initialScale ?? 2.38 / Math.sqrt(dim)
   const half = Math.floor(options.numWarmup / 2)
@@ -532,9 +531,7 @@ export function randomWalkAdaptationKernel(target: LogDensity, state: RwmWarmupS
 export function randomWalkAdaptation(target: LogDensity, options: RandomWalkAdaptationOptions = {}): Adaptation {
   const dim = target.dim
   const goal = options.targetAcceptance ?? 0.234
-  if (!(goal > 0 && goal < 1)) {
-    throw new OmaiError('value', 'randomWalkAdaptation: targetAcceptance must lie in (0, 1)')
-  }
+  checkTargetAcceptance(goal, 'randomWalkAdaptation')
   return {
     name: 'randomWalkAdaptation',
     dim,
