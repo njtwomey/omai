@@ -3816,7 +3816,9 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
 - `vector.ts`: vectorised environments with independent keys and auto-reset (same-step and next-step), `GymVectorEnv`.
 - `agent.ts`: `Agent<G, O, A>` (`init`, `act`, `learn`, `greedy`, `stats`), `Policy`, `Transition`,
   `behaviourPolicy`, `greedyPolicyOf`, `policyAgent`, and `actAndRecord` and `learnAndRecord`, through which a loop runs
-  an agent so that its switched-on channels are written.
+  an agent so that its switched-on channels are written. `MemoryPolicy` is a policy that remembers the episode so far
+  (`Agent.memoryPolicy` of a recurrent agent); the rollouts, `evaluatePolicy` and the training loop's evaluations take
+  it in place of a `Policy`.
 - `observable-agent.ts`: `observableAgent`: typed, opt-in channels on an agent, what a learning step reports and what
   lies behind an action (`withObservables`, `query`, `observed`). `docs/observability/channels.md`, section 8.
 - `wrapped-agent.ts`: `wrappedAgent` (an agent around another one that keeps its channels and may add learn channels of
@@ -7617,7 +7619,9 @@ no value function, an optional KL penalty to the starting policy; `grpoContract`
 Added for the reinforcement-learning requests of December 2026. `environments/`: `maximisationBias` (Sutton and Barto's
 Example 6.7, in `prediction.ts`; `legalActions` on the environment, and `legalActions` on the tabular agents' options keeps
 every act, greedy choice and bootstrap inside the legal set), `shortCorridor` (`short-corridor.ts`: Example 13.1 as a
-`TabularMdp`, `shortCorridorReturn` in closed form and an environment whose three cells look alike), `bitFlipping`
+`TabularMdp`, `shortCorridorReturn` in closed form and an environment whose three cells look alike), `tMaze`
+(`t-maze.ts`: a corridor whose start says which way to turn at the end, so only a policy with memory solves it),
+`bitFlipping`
 (`goal-reaching.ts`: the hindsight-replay benchmark, with `bitFlippingFeatures` in `agents/goal-conditioned.ts`) and the
 `observation: 'none'` option of `matrixGame` (one constant observation). `agents/`: `twoLevelAgent` and `timeLimitedOption`
 (`two-level.ts`, `hierarchical.ts`), `rmaxAgent`, `ucbviAgent` and `psrlAgent` (`episodic-exploration.ts`: optimism and
@@ -8683,7 +8687,8 @@ scenes is `runEpisode(env, policy, key, { frames: true }).frames`)
 - `distributional.ts`: distributional C51 (categorical projection), QR-DQN (quantile Huber loss) and IQN (risk
   distortions); Rainbow.
 - `policy-gradient.ts`: REINFORCE (with baselines), A2C, TRPO (its backtracking line search is `trpoLineSearch`), PPO
-  (clipped and KL-penalised).
+  (clipped and KL-penalised), `maskablePpo` (forbidden actions have probability zero) and `recurrentPpo` (an LSTM or
+  GRU before each head; the update replays whole episodes).
 - `actor-critic.ts`: DDPG, TD3, SAC (continuous and discrete).
 - `model-based.ts`: PETS (probabilistic ensembles with CEM), MBPO-style short rollouts, a small latent world model in
   the Dreamer style (an MLP in place of the GRU), MuZero-style planning with learned models. The Dreamer- and

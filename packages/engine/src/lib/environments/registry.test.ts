@@ -101,7 +101,7 @@ describe('the environment registry', () => {
       const env = e.make()
       return env.render(env.reset(key(0)).state).children.length === 0
     })
-    expect([environmentRegistry.entries.length, empty.map((e) => e.name)]).toEqual([62, []])
+    expect([environmentRegistry.entries.length, empty.map((e) => e.name)]).toEqual([63, []])
   })
 
   it('derives entries from definitions and extends into a new registry', () => {

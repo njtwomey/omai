@@ -1,45 +1,79 @@
 /**
  * On-policy policy-gradient agents, which move a parametrised policy along the gradient of expected return: REINFORCE
  * (Monte Carlo returns with a baseline), A2C (advantage actor-critic on short rollouts), TRPO (natural-gradient steps
- * inside a KL trust region) and PPO (clipped or KL-penalised surrogate objectives, as stable-baselines3 implements it).
+ * inside a KL trust region) and PPO (clipped or KL-penalised surrogate objectives, as stable-baselines3 implements it),
+ * also with forbidden actions masked out and with a recurrent memory (stable-baselines3-contrib's MaskablePPO and
+ * RecurrentPPO).
  * The surrogate objectives, the adaptive KL rule and the TRPO step are exported on their own as well.
  */
 
 import { grad, jvp, valueAndGrad } from '../autodiff/index.ts'
 import { type Json, meanOf, OmaiError } from '../base/index.ts'
-import type { Params } from '../nn/index.ts'
+import { GRU, LSTM, type Params } from '../nn/index.ts'
 import { daxpy, dnrm2 } from '../numerics/linalg/index.ts'
 import { cg } from '../numerics/sparse/index.ts'
 import { adam, type ParamTree, rmsprop } from '../optim/index.ts'
-import { foldIn, type Key } from '../random/index.ts'
-import { discountedReturns, minibatchIndices, type ObservableAgent } from '../rl/index.ts'
+import { foldIn, type Key, key as makeKey } from '../random/index.ts'
+import {
+  type Decision,
+  discountedReturns,
+  minibatchIndices,
+  type ObservableAgent,
+  observableAgent,
+  type PerStep,
+  type Transition,
+} from '../rl/index.ts'
+import { box } from '../space/index.ts'
 import {
   add,
   clip,
+  concat,
   exp,
+  fromStorage,
   item,
   mean,
   minimum,
   mul,
   primalOf,
   ravel,
+  reshape,
   square,
+  stack,
   sub,
+  type Tensor,
   type TensorLike,
+  take,
   toFlat,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
-import { type ChannelTable, type CountSteps, type RealSteps, stepChannels } from '../trace/index.ts'
-import { gradientStep, rowsTensor, type Spaces, vectorTensor } from './_common.ts'
 import {
+  type ChannelTable,
+  type CountSteps,
+  type MetricChannel,
+  type RealSteps,
+  type Steps,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
+import { actionCount, gradientStep, observationSize, rowsTensor, type Spaces, vectorTensor } from './_common.ts'
+import {
+  type ActorCritic,
   type ActorCriticParams,
+  actionDistribution,
+  actionMasks,
   actorCritic,
   explainedVariance,
   type PolicyActChannels,
   type PolicyAction,
+  type PolicyDist,
+  type PpoMinibatch,
+  policyActChannels,
   policyKl,
   ppoEpochs,
   prepareRollout,
+  type RolloutBatch,
+  rowMinibatches,
   standardize,
 } from './_on-policy.ts'
 
@@ -772,7 +806,84 @@ export function ppo<A extends PolicyAction = PolicyAction>(
   env: Spaces,
   options: PpoOptions = {},
 ): ObservableAgent<PolicyGradientState, readonly number[], A, PpoLearnChannels, PolicyActChannels> {
-  const net = actorCritic(env, options, 'ppo')
+  return ppoAgent<A, Record<never, never>>(env, options, 'ppo')
+}
+
+/** Options of {@link maskablePpo}. */
+export interface MaskablePpoOptions extends PpoOptions {
+  /** The actions each observation allows (see {@link ActorCriticOptions.actionMask}). */
+  readonly actionMask: (observation: readonly number[]) => ArrayLike<number | boolean>
+}
+
+/** What lies behind an action of {@link maskablePpo}: a policy agent's channels and the actions that were allowed. */
+export interface MaskablePpoActChannels extends PolicyActChannels {
+  readonly 'act/mask': TensorSteps
+}
+
+/**
+ * PPO with invalid action masking (Huang and Ontanon 2022; stable-baselines3-contrib's MaskablePPO): a forbidden action
+ * has probability exactly zero when acting and when updating, so no experience is spent finding out that it does nothing
+ * and the policy's gradient is over the allowed actions. Otherwise it is {@link ppo}; it also reports the mask behind
+ * each action. The mask is read off the observation: for Taxi seen as one-hot vectors (`oneHotObservation`) it is
+ * `(o) => taxiActionMask(o.indexOf(1))`.
+ *
+ * @param env - The environment's spaces (discrete actions).
+ * @param options - The mask, and PPO's options.
+ * @returns The agent.
+ * @throws OmaiError with code `value` for actions that are not discrete, or an observation that allows none.
+ * @concept policy-gradient
+ * @reference Huang and Ontanon (2022), A closer look at invalid action masking in policy gradient algorithms.
+ * @index agent PPO that never takes a forbidden action (invalid action masking).
+ * @example
+ * ```ts
+ * import { maskablePpo } from 'omai-engine/agents'
+ * import { tMaze, tMazeActionMask } from 'omai-engine/environments'
+ * import { key } from 'omai-engine/random'
+ * const agent = maskablePpo(tMaze.create(), { actionMask: tMazeActionMask })
+ * // At the start only east leads anywhere.
+ * agent.act(agent.init(key(0)), [1, 0, 0, 0], key(1)) // => 1
+ * ```
+ */
+export function maskablePpo<A extends PolicyAction = number>(
+  env: Spaces,
+  options: MaskablePpoOptions,
+): ObservableAgent<PolicyGradientState, readonly number[], A, PpoLearnChannels, MaskablePpoActChannels> {
+  const size = observationSize(env.observationSpace)
+  const actions = actionCount(env.actionSpace, 'maskablePpo')
+  return ppoAgent<A, { readonly 'act/mask': TensorSteps }>(env, options, 'maskablePpo', {
+    table: { 'act/mask': stepChannels.float64('1 for each action allowed, 0 for each forbidden', 'actions') },
+    behind: (observation, step) => ({
+      'act/mask': step('act/mask', () => {
+        const rows = rowsTensor([observation], size)
+        return reshape(actionMasks(rows, actions, options.actionMask), [actions]) as Tensor<'float64'>
+      }),
+    }),
+  })
+}
+
+/** A rollout as PPO reads it. */
+interface PpoRollout {
+  readonly batch: RolloutBatch
+  /** The minibatches of one epoch. */
+  readonly minibatches: (key: Key) => readonly PpoMinibatch[]
+  /** The distributions at every step of the rollout under other policy parameters. */
+  dist(policy: Params): PolicyDist
+}
+
+/** What a reader of a rollout needs to know of PPO's options. */
+interface PpoReadOptions {
+  readonly gamma: number
+  readonly lambda: number
+  readonly batchSize: number
+}
+
+/** PPO's optimiser, configuration, metrics and update, for networks however their rollouts are read. */
+function ppoRule<S extends PolicyGradientState>(
+  net: Pick<ActorCritic, 'head' | 'actions'>,
+  options: PpoOptions,
+  name: string,
+  read: (s: S, options: PpoReadOptions) => PpoRollout,
+) {
   const gamma = options.gamma ?? 0.99
   const lambda = options.gaeLambda ?? 0.95
   const nSteps = options.nSteps ?? 256
@@ -781,14 +892,14 @@ export function ppo<A extends PolicyAction = PolicyAction>(
   const klTarget = options.klTarget ?? 0.01
   const anneal = options.annealLearningRate ?? false
   const totalSteps = options.totalSteps
-  if (anneal && totalSteps === undefined) throw new OmaiError('value', 'ppo: annealing needs totalSteps')
+  if (anneal && totalSteps === undefined) throw new OmaiError('value', `${name}: annealing needs totalSteps`)
   const opt = withClip(
     options.optimizer ?? adam({ learningRate: options.learningRate ?? 3e-4, eps: 1e-5 }),
     options.maxGradNorm ?? 0.5,
   )
+  const batchSize = options.batchSize ?? 64
   const base = {
     epochs: options.nEpochs ?? 10,
-    batchSize: options.batchSize ?? 64,
     clipRange,
     ...(options.clipRangeVf === undefined ? {} : { clipRangeVf: options.clipRangeVf }),
     entCoef: options.entCoef ?? 0,
@@ -796,8 +907,9 @@ export function ppo<A extends PolicyAction = PolicyAction>(
     normalizeAdvantage: options.normalizeAdvantage ?? true,
     ...(options.targetKl === undefined ? {} : { targetKl: options.targetKl }),
   }
-  const update = (s: PolicyGradientState, k: Key): PolicyGradientState => {
-    const batch = prepareRollout(net, s.params, s.pending, gamma, lambda)
+  const update = (s: S, k: Key): S => {
+    const rollout = read(s, { gamma, lambda, batchSize })
+    const { batch } = rollout
     const scale = anneal ? Math.max(0, 1 - s.steps / (totalSteps ?? 1)) : 1
     const beta = s.klCoef
     const result = ppoEpochs(
@@ -810,6 +922,7 @@ export function ppo<A extends PolicyAction = PolicyAction>(
       [{ slot: 'value', returns: batch.reward.returns, oldValues: batch.reward.values }],
       {
         ...base,
+        minibatches: rollout.minibatches,
         scale,
         objective:
           variant === 'clip'
@@ -821,36 +934,384 @@ export function ppo<A extends PolicyAction = PolicyAction>(
     let klCoef = beta
     const stats: Record<string, number> = { ...result.stats }
     if (variant === 'kl') {
-      const obs = rowsTensor(batch.observations, net.observationSize)
-      const kl = item(mean(policyKl(batch.oldDist, net.dist(result.params.policy, obs))))
+      const kl = item(mean(policyKl(batch.oldDist, rollout.dist(result.params.policy))))
       klCoef = adaptKlCoefficient(beta, kl, klTarget)
       stats['kl'] = kl
       stats['klCoef'] = klCoef
     }
     return { ...s, params: result.params, optState: result.optState, klCoef, stats }
   }
-  return onPolicyAgent<A, PpoLearnChannels>(
-    'ppo',
-    {
+  return {
+    opt,
+    nSteps,
+    klCoef: options.klCoef ?? 1,
+    config: {
       hidden: [...(options.hidden ?? [64, 64])],
       gamma,
       gaeLambda: lambda,
       nSteps,
-      batchSize: base.batchSize,
+      batchSize,
       nEpochs: base.epochs,
       objective: variant,
       clipRange,
-    } as Json,
-    {
+    },
+    metrics: {
       ...METRICS,
       clipFraction: { description: 'fraction of probability ratios outside the clip range' },
       ...(variant === 'kl' ? { klCoef: { description: 'the adaptive KL penalty coefficient' } } : {}),
-    },
-    net,
-    () => initialState(net, opt.init(net.params), null, options.klCoef ?? 1),
-    (s) => s.pending.length >= nSteps,
+    } as Readonly<Record<string, MetricChannel>>,
     update,
+  }
+}
+
+/** PPO under a name, with what else it reports behind an action. */
+function ppoAgent<A extends PolicyAction, E extends PerStep<E>>(
+  env: Spaces,
+  options: PpoOptions,
+  name: string,
+  more?: {
+    readonly table: ChannelTable<E>
+    behind(observation: readonly number[], step: Steps): Decision<A, E>['channels']
+  },
+): ObservableAgent<PolicyGradientState, readonly number[], A, PpoLearnChannels, PolicyActChannels & E> {
+  const net = actorCritic(env, options, name)
+  const rule = ppoRule<PolicyGradientState>(net, options, name, (s, { gamma, lambda, batchSize }) => {
+    const batch = prepareRollout(net, s.params, s.pending, gamma, lambda)
+    return {
+      batch,
+      minibatches: rowMinibatches(net, batch, batchSize),
+      dist: (policy) => net.dist(policy, rowsTensor(batch.observations, net.observationSize)),
+    }
+  })
+  return onPolicyAgent<A, PpoLearnChannels, E>(
+    name,
+    rule.config as Json,
+    rule.metrics,
+    net,
+    () => initialState(net, rule.opt.init(net.params), null, rule.klCoef),
+    (s) => s.pending.length >= rule.nSteps,
+    rule.update,
     ppoLearnChannels,
     ppoReport,
+    more,
   )
+}
+
+/** The kind of recurrent layer of {@link recurrentPpo}. */
+export type RecurrentCell = 'lstm' | 'gru'
+
+/** Options of {@link recurrentPpo}: PPO's, and the recurrent layer's. */
+export interface RecurrentPpoOptions extends Omit<PpoOptions, 'actionMask'> {
+  /** The recurrent layer of the policy and of the critic (default `lstm`). */
+  readonly cell?: RecurrentCell
+  /** The width of its state (default 64). */
+  readonly hiddenSize?: number
+}
+
+/** What one network of {@link recurrentPpo} remembers of an episode. */
+export interface CellMemory {
+  /** The hidden state `[H]`. */
+  readonly h: Tensor
+  /** The cell state `[H]` (LSTM only). */
+  readonly c?: Tensor
+}
+
+/** What the policy and the critic of {@link recurrentPpo} remember of an episode. */
+export interface RecurrentMemory {
+  readonly policy: CellMemory
+  readonly value: CellMemory
+}
+
+/** The state of {@link recurrentPpo}. */
+export interface RecurrentPpoState extends PolicyGradientState {
+  /** The memory of the episode the agent is in, after the last observation it learnt from. */
+  readonly memory: RecurrentMemory
+  /** The memory before the first pending transition, where the next update starts reading. */
+  readonly start: RecurrentMemory
+}
+
+/** What lies behind an action of {@link recurrentPpo}: a policy agent's channels and the policy's memory. */
+export interface RecurrentPpoActChannels extends PolicyActChannels {
+  readonly 'act/memory': TensorSteps
+}
+
+/** One episode's steps within a rollout, or the part of it that the rollout holds. */
+interface Sequence {
+  /** The transitions, by their index in the rollout. */
+  readonly steps: readonly number[]
+  /** The observations read in order: those of the steps, then the one to bootstrap from, if any. */
+  readonly rows: readonly number[]
+}
+
+/** The rollout cut where episodes end; `boot` says which row follows a sequence that did not reach a terminal state. */
+function sequencesOf(
+  pending: readonly Transition<readonly number[], PolicyAction>[],
+  boot: ReadonlyMap<number, number>,
+): Sequence[] {
+  const out: Sequence[] = []
+  let steps: number[] = []
+  for (const [i, t] of pending.entries()) {
+    steps.push(i)
+    const ended = t.terminated || t.truncated
+    if (!ended && i + 1 < pending.length) continue
+    const next = boot.get(ended ? i : i + 1)
+    out.push({ steps, rows: next === undefined ? steps : [...steps, next] })
+    steps = []
+  }
+  return out
+}
+
+/** A recurrent layer read over sequences. */
+function recurrentLayer(mode: RecurrentCell, inputSize: number, hiddenSize: number, key: Key) {
+  const net = mode === 'lstm' ? new LSTM(inputSize, hiddenSize, { key }) : new GRU(inputSize, hiddenSize, { key })
+  if (mode === 'lstm') {
+    // A forget bias of 1 keeps the state from one step to the next until the layer learns otherwise.
+    const gates = [zeros([hiddenSize]), add(zeros([hiddenSize]), 1), zeros([2 * hiddenSize])]
+    net.params = { ...net.params, bias_ih_l0: add(net.params['bias_ih_l0'] as Value, concat(gates, 0)) as Tensor }
+  }
+  const blank: CellMemory =
+    mode === 'lstm' ? { h: zeros([hiddenSize]), c: zeros([hiddenSize]) } : { h: zeros([hiddenSize]) }
+  const layer = (x: Value): Value => reshape(x, [1, 1, x.shape[0] ?? 0])
+  return {
+    params: net.params,
+    blank,
+    /** The state after one more observation; its `h` is the layer's output. */
+    read(params: Params, observation: readonly number[], memory: CellMemory): CellMemory {
+      const out = net.apply(params, {
+        input: reshape(rowsTensor([observation], inputSize), [1, 1, inputSize]),
+        h0: layer(memory.h),
+        ...(memory.c === undefined ? {} : { c0: layer(memory.c) }),
+      })
+      const h = reshape(out.h, [hiddenSize]) as Tensor
+      return out.c === undefined ? { h } : { h, c: reshape(out.c, [hiddenSize]) as Tensor }
+    },
+    /**
+     * The outputs `[n, H]` at the given positions of each sequence, one sequence after another. The first of the rollout
+     * starts from the carried memory, every other from a blank one.
+     */
+    unroll(
+      params: Params,
+      observations: readonly (readonly number[])[],
+      sequences: readonly Sequence[],
+      carried: CellMemory,
+      positions: (sequence: Sequence) => readonly [from: number, to: number],
+    ): Value {
+      const b = sequences.length
+      const lengths = sequences.map((q) => q.rows.length)
+      const t = Math.max(...lengths)
+      // The padded batch is one gather from the observations and a row of zeros after them.
+      const source = concat([rowsTensor(observations, inputSize), zeros([1, inputSize])], 0)
+      const gather = Array.from({ length: t * b }, (_, i) => {
+        return sequences[i % b]?.rows[Math.floor(i / b)] ?? observations.length
+      })
+      const input = reshape(take(source, fromStorage(Int32Array.from(gather), [t * b], 'int32'), 0), [t, b, inputSize])
+      const startOf = (pick: (m: CellMemory) => Tensor): Value =>
+        reshape(
+          stack(
+            sequences.map((q) => pick(q.steps[0] === 0 ? carried : blank)),
+            0,
+          ),
+          [1, b, hiddenSize],
+        )
+      const out = net.apply(params, {
+        input,
+        lengths,
+        h0: startOf((m) => m.h),
+        ...(blank.c === undefined ? {} : { c0: startOf((m) => m.c as Tensor) }),
+      })
+      const kept = sequences.flatMap((q, j) => {
+        const [from, to] = positions(q)
+        return Array.from({ length: to - from }, (_, s) => (from + s) * b + j)
+      })
+      const flat = reshape(out.output as Value, [t * b, hiddenSize])
+      return take(flat, fromStorage(Int32Array.from(kept), [kept.length], 'int32'), 0)
+    },
+  }
+}
+
+/**
+ * PPO with a memory (stable-baselines3-contrib's RecurrentPPO): the policy and the critic each read the observations of
+ * an episode in order through a recurrent layer of their own, then a feed-forward head, so that what was seen earlier
+ * can decide the action. Where the observation is not the whole state (a corridor whose start says which way to turn at
+ * the end) a feed-forward policy can only guess and this one learns. The update replays the rollout episode by episode
+ * from the memory it started with, and takes its gradients back through time; minibatches are whole episodes. An LSTM's
+ * forget gate starts with a bias of 1 (Jozefowicz et al. 2015). Learning what to remember is chancy: a run can settle on
+ * guessing, more often with the LSTM than with `cell: 'gru'`, so try more than one seed. Evaluate
+ * it with `memoryPolicy` (the training loop does): `greedy` sees the memory of the episode the agent is learning in.
+ *
+ * @param env - The environment's spaces.
+ * @param options - The recurrent layer and PPO's options (`hidden` sizes the heads after the layer).
+ * @returns The agent; behind each action it reports the policy's memory, distribution and the critic's value.
+ * @throws OmaiError with code `value` for a state width that is not a positive integer, or annealing without
+ * `totalSteps`.
+ * @concept policy-gradient
+ * @reference Hausknecht and Stone (2015), Deep recurrent Q-learning for partially observable MDPs.
+ * @reference Raffin et al. (2021), Stable-Baselines3: reliable reinforcement learning implementations.
+ * @reference Jozefowicz, Zaremba and Sutskever (2015), An empirical exploration of recurrent network architectures.
+ * @index agent PPO with an LSTM or GRU memory for partially observed problems.
+ * @example
+ * ```ts
+ * import { recurrentPpo } from 'omai-engine/agents'
+ * import { tMaze } from 'omai-engine/environments'
+ * import { key } from 'omai-engine/random'
+ * const agent = recurrentPpo(tMaze.create(), { hiddenSize: 8, hidden: [] })
+ * const policy = agent.memoryPolicy?.(agent.init(key(0)))
+ * const first = policy?.step(policy.start(), [1, 0, 0, 0], key(1))
+ * const second = policy?.step(first?.memory, [0, 0, 1, 0], key(2))
+ * ;[0, 1, 2, 3].includes(second?.action as number) // => true
+ * ```
+ */
+export function recurrentPpo<A extends PolicyAction = number>(
+  env: Spaces,
+  options: RecurrentPpoOptions = {},
+): ObservableAgent<RecurrentPpoState, readonly number[], A, PpoLearnChannels, RecurrentPpoActChannels> {
+  const mode = options.cell ?? 'lstm'
+  const width = options.hiddenSize ?? 64
+  if (!(Number.isInteger(width) && width >= 1)) {
+    throw new OmaiError('value', `recurrentPpo: hiddenSize ${width} must be a positive integer`)
+  }
+  const d = observationSize(env.observationSpace)
+  // The heads are an actor-critic over the layer's outputs.
+  const heads = actorCritic(
+    { observationSpace: box(-1, 1, [width]), actionSpace: env.actionSpace },
+    options,
+    'recurrentPpo',
+  )
+  const key = options.key ?? makeKey(0)
+  const policyLayer = recurrentLayer(mode, d, width, foldIn(key, 10))
+  const valueLayer = recurrentLayer(mode, d, width, foldIn(key, 11))
+  const params: ActorCriticParams = {
+    policy: { ...heads.params.policy, cell: policyLayer.params },
+    value: { net: heads.params.value, cell: valueLayer.params },
+  }
+  const blank: RecurrentMemory = { policy: policyLayer.blank, value: valueLayer.blank }
+  const cellOf = (p: Params): Params => p['cell'] as Params
+  const headOf = (p: Params): Params => p['net'] as Params
+
+  const rule = ppoRule<RecurrentPpoState>(heads, options, 'recurrentPpo', (s, { gamma, lambda, batchSize }) => {
+    let read: { readonly observations: readonly (readonly number[])[]; readonly sequences: Sequence[] } | undefined
+    const stepsOnly = (q: Sequence): readonly [number, number] => [0, q.steps.length]
+    const bootOnly = (q: Sequence): readonly [number, number] => [q.steps.length, q.rows.length]
+    const distOf = (
+      policy: Params,
+      observations: readonly (readonly number[])[],
+      sequences: readonly Sequence[],
+    ): PolicyDist =>
+      heads.dist(policy, policyLayer.unroll(cellOf(policy), observations, sequences, s.start.policy, stepsOnly))
+    const batch = prepareRollout(heads, s.params, s.pending, gamma, lambda, undefined, (rows, boot) => {
+      const sequences = sequencesOf(s.pending, boot)
+      read = { observations: rows, sequences }
+      const booted = sequences.filter((q) => q.rows.length > q.steps.length)
+      return {
+        dist: distOf(s.params.policy, rows, sequences),
+        values: (net) => {
+          const valuesAt = (qs: readonly Sequence[], positions: typeof stepsOnly): number[] =>
+            qs.length === 0
+              ? []
+              : toFlat(heads.value(headOf(net), valueLayer.unroll(cellOf(net), rows, qs, s.start.value, positions)))
+          // In the order of the rows: every step, then every bootstrap.
+          return [...valuesAt(sequences, stepsOnly), ...valuesAt(booted, bootOnly)]
+        },
+      }
+    })
+    const { observations, sequences } = read as NonNullable<typeof read>
+    return {
+      batch,
+      dist: (policy) => distOf(policy, observations, sequences),
+      minibatches: (k) => {
+        const order = minibatchIndices(sequences.length, sequences.length, k)[0] ?? []
+        const groups: Sequence[][] = [[]]
+        let size = 0
+        for (const i of order) {
+          if (size >= batchSize) {
+            groups.push([])
+            size = 0
+          }
+          const q = sequences[i] as Sequence
+          groups.at(-1)?.push(q)
+          size += q.steps.length
+        }
+        return groups.map((group) => ({
+          rows: group.flatMap((q) => q.steps),
+          dist: (policy: Params) => distOf(policy, observations, group),
+          value: (net: Params) =>
+            heads.value(headOf(net), valueLayer.unroll(cellOf(net), observations, group, s.start.value, stepsOnly)),
+        }))
+      },
+    }
+  })
+
+  const rowOf = (h: Tensor): Value => reshape(h, [1, width])
+  const init = (): RecurrentPpoState => ({
+    params,
+    optState: rule.opt.init(params),
+    valueOptState: null,
+    pending: [],
+    steps: 0,
+    updates: 0,
+    episodes: 0,
+    baseline: 0,
+    klCoef: rule.klCoef,
+    stats: {},
+    memory: blank,
+    start: blank,
+  })
+
+  return observableAgent<RecurrentPpoState, readonly number[], A, PpoLearnChannels, RecurrentPpoActChannels>({
+    name: 'recurrentPpo',
+    config: { ...rule.config, cell: mode, hiddenSize: width } as Json,
+    metrics: rule.metrics,
+    init,
+    channels: {
+      learn: ppoLearnChannels,
+      act: {
+        ...policyActChannels,
+        'act/memory': stepChannels.float64("the policy's hidden state after reading the observation", 'hidden'),
+      },
+    },
+    report: ppoReport,
+    decide: (s, obs, k, step) => {
+      const { h } = policyLayer.read(cellOf(s.params.policy), obs, s.memory.policy)
+      return {
+        action: step('action', () => heads.sample(s.params.policy, toFlat(h), k) as A),
+        channels: {
+          'act/memory': step('act/memory', () => h as Tensor<'float64'>),
+          'act/policy': step('act/policy', () => actionDistribution(heads.dist(s.params.policy, rowOf(h)))),
+          'act/value': step('act/value', () => {
+            const critic = valueLayer.read(cellOf(s.params.value), obs, s.memory.value)
+            return toFlat(heads.value(headOf(s.params.value), rowOf(critic.h)))[0] ?? 0
+          }),
+        },
+      }
+    },
+    greedy: (s, obs) =>
+      heads.greedy(s.params.policy, toFlat(policyLayer.read(cellOf(s.params.policy), obs, s.memory.policy).h)) as A,
+    memoryPolicy: (s) => ({
+      start: () => blank.policy,
+      step: (memory, obs) => {
+        const seen = policyLayer.read(cellOf(s.params.policy), obs, memory as CellMemory)
+        return { action: heads.greedy(s.params.policy, toFlat(seen.h)) as A, memory: seen }
+      },
+    }),
+    learn: (s, t, k) => {
+      const tr = t as Transition<readonly number[], PolicyAction>
+      const done = tr.terminated || tr.truncated
+      const memory = done
+        ? blank
+        : {
+            policy: policyLayer.read(cellOf(s.params.policy), tr.observation, s.memory.policy),
+            value: valueLayer.read(cellOf(s.params.value), tr.observation, s.memory.value),
+          }
+      const next: RecurrentPpoState = {
+        ...s,
+        memory,
+        pending: [...s.pending, tr],
+        steps: s.steps + 1,
+        episodes: s.episodes + (done ? 1 : 0),
+      }
+      if (next.pending.length < rule.nSteps) return next
+      return { ...rule.update(next, k), pending: [], start: memory, updates: next.updates + 1 }
+    },
+    stats: (s) => s.stats,
+  })
 }
