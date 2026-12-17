@@ -12,11 +12,17 @@ import { quantile } from '../stats/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
 } from '../trace/index.ts'
 import { nearestChain, predictVerbs } from './_chains.ts'
 import { rowsAt } from './_support.ts'
@@ -98,6 +104,33 @@ export function affinitySimilarities(
   return { n, s, plain }
 }
 
+/** What {@link affinityPropagationAlgorithm} writes. */
+export interface AffinityPropagationChannels {
+  readonly netSimilarity: RealSteps
+  readonly change: RealSteps
+  readonly exemplars: CountSteps
+  readonly labels: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link affinityPropagationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { affinityPropagationChannels } from 'omai-engine/cluster'
+ * Object.keys(affinityPropagationChannels) // => ['netSimilarity', 'change', 'exemplars', 'labels']
+ * ```
+ */
+export const affinityPropagationChannels: ChannelTable<AffinityPropagationChannels> = {
+  netSimilarity: stepChannels.real(
+    'the summed similarity of every row to its exemplar, preferences included',
+    'higher',
+  ),
+  change: stepChannels.real('the largest change of a message in this step', 'lower'),
+  exemplars: stepChannels.integer('the number of rows that are exemplars now'),
+  labels: stepChannels.float64('the exemplar each row follows', 'n'),
+}
+
 /**
  * Affinity propagation's message passing (Frey and Dueck 2007; sklearn's loop) as a traced {@link Algorithm}: each step
  * is one damped round of responsibility and availability updates, and the algorithm has converged when the exemplar
@@ -119,7 +152,7 @@ export function affinityPropagationAlgorithm(
   s: ArrayLike<number>,
   n: number,
   options: Pick<AffinityPropagationOptions, 'damping' | 'convergenceIter'> = {},
-): Algorithm<AffinityPropagationState> {
+): Algorithm<AffinityPropagationState, keyof AffinityPropagationChannels> {
   const damping = options.damping ?? 0.5
   const window = options.convergenceIter ?? 15
   return {
@@ -128,14 +161,14 @@ export function affinityPropagationAlgorithm(
     schema: channels({
       metrics: {
         netSimilarity: {
-          description: 'the summed similarity of every row to its exemplar, preferences included',
+          description: affinityPropagationChannels.netSimilarity.description,
           direction: 'higher',
           quantity: 'objective',
         },
-        change: { description: 'the largest change of a message in this step', direction: 'lower', quantity: 'change' },
-        exemplars: { description: 'the number of rows that are exemplars now' },
+        change: { description: affinityPropagationChannels.change.description, direction: 'lower', quantity: 'change' },
+        exemplars: { description: affinityPropagationChannels.exemplars.description },
       },
-      tensors: { labels: { role: 'state', description: 'the exemplar each row follows', shape: ['n'] } },
+      tensors: { labels: { role: 'state', description: affinityPropagationChannels.labels.description, shape: ['n'] } },
     }),
     init: () => ({
       r: new Array<number>(n * n).fill(0),
@@ -197,7 +230,7 @@ export function affinityPropagationAlgorithm(
     done: (st) => divergedIfNotFinite(st.change ?? 0) ?? (st.stable ? 'converged' : undefined),
     reason: (_st, _t, status) =>
       status === 'converged' ? `the exemplars were stable for ${window} iterations` : undefined,
-    observe: (st) => ({
+    observe: (st): ObservationOf<AffinityPropagationChannels> => ({
       metrics: {
         ...(st.netSimilarity === undefined ? {} : { netSimilarity: st.netSimilarity }),
         ...(st.change === undefined ? {} : { change: st.change }),

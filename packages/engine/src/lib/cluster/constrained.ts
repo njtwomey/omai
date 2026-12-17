@@ -8,7 +8,18 @@ import { OmaiError } from '../base/index.ts'
 import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { dict } from '../space/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { centreChain, predictVerbs } from './_chains.ts'
 import { clusterCount } from './_support.ts'
 import {
@@ -134,6 +145,32 @@ export function brokenConstraints(
   }
 }
 
+/** What {@link copKMeansAlgorithm} writes. */
+export interface CopKMeansChannels {
+  readonly inertia: RealSteps
+  readonly relaxed: RealSteps
+  readonly moved: RealSteps
+  readonly centres: TensorSteps<'float64'>
+  readonly labels: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link copKMeansAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { copKMeansChannels } from 'omai-engine/cluster'
+ * Object.keys(copKMeansChannels) // => ['inertia', 'relaxed', 'moved', 'centres', 'labels']
+ * ```
+ */
+export const copKMeansChannels: ChannelTable<CopKMeansChannels> = {
+  inertia: stepChannels.real('sum of squared distances of the rows to their centres', 'lower'),
+  relaxed: stepChannels.real('rows placed against a constraint'),
+  moved: stepChannels.real('rows that changed cluster in this step', 'lower'),
+  centres: stepChannels.float64('the cluster centres', 'k', 'd'),
+  labels: stepChannels.float64('the cluster of each row', 'n'),
+}
+
 /**
  * COP-k-means as a traced {@link Algorithm}: each step moves the centres to the means and then makes the constrained
  * assignment, until the labels stop changing. It observes the inertia, how many rows were placed against a constraint,
@@ -157,7 +194,7 @@ export function copKMeansAlgorithm(
   init: Rows,
   constraints: PairConstraints,
   strict = false,
-): Algorithm<CopKMeansState> {
+): Algorithm<CopKMeansState, keyof CopKMeansChannels> {
   const m = matrixView(x, 'copKMeans')
   const k = init.length
   return {
@@ -166,16 +203,16 @@ export function copKMeansAlgorithm(
     schema: channels({
       metrics: {
         inertia: {
-          description: 'sum of squared distances of the rows to their centres',
+          description: copKMeansChannels.inertia.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        relaxed: { description: 'rows placed against a constraint' },
-        moved: { description: 'rows that changed cluster in this step', direction: 'lower', quantity: 'change' },
+        relaxed: { description: copKMeansChannels.relaxed.description },
+        moved: { description: copKMeansChannels.moved.description, direction: 'lower', quantity: 'change' },
       },
       tensors: {
-        centres: { role: 'state', description: 'the cluster centres', shape: ['k', 'd'] },
-        labels: { role: 'state', description: 'the cluster of each row', shape: ['n'] },
+        centres: { role: 'state', description: copKMeansChannels.centres.description, shape: ['k', 'd'] },
+        labels: { role: 'state', description: copKMeansChannels.labels.description, shape: ['n'] },
       },
     }),
     init: () => {
@@ -194,7 +231,7 @@ export function copKMeansAlgorithm(
     },
     done: (s, t) => divergedIfNotFinite(s.inertia) ?? (t > 0 && !s.changed ? 'converged' : undefined),
     reason: (_s, _t, status) => (status === 'converged' ? 'no point changed cluster' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<CopKMeansChannels> => ({
       metrics: {
         inertia: s.inertia,
         relaxed: s.relaxed.length,

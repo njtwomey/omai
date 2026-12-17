@@ -10,10 +10,15 @@ import { dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { clusterCount } from './_support.ts'
@@ -85,6 +90,30 @@ const hardLabels = (u: readonly number[], c: number): number[] =>
     return best
   })
 
+/** What {@link fuzzyCMeansAlgorithm} writes. */
+export interface FuzzyCMeansChannels {
+  readonly objective: RealSteps
+  readonly shift: RealSteps
+  readonly centres: TensorSteps<'float64'>
+  readonly memberships: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link fuzzyCMeansAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fuzzyCMeansChannels } from 'omai-engine/cluster'
+ * Object.keys(fuzzyCMeansChannels) // => ['objective', 'shift', 'centres', 'memberships']
+ * ```
+ */
+export const fuzzyCMeansChannels: ChannelTable<FuzzyCMeansChannels> = {
+  objective: stepChannels.real('sum of u^m d^2', 'lower'),
+  shift: stepChannels.real('the largest distance a centre moved (none before the first step)'),
+  centres: stepChannels.float64('the cluster centres', 'c', 'd'),
+  memberships: stepChannels.float64('the degree of membership of each row in each cluster', 'n', 'c'),
+}
+
 /**
  * Fuzzy c-means as a traced {@link Algorithm}: each step updates the centres to the u^m-weighted means and then the
  * memberships, until the centres move less than `tol`. It observes the objective and the shift, the centres and the
@@ -103,7 +132,12 @@ const hardLabels = (u: readonly number[], c: number): number[] =>
  * out.state.centres.map((c) => Math.round((c[0] ?? 0) / 10)) // => [0, 1]
  * ```
  */
-export function fuzzyCMeansAlgorithm(x: TensorLike, init: Rows, m = 2, tol = 1e-5): Algorithm<FuzzyState> {
+export function fuzzyCMeansAlgorithm(
+  x: TensorLike,
+  init: Rows,
+  m = 2,
+  tol = 1e-5,
+): Algorithm<FuzzyState, keyof FuzzyCMeansChannels> {
   if (!(m > 1)) throw new OmaiError('value', 'fuzzyCMeansAlgorithm: the fuzzifier must exceed 1')
   const v = matrixView(x, 'fuzzyCMeansAlgorithm')
   const c = init.length
@@ -112,14 +146,18 @@ export function fuzzyCMeansAlgorithm(x: TensorLike, init: Rows, m = 2, tol = 1e-
     config: { m, tol, c },
     schema: channels({
       metrics: {
-        objective: { description: 'sum of u^m d^2', direction: 'lower', quantity: 'objective' },
-        shift: { description: 'the largest distance a centre moved (none before the first step)', quantity: 'change' },
+        objective: {
+          description: fuzzyCMeansChannels.objective.description,
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        shift: { description: fuzzyCMeansChannels.shift.description, quantity: 'change' },
       },
       tensors: {
-        centres: { role: 'state', description: 'the cluster centres', shape: ['c', 'd'] },
+        centres: { role: 'state', description: fuzzyCMeansChannels.centres.description, shape: ['c', 'd'] },
         memberships: {
           role: 'state',
-          description: 'the degree of membership of each row in each cluster',
+          description: fuzzyCMeansChannels.memberships.description,
           shape: ['n', 'c'],
         },
       },
@@ -147,7 +185,7 @@ export function fuzzyCMeansAlgorithm(x: TensorLike, init: Rows, m = 2, tol = 1e-
       status === 'converged'
         ? toleranceStop('the largest move of a centre was within tolerance', s.shift, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<FuzzyCMeansChannels> => ({
       metrics: { objective: s.objective, ...(s.shift === Number.MAX_VALUE ? {} : { shift: s.shift }) },
       tensors: {
         centres: { role: 'state', value: s.centres.flat(), shape: [c, v.d] },

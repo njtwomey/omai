@@ -18,7 +18,18 @@ import { type Chain, type ClustererAnswers, matrixView, observable } from '../le
 import { subsample } from '../random/index.ts'
 import { choice, dict } from '../space/index.ts'
 import { type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { predictVerbs } from './_chains.ts'
 import { clusterCount, rowsAt, rowsTensor, smallestOfRows } from './_support.ts'
 import {
@@ -156,17 +167,66 @@ export interface MedoidOptions {
   readonly distanceOptions?: DistanceOptions
 }
 
+/** What {@link pamAlgorithm} writes. */
+export interface PamChannels {
+  readonly cost: RealSteps
+  readonly improvement: RealSteps
+  readonly medoids: TensorSteps<'int32'>
+  readonly labels: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link pamAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pamChannels } from 'omai-engine/cluster'
+ * Object.keys(pamChannels) // => ['cost', 'improvement', 'medoids', 'labels']
+ * ```
+ */
+export const pamChannels: ChannelTable<PamChannels> = {
+  cost: stepChannels.real('the total dissimilarity of the rows to their medoids', 'lower'),
+  improvement: stepChannels.real(
+    'the fall in cost of the last round of exchanges: zero when no exchange lowers it',
+    'lower',
+  ),
+  medoids: stepChannels.int32('the medoid rows (indices)', 'k'),
+  labels: stepChannels.int32('the nearest medoid of each row', 'n'),
+}
+
+/** What {@link claraAlgorithm} writes. */
+export interface ClaraChannels {
+  readonly cost: RealSteps
+  readonly medoids: TensorSteps<'int32'>
+  readonly labels: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link claraAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { claraChannels } from 'omai-engine/cluster'
+ * Object.keys(claraChannels) // => ['cost', 'medoids', 'labels']
+ * ```
+ */
+export const claraChannels: ChannelTable<ClaraChannels> = {
+  cost: stepChannels.real('the total dissimilarity of the rows to their medoids', 'lower'),
+  medoids: stepChannels.int32('the medoid rows (indices)', 'k'),
+  labels: stepChannels.int32('the nearest medoid of each row', 'n'),
+}
+
 const medoidSchema = channels({
   metrics: {
     cost: {
-      description: 'the total dissimilarity of the rows to their medoids',
+      description: pamChannels.cost.description,
       direction: 'lower',
       quantity: 'objective',
     },
   },
   tensors: {
-    medoids: { role: 'state', description: 'the medoid rows (indices)', shape: ['k'] },
-    labels: { role: 'state', description: 'the nearest medoid of each row', shape: ['n'] },
+    medoids: { role: 'state', description: pamChannels.medoids.description, shape: ['k'] },
+    labels: { role: 'state', description: pamChannels.labels.description, shape: ['n'] },
   },
 })
 
@@ -194,7 +254,7 @@ const observeMedoids = (s: MedoidState, n: number) => ({
  * runAlgorithm(pamAlgorithm(x, { nClusters: 2 }), { maxSteps: 20 }).state.medoids // => [1, 2]
  * ```
  */
-export function pamAlgorithm(x: TensorLike, options: MedoidOptions): Algorithm<MedoidState> {
+export function pamAlgorithm(x: TensorLike, options: MedoidOptions): Algorithm<MedoidState, keyof PamChannels> {
   const { n, data } = distanceMatrix(x, options.metric ?? 'euclidean', options.distanceOptions)
   const k = options.nClusters
   if (!(Number.isInteger(k) && k >= 1 && k <= n))
@@ -214,7 +274,7 @@ export function pamAlgorithm(x: TensorLike, options: MedoidOptions): Algorithm<M
       metrics: {
         ...medoidSchema.metrics,
         improvement: {
-          description: 'the fall in cost of the last round of exchanges: zero when no exchange lowers it',
+          description: pamChannels.improvement.description,
           direction: 'lower',
           quantity: 'change',
         },
@@ -235,7 +295,7 @@ export function pamAlgorithm(x: TensorLike, options: MedoidOptions): Algorithm<M
       s.phase === 'swap' ? (divergedIfNotFinite(s.cost) ?? (s.improved ? undefined : 'converged')) : undefined,
     reason: (_s, _t, status) =>
       status === 'converged' ? 'no exchange of a medoid for another row lowers the cost' : undefined,
-    observe: (s) => {
+    observe: (s): ObservationOf<PamChannels> => {
       const seen = observeMedoids(s, n)
       return s.improvement === undefined ? seen : { ...seen, metrics: { ...seen.metrics, improvement: s.improvement } }
     },
@@ -264,7 +324,7 @@ export function pamAlgorithm(x: TensorLike, options: MedoidOptions): Algorithm<M
 export function claraAlgorithm(
   x: TensorLike,
   options: MedoidOptions & { readonly sampleSize?: number; readonly maxIter?: number },
-): Algorithm<MedoidState> {
+): Algorithm<MedoidState, keyof ClaraChannels> {
   const { n, data } = distanceMatrix(x, options.metric ?? 'euclidean', options.distanceOptions)
   const k = options.nClusters
   if (!(Number.isInteger(k) && k >= 1 && k <= n))
@@ -296,7 +356,7 @@ export function claraAlgorithm(
         : { ...s, improved: false, round: s.round + 1 }
     },
     done: (s) => divergedIfNotFinite(s.cost),
-    observe: (s) => observeMedoids(s, n),
+    observe: (s): ObservationOf<ClaraChannels> => observeMedoids(s, n),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as MedoidState,
   }

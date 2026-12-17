@@ -13,6 +13,7 @@ import type { Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import type { Algorithm } from '../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { nearestChain, predictVerbs } from './_chains.ts'
 import { matrixMemo } from './_support.ts'
 import {
@@ -113,6 +114,30 @@ export function spectralClusteringEmbedding(
   return embedding
 }
 
+/** What {@link spectralClusteringAlgorithm} writes. */
+export interface SpectralClusteringChannels {
+  readonly inertia: RealSteps
+  readonly moved: RealSteps
+  readonly centres: TensorSteps<'float64'>
+  readonly labels: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link spectralClusteringAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { spectralClusteringChannels } from 'omai-engine/cluster'
+ * Object.keys(spectralClusteringChannels) // => ['inertia', 'moved', 'centres', 'labels']
+ * ```
+ */
+export const spectralClusteringChannels: ChannelTable<SpectralClusteringChannels> = {
+  inertia: stepChannels.real('sum of squared distances of the rows to their nearest centre', 'lower'),
+  moved: stepChannels.real('squared distance the centres moved this step (none before the first step)'),
+  centres: stepChannels.float64('the cluster centres', 'k', 'd'),
+  labels: stepChannels.int32('the nearest centre of each row', 'n'),
+}
+
 /**
  * Spectral clustering as a traced {@link Algorithm}: the spectral embedding of the rows, then Lloyd's algorithm on it,
  * one iteration per step. The centres and labels it observes live in the embedding; the labels are the clusters.
@@ -131,7 +156,11 @@ export function spectralClusteringEmbedding(
  * runAlgorithm(alg, { maxSteps: 20 }).state.labels // => [0, 0, 0, 1, 1, 1]
  * ```
  */
-export function spectralClusteringAlgorithm(x: TensorLike, options: SpectralOptions, key: Key): Algorithm<LloydState> {
+export function spectralClusteringAlgorithm(
+  x: TensorLike,
+  options: SpectralOptions,
+  key: Key,
+): Algorithm<LloydState, keyof SpectralClusteringChannels> {
   const { n, data } = spectralClusteringEmbedding(x, options)
   const embedding = toRows(data, n, options.nClusters)
   return {

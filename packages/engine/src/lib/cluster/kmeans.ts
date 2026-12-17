@@ -22,10 +22,15 @@ import { dict } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, take, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { centreSteps } from './_chains.ts'
@@ -52,21 +57,45 @@ export interface LloydState {
   readonly shift: number
 }
 
+/** What {@link lloydAlgorithm} and {@link miniBatchKMeansAlgorithm} write. */
+export interface LloydChannels {
+  readonly inertia: RealSteps
+  readonly moved: RealSteps
+  readonly centres: TensorSteps<'float64'>
+  readonly labels: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link lloydAlgorithm} and {@link miniBatchKMeansAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lloydChannels } from 'omai-engine/cluster'
+ * Object.keys(lloydChannels) // => ['inertia', 'moved', 'centres', 'labels']
+ * ```
+ */
+export const lloydChannels: ChannelTable<LloydChannels> = {
+  inertia: stepChannels.real('sum of squared distances of the rows to their nearest centre', 'lower'),
+  moved: stepChannels.real('squared distance the centres moved this step (none before the first step)'),
+  centres: stepChannels.float64('the cluster centres', 'k', 'd'),
+  labels: stepChannels.int32('the nearest centre of each row', 'n'),
+}
+
 const kmeansSchema = channels({
   metrics: {
     inertia: {
-      description: 'sum of squared distances of the rows to their nearest centre',
+      description: lloydChannels.inertia.description,
       direction: 'lower',
       quantity: 'objective',
     },
     moved: {
-      description: 'squared distance the centres moved this step (none before the first step)',
+      description: lloydChannels.moved.description,
       quantity: 'change',
     },
   },
   tensors: {
-    centres: { role: 'state', description: 'the cluster centres', shape: ['k', 'd'] },
-    labels: { role: 'state', description: 'the nearest centre of each row', shape: ['n'] },
+    centres: { role: 'state', description: lloydChannels.centres.description, shape: ['k', 'd'] },
+    labels: { role: 'state', description: lloydChannels.labels.description, shape: ['n'] },
   },
 })
 
@@ -184,7 +213,7 @@ export function lloydAlgorithm(
   x: TensorLike,
   init: Rows,
   options: { readonly tol?: number } = {},
-): Algorithm<LloydState> {
+): Algorithm<LloydState, keyof LloydChannels> {
   const m = matrixView(x, 'lloydAlgorithm')
   const data = fromStorage(m.data, [m.n, m.d], 'float64')
   const k = init.length
@@ -220,7 +249,7 @@ export function lloydAlgorithm(
       status === 'converged'
         ? toleranceStop('the squared shift of the centres was within tolerance', s.shift, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<LloydChannels> => ({
       metrics: { inertia: s.inertia, ...(Number.isFinite(s.shift) ? { moved: s.shift } : {}) },
       tensors: {
         centres: { role: 'state', value: s.centres.flat(), shape: [k, m.d] },
@@ -286,7 +315,7 @@ export function miniBatchKMeansAlgorithm(
   init: Rows,
   batchSize: number,
   options: MiniBatchKMeansOptions = {},
-): Algorithm<MiniBatchState> {
+): Algorithm<MiniBatchState, keyof LloydChannels> {
   const m = matrixView(x, 'miniBatchKMeans')
   const data = fromStorage(m.data, [m.n, m.d], 'float64')
   const b = Math.min(Math.max(1, Math.floor(batchSize)), m.n)
@@ -333,7 +362,7 @@ export function miniBatchKMeansAlgorithm(
     },
     // A state with `assign: 'batch'` keeps no inertia before the last batch, so how far the centres moved is watched too.
     done: (s, t) => divergedIfNotFinite(s.labels.length > 0 ? s.inertia : 0, t > 0 ? s.moved : 0, s.centres),
-    observe: (s) => {
+    observe: (s): ObservationOf<LloydChannels> => {
       // A state that kept no assignment of all the rows has it found from its centres, as the step would have.
       const { labels, inertia } = lazy && s.labels.length !== m.n ? nearestCentres(data, s.centres) : s
       return {

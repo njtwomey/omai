@@ -13,11 +13,16 @@ import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { centreChain, predictVerbs } from './_chains.ts'
@@ -62,6 +67,36 @@ export interface ElkanState {
   readonly skipped: number
 }
 
+/** What {@link elkanAlgorithm} writes. */
+export interface ElkanChannels {
+  readonly inertia: RealSteps
+  readonly moved: RealSteps
+  readonly computed: RealSteps
+  readonly skipped: RealSteps
+  readonly centres: TensorSteps<'float64'>
+  readonly labels: TensorSteps<'int32'>
+  readonly upper: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link elkanAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { elkanChannels } from 'omai-engine/cluster'
+ * Object.keys(elkanChannels).length // => 7
+ * ```
+ */
+export const elkanChannels: ChannelTable<ElkanChannels> = {
+  inertia: stepChannels.real('sum of squared distances of the rows to their centres', 'lower'),
+  moved: stepChannels.real('squared distance the centres moved this step (none before the first step)'),
+  computed: stepChannels.real('point-to-centre distances computed this step'),
+  skipped: stepChannels.real('point-to-centre distances the bounds made unnecessary this step'),
+  centres: stepChannels.float64('the cluster centres', 'k', 'd'),
+  labels: stepChannels.int32('the nearest centre of each row', 'n'),
+  upper: stepChannels.float64('upper bound on the distance to the assigned centre', 'n'),
+}
+
 /**
  * Elkan's algorithm (Elkan 2003; sklearn's `algorithm='elkan'`) as a traced {@link Algorithm}: each step moves the
  * centres to the means of their rows and reassigns the rows, using the triangle inequality with an upper bound on the
@@ -84,7 +119,7 @@ export function elkanAlgorithm(
   x: TensorLike,
   init: Rows,
   options: { readonly tol?: number } = {},
-): Algorithm<ElkanState> {
+): Algorithm<ElkanState, keyof ElkanChannels> {
   const m = matrixView(x, 'elkanAlgorithm')
   const k = init.length
   const row = (i: number): Float64Array => m.data.subarray(i * m.d, (i + 1) * m.d)
@@ -106,21 +141,21 @@ export function elkanAlgorithm(
     schema: channels({
       metrics: {
         inertia: {
-          description: 'sum of squared distances of the rows to their centres',
+          description: elkanChannels.inertia.description,
           direction: 'lower',
           quantity: 'objective',
         },
         moved: {
-          description: 'squared distance the centres moved this step (none before the first step)',
+          description: elkanChannels.moved.description,
           quantity: 'change',
         },
-        computed: { description: 'point-to-centre distances computed this step' },
-        skipped: { description: 'point-to-centre distances the bounds made unnecessary this step' },
+        computed: { description: elkanChannels.computed.description },
+        skipped: { description: elkanChannels.skipped.description },
       },
       tensors: {
-        centres: { role: 'state', description: 'the cluster centres', shape: ['k', 'd'] },
-        labels: { role: 'state', description: 'the nearest centre of each row', shape: ['n'] },
-        upper: { role: 'state', description: 'upper bound on the distance to the assigned centre', shape: ['n'] },
+        centres: { role: 'state', description: elkanChannels.centres.description, shape: ['k', 'd'] },
+        labels: { role: 'state', description: elkanChannels.labels.description, shape: ['n'] },
+        upper: { role: 'state', description: elkanChannels.upper.description, shape: ['n'] },
       },
     }),
     init: () => {
@@ -222,7 +257,7 @@ export function elkanAlgorithm(
       status === 'converged'
         ? toleranceStop('the squared shift of the centres was within tolerance', s.shift, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<ElkanChannels> => ({
       metrics: {
         inertia: inertiaOf(s),
         ...(s.shift === Number.MAX_VALUE ? {} : { moved: s.shift }),
@@ -273,6 +308,28 @@ function clusterStats(
   return { centre, inertia }
 }
 
+/** What {@link bisectingKMeansAlgorithm} writes. */
+export interface BisectingKMeansChannels {
+  readonly inertia: RealSteps
+  readonly centres: TensorSteps<'float64'>
+  readonly labels: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link bisectingKMeansAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bisectingKMeansChannels } from 'omai-engine/cluster'
+ * Object.keys(bisectingKMeansChannels) // => ['inertia', 'centres', 'labels']
+ * ```
+ */
+export const bisectingKMeansChannels: ChannelTable<BisectingKMeansChannels> = {
+  inertia: stepChannels.real('total inertia after the split', 'lower'),
+  centres: stepChannels.float64('the cluster centres', 'c', 'd'),
+  labels: stepChannels.float64('the cluster of each row', 'n'),
+}
+
 /**
  * Bisecting k-means (sklearn.cluster.BisectingKMeans) as a traced {@link Algorithm}: one cluster, then each step splits
  * one cluster in two with 2-means, the one with the largest inertia or the most rows, until there are k. It observes
@@ -295,7 +352,7 @@ export function bisectingKMeansAlgorithm(
   x: TensorLike,
   k: number,
   options: BisectingOptions = {},
-): Algorithm<BisectingState> {
+): Algorithm<BisectingState, keyof BisectingKMeansChannels> {
   const m = matrixView(x, 'bisectingKMeansAlgorithm')
   if (!(Number.isInteger(k) && k >= 1 && k <= m.n))
     throw new OmaiError('value', `bisectingKMeansAlgorithm: nClusters must be in 1..${m.n}`)
@@ -304,10 +361,16 @@ export function bisectingKMeansAlgorithm(
     name: 'bisecting-kmeans',
     config: { k, strategy },
     schema: channels({
-      metrics: { inertia: { description: 'total inertia after the split', direction: 'lower', quantity: 'objective' } },
+      metrics: {
+        inertia: {
+          description: bisectingKMeansChannels.inertia.description,
+          direction: 'lower',
+          quantity: 'objective',
+        },
+      },
       tensors: {
-        centres: { role: 'state', description: 'the cluster centres', shape: ['c', 'd'] },
-        labels: { role: 'state', description: 'the cluster of each row', shape: ['n'] },
+        centres: { role: 'state', description: bisectingKMeansChannels.centres.description, shape: ['c', 'd'] },
+        labels: { role: 'state', description: bisectingKMeansChannels.labels.description, shape: ['n'] },
       },
     }),
     init: () => {
@@ -359,7 +422,7 @@ export function bisectingKMeansAlgorithm(
       status === 'completed'
         ? `${s.centres.length} ${s.centres.length === 1 ? 'cluster' : 'clusters'} found`
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<BisectingKMeansChannels> => ({
       metrics: { inertia: s.inertias.reduce((a, b) => a + b, 0) },
       tensors: {
         centres: { role: 'state', value: s.centres.flat(), shape: [s.centres.length, m.d] },
@@ -535,6 +598,28 @@ export function featureSpaceDistances(
   return out
 }
 
+/** What {@link kernelKMeansAlgorithm} writes. */
+export interface KernelKMeansChannels {
+  readonly inertia: RealSteps
+  readonly moved: RealSteps
+  readonly labels: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link kernelKMeansAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { kernelKMeansChannels } from 'omai-engine/cluster'
+ * Object.keys(kernelKMeansChannels) // => ['inertia', 'moved', 'labels']
+ * ```
+ */
+export const kernelKMeansChannels: ChannelTable<KernelKMeansChannels> = {
+  inertia: stepChannels.real('feature-space sum of squared distances to the cluster means', 'lower'),
+  moved: stepChannels.real('rows that changed cluster in this step', 'lower'),
+  labels: stepChannels.float64('the cluster of each row', 'n'),
+}
+
 /**
  * Kernel k-means (Dhillon, Guan and Kulis 2004) as a traced {@link Algorithm}: Lloyd's algorithm in the feature space
  * of a kernel, from given labels; each step reassigns every row to the cluster whose feature-space mean is nearest.
@@ -557,7 +642,7 @@ export function kernelKMeansAlgorithm(
   n: number,
   initial: readonly number[],
   k: number,
-): Algorithm<KernelKMeansState> {
+): Algorithm<KernelKMeansState, keyof KernelKMeansChannels> {
   const diag = Array.from({ length: n }, (_, i) => gram[i * n + i] ?? 0)
   return {
     name: 'kernel-kmeans',
@@ -565,13 +650,13 @@ export function kernelKMeansAlgorithm(
     schema: channels({
       metrics: {
         inertia: {
-          description: 'feature-space sum of squared distances to the cluster means',
+          description: kernelKMeansChannels.inertia.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        moved: { description: 'rows that changed cluster in this step', direction: 'lower', quantity: 'change' },
+        moved: { description: kernelKMeansChannels.moved.description, direction: 'lower', quantity: 'change' },
       },
-      tensors: { labels: { role: 'state', description: 'the cluster of each row', shape: ['n'] } },
+      tensors: { labels: { role: 'state', description: kernelKMeansChannels.labels.description, shape: ['n'] } },
     }),
     init: () => ({ labels: [...initial], objective: Number.MAX_VALUE, changed: true }),
     step: (s) => {
@@ -588,7 +673,7 @@ export function kernelKMeansAlgorithm(
     },
     done: (s, t) => divergedIfNotFinite(s.objective) ?? (t > 0 && !s.changed ? 'converged' : undefined),
     reason: (_s, _t, status) => (status === 'converged' ? 'no point changed cluster' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<KernelKMeansChannels> => ({
       metrics: {
         ...(s.objective === Number.MAX_VALUE ? {} : { inertia: s.objective }),
         ...(s.moved === undefined ? {} : { moved: s.moved }),
