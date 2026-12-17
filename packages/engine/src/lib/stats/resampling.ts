@@ -209,8 +209,8 @@ function resamplingPValue(
 }
 
 /** How a finished resampling ended: a statistic that is not a number makes the p-value or interval meaningless. */
-function nullStatus(observed: number, distribution: readonly number[]): 'converged' | 'diverged' {
-  return Number.isNaN(observed) || distribution.some(Number.isNaN) ? 'diverged' : 'converged'
+function nullStatus(observed: number, distribution: readonly number[]): 'completed' | 'diverged' {
+  return Number.isNaN(observed) || distribution.some(Number.isNaN) ? 'diverged' : 'completed'
 }
 
 /** What {@link permutationTestAlgorithm} writes. */

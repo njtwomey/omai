@@ -399,7 +399,7 @@ export function bpeTrainingAlgorithm(
     },
     done: (state) => {
       if (!state.stopped) return undefined
-      return lost ? 'diverged' : 'converged'
+      return lost ? 'diverged' : 'completed'
     },
     reason: (state, _t, status) => {
       if (status === 'diverged') return 'a word count is not finite'

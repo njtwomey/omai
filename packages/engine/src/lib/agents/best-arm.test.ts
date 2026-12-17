@@ -21,7 +21,7 @@ describe('an arm that pays -Infinity', () => {
   it('is ruled out, and the best of the others is still found', () => {
     for (const algorithm of [successiveEliminationAlgorithm(env), lucbAlgorithm(env), trackAndStopAlgorithm(env)]) {
       const run = runAlgorithm(algorithm, { maxSteps: 10_000, key: key(0) })
-      expect([algorithm.name, run.status, run.state.recommendation]).toEqual([algorithm.name, 'completed', 2])
+      expect([algorithm.name, run.status, run.state.recommendation]).toEqual([algorithm.name, 'converged', 2])
     }
   })
 

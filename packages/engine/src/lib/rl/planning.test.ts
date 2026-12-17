@@ -20,7 +20,7 @@ describe('infinite rewards are verdicts, not a lost search', () => {
     const r = rolloutPlanner(corridor(), 0, { rollouts: 30, horizon: 8, policy: () => 1, tracer: rec })
     expect(r.action).toBe(1)
     expect(r.values).toEqual([Number.NEGATIVE_INFINITY, -2])
-    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'converged', steps: 30 })
+    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'completed', steps: 30 })
   })
 
   it('goes on when an action has met both infinities, so that its mean is not a number', () => {
@@ -29,7 +29,7 @@ describe('infinite rewards are verdicts, not a lost search', () => {
     expect([r.simulations, r.action]).toEqual([100, 1])
     const rec = recorder()
     rolloutPlanner(both, 2, { rollouts: 30, horizon: 8, tracer: rec })
-    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'converged', steps: 30 })
+    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'completed', steps: 30 })
   })
 
   it('refits to elites of both infinities, so that their mean is not a number', () => {
@@ -58,7 +58,7 @@ describe('infinite rewards are verdicts, not a lost search', () => {
         `maximum number of iterations (50) reached; ${tree.tally.nan} of 50 candidates gave a value that is not a number`,
       ],
       [
-        'converged',
+        'completed',
         `all 30 batches of rollouts are done; ${plan.tally.nan} of 60 candidates gave a value that is not a number`,
       ],
     ])

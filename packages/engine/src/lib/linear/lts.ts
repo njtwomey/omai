@@ -206,13 +206,14 @@ export function ltsAlgorithm(
     },
     done: (s) =>
       s.iterations >= 2 && (s.iterations >= 2 + cSteps || s.candidates.every((c) => c.settled))
-        ? (divergedIfNotFinite(s.candidates[s.best]?.objective ?? Number.NaN) ?? 'converged')
+        ? (divergedIfNotFinite(s.candidates[s.best]?.objective ?? Number.NaN) ??
+          // Settled candidates are a test that passed; the concentration steps running out is a count.
+          (s.candidates.every((c) => c.settled) ? 'converged' : 'completed'))
         : undefined,
-    reason: (s, _t, status) => {
-      if (status !== 'converged') return undefined
-      return s.candidates.every((c) => c.settled)
-        ? 'every candidate kept is settled: a concentration step no longer lowers its objective'
-        : `the ${cSteps} concentration steps are done`
+    reason: (_s, _t, status) => {
+      if (status === 'converged')
+        return 'every candidate kept is settled: a concentration step no longer lowers its objective'
+      return status === 'completed' ? `the ${cSteps} concentration steps are done` : undefined
     },
     observe: (s): ObservationOf<LtsChannels> => {
       const best = s.candidates[s.best] as LtsCandidate

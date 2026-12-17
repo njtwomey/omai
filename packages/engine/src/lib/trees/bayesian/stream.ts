@@ -390,7 +390,7 @@ export function streamAlgorithm(
         for (const s of next.splits.slice(state.splits.length)) ctx.log('stream/split', { ...s })
       return next
     },
-    done: (state) => (state.seen >= data.n ? 'converged' : undefined),
+    done: (state) => (state.seen >= data.n ? 'completed' : undefined),
     reason: () => 'every row of the stream is seen',
   }
 }

@@ -212,7 +212,7 @@ describe('the selection as a traced run', () => {
     const algorithm = graphicalLassoSelectionAlgorithm(x, { method: 'ebic', alphas: [0.4, 0.2, 0.1] })
     const run = runAlgorithm(algorithm, { maxSteps: 20 })
     expect(run.steps).toBe(4)
-    expect(run.status).toBe('converged')
+    expect(run.status).toBe('completed')
     expect(run.state.stage).toBe('done')
     expect(run.state.entries.map((e) => e.alpha)).toEqual([0.4, 0.2, 0.1])
     const restored = algorithm.deserialise?.(algorithm.serialise?.(run.state) ?? null)

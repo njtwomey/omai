@@ -42,7 +42,7 @@ describe('cost-complexity pruning', () => {
     const alg = weakestLinkAlgorithm(full)
     expect(alg.serialise).toBeDefined()
     const run = runAlgorithm(alg, { maxSteps: 100, seed: 0 })
-    expect(run.status).toBe('converged')
+    expect(run.status).toBe('completed')
     expect(run.steps).toBe(run.state.alphas.length - 1)
     const back = alg.deserialise?.(JSON.parse(JSON.stringify(alg.serialise?.(run.state))))
     expect(back?.alphas).toEqual(run.state.alphas)

@@ -382,9 +382,9 @@ export function studyAlgorithm(
       if (failuresInRow >= maxFailures)
         stop = { status: 'failed', message: `${failuresInRow} trials failed in a row: ${trial.message ?? ''}` }
       else if (constantRun(study, constantTrials))
-        stop = { status: 'converged', message: `the objective was constant over ${constantTrials} trials` }
+        stop = { status: 'completed', message: `the objective was constant over ${constantTrials} trials` }
       else if (options.patience !== undefined && sinceImprovement >= options.patience)
-        stop = { status: 'converged', message: `no improvement in ${options.patience} trials` }
+        stop = { status: 'completed', message: `no improvement in ${options.patience} trials` }
       else if (options.budget !== undefined && next.spent >= options.budget)
         stop = { status: 'completed', message: 'the resource budget is spent' }
       else if (sampler.exhausted?.(study) === true && options.schedule === undefined)

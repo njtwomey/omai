@@ -219,18 +219,21 @@ function stop(ctx: Ctx, s: BestArmState, arm: number): BestArmState {
   return { ...s, recommendation: arm }
 }
 
+// `stopRule` is how the strategy names its arm: `converged` when a statistical test says so, `completed` when the rounds
+// of a schedule fixed in advance are done.
 const doneOf =
-  (budget: number) =>
+  (budget: number, stopRule: 'converged' | 'completed' = 'converged') =>
   (s: BestArmState): RunStatus | undefined =>
     // An arm that pays -Infinity is the first to be ruled out; only a sum that is not a number loses the comparison.
     (s.sums.some(Number.isNaN) ? 'diverged' : undefined) ??
-    (s.recommendation >= 0 ? 'completed' : s.pulls >= budget ? 'stopped' : undefined)
+    (s.recommendation >= 0 ? stopRule : s.pulls >= budget ? 'stopped' : undefined)
 
 const reasonOf =
   (budget: number) =>
   (s: BestArmState, _t: number, status: RunStatus): string | undefined => {
     if (status === 'diverged') return "an arm's rewards have no sum: one is not a number, or both infinities were paid"
-    if (status === 'completed') return `arm ${s.recommendation} is recommended after ${s.pulls} pulls`
+    if (status === 'completed' || status === 'converged')
+      return `arm ${s.recommendation} is recommended after ${s.pulls} pulls`
     return status === 'stopped' ? `the budget of ${budget} pulls is spent with no arm recommended` : undefined
   }
 
@@ -504,7 +507,7 @@ export function medianEliminationAlgorithm<S, O>(
       if (keep === 1) s = stop(ctx, s, ranked[0] ?? 0)
       return s
     },
-    done: doneOf(options.maxPulls ?? 10_000_000),
+    done: doneOf(options.maxPulls ?? 10_000_000, 'completed'),
     reason: reasonOf(options.maxPulls ?? 10_000_000),
   }
 }

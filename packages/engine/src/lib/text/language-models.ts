@@ -540,7 +540,7 @@ export function ngramTrainingAlgorithm(
       addSentence(s.counts as { -readonly [K in keyof NgramCounts]: NgramCounts[K] }, sentence)
       return { counts: s.counts, next: s.next + 1, tokens: s.tokens + sentence.length + 1 }
     },
-    done: (s) => (s.next >= sentences.length ? 'converged' : undefined),
+    done: (s) => (s.next >= sentences.length ? 'completed' : undefined),
     reason: () => 'every sentence is counted',
     observe: (s): ObservationOf<NgramTrainingChannels> => {
       const metrics: ObservedMetrics<NgramTrainingChannels> = {

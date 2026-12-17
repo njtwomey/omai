@@ -323,18 +323,19 @@ export function subsetAlgorithm(
         finished: false,
       }
     },
-    done: (s) =>
-      s.finished
-        ? Number.isNaN(s.score) || s.score === Number.POSITIVE_INFINITY
-          ? 'diverged'
-          : 'converged'
-        : undefined,
-    reason: (_s, _t, status) =>
-      status === 'converged'
-        ? method === 'best'
-          ? 'every subset size is searched'
-          : 'no single move improves the criterion'
-        : undefined,
+    // No single move that improves is a test; every size searched, or the size at its limit, is a count.
+    done: (s) => {
+      if (!s.finished) return undefined
+      if (Number.isNaN(s.score) || s.score === Number.POSITIVE_INFINITY) return 'diverged'
+      const atLimit =
+        (method === 'forward' && s.subset.length >= maxSize) || (method === 'backward' && s.subset.length === 0)
+      return method === 'best' || atLimit ? 'completed' : 'converged'
+    },
+    reason: (s, _t, status) => {
+      if (status === 'converged') return 'no single move improves the criterion'
+      if (status !== 'completed') return undefined
+      return method === 'best' ? 'every subset size is searched' : `the subset is at its limit of ${s.subset.length}`
+    },
     observe: (s): ObservationOf<SubsetChannels> => ({
       metrics: { criterion: s.path[s.path.length - 1]?.criterion ?? Number.NaN, size: s.subset.length },
       tensors: {

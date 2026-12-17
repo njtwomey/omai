@@ -290,7 +290,7 @@ export function gloveAdaGradAlgorithm(
     },
     // There is no loss before the first step.
     done: (s) =>
-      (s.t > 0 ? divergedIfNotFinite(s.value) : undefined) ?? (s.t >= perEpoch * epochs ? 'converged' : undefined),
+      (s.t > 0 ? divergedIfNotFinite(s.value) : undefined) ?? (s.t >= perEpoch * epochs ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss of the step is not finite' : `every epoch done (${epochs})`,
     observe: (s): ObservationOf<GloveAdaGradChannels> => ({

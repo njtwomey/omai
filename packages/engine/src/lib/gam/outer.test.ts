@@ -154,6 +154,18 @@ describe('the slot, the state and the estimator', () => {
     expect(fitted.predictionBand(x).lower.length).toBe(n)
   })
 
+  it('has stopped where no step lowers the criterion and its gradient is not small', () => {
+    // One count of 1 among 59 zeros: the criterion keeps a gradient where every step along it is refused.
+    const grid = Array.from({ length: 60 }, (_, i) => [i / 59])
+    const rare = grid.map((_, i) => (i === 3 ? 1 : 0))
+    const hyper = outer({ family: poisson(), terms: [s(0, { k: 8 })] })
+    const algorithm = gamOuterAlgorithm(gamProblem(grid, rare, hyper), hyper)
+    const run = runAlgorithm(algorithm, { maxSteps: 200 })
+    expect(run.status).toBe('stopped')
+    expect(run.state.gradNorm).toBeGreaterThan(1e-3)
+    expect(algorithm.reason?.(run.state, run.steps, run.status)).toMatch(/^no step lowers the criterion/)
+  })
+
   it('refuses a fixed method and shape-constrained terms', () => {
     const fixed = outer({ method: 'fixed', sp: [1] })
     expect(() => gamOuterAlgorithm(gamProblem(x, gaussianY, fixed), fixed)).toThrow(/fixed/)

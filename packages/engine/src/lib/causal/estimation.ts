@@ -880,7 +880,7 @@ export function doubleMachineLearningAlgorithm(
       }
     },
     done: (s) =>
-      s.fold >= folds.length ? (divergedIfNotFinite(s.estimate, s.standardError) ?? 'converged') : undefined,
+      s.fold >= folds.length ? (divergedIfNotFinite(s.estimate, s.standardError) ?? 'completed') : undefined,
     reason: (_s, _t, status) =>
       status === 'diverged'
         ? 'the effect or its standard error is not finite'

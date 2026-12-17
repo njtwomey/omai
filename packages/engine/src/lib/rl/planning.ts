@@ -614,9 +614,9 @@ export function rolloutPlannerAlgorithm<S, O, A>(
     },
     // An infinite return ranks its action like any other, and a total of returns of both signs is not a number although
     // nothing is wrong: only a rollout that met a reward which is not a number is left out.
-    done: (s) => (s.batches >= n ? (noneScored(s.tally) ? 'diverged' : 'converged') : undefined),
+    done: (s) => (s.batches >= n ? (noneScored(s.tally) ? 'diverged' : 'completed') : undefined),
     tally: (s) => s.tally,
-    reason: (_s, _t, status) => (status === 'converged' ? `all ${n} batches of rollouts are done` : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${n} batches of rollouts are done` : undefined),
     serialise: (s) => ({
       totals: [...s.totals],
       batches: s.batches,

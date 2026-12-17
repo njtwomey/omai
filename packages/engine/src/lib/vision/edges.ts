@@ -173,7 +173,7 @@ export function cannyAlgorithm(x: TensorLike, options: CannyOptions = {}): Algor
     },
     done: (s) => {
       if (!(s.stage === 'hysteresis' && s.round > 1 && s.added === 0)) return undefined
-      return lost ? 'diverged' : 'converged'
+      return lost ? 'diverged' : 'completed'
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a pixel of the image is not finite' : 'hysteresis joins no more pixels',

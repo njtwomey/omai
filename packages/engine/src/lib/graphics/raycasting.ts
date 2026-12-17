@@ -350,7 +350,7 @@ export function raycastAlgorithm(
       const bottom = st.height / 2 + (st.focal * st.eyeHeight) / perpendicular
       return { columns: [...s.columns, { column: x, angle, hit: r.hit, perpendicular, top, bottom, cells: r.cells }] }
     },
-    done: (s) => (s.columns.length >= st.width ? (divergedIfNotFinite(angles) ?? 'converged') : undefined),
+    done: (s) => (s.columns.length >= st.width ? (divergedIfNotFinite(angles) ?? 'completed') : undefined),
     reason: (s, _t, status) => {
       if (status === 'diverged') return 'the view direction is not finite, so no ray can hit'
       return s.columns.length >= st.width ? `cast all ${st.width} columns` : undefined

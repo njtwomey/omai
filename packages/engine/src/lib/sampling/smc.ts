@@ -529,7 +529,7 @@ export function smcAlgorithm(
     done: (s) => {
       if (s.logLikelihood.every((v) => v === Number.NEGATIVE_INFINITY)) return 'failed'
       if (!Number.isFinite(s.logEvidence) || s.logLikelihood.includes(Number.POSITIVE_INFINITY)) return 'diverged'
-      return s.temperature >= 1 ? 'converged' : undefined
+      return s.temperature >= 1 ? 'completed' : undefined
     },
     reason: (_, __, status) => {
       if (status === 'failed') return 'no particle has positive likelihood'
@@ -611,7 +611,7 @@ export function smcSampler(
     logEvidence: r.state.logEvidence,
     temperatures,
     stages: r.steps,
-    converged: r.status === 'converged',
+    converged: r.status === 'completed' && r.state.temperature >= 1,
   }
 }
 
@@ -775,7 +775,7 @@ export function aisAlgorithm(
     done: (s) => {
       if (s.rung > 0 && s.logWeights.every((v) => v === Number.NEGATIVE_INFINITY)) return 'failed'
       if (s.logWeights.some((v) => Number.isNaN(v) || v === Number.POSITIVE_INFINITY)) return 'diverged'
-      return s.rung >= ladder.length - 1 ? 'converged' : undefined
+      return s.rung >= ladder.length - 1 ? 'completed' : undefined
     },
     reason: (s, _, status) => {
       if (status === 'failed') return 'every particle has weight zero'

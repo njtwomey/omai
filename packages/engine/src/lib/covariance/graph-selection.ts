@@ -569,12 +569,12 @@ export function graphicalLassoSelectionAlgorithm(
     },
     done: (st) => {
       if (st.stage !== 'done') return undefined
-      return st.entries.length > 0 ? 'converged' : 'failed'
+      return st.entries.length > 0 ? 'completed' : 'failed'
     },
     reason: (st, _t, status) => {
       if (status === 'failed')
         return `the graphical lasso could not be fitted at any of the ${st.left.length} penalties`
-      if (status !== 'converged') return undefined
+      if (status !== 'completed') return undefined
       const out = st.left.length === 0 ? '' : `, ${st.left.length} penalties left out for want of a fit`
       return `the penalty ${st.chosen} is chosen by ${method}${out}`
     },

@@ -61,7 +61,7 @@ describe('network epidemic: Gillespie on a graph', () => {
         seed: s,
         maxSteps: 100000,
       })
-      expect(run.status).toBe('converged')
+      expect(run.status).toBe('completed')
       results.push(run.state.ever / g.n)
     }
     expect(mean(predicted)).toBeGreaterThan(0.75)
@@ -106,7 +106,7 @@ describe('network epidemic: Gillespie on a graph', () => {
         maxSteps: 1000000,
       },
     )
-    expect(run.status).toBe('converged')
+    expect(run.status).toBe('completed')
     expect(run.state.counts[2]).toBe(0)
   })
 
@@ -247,7 +247,7 @@ describe('independent cascade', () => {
     const run = runAlgorithm(independentCascadeAlgorithm(pathGraph(6), [0], 1), { seed: 0, maxSteps: 20 })
     expect(run.state.adopted).toBe(6)
     expect(run.state.sizes).toEqual([1, 1, 1, 1, 1, 1, 0])
-    expect(run.status).toBe('converged')
+    expect(run.status).toBe('completed')
     const none = runAlgorithm(independentCascadeAlgorithm(pathGraph(6), [0], 0), { seed: 0, maxSteps: 20 })
     expect(none.state.adopted).toBe(1)
     expect(none.steps).toBe(1)

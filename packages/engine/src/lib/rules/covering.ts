@@ -365,7 +365,7 @@ export function coveringAlgorithm(
         }
       }
     },
-    done: (s) => (s.done ? 'converged' : undefined),
+    done: (s) => (s.done ? (s.rules.length >= maxRules ? 'completed' : 'converged') : undefined),
     reason: (s) => {
       if (s.rules.length >= maxRules) return `the most rules allowed (${maxRules}) are learned`
       if (mode !== 'ordered') return `every class (${rd.k}) has been searched for rules`

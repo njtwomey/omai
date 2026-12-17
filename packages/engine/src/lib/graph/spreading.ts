@@ -166,7 +166,7 @@ export const networkEpidemicChannels: ChannelTable<NetworkEpidemicChannels> = {
  * import { networkEpidemicAlgorithm, completeGraph } from 'omai-engine/graph'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const run = runAlgorithm(networkEpidemicAlgorithm(completeGraph(5), { gamma: 1, beta: 0 }), { seed: 0, maxSteps: 50 })
- * [run.state.counts, run.status] // => [[4, 0, 0, 1], 'converged']
+ * [run.state.counts, run.status] // => [[4, 0, 0, 1], 'completed']
  * ```
  */
 export function networkEpidemicAlgorithm(
@@ -272,7 +272,7 @@ export function networkEpidemicAlgorithm(
         finished: false,
       }
     },
-    done: (s) => (s.finished ? 'converged' : undefined),
+    done: (s) => (s.finished ? 'completed' : undefined),
     reason: (s) => {
       if (!s.finished) return undefined
       return s.t >= horizon ? `the horizon ${horizon} was reached` : 'no further event is possible'
@@ -684,7 +684,7 @@ export function independentCascadeAlgorithm(
         sizes: [...s.sizes, fresh],
       }
     },
-    done: (s) => (s.wave > 0 && s.fresh === 0 ? 'converged' : undefined),
+    done: (s) => (s.wave > 0 && s.fresh === 0 ? 'completed' : undefined),
     reason: (s) => (s.wave > 0 && s.fresh === 0 ? `wave ${s.wave} activated no node` : undefined),
     observe: cascadeObserve,
     ...codec<CascadeState>(),
@@ -776,7 +776,7 @@ export function linearThresholdAlgorithm(
       if (fresh === 0) ctx.emit('cascade/over', { wave })
       return { ...s, status, pressure, wave, adopted: s.adopted + fresh, fresh, sizes: [...s.sizes, fresh] }
     },
-    done: (s) => (s.wave > 0 && s.fresh === 0 ? 'converged' : undefined),
+    done: (s) => (s.wave > 0 && s.fresh === 0 ? 'completed' : undefined),
     reason: (s) => (s.wave > 0 && s.fresh === 0 ? `wave ${s.wave} activated no node` : undefined),
     observe: cascadeObserve,
     ...codec<CascadeState>(),

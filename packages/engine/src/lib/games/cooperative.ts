@@ -494,11 +494,11 @@ export function sampledShapleyAlgorithm(
     // change and the other players' estimates still need, and only a mean that is not a number is no estimate.
     done: (s) => {
       if (s.t < samples) return undefined
-      return s.draws.some((d) => Number.isNaN(meanOf(d))) ? 'diverged' : 'converged'
+      return s.draws.some((d) => Number.isNaN(meanOf(d))) ? 'diverged' : 'completed'
     },
     reason: (_s, _t, status) => {
       if (status === 'diverged') return 'a Shapley estimate is not a number'
-      return status === 'converged' ? `all ${samples} orders are sampled` : undefined
+      return status === 'completed' ? `all ${samples} orders are sampled` : undefined
     },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SampledShapleyState,

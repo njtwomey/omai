@@ -11,7 +11,7 @@ const text = 'abracadabra abracadabra alakazam abracadabra'
 describe('lz77Algorithm', () => {
   it('emits one token per step, decodes back to the input and equals lz77Encode', () => {
     const run = runAlgorithm(lz77Algorithm(text), { maxSteps: 100 })
-    expect(run.status).toBe('converged')
+    expect(run.status).toBe('completed')
     expect(run.steps).toBe(run.state.tokens.length)
     expect(run.state.tokens).toEqual(lz77Encode(text))
     expect(lz77Decode(run.state.tokens)).toEqual(Array.from(new TextEncoder().encode(text)))
@@ -44,7 +44,7 @@ describe('lz77Algorithm', () => {
 describe('lempelZivComplexityAlgorithm', () => {
   it('finds the phrases one per step and agrees with lempelZivComplexity', () => {
     const run = runAlgorithm(lempelZivComplexityAlgorithm('1001111011000010'), { maxSteps: 100 })
-    expect(run.status).toBe('converged')
+    expect(run.status).toBe('completed')
     expect(run.state.complexity).toBe(6)
     expect(run.state.phrases).toEqual([1, 2, 4, 8, 12, 16])
     expect(lempelZivComplexity('1001111011000010')).toBe(6)

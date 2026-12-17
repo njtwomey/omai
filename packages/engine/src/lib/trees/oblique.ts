@@ -892,7 +892,7 @@ export function obliqueGrowAlgorithm(
         decrease,
       )
     },
-    done: (s) => (s.decided >= s.nodes.length ? 'converged' : undefined),
+    done: (s) => (s.decided >= s.nodes.length ? 'completed' : undefined),
     reason: () => 'every node is decided',
     observe: (s): ObservationOf<ObliqueGrowChannels> => ({ metrics: { ...summary(s.nodes), decrease: s.decrease } }),
     serialise: (s) => stateToJson(s),

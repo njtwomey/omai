@@ -162,7 +162,7 @@ export function indexingAlgorithm(
       s.index.add(corpus[s.next] ?? [])
       return { index: s.index, next: s.next + 1 }
     },
-    done: (s) => (s.next >= corpus.length ? 'converged' : undefined),
+    done: (s) => (s.next >= corpus.length ? 'completed' : undefined),
     reason: () => 'every document is indexed',
     observe: (s): ObservationOf<IndexingChannels> => ({
       metrics: { documents: s.index.documents, vocabulary: s.index.postings.size, tokens: s.index.tokens },

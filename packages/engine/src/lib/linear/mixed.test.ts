@@ -171,3 +171,18 @@ describe('mixed model estimator', () => {
     if (table?.kind === 'coefficientTable') expect(table.names).toEqual(['x1', 'intercept'])
   })
 })
+
+describe('a random effect with no variance', () => {
+  // Forty rows in five groups that differ in nothing: the best random intercept variance is zero.
+  const rows = Array.from({ length: 40 }, (_, i) => [(i % 5) + 1, Math.sin(i), (i % 7) - 3])
+  const target = rows.map(([, a, b], i) => 3 * (a ?? 0) - 2 * (b ?? 0) + 1 + 0.1 * Math.sin(11 * i))
+  const only: MixedLayout = { groupColumn: 0, fitIntercept: true, randomIntercept: true, randomSlopes: [] }
+
+  it('converges at the boundary to the default tolerance', () => {
+    const run = runAlgorithm(mixedAlgorithm(mixedProblemOf({ x: rows, y: target }, only, 'test')), { maxSteps: 200 })
+    expect(run.status).toBe('converged')
+    expect(run.state.gradient).toBeLessThanOrEqual(1e-8)
+    expect(Math.abs(run.state.theta[0] ?? 1)).toBeLessThan(1e-6)
+    expect(mixedModel().fit({ x: rows, y: target }).params.converged).toBe(true)
+  })
+})

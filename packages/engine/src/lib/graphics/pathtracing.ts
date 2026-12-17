@@ -309,7 +309,7 @@ export function pathTracerAlgorithm(
       return { samples: state.samples + 1, sum, sumSquares }
     },
     // A pixel that is not a number is reported at the end, so a finite render is never cut short.
-    done: (state) => (state.samples >= samples ? (divergedIfNotFinite(state.sum) ?? 'converged') : undefined),
+    done: (state) => (state.samples >= samples ? (divergedIfNotFinite(state.sum) ?? 'completed') : undefined),
     reason: (state, _t, status) => {
       if (status === 'diverged') return 'a pixel is not finite'
       return state.samples >= samples ? `took all ${samples} samples per pixel` : undefined

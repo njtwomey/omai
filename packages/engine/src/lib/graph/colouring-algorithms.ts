@@ -407,7 +407,8 @@ export function greedyColouringAlgorithm(
         )
       return next
     },
-    done: (s) => (s.position >= g.n ? 'converged' : undefined),
+    done: (s) => (s.position >= g.n ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? 'every node is coloured' : undefined),
     ...codec<ColouringState>(),
   }
 }
@@ -571,7 +572,8 @@ export function maximalIndependentSetAlgorithm(
       return next
     },
     snapshot: (s) => ({ chosen: [...s.chosen], free: [...s.free], order: s.order, cursor: s.cursor, node: s.node }),
-    done: (s) => (s.free.length === 0 ? 'converged' : undefined),
+    done: (s) => (s.free.length === 0 ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? 'no node is left free' : undefined),
     ...codec<IndependentSetState>(),
   }
 }
@@ -847,7 +849,8 @@ export function bronKerboschAlgorithm(
       if (ctx.wants('clique/found')) ctx.log('clique/found', cliques.length)
       return { stack, cliques, last: { r, p, x, pivot } }
     },
-    done: (s) => (s.stack.length === 0 ? 'converged' : undefined),
+    done: (s) => (s.stack.length === 0 ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? 'every branch of the clique search is done' : undefined),
     ...codec<CliqueState>(),
   }
 }

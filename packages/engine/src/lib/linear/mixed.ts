@@ -326,14 +326,18 @@ export function mixedSmoothProblem(problem: MixedProblem, options: MixedOptions 
     const prof = mixedProfile(problem, covarianceFactor(theta, q, structure), reml)
     return prof === undefined ? Number.POSITIVE_INFINITY : prof.deviance / nObs
   }
+  // Five-point central differences. The deviance is computed to about 1e-12, so a two-point difference with the short
+  // step it needs for accuracy has noise near 1e-6 and no solver could reach the default `tol` of 1e-8. The longer step
+  // here has noise near 1e-9, and its truncation error is of fourth order in the step.
   const gradientAt = (u: readonly number[]): Float64Array =>
     Float64Array.from(u, (v, j) => {
-      const h = 1e-6 * Math.max(1, Math.abs(v))
-      const up = [...u]
-      const dn = [...u]
-      up[j] = v + h
-      dn[j] = v - h
-      return (f(up) - f(dn)) / (2 * h)
+      const h = 1e-3 * Math.max(1, Math.abs(v))
+      const at = (delta: number): number => {
+        const moved = [...u]
+        moved[j] = v + delta
+        return f(moved)
+      }
+      return (8 * (at(h) - at(-h)) - (at(2 * h) - at(-2 * h))) / (12 * h)
     })
   const start = (): number[] => {
     const theta: number[] = []

@@ -43,7 +43,7 @@ describe('prefix codes', () => {
     expect(merges.length).toBe(3)
     const algorithm = I.huffmanAlgorithm([3, 1, 1, 2])
     const result = runAlgorithm(algorithm, { maxSteps: 10 })
-    expect(result.status).toBe('converged')
+    expect(result.status).toBe('completed')
     expect(result.state.nodes.length).toBe(7)
     expect(result.state.nodes[result.state.queue[0] ?? 0]?.weight).toBeCloseTo(1, 14)
   })

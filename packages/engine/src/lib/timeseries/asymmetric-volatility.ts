@@ -10,14 +10,13 @@
  */
 
 import { meanOf, OmaiError, varianceOf } from '../base/index.ts'
-import { lgamma } from '../numerics/special/index.ts'
 import { type Key, normal, studentT } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { item, toFlat } from '../tensor/index.ts'
+import { toFlat } from '../tensor/index.ts'
 import { type Algorithm, runAlgorithm, type TraceTarget, traceTarget } from '../trace/index.ts'
 import { type LikelihoodState, likelihoodSlot, NO_LIKELIHOOD } from './_ml.ts'
 import { asSeries } from './_series.ts'
-import { backcastOf, studentConstant } from './_volatility.ts'
+import { backcastOf, egarchScore, expectedAbs, studentConstant } from './_volatility.ts'
 import type { GarchFit, GarchParameters, GarchSpec } from './volatility.ts'
 
 /** Which asymmetric model. */
@@ -67,15 +66,6 @@ function shapeOf(spec: AsymmetricSpec): VolatilitySpec {
     if (!(Number.isInteger(v) && v >= 0)) throw new OmaiError('value', 'volatility: lags must be non-negative integers')
   if (p + (egarch ? o : 0) === 0) throw new OmaiError('value', 'volatility: need at least one lag of the shock')
   return { egarch, p, o, q, constantMean: spec.mean !== 'zero', student: spec.distribution === 't' }
-}
-
-/** E|z| of a standardised innovation: sqrt(2 / pi) for the normal, the Student-t value with unit variance otherwise. */
-function expectedAbs(student: boolean, nu: number): number {
-  if (!student) return Math.sqrt(2 / Math.PI)
-  return (
-    (2 * Math.sqrt(nu - 2) * Math.exp(item(lgamma((nu + 1) / 2)) - item(lgamma(nu / 2)))) /
-    ((nu - 1) * Math.sqrt(Math.PI))
-  )
 }
 
 /**
@@ -176,7 +166,10 @@ export function asymmetricLogLikelihood(
 function layoutOf(r: VolatilitySpec): {
   readonly size: number
   readonly toParams: (u: ArrayLike<number>) => AsymmetricParameters
-  readonly start: (variance: number, mean: number) => number[]
+  /** The derivative of each parameter of an EGARCH model in its entry of the unconstrained vector. */
+  readonly slopes: (u: ArrayLike<number>) => Float64Array
+  /** The candidate starting vectors: the fit starts at the most likely of them. */
+  readonly starts: (variance: number, mean: number) => number[][]
 } {
   const nAlpha = r.p
   const nGamma = r.egarch ? r.o : r.p
@@ -202,23 +195,39 @@ function layoutOf(r: VolatilitySpec): {
         ...(nu === undefined ? {} : { nu }),
       }
     },
-    start: (variance, mean) => {
-      const out: number[] = []
-      if (r.constantMean) out.push(mean)
-      if (r.egarch) {
-        out.push(Math.log(variance) * 0.1)
-        for (let i = 0; i < nAlpha; i++) out.push(0.1)
-        for (let i = 0; i < nGamma; i++) out.push(-0.02)
-        for (let i = 0; i < r.q; i++) out.push(Math.atanh(0.9))
-      } else {
-        out.push(Math.log(variance * 0.05))
-        for (let i = 0; i < nAlpha; i++) out.push(Math.log(0.08))
-        for (let i = 0; i < nGamma; i++) out.push(0)
-        for (let i = 0; i < r.q; i++) out.push(Math.atanh(0.85))
-        out.push(Math.log(1.5))
+    slopes: (u) => {
+      const beta = (r.constantMean ? 1 : 0) + 1 + nAlpha + nGamma
+      return Float64Array.from({ length: size }, (_, i) => {
+        if (i < beta) return 1
+        if (i < beta + r.q) return (1 - Math.tanh(u[i] ?? 0) ** 2) / Math.max(r.q, 1)
+        return Math.exp(u[i] ?? 0)
+      })
+    },
+    starts: (variance, mean) => {
+      const vector = (omega: number, alpha: number, gamma: number, beta: number): number[] => {
+        const out: number[] = r.constantMean ? [mean] : []
+        out.push(omega)
+        for (let i = 0; i < nAlpha; i++) out.push(alpha)
+        for (let i = 0; i < nGamma; i++) out.push(gamma)
+        for (let i = 0; i < r.q; i++) out.push(Math.atanh(beta))
+        if (!r.egarch) out.push(Math.log(1.5))
+        if (r.student) out.push(Math.log(6))
+        return out
       }
-      if (r.student) out.push(Math.log(6))
-      return out
+      if (!r.egarch) return [vector(Math.log(variance * 0.05), Math.log(0.08), 0, 0.85)]
+      // A grid like that of `arch`: the sum of the alphas, of the gammas and of the betas, omega at the sample variance.
+      return [0.01, 0.05, 0.1, 0.2].flatMap((alpha) =>
+        [-0.1, 0, 0.1].flatMap((gamma) =>
+          [0.5, 0.7, 0.9, 0.98].map((beta) =>
+            vector(
+              Math.log(variance) * (1 - (r.q > 0 ? beta : 0)),
+              alpha / Math.max(nAlpha, 1),
+              gamma / Math.max(nGamma, 1),
+              beta,
+            ),
+          ),
+        ),
+      )
     },
   }
 }
@@ -286,18 +295,32 @@ export function asymmetricFitAlgorithm(
     const ll = asymmetricLogLikelihood(z, spec, layout.toParams(u))
     return Number.isFinite(ll) ? -ll / n + Math.log(scale) : NO_LIKELIHOOD
   }
-  const algorithm = likelihoodSlot(
-    `${spec.kind}-fit`,
-    { spec },
-    objective,
-    layout.start(varianceOf(z, 0), centre / scale),
-    n,
-    {
-      ...(options.solver === undefined ? {} : { solver: options.solver }),
-      ...(options.gradTol === undefined ? {} : { tol: options.gradTol }),
-      ...(options.key === undefined ? {} : { key: options.key }),
-    },
-  )
+  // EGARCH has its exact gradient; differences in the parameters are not accurate where the recursion is sensitive.
+  const gradient = (u: Float64Array): Float64Array => {
+    if (!(objective(u) < NO_LIKELIHOOD)) return new Float64Array(u.length)
+    const params = layout.toParams(u)
+    const eps = Float64Array.from(z, (v) => v - (r.constantMean ? params.mu : 0))
+    const score = egarchScore(eps, asymmetricVariance(eps, spec, params), r, params)
+    const slopes = layout.slopes(u)
+    return score.map((g, i) => (-g * (slopes[i] ?? 0)) / n)
+  }
+  // EGARCH starts at the most likely of its candidates: from a single point the search often leaves for the region where
+  // the filter is not invertible, in which the likelihood has no maximum that it can find.
+  let start: number[] = []
+  let lowest = Number.POSITIVE_INFINITY
+  for (const u of layout.starts(varianceOf(z, 0), centre / scale)) {
+    const value = objective(Float64Array.from(u))
+    if (start.length === 0 || value < lowest) {
+      start = u
+      lowest = value
+    }
+  }
+  const algorithm = likelihoodSlot(`${spec.kind}-fit`, { spec }, objective, start, n, {
+    ...(options.solver === undefined ? {} : { solver: options.solver }),
+    ...(options.gradTol === undefined ? {} : { tol: options.gradTol }),
+    ...(options.key === undefined ? {} : { key: options.key }),
+    ...(r.egarch ? { gradient } : {}),
+  })
   return {
     algorithm,
     fit: (u, iterations = 0, converged = true) => {
@@ -330,7 +353,9 @@ export function asymmetricFitAlgorithm(
 }
 
 /**
- * Fit an EGARCH or APARCH model by maximum likelihood.
+ * Fit an EGARCH or APARCH model by maximum likelihood. EGARCH uses the exact gradient and starts at the most likely of
+ * a grid of starting values. Where its filter is not invertible the EGARCH likelihood is spiked and has no maximum, and
+ * a search that goes there ends with `converged` false; short series with little clustering of volatility can.
  *
  * @param y - The series (returns, typically).
  * @param spec - The structure.
