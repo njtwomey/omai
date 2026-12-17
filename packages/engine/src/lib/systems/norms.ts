@@ -22,7 +22,17 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TraceTarget, traceTarget } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 import { numbers } from './_shared.ts'
 import { gram } from './analysis.ts'
 import { freqresp } from './frequency.ts'
@@ -121,16 +131,40 @@ export interface HinfNormState {
   readonly settled: boolean
 }
 
+/** What {@link hinfNormAlgorithm} writes. */
+export interface HinfNormChannels {
+  readonly gamma: RealSteps
+  readonly change: RealSteps
+  readonly frequency: RealSteps
+  readonly crossings: RealSteps
+}
+
+/**
+ * The channels of {@link hinfNormAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { hinfNormChannels } from 'omai-engine/systems'
+ * Object.keys(hinfNormChannels) // => ['gamma', 'change', 'frequency', 'crossings']
+ * ```
+ */
+export const hinfNormChannels: ChannelTable<HinfNormChannels> = {
+  gamma: stepChannels.real('the largest gain found: a lower bound on the norm', 'higher'),
+  change: stepChannels.real('how much the last round raised the gain'),
+  frequency: stepChannels.real('the frequency of that gain (radians per time unit)'),
+  crossings: stepChannels.real('the frequencies at which the gain crosses the level just above the best'),
+}
+
 const HINF_SCHEMA = channels({
   metrics: {
     gamma: {
-      description: 'the largest gain found: a lower bound on the norm',
+      description: hinfNormChannels.gamma.description,
       direction: 'higher',
       quantity: 'objective',
     },
-    change: { description: 'how much the last round raised the gain', quantity: 'change' },
-    frequency: { description: 'the frequency of that gain (radians per time unit)' },
-    crossings: { description: 'the frequencies at which the gain crosses the level just above the best' },
+    change: { description: hinfNormChannels.change.description, quantity: 'change' },
+    frequency: { description: hinfNormChannels.frequency.description },
+    crossings: { description: hinfNormChannels.crossings.description },
   },
 })
 
@@ -150,7 +184,10 @@ const HINF_SCHEMA = channels({
  * runAlgorithm(hinfNormAlgorithm(tf([1], [1, 0.2, 1])), { maxSteps: 100 }).status // => 'converged'
  * ```
  */
-export function hinfNormAlgorithm(sys: Lti, options: { readonly tol?: number } = {}): Algorithm<HinfNormState> {
+export function hinfNormAlgorithm(
+  sys: Lti,
+  options: { readonly tol?: number } = {},
+): Algorithm<HinfNormState, keyof HinfNormChannels> {
   const s = toSs(sys)
   const stable = isStable(s)
   const n = s.a.shape[0] ?? 0
@@ -204,7 +241,7 @@ export function hinfNormAlgorithm(sys: Lti, options: { readonly tol?: number } =
       if (!stable) return 'the system is not stable: its norm is infinite'
       return status === 'converged' ? 'no gain exceeds the level just above the best found' : undefined
     },
-    observe: (st) => {
+    observe: (st): ObservationOf<HinfNormChannels> => {
       if (!Number.isFinite(st.gamma)) return { metrics: {} }
       const change = st.change === undefined ? {} : { change: st.change }
       return { metrics: { gamma: st.gamma, ...change, frequency: st.frequency, crossings: st.crossings } }
