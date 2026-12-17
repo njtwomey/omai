@@ -359,3 +359,13 @@ Columns: **kind** the helper kind; **how** the case runs; **end** the status and
 | `symplecticAlgorithm` (not indexed)   | simulation | native, schema    | completed 30 | budget | -                             | 2   | 2   | 0   | F07 F11         | -                |
 | `orbitAlgorithm` (not indexed)        | simulation | native, schema    | completed 30 | budget | -                             | 0   | 1   | 0   | F07 F11         | -                |
 | `continuationAlgorithm` (not indexed) | simulation | native, schema    | completed 30 | budget | -                             | 2   | 0   | 1   | F11             | -                |
+
+## The systems folder
+
+Looked at later (2026-12-17). `lib/systems` had one algorithm, the simulation behind `lsim`, `step`, `impulse` and
+`initial`. Fixed: a response that overflows ended `completed` (it now ends `diverged`, with every sample still in the
+result); the outputs after the first were recorded and not declared; `stepInfo` took no tracer; the H-infinity peak
+search recorded nothing and is now `hinfNormAlgorithm`. The case table is `testing/observables-systems-cases.ts`.
+
+Left: the golden-section refinement of the closest approach to -1 in the discrete stability margins
+(`systems/margins.ts`) records nothing and `allMargins` takes no tracer.

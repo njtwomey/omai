@@ -62,6 +62,7 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
+import { type TraceTarget, traceTarget } from '../trace/index.ts'
 import { asRows, type Kernel } from './kernel.ts'
 import { recursiveRidgeLeverageScores, ridgeLeverageScores } from './landmarks.ts'
 
@@ -278,7 +279,7 @@ export interface Nystroem extends FeatureMap {
 }
 
 /** Options of {@link nystroem}. */
-export interface NystroemOptions extends ContextOptions {
+export interface NystroemOptions extends ContextOptions, TraceTarget {
   /** The number of landmarks (default 100, at most the number of points). */
   readonly nComponents?: number
   /** Landmark row indices (default: a random subset). Not together with `sampling`. */
@@ -305,7 +306,8 @@ export interface NystroemOptions extends ContextOptions {
  *
  * @param kernel - Any kernel (a positive semi-definite one for the leverage modes).
  * @param x - The data `[n, d]` to draw landmarks from.
- * @param options - Number of landmarks or their indices, `sampling`, `lambda` and the key.
+ * @param options - Number of landmarks or their indices, `sampling`, `lambda`, the key, and a tracer, policy or
+ *   parent run for the tape of the k-means clustering of `'kmeans'`.
  * @returns The fitted map.
  * @throws OmaiError `value` for a number of landmarks that is not a positive integer, landmark indices outside the rows,
  *   indices together with a `sampling`, or a penalty `lambda` that is not positive and finite.
@@ -372,7 +374,7 @@ function chooseLandmarks(
   const n = rows.shape[0] ?? 0
   if (sampling === 'uniform') return { indices: Array.from(permutation(k, n).data).slice(0, count) }
   if (sampling === 'kmeans') {
-    const centroids = kmeansCodebook(rows, count, { key: k }).centroids
+    const centroids = kmeansCodebook(rows, count, { key: k, ...traceTarget(options) }).centroids
     // The row nearest to each centroid, as a reference to the data; the centroids themselves are the landmarks.
     const cross = matmul(centroids, swapaxes(rows, 0, 1))
     const away = add(sub(sum(square(centroids), 1, true), mul(cross, 2)), swapaxes(sum(square(rows), 1, true), 0, 1))

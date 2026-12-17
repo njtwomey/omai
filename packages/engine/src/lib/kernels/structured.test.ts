@@ -7,6 +7,7 @@ import { expectKernelLaws, expectPsd, points } from '../../testing/kernels.ts'
 import { cycleGraph, graph, laplacian, pathGraph } from '../graph/index.ts'
 import { expm } from '../numerics/linalg/index.ts'
 import { add, eye, matmul, mul, tensor, toArray, toFlat, type Value } from '../tensor/index.ts'
+import { recorder } from '../trace/index.ts'
 import {
   additiveChi2Kernel,
   chi2Distance,
@@ -329,5 +330,20 @@ describe('graph kernels', () => {
       }),
     )
     expect(other).toEqual([8])
+  })
+})
+
+describe('the tape of the Weisfeiler-Lehman kernel', () => {
+  it('holds one run of the refinement for every graph, each under its own id', () => {
+    const tape = recorder()
+    const k = wlSubtreeKernel([pathGraph(3), pathGraph(4)], [cycleGraph(3)], { iterations: 2, tracer: tape })
+    expect(toArray(k)).toEqual(
+      toArray(wlSubtreeKernel([pathGraph(3), pathGraph(4)], [cycleGraph(3)], { iterations: 2 })),
+    )
+    expect(tape.events.flatMap((e) => (e.type === 'run' ? [e.runId] : []))).toEqual([
+      'weisfeiler-lehman:a0',
+      'weisfeiler-lehman:a1',
+      'weisfeiler-lehman:b0',
+    ])
   })
 })

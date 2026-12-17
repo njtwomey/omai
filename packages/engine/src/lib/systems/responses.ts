@@ -12,6 +12,7 @@ import {
   add,
   concat,
   eye,
+  isTraced,
   matmul,
   mul,
   primalOf,
@@ -25,7 +26,16 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type RunOptions,
+  runAlgorithm,
+  type TraceSchema,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 import { float, numbers } from './_shared.ts'
 import { dcgain } from './frequency.ts'
 import { isDiscrete, type Lti, type StateSpace, toSs } from './representations.ts'
@@ -63,20 +73,31 @@ export interface LsimState {
   readonly states: readonly Value[]
 }
 
-const SCHEMA = channels({
-  metrics: {
-    t: { description: 'the sample time' },
-    y0: { description: 'the first output (y1, y2, ... the next ones, up to eight)' },
-  },
-  tensors: {
-    x: { role: 'state', description: 'the state at this sample' },
-    y: { role: 'output', description: 'the output at this sample' },
-  },
-})
+/** The most outputs whose values are recorded one by one, as `y0`, `y1` and so on. */
+const PLOTTED_OUTPUTS = 8
+
+/** The channels of a simulation of a system with `p` outputs: a metric for each output that is recorded. */
+function lsimSchema(p: number): TraceSchema {
+  const outputs = Array.from({ length: Math.min(p, PLOTTED_OUTPUTS) }, (_, i) => [
+    `y${i}`,
+    { description: `output ${i} at this sample` },
+  ])
+  return channels({
+    metrics: { t: { description: 'the sample time' }, ...Object.fromEntries(outputs) },
+    tensors: {
+      x: { role: 'state', shape: ['state'], description: 'the state at this sample' },
+      y: { role: 'output', shape: ['output'], description: 'the output at this sample' },
+    },
+  })
+}
+
+/** Whether a value holds only finite numbers; a traced one is not looked at. */
+const finite = (v: Value | undefined): boolean =>
+  v === undefined || isTraced(v) || divergedIfNotFinite(toFlat(v)) === undefined
 
 function outputMetrics(t: number, y: Value | undefined): Record<string, number> {
   const out: Record<string, number> = { t }
-  if (y !== undefined) for (const [i, v] of numbers(y).slice(0, 8).entries()) out[`y${i}`] = v
+  if (y !== undefined) for (const [i, v] of numbers(y).slice(0, PLOTTED_OUTPUTS).entries()) out[`y${i}`] = v
   return out
 }
 
@@ -202,7 +223,7 @@ export function lsimAlgorithm(
   const algorithm: Algorithm<LsimState> = {
     name: 'lsim',
     config: { states: n, inputs: m, samples: nt, dt: isDiscrete(s) ? s.dt : h, discrete: isDiscrete(s) } as Json,
-    schema: SCHEMA,
+    schema: lsimSchema(s.c.shape[0] ?? 0),
     init: () => ({ k: 0, x: x0, outputs: [output(x0, 0)], states: [flat(x0)] }),
     step: (st) => {
       const k = st.k
@@ -213,7 +234,14 @@ export function lsimAlgorithm(
       if (u1 !== null && r.g1 !== null) next = add(next, matmul(r.g1, u1))
       return { k: k + 1, x: next, outputs: [...st.outputs, output(next, k + 1)], states: [...st.states, flat(next)] }
     },
-    done: (st) => (st.k >= nt - 1 ? 'completed' : undefined),
+    // Every sample is simulated even when the response has overflowed, so that the result holds them all.
+    done: (st) => {
+      if (st.k < nt - 1) return undefined
+      return finite(st.states[st.states.length - 1]) && finite(st.outputs[st.outputs.length - 1])
+        ? 'completed'
+        : 'diverged'
+    },
+    reason: (_s, _t, status) => (status === 'diverged' ? 'the response is not finite' : 'every sample is simulated'),
     observe: (st) => ({
       metrics: outputMetrics(times[st.k] ?? 0, st.outputs[st.outputs.length - 1]),
       tensors: {
@@ -519,13 +547,16 @@ export function stepMeasures(
  * [m.riseTime.toFixed(2), m.overshoot, m.settlingTime.toFixed(2)] // => ['2.20', 0, '3.92']
  * ```
  */
-export function stepInfo(sys: Lti, options: StepMeasureOptions & Pick<ResponseOptions, 't' | 'n'> = {}): StepMeasures {
+export function stepInfo(
+  sys: Lti,
+  options: StepMeasureOptions & Pick<ResponseOptions, 't' | 'n'> & TraceTarget = {},
+): StepMeasures {
   const s = toSs(sys)
   if ((s.b.shape[1] ?? 0) !== 1 || (s.c.shape[0] ?? 0) !== 1) {
     throw new OmaiError('shape', 'stepInfo: a single-input single-output system')
   }
-  const { t, n, ...rest } = options
-  const r = step(sys, { ...(t === undefined ? {} : { t }), ...(n === undefined ? {} : { n }) })
+  const { t, n, tracer: _tracer, policy: _policy, parent: _parent, ...rest } = options
+  const r = step(sys, { ...traceTarget(options), ...(t === undefined ? {} : { t }), ...(n === undefined ? {} : { n }) })
   const final = options.final ?? (toFlat(dcgain(sys))[0] as number)
   return stepMeasures(toFlat(r.t), toFlat(r.y), { ...rest, final })
 }

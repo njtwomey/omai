@@ -76,3 +76,24 @@ describe('time responses are differentiable', () => {
     expect(checkPrimitive(lastState, [a2], { vmap: false }).failures).toEqual([])
   })
 })
+
+describe('the tape of a simulation', () => {
+  const ends = (tape: ReturnType<typeof recorder>): unknown[] =>
+    tape.events.filter((e) => e.type === 'end').map((e) => (e.type === 'end' ? e.status : undefined))
+
+  it('ends diverged when the response overflows, with every sample in the result', () => {
+    const tape = recorder()
+    const times = [0, 4, 8, 12]
+    const r = S.lsim(S.tf([1], [1, -100]), [1, 1, 1, 1], times, { tracer: tape })
+    expect(ends(tape)).toEqual(['diverged'])
+    expect(r.t.shape).toEqual([4])
+    expect((r.y as Tensor).shape).toEqual([4])
+  })
+
+  it('records the step response behind the step measures', () => {
+    const tape = recorder()
+    const measured = S.stepInfo(S.tf([1], [1, 1]), { tracer: tape })
+    expect(measured).toEqual(S.stepInfo(S.tf([1], [1, 1])))
+    expect(ends(tape)).toEqual(['completed'])
+  })
+})

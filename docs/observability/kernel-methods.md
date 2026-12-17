@@ -47,3 +47,11 @@ Fitted results on finite inputs are unchanged (compared case by case before and 
 ```
 nice -n 19 env OMAI_TEST_WORKERS=1 mise exec -- pnpm exec vitest run packages/engine/src/lib/kernel-methods/observables.test.ts
 ```
+
+## The kernels folder
+
+Looked at later (2026-12-17). `lib/kernels` has no algorithm of its own. Two of its one-call functions run one and took
+no tracer: the Weisfeiler-Lehman subtree features and kernel (now one run for each graph, with its own id) and
+`nystroem` with k-means landmarks (now the run of the clustering). The case table is
+`testing/observables-kernels-cases.ts`. Nothing else in the folder iterates: the kernels, their state-space forms, the
+structured-interpolation operator and the leverage scores are direct computations.
