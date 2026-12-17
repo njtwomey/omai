@@ -9,20 +9,28 @@ import { heap, type Json, OmaiError } from '../../base/index.ts'
 import { type Key, randomBits, split } from '../../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
+  type Stepped,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   type TracePolicy,
   type Tracer,
   type TraceTarget,
   traceTarget,
+  valueTypes,
   withContract,
 } from '../../trace/index.ts'
 import { compareCodePoints } from '../_classes.ts'
 import { utf8Bytes } from '../hashing.ts'
-import { type TokenizerPath, tokenizerContract } from '../tokenizer-contract.ts'
+import { tokenizerContract } from '../tokenizer-contract.ts'
 import { namesOf } from './_shared.ts'
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -209,6 +217,38 @@ export interface QueuedPair {
 /** Pairs of ids as one number (ids are below 2^26). */
 const pairKey = (a: number, b: number): number => a * 67108864 + b
 
+/** One record of the `merge` channel. */
+export type BpeMerge = { readonly pair: readonly string[]; readonly token: string; readonly count: number }
+
+/** What {@link bpeTrainingAlgorithm} writes. */
+export interface BpeTrainingChannels {
+  readonly vocabSize: RealSteps
+  readonly count: RealSteps
+  readonly merge: Stepped<readonly BpeMerge[]>
+}
+
+/**
+ * The channels of {@link bpeTrainingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bpeTrainingChannels } from 'omai-engine/text/subword'
+ * Object.keys(bpeTrainingChannels) // => ['vocabSize', 'count', 'merge']
+ * ```
+ */
+export const bpeTrainingChannels: ChannelTable<BpeTrainingChannels> = {
+  vocabSize: stepChannels.real('tokens in the vocabulary'),
+  count: stepChannels.real('occurrences of the pair merged at this step'),
+  merge: stepChannel(
+    'the merge made at this step',
+    valueTypes.record({
+      pair: valueTypes.list(valueTypes.text()),
+      token: valueTypes.text(),
+      count: valueTypes.integer(),
+    }),
+  ),
+}
+
 /**
  * BPE training (Sennrich et al. 2016) as an {@link Algorithm}, following HF tokenizers' BpeTrainer: the alphabet
  * (sorted by code point, after the special tokens) seeds the vocabulary; each step merges the most frequent adjacent
@@ -232,7 +272,7 @@ const pairKey = (a: number, b: number): number => a * 67108864 + b
 export function bpeTrainingAlgorithm(
   wordCounts: ReadonlyMap<string, number> | Iterable<readonly [string, number]>,
   options: BpeTrainingOptions = {},
-): Algorithm<BpeTrainingState> {
+): Algorithm<BpeTrainingState, keyof BpeTrainingChannels> {
   const vocabSize = options.vocabSize ?? 30000
   if (!Number.isInteger(vocabSize) || vocabSize < 1)
     throw new OmaiError('value', 'trainBpe: vocabSize must be a positive integer')
@@ -249,12 +289,12 @@ export function bpeTrainingAlgorithm(
     config: { vocabSize, minFrequency, byteLevel, prefix: prefix ?? null, suffix: suffix ?? null } as Json,
     schema: channels({
       metrics: {
-        vocabSize: { description: 'tokens in the vocabulary' },
-        count: { description: 'occurrences of the pair merged at this step' },
+        vocabSize: { description: bpeTrainingChannels.vocabSize.description },
+        count: { description: bpeTrainingChannels.count.description },
       },
       messages: {
         merge: {
-          description: 'the merge made at this step',
+          description: bpeTrainingChannels.merge.description,
           payload: { pair: 'string[]', token: 'string', count: 'number' },
         },
       },
@@ -365,7 +405,7 @@ export function bpeTrainingAlgorithm(
       if (status === 'diverged') return 'a word count is not finite'
       return state.tokens.length >= vocabSize ? 'the vocabulary has the size asked for' : 'no pair is left to merge'
     },
-    observe: (state) => ({
+    observe: (state): ObservationOf<BpeTrainingChannels> => ({
       metrics: { vocabSize: state.tokens.length, count: state.last?.count ?? 0 },
       ...(state.last === undefined
         ? {}
@@ -588,6 +628,26 @@ function startSymbols(model: BpeModel, word: string): BpeTokenizeState {
   return { symbols, draws: 0, finished: false, lastRank: -1 }
 }
 
+/** What {@link bpeTokenizeAlgorithm} writes. */
+export interface BpeTokenizeChannels {
+  readonly 'tok/merge': RealSteps
+  readonly 'tok/symbols': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link bpeTokenizeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bpeTokenizeChannels } from 'omai-engine/text/subword'
+ * Object.keys(bpeTokenizeChannels) // => ['tok/merge', 'tok/symbols']
+ * ```
+ */
+export const bpeTokenizeChannels: ChannelTable<BpeTokenizeChannels> = {
+  'tok/merge': stepChannels.real(tokenizerContract['tok/merge'].description),
+  'tok/symbols': stepChannels.int32(tokenizerContract['tok/symbols'].description, 'symbols'),
+}
+
 /**
  * Encode one pre-tokenised word with a BPE model as a stepped algorithm (HF's BPE.tokenize): the word is split into
  * characters (prefix inside, suffix on the last), unknown characters become the unknown token (or byte tokens with byte
@@ -616,7 +676,7 @@ export function bpeTokenizeAlgorithm(
   model: BpeModel,
   word: string,
   options: { readonly dropout?: number; readonly key?: Key } = {},
-): Algorithm<BpeTokenizeState, TokenizerPath> {
+): Algorithm<BpeTokenizeState, keyof BpeTokenizeChannels> {
   const ranks = (model as Partial<Ranked>).ranks ?? ranksOf(model)
   const dropout = options.dropout ?? model.dropout ?? 0
   // The coins: block b of 64 draws comes from the key reached by b splits (as the chained draws of HF's dropout).

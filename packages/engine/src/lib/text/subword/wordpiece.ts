@@ -7,10 +7,13 @@
 import { OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
   type TracePolicy,
   type Tracer,
   type TraceTarget,
@@ -18,7 +21,7 @@ import {
   withContract,
 } from '../../trace/index.ts'
 import { compareCodePoints } from '../_classes.ts'
-import { type TokenizerPath, tokenizerContract } from '../tokenizer-contract.ts'
+import { tokenizerContract } from '../tokenizer-contract.ts'
 import { type BpeTrainingOptions, type SubwordToken, trainBpe } from './bpe.ts'
 
 /** A WordPiece model (HF tokenizers' `models.WordPiece`). */
@@ -77,6 +80,24 @@ export interface WordPieceState {
   unknown: boolean
 }
 
+/** What {@link wordPieceAlgorithm} writes. */
+export interface WordPieceChannels {
+  readonly 'tok/piece': CountSteps
+}
+
+/**
+ * The channels of {@link wordPieceAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { wordPieceChannels } from 'omai-engine/text/subword'
+ * Object.keys(wordPieceChannels) // => ['tok/piece']
+ * ```
+ */
+export const wordPieceChannels: ChannelTable<WordPieceChannels> = {
+  'tok/piece': stepChannels.integer(tokenizerContract['tok/piece'].description),
+}
+
 /**
  * Greedy longest-match-first WordPiece encoding of one word (Wu et al. 2016; HF's WordPiece.tokenize) as a stepped
  * algorithm, one piece per step: take the longest vocabulary piece from the current position (with the prefix after the
@@ -97,7 +118,10 @@ export interface WordPieceState {
  * run.state.pieces.map((t) => t.token) // => ['un', '##aff', '##able']
  * ```
  */
-export function wordPieceAlgorithm(model: WordPieceModel, word: string): Algorithm<WordPieceState, TokenizerPath> {
+export function wordPieceAlgorithm(
+  model: WordPieceModel,
+  word: string,
+): Algorithm<WordPieceState, keyof WordPieceChannels> {
   const unk: SubwordToken = {
     token: model.unkToken,
     id: model.vocab.get(model.unkToken) ?? 0,

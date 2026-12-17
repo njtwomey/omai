@@ -7,17 +7,21 @@
 import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
   type TraceTarget,
   traceTarget,
   withContract,
 } from '../trace/index.ts'
 import { PY_SPACE, UNI_SPACE, UNI_WORD } from './_classes.ts'
 import type { Span } from './tokenise.ts'
-import { type TokenizerPath, tokenizerContract } from './tokenizer-contract.ts'
+import { tokenizerContract } from './tokenizer-contract.ts'
 
 // Punkt (Kiss and Strunk 2006) as nltk implements it: an unsupervised sentence boundary detector that learns
 // abbreviations, collocations, sentence starters and orthographic context from raw text.
@@ -247,6 +251,26 @@ export interface PunktTrainingState {
   } | null
 }
 
+/** What {@link trainPunktAlgorithm} writes. */
+export interface TrainPunktChannels {
+  readonly 'punkt/score': RealSteps
+  readonly 'punkt/abbrev': CountSteps
+}
+
+/**
+ * The channels of {@link trainPunktAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { trainPunktChannels } from 'omai-engine/text'
+ * Object.keys(trainPunktChannels) // => ['punkt/score', 'punkt/abbrev']
+ * ```
+ */
+export const trainPunktChannels: ChannelTable<TrainPunktChannels> = {
+  'punkt/score': stepChannels.real(tokenizerContract['punkt/score'].description),
+  'punkt/abbrev': stepChannels.integer(tokenizerContract['punkt/abbrev'].description),
+}
+
 /**
  * Punkt training (nltk's PunktTrainer) as a stepped algorithm: each of the first steps scores one abbreviation candidate
  * (a type with a final period, or a current abbreviation without one) by Dunning's log-likelihood with the length and
@@ -272,7 +296,7 @@ export interface PunktTrainingState {
 export function trainPunktAlgorithm(
   text: string,
   options: PunktTrainingOptions = {},
-): Algorithm<PunktTrainingState, TokenizerPath> {
+): Algorithm<PunktTrainingState, keyof TrainPunktChannels> {
   const ABBREV = options.abbrev ?? 0.3
   const BACKOFF = options.abbrevBackoff ?? 5
   const COLLOCATION = options.collocation ?? 7.88

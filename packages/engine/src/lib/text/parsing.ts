@@ -7,13 +7,17 @@
 import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   type TraceTarget,
   traceTarget,
   withContract,
@@ -200,6 +204,28 @@ export interface CykState {
   span: number
 }
 
+/** What {@link cykAlgorithm} writes. */
+export interface CykChannels {
+  readonly 'chart/span': CountSteps
+  readonly 'chart/cell': RealSteps
+  readonly 'chart/derivations': RealSteps
+}
+
+/**
+ * The channels of {@link cykAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cykChannels } from 'omai-engine/text'
+ * Object.keys(cykChannels) // => ['chart/span', 'chart/cell', 'chart/derivations']
+ * ```
+ */
+export const cykChannels: ChannelTable<CykChannels> = {
+  'chart/span': stepChannels.integer(parseContract['chart/span'].description),
+  'chart/cell': stepChannels.real(parseContract['chart/cell'].description),
+  'chart/derivations': stepChannels.real(parseContract['chart/derivations'].description),
+}
+
 /**
  * CYK recognition (Cocke, Younger, Kasami) of a grammar in Chomsky normal form as a stepped algorithm, one span length
  * per step: length 1 from the lexical rules, then each longer span from every split point and every binary rule, the
@@ -222,7 +248,7 @@ export interface CykState {
  * [run.steps, run.state.cells[0]?.[3]] // => [3, { S: 1 }]
  * ```
  */
-export function cykAlgorithm(g: Grammar, tokens: readonly string[]): Algorithm<CykState, ParsePath> {
+export function cykAlgorithm(g: Grammar, tokens: readonly string[]): Algorithm<CykState, keyof CykChannels> {
   if (!isCnf(g)) throw new OmaiError('value', 'cyk: the grammar must be in Chomsky normal form')
   const n = tokens.length
   return {
@@ -375,6 +401,30 @@ export interface EarleyState {
   q: number
 }
 
+/** What {@link earleyAlgorithm} writes. */
+export interface EarleyChannels {
+  readonly 'earley/column': RealSteps
+  readonly 'earley/predict': CountSteps
+  readonly 'earley/scan': CountSteps
+  readonly 'earley/complete': CountSteps
+}
+
+/**
+ * The channels of {@link earleyAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { earleyChannels } from 'omai-engine/text'
+ * Object.keys(earleyChannels) // => ['earley/column', 'earley/predict', 'earley/scan', 'earley/complete']
+ * ```
+ */
+export const earleyChannels: ChannelTable<EarleyChannels> = {
+  'earley/column': stepChannels.real(parseContract['earley/column'].description),
+  'earley/predict': stepChannels.integer(parseContract['earley/predict'].description),
+  'earley/scan': stepChannels.integer(parseContract['earley/scan'].description),
+  'earley/complete': stepChannels.integer(parseContract['earley/complete'].description),
+}
+
 /**
  * Earley parsing (Earley 1970) of any context-free grammar as a stepped algorithm, one item per step, with Aycock and
  * Horspool's handling of nullable symbols: the item at the front of the queue is either completed (its finished
@@ -397,7 +447,7 @@ export interface EarleyState {
  * [run.status, run.state.chart.map((c) => c.length)] // => ['converged', [2, 4, 5]]
  * ```
  */
-export function earleyAlgorithm(g: Grammar, tokens: readonly string[]): Algorithm<EarleyState, ParsePath> {
+export function earleyAlgorithm(g: Grammar, tokens: readonly string[]): Algorithm<EarleyState, keyof EarleyChannels> {
   const prods = g.productions
   const byLhs = new Map<string, number[]>()
   for (const [i, p] of prods.entries()) byLhs.set(p.lhs, [...(byLhs.get(p.lhs) ?? []), i])

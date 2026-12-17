@@ -8,7 +8,18 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { connectedComponents, graph } from '../graph/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TraceTarget, toleranceStop, traceTarget } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TraceTarget,
+  toleranceStop,
+  traceTarget,
+} from '../trace/index.ts'
 import { jaroWinkler } from './similarity.ts'
 
 /** A record: its fields as text. */
@@ -220,6 +231,28 @@ export function matchWeight(model: FellegiSunterModel, levels: ArrayLike<number>
   return w
 }
 
+/** What {@link fellegiSunterAlgorithm} writes. */
+export interface FellegiSunterChannels {
+  readonly logLikelihood: RealSteps
+  readonly change: RealSteps
+  readonly lambda: RealSteps
+}
+
+/**
+ * The channels of {@link fellegiSunterAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fellegiSunterChannels } from 'omai-engine/text'
+ * Object.keys(fellegiSunterChannels) // => ['logLikelihood', 'change', 'lambda']
+ * ```
+ */
+export const fellegiSunterChannels: ChannelTable<FellegiSunterChannels> = {
+  logLikelihood: stepChannels.real('log-likelihood of the comparison vectors', 'higher'),
+  change: stepChannels.real('largest change of a parameter in the step', 'lower'),
+  lambda: stepChannels.real('the share of pairs that are matches'),
+}
+
 /**
  * EM for the Fellegi-Sunter model as an {@link Algorithm}, one iteration per step, on the comparison vectors alone (no
  * labels): the E-step is each pattern's posterior match probability, the M-step re-estimates the prior and the
@@ -243,7 +276,7 @@ export function fellegiSunterAlgorithm(
   vectors: readonly Int32Array[],
   levels: readonly number[],
   options: { readonly lambda?: number; readonly tol?: number } = {},
-): Algorithm<FellegiSunterState> {
+): Algorithm<FellegiSunterState, keyof FellegiSunterChannels> {
   if (vectors.length === 0) throw new OmaiError('value', 'fellegiSunter: needs at least one pair')
   const { patterns, counts } = patternsOf(vectors)
   const N = vectors.length
@@ -275,12 +308,12 @@ export function fellegiSunterAlgorithm(
     schema: channels({
       metrics: {
         logLikelihood: {
-          description: 'log-likelihood of the comparison vectors',
+          description: fellegiSunterChannels.logLikelihood.description,
           direction: 'higher',
           quantity: 'objective',
         },
-        change: { description: 'largest change of a parameter in the step', direction: 'lower', quantity: 'change' },
-        lambda: { description: 'the share of pairs that are matches' },
+        change: { description: fellegiSunterChannels.change.description, direction: 'lower', quantity: 'change' },
+        lambda: { description: fellegiSunterChannels.lambda.description },
       },
     }),
     init: () => {
@@ -323,7 +356,7 @@ export function fellegiSunterAlgorithm(
       return status === 'converged' ? toleranceStop('the parameters stopped moving', s.change, tol) : undefined
     },
     // Before the first step nothing has moved: the state holds an infinite change, serialised as 1e300.
-    observe: (s) => ({
+    observe: (s): ObservationOf<FellegiSunterChannels> => ({
       metrics: {
         logLikelihood: s.logLikelihood,
         ...(s.change < 1e300 ? { change: s.change } : {}),

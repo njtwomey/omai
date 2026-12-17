@@ -8,12 +8,18 @@
 import { heap, type Json, OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
   type TracePolicy,
   type Tracer,
   type TraceTarget,
   traceTarget,
+  valueTypes,
 } from '../trace/index.ts'
 import { type ApproximateOccurrence, dpTable } from './dp-tables.ts'
 import { levenshtein } from './similarity.ts'
@@ -370,6 +376,40 @@ function boundedLevenshtein(a: readonly string[], b: readonly string[], limit: n
   return prev[b.length] ?? 0
 }
 
+/** One record of the `candidate` channel. */
+export type ExaminedCandidate = { readonly value: string; readonly outcome: string; readonly distance?: number }
+
+/** What {@link topKFuzzyAlgorithm} writes. */
+export interface TopKFuzzyChannels {
+  readonly prunedByLength: CountSteps
+  readonly prunedEarly: CountSteps
+  readonly verified: CountSteps
+  readonly candidate: Stepped<readonly ExaminedCandidate[]>
+}
+
+/**
+ * The channels of {@link topKFuzzyAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { topKFuzzyChannels } from 'omai-engine/text'
+ * Object.keys(topKFuzzyChannels) // => ['prunedByLength', 'prunedEarly', 'verified', 'candidate']
+ * ```
+ */
+export const topKFuzzyChannels: ChannelTable<TopKFuzzyChannels> = {
+  prunedByLength: stepChannels.integer('candidates skipped because their length differs too much'),
+  prunedEarly: stepChannels.integer('candidates abandoned part way through the edit distance'),
+  verified: stepChannels.integer('candidates whose edit distance was computed'),
+  candidate: stepChannel(
+    'the candidate examined and what became of it',
+    valueTypes.record({
+      value: valueTypes.text(),
+      outcome: valueTypes.text(),
+      distance: valueTypes.optional(valueTypes.integer()),
+    }),
+  ),
+}
+
 /**
  * Top-k fuzzy matching as an {@link Algorithm}: each step examines one candidate, pruning it when the length
  * difference alone exceeds the current k-th best distance, or abandoning its DP early when a row exceeds that bound;
@@ -396,7 +436,7 @@ export function topKFuzzyAlgorithm(
   candidates: readonly string[],
   k: number,
   maxDistance: number = Number.POSITIVE_INFINITY,
-): Algorithm<TopKState> {
+): Algorithm<TopKState, keyof TopKFuzzyChannels> {
   if (!Number.isInteger(k) || k < 1) throw new OmaiError('value', 'topKFuzzy: k must be a positive integer')
   const q = Array.from(query)
   return {
@@ -404,13 +444,13 @@ export function topKFuzzyAlgorithm(
     config: { query, k, candidates: candidates.length } as Json,
     schema: channels({
       metrics: {
-        prunedByLength: { description: 'candidates skipped because their length differs too much' },
-        prunedEarly: { description: 'candidates abandoned part way through the edit distance' },
-        verified: { description: 'candidates whose edit distance was computed' },
+        prunedByLength: { description: topKFuzzyChannels.prunedByLength.description },
+        prunedEarly: { description: topKFuzzyChannels.prunedEarly.description },
+        verified: { description: topKFuzzyChannels.verified.description },
       },
       messages: {
         candidate: {
-          description: 'the candidate examined and what became of it',
+          description: topKFuzzyChannels.candidate.description,
           payload: { value: 'string', outcome: 'string', distance: 'number' },
         },
       },
