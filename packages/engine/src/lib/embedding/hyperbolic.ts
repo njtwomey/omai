@@ -273,7 +273,7 @@ export interface PoincareEmbedding {
  * @returns The points and the loss per epoch.
  * @throws OmaiError with code `value` for a bad option or a node outside [0, n).
  * @concept hyperbolic-geometry
- * @index estimator Poincare embeddings of a hierarchy by Riemannian SGD in the ball or on the hyperboloid.
+ * @index function Poincare embeddings of a hierarchy by Riemannian SGD in the ball or on the hyperboloid.
  * @example
  * ```ts
  * import { poincareEmbedding, transitiveClosure } from 'omai-engine/embedding'

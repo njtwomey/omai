@@ -15,6 +15,8 @@ export const exemptions: ObservableExemptions = {
     ['trainGlove', 2, 0, 0, 0],
     ['trainWord2vec', 2, 0, 0, 0],
     ['trainKg', 2, 0, 2, 0],
+    ['node2vec', 2, 0, 0, 0],
+    ['hyperbolicEmbedding', 1, 0, 0, 0],
     ['node2vecEmbedding', 2, 0, 0, 0],
     ['poincareEmbedding', 1, 0, 0, 0],
   ],

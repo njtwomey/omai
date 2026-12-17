@@ -6,9 +6,9 @@
  */
 
 import * as E from '../lib/embedding/index.ts'
-import { graph } from '../lib/graph/index.ts'
+import { adjacencyMatrix, graph } from '../lib/graph/index.ts'
 import { key } from '../lib/random/index.ts'
-import { failureFixture, type ObservableCase, pathCase, solverCase } from '../lib/trace/index.ts'
+import { estimatorCase, failureFixture, type ObservableCase, pathCase, solverCase } from '../lib/trace/index.ts'
 
 const sentences = [
   ['a', 'b', 'c', 'd'],
@@ -36,6 +36,13 @@ const ring = graph([
   [5, 0],
 ])
 
+// The ring as its adjacency matrix.
+const adjacency = adjacencyMatrix(ring)
+const fitted = {
+  plain: 'one call trains the vectors: no session',
+  skip: { 'R3.stop': 'a fixed number of epochs: nothing is tested' },
+}
+
 /** The cases of embedding. */
 export const cases: readonly ObservableCase[] = [
   solverCase('gloveAdaGradAlgorithm', () => E.gloveAdaGradAlgorithm(glove(), { epochs: 2, batch: 8 }), {
@@ -54,6 +61,13 @@ export const cases: readonly ObservableCase[] = [
   ),
   pathCase('trainKg', (tracer, policy) =>
     E.trainKg(triples, 4, 2, { dimension: 4, maxSteps: 10 }, key(0), { tracer, policy }),
+  ),
+  estimatorCase('node2vec', () => E.node2vec({ dimension: 4, walksPerNode: 2, length: 5 }), { x: adjacency }, fitted),
+  estimatorCase(
+    'hyperbolicEmbedding',
+    () => E.hyperbolicEmbedding({ dimension: 2, epochs: 3, rate: 0.1 }),
+    { x: isA },
+    fitted,
   ),
   pathCase('node2vecEmbedding', (tracer, policy) =>
     E.node2vecEmbedding(ring, { dimension: 4, walksPerNode: 2, length: 5, tracer, policy }, key(0)),
