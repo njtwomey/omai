@@ -47,6 +47,10 @@ export const cases: readonly ObservableCase[] = [
   }),
   pathCase('coxPh', (tracer, policy) => S.coxPh(S.coxData(time, event, x), {}, { tracer, policy })),
   pathCase('aft', (tracer, policy) => S.aft(S.aftData(time, event, x), {}, { tracer, policy })),
+  pathCase('coxPath', (tracer, policy) => S.coxPath(S.coxData(time, event, x), { nLambda: 6, tracer, policy })),
+  pathCase('cvCoxPath', (tracer, policy) =>
+    S.cvCoxPath(S.coxData(time, event, x), { nLambda: 6, folds: 3, tracer, policy }),
+  ),
   pathCase('fineGray', (tracer, policy) => S.fineGray(S.fineGrayData(time, cause, x), {}, { tracer, policy })),
   pathCase('discreteHazard', (tracer, policy) =>
     S.discreteHazard(S.personPeriod(time, event, x, [0, 6, 12, 18, 24]), {}, { tracer, policy }),

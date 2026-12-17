@@ -33,7 +33,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import { type RunOptions, runAlgorithm } from '../trace/index.ts'
+import { type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
 import { survivalSample } from './data.ts'
 
 /** One row of the person-period data. */
@@ -220,6 +220,8 @@ export interface DiscreteHazardFit {
   readonly rows: number
   readonly iterations: number
   readonly converged: boolean
+  /** How the solver's run ended: `diverged` when the likelihood was lost. */
+  readonly status: RunStatus
 }
 
 /**
@@ -258,6 +260,7 @@ export function discreteHazard(
     rows: rows.length,
     iterations: (result as { steps?: number }).steps ?? 0,
     converged: result.status === 'converged',
+    status: result.status,
   }
 }
 

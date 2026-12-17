@@ -6,37 +6,37 @@ Survival analysis of right-censored data: Kaplan-Meier and Nelson-Aalen estimate
 
 - structure `channels.ts` (file): The typed channels of the random survival forest. `src/lib/survival/channels.ts:1` `omai-engine/survival`
 
-- function `aft`: Fit an accelerated failure time model by maximum likelihood. `src/lib/survival/aft.ts:315` `omai-engine/survival`
+- function `aft`: Fit an accelerated failure time model by maximum likelihood. `src/lib/survival/aft.ts:317` `omai-engine/survival`
 - function `aftLocationDerivatives`: Censored accelerated-failure-time log-likelihood with derivatives. `src/lib/survival/aft-loss.ts:59` `omai-engine/survival`
-- function `baselineHazardAt`: The baseline cumulative hazard of a stratum at a time. `src/lib/survival/cox.ts:363` `omai-engine/survival`
+- function `baselineHazardAt`: The baseline cumulative hazard of a stratum at a time. `src/lib/survival/cox.ts:366` `omai-engine/survival`
 - function `breslowBaseline`: Breslow estimate of the baseline cumulative hazard. `src/lib/survival/cox-loss.ts:170` `omai-engine/survival`
 - function `brierScore`: The inverse-probability-of-censoring weighted Brier score at a horizon t. `src/lib/survival/prediction.ts:77` `omai-engine/survival`
 - function `concordanceIndex`: Harrell's C. `src/lib/survival/concordance.ts:108` `omai-engine/survival`
 - function `coxLoss`: Cox partial-likelihood loss of risk scores, differentiable in them. `src/lib/survival/cox-loss.ts:114` `omai-engine/survival`
 - function `coxLossObjective`: Cox loss as a training objective. `src/lib/survival/cox-loss.ts:139` `omai-engine/survival`
 - function `coxLossPlan`: Risk-set tables of a sample for the Cox loss. `src/lib/survival/cox-loss.ts:62` `omai-engine/survival`
-- function `coxPath`: Elastic-net Cox regression path over a decreasing grid of penalties. `src/lib/survival/cox-path.ts:220` `omai-engine/survival`
-- function `coxPh`: Cox proportional hazards fit with Breslow or Efron ties. `src/lib/survival/cox.ts:264` `omai-engine/survival`
-- function `coxPredictSurvival`: Survival curve of a subject under a Cox model. `src/lib/survival/cox.ts:388` `omai-engine/survival`
+- function `coxPath`: Elastic-net Cox regression path over a decreasing grid of penalties. `src/lib/survival/cox-path.ts:225` `omai-engine/survival`
+- function `coxPh`: Cox proportional hazards fit with Breslow or Efron ties. `src/lib/survival/cox.ts:266` `omai-engine/survival`
+- function `coxPredictSurvival`: Survival curve of a subject under a Cox model. `src/lib/survival/cox.ts:391` `omai-engine/survival`
 - function `coxScoreDerivatives`: Cox partial log-likelihood of risk scores with derivatives. `src/lib/survival/cox-loss.ts:239` `omai-engine/survival`
 - function `cumulativeDynamicAuc`: The cumulative/dynamic AUC at a horizon t. `src/lib/survival/prediction.ts:159` `omai-engine/survival`
 - function `cumulativeIncidence`: Aalen-Johansen cumulative incidence of each cause under competing risks. `src/lib/survival/cumulative-incidence.ts:46` `omai-engine/survival`
-- function `cvCoxPath`: Cross-validated penalty choice for the Cox path. `src/lib/survival/cox-path.ts:327` `omai-engine/survival`
-- function `discreteHazard`: Discrete-time hazard regression on person-period rows, logit or cloglog. `src/lib/survival/person-period.ts:243` `omai-engine/survival`
+- function `cvCoxPath`: Cross-validated penalty choice for the Cox path. `src/lib/survival/cox-path.ts:357` `omai-engine/survival`
+- function `discreteHazard`: Discrete-time hazard regression on person-period rows, logit or cloglog. `src/lib/survival/person-period.ts:245` `omai-engine/survival`
 - function `discreteHazardProblem`: Discrete-time hazard likelihood as a smooth problem. `src/lib/survival/person-period.ts:159` `omai-engine/survival`
 - function `eventTable`: The table of distinct event times. `src/lib/survival/data.ts:84` `omai-engine/survival`
-- function `fineGray`: Fine-Gray regression for the subdistribution hazard of a competing risk. `src/lib/survival/fine-gray.ts:331` `omai-engine/survival`
+- function `fineGray`: Fine-Gray regression for the subdistribution hazard of a competing risk. `src/lib/survival/fine-gray.ts:333` `omai-engine/survival`
 - function `fineGrayData`: Read the data of a Fine-Gray model. `src/lib/survival/fine-gray.ts:80` `omai-engine/survival`
-- function `fineGrayPredictIncidence`: Predicted cumulative incidence from a Fine-Gray fit. `src/lib/survival/fine-gray.ts:420` `omai-engine/survival`
+- function `fineGrayPredictIncidence`: Predicted cumulative incidence from a Fine-Gray fit. `src/lib/survival/fine-gray.ts:423` `omai-engine/survival`
 - function `fineGrayProblem`: Fine-Gray weighted partial likelihood as a smooth problem. `src/lib/survival/fine-gray.ts:202` `omai-engine/survival`
-- function `hazardAndSurvival`: Interval hazards and survival of a discrete-time fit. `src/lib/survival/person-period.ts:279` `omai-engine/survival`
+- function `hazardAndSurvival`: Interval hazards and survival of a discrete-time fit. `src/lib/survival/person-period.ts:282` `omai-engine/survival`
 - function `integratedBrierScore`: The integrated Brier score. `src/lib/survival/prediction.ts:115` `omai-engine/survival`
 - function `kaplanMeier`: Kaplan-Meier survival curve for right-censored data. `src/lib/survival/kaplan-meier.ts:95` `omai-engine/survival`
 - function `logRankTest`: Log-rank test between survival curves. `src/lib/survival/log-rank.ts:101` `omai-engine/survival`
 - function `nelsonAalen`: Nelson-Aalen cumulative hazard estimate. `src/lib/survival/kaplan-meier.ts:253` `omai-engine/survival`
 - function `personPeriod`: Person-period rows from right-censored survival data. `src/lib/survival/person-period.ts:79` `omai-engine/survival`
 - function `restrictedMeanSurvival`: The restricted mean survival time up to a horizon. `src/lib/survival/kaplan-meier.ts:204` `omai-engine/survival`
-- function `schoenfeldResiduals`: Schoenfeld residuals of a fitted Cox model. `src/lib/survival/cox.ts:418` `omai-engine/survival`
+- function `schoenfeldResiduals`: Schoenfeld residuals of a fitted Cox model. `src/lib/survival/cox.ts:421` `omai-engine/survival`
 - function `survivalForestFromState`: Rebuild a fitted random survival forest from its trees. `src/lib/survival/random-survival-forest.ts:545` `omai-engine/survival`
 - function `unoConcordance`: Uno's censoring-weighted concordance index of a risk score. `src/lib/survival/uno-concordance.ts:60` `omai-engine/survival`
 

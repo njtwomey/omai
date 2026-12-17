@@ -142,6 +142,8 @@ describe('KLIEP', () => {
     expect(lb.name).toBeDefined()
     // Run under a tracer: every path the generic solver logs is in its contract, or the run would throw.
     expect(runAlgorithm(lb, { maxSteps: 2, tracer: recorder() }).steps).toBe(2)
+    // A tape of a run outside a session says what the generic solver's paths are, and which is the objective.
+    expect(lb.schema?.metrics?.['solver/objective']?.quantity).toBe('objective')
     const ul = ulsif(train, test, {
       sigma: 0.8,
       lambda: 0.1,

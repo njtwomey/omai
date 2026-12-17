@@ -15,12 +15,13 @@ import { daxpy, ddot } from '../numerics/linalg/index.ts'
 import type { Key } from '../random/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import { exp, fromStorage, linspace, take, toFlat } from '../tensor/index.ts'
+import { type TraceTarget, traceGrid } from '../trace/index.ts'
 import { type CoxPlan, type CoxWorking, coxWorking, planOf } from './_cox-plan.ts'
 import { concordanceIndex } from './concordance.ts'
 import { type CoxData, coxData } from './cox.ts'
 
 /** Options of {@link coxPath}. */
-export interface CoxPathOptions {
+export interface CoxPathOptions extends TraceTarget {
   /** The elastic-net mixing: 1 is the lasso (default), 0 the ridge. */
   readonly alpha?: number
   /** The penalties, decreasing (default a log-spaced grid from the smallest penalty with all coefficients zero). */
@@ -50,6 +51,8 @@ export interface CoxPath {
   readonly logLikelihood: readonly number[]
   /** The smallest penalty at which every penalised coefficient is zero. */
   readonly lambdaMax: number
+  /** Whether the rounds settled at each penalty; false where `maxRounds` ran out first. */
+  readonly converged: readonly boolean[]
 }
 
 /** The data of a path fit in the order the plan sorts it: scaled columns, times and strata. */
@@ -146,7 +149,7 @@ function penalty(beta: Float64Array, lambda: number, alpha: number, factor: read
   return lambda * total
 }
 
-/** Solve one penalty by proximal Newton rounds from `start` (updated in place); returns the log-likelihood. */
+/** Solve one penalty by proximal Newton rounds from `start` (updated in place); says whether the rounds settled. */
 function solvePenalty(
   s: Sorted,
   beta: Float64Array,
@@ -155,7 +158,7 @@ function solvePenalty(
   factor: readonly number[],
   maxRounds: number,
   tol: number,
-): number {
+): { readonly logLikelihood: number; readonly converged: boolean } {
   const n = s.plan.n
   let eta = scores(s.columns, beta, n)
   let state: CoxWorking = coxWorking(s.plan, eta)
@@ -190,9 +193,9 @@ function solvePenalty(
     eta = nextEta
     state = nextState
     objective = nextObjective
-    if (change <= tol * Math.max(size, 1e-3)) break
+    if (change <= tol * Math.max(size, 1e-3)) return { logLikelihood: state.logLikelihood, converged: true }
   }
-  return state.logLikelihood
+  return { logLikelihood: state.logLikelihood, converged: false }
 }
 
 /**
@@ -204,8 +207,10 @@ function solvePenalty(
  * coefficients zero.
  *
  * @param data - The data from `coxData`.
- * @param options - `alpha`, `lambdas` or `nLambda` and `ratio`, `standardise`, `penaltyFactor`, `maxRounds` and `tol`.
- * @returns The penalties, the coefficients, the number of non-zero ones and the partial log-likelihood at each.
+ * @param options - `alpha`, `lambdas` or `nLambda` and `ratio`, `standardise`, `penaltyFactor`, `maxRounds` and `tol`;
+ * `tracer`, `policy` and `parent` record a step per penalty.
+ * @returns The penalties, the coefficients, the number of non-zero ones, the partial log-likelihood and whether the
+ * rounds settled at each.
  * @throws OmaiError with code `value` for an `alpha` outside [0, 1], a penalty factor of the wrong length or negative, or no event.
  * @index function Elastic-net Cox regression path over a decreasing grid of penalties.
  * @example
@@ -218,6 +223,27 @@ function solvePenalty(
  * ```
  */
 export function coxPath(data: CoxData, options: CoxPathOptions = {}): CoxPath {
+  return traceGrid(
+    'coxPath',
+    options,
+    {
+      lambda: { description: 'the penalty at this point of the path' },
+      logLikelihood: { description: 'the partial log-likelihood at this penalty', direction: 'higher' },
+      df: { description: 'number of non-zero coefficients at this penalty' },
+      converged: { description: '1 when the rounds at this penalty settled, 0 when they ran out' },
+    },
+    () => fitCoxPath(data, options),
+    (path) => ({
+      lambda: path.lambdas,
+      logLikelihood: path.logLikelihood,
+      df: path.df,
+      converged: path.converged.map(Number),
+    }),
+  )
+}
+
+/** The path itself, without the tape. */
+function fitCoxPath(data: CoxData, options: CoxPathOptions): CoxPath {
   const alpha = options.alpha ?? 1
   if (!(alpha >= 0 && alpha <= 1)) throw new OmaiError('value', `coxPath: alpha must be in [0, 1], got ${alpha}`)
   const p = data.p
@@ -247,12 +273,15 @@ export function coxPath(data: CoxData, options: CoxPathOptions = {}): CoxPath {
   const coefs: number[][] = []
   const df: number[] = []
   const logLikelihood: number[] = []
+  const converged: boolean[] = []
   for (const lambda of lambdas) {
-    logLikelihood.push(solvePenalty(s, beta, lambda, alpha, factor, options.maxRounds ?? 25, options.tol ?? 1e-7))
+    const solved = solvePenalty(s, beta, lambda, alpha, factor, options.maxRounds ?? 25, options.tol ?? 1e-7)
+    logLikelihood.push(solved.logLikelihood)
+    converged.push(solved.converged)
     coefs.push(Array.from(beta, (b, j) => b / (s.scale[j] ?? 1)))
     df.push(beta.reduce((c, b) => c + (b !== 0 ? 1 : 0), 0))
   }
-  return { lambdas, coefs, df, logLikelihood, lambdaMax }
+  return { lambdas, coefs, df, logLikelihood, lambdaMax, converged }
 }
 
 /** Options of {@link cvCoxPath}. */
@@ -311,7 +340,8 @@ function subset(data: CoxData, rows: Int32Array): CoxData {
  * largest penalty within one standard error of it.
  *
  * @param data - The data from `coxData`.
- * @param options - The path options, `folds`, `criterion` and `key`.
+ * @param options - The path options, `folds`, `criterion` and `key`; `tracer`, `policy` and `parent` record a step per
+ * penalty.
  * @returns The penalties, the mean and standard error of the scores, the best and one-standard-error penalties and the whole-sample path.
  * @throws OmaiError with code `value` when there are fewer events than folds.
  * @index function Cross-validated penalty choice for the Cox path.
@@ -325,9 +355,24 @@ function subset(data: CoxData, rows: Int32Array): CoxData {
  * ```
  */
 export function cvCoxPath(data: CoxData, options: CvCoxPathOptions = {}): CvCoxPath {
+  return traceGrid(
+    'cvCoxPath',
+    options,
+    {
+      lambda: { description: 'the penalty at this point of the path' },
+      cvMean: { description: 'mean held-out score at this penalty', direction: 'higher', quantity: 'objective' },
+      cvSe: { description: 'standard error of the held-out score over the folds', direction: 'lower' },
+    },
+    () => crossValidateCoxPath(data, options),
+    (cv) => ({ lambda: cv.lambdas, cvMean: cv.mean, cvSe: cv.se }),
+  )
+}
+
+/** The cross-validation itself, without the tape. */
+function crossValidateCoxPath(data: CoxData, options: CvCoxPathOptions): CvCoxPath {
   const folds = options.folds ?? 5
   const criterion = options.criterion ?? 'verweij'
-  const path = coxPath(data, options)
+  const path = fitCoxPath(data, options)
   const lambdas = path.lambdas
   const n = data.sample.n
   let events = 0
@@ -339,7 +384,7 @@ export function cvCoxPath(data: CoxData, options: CvCoxPathOptions = {}): CvCoxP
     const test = subset(data, split.test)
     let testEvents = 0
     for (let i = 0; i < test.sample.n; i++) testEvents += test.sample.event[i] ?? 0
-    const fold = coxPath(train, { ...options, lambdas })
+    const fold = fitCoxPath(train, { ...options, lambdas })
     return fold.coefs.map((beta) => {
       if (criterion === 'verweij') {
         if (testEvents === 0) return Number.NaN

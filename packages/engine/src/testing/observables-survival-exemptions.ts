@@ -18,6 +18,8 @@ export const exemptions: ObservableExemptions = {
     ['coxAlgorithm:gradient', 2, 0, 0, 0],
     ['coxPh', 2, 0, 0, 0],
     ['aft', 2, 0, 0, 0],
+    ['coxPath', 1, 0, 0, 0],
+    ['cvCoxPath', 2, 0, 0, 0],
     ['fineGray', 2, 0, 0, 0],
     ['discreteHazard', 2, 0, 0, 0],
   ],
