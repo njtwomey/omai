@@ -5474,7 +5474,6 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `packing.ts`: `packSequences` (documents into fixed-length training sequences: `concatenate` and cut, `best-fit` decreasing,
   or one piece per sequence with `pad`), `packingCosts` (padding and cut-off tokens) and `documentAttentionMask` (the mask of a
   packed row: causal inside each document, closed to the others and to padding).
-||||||| 4580734ba
 - `decoding/masked.ts` (inline): parallel decoding by unmasking: `maskSchedule` (the positions still masked after each
   round of a MaskGIT-style decoder, from cosine, linear, square, cube or a function of the decoded share, falling by at least
   one a round and ending at zero) and `maskedDecode` (the decoding loop around a model that predicts every position: draws,
