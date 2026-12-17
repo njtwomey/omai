@@ -2,7 +2,7 @@
 // truth as `sbc` does, resumes from a serialised state, and reads as the tests of the ranks so far.
 import { describe, expect, it } from 'vitest'
 import { foldIn, key, normal } from '../../random/index.ts'
-import { item } from '../../tensor/index.ts'
+import { full, item } from '../../tensor/index.ts'
 import { session } from '../../trace/index.ts'
 import { runAnytimeAsync } from '../inference/index.ts'
 import { sbc } from './sbc.ts'
@@ -20,6 +20,8 @@ const problem = (narrow: number) => ({
   }),
 })
 
+const lostDraws = () => ({ m: Array.from(full([19], Number.NaN).data) })
+
 describe('sbcMethod', () => {
   it('takes a replication a step and ranks the truth exactly as sbc does', () => {
     const p = problem(1)
@@ -30,6 +32,25 @@ describe('sbcMethod', () => {
     expect(s.status).toBe('completed')
     expect(s.state.ranks['m']).toEqual(whole.quantities[0]?.ranks)
     expect(method.result(s.state)?.quantities[0]?.histogram).toEqual(whole.quantities[0]?.histogram)
+  })
+
+  it('runs every replication when the fit fails on some datasets, and ends diverged', () => {
+    const p = problem(1)
+    // No draw is a number for a dataset above 1.
+    const patchy = { ...p, fit: (y: number, k: ReturnType<typeof key>) => (y > 1 ? lostDraws() : p.fit(y, k)) }
+    const method = sbcMethod({ ...patchy, key: key(3), replications: 30 })
+    const s = session(method, { steps: 30, mode: 'eager' })
+    expect(s.state.lost).toBeGreaterThan(0)
+    expect(s.state.lost).toBeLessThan(30)
+    expect([s.t, s.status]).toEqual([30, 'diverged'])
+    expect(s.state.ranks['m']).toEqual(sbc({ ...patchy, key: key(3), replications: 30 }).quantities[0]?.ranks)
+  })
+
+  it('stops at the tenth replication when the fit never gives a number', () => {
+    const p = problem(1)
+    const method = sbcMethod({ ...p, fit: lostDraws, key: key(3), replications: 30 })
+    const s = session(method, { steps: 30, mode: 'eager' })
+    expect([s.t, s.status]).toEqual([10, 'diverged'])
   })
 
   it('has no result before the tenth replication, and one from then on', () => {

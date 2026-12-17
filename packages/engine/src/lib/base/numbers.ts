@@ -2,11 +2,30 @@
  * Small helpers on plain numbers and number lists, used where tensors would be overkill: closeness tests in the numpy
  * sense, clamping, accurate summation (Kahan and pairwise), loop-based extrema and argmax that never spread into
  * `Math.max`, stable log-sum-exp and softmax, ranges, quantiles, means and variances, the stable argsort and the in-place
- * selection of order statistics that the rank and quantile code of the other domains share, and bit counts, with the few
- * constants that more than one domain needs.
+ * selection of order statistics that the rank and quantile code of the other domains share, bit counts and the term of
+ * a penalty that may be infinite, with the few constants that more than one domain needs.
  */
 
 import { OmaiError } from './errors.ts'
+
+/**
+ * The term a penalty adds: its weight times what it charges for, and zero when either is zero. An infinite weight is how
+ * a fit is told to leave nothing of a coefficient, and the coefficient it has set to zero then costs nothing, where
+ * `Infinity * 0` would give NaN.
+ *
+ * @param weight - The penalty weight.
+ * @param amount - What it multiplies (a norm, an absolute value, a coefficient).
+ * @returns `weight * amount`, or 0 when either is 0.
+ * @example
+ * ```ts
+ * import { penaltyOf } from 'omai-engine/base'
+ * penaltyOf(Number.POSITIVE_INFINITY, 0) // => 0
+ * penaltyOf(2, 3) // => 6
+ * ```
+ */
+export function penaltyOf(weight: number, amount: number): number {
+  return weight === 0 || amount === 0 ? 0 : weight * amount
+}
 
 /** The Euler-Mascheroni constant, the limit of the harmonic sum minus the logarithm. */
 export const EULER_GAMMA: number = 0.5772156649015329

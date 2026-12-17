@@ -196,3 +196,27 @@ describe('modern Hopfield network', () => {
     )
   })
 })
+
+describe('recall where the energy has no finite value', () => {
+  const patterns = [
+    [1, 1, -1, -1, 1, 1],
+    [-1, 1, 1, -1, -1, 1],
+    [1, -1, 1, 1, -1, -1],
+  ]
+  const start = [1, 1, -1, -1, 1, -1]
+
+  it('completes a pattern at an inverse temperature that overflows the exponential', () => {
+    const memory = denseAssociativeMemory(patterns, { interaction: 'exponential', beta: 1000 })
+    const r = runAlgorithm(hopfieldRecallAlgorithm(memory, start), { maxSteps: 100 })
+    expect(r.state.energy).toBe(Number.NEGATIVE_INFINITY)
+    expect(r.status).toBe('converged')
+    expect(r.state.state).toEqual(patterns[0])
+  })
+
+  it('gives the mean of the patterns at beta = 0', () => {
+    const r = runAlgorithm(modernHopfieldAlgorithm(patterns, start, 0), { maxSteps: 50 })
+    expect(r.status).toBe('converged')
+    for (const [j, v] of r.state.state.entries())
+      expect(v).toBeCloseTo(patterns.reduce((a, p) => a + (p[j] ?? 0), 0) / 3, 12)
+  })
+})
