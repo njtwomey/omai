@@ -6,9 +6,13 @@ Mixture models as traced `Algorithm`s: expectation-maximisation for a Gaussian m
 
 - structure `channels.ts` (file): The typed channels of the Gaussian mixtures. `src/lib/mixture/channels.ts:1` `omai-engine/mixture`
 
+- function `dpMixtureLogJoint`: Log joint of rows and a partition under a Dirichlet process mixture. `src/lib/mixture/bayesian.ts:212` `omai-engine/mixture`
+
 - estimator `bayesianGaussianMixture`: Bayesian Gaussian mixture by variational inference; unused components fade out. `src/lib/mixture/estimators.ts:309` `omai-engine/mixture`
+- estimator `dirichletProcessMixture`: Dirichlet process Gaussian mixture by collapsed Gibbs; clusters inferred. `src/lib/mixture/bayesian.ts:511` `omai-engine/mixture`
 - estimator `gaussianMixture`: Gaussian mixture by EM: predict, predictProba, scoreSamples, bic, aic. `src/lib/mixture/estimators.ts:169` `omai-engine/mixture`
 
+- algorithm `dpMixtureAlgorithm`: Collapsed Gibbs sampler of a Dirichlet process Gaussian mixture. `src/lib/mixture/bayesian.ts:295` `omai-engine/mixture`
 - algorithm `gaussianEmAlgorithm`: Gaussian mixture by EM, stepwise; no estimator wraps it. `src/lib/mixture/gaussian.ts:270` `omai-engine/mixture`
 - algorithm `mixtureOfExpertsAlgorithm`: EM for a mixture of linear experts. `src/lib/mixture/experts.ts:475` `omai-engine/mixture`
 - algorithm `variationalMixtureAlgorithm`: Variational Bayesian Gaussian mixture. `src/lib/mixture/variational.ts:395` `omai-engine/mixture`

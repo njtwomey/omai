@@ -4,7 +4,7 @@
 
 Numerical methods, scipy and numpy.linalg style, one subfolder per topic with an import path of its own: `numerics/linalg` (dense linear algebra: `solve`, `svd`, `eigh`, `qr`), `numerics/sparse` (`csr`, Krylov solvers), `numerics/special` (`gamma`, `erf`), `numerics/quadrature` (`quad`), `numerics/roots`, `numerics/interpolate`, `numerics/fourier` (`fft`), `numerics/polynomial`, `numerics/approximation`, `numerics/convolution`, `numerics/differentiate`, `numerics/geometry`, `numerics/spatial` (nearest-neighbour search) and `numerics/inverse`.
 
-107 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+108 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## numerics/approximation
@@ -134,7 +134,7 @@ Files in `src/lib/numerics/sparse/`; import from `omai-engine/numerics/sparse`. 
 
 - `iterative.ts`: Krylov solvers: CG, BiCGSTAB, GMRES and MINRES with preconditioners. Names: `cg`, `bicgstabAlgorithm`, `gmresAlgorithm`, `minresAlgorithm`
 - `batched-cg.ts`: `batchedCg`, `slqLogdet`
-- `csr.ts`: `csr`
+- `csr.ts`: `columnNeighbours`, `csr`
 - `eigen.ts`: `eigsh`, `arnoldiAlgorithm`, `svdsAlgorithm`
 - `lanczos-steps.ts`: `lanczosAlgorithm`
 - `multigrid.ts`: `multigridAlgorithm`

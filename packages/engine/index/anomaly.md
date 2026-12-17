@@ -2,23 +2,36 @@
 
 # anomaly
 
-Anomaly and outlier detection: the isolation forest and extended isolation forest grown one tree per step on the iterative base, neighbour-based detectors (the local outlier factor, connectivity-based outlier factor and k-nearest-neighbour distance), statistical detectors (classical and robust z-scores, Mahalanobis and the elliptic envelope, PCA reconstruction error and histogram-based outlier scores), and score normalisation, ensemble combination and threshold rules.
+Anomaly and outlier detection: the isolation forest and extended isolation forest grown one tree per step on the iterative base, neighbour-based detectors (the local outlier factor, connectivity-based outlier factor and k-nearest-neighbour distance), statistical detectors (classical and robust z-scores, Mahalanobis and the elliptic envelope, PCA reconstruction error and histogram-based outlier scores), autoencoder reconstruction error, deep SVDD and half-space trees for streams, and score normalisation, ensemble combination and threshold rules.
 
 - structure `channels.ts` (file): The typed channels of the outlier detectors. `src/lib/anomaly/channels.ts:1` `omai-engine/anomaly`
 
 - function `boxLimit`: Box's scaled chi-square limit of the squared prediction error. `src/lib/anomaly/pca-detector.ts:189` `omai-engine/anomaly`
+- function `compareDetectors`: Compare detectors on planted anomalies. `src/lib/anomaly/compare.ts:462` `omai-engine/anomaly`
+- function `detectionCurve`: Precision and recall at every threshold of a detector. `src/lib/anomaly/compare.ts:185` `omai-engine/anomaly`
+- function `detectionScores`: Precision and recall of flags, by row or by event. `src/lib/anomaly/compare.ts:146` `omai-engine/anomaly`
 - function `hotellingChiSquareLimit`: Chi-square limit of Hotelling's T-squared for large samples. `src/lib/anomaly/pca-detector.ts:166` `omai-engine/anomaly`
 - function `hotellingLimit`: Hotelling T-squared control limit for a new observation. `src/lib/anomaly/pca-detector.ts:143` `omai-engine/anomaly`
 - function `jacksonMudholkarLimit`: Jackson-Mudholkar control limit for PCA squared prediction error. `src/lib/anomaly/pca-detector.ts:116` `omai-engine/anomaly`
+- function `reconstructionDetector`: Turn any autoencoder into an anomaly detector. `src/lib/anomaly/autoencoder-detector.ts:118` `omai-engine/anomaly`
 
+- estimator `autoencoderDetector`: Autoencoder anomaly detector: reconstruction error as the score. `src/lib/anomaly/autoencoder-detector.ts:185` `omai-engine/anomaly`
+- estimator `changePointDetector`: Change points of a series as a detector. `src/lib/anomaly/series-detectors.ts:357` `omai-engine/anomaly`
 - estimator `connectivityOutlierFactor`: Connectivity-based outlier factor detector (Tang et al.). `src/lib/anomaly/neighbours.ts:797` `omai-engine/anomaly`
 - estimator `copod`: COPOD outlier detection (the ECOD score). `src/lib/anomaly/marginal-scores.ts:436` `omai-engine/anomaly`
+- estimator `deepSvdd`: Deep SVDD: distance to a centre under a learnt map. `src/lib/anomaly/deep-svdd.ts:325` `omai-engine/anomaly`
 - estimator `ecod`: ECOD: outlier score from per-feature empirical tail probabilities. `src/lib/anomaly/marginal-scores.ts:385` `omai-engine/anomaly`
 - estimator `extendedIsolationForest`: Extended isolation forest with random hyperplane cuts. `src/lib/anomaly/isolation.ts:661` `omai-engine/anomaly`
+- estimator `forecastResidualDetector`: Anomalies in a series from forecast or filter errors. `src/lib/anomaly/forecast-detector.ts:254` `omai-engine/anomaly`
+- estimator `halfSpaceTrees`: Half-space trees anomaly detector for streams. `src/lib/anomaly/half-space-trees.ts:401` `omai-engine/anomaly`
 - estimator `hbos`: Histogram-based outlier score: summed log inverse heights of per-feature histograms. `src/lib/anomaly/marginal-scores.ts:199` `omai-engine/anomaly`
 - estimator `isolationForest`: Isolation forest outlier detector. `src/lib/anomaly/isolation.ts:526` `omai-engine/anomaly`
 - estimator `knnDetector`: Outlier score from the distance to the k nearest neighbours. `src/lib/anomaly/neighbours.ts:1060` `omai-engine/anomaly`
 - estimator `localOutlierFactor`: Local outlier factor. `src/lib/anomaly/neighbours.ts:365` `omai-engine/anomaly`
+- estimator `matrixProfileDetector`: Matrix profile discords as an anomaly detector. `src/lib/anomaly/series-detectors.ts:152` `omai-engine/anomaly`
 - estimator `pcaDetector`: PCA anomaly detector: reconstruction residual and Hotelling T-squared with control limits. `src/lib/anomaly/pca-detector.ts:294` `omai-engine/anomaly`
 
+- algorithm `compareDetectorsAlgorithm`: Judge detectors on planted anomalies, one per step. `src/lib/anomaly/compare.ts:358` `omai-engine/anomaly`
+- algorithm `deepSvddAlgorithm`: Train deep SVDD: rows drawn to a centre by a network. `src/lib/anomaly/deep-svdd.ts:112` `omai-engine/anomaly`
+- algorithm `halfSpaceTreesAlgorithm`: Half-space trees: score a stream against its last window. `src/lib/anomaly/half-space-trees.ts:232` `omai-engine/anomaly`
 - algorithm `lofAlgorithm`: Local outlier factor, stepped. `src/lib/anomaly/neighbours.ts:187` `omai-engine/anomaly`
