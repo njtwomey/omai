@@ -55,7 +55,9 @@ describeAlgorithmChannels([
   algorithmRow(() => C.bistochasticNormalizeAlgorithm(positive), bistochasticNormalizeChannels, 30),
   algorithmRow(() => C.copKMeansAlgorithm(xblobs, exStart(), { mustLink: [[0, 3]] }), copKMeansChannels, 30),
   algorithmRow(() => C.dbscanAlgorithm(xblobs, { eps: 1.5, minSamples: 2 }), dbscanChannels, 60),
-  algorithmRow(() => C.opticsAlgorithm(xblobs, { minSamples: 2, maxEps: 2 }), opticsChannels, 60),
+  algorithmRow(() => C.opticsAlgorithm(xblobs, { minSamples: 2, maxEps: 2 }), opticsChannels, 60, [
+    () => C.opticsAlgorithm(xblobs, { minSamples: 2, maxEps: 2, extraction: { xi: 0.05 } }),
+  ]),
   algorithmRow(() => C.hdbscanAlgorithm(xblobs, { minClusterSize: 3 }), hdbscanChannels, 60),
   algorithmRow(() => C.meanShiftAlgorithm(xblobs, undefined, 3), meanShiftChannels, 60),
   algorithmRow(() => C.affinityPropagationAlgorithm(exSim(), 12), affinityPropagationChannels, 30),
