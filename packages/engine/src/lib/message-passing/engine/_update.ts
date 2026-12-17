@@ -25,7 +25,7 @@ const ALPHA_ITERATIONS = 200
  */
 function alphaProposal(
   g: CompiledGraph,
-  s: EngineSettings,
+  s: Pick<EngineSettings, 'projection'>,
   source: readonly (readonly number[])[],
   e: number,
   alpha: number,
@@ -63,7 +63,7 @@ function alphaProposal(
 
 export function propose(
   g: CompiledGraph,
-  s: EngineSettings,
+  s: Pick<EngineSettings, 'projection'>,
   source: readonly (readonly number[])[],
   e: number,
   memo: Memo = new Map(),

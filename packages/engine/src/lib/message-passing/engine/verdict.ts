@@ -7,6 +7,7 @@ import type { RunStatus } from '../../trace/index.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import { residualUnresolved } from './_cavities.ts'
 import { allFinite, largestOf, lostData, restartDiffers } from './_restart.ts'
+import { propose } from './_update.ts'
 import { beliefOf } from './cavity.ts'
 import type { EngineSettings, MpState } from './state.ts'
 
@@ -26,7 +27,8 @@ export interface MpVerdict {
  * is `converged` with the count in the reason (the stall is not an artifact of its first trajectory: the usual skip of an
  * update with an improper cavity, which leaves that message as it was). A fixed point with a belief that has no density is
  * `failed` with the reason `degenerate`; messages that are not finite are `diverged`; a run that reaches the sweep cap (counted from its last restart) is `completed`.
- * A run of a graph with an observation or a constant that is not a number is `diverged` when it ends, whatever its messages did.
+ * A run of a graph with an observation or a constant that is not a number is `diverged` when it ends, whatever its messages did,
+ * and so is one that left updates out because the density of a factor is not a number.
  *
  * @param g - The compiled graph.
  * @param state - A state of a run.
@@ -40,8 +42,24 @@ export function mpVerdict(
     Partial<Pick<EngineSettings, 'damping' | 'restarts'>>,
 ): MpVerdict {
   const verdict = messageVerdict(g, state, s)
-  if (verdict.status === undefined || !lostData(g)) return verdict
-  return { status: 'diverged', reason: 'an observation or a constant of the graph is not a number' }
+  if (verdict.status === undefined) return verdict
+  if (lostData(g)) return { status: 'diverged', reason: 'an observation or a constant of the graph is not a number' }
+  if (lostFactor(g, state, s)) return { status: 'diverged', reason: 'the density of a factor is not a number' }
+  return verdict
+}
+
+/**
+ * Whether some update cannot be computed because its factor is not a number, whatever it is shown. Asked only of a run
+ * that left updates out: the others have nothing to look for.
+ */
+function lostFactor(g: CompiledGraph, state: MpState, s: Pick<EngineSettings, 'schedule' | 'projection'>): boolean {
+  const unresolved =
+    s.schedule === 'residual' ? residualUnresolved(g, s.projection, state.candidates) : state.unresolved
+  if (unresolved === 0) return false
+  return g.edges.some((_, e) => {
+    const p = propose(g, s, state.messages, e)
+    return p.kind === 'failed' && p.lost === true
+  })
 }
 
 /** The verdict from the messages alone. */

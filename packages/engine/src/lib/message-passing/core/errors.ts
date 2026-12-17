@@ -18,9 +18,13 @@ import { OmaiError } from '../../base/index.ts'
  * @index structure The error of a numerical failure the engine repairs (an improper message), not of a misconfiguration.
  */
 export class ImproperMessageError extends OmaiError {
-  constructor(message: string) {
+  /** Whether no iteration can repair it: the factor itself is not a number. */
+  readonly lost: boolean
+
+  constructor(message: string, lost = false) {
     super('value', message)
     this.name = 'ImproperMessageError'
+    this.lost = lost
   }
 }
 

@@ -27,6 +27,7 @@ Searched first and reused: the case builders, `failureFixture`, `toleranceStop`,
 - **MP-F03.** The change measure had no quantity, the evidence was not tagged `evidence` and the bound not `objective`.
 - **MP-F04.** Structured VMP declared the bound and AMP declared the state evolution and the error on runs that never write them.
 - **MP-F05.** `trueskillThroughTime` left no tape. It takes `tracer`, `policy` and `parent`.
+- **MP-F06.** Numeric EP with a factor whose density is not a number (`clutterEp` on an observation that is not a number) skipped its updates and ended `converged`. It ends `diverged`. A density that is not a number only in part of the line is read as before.
 
 ## 4. Behaviour changes
 
@@ -42,7 +43,7 @@ Results on finite inputs are unchanged: compared case by case before and after, 
 ## 6. Open, for the owner
 
 - **MP-D1.** Should `compileGraph` refuse an observation that is not a number, as it refuses such a parameter?
-- **MP-D2.** An operator whose log density is never a number has its update skipped, and the run ends `converged` with the count in the reason. Should an update that never computes end the run `failed`?
+- **MP-D2.** A factor with no mass under every message it is shown (a log density of minus infinity) has its update skipped, and the run ends `converged` with the count in the reason. Should an update that never computes end the run `failed`?
 - **MP-D3.** A table with negative values is accepted, and the run stalls. Should the operator refuse it, as `discretePrior` does?
 - **MP-D4.** The four contracts declare a snapshot channel that only `runAnytime` writes. Mark it as written sometimes, or take it off the contracts?
 

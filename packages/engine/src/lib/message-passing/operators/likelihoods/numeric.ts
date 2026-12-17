@@ -101,10 +101,22 @@ export function numericOperator(options: NumericOperatorOptions): FactorOperator
       options.rule ??
       (options.column === undefined ? quadratureRule : pairGridRule(options.column(c.params), c.power))
     let t: ReturnType<TiltedRule['moments']>
+    // Whether the density was ever not a number, and ever one, at the points the rule asked about.
+    let nan = false
+    let number = false
+    const logf = (x: readonly number[]): number => {
+      const v = c.power * options.logDensity(x, c.params)
+      if (Number.isNaN(v)) nan = true
+      else number = true
+      return v
+    }
     try {
-      t = rule.moments({ bases, to: c.to, logf: (x) => c.power * options.logDensity(x, c.params) })
+      t = rule.moments({ bases, to: c.to, logf })
     } catch (err) {
-      if (err instanceof ImproperMessageError) throw new ImproperMessageError(`${options.name}: ${err.message}`)
+      // A density that is not a number at every point asked about is a lost factor, not a cavity to wait for: the error
+      // says so, and the run ends `diverged` instead of coming to rest without the factor.
+      if (err instanceof ImproperMessageError)
+        throw new ImproperMessageError(`${options.name}: ${err.message}`, nan && !number)
       if (err instanceof ParameterError) throw new ParameterError(`${options.name}: ${err.message}`)
       throw err
     }

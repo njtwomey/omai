@@ -167,3 +167,34 @@ describe('a run that cannot compute an update does not converge', () => {
     ])
   })
 })
+
+describe('a factor whose density is not a number', () => {
+  // A location with a normal prior and one factor per observation, each given by its log density alone.
+  const site = M.numericOperator({
+    name: 'site',
+    arity: 1,
+    logDensity: ([x], p) => -0.5 * ((p['y'] as number) - (x as number)) ** 2,
+  })
+  const graph = (y: readonly number[]): M.CompiledGraph =>
+    M.compileGraph(
+      {
+        variables: [{ name: 'x', family: { kind: 'gaussian' } }],
+        factors: [M.gaussianPrior('x', 0, 100), ...y.map((v) => ({ operator: 'site', args: ['x'], params: { y: v } }))],
+      },
+      { ...M.defaultOperators(), site },
+    )
+  const rules = [M.quadratureRule, M.gaussHermiteRule(16), M.laplaceRule, M.unscentedRule()]
+
+  it('ends the run diverged under every rule and schedule, not converged without the factor', () => {
+    for (const rule of rules)
+      for (const schedule of ['serial', 'residual'] as const) {
+        const r = runAlgorithm(M.numericEpAlgorithm(graph([1, Number.NaN, 2]), { rule, schedule }), { maxSteps: 400 })
+        expect(r.status, `${rule.name}, ${schedule}`).toBe('diverged')
+      }
+  })
+
+  it('leaves a factor of zero mass as it was: the run converges and counts the update', () => {
+    const r = runAlgorithm(M.numericEpAlgorithm(graph([1, Number.POSITIVE_INFINITY, 2])), { maxSteps: 400 })
+    expect(r.status).toBe('converged')
+  })
+})
