@@ -9,11 +9,19 @@ import { metricFunction } from '../../numerics/geometry/index.ts'
 import { Generator, halton, latinHypercube } from '../../random/index.ts'
 import { fromStorage, toFlat, type Value } from '../../tensor/index.ts'
 import type { Algorithm, StepContext } from '../../trace/index.ts'
-import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
+import {
+  type CandidateTally,
+  type ChannelTable,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  tallyOf,
+} from '../../trace/index.ts'
 import { asPairs, clipInto, constraintValues, finiteBounds } from './_bounds.ts'
 import { defaultLocal } from './_local.ts'
 import {
   configOf,
+  lower,
   noParametersResult,
   observeVector,
   runVector,
@@ -91,12 +99,15 @@ export interface DifferentialEvolutionState extends VectorState {
   /** std(energies) / |mean(energies)|, scipy's convergence measure. */
   readonly convergence: number
   readonly polished: boolean
+  /** The members and trials evaluated, by whether their value was a number: a NaN one never replaces a member. */
+  readonly tally: CandidateTally
 }
 
 function acceptTrial(eT: number, cvT: Float64Array, eO: number, cvO: Float64Array): boolean {
   const fT = cvT.every((v) => v <= 0)
   const fO = cvO.every((v) => v <= 0)
-  if (fT && fO) return eT <= eO
+  // Any value replaces a member that has none, and a trial with none replaces no member that has one.
+  if (fT && fO) return eT <= eO || (Number.isNaN(eO) && !Number.isNaN(eT))
   if (fT && !fO) return true
   if (!fT && cvT.every((v, i) => v <= (cvO[i] ?? 0))) return true
   return false
@@ -106,7 +117,7 @@ function promote(population: Float64Array[], energies: Float64Array, violations:
   let l = -1
   for (let i = 0; i < population.length; i++) {
     if (!(violations[i] as Float64Array).every((v) => v <= 0)) continue
-    if (l < 0 || (energies[i] ?? 0) < (energies[l] ?? 0)) l = i
+    if (l < 0 || lower(energies[i] ?? 0, energies[l] ?? 0)) l = i
   }
   if (l < 0) {
     let best = Number.POSITIVE_INFINITY
@@ -302,7 +313,7 @@ export function differentialEvolutionAlgorithm(
     const cv = violation(x)
     // A local constrained method ends on the boundary up to rounding: accept violations up to 1e-9.
     const feasible = cv.every((v) => v <= 1e-9)
-    if (!(r.fun < s.value && r.status !== 'failed' && inside && feasible))
+    if (!(lower(r.fun, s.value) && r.status !== 'failed' && inside && feasible))
       return { ...s, nfev: s.nfev + r.nfev, polished: true }
     const population = [...s.population]
     population[0] = unscale(x)
@@ -319,6 +330,7 @@ export function differentialEvolutionAlgorithm(
     violations: Float64Array[],
     nfev: number,
     previous: Float64Array,
+    tally: CandidateTally,
   ): Omit<DifferentialEvolutionState, 'stop'> => {
     const allFinite = energies.every(Number.isFinite)
     const { mean, std } = stats(energies)
@@ -336,6 +348,7 @@ export function differentialEvolutionAlgorithm(
       violations,
       convergence: allFinite ? std / (Math.abs(mean) + 2.220446049250313e-16) : Number.POSITIVE_INFINITY,
       polished: false,
+      tally,
     }
   }
 
@@ -385,13 +398,16 @@ export function differentialEvolutionAlgorithm(
         unit[0] = clipInto(unscale(obj.x0), { lower: new Float64Array(n), upper: new Float64Array(n).fill(1) })
       const violations = unit.map((p) => violation(scale(p)))
       let nfev = 0
+      let tally = tallyOf([])
       const energies = Float64Array.from(unit, (p, i) => {
         if (!(violations[i] as Float64Array).every((v) => v <= 0) || nfev >= maxfun) return Number.POSITIVE_INFINITY
         nfev += 1
-        return obj.value(scale(p))
+        const e = obj.value(scale(p))
+        tally = tallyOf([e], tally)
+        return e
       })
       promote(unit, energies, violations)
-      return finish(unit, energies, violations, nfev, scale(unit[0] as Float64Array))
+      return finish(unit, energies, violations, nfev, scale(unit[0] as Float64Array), tally)
     },
     step: (s, ctx) => {
       const rng = new Generator(ctx.key)
@@ -404,12 +420,15 @@ export function differentialEvolutionAlgorithm(
       const violations = [...s.violations]
       let nfev = s.nfev
       let budget = false
+      let tally = s.tally
       const evaluate = (trial: Float64Array): { e: number; cv: Float64Array } => {
         const x = scale(trial)
         const cv = violation(x)
         if (!cv.every((v) => v <= 0)) return { e: Number.POSITIVE_INFINITY, cv }
         nfev += 1
-        return { e: obj.value(x), cv }
+        const e = obj.value(x)
+        tally = tallyOf([e], tally)
+        return { e, cv }
       }
       if (deferred) {
         const trials = population.map((_, c) => mutate(rng, population, c, F))
@@ -443,7 +462,7 @@ export function differentialEvolutionAlgorithm(
           }
         }
       }
-      const next = finish(population, energies, violations, nfev, s.x)
+      const next = finish(population, energies, violations, nfev, s.x, tally)
       const { mean, std } = stats(energies)
       const converged = energies.every(Number.isFinite) && std <= atol + tol * Math.abs(mean)
       if (converged || budget || ctx.t + 1 >= maxGenerations) {
@@ -462,17 +481,17 @@ export function differentialEvolutionAlgorithm(
       }
       return next
     },
-    // Infeasible members have infinite energy, so an infinite value is not divergence here; NaN in every member is.
-    done: (s) => (s.energies.every(Number.isNaN) ? 'diverged' : s.stop?.status),
-    reason: (s, t, status) =>
-      status === 'diverged' && s.energies.every(Number.isNaN)
-        ? 'the objective is not a number anywhere tried'
-        : vectorReason(s, t, status),
+    // Infeasible members have infinite energy, so an infinite value is not divergence here. A run in which no member or
+    // trial had a value is, and the runner says so from the tally.
+    done: (s) => s.stop?.status,
+    reason: vectorReason,
+    tally: (s) => s.tally,
     observe: (s) => {
       const flat = new Float64Array(members * n)
       for (const [k, p] of s.population.entries()) flat.set(scale(p), k * n)
+      const numbered = s.energies.filter((e) => !Number.isNaN(e))
       return observeVector<DifferentialEvolutionChannels>(s, {
-        metrics: { convergence: s.convergence, meanEnergy: stats(s.energies).mean },
+        metrics: { convergence: s.convergence, meanEnergy: stats(numbered).mean },
         tensors: { population: { role: 'state', value: flat, shape: [members, n] } },
       })
     },

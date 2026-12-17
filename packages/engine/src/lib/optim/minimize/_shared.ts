@@ -1,12 +1,14 @@
 // Shared machinery of the vector methods (not exported from the barrel): the common state, trace schema, observation
 // and the runner that turns a final state into a MinimizeResult.
-import { type Json, OmaiError } from '../../base/index.ts'
+import { beats, type Json, OmaiError } from '../../base/index.ts'
 import { dnrm2 } from '../../numerics/linalg/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   channels,
   type MessageChannel,
   type MetricChannel,
+  noneScored,
   type Observation,
   type ObservationOf,
   type RealSteps,
@@ -47,6 +49,20 @@ export interface VectorState {
     /** Set when the method stopped because no further step could be made (see {@link stallStop}). */
     readonly stalled?: true
   }
+  /** For the global methods: the candidates evaluated, by whether their value was a number. */
+  readonly tally?: CandidateTally
+}
+
+/** Whether `a` ranks above `b` when lower is better: a value that is not a number ranks after every number. */
+export const lower = (a: number, b: number): boolean => beats(-a, -b)
+
+/**
+ * The `done` test of the global methods, which pass over a value that is not a number: a best point with no value does
+ * not end the run, and a method that stops having met no value at all has `diverged`.
+ */
+export function globalDone(s: VectorState): ReturnType<typeof vectorDone> {
+  if (s.stop !== undefined) return s.tally !== undefined && noneScored(s.tally) ? 'diverged' : s.stop.status
+  return Number.isNaN(s.value) ? undefined : vectorDone(s)
 }
 
 /** The stop of a method whose gradient test passed: the infinity norm of the gradient at or below its tolerance. */
@@ -304,8 +320,11 @@ export function runVectorState<S extends VectorState>(
     status: out.status,
     converged: out.status === 'converged',
     message:
-      s.stop?.message ??
-      (out.status === 'completed' ? 'maximum number of iterations reached' : `stopped: ${out.status}`),
+      s.tally !== undefined && noneScored(s.tally)
+        ? `no candidate gave a number (${s.tally.nan} tried)`
+        : (s.stop?.message ??
+          (out.status === 'completed' ? 'maximum number of iterations reached' : `stopped: ${out.status}`)),
+    ...(s.tally === undefined ? {} : { tally: s.tally }),
   }
   return { result, state: s }
 }

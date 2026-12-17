@@ -146,6 +146,16 @@ describe('NEAT evolution', () => {
   })
 })
 
+describe('a network that reaches the target fitness', () => {
+  it('ends the run converged: a test was met', () => {
+    const rec = recorder()
+    const r = runAlgorithm(neatAlgorithm({ populationSize: 20, target: 0 }), { maxSteps: 5, seed: 0, tracer: rec })
+    const end = rec.run().events.find((e) => e.type === 'end')
+    expect([r.status, r.state.solved]).toEqual(['converged', true])
+    expect(end).toMatchObject({ status: 'converged', reason: 'the target fitness was reached' })
+  })
+})
+
 describe('a network whose fitness is not a number', () => {
   const run = (fitness: (network: Parameters<typeof xorFitness>[0]) => number) => {
     const rec = recorder()

@@ -25,6 +25,31 @@ function trapezoid(x: readonly number[], f: readonly number[]): number {
   return s
 }
 
+describe('tpeAlgorithm on a loss that is not a number', () => {
+  const half = (p: SpaceValue): number => ((p as number) > 0.6 ? Number.NaN : ((p as number) - 0.3) ** 2)
+
+  it('passes over it, counts it and keeps it out of the model', () => {
+    const { state, status } = runAlgorithm(tpeAlgorithm(half, real(0, 1)), { maxSteps: 40, seed: 0 })
+    expect(status).toBe('completed')
+    expect(state.best).toBeLessThan(0.01)
+    expect(state.incumbent).toBeLessThanOrEqual(0.6)
+    const lost = state.losses.filter(Number.isNaN).length
+    expect(lost).toBeGreaterThan(0)
+    expect(state.tally).toEqual({ succeeded: 40 - lost, nan: lost })
+    expect(state.good.every((g, i) => !g || !Number.isNaN(state.losses[i]))).toBe(true)
+    expect(Number.isNaN(state.threshold)).toBe(false)
+  })
+
+  it('ends diverged when no loss is a number', () => {
+    const { state, status } = runAlgorithm(
+      tpeAlgorithm(() => Number.NaN, real(0, 1)),
+      { maxSteps: 15, seed: 0 },
+    )
+    expect([status, state.best, state.incumbent]).toEqual(['diverged', Number.POSITIVE_INFINITY, undefined])
+    expect(state.tally).toEqual({ succeeded: 0, nan: 15 })
+  })
+})
+
 describe('tpeAlgorithm', () => {
   it('draws at random for the start-up trials, then models the good and bad groups', () => {
     const states: TpeState[] = Array.from(

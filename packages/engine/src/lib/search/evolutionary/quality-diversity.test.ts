@@ -109,3 +109,43 @@ describe('a genome whose fitness is not a number', () => {
     expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'diverged' })
   })
 })
+
+describe('a novelty search in which some candidates are not numbers', () => {
+  const walk = {
+    random: () => 0,
+    mutate: (k: Key, x: number) => x + (normal(k, []).data[0] ?? 0),
+    behaviour: (x: number) => [x],
+  }
+  const run = (problem: Parameters<typeof noveltySearch<number>>[0]) => {
+    const rec = recorder()
+    const r = noveltySearch(problem, { generations: 20, populationSize: 20, k: 5, seed: 0, tracer: rec })
+    return { ...r, end: rec.run().events.find((e) => e.type === 'end') }
+  }
+
+  it('passes over a behaviour that is not a number and counts it', () => {
+    const r = run({ ...walk, behaviour: (x: number) => [x > 0 ? Number.NaN : x] })
+    expect(r.tally.nan).toBeGreaterThan(0)
+    expect(r.tally.succeeded).toBeGreaterThan(0)
+    expect(r.archive.flat().some(Number.isNaN)).toBe(false)
+    expect(r.end).toMatchObject({ status: 'completed' })
+    expect(r.end?.type === 'end' ? r.end.reason : '').toContain('gave a value that is not a number')
+  })
+
+  it('counts a fitness that is not a number, which is never the best', () => {
+    const r = run({ ...walk, fitness: (x: number) => (x > 0 ? Number.NaN : x) })
+    expect(r.tally.nan).toBeGreaterThan(0)
+    expect(r.bestFitness).toBeLessThanOrEqual(0)
+    expect(r.end).toMatchObject({ status: 'completed' })
+  })
+
+  it('ends diverged when no candidate is a number', () => {
+    for (const problem of [
+      { ...walk, behaviour: () => [Number.NaN] },
+      { ...walk, fitness: () => Number.NaN },
+    ]) {
+      const r = run(problem)
+      expect(r.tally).toEqual({ succeeded: 0, nan: 420 })
+      expect(r.end).toMatchObject({ status: 'diverged', reason: 'no candidate gave a number (420 tried)' })
+    }
+  })
+})

@@ -279,6 +279,11 @@ export interface NoveltyState<G> {
   /** The fittest genome seen (by `fitness`, when the problem has one). */
   readonly best: G
   readonly bestFitness: number
+  /**
+   * The genomes evaluated, by whether their behaviour and fitness were numbers. One whose behaviour has a NaN has no
+   * novelty: it is left out of the neighbours and the archive and is no parent while another has a novelty.
+   */
+  readonly tally: CandidateTally
 }
 
 /** A novelty-search problem: random genomes, mutation and a behaviour; fitness is optional (only tracked). */
@@ -294,15 +299,20 @@ function noveltyOf(
   archive: readonly (readonly number[])[],
   k: number,
 ): number[] {
-  const pool = [...behaviours, ...archive]
+  // A behaviour with a NaN is at no distance from anything: it has no novelty and is nobody's neighbour.
+  const placed = behaviours.map((b) => !b.some(Number.isNaN))
+  const pool = [...behaviours.filter((_, i) => placed[i]), ...archive]
   const m = Math.min(k, pool.length - 1)
-  if (m < 1) return behaviours.map(() => 0)
+  if (m < 1) return placed.map((p) => (p ? 0 : Number.NaN))
   // Mean distance to the k nearest others in the population and archive (numerics' brute-force kNearest).
   const near = kNearest(pool as number[][], undefined, m, { excludeSelf: true })
   const dist = toFlat(near.distances)
-  return behaviours.map((_, i) => {
+  let row = 0
+  return placed.map((p) => {
+    if (!p) return Number.NaN
     let s = 0
-    for (let j = 0; j < m; j++) s += dist[i * m + j] ?? 0
+    for (let j = 0; j < m; j++) s += dist[row * m + j] ?? 0
+    row++
     return s / m
   })
 }
@@ -365,15 +375,17 @@ export function noveltySearchAlgorithm<G>(
     const added = behaviours.filter((_, i) => (novelty[i] ?? 0) > threshold)
     let best = s?.best ?? (population[0] as G)
     let bestFitness = s?.bestFitness ?? Number.NEGATIVE_INFINITY
-    for (const g of population) {
+    const values = population.map((g, i) => {
       const f = score(g)
       if (f > bestFitness) {
         best = g
         bestFitness = f
       }
-    }
+      return Number.isNaN(novelty[i]) ? Number.NaN : f
+    })
     const found = s?.found ?? (isGoal === undefined ? null : (population.find((g) => isGoal(g)) ?? null))
-    return { behaviours, novelty, archive: [...archive, ...added], best, bestFitness, found }
+    const tally = tallyOf(values, s?.tally)
+    return { behaviours, novelty, archive: [...archive, ...added], best, bestFitness, found, tally }
   }
   return {
     name: 'novelty-search',
@@ -391,10 +403,14 @@ export function noveltySearchAlgorithm<G>(
     },
     step: (s, ctx) => {
       const d = draws(ctx.key)
+      // Parents come from the genomes that have a novelty, or from all of them while none has.
+      const placed = [...s.novelty.keys()].filter((i) => !Number.isNaN(s.novelty[i]))
+      const parents = placed.length > 0 ? placed : [...s.novelty.keys()]
+      const draw = (): number => parents[d.int(parents.length)] as number
       const children = Array.from({ length: size }, () => {
-        let w = d.int(size)
+        let w = draw()
         for (let t = 1; t < tournament; t++) {
-          const c = d.int(size)
+          const c = draw()
           if ((s.novelty[c] ?? 0) > (s.novelty[w] ?? 0)) w = c
         }
         return problem.mutate(d.key(), s.population[w] as G)
@@ -407,13 +423,17 @@ export function noveltySearchAlgorithm<G>(
       }
     },
     done: (s) => (s.found !== null ? 'converged' : undefined),
-    observe: (s): ObservationOf<NoveltySearchChannels> => ({
-      metrics: {
-        novelty: meanOf(s.novelty),
-        archive: s.archive.length,
-        best: s.bestFitness,
-      },
-    }),
+    tally: (s) => s.tally,
+    observe: (s): ObservationOf<NoveltySearchChannels> => {
+      const numbered = s.novelty.filter((v) => !Number.isNaN(v))
+      return {
+        metrics: {
+          ...(numbered.length === 0 ? {} : { novelty: meanOf(numbered) }),
+          archive: s.archive.length,
+          best: s.bestFitness,
+        },
+      }
+    },
   }
 }
 

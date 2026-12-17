@@ -531,7 +531,7 @@ export function neatAlgorithm(options: NeatOptions = {}): Algorithm<NeatState, N
         ),
       }
     },
-    done: (s) => (s.solved ? 'completed' : undefined),
+    done: (s) => (s.solved ? 'converged' : undefined),
     tally: (s) => s.tally,
     reason: () => 'the target fitness was reached',
   }

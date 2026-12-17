@@ -5,6 +5,7 @@ import { dict, union } from '../../space/index.ts'
 import { toArray } from '../../tensor/index.ts'
 import { pipeline } from '../compose.ts'
 import type { Estimator } from '../estimator.ts'
+import { validationCurve } from './cross-validation.ts'
 import { gridSearchCV, randomizedSearchCV } from './search.ts'
 
 const x = toArray(normal(key(1), [20, 2])) as number[][]
@@ -59,5 +60,27 @@ describe('a search over a space with a solver choice', () => {
     expect(() => gridSearchCV(pipeline([['model', linearModel()]]), nested, data, options)).toThrow(
       /nothing reads 'solver.kind'/,
     )
+  })
+})
+
+describe('a validation curve over a name with a dot', () => {
+  const kinds = [{ kind: 'newton' }, { kind: 'lbfgs' }]
+
+  it('fits each value of a solver given whole, or through a composite to its step', () => {
+    const ran: string[] = []
+    validationCurve(spied(ran), data, 'solver', kinds, options)
+    expect(ran).toEqual(['newton', 'newton', 'lbfgs', 'lbfgs'])
+    const through: string[] = []
+    validationCurve(pipeline([['model', spied(through)]]), data, 'model.solver', kinds, options)
+    expect(through).toEqual(['newton', 'newton', 'lbfgs', 'lbfgs'])
+  })
+
+  it('refuses one that no step takes, rather than scoring every value alike', () => {
+    for (const [estimator, name] of [
+      [linearModel(), 'solver.kind'],
+      [pipeline([['model', linearModel()]]), 'model.solver.kind'],
+    ] as const) {
+      expect(() => validationCurve(estimator, data, name, ['newton'], options)).toThrow(/nothing reads 'solver.kind'/)
+    }
   })
 })

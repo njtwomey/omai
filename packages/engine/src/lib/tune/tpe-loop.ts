@@ -6,12 +6,13 @@
  * compute at each trial.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { nanArgmaxOf } from '../base/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { type Space, type SpaceValue, sample } from '../space/index.ts'
 import { exp, linspace, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   type ChannelTable,
   channels,
   type ObservationOf,
@@ -19,6 +20,7 @@ import {
   stateFromJson,
   stateToJson,
   stepChannels,
+  tallyOf,
 } from '../trace/index.ts'
 import { assemble, type Leaf, leavesOf } from './_leaves.ts'
 import { type ParzenEstimator, parzenLogPdf } from './parzen.ts'
@@ -59,6 +61,8 @@ export interface TpeState {
   /** The smallest loss so far and its configuration (Infinity and undefined before any). */
   readonly best: number
   readonly incumbent: SpaceValue | undefined
+  /** The evaluations, by whether the loss was a number: a NaN one is a failed trial and is never the best. */
+  readonly tally: CandidateTally
 }
 
 /** Options of {@link tpeAlgorithm}: the sampler's options, and the resolution of the densities in the states. */
@@ -123,14 +127,15 @@ export const tpeChannels: ChannelTable<TpeChannels> = {
  * (`marginals`, the exact marginals of the joint estimators), the candidates drawn from l with their scores
  * log l - log g, and the configuration taken next (the candidate with the largest ratio). The proposal is
  * `tpeProposal`, what `tpeSampler` asks a study, so a run here takes the configurations a study with that sampler
- * would. Keys: step t evaluates with `foldIn(stepKey, 0)` and proposes with `foldIn(stepKey, 1)`.
+ * would. An evaluation that returns NaN is a failed trial, as in a study: it is counted in `tally`, the model does not
+ * see it and it is never the best. Keys: step t evaluates with `foldIn(stepKey, 0)` and proposes with
+ * `foldIn(stepKey, 1)`.
  *
  * @param objective - The function to minimise, of a configuration and a key.
  * @param space - The search space.
  * @param options - The sampler's options (start-up draws, candidates, gamma, weights, prior, multivariate) and the
  *   resolution of the densities.
  * @returns The algorithm.
- * @throws OmaiError with code `value` for an objective that returns NaN.
  * @concept tree-structured-parzen-estimator
  * @reference Bergstra, Bardenet, Bengio and Kegl (2011), Algorithms for hyper-parameter optimization, NeurIPS;
  *   Watanabe (2023), Tree-structured Parzen estimator: understanding its algorithm components.
@@ -156,17 +161,23 @@ export function tpeAlgorithm(
   const points = leaves.map((l) => pointsOf(l, resolution))
 
   const propose = (t: number, observations: readonly SpaceValue[], losses: readonly number[], key: Key): TpeState => {
-    const bestIndex = losses.reduce((b, v, i) => (v < (losses[b] ?? Number.POSITIVE_INFINITY) ? i : b), 0)
-    const best = losses.length === 0 ? Number.POSITIVE_INFINITY : (losses[bestIndex] as number)
-    const incumbent = losses.length === 0 ? undefined : observations[bestIndex]
-    const trials: Trial[] = observations.map((params, number) => ({
-      number,
-      params,
-      state: 'complete',
-      values: [losses[number] as number],
-      intermediate: [],
-      source: 'tpe',
-    }))
+    const tally = tallyOf(losses)
+    const bestIndex = nanArgmaxOf(losses.map((v) => -v))
+    const best = bestIndex < 0 ? Number.POSITIVE_INFINITY : (losses[bestIndex] as number)
+    const incumbent = bestIndex < 0 ? undefined : observations[bestIndex]
+    // As in a study, a configuration with no loss is a failed trial, which the model does not see.
+    const trials: Trial[] = observations.map((params, number) => {
+      const loss = losses[number] as number
+      const lost = Number.isNaN(loss)
+      return {
+        number,
+        params,
+        state: lost ? 'failed' : 'complete',
+        values: lost ? [] : [loss],
+        intermediate: [],
+        source: 'tpe',
+      }
+    })
     const proposal = tpeProposal(createStudy(space, { trials }), key, options)
     if (proposal === undefined) {
       return {
@@ -182,6 +193,7 @@ export function tpeAlgorithm(
         random: true,
         best,
         incumbent,
+        tally,
       }
     }
     const below = new Set(proposal.split.below.map((tr) => tr.number))
@@ -225,6 +237,7 @@ export function tpeAlgorithm(
       random: false,
       best,
       incumbent,
+      tally,
     }
   }
 
@@ -246,9 +259,9 @@ export function tpeAlgorithm(
     init: (key) => propose(0, [], [], foldIn(key, 1)),
     step: (s, ctx) => {
       const loss = objective(s.next, foldIn(ctx.key, 0))
-      if (Number.isNaN(loss)) throw new OmaiError('value', 'tpeAlgorithm: the objective returned NaN')
       return propose(s.t + 1, [...s.observations, s.next], [...s.losses, loss], foldIn(ctx.key, 1))
     },
+    tally: (s) => s.tally,
     observe: (s): ObservationOf<TpeChannels> => ({
       metrics: {
         best: s.best,

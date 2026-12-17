@@ -3974,6 +3974,8 @@ the model layer, the inference methods, validation and the benchmark models.
   discrete latents summed out, class posteriors, E[y | x], draws).
 - `engines/engine.ts`: the `InferenceEngine` contract (`name`, `applies(analysis)` returning feasibility, estimated cost,
   quality and a reason; `run`; the posterior form it produces), `QUALITY_RANK`.
+- `engines/_record.ts`: the run of one step that `conjugateInference` and `gaussianInference` write when traced
+  (`importanceInference` writes its own).
 - `engines/enumeration.ts`: exact inference for discrete programs grounded into `pgm` factor graphs (`groundDiscrete`):
   junction-tree marginals, evidence and exact joint draws, the MAP assignment by max-product variable elimination.
 - `engines/conjugate.ts`: closed-form posteriors (`conjugatePosteriors`, `conjugateData`) and predictives

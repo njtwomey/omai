@@ -23,6 +23,9 @@ import {
 
 const start = [0, 1, 2, 3, 4, 5, 6, 7]
 
+// The run's own end, after those of any child runs.
+const endOf = (rec: ReturnType<typeof recorder>) => rec.run().events.findLast((e) => e.type === 'end')
+
 describe('local search on eight queens', () => {
   it('climbs to a local optimum with no better neighbour, never descending', () => {
     const p = queensLocal(8, start)
@@ -157,8 +160,6 @@ describe('a state whose value is not a number', () => {
   const holes = (x: number): number => (x % 3 === 1 ? Number.NaN : x)
   const line = { initial: 0, random: () => 0, neighbours, value: holes }
   const none = { ...line, value: (): number => Number.NaN }
-  // The run's own end, after those of any child runs.
-  const endOf = (rec: ReturnType<typeof recorder>) => rec.run().events.findLast((e) => e.type === 'end')
   const searches = [
     ['steepest', (p: typeof line, tracer: ReturnType<typeof recorder>) => hillClimbing(p, { tracer })],
     [
@@ -232,5 +233,30 @@ describe('a state whose value is not a number', () => {
     }
     expect(localBeamSearch(fork, { k: 1 }).state).toBe(10)
     expect(localBeamSearch(fork, { k: 2 }).state).toBe(2)
+  })
+})
+
+describe('a schedule that runs out', () => {
+  const far = {
+    initial: 0,
+    neighbours: (x: number) => [x - 1, x + 1],
+    value: (x: number) => -Math.abs(x - 300),
+  }
+
+  it.each([
+    ['exponential', exponentialSchedule()],
+    ['geometric', geometricSchedule(2, 0.9)],
+    ['logarithmic', logarithmicSchedule(2, 50)],
+  ])('%s: ends the run completed, a count reached and no test met', (_name, schedule) => {
+    const rec = recorder()
+    const r = simulatedAnnealing(far, { schedule, maxIterations: 1000, tracer: rec, seed: 1 })
+    expect(r.status).toBe('frozen')
+    expect(endOf(rec)).toMatchObject({ status: 'completed', reason: 'the temperature reached zero' })
+  })
+
+  it('does not call a temperature that is not a number a count reached', () => {
+    const rec = recorder()
+    simulatedAnnealing(far, { schedule: () => Number.NaN, tracer: rec })
+    expect(endOf(rec)).toMatchObject({ status: 'stopped' })
   })
 })

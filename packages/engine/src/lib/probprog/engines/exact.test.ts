@@ -13,7 +13,9 @@ import {
 import { lgamma } from '../../numerics/special/index.ts'
 import { key } from '../../random/index.ts'
 import { item, mul, sqrt, take, tensor, toFlat, type Value } from '../../tensor/index.ts'
+import { recorder } from '../../trace/index.ts'
 import { analyse } from '../analysis.ts'
+import { infer } from '../infer.ts'
 import { markov, observe, plate, sample } from '../primitives.ts'
 import { conjugateEngine, conjugateInference } from './conjugate.ts'
 import { enumerationEngine, enumerationPosterior } from './enumeration.ts'
@@ -193,5 +195,70 @@ describe('gaussian engine', () => {
     const g = [1 / 1.25, 0.5 / 1.25]
     expect(toFlat(post.mean('x'))[0]).toBeCloseTo(g[0] ?? 0, 12)
     expect(toFlat(post.mean('x'))[1]).toBeCloseTo(g[1] ?? 0, 12)
+  })
+})
+
+describe('an exact engine under a tracer', () => {
+  const single = (y: number): void => {
+    const m = sample('m', normal(0, 1))
+    observe('y', normal(m, 1), y)
+  }
+  const a = analyse(single, 1)
+  const logZ = logN(1, 0, Math.SQRT2)
+  const names = (rec: ReturnType<typeof recorder>): string[] =>
+    rec.events.flatMap((e) => (e.type === 'run' ? [e.name] : []))
+
+  it.each([
+    ['conjugateInference', (tracer) => conjugateInference(single, 1, a, { tracer })],
+    ['conjugateInference', (tracer) => conjugateEngine().run(single, 1, a, { key: key(0), tracer })],
+    ['gaussianInference', (tracer) => gaussianInference(single, 1, { tracer })],
+    ['gaussianInference', (tracer) => gaussianEngine().run(single, 1, a, { key: key(0), tracer })],
+  ] as [string, (tracer: ReturnType<typeof recorder>) => unknown][])('%s records one step', (name, run) => {
+    const rec = recorder()
+    run(rec)
+    expect(names(rec)).toEqual([name])
+    expect(rec.events.map((e) => e.type)).toEqual(['run', 'metric', 'end'])
+    const metric = rec.events[1]
+    expect(metric?.type === 'metric' ? [metric.name, metric.value] : []).toEqual([
+      'logEvidence',
+      expect.closeTo(logZ, 10),
+    ])
+    expect(rec.events.at(-1)).toMatchObject({ status: 'completed', steps: 1 })
+  })
+
+  it('is a child of the planner run', () => {
+    const rec = recorder()
+    infer(single, 1, { tracer: rec })
+    expect(names(rec)).toEqual(['infer', 'conjugateInference'])
+    const [outer, inner] = rec.events.filter((e) => e.type === 'run')
+    expect(inner).toMatchObject({ parent: outer?.runId })
+  })
+
+  it('records a smoothed chain', () => {
+    const rec = recorder()
+    const chain = (): void => {
+      markov(
+        't',
+        3,
+        (t, x: Value | number) => {
+          const z = sample(`x${t}`, normal(x, 1))
+          observe(`y${t}`, normal(z, 1), t)
+          return z
+        },
+        0 as Value | number,
+      )
+    }
+    const post = gaussianInference(chain, undefined, { method: 'kalman', tracer: rec })
+    expect(rec.events[1]).toMatchObject({ name: 'logEvidence', value: post.logEvidence?.value })
+  })
+
+  it('says when it failed or lost the evidence', () => {
+    const none = recorder()
+    expect(() => gaussianInference(single, 1, { method: 'kalman', tracer: none })).toThrow()
+    expect(none.events.at(-1)).toMatchObject({ type: 'end', status: 'failed' })
+    const lost = recorder()
+    // An infinite observation: the evidence comes out as NaN.
+    conjugateInference(single, Number.POSITIVE_INFINITY, undefined, { tracer: lost })
+    expect(lost.events.at(-1)).toMatchObject({ type: 'end', status: 'diverged', steps: 0 })
   })
 })
