@@ -367,7 +367,9 @@ export function evidenceAlgorithm(
         intervals: intervalsOf(r.mass),
       }
     },
-    done: (s) => (s.used >= evidence.length ? 'converged' : undefined),
+    done: (s) => (s.used >= evidence.length ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'completed' ? `all ${evidence.length} pieces of evidence are combined` : undefined,
     observe: (s) => ({
       metrics: { conflict: s.conflict, totalConflict: s.totalConflict, ignorance: s.mass[whole] ?? 0 },
       messages: [{ kind: 'interval', payload: { intervals: s.intervals } as unknown as Json }],

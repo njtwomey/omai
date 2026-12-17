@@ -158,7 +158,7 @@ export const lempelZivComplexityChannels: ChannelTable<LempelZivComplexityChanne
  * The Lempel-Ziv (1976) complexity of a sequence as a stepped algorithm (the Kaspar-Schuster scan), one phrase per
  * step: the scan compares the current phrase with earlier starting points until a phrase is found that has not
  * occurred before. It logs the position reached, the longest earlier match for the phrase, the phrases so far and their
- * ratio to the symbols consumed, and is done (`converged`) when the sequence is consumed. The state serialises; the
+ * ratio to the symbols consumed, and is done (`completed`) when the sequence is consumed. The state serialises; the
  * normalised complexity is read with {@link lempelZivComplexity}.
  *
  * @param sequence - The symbols (a string is taken character by character).
@@ -223,7 +223,8 @@ export function lempelZivComplexityAlgorithm(sequence: string | Labels): Algorit
       ctx.log('lz/ratio', s.complexity / Math.max(1, Math.min(s.prefix, n)))
       return s
     },
-    done: (s) => (s.finished ? 'converged' : undefined),
+    done: (s) => (s.finished ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${n} symbols are parsed` : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as LzComplexityState,
   }

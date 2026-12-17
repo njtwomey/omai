@@ -154,8 +154,8 @@ export function bayesianOnlineAlgorithm(
       if (ctx.wants('blr/observation')) ctx.log('blr/observation', Float64Array.from([...x, target]))
       return { ...next, before: { mean: s.mean, covariance: s.covariance }, phi: x, y: target }
     },
-    done: (s) => (s.n >= y.length ? 'converged' : undefined),
-    reason: (_s, _t, status) => (status === 'converged' ? `every row is conditioned on (${y.length})` : undefined),
+    done: (s) => (s.n >= y.length ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `every row is conditioned on (${y.length})` : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as BayesianOnlineState,
   }

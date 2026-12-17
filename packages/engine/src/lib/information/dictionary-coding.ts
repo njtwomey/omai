@@ -104,7 +104,7 @@ export const lz77Channels: ChannelTable<Lz77Channels> = {
  * The LZ77 parse (Ziv and Lempel 1977) as a stepped algorithm, one token per step: at the current position find the
  * longest match in the preceding window (overlapping the position if it likes, nearest first among equals), emit
  * (offset, length, next symbol) and move past them. It logs the position, the match length and offset, the tokens so far
- * and their ratio to the symbols consumed, and is done (`converged`) when the input is consumed. The state serialises.
+ * and their ratio to the symbols consumed, and is done (`completed`) when the input is consumed. The state serialises.
  *
  * @param input - The symbols (a string is taken as its UTF-8 bytes).
  * @param options - Window size (default 4096) and longest match (default 255).
@@ -152,7 +152,8 @@ export function lz77Algorithm(input: SymbolInput, options: Lz77Options = {}): Al
       ctx.log('lz/ratio', s.tokens.length / s.position)
       return s
     },
-    done: (s) => (s.position >= xs.length ? 'converged' : undefined),
+    done: (s) => (s.position >= xs.length ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${xs.length} symbols are parsed` : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as Lz77State,
   }

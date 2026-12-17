@@ -240,8 +240,8 @@ export function lmsAlgorithm(
       return { best: start, tried: 0 }
     },
     step: advance,
-    done: (s) => divergedIfNotFinite(s.best.objective) ?? (s.tried >= starts ? 'converged' : undefined),
-    reason: (_s, _t, status) => (status === 'converged' ? `every elemental start is tried (${starts})` : undefined),
+    done: (s) => divergedIfNotFinite(s.best.objective) ?? (s.tried >= starts ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `every elemental start is tried (${starts})` : undefined),
     observe: (s): ObservationOf<LmsChannels> => {
       const r = residualsOf(design, s.best.coef, s.best.intercept)
       const reach = Math.sqrt(s.best.objective) * (1 + 1e-9)

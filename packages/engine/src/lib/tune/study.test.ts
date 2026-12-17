@@ -82,7 +82,7 @@ describe('tune', () => {
       real(0, 1),
       { nTrials: 100, sampler: tpeSampler() },
     )
-    expect(constant.status).toBe('converged')
+    expect(constant.status).toBe('completed')
     expect(constant.study.trials.length).toBe(20)
     expect(() =>
       tune(

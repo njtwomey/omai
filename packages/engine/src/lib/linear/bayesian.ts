@@ -330,8 +330,8 @@ export function bayesianLinearAlgorithm(
       const i = order[s.n] as number
       return bayesianUpdate(s, x.data.subarray(i * p, (i + 1) * p), y[i] ?? 0, prior.beta)
     },
-    done: (s) => (s.n >= order.length ? 'converged' : undefined),
-    reason: (_s, _t, status) => (status === 'converged' ? `every row is conditioned on (${order.length})` : undefined),
+    done: (s) => (s.n >= order.length ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `every row is conditioned on (${order.length})` : undefined),
     observe: (s): ObservationOf<BayesianLinearChannels> => {
       const { variance } = predictiveRows(s, x, prior.beta)
       return {
