@@ -2047,7 +2047,7 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
   of integrated variables N for the Engle-Granger tables; the private `tests/_mackinnon.ts` holds the 1994 surfaces and
   2010 critical values), `kpss`, `runsTest`.
 - `tests/equivalence.ts`: `tost`, `tostProportion`, `tostProportions`.
-- `tests/bayesian.ts`: `bayesFactorTTest` (JZS), `bayesFactorBinomial`, `bayesFactorPearson`, `bayesianAbTest`,
+- `tests/bayesian.ts`: `bayesianSignedRankTest` (two methods over datasets, with a rope), `bayesFactorTTest` (JZS), `bayesFactorBinomial`, `bayesFactorPearson`, `bayesianAbTest`,
   `highestDensityInterval`, `rope`.
 - `tests/sequential.ts`: `sprt` (traced `sprtAlgorithm`, `sprtBernoulli`, `sprtNormal`), `alphaSpending` with
   `spendingFunction`, `alwaysValidPValues`, `msprt`, `confidenceSequence`.
@@ -2098,7 +2098,7 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
 - `shrinkage.ts`: `jamesStein`, `positivePartJamesStein` (targets zero, a vector or the grand mean; SURE) and
   `empiricalBayesNormalMeans` (homoscedastic Efron-Morris, heteroscedastic DerSimonian-Laird moments; the
   heteroscedastic fit is golden-tested against statsmodels `combine_effects`).
-- `normal-means.ts`: `normalMeansPosterior` (posterior mean, variance and inclusion probability of normal means under a
+- `normal-means.ts`: `sure` and `sureSoftThreshold` (Stein's risk estimate), `normalMeansPosterior` (posterior mean, variance and inclusion probability of normal means under a
   Gaussian, Laplace, horseshoe or spike-and-slab prior; the shrinkage profiles of a sparse-signal chapter).
 - `missing.ts`: `missingnessProfile` (columns, rows, patterns) and `littleMcarTest` (Gaussian EM moments, chi-square
   over the pattern means; tested against the closed-form monotone-pattern maximum likelihood, no reference library

@@ -5061,6 +5061,14 @@
       "cases": 5
     },
     {
+      "fixture": "stats/tests/signed_rank.json",
+      "source": "oracle/cases/stats/tests/signed_rank.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 3
+    },
+    {
       "fixture": "stats/tests/timeseries.json",
       "source": "oracle/cases/stats/tests/timeseries.py",
       "reference": {
