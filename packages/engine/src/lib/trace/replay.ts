@@ -11,8 +11,23 @@ import { type Run, RunSchema, type TraceEvent } from './events.ts'
 // payloads and states written by `toJson` hold `$number` tags that are theirs, and stay as they are.
 const TAG = '$nonfinite'
 
-const tagged = (_key: string, value: unknown): unknown =>
-  typeof value === 'number' && !Number.isFinite(value) ? { [TAG]: encodeNumber(value) } : value
+/**
+ * A `JSON.stringify` replacer that keeps NaN and the infinities, which JSON writes as `null`: each becomes the tag
+ * {@link readNonFinite} and {@link parseRun} read back. For a document that holds runs, such as a tape file;
+ * {@link exportRun} applies it to a run.
+ *
+ * @param _key - The key, which does not matter.
+ * @param value - The value under it.
+ * @returns The tag for a number that is not finite, else the value.
+ * @example
+ * ```ts
+ * import { nonFiniteReplacer } from 'omai-engine/trace'
+ * JSON.stringify({ loss: Number.NaN }, nonFiniteReplacer) // => '{"loss":{"$nonfinite":"nan"}}'
+ * ```
+ */
+export function nonFiniteReplacer(_key: string, value: unknown): unknown {
+  return typeof value === 'number' && !Number.isFinite(value) ? { [TAG]: encodeNumber(value) } : value
+}
 
 /** The number a tag stands for, or the value as it is. */
 function numberOf(value: unknown): unknown {
@@ -21,15 +36,26 @@ function numberOf(value: unknown): unknown {
   return typeof token === 'string' && Object.keys(value).length === 1 ? decodeNumber(token) : value
 }
 
-/** A parsed value with every tag read, sharing whatever holds none, so the caller's object is not written into. */
-function untagged(value: unknown): unknown {
+/**
+ * A parsed JSON value with every tag of {@link nonFiniteReplacer} read back as the number it stands for. What holds no
+ * tag is returned as it is, so the value given is not written into.
+ *
+ * @param value - A parsed value.
+ * @returns The value with its numbers.
+ * @example
+ * ```ts
+ * import { readNonFinite } from 'omai-engine/trace'
+ * readNonFinite([{ $nonfinite: '-inf' }, 2]) // => [-Infinity, 2]
+ * ```
+ */
+export function readNonFinite(value: unknown): unknown {
   if (typeof value !== 'object' || value === null) return value
   const read = numberOf(value)
   if (read !== value) return read
   const entries = Object.entries(value)
   let same = true
   const out = entries.map(([key, item]): [string, unknown] => {
-    const next = untagged(item)
+    const next = readNonFinite(item)
     same &&= Object.is(next, item)
     return [key, next]
   })
@@ -51,7 +77,7 @@ function untagged(value: unknown): unknown {
  * ```
  */
 export function exportRun(run: Run): string {
-  return JSON.stringify(run, tagged)
+  return JSON.stringify(run, nonFiniteReplacer)
 }
 
 /**
@@ -71,7 +97,7 @@ export function parseRun(input: unknown): Run {
   const value =
     typeof input === 'string'
       ? (JSON.parse(input, input.includes(TAG) ? (_key, item) => numberOf(item) : undefined) as unknown)
-      : untagged(input)
+      : readNonFinite(input)
   const parsed = RunSchema.safeParse(value)
   if (!parsed.success) throw new OmaiError('schema', `invalid run: ${parsed.error.message}`)
   return parsed.data

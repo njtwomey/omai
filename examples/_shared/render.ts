@@ -4,6 +4,7 @@
  */
 
 import type { Timeline } from 'omai-engine/scene'
+import { nonFiniteReplacer } from 'omai-engine/trace'
 import { encodeGif, timelineFrames } from 'omai-render/animation'
 import { tapeOf } from 'omai-render/producer'
 import * as React from 'react'
@@ -43,8 +44,10 @@ export function renderView<R>(View: (props: { readonly result: R }) => ReactElem
 
 /** A tape as JSON: a session as a `omai.tape/1` file (its method, config and events), a recorder's run as it is. */
 export async function tapeJson(name: string, tape: Tape, title: string): Promise<unknown> {
-  if (!('advance' in tape)) return tape
-  return tapeOf(tape.method.name, [{ label: name, session: tape }], { requests: [], title })
+  const file =
+    'advance' in tape ? await tapeOf(tape.method.name, [{ label: name, session: tape }], { requests: [], title }) : tape
+  // NaN and the infinities as the tags `parseRun` reads: the writer of the file is JSON, which would write `null`.
+  return JSON.parse(JSON.stringify(file, nonFiniteReplacer))
 }
 
 /** A timeline of scenes as GIF bytes, in Node: the engine's rasteriser draws the frames (without text) on white. */
