@@ -36,13 +36,17 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   defineContract,
   onlyWhen,
+  type RealSteps,
   type ScalarSource,
   scalar,
   stateFromJson,
   stepChannel,
+  stepChannels,
+  type TensorSteps,
   type TraceSchema,
   tensor as tensorSource,
   valueTypes,
@@ -199,6 +203,60 @@ export function updateReplayPool(pool: Tensor | null, fresh: Value, size: number
   return where(changed, take(fresh, argmax(latest, 1), 0), pool) as Tensor
 }
 
+/** What {@link cycleGanAlgorithm} writes. */
+export interface CycleGanChannels {
+  readonly 'player/discriminatorA/loss': RealSteps
+  readonly 'player/discriminatorA/gradNorm': RealSteps
+  readonly 'discriminatorA.loss': RealSteps
+  readonly 'player/discriminatorB/loss': RealSteps
+  readonly 'player/discriminatorB/gradNorm': RealSteps
+  readonly 'discriminatorB.loss': RealSteps
+  readonly 'player/generatorAB/loss': RealSteps
+  readonly 'player/generatorAB/gradNorm': RealSteps
+  readonly 'generatorAB.loss': RealSteps
+  readonly 'player/generatorBA/loss': RealSteps
+  readonly 'player/generatorBA/gradNorm': RealSteps
+  readonly 'generatorBA.loss': RealSteps
+  readonly 'schedule/round': RealSteps
+  readonly 'cycle/errorA': RealSteps
+  readonly 'cycle/errorB': RealSteps
+  readonly 'cycle/identityA': RealSteps
+  readonly 'cycle/identityB': RealSteps
+  readonly 'cycle/translatedAB': TensorSteps<'float64'>
+  readonly 'cycle/translatedBA': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link cycleGanAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cycleGanChannels } from 'omai-engine/nn/training'
+ * Object.keys(cycleGanChannels).length // => 19
+ * ```
+ */
+export const cycleGanChannels: ChannelTable<CycleGanChannels> = {
+  'player/discriminatorA/loss': stepChannels.real(cycleGanContract['player/discriminatorA/loss'].description),
+  'player/discriminatorA/gradNorm': stepChannels.real(cycleGanContract['player/discriminatorA/gradNorm'].description),
+  'discriminatorA.loss': stepChannels.real('the loss of player discriminatorA, as the run observes it', 'lower'),
+  'player/discriminatorB/loss': stepChannels.real(cycleGanContract['player/discriminatorB/loss'].description),
+  'player/discriminatorB/gradNorm': stepChannels.real(cycleGanContract['player/discriminatorB/gradNorm'].description),
+  'discriminatorB.loss': stepChannels.real('the loss of player discriminatorB, as the run observes it', 'lower'),
+  'player/generatorAB/loss': stepChannels.real(cycleGanContract['player/generatorAB/loss'].description),
+  'player/generatorAB/gradNorm': stepChannels.real(cycleGanContract['player/generatorAB/gradNorm'].description),
+  'generatorAB.loss': stepChannels.real('the loss of player generatorAB, as the run observes it', 'lower'),
+  'player/generatorBA/loss': stepChannels.real(cycleGanContract['player/generatorBA/loss'].description),
+  'player/generatorBA/gradNorm': stepChannels.real(cycleGanContract['player/generatorBA/gradNorm'].description),
+  'generatorBA.loss': stepChannels.real('the loss of player generatorBA, as the run observes it', 'lower'),
+  'schedule/round': stepChannels.real(cycleGanContract['schedule/round'].description),
+  'cycle/errorA': stepChannels.real(cycleGanContract['cycle/errorA'].description),
+  'cycle/errorB': stepChannels.real(cycleGanContract['cycle/errorB'].description),
+  'cycle/identityA': stepChannels.real('the identity error E |G_BA(a) - a|_1 on a fresh batch of domain A'),
+  'cycle/identityB': stepChannels.real('the identity error E |G_AB(b) - b|_1 on a fresh batch of domain B'),
+  'cycle/translatedAB': stepChannels.float64(cycleGanContract['cycle/translatedAB'].description, 'n', '...'),
+  'cycle/translatedBA': stepChannels.float64(cycleGanContract['cycle/translatedBA'].description, 'n', '...'),
+}
+
 /**
  * A CycleGAN as an alternating run of four players (Zhu et al., 2017): each round updates the discriminator of A, the
  * discriminator of B, the generator A to B and the generator B to A, in that order, on a fresh batch of each domain
@@ -229,7 +287,7 @@ export function updateReplayPool(pool: Tensor | null, fresh: Value, size: number
  * runAlgorithm(alg, { maxSteps: 2, seed: 0 }).state.poolA?.shape // => [16, 2]
  * ```
  */
-export function cycleGanAlgorithm(options: CycleGanOptions): Algorithm<CycleGanState, CycleGanPath> {
+export function cycleGanAlgorithm(options: CycleGanOptions): Algorithm<CycleGanState, keyof CycleGanChannels> {
   const objective = options.objective ?? 'least-squares'
   const cycleWeight = options.cycleWeight ?? 10
   const identityWeight = options.identityWeight ?? 0

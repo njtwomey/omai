@@ -37,16 +37,20 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
   onlyWhen,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
   stepChannel,
+  stepChannels,
   type TraceSchema,
   valueTypes,
   withContract,
@@ -216,11 +220,39 @@ export const metaContract: Contract<MetaState, MetaPath> = defineContract({
 })
 
 // The channels of a run outside a session: the two losses `observe` writes and the contract's paths.
+/** What {@link metaLearnAlgorithm} writes. */
+export interface MetaLearnChannels {
+  readonly queryLoss: RealSteps
+  readonly supportLoss: RealSteps
+  readonly 'meta/queryLoss': RealSteps
+  readonly 'meta/supportLoss': RealSteps
+  readonly 'meta/gradNorm': RealSteps
+  readonly 'meta/epsilon': RealSteps
+}
+
+/**
+ * The channels of {@link metaLearnAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { metaLearnChannels } from 'omai-engine/nn/training'
+ * Object.keys(metaLearnChannels).length // => 6
+ * ```
+ */
+export const metaLearnChannels: ChannelTable<MetaLearnChannels> = {
+  queryLoss: stepChannels.real('the mean loss on the query sets after adapting', 'lower'),
+  supportLoss: stepChannels.real('the mean loss on the support sets before adapting', 'lower'),
+  'meta/queryLoss': stepChannels.real(metaContract['meta/queryLoss'].description, 'lower'),
+  'meta/supportLoss': stepChannels.real(metaContract['meta/supportLoss'].description, 'lower'),
+  'meta/gradNorm': stepChannels.real(metaContract['meta/gradNorm'].description, 'lower'),
+  'meta/epsilon': stepChannels.real(metaContract['meta/epsilon'].description),
+}
+
 const metaSchema = (method: MetaMethod): TraceSchema => {
   const own = channels({
     metrics: {
-      queryLoss: { description: 'the mean loss on the query sets after adapting', direction: 'lower' },
-      supportLoss: { description: 'the mean loss on the support sets before adapting', direction: 'lower' },
+      queryLoss: { description: metaLearnChannels.queryLoss.description, direction: 'lower' },
+      supportLoss: { description: metaLearnChannels.supportLoss.description, direction: 'lower' },
     },
   })
   const schema = withContract(own, metaContract)
@@ -293,7 +325,7 @@ const meanTrees = (trees: readonly Params[]): Params =>
  * metaLearnAlgorithm({ model: new Linear(1, 1), sampleTask: () => ({ support: { x: [[1]], y: [[1]] }, query: { x: [[1]], y: [[1]] } }), iterations: 3 }).name // => 'maml'
  * ```
  */
-export function metaLearnAlgorithm(options: MetaLearnOptions): Algorithm<MetaState, MetaPath> {
+export function metaLearnAlgorithm(options: MetaLearnOptions): Algorithm<MetaState, keyof MetaLearnChannels> {
   const method = options.method ?? 'maml'
   const batch = options.metaBatch ?? 4
   if (batch < 1 || options.iterations < 1) {
@@ -384,7 +416,7 @@ export function metaLearnAlgorithm(options: MetaLearnOptions): Algorithm<MetaSta
     schema: metaSchema(method),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as MetaState,
-    observe: (s) => {
+    observe: (s): ObservationOf<MetaLearnChannels> => {
       const last = s.history[s.history.length - 1]
       return { metrics: last === undefined ? {} : { queryLoss: last.queryLoss, supportLoss: last.supportLoss } }
     },

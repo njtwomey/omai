@@ -31,12 +31,17 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
   withContract,
 } from '../trace/index.ts'
@@ -293,6 +298,34 @@ export interface SmoothingState {
   readonly radius: number
 }
 
+/** What {@link smoothingAlgorithm} writes. */
+export interface SmoothingChannels {
+  readonly pLower: RealSteps
+  readonly radius: RealSteps
+  readonly 'sample/n': RealSteps
+  readonly 'vote/bound': RealSteps
+  readonly 'certify/radius': RealSteps
+  readonly 'vote/counts': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link smoothingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { smoothingChannels } from 'omai-engine/nn'
+ * Object.keys(smoothingChannels).length // => 6
+ * ```
+ */
+export const smoothingChannels: ChannelTable<SmoothingChannels> = {
+  pLower: stepChannels.real('the lower bound on the selected class’s probability', 'higher'),
+  radius: stepChannels.real('the certified radius', 'higher'),
+  'sample/n': stepChannels.real(smoothingContract['sample/n'].description),
+  'vote/bound': stepChannels.real(smoothingContract['vote/bound'].description),
+  'certify/radius': stepChannels.real(smoothingContract['certify/radius'].description),
+  'vote/counts': stepChannels.float64(smoothingContract['vote/counts'].description, 'k'),
+}
+
 /**
  * Randomised smoothing as a stepped algorithm: the top class is selected from `nSelect` samples at the start, then each
  * step draws `perStep` more noisy samples and tightens the Clopper-Pearson bound and the radius, which the run logs
@@ -323,7 +356,7 @@ export function smoothingAlgorithm(
     readonly perStep?: number
     readonly steps?: number
   },
-): Algorithm<SmoothingState, SmoothingPath> {
+): Algorithm<SmoothingState, keyof SmoothingChannels> {
   const perStep = options.perStep ?? 100
   const steps = options.steps ?? 10
   const alpha = options.alpha ?? 0.001
@@ -359,15 +392,15 @@ export function smoothingAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          pLower: { description: 'the lower bound on the selected class’s probability', direction: 'higher' },
-          radius: { description: 'the certified radius', direction: 'higher' },
+          pLower: { description: smoothingChannels.pLower.description, direction: 'higher' },
+          radius: { description: smoothingChannels.radius.description, direction: 'higher' },
         },
       }),
       smoothingContract,
     ),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SmoothingState,
-    observe: (s) => ({ metrics: { pLower: s.pLower, radius: s.radius } }),
+    observe: (s): ObservationOf<SmoothingChannels> => ({ metrics: { pLower: s.pLower, radius: s.radius } }),
   }
 }
 

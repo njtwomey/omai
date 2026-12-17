@@ -34,7 +34,16 @@ import {
   type Value,
   zeros,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+} from '../../trace/index.ts'
 import { normalInit } from '../init.ts'
 import { initKey, Module, type Params } from '../module/module.ts'
 
@@ -409,6 +418,34 @@ export type CdPath =
 
 const asParams = (s: CdState): Params => ({ weight: s.weight, vbias: s.vbias, hbias: s.hbias })
 
+/** What {@link contrastiveDivergenceAlgorithm} writes. */
+export interface ContrastiveDivergenceChannels {
+  readonly 'train/reconstructionError': RealSteps
+  readonly 'train/freeEnergy': RealSteps
+  readonly 'train/freeEnergyGap': RealSteps
+  readonly 'train/logPartition': RealSteps
+  readonly 'model/filters': TensorSteps<'float64'>
+  readonly 'chain/samples': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link contrastiveDivergenceAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { contrastiveDivergenceChannels } from 'omai-engine/nn/blocks'
+ * Object.keys(contrastiveDivergenceChannels).length // => 6
+ * ```
+ */
+export const contrastiveDivergenceChannels: ChannelTable<ContrastiveDivergenceChannels> = {
+  'train/reconstructionError': stepChannels.real('mean squared reconstruction error of the batch', 'lower'),
+  'train/freeEnergy': stepChannels.real('mean free energy of the batch', 'lower'),
+  'train/freeEnergyGap': stepChannels.real('held-out minus training mean free energy'),
+  'train/logPartition': stepChannels.real('the exact log partition function (tiny machines)'),
+  'model/filters': stepChannels.float64('the weights, one column per hidden unit', 'visible', 'hidden'),
+  'chain/samples': stepChannels.float64("the chains' visible samples", 'batch', 'visible'),
+}
+
 /**
  * Train an RBM by contrastive divergence (Hinton 2002) or persistent CD (Tieleman 2008), one minibatch per step: the
  * positive statistics of the batch minus the negative statistics of a Gibbs chain (restarted at the data for CD,
@@ -433,7 +470,7 @@ const asParams = (s: CdState): Params => ({ weight: s.weight, vbias: s.vbias, hb
 export function contrastiveDivergenceAlgorithm(
   data: TensorLike,
   options: ContrastiveDivergenceOptions,
-): Algorithm<CdState> {
+): Algorithm<CdState, keyof ContrastiveDivergenceChannels> {
   const x = asTensor(data) as Tensor
   if (x.shape.length !== 2) throw new OmaiError('shape', 'contrastiveDivergenceAlgorithm: data must be [N, v]')
   const [n, nv] = x.shape as [number, number]
@@ -454,18 +491,33 @@ export function contrastiveDivergenceAlgorithm(
     schema: channels({
       metrics: {
         'train/reconstructionError': {
-          description: 'mean squared reconstruction error of the batch',
+          description: contrastiveDivergenceChannels['train/reconstructionError'].description,
           direction: 'lower',
         },
-        'train/freeEnergy': { description: 'mean free energy of the batch', direction: 'lower' },
+        'train/freeEnergy': {
+          description: contrastiveDivergenceChannels['train/freeEnergy'].description,
+          direction: 'lower',
+        },
         ...(validation === undefined
           ? {}
-          : { 'train/freeEnergyGap': { description: 'held-out minus training mean free energy' } }),
-        ...(exact ? { 'train/logPartition': { description: 'the exact log partition function (tiny machines)' } } : {}),
+          : {
+              'train/freeEnergyGap': { description: contrastiveDivergenceChannels['train/freeEnergyGap'].description },
+            }),
+        ...(exact
+          ? { 'train/logPartition': { description: contrastiveDivergenceChannels['train/logPartition'].description } }
+          : {}),
       },
       tensors: {
-        'model/filters': { role: 'param', description: 'the weights, one column per hidden unit', shape: [nv, nh] },
-        'chain/samples': { role: 'state', description: "the chains' visible samples", shape: ['batch', nv] },
+        'model/filters': {
+          role: 'param',
+          description: contrastiveDivergenceChannels['model/filters'].description,
+          shape: [nv, nh],
+        },
+        'chain/samples': {
+          role: 'state',
+          description: contrastiveDivergenceChannels['chain/samples'].description,
+          shape: ['batch', nv],
+        },
       },
     }),
     init: (key) => ({
@@ -516,7 +568,7 @@ export function contrastiveDivergenceAlgorithm(
       (t > 0 ? divergedIfNotFinite(s.reconstructionError, s.freeEnergy) : undefined) ??
       (options.steps !== undefined && t >= options.steps ? 'completed' : undefined),
     reason: (_s, t, status) => (status === 'completed' ? `all ${t} updates done` : undefined),
-    observe: (s, t) => {
+    observe: (s, t): ObservationOf<ContrastiveDivergenceChannels> => {
       const params = asParams(s)
       // No batch before the first update: its error and free energy are left out rather than written as NaN.
       const metrics: Record<string, number> =

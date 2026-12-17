@@ -9,7 +9,16 @@
 import type { Json } from '../../base/index.ts'
 import { asTensor, isValue, type Value } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
-import { stateFromJson, stateToJson } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type RealSteps,
+  type Stepped,
+  stateFromJson,
+  stateToJson,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../../trace/index.ts'
 import { type DecodeState, decodingAlgorithm, type GenerateOptions } from '../decoding/index.ts'
 import type { LanguageModel, TokenBatch, Tokenizer } from '../language-model.ts'
 import type { Params } from '../module/module.ts'
@@ -61,6 +70,36 @@ export function sequenceLanguageModel(
   }
 }
 
+/** One record of the `token` channel. */
+export type ChosenToken = { readonly id: number; readonly text: string }
+
+/** What {@link generationAlgorithm} writes. */
+export interface GenerationChannels {
+  readonly logprob: RealSteps
+  readonly entropy: RealSteps
+  readonly totalLogprob: RealSteps
+  readonly token: Stepped<readonly ChosenToken[]>
+}
+
+/**
+ * The channels of {@link generationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { generationChannels } from 'omai-engine/nn/blocks'
+ * Object.keys(generationChannels) // => ['logprob', 'entropy', 'totalLogprob', 'token']
+ * ```
+ */
+export const generationChannels: ChannelTable<GenerationChannels> = {
+  logprob: stepChannels.real("the model's log-probability of the chosen token"),
+  entropy: stepChannels.real('entropy of the processed next-token distribution'),
+  totalLogprob: stepChannels.real('log-probability of the generated text so far'),
+  token: stepChannel(
+    'the chosen token (id and text)',
+    valueTypes.record({ id: valueTypes.integer(), text: valueTypes.text() }),
+  ),
+}
+
 /**
  * Generation as a traced algorithm, one token per step, whose state is the tokens so far and the model's state; it
  * serialises (the state tensors go to JSON), so a run can be checkpointed and resumed. The tokens it chooses and their
@@ -84,7 +123,7 @@ export function generationAlgorithm(
   params: Params | undefined,
   prompt: readonly number[],
   options: GenerateOptions = {},
-): Algorithm<DecodeState> {
+): Algorithm<DecodeState, keyof GenerationChannels> {
   const base = decodingAlgorithm(sequenceLanguageModel(model, params ?? model.params), prompt, options)
   return {
     ...base,

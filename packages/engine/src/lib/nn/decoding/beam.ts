@@ -6,7 +6,19 @@
  */
 
 import { type Json, maxOf, OmaiError } from '../../base/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../../trace/index.ts'
 import type { LanguageModel } from '../language-model.ts'
 import { chain, eosOf, promptIds, scoreNext } from './_shared.ts'
 import type { TokenConstraint } from './constraints.ts'
@@ -106,6 +118,32 @@ export interface BeamState {
 const gnmt = (logprob: number, length: number, alpha: number): number =>
   alpha === 0 ? logprob : logprob / ((5 + length) / 6) ** alpha
 
+/** One record of the `beams` channel. */
+export type LiveBeams = readonly { readonly tokens: readonly number[]; readonly score: number }[]
+
+/** What {@link beamSearchAlgorithm} writes. */
+export interface BeamSearchChannels {
+  readonly bestScore: RealSteps
+  readonly beams: Stepped<readonly LiveBeams[]>
+}
+
+/**
+ * The channels of {@link beamSearchAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { beamSearchChannels } from 'omai-engine/nn/decoding'
+ * Object.keys(beamSearchChannels) // => ['bestScore', 'beams']
+ * ```
+ */
+export const beamSearchChannels: ChannelTable<BeamSearchChannels> = {
+  bestScore: stepChannels.real('score of the best live hypothesis'),
+  beams: stepChannel(
+    'the live hypotheses and their scores',
+    valueTypes.list(valueTypes.record({ tokens: valueTypes.list(valueTypes.integer()), score: valueTypes.real() })),
+  ),
+}
+
 /**
  * Beam search as a traced {@link Algorithm}: keep the beamWidth most likely partial sequences, extend each by every
  * token, retire hypotheses that emit the end-of-sequence token, and rank by GNMT's length-normalised score. Each step
@@ -135,7 +173,7 @@ export function beamSearchAlgorithm(
   lm: LanguageModel,
   prompt: readonly number[] | string,
   options: BeamSearchOptions = {},
-): Algorithm<BeamState> {
+): Algorithm<BeamState, keyof BeamSearchChannels> {
   const start = promptIds(lm, prompt)
   const width = options.beamWidth ?? 4
   const maxNew = options.maxNewTokens ?? 16
@@ -159,9 +197,9 @@ export function beamSearchAlgorithm(
     name: 'beamSearch',
     config: { beamWidth: width, maxNewTokens: maxNew, lengthPenalty: alpha } as Json,
     schema: channels({
-      metrics: { bestScore: { description: 'score of the best live hypothesis' } },
+      metrics: { bestScore: { description: beamSearchChannels.bestScore.description } },
       messages: {
-        beams: { description: 'the live hypotheses and their scores' },
+        beams: { description: beamSearchChannels.beams.description },
         ...(recorded ? { tree: { description: 'the candidates of the step, kept or pruned' } } : {}),
       },
     }),
@@ -257,7 +295,9 @@ export function beamSearchAlgorithm(
       if (s.live.length > 0) return `the length limit of ${maxNew} new tokens was reached`
       return s.done.length > 0 ? 'every hypothesis has ended' : 'no token is allowed'
     },
-    observe: (s) => ({ metrics: s.live.length === 0 ? {} : { bestScore: maxOf(s.live.map((b) => b.score)) } }),
+    observe: (s): ObservationOf<BeamSearchChannels> => ({
+      metrics: s.live.length === 0 ? {} : { bestScore: maxOf(s.live.map((b) => b.score)) },
+    }),
     snapshot: (s) => (s.tree === undefined ? s : { ...s, tree: [...s.tree] }),
   }
 }

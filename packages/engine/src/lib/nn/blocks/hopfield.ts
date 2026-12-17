@@ -26,7 +26,18 @@ import {
   transpose,
   type Value,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, toleranceStop } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+} from '../../trace/index.ts'
 import { normalInit } from '../init.ts'
 import { initKey, Module, type Params } from '../module/module.ts'
 
@@ -228,6 +239,35 @@ const isStable = (memory: AssociativeMemory, s: ArrayLike<number>): boolean => {
   return true
 }
 
+/** What {@link hopfieldRecallAlgorithm} writes. */
+export interface HopfieldRecallChannels {
+  readonly 'recall/energy': RealSteps
+  readonly 'recall/overlap': RealSteps
+  readonly 'recall/flips': CountSteps
+  readonly 'recall/change': RealSteps
+  readonly 'recall/state': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link hopfieldRecallAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { hopfieldRecallChannels } from 'omai-engine/nn/blocks'
+ * Object.keys(hopfieldRecallChannels).length // => 5
+ * ```
+ */
+export const hopfieldRecallChannels: ChannelTable<HopfieldRecallChannels> = {
+  'recall/energy': stepChannels.real('the energy of the network', 'lower'),
+  'recall/overlap': stepChannels.real('the largest overlap with a stored pattern', 'higher'),
+  'recall/flips': stepChannels.integer('updates that changed a unit so far'),
+  'recall/change': stepChannels.real(
+    'units changed by this update (the run stops once 6 updates in a row change none)',
+    'lower',
+  ),
+  'recall/state': stepChannels.float64('the state of the units', 'units'),
+}
+
 /**
  * Recall from a corrupted pattern, one asynchronous update per step: a unit (in sweeps or at random) takes the value
  * that lowers the energy, so the energy never rises and the run ends at a fixed point (a stored pattern, its mirror or
@@ -251,7 +291,7 @@ export function hopfieldRecallAlgorithm(
   memory: AssociativeMemory,
   start: TensorLike,
   options: HopfieldRecallOptions = {},
-): Algorithm<HopfieldRecallState> {
+): Algorithm<HopfieldRecallState, keyof HopfieldRecallChannels> {
   const initial = toFlat(asTensor(start))
   if (initial.length !== memory.size) throw new OmaiError('shape', 'hopfieldRecallAlgorithm: start has the wrong size')
   const stored = options.patterns === undefined ? undefined : asTensor(options.patterns)
@@ -274,16 +314,22 @@ export function hopfieldRecallAlgorithm(
     config: { order, size: n },
     schema: channels({
       metrics: {
-        'recall/energy': { description: 'the energy of the network', direction: 'lower', quantity: 'objective' },
-        'recall/overlap': { description: 'the largest overlap with a stored pattern', direction: 'higher' },
-        'recall/flips': { description: 'updates that changed a unit so far' },
+        'recall/energy': {
+          description: hopfieldRecallChannels['recall/energy'].description,
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        'recall/overlap': { description: hopfieldRecallChannels['recall/overlap'].description, direction: 'higher' },
+        'recall/flips': { description: hopfieldRecallChannels['recall/flips'].description },
         'recall/change': {
           description: `units changed by this update (the run stops once ${n} updates in a row change none)`,
           direction: 'lower',
           quantity: 'change',
         },
       },
-      tensors: { 'recall/state': { role: 'state', description: 'the state of the units', shape: [n] } },
+      tensors: {
+        'recall/state': { role: 'state', description: hopfieldRecallChannels['recall/state'].description, shape: [n] },
+      },
     }),
     init: () => ({ state: initial, energy: memory.energy(initial), quiet: 0, flips: 0 }),
     step: (s, ctx) => {
@@ -296,7 +342,7 @@ export function hopfieldRecallAlgorithm(
     done: (s) => divergedIfNotFinite(s.energy) ?? (s.quiet >= n && isStable(memory, s.state) ? 'converged' : undefined),
     reason: (_s, _t, status) =>
       status === 'converged' ? `no unit changed in ${n} updates and the state is stable` : undefined,
-    observe: (s, t) => {
+    observe: (s, t): ObservationOf<HopfieldRecallChannels> => {
       const metrics: Record<string, number> = { 'recall/energy': s.energy, 'recall/flips': s.flips }
       // A quiet count of zero after an update says that the update changed its unit.
       if (t > 0) metrics['recall/change'] = s.quiet === 0 ? 1 : 0
@@ -367,6 +413,30 @@ export interface ModernHopfieldState {
   readonly change: number
 }
 
+/** What {@link modernHopfieldAlgorithm} writes. */
+export interface ModernHopfieldChannels {
+  readonly 'recall/energy': RealSteps
+  readonly 'recall/overlap': RealSteps
+  readonly 'recall/change': RealSteps
+  readonly 'recall/state': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link modernHopfieldAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { modernHopfieldChannels } from 'omai-engine/nn/blocks'
+ * Object.keys(modernHopfieldChannels).length // => 4
+ * ```
+ */
+export const modernHopfieldChannels: ChannelTable<ModernHopfieldChannels> = {
+  'recall/energy': stepChannels.real('the energy of the network', 'lower'),
+  'recall/overlap': stepChannels.real('the largest cosine with a stored pattern', 'higher'),
+  'recall/change': stepChannels.real('the largest change of a coordinate in this step', 'lower'),
+  'recall/state': stepChannels.float64('the retrieved state', 'units'),
+}
+
 /**
  * Retrieval in the modern Hopfield network as a stepped algorithm: each step applies {@link modernHopfieldUpdate} to
  * the state, until it stops moving. The energy and the overlap (cosine) with the nearest stored pattern are on the
@@ -391,7 +461,7 @@ export function modernHopfieldAlgorithm(
   start: TensorLike,
   beta = 1,
   tolerance = 1e-9,
-): Algorithm<ModernHopfieldState> {
+): Algorithm<ModernHopfieldState, keyof ModernHopfieldChannels> {
   const x = asTensor(patterns)
   const initial = toFlat(asTensor(start))
   const energyOf = (s: readonly number[]): number => toFlat(modernHopfieldEnergy(x, s, beta))[0] as number
@@ -416,15 +486,25 @@ export function modernHopfieldAlgorithm(
     config: { beta, tolerance },
     schema: channels({
       metrics: {
-        'recall/energy': { description: 'the energy of the network', direction: 'lower', quantity: 'objective' },
-        'recall/overlap': { description: 'the largest cosine with a stored pattern', direction: 'higher' },
+        'recall/energy': {
+          description: modernHopfieldChannels['recall/energy'].description,
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        'recall/overlap': { description: modernHopfieldChannels['recall/overlap'].description, direction: 'higher' },
         'recall/change': {
-          description: 'the largest change of a coordinate in this step',
+          description: modernHopfieldChannels['recall/change'].description,
           direction: 'lower',
           quantity: 'change',
         },
       },
-      tensors: { 'recall/state': { role: 'state', description: 'the retrieved state', shape: [initial.length] } },
+      tensors: {
+        'recall/state': {
+          role: 'state',
+          description: modernHopfieldChannels['recall/state'].description,
+          shape: [initial.length],
+        },
+      },
     }),
     init: () => ({ state: initial, energy: energyOf(initial), change: Infinity }),
     step: (s) => {
@@ -440,7 +520,7 @@ export function modernHopfieldAlgorithm(
       status === 'converged'
         ? toleranceStop('the largest change of a coordinate fell to its tolerance', s.change, tolerance)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<ModernHopfieldChannels> => ({
       metrics: {
         'recall/energy': s.energy,
         'recall/overlap': cosineBest(s.state),

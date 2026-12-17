@@ -9,7 +9,17 @@
 import { allFinite, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey, normal } from '../random/index.ts'
 import { add, mul, ravel, type Tensor, tensor, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, type StepContext } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  type StepContext,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import type { Params } from './module/module.ts'
 
 /** The moments SWAG keeps: how many iterates, their mean and mean square, and the last deviations from the mean. */
@@ -197,6 +207,30 @@ export interface SwagRunState {
   readonly swag: SwagState
 }
 
+/** What {@link swagAlgorithm} writes. */
+export interface SwagChannels {
+  readonly 'swag/collected': RealSteps
+  readonly 'swag/rank': RealSteps
+  readonly 'swag/mean': TensorSteps<'float64'>
+  readonly 'swag/deviations': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link swagAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { swagChannels } from 'omai-engine/nn'
+ * Object.keys(swagChannels) // => ['swag/collected', 'swag/rank', 'swag/mean', 'swag/deviations']
+ * ```
+ */
+export const swagChannels: ChannelTable<SwagChannels> = {
+  'swag/collected': stepChannels.real('iterates collected so far'),
+  'swag/rank': stepChannels.real('deviation columns held'),
+  'swag/mean': stepChannels.float64('the SWA mean of the iterates', 'd'),
+  'swag/deviations': stepChannels.float64('the deviation matrix, one column per kept iterate', 'd', 'k'),
+}
+
 /**
  * Collect SWAG moments along a training trajectory: each step advances the optimiser, and after the burn-in every
  * `collectEvery` steps the iterate goes into the moments. The mean, the deviation matrix and the number collected are
@@ -216,7 +250,10 @@ export interface SwagRunState {
  * runAlgorithm(swagAlgorithm(walk, { burnIn: 2 }), { maxSteps: 6 }).state.swag.count // => 4
  * ```
  */
-export function swagAlgorithm(trajectory: SwagTrajectory, options: SwagAlgorithmOptions): Algorithm<SwagRunState> {
+export function swagAlgorithm(
+  trajectory: SwagTrajectory,
+  options: SwagAlgorithmOptions,
+): Algorithm<SwagRunState, keyof SwagChannels> {
   const every = options.collectEvery ?? 1
   const rank = options.rank ?? 20
   const dimOf = (p: Params): number => ravel(p).flat.length
@@ -225,14 +262,14 @@ export function swagAlgorithm(trajectory: SwagTrajectory, options: SwagAlgorithm
     config: { burnIn: options.burnIn, collectEvery: every, rank },
     schema: channels({
       metrics: {
-        'swag/collected': { description: 'iterates collected so far' },
-        'swag/rank': { description: 'deviation columns held' },
+        'swag/collected': { description: swagChannels['swag/collected'].description },
+        'swag/rank': { description: swagChannels['swag/rank'].description },
       },
       tensors: {
-        'swag/mean': { role: 'state', description: 'the SWA mean of the iterates', shape: ['d'] },
+        'swag/mean': { role: 'state', description: swagChannels['swag/mean'].description, shape: ['d'] },
         'swag/deviations': {
           role: 'state',
-          description: 'the deviation matrix, one column per kept iterate',
+          description: swagChannels['swag/deviations'].description,
           shape: ['d', 'k'],
         },
       },
@@ -249,7 +286,7 @@ export function swagAlgorithm(trajectory: SwagTrajectory, options: SwagAlgorithm
       return { params, swag: collect ? swagCollect(s.swag, flat) : s.swag }
     },
     done: (s) => divergedIfNotFinite(ravel(s.params).flat),
-    observe: (s) => {
+    observe: (s): ObservationOf<SwagChannels> => {
       const k = s.swag.deviations.length
       const d = s.swag.mean.length
       const matrix = new Float64Array(d * k)
