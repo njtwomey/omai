@@ -379,7 +379,24 @@ const simulated = (factor: number) =>
     simulate: (t, k) => mul(add(t, noise(k, [t.shape[0] ?? 0, 2])), factor),
   })
 
+// The log-likelihoods of a series under 30 draws; a value that is not finite makes every forecast impossible.
+const series = (bad: number) =>
+  validation.leaveFutureOutMethod({
+    observations: 10,
+    minObservations: 4,
+    refit: (cutoff, k) => add(noise(k, [30, 10], { scale: 0.1 }), cutoff < 10 ? bad : 0),
+  })
+
 const wrapped: readonly ObservableCase[] = [
+  methodRow(
+    'simulation',
+    'leaveFutureOutMethod',
+    (bad: number) => series(bad),
+    -1,
+    Number.NEGATIVE_INFINITY,
+    {},
+    { steps: 4 },
+  ),
   methodRow(
     'trainer',
     'neuralPosteriorMethod',

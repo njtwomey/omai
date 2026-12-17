@@ -4424,6 +4424,14 @@ library code with no clock and no file system.
   made of); `sbc-method.ts`: `sbcMethod`, the same as a steppable, resumable method (a step is one replication, the tape has
   `sbc/replications`, the state the ranks, `result(state)` the tests from the tenth replication on), so a page runs it within a
   time budget with `runAnytimeAsync` and shows the rank histograms fill in; `geweke.ts`: `gewekeTest` of a transition kernel's joint distribution.
+- Checks of a fitted model, against ArviZ (`fixtures/probprog/validation/model_checks.json`): `loo-pit.ts`: `looPit`,
+  the leave-one-out probability integral transform of each observation with its Pareto k; `lfo.ts`: leave-future-out
+  cross-validation of a time series (`leaveFutureOut`; `leaveFutureOutMethod` steps one forecast origin at a time, with
+  the score, the Pareto k and the refits on the tape), exact or with one fit carried forward by PSIS, its estimate an
+  `ElpdEstimate` so `compareModels` takes it; `r-squared.ts`: `bayesianR2` and `residualR2`, one value per posterior
+  draw; `power-scaling.ts`: `powerScaleSensitivity` of each quantity to the prior and to the likelihood by
+  cumulative Jensen-Shannon distance, with `powerScaleDensities` reading both densities off a program; `_weights.ts`,
+  the smoothed importance weights they share.
 - `runner.ts`: `Campaign` (a named check with a budget that scales), `runCampaigns`, `campaignMarkdown`.
   `campaigns.ts`: `validationCampaigns`: `sbc/nuts-conjugate`, `sbc/svi-normal-guide`, `sbc/nuts-hierarchical`, two
   deliberately wrong guides that must fail calibration (`sbc/wrong-guide-delta`, `sbc/wrong-guide-narrow`),
