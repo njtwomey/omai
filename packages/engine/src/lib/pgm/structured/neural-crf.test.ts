@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkPrimitive } from '../../autodiff/index.ts'
+import { checkPrimitive, grad } from '../../autodiff/index.ts'
 import { key, normal } from '../../random/index.ts'
 import { item, sum, tensor, toArray, toFlat, type Value } from '../../tensor/index.ts'
 import { forwardBackward } from '../inference/chain.ts'
@@ -271,5 +271,33 @@ describe('initial parameters', () => {
     const p = neuralCrfParameters(5, key(2))
     expect(p.transitions.shape).toEqual([5, 5])
     expect(Math.max(...toFlat(p.startTransitions).map(Math.abs))).toBeLessThan(0.1)
+  })
+})
+
+describe('a tag that no move reaches', () => {
+  // Every transition into tag 1, and starting in it, is forbidden. exp(-1e4) is 0 in double precision, so the same
+  // parameters with -1e4 in place of -Infinity give the same log-likelihood and the gradient it must have.
+  const barred = (no: number): NeuralCrfParameters => ({
+    transitions: tensor([
+      [0.2, no, -0.1],
+      [0.3, no, 0.1],
+      [-0.2, no, 0.4],
+    ]),
+    startTransitions: tensor([0.1, no, -0.1]),
+    endTransitions: params.endTransitions,
+  })
+  const open = tags.map((row) => row.map((k) => (k === 1 ? 2 : k)))
+
+  it('keeps the gradient finite and equal to that of a very low score', () => {
+    const slope = (p: NeuralCrfParameters) => grad((q: NeuralCrfParameters) => loss(q))(p)
+    const loss = (p: NeuralCrfParameters): Value => neuralCrfNegLogLikelihood(emissions, open, p, opts)
+    expect(item(loss(barred(Number.NEGATIVE_INFINITY)))).toBeCloseTo(item(loss(barred(-1e4))), 12)
+    const at = slope(barred(Number.NEGATIVE_INFINITY))
+    const near = slope(barred(-1e4))
+    for (const name of ['transitions', 'startTransitions', 'endTransitions'] as const) {
+      const values = toFlat(at[name])
+      expect(values.every(Number.isFinite)).toBe(true)
+      expect(Math.max(...toFlat(near[name]).map((v, i) => Math.abs(v - (values[i] ?? 0))))).toBeLessThan(1e-12)
+    }
   })
 })

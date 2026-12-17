@@ -20,8 +20,10 @@ import {
   div,
   expandDims,
   logsumexp,
+  max,
   mean,
   mul,
+  notEqual,
   reshape,
   sliceAxis,
   sub,
@@ -183,6 +185,17 @@ const maskColumn = (rows: number[][], t: number): Value =>
   )
 
 /** log Z of a prepared batch: the forward algorithm, the alpha of a finished sequence is carried through padding. */
+/**
+ * `logsumexp` over the predecessors, `[B, K, K]` to `[B, K]`. A tag that no move reaches (every entry -Infinity) has
+ * the value -Infinity and gradient 0: the plain gradient there is NaN, which would spread to every parameter although
+ * log Z does not depend on such a tag.
+ */
+function overPredecessors(scores: Value): Value {
+  const reached = notEqual(max(scores, 1, true), Number.NEGATIVE_INFINITY)
+  const total = logsumexp(where(reached, scores, 0), 1)
+  return where(notEqual(max(scores, 1), Number.NEGATIVE_INFINITY), total, Number.NEGATIVE_INFINITY)
+}
+
 function partition(p: Prepared, params: NeuralCrfParameters): Value {
   const { e, B, T, K } = p
   const at = (t: number): Value => reshape(sliceAxis(e, 1, t, t + 1), [B, K])
@@ -190,7 +203,7 @@ function partition(p: Prepared, params: NeuralCrfParameters): Value {
   const moves = expandDims(params.transitions, 0)
   for (let t = 1; t < T; t++) {
     // next[b, j] = logsumexp over i of alpha[b, i] + transitions[i, j], plus emissions[b, t, j]
-    const next = add(logsumexp(add(expandDims(alpha, 2), moves), 1), at(t))
+    const next = add(overPredecessors(add(expandDims(alpha, 2), moves)), at(t))
     alpha = where(maskColumn(p.mask, t), next, alpha)
   }
   return logsumexp(add(alpha, expandDims(params.endTransitions, 0)), 1)
