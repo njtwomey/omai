@@ -8753,6 +8753,12 @@ built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `s
   smooth problem in the solver slot, an estimator with typed observables; `preferencePrior` is the reward before any
   answer) and `selectQuery` (the next pair to ask about by uncertainty, information or
   volume removed).
+- `preference-policy.ts`: `preferencePolicy`, a reply policy tuned from preferences: a softmax over each request's
+  candidate replies, the reference policy plus a weight on every property of a reply, so what is learnt carries to new
+  requests. The objective is a slot (`preferenceObjectives`: the DPO family of `losses/preference.ts` on comparisons,
+  or GRPO on a verifier with the advantages and clipped step of `group-relative.ts`), a fit is one Adam step at a time
+  (`preferencePolicyAlgorithm`), and the whole policy, the expected reward and the KL from the reference are on the
+  tape at every step. `preferenceData` reads a preference dataset.
 - `best-of-n.ts`: selection by a score over a finite pool of equally likely candidates: `bestOfN` (the exact law of the best of n
   draws with or without replacement, ties sharing their mass), `bestOfNRankWeights`, `bestOfNKlBound` (log n - (n - 1) / n) and
   `tilted` (the KL-regularised optimum, base times exp(score / beta), optionally on a non-uniform base), each returning a
@@ -9107,6 +9113,9 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   speech or BIO names, 170 to learn from and 40 held out; payload in `_data/tagged-english.data.ts`).
 - `translation.ts`: `translationPairs`, English and French sentences from a small grammar (adjectives after the noun,
   two-word negation, an article before mass nouns), with the true word alignment of every pair.
+- `replies.ts`: `replyPreferences`, rater preferences between replies to how-to requests: candidate replies of ten
+  kinds described by what can be seen in them, a reference policy with bad habits, comparisons judged by the
+  Bradley-Terry model, and the reward of every reply as truth.
 - `corpus.ts`: toy and topic corpora with true topics (`naiveBayesCorpus`, `topicCorpus` with Dirichlet or bars
   topics), drifting topics (`driftingTopics`), worked-example corpora (`workedExampleCorpus`: Deerwester's LSA
   titles, the IR book's Caesar passages), `nurseryRhymes`, Tiny Shakespeare (`tinyShakespeare`, remote), near-duplicate

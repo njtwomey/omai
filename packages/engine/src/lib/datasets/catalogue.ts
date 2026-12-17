@@ -125,6 +125,7 @@ import {
   mtcars,
   mtcarsRegression,
 } from './regression-real.ts'
+import { replyPreferences } from './replies.ts'
 import { plantedRuleList } from './rule-lists.ts'
 import {
   additionTask,
@@ -285,6 +286,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   positiveUnlabelled,
   quantileCurves,
   regimeSwitching,
+  replyPreferences,
   reverseTask,
   rings,
   roundRobin,
@@ -529,6 +531,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['dbnClickLogs', 'Click sessions (dynamic Bayesian network)'],
     ['crowdLabels', 'Crowd labels'],
     ['eloGames', 'Games between rated players'],
+    ['replyPreferences', 'Preferences between replies to requests'],
     ['implicitFeedback', 'Implicit feedback'],
     ['lowRankRatings', 'Low-rank ratings'],
     ['ordinalRatings', 'Ordinal ratings (ordered probit)'],

@@ -63,6 +63,32 @@ const huge = tabularMdp({
   ],
 })
 // The states in which the expert acted: the terminal state 2 is no part of them.
+// One request with a preferred and another reply, and one with three, told apart by two properties.
+const preferences = {
+  x: [0, 1, 2],
+  features: [
+    [
+      [1, 0],
+      [0, 1],
+      [0, 0],
+    ],
+    [
+      [0, 1],
+      [1, 1],
+      [1, 0],
+    ],
+  ],
+  reference: [
+    [0, 0, 0],
+    [0, 0, 0],
+  ],
+  reward: [
+    [1, 0, 0.5],
+    [0, 0.5, 1],
+  ],
+  winners: [0, 2, 5],
+  losers: [1, 1, 3],
+}
 const demonstrations = [
   [0, 1],
   [0, 0, 1],
@@ -259,6 +285,13 @@ export const cases: readonly ObservableCase[] = [
     x: [[2], [1], [-1], [-2]],
     y: [1, 1, 0, 0],
   }),
+  estimatorCase('preferencePolicy', () => agents.preferencePolicy({ steps: 6 }), preferences, { steps: 6 }),
+  estimatorCase(
+    'preferencePolicy:grpo',
+    () => agents.preferencePolicy({ objective: { kind: 'grpo' }, steps: 6 }),
+    preferences,
+    { steps: 6 },
+  ),
   pathCase('runBandit', (tracer, policy) => agents.runBandit(coin(), ucb1(coin()), { pulls: 5, tracer, policy })),
   pathCase('runBestArm', (tracer, policy) =>
     agents.runBestArm(coin(), agents.lucbAlgorithm(coin(), { sigma: 0.25, epsilon: 0.5 }), { tracer, policy }),
