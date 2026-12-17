@@ -7,7 +7,7 @@
  * reports how far the mixture is from the posterior (the Pareto k-hat). One L-BFGS iteration of every path is one step.
  */
 
-import { type Json, OmaiError } from '../../../base/index.ts'
+import { type Json, maxOf, minOf, OmaiError } from '../../../base/index.ts'
 import { cholesky, ddot, dnrm2, solveTriangular } from '../../../numerics/linalg/index.ts'
 import { bfgsInverseUpdate, type LbfgsState, lbfgsAlgorithm, twoLoopRecursion } from '../../../optim/index.ts'
 import { choice, foldIn, type Key, key as makeKey, normal as normalDraws } from '../../../random/index.ts'
@@ -375,7 +375,7 @@ export function pathfinderAlgorithm<D = void>(
         let paretoK = Number.NaN
         if (mode !== 'none' && total >= 25 && ratios.every((r) => Number.isFinite(r))) {
           // Constant ratios (the approximation is the posterior) have no tail to fit: the weights are uniform, k reads 0.
-          const constant = Math.max(...ratios) - Math.min(...ratios) < 1e-8
+          const constant = maxOf(ratios) - minOf(ratios) < 1e-8
           try {
             const ps = paretoSmoothedWeights(ratios)
             paretoK = Number.isNaN(ps.paretoK) && constant ? 0 : ps.paretoK

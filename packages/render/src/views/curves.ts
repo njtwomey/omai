@@ -89,11 +89,11 @@ export function curveSetView(
   const xs: number[] = []
   for (const s of record.series) {
     const x = s.x ?? record.x ?? []
-    xs.push(...x)
+    for (const v of x) xs.push(v)
     const target = s.axis === 'right' ? right : left
-    target.push(...s.y)
+    for (const v of s.y) target.push(v)
     const b = bandOf(s)
-    if (b !== undefined) target.push(...b.lower, ...b.upper)
+    if (b !== undefined) for (const edge of [b.lower, b.upper]) for (const v of edge) target.push(v)
   }
   const layers: Layer[] = []
   const dots: Layer[] = []

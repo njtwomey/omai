@@ -287,26 +287,18 @@ describeAlgorithmChannels([
   algorithmRow(() => Learn.eddmAlgorithm(errors, { minErrors: 5 }), ddmChannels, 60),
   algorithmRow(() => Learn.adwinAlgorithm(shifted, { delta: 0.01 }), ddmChannels, 60),
   algorithmRow(() => Learn.kswinAlgorithm(shifted, { windowSize: 40, statSize: 15, alpha: 0.01 }), ddmChannels, 60),
-  algorithmRow(
-    () => Learn.rfeAlgorithm(exByColumnSum, exRegression, { nFeaturesToSelect: 1 }),
-    rfeChannels,
-    10,
-    [
-      () =>
-        Learn.rfeAlgorithm(exByColumnSum, exRegression, {
-          nFeaturesToSelect: 1,
-          evaluation: exRegression,
-          scoring: 'neg_mean_squared_error',
-        }),
-    ],
-    ['rfe/remaining', 'rfe/dropped', 'rfe/ranking', 'rfe/score'],
-  ),
+  algorithmRow(() => Learn.rfeAlgorithm(exByColumnSum, exRegression, { nFeaturesToSelect: 1 }), rfeChannels, 10, [
+    () =>
+      Learn.rfeAlgorithm(exByColumnSum, exRegression, {
+        nFeaturesToSelect: 1,
+        evaluation: exRegression,
+        scoring: 'neg_mean_squared_error',
+      }),
+  ]),
   algorithmRow(
     () => Learn.rfecvAlgorithm(exByColumnSum, exRegression, { cv: 2, scoring: 'neg_mean_squared_error' }),
     rfecvChannels,
     10,
-    [],
-    ['rfecv/fold', 'rfecv/best', 'rfecv/remaining'],
   ),
   algorithmRow(() => Learn.knockoffScaleAlgorithm(covariance), knockoffScaleChannels, 30),
   algorithmRow(

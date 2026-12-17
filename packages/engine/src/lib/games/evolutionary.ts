@@ -300,7 +300,10 @@ function trajectory(
   points: number,
   options: GameRunOptions,
 ): number[][] {
-  return runAlgorithm(algorithm, { ...options, maxSteps: points - 1 }).state.path.map((x) => [...x])
+  const { path } = runAlgorithm(algorithm, { ...options, maxSteps: points - 1 }).state
+  // A state that leaves the finite numbers ends the run; the time points after it have no state, and say so.
+  const lost = (path[0] ?? []).map(() => Number.NaN)
+  return Array.from({ length: points }, (_, t) => [...(path[t] ?? lost)])
 }
 
 /**
@@ -310,7 +313,7 @@ function trajectory(
  *
  * @param a - The payoff matrix of the symmetric game.
  * @param options - The initial state (default uniform), time points, step size, mutation matrix and tracing.
- * @returns One state per time point.
+ * @returns One state per time point. Where a state leaves the finite numbers, every later row is NaN.
  * @throws OmaiError with code `shape` for a non-square matrix or an initial state of the wrong length.
  * @concept replicator-dynamics
  * @example
@@ -379,7 +382,7 @@ export function asymmetricReplicatorDynamicsAlgorithm(
  *
  * @param game - A two-player game.
  * @param options - Initial states (default uniform), time points, step size and tracing.
- * @returns The row and column populations at each time point.
+ * @returns The row and column populations at each time point (NaN after a state that leaves the finite numbers).
  * @throws OmaiError with code `value` for a game with other than two players.
  * @concept replicator-dynamics
  * @example

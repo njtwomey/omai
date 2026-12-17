@@ -32,7 +32,8 @@ const rows = [
   ['lloydAlgorithm', 0],
   ['miniBatchKMeansAlgorithm', 0],
   ['pamAlgorithm', 2],
-  ['claraAlgorithm', 1],
+  // Every sample's cost overflows: it draws all of its five samples first.
+  ['claraAlgorithm', 5],
   ['agglomerativeAlgorithm', 11],
   ['kMeans', 0],
   ['miniBatchKMeans', 0],

@@ -5,7 +5,7 @@
  * unlike the out-of-fold encoding, it uses every earlier row, not a fold's worth.
  */
 
-import { OmaiError } from '../../base/index.ts'
+import { maxOf, OmaiError } from '../../base/index.ts'
 import { foldIn, type Key, permutation } from '../../random/index.ts'
 import {
   add,
@@ -97,7 +97,7 @@ export function orderedTargetStatistics(
     throw new OmaiError('value', `orderedTargetStatistics: permutations must be at least 1, got ${permutations}`)
   if (n === 0) return t
   const prior = options.prior ?? toFlat(mean(t))[0] ?? 0
-  const categories = Math.max(...raw) + 1
+  const categories = maxOf(raw) + 1
   let total: Tensor | undefined
   for (let p = 0; p < permutations; p++) {
     const encoded = oneOrder(c, t, categories, foldIn(options.key, p), prior, weight)

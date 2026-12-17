@@ -8,7 +8,7 @@
  * gives them (class by class).
  */
 
-import { OmaiError, quantileOf } from '../../base/index.ts'
+import { minOf, OmaiError, quantileOf } from '../../base/index.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
 import { choice as drawChoice, foldIn } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
@@ -291,7 +291,7 @@ export function condensedNearestNeighbour(options: CondensingOptions = {}): Resa
       c.members.forEach((members, cls) => {
         const label = c.classes[cls] ?? 0
         if (!clean.has(label)) {
-          rows.push(...members)
+          for (const v of members) rows.push(v)
           return
         }
         const seeds = seedPositions(
@@ -312,7 +312,7 @@ export function condensedNearestNeighbour(options: CondensingOptions = {}): Resa
           const right = members.flatMap((r, p) => (vote(c, store, r, k) === label ? [p] : []))
           good = new Set([...kept, ...right])
         })
-        rows.push(...kept)
+        for (const v of kept) rows.push(v)
       })
       return assemble(c, rows, [], [])
     },
@@ -351,7 +351,7 @@ export function oneSidedSelection(options: CondensingOptions = {}): Resampler {
       c.members.forEach((members, cls) => {
         const label = c.classes[cls] ?? 0
         if (!clean.has(label)) {
-          rows.push(...members)
+          for (const v of members) rows.push(v)
           return
         }
         const seeds = seedPositions(
@@ -364,7 +364,8 @@ export function oneSidedSelection(options: CondensingOptions = {}): Resampler {
         const chosen = new Set(seeds)
         const store = [...minority, ...seeds.map((p) => members[p] ?? 0)]
         const wrong = members.filter((row, p) => !chosen.has(p) && vote(c, store, row, k) !== label)
-        rows.push(...seeds.map((p) => members[p] ?? 0), ...wrong)
+        for (const v of seeds.map((p) => members[p] ?? 0)) rows.push(v)
+        for (const v of wrong) rows.push(v)
       })
       return assemble(
         c,
@@ -533,7 +534,7 @@ export function clusterCentroids(options: ClusterCentroidsOptions = {}): Resampl
         const label = c.classes[cls] ?? 0
         const target = targets[cls]
         if (target === undefined) {
-          rows.push(...members)
+          for (const v of members) rows.push(v)
           return
         }
         const xc: MatrixView = takeRows(c.m, members)
@@ -543,7 +544,7 @@ export function clusterCentroids(options: ClusterCentroidsOptions = {}): Resampl
           const centre = flat.slice(t * xc.d, (t + 1) * xc.d)
           if (options.voting === 'hard') {
             const d = distancesFrom({ n: 1, d: xc.d, data: Float64Array.from(centre) }, 0, xc)
-            rows.push(members[d.indexOf(Math.min(...d))] ?? 0)
+            rows.push(members[d.indexOf(minOf(d))] ?? 0)
           } else {
             synthetic.push(centre)
             labels.push(label)

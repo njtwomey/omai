@@ -33,7 +33,8 @@ export interface ExpectileOptions {
  * The tau-expectile of a (weighted) sample: the minimiser of `sum w |tau - 1(x < m)| (x - m)^2` over m (Newey and
  * Powell 1987). `tau = 0.5` is the weighted mean, and `tau` towards 1 (0) moves it towards the maximum (minimum).
  * It is found exactly by sorting, not by iterating, and many samples at once with `axis`. A NaN in a sample, or a
- * sample whose weights sum to zero, gives NaN.
+ * sample whose weights sum to zero, gives NaN. An infinite value with a positive weight is the answer (the limit as the
+ * value grows without bound); +Infinity and -Infinity together give NaN; a value of weight zero counts for nothing.
  *
  * @param values - The sample (or a table of samples with `axis`).
  * @param tau - The asymmetry, strictly between 0 and 1.
@@ -111,15 +112,34 @@ function expectileRows(
   const cumX = new Float64Array(n)
   const sx = new Float64Array(n)
   const sw = new Float64Array(n)
+  const row = new Float64Array(n)
   for (let r = 0; r < rows; r++) {
     const base = r * n
+    // An infinite value with weight is the expectile (the limit as it grows without bound) and both infinities leave
+    // none; one of weight zero counts for nothing, so it is read as 0. A NaN leaves none either.
+    let up = false
+    let down = false
+    let nan = false
+    for (let i = 0; i < n; i++) {
+      const xi = x[base + i] as number
+      const wi = weights === undefined ? 1 : (weights[base + i] as number)
+      if (wi < 0) throw new OmaiError('value', 'expectile: weights must be non-negative')
+      if (Number.isNaN(xi)) nan = true
+      else if (wi > 0 && xi === Number.POSITIVE_INFINITY) up = true
+      else if (wi > 0 && xi === Number.NEGATIVE_INFINITY) down = true
+      row[i] = Number.isFinite(xi) ? xi : 0
+    }
+    if (nan || up || down) {
+      out[r] = nan || (up && down) ? Number.NaN : up ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY
+      continue
+    }
     for (let i = 0; i < n; i++) order[i] = i
     // A stable insertion sort: the samples are short, and the order of equal values does not change the result.
     for (let i = 1; i < n; i++) {
       const oi = order[i] as number
-      const xi = x[base + oi] as number
+      const xi = row[oi] as number
       let j = i - 1
-      while (j >= 0 && (x[base + (order[j] as number)] as number) > xi) {
+      while (j >= 0 && (row[order[j] as number] as number) > xi) {
         order[j + 1] = order[j] as number
         j--
       }
@@ -128,10 +148,9 @@ function expectileRows(
     let runW = 0
     let runX = 0
     for (let i = 0; i < n; i++) {
-      const o = base + (order[i] as number)
-      const wi = weights === undefined ? 1 : (weights[o] as number)
-      if (wi < 0) throw new OmaiError('value', 'expectile: weights must be non-negative')
-      const xi = x[o] as number
+      const o = order[i] as number
+      const wi = weights === undefined ? 1 : (weights[base + o] as number)
+      const xi = row[o] as number
       sx[i] = xi
       sw[i] = wi
       runW += wi

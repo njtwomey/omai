@@ -4,6 +4,7 @@
  * composition and modular arithmetic (the grokking benchmark), each as padded input and target token sequences.
  */
 
+import { maxOf } from '../base/index.ts'
 import {
   type DatasetGenerator,
   type Generated,
@@ -394,7 +395,7 @@ export const parityTask: DatasetGenerator<SequenceData> = {
         return out
       }
       const rows = inputs.map(written)
-      const width = Math.max(...rows.map((r) => r.input.length))
+      const width = maxOf(rows.map((r) => r.input.length))
       const solveWritten = (s: readonly number[]): number[] => written(s.filter((_, j) => j % 2 === 0)).target
       const made = alignedTask(
         'parityTask',

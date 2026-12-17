@@ -55,7 +55,10 @@ export interface FlowOptions<K extends string> {
   readonly config?: { readonly [key: string]: Json }
   /** Called after each step with the new time and state, to log the system's own paths. */
   readonly observe?: (t: number, y: Float64Array, ctx: StepContext<K>) => void
-  /** A status to stop with (a capture, an escape), or undefined to continue. */
+  /**
+   * A status to stop with (a capture, an escape), or undefined to continue. It is asked of a state with an infinity too,
+   * and what it answers stands; an infinite state it says nothing about, or one holding a NaN, ends the run `diverged`.
+   */
   readonly stop?: (t: number, y: Float64Array) => RunStatus | undefined
 }
 
@@ -137,7 +140,12 @@ export function flowAlgorithm<K extends string = string>(
       options.observe?.(t, next, ctx)
       return { t, step, y: next }
     },
-    done: (s) => divergedIfNotFinite(s.t, s.y) ?? (s.step >= steps ? 'completed' : options.stop?.(s.t, s.y)),
+    done: (s) => {
+      const lost = divergedIfNotFinite(s.t, s.y)
+      if (lost === undefined) return s.step >= steps ? 'completed' : options.stop?.(s.t, s.y)
+      // An infinity may be what the caller's rule watches for (an escape, a log that ran out); a NaN never is.
+      return s.y.some(Number.isNaN) ? lost : (options.stop?.(s.t, s.y) ?? lost)
+    },
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${steps} steps was taken` : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as FlowState,

@@ -8,7 +8,7 @@
  * @index module The scalar message families: Gaussian, gamma, beta, Bernoulli, normal-gamma.
  */
 
-import { type Json, LOG_2PI } from '../../base/index.ts'
+import { type Json, LOG_2PI, maxOf } from '../../base/index.ts'
 import { ddot } from '../../numerics/linalg/index.ts'
 import { div, toFlat } from '../../tensor/index.ts'
 import { zeroArray } from '../numerics/_arrays.ts'
@@ -280,7 +280,7 @@ export function dirichletShapesFromLogMeans(logMeans: readonly number[]): number
       step /= 2
       next = alpha.map((a, i) => a - (step * ((g[i] ?? 0) - b)) / (q[i] ?? 1))
     }
-    const move = Math.max(...next.map((v, i) => Math.abs(v - (alpha[i] ?? 0)) / v))
+    const move = maxOf(next.map((v, i) => Math.abs(v - (alpha[i] ?? 0)) / v))
     alpha = next
     if (move < 1e-13) break
   }

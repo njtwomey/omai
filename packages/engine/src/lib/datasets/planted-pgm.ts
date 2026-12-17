@@ -117,7 +117,7 @@ export const pottsSamples: DatasetGenerator<RegressionData> = {
     const energy: number[] = []
     for (const { state, t } of iterate(alg, { key: foldIn(k, 0), maxSteps: burn + n * thin })) {
       if (t > burn && (t - burn) % thin === 0 && magnetisation.length < n) {
-        spins.push(...state.spins)
+        for (const v of state.spins) spins.push(v)
         magnetisation.push(state.magnetisation)
         energy.push(state.energy)
       }

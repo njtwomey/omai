@@ -10,6 +10,7 @@
  */
 
 import type { Json } from '../base/index.ts'
+import { maxOf, minOf } from '../base/index.ts'
 import type { Structure } from '../scene/index.ts'
 import {
   type MessageBadge,
@@ -278,8 +279,8 @@ export function nodeStatesOfRows(rows: readonly unknown[]): Record<string, NodeS
     out[site] = {
       mean: avg,
       elements: rs.map((r) => ({ name: r.name, mean: r.mean, sd: r.sd })),
-      ...(rhats.length === 0 ? {} : { rhat: Math.max(...rhats) }),
-      ...(esss.length === 0 ? {} : { ess: Math.min(...esss) }),
+      ...(rhats.length === 0 ? {} : { rhat: maxOf(rhats) }),
+      ...(esss.length === 0 ? {} : { ess: minOf(esss) }),
       text: `${rs.length} coords, mean ${fmt(avg)}`,
     }
   }

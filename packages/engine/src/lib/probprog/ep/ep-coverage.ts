@@ -5,6 +5,7 @@
  * is generated from it, and its test holds the invariants (every atom and every benchmark model runs, or says why not).
  */
 
+import { maxOf, minOf } from '../../base/index.ts'
 import { type Config, session } from '../../trace/index.ts'
 import { epRoute, vmpSpecMethod } from '../inference/index.ts'
 import { analysisOf } from '../inference/model-input.ts'
@@ -211,8 +212,8 @@ export function vmpCoverage(
         status: 'runs',
         reason: '',
         missing: [],
-        ...(errors.length === 0 ? {} : { meanZ: Math.max(...errors) }),
-        ...(ratios.length === 0 ? {} : { sdRatio: [Math.min(...ratios), Math.max(...ratios)] as const }),
+        ...(errors.length === 0 ? {} : { meanZ: maxOf(errors) }),
+        ...(ratios.length === 0 ? {} : { sdRatio: [minOf(ratios), maxOf(ratios)] as const }),
       }
     } catch (e) {
       return {

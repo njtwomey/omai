@@ -6,7 +6,7 @@
  * through its product, which is how Gaussian-process marginal likelihoods are computed without a Cholesky factor.
  */
 
-import { OmaiError } from '../../base/index.ts'
+import { maxOf, OmaiError } from '../../base/index.ts'
 import {
   add,
   asTensor,
@@ -173,7 +173,7 @@ export function batchedCgAlgorithm(
   const targetValues = toFlat(target)
   const worst = (r: Tensor): number => {
     const norms = toFlat(sqrt(columnSums(mul(r, r))))
-    return Math.max(...Array.from(norms, (v, c) => (v === 0 ? 0 : v / Math.max(targetValues[c] as number, 1e-300))))
+    return maxOf(Array.from(norms, (v, c) => (v === 0 ? 0 : v / Math.max(targetValues[c] as number, 1e-300))))
   }
   const stillActive = (r: Tensor): Tensor => greater(sqrt(columnSums(mul(r, r))), target) as Tensor
   return {

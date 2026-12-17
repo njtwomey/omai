@@ -140,7 +140,7 @@ export class RemoteSession<S, C extends Config = Config, K extends string = stri
     for (const [path, steps] of Object.entries(delta.fired)) {
       const have = this.fired.get(path)
       if (have === undefined) this.fired.set(path, [...steps])
-      else have.push(...steps)
+      else for (const v of steps) have.push(v)
     }
     this.cached = undefined
   }

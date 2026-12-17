@@ -238,8 +238,8 @@ export function shadowModelAttack(
   for (let s = 0; s < options.shadows; s++) {
     const split = halfOf(foldIn(options.key, 2 * s), n)
     const model = options.trainer(rowsOf(px, split.inside), rowsOf(py, split.inside), foldIn(options.key, 2 * s + 1))
-    inLosses.push(...exampleLosses(model, rowsOf(px, split.inside), rowsOf(py, split.inside)))
-    outLosses.push(...exampleLosses(model, rowsOf(px, split.outside), rowsOf(py, split.outside)))
+    for (const v of exampleLosses(model, rowsOf(px, split.inside), rowsOf(py, split.inside))) inLosses.push(v)
+    for (const v of exampleLosses(model, rowsOf(px, split.outside), rowsOf(py, split.outside))) outLosses.push(v)
   }
   const calibration = membershipReport(
     inLosses.map((l) => -l),

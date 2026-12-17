@@ -80,6 +80,28 @@ describe('replicator dynamics algorithms', () => {
     expect(Math.abs((run.state.x[0] ?? 0) - 0.5)).toBeLessThan(0.05)
   })
 
+  it('give a row per time point also when the state leaves the finite numbers', () => {
+    const steep = [
+      [1e200, 0],
+      [0, 1e200],
+    ]
+    const options = { x0: [0.6, 0.4], timepoints: [0, 1, 2, 3] }
+    const rows = replicatorDynamics(steep, options)
+    expect(rows).toHaveLength(4)
+    expect(rows[0]).toEqual([0.6, 0.4])
+    for (const row of rows.slice(1)) expect(row.every(Number.isNaN)).toBe(true)
+    const run = runAlgorithm(replicatorDynamicsAlgorithm(steep, options), { maxSteps: 10 })
+    expect([run.status, run.steps]).toEqual(['diverged', 1])
+    const huge = [
+      [1e200, 0],
+      [0, 1e200],
+    ]
+    const game = normalFormGame([huge, huge])
+    const both = asymmetricReplicatorDynamics(game, { x0: [0.6, 0.4], y0: [0.6, 0.4], timepoints: [0, 1, 2] })
+    expect([both.row.length, both.column.length]).toEqual([3, 3])
+    expect(both.column[2]?.every(Number.isNaN)).toBe(true)
+  })
+
   it('logs state, time, fitness and mean fitness, with the state on the simplex', () => {
     const l = logged(replicatorDynamicsAlgorithm(hawkDove, { x0: [0.9, 0.1], timepoints }))
     expect(l.get('replicator/time')).toEqual([1, 2, 4, 8])
