@@ -2075,6 +2075,8 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
 - `smoothing/loess-diagnostics.ts`: `loessFit` (the smoother matrix, trace, equivalent parameters, one.delta,
   two.delta, residual scale, robustness weights and the local polynomial at any point), `loessAlgorithm` (one
   robustness pass a step) and `loessSpan` (corrected AIC or GCV over spans).
+- `smoothing/smoothers.ts` also holds `splineEquivalentKernel` (Silverman's equivalent kernel and local bandwidth of a
+  cubic smoothing spline).
 - `smoothing/penalties.ts`: `differencePenalty`, `derivativePenalty`, `nullSpace`, `shrinkagePenalty`,
   `shapeConstraint` (increasing, decreasing, convex, concave reparameterisations), `sumToZeroConstraint`,
   `constraintNullSpace`.

@@ -9,10 +9,16 @@ import { OmaiError } from '../../base/index.ts'
 import { makeSmoothingSpline, type SmoothingSpline } from '../../numerics/interpolate/index.ts'
 import { brentq } from '../../numerics/roots/index.ts'
 import {
+  abs,
+  add,
   asTensor,
+  exp,
   eye,
   fromStorage,
+  mul,
+  neg,
   reshape,
+  sin,
   sliceAxis,
   stack,
   type Tensor,
@@ -282,6 +288,51 @@ export function smootherWeights(smooth: (y: Tensor) => TensorLike, n: number): T
     asTensor(smooth(reshape(sliceAxis(unit, 0, j, j + 1), [n]) as Tensor)),
   )
   return stack(columns, 1) as Tensor
+}
+
+/** What {@link splineEquivalentKernel} returns. */
+export interface EquivalentKernel {
+  /** The local bandwidth `(lambda / (n density))^(1/4)`. */
+  readonly bandwidth: number
+  /** Silverman's kernel `K(u)`, `u` in bandwidths. */
+  readonly kernel: (u: TensorLike) => Tensor
+}
+
+/**
+ * Silverman's equivalent kernel of a cubic smoothing spline (1984): away from the boundary the spline that minimises
+ * `sum (y - f)^2 + lambda int f''^2` behaves as a kernel smoother with weights `K((x - x_i) / h) / (n p h)`, where
+ * `K(u) = exp(-|u| / sqrt(2)) sin(|u| / sqrt(2) + pi / 4) / 2`, `h = (lambda / (n p))^(1/4)` and p is the density of the
+ * covariate near x. The kernel integrates to 1 and has no second moment, and it dips below zero.
+ *
+ * @param lambda - The roughness penalty.
+ * @param n - The number of observations.
+ * @param options - `density`: that of the covariate at the point (default 1, uniform on an interval of length 1).
+ * @returns The bandwidth and the kernel.
+ * @reference B. W. Silverman, Spline smoothing: the equivalent variable kernel method, Annals of Statistics 12 (1984).
+ * @index function Silverman's equivalent kernel and bandwidth of a smoothing spline.
+ * @example
+ * ```ts
+ * import { splineEquivalentKernel } from 'omai-engine/stats/smoothing'
+ * const { bandwidth, kernel } = splineEquivalentKernel(0.0016, 100)
+ * Math.round(bandwidth * 1e6) / 1e6 // => 0.063246
+ * Math.round((kernel([0]).data[0] as number) * 1e6) / 1e6 // => 0.353553
+ * ```
+ */
+export function splineEquivalentKernel(
+  lambda: number,
+  n: number,
+  options: { readonly density?: number } = {},
+): EquivalentKernel {
+  const density = options.density ?? 1
+  if (!(lambda > 0 && n >= 1 && density > 0))
+    throw new OmaiError('value', 'splineEquivalentKernel: lambda, n and the density must be positive')
+  return {
+    bandwidth: (lambda / (n * density)) ** 0.25,
+    kernel: (u) => {
+      const a = mul(abs(asTensor(u, 'float64')), Math.SQRT1_2)
+      return mul(0.5, mul(exp(neg(a)), sin(add(a, Math.PI / 4)))) as Tensor
+    },
+  }
 }
 
 /**
