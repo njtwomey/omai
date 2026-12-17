@@ -9,12 +9,19 @@ import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { Space, SpaceValue } from '../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
+  type ObservationOf,
+  type RealSteps,
   type RunHandle,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
   type TraceSchema,
+  valueTypes,
 } from '../trace/index.ts'
 import type { ObjectiveResult, StudyObjective, TrialContext } from './objectives.ts'
 import type { Pruner, RunningTrial } from './pruners.ts'
@@ -87,6 +94,36 @@ export interface TuneResult {
 }
 
 // With one direction a trial's value is the objective at that trial; with several, no one value is.
+/** What {@link studyAlgorithm} writes. */
+export interface StudyChannels {
+  readonly value: RealSteps
+  readonly best: RealSteps
+  readonly complete: RealSteps
+  readonly pruned: RealSteps
+  readonly failed: RealSteps
+  readonly trial: Stepped<readonly Json[]>
+  readonly stop: Stepped<readonly string[]>
+}
+
+/**
+ * The channels of {@link studyAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { studyChannels } from 'omai-engine/tune'
+ * Object.keys(studyChannels) // => ['value', 'best', 'complete', 'pruned', 'failed', 'trial', 'stop']
+ * ```
+ */
+export const studyChannels: ChannelTable<StudyChannels> = {
+  value: stepChannels.real('first objective value of the trial (NaN unless complete)', 'lower'),
+  best: stepChannels.real('best first objective value so far', 'lower'),
+  complete: stepChannels.real('complete trials so far'),
+  pruned: stepChannels.real('pruned trials so far'),
+  failed: stepChannels.real('failed trials so far'),
+  trial: stepChannel('a finished trial', valueTypes.json()),
+  stop: stepChannel('why the study stopped', valueTypes.text()),
+}
+
 function studySchema(directions: readonly StudyDirection[]): TraceSchema {
   const [only, ...others] = directions
   const sense: { readonly direction?: 'lower' | 'higher' } =
@@ -94,18 +131,21 @@ function studySchema(directions: readonly StudyDirection[]): TraceSchema {
   return channels({
     metrics: {
       value: {
-        description: 'first objective value of the trial (NaN unless complete)',
+        description: studyChannels.value.description,
         ...sense,
         ...(sense.direction === undefined ? {} : { quantity: 'objective' as const }),
       },
-      best: { description: 'best first objective value so far', ...sense },
-      complete: { description: 'complete trials so far' },
-      pruned: { description: 'pruned trials so far' },
-      failed: { description: 'failed trials so far' },
+      best: { description: studyChannels.best.description, ...sense },
+      complete: { description: studyChannels.complete.description },
+      pruned: { description: studyChannels.pruned.description },
+      failed: { description: studyChannels.failed.description },
     },
     messages: {
-      trial: { description: 'a finished trial', payload: { number: 'number', params: 'value', state: 'string' } },
-      stop: { description: 'why the study stopped' },
+      trial: {
+        description: studyChannels.trial.description,
+        payload: { number: 'number', params: 'value', state: 'string' },
+      },
+      stop: { description: studyChannels.stop.description },
     },
   })
 }
@@ -278,7 +318,7 @@ export function studyAlgorithm(
   objective: StudyObjective,
   space?: Space,
   options: TuneOptions = {},
-): Algorithm<StudyState> {
+): Algorithm<StudyState, keyof StudyChannels> {
   const searchSpace = space ?? objective.space ?? options.study?.space
   if (searchSpace === undefined) throw new OmaiError('value', 'tune: give a space (the objective has none)')
   const directions = options.directions ?? options.study?.directions ?? objective.directions
@@ -354,7 +394,7 @@ export function studyAlgorithm(
     },
     done: (s) => s.stop?.status,
     reason: (s) => s.stop?.message,
-    observe: (s) => {
+    observe: (s): ObservationOf<StudyChannels> => {
       const last = s.study.trials.at(-1)
       const counts = { complete: 0, pruned: 0, failed: 0 }
       for (const t of s.study.trials) counts[t.state] += 1

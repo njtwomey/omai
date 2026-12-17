@@ -29,7 +29,17 @@ import {
   toFlat,
   transpose,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { maxValueEntropySearch, maxValueSamples, ucbBeta } from './acquisitions.ts'
 import {
   type Acquisition,
@@ -204,6 +214,36 @@ function checkBox(box: SearchBox): void {
   }
 }
 
+/** What {@link bayesianOptimisationAlgorithm} writes. */
+export interface BayesianOptimisationChannels {
+  readonly best: RealSteps
+  readonly value: RealSteps
+  readonly evaluations: RealSteps
+  readonly mean: TensorSteps<'float64'>
+  readonly sd: TensorSteps<'float64'>
+  readonly acquisition: TensorSteps<'float64'>
+  readonly beta: RealSteps
+}
+
+/**
+ * The channels of {@link bayesianOptimisationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bayesianOptimisationChannels } from 'omai-engine/tune'
+ * Object.keys(bayesianOptimisationChannels).length // => 7
+ * ```
+ */
+export const bayesianOptimisationChannels: ChannelTable<BayesianOptimisationChannels> = {
+  best: stepChannels.real('the smallest value observed', 'lower'),
+  value: stepChannels.real('the value of the last evaluation', 'lower'),
+  evaluations: stepChannels.real('evaluations of the objective so far'),
+  mean: stepChannels.float64('the posterior mean on the grid', 'grid'),
+  sd: stepChannels.float64('the posterior standard deviation on the grid', 'grid'),
+  acquisition: stepChannels.float64('the acquisition on the grid', 'grid'),
+  beta: stepChannels.real('the confidence parameter of the last proposal (lower confidence bound)'),
+}
+
 /**
  * Bayesian optimisation of a minimised objective over a box as an `Algorithm`: the initial state evaluates the initial
  * design, and each step evaluates the proposed point; every state then refits the surrogate (Matern 5/2 with one
@@ -243,7 +283,7 @@ export function bayesianOptimisationAlgorithm(
   objective: (x: readonly number[], key: Key) => number,
   box: SearchBox,
   options: BayesianOptimisationOptions = {},
-): Algorithm<BayesianOptimisationState> {
+): Algorithm<BayesianOptimisationState, keyof BayesianOptimisationChannels> {
   checkBox(box)
   const d = box.lo.length
   const lo = asTensor(box.lo)
@@ -483,17 +523,23 @@ export function bayesianOptimisationAlgorithm(
     },
     schema: channels({
       metrics: {
-        best: { description: 'the smallest value observed', direction: 'lower' },
-        value: { description: 'the value of the last evaluation', direction: 'lower', quantity: 'objective' },
-        evaluations: { description: 'evaluations of the objective so far', quantity: 'evaluations' },
-        ...(kind === 'ucb'
-          ? { beta: { description: 'the confidence parameter of the last proposal (lower confidence bound)' } }
-          : {}),
+        best: { description: bayesianOptimisationChannels.best.description, direction: 'lower' },
+        value: {
+          description: bayesianOptimisationChannels.value.description,
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        evaluations: { description: bayesianOptimisationChannels.evaluations.description, quantity: 'evaluations' },
+        ...(kind === 'ucb' ? { beta: { description: bayesianOptimisationChannels.beta.description } } : {}),
       },
       tensors: {
-        mean: { role: 'state', description: 'the posterior mean on the grid', shape: [grid.length] },
-        sd: { role: 'state', description: 'the posterior standard deviation on the grid', shape: [grid.length] },
-        acquisition: { role: 'state', description: 'the acquisition on the grid', shape: [grid.length] },
+        mean: { role: 'state', description: bayesianOptimisationChannels.mean.description, shape: [grid.length] },
+        sd: { role: 'state', description: bayesianOptimisationChannels.sd.description, shape: [grid.length] },
+        acquisition: {
+          role: 'state',
+          description: bayesianOptimisationChannels.acquisition.description,
+          shape: [grid.length],
+        },
       },
     }),
     init: (key) => {
@@ -506,7 +552,7 @@ export function bayesianOptimisationAlgorithm(
       const values = points.map((p, j) => evaluate(p, j === 0 ? foldIn(ctx.key, 0) : foldIn(foldIn(ctx.key, 0), j)))
       return propose(s.t + 1, [...s.x, ...points], [...s.y, ...values], foldIn(ctx.key, 1))
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<BayesianOptimisationChannels> => ({
       metrics: {
         best: s.best,
         value: s.y.at(-1) ?? Number.NaN,
