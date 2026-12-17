@@ -350,8 +350,8 @@ const FIT_RUN: ChannelTable<FitRunChannels> = {
  * import { mse } from 'omai-engine/losses'
  * import { xy } from 'omai-engine/data'
  * import { observedRun } from 'omai-engine/trace'
- * const options = { loss: mse, optimizer: sgd({ learningRate: 0.1 }), epochs: 3, validation: { data: xy([[1]], [2]), metrics: { bias: () => 0 } } }
- * const run = observedRun(fitAlgorithm(mlp([1, 1]), xy([[1]], [2]), options), fitChannels(options), { val_bias: true }, { maxSteps: 3 })
+ * const options = { loss: mse, optimizer: sgd({ learningRate: 0.1 }), epochs: 3, validation: { data: xy([[1]], [[2]]), metrics: { bias: () => 0 } } }
+ * const run = observedRun(fitAlgorithm(mlp([1, 1]), xy([[1]], [[2]]), options), fitChannels(options), { val_bias: true }, { maxSteps: 3 })
  * Array.from(run.observed.val_bias.values.data) // => [0, 0, 0]
  * ```
  */
@@ -584,7 +584,7 @@ function objectiveAndGrads(
  * import { sgd } from 'omai-engine/optim'
  * import { mse } from 'omai-engine/losses'
  * import { xy } from 'omai-engine/data'
- * fitAlgorithm(mlp([1, 1]), xy([[1]], [2]), { loss: (p, t) => mse(p, t), optimizer: sgd({ learningRate: 0.1 }), epochs: 1 }).name // => 'fit'
+ * fitAlgorithm(mlp([1, 1]), xy([[1]], [[2]]), { loss: (p, t) => mse(p, t), optimizer: sgd({ learningRate: 0.1 }), epochs: 1 }).name // => 'fit'
  * ```
  */
 export function fitAlgorithm<M = unknown, C = unknown>(

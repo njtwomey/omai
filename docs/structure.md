@@ -3706,7 +3706,7 @@ oracle: torch.nn.functional, optax, MONAI, POT, torchvision, scikit-learn, scipy
 Training objectives with a uniform `reduction` option. Evaluation metrics live in `metrics`; where a loss and a metric
 share a concept they share a definition but not a name.
 - `regression.ts`: `mse`, `mae`, `huber`, `smoothL1`, `logCosh`, `pinball`, `expectile`, `poissonNll`, `gaussianNll`,
-  `tweedieDeviance`.
+  `tweedieDeviance`. Predictions and targets have one shape, or one is a single number: nothing else is broadcast.
 - `classification.ts`: binary and categorical cross-entropy (`binaryCrossEntropy`, `binaryCrossEntropyWithLogits`,
   `crossEntropy`: with logits, label smoothing, class weights and ignore index), `focal` (sigmoid) and
   `categoricalFocal`, `nllLoss`, `multiLabelSoftMargin`; the losses for noisy labels: `generalisedCrossEntropy`,

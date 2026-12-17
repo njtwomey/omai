@@ -1,7 +1,8 @@
 /**
  * Regression losses, torch.nn.functional style: mean squared and absolute errors, Huber, smooth L1 and log-cosh, the
  * pinball (quantile) and expectile losses, Poisson and Gaussian negative log-likelihoods, and the Tweedie deviance for
- * counts and positive skewed targets.
+ * counts and positive skewed targets. Predictions and targets have one shape, or one of them is a single number:
+ * nothing else is broadcast.
  */
 
 import { OmaiError } from '../base/index.ts'
@@ -26,15 +27,30 @@ import {
 } from '../tensor/index.ts'
 import { checkScalar, type LossOptions, reduce } from './_reduce.ts'
 
-const pair = (input: TensorLike, target: TensorLike): [Value, Value] => promoteFloat(input, target) as [Value, Value]
+/**
+ * Predictions and targets must have one shape, or one of the two be a single number. Broadcasting is refused: `[n, 1]`
+ * against `[n]` would silently compare every prediction with every target.
+ */
+function matched(who: string, input: Value, target: Value): void {
+  const [a, b] = [input.shape, target.shape]
+  if (a.length === 0 || b.length === 0 || (a.length === b.length && a.every((size, i) => size === b[i]))) return
+  throw new OmaiError('shape', `${who}: input [${a.join(', ')}] and target [${b.join(', ')}] differ in shape`)
+}
+
+const pair = (who: string, input: TensorLike, target: TensorLike): [Value, Value] => {
+  const [x, y] = promoteFloat(input, target) as [Value, Value]
+  matched(who, x, y)
+  return [x, y]
+}
 
 /**
  * Mean squared error (torch.nn.functional.mse_loss).
  *
  * @param input - Predictions.
- * @param target - Targets.
+ * @param target - Targets of the same shape, or a single number.
  * @param options - Reduction and weights.
  * @returns The loss, differentiable.
+ * @throws OmaiError with code `shape` when the shapes differ (torch broadcasts them with a warning).
  * @concept losses
  * @index function Mean squared error, torch.nn.functional style.
  * @example
@@ -42,10 +58,11 @@ const pair = (input: TensorLike, target: TensorLike): [Value, Value] => promoteF
  * import { mse } from 'omai-engine/losses'
  * import { item } from 'omai-engine/tensor'
  * item(mse([1, 2], [1, 4])) // => 2
+ * mse([[1], [2]], [1, 4]) // => throws shape
  * ```
  */
 export function mse(input: TensorLike, target: TensorLike, options: LossOptions = {}): Value {
-  const [x, y] = pair(input, target)
+  const [x, y] = pair('mse', input, target)
   return reduce(square(sub(x, y)), options)
 }
 
@@ -65,7 +82,7 @@ export function mse(input: TensorLike, target: TensorLike, options: LossOptions 
  * ```
  */
 export function mae(input: TensorLike, target: TensorLike, options: LossOptions = {}): Value {
-  const [x, y] = pair(input, target)
+  const [x, y] = pair('mae', input, target)
   return reduce(abs(sub(x, y)), options)
 }
 
@@ -91,7 +108,7 @@ export function huber(
 ): Value {
   checkScalar('huber', 'delta', options.delta, 'positive')
   checkScalar('huber', 'delta', options.delta, 'positive')
-  const [x, y] = pair(input, target)
+  const [x, y] = pair('huber', input, target)
   const delta = options.delta ?? 1
   const r = abs(sub(x, y))
   const quadratic = mul(square(r), 0.5)
@@ -114,7 +131,7 @@ export function huber(
  * ```
  */
 export function logCosh(input: TensorLike, target: TensorLike, options: LossOptions = {}): Value {
-  const [x, y] = pair(input, target)
+  const [x, y] = pair('logCosh', input, target)
   const r = abs(sub(x, y))
   return reduce(sub(add(r, logaddexp(0, mul(r, -2))), Math.LN2), options)
 }
@@ -141,7 +158,7 @@ export function pinball(
 ): Value {
   checkScalar('pinball', 'tau', options.tau, 'unit')
   checkScalar('pinball', 'tau', options.tau, 'unit')
-  const [x, y] = pair(input, target)
+  const [x, y] = pair('pinball', input, target)
   const tau = options.tau ?? 0.5
   const r = sub(y, x)
   return reduce(maximum(mul(r, tau), mul(r, tau - 1)), options)
@@ -168,7 +185,7 @@ export function poissonNll(
   target: TensorLike,
   options: LossOptions & { readonly logInput?: boolean; readonly full?: boolean; readonly eps?: number } = {},
 ): Value {
-  const [x, y] = pair(input, target)
+  const [x, y] = pair('poissonNll', input, target)
   let terms = (options.logInput ?? true) ? sub(exp(x), mul(y, x)) : sub(x, mul(y, log(add(x, options.eps ?? 1e-8))))
   if (options.full === true) {
     // torch adds y log y - y + 0.5 log(2 pi y) where y > 1.
@@ -202,6 +219,7 @@ export function gaussianNll(
   options: LossOptions & { readonly full?: boolean; readonly eps?: number } = {},
 ): Value {
   const [x, y, v] = promoteFloat(input, target, variance) as [Value, Value, Value]
+  matched('gaussianNll', x, y)
   const clamped = maximum(v, options.eps ?? 1e-6)
   let terms = mul(add(log(clamped), div(square(sub(x, y)), clamped)), 0.5)
   if (options.full === true) terms = add(terms, 0.5 * Math.log(2 * Math.PI))
@@ -230,7 +248,7 @@ export function smoothL1(
 ): Value {
   checkScalar('smoothL1', 'beta', options.beta, 'nonNegative')
   checkScalar('smoothL1', 'beta', options.beta, 'nonNegative')
-  const [x, y] = pair(input, target)
+  const [x, y] = pair('smoothL1', input, target)
   const beta = options.beta ?? 1
   const r = abs(sub(x, y))
   if (beta === 0) return reduce(r, options)
@@ -260,7 +278,7 @@ export function expectile(
 ): Value {
   checkScalar('expectile', 'tau', options.tau, 'unit')
   checkScalar('expectile', 'tau', options.tau, 'unit')
-  const [x, y] = pair(input, target)
+  const [x, y] = pair('expectile', input, target)
   const tau = options.tau ?? 0.5
   const r = sub(y, x)
   return reduce(mul(where(less(r, 0), 1 - tau, tau), square(r)), options)
@@ -289,7 +307,7 @@ export function tweedieDeviance(
   target: TensorLike,
   options: LossOptions & { readonly power?: number; readonly logInput?: boolean } = {},
 ): Value {
-  const [x, y] = pair(input, target)
+  const [x, y] = pair('tweedieDeviance', input, target)
   const p = options.power ?? 1.5
   if (p > 0 && p < 1) throw new OmaiError('value', `tweedieDeviance: power ${p} is not in (-inf, 0] or [1, inf)`)
   const mu = options.logInput === true ? exp(x) : x
