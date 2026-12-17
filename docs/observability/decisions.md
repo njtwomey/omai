@@ -208,17 +208,16 @@ Fixed on `agent-o25-leftovers`:
 - `kanClassifier`, `kanRegressor` and `bayesianOnlineLinear` threw with `logs: 'all'`.
 - Numeric EP ended `converged` when a factor's density is NaN; it ends `diverged`.
 - Where one value has two names, a tape that asked for both got only one (isolation forests, rule estimators).
+- `attributeClassifier` wrote several events of one path at one step; its inner fits are child runs now.
+- `probabilisticPca`, `factorAnalysis`, `sparsePca` and `fastIca` threw with a message that named no data.
+- `selectKBest`, `selectPercentile` and `selectByPValue` declared a knob that changed nothing.
 
 Not fixed:
 - Node 24.22.1 returned wrong numbers from the reference loop of `bivariate-group.test.ts` when a 64-cell run was
   followed by a 24-cell one in the same process; with `--no-maglev` the numbers were right.
-- `attributeClassifier` writes several events of one path at one step, because its inner fits are not child runs.
-- `probabilisticPca.fit` on a constant design, and `probabilisticPca.fit`, `factorAnalysis.fit` and `sparsePca.fit` on
-  overflowing data, throw from `inv` with a message that names no data. `fastIca` on constant data does the same from
-  `eigh`.
 - `abcRejection` takes a tracer and records nothing.
-- `selectKBest`, `selectPercentile`, `selectByPValue`, `targetEncoder`, `linearModel` and `sparseCoder` have a default
-  outside their declared space.
+- `targetEncoder`, `linearModel` and `sparseCoder` have a default (`'auto'`, or `null`) that their declared space
+  cannot express.
 
 Dropped as settled or fixed: fixed-count status in `dynamics` and HDBSCAN; tag against rename; the end reason; the
 `logs: 'all'` throws in `kernelRidge`, bagging and `covarianceSelectionEstimator`; PAM picking row -1; where the case

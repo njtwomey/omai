@@ -39,10 +39,11 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
+import { startRun } from '../trace/index.ts'
 import { type ClassifierAnswers, NO_CHANNELS, type NoChannels } from './bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from './bases/observable-direct.ts'
 import { ATTRIBUTE_PREDICT, type AttributePredictChannels } from './channels.ts'
-import type { Estimator, FittedFacts, LearnData, Verbs } from './estimator.ts'
+import type { Estimator, FitOptions, FittedFacts, LearnData, Verbs } from './estimator.ts'
 import { matrixView } from './validation.ts'
 
 /** The hyperparameters of {@link attributeClassifier}. */
@@ -165,18 +166,32 @@ export function attributeClassifier(
         const seen = [...new Set(y)].sort((a, b) => a - b)
         const models: (Json | null)[] = []
         const constants: (number | null)[] = []
+        // Each attribute's classifier is a run of its own under this fit, so that their steps do not mix into one series.
+        const { tracer, policy, ...rest } = options
+        const own =
+          options.parent === undefined && tracer?.enabled === true
+            ? startRun(tracer, {
+                name: 'attribute-classifier',
+                seed: null,
+                config: {},
+                ...(policy === undefined ? {} : { policy }),
+              })
+            : undefined
+        const parent = options.parent ?? own
+        const inner: FitOptions = parent === undefined ? options : { ...rest, parent }
         for (let k = 0; k < width; k++) {
           const onSeen = take(column(k), seen, 0)
           const varies = item(max(onSeen)) >= 0.5 && item(min(onSeen)) < 0.5
           if (varies) {
             const target = cast(greaterEqual(take(column(k), labels, 0), 0.5), 'float64')
-            models.push(h.estimator.fit({ x: data.x, y: target }, options).params)
+            models.push(h.estimator.fit({ x: data.x, y: target }, inner).params)
             constants.push(null)
           } else {
             models.push(null)
             constants.push(item(max(onSeen)) >= 0.5 ? 1 : 0)
           }
         }
+        own?.end('completed', width, {}, 'one classifier for each attribute that varies over the seen classes')
         return { seen, features: matrixView(data.x, 'attributeClassifier').d, models, constants }
       },
       chain: (p, h) => {

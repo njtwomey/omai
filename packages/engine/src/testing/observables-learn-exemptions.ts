@@ -15,11 +15,6 @@ export const exemptions: ObservableExemptions = {
       cases: ['labelPowerset', 'rfe'],
     },
     {
-      rule: 'R10.duplicate',
-      why: 'day one: a path has two events at one step (N-F01)',
-      cases: ['attributeClassifier'],
-    },
-    {
       rule: 'R2.description',
       why: 'L-F07: a path has no description (O-F09)',
       cases: [
@@ -232,7 +227,7 @@ export const exemptions: ObservableExemptions = {
     ['labelProportionClassifier', 2, 0, 2, 1],
     ['multipleInstanceSvm', 1, 0, 0, 1],
     ['coTeaching', 3, 0, 0, 1],
-    ['attributeClassifier', 1, 0, 1, 0],
+    ['attributeClassifier', 0, 0, 0, 0],
     ['calibratedClassifierCV', 0, 0, 0, 0],
     ['fixedThresholdClassifier', 0, 0, 0, 0],
     ['tunedThresholdClassifierCV', 0, 0, 0, 0],
