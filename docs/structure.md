@@ -6608,6 +6608,13 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   `markovSwitchingForecaster`, `markovSwitchingAlgorithm`, `markovSwitchingRegimes`, `markovSwitchingForecast` (exact
   mean and variance over every regime path), `markovSwitchingChain`; fitted by EM or any solver of `smoothSolvers`
   (`markovSwitchingSolvers`). `_markov-switching.ts` holds the mathematics.
+- series compared by dynamic time warping and by random kernels (`x` a matrix with one series a row, or a list of any
+  lengths, read by `_series-list.ts`): `soft-dtw.ts` (`softDtw`, differentiable through a custom derivative;
+  `softDtwAlignment`, `softDtwDivergence`), `barycentre.ts` (DTW barycentre averaging, `dtwBarycentreAlgorithm`/
+  `dtwBarycentre`, and the soft-DTW barycentre by any solver of `smoothSolvers`), `dtw-neighbours.ts` (`dtwSearch`
+  with LB_Kim and LB_Keogh pruning, `dtwDistances`, `dtwNeighboursClassifier`), `dtw-kmeans.ts` (`dtwKMeansAlgorithm`,
+  `dtwKMeans`) and `rocket.ts` (`rocketKernels`, `rocketTransform` and the `rocket` transformer). DTW itself is
+  `signal/similarity.ts`.
 - `forecasters.ts`: forecasters as estimators (`fit` takes a series, `forecast(horizon, { level, key })` gives the
   means and a prediction interval): `seasonalNaive` (channel `solver/residuals`), `etsForecaster` and
   `arimaForecaster` over `etsFitAlgorithm` and `arimaFitAlgorithm` on the iterative base (`session` steps through the fit,
@@ -6726,7 +6733,8 @@ oracle: statsmodels (`acf`, `acovf`, `pacf`, `ccf`; `arma_acovf`, `arma_acf`, `a
 `innovations_algo`; `ARIMA` fits and forecasts with exogenous regressors and seasonal terms; `hannan_rissanen`,
 `innovations`, `AutoReg`; `ETSModel` smoothing, likelihood and prediction intervals; `seasonal_decompose`, `STL`, `MSTL`;
 `VAR` fits, order selection, forecasts, impulse responses, variance decompositions and Granger tests; `coint`,
-`coint_johansen` and `VECM` fits with forecasts) in `fixtures/timeseries/`; CUSUM, Page-Hinkley, GARCH and the reconciliation have no available reference and are tested by
+`coint_johansen` and `VECM` fits with forecasts), dtw-python and scikit-learn (DTW distances, barycentre steps and
+nearest neighbours) and enumeration of every alignment (soft-DTW) in `fixtures/timeseries/`; CUSUM, Page-Hinkley, GARCH and the reconciliation have no available reference and are tested by
 recursion identities, recovery of simulated parameters and the algebra of the solutions; properties: the likelihood by the fast filter equals the library's
 Kalman filter and the innovations form, psi and pi weights multiply to one, integrate inverts difference.
 built from: `signal`, `dynamics/filtering`, `optim`, `autodiff` (the custom derivative), `numerics`, `trace`.

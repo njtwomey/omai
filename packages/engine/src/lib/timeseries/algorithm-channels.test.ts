@@ -56,6 +56,11 @@ describeAlgorithmChannels([
   algorithmRow(() => ts.markovSwitchingAlgorithm(series, { order: 1 }), ts.MARKOV_SWITCHING_STEPS, 30, [
     () => ts.markovSwitchingAlgorithm(series, { order: 1, solver: { kind: 'gradient' } }),
   ]),
+  algorithmRow(() => ts.dtwBarycentreAlgorithm(bumps), ts.DTW_BARYCENTRE_CHANNELS, 30),
+  algorithmRow(() => ts.softDtwBarycentreAlgorithm(bumps), ts.SOFT_DTW_BARYCENTRE_CHANNELS, 30, [
+    () => ts.softDtwBarycentreAlgorithm(bumps, { solver: { kind: 'gradient' } }),
+  ]),
+  algorithmRow(() => ts.dtwKMeansAlgorithm(bumps, { nClusters: 2 }), ts.DTW_KMEANS_CHANNELS, 30),
   algorithmRow(() => ts.innovationsAlgorithm([1, 0.5, 0.25, 0.1]), innovationsChannels, 30),
   algorithmRow(() => ts.cointegrationRankAlgorithm(pairs), cointegrationRankChannels, 30),
   algorithmRow(

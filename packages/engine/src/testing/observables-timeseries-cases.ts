@@ -168,6 +168,36 @@ export const cases: readonly ObservableCase[] = [
   ),
   estimatorCase('thetaForecaster', () => ts.thetaForecaster(), { x: wave }),
   estimatorCase(
+    'dtwNeighboursClassifier',
+    () => ts.dtwNeighboursClassifier(),
+    { x: bumps, y: classes },
+    {
+      plain: 'nothing to step through: it keeps the training series',
+      skip: {
+        'R3.objective': 'it keeps the training series: there is no objective',
+        'R3.stop': 'it keeps the training series: there is no distance to its end',
+        'R4.end': 'the one-call base writes its channels to fitted.run and nothing to the tracer (O-F04)',
+      },
+    },
+  ),
+  estimatorCase('dtwKMeans', () => ts.dtwKMeans({ nClusters: 2 }), { x: bumps }),
+  estimatorCase(
+    'rocket',
+    () => ts.rocket({ nKernels: 5 }),
+    { x: bumps },
+    {
+      plain: 'nothing to step through: the kernels are drawn once',
+      skip: {
+        'R3.objective': 'it draws random kernels: there is no objective',
+        'R3.stop': 'it draws random kernels: there is no distance to its end',
+        'R4.end': 'the one-call base writes its channels to fitted.run and nothing to the tracer (O-F04)',
+      },
+    },
+  ),
+  solverCase('dtwKMeansAlgorithm', () => ts.dtwKMeansAlgorithm(bumps, { nClusters: 2 })),
+  solverCase('dtwBarycentreAlgorithm', () => ts.dtwBarycentreAlgorithm(bumps)),
+  solverCase('softDtwBarycentreAlgorithm', () => ts.softDtwBarycentreAlgorithm(bumps)),
+  estimatorCase(
     'crostonForecaster',
     () => ts.crostonForecaster(),
     { x: [0, 2, 0, 0, 3, 1, 0, 4, 0, 0, 2, 0] },

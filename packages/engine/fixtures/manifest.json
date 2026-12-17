@@ -5679,6 +5679,16 @@
       "cases": 16
     },
     {
+      "fixture": "timeseries/dtw.json",
+      "source": "oracle/cases/timeseries/dtw.py",
+      "reference": {
+        "dtw-python": "1.9.0",
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 12
+    },
+    {
       "fixture": "timeseries/egarch.json",
       "source": "oracle/cases/timeseries/egarch.py",
       "reference": {
