@@ -9178,7 +9178,8 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   chained experiments with a persistent first effect and the naive bias).
 - `trajectories.ts`: logged bandit data (`loggedBandit`, with exact policy values), offline RL datasets from known
   behaviour policies (`offlineMdp` on random tabular MDPs or Strens' chain, `policyEvaluation`, `TabularMdp`).
-- `weak-labels.ts`: labelling functions with known accuracies (`labellingFunctions`), crowd labels (`crowdLabels`,
+- `weak-labels.ts`: labelling functions with known accuracies (`labellingFunctions`; `labellingVotes` takes each
+  function's accuracy and coverage and copies between functions), crowd labels (`crowdLabels`,
   Dawid-Skene), positive-unlabelled data (`positiveUnlabelled`, SCAR and SAR), label-proportion bags
   (`labelProportionBags`), multiple-instance bags with witnesses (`multipleInstanceBags`), clusters whose classes follow
   or break the cluster assumption (`clusterAssumption`, the exact posterior); crowd workers can be spammers or
