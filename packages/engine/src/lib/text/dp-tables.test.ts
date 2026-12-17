@@ -86,6 +86,20 @@ describe('a weight that forbids an operation', () => {
     expect(run.state.table[run.state.table.length - 1]).toBe(Number.POSITIVE_INFINITY)
   })
 
+  it('charges nothing for no insertions when an insertion is forbidden', () => {
+    const weights = { insertion: Number.POSITIVE_INFINITY }
+    const longer = runAlgorithm(dpAlgorithm('abc', 'abdc', { weights }), { maxSteps: 20 })
+    expect(longer.status).toBe('converged')
+    expect(longer.state.table[0]).toBe(0)
+    expect(longer.state.table.some(Number.isNaN)).toBe(false)
+    expect(longer.state.table[longer.state.table.length - 1]).toBe(Number.POSITIVE_INFINITY)
+    const shorter = runAlgorithm(dpAlgorithm('abdc', 'abc', { weights }), { maxSteps: 20 })
+    expect(shorter.state.table[shorter.state.table.length - 1]).toBe(1)
+    // The one-call distance has the same corner.
+    expect(levenshtein('abc', 'abdc', weights)).toBe(Number.POSITIVE_INFINITY)
+    expect(levenshtein('abdc', 'abc', weights)).toBe(1)
+  })
+
   it('ends diverged when a weight is not a number', () => {
     const run = runAlgorithm(dpAlgorithm('abcd', 'abx', { weights: { substitution: Number.NaN } }), { maxSteps: 20 })
     expect(run.status).toBe('diverged')
