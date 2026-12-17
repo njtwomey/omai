@@ -19,7 +19,6 @@ import {
   argmax,
   argsort,
   asTensor,
-  concat,
   cumsum,
   div,
   equal,
@@ -47,7 +46,6 @@ import {
   tensor,
   toArray,
   toFlat,
-  treeFlatten,
   unique,
   type Value,
 } from '../tensor/index.ts'
@@ -63,6 +61,7 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
+import { parameterVector } from './_parameters.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
 import { type LearnData, requireTargets, type Verbs, withDefaultScore } from './estimator.ts'
 
@@ -156,17 +155,10 @@ export interface FederatedState {
   readonly round: number
 }
 
-/** The leaves of a parameter tree as one vector. */
-const flat = (params: Params): Value =>
-  concat(
-    treeFlatten(params).leaves.map((leaf) => reshape(leaf, [-1])),
-    0,
-  )
-
 /** `mu / 2 |w - anchor|^2` over every leaf. */
 const proximal = (anchor: Params, mu: number): ((params: Params) => Value) => {
-  const fixed = flat(anchor)
-  return (params) => mul(sum(square(sub(flat(params), fixed))), mu / 2)
+  const fixed = parameterVector(anchor)
+  return (params) => mul(sum(square(sub(parameterVector(params), fixed))), mu / 2)
 }
 
 /**
@@ -215,8 +207,8 @@ export function federatedAveragingAlgorithm(problem: FederatedProblem): Algorith
         }).params
       })
       const { merged } = mergeModels<Params>(null, locals, { method: 'average', weights: sizes })
-      const centre = flat(merged)
-      const drift = sqrt(sum(square(sub(stack(locals.map(flat)), centre)), 1)) as Tensor
+      const centre = parameterVector(merged)
+      const drift = sqrt(sum(square(sub(stack(locals.map(parameterVector)), centre)), 1)) as Tensor
       if (ctx.wants('fed/drift')) ctx.log('fed/drift', drift)
       return { ...s, params: merged, locals, drift, round: s.round + 1 }
     },

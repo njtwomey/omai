@@ -249,6 +249,14 @@ const ROWS: readonly ChannelRow[] = [
     { defaults: ['train/loss'], answers: { predicted: 'predict' }, same: { codes: 'query/codes' } },
   ),
   row(
+    'continualClassifier',
+    () => learn.continualClassifier({ tasks: 2, hidden: [3], steps: 3, batchSize: 8 }),
+    classes,
+    {
+      answers: { predicted: 'predict', proba: 'predictProba' },
+    },
+  ),
+  row(
     'federatedClassifier',
     () => learn.federatedClassifier({ clients: 3, split: 'uniform', rounds: 2, localSteps: 2 }),
     classes,

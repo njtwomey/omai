@@ -4827,6 +4827,9 @@ modAL for active learning, diffprivlib and opacus for privacy
 - `federated.ts`: `federatedClassifier` over clients simulated in the tab (`splitClients`: uniform, label shards or
   Dirichlet), each round a few local steps and a size-weighted average (`mergeModels`); `mu > 0` is FedProx. The
   algorithm is `federatedAveragingAlgorithm`; `fed/drift` and `fed/localAccuracy` show client drift.
+- `continual.ts`: `continualClassifier` learns a sequence of tasks made from one dataset (features permuted, or a
+  few new classes at a time) with plain training, rehearsal or elastic weight consolidation (`fisherDiagonal`);
+  `forgetting` and the `cl/` channels measure what the earlier tasks lose.
 - `vae.ts`: `variationalAutoencoder` (Gaussian encoder, `beta`-weighted negative ELBO) and
   `vectorQuantisedAutoencoder` (a codebook among the parameters, straight-through quantiser) on the trainer base;
   `anomalyScore` is the error of rebuilding a row. Collapse is watched through `vae/klPerUnit`, `vae/activeUnits`,
@@ -8284,7 +8287,8 @@ built from: `learn`, `nn`, `losses`, `kernels`
 - `domain-adaptation.ts`: MMD alignment, CORAL, DANN (gradient reversal), importance-weighted training (built as
   `learn/domain-adaptation.ts`, with `learn/feature-alignment.ts` and `ensembles/tradaboost.ts`).
 - `label-shift.ts`: black-box shift estimation, EM prior adjustment, posterior reweighting (built as `learn/shift.ts`).
-- `continual.ts`: fine-tuning, elastic weight consolidation, experience replay, forgetting metrics.
+- `continual.ts`: fine-tuning, elastic weight consolidation, experience replay, forgetting metrics (built as
+  `learn/continual.ts`).
 - `meta-learning.ts`: MAML (second order through autodiff), Reptile, prototypical networks, few-shot episodes.
 
 `federated/` (Flower, FedML ideas)

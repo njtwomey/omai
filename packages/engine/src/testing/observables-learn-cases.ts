@@ -541,6 +541,18 @@ export const cases: readonly ObservableCase[] = [
     binary,
     { steps: 4, skip: noStop('a fixed number of rounds: nothing is tested') },
   ),
+  estimatorCase(
+    'continualClassifier',
+    () => Learn.continualClassifier({ tasks: 2, hidden: [3], steps: 4, batchSize: 8 }),
+    binary,
+    {
+      steps: 2,
+      skip: {
+        ...noStop('one step a task: the run ends when the tasks do'),
+        'R3.objective': 'each task is trained on its own loss: nothing is minimised over the run as a whole',
+      },
+    },
+  ),
   // recommenders: the two that count are one call
   estimatorCase('popularityRecommender', () => Learn.popularityRecommender(), taken, {
     plain: plainFit,
