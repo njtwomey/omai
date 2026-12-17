@@ -20,8 +20,6 @@ import {
   variationalMethod,
 } from './variational-method.ts'
 
-type Made = VariationalMethod
-
 /**
  * The spec of `svi-trace-graph`: the `standard` guides, the `traceGraph` estimator and its knobs (the control variate, its
  * decay, the particles, scoring every site).
@@ -127,7 +125,7 @@ export const renyiSpec: VariationalSpec = {
  * s.status // => 'completed'
  * ```
  */
-export function traceGraphSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function traceGraphSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, traceGraphSpec, options)
 }
 
@@ -155,7 +153,7 @@ export function traceGraphSviMethod(model: MethodModel, options: VariationalOpti
  * s.status // => 'completed'
  * ```
  */
-export function traceEnumSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function traceEnumSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, traceEnumSpec, options)
 }
 
@@ -180,7 +178,7 @@ export function traceEnumSviMethod(model: MethodModel, options: VariationalOptio
  * session(stickingTheLandingMethod(model), { steps: 20, mode: 'eager' }).status // => 'completed'
  * ```
  */
-export function stickingTheLandingMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function stickingTheLandingMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, stlSpec, options)
 }
 
@@ -203,6 +201,6 @@ export function stickingTheLandingMethod(model: MethodModel, options: Variationa
  * session(renyiSviMethod(model), { steps: 20, mode: 'eager', config: { alpha: 0.5 } }).status // => 'completed'
  * ```
  */
-export function renyiSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function renyiSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, renyiSpec, options)
 }

@@ -11,6 +11,7 @@ import { OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   message,
   type RunStatus,
@@ -20,8 +21,11 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceSchema,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
+import type { TraceOptions } from '../_trace.ts'
 
 const EPS = Number.EPSILON
 
@@ -104,7 +108,11 @@ export type RootPath = 'root/x' | 'root/fx' | 'root/step' | 'root/bracket' | 'ro
 export const rootContract: Contract<RootState, RootPath> = defineContract({
   'root/x': scalar({ description: 'the current estimate of the root' }),
   'root/fx': scalar({ description: 'f at the last point evaluated', direction: 'lower' }),
-  'root/step': scalar({ description: 'how far the estimate moved in this step' }),
+  'root/step': scalar({
+    description: 'how far the estimate moved in this step',
+    quantity: 'change',
+    direction: 'lower',
+  }),
   'root/bracket': tensor({ role: 'state', shape: [2], description: 'the bracket [lo, hi] (bracketing methods)' }),
   'root/bracket-width': scalar({ description: 'the width of the bracket (bracketing methods)', direction: 'lower' }),
   'root/method': message({
@@ -189,6 +197,15 @@ function logState(ctx: StepContext<RootPath>, s: RootState): void {
   if (ctx.wants('root/method')) ctx.log('root/method', { rule: s.rule })
 }
 
+// The open methods keep no bracket, so their runs declare neither of its paths.
+const { 'root/bracket': _bracket, 'root/bracket-width': _width, ...openContract } = rootContract
+
+const bracketedSchema = (): TraceSchema => withContract(channels({}), rootContract)
+const openSchema = (): TraceSchema => withContract(channels({}), openContract)
+
+/** Whether the estimate or the last value of f has left the finite numbers (an infinite f at a bracket end is a sign). */
+const lost = (s: RootState): boolean => !Number.isFinite(s.x) || Number.isNaN(s.fx ?? 0)
+
 function assemble(
   name: string,
   config: Record<string, number | string | boolean>,
@@ -199,20 +216,25 @@ function assemble(
   return {
     name,
     config,
+    schema: name === 'newton' || name === 'halley' || name === 'secant' ? openSchema() : bracketedSchema(),
     init,
     step: (s, ctx) => {
       const n = advance(s)
       logState(ctx, n)
       return n
     },
-    done: (s): RunStatus | undefined =>
-      s.flag === 'converged'
-        ? 'converged'
-        : s.flag !== null
-          ? 'failed'
-          : s.iteration >= maxIterations
-            ? 'completed'
-            : undefined,
+    done: (s): RunStatus | undefined => {
+      if (lost(s)) return 'diverged'
+      if (s.flag !== null) return s.flag === 'converged' ? 'converged' : 'failed'
+      return s.iteration >= maxIterations ? 'completed' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the estimate or f is not finite'
+      if (status === 'failed') return s.flag ?? undefined
+      return status === 'completed' && s.iteration >= maxIterations
+        ? `maximum number of iterations (${maxIterations}) reached`
+        : undefined
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as RootState,
   }
@@ -239,7 +261,7 @@ export function rootResultOf(s: RootState): RootResult {
     iterations: s.iteration,
     functionCalls: s.history.length,
     converged: flag === 'converged',
-    status: runStatusOf(flag),
+    status: lost(s) ? 'diverged' : runStatusOf(flag),
     flag,
     history: s.history,
   }
@@ -256,6 +278,7 @@ function checkTolerances(name: string, xtol: number, rtol: number): void {
  *
  * @param algorithm - The algorithm of one of the finders.
  * @param maxIterations - The step cap.
+ * @param trace - Where to record the run: a tracer and its policy, or a parent run.
  * @returns The root with its history.
  * @example
  * ```ts
@@ -263,8 +286,12 @@ function checkTolerances(name: string, xtol: number, rtol: number): void {
  * solveRoot(bisectAlgorithm((x) => x - 1, 0, 4), 100).converged // => true
  * ```
  */
-export function solveRoot(algorithm: Algorithm<RootState, RootPath>, maxIterations: number): RootResult {
-  return rootResultOf(runAlgorithm(algorithm, { maxSteps: maxIterations }).state)
+export function solveRoot(
+  algorithm: Algorithm<RootState, RootPath>,
+  maxIterations: number,
+  trace: TraceOptions = {},
+): RootResult {
+  return rootResultOf(runAlgorithm(algorithm, { ...trace, maxSteps: maxIterations }).state)
 }
 
 /**

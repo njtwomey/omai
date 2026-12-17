@@ -6,7 +6,17 @@
 
 import { type Json, OmaiError } from '../../base/index.ts'
 import { primalOf, promoteFloat, type TensorLike, toFlat, type Value } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  type RunOptions,
+  type RunStatus,
+  runAlgorithm,
+  type StopReason,
+  type TraceSchema,
+  toleranceStop,
+} from '../../trace/index.ts'
 import { dgemv, ddot as dot, dnrm2 as norm } from '../linalg/index.ts'
 
 /** A dense matrix with products A x and A^T y. */
@@ -59,14 +69,40 @@ export interface RegularisingOptions {
   readonly stopResidual?: number
 }
 
-const SCHEMA = channels({
-  metrics: {
-    residualNorm: { description: '|A x - b|' },
-    solutionNorm: { description: '|x|' },
-    error: { description: '|x - x_true|, when known' },
-  },
-  tensors: { x: { role: 'state', description: 'current iterate' } },
-})
+const schemaOf = (n: number, withError: boolean): TraceSchema =>
+  channels({
+    metrics: {
+      residualNorm: {
+        description: '|A x - b|, the least-squares objective',
+        quantity: 'objective',
+        direction: 'lower',
+      },
+      solutionNorm: { description: '|x|' },
+      ...(withError ? { error: { description: '|x - x_true|', direction: 'lower' as const } } : {}),
+    },
+    tensors: { x: { role: 'state', description: 'current iterate', shape: [n] } },
+  })
+
+/** The verdict every regularising iteration shares: a lost residual first, then the stopping level. */
+const statusOf = (s: RegularisingState, stopResidual: number | undefined): RunStatus | undefined => {
+  const lost = divergedIfNotFinite(s.residualNorm)
+  if (lost !== undefined) return lost
+  return stopResidual !== undefined && s.residualNorm <= stopResidual ? 'converged' : undefined
+}
+
+/** Why a run ended, where the status alone does not say. */
+const reasonOf = (
+  s: RegularisingState,
+  status: RunStatus,
+  stopResidual: number | undefined,
+  exact: string,
+): string | StopReason | undefined => {
+  if (status === 'diverged') return 'the residual is not finite'
+  if (status !== 'converged') return undefined
+  return stopResidual !== undefined && s.residualNorm <= stopResidual
+    ? toleranceStop('residual norm below the stopping level', s.residualNorm, stopResidual)
+    : exact
+}
 
 function stateOf(
   x: Float64Array,
@@ -121,7 +157,7 @@ export function landweberAlgorithm(
   return {
     name: 'landweber',
     config: { omega } as Json,
-    schema: SCHEMA,
+    schema: schemaOf(op.n, xTrue !== undefined),
     init: () => stateOf(new Float64Array(op.n), bv, xTrue, {}),
     step: (s) => {
       const r = bv.map((v, i) => v - (op.mv(s.x)[i] ?? 0))
@@ -134,8 +170,8 @@ export function landweberAlgorithm(
         {},
       )
     },
-    done: (s) =>
-      options.stopResidual !== undefined && s.residualNorm <= options.stopResidual ? 'converged' : undefined,
+    done: (s) => statusOf(s, options.stopResidual),
+    reason: (s, _t, status) => reasonOf(s, status, options.stopResidual, 'nothing is left to fit'),
     observe: observeState,
   }
 }
@@ -166,7 +202,7 @@ export function cglsAlgorithm(
   return {
     name: 'cgls',
     config: {} as Json,
-    schema: SCHEMA,
+    schema: schemaOf(op.n, xTrue !== undefined),
     init: () => {
       const s0 = op.rmv(bv)
       return stateOf(new Float64Array(op.n), bv, xTrue, { r: bv, s: s0, p: s0, gamma: dot(s0, s0) })
@@ -184,11 +220,8 @@ export function cglsAlgorithm(
       return stateOf(x, rNext, xTrue, { r: rNext, s: sNext, p: pNext, gamma: gammaNext })
     },
     done: (s) =>
-      options.stopResidual !== undefined && s.residualNorm <= options.stopResidual
-        ? 'converged'
-        : (s.internal as { gamma: number }).gamma === 0
-          ? 'converged'
-          : undefined,
+      statusOf(s, options.stopResidual) ?? ((s.internal as { gamma: number }).gamma === 0 ? 'converged' : undefined),
+    reason: (s, _t, status) => reasonOf(s, status, options.stopResidual, 'the normal-equations residual A^T r is zero'),
     observe: observeState,
   }
 }
@@ -220,7 +253,7 @@ export function lsqrAlgorithm(
   return {
     name: 'lsqr',
     config: {} as Json,
-    schema: SCHEMA,
+    schema: schemaOf(op.n, xTrue !== undefined),
     init: () => {
       const beta = norm(bv)
       const u = bv.map((x) => x / (beta || 1))
@@ -238,6 +271,8 @@ export function lsqrAlgorithm(
     },
     step: (s) => {
       const st = s.internal as L
+      // The bidiagonalisation has ended: another step would divide zero by zero.
+      if (st.alpha === 0) return s
       // Bidiagonalisation: beta u = A v - alpha u, alpha v = A^T u - beta v.
       let u = op.mv(st.v).map((x, i) => x - st.alpha * (st.u[i] ?? 0))
       const beta = norm(u)
@@ -263,8 +298,9 @@ export function lsqrAlgorithm(
         internal: { u, v, w, phiBar, rhoBar, alpha } satisfies L,
       }
     },
-    done: (s) =>
-      options.stopResidual !== undefined && s.residualNorm <= options.stopResidual ? 'converged' : undefined,
+    done: (s) => statusOf(s, options.stopResidual) ?? ((s.internal as L).alpha === 0 ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      reasonOf(s, status, options.stopResidual, 'the bidiagonalisation has ended: the least-squares solution is exact'),
     observe: observeState,
   }
 }

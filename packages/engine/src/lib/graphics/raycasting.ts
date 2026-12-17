@@ -8,7 +8,7 @@
 import { type Json, OmaiError, type Vec3 } from '../base/index.ts'
 import { circle, line, palettes, parsePaint, polygon, rect, type Scene, type SceneNode, scene } from '../scene/index.ts'
 import { concreteOrThrow, fromStorage } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../trace/index.ts'
 import { cellIndex, hasWall, type Pose, terrainOf, toScene, type World } from '../worlds/index.ts'
 import { type FloatImage, floatImage, sampleNearest } from './textures.ts'
 import { srgbToLinear } from './tonemapping.ts'
@@ -302,7 +302,11 @@ export function raycastAlgorithm(w: World, pose: Pose, options: RaycastOptions =
       const bottom = st.height / 2 + (st.focal * st.eyeHeight) / perpendicular
       return { columns: [...s.columns, { column: x, angle, hit: r.hit, perpendicular, top, bottom, cells: r.cells }] }
     },
-    done: (s) => (s.columns.length >= st.width ? 'converged' : undefined),
+    done: (s) => (s.columns.length >= st.width ? (divergedIfNotFinite(angles) ?? 'converged') : undefined),
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the view direction is not finite, so no ray can hit'
+      return s.columns.length >= st.width ? `cast all ${st.width} columns` : undefined
+    },
     observe: (s) => {
       const c = s.columns[s.columns.length - 1]
       if (c === undefined) return {}

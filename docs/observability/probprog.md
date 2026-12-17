@@ -5,12 +5,12 @@ Searched first and reused: `methodCase`, `failureFixture`, `simulationCase`, `so
 
 ## 1. Numbers
 
-| what | count |
-| --- | --- |
-| cases | 48: 7 engines and 41 methods |
-| failure fixtures | 41 (none for nested sampling, EP and VMP on a spec, belief propagation, the two EP searches, the GAM method) |
-| indexed, not covered | 45: the variational methods, the ELBO estimators and their algorithms |
-| exemptions left | none |
+| what                 | count                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------ |
+| cases                | 48: 7 engines and 41 methods                                                                                 |
+| failure fixtures     | 41 (none for nested sampling, EP and VMP on a spec, belief propagation, the two EP searches, the GAM method) |
+| indexed, not covered | 45: the variational methods, the ELBO estimators and their algorithms                                        |
+| exemptions left      | none                                                                                                         |
 
 Not audited yet: the variational methods and estimators, `probprog/ep`, `probprog/model`, the validation oracles and the models other than the GAM method.
 

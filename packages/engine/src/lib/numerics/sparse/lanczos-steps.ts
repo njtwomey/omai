@@ -8,7 +8,7 @@
 import { type Json, maxOf, OmaiError } from '../../base/index.ts'
 import { type Key, normal } from '../../random/index.ts'
 import { fromStorage, primalOf, type TensorLike, toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../../trace/index.ts'
 import { eighKernel } from '../linalg/_kernels.ts'
 import { ddot as dot, dnrm2 as norm } from '../linalg/blas.ts'
 import { asOperator, type CsrMatrix, type LinearOperator } from './csr.ts'
@@ -45,10 +45,10 @@ const SCHEMA = channels({
     beta: { description: 'the newest off-diagonal entry of T' },
   },
   tensors: {
-    ritzValues: { role: 'state', description: 'the eigenvalues of the tridiagonal matrix (variable length)' },
-    ritzResiduals: { role: 'state', description: 'the residual norm of each Ritz pair' },
-    alpha: { role: 'state', description: 'the diagonal of T' },
-    beta: { role: 'state', description: 'the off-diagonal of T' },
+    ritzValues: { role: 'state', description: 'the eigenvalues of the tridiagonal matrix', shape: ['steps'] },
+    ritzResiduals: { role: 'state', description: 'the residual norm of each Ritz pair', shape: ['steps'] },
+    alpha: { role: 'state', description: 'the diagonal of T', shape: ['steps'] },
+    beta: { role: 'state', description: 'the off-diagonal of T', shape: ['steps'] },
   },
 })
 
@@ -156,7 +156,9 @@ export function lanczosAlgorithm(
         invariant: invariant || alphas.length >= n,
       }
     },
-    done: (s) => (s.invariant ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.alpha, s.beta) ?? (s.invariant ? 'converged' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'an entry of the tridiagonal matrix is not finite' : undefined,
     observe: (s) => ({
       metrics: {
         orthogonalityLoss: s.orthogonalityLoss,

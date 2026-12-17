@@ -8,16 +8,27 @@ import { type Json, maxOf } from '../../base/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  channels,
   numberFromJson,
   numbersFromJson,
   numbersToJson,
   numberToJson,
   type RunStatus,
   runAlgorithm,
+  withContract,
 } from '../../trace/index.ts'
+import { type TraceOptions, tracingOf } from '../_trace.ts'
 import { vectorOf } from '../_vector.ts'
 import { solve } from '../linalg/index.ts'
-import type { ApproximationPath } from './approximation-contract.ts'
+import { type ApproximationPath, approximationContract } from './approximation-contract.ts'
+
+// A Remez run declares only its own half of the shared contract.
+const {
+  'chebfun/degree': _degree,
+  'chebfun/tail': _tail,
+  'chebfun/coefficients': _coefficients,
+  ...remezPaths
+} = approximationContract
 
 /** Result of the Remez algorithm. Holds tensors (migration, D-009: the three vectors were `readonly number[]`). */
 export interface MinimaxResult {
@@ -118,6 +129,7 @@ export function remezAlgorithm(
   return {
     name: 'numerics/remez',
     config: { m, n, interval: [a, b], tol: options.tol ?? 1e-10, maxIterations },
+    schema: withContract(channels({}), remezPaths),
     init: () => ({
       // Initial reference: Chebyshev extrema of degree size - 1.
       reference: Array.from({ length: size }, (_, i) => -Math.cos((i * Math.PI) / (size - 1))),
@@ -204,6 +216,10 @@ export function remezAlgorithm(
           : s.iterations >= maxIterations
             ? 'completed'
             : undefined,
+    reason: (_s, _t, status) => {
+      if (status === 'failed') return 'the error has too few alternations for the degrees asked'
+      return status === 'completed' ? `maximum number of iterations (${maxIterations}) reached` : undefined
+    },
     serialise: (s) => ({
       reference: s.reference,
       numerator: numbersToJson(s.numerator),
@@ -241,6 +257,7 @@ export function remezAlgorithm(
  * @param f - The function on numbers.
  * @param m - Numerator degree.
  * @param options - Denominator degree n (default 0), interval (default [-1, 1]), tolerance (1e-10) and iteration cap.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns Coefficients, the levelled error and the reference (the vectors are tensors; they were `number[]`). A degree
  *   that does not suit the function (the error has too few alternations) ends with status `failed` and the last good
  *   approximation, instead of throwing.
@@ -252,9 +269,12 @@ export function remezAlgorithm(
  * Math.abs(remez((x) => x * x, 1).error) // => 0.5
  * ```
  */
-export function remez(f: (x: number) => number, m: number, options: RemezOptions = {}): MinimaxResult {
+export function remez(f: (x: number) => number, m: number, options: RemezOptions & TraceOptions = {}): MinimaxResult {
   const [a, b] = options.interval ?? [-1, 1]
-  const run = runAlgorithm(remezAlgorithm(f, m, options), { maxSteps: options.maxIterations ?? 60 })
+  const run = runAlgorithm(remezAlgorithm(f, m, options), {
+    ...tracingOf(options),
+    maxSteps: options.maxIterations ?? 60,
+  })
   const s = run.state
   const r = (t: number): number => series(s.numerator, t) / series(s.denominator, t)
   return {
