@@ -7,7 +7,7 @@
 
 import type { Json } from '../../../base/index.ts'
 import type { Model } from '../../primitives.ts'
-import { type GuideDrawOptions, guideRatios } from './guide-ratios.ts'
+import { type ElboSiteTerm, type GuideDrawOptions, guideRatios } from './guide-ratios.ts'
 import { boundOfRatios, type ImportanceBound } from './importance-bound.ts'
 import { type PsisKhat, psisOfRatios } from './psis.ts'
 
@@ -30,6 +30,8 @@ export interface GuideDiagnostics {
   readonly flagged: boolean
   /** Not flagged, but the k-hat is in the `ok` band or `notes` is not empty: a fit to look at before relying on it. */
   readonly warned: boolean
+  /** The ELBO of the same draws site by site: which site the bound, and so the guide, loses on. */
+  readonly sites?: readonly ElboSiteTerm[]
 }
 
 /** What the importance correction says is off, apart from the k-hat: a guide too narrow or too wide, a mean that moves, few draws that count. */
@@ -87,7 +89,7 @@ export function diagnoseGuide<D = void>(
   model: Model<D>,
   options: GuideDrawOptions<D>,
 ): GuideDiagnostics {
-  const r = guideRatios(guide, model, options)
+  const r = guideRatios(guide, model, { ...options, bySite: true })
   const psis = psisOfRatios(r.logRatios, r.values, r.degenerate)
   const bound = boundOfRatios(r.logRatios, r.degenerate)
   const moments = psis.moments ?? []
@@ -106,6 +108,7 @@ export function diagnoseGuide<D = void>(
     verdict: verdictOf(psis, bound, notes),
     flagged: psis.level === 'bad',
     warned: psis.level === 'ok' || (psis.level === 'good' && notes.length > 0),
+    ...(r.sites === undefined ? {} : { sites: r.sites }),
   }
 }
 
@@ -146,5 +149,16 @@ export function diagnosticsJson(d: GuideDiagnostics): Record<string, Json> {
     notes: [...d.notes],
     interpretation: d.psis.interpretation,
     verdict: d.verdict,
+    ...(d.sites === undefined
+      ? {}
+      : {
+          sites: d.sites.map((s) => ({
+            site: s.site,
+            observed: s.observed,
+            logP: finite(s.logP),
+            logQ: finite(s.logQ),
+            term: finite(s.term),
+          })),
+        }),
   }
 }

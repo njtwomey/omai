@@ -4126,12 +4126,14 @@ the model layer, the inference methods, validation and the benchmark models.
     guide as well as the automatic ones.
   - `diagnostics/`: checks of a fitted guide against the model, for any guide of `guides`. `guide-ratios.ts`: `guideRatios`
     (S draws of the guide with log p and log q at each; q is the marginal over an enumerated guide site, the mixture's
-    component). `psis.ts`: `psisKhat` (the Pareto k-hat of the importance ratios, Yao et al. 2018, with the ESS and the
+    component; asked `bySite`, also the ELBO of the draws site by site, `ElboSiteTerm`: each likelihood and each latent's cost, with what
+    enumeration sums out kept together). `psis.ts`: `psisKhat` (the Pareto k-hat of the importance ratios, Yao et al. 2018, with the ESS and the
     importance-corrected means and sds), `psisOfRatios`, `khatLevel`, `khatThresholds`. `importance-bound.ts`:
     `importanceBound` (the importance-weighted log evidence, the ELBO and the gap between them), `boundOfRatios`.
     `chi-bound.ts`: `chiUpperBound` (the CUBO of a fitted guide from its draws, the upper end of the sandwich of the log evidence).
     `fit-diagnostics.ts`: `diagnoseGuide` (all of it from one set of draws, with a verdict in plain language and a `flagged`
-    flag) and `diagnosticsJson`. `vsbc.ts`: `variationalSbc` (variational SBC after Yao et al.: the ranks of the truth among
+    flag, and the site terms) and `diagnosticsJson`; a method with its `diagnose` knob on offers the record of any state as the path
+    `svi/fit`. `vsbc.ts`: `variationalSbc` (variational SBC after Yao et al.: the ranks of the truth among
     draws of the guide fitted to simulated data sets, tested for uniformity by `probprog/validation`'s `sbc` and for
     symmetry by a randomisation test, with a verdict per marginal). The ELBO-trace diagnostics (`gradientMoments`) stay in
     `estimators/`.

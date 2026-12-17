@@ -333,7 +333,8 @@ export const diagnoseKnobs: Record<string, Space> = {
   diagnose: bool({
     default: false,
     label: 'diagnose the fit',
-    description: 'run the importance checks (k-hat, ESS, evidence, gap) on the posterior; off, nothing else changes',
+    description:
+      'run the importance checks (k-hat, ESS, evidence, gap, the ELBO by site) on the posterior and offer them as the path svi/fit; off, nothing else changes',
   }),
   diagnoseDraws: int(25, 100_000, {
     default: DEFAULT_DIAGNOSE_DRAWS,

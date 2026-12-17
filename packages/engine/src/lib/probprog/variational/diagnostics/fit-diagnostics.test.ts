@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { normal } from '../../../dists/index.ts'
+import { categorical, normal } from '../../../dists/index.ts'
 import { key } from '../../../random/index.ts'
+import { add, mul } from '../../../tensor/index.ts'
 import { observe, sample } from '../../primitives.ts'
 import { autoDelta, autoNormal } from '../guides/guides.ts'
 import { autoMixtureNormal } from '../guides/guides-mixture.ts'
@@ -58,6 +59,40 @@ describe('diagnoseGuide', () => {
     const exact = -0.5 * Math.log(4 * Math.PI) - 1
     expect(d.bound.logEvidence.value).toBeLessThan(exact + 0.1)
     expect(d.bound.logEvidence.value).toBeGreaterThan(exact - 0.5)
+  })
+})
+
+describe('the ELBO site by site', () => {
+  const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0)
+
+  it('adds up to the ELBO of the same draws, data and latents apart', () => {
+    const d = diagnoseGuide(guide, model, { params: at(0.3), key: key(0), draws: 500 })
+    const sites = d.sites ?? []
+    expect(sites.map((s) => [s.site, s.observed])).toEqual([
+      ['m', false],
+      ['y', true],
+    ])
+    expect(sum(sites.map((s) => s.term))).toBeCloseTo(d.bound.elbo.value, 10)
+    // m costs minus its KL from the prior, KL(N(1, 0.09) || N(0, 1)) = 0.5 (0.09 + 1 - 1) - log 0.3; y has its likelihood.
+    expect(sites[0]?.term).toBeCloseTo(-(0.5 * 0.09 - Math.log(0.3)), 1)
+    expect(sites[1]?.term).toBeCloseTo(-0.5 * Math.log(2 * Math.PI) - 0.5 * (1 + 0.09), 1)
+    expect([sites[0]?.logQ === 0, sites[1]?.logQ]).toEqual([false, 0])
+  })
+
+  it('keeps the summed-out sites of a mixture together', () => {
+    const mixture = (): void => {
+      const mu = sample('mu', normal(0, 1))
+      const z = sample('z', categorical({ probs: [0.5, 0.5] }), { infer: { enumerate: 'parallel' } })
+      observe('y', normal(mul(add(z, 1), mu), 1), 2)
+    }
+    const d = diagnoseGuide(autoNormal(mixture), mixture, {
+      params: { mu_auto_loc: 1, mu_auto_scale: 0.5 },
+      key: key(0),
+      draws: 200,
+    })
+    const sites = d.sites ?? []
+    expect(sites.map((s) => s.site)).toEqual(['mu', '(summed out)'])
+    expect(sum(sites.map((s) => s.term))).toBeCloseTo(d.bound.elbo.value, 10)
   })
 })
 

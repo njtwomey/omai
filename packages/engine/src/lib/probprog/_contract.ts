@@ -319,6 +319,12 @@ export function hasEnumerated(t: ProgramTrace): boolean {
   return false
 }
 
+/** Whether a site's log density varies over an enumerated site (a batch axis to the left of the plates). */
+export function dependsOnEnumeration(site: SampleSite, plateDepth: number): boolean {
+  const shape = maskedLogProb(site).shape
+  return shape.some((size, a) => size > 1 && a - shape.length < -plateDepth)
+}
+
 /** The product of a site's plate scales. */
 export function plateScale(plates: readonly PlateFrame[]): number {
   return plates.reduce((acc, f) => acc * (f.subsampleSize === 0 ? 1 : f.size / f.subsampleSize), 1)
