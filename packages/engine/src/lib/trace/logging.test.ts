@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Log, message, resolve, scalar, tensor } from './contract.ts'
+import { derived, Log, message, resolve, scalar, tensor } from './contract.ts'
 import type { TraceEvent } from './events.ts'
 import { gated, logContext, scheduler } from './logging.ts'
 import { recorder, startRun, tee } from './tracer.ts'
@@ -31,6 +31,20 @@ describe('per-path detail and budgets', () => {
       ['a/t', true, false],
       ['b/t', false, true],
     ])
+  })
+
+  it('records nested lists as a tensor when they have one shape, and as a message when they are ragged', () => {
+    const r = resolve({ 'd/l': derived({ description: 'a list per layer', compute: () => null }) }, { 'd/l': Log() })
+    const s = scheduler(r)
+    const rec = recorder()
+    const run = startRun(rec, { name: 'x', seed: 0, config: {}, policy: r.policy })
+    const layers = (value: number[][]): void => logContext(run, r, s, 0, { stop: () => {} }).log('d/l', value)
+    layers([
+      [1, 2],
+      [3, 4],
+    ])
+    layers([[1, 2], [3]])
+    expect(rec.events.slice(-2).map((e) => e.type)).toEqual(['tensor', 'message'])
   })
 
   it('stops a path once its events pass their byte budget, and leaves the others alone', () => {

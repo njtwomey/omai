@@ -84,7 +84,8 @@ export function temperedLog(x: number, t: number): number {
  * @param key - The key for the outliers and the random triplets.
  * @param options - Counts of inliers, outliers and random triplets, and the weight scale and temperature.
  * @returns The triplets and their weights.
- * @throws OmaiError with code `value` for fewer than 8 rows or invalid counts.
+ * @throws OmaiError with code `value` for fewer than 8 rows or invalid counts, among them more outliers than the
+ * `n - 1 - nInliers` rows that are neither i nor an inlier.
  * @example
  * ```ts
  * import { trimapTriplets } from 'omai-engine/manifold'
@@ -104,6 +105,9 @@ export function trimapTriplets(x: TensorLike, key: Key, options: TrimapTripletOp
     throw new OmaiError('value', `trimap: nInliers must be in 1..${n - 2}`)
   if (!(Number.isInteger(nOut) && nOut >= 0 && Number.isInteger(nRand) && nRand >= 0))
     throw new OmaiError('value', 'trimap: nOutliers and nRandom must be non-negative integers')
+  // The outliers of an inlier are distinct rows other than i and the inliers, so there are only so many to draw.
+  if (nOut > n - 1 - nIn)
+    throw new OmaiError('value', `trimap: nOutliers must be at most ${n - 1 - nIn} with ${n} rows and ${nIn} inliers`)
   const extra = Math.min(nIn + 50, n - 1)
   const nb = scaledNeighbours(x, extra)
   const s = (i: number, j: number): number => (nb.all[i * n + j] ?? 0) ** 2 / ((nb.sigma[i] ?? 1) * (nb.sigma[j] ?? 1))

@@ -156,6 +156,18 @@ export interface LogContext<K extends string = string> {
 
 type Kind = 'scalar' | 'tensor' | 'message' | 'frame' | 'derived' | 'event' | undefined
 
+// Whether nested arrays have one length at each depth and numbers at the bottom, so that they are a tensor. A list of
+// layers of different sizes is not one.
+function rectangular(value: readonly unknown[]): boolean {
+  const shape: number[] = []
+  for (let v: unknown = value; Array.isArray(v); v = v[0]) shape.push(v.length)
+  const fits = (v: unknown, depth: number): boolean =>
+    depth === shape.length
+      ? typeof v === 'number' || typeof v === 'boolean'
+      : Array.isArray(v) && v.length === shape[depth] && v.every((x) => fits(x, depth + 1))
+  return fits(value, 0)
+}
+
 function emitValue(run: RunHandle, t: number, path: Path, kind: Kind, role: TensorRole, value: LogValue): void {
   const asKind: Kind =
     kind === undefined || kind === 'derived'
@@ -163,7 +175,9 @@ function emitValue(run: RunHandle, t: number, path: Path, kind: Kind, role: Tens
         ? 'scalar'
         : isTensor(value) ||
             ArrayBuffer.isView(value) ||
-            (Array.isArray(value) && value.every((v) => typeof v === 'number' || Array.isArray(v)))
+            (Array.isArray(value) &&
+              value.every((v) => typeof v === 'number' || Array.isArray(v)) &&
+              rectangular(value))
           ? 'tensor'
           : typeof value === 'object' && value !== null && (value as { readonly kind?: unknown }).kind === 'scene'
             ? 'frame'

@@ -45,7 +45,5 @@ bad input throws and a run that goes bad ends `diverged`.
 
 ## Bugs found on the way, not fixed
 
-- `trimap` never returns when `n - nInliers - 1 < nOutliers`.
-- The four bagging estimators, `kernelRidge` and `covarianceSelectionEstimator` throw on `fit(data, { logs: 'all' })`.
 - Node 24.22.1 returned wrong numbers from the reference loop of `bivariate-group.test.ts` when a 64-cell run was
   followed by a 24-cell one in the same process; with `--no-maglev` the numbers were right.

@@ -81,6 +81,12 @@ describe('TriMap triplets', () => {
     expect(temperedLog(9, 0.5)).toBeCloseTo(4, 14)
   })
 
+  it('refuses more outliers than the rows that are left, rather than drawing for ever', () => {
+    // 10 rows and 6 inliers leave 3 rows that are neither i nor an inlier
+    expect(() => trimapTriplets(line, key(0), { nInliers: 6, nOutliers: 4 })).toThrow(/nOutliers must be at most 3/)
+    expect(trimapTriplets(line, key(0), { nInliers: 6, nOutliers: 3, nRandom: 0 }).triplets.length).toBe(10 * 6 * 3)
+  })
+
   it('is deterministic from a key; the key changes outliers and random triplets, not the inliers', () => {
     const a = trimapTriplets(line, key(0), { nInliers: 2, nOutliers: 1, nRandom: 2 })
     expect(trimapTriplets(line, key(0), { nInliers: 2, nOutliers: 1, nRandom: 2 })).toEqual(a)
