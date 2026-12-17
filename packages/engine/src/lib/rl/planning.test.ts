@@ -1,10 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { takeAway } from '../../testing/rl.ts'
+import { corridor, takeAway } from '../../testing/rl.ts'
 import { cartPole, makeCliffWalking, makeFrozenLake, mountainCarContinuous, pendulum } from '../environments/index.ts'
 import { key } from '../random/index.ts'
 import { recorder, runAlgorithm } from '../trace/index.ts'
 import { mdpFromEnv, valueIteration } from './mdp.ts'
 import { cem, cemPlannerAlgorithm, gameMcts, mcts, mctsAlgorithm, mppi, rolloutPlanner } from './planning.ts'
+
+describe('infinite rewards are verdicts, not a lost search', () => {
+  it('spends every simulation and takes the move that pays without bound', () => {
+    const r = mcts(corridor({ edge: -1, goal: Number.POSITIVE_INFINITY }), 2, { simulations: 100, depth: 8 })
+    expect(r.simulations).toBe(100)
+    expect(r.action).toBe(1)
+    const forbidden = mcts(corridor(), 0, { simulations: 200, depth: 8, rolloutPolicy: () => 1 })
+    expect(forbidden.simulations).toBe(200)
+  })
+
+  it('gives every action all its rollouts when one of them is forbidden', () => {
+    const rec = recorder()
+    const r = rolloutPlanner(corridor(), 0, { rollouts: 30, horizon: 8, policy: () => 1, tracer: rec })
+    expect(r.action).toBe(1)
+    expect(r.values).toEqual([Number.NEGATIVE_INFINITY, -2])
+    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'converged', steps: 30 })
+  })
+
+  it('ends diverged on a reward that is not a number', () => {
+    const rec = recorder()
+    mcts(corridor({ edge: Number.NaN }), 0, { simulations: 50, depth: 8, tracer: rec })
+    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'diverged' })
+  })
+})
 
 describe('Monte Carlo tree search', () => {
   it('pushes a falling pole back up and traces the root statistics', () => {

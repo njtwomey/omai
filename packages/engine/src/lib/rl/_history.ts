@@ -7,8 +7,6 @@
  * The plain arrays a state exposes are made from its prefix when they are read, once per state.
  */
 
-import { divergedIfNotFinite } from '../trace/index.ts'
-
 /** Counts of the work the journals did, for tests of the cost of a run. */
 export interface JournalStats {
   /** Entries copied when a state older than the newest was extended (zero for a run that only moves forward). */
@@ -127,8 +125,11 @@ export function headOf<T>(state: object, name: string): Head<T> {
   return { journal: new Journal(plain), count: plain.length }
 }
 
-/** `diverged` when the return of the episode under way, or of the last one finished, is not a finite number. */
+/**
+ * `diverged` when the return of the episode under way, or of the last one finished, is not a number. An infinite return
+ * is a reward the task gave (a forbidden move as -Infinity), not a lost run.
+ */
 export function divergedReturn(state: { readonly episodeReturn: number }): 'diverged' | undefined {
   const { journal, count } = headOf<number>(state, 'returns')
-  return divergedIfNotFinite(state.episodeReturn, journal.last(count) ?? 0)
+  return Number.isNaN(state.episodeReturn) || Number.isNaN(journal.last(count) ?? 0) ? 'diverged' : undefined
 }

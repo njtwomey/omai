@@ -19,6 +19,53 @@ import {
   tigerPomdp,
 } from './pomdp.ts'
 
+describe('point-based value iteration with a forbidden action', () => {
+  // Listening costs 1 everywhere; the other action costs 1 in the first state, or gains 5, and is forbidden in the first.
+  const model = pomdp({
+    transitions: [
+      [
+        [1, 0],
+        [0, 1],
+      ],
+      [
+        [0.5, 0.5],
+        [0.5, 0.5],
+      ],
+    ],
+    observations: [
+      [
+        [0.85, 0.15],
+        [0.15, 0.85],
+      ],
+      [
+        [0.5, 0.5],
+        [0.5, 0.5],
+      ],
+    ],
+    rewards: [
+      [-1, Number.NEGATIVE_INFINITY],
+      [-1, 5],
+    ],
+    gamma: 0.95,
+  })
+
+  it('goes past the infinite first changes to the value of never taking it', () => {
+    const r = pointBasedValueIteration(
+      model,
+      [
+        [0.9, 0.1],
+        [0.5, 0.5],
+        [0.1, 0.9],
+      ],
+      { iterations: 500 },
+    )
+    expect(r.converged).toBe(true)
+    expect(r.alphas).toHaveLength(1)
+    expect(r.alphas[0]?.action).toBe(0)
+    for (const v of r.alphas[0]?.values ?? []) expect(v).toBeCloseTo(-20, 5)
+  })
+})
+
 /** The optimal finite-horizon value of a belief by expectimax over actions and observations (no alpha vectors). */
 function expectimax(p: Pomdp, b: readonly number[], horizon: number): number {
   if (horizon === 0) return 0

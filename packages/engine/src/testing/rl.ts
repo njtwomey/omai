@@ -47,6 +47,27 @@ export const takeAway = (start: number): AecEnv<Heap, number, number> => ({
   render: () => scene(1, 1, []),
 })
 
+/**
+ * A corridor of cells 0 to 4 with the goal at 4. Action 1 steps right and action 0 left; stepping left out of cell 0
+ * is forbidden, ending the episode with a reward of -Infinity (or whatever `edge` says). The goal pays `goal`.
+ */
+export const corridor = (
+  rewards: { readonly edge?: number; readonly goal?: number } = {},
+): Env<number, number, number> => ({
+  spec: { id: 'Corridor-v0', description: 'walk to the right end', maxEpisodeSteps: 12, deterministic: true },
+  observationSpace: discrete(5),
+  actionSpace: discrete(2),
+  reset: () => ({ state: 0, observation: 0, info: {} }),
+  step: (s, a) => {
+    const off = s === 0 && a === 0
+    const next = off ? 0 : s + (a === 1 ? 1 : -1)
+    const reward = off ? (rewards.edge ?? Number.NEGATIVE_INFINITY) : next === 4 ? (rewards.goal ?? 1) : -1
+    return { state: next, observation: next, reward, terminated: off || next === 4, truncated: false, info: {} }
+  },
+  render: () => scene(1, 1, []),
+  observe: (s) => s,
+})
+
 // A repeated coordination game: both get 1 when they choose the same action.
 /** A repeated two-player coordination game, for multi-agent tests. */
 export const coordination: ParallelEnv<number, number, number> = {

@@ -13,7 +13,6 @@ import {
   type Contract,
   channels,
   defineContract,
-  divergedIfNotFinite,
   type RunOptions,
   runAlgorithm,
   scalar,
@@ -192,8 +191,10 @@ export function mctsAlgorithm<S, O, A>(
     }),
     init: () => ({ root: node(state, false), simulations: 0 }),
     step: (s, ctx) => ({ root: simulate(s.root, ctx.key, depth).node, simulations: s.simulations + 1 }),
-    done: (s) => divergedIfNotFinite(s.root.w),
-    reason: (_s, _t, status) => (status === 'diverged' ? 'a simulated return is not finite' : undefined),
+    // A return of -Infinity (a forbidden move) or +Infinity is a verdict the search uses; only a mean that is not a
+    // number would be chosen at every visit from then on.
+    done: (s) => (s.root.w.some(Number.isNaN) ? 'diverged' : undefined),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a simulated return is not a number' : undefined),
     observe: (s) => {
       const values = s.root.n.map((n, i) => (n > 0 ? (s.root.w[i] ?? 0) / n : 0))
       return {
@@ -506,9 +507,10 @@ export function rolloutPlannerAlgorithm<S, O, A>(
       if (ctx.wants('plan/return')) ctx.log('plan/return', Float64Array.from(last))
       return { totals, batches, last }
     },
-    done: (s) => divergedIfNotFinite(s.totals) ?? (s.batches >= n ? 'converged' : undefined),
+    // An infinite return ranks its action like any other, so the other actions still get all their rollouts.
+    done: (s) => (s.totals.some(Number.isNaN) ? 'diverged' : s.batches >= n ? 'converged' : undefined),
     reason: (_s, _t, status) => {
-      if (status === 'diverged') return 'a simulated return is not finite'
+      if (status === 'diverged') return 'a simulated return is not a number'
       return status === 'converged' ? `all ${n} batches of rollouts are done` : undefined
     },
     serialise: (s) => ({ totals: [...s.totals], batches: s.batches, last: [...s.last] }),
