@@ -82,7 +82,7 @@ function discreteCount(space: Space | undefined, name: string): number {
 // ------------------------------------------------------------------------------------------------------ channels
 
 /** What lies behind an action of a tabular planner: what its values make of every action. */
-export interface TabularActChannels {
+export interface PlannerActChannels {
   readonly 'act/values': TensorSteps
 }
 
@@ -119,7 +119,7 @@ export interface AlphaZeroActChannels extends GameSearchActChannels {
   readonly 'act/value': RealSteps
 }
 
-const tabularActChannels: ChannelTable<TabularActChannels> = {
+const plannerActChannels: ChannelTable<PlannerActChannels> = {
   'act/values': stepChannels.float64("each action's one-step value under the planner's state values", 'actions'),
 }
 
@@ -192,7 +192,7 @@ function tabularPlanner<S, O, A>(
   name: 'valueIteration' | 'policyIteration',
   env: Env<S, O, A>,
   options: DynamicProgrammingOptions<O, S>,
-): ObservableAgent<TabularPlanState, O, A, NoAgentChannels, TabularActChannels> {
+): ObservableAgent<TabularPlanState, O, A, NoAgentChannels, PlannerActChannels> {
   const model = env.model
   if (model === undefined) throw new OmaiError('value', `${name}Agent: ${env.spec.id} has no model`)
   const gamma = options.gamma ?? 0.99
@@ -203,7 +203,7 @@ function tabularPlanner<S, O, A>(
     built ??= mdpFromEnv(env, gamma)
     return built
   }, gamma)
-  return observableAgent<TabularPlanState, O, A, NoAgentChannels, TabularActChannels>({
+  return observableAgent<TabularPlanState, O, A, NoAgentChannels, PlannerActChannels>({
     name: `${name}Agent`,
     config: { env: env.spec.id, gamma, planner: name } as Json,
     metrics: { startValue: { description: 'optimal value of the initial-state distribution', direction: 'higher' } },
@@ -218,7 +218,7 @@ function tabularPlanner<S, O, A>(
           : policyIteration(mdp, options.maxIter === undefined ? {} : { maxIter: options.maxIter })
       return { V: solution.V, policy: solution.policy, iterations: solution.iterations }
     },
-    channels: { learn: {}, act: tabularActChannels },
+    channels: { learn: {}, act: plannerActChannels },
     decide: (s, o, _k, step) => ({
       action: step('action', () => act(s, o)),
       channels: {
@@ -259,7 +259,7 @@ function tabularPlanner<S, O, A>(
 export function valueIterationAgent<S, O, A>(
   env: Env<S, O, A>,
   options: DynamicProgrammingOptions<O, S> = {},
-): ObservableAgent<TabularPlanState, O, A, NoAgentChannels, TabularActChannels> {
+): ObservableAgent<TabularPlanState, O, A, NoAgentChannels, PlannerActChannels> {
   return tabularPlanner('valueIteration', env, options)
 }
 
@@ -285,7 +285,7 @@ export function valueIterationAgent<S, O, A>(
 export function policyIterationAgent<S, O, A>(
   env: Env<S, O, A>,
   options: DynamicProgrammingOptions<O, S> = {},
-): ObservableAgent<TabularPlanState, O, A, NoAgentChannels, TabularActChannels> {
+): ObservableAgent<TabularPlanState, O, A, NoAgentChannels, PlannerActChannels> {
   return tabularPlanner('policyIteration', env, options)
 }
 
@@ -339,7 +339,7 @@ export interface SweepingPlanState {
 export function sweepingPlannerAgent<S, O, A>(
   env: Env<S, O, A>,
   options: SweepingPlannerOptions<O, S> = {},
-): ObservableAgent<SweepingPlanState, O, A, SweepingLearnChannels, TabularActChannels> {
+): ObservableAgent<SweepingPlanState, O, A, SweepingLearnChannels, PlannerActChannels> {
   const model = env.model
   if (model === undefined) throw new OmaiError('value', `sweepingPlannerAgent: ${env.spec.id} has no model`)
   const planner = options.planner ?? 'valueIteration'
@@ -366,7 +366,7 @@ export function sweepingPlannerAgent<S, O, A>(
   }
   const act = (s: SweepingPlanState, o: O): A => model.actions[s.policy[model.stateIndex(toState(o))] ?? 0] as A
   const q = actionValues(() => mdp, gamma)
-  return observableAgent<SweepingPlanState, O, A, SweepingLearnChannels, TabularActChannels>({
+  return observableAgent<SweepingPlanState, O, A, SweepingLearnChannels, PlannerActChannels>({
     name: 'sweepingPlanner',
     config: { env: env.spec.id, planner, gamma, sweeps, every } as Json,
     metrics: {
@@ -381,7 +381,7 @@ export function sweepingPlannerAgent<S, O, A>(
       const s = pi.init(SWEEP_KEY)
       return { V: s.V, policy: s.policy, iterations: 0, episodes: 0, residual: s.changed }
     },
-    channels: { learn: sweepingLearnChannels, act: tabularActChannels },
+    channels: { learn: sweepingLearnChannels, act: plannerActChannels },
     decide: (s, o, _k, step) => ({
       action: step('action', () => act(s, o)),
       channels: {
