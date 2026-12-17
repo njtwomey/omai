@@ -52,6 +52,7 @@ import {
   PCA_FIT,
   type PcaFitChannels,
 } from './channels.ts'
+import { type ObliqueMethod, obliqueRotation } from './oblique-rotation.ts'
 import { type PcaState, pcaSvdAlgorithm } from './pca.ts'
 
 /** A linear-Gaussian latent model x = W^T z + mean + noise, z ~ N(0, I), noise ~ N(0, diag(psi)). */
@@ -61,6 +62,8 @@ export type LatentGaussianParams = {
   readonly components: number[][]
   /** Per-feature noise variances psi. */
   readonly noiseVariance: number[]
+  /** The correlations between the factors, after an oblique rotation (absent: uncorrelated, z ~ N(0, I)). */
+  readonly factorCorrelation?: number[][]
 }
 
 /** The verbs of a latent-Gaussian model: posterior means of the factors and the mean log likelihood. */
@@ -72,7 +75,7 @@ export interface LatentVerbs {
 }
 
 /**
- * The model covariance W^T W + diag(psi).
+ * The model covariance W^T W + diag(psi), or W^T Phi W + diag(psi) with correlated factors.
  *
  * @param p - The parameters.
  * @returns The covariance `[d, d]`.
@@ -84,10 +87,18 @@ export interface LatentVerbs {
  */
 export function latentCovariance(p: LatentGaussianParams): number[][] {
   const d = p.mean.length
+  // With correlated factors, the loadings Phi W on one side.
+  const phi = p.factorCorrelation
+  const other =
+    phi === undefined
+      ? p.components
+      : phi.map((row) =>
+          Array.from({ length: d }, (_, j) => p.components.reduce((s, w, c) => s + (row[c] ?? 0) * (w[j] ?? 0), 0)),
+        )
   return Array.from({ length: d }, (_, a) =>
     Array.from({ length: d }, (_, b) => {
       let v = a === b ? (p.noiseVariance[a] ?? 0) : 0
-      for (const w of p.components) v += (w[a] ?? 0) * (w[b] ?? 0)
+      for (const [c, w] of p.components.entries()) v += (w[a] ?? 0) * (other[c]?.[b] ?? 0)
       return v
     }),
   )
@@ -98,9 +109,11 @@ function latentChain(p: LatentGaussianParams): Chain<LatentAnswers, LatentPredic
   const d = p.mean.length
   const k = p.components.length
   const wpsi = p.components.map((w) => w.map((v, j) => v / (p.noiseVariance[j] ?? 1)))
+  // The prior precision of the factors: the identity, or the inverse of their correlations.
+  const prior = p.factorCorrelation === undefined || k === 0 ? undefined : toFlat(linalg.inv(p.factorCorrelation))
   const inner = Array.from({ length: k }, (_, a) =>
     Array.from({ length: k }, (_, b) => {
-      let v = a === b ? 1 : 0
+      let v = prior === undefined ? (a === b ? 1 : 0) : (prior[a * k + b] ?? 0)
       for (let j = 0; j < d; j++) v += (wpsi[a]?.[j] ?? 0) * (p.components[b]?.[j] ?? 0)
       return v
     }),
@@ -596,13 +609,18 @@ export interface FactorAnalysisHyper {
   readonly nComponents: number
   readonly tol: number
   readonly maxIter: number
-  /** Rotate the loadings for interpretability: none, varimax or quartimax. */
-  readonly rotation: 'none' | 'varimax' | 'quartimax'
+  /**
+   * Rotate the loadings for interpretability: none, the orthogonal varimax or quartimax, or the oblique promax, oblimin
+   * or geomin, after which the factors correlate (`params.factorCorrelation`).
+   */
+  readonly rotation: 'none' | 'varimax' | 'quartimax' | ObliqueMethod
 }
 
 /**
  * Factor analysis (sklearn.decomposition.FactorAnalysis) on the iterative base: a linear-Gaussian latent model with
- * per-feature noise, one maximum-likelihood iteration per step, optionally rotated by varimax or quartimax.
+ * per-feature noise, one maximum-likelihood iteration per step, optionally rotated: by varimax or quartimax, or
+ * obliquely by promax, oblimin or geomin (factors that correlate; watch the rotation itself with
+ * {@link obliqueRotationAlgorithm}).
  *
  * @index estimator Factor analysis by EM.
  * @example
@@ -636,19 +654,29 @@ export const factorAnalysis: ObservableTransformer<
   hyperSpace: (h) =>
     dict({
       nComponents: int(1, 50, { default: h.nComponents, label: 'factors' }),
-      rotation: choice(['none', 'varimax', 'quartimax'] as const, { default: h.rotation, label: 'rotation' }),
+      rotation: choice(['none', 'varimax', 'quartimax', 'promax', 'oblimin', 'geomin'] as const, {
+        default: h.rotation,
+        label: 'rotation',
+      }),
     }),
   algorithm: (data, h) => factorAnalysisAlgorithm(data.x, h.nComponents, h.tol),
   maxSteps: (h) => h.maxIter,
   params: (s, data, h) => {
     const m = matrixView(data.x, 'factorAnalysis', { minSamples: 2 })
-    let components = s.components
-    if (h.rotation !== 'none' && components.length > 0) {
-      const t = components[0]?.map((_, j) => components.map((w) => w[j] ?? 0)) ?? []
-      const rotated = rotateLoadings(t, h.rotation)
-      components = Array.from({ length: components.length }, (_, c) => rotated.map((row) => row[c] ?? 0))
+    const k = s.components.length
+    // A rotation of one factor turns nothing.
+    if (h.rotation === 'none' || k < 2) return { mean: columnMeans(m), components: s.components, noiseVariance: s.psi }
+    const loadings = s.components[0]?.map((_, j) => s.components.map((w) => w[j] ?? 0)) ?? []
+    const oblique =
+      h.rotation === 'varimax' || h.rotation === 'quartimax' ? undefined : obliqueRotation(loadings, h.rotation)
+    const rotated = oblique?.pattern ?? rotateLoadings(loadings, h.rotation as 'varimax' | 'quartimax')
+    const components = Array.from({ length: k }, (_, c) => rotated.map((row) => row[c] ?? 0))
+    return {
+      mean: columnMeans(m),
+      components,
+      noiseVariance: s.psi,
+      ...(oblique === undefined ? {} : { factorCorrelation: oblique.factorCorrelation }),
     }
-    return { mean: columnMeans(m), components, noiseVariance: s.psi }
   },
   channels: { fit: FACTOR_ANALYSIS_FIT, predict: LATENT_PREDICT },
   chain: latentChain,

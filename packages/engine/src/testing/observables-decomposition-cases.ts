@@ -42,6 +42,16 @@ const c0 = mul(sin(i), 3)
 const c1 = add(cos(mul(i, 2)), mul(c0, 0.5))
 const c2 = mul(sin(add(mul(i, 5), 1)), 0.2)
 const c3 = sub(mod(i, 5), 2)
+// Loadings of six features on two factors, and the same so large that the criterion overflows.
+const pattern = [
+  [0.8, 0.1],
+  [0.7, 0.2],
+  [0.6, 0.6],
+  [0.2, 0.8],
+  [0.1, 0.7],
+  [0.5, -0.4],
+]
+const hugePattern = pattern.map((row) => row.map((v) => v * 1e160))
 const x4 = stack([c0, c1, c2, c3], 1)
 const x3 = stack([c0, c1, c2], 1)
 // Two responses and one, linear in the design with a little wobble.
@@ -133,6 +143,10 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => D.miniBatchNmfAlgorithm(hugePositiveRows, w0, h0, { batchSize: 4 })),
   }),
   bayesianCase('ldaAlgorithm', () => D.ldaAlgorithm(countRows, topics0), { steps: 10 }),
+  solverCase('obliqueRotationAlgorithm', () => D.obliqueRotationAlgorithm(pattern, 'oblimin'), {
+    steps: 200,
+    failure: failureFixture(() => D.obliqueRotationAlgorithm(hugePattern, 'oblimin')),
+  }),
   // estimators: projections and the variants of PCA
   estimatorCase('pca', () => D.pca.with({ nComponents: 2 }), designOnly, {
     steps: 4,

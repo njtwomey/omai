@@ -293,6 +293,15 @@
       "cases": 9
     },
     {
+      "fixture": "decomposition/oblique_rotation.json",
+      "source": "oracle/cases/decomposition/oblique_rotation.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "numpy": "2.5.4"
+      },
+      "cases": 8
+    },
+    {
       "fixture": "decomposition/rank_regression.json",
       "source": "oracle/cases/decomposition/rank_regression.py",
       "reference": {

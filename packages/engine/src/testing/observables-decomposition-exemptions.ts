@@ -17,6 +17,7 @@ export const exemptions: ObservableExemptions = {
     ['fastIcaDeflationAlgorithm', 1, 0, 1, 0],
     ['miniBatchNmfAlgorithm', 1, 0, 2, 0],
     ['ldaAlgorithm', 3, 0, 2, 0],
+    ['obliqueRotationAlgorithm', 2, 0, 3, 0],
     ['pca', 1, 0, 1, 1],
     ['incrementalPca', 0, 0, 1, 1],
     ['sparsePca', 0, 0, 1, 1],
