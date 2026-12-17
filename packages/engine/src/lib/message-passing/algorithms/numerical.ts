@@ -52,7 +52,7 @@ import {
  * numericProjection(laplaceRule).name // => 'numeric(laplace)'
  * ```
  */
-export function numericProjection(rule: TiltedRule): Projection {
+export function numericProjection(rule: TiltedRule): Projection<'ep-energy'> {
   return {
     name: `numeric(${rule.name})`,
     hook: 'ep',
@@ -158,7 +158,7 @@ export function numericEpAlgorithm(
 ): Algorithm<MpState, keyof NumericEpChannels> {
   const rule = options.rule ?? quadratureRule
   const alg = messagePassingAlgorithm(g, messagePassingSettings(numericProjection(rule), epDefaults, options))
-  return { ...alg, name: 'numeric-ep' } as Algorithm<MpState, keyof NumericEpChannels>
+  return { ...alg, name: 'numeric-ep' }
 }
 
 /**

@@ -34,18 +34,28 @@ interface ObservedTensor {
   readonly shape?: readonly number[]
 }
 
+/** One value written to the channel `N`: a family of paths (`params.*`) is written a member at a time. */
+type OneWrite<V, N extends keyof V> = N extends `${string}*${string}`
+  ? Written<V[N]>[keyof Written<V[N]>]
+  : Written<V[N]>
+
+/** The name a value is written under: a family of paths stands for every path under it. */
+type WrittenName<N> = Concrete<N & string>
+
 /** The message of a channel that holds neither a number nor a tensor, under the channel's name. */
 type MessageOf<V> = {
-  [N in keyof V]: [Written<V[N]>] extends [number | boolean | Tensor<DType>]
+  [N in keyof V]: [OneWrite<V, N>] extends [number | boolean | Tensor<DType>]
     ? never
-    : { readonly kind: N & string; readonly payload: Written<V[N]> }
+    : { readonly kind: WrittenName<N>; readonly payload: OneWrite<V, N> }
 }[keyof V]
 
 /**
- * What `observe` may report for the channels `V`: a number under `metrics`, a tensor under `tensors`, anything else as a
- * message of the channel's name with a payload of its type. Annotate the function that observes with it, so that a name
- * the table lacks, or a number reported as a tensor, does not compile. The annotation matters: TypeScript does not look
- * for extra names in what an unannotated callback returns.
+ * What `observe` may report for the channels `V`: a number under `metrics`, a tensor (or plain numbers) under
+ * `tensors`, anything else as a message of the channel's name with a payload of its type, with `from` and `to` when the
+ * message travels an edge. A tensor's dtype is not checked, since most operations do not say theirs. A `frame` is a drawing of the step that no channel names, so any data.
+ * Annotate the function that observes with it, so that a name the table lacks, or a number reported as a tensor, does
+ * not compile. The annotation matters: TypeScript does not look for extra names in what an unannotated callback returns,
+ * nor in what is spread into a literal.
  *
  * @example
  * ```ts
@@ -56,12 +66,17 @@ type MessageOf<V> = {
  */
 export type ObservationOf<V> = {
   readonly metrics?: {
-    readonly [N in keyof V as [Written<V[N]>] extends [number | boolean] ? N : never]?: number
+    readonly [N in keyof V as [OneWrite<V, N>] extends [number | boolean] ? WrittenName<N> : never]?: number
   }
   readonly tensors?: {
-    readonly [N in keyof V as [Written<V[N]>] extends [Tensor<DType>] ? N : never]?: ObservedTensor
+    readonly [N in keyof V as [OneWrite<V, N>] extends [Tensor<DType>] ? WrittenName<N> : never]?: ObservedTensor
   }
-  readonly messages?: readonly (MessageOf<V> & { readonly payload: Json })[]
+  readonly messages?: readonly (MessageOf<V> & {
+    readonly payload: Json
+    readonly from?: string
+    readonly to?: string
+  })[]
+  readonly frame?: Json
 }
 
 /**

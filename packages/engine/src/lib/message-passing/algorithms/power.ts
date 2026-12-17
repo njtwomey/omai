@@ -198,7 +198,7 @@ export function powerEpAlgorithm(
   }
   const powered = withPowers(g, (f) => named[f.id] ?? (takesPower(f.operator, f.params) ? power : 1))
   const alg = messagePassingAlgorithm(powered, messagePassingSettings(momentProjection, epDefaults, options))
-  return { ...alg, name: 'power-ep' } as Algorithm<MpState, keyof PowerEpChannels>
+  return { ...alg, name: 'power-ep' }
 }
 
 /**

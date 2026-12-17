@@ -73,7 +73,7 @@ export const alphaEpDefaults: Required<Omit<MessagePassingOptions, 'order' | 'in
  * alphaProjection(0.5).name // => 'alpha(0.5)'
  * ```
  */
-export function alphaProjection(alpha: number): Projection {
+export function alphaProjection(alpha: number): Projection<'ep-energy'> {
   if (!(alpha > 0 && alpha <= 1)) throw new ParameterError(`alpha: alpha must be in (0, 1], got ${alpha}`)
   return {
     name: `alpha(${alpha})`,
@@ -202,7 +202,7 @@ export function alphaEpAlgorithm(
   if (alpha !== 1 && !g.factors.some((f) => takesPower(f.operator, f.params)))
     throw new ParameterError('alpha: no factor of the graph supports a power, so there is nothing to project by alpha')
   const alg = messagePassingAlgorithm(g, messagePassingSettings(projection, epDefaults, options))
-  return { ...alg, name: 'alpha-ep' } as Algorithm<MpState, keyof AlphaEpChannels>
+  return { ...alg, name: 'alpha-ep' }
 }
 
 /**

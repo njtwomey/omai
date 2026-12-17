@@ -6,7 +6,7 @@
 import { describe, expectTypeOf, it } from 'vitest'
 import type { Tensor } from '../tensor/index.ts'
 import type { Algorithm } from './algorithm.ts'
-import { observedRun } from './observed-run.ts'
+import { type ObservationOf, observedRun } from './observed-run.ts'
 import { type ChannelTable, type RealSteps, type Stepped, stepChannel, stepChannels, valueTypes } from './shapes.ts'
 
 interface Fit {
@@ -45,5 +45,30 @@ describe('the names of a table and of an algorithm', () => {
     const any = {} as Algorithm<number>
     // @ts-expect-error any path may be written
     observedRun(any, table, { loss: true }, run)
+  })
+})
+
+describe('what an annotated observe may report', () => {
+  type Edge = { readonly id: number }
+  interface Seen {
+    readonly loss: RealSteps
+    readonly 'params.*': Fit['params.*']
+    readonly message: Stepped<readonly Edge[]>
+  }
+  const w = {} as Tensor<'float64'>
+  const see = (_: ObservationOf<Seen>): void => {}
+
+  it('takes a member of a family, an edge of a message and a frame', () => {
+    see({ metrics: { loss: 1 }, tensors: { 'params.w': { role: 'param', value: w } } })
+    see({ messages: [{ kind: 'message', from: 'f', to: 'x', payload: { id: 1 } }], frame: { any: true } })
+  })
+
+  it('refuses a name, a kind or a payload the table does not have', () => {
+    // @ts-expect-error not a channel
+    see({ metrics: { los: 1 } })
+    // @ts-expect-error a number channel reported as a tensor
+    see({ tensors: { loss: { role: 'state', value: w } } })
+    // @ts-expect-error the payload of another shape
+    see({ messages: [{ kind: 'message', payload: { id: 'one' } }] })
   })
 })
