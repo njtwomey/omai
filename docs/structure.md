@@ -8709,6 +8709,8 @@ built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `s
 
 `rl/agents/` (each file exports agents implementing the `Agent` contract)
 - `random.ts`: random and constant agents.
+- `gittins.ts`: the Gittins index of Beta-Bernoulli arms by bisection calibration (`gittinsAlgorithm`,
+  `gittinsIndex`); `gittinsBernoulli` in `bandits.ts` is the index policy.
 - `bandits.ts`: epsilon-greedy, UCB1, KL-UCB, Thompson sampling (Bernoulli and Gaussian), EXP3, LinUCB, linear Thompson
   sampling, gradient bandits, and the run of an agent on a bandit: `banditAlgorithm` (one pull per step, regret against the
   oracle, `banditContract`), `runBandit` (it run to the end), the slot `banditStrategies`.

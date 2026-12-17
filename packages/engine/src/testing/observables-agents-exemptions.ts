@@ -13,6 +13,7 @@ export const exemptions: ObservableExemptions = {
     ['banditAlgorithm', 0, 0, 2, 0],
     ['successiveEliminationAlgorithm', 0, 0, 4, 2],
     ['medianEliminationAlgorithm', 0, 0, 2, 2],
+    ['gittinsAlgorithm', 1, 0, 3, 0],
     ['lucbAlgorithm', 0, 0, 4, 1],
     ['trackAndStopAlgorithm', 0, 0, 2, 1],
     ['tabularAdversarialImitation', 2, 0, 2, 0],
