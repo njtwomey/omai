@@ -33,6 +33,7 @@ import { innerFitOptions, keyFor, runOptionsFor } from '../_shared.ts'
 import { type Estimator, type FitOptions, type Fitted, type LearnData, requireVerb } from '../estimator.ts'
 import { type Scorer, type Scoring, scorersOf } from '../scoring.ts'
 import { encodeLabels, rowsOf, takeData, targetVector } from '../validation.ts'
+import { withCandidate } from './_candidate.ts'
 import { scoreRecordFromJson, scoreRecordToJson, scoresFromJson, scoresToJson } from './_state.ts'
 import { type Fold, kFold, type SplitInput, type Splitter, splitIndices, stratifiedKFold } from './splitters.ts'
 
@@ -837,10 +838,12 @@ export interface ValidationCurveOptions extends FitOptions {
  *
  * @param estimator - The estimator.
  * @param data - The data.
- * @param param - The hyperparameter (`step.param` for composites).
+ * @param param - The hyperparameter (`step.param` for composites). A value with knobs of its own, such as a solver, is
+ *   one hyperparameter: name it (`solver`, not `solver.kind`) and give whole values in `range`.
  * @param range - Its values.
  * @param options - cv, scoring, groups, key and tracing.
  * @returns The values and the scores by value and fold.
+ * @throws OmaiError with code `value` for a dotted name that no step of a composite takes.
  * @example
  * ```ts
  * import { validationCurve } from 'omai-engine/learn/model-selection'
@@ -858,7 +861,7 @@ export function validationCurve(
   options: ValidationCurveOptions = {},
 ): CurveResult & { readonly params: readonly unknown[] } {
   const results = range.map((v) =>
-    crossValidate(estimator.with({ [param]: v }), data, {
+    crossValidate(withCandidate(estimator, { [param]: v }), data, {
       ...options,
       key: foldIn(keyFor(options, 'validationCurve'), 0),
       returnTrainScore: true,
