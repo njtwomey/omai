@@ -126,6 +126,7 @@ export const cases: readonly ObservableCase[] = [
   ),
   estimatorCase('etsForecaster', () => ts.etsForecaster(), { x: wave }),
   estimatorCase('arimaForecaster', () => ts.arimaForecaster({ order: [1, 0, 0] }), { x: wave }),
+  estimatorCase('structuralForecaster', () => ts.structuralForecaster({ seasonal: 'dummy', period: 4 }), { x: wave }),
 
   solverCase('backtestAlgorithm', () => ts.backtestAlgorithm(rivals, series), {
     skip: {

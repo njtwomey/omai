@@ -58,6 +58,12 @@ const ROWS: readonly ChannelRow[] = [
     data: { x: series },
     queries: [],
   },
+  {
+    name: 'structuralForecaster',
+    make: () => timeseries.structuralForecaster(),
+    data: { x: series },
+    queries: [],
+  },
 ]
 
 describeChannels(ROWS)

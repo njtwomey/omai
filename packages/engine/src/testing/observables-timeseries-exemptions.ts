@@ -17,6 +17,7 @@ export const exemptions: ObservableExemptions = {
     ['lagForecaster', 0, 0, 0, 0],
     ['etsForecaster', 3, 0, 2, 1],
     ['arimaForecaster', 3, 0, 2, 1],
+    ['structuralForecaster', 4, 0, 1, 1],
     ['backtestAlgorithm', 5, 0, 2, 0],
     ['arOrderAlgorithm', 1, 0, 0, 0],
     ['cointegrationRankAlgorithm', 0, 0, 0, 0],

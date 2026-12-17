@@ -273,6 +273,132 @@ export function armaLogLikelihood(
   return -0.5 * (n * (Math.log(2 * Math.PI) + Math.log(sigma2)) + f.sumLogF + f.sumSquares / sigma2)
 }
 
+/** What {@link scalarKalmanFilter} returns. */
+export interface ScalarFilterResult {
+  /** The Gaussian log-likelihood of the observed values from step `burn` on. */
+  readonly logLikelihood: number
+  /** How many values it sums over. */
+  readonly nobs: number
+  /** The one-step prediction errors y_t - H a_t (NaN where the observation is missing). */
+  readonly innovations: Float64Array
+  /** Their variances H P_t H' + R. */
+  readonly variances: Float64Array
+  /** The predicted state for the step after the last observation. */
+  readonly state: Float64Array
+  /** Its covariance, `n x n` row-major. */
+  readonly covariance: Float64Array
+}
+
+/**
+ * The Kalman filter of a linear Gaussian state-space model with one observation a step, on plain numbers: the inner loop
+ * of a maximum-likelihood fit, where `filtering.kalmanFilter` of `dynamics` (differentiable, any number of
+ * observations) is too slow. The state follows a_(t+1) = F a_t + w_t with w of covariance Q and the observation is
+ * y_t = h' a_t + v_t with v of variance r. `x0` and `P0` describe the state of the first observation (statsmodels'
+ * convention; a large P0 is the approximate diffuse start, whose first `burn` terms are left out of the likelihood).
+ * Missing observations (NaN) are skipped.
+ *
+ * @param F - The transition, `n x n` row-major.
+ * @param h - The observation vector `[n]`.
+ * @param Q - The state noise covariance, `n x n` row-major.
+ * @param r - The observation noise variance.
+ * @param x0 - The mean of the first state.
+ * @param P0 - Its covariance, `n x n` row-major.
+ * @param y - The series.
+ * @param burn - How many leading steps the likelihood leaves out (default 0).
+ * @returns The likelihood, the innovations and the state for the next step.
+ * @index function Kalman filter for one observation a step, on plain numbers.
+ * @example
+ * ```ts
+ * import { scalarKalmanFilter } from 'omai-engine/timeseries'
+ * // A random walk seen with noise, from a known start: the first prediction error is the observation itself.
+ * const f = scalarKalmanFilter([1], [1], [1], 1, [0], [1], [2, 3])
+ * Array.from(f.innovations) // => [2, 2]
+ * ```
+ */
+export function scalarKalmanFilter(
+  F: ArrayLike<number>,
+  h: ArrayLike<number>,
+  Q: ArrayLike<number>,
+  r: number,
+  x0: ArrayLike<number>,
+  P0: ArrayLike<number>,
+  y: ArrayLike<number>,
+  burn = 0,
+): ScalarFilterResult {
+  const n = h.length
+  const steps = y.length
+  const a = Float64Array.from(x0)
+  const p = Float64Array.from(P0)
+  // A transition is mostly zeros (a block diagonal), so the predict step runs over its nonzero entries: those of row i
+  // are the positions first[i] to first[i + 1] of `column` and `value`.
+  const first = [0]
+  const column: number[] = []
+  const value: number[] = []
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < n; k++) {
+      if ((F[i * n + k] ?? 0) === 0) continue
+      column.push(k)
+      value.push(F[i * n + k] ?? 0)
+    }
+    first.push(column.length)
+  }
+  const ph = new Float64Array(n)
+  const aNext = new Float64Array(n)
+  const fp = new Float64Array(n * n)
+  const innovations = new Float64Array(steps)
+  const variances = new Float64Array(steps)
+  let logLikelihood = 0
+  let nobs = 0
+  for (let t = 0; t < steps; t++) {
+    const yt = y[t] ?? Number.NaN
+    let f = r
+    let mu = 0
+    for (let i = 0; i < n; i++) {
+      let s = 0
+      for (let j = 0; j < n; j++) s += (p[i * n + j] ?? 0) * (h[j] ?? 0)
+      ph[i] = s
+      f += (h[i] ?? 0) * s
+      mu += (h[i] ?? 0) * (a[i] ?? 0)
+    }
+    variances[t] = f
+    if (Number.isFinite(yt)) {
+      const v = yt - mu
+      innovations[t] = v
+      if (t >= burn) {
+        logLikelihood += -0.5 * (Math.log(2 * Math.PI * f) + (v * v) / f)
+        nobs += 1
+      }
+      for (let i = 0; i < n; i++) a[i] = (a[i] ?? 0) + ((ph[i] ?? 0) * v) / f
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < n; j++) p[i * n + j] = (p[i * n + j] ?? 0) - ((ph[i] ?? 0) * (ph[j] ?? 0)) / f
+    } else {
+      innovations[t] = Number.NaN
+    }
+    // Predict: a = F a and p = F p F' + Q, over the nonzero entries of F.
+    fp.fill(0)
+    for (let i = 0; i < n; i++) {
+      let s = 0
+      for (let e = first[i] ?? 0; e < (first[i + 1] ?? 0); e++) {
+        const k = column[e] ?? 0
+        const v = value[e] ?? 0
+        s += v * (a[k] ?? 0)
+        for (let j = 0; j < n; j++) fp[i * n + j] = (fp[i * n + j] ?? 0) + v * (p[k * n + j] ?? 0)
+      }
+      aNext[i] = s
+    }
+    a.set(aNext)
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        let s = Q[i * n + j] ?? 0
+        for (let e = first[j] ?? 0; e < (first[j + 1] ?? 0); e++)
+          s += (fp[i * n + (column[e] ?? 0)] ?? 0) * (value[e] ?? 0)
+        p[i * n + j] = s
+      }
+    }
+  }
+  return { logLikelihood, nobs, innovations, variances, state: a, covariance: p }
+}
+
 /** The h-step forecast of a linear Gaussian state-space form: means and variances of the observation. */
 export interface StateForecast {
   readonly mean: Float64Array

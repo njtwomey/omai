@@ -6569,7 +6569,13 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
 - `state-space.ts`: `armaForm` (the Harvey state-space form with the stationary initial covariance by doubling),
   `armaStateSpace` (as a `LinearGaussianModel`, so `kalmanLogLikelihood` applies), the O(r^2)-per-step scalar filter
   `armaFilter` and `armaLogLikelihood` (exact Gaussian likelihood, variance concentrated out, missing values skipped),
-  and `forecastStateSpace` (h-step means and variances of any single-noise linear Gaussian form).
+  `forecastStateSpace` (h-step means and variances of any single-noise linear Gaussian form) and
+  `scalarKalmanFilter` (one observation a step on plain numbers, any noise covariance: the inner loop of a likelihood).
+- `structural.ts`: structural time series as statsmodels' `UnobservedComponents`: `structuralModel(spec, variances)`
+  (level, local linear or smooth trend, dummy or trigonometric season, as a `LinearGaussianModel` that the filters and
+  smoothers of `dynamics` step through), `structuralComponents`, `structuralLogLikelihood`, `structuralForecast` and
+  `structuralForecaster` (the variances by maximum likelihood with any solver of `smoothSolvers`; channels
+  `structural/variances`, the smoothed components and the one-step errors at every iterate).
 - `arima.ts`: `arimaFit(y, spec, options)` for ARIMA(p, d, q)(P, D, Q)_s with trend (`n`, `c`, `t`, `ct`) and exogenous
   regressors (regression with ARIMA errors, as statsmodels' `ARIMA`), by `mle`, `css` or `css-mle`; the fit is
   `arimaFitAlgorithm` (BFGS on the unconstrained partial autocorrelations, so the polynomials stay stationary and
@@ -6590,6 +6596,7 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   means and a prediction interval): `seasonalNaive` (channel `solver/residuals`), `etsForecaster` and
   `arimaForecaster` over `etsFitAlgorithm` and `arimaFitAlgorithm` on the iterative base (`session` steps through the fit,
   channel `solver/logLikelihood`).
+- `_forecaster.ts`: what the forecasters share (the checks of horizon and series, the normal interval).
 - `lag-forecaster.ts`: `lagForecaster`, forecasting with any regression estimator on the lags of the series, one step
   at a time, optionally on differences; conformal intervals from the errors at each step ahead on a part held back.
 - `backtest.ts`: `backtest(forecasters, series, splitter)`, each forecaster fitted to the training rows of each fold of a

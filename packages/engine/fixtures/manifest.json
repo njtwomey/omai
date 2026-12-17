@@ -5688,6 +5688,15 @@
       "cases": 20
     },
     {
+      "fixture": "timeseries/structural.json",
+      "source": "oracle/cases/timeseries/structural.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "numpy": "2.5.4"
+      },
+      "cases": 16
+    },
+    {
       "fixture": "timeseries/var.json",
       "source": "oracle/cases/timeseries/var.py",
       "reference": {
