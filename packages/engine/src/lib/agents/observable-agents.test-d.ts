@@ -6,10 +6,10 @@
 import { describe, expectTypeOf, it } from 'vitest'
 import { bernoulliBandit, cartPole } from '../environments/index.ts'
 import { key } from '../random/index.ts'
-import { type Agent, make, trainAgent } from '../rl/index.ts'
+import { type Agent, make, policyAgent, trainAgent } from '../rl/index.ts'
 import type { Tensor } from '../tensor/index.ts'
 import type { CountSteps, RealSteps, TensorSteps } from '../trace/index.ts'
-import { type BanditSpaces, epsilonGreedyBandit, runBandit, ucb1 } from './bandits.ts'
+import { type BanditSpaces, runBandit, ucb1 } from './bandits.ts'
 import { type DqnState, dqn } from './value-based.ts'
 
 const coin = bernoulliBandit.create({ probs: [0.2, 0.8] })
@@ -71,7 +71,12 @@ describe('the channels of an observable agent', () => {
     const trained = trainAgent(env, bare, { maxSteps: 1 })
     // @ts-expect-error a plain agent has nothing observed
     trained.observed
+    const still = runBandit(
+      coin,
+      policyAgent(() => 0),
+      { pulls: 1 },
+    )
     // @ts-expect-error nor has the run of a bandit agent without channels
-    runBandit(coin, epsilonGreedyBandit(coin), { pulls: 1 }).observed
+    still.observed
   })
 })
