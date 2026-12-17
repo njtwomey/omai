@@ -87,7 +87,15 @@ import {
   type TriTrainingFitChannels,
   type TriTrainingPredictChannels,
 } from './channels.ts'
-import { type Estimator, type Fitted, type LearnData, requireTargets, requireVerb } from './estimator.ts'
+import {
+  type Estimator,
+  type Fitted,
+  type Holding,
+  holding,
+  type LearnData,
+  requireTargets,
+  requireVerb,
+} from './estimator.ts'
 import { fromView, type MatrixView, matrixView, takeColumns, takeData, takeRows } from './validation.ts'
 
 /** The label that marks an unlabelled row of a classification target. */
@@ -461,42 +469,46 @@ export type SelfTrainingEstimator = ObservableEstimator<
  * toFlat(f.predict([[0.1], [5.1]])) // => [0, 1]
  * ```
  */
-export function selfTraining(
-  base: Estimator,
+export function selfTraining<E extends Estimator>(
+  base: E,
   hyper: Partial<Omit<SelfTrainingHyper, 'base'>> = {},
-): SelfTrainingEstimator {
+): Holding<SelfTrainingEstimator, E, 'base'> {
   const h: SelfTrainingHyper = { base, ...SELF_DEFAULTS, ...hyper }
-  return observable<
-    SelfTrainingHyper,
-    SelfTrainingState,
-    SelfTrainingParams,
-    PseudoLabelVerbs,
-    never,
-    PseudoLabelAnswers,
-    SelfTrainingFitChannels,
-    SelfTrainingPredictChannels
-  >(
-    {
-      channels: { fit: SELF_TRAINING_FIT, predict: SELF_TRAINING_PREDICT },
-      chain: (p, c) => selfTrainingChain(c.base.revive(p.model)),
-      name: 'self-training',
-      kind: 'classifier',
-      defaults: h,
-      hyperSpace: (c) =>
-        dict({
-          threshold: real(0.5, 1, { default: c.threshold, label: 'confidence threshold' }),
-          maxIter: int(1, 50, { default: c.maxIter, label: 'rounds' }),
+  return holding(
+    observable<
+      SelfTrainingHyper,
+      SelfTrainingState,
+      SelfTrainingParams,
+      PseudoLabelVerbs,
+      never,
+      PseudoLabelAnswers,
+      SelfTrainingFitChannels,
+      SelfTrainingPredictChannels
+    >(
+      {
+        channels: { fit: SELF_TRAINING_FIT, predict: SELF_TRAINING_PREDICT },
+        chain: (p, c) => selfTrainingChain(c.base.revive(p.model)),
+        name: 'self-training',
+        kind: 'classifier',
+        defaults: h,
+        hyperSpace: (c) =>
+          dict({
+            threshold: real(0.5, 1, { default: c.threshold, label: 'confidence threshold' }),
+            maxIter: int(1, 50, { default: c.maxIter, label: 'rounds' }),
+          }),
+        algorithm: (data, c) => selfTrainingAlgorithm(data, c),
+        maxSteps: (c) => c.maxIter + 2,
+        params: (s, data) => ({
+          ...s,
+          classes: readPartial(data, 'selfTraining').classes,
+          d: matrixView(data.x, 'selfTraining').d,
         }),
-      algorithm: (data, c) => selfTrainingAlgorithm(data, c),
-      maxSteps: (c) => c.maxIter + 2,
-      params: (s, data) => ({
-        ...s,
-        classes: readPartial(data, 'selfTraining').classes,
-        d: matrixView(data.x, 'selfTraining').d,
-      }),
-      verbs: (p, c, chain) => delegated(c.base.revive(p.model), chain, p.d, p.labels, p.iter),
-    },
-    h,
+        verbs: (p, c, chain) => delegated(c.base.revive(p.model), chain, p.d, p.labels, p.iter),
+      },
+      h,
+    ),
+    'base',
+    base,
   )
 }
 
@@ -829,39 +841,46 @@ export type CoTrainingEstimator = ObservableEstimator<
  * toFlat(f.predict([[0.1, 0.1], [5.1, 5.2]])) // => [0, 1]
  * ```
  */
-export function coTraining(base: Estimator, hyper: Partial<Omit<CoTrainingHyper, 'base'>> = {}): CoTrainingEstimator {
+export function coTraining<E extends Estimator>(
+  base: E,
+  hyper: Partial<Omit<CoTrainingHyper, 'base'>> = {},
+): Holding<CoTrainingEstimator, E, 'base'> {
   const h: CoTrainingHyper = { base, ...CO_DEFAULTS, ...hyper }
-  return observable<
-    CoTrainingHyper,
-    CoTrainingState,
-    CoTrainingParams,
-    PseudoLabelVerbs,
-    never,
-    PseudoLabelAnswers,
-    CoTrainingFitChannels,
-    CoTrainingPredictChannels
-  >(
-    {
-      channels: { fit: CO_TRAINING_FIT, predict: CO_TRAINING_PREDICT },
-      chain: coChain,
-      name: 'co-training',
-      kind: 'classifier',
-      defaults: h,
-      hyperSpace: (c) =>
-        dict({
-          growth: int(1, 50, { default: c.growth, label: 'rows labelled per round' }),
-          threshold: real(0, 1, { default: c.threshold, label: 'confidence threshold' }),
-        }),
-      algorithm: (data, c) => coTrainingAlgorithm(data, c),
-      maxSteps: (c) => c.maxRounds + 2,
-      params: (s, data, c) => {
-        const mm = matrixView(data.x, 'coTraining')
-        const [va, vb] = viewsOf(mm.d, c.viewA, c.viewB)
-        return { ...s, classes: readPartial(data, 'coTraining').classes, d: mm.d, viewA: va, viewB: vb }
+  return holding(
+    observable<
+      CoTrainingHyper,
+      CoTrainingState,
+      CoTrainingParams,
+      PseudoLabelVerbs,
+      never,
+      PseudoLabelAnswers,
+      CoTrainingFitChannels,
+      CoTrainingPredictChannels
+    >(
+      {
+        channels: { fit: CO_TRAINING_FIT, predict: CO_TRAINING_PREDICT },
+        chain: coChain,
+        name: 'co-training',
+        kind: 'classifier',
+        defaults: h,
+        hyperSpace: (c) =>
+          dict({
+            growth: int(1, 50, { default: c.growth, label: 'rows labelled per round' }),
+            threshold: real(0, 1, { default: c.threshold, label: 'confidence threshold' }),
+          }),
+        algorithm: (data, c) => coTrainingAlgorithm(data, c),
+        maxSteps: (c) => c.maxRounds + 2,
+        params: (s, data, c) => {
+          const mm = matrixView(data.x, 'coTraining')
+          const [va, vb] = viewsOf(mm.d, c.viewA, c.viewB)
+          return { ...s, classes: readPartial(data, 'coTraining').classes, d: mm.d, viewA: va, viewB: vb }
+        },
+        verbs: coVerbs,
       },
-      verbs: coVerbs,
-    },
-    h,
+      h,
+    ),
+    'base',
+    base,
   )
 }
 
@@ -1185,45 +1204,49 @@ export type TriTrainingEstimator = ObservableEstimator<
  * toFlat(f.predict([[0.15], [5.15]])) // => [0, 1]
  * ```
  */
-export function triTraining(
-  base: Estimator,
+export function triTraining<E extends Estimator>(
+  base: E,
   hyper: Partial<Omit<TriTrainingHyper, 'base'>> = {},
-): TriTrainingEstimator {
+): Holding<TriTrainingEstimator, E, 'base'> {
   const h: TriTrainingHyper = { base, maxRounds: 30, ...hyper }
-  return observable<
-    TriTrainingHyper,
-    TriTrainingState,
-    TriTrainingParams,
-    PseudoLabelVerbs,
-    never,
-    PseudoLabelAnswers,
-    TriTrainingFitChannels,
-    TriTrainingPredictChannels
-  >(
-    {
-      channels: { fit: TRI_TRAINING_FIT, predict: TRI_TRAINING_PREDICT },
-      chain: triChain,
-      name: 'tri-training',
-      kind: 'classifier',
-      defaults: h,
-      algorithm: (data, c) => triTrainingAlgorithm(data, c),
-      maxSteps: (c) => c.maxRounds + 2,
-      params: (s, data, c) => {
-        const { m, y, classes } = readPartial(data, 'triTraining')
-        const voting = triVoting({ models: s.models, classes }, c)
-        const all = fromView(m)
-        const mean = voting.canProba ? voting.meanAt(all) : undefined
-        const v = toFlat(voting.majority(voting.votesAt(all), mean))
-        return {
-          ...s,
-          classes,
-          d: m.d,
-          transduction: Array.from(y, (label, i) => (isUnlabelled(label) ? (v[i] ?? label) : label)),
-        }
+  return holding(
+    observable<
+      TriTrainingHyper,
+      TriTrainingState,
+      TriTrainingParams,
+      PseudoLabelVerbs,
+      never,
+      PseudoLabelAnswers,
+      TriTrainingFitChannels,
+      TriTrainingPredictChannels
+    >(
+      {
+        channels: { fit: TRI_TRAINING_FIT, predict: TRI_TRAINING_PREDICT },
+        chain: triChain,
+        name: 'tri-training',
+        kind: 'classifier',
+        defaults: h,
+        algorithm: (data, c) => triTrainingAlgorithm(data, c),
+        maxSteps: (c) => c.maxRounds + 2,
+        params: (s, data, c) => {
+          const { m, y, classes } = readPartial(data, 'triTraining')
+          const voting = triVoting({ models: s.models, classes }, c)
+          const all = fromView(m)
+          const mean = voting.canProba ? voting.meanAt(all) : undefined
+          const v = toFlat(voting.majority(voting.votesAt(all), mean))
+          return {
+            ...s,
+            classes,
+            d: m.d,
+            transduction: Array.from(y, (label, i) => (isUnlabelled(label) ? (v[i] ?? label) : label)),
+          }
+        },
+        verbs: triVerbs,
       },
-      verbs: triVerbs,
-    },
-    h,
+      h,
+    ),
+    'base',
+    base,
   )
 }
 
@@ -2386,46 +2409,53 @@ export type S3vmEstimator = ObservableEstimator<
  * f.transduction // => [0, 0, 0, 1, 1, 1]
  * ```
  */
-export function s3vm(base: Estimator, hyper: Partial<Omit<S3vmHyper, 'base'>> = {}): S3vmEstimator {
+export function s3vm<E extends Estimator>(
+  base: E,
+  hyper: Partial<Omit<S3vmHyper, 'base'>> = {},
+): Holding<S3vmEstimator, E, 'base'> {
   const h: S3vmHyper = { base, unlabelledWeight: 1, startWeight: 0.01, positiveFraction: null, maxSteps: 200, ...hyper }
-  return observable<
-    S3vmHyper,
-    S3vmState,
-    S3vmParams,
-    S3vmVerbs,
-    never,
-    PseudoLabelAnswers,
-    S3vmFitChannels,
-    S3vmPredictChannels
-  >(
-    {
-      channels: { fit: S3VM_FIT, predict: S3VM_PREDICT },
-      chain: (p, c) => s3vmChain(c.base.revive(p.model)),
-      name: 's3vm',
-      kind: 'classifier',
-      defaults: h,
-      hyperSpace: (c) =>
-        dict({
-          unlabelledWeight: real(1e-3, 10, { log: true, default: c.unlabelledWeight, label: 'unlabelled weight' }),
-        }),
-      algorithm: (data, c) => s3vmAlgorithm(data, c),
-      maxSteps: (c) => c.maxSteps + 1,
-      params: (s, data) => ({ ...s, classes: readPartial(data, 's3vm').classes, d: matrixView(data.x, 's3vm').d }),
-      verbs: (p, c, chain) => {
-        const f = c.base.revive(p.model)
-        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
-        return {
-          predict,
-          decisionFunction: requireVerb(f, 'decisionFunction', 's3vm'),
-          ...(f.predictProba === undefined ? {} : { predictProba: (x) => chain(x).answers.proba?.() as Tensor }),
-          score: accuracyOf(predict),
-          classes: f.classes ?? p.classes,
-          nFeaturesIn: p.d,
-          transduction: p.codes.map((code) => p.classes[code] ?? 0),
-        }
+  return holding(
+    observable<
+      S3vmHyper,
+      S3vmState,
+      S3vmParams,
+      S3vmVerbs,
+      never,
+      PseudoLabelAnswers,
+      S3vmFitChannels,
+      S3vmPredictChannels
+    >(
+      {
+        channels: { fit: S3VM_FIT, predict: S3VM_PREDICT },
+        chain: (p, c) => s3vmChain(c.base.revive(p.model)),
+        name: 's3vm',
+        kind: 'classifier',
+        defaults: h,
+        hyperSpace: (c) =>
+          dict({
+            unlabelledWeight: real(1e-3, 10, { log: true, default: c.unlabelledWeight, label: 'unlabelled weight' }),
+          }),
+        algorithm: (data, c) => s3vmAlgorithm(data, c),
+        maxSteps: (c) => c.maxSteps + 1,
+        params: (s, data) => ({ ...s, classes: readPartial(data, 's3vm').classes, d: matrixView(data.x, 's3vm').d }),
+        verbs: (p, c, chain) => {
+          const f = c.base.revive(p.model)
+          const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+          return {
+            predict,
+            decisionFunction: requireVerb(f, 'decisionFunction', 's3vm'),
+            ...(f.predictProba === undefined ? {} : { predictProba: (x) => chain(x).answers.proba?.() as Tensor }),
+            score: accuracyOf(predict),
+            classes: f.classes ?? p.classes,
+            nFeaturesIn: p.d,
+            transduction: p.codes.map((code) => p.classes[code] ?? 0),
+          }
+        },
       },
-    },
-    h,
+      h,
+    ),
+    'base',
+    base,
   )
 }
 

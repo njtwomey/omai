@@ -432,7 +432,8 @@ export function isPattern(path: Path): boolean {
 }
 
 /**
- * Whether a pattern matches a path: `*` matches one segment, `**` any number (including none).
+ * Whether a pattern matches a path: `*` matches one segment, `**` any number (including none), and a segment ending in
+ * `*` any segment that begins as it does (`params.*` matches `params.layers[0].weight`).
  *
  * @param pattern - The pattern.
  * @param path - The path.
@@ -446,12 +447,13 @@ export function isPattern(path: Path): boolean {
 export function matchesPath(pattern: Path, path: Path): boolean {
   const p = pattern.split('/')
   const s = path.split('/')
+  const beginsAs = (seg: string, part: string): boolean => seg.endsWith('*') && part.startsWith(seg.slice(0, -1))
   const go = (i: number, j: number): boolean => {
     if (i === p.length) return j === s.length
     const seg = p[i]
     if (seg === '**') return go(i + 1, j) || (j < s.length && go(i, j + 1))
     if (j === s.length) return false
-    return (seg === '*' || seg === s[j]) && go(i + 1, j + 1)
+    return (seg === '*' || seg === s[j] || beginsAs(seg as string, s[j] as string)) && go(i + 1, j + 1)
   }
   return go(0, 0)
 }

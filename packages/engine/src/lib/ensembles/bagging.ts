@@ -16,6 +16,8 @@ import {
   type Estimator,
   type Fitted,
   type FittedFacts,
+  type Holding,
+  holding,
   type LearnData,
   type Verbs,
   withDefaultScore,
@@ -415,12 +417,18 @@ function baggingDefaults(hyper: Partial<BaggingHyper>, estimator: Estimator): Ba
  * fitted.params.members.length // => 5
  * ```
  */
-export function baggingClassifier(hyper: Partial<BaggingHyper> = {}): BaggingClassifierEstimator {
-  return baggingEstimator(
-    'bagging-classifier',
-    true,
-    baggingDefaults(hyper, decisionTreeClassifier({ record: 0 })),
-  ) as BaggingClassifierEstimator
+export function baggingClassifier<E extends Estimator = Estimator>(
+  hyper: Partial<BaggingHyper> & { readonly estimator?: E } = {},
+): Holding<BaggingClassifierEstimator, E> {
+  return holding(
+    baggingEstimator(
+      'bagging-classifier',
+      true,
+      baggingDefaults(hyper, decisionTreeClassifier({ record: 0 })),
+    ) as BaggingClassifierEstimator,
+    'estimator',
+    hyper.estimator,
+  )
 }
 
 /**
@@ -440,6 +448,12 @@ export function baggingClassifier(hyper: Partial<BaggingHyper> = {}): BaggingCla
  * baggingRegressor({ nEstimators: 4 }).fit({ x, y: x.map(([a = 0]) => 2 * a) }, { key: key(0) }).params.members.length // => 4
  * ```
  */
-export function baggingRegressor(hyper: Partial<BaggingHyper> = {}): BaggingEstimator {
-  return baggingEstimator('bagging-regressor', false, baggingDefaults(hyper, decisionTreeRegressor({ record: 0 })))
+export function baggingRegressor<E extends Estimator = Estimator>(
+  hyper: Partial<BaggingHyper> & { readonly estimator?: E } = {},
+): Holding<BaggingEstimator, E> {
+  return holding(
+    baggingEstimator('bagging-regressor', false, baggingDefaults(hyper, decisionTreeRegressor({ record: 0 }))),
+    'estimator',
+    hyper.estimator,
+  )
 }

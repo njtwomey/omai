@@ -43,7 +43,15 @@ import { startRun } from '../trace/index.ts'
 import { type ClassifierAnswers, NO_CHANNELS, type NoChannels } from './bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from './bases/observable-direct.ts'
 import { ATTRIBUTE_PREDICT, type AttributePredictChannels } from './channels.ts'
-import type { Estimator, FitOptions, FittedFacts, LearnData, Verbs } from './estimator.ts'
+import {
+  type Estimator,
+  type FitOptions,
+  type FittedFacts,
+  type Holding,
+  holding,
+  type LearnData,
+  type Verbs,
+} from './estimator.ts'
 import { matrixView } from './validation.ts'
 
 /** The hyperparameters of {@link attributeClassifier}. */
@@ -133,114 +141,119 @@ export type AttributeClassifierEstimator = ObservableDirectEstimator<
  * toArray(f.predict([[3, 3]])) // => [3]
  * ```
  */
-export function attributeClassifier(
-  hyper: Pick<AttributeClassifierHyper, 'attributes' | 'estimator'> & Partial<Pick<AttributeClassifierHyper, 'clip'>>,
-): AttributeClassifierEstimator {
+export function attributeClassifier<E extends Estimator>(
+  hyper: Pick<AttributeClassifierHyper, 'attributes' | 'estimator'> &
+    Partial<Pick<AttributeClassifierHyper, 'clip'>> & { readonly estimator: E },
+): Holding<AttributeClassifierEstimator, E> {
   const full_ = checked({ clip: 1e-6, ...hyper })
   const descriptionOf = (h: AttributeClassifierHyper): Tensor => tensor(h.attributes.map((row) => [...row]))
-  return observableEstimator<
-    AttributeClassifierHyper,
-    AttributeClassifierParams,
-    AttributeClassifierVerbs,
-    ClassifierAnswers,
-    NoChannels,
-    AttributePredictChannels,
-    AttributeQueryOptions
-  >(
-    {
-      name: 'attribute-classifier',
-      kind: 'classifier',
-      defaults: full_,
-      update: (h, changes) => checked({ ...h, ...changes } as AttributeClassifierHyper),
-      channels: { fit: NO_CHANNELS, predict: ATTRIBUTE_PREDICT },
-      fit: (data: LearnData, h, options): AttributeClassifierParams => {
-        const width = h.attributes[0]?.length ?? 0
-        const description = descriptionOf(h)
-        const column = (k: number): Value => reshape(sliceAxis(description, 1, k, k + 1), [-1])
-        if (data.y === undefined) throw new OmaiError('value', 'attributeClassifier: needs class labels y')
-        const labels = asTensor(data.y)
-        const y = Array.from(toFlat(labels))
-        if (y.some((c) => !Number.isInteger(c) || c < 0 || c >= h.attributes.length)) {
-          throw new OmaiError('value', 'attributeClassifier: labels must be class indices into the attributes')
-        }
-        const seen = [...new Set(y)].sort((a, b) => a - b)
-        const models: (Json | null)[] = []
-        const constants: (number | null)[] = []
-        // Each attribute's classifier is a run of its own under this fit, so that their steps do not mix into one series.
-        const { tracer, policy, ...rest } = options
-        const own =
-          options.parent === undefined && tracer?.enabled === true
-            ? startRun(tracer, {
-                name: 'attribute-classifier',
-                seed: null,
-                config: {},
-                ...(policy === undefined ? {} : { policy }),
-              })
-            : undefined
-        const parent = options.parent ?? own
-        const inner: FitOptions = parent === undefined ? options : { ...rest, parent }
-        for (let k = 0; k < width; k++) {
-          const onSeen = take(column(k), seen, 0)
-          const varies = item(max(onSeen)) >= 0.5 && item(min(onSeen)) < 0.5
-          if (varies) {
-            const target = cast(greaterEqual(take(column(k), labels, 0), 0.5), 'float64')
-            models.push(h.estimator.fit({ x: data.x, y: target }, inner).params)
-            constants.push(null)
-          } else {
-            models.push(null)
-            constants.push(item(max(onSeen)) >= 0.5 ? 1 : 0)
+  return holding(
+    observableEstimator<
+      AttributeClassifierHyper,
+      AttributeClassifierParams,
+      AttributeClassifierVerbs,
+      ClassifierAnswers,
+      NoChannels,
+      AttributePredictChannels,
+      AttributeQueryOptions
+    >(
+      {
+        name: 'attribute-classifier',
+        kind: 'classifier',
+        defaults: full_,
+        update: (h, changes) => checked({ ...h, ...changes } as AttributeClassifierHyper),
+        channels: { fit: NO_CHANNELS, predict: ATTRIBUTE_PREDICT },
+        fit: (data: LearnData, h, options): AttributeClassifierParams => {
+          const width = h.attributes[0]?.length ?? 0
+          const description = descriptionOf(h)
+          const column = (k: number): Value => reshape(sliceAxis(description, 1, k, k + 1), [-1])
+          if (data.y === undefined) throw new OmaiError('value', 'attributeClassifier: needs class labels y')
+          const labels = asTensor(data.y)
+          const y = Array.from(toFlat(labels))
+          if (y.some((c) => !Number.isInteger(c) || c < 0 || c >= h.attributes.length)) {
+            throw new OmaiError('value', 'attributeClassifier: labels must be class indices into the attributes')
           }
-        }
-        own?.end('completed', width, {}, 'one classifier for each attribute that varies over the seen classes')
-        return { seen, features: matrixView(data.x, 'attributeClassifier').d, models, constants }
-      },
-      chain: (p, h) => {
-        const description = descriptionOf(h)
-        const probabilities = (x: TensorLike): Tensor => {
-          const rows = matrixView(x, 'attributeClassifier', { nFeatures: p.features }).n
-          const columns = p.models.map((params, k) => {
-            if (params === null) return full([rows, 1], p.constants[k] ?? 0.5)
-            const fitted = h.estimator.revive(params)
-            const out = fitted.predictProba !== undefined ? fitted.predictProba(x) : (fitted.predict?.(x) as Tensor)
-            return reshape(positiveColumn(out), [rows, 1])
-          })
-          return clip(concat(columns, 1), h.clip, 1 - h.clip) as Tensor
-        }
-        // score[i, c] = sum_k a_ck log p_ik + (1 - a_ck) log (1 - p_ik)
-        const scoresOf = (p1: Tensor, classes: readonly number[] | undefined): Tensor => {
-          const a = classes === undefined ? description : take(description, [...classes], 0)
-          return add2(matmul(log(p1), transpose(a)), matmul(log(sub(1, p1)), transpose(sub(1, a)))) as Tensor
-        }
-        return (x, step, options) => {
-          const classes = options?.classes
-          const attributes = step('attributes', () => probabilities(x))
-          const scores = step('score', () => scoresOf(attributes(), classes))
-          return {
-            answers: {
-              predicted: step('predicted', () => {
-                const index = argmax(scores(), 1)
-                return (classes === undefined ? index : take(tensor([...classes]), index)) as Tensor
-              }),
-              proba: step('proba', () => softmax(scores(), 1) as Tensor),
-            },
-            channels: {
-              'query/attributes': step('query/attributes', () => ({ values: attributes() as Tensor<'float64'> })),
-              'query/score': step('query/score', () => ({ values: scores() as Tensor<'float64'> })),
-            },
+          const seen = [...new Set(y)].sort((a, b) => a - b)
+          const models: (Json | null)[] = []
+          const constants: (number | null)[] = []
+          // Each attribute's classifier is a run of its own under this fit, so that their steps do not mix into one series.
+          const { tracer, policy, ...rest } = options
+          const own =
+            options.parent === undefined && tracer?.enabled === true
+              ? startRun(tracer, {
+                  name: 'attribute-classifier',
+                  seed: null,
+                  config: {},
+                  ...(policy === undefined ? {} : { policy }),
+                })
+              : undefined
+          const parent = options.parent ?? own
+          const inner: FitOptions = parent === undefined ? options : { ...rest, parent }
+          for (let k = 0; k < width; k++) {
+            const onSeen = take(column(k), seen, 0)
+            const varies = item(max(onSeen)) >= 0.5 && item(min(onSeen)) < 0.5
+            if (varies) {
+              const target = cast(greaterEqual(take(column(k), labels, 0), 0.5), 'float64')
+              models.push(h.estimator.fit({ x: data.x, y: target }, inner).params)
+              constants.push(null)
+            } else {
+              models.push(null)
+              constants.push(item(max(onSeen)) >= 0.5 ? 1 : 0)
+            }
           }
-        }
+          own?.end('completed', width, {}, 'one classifier for each attribute that varies over the seen classes')
+          return { seen, features: matrixView(data.x, 'attributeClassifier').d, models, constants }
+        },
+        chain: (p, h) => {
+          const description = descriptionOf(h)
+          const probabilities = (x: TensorLike): Tensor => {
+            const rows = matrixView(x, 'attributeClassifier', { nFeatures: p.features }).n
+            const columns = p.models.map((params, k) => {
+              if (params === null) return full([rows, 1], p.constants[k] ?? 0.5)
+              const fitted = h.estimator.revive(params)
+              const out = fitted.predictProba !== undefined ? fitted.predictProba(x) : (fitted.predict?.(x) as Tensor)
+              return reshape(positiveColumn(out), [rows, 1])
+            })
+            return clip(concat(columns, 1), h.clip, 1 - h.clip) as Tensor
+          }
+          // score[i, c] = sum_k a_ck log p_ik + (1 - a_ck) log (1 - p_ik)
+          const scoresOf = (p1: Tensor, classes: readonly number[] | undefined): Tensor => {
+            const a = classes === undefined ? description : take(description, [...classes], 0)
+            return add2(matmul(log(p1), transpose(a)), matmul(log(sub(1, p1)), transpose(sub(1, a)))) as Tensor
+          }
+          return (x, step, options) => {
+            const classes = options?.classes
+            const attributes = step('attributes', () => probabilities(x))
+            const scores = step('score', () => scoresOf(attributes(), classes))
+            return {
+              answers: {
+                predicted: step('predicted', () => {
+                  const index = argmax(scores(), 1)
+                  return (classes === undefined ? index : take(tensor([...classes]), index)) as Tensor
+                }),
+                proba: step('proba', () => softmax(scores(), 1) as Tensor),
+              },
+              channels: {
+                'query/attributes': step('query/attributes', () => ({ values: attributes() as Tensor<'float64'> })),
+                'query/score': step('query/score', () => ({ values: scores() as Tensor<'float64'> })),
+              },
+            }
+          }
+        },
+        verbs: (p, h, chain) => ({
+          classes: h.attributes.map((_, c) => c),
+          nFeaturesIn: p.features,
+          seen: p.seen,
+          attributeProbabilities: (x) => chain(x).channels['query/attributes']().values,
+          scores: (x, classes) => chain(x, asked(classes)).channels['query/score']().values,
+          predict: (x, classes) => chain(x, asked(classes)).answers.predicted(),
+          predictProba: (x) => chain(x).answers.proba(),
+        }),
       },
-      verbs: (p, h, chain) => ({
-        classes: h.attributes.map((_, c) => c),
-        nFeaturesIn: p.features,
-        seen: p.seen,
-        attributeProbabilities: (x) => chain(x).channels['query/attributes']().values,
-        scores: (x, classes) => chain(x, asked(classes)).channels['query/score']().values,
-        predict: (x, classes) => chain(x, asked(classes)).answers.predicted(),
-        predictProba: (x) => chain(x).answers.proba(),
-      }),
-    },
-    full_,
+      full_,
+    ),
+    'estimator',
+    hyper.estimator,
   )
 }
 

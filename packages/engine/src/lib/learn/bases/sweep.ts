@@ -14,12 +14,28 @@
 
 import { type Json, OmaiError } from '../../base/index.ts'
 import { foldIn, type Key } from '../../random/index.ts'
-import { choice, type DictSpace, dict, grid, int, type Space, type SpaceValue, sample } from '../../space/index.ts'
+import {
+  type BoolSpace,
+  type ChoiceSpace,
+  choice,
+  type DictSpace,
+  type DiscreteSpace,
+  dict,
+  grid,
+  type IntSpace,
+  int,
+  type RealSpace,
+  type Space,
+  type SpaceValue,
+  sample,
+} from '../../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Concrete,
   type Config,
   type Contract,
+  type CountSteps,
   channels,
   contractOf,
   defineMethod,
@@ -33,14 +49,19 @@ import {
   mountContext,
   type Pattern,
   type Prefixed,
+  type RealSteps,
   type Run,
   type RunStatus,
   type SessionOptions,
   type Source,
+  type Stepped,
   scalar,
   session,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  valueTypes,
   withContract,
 } from '../../trace/index.ts'
 
@@ -53,16 +74,81 @@ export type SweepDirection = 'lower' | 'higher'
 /**
  * The paths of a sweep: each trial's knob values and metrics (`trial/<knob>`, `trial/<metric>`), the configuration's
  * spread (`config/<metric>/mean`, `config/<metric>/std`), the best objective so far, and the derived summaries.
+ * `Knob` and `M` are the names of the knobs varied and of the metrics read (`string`: any).
  */
-export type SweepPath =
+export type SweepPath<Knob extends string = string, M extends string = string> =
   | 'trial/config'
   | 'trial/repeat'
   | 'trial/best'
-  | `trial/${string}`
-  | `config/${string}/mean`
-  | `config/${string}/std`
+  | `trial/${Knob}`
+  | `trial/${M}`
+  | `config/${M}/mean`
+  | `config/${M}/std`
   | 'sweep/configurations'
   | 'sweep/best'
+
+/** A choice among numbers, among booleans (1 is true) or among strings, as a series; a mixture is no one series. */
+type ChoiceSteps<T> = [T] extends [number]
+  ? RealSteps
+  : [T] extends [boolean]
+    ? CountSteps
+    : [T] extends [string]
+      ? Stepped<readonly T[]>
+      : never
+
+/** A knob of a space as a series: none for a space whose values are arrays or records. */
+type SpaceSteps<S> = Space extends S
+  ? RealSteps | CountSteps | Stepped<readonly string[]>
+  : S extends RealSpace
+    ? RealSteps
+    : S extends IntSpace | DiscreteSpace | BoolSpace
+      ? CountSteps
+      : S extends ChoiceSpace<infer T>
+        ? ChoiceSteps<T>
+        : never
+
+/** A knob listed in `configs`, as a series of the values its type allows. */
+type ValueSteps<T> = T extends number
+  ? RealSteps
+  : T extends boolean
+    ? CountSteps
+    : T extends string
+      ? Stepped<readonly T[]>
+      : never
+
+type VaryKnobs<V> = {
+  readonly [N in keyof V & string as [SpaceSteps<V[N]>] extends [never] ? never : N]: SpaceSteps<V[N]>
+}
+
+type ConfigKnobs<C> = {
+  readonly [N in keyof C & string as [ValueSteps<NonNullable<C[N]>>] extends [never] ? never : N]-?: ValueSteps<
+    NonNullable<C[N]>
+  >
+}
+
+/** The knobs a study logs, each as it reads: those of `vary`, else those of the configuration listed. */
+export type SweepKnobs<V, C> = [keyof V] extends [never] ? ConfigKnobs<C> : VaryKnobs<V>
+
+/**
+ * What a study of the knobs `Knobs` and the metrics `M` writes: each trial's configuration, knob values and metrics,
+ * the configuration's spread and the best objective so far.
+ */
+export type SweepChannels<M extends string = string, Knobs = Record<never, never>> = {
+  readonly 'trial/config': CountSteps
+  readonly 'trial/repeat': CountSteps
+  readonly 'trial/best': RealSteps
+} & { readonly [N in keyof Knobs & string as `trial/${N}`]: Knobs[N] } & {
+  readonly [N in M as `trial/${N}` | `config/${N}/mean` | `config/${N}/std`]: RealSteps
+}
+
+/** The names the plain algorithm of a study declares. */
+export type SweepLoggedPath<Knob extends string = string, M extends string = string> = Exclude<
+  SweepPath<Knob, M>,
+  'sweep/configurations' | 'sweep/best'
+>
+
+/** The knobs a study was not told of at the type level. */
+type NoKnobs = Readonly<Record<never, never>>
 
 /** The paths of a race of variants of a method with paths `K`: each variant's own, under `race/<variant>/`. */
 export type RacePath<K extends string = string> = Prefixed<`race/${string}`, K>
@@ -73,15 +159,23 @@ type LogMap<K extends string> = string extends K
   : Readonly<Partial<Record<K, LogSpec>>> & Readonly<Record<Pattern, LogSpec>>
 
 /**
- * What a sweep is told: the inner method, the knobs to vary and how, what to read from each trial, what to keep. The
- * last parameter is the type of the inner method's paths (`string`: any); with literal paths, `metrics`, `final` and
- * `logs` are checked against them.
+ * What a sweep is told: the inner method, the knobs to vary and how, what to read from each trial, what to keep. `K` is
+ * the type of the inner method's paths (`string`: any); with literal paths, `metrics`, `final` and `logs` are checked
+ * against them. `V`, `M` and `F` are the knobs varied and the metrics and derived paths read, taken from the spec so
+ * that the study's own paths are named.
  */
-export interface SweepSpec<S, C extends Config, K extends string = string> {
+export interface SweepSpec<
+  S,
+  C extends Config,
+  K extends string = string,
+  V extends Readonly<Record<string, Space>> = Readonly<Record<string, Space>>,
+  M extends Concrete<K> = Concrete<K>,
+  F extends K = K,
+> {
   /** The inner method, run as a session for every trial. */
   readonly method: Method<S, C, K>
   /** The knobs to vary, as a dict over some of the method's knob names (see {@link knobsOf}); none for a repeated fit. */
-  readonly vary?: DictSpace
+  readonly vary?: DictSpace<V>
   /** The configurations to try, in place of a grid or sample of `vary`. */
   readonly configs?: readonly Partial<C>[]
   /** Knobs held at these values in every trial, over the method's defaults. */
@@ -97,9 +191,9 @@ export interface SweepSpec<S, C extends Config, K extends string = string> {
   /** Steps of each inner session (default 1000). */
   readonly steps?: number
   /** Metric paths of the inner method read at the end of each trial (the last value logged). */
-  readonly metrics: readonly NoInfer<Concrete<K>>[]
+  readonly metrics: readonly M[]
   /** Derived paths of the inner method computed on each trial's final state; they must give numbers. */
-  readonly final?: readonly NoInfer<K>[]
+  readonly final?: readonly F[]
   /** What `trial/best` and the best configuration are judged by (default the first metric, lower). */
   readonly objective?: { readonly metric?: string; readonly direction?: SweepDirection }
   /** What of the inner tapes to keep (default none: the trial's record summarises them). */
@@ -312,13 +406,78 @@ export function sweepBest(state: SweepState): ConfigurationSummary | undefined {
   return best !== undefined && finite(best.mean[state.objective.metric] ?? Number.NaN) ? best : undefined
 }
 
+/** How a knob's values are written: as a whole or a real number, as text, or not as one series (arrays, mixtures). */
+type KnobKind = 'real' | 'integer' | 'text' | 'other'
+
+function kindOfValues(values: readonly unknown[]): KnobKind {
+  if (values.length === 0) return 'other'
+  if (values.every((v) => typeof v === 'number')) return 'real'
+  if (values.every((v) => typeof v === 'boolean')) return 'integer'
+  return values.every((v) => typeof v === 'string') ? 'text' : 'other'
+}
+
+/** The kind of a knob: by its space, or for a knob of `configs` by the values listed. */
+function knobKind<S, C extends Config, K extends string>(spec: SweepSpec<S, C, K>, name: string): KnobKind {
+  if (spec.vary === undefined) {
+    const listed = (spec.configs ?? []).map((c) => (c as Readonly<Record<string, unknown>>)[name])
+    return kindOfValues(listed.filter((v) => v !== undefined))
+  }
+  const space = spec.vary.spaces[name]
+  if (space?.kind === 'real') return 'real'
+  if (space?.kind === 'int' || space?.kind === 'bool' || space?.kind === 'discrete') return 'integer'
+  return space?.kind === 'choice' ? kindOfValues(space.options) : 'other'
+}
+
 /** The path a knob's value is logged under, and what kind of path it is. */
-function knobSource(space: Space | undefined): Source<SweepState> {
-  if (space?.kind === 'real' || space?.kind === 'int' || space?.kind === 'bool' || space?.kind === 'discrete')
-    return scalar({ description: 'the knob’s value in this trial' })
-  if (space?.kind === 'choice' && space.options.every((o) => typeof o !== 'string'))
-    return scalar({ description: 'the knob’s value in this trial' })
-  return message({ description: 'the knob’s value in this trial' })
+function knobSource(kind: KnobKind): Source<SweepState> {
+  const description = 'the knob’s value in this trial'
+  return kind === 'real' || kind === 'integer' ? scalar({ description }) : message({ description })
+}
+
+/**
+ * The channel table of a study, for `observedRun` of {@link sweep}: each trial's configuration, knobs and metrics, the
+ * configuration's spread and the best objective. A knob whose values are arrays, records or of mixed types has no
+ * channel: read it from `state.trials`. The configurations and the best one are computed from the state
+ * ({@link sweepConfigurations}, {@link sweepBest}), not written.
+ *
+ * @param spec - The sweep.
+ * @returns The table.
+ * @example
+ * ```ts
+ * import { sweepChannels } from 'omai-engine/learn'
+ * import { dict, real } from 'omai-engine/space'
+ * const method = { name: 'm', config: dict({ a: real(0, 1) }), make: () => { throw new Error() }, contract: {} }
+ * Object.keys(sweepChannels({ method, vary: dict({ a: real(0, 1) }), metrics: ['loss'] })).includes('trial/a') // => true
+ * ```
+ */
+export function sweepChannels<
+  S,
+  C extends Config,
+  K extends string = string,
+  V extends Readonly<Record<string, Space>> = NoKnobs,
+  M extends Concrete<K> = Concrete<K>,
+  F extends K = never,
+>(spec: SweepSpec<S, C, K, V, M, F>): ChannelTable<SweepChannels<M | Concrete<F>, SweepKnobs<V, C>>> {
+  const wide = spec as unknown as SweepSpec<S, C, K>
+  const out: Record<string, unknown> = {
+    'trial/config': stepChannels.integer('the index of the trial’s configuration in the design'),
+    'trial/repeat': stepChannels.integer('which repeat of the configuration this trial is'),
+    'trial/best': stepChannels.real('the best objective value of any trial so far'),
+  }
+  for (const name of knobNames(wide)) {
+    const kind = knobKind(wide, name)
+    const description = `the value of ${name} in this trial`
+    if (kind === 'real') out[`trial/${name}`] = stepChannels.real(description)
+    if (kind === 'integer') out[`trial/${name}`] = stepChannels.integer(description)
+    if (kind === 'text') out[`trial/${name}`] = stepChannel(description, valueTypes.text())
+  }
+  for (const m of [...spec.metrics, ...(spec.final ?? [])] as readonly string[]) {
+    out[`trial/${m}`] = stepChannels.real(`the final value of ${m} in this trial`)
+    out[`config/${m}/mean`] = stepChannels.real(`the mean of ${m} over the configuration’s repeats so far`)
+    out[`config/${m}/std`] = stepChannels.real(`the standard deviation of ${m} over the repeats so far`)
+  }
+  // The names are the spec's, so the record is built by name and typed here.
+  return out as ChannelTable<SweepChannels<M | Concrete<F>, SweepKnobs<V, C>>>
 }
 
 /** The contract of a sweep: the trial's knob values and metrics, the configuration's spread, the best so far. */
@@ -342,7 +501,7 @@ function sweepContract<S, C extends Config, K extends string>(
       compute: (s) => (sweepBest(s) ?? null) as unknown as Json,
     }),
   }
-  for (const name of knobNames(spec)) out[`trial/${name}`] = knobSource(spec.vary?.spaces[name])
+  for (const name of knobNames(spec)) out[`trial/${name}`] = knobSource(knobKind(spec, name))
   for (const m of metrics) {
     out[`trial/${m}`] = scalar({ description: `the final value of ${m} in this trial` })
     out[`config/${m}/mean`] = scalar({ description: `the mean of ${m} over the configuration’s repeats so far` })
@@ -426,9 +585,23 @@ function runTrial<S, C extends Config, K extends string>(
  * state.trials.map((t) => t.values.a) // => [0, 0.25, 0.5, 0.75, 1]
  * ```
  */
-export function sweep<S, C extends Config, K extends string = string>(
+export function sweep<
+  S,
+  C extends Config,
+  K extends string = string,
+  V extends Readonly<Record<string, Space>> = NoKnobs,
+  M extends Concrete<K> = Concrete<K>,
+  F extends K = never,
+>(
+  given: SweepSpec<S, C, K, V, M, F>,
+): Algorithm<SweepState, SweepLoggedPath<keyof SweepKnobs<V, C> & string, M | Concrete<F>>> {
+  return studyOf(given as unknown as SweepSpec<S, C, K>)
+}
+
+/** {@link sweep} with the names of the knobs and metrics not yet told apart. */
+function studyOf<S, C extends Config, K extends string>(
   spec: SweepSpec<S, C, K>,
-): Algorithm<SweepState, SweepPath> {
+): Algorithm<SweepState, SweepLoggedPath> {
   const repeats = spec.repeats ?? 1
   const keep = spec.keep ?? 'none'
   const metrics: string[] = [...spec.metrics, ...(spec.final ?? [])]
@@ -515,7 +688,26 @@ export function sweep<S, C extends Config, K extends string = string>(
  * sweepMethod({ method: inner, vary: dict({ a: real(0, 1) }), metrics: ['loss'], repeats: 4 }).name // => 'sweep(noop)'
  * ```
  */
-export function sweepMethod<S, C extends Config, K extends string = string>(
+export function sweepMethod<
+  S,
+  C extends Config,
+  K extends string = string,
+  V extends Readonly<Record<string, Space>> = NoKnobs,
+  M extends Concrete<K> = Concrete<K>,
+  F extends K = never,
+>(
+  given: SweepSpec<S, C, K, V, M, F>,
+): Method<SweepState, Config, SweepPath<keyof SweepKnobs<V, C> & string, M | Concrete<F>>> {
+  // The contract's paths are built from the spec's own names, which are the ones this type lists.
+  return methodOf(given as unknown as SweepSpec<S, C, K>) as Method<
+    SweepState,
+    Config,
+    SweepPath<keyof SweepKnobs<V, C> & string, M | Concrete<F>>
+  >
+}
+
+/** {@link sweepMethod} with the names of the knobs and metrics not yet told apart. */
+function methodOf<S, C extends Config, K extends string>(
   spec: SweepSpec<S, C, K>,
 ): Method<SweepState, Config, SweepPath> {
   const explicit = spec.configs !== undefined
@@ -543,7 +735,7 @@ export function sweepMethod<S, C extends Config, K extends string = string>(
     name: `sweep(${spec.method.name})`,
     config: dict(knobs),
     make: (config) =>
-      sweep({
+      studyOf({
         ...spec,
         repeats: config['repeats'] as number,
         steps: config['steps'] as number,

@@ -20,7 +20,7 @@ import {
   observedOn,
   type WrittenChoices,
 } from './channels.ts'
-import { type Concrete, isPattern, resolve } from './contract.ts'
+import { type Concrete, isPattern, matchesPath, resolve } from './contract.ts'
 import type { TensorRole } from './events.ts'
 import { gated, scheduler } from './logging.ts'
 import { channelSelected, type TracePolicy, tracePolicy } from './policy.ts'
@@ -115,10 +115,13 @@ function chosenPolicy(names: readonly string[], recording: boolean): TracePolicy
  * With a `tracer` of the caller's, the caller's tape holds what it held without the table, and the chosen channels
  * beside it. With a `policy` too, that policy says what is recorded, and reading a chosen channel it leaves out throws.
  *
+ * A chosen channel that the algorithm reports once, as its run ends (`conclude`: `tree/search` of a tree grower), is
+ * written and read as a session writes it.
+ *
  * @param algorithm - The algorithm. Its type declares the names it writes.
  * @param table - A type and a description for each of those names, no more and no fewer.
  * @param choices - The channels to record: `true` or a `Log` (to thin a series) by name, or `'all'`.
- * @param options - As for `runAlgorithm`, without a parent run.
+ * @param options - As for `runAlgorithm`, without a parent run. `conclude` is set for the chosen channels.
  * @returns The result of the run, and `observed` with one field per chosen channel, each read when first asked for.
  * @throws OmaiError with code `value` for a name the table does not have, and on reading a channel the caller's policy
  *   does not record.
@@ -160,7 +163,11 @@ export function observedRun<S, K extends string, V, const U extends ChannelChoic
   const resolved = resolve(sources, logs)
   const own = gated(tape, resolved, scheduler(resolved))
   const tracer = options.tracer === undefined ? own : tee(options.tracer, own)
-  const result = runAlgorithm(algorithm, { ...options, tracer, policy })
+  // What the algorithm reports once, as the run ends: the chosen channels, and what the caller's own `conclude` asks.
+  const asked = options.conclude
+  const conclude = (path: string): boolean =>
+    asked === true || (typeof asked === 'function' && asked(path)) || names.some((name) => matchesPath(name, path))
+  const result = runAlgorithm(algorithm, { ...options, tracer, policy, conclude })
   const kept = Object.fromEntries(Object.entries(logs).filter(([name]) => recorded.includes(name)))
   return { ...result, observed: observedOn(tape.run(), channels, names, kept) as Chosen<V, U> }
 }

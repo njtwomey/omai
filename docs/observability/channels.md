@@ -136,7 +136,8 @@ const scores = out.observed.x.values
 
 With nothing chosen this is `runAlgorithm`. With a `tracer` of the caller's, its tape holds what it held before, and
 the chosen channels beside it. With a `policy` too, the policy says what is recorded, and reading a chosen channel it
-leaves out throws.
+leaves out throws. A chosen channel that the algorithm reports once, as its run ends (`conclude`: `tree/search`), is
+written as a session writes it.
 
 To give an algorithm a table:
 1. Write the interface of its channels and the `ChannelTable` of it beside the algorithm.
@@ -157,7 +158,8 @@ To give an algorithm a table:
 A family of paths, whose names come from the parameters or the caller, is one name ending in `*` in the table
 (`params.*`), read as a map from the rest of the path to its value; the algorithm declares it as that name or as the
 template (`params.${string}`). Paths a caller adds to a wrapper (`averagingAlgorithm`, `loggedSolver`,
-`alternatingAlgorithm`) are added to the table beside the wrapper's own. Section 6.1 lists what has no table.
+`alternatingAlgorithm`) are added to the table beside the wrapper's own. Section 6.1 lists the tables built from the arguments of an algorithm,
+and 6.2 what has no table.
 
 ## 2. The rules
 
@@ -771,7 +773,6 @@ computed when a step is viewed and are not channels.
 ## 6. What is mandatory
 
 Every estimator the agent index lists has channels, and the compiler holds it for the ones to come.
-
 - `Estimator` requires `channels` and `withObservables`. A model without them is not an estimator, and is not accepted
   where a model is an argument (`pipeline`, `crossValidate`, the searches, `oneVsRest`, the ensembles).
 - Every base that makes an estimator requires a table: `observable`, `observableEstimator`, `observableExplained`,
@@ -784,24 +785,47 @@ Every estimator the agent index lists has channels, and the compiler holds it fo
 The type tests are `lib/learn/bases/mandate.test-d.ts`, `lib/probprog/inference/method.test-d.ts`,
 `lib/tune/wrappers.test-d.ts` and `lib/trace/observed-run.test-d.ts`.
 
-A wrapper's `hyper.estimator` reads as `Estimator`, so a model reached through it has untyped channels: keep the model you
-passed in. The members of the fairness reductions read as `Fitted`, because a constant classifier stands in when a
-relabelled target has one class. The example scaffold of `apps/pocs` passes an empty table to `defineInferenceMethod`: its
-paths differ per example and are read by path.
+A wrapper's `hyper.estimator` (or `base`, `selector`, `regressor`, `estimators` and `final`) reads as the model given
+to it, with its channels: the factory ends with `holding(wrapper, field, model)` (`learn/estimator.ts`), which checks
+that the wrapper holds that model. Where the wrapper chose the model itself it reads as `Estimator`. The limits:
+- `with` and `withObservables` give the wrapper's plain type, in which the model is any `Estimator`. A variable that
+  holds a wrapper and is reassigned from its own `with` needs the plain type written on it.
+- `cloneEstimator` returns the type it is given, so a change of the model made there is not seen by the compiler.
+- `hyper.steps` and `hyper.transformers` of a pipeline, union or column transformer read as `Estimator`: their types
+  are on the fitted models by name.
 
-### 6.1 Plain algorithms without a table
+The members of the fairness reductions (`members`, `GridPoint.fitted`) read as `ReductionMember<F>`: the estimator's own
+fitted model, or the `ConstantMember` that stands in when a relabelled target has one class. `member.observed?.[name]`
+is typed, and undefined for the constant.
 
-| algorithms | why |
-|---|---|
-| `sweep` | the knobs' names are not in the type of `dict`, and two of its paths are computed by a session only; its paths are typed as patterns (`SweepPath`) |
-| `slotAlgorithm`, `slotted` | the model's names are in a runtime schema, and every caller names the state type, so they cannot be inferred; the estimators built on them have tables |
-| `fitAlgorithm` | a caller's validation metrics and callbacks write names that `FitOptions` does not type; the estimators of `observableTrainer` have tables |
-| `boostingAlgorithm`, `rowsAlgorithm`, `stagedAlgorithm`, `restorable`, `smoCore`, `nuSmoCore`, the `gradientDescent` of `pgm`, `bestFirstEngine`, `smoothAlgorithm`, `likelihoodAlgorithm`, `likelihoodSlot` | not exported; what is built on them has the tables |
-| `findSAlgorithm` | it declares `vs/general`, which it never writes |
+A wrapper infers the fitted type from `Estimator<Hyper, F>`, so a base whose fitted value is richer than its parent's
+states `fitTransform` again beside `fit` and `revive` (the observable bases do). Without it the compiler takes the
+plainer type, and `observed` is lost.
 
-`rowsAlgorithm` and `stagedAlgorithm` also write a progress counter (`rows`, `problems`) that no table lists.
-`tree/search` of `growTreeAlgorithm` is written by `conclude`, which a session calls and `observedRun` does not: read
-it from a session.
+The example scaffold of `apps/pocs` passes an empty table to `defineInferenceMethod`: its paths differ per example and
+are read by path.
+
+### 6.1 Plain algorithms whose table depends on their arguments
+
+| algorithms                 | table                  | the names come from                                                                                                               | not a channel                                                                                                                                                            |
+| -------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `fitAlgorithm`             | `fitChannels(options)` | the type of `options.validation.metrics` (`val_<name>`) and the tables of `options.callbacks` (`Callback.channels`)               | a readout: whether it is a number or a tensor is known only by running it, so read `state.readouts`                                                                      |
+| `slotAlgorithm`, `slotted` | `slotChannels(table)`  | the `channels` given in place of `schema`; the state type is written out, so the channel type is too (`slotted<State, Channels>`) |                                                                                                                                                                          |
+| `sweep`                    | `sweepChannels(spec)`  | the names `dict` keeps (or the configuration's type for `configs`) and `metrics`, `final`                                         | a knob of arrays, records or mixed types (`state.trials`); `sweep/configurations` and `sweep/best`, which are computed, not written (`sweepConfigurations`, `sweepBest`) |
+
+What a type cannot say is not named. Options typed only as `FitOptions`, and a callback without a table, add no name:
+their paths are on the tape and are read by name. With `configs`, every knob of the configuration's type is listed,
+and reading one that no configuration sets throws.
+
+### 6.2 Plain algorithms without a table
+
+| algorithms                                                                                                                                                               | why                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| `boostingAlgorithm`, `restorable`, `smoCore`, `nuSmoCore`, the `gradientDescent` of `pgm`, `bestFirstEngine`, `smoothAlgorithm`, `likelihoodAlgorithm`, `likelihoodSlot` | not exported; what is built on them has the tables |
+| `findSAlgorithm`                                                                                                                                                         | it declares `vs/general`, which it never writes    |
+
+The progress counters of `rowsAlgorithm` and `stagedAlgorithm` (`rows`, `problems`) have tables beside them; neither
+is exported, and the estimators built on them report the counters as `solver/rows` and `solver/problems`.
 
 ## 7. Open decisions
 

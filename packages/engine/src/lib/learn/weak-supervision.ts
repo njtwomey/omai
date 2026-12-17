@@ -79,7 +79,7 @@ import {
   VOTE_PREDICT,
   type VotePredictChannels,
 } from './channels.ts'
-import { type Estimator, type Fitted, type LearnData, requireTargets } from './estimator.ts'
+import { type Estimator, type Fitted, type Holding, holding, type LearnData, requireTargets } from './estimator.ts'
 import { matrixView, takeData } from './validation.ts'
 
 /** The vote of a source that does not label an item. */
@@ -1811,107 +1811,114 @@ export type ElkanNotoEstimator = ObservableEstimator<
  * f.prior > 0 && f.prior < 1 // => true
  * ```
  */
-export function elkanNoto(base: Estimator, hyper: { readonly holdout?: number } = {}): ElkanNotoEstimator {
+export function elkanNoto<E extends Estimator>(
+  base: E,
+  hyper: { readonly holdout?: number } = {},
+): Holding<ElkanNotoEstimator, E, 'base'> {
   const h = { base, holdout: hyper.holdout ?? 0.2 }
   type H = typeof h
-  return observable<
-    H,
-    ElkanNotoState,
-    ElkanNotoParams,
-    ElkanNotoVerbs,
-    never,
-    ClassifierAnswers,
-    ElkanNotoFitChannels,
-    BaseScorePredictChannels
-  >(
-    {
-      channels: { fit: ELKAN_NOTO_FIT, predict: ELKAN_NOTO_PREDICT },
-      chain: (p, c) => elkanNotoChain(p, c.base),
-      name: 'elkan-noto',
-      kind: 'classifier',
-      defaults: h,
-      algorithm: (data, c, key) => {
-        const y = Float64Array.from(toFlat(asTensor(requireTargets(data, 'elkanNoto'))))
-        const n = y.length
-        return {
-          name: 'elkan-noto',
-          config: { base: c.base.name, holdout: c.holdout },
-          schema: channels({
-            metrics: {
-              labelFrequency: { description: 'c: the mean score of the held-out labelled positives' },
-              prior: { description: 'the estimated class prior' },
-            },
-          }),
-          init: () => {
-            if (y.reduce((a, v) => a + (v === 1 ? 1 : 0), 0) < 2)
-              throw new OmaiError('value', 'elkanNoto: needs at least two labelled positives')
-            // A validation subset of all rows (so the labelling rate is the same in both parts), kept out of the base fit.
-            const order = Array.from(permutation(foldIn(key, 0), n).data)
-            const validation = order.slice(0, Math.max(1, Math.min(n - 1, Math.round(c.holdout * n))))
-            const kept = new Set(validation)
-            const held = validation.filter((i) => y[i] === 1)
-            if (held.length === 0)
-              throw new OmaiError('value', 'elkanNoto: the validation rows hold no labelled positive; raise holdout')
-            return {
-              stage: 0,
-              held,
-              train: Array.from(y, (_, i) => i).filter((i) => !kept.has(i)),
-              model: null,
-              labelFrequency: 0,
-              prior: 0,
-            }
-          },
-          step: (s, ctx) => {
-            if (s.stage === 0) {
-              const sub = takeData(data, s.train)
-              const labels = fromStorage(
-                Float64Array.from(s.train, (i) => y[i] ?? 0),
-                [s.train.length],
-                'float64',
-              )
+  return holding(
+    observable<
+      H,
+      ElkanNotoState,
+      ElkanNotoParams,
+      ElkanNotoVerbs,
+      never,
+      ClassifierAnswers,
+      ElkanNotoFitChannels,
+      BaseScorePredictChannels
+    >(
+      {
+        channels: { fit: ELKAN_NOTO_FIT, predict: ELKAN_NOTO_PREDICT },
+        chain: (p, c) => elkanNotoChain(p, c.base),
+        name: 'elkan-noto',
+        kind: 'classifier',
+        defaults: h,
+        algorithm: (data, c, key) => {
+          const y = Float64Array.from(toFlat(asTensor(requireTargets(data, 'elkanNoto'))))
+          const n = y.length
+          return {
+            name: 'elkan-noto',
+            config: { base: c.base.name, holdout: c.holdout },
+            schema: channels({
+              metrics: {
+                labelFrequency: { description: 'c: the mean score of the held-out labelled positives' },
+                prior: { description: 'the estimated class prior' },
+              },
+            }),
+            init: () => {
+              if (y.reduce((a, v) => a + (v === 1 ? 1 : 0), 0) < 2)
+                throw new OmaiError('value', 'elkanNoto: needs at least two labelled positives')
+              // A validation subset of all rows (so the labelling rate is the same in both parts), kept out of the base fit.
+              const order = Array.from(permutation(foldIn(key, 0), n).data)
+              const validation = order.slice(0, Math.max(1, Math.min(n - 1, Math.round(c.holdout * n))))
+              const kept = new Set(validation)
+              const held = validation.filter((i) => y[i] === 1)
+              if (held.length === 0)
+                throw new OmaiError('value', 'elkanNoto: the validation rows hold no labelled positive; raise holdout')
               return {
-                ...s,
-                stage: 1,
-                model: c.base.fit({ ...sub, y: labels }, { key: ctx.key, explain: false }).params,
+                stage: 0,
+                held,
+                train: Array.from(y, (_, i) => i).filter((i) => !kept.has(i)),
+                model: null,
+                labelFrequency: 0,
+                prior: 0,
               }
-            }
-            const f = c.base.revive(s.model)
-            const pr = Float64Array.from(
-              toFlat((f.predictProba as NonNullable<typeof f.predictProba>)(takeData(data, s.held).x)),
-            )
-            const k = pr.length / s.held.length
-            const col = (f.classes ?? []).indexOf(1)
-            const freq = s.held.reduce((a, _, i) => a + (pr[i * k + (col < 0 ? k - 1 : col)] ?? 0), 0) / s.held.length
-            const labelled = y.reduce((a, v) => a + (v === 1 ? 1 : 0), 0)
-            return { ...s, stage: 2, labelFrequency: freq, prior: Math.min(1, labelled / n / Math.max(freq, 1e-12)) }
-          },
-          done: (s) => (s.stage === 2 ? 'converged' : undefined),
-          observe: (s) => ({ metrics: { labelFrequency: s.labelFrequency, prior: s.prior } }),
-          serialise: (s) => stateToJson(s),
-          deserialise: (j) => stateFromJson(j) as ElkanNotoState,
-        }
+            },
+            step: (s, ctx) => {
+              if (s.stage === 0) {
+                const sub = takeData(data, s.train)
+                const labels = fromStorage(
+                  Float64Array.from(s.train, (i) => y[i] ?? 0),
+                  [s.train.length],
+                  'float64',
+                )
+                return {
+                  ...s,
+                  stage: 1,
+                  model: c.base.fit({ ...sub, y: labels }, { key: ctx.key, explain: false }).params,
+                }
+              }
+              const f = c.base.revive(s.model)
+              const pr = Float64Array.from(
+                toFlat((f.predictProba as NonNullable<typeof f.predictProba>)(takeData(data, s.held).x)),
+              )
+              const k = pr.length / s.held.length
+              const col = (f.classes ?? []).indexOf(1)
+              const freq = s.held.reduce((a, _, i) => a + (pr[i * k + (col < 0 ? k - 1 : col)] ?? 0), 0) / s.held.length
+              const labelled = y.reduce((a, v) => a + (v === 1 ? 1 : 0), 0)
+              return { ...s, stage: 2, labelFrequency: freq, prior: Math.min(1, labelled / n / Math.max(freq, 1e-12)) }
+            },
+            done: (s) => (s.stage === 2 ? 'converged' : undefined),
+            observe: (s) => ({ metrics: { labelFrequency: s.labelFrequency, prior: s.prior } }),
+            serialise: (s) => stateToJson(s),
+            deserialise: (j) => stateFromJson(j) as ElkanNotoState,
+          }
+        },
+        maxSteps: () => 3,
+        params: (s, data) => ({
+          model: s.model,
+          labelFrequency: s.labelFrequency,
+          prior: s.prior,
+          d: matrixView(data.x, 'elkanNoto').d,
+        }),
+        verbs: (p, _c, chain) => {
+          const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+          return {
+            predict,
+            predictProba: (x) => chain(x).answers.proba(),
+            score: accuracyOf(predict),
+            classes: [0, 1],
+            nFeaturesIn: p.d,
+            labelFrequency: p.labelFrequency,
+            prior: p.prior,
+          }
+        },
       },
-      maxSteps: () => 3,
-      params: (s, data) => ({
-        model: s.model,
-        labelFrequency: s.labelFrequency,
-        prior: s.prior,
-        d: matrixView(data.x, 'elkanNoto').d,
-      }),
-      verbs: (p, _c, chain) => {
-        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
-        return {
-          predict,
-          predictProba: (x) => chain(x).answers.proba(),
-          score: accuracyOf(predict),
-          classes: [0, 1],
-          nFeaturesIn: p.d,
-          labelFrequency: p.labelFrequency,
-          prior: p.prior,
-        }
-      },
-    },
-    h,
+      h,
+    ),
+    'base',
+    base,
   )
 }
 
@@ -2351,63 +2358,67 @@ export type MultipleInstanceEstimator = ObservableEstimator<
  * f.classes // => [0, 1]
  * ```
  */
-export function multipleInstanceSvm(
-  base: Estimator,
+export function multipleInstanceSvm<E extends Estimator>(
+  base: E,
   hyper: Partial<Omit<MultipleInstanceHyper, 'base'>> = {},
-): MultipleInstanceEstimator {
+): Holding<MultipleInstanceEstimator, E, 'base'> {
   const h: MultipleInstanceHyper = { base, mode: 'instance', maxIter: 30, ...hyper }
-  return observable<
-    MultipleInstanceHyper,
-    MultipleInstanceState,
-    MultipleInstanceParams,
-    MultipleInstanceVerbs,
-    never,
-    Pick<ClassifierAnswers, 'predicted'>,
-    MultipleInstanceFitChannels,
-    BaseScorePredictChannels
-  >(
-    {
-      channels: { fit: MULTIPLE_INSTANCE_FIT, predict: MULTIPLE_INSTANCE_PREDICT },
-      chain: (p, c) => instanceChain(c.base.revive(p.model)),
-      name: 'multiple-instance-svm',
-      kind: 'classifier',
-      defaults: h,
-      hyperSpace: (c) =>
-        dict({
-          mode: choice(['instance', 'bag'] as const, { default: c.mode, label: 'mode' }),
-          maxIter: int(1, 100, { default: c.maxIter, label: 'rounds' }),
-        }),
-      algorithm: (data, c) => multipleInstanceAlgorithm(data, c),
-      maxSteps: (c) => c.maxIter + 2,
-      params: (s, data) => ({ ...s, d: matrixView(data.x, 'multipleInstanceSvm').d }),
-      verbs: (p, _c, chain) => {
-        const decide = (x: TensorLike): Tensor => chain(x).channels['query/score']().values
-        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
-        return {
-          predict,
-          decisionFunction: decide,
-          predictBags: (x, bags) => {
-            const z = toFlat(decide(x))
-            const ids = Array.from(new Set(bags)).sort((a, b) => a - b)
-            return fromStorage(
-              Float64Array.from(ids, (b) =>
-                bags.reduce(
-                  (best, bag, i) => (bag === b ? Math.max(best, z[i] ?? 0) : best),
-                  Number.NEGATIVE_INFINITY,
-                ) > 0
-                  ? 1
-                  : 0,
-              ),
-              [ids.length],
-              'float64',
-            )
-          },
-          score: accuracyOf(predict),
-          classes: [0, 1],
-          nFeaturesIn: p.d,
-        }
+  return holding(
+    observable<
+      MultipleInstanceHyper,
+      MultipleInstanceState,
+      MultipleInstanceParams,
+      MultipleInstanceVerbs,
+      never,
+      Pick<ClassifierAnswers, 'predicted'>,
+      MultipleInstanceFitChannels,
+      BaseScorePredictChannels
+    >(
+      {
+        channels: { fit: MULTIPLE_INSTANCE_FIT, predict: MULTIPLE_INSTANCE_PREDICT },
+        chain: (p, c) => instanceChain(c.base.revive(p.model)),
+        name: 'multiple-instance-svm',
+        kind: 'classifier',
+        defaults: h,
+        hyperSpace: (c) =>
+          dict({
+            mode: choice(['instance', 'bag'] as const, { default: c.mode, label: 'mode' }),
+            maxIter: int(1, 100, { default: c.maxIter, label: 'rounds' }),
+          }),
+        algorithm: (data, c) => multipleInstanceAlgorithm(data, c),
+        maxSteps: (c) => c.maxIter + 2,
+        params: (s, data) => ({ ...s, d: matrixView(data.x, 'multipleInstanceSvm').d }),
+        verbs: (p, _c, chain) => {
+          const decide = (x: TensorLike): Tensor => chain(x).channels['query/score']().values
+          const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+          return {
+            predict,
+            decisionFunction: decide,
+            predictBags: (x, bags) => {
+              const z = toFlat(decide(x))
+              const ids = Array.from(new Set(bags)).sort((a, b) => a - b)
+              return fromStorage(
+                Float64Array.from(ids, (b) =>
+                  bags.reduce(
+                    (best, bag, i) => (bag === b ? Math.max(best, z[i] ?? 0) : best),
+                    Number.NEGATIVE_INFINITY,
+                  ) > 0
+                    ? 1
+                    : 0,
+                ),
+                [ids.length],
+                'float64',
+              )
+            },
+            score: accuracyOf(predict),
+            classes: [0, 1],
+            nFeaturesIn: p.d,
+          }
+        },
       },
-    },
-    h,
+      h,
+    ),
+    'base',
+    base,
   )
 }

@@ -20,7 +20,15 @@ import { ballTree, kdTree, nearestColumns, type SpatialTree } from '../numerics/
 import { choice, type DictSpace, dict, int, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type ChannelTable, onceChannel, type Stepped, type Steps, stepChannel, valueTypes } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  onceChannel,
+  type Stepped,
+  type Steps,
+  stepChannel,
+  valueTypes,
+} from '../trace/index.ts'
 import {
   accuracyOf,
   classifierFromScores,
@@ -798,7 +806,8 @@ export function kNeighboursClassifier(hyper: Partial<KNeighboursHyper> = {}): KN
       defaults: K_DEFAULTS,
       hyperSpace: kSpace,
       channels: { fit: FIT_CHANNELS, predict: K_CLASSIFIER_CHANNELS },
-      algorithm: (data, h) => rowsAlgorithm('k-neighbours', rowsOf(data.x), { k: h.nNeighbors }),
+      algorithm: (data, h): Algorithm<RowsState, never> =>
+        rowsAlgorithm('k-neighbours', rowsOf(data.x), { k: h.nNeighbors }),
       maxSteps: (_h, data) => rowsOf(data.x),
       params: (s, data) => classifierParams(data, s.n, who),
       chain: (p, h) => classifierChain(p, h, kSearch(p.x, h, who), who),
@@ -833,7 +842,8 @@ export function kNeighboursRegressor(hyper: Partial<KNeighboursHyper> = {}): KNe
       defaults: K_DEFAULTS,
       hyperSpace: kSpace,
       channels: { fit: FIT_CHANNELS, predict: K_REGRESSOR_CHANNELS },
-      algorithm: (data, h) => rowsAlgorithm('k-neighbours', rowsOf(data.x), { k: h.nNeighbors }),
+      algorithm: (data, h): Algorithm<RowsState, never> =>
+        rowsAlgorithm('k-neighbours', rowsOf(data.x), { k: h.nNeighbors }),
       maxSteps: (_h, data) => rowsOf(data.x),
       params: (s, data) => regressorParams(data, s.n, who),
       chain: (p, h) => regressorChain(p, h, kSearch(p.x, h, who)),
@@ -872,7 +882,8 @@ export function radiusNeighboursClassifier(
       defaults: RADIUS_DEFAULTS,
       hyperSpace: radiusSpace,
       channels: { fit: FIT_CHANNELS, predict: RADIUS_CLASSIFIER_CHANNELS },
-      algorithm: (data, h) => rowsAlgorithm('radius-neighbours', rowsOf(data.x), { radius: h.radius }),
+      algorithm: (data, h): Algorithm<RowsState, never> =>
+        rowsAlgorithm('radius-neighbours', rowsOf(data.x), { radius: h.radius }),
       maxSteps: (_h, data) => rowsOf(data.x),
       params: (s, data) => classifierParams(data, s.n, who),
       chain: (p, h) => classifierChain(p, h, radiusSearch(p.x, h, who), who),
@@ -908,7 +919,8 @@ export function radiusNeighboursRegressor(
       defaults: RADIUS_DEFAULTS,
       hyperSpace: radiusSpace,
       channels: { fit: FIT_CHANNELS, predict: RADIUS_REGRESSOR_CHANNELS },
-      algorithm: (data, h) => rowsAlgorithm('radius-neighbours', rowsOf(data.x), { radius: h.radius }),
+      algorithm: (data, h): Algorithm<RowsState, never> =>
+        rowsAlgorithm('radius-neighbours', rowsOf(data.x), { radius: h.radius }),
       maxSteps: (_h, data) => rowsOf(data.x),
       params: (s, data) => regressorParams(data, s.n, who),
       chain: (p, h) => regressorChain(p, h, radiusSearch(p.x, h, who)),
