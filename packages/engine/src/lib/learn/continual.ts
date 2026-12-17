@@ -54,6 +54,7 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
+  channels,
   onceChannel,
   type RealSteps,
   stateFromJson,
@@ -126,6 +127,17 @@ export interface ContinualTask {
   readonly train: TabularData
   readonly test: TabularData
 }
+
+const continualSchema = channels({
+  metrics: {
+    'cl/average': { description: 'mean accuracy on the tasks learnt so far', direction: 'higher' },
+    'cl/forgetting': { description: 'mean accuracy lost on earlier tasks', direction: 'lower' },
+  },
+  tensors: {
+    'cl/accuracy': { role: 'output', description: 'accuracy on every task', shape: ['tasks'] },
+    'cl/curve': { role: 'output', description: 'accuracy on every task during training', shape: ['readings', 'tasks'] },
+  },
+})
 
 /** What {@link continualAlgorithm} works on. */
 export interface ContinualProblem {
@@ -226,6 +238,7 @@ export function continualAlgorithm(problem: ContinualProblem): Algorithm<Continu
   const { model, tasks, strategy } = problem
   return {
     name: 'continual-learning',
+    schema: continualSchema,
     config: { tasks: tasks.length, strategy, steps: problem.steps },
     init: () => ({ params: problem.start, accuracy: [], memory: [] }),
     done: (s) => (s.accuracy.length >= tasks.length ? 'completed' : undefined),

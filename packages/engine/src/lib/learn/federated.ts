@@ -52,6 +52,7 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
+  channels,
   onceChannel,
   type RealSteps,
   scalar,
@@ -125,6 +126,16 @@ export function splitClients(
   return asTensor(minimum(below, clients - 1), 'int32') as Tensor<'int32'>
 }
 
+const roundSchema = channels({
+  tensors: {
+    'fed/drift': {
+      role: 'output',
+      description: 'distance of each client’s weights from their average',
+      shape: ['clients'],
+    },
+  },
+})
+
 /** What {@link federatedAveragingAlgorithm} works on. */
 export interface FederatedProblem {
   /** The network; its parameters are replaced at every client step. */
@@ -187,6 +198,7 @@ export function federatedAveragingAlgorithm(problem: FederatedProblem): Algorith
   const sizes = clients.map((data) => (data.x as Tensor).shape[0] ?? 0)
   return {
     name: 'federated-averaging',
+    schema: roundSchema,
     config: { clients: clients.length, localSteps, mu },
     init: () => ({
       params: problem.start,

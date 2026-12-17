@@ -6,6 +6,7 @@
  * `lib/learn/observables.test.ts` reads it, with the exemptions beside it.
  */
 
+import { xy } from '../lib/data/index.ts'
 import { normal as gaussian } from '../lib/dists/index.ts'
 import * as Learn from '../lib/learn/index.ts'
 import * as Sel from '../lib/learn/model-selection/index.ts'
@@ -36,7 +37,9 @@ import {
   stack,
   sub,
   sum,
+  type Tensor,
   type TensorLike,
+  take,
   tensor,
   toFlat,
   type Value,
@@ -97,6 +100,39 @@ const bagLabels = mod(floor(div(i, 6)), 2)
 const binary = { x: xBin, y: yBin }
 const threeClasses = { x: xCls3, y: yCls3 }
 const regression = { x: xReg, y: yReg }
+
+/** Two halves of the binary rows, as two clients or two tasks. */
+const halves = [0, 1].map((h) =>
+  xy(take(xBin, arange(h * 12, h * 12 + 12), 0) as Tensor, take(yBin, arange(h * 12, h * 12 + 12), 0) as Tensor),
+)
+const linear = () => new Linear(3, 2, { key: key(0) })
+const federatedProblem = () => ({
+  model: linear(),
+  start: linear().params,
+  clients: halves,
+  classes: 2,
+  optimiser: () => sgd({ learningRate: 0.1 }),
+  localSteps: 2,
+  mu: 0,
+})
+const continualProblem = () => ({
+  model: linear(),
+  start: linear().params,
+  tasks: halves.map((h) => ({ train: h, test: h })),
+  strategy: 'plain' as const,
+  optimiser: () => sgd({ learningRate: 0.1 }),
+  steps: 4,
+  batchSize: 8,
+  memory: 4,
+  lambda: 1,
+  fisherRows: 8,
+  every: 2,
+})
+/** The runs of these two have a set length: neither tests for a stop, nor minimises one quantity over the run. */
+const byRounds = {
+  'R3.stop': 'a set number of rounds or tasks: nothing is tested',
+  'R3.objective': 'each round or task trains on its own loss: nothing is minimised over the run as a whole',
+}
 const regressionOne = { x: xReg1, y: yReg }
 const multiLabel = { x: xBin, y: yLabels }
 const multiLabel3 = { x: xBin, y: yLabels3 }
@@ -535,6 +571,11 @@ export const cases: readonly ObservableCase[] = [
     regression,
     { steps: 6 },
   ),
+  solverCase('federatedAveragingAlgorithm', () => Learn.federatedAveragingAlgorithm(federatedProblem()), {
+    steps: 3,
+    skip: byRounds,
+  }),
+  solverCase('continualAlgorithm', () => Learn.continualAlgorithm(continualProblem()), { steps: 2, skip: byRounds }),
   estimatorCase(
     'federatedClassifier',
     () => Learn.federatedClassifier({ clients: 2, split: 'uniform', rounds: 4, localSteps: 2 }),

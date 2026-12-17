@@ -254,6 +254,8 @@ export const exemptions: ObservableExemptions = {
     ['autoencoder', 2, 0, 14, 2],
     ['variationalAutoencoder', 2, 0, 15, 2],
     ['vectorQuantisedAutoencoder', 2, 0, 17, 2],
+    ['federatedAveragingAlgorithm', 0, 0, 1, 0],
+    ['continualAlgorithm', 2, 0, 2, 0],
     ['federatedClassifier', 2, 0, 2, 1],
     ['continualClassifier', 2, 0, 2, 1],
     ['popularityRecommender', 0, 0, 0, 0],
