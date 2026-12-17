@@ -66,6 +66,7 @@ import {
 import {
   actorDistribution,
   actorHead,
+  criticValues,
   type DreamerParams,
   type DreamerSizes,
   dreamerNets,
@@ -855,7 +856,7 @@ export function dreamer<A extends number | readonly number[] = readonly number[]
       const features = step('features', () => featuresOf(belief()))
       const channels: Decision<A, DreamerActChannels>['channels'] = {
         'act/policy': step('act/policy', () => actionDistribution(actorDistribution(nets, s.params.actor, features()))),
-        'act/value': step('act/value', () => toFlat(nets.critic.apply(s.params.critic as never, features()))[0] ?? 0),
+        'act/value': step('act/value', () => toFlat(criticValues(nets, s.params.critic, features()))[0] ?? 0),
         'act/belief': step('act/belief', () => fromVector([...belief().h, ...belief().z])),
         'act/explored': step('act/explored', () => Number(s.steps < warmup)),
       }

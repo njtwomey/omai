@@ -223,7 +223,7 @@ function deterministic(
     behind: (s, obs, action, warming, step) => ({
       'act/mean': step('act/mean', () => fromVector(net.toEnv(muOf(s.actor, obs)))),
       'act/noise': step('act/noise', () => fromVector(s.noise)),
-      'act/value': step('act/value', () => criticValue(net, s.critic, obs, action() as readonly number[])),
+      'act/value': step('act/value', () => criticValue(net, s.critic, obs, action())),
       'act/explored': warming,
     }),
     config: {
@@ -453,7 +453,7 @@ export function sac<A extends readonly number[] = readonly number[]>(
     behind: (s, obs, action, warming, step) => ({
       'act/mean': step('act/mean', () => fromVector(toFlat(head(s.actor, one(obs)).mode()))),
       'act/std': step('act/std', () => fromVector(toFlat(exp(gaussian(s.actor, one(obs)).logStd)))),
-      'act/value': step('act/value', () => criticValue(net, s.critic, obs, action() as readonly number[])),
+      'act/value': step('act/value', () => criticValue(net, s.critic, obs, action())),
       'act/explored': warming,
     }),
     config: { ...baseConfig(options, c), targetEntropy, autoAlpha: temp.tune },

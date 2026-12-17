@@ -234,6 +234,11 @@ export function actorDistribution(nets: DreamerNets, actor: ParamTree, feat: Val
   return { kind: 'gaussian', mean: sliceAxis(out, -1, 0, n), logStd }
 }
 
+/** The critic's value of latent features, one per row. */
+export function criticValues(nets: DreamerNets, critic: ParamTree, feat: Value): Value {
+  return scalarHead(nets.critic, critic, feat)
+}
+
 /** The actor's policy head at latent features. */
 export function actorHead(nets: DreamerNets, actor: ParamTree, feat: Value): PolicyHead {
   const q = actorDistribution(nets, actor, feat)

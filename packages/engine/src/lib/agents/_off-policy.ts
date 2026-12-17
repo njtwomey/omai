@@ -254,10 +254,10 @@ export function criticValue(
   net: BoxNetworks,
   critic: Params,
   obs: readonly number[],
-  action: readonly number[],
+  action: number | readonly number[],
 ): number {
   const x = rowsTensor([obs], net.d)
-  const u = rowsTensor([net.normalise(action)], net.k)
+  const u = rowsTensor([net.normalise(typeof action === 'number' ? [action] : action)], net.k)
   const q1 = scalar(net.q('q1', critic, x, u))
   return critic['q2'] === undefined ? q1 : Math.min(q1, scalar(net.q('q2', critic, x, u)))
 }
