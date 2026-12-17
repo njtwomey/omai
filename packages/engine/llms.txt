@@ -122,6 +122,8 @@ carries its truth), `distribution`, `kernel`, `agent`. A "(file)" entry is a hub
 - `session(method, { mode: 'eager' | 'live', steps, seed, logs })` runs a method and keeps the tape: `advance`,
   `stateAt(t)`, `fork(t)`, `probe`, and `metricSeries(session.run(), 'path')` to read a series. Estimators on the
   iterative, trainer, agent and sweep bases carry `.method` and `.session` for free; `fit` is a session run to completion.
+- To see inside a model, ask: `decisionTreeClassifier().withObservables({ fit: { 'tree/search': true } }).fit(data)`, then
+  `.observed['tree/search']` (typed). `estimator.channels` lists the names; `predict` ones are on `model.query(x).observed`.
 - Explanations come back as typed exposition records (`omai-engine/exposition`) beside the result, never as logging.
 - Errors are `OmaiError` with a machine-readable code. Test files sit next to code (`foo.test.ts`); fixtures are generated
   from a Python oracle and tests never run Python.
