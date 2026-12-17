@@ -267,6 +267,12 @@ const ROWS: readonly ChannelRow[] = [
     { queries: joined, answers: { predicted: 'predict', proba: 'predictProba' } },
   ),
   row(
+    'physicsInformedOscillator',
+    () => learn.physicsInformedOscillator({ hidden: [3], steps: 3, polish: 2, collocation: 8 }),
+    { x: [[0], [0.5], [1]], y: [1, 0, -0.5] },
+    { queries: [[0.3], [1.1], [2.5]], defaults: ['train/loss'], answers: { predicted: 'predict' } },
+  ),
+  row(
     'federatedClassifier',
     () => learn.federatedClassifier({ clients: 3, split: 'uniform', rounds: 2, localSteps: 2 }),
     classes,

@@ -37,7 +37,8 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
-import { described, errorOf, rowErrors } from './_autoencoding.ts'
+import { errorOf, rowErrors } from './_autoencoding.ts'
+import { described } from './_trainer-paths.ts'
 import { heldOut, type Layer, layersOf, under } from './bases/_trainer.ts'
 import type { RegressorAnswers } from './bases/observable.ts'
 import {

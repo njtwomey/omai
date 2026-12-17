@@ -586,6 +586,12 @@ export const cases: readonly ObservableCase[] = [
   }),
   solverCase('continualAlgorithm', () => Learn.continualAlgorithm(continualProblem()), { steps: 2, skip: byRounds }),
   estimatorCase(
+    'physicsInformedOscillator',
+    () => Learn.physicsInformedOscillator({ hidden: [3], steps: 4, polish: 2, collocation: 8 }),
+    { x: [[0], [0.5], [1]], y: [1, 0, -0.5] },
+    { steps: 6 },
+  ),
+  estimatorCase(
     'federatedClassifier',
     () => Learn.federatedClassifier({ clients: 2, split: 'uniform', rounds: 4, localSteps: 2 }),
     binary,

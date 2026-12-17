@@ -257,6 +257,7 @@ export const exemptions: ObservableExemptions = {
     ['gcnClassifier', 1, 0, 3, 1],
     ['federatedAveragingAlgorithm', 0, 0, 1, 0],
     ['continualAlgorithm', 2, 0, 2, 0],
+    ['physicsInformedOscillator', 2, 0, 8, 2],
     ['federatedClassifier', 2, 0, 2, 1],
     ['continualClassifier', 2, 0, 2, 1],
     ['popularityRecommender', 0, 0, 0, 0],

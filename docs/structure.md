@@ -4833,10 +4833,14 @@ modAL for active learning, diffprivlib and opacus for privacy
 - `vae.ts`: `variationalAutoencoder` (Gaussian encoder, `beta`-weighted negative ELBO) and
   `vectorQuantisedAutoencoder` (a codebook among the parameters, straight-through quantiser) on the trainer base;
   `anomalyScore` is the error of rebuilding a row. Collapse is watched through `vae/klPerUnit`, `vae/activeUnits`,
-  `vq/usage` and `vq/perplexity`. What they share with `autoencoder.ts` is in `_autoencoding.ts`.
+  `vq/usage` and `vq/perplexity`. What they share with `autoencoder.ts` is in `_autoencoding.ts`; the trainer paths they and `physics-informed.ts`
+  describe are in `_trainer-paths.ts`.
 - `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix with a few nodes
   labelled (`-1` unlabelled); `gnn/distance` (how far apart the nodes stay, layer by layer) shows over-smoothing, and
   `harmonicLabels` is the label-propagation baseline.
+- `physics-informed.ts`: `physicsInformedOscillator`, a network of time fitted to measured rows, the initial
+  conditions and the residual of the damped oscillator's equation (`losses/physics.ts`), Adam then L-BFGS;
+  `dampedOscillation` is the exact solution and the `pinn/` channels follow the residual, the conditions and the error.
 - `recommender.ts`: recommenders over rows `[user, item]` (`interactionRows`) behind `fit` and `recommend(user, k)`:
   `popularityRecommender`, `itemKnnRecommender` (cosine neighbours, `columnNeighbours`) and `implicitAlsRecommender`
   (`implicitAlsAlgorithm` on the iterative base, the channels of `factorChannels`), with `leaveLastOut` and
