@@ -1488,6 +1488,8 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
 - `loader.ts`: `DatasetRef`, `load` (embedded, remote or several remote files; sha256 verification with Web Crypto),
   `AssetCache` (`memoryCache`, `indexedDbCache`), `sha256Hex`.
 - `archives.ts`: `gunzip`, `untar`, `unzip`, `parseCsv`, `parseNpy`, for parsing remote assets in the browser.
+- `read-table.ts`: `readTable`, a CSV into a table of typed columns (pandas `read_csv`): numbers, `true`/`false` or
+  categories per column, blanks (and `NA` among numbers) missing, built on `parseCsv` and `table`.
 - `samplers.ts`: `RowOrder`, `sequentialSampler`, `randomSampler`, `weightedRandomSampler`, `subsetRandomSampler`,
   `batchSampler`, `balancedWeights` (torch.utils.data samplers, reshuffled per epoch by derived keys).
 - `masking.ts`: mask samplers for masked prediction, each from an explicit key and returning bool tensors (true = hidden):
