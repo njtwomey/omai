@@ -1,6 +1,6 @@
 # Observability audit: patterns
 
-Written 2026-12-16 on branch `agent-o20-gaps`: audit and fix in one pass over `packages/engine/src/lib/patterns`, as in the rounds before. The definitions are in [README.md](README.md).
+Written 2026-12-17 on branch `agent-o20-gaps`: audit and fix in one pass over `packages/engine/src/lib/patterns`, as in the rounds before. The definitions are in [README.md](README.md).
 Gaps are `PAT-F01` to `PAT-F03`. There is no open question.
 Searched first and reused: `solverCase` and the reasons of the trace contract.
 
@@ -8,7 +8,7 @@ Searched first and reused: `solverCase` and the reasons of the trace contract.
 
 | what                 | count                                                                                     |
 | -------------------- | ----------------------------------------------------------------------------------------- |
-| cases                | 7: the 6 indexed algorithms and GSP's level-wise counterpart, Apriori                     |
+| cases                | 7: the 6 indexed algorithms and Apriori                                                   |
 | indexed, not covered | 0                                                                                         |
 | exemptions left      | none                                                                                      |
 | skips                | R3 on all: the miners enumerate and the subgroup searches pick rules one at a time        |
