@@ -23,10 +23,12 @@ import {
   configOf,
   gradientStop,
   gradientThreshold,
+  gradNormAtStart,
   LINE_SEARCH_CHANNEL,
   lineSearchMessage,
   observeVector,
   runVector,
+  stallStop,
   type VectorState,
   vectorDone,
   vectorReason,
@@ -240,7 +242,7 @@ function newtonOn(obj: FlatObjective, options: NewtonOptions): Algorithm<NewtonS
           nhev: s.nhev + 1,
           tau: dir.tau,
           lineSearch: ls,
-          stop: { status: 'failed', message: `line search failed: ${ls.message}` },
+          stop: stallStop(s, infNorm(s.grad), gtol, () => gradNormAtStart(obj), `line search failed: ${ls.message}`),
         }
       }
       const x = daxpy(ls.alpha, dir.p, s.x)
@@ -269,11 +271,13 @@ function newtonOn(obj: FlatObjective, options: NewtonOptions): Algorithm<NewtonS
             // tolerance is below the noise of the objective, and more steps would only walk to the cap.
             value >= s.value && infNorm(grad) >= infNorm(s.grad)
             ? {
-                stop: {
-                  status: 'failed' as const,
-                  message:
-                    'no decrease: the step changes neither the objective nor the gradient norm (the tolerance is below the noise floor)',
-                },
+                stop: stallStop(
+                  { value, step: ls.alpha * dnrm2(dir.p) },
+                  infNorm(grad),
+                  gtol,
+                  () => gradNormAtStart(obj),
+                  'no decrease: the step changes neither the objective nor the gradient norm (the tolerance is below the noise floor)',
+                ),
               }
             : {}),
       }
@@ -475,7 +479,14 @@ function newtonCgOn(obj: FlatObjective, options: NewtonCgOptions): Algorithm<New
           nhev,
           cgIterations: i,
           lineSearch: ls,
-          stop: { status: 'failed', message: 'desired error not necessarily achieved due to precision loss' },
+          // With no gradient tolerance of its own, only a gradient of zero counts as converged here.
+          stop: stallStop(
+            s,
+            infNorm(s.grad),
+            gtol ?? 0,
+            () => gradNormAtStart(obj),
+            'desired error not necessarily achieved due to precision loss',
+          ),
         }
       }
       const update = dscal(ls.alpha, pk)

@@ -624,6 +624,8 @@ export function hybridMethod(
         const kept = keep ? [...chain.kept, rowOf(recoverDiscrete(values, foldIn(key, 2)))] : chain.kept
         return { values, blocks: slots, logJoint: assess(program, undefined, values), kept }
       }
+      /** How many chains stand where the log joint density is not a number. */
+      const lostChains = (s: HybridRunState): number => s.chains.filter((ch) => Number.isNaN(ch.logJoint)).length
       const logTape = (
         ctx: StepContext<HybridPath>,
         stage: number,
@@ -726,13 +728,16 @@ export function hybridMethod(
           return { ...s, chains, iteration: j + 1, stage: full ? 'done' : 'sample' }
         },
         done: (s) => {
-          // A chain whose log joint density is not a number cannot come back: the run ends at once. +Infinity is
-          // left alone, as a draw can sit on a pole of the density and move off it in the next sweep.
-          if (s.chains.some((ch) => Number.isNaN(ch.logJoint))) return 'diverged'
+          // A chain whose log joint density is not a number says nothing of the others: they draw their budget, and the
+          // run ends `diverged` if one is still so at the end. With no chain left it ends at once. +Infinity is left
+          // alone, as a draw can sit on a pole of the density and move off it in the next sweep.
+          const lost = lostChains(s)
+          if (lost > 0 && (lost === s.chains.length || s.stage === 'done')) return 'diverged'
           return s.stage !== 'done' ? undefined : s.failure === null ? 'converged' : 'failed'
         },
         reason: (s, _t, status) => {
-          if (status === 'diverged') return 'the log joint density of a chain is not a number'
+          if (status === 'diverged')
+            return `the log joint density of ${lostChains(s)} of ${c.numChains} chains is not a number`
           return s.failure ?? `${c.numChains} chains of ${c.numDraws} draws were made`
         },
         serialise: (s) => ({

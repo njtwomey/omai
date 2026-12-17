@@ -14,7 +14,7 @@ Ensembles of learners: bagging with out-of-bag bookkeeping, random forests and e
 - function `newtonGain`: Second-order gain of one split from its side sums. `src/lib/ensembles/newton-splits.ts:124` `omai-engine/ensembles`
 - function `newtonLeaf`: Second-order leaf value from gradient and Hessian sums. `src/lib/ensembles/newton-splits.ts:149` `omai-engine/ensembles`
 - function `newtonSplitScan`: Second-order gain of every threshold of one feature from gradients and Hessians. `src/lib/ensembles/newton-splits.ts:191` `omai-engine/ensembles`
-- function `ngboostDerivatives`: NGBoost score, gradient and natural gradient per row. `src/lib/ensembles/ngboost.ts:527` `omai-engine/ensembles`
+- function `ngboostDerivatives`: NGBoost score, gradient and natural gradient per row. `src/lib/ensembles/ngboost.ts:544` `omai-engine/ensembles`
 - function `oobCurve`: Out-of-bag error of a forest as trees are added. `src/lib/ensembles/forest-weights.ts:207` `omai-engine/ensembles`
 - function `transferData`: Source and target domain data in one table for TrAdaBoost. `src/lib/ensembles/tradaboost.ts:56` `omai-engine/ensembles`
 
@@ -34,7 +34,7 @@ Ensembles of learners: bagging with out-of-bag bookkeeping, random forests and e
 - estimator `gradientBoostingSurvival`: Gradient boosting of Cox or accelerated-failure-time survival losses. `src/lib/ensembles/gradient-boosting.ts:145` `omai-engine/ensembles`
 - estimator `histGradientBoostingClassifier`: Histogram gradient boosting with leaf-wise growth. `src/lib/ensembles/histogram-boosting.ts:419` `omai-engine/ensembles`
 - estimator `histGradientBoostingRegressor`: Histogram gradient boosting for regression. `src/lib/ensembles/histogram-boosting.ts:391` `omai-engine/ensembles`
-- estimator `ngboost`: Natural gradient boosting of a predictive distribution (normal, Laplace, log-normal, Poisson). `src/lib/ensembles/ngboost.ts:600` `omai-engine/ensembles`
+- estimator `ngboost`: Natural gradient boosting of a predictive distribution (normal, Laplace, log-normal, Poisson). `src/lib/ensembles/ngboost.ts:619` `omai-engine/ensembles`
 - estimator `quantileForest`: Quantile regression forest: conditional quantiles from forest weights. `src/lib/ensembles/forest-weights.ts:378` `omai-engine/ensembles`
 - estimator `randomForestClassifier`: Random forest; regressor and extra-trees twins beside it. `src/lib/ensembles/forest.ts:493` `omai-engine/ensembles`
 - estimator `randomForestRegressor`: Random forest regression. `src/lib/ensembles/forest.ts:517` `omai-engine/ensembles`

@@ -25,7 +25,7 @@ Part of [dynamics](../dynamics.md).
 - function `symplecticIntegrate`: Integrate a separable Hamiltonian system with a symplectic splitting method. `src/lib/dynamics/ode/symplectic.ts:279` `omai-engine/dynamics/ode`
 - function `workPrecision`: A work-precision diagram. `src/lib/dynamics/ode/convergence.ts:595` `omai-engine/dynamics/ode`
 
-- algorithm `flowAlgorithm`: Integrate a vector field step by step. `src/lib/dynamics/ode/flow.ts:103` `omai-engine/dynamics/ode`
+- algorithm `flowAlgorithm`: Integrate a vector field step by step. `src/lib/dynamics/ode/flow.ts:106` `omai-engine/dynamics/ode`
 - algorithm `multipleShootingAlgorithm`: Boundary-value problem by multiple shooting. `src/lib/dynamics/ode/boundary.ts:665` `omai-engine/dynamics/ode`
 - algorithm `singleShootingAlgorithm`: Boundary-value problem by single shooting. `src/lib/dynamics/ode/boundary.ts:576` `omai-engine/dynamics/ode`
 - algorithm `solveBvpAlgorithm`: Boundary-value problem solver, stepped. `src/lib/dynamics/ode/boundary.ts:177` `omai-engine/dynamics/ode`

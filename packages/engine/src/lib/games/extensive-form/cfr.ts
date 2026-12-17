@@ -9,14 +9,13 @@ import { OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
-  divergedIfNotFinite,
   type RealSteps,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
 } from '../../trace/index.ts'
 import type { GameRunOptions } from '../normal-form/index.ts'
-import { averageOf, CFR_SCHEMA, cfrObservation, regretMatch } from './_regrets.ts'
+import { averageOf, CFR_SCHEMA, cfrObservation, regretMatch, regretVerdict } from './_regrets.ts'
 import { CHANCE, TERMINAL, tablePolicy } from './_tree.ts'
 import { exploitability } from './best-response.ts'
 import { type ExtensiveGame, type GameTree, type TabularPolicy, treeOf } from './tree.ts'
@@ -122,6 +121,7 @@ export function cfrAlgorithm<S>(
   const gamma = variant === 'linear' ? 1 : variant === 'cfr+' ? 1 : (options.gamma ?? 2)
   const weighted = variant !== 'cfr'
   const n = tree.numPlayers
+  const verdict = regretVerdict(tree)
   const sweep = (
     state: { regrets: Float64Array[]; sums: Float64Array[]; current: readonly Float64Array[] },
     t: number,
@@ -139,7 +139,8 @@ export function cfrAlgorithm<S>(
           const next = Float64Array.from(reach)
           next[n] = (next[n] ?? 0) * p
           const cv = visit(c, next)
-          for (let q = 0; q < n; q++) v[q] = (v[q] ?? 0) + p * (cv[q] ?? 0)
+          // What never happens adds nothing, whatever it pays: 0 times an infinite return is not a number.
+          if (p !== 0) for (let q = 0; q < n; q++) v[q] = (v[q] ?? 0) + p * (cv[q] ?? 0)
         }
         return v
       }
@@ -156,7 +157,7 @@ export function cfrAlgorithm<S>(
         next[node.player] = (next[node.player] ?? 0) * p
         const cv = visit(c, next)
         children.push(cv)
-        for (let q = 0; q < n; q++) v[q] = (v[q] ?? 0) + p * (cv[q] ?? 0)
+        if (p !== 0) for (let q = 0; q < n; q++) v[q] = (v[q] ?? 0) + p * (cv[q] ?? 0)
       }
       if (player >= 0 && node.player !== player) return v
       const me = node.player
@@ -165,7 +166,7 @@ export function cfrAlgorithm<S>(
       const regrets = state.regrets[k] ?? new Float64Array(0)
       const sums = state.sums[k] ?? new Float64Array(0)
       for (let a = 0; a < policy.length; a++) {
-        regrets[a] = (regrets[a] ?? 0) + cf * ((children[a]?.[me] ?? 0) - (v[me] ?? 0))
+        if (cf !== 0) regrets[a] = (regrets[a] ?? 0) + cf * ((children[a]?.[me] ?? 0) - (v[me] ?? 0))
         sums[a] = (sums[a] ?? 0) + weight * (reach[me] ?? 0) * (policy[a] ?? 0)
       }
       return v
@@ -213,8 +214,8 @@ export function cfrAlgorithm<S>(
       }
       return { t, regrets: state.regrets, policySums: state.sums, current: state.current }
     },
-    done: (s) => divergedIfNotFinite(s.regrets),
-    reason: (_s, _t, status) => (status === 'diverged' ? 'a regret is not finite' : undefined),
+    done: (s) => verdict(s.regrets),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a payoff or a regret is not a finite number' : undefined),
     observe: (s) => cfrObservation(tree, s.t, s.regrets, s.policySums),
   }
 }

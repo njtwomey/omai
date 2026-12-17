@@ -345,7 +345,7 @@ function foilMachine(task: FoilTask, options: FoilOptions): Algorithm<FoilMachin
         for (const tuple of s.pos) {
           const ext = extend(rel, tuple, lit)
           if (ext.length > 0) t++
-          pos.push(...ext)
+          for (const v of ext) pos.push(v)
         }
         const neg = s.neg.flatMap((tuple) => extend(rel, tuple, lit))
         const fresh = lit.args.filter((a) => a >= s.variables).length

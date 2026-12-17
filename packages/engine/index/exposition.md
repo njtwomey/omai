@@ -26,7 +26,7 @@ Typed exposition records: the plain, serialisable data that methods return besid
 - function `dataBias`: Record of data bias diagnostics. `src/lib/exposition/data-bias.ts:69` `omai-engine/exposition`
 - function `decisionSurface`: Record of a decision surface over steps. `src/lib/exposition/surfaces.ts:84` `omai-engine/exposition`
 - function `dependence`: Record of partial dependence curves. `src/lib/exposition/dependence.ts:78` `omai-engine/exposition`
-- function `describeMessage`: Natural parameters of a message as a readable distribution: `describeMessage('gaussian', [h, J])`. `src/lib/exposition/model-run-tape.ts:127` `omai-engine/exposition`
+- function `describeMessage`: Natural parameters of a message as a readable distribution: `describeMessage('gaussian', [h, J])`. `src/lib/exposition/model-run-tape.ts:128` `omai-engine/exposition`
 - function `diagramRecord`: Record of a diagram with overlays. `src/lib/exposition/diagrams.ts:44` `omai-engine/exposition`
 - function `ecdfBand`: Simultaneous band of the ECDF of uniform values: `ecdfBand(100, [0.25, 0.5, 0.75])`. `src/lib/exposition/ecdf-band.ts:146` `omai-engine/exposition`
 - function `elboRun`: Record of a variational inference run. `src/lib/exposition/elbo-run.ts:112` `omai-engine/exposition`
@@ -53,7 +53,7 @@ Typed exposition records: the plain, serialisable data that methods return besid
 - function `markedTable`: Record of a table with highlighted cells. `src/lib/exposition/tables.ts:59` `omai-engine/exposition`
 - function `mixtureSteps`: Record of mixture fitting over steps. `src/lib/exposition/clustering.ts:125` `omai-engine/exposition`
 - function `modelRun`: Record of inference over a model graph. `src/lib/exposition/model-run.ts:120` `omai-engine/exposition`
-- function `modelRunFromTape`: Model-graph inference record from a tape or anytime snapshots. `src/lib/exposition/model-run-tape.ts:344` `omai-engine/exposition`
+- function `modelRunFromTape`: Model-graph inference record from a tape or anytime snapshots. `src/lib/exposition/model-run-tape.ts:345` `omai-engine/exposition`
 - function `neighbourRecord`: Record of nearest neighbours. `src/lib/exposition/neighbours.ts:36` `omai-engine/exposition`
 - function `paretoFront`: Record of a Pareto front. `src/lib/exposition/frontiers.ts:51` `omai-engine/exposition`
 - function `pipelineStages`: Record of a pipeline's intermediate stages. `src/lib/exposition/pipelines.ts:169` `omai-engine/exposition`

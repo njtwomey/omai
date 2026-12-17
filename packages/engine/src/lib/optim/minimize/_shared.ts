@@ -35,10 +35,12 @@ export interface VectorState {
    * one (the end summary's `stopValue` and `stopTolerance`).
    */
   readonly stop?: {
-    readonly status: 'converged' | 'failed' | 'diverged'
+    readonly status: 'converged' | 'stopped' | 'failed' | 'diverged'
     readonly message: string
     readonly value?: number
     readonly tolerance?: number
+    /** Set when the method stopped because no further step could be made (see {@link stallStop}). */
+    readonly stalled?: true
   }
 }
 
@@ -49,6 +51,45 @@ export function gradientStop(
   message = 'gradient norm below tolerance',
 ): NonNullable<VectorState['stop']> {
   return { status: 'converged', message, value: infNorm(grad), tolerance }
+}
+
+/** The infinity norm of the gradient at the start of a method. */
+export const gradNormAtStart = (obj: FlatObjective): number => infNorm(obj.valueAndGrad(obj.x0).grad)
+
+/**
+ * The stop of a method that can make no further step: its line search found nothing better, usually because the
+ * objective cannot be told apart at this precision. An absolute gradient tolerance can be out of reach on a large
+ * objective, so a gradient within the tolerance times max(1, the gradient norm at the start) is `converged`. Short of
+ * that the method has `stopped` at the point it reached, or `failed` when it never left its start. The point is the
+ * same in all three.
+ *
+ * @param s - The objective value at the iterate and the last accepted step (0 before the first).
+ * @param gradNorm - The infinity norm of the gradient (the projected or pseudo-gradient where that is the stop test).
+ * @param tolerance - The gradient tolerance of the method.
+ * @param startGradNorm - The same norm at the start, evaluated only here.
+ * @param message - What the line search said.
+ * @returns The stop.
+ */
+export function stallStop(
+  s: Pick<VectorState, 'value' | 'step'>,
+  gradNorm: number,
+  tolerance: number,
+  startGradNorm: () => number,
+  message: string,
+): NonNullable<VectorState['stop']> {
+  if (!Number.isFinite(s.value)) return { status: 'failed', message, stalled: true }
+  const start = startGradNorm()
+  const scaled = tolerance * Math.max(1, Number.isFinite(start) ? start : 1)
+  if (gradNorm <= scaled) {
+    return {
+      status: 'converged',
+      message: `gradient norm within the tolerance relative to the start, and no further step: ${message}`,
+      value: gradNorm,
+      tolerance: scaled,
+      stalled: true,
+    }
+  }
+  return { status: s.step > 0 ? 'stopped' : 'failed', message, stalled: true }
 }
 
 /**
@@ -125,7 +166,7 @@ export function gradientThreshold(obj: FlatObjective, options: VectorMethodOptio
   if (relative === undefined) return absolute
   if (!(relative > 0) || !Number.isFinite(relative))
     throw new OmaiError('value', `gradTolRel must be positive and finite, got ${relative}`)
-  const reference = infNorm(obj.valueAndGrad(obj.x0).grad)
+  const reference = gradNormAtStart(obj)
   return Number.isFinite(reference) ? Math.min(absolute, relative * reference) : absolute
 }
 
@@ -153,7 +194,7 @@ export function noParametersResult(obj: FlatObjective): MinimizeResult {
 }
 
 /** The `done` test shared by the vector methods: a decided stop, or a non-finite objective. */
-export function vectorDone(s: VectorState): 'converged' | 'failed' | 'diverged' | undefined {
+export function vectorDone(s: VectorState): 'converged' | 'stopped' | 'failed' | 'diverged' | undefined {
   if (s.stop !== undefined) return s.stop.status
   return Number.isFinite(s.value) ? undefined : 'diverged'
 }

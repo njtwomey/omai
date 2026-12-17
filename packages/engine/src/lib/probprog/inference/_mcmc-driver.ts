@@ -543,6 +543,12 @@ export function mcmcMethodOf<T, X = Record<never, never>>(
         return constrainedFor.draws
       }
       const enumerated = um.enumerated.length > 0 && c.inferDiscrete
+      /** How many chains stand at a position with a coordinate that is not finite. */
+      const lostChains = (s: McmcRunState): number =>
+        s.chains.filter((ch) => {
+          const state = ch.warm === null ? ch.chain : (plan.warm?.chain(ch.warm) ?? (ch.warm as MCMCState))
+          return state?.position.every((v) => Number.isFinite(v)) === false
+        }).length
       const logTape = (ctx: StepContext<Path>, stage: number, chains: readonly McmcChainState[]): void => {
         ctx.log('mcmc/stage', stage)
         const column = (i: number): number[] => chains.map((ch) => ch.last[i] ?? Number.NaN)
@@ -715,16 +721,14 @@ export function mcmcMethodOf<T, X = Record<never, never>>(
           }
         },
         done: (s) => {
-          // A chain whose position has left the finite numbers cannot come back: the run ends at once.
-          const lost = s.chains.some((ch) => {
-            const state = ch.warm === null ? ch.chain : (plan.warm?.chain(ch.warm) ?? (ch.warm as MCMCState))
-            return state?.position.every((v) => Number.isFinite(v)) === false
-          })
-          if (lost) return 'diverged'
+          // A chain whose position has left the finite numbers cannot come back, but it says nothing of the others: they
+          // draw their budget and the run then ends `diverged`. With no chain left it ends at once.
+          const lost = lostChains(s)
+          if (lost > 0 && (lost === s.chains.length || s.stage === 'done')) return 'diverged'
           return s.stage !== 'done' ? undefined : s.failure === null ? 'converged' : 'failed'
         },
         reason: (s, _t, status) => {
-          if (status === 'diverged') return 'the position of a chain is not finite'
+          if (status === 'diverged') return `the position of ${lostChains(s)} of ${c.numChains} chains is not finite`
           return s.failure?.reason ?? `${c.numChains} chains of ${c.numDraws} draws were made`
         },
         serialise: (s) => ({

@@ -200,6 +200,10 @@ export const beliefPropagationChannels: ChannelTable<BeliefPropagationChannels> 
  * each step is one flooding iteration, variables sending their posterior minus the message from each check and
  * checks answering by the tanh rule (or min-sum). It converges when the hard decision satisfies every check.
  *
+ * An LLR may be infinite, a bit known for certain, as on a binary erasure channel (+-Infinity for a bit received, 0 for
+ * one erased). Certainties that contradict each other (no codeword has them) leave min-sum with a posterior that is not
+ * a number, and the run ends `diverged`.
+ *
  * @param parityCheck - The parity-check matrix (or a code's).
  * @param llr - Channel LLRs, log P(0) / P(1) per variable.
  * @param options - Method and min-sum scale.
@@ -237,6 +241,19 @@ export function beliefPropagationAlgorithm(
   })
   checkStart.push(edgeCheck.length)
   const edges = edgeVar.length
+  const variableEdges = Array.from({ length: n }, (): number[] => [])
+  edgeVar.forEach((v, e) => {
+    variableEdges[v]?.push(e)
+  })
+  // What a variable tells a check is its posterior without that check's own message: a subtraction, unless an
+  // infinity (min-sum on a certain bit) would make it Infinity - Infinity; then the other messages are added up.
+  const toCheck = (s: BeliefPropagationState, e: number): number => {
+    const v = edgeVar[e] ?? 0
+    const total = s.posterior[v] ?? 0
+    const own = s.messages[e] ?? 0
+    if (Number.isFinite(total) && Number.isFinite(own)) return total - own
+    return (variableEdges[v] ?? []).reduce((sum, f) => (f === e ? sum : sum + (s.messages[f] ?? 0)), llr[v] ?? 0)
+  }
   const unsatisfiedOf = (posterior: Float64Array): number =>
     matVec(
       h,
@@ -256,10 +273,7 @@ export function beliefPropagationAlgorithm(
       return { iteration: 0, messages: new Float64Array(edges), posterior, unsatisfied: unsatisfiedOf(posterior) }
     },
     step: (s) => {
-      const q = Float64Array.from(
-        { length: edges },
-        (_, e) => (s.posterior[edgeVar[e] ?? 0] ?? 0) - (s.messages[e] ?? 0),
-      )
+      const q = Float64Array.from({ length: edges }, (_, e) => toCheck(s, e))
       const r = new Float64Array(edges)
       for (let c = 0; c < h.length; c++) {
         const a = checkStart[c] ?? 0

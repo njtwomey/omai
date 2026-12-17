@@ -5,10 +5,19 @@ import { bernoulli, categorical, exponential, gamma, negativeBinomial, normal, p
 import { key } from '../random/index.ts'
 import { add, div, exp, item, mul, type TensorLike, take, tensor, toFlat, type Value } from '../tensor/index.ts'
 import {
+  channels,
+  observablePolicy,
+  recorder,
+  runAlgorithm,
+  type TraceSchema,
+  validateAgainstSchema,
+} from '../trace/index.ts'
+import {
   constrainSites,
   enumerate,
   enumerationPosterior,
   findInitialParams,
+  initialParamsAlgorithm,
   initToMedian,
   logJoint,
   markov,
@@ -148,6 +157,21 @@ describe('potentialEnergy', () => {
     const u = unconstrainSites(model, undefined, { rate: 0.5 })
     expect(item(u['rate'] ?? tensor(0))).toBeCloseTo(Math.log(0.5), 14)
     expect(item(constrainSites(model, undefined, { rate: Math.log(0.5) })['rate'] ?? tensor(0))).toBeCloseTo(0.5, 14)
+  })
+
+  it('lists in the run event of its search every path the search writes', () => {
+    const model = (): void => {
+      sample('rate', exponential(2))
+    }
+    const pe = potentialEnergy(model, undefined)
+    const rec = recorder()
+    runAlgorithm(initialParamsAlgorithm(pe, model, undefined, { key: key(1) }), {
+      maxSteps: 10,
+      tracer: rec,
+      policy: observablePolicy,
+    })
+    const listed = rec.events.flatMap((e) => (e.type === 'run' ? [e.channels] : []))[0]
+    expect(validateAgainstSchema(rec.events, channels(listed as Partial<TraceSchema>))).toEqual([])
   })
 
   it('refuses discrete latent sites that are not enumerated', () => {

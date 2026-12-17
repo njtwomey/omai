@@ -186,9 +186,9 @@ class Heap {
     readonly i: readonly number[]
   }): Heap {
     const h = new Heap()
-    h.v.push(...s.v)
-    h.a.push(...s.a)
-    h.i.push(...s.i)
+    for (const v of s.v) h.v.push(v)
+    for (const v of s.a) h.a.push(v)
+    for (const v of s.i) h.i.push(v)
     return h
   }
   private less(p: number, q: number): boolean {

@@ -143,10 +143,10 @@ function arrange(type: PermutationType, data: readonly Float64Array[], rank: num
         const pick = unrankCombination(remaining.length, n, r % count)
         r = Math.floor(r / count)
         const chosen = new Set(pick)
-        order.push(...pick.map((i) => remaining[i] ?? 0))
+        for (const v of pick.map((i) => remaining[i] ?? 0)) order.push(v)
         remaining = remaining.filter((_, i) => !chosen.has(i))
       }
-      order.push(...remaining)
+      for (const v of remaining) order.push(v)
     } else order = Array.from(permutation(rank, N).data)
     const out: Float64Array[] = []
     let offset = 0

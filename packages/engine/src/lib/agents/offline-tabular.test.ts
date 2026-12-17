@@ -113,6 +113,36 @@ describe('empiricalMdp', () => {
   })
 })
 
+describe('tabularIql with a forbidden action (a reward of -Infinity)', () => {
+  const data = [
+    step(0, 0, Number.NEGATIVE_INFINITY, 1, true),
+    step(0, 1, 1, 1),
+    step(1, 0, 2, 2),
+    step(2, 0, 3, 2, true),
+  ]
+  const options = { nStates: 3, nActions: 2, gamma: 0.9, tau: 0.7, beta: 1 }
+
+  it('runs on to the other states and does not take the action', () => {
+    const run = runAlgorithm(tabularIqlAlgorithm(data, options), { maxSteps: 100 })
+    expect(run.status).toBe('converged')
+    expect(run.state.V[0]).toBe(Number.NEGATIVE_INFINITY)
+    expect(run.state.V[1]).toBeCloseTo(2 + 0.9 * 3, 12)
+    expect(run.state.V[2]).toBeCloseTo(3, 12)
+    expect(tabularIql(data, options).policy).toEqual([1, 0, 0])
+    expect(tabularIql(data, { ...options, beta: 0 }).policy[0]).toBe(0)
+  })
+
+  it('takes an action of the data where every one is forbidden', () => {
+    const forbidden = [step(0, 1, Number.NEGATIVE_INFINITY, 0, true)]
+    expect(tabularIql(forbidden, { ...options, nStates: 1 }).policy).toEqual([1])
+  })
+
+  it('ends diverged when a pair has rewards of both infinities', () => {
+    const both = [step(0, 0, Number.NEGATIVE_INFINITY, 0, true), step(0, 0, Number.POSITIVE_INFINITY, 0, true)]
+    expect(runAlgorithm(tabularIqlAlgorithm(both, options), { maxSteps: 100 }).status).toBe('diverged')
+  })
+})
+
 describe('tabularIql', () => {
   it('is the expectile of the action values weighted by their counts, in closed form for one state', () => {
     // action 0 paid 1 three times, action 1 paid 5 once; all end the episode, so Q = (1, 5)

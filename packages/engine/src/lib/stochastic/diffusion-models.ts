@@ -11,7 +11,7 @@
  * @index module Diffusion models: noise schedules, forward process, losses, guidance, exact mixture score.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { maxOf, OmaiError } from '../base/index.ts'
 import { odeint, rk4 } from '../dynamics/ode/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import {
@@ -1308,7 +1308,7 @@ export function gaussianMixtureTruth(spec: GaussianMixtureSpec): GaussianMixture
           fixed.length * Math.log(stds[c] ?? 1) -
           fixed.reduce((acc, d) => acc + 0.5 * (((given[d] ?? 0) - (m[d] ?? 0)) / (stds[c] ?? 1)) ** 2, 0),
       )
-      const top = Math.max(...logw)
+      const top = maxOf(logw)
       return gaussianMixtureTruth({
         means: spec.means.map((m) => free.map((d) => m[d] ?? 0)),
         stds,

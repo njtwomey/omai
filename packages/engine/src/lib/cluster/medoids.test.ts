@@ -50,3 +50,35 @@ describe('k-medoids', () => {
     expect(() => pamAlgorithm([[0], [1]], { nClusters: 5 })).toThrow()
   })
 })
+
+describe('k-medoids when components of a precomputed matrix are not joined (Infinity between them)', () => {
+  const component = [20, 3].flatMap((size, c) => Array.from({ length: size }, () => c))
+  const apart = component.map((a, i) =>
+    component.map((b, j) => (a === b ? Math.abs(i - j) / 10 : Number.POSITIVE_INFINITY)),
+  )
+
+  it('CLARA draws on until a sample reaches every component', () => {
+    const alg = claraAlgorithm(apart, { nClusters: 2, sampleSize: 4, metric: 'precomputed', samples: 40 })
+    for (let seed = 0; seed < 10; seed++) {
+      const run = runAlgorithm(alg, { maxSteps: 40, key: key(seed) })
+      expect(run.status).toBe('completed')
+      expect(run.steps).toBe(40)
+      expect(run.state.medoids.map((m) => component[m]).sort()).toEqual([0, 1])
+      expect(Number.isFinite(run.state.cost)).toBe(true)
+    }
+  })
+
+  it('CLARA ends diverged when none of its samples has a finite cost', () => {
+    const alg = claraAlgorithm(apart, { nClusters: 1, metric: 'precomputed', samples: 3 })
+    const run = runAlgorithm(alg, { maxSteps: 3, key: key(0) })
+    expect([run.status, run.steps, run.state.cost]).toEqual(['diverged', 3, Number.POSITIVE_INFINITY])
+  })
+
+  it('PAM places a medoid in every component', () => {
+    const sizes = [6, 6, 6].flatMap((size, c) => Array.from({ length: size }, () => c))
+    const d = sizes.map((a, i) => sizes.map((b, j) => (a === b ? Math.abs(i - j) / 10 : Number.POSITIVE_INFINITY)))
+    const run = runAlgorithm(pamAlgorithm(d, { nClusters: 3, metric: 'precomputed' }), { maxSteps: 30 })
+    expect(run.status).toBe('converged')
+    expect(run.state.medoids.map((m) => sizes[m]).sort()).toEqual([0, 1, 2])
+  })
+})

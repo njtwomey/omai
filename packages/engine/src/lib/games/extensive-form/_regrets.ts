@@ -1,8 +1,22 @@
 // Regret matching, policy averages and the trace channels shared by the CFR family.
-import { channels, type Observation, type TraceSchema } from '../../trace/index.ts'
-import { tablePolicy } from './_tree.ts'
+import { channels, divergedIfNotFinite, type Observation, type TraceSchema } from '../../trace/index.ts'
+import { TERMINAL, tablePolicy } from './_tree.ts'
 import { exploitability } from './best-response.ts'
 import type { GameTree } from './tree.ts'
+
+/**
+ * The verdict of the CFR family on its regrets. A payoff that is not a number ends the run at once. An infinite payoff
+ * leaves the regrets of the information sets that meet it non-finite while the others go on learning, so the run ends
+ * only when none is left; with finite payoffs any regret that is not finite ends it.
+ */
+export function regretVerdict(tree: GameTree): (regrets: readonly Float64Array[]) => 'diverged' | undefined {
+  const payoffs = tree.nodes.flatMap((n) => (n.player === TERMINAL ? [n.returns] : []))
+  if (payoffs.some((r) => r.some(Number.isNaN))) return () => 'diverged'
+  if (payoffs.every((r) => r.every(Number.isFinite))) return (regrets) => divergedIfNotFinite(regrets)
+  // A regret of -Infinity says never to take the action; NaN or +Infinity leaves nothing to match on.
+  const lost = (r: Float64Array): boolean => r.some((v) => Number.isNaN(v) || v === Number.POSITIVE_INFINITY)
+  return (regrets) => (regrets.length > 0 && regrets.every(lost) ? 'diverged' : undefined)
+}
 
 /** Regret matching on cumulative regrets: proportional to the positive part, uniform when none is positive. */
 export function regretMatch(r: Float64Array): Float64Array {

@@ -8,7 +8,7 @@
  * for small problems); {@link skiOperator} is the lazy operator that conjugate gradients (`batchedCg`, `cg`) can use.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { maxOf, OmaiError } from '../base/index.ts'
 import { fftn, ifftn } from '../numerics/fourier/fft.ts'
 import { nextFastLen } from '../numerics/fourier/helpers.ts'
 import { type CsrMatrix, fromCoo, type LinearOperator, spmm, toDense, transposeCsr } from '../numerics/sparse/index.ts'
@@ -78,7 +78,7 @@ function axisOf(coordinates: TensorLike, rule: SkiInterpolation, dimension: numb
   const origin = values[0] as number
   const spacing = ((values[size - 1] as number) - origin) / (size - 1)
   if (!(spacing > 0)) throw new OmaiError('value', `ski: grid[${dimension}] must be strictly increasing`)
-  const worst = Math.max(...Array.from(values, (v, i) => Math.abs(v - (origin + i * spacing))))
+  const worst = maxOf(Array.from(values, (v, i) => Math.abs(v - (origin + i * spacing))))
   if (worst > 1e-8 * spacing) throw new OmaiError('value', `ski: grid[${dimension}] must be evenly spaced`)
   return { coordinates: c, size, origin, spacing }
 }

@@ -10,6 +10,7 @@
  * two Kullback-Leibler divergences of a Gaussian from it, so a sweep of alpha can be judged against the truth.
  */
 
+import { maxOf, minOf } from '../../base/index.ts'
 import { foldIn, type Key, normal, uniform } from '../../random/index.ts'
 import { add, arange, div, less, mul, toFlat, where } from '../../tensor/index.ts'
 import { type CompiledGraph, compileGraph } from '../core/graph.ts'
@@ -155,8 +156,8 @@ export interface ClutterPosterior {
  */
 export function clutterPosterior(problem: ClutterProblem): ClutterPosterior {
   const points = 4001
-  const lo = Math.min(0, ...problem.ys) - 8
-  const hi = Math.max(0, ...problem.ys) + 8
+  const lo = Math.min(0, minOf(problem.ys)) - 8
+  const hi = Math.max(0, maxOf(problem.ys)) + 8
   const h = (hi - lo) / (points - 1)
   const x = toFlat(add(lo, mul(arange(points), h)))
   const logp = x.map(

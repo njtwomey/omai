@@ -411,7 +411,7 @@ export type EndedState = SmoState & {
 /** How a dual's run stands: the smooth solver's own verdict, else `converged` once SMO finds no violating pair. */
 export function dualStatus(s: SmoState): RunStatus | undefined {
   const { ended } = s as EndedState
-  if (ended === 'diverged' || ended === 'failed') return ended
+  if (ended === 'diverged' || ended === 'failed' || ended === 'stopped') return ended
   return s.finished ? (divergedIfNotFinite(s.alpha) ?? ended ?? 'converged') : undefined
 }
 

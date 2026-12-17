@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { key, normal } from '../random/index.ts'
+import { key, normal, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { recorder } from '../trace/index.ts'
 import * as I from './index.ts'
@@ -15,6 +15,24 @@ describe('LDPC codes and belief propagation', () => {
     const out = I.ldpcDecode(code, llr)
     expect(out.converged).toBe(false)
     expect(out.iterations).toBe(0)
+  })
+
+  it('decodes erasures, where every received bit is certain, without Infinity - Infinity', () => {
+    const erased = toFlat(uniform(key(3), [code.n])).map((u) => u < 0.3)
+    const llr = word.map((b, i) => (erased[i] ? 0 : b === 1 ? -Infinity : Infinity))
+    for (const method of ['minSum', 'sumProduct'] as const) {
+      const result = I.ldpcDecode(code, llr, { method })
+      expect(result.posterior.some(Number.isNaN)).toBe(false)
+      expect(result.converged).toBe(true)
+      expect(result.codeword).toEqual(word)
+    }
+  })
+
+  it('does not report contradicting certainties as decoded', () => {
+    const llr = word.map((b) => (b === 1 ? -Infinity : Infinity))
+    llr[0] = -(llr[0] ?? 0)
+    for (const method of ['minSum', 'sumProduct'] as const)
+      expect(I.ldpcDecode(code, llr, { method }).converged).toBe(false)
   })
 
   it('builds regular Gallager codes whose codewords satisfy every check', () => {

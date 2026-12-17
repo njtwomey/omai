@@ -5,7 +5,7 @@
  * them). `logisticFeaturesReferenceRun` repeats the run; nothing runs it by itself (it takes about a minute and a half).
  */
 
-import { OmaiError } from '../../../../base/index.ts'
+import { maxOf, minOf, OmaiError } from '../../../../base/index.ts'
 import {
   normal as drawNormal,
   uniform as drawUniform,
@@ -166,7 +166,7 @@ export function logisticFeaturesReferenceRun(): Omit<
   return {
     moments: rows.map((s) => ({ mean: s?.mean ?? Number.NaN, sd: s?.sd ?? Number.NaN })),
     divergences: Number(posterior.diagnostics['divergences'] ?? 0),
-    maxRhat: Math.max(...rows.map((s) => s?.rhat ?? Number.NaN)),
-    minEss: Math.min(...rows.map((s) => s?.ess ?? Number.NaN)),
+    maxRhat: maxOf(rows.map((s) => s?.rhat ?? Number.NaN)),
+    minEss: minOf(rows.map((s) => s?.ess ?? Number.NaN)),
   }
 }

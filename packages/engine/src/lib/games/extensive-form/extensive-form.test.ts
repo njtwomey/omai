@@ -143,3 +143,43 @@ describe('Leduc poker', () => {
     expect(r.exploitability).toBeLessThan(start / 3)
   })
 })
+
+describe('a forbidden leaf', () => {
+  const leaf = (...returns: number[]): TreeSpec => ({ returns })
+  const move = (player: number, first: TreeSpec, second: TreeSpec): TreeSpec => ({
+    player,
+    actions: [
+      { label: 'a', child: first },
+      { label: 'b', child: second },
+    ],
+  })
+  // Chance leads either to player 1, who should take b, or to player 0, whose b is worth `worst`.
+  const apart = (worst: number) =>
+    treeGame('apart', 2, {
+      chance: [
+        { p: 0.5, child: move(1, leaf(0, 1), leaf(0, 2)) },
+        { p: 0.5, child: move(0, leaf(1, 0), leaf(worst, 0)) },
+      ],
+    })
+
+  it('leaves the information sets that never meet it learning, to the end of the run', () => {
+    const rec = recorder()
+    const r = cfr(apart(Number.NEGATIVE_INFINITY), { iterations: 300, tracer: rec })
+    const end = rec
+      .run()
+      .events.filter((e) => e.type === 'end')
+      .at(-1)
+    expect([r.iterations, end?.type === 'end' ? end.status : undefined]).toEqual([300, 'completed'])
+    // As release 0.1.17 learnt it.
+    expect(r.averagePolicy['1@0']?.[1]).toBeCloseTo(0.998333, 6)
+    const sampled = mccfr(apart(Number.NEGATIVE_INFINITY), { iterations: 300, seed: 1, sampling: 'outcome' })
+    expect(sampled.iterations).toBe(300)
+    expect(sampled.averagePolicy['1@0']?.[1]).toBeGreaterThan(0.9)
+    expect(sampled.averagePolicy['0@1']?.[0]).toBeGreaterThan(0.99)
+  })
+
+  it('refuses a payoff that is not a number before the first iteration', () => {
+    expect(cfr(apart(Number.NaN), { iterations: 300 }).iterations).toBe(0)
+    expect(mccfr(apart(Number.NaN), { iterations: 300 }).iterations).toBe(0)
+  })
+})

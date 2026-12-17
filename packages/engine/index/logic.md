@@ -48,7 +48,7 @@ Logic programming, satisfiability and inductive logic programming: terms, parsin
 
 Inductive logic programming: learning logical rules from examples and background knowledge. Here are version spaces, Plotkin's generalisation, FOIL, Progol-style inverse entailment, Metagol's meta-interpretive learning and learning from failures. Imported as the `ilp` namespace of `omai-engine/logic`.
 
-- algorithm `candidateEliminationAlgorithm`: Candidate elimination concept learning. `src/lib/logic/ilp/version-spaces.ts:250` `omai-engine/logic/ilp`
+- algorithm `candidateEliminationAlgorithm`: Candidate elimination concept learning. `src/lib/logic/ilp/version-spaces.ts:256` `omai-engine/logic/ilp`
 - algorithm `findSAlgorithm`: Find-S concept learning. `src/lib/logic/ilp/version-spaces.ts:123` `omai-engine/logic/ilp`
 - algorithm `foilAlgorithm`: FOIL rule learning. `src/lib/logic/ilp/foil.ts:499` `omai-engine/logic/ilp`
 - algorithm `learnFromFailuresAlgorithm`: Learning from failures (Popper). `src/lib/logic/ilp/meta-interpretive.ts:810` `omai-engine/logic/ilp`

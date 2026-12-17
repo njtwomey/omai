@@ -16,10 +16,13 @@ import {
   bincount,
   cast,
   div,
+  equal,
   floorDiv,
   fromStorage,
   greater,
+  isfinite,
   log,
+  max,
   maximum,
   mul,
   oneHot,
@@ -230,12 +233,21 @@ export interface TabularIqlResult {
   readonly iterations: number
 }
 
-/** The advantage-weighted extraction: the action in the data that maximises `log n(s, a) + beta (Q(s, a) - V(s))`. */
+/**
+ * The advantage-weighted extraction: the action in the data that maximises `log n(s, a) + beta (Q(s, a) - V(s))`. Where
+ * V(s) is infinite it is left out (it is one number for the whole state, so it moves no choice), and where every action
+ * in the data is worth -Infinity the most frequent one is taken.
+ */
 function extractPolicy(n: TensorLike, Q: TensorLike, V: TensorLike, S: number, A: number, beta: number): number[] {
-  const logCounts = log(maximum(reshape(n, [S, A]), 1))
-  const advantage = sub(reshape(Q, [S, A]), reshape(V, [S, 1]))
-  const score = where(greater(reshape(n, [S, A]), 0), add(logCounts, mul(advantage, beta)), Number.NEGATIVE_INFINITY)
-  return toFlat(primalOf(argmax(score, 1)))
+  const counts = reshape(n, [S, A])
+  const logCounts = log(maximum(counts, 1))
+  const value = reshape(V, [S, 1])
+  const advantage = sub(reshape(Q, [S, A]), where(isfinite(value), value, 0))
+  const weighted = beta === 0 ? logCounts : add(logCounts, mul(advantage, beta))
+  const inData = greater(counts, 0)
+  const score = where(inData, weighted, Number.NEGATIVE_INFINITY)
+  const forbidden = equal(max(score, 1, true), Number.NEGATIVE_INFINITY)
+  return toFlat(primalOf(argmax(where(forbidden, where(inData, logCounts, Number.NEGATIVE_INFINITY), score), 1)))
 }
 
 /** What {@link tabularIqlAlgorithm} writes. */
@@ -264,6 +276,9 @@ export const tabularIqlChannels: ChannelTable<TabularIqlChannels> = {
  * after a termination), and the value of a state is the `tau`-expectile of the action values over the actions the
  * data took there, weighted by how often. A pair that is not in the data is never evaluated, which is what keeps the
  * values from imagining what an action the behaviour never took would do.
+ *
+ * A reward of -Infinity (a forbidden action) makes the value of its pair, and of every state whose data hold it,
+ * -Infinity; the other states are unaffected unless a transition leads there.
  *
  * @param dataset - Transitions with states and actions as indices.
  * @param options - Sizes, `gamma`, `tau`, `beta`, `iterations` and `tol`.
@@ -300,6 +315,8 @@ function iqlOn(c: Counts, options: TabularIqlOptions): Algorithm<TabularIqlState
   const count = flat(c.n)
   const reward = flat(c.reward)
   const { pairOf, nextOf, liveOf } = c
+  // With an infinite reward a value may become infinite in one step; with finite ones that is an overflow.
+  const unbounded = reward.some((r) => !Number.isFinite(r))
   return {
     name: 'tabularIql',
     config: { nStates: S, nActions: A, gamma, tau, beta: options.beta, tol } as Json,
@@ -313,24 +330,27 @@ function iqlOn(c: Counts, options: TabularIqlOptions): Algorithm<TabularIqlState
       const bootstrap = new Float64Array(P)
       for (let i = 0; i < pairOf.length; i++) {
         const p = pairOf[i] as number
-        bootstrap[p] = (bootstrap[p] as number) + (liveOf[i] as number) * (s.V[nextOf[i] as number] as number)
+        // Skipped, not multiplied by 0: the value of the next state may be -Infinity.
+        if (liveOf[i] === 1) bootstrap[p] = (bootstrap[p] as number) + (s.V[nextOf[i] as number] as number)
       }
       const Q = new Float64Array(P)
       for (let p = 0; p < P; p++) {
         const n = count[p] as number
-        if (n > 0) Q[p] = ((reward[p] as number) + (bootstrap[p] as number) * gamma) / n
+        const future = gamma === 0 ? 0 : (bootstrap[p] as number) * gamma
+        if (n > 0) Q[p] = ((reward[p] as number) + future) / n
       }
       // A state with no data has no expectile (NaN): its value is 0.
       const values = flat(expectile(fromStorage(Q, [S, A], 'float64'), tau, { weights, axis: 1 }))
       let delta = 0
       for (const [i, v] of values.entries()) {
         values[i] = hasData[i] === 1 ? v : 0
-        delta = Math.max(delta, Math.abs((values[i] as number) - (s.V[i] ?? 0)))
+        // An infinite value that stays as it was has not changed.
+        if (values[i] !== (s.V[i] ?? 0)) delta = Math.max(delta, Math.abs((values[i] as number) - (s.V[i] ?? 0)))
       }
       return { Q, V: values, delta, iteration: s.iteration + 1 }
     },
     done: (s) => {
-      if (s.iteration > 0 && divergedIfNotFinite(s.delta) !== undefined) return 'diverged'
+      if (s.iteration > 0 && (Number.isNaN(s.delta) || (!unbounded && divergedIfNotFinite(s.delta)))) return 'diverged'
       if (s.iteration >= (options.iterations ?? 100)) return 'completed'
       return s.delta < tol ? 'converged' : undefined
     },

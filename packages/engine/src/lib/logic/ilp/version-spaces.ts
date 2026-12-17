@@ -120,13 +120,19 @@ export interface FindSState {
  * runAlgorithm(findSAlgorithm(examples), { maxSteps: 5 }).state.hypothesis // => ['sunny', '?']
  * ```
  */
-export function findSAlgorithm(examples: readonly LabelledExample[]): Algorithm<FindSState, VersionSpacePath> {
+export function findSAlgorithm(
+  examples: readonly LabelledExample[],
+): Algorithm<FindSState, Exclude<VersionSpacePath, 'vs/general'>> {
   const n = examples[0]?.values.length ?? 0
   checkExamples(examples, n, 'findS')
   return {
     name: 'find-s',
     config: { attributes: n, examples: examples.length },
-    schema: contractSchema(versionSpaceContract),
+    // Find-S keeps no general boundary, so it declares no path for one.
+    schema: contractSchema({
+      'vs/specific': versionSpaceContract['vs/specific'],
+      'vs/example': versionSpaceContract['vs/example'],
+    }),
     init: () => ({ hypothesis: new Array<string | null>(n).fill(null), seen: 0 }),
     step: (st, ctx) => {
       const e = examples[st.seen] as LabelledExample

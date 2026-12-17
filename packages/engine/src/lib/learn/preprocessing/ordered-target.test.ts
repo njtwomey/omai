@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { foldIn, key, permutation } from '../../random/index.ts'
-import { toFlat } from '../../tensor/index.ts'
+import { arange, mod, toFlat } from '../../tensor/index.ts'
 import { targetEncoder } from './encoders.ts'
 import { orderedTargetStatistics } from './ordered-target.ts'
 
@@ -155,5 +155,13 @@ describe('targetEncoder schemes', () => {
     // row of each category in an order does: a share of each column is within a hair of the prior or of two prior steps.
     expect(fitted.params.trainEncoded?.[0]?.length).toBe(2)
     expect(Math.abs((table[0] ?? 0) - mean)).toBeLessThan(0.5)
+  })
+})
+
+describe('orderedTargetStatistics on more rows than a call takes as arguments', () => {
+  it('encodes 150 000 rows', () => {
+    const n = 150_000
+    const out = orderedTargetStatistics(mod(arange(n), 5), arange(n), { key: key(0) })
+    expect(out.shape).toEqual([n])
   })
 })

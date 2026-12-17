@@ -12,6 +12,7 @@
  */
 
 import type { Json } from '../base/index.ts'
+import { maxOf, minOf } from '../base/index.ts'
 import {
   bayesEstimators,
   bayesianElbo,
@@ -451,8 +452,8 @@ function bayesByBackpropTrainer<A, F>(kind: 'regressor' | 'classifier'): BayesBy
           }),
         }
         if (kind === 'regressor' && (asTensor(data.x).shape[1] ?? 1) === 1) {
-          const lo = Math.min(...toFlat(x))
-          const hi = Math.max(...toFlat(x))
+          const lo = minOf(toFlat(x))
+          const hi = maxOf(toFlat(x))
           const pad = 0.25 * (hi - lo)
           const grid = reshape(linspace(lo - pad, hi + pad, h.gridPoints), [h.gridPoints, 1])
           out['bnn/predictive'] = derived<TrainState>({

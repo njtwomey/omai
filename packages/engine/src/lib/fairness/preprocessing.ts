@@ -291,9 +291,9 @@ export function preferentialSample(
     const expected = Math.round(c.expected)
     cells.push({ group: c.group, label: c.label, count: members.length, expected })
     if (members.length === 0) continue
-    if (expected <= members.length) rows.push(...members.slice(members.length - expected))
+    if (expected <= members.length) for (const v of members.slice(members.length - expected)) rows.push(v)
     else {
-      rows.push(...members)
+      for (const v of members) rows.push(v)
       for (let k = 0; k < expected - members.length; k++) rows.push(members[k % members.length] ?? 0)
     }
   }
