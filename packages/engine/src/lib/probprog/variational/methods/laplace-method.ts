@@ -30,7 +30,6 @@ import {
   stateToJson,
   stepChannels,
   type TensorSteps,
-  toleranceStop,
 } from '../../../trace/index.ts'
 import {
   findInitialParams,
@@ -66,6 +65,7 @@ import {
   laplaceEngine,
   laplacePosterior,
 } from '../engines/laplace.ts'
+import { gradientEndReason } from './_end-reason.ts'
 import { failedPosterior } from './variational-posterior.ts'
 
 /** The paths the Laplace method logs. */
@@ -307,12 +307,7 @@ export function laplaceMethod(
         },
         reason: (s, _t, status) => {
           if (s.failure !== null) return s.failure
-          if (status === 'converged' && s.opt !== null)
-            return toleranceStop(
-              'the largest component of the gradient fell below the tolerance',
-              infNorm(s.opt.grad),
-              gradTol,
-            )
+          if (status === 'converged' && s.opt !== null) return gradientEndReason(infNorm(s.opt.grad), gradTol)
           return `the optimiser stopped after ${s.iteration} iterations without meeting the gradient tolerance`
         },
         serialise: (s) => ({

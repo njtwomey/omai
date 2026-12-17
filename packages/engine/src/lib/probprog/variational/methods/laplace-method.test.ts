@@ -4,8 +4,9 @@
 import { describe, expect, it } from 'vitest'
 import { normal } from '../../../dists/index.ts'
 import { key } from '../../../random/index.ts'
+import { defaults } from '../../../space/index.ts'
 import { toFlat } from '../../../tensor/index.ts'
-import { session } from '../../../trace/index.ts'
+import { recorder, runAlgorithm, session } from '../../../trace/index.ts'
 import { potentialEnergy } from '../../density.ts'
 import { funnelCentred, funnelNonCentred } from '../../models/geometry.ts'
 import { eightSchoolsCentred, eightSchoolsNonCentred } from '../../models/schools.ts'
@@ -20,6 +21,25 @@ const run = (model: Parameters<typeof laplaceMethod>[0], steps = STEPS) => {
   const s = session(method, { config: {}, steps, mode: 'eager', seed: 0 })
   return { method, s, posterior: method.posterior?.(s.state, s.config) }
 }
+
+describe('the reason of a run that ends converged above the gradient tolerance', () => {
+  // A posterior this sharp has a gradient that rounding keeps above the default tolerance of 1e-10, and no step lowers
+  // the objective any further.
+  const data = Array.from({ length: 2000 }, (_, i) => 3 + 0.001 * Math.sin(i))
+  const sharp = () => {
+    const mu = sample('mu', normal(0, 10))
+    observe('y', normal(mu, 0.001), data)
+  }
+
+  it('says that no step lowers the objective, not that the gradient test was met', () => {
+    const method = laplaceMethod(sharp)
+    const rec = recorder()
+    const run = runAlgorithm(method.make(defaults(method.config), key(0)), { maxSteps: STEPS, seed: 0, tracer: rec })
+    expect(run.status).toBe('converged')
+    const end = rec.run().events.find((e) => e.type === 'end')
+    expect(end?.type === 'end' && end.reason).toMatch(/^no step lowers the objective any further/)
+  })
+})
 
 describe('the Laplace method at a degenerate mode', () => {
   it('ends diverged on the centred eight schools, with the reason, the mode and no draws', () => {
