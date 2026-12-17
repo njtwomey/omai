@@ -17,7 +17,18 @@ import { OmaiError } from '../../base/index.ts'
 import { familySolvers, type SmoothProblem, slotAlgorithm, type VectorParams } from '../../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
 import type { SpaceValue } from '../../space/index.ts'
-import { type Algorithm, type ModeTable, runAlgorithm, type TraceTarget, traceTarget } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  type ModeTable,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+  type TraceTarget,
+  traceTarget,
+} from '../../trace/index.ts'
 import { type ChainInput, type ChainLabels, chainOracle } from './chain-oracle.ts'
 import { compileChainData } from './compiled.ts'
 import { type CrfPenalty, crfParameters, type LabelledSequence, type LinearChainCrf, withCrfParameters } from './crf.ts'
@@ -141,6 +152,45 @@ export type CrfTrainState = {
   readonly stalled: boolean
 }
 
+/** What {@link crfTrainAlgorithm} writes. */
+export interface CrfTrainChannels {
+  readonly objective: RealSteps
+  readonly gradient: RealSteps
+  readonly loss: RealSteps
+  readonly sequenceError: RealSteps
+  readonly nonzeros: RealSteps
+  readonly mistakes: CountSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link crfTrainAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { crfTrainChannels } from 'omai-engine/pgm/structured'
+ * Object.keys(crfTrainChannels).length // => 9
+ * ```
+ */
+export const crfTrainChannels: ChannelTable<CrfTrainChannels> = {
+  objective: stepChannels.real('the penalised negative conditional log-likelihood', 'lower'),
+  gradient: stepChannels.real('the largest gradient entry (pseudo-gradient for OWL-QN)', 'lower'),
+  loss: stepChannels.real('the mean task loss of decoding the training examples', 'lower'),
+  sequenceError: stepChannels.real('the fraction of training sequences not decoded exactly right', 'lower'),
+  nonzeros: stepChannels.real('the weights away from zero', 'lower'),
+  mistakes: stepChannels.integer(
+    'updates made in the last epoch of an online solver (-1 before the first, -2 otherwise)',
+  ),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+  ),
+  step: stepChannels.real('the length of the last step'),
+  weights: stepChannels.float64('the CRF weights: state, transition, bigram', 'weights'),
+}
+
 /**
  * CRF training as a traced {@link Algorithm} over the slot `crfSolvers`: whichever solver is chosen, each step puts the
  * penalised objective, the largest gradient entry and the sequence error on the tape, with the `solver/gradNorm` and
@@ -163,7 +213,7 @@ export type CrfTrainState = {
 export function crfTrainAlgorithm(
   problem: CrfTrainingProblem,
   options: CrfTrainOptions = {},
-): Algorithm<CrfTrainState> {
+): Algorithm<CrfTrainState, keyof CrfTrainChannels> {
   if (problem.data.length === 0) throw new OmaiError('value', 'crfTrain: no training sequences')
   const c1 = problem.penalty?.c1 ?? 0
   const solver = options.solver ?? { kind: c1 > 0 ? 'owlqn' : 'lbfgs' }
@@ -178,7 +228,7 @@ export function crfTrainAlgorithm(
     config: { solver, sequences: problem.data.length, c2: problem.penalty?.c2 ?? 0, c1 } as never,
     schema: {
       metrics,
-      tensors: { weights: { role: 'param', description: 'the CRF weights: state, transition, bigram', shape: [P] } },
+      tensors: { weights: { role: 'param', description: crfTrainChannels.weights.description, shape: [P] } },
     },
     problem,
     table: crfSolvers,

@@ -8,12 +8,18 @@
 import { heap, type Json, OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
   type TracePolicy,
   type Tracer,
   toleranceStop,
+  valueTypes,
 } from '../../trace/index.ts'
 import { type Factor, logFactor } from '../factor.ts'
 import type { DiscreteModel } from '../models/factor-graph.ts'
@@ -197,6 +203,38 @@ function stepPlan(
   return c.factorEdges.map((es) => [...es.map(v2f), ...es.map(f2v)])
 }
 
+/** One record of the `factorToVariable` channel. */
+export type FactorMessage = { readonly factor: number; readonly variable: string; readonly values: readonly number[] }
+
+/** What {@link beliefPropagationAlgorithm} writes. */
+export interface BeliefPropagationChannels {
+  readonly residual: RealSteps
+  readonly betheFreeEnergy: RealSteps
+  readonly factorToVariable: Stepped<readonly FactorMessage[]>
+}
+
+/**
+ * The channels of {@link beliefPropagationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { beliefPropagationChannels } from 'omai-engine/pgm/inference'
+ * Object.keys(beliefPropagationChannels) // => ['residual', 'betheFreeEnergy', 'factorToVariable']
+ * ```
+ */
+export const beliefPropagationChannels: ChannelTable<BeliefPropagationChannels> = {
+  residual: stepChannels.real('largest message change in the iteration', 'lower'),
+  betheFreeEnergy: stepChannels.real('Bethe free energy of the current beliefs'),
+  factorToVariable: stepChannel(
+    'a factor-to-variable message (log values)',
+    valueTypes.record({
+      factor: valueTypes.integer(),
+      variable: valueTypes.text(),
+      values: valueTypes.list(valueTypes.real()),
+    }),
+  ),
+}
+
 /**
  * Belief propagation on the factor graph of any discrete model, as an {@link Algorithm}: sum-product for marginals or
  * max-product for max-marginals, with flooding, sequential, residual or tree schedules and optional damping. On a
@@ -221,7 +259,7 @@ function stepPlan(
 export function beliefPropagationAlgorithm(
   model: DiscreteModel,
   options: BeliefPropagationOptions = {},
-): Algorithm<BeliefPropagationState> {
+): Algorithm<BeliefPropagationState, keyof BeliefPropagationChannels> {
   const c = compile(model, options.evidence ?? {})
   const mode = options.mode ?? 'sum'
   const schedule = options.schedule ?? 'flooding'
@@ -237,10 +275,14 @@ export function beliefPropagationAlgorithm(
     config: { mode, schedule, damping, tol, granularity } as Json,
     schema: channels({
       metrics: {
-        residual: { description: 'largest message change in the iteration', direction: 'lower', quantity: 'change' },
-        betheFreeEnergy: { description: 'Bethe free energy of the current beliefs' },
+        residual: {
+          description: beliefPropagationChannels.residual.description,
+          direction: 'lower',
+          quantity: 'change',
+        },
+        betheFreeEnergy: { description: beliefPropagationChannels.betheFreeEnergy.description },
       },
-      messages: { factorToVariable: { description: 'a factor-to-variable message (log values)' } },
+      messages: { factorToVariable: { description: beliefPropagationChannels.factorToVariable.description } },
       frames: true,
     }),
     init: () => {

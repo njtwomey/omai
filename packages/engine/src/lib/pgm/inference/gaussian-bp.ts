@@ -10,9 +10,14 @@ import { eigvalsh } from '../../numerics/linalg/index.ts'
 import { toArray } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
+  type ObservationOf,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   type TracePolicy,
   type Tracer,
   toleranceStop,
@@ -144,6 +149,26 @@ function beliefs(p: Prepared, P: Float64Array, H: Float64Array): { means: Float6
   return { means, precisions }
 }
 
+/** What {@link gaussianBpAlgorithm} writes. */
+export interface GaussianBpChannels {
+  readonly change: RealSteps
+  readonly means: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link gaussianBpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gaussianBpChannels } from 'omai-engine/pgm/inference'
+ * Object.keys(gaussianBpChannels) // => ['change', 'means']
+ * ```
+ */
+export const gaussianBpChannels: ChannelTable<GaussianBpChannels> = {
+  change: stepChannels.real('largest change of a posterior mean', 'lower'),
+  means: stepChannels.float64('current posterior means', 'means'),
+}
+
 /**
  * Gaussian belief propagation in information form (Weiss and Freeman 2001; Bickson 2008) as an {@link Algorithm}: on a
  * Gaussian Markov random field (or the field of a linear-Gaussian network, conditioned on evidence), each directed edge
@@ -164,7 +189,10 @@ function beliefs(p: Prepared, P: Float64Array, H: Float64Array): { means: Float6
  * runAlgorithm(gaussianBpAlgorithm(f), { maxSteps: 50 }).status // => 'converged'
  * ```
  */
-export function gaussianBpAlgorithm(model: GaussianModel, options: GaussianBpOptions = {}): Algorithm<GaussianBpState> {
+export function gaussianBpAlgorithm(
+  model: GaussianModel,
+  options: GaussianBpOptions = {},
+): Algorithm<GaussianBpState, keyof GaussianBpChannels> {
   const p = prepare(model, options.evidence ?? {})
   const damping = options.damping ?? 0
   const tol = options.tol ?? 1e-12
@@ -177,9 +205,11 @@ export function gaussianBpAlgorithm(model: GaussianModel, options: GaussianBpOpt
     config: { schedule: sequential ? 'sequential' : 'flooding', damping, tol } as Json,
     schema: channels({
       metrics: {
-        change: { description: 'largest change of a posterior mean', direction: 'lower', quantity: 'change' },
+        change: { description: gaussianBpChannels.change.description, direction: 'lower', quantity: 'change' },
       },
-      tensors: { means: { role: 'state', description: 'current posterior means', shape: [p.variables.length] } },
+      tensors: {
+        means: { role: 'state', description: gaussianBpChannels.means.description, shape: [p.variables.length] },
+      },
     }),
     init: () => {
       const P = new Float64Array(m)
@@ -216,7 +246,7 @@ export function gaussianBpAlgorithm(model: GaussianModel, options: GaussianBpOpt
       if (status === 'converged') return toleranceStop('largest change of a mean below tolerance', s.change, tol)
       return status === 'diverged' && s.diverged ? 'a message had a precision that is not positive' : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<GaussianBpChannels> => ({
       metrics: Number.isFinite(s.change) ? { change: s.change } : ({} as Record<string, number>),
       tensors: { means: { role: 'state', value: s.means } },
     }),

@@ -6,13 +6,17 @@
 
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TracePolicy,
   type Tracer,
   tensor,
@@ -436,6 +440,34 @@ const marksFromState = (names: readonly string[], marks: readonly (readonly [str
   const g = new Marks(names)
   for (const [k, v] of marks) g.m.set(k, v)
   return g
+}
+
+/** What {@link fciAlgorithm} writes. */
+export interface FciChannels {
+  readonly 'fci/phase': RealSteps
+  readonly 'fci/rule': RealSteps
+  readonly 'fci/oriented': RealSteps
+  readonly 'fci/circles': RealSteps
+  readonly 'fci/removed': TensorSteps<'int32'>
+  readonly 'fci/sepset': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link fciAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fciChannels } from 'omai-engine/pgm/causal'
+ * Object.keys(fciChannels).length // => 6
+ * ```
+ */
+export const fciChannels: ChannelTable<FciChannels> = {
+  'fci/phase': stepChannels.real(fciContract['fci/phase'].description),
+  'fci/rule': stepChannels.real(fciContract['fci/rule'].description),
+  'fci/oriented': stepChannels.real(fciContract['fci/oriented'].description),
+  'fci/circles': stepChannels.real(fciContract['fci/circles'].description),
+  'fci/removed': stepChannels.int32(fciContract['fci/removed'].description, 'ends'),
+  'fci/sepset': stepChannels.int32(fciContract['fci/sepset'].description, 'sepset'),
 }
 
 /**

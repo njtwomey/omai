@@ -13,7 +13,18 @@
 import { maxOf, OmaiError } from '../../base/index.ts'
 import { foldIn, type Key, key as makeKey, normal, uniform } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+} from '../../trace/index.ts'
 import { solveVector } from '../_dense.ts'
 import { forwardBackward } from '../inference/chain.ts'
 
@@ -301,6 +312,28 @@ export type FactorialHmmState = {
   gain: number | null
 }
 
+/** What {@link factorialHmmAlgorithm} writes. */
+export interface FactorialHmmChannels {
+  readonly objective: RealSteps
+  readonly change: RealSteps
+  readonly bias: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link factorialHmmAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { factorialHmmChannels } from 'omai-engine/pgm/learning'
+ * Object.keys(factorialHmmChannels) // => ['objective', 'change', 'bias']
+ * ```
+ */
+export const factorialHmmChannels: ChannelTable<FactorialHmmChannels> = {
+  objective: stepChannels.real('log likelihood under the parameters the step started from', 'higher'),
+  change: stepChannels.real('the gain over the previous step', 'lower'),
+  bias: stepChannels.float64('the bias of the observation mean', 'dims'),
+}
+
 /**
  * Expectation-maximisation for a factorial hidden Markov model as a traced {@link Algorithm}. Each step computes the
  * posterior moments of every sequence ({@link factorialHmmExact} or {@link factorialHmmVariational}, the latter warm
@@ -330,7 +363,7 @@ export function factorialHmmAlgorithm(
   start: FactorialHmmParameters,
   options: FactorialHmmOptions = {},
   key?: Key,
-): Algorithm<FactorialHmmState> {
+): Algorithm<FactorialHmmState, keyof FactorialHmmChannels> {
   const K = sizes(start)
   const M = K.length
   const D = start.bias.length
@@ -357,9 +390,9 @@ export function factorialHmmAlgorithm(
           direction: 'higher',
           quantity: 'objective',
         },
-        change: { description: 'the gain over the previous step', direction: 'lower', quantity: 'change' },
+        change: { description: factorialHmmChannels.change.description, direction: 'lower', quantity: 'change' },
       },
-      tensors: { bias: { role: 'param', description: 'the bias of the observation mean', shape: [D] } },
+      tensors: { bias: { role: 'param', description: factorialHmmChannels.bias.description, shape: [D] } },
     }),
     init: () => ({ params: start, posterior: [], objective: null, gain: null }),
     step: (s, ctx) => {
@@ -450,7 +483,7 @@ export function factorialHmmAlgorithm(
     },
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('gain in the objective below tolerance', s.gain ?? 0, tol) : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<FactorialHmmChannels> => ({
       metrics: {
         ...(s.objective === null ? {} : { objective: s.objective }),
         ...(s.gain === null || !Number.isFinite(s.gain) ? {} : { change: s.gain }),

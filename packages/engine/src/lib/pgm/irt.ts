@@ -24,10 +24,14 @@ import { dict, type SpaceValue } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type ModeSpec,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -378,6 +382,35 @@ export interface IrtOptions extends TraceTarget {
   readonly key?: Key
 }
 
+/** What {@link irtAlgorithm} writes. */
+export interface IrtChannels {
+  readonly objective: RealSteps
+  readonly gradient: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly items: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link irtAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { irtChannels } from 'omai-engine/pgm'
+ * Object.keys(irtChannels) // => ['objective', 'gradient', 'gradNorm', 'step', 'items']
+ * ```
+ */
+export const irtChannels: ChannelTable<IrtChannels> = {
+  objective: stepChannels.real('the negative marginal log-likelihood per respondent', 'lower'),
+  gradient: stepChannels.real('the largest gradient entry', 'lower'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+  ),
+  step: stepChannels.real('the length of the last step'),
+  items: stepChannels.float64('item parameters (difficulty, log discrimination, guessing logit)', 'parameters'),
+}
+
 /**
  * The IRT fit as a traced algorithm over the solver slot, logging `objective` (the negative marginal log-likelihood per
  * respondent), `gradient`, `gradNorm`, `step` and the tensor `items` (the unconstrained parameters).
@@ -392,7 +425,7 @@ export interface IrtOptions extends TraceTarget {
  * irtAlgorithm({ model: '2pl', responses: [[1, 0], [1, 1], [0, 0], [1, 0]] }).name // => 'irt'
  * ```
  */
-export function irtAlgorithm(problem: IrtProblem, options: IrtOptions = {}): Algorithm<IrtState> {
+export function irtAlgorithm(problem: IrtProblem, options: IrtOptions = {}): Algorithm<IrtState, keyof IrtChannels> {
   const solver = options.solver ?? { kind: 'em' }
   const size = (problem.responses[0]?.length ?? 0) * layout(problem.model).per
   return slotAlgorithm<IrtState, IrtProblem>({
@@ -401,16 +434,16 @@ export function irtAlgorithm(problem: IrtProblem, options: IrtOptions = {}): Alg
     schema: {
       metrics: {
         objective: {
-          description: 'the negative marginal log-likelihood per respondent',
+          description: irtChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
+        gradient: { description: irtChannels.gradient.description, direction: 'lower', quantity: 'stationarity' },
       },
       tensors: {
         items: {
           role: 'param',
-          description: 'item parameters (difficulty, log discrimination, guessing logit)',
+          description: irtChannels.items.description,
           shape: [size],
         },
       },

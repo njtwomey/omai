@@ -9,7 +9,16 @@ import { type Json, OmaiError } from '../../base/index.ts'
 import type { GradientTransformation } from '../../optim/index.ts'
 import { adam } from '../../optim/index.ts'
 import { featureIndex, type ItemAttributes } from '../../text/index.ts'
-import { type Algorithm, type RunStatus, runAlgorithm, type TracePolicy, type Tracer } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type RealSteps,
+  type RunStatus,
+  runAlgorithm,
+  stepChannels,
+  type TracePolicy,
+  type Tracer,
+} from '../../trace/index.ts'
 import { type DescentState, gradientDescent } from '../_descent.ts'
 import { type DiscreteVariable, type Factor, factorMarginal, logFactor } from '../factor.ts'
 import { type BeliefPropagationOptions, beliefPropagation } from '../inference/belief-propagation.ts'
@@ -607,6 +616,26 @@ export interface CrfTrainingOptions extends CrfPenalty {
   readonly policy?: TracePolicy
 }
 
+/** What {@link crfTrainingAlgorithm} writes. */
+export interface CrfTrainingChannels {
+  readonly objective: RealSteps
+  readonly gradNorm: RealSteps
+}
+
+/**
+ * The channels of {@link crfTrainingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { crfTrainingChannels } from 'omai-engine/pgm/structured'
+ * Object.keys(crfTrainingChannels) // => ['objective', 'gradNorm']
+ * ```
+ */
+export const crfTrainingChannels: ChannelTable<CrfTrainingChannels> = {
+  objective: stepChannels.real('penalised negative conditional log-likelihood', 'lower'),
+  gradNorm: stepChannels.real('gradient norm', 'lower'),
+}
+
 /**
  * Training a linear-chain CRF as an {@link Algorithm}: minimise {@link crfObjective} with a gradient transformation
  * from `optim` (any first-order method), recording the objective and the gradient norm each step.
@@ -629,7 +658,7 @@ export function crfTrainingAlgorithm(
   crf: LinearChainCrf,
   data: readonly LabelledSequence[],
   options: CrfTrainingOptions = {},
-): Algorithm<CrfTrainingState> {
+): Algorithm<CrfTrainingState, keyof CrfTrainingChannels> {
   const method = options.method ?? adam({ learningRate: 0.1 })
   return gradientDescent(
     'crfTraining',

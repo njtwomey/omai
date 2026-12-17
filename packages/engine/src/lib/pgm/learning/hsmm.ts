@@ -13,7 +13,18 @@ import { brentq } from '../../numerics/roots/index.ts'
 import { fminbound } from '../../optim/index.ts'
 import { foldIn, type Key, normal, uniform } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+} from '../../trace/index.ts'
 import { choleskyLower } from '../_dense.ts'
 import { hmmChain } from '../models/state-space.ts'
 import {
@@ -378,6 +389,33 @@ export type HsmmState = {
   gain: number | null
 }
 
+/** What {@link hsmmAlgorithm} writes. */
+export interface HsmmChannels {
+  readonly logLikelihood: RealSteps
+  readonly change: RealSteps
+  readonly transition: TensorSteps<'float64'>
+  readonly duration: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link hsmmAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { hsmmChannels } from 'omai-engine/pgm/learning'
+ * Object.keys(hsmmChannels) // => ['logLikelihood', 'change', 'transition', 'duration']
+ * ```
+ */
+export const hsmmChannels: ChannelTable<HsmmChannels> = {
+  logLikelihood: stepChannels.real(
+    'log likelihood of the sequences under the parameters the step started from',
+    'higher',
+  ),
+  change: stepChannels.real('the gain over the previous step', 'lower'),
+  transition: stepChannels.float64('the transition matrix between distinct states', 'states', 'states'),
+  duration: stepChannels.float64('the duration distributions, row k the lengths of state k', 'states', 'lengths'),
+}
+
 /**
  * Expectation-maximisation for a hidden semi-Markov model as a traced {@link Algorithm}: each step runs
  * {@link hsmmPosterior} on every sequence, then re-estimates the start distribution and the transitions from the
@@ -405,7 +443,7 @@ export function hsmmAlgorithm(
   sequences: readonly HmmSequence[],
   start: HsmmParameters,
   options: HsmmOptions = {},
-): Algorithm<HsmmState> {
+): Algorithm<HsmmState, keyof HsmmChannels> {
   const K = start.start.length
   const D = start.duration[0]?.length ?? 0
   const family = options.durationFamily ?? 'nonparametric'
@@ -425,17 +463,17 @@ export function hsmmAlgorithm(
     schema: channels({
       metrics: {
         logLikelihood: {
-          description: 'log likelihood of the sequences under the parameters the step started from',
+          description: hsmmChannels.logLikelihood.description,
           direction: 'higher',
           quantity: 'objective',
         },
-        change: { description: 'the gain over the previous step', direction: 'lower', quantity: 'change' },
+        change: { description: hsmmChannels.change.description, direction: 'lower', quantity: 'change' },
       },
       tensors: {
-        transition: { role: 'param', description: 'the transition matrix between distinct states', shape: [K, K] },
+        transition: { role: 'param', description: hsmmChannels.transition.description, shape: [K, K] },
         duration: {
           role: 'param',
-          description: 'the duration distributions, row k the lengths of state k',
+          description: hsmmChannels.duration.description,
           shape: [K, D],
         },
       },
@@ -483,7 +521,7 @@ export function hsmmAlgorithm(
     },
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('gain in log-likelihood below tolerance', s.gain ?? 0, tol) : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<HsmmChannels> => ({
       metrics: {
         ...(s.logLikelihood === null ? {} : { logLikelihood: s.logLikelihood }),
         ...(s.gain === null || !Number.isFinite(s.gain) ? {} : { change: s.gain }),

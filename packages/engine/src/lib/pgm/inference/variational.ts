@@ -9,17 +9,25 @@ import { type Json, logSumExpOf, OmaiError } from '../../base/index.ts'
 import { type Key, uniform } from '../../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
+  type ObservationOf,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
   type TracePolicy,
   type Tracer,
   toleranceStop,
+  valueTypes,
 } from '../../trace/index.ts'
 import { inverse } from '../_dense.ts'
 import { type Factor, logFactor } from '../factor.ts'
 import type { DiscreteModel } from '../models/factor-graph.ts'
 import { type Compiled, compile, marginalFactor, normaliseLog, observedMarginals } from './_compiled.ts'
+import type { FactorMessage } from './belief-propagation.ts'
 
 /** Options of {@link meanField} and {@link variationalMessagePassing}. */
 export interface MeanFieldOptions {
@@ -136,6 +144,55 @@ function initial(c: Compiled, key: Key | undefined): Float64Array[] {
   })
 }
 
+/** What {@link meanFieldAlgorithm} writes. */
+export interface MeanFieldChannels {
+  readonly elbo: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link meanFieldAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { meanFieldChannels } from 'omai-engine/pgm/inference'
+ * Object.keys(meanFieldChannels) // => ['elbo', 'change']
+ * ```
+ */
+export const meanFieldChannels: ChannelTable<MeanFieldChannels> = {
+  elbo: stepChannels.real('evidence lower bound on log Z', 'higher'),
+  change: stepChannels.real('largest change of a marginal', 'lower'),
+}
+
+/** What {@link variationalMessagePassingAlgorithm} writes. */
+export interface VariationalMessagePassingChannels {
+  readonly elbo: RealSteps
+  readonly change: RealSteps
+  readonly vmp: Stepped<readonly FactorMessage[]>
+}
+
+/**
+ * The channels of {@link variationalMessagePassingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { variationalMessagePassingChannels } from 'omai-engine/pgm/inference'
+ * Object.keys(variationalMessagePassingChannels) // => ['elbo', 'change', 'vmp']
+ * ```
+ */
+export const variationalMessagePassingChannels: ChannelTable<VariationalMessagePassingChannels> = {
+  elbo: stepChannels.real('evidence lower bound on log Z', 'higher'),
+  change: stepChannels.real('largest change of a marginal', 'lower'),
+  vmp: stepChannel(
+    'a factor-to-variable message E[log f]',
+    valueTypes.record({
+      factor: valueTypes.integer(),
+      variable: valueTypes.text(),
+      values: valueTypes.list(valueTypes.real()),
+    }),
+  ),
+}
+
 function meanFieldLike(model: DiscreteModel, options: MeanFieldOptions, parallel: boolean): Algorithm<MeanFieldState> {
   const c = compile(model, options.evidence ?? {})
   const damping = options.damping ?? 0
@@ -147,10 +204,10 @@ function meanFieldLike(model: DiscreteModel, options: MeanFieldOptions, parallel
     config: { damping, tol, schedule: parallel ? 'parallel' : 'sequential' } as Json,
     schema: channels({
       metrics: {
-        elbo: { description: 'evidence lower bound on log Z', direction: 'higher', quantity: 'objective' },
-        change: { description: 'largest change of a marginal', direction: 'lower', quantity: 'change' },
+        elbo: { description: meanFieldChannels.elbo.description, direction: 'higher', quantity: 'objective' },
+        change: { description: meanFieldChannels.change.description, direction: 'lower', quantity: 'change' },
       },
-      messages: parallel ? { vmp: { description: 'a factor-to-variable message E[log f]' } } : {},
+      messages: parallel ? { vmp: { description: variationalMessagePassingChannels.vmp.description } } : {},
     }),
     init: () => {
       const q = initial(c, options.key)
@@ -219,7 +276,10 @@ function finish(c: Compiled, q: readonly Float64Array[]): Record<string, Factor>
  * runAlgorithm(meanFieldAlgorithm(isingModel({ rows: 2, cols: 2, coupling: 0.3, field: 0.1 })), { maxSteps: 100 }).status // => 'converged'
  * ```
  */
-export function meanFieldAlgorithm(model: DiscreteModel, options: MeanFieldOptions = {}): Algorithm<MeanFieldState> {
+export function meanFieldAlgorithm(
+  model: DiscreteModel,
+  options: MeanFieldOptions = {},
+): Algorithm<MeanFieldState, keyof MeanFieldChannels> {
   return meanFieldLike(model, options, false)
 }
 
@@ -244,7 +304,7 @@ export function meanFieldAlgorithm(model: DiscreteModel, options: MeanFieldOptio
 export function variationalMessagePassingAlgorithm(
   model: DiscreteModel,
   options: MeanFieldOptions = {},
-): Algorithm<MeanFieldState> {
+): Algorithm<MeanFieldState, keyof VariationalMessagePassingChannels> {
   return meanFieldLike(model, options, true)
 }
 
@@ -520,6 +580,26 @@ function trwBound(
   return { unary, bound, edges }
 }
 
+/** What {@link treeReweightedAlgorithm} writes. */
+export interface TreeReweightedChannels {
+  readonly bound: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link treeReweightedAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { treeReweightedChannels } from 'omai-engine/pgm/inference'
+ * Object.keys(treeReweightedChannels) // => ['bound', 'change']
+ * ```
+ */
+export const treeReweightedChannels: ChannelTable<TreeReweightedChannels> = {
+  bound: stepChannels.real('TRW upper bound on log Z at the current messages', 'lower'),
+  change: stepChannels.real('largest message change', 'lower'),
+}
+
 /**
  * Tree-reweighted belief propagation (Wainwright, Jaakkola and Willsky 2005) as an {@link Algorithm}, on a pairwise
  * model: messages M_ts(x_s) proportional to sum_{x_t} exp(theta_st / rho_st + theta_t) prod_{v in N(t)\s} M_vt^rho_vt /
@@ -543,7 +623,7 @@ function trwBound(
 export function treeReweightedAlgorithm(
   model: DiscreteModel,
   options: TreeReweightedOptions = {},
-): Algorithm<TreeReweightedState> {
+): Algorithm<TreeReweightedState, keyof TreeReweightedChannels> {
   const p = pairwise(model, options)
   const damping = options.damping ?? 0.5
   const tol = options.tol ?? 1e-10
@@ -553,8 +633,8 @@ export function treeReweightedAlgorithm(
     config: { damping, tol, rho: p.edges.map((e) => e.rho) } as Json,
     schema: channels({
       metrics: {
-        bound: { description: 'TRW upper bound on log Z at the current messages', direction: 'lower' },
-        change: { description: 'largest message change', direction: 'lower', quantity: 'change' },
+        bound: { description: treeReweightedChannels.bound.description, direction: 'lower' },
+        change: { description: treeReweightedChannels.change.description, direction: 'lower', quantity: 'change' },
       },
     }),
     init: () => ({
@@ -574,7 +654,7 @@ export function treeReweightedAlgorithm(
     },
     reason: (st, _t, status) =>
       status === 'converged' ? toleranceStop('largest message change below tolerance', st.change, tol) : undefined,
-    observe: (st) => {
+    observe: (st): ObservationOf<TreeReweightedChannels> => {
       const { bound } = trwBound(p, st)
       return {
         metrics: {

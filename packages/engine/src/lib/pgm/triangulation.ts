@@ -9,16 +9,23 @@ import { OmaiError } from '../base/index.ts'
 import { maximalCliques as cliques } from '../graph/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   message,
+  type RealSteps,
   runAlgorithm,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
   type TraceTarget,
   traceTarget,
+  valueTypes,
   withContract,
 } from '../trace/index.ts'
 import { copyGraph, indexedGraph, link } from './_graph.ts'
@@ -151,6 +158,46 @@ export const eliminationOrderContract: Contract<EliminationState, EliminationPat
   'order/fill': scalar({ description: 'fill-in edges added by this elimination' }),
   'order/width': scalar({ description: 'the induced width so far (largest elimination clique minus one)' }),
 })
+
+/** One record of the `order/vertex` channel. */
+export type EliminatedVertex = {
+  readonly vertex: string
+  readonly cost: number
+  readonly clique: readonly string[]
+  readonly fill: readonly (readonly string[])[]
+}
+
+/** What {@link eliminationOrderAlgorithm} writes. */
+export interface EliminationOrderChannels {
+  readonly 'order/cost': RealSteps
+  readonly 'order/fill': RealSteps
+  readonly 'order/width': RealSteps
+  readonly 'order/vertex': Stepped<readonly EliminatedVertex[]>
+}
+
+/**
+ * The channels of {@link eliminationOrderAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { eliminationOrderChannels } from 'omai-engine/pgm'
+ * Object.keys(eliminationOrderChannels) // => ['order/cost', 'order/fill', 'order/width', 'order/vertex']
+ * ```
+ */
+export const eliminationOrderChannels: ChannelTable<EliminationOrderChannels> = {
+  'order/cost': stepChannels.real(eliminationOrderContract['order/cost'].description),
+  'order/fill': stepChannels.real(eliminationOrderContract['order/fill'].description),
+  'order/width': stepChannels.real(eliminationOrderContract['order/width'].description),
+  'order/vertex': stepChannel(
+    eliminationOrderContract['order/vertex'].description,
+    valueTypes.record({
+      vertex: valueTypes.text(),
+      cost: valueTypes.real(),
+      clique: valueTypes.list(valueTypes.text()),
+      fill: valueTypes.list(valueTypes.list(valueTypes.text())),
+    }),
+  ),
+}
 
 /**
  * Greedy elimination ordering as an {@link Algorithm}: each step picks the vertex of least cost (see
@@ -334,6 +381,32 @@ export const cardinalitySearchContract: Contract<CardinalitySearchState, Cardina
   }),
   'mcs/weight': scalar({ description: 'the number of visited neighbours of the vertex chosen' }),
 })
+
+/** One record of the `mcs/vertex` channel. */
+export type VisitedVertex = { readonly vertex: string; readonly weights: Readonly<Record<string, number>> }
+
+/** What {@link maximumCardinalitySearchAlgorithm} writes. */
+export interface MaximumCardinalitySearchChannels {
+  readonly 'mcs/weight': CountSteps
+  readonly 'mcs/vertex': Stepped<readonly VisitedVertex[]>
+}
+
+/**
+ * The channels of {@link maximumCardinalitySearchAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { maximumCardinalitySearchChannels } from 'omai-engine/pgm'
+ * Object.keys(maximumCardinalitySearchChannels) // => ['mcs/weight', 'mcs/vertex']
+ * ```
+ */
+export const maximumCardinalitySearchChannels: ChannelTable<MaximumCardinalitySearchChannels> = {
+  'mcs/weight': stepChannels.integer(cardinalitySearchContract['mcs/weight'].description),
+  'mcs/vertex': stepChannel(
+    cardinalitySearchContract['mcs/vertex'].description,
+    valueTypes.record({ vertex: valueTypes.text(), weights: valueTypes.map(valueTypes.integer()) }),
+  ),
+}
 
 /**
  * Maximum cardinality search (Tarjan and Yannakakis) as an {@link Algorithm}: each step visits the unvisited vertex with

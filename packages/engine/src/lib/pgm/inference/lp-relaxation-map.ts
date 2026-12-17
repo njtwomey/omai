@@ -10,9 +10,13 @@ import { linprog, projectSimplex, qpActiveSet, qpArrays } from '../../optim/inde
 import { toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
+  type ObservationOf,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
   type TracePolicy,
   type Tracer,
   toleranceStop,
@@ -204,6 +208,34 @@ export interface Ad3State {
   readonly integral: boolean
 }
 
+/** What {@link ad3Algorithm} writes. */
+export interface Ad3Channels {
+  readonly bound: RealSteps
+  readonly primal: RealSteps
+  readonly gap: RealSteps
+  readonly primalResidual: RealSteps
+  readonly dualResidual: RealSteps
+  readonly rho: RealSteps
+}
+
+/**
+ * The channels of {@link ad3Algorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ad3Channels } from 'omai-engine/pgm/inference'
+ * Object.keys(ad3Channels) // => ['bound', 'primal', 'gap', 'primalResidual', 'dualResidual', 'rho']
+ * ```
+ */
+export const ad3Channels: ChannelTable<Ad3Channels> = {
+  bound: stepChannels.real('dual bound (upper bound on the MAP log value)', 'lower'),
+  primal: stepChannels.real('log value of the best rounded assignment', 'higher'),
+  gap: stepChannels.real('integrality gap', 'lower'),
+  primalResidual: stepChannels.real('disagreement of factor and node marginals', 'lower'),
+  dualResidual: stepChannels.real('rho times the change of the node marginals', 'lower'),
+  rho: stepChannels.real('penalty parameter'),
+}
+
 /**
  * AD3 (Martins, Figueiredo, Aguiar, Smith and Xing 2011) as an {@link Algorithm}: MAP by the local-polytope relaxation,
  * solved by alternating directions on a consensus form. Each factor c keeps its own marginal q_c over the table of its
@@ -229,7 +261,7 @@ export interface Ad3State {
  * runAlgorithm(ad3Algorithm(isingModel({ rows: 2, cols: 2, coupling: 0.5, field: 0.2 })), { maxSteps: 500 }).status // => 'converged'
  * ```
  */
-export function ad3Algorithm(model: DiscreteModel, options: Ad3Options = {}): Algorithm<Ad3State> {
+export function ad3Algorithm(model: DiscreteModel, options: Ad3Options = {}): Algorithm<Ad3State, keyof Ad3Channels> {
   const c = compile(model, options.evidence ?? {})
   const { theta, clusters } = splitFactors(c, 'ad3')
   const rho0 = options.rho ?? 1
@@ -289,12 +321,12 @@ export function ad3Algorithm(model: DiscreteModel, options: Ad3Options = {}): Al
     config: { rho: rho0, adaptive, tol, gapTol, factors: clusters.length } as Json,
     schema: channels({
       metrics: {
-        bound: { description: 'dual bound (upper bound on the MAP log value)', direction: 'lower' },
-        primal: { description: 'log value of the best rounded assignment', direction: 'higher' },
-        gap: { description: 'integrality gap', direction: 'lower' },
-        primalResidual: { description: 'disagreement of factor and node marginals', direction: 'lower' },
-        dualResidual: { description: 'rho times the change of the node marginals', direction: 'lower' },
-        rho: { description: 'penalty parameter' },
+        bound: { description: ad3Channels.bound.description, direction: 'lower' },
+        primal: { description: ad3Channels.primal.description, direction: 'higher' },
+        gap: { description: ad3Channels.gap.description, direction: 'lower' },
+        primalResidual: { description: ad3Channels.primalResidual.description, direction: 'lower' },
+        dualResidual: { description: ad3Channels.dualResidual.description, direction: 'lower' },
+        rho: { description: ad3Channels.rho.description },
       },
     }),
     init: () => {
@@ -429,7 +461,7 @@ export function ad3Algorithm(model: DiscreteModel, options: Ad3Options = {}): Al
         ? toleranceStop('integrality gap below tolerance', s.bestBound - s.bestValue, gapTol)
         : toleranceStop('ADMM residuals below tolerance', Math.max(s.primalResidual, s.dualResidual), tol)
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<Ad3Channels> => ({
       metrics: {
         ...(Number.isNaN(s.bound) ? {} : { bound: s.bound }),
         ...(Number.isNaN(s.bestValue) ? {} : { primal: s.bestValue }),

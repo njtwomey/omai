@@ -7,14 +7,21 @@
 import { type Json, OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   message,
+  type RealSteps,
   runAlgorithm,
+  type Stepped,
   scalar,
+  stepChannel,
+  stepChannels,
   type TracePolicy,
   type Tracer,
+  valueTypes,
   withContract,
 } from '../../trace/index.ts'
 import {
@@ -149,6 +156,58 @@ function prepare(
   return { factors: all.map((f) => reduceFactor(f, evidence)), order }
 }
 
+/** One record of the `eliminate` channel. */
+export type EliminatedFactor = {
+  readonly variable: string
+  readonly scope: readonly string[]
+  readonly size: number
+  readonly factors: number
+}
+
+/** What {@link variableEliminationAlgorithm} writes. */
+export interface VariableEliminationChannels {
+  readonly largestFactor: RealSteps
+  readonly 've/factorSize': RealSteps
+  readonly 've/width': CountSteps
+  readonly 've/factors': RealSteps
+  readonly eliminate: Stepped<readonly EliminatedFactor[]>
+  readonly 've/eliminated': Stepped<readonly EliminatedFactor[]>
+}
+
+/**
+ * The channels of {@link variableEliminationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { variableEliminationChannels } from 'omai-engine/pgm/inference'
+ * Object.keys(variableEliminationChannels).length // => 6
+ * ```
+ */
+export const variableEliminationChannels: ChannelTable<VariableEliminationChannels> = {
+  largestFactor: stepChannels.real('entries of the largest intermediate factor so far'),
+  've/factorSize': stepChannels.real(eliminationRunContract['ve/factorSize'].description),
+  've/width': stepChannels.integer(eliminationRunContract['ve/width'].description),
+  've/factors': stepChannels.real(eliminationRunContract['ve/factors'].description),
+  eliminate: stepChannel(
+    'the factor left by eliminating a variable',
+    valueTypes.record({
+      variable: valueTypes.text(),
+      scope: valueTypes.list(valueTypes.text()),
+      size: valueTypes.integer(),
+      factors: valueTypes.integer(),
+    }),
+  ),
+  've/eliminated': stepChannel(
+    eliminationRunContract['ve/eliminated'].description,
+    valueTypes.record({
+      variable: valueTypes.text(),
+      scope: valueTypes.list(valueTypes.text()),
+      size: valueTypes.integer(),
+      factors: valueTypes.integer(),
+    }),
+  ),
+}
+
 /**
  * Variable elimination as an {@link Algorithm}: reduce the factors by the evidence, then each step takes the next
  * hidden variable of the order, multiplies the factors that mention it and removes it from the product by the
@@ -183,7 +242,7 @@ export function variableEliminationAlgorithm(
   model: DiscreteModel,
   query: readonly string[],
   options: EliminationAlgorithmOptions = {},
-): Algorithm<EliminationRunState, EliminationRunPath> {
+): Algorithm<EliminationRunState, keyof VariableEliminationChannels> {
   return eliminationAlgorithm(model, query, options, undefined)
 }
 
@@ -208,7 +267,7 @@ function eliminationAlgorithm(
     config: { query: [...query], order: [...p.order], semiring: sr.name },
     schema: withContract(
       channels({
-        metrics: { largestFactor: { description: 'entries of the largest intermediate factor so far' } },
+        metrics: { largestFactor: { description: variableEliminationChannels.largestFactor.description } },
         messages: {
           [sr.name === 'sum' ? 'eliminate' : 'maxEliminate']: {
             description: 'the factor left by eliminating a variable',

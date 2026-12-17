@@ -26,12 +26,17 @@ import { bool, dict, real, type SpaceValue } from '../../space/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   type MetricChannel,
   type ModeSpec,
   type ModeTable,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../../trace/index.ts'
@@ -355,6 +360,45 @@ export function structuredTrainView(problem: AnyStructuredProblem, r: SolverReac
   }
 }
 
+/** What {@link structuredTrainAlgorithm} writes. */
+export interface StructuredTrainChannels {
+  readonly objective: RealSteps
+  readonly gradient: RealSteps
+  readonly loss: RealSteps
+  readonly error: RealSteps
+  readonly nonzeros: RealSteps
+  readonly mistakes: CountSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link structuredTrainAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { structuredTrainChannels } from 'omai-engine/pgm/structured'
+ * Object.keys(structuredTrainChannels).length // => 9
+ * ```
+ */
+export const structuredTrainChannels: ChannelTable<StructuredTrainChannels> = {
+  objective: stepChannels.real('the penalised negative conditional log-likelihood', 'lower'),
+  gradient: stepChannels.real('the largest gradient entry (pseudo-gradient for OWL-QN)', 'lower'),
+  loss: stepChannels.real('the mean task loss of decoding the training examples', 'lower'),
+  error: stepChannels.real('the fraction of training examples not decoded exactly right', 'lower'),
+  nonzeros: stepChannels.real('the weights away from zero', 'lower'),
+  mistakes: stepChannels.integer(
+    'updates made in the last epoch of an online solver (-1 before the first, -2 otherwise)',
+  ),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+  ),
+  step: stepChannels.real('the length of the last step'),
+  weights: stepChannels.float64('the model weights, in the oracle layout', 'weights'),
+}
+
 /** The metric channels of {@link structuredTrainView}, with the name and description of the error channel. */
 export function structuredTrainMetrics(error: {
   readonly name: string
@@ -362,19 +406,19 @@ export function structuredTrainMetrics(error: {
 }): Readonly<Record<string, MetricChannel>> {
   return {
     objective: {
-      description: 'the penalised negative conditional log-likelihood',
+      description: structuredTrainChannels.objective.description,
       direction: 'lower',
       quantity: 'objective',
     },
     gradient: {
-      description: 'the largest gradient entry (pseudo-gradient for OWL-QN)',
+      description: structuredTrainChannels.gradient.description,
       direction: 'lower',
       quantity: 'stationarity',
     },
-    loss: { description: 'the mean task loss of decoding the training examples', direction: 'lower' },
+    loss: { description: structuredTrainChannels.loss.description, direction: 'lower' },
     [error.name]: { description: error.description, direction: 'lower' },
-    nonzeros: { description: 'the weights away from zero', direction: 'lower' },
-    mistakes: { description: 'updates made in the last epoch of an online solver (-1 before the first, -2 otherwise)' },
+    nonzeros: { description: structuredTrainChannels.nonzeros.description, direction: 'lower' },
+    mistakes: { description: structuredTrainChannels.mistakes.description },
   }
 }
 
@@ -421,7 +465,7 @@ export interface StructuredTrainState extends StructuredTrainView, SlotState {
 export function structuredTrainAlgorithm<X, Y>(
   problem: StructuredProblem<X, Y>,
   options: StructuredTrainOptions = {},
-): Algorithm<StructuredTrainState> {
+): Algorithm<StructuredTrainState, keyof StructuredTrainChannels> {
   if (problem.data.length === 0) throw new OmaiError('value', 'structuredTrain: no training examples')
   const c1 = problem.penalty?.c1 ?? 0
   const solver = options.solver ?? { kind: c1 > 0 ? 'owlqn' : 'lbfgs' }
@@ -439,7 +483,7 @@ export function structuredTrainAlgorithm<X, Y>(
         name: 'error',
         description: 'the fraction of training examples not decoded exactly right',
       }),
-      tensors: { weights: { role: 'param', description: 'the model weights, in the oracle layout', shape: [P] } },
+      tensors: { weights: { role: 'param', description: structuredTrainChannels.weights.description, shape: [P] } },
     },
     problem: problem as AnyStructuredProblem,
     table: structuredSolvers,
