@@ -1,6 +1,7 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
 import { cartPole, pendulum } from '../environments/index.ts'
 import { primalDualPolicyGradientChannels } from './constrained.ts'
+import { gittinsChannels } from './gittins.ts'
 import * as rl from './index.ts'
 import {
   modifiedPolicyIterationChannels,
@@ -98,6 +99,7 @@ describeAlgorithmChannels([
     primalDualPolicyGradientChannels,
     30,
   ),
+  algorithmRow(() => rl.gittinsAlgorithm(1, 1, { tol: 1e-3 }), gittinsChannels, 20),
   algorithmRow(() => rl.valueIterationAlgorithm(mdp), valueIterationChannels, 30),
   algorithmRow(() => rl.policyEvaluationAlgorithm(mdp, target), policyEvaluationChannels, 30),
   algorithmRow(() => rl.policyIterationAlgorithm(mdp), policyIterationChannels, 30),

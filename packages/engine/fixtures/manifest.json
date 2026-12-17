@@ -4165,6 +4165,15 @@
       "cases": 45
     },
     {
+      "fixture": "rl/gittins.json",
+      "source": "oracle/cases/rl/gittins.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 12
+    },
+    {
       "fixture": "rl/mdp.json",
       "source": "oracle/cases/rl/mdp.py",
       "reference": {

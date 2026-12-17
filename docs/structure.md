@@ -3822,6 +3822,8 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
 - `exploration.ts`: count-based bonuses, pseudo-counts, random network distillation and curiosity interfaces.
 - `off-policy.ts`: IPS, SNIPS, clipped IPS, direct method, doubly robust, fitted Q evaluation and fitted Q iteration.
 - `bandits.ts`: bandit problem interface, regret, Lai-Robbins bounds, KL helpers.
+- `gittins.ts`: the Gittins index of a Beta-Bernoulli arm (`gittinsIndex`; `gittinsAlgorithm`, one bisection per step).
+  oracle: `rl/gittins` against numpy and scipy, and the published table.
 - `evaluation.ts`: aggregate metrics across runs (interquartile mean, optimality gap, probability of improvement) with
   bootstrap intervals, learning-curve aggregation, `episodeCurve` (the mean return per bin of environment steps on a grid
   shared by runs; an empty bin repeats the one before it or is `NaN`).
