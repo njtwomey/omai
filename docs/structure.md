@@ -5968,6 +5968,9 @@ the distance-based ones take a `metric` from `distances` (or `'precomputed'`, th
   `singleLinkageTree`, `cutTree`, `copheneticDistances`,
   `copheneticCorrelation`, `dendrogram`; BIRCH as a CF-tree in an arena (`birchAlgorithm` inserts one row per step,
   node splits and the chain of leaves as scikit-learn's); estimators `agglomerativeClustering` and `birch`.
+- `k-prototypes.ts`: `kPrototypesAlgorithm` (Huang 1998: assign and update as alternate steps, means and modes,
+  `prototypeGamma`), `kPrototypes` and `kModes`. `consensus.ts`: consensus clustering (`consensusAlgorithm`, one
+  resample per step; `coAssociation`, `consensusClustering`, `consensusSweep` with the ambiguity and the area).
 - `medoids.ts`: PAM (`pamAlgorithm`: the BUILD steps, then the best swap per step), CLARA (`claraAlgorithm`: PAM on a
   random sample per step), `kMedoids`. `fuzzy.ts`: `fuzzyCMeansAlgorithm`, `fuzzyMemberships`, `fuzzyCMeans`.
 - `spectral.ts`: the assembly over `graph/spectral.ts` (`affinityMatrix`, `spectralClusteringEmbedding`,
@@ -6049,8 +6052,10 @@ thin SVD with scikit-learn's sign convention, projection and reconstruction.
   the fitted values; `identity` or `covariance` (canonical) weighting of the outputs, an optional ridge; the Eckart-Young
   excess error is tested). oracle: `decomposition/rank_regression`.
 - `probabilistic.ts`: `probabilisticPca` (closed form from the SVD), `factorAnalysisAlgorithm` (scikit-learn's SVD-based
-  maximum-likelihood iteration, one per step), `factorAnalysis` with varimax and quartimax (`rotateLoadings`),
-  `latentVerbs` and `latentCovariance`. `random-projection.ts`: `randomProjection` (Gaussian and sparse, the
+  maximum-likelihood iteration, one per step), `factorAnalysis` with varimax and quartimax (`rotateLoadings`) or the
+  oblique rotations, `latentVerbs` and `latentCovariance`. `oblique-rotation.ts`: `obliqueRotation` (promax, oblimin and
+  geomin: pattern, structure and factor correlation) and `obliqueRotationAlgorithm` (one gradient-projection step, or one
+  varimax sweep and the target step of promax). oracle: `decomposition/oblique_rotation` against statsmodels. `random-projection.ts`: `randomProjection` (Gaussian and sparse, the
   Johnson-Lindenstrauss dimension, a distortion report).
 - `lda.ts`: latent Dirichlet allocation by variational Bayes (Hoffman et al. 2010) with scikit-learn's E-step, M-step,
   online weight, bound and perplexity: `ldaAlgorithm` (one EM update per step: the whole corpus in batch mode, one
@@ -6362,6 +6367,10 @@ precisions for every covariance type and compares the parameters, responsibiliti
 AIC (`mixture/gaussian_estimator` fixture)
 (params), declared in the schema. The estimator factories, the Bayesian mixture, component selection and the density
 helpers stay parked. The golden keeps its fixture under `methods/mixture/gaussian`.
+- `discriminant.ts`: mixture discriminant analysis (Hastie and Tibshirani 1996): `mixtureDiscriminantAlgorithm` (one EM
+  round per step) and the classifier `mixtureDiscriminant` (pooled, per-class or per-subclass covariance,
+  `subclassProba`). oracle: `mixture/discriminant` against scikit-learn's tied `GaussianMixture` per class, scipy's
+  normal densities and linear discriminant analysis.
 - `experts.ts`: the mixture of linear experts (Jacobs and Jordan) by EM: `mixtureOfExpertsAlgorithm(x, y, { nExperts,
 ... }, key)` has a softmax gate of linear functions with a bias (the last expert's row held at zero) over
   linear-Gaussian experts, each with its own noise variance. The E-step is the posterior responsibility of each expert

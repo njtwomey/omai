@@ -2820,6 +2820,15 @@
       "cases": 84
     },
     {
+      "fixture": "mixture/discriminant.json",
+      "source": "oracle/cases/mixture/discriminant.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1"
+      },
+      "cases": 3
+    },
+    {
       "fixture": "mixture/gaussian_estimator.json",
       "source": "oracle/cases/mixture/gaussian_estimator.py",
       "reference": {

@@ -52,6 +52,19 @@ export const cases: readonly ObservableCase[] = [
     steps: 100,
     failure: failureFixture(() => M.mixtureOfExpertsAlgorithm(x, mul(y, 1e200), { nExperts: 2 }, key(0))),
   }),
+  solverCase('mixtureDiscriminantAlgorithm', () => M.mixtureDiscriminantAlgorithm(x, group, { subclasses: 2 }), {
+    steps: 100,
+    failure: failureFixture(() => M.mixtureDiscriminantAlgorithm(huge, group, { subclasses: 2 })),
+  }),
+  estimatorCase(
+    'mixtureDiscriminant',
+    () => M.mixtureDiscriminant.with({ subclasses: 2 }),
+    { x, y: group },
+    {
+      steps: 100,
+      failure: failureFixture(() => M.mixtureDiscriminantAlgorithm(huge, group, { subclasses: 2 })),
+    },
+  ),
   estimatorCase('gaussianMixture', () => M.gaussianMixture.with({ nComponents: 2 }), { x }, { steps: 100 }),
   estimatorCase(
     'gaussianMixture:diag',
