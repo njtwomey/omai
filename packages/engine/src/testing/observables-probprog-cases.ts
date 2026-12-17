@@ -26,7 +26,7 @@ import {
   solverCase,
 } from '../lib/trace/index.ts'
 
-const { inference, models, validation } = pp
+const { inference, models, sbi, validation } = pp
 const Y = [0.3, -1.2, 2.1, 0.8]
 // A mean under four observations; `first` replaces the first of them.
 const mean = (first: number) => () => {
@@ -372,7 +372,23 @@ const messages: readonly ObservableCase[] = [
   ),
 ]
 
+// A simulator problem of one parameter and two observations; `factor` not finite breaks the simulator.
+const simulated = (factor: number) =>
+  sbi.simulatorProblem({
+    priors: { m: normal(0, 1) },
+    simulate: (t, k) => mul(add(t, noise(k, [t.shape[0] ?? 0, 2])), factor),
+  })
+
 const wrapped: readonly ObservableCase[] = [
+  methodRow(
+    'trainer',
+    'neuralPosteriorMethod',
+    (p: ReturnType<typeof simulated>) => sbi.neuralPosteriorMethod(p, { observed: [0.5, 0.2] }),
+    simulated(1),
+    simulated(Number.NaN),
+    { simulations: 100, width: 8, checkEvery: 2 },
+    { steps: 6 },
+  ),
   // The record of a GAM method is the record of the method it wraps (HMC here) and the fit; its failures are that method's.
   methodRow(
     'simulation',

@@ -136,6 +136,7 @@ export const moduleLoaders: Readonly<Record<string, ModuleLoader>> = {
   'omai-engine/probprog/model/dists': () => import('omai-engine/probprog/model/dists'),
   'omai-engine/probprog/model/factor-graph': () => import('omai-engine/probprog/model/factor-graph'),
   'omai-engine/probprog/models': () => import('omai-engine/probprog/models'),
+  'omai-engine/probprog/sbi': () => import('omai-engine/probprog/sbi'),
   'omai-engine/probprog/validation': () => import('omai-engine/probprog/validation'),
   'omai-engine/probprog/validation/references': () => import('omai-engine/probprog/validation/references'),
   'omai-engine/probprog/variational': () => import('omai-engine/probprog/variational'),

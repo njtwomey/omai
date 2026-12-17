@@ -3942,8 +3942,8 @@ unchanged and is one way in, not the only one: there is no universal entry point
 engine (and the algorithms beside them) is also an inference method of its own in `inference/`, with its own knobs, typed
 tape, capability check, budget and anytime snapshots, which the user chooses; message passing (EP, VMP) lives in its
 own domain, `message-passing/` (4.32a), and runs on a spec through `model/factors.ts`. Adding an engine is adding a file
-to `engines/` (inlined into `omai-engine/probprog`), a variational estimator or guide is one entry of the tables of `variational/registry`; the folders `model/`, `inference/`, `models/` and `validation/` are
-namespaces (`omai-engine/probprog/model`, `/inference`, `/models`, `/validation`, with `/model/dists`). The handler stack
+to `engines/` (inlined into `omai-engine/probprog`), a variational estimator or guide is one entry of the tables of `variational/registry`; the folders `model/`, `inference/`, `models/`, `sbi/` and `validation/`
+are namespaces (`omai-engine/probprog/model`, `/inference`, `/models`, `/sbi`, `/validation`, with `/model/dists`). The handler stack
 (`_stack.ts`) is internal bookkeeping like the transform depth of `autodiff`: pushed and popped by try/finally around one
 call, empty whenever no program runs.
 
@@ -4433,6 +4433,20 @@ library code with no clock and no file system.
   `docs/probprog/results/`, each with the commit, date, seed, budgets and time. It is not part of `make verify` or
   `make check`: re-run it when the probprog, sampling or message-passing code changes and commit the tables (`--check`
   lists the stale ones).
+
+**Simulation-based inference (`sbi/`, `omai-engine/probprog/sbi`).** A posterior from a prior and a simulator, with no
+likelihood. Check: the exact posteriors of Gaussian and beta-Bernoulli simulators, simulation-based calibration and
+expected coverage.
+- `problem.ts`: `SimulatorProblem` (names, supports, prior draws, one observation per row of parameters),
+  `simulatorProblem` (independent priors and a vectorised simulator), `programSimulator` (a program's latent sites as
+  parameters and its observed sites as the observation), `simulatePairs`.
+- `heads.ts`: `posteriorHeads`, the families of the posterior as one slot: a Gaussian, or a mixture density network,
+  with full or diagonal covariances.
+- `npe.ts`: neural posterior estimation. `neuralPosteriorMethod` steps a minibatch at a time (parameters scaled and,
+  when bounded, unconstrained; optimiser, schedule, clipping and early stopping on held-out pairs), with the loss, the
+  held-out loss, the gradient norm and the posterior at an observed `x` on the tape; `neuralPosteriorOf` reads a state
+  as a posterior for any observation, `neuralPosterior` is the one call.
+- `calibration.ts`: `sbcOfPosterior` (the simulator and fit `sbc` and `sbcMethod` take) and `expectedCoverage`.
 
 **Benchmark models (`models/`, `omai-engine/probprog/models`).** Models with truth, written as specs where the spec layer
 can say them. `benchmark.ts`: `BenchmarkModel` (a spec or program, title, description, tags, references, a seeded data
