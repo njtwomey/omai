@@ -221,7 +221,7 @@ const doneOf =
 const reasonOf =
   (budget: number) =>
   (s: BestArmState, _t: number, status: RunStatus): string | undefined => {
-    if (status === 'diverged') return 'a reward is not a number'
+    if (status === 'diverged') return "an arm's rewards have no sum: one is not a number, or both infinities were paid"
     if (status === 'completed') return `arm ${s.recommendation} is recommended after ${s.pulls} pulls`
     return status === 'stopped' ? `the budget of ${budget} pulls is spent with no arm recommended` : undefined
   }
