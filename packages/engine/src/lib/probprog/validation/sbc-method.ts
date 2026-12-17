@@ -27,8 +27,8 @@ import { type SbcOptions, type SbcResult, sbcReplication, sbcSummary } from './s
 export interface SbcState {
   readonly ranks: Record<string, number[]>
   readonly done: number
-  /** True when a replication drew a true value or a posterior draw that is not a finite number: its rank means nothing. */
-  readonly lost?: boolean
+  /** The replications with a true value or a posterior draw that is not a finite number: their ranks mean nothing. */
+  readonly lost?: number
 }
 
 /** What {@link sbcMethod} takes: the simulator and the fit of {@link sbc}, and how many replications it may take. */
@@ -111,15 +111,15 @@ export function sbcMethod<D>(options: SbcMethodOptions<D>): SbcMethod {
       init: () => ({ ranks: {}, done: 0 }),
       step: (state, ctx) => {
         const ranks: Record<string, number[]> = { ...state.ranks }
-        let lost = state.lost === true
+        let bad = false
         const simulate: typeof options.simulate = (k) => {
           const sim = options.simulate(k)
-          lost ||= !Object.values(sim.truth).every((v) => Number.isFinite(v))
+          bad ||= !Object.values(sim.truth).every((v) => Number.isFinite(v))
           return sim
         }
         const fit: typeof options.fit = (data, k) => {
           const draws = options.fit(data, k)
-          lost ||= !Object.values(draws).every((d) => Array.prototype.every.call(d, Number.isFinite))
+          bad ||= !Object.values(draws).every((d) => Array.prototype.every.call(d, Number.isFinite))
           return draws
         }
         for (const [q, rank] of Object.entries(
@@ -127,15 +127,27 @@ export function sbcMethod<D>(options: SbcMethodOptions<D>): SbcMethod {
         ))
           ranks[q] = [...(ranks[q] ?? []), rank]
         ctx.log('sbc/replications', state.done + 1)
-        return { ranks, done: state.done + 1, ...(lost ? { lost } : {}) }
+        const lost = (state.lost ?? 0) + (bad ? 1 : 0)
+        return { ranks, done: state.done + 1, ...(lost > 0 ? { lost } : {}) }
       },
-      done: (state) => (state.lost === true ? 'diverged' : state.done >= total ? 'completed' : undefined),
+      // One dataset the fit failed on does not end the calibration: it runs to the end and is then diverged. It stops
+      // early only when none of the replications up to the first result (the tenth) was good.
+      done: (state) => {
+        const over = state.done >= total
+        const lost = state.lost ?? 0
+        if (lost > 0 && (over || (lost === state.done && lost >= 10))) return 'diverged'
+        return over ? 'completed' : undefined
+      },
       reason: (state, _t, status) =>
         status === 'diverged'
-          ? `replication ${state.done} has a true value or a posterior draw that is not a finite number`
+          ? `${state.lost} of ${state.done} replications have a true value or a posterior draw that is not a finite number`
           : `the ${state.done} replications asked for were run`,
       serialise: (state) =>
-        ({ ranks: state.ranks, done: state.done, ...(state.lost === true ? { lost: true } : {}) }) as unknown as Json,
+        ({
+          ranks: state.ranks,
+          done: state.done,
+          ...(state.lost === undefined ? {} : { lost: state.lost }),
+        }) as unknown as Json,
       deserialise: (json) => json as unknown as SbcState,
     }),
     contract: channelSources(sbcChannels),
