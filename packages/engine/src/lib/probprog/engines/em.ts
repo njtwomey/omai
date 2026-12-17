@@ -37,7 +37,15 @@ import {
   type Value,
   where,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, toleranceStop } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  toleranceStop,
+} from '../../trace/index.ts'
 import { enumeratedMarginals, factorMarginals, type NamedFactor, nameLike, traceFactors } from '../_contract.ts'
 import { shiftedCategorical } from '../_discrete.ts'
 import { unexpanded } from '../_expand.ts'
@@ -572,6 +580,26 @@ function unflatten<D>(
   return out
 }
 
+/** What {@link emAlgorithm} writes. */
+export interface EmRunChannels {
+  readonly objective: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link emAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { emRunChannels } from 'omai-engine/probprog/engines'
+ * Object.keys(emRunChannels) // => ['objective', 'change']
+ * ```
+ */
+export const emRunChannels: ChannelTable<EmRunChannels> = {
+  objective: stepChannels.real('log p(x, estimates), latent sites marginalised', 'higher'),
+  change: stepChannels.real('how much the objective moved in the iteration, relative to its size', 'lower'),
+}
+
 /**
  * Expectation maximisation for programs with discrete or linear-Gaussian latent sites, as a traced algorithm (one step
  * per iteration): the E-step sums the discrete sites out exactly (posterior marginals by differentiating the
@@ -605,7 +633,11 @@ function unflatten<D>(
  * runAlgorithm(emAlgorithm(gmm, undefined), { seed: 0, maxSteps: 50 }).status // => 'converged'
  * ```
  */
-export function emAlgorithm<D = void>(model: Model<D>, data: D, options: EmOptions = {}): Algorithm<EmState> {
+export function emAlgorithm<D = void>(
+  model: Model<D>,
+  data: D,
+  options: EmOptions = {},
+): Algorithm<EmState, keyof EmRunChannels> {
   return emParts(model, data, options).algorithm
 }
 
@@ -628,12 +660,12 @@ function emParts<D = void>(
     schema: channels({
       metrics: {
         objective: {
-          description: 'log p(x, estimates), latent sites marginalised',
+          description: emRunChannels.objective.description,
           direction: 'higher',
           quantity: 'objective',
         },
         change: {
-          description: 'how much the objective moved in the iteration, relative to its size',
+          description: emRunChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },

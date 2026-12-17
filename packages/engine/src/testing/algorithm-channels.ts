@@ -7,6 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { OmaiError } from '../lib/base/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -71,9 +72,30 @@ function written(run: Run): string[] {
   return [...new Set(names)].sort()
 }
 
-/** A state as data, for comparing two runs: as the algorithm saves it when it does (a queue is not plain data). */
-const saved = (algorithm: Algorithm<unknown>, state: unknown): unknown =>
-  algorithm.serialise?.(state) ?? stateToJson(state)
+/**
+ * A value with its class instances as plain objects and its functions by no identity: two runs make their own closures.
+ */
+const fields = (x: unknown): unknown => {
+  if (typeof x === 'function') return 'a function'
+  if (x === null || typeof x !== 'object' || ArrayBuffer.isView(x)) return x
+  if (Array.isArray(x)) return x.map(fields)
+  if (x instanceof Map || x instanceof Set) return [...x].map(fields)
+  return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, fields(v)]))
+}
+
+/**
+ * A state as data, for comparing two runs: as the algorithm saves it when it does (a queue is not plain data). A state
+ * that holds class instances and is saved by nothing is compared field by field.
+ */
+const saved = (algorithm: Algorithm<unknown>, state: unknown): unknown => {
+  if (algorithm.serialise !== undefined) return algorithm.serialise(state)
+  try {
+    return stateToJson(state)
+  } catch (error) {
+    if (error instanceof OmaiError) return fields(state)
+    throw error
+  }
+}
 
 /**
  * Hold every row to the channels its table lists.

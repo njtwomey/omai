@@ -41,7 +41,15 @@ import {
   type Value,
   zeros,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+} from '../../trace/index.ts'
 import { enumeratedMarginals, traceFactors } from '../_contract.ts'
 import { unravel } from '../_discrete.ts'
 import { unexpanded } from '../_expand.ts'
@@ -407,6 +415,24 @@ function draw(key: Key, logits: readonly number[]): number {
   )
 }
 
+/** What {@link gibbsAlgorithm} writes. */
+export interface GibbsRunChannels {
+  readonly logJoint: RealSteps
+}
+
+/**
+ * The channels of {@link gibbsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gibbsRunChannels } from 'omai-engine/probprog/engines'
+ * Object.keys(gibbsRunChannels) // => ['logJoint']
+ * ```
+ */
+export const gibbsRunChannels: ChannelTable<GibbsRunChannels> = {
+  logJoint: stepChannels.real('log density of the current state'),
+}
+
 /**
  * Gibbs sampling on a program as a traced algorithm (one sweep per step): each discrete site is drawn from its exact
  * conditional by enumeration (elementwise for plated sites), each continuous site with a conjugate conditional
@@ -431,7 +457,11 @@ function draw(key: Key, logits: readonly number[]): number {
  * runAlgorithm(gibbsAlgorithm(model, undefined), { seed: 0, maxSteps: 5 }).steps // => 5
  * ```
  */
-export function gibbsAlgorithm<D = void>(model: Model<D>, data: D, options: GibbsOptions = {}): Algorithm<GibbsState> {
+export function gibbsAlgorithm<D = void>(
+  model: Model<D>,
+  data: D,
+  options: GibbsOptions = {},
+): Algorithm<GibbsState, keyof GibbsRunChannels> {
   let blocks: Block[] = []
   const collapseOn = options.collapse ?? true
   const width = options.sliceWidth ?? 1
@@ -460,7 +490,7 @@ export function gibbsAlgorithm<D = void>(model: Model<D>, data: D, options: Gibb
   return {
     name: 'gibbs',
     config: { collapse: collapseOn, sliceWidth: width } as Json,
-    schema: channels({ metrics: { logJoint: { description: 'log density of the current state' } } }),
+    schema: channels({ metrics: { logJoint: { description: gibbsRunChannels.logJoint.description } } }),
     init: (key) => {
       const a = analyse(model, data, { key: foldIn(key, 0) })
       if (a.discrete.unbounded.length > 0)
@@ -544,7 +574,9 @@ export function gibbsAlgorithm<D = void>(model: Model<D>, data: D, options: Gibb
     // +Infinity is not a loss: a draw can sit on a pole of the density (a small gamma rate drawn as exactly 0).
     done: (s) => (Number.isNaN(s.logJoint) ? 'diverged' : undefined),
     reason: (s) => `the log density of the state is ${s.logJoint}`,
-    observe: (s) => ({ metrics: Number.isFinite(s.logJoint) ? { logJoint: s.logJoint } : {} }),
+    observe: (s): ObservationOf<GibbsRunChannels> => ({
+      metrics: Number.isFinite(s.logJoint) ? { logJoint: s.logJoint } : {},
+    }),
   }
 }
 

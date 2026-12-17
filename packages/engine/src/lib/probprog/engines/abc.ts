@@ -44,7 +44,16 @@ import {
   where,
   zeros,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, toleranceStop } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  toleranceStop,
+} from '../../trace/index.ts'
 import { maskedLogProb } from '../_contract.ts'
 import type { ProgramAnalysis } from '../analysis.ts'
 import { type LatentLayout, latentLayout, packLatents } from '../density.ts'
@@ -295,6 +304,28 @@ export interface AbcSmcOptions {
   readonly summary?: SummaryStatistics
 }
 
+/** What {@link abcSmcAlgorithm} writes. */
+export interface AbcSmcRunChannels {
+  readonly epsilon: RealSteps
+  readonly acceptance: RealSteps
+  readonly ess: RealSteps
+}
+
+/**
+ * The channels of {@link abcSmcAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { abcSmcRunChannels } from 'omai-engine/probprog/engines'
+ * Object.keys(abcSmcRunChannels) // => ['epsilon', 'acceptance', 'ess']
+ * ```
+ */
+export const abcSmcRunChannels: ChannelTable<AbcSmcRunChannels> = {
+  epsilon: stepChannels.real('the tolerance of the generation', 'lower'),
+  acceptance: stepChannels.real('fraction of simulations accepted'),
+  ess: stepChannels.real('effective sample size of the population'),
+}
+
 /**
  * ABC-SMC (Toni et al. 2009; Beaumont et al. 2009, population Monte Carlo ABC) as a traced algorithm, one step per
  * generation: perturb particles drawn from the previous population with a Gaussian kernel of twice their weighted
@@ -322,7 +353,7 @@ export function abcSmcAlgorithm<D = void>(
   model: Model<D>,
   data: D,
   options: AbcSmcOptions = {},
-): Algorithm<AbcSmcState> {
+): Algorithm<AbcSmcState, keyof AbcSmcRunChannels> {
   const P = options.numParticles ?? 500
   const q = options.quantile ?? 0.5
   const minEps = options.minEpsilon ?? 0
@@ -364,9 +395,9 @@ export function abcSmcAlgorithm<D = void>(
     config: { numParticles: P, quantile: q, minEpsilon: minEps, minAcceptance: minAcc } as Json,
     schema: channels({
       metrics: {
-        epsilon: { description: 'the tolerance of the generation', direction: 'lower' },
-        acceptance: { description: 'fraction of simulations accepted' },
-        ess: { description: 'effective sample size of the population' },
+        epsilon: { description: abcSmcRunChannels.epsilon.description, direction: 'lower' },
+        acceptance: { description: abcSmcRunChannels.acceptance.description },
+        ess: { description: abcSmcRunChannels.ess.description },
       },
     }),
     init: (key) => {
@@ -471,7 +502,7 @@ export function abcSmcAlgorithm<D = void>(
         ? toleranceStop('the tolerance of the generation fell to its minimum', state.epsilon, minEps)
         : toleranceStop('the acceptance rate fell below its minimum', state.acceptance, minAcc)
     },
-    observe: (state) => ({
+    observe: (state): ObservationOf<AbcSmcRunChannels> => ({
       metrics: {
         epsilon: Number.isFinite(state.epsilon) ? state.epsilon : -1,
         acceptance: state.acceptance,
