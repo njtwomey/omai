@@ -361,3 +361,35 @@ describe('decoding records', () => {
     expect(emitted.slice(0, r.generated.length)).toEqual([...r.generated])
   })
 })
+
+describe('a token with no log-probability', () => {
+  // Token 1 is followed by a row with no number in it, token 2 by an ordinary one.
+  const lm = bigramLanguageModel([
+    [-9, 0, 0],
+    [Number.NaN, 0, 0],
+    [-9, 1, 0],
+  ])
+
+  it('is no candidate of a beam search, which carries on with the others and counts them', () => {
+    const rec = recorder()
+    const run = runAlgorithm(beamSearchAlgorithm(lm, [0], { beamWidth: 2, maxNewTokens: 3, eosId: null }), {
+      maxSteps: 3,
+      tracer: rec,
+    })
+    expect(run.status).toBe('completed')
+    expect(run.state.live[0]?.generated[0]).toBe(2)
+    expect(run.state.tally.nan).toBeGreaterThan(0)
+    expect(run.state.tally.succeeded).toBeGreaterThan(0)
+    const end = rec.run().events.find((e) => e.type === 'end')
+    expect(end?.type === 'end' ? end.reason : '').toContain('gave a value that is not a number')
+  })
+
+  it('ends the run diverged only when no token had one', () => {
+    const none = bigramLanguageModel([
+      [Number.NaN, 0],
+      [0, Number.NaN],
+    ])
+    const run = runAlgorithm(beamSearchAlgorithm(none, [0], { maxNewTokens: 3, eosId: null }), { maxSteps: 3 })
+    expect([run.status, run.state.tally.succeeded]).toEqual(['diverged', 0])
+  })
+})

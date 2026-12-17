@@ -5,6 +5,7 @@ import {
   alphaBeta,
   alphaBetaAlgorithm,
   expectimax,
+  type Game,
   mcts,
   mctsAlgorithm,
   minimax,
@@ -142,5 +143,34 @@ describe('Monte Carlo tree search', () => {
       seed: 2,
     })
     expect(rollout.simulations).toBe(100)
+  })
+})
+
+describe('a playout of a game whose value is not a number', () => {
+  // From the root, 'a' ends at once with no value and 'b' ends with a win.
+  const fork = (lost: number): Game<string, string> => ({
+    initial: 'root',
+    player: () => 'MAX',
+    actions: (s) => (s === 'root' ? ['a', 'b'] : []),
+    result: (_s, a) => a,
+    isTerminal: (s) => s !== 'root',
+    utility: (s) => (s === 'a' ? Number.NaN : lost),
+  })
+
+  it('is not backed up, and is counted', () => {
+    const rec = recorder()
+    const r = mcts(fork(1), 'root', { simulations: 30, seed: 0, tracer: rec })
+    expect([r.action, r.simulations]).toEqual(['b', 30])
+    expect(r.values.every((v) => !Number.isNaN(v))).toBe(true)
+    expect(r.tally.nan).toBeGreaterThan(0)
+    expect(r.tally.succeeded + r.tally.nan).toBe(30)
+    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'completed' })
+  })
+
+  it('ends the run diverged only when no playout gave a number', () => {
+    const rec = recorder()
+    const r = mcts(fork(Number.NaN), 'root', { simulations: 30, seed: 0, tracer: rec })
+    expect(r.tally).toEqual({ succeeded: 0, nan: 30 })
+    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'diverged' })
   })
 })

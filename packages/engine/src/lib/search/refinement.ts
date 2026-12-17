@@ -10,9 +10,11 @@ import { BinaryHeap } from '../graph/index.ts'
 import { metricFunction } from '../numerics/geometry/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   type ChannelTable,
   type CountSteps,
   channels,
+  noneScored,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
@@ -20,6 +22,7 @@ import {
   stepChannel,
   stepChannels,
   type TraceSchema,
+  tallyOf,
   valueTypes,
 } from '../trace/index.ts'
 import { type SearchRunOptions, type StateKey, stateKeyOf } from './problem.ts'
@@ -219,6 +222,8 @@ export interface RefinementResult<P> {
   readonly expanded: number
   /** Patterns whose quality was computed. */
   readonly evaluated: number
+  /** Patterns whose quality was computed, by whether it was a number (a NaN one is passed over). */
+  readonly tally: CandidateTally
   /** Patterns not refined because their optimistic estimate could not beat the result set. */
   readonly pruned: number
 }
@@ -229,6 +234,8 @@ export interface RefinementState<P> {
   readonly threshold: number
   readonly expanded: number
   readonly evaluated: number
+  /** The patterns evaluated, by whether their quality was a number: a NaN one is not a result and enters no beam. */
+  readonly tally: CandidateTally
   readonly pruned: number
   readonly frontier: number
   readonly done: boolean
@@ -260,14 +267,13 @@ interface Internal<P> extends RefinementState<P> {
   threshold: number
   expanded: number
   evaluated: number
+  tally: CandidateTally
   pruned: number
   frontier: number
   done: boolean
   current: string | null
   readonly results: TopK<P>
   readonly seen: Set<StateKey>
-  /** Whether some pattern's quality was not a number. */
-  undefinedQuality: boolean
   readonly stack: Entry<P>[]
   readonly heap: BinaryHeap<Entry<P>>
   beam: Entry<P>[]
@@ -298,7 +304,7 @@ function refinementEngine<P>(
   const visit = (s: Internal<P>, pattern: P, depth: number): Entry<P> => {
     const quality = problem.quality(pattern)
     s.evaluated += 1
-    if (Number.isNaN(quality)) s.undefinedQuality = true
+    s.tally = tallyOf([quality], s.tally)
     if (quality >= minQuality && (depth > 0 || options.includeRoot === true)) {
       const coverage = problem.coverage?.(pattern)
       s.results.add({ pattern, quality, depth, ...(coverage === undefined ? {} : { coverage }) })
@@ -340,10 +346,10 @@ function refinementEngine<P>(
         threshold: Number.NEGATIVE_INFINITY,
         expanded: 0,
         evaluated: 0,
+        tally: tallyOf([]),
         pruned: 0,
         frontier: 0,
         done: false,
-        undefinedQuality: false,
         current: null,
         results: new TopK<P>(k, options.maxSimilarity === undefined ? {} : { maxSimilarity: options.maxSimilarity }),
         seen: new Set([key(problem.root)]),
@@ -384,7 +390,10 @@ function refinementEngine<P>(
           if (!promising(s, e)) continue
           for (const c of children(s, e)) level.push(visit(s, c, e.depth + 1))
         }
-        s.beam = level.sort((a, b) => b.quality - a.quality || a.seq - b.seq).slice(0, width)
+        s.beam = level
+          .filter((e) => !Number.isNaN(e.quality))
+          .sort((a, b) => b.quality - a.quality || a.seq - b.seq)
+          .slice(0, width)
         if (s.beam.length === 0) s.done = true
       }
       sync(s)
@@ -392,14 +401,13 @@ function refinementEngine<P>(
     },
     done: (s) => {
       if (!(s.done || s.expanded >= maxExpansions)) return undefined
-      // One quality of 0/0 among numbers is passed over; a search that could keep nothing for that reason has failed.
-      if (s.undefinedQuality && s.results.items.length === 0) return 'diverged'
+      // Finishing is not finding: with no quality that is a number there is no answer.
+      if (noneScored(s.tally)) return 'diverged'
       return s.done ? 'converged' : 'stopped'
     },
-    reason: (_s, _t, status) => {
-      if (status === 'diverged') return 'no pattern has a quality that is a number'
-      return status === 'stopped' ? `maximum number of expansions (${maxExpansions}) reached` : undefined
-    },
+    tally: (s) => s.tally,
+    reason: (_s, _t, status) =>
+      status === 'stopped' ? `maximum number of expansions (${maxExpansions}) reached` : undefined,
     observe: (s): ObservationOf<RefinementChannels> => ({
       metrics: {
         // Until k patterns are held there is no quality to beat, and until one is held there is no best.
@@ -431,6 +439,7 @@ function runRefinement<P>(algorithm: Algorithm<Internal<P>>, options: Refinement
     top: state.top,
     expanded: state.expanded,
     evaluated: state.evaluated,
+    tally: state.tally,
     pruned: state.pruned,
   }
 }

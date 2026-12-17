@@ -816,6 +816,9 @@ function gridReductionRun<F extends Fitted>(
   const w = options.constraintWeight ?? 0.5
   const key = options.key ?? makeKey(0)
   const dim = m.basis.length
+  // One group leaves no constraint to price: the grid would be a single empty vector, however far it is refined.
+  if (dim === 0)
+    throw new OmaiError('value', 'gridReduction: the data hold one group; the constraint needs two or more')
   let units = Math.max(0, Math.floor((size / 2 ** dim) ** (1 / dim) - 1))
   let grid = integerGrid(dim, units)
   while (grid.length < size) grid = integerGrid(dim, ++units)
@@ -894,6 +897,7 @@ function gridReductionRun<F extends Fitted>(
  * @param data - Features, binary labels and group indices.
  * @param options - Constraint, grid size, bound, constraint weight and key.
  * @returns The algorithm, one step per grid point.
+ * @throws OmaiError `value` for data with a single group.
  * @concept algorithmic-fairness
  * @index algorithm Fair classification over a grid of multipliers.
  * @example
@@ -932,6 +936,7 @@ export function gridReductionAlgorithm(
  * @param data - Features, binary labels and group indices.
  * @param options - Constraint, grid size, bound, constraint weight and key.
  * @returns The classifiers with their multipliers, error and violation, the best marked.
+ * @throws OmaiError `value` for data with a single group.
  * @concept algorithmic-fairness
  * @index function Fair classification by a grid of multipliers, a port of fairlearn's GridSearch.
  * @example

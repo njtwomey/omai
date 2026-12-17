@@ -147,3 +147,43 @@ describe('genetic programming', () => {
     expect(evaluateTree(r.best, set.functions, { x: 4 })).toBeCloseTo(60, 9)
   })
 })
+
+describe('a genome whose fitness is not a number', () => {
+  // OneMax on the genomes that start with 0; one that starts with 1 has no fitness.
+  const fitness = (g: readonly number[]): number => (g[0] === 1 ? Number.NaN : g.reduce((a, b) => a + b, 0))
+  const none = (): number => Number.NaN
+
+  it('is never a parent or an elite of a genetic algorithm, and is counted', () => {
+    for (const selection of ['tournament', 'roulette', 'rank', 'universal'] as const) {
+      const rec = recorder()
+      const r = geneticAlgorithm(bitStrings(8), fitness, { selection, generations: 30, seed: 0, tracer: rec })
+      expect(r.best[0]).toBe(0)
+      expect(r.fitness).toBe(fitness(r.best))
+      expect(r.tally.nan).toBeGreaterThan(0)
+      expect(r.tally.succeeded + r.tally.nan).toBe(r.evaluations)
+      const end = rec.run().events.find((e) => e.type === 'end')
+      expect(end).toMatchObject({ status: 'completed' })
+      expect(end?.type === 'end' ? end.reason : '').toContain('gave a value that is not a number')
+    }
+  })
+
+  it('is left out of the survivors of an evolution strategy', () => {
+    const bowl = (x: readonly number[]): number => ((x[0] ?? 0) < 0 ? Number.NaN : -(((x[0] ?? 0) - 1) ** 2))
+    for (const plus of [true, false]) {
+      const r = evolutionStrategy(bowl, [-0.5], { plus, generations: 60, seed: 0 })
+      expect(r.best.x[0]).toBeCloseTo(1, 2)
+      expect(r.tally.nan).toBeGreaterThan(0)
+    }
+  })
+
+  it('ends a run diverged only when no genome had a fitness', () => {
+    const rec = recorder()
+    const bits = geneticAlgorithm(bitStrings(8), none, { generations: 5, seed: 0, tracer: rec })
+    const rec2 = recorder()
+    const real = evolutionStrategy(none, [0], { generations: 5, seed: 0, tracer: rec2 })
+    expect([bits.fitness, bits.tally.succeeded, real.tally.succeeded]).toEqual([Number.NaN, 0, 0])
+    for (const run of [rec, rec2]) {
+      expect(run.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'diverged' })
+    }
+  })
+})

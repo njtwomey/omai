@@ -5,11 +5,12 @@
  * neighbourhoods for permutations and bit strings, and local search over any configuration space.
  */
 
-import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
+import { beats, type Json, nanArgmaxOf, OmaiError } from '../base/index.ts'
 import { Generator, type Key } from '../random/index.ts'
 import { type Space, type SpaceValue, sample, neighbours as spaceNeighbours } from '../space/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   type ChannelTable,
   type CountSteps,
   channels,
@@ -20,6 +21,7 @@ import {
   stepChannel,
   stepChannels,
   type TraceSchema,
+  tallyOf,
   valueTypes,
 } from '../trace/index.ts'
 import { type SearchRunOptions, type StateKey, stateKeyOf } from './problem.ts'
@@ -52,6 +54,11 @@ export interface LocalSearchResult<S> {
   readonly iterations: number
   /** Calls of `value`. */
   readonly evaluations: number
+  /**
+   * The states evaluated, by whether their value was a number. A NaN one is never the best. A local beam search whose
+   * problem has a goal holds one only when it has too few numbered states to fill the beam; no other search moves to one.
+   */
+  readonly tally: CandidateTally
   /** The current value after each iteration (the start first). */
   readonly history: readonly number[]
 }
@@ -65,6 +72,7 @@ export interface LocalSearchState<S> {
   readonly bestValue: number
   readonly iterations: number
   readonly evaluations: number
+  readonly tally: CandidateTally
   /** The temperature of simulated annealing (NaN elsewhere). */
   readonly temperature: number
   /** The last move: the candidate's value and whether it was accepted. */
@@ -80,6 +88,7 @@ interface Mutable<S> {
   bestValue: number
   iterations: number
   evaluations: number
+  tally: CandidateTally
   temperature: number
   move: { value: number; accepted: boolean } | null
   history: number[]
@@ -116,8 +125,6 @@ const STUCK: Readonly<Record<string, string>> = {
   tabu: 'every neighbour is tabu, or there is none',
 }
 
-const UNDEFINED_VALUE = 'the value of a state is not a number'
-
 function startState<S>(problem: LocalSearchProblem<S>, key: Key, name: string): S {
   if (problem.initial !== undefined) return problem.initial
   if (problem.random !== undefined) return problem.random(key)
@@ -134,6 +141,7 @@ function begin<S>(problem: LocalSearchProblem<S>, state: S): Mutable<S> {
     bestValue: value,
     iterations: 0,
     evaluations: 1,
+    tally: tallyOf([value]),
     temperature: Number.NaN,
     move: null,
     history: [value],
@@ -144,7 +152,7 @@ function begin<S>(problem: LocalSearchProblem<S>, state: S): Mutable<S> {
 function moveTo<S>(problem: LocalSearchProblem<S>, s: Mutable<S>, next: S, value: number): void {
   s.current = next
   s.value = value
-  if (value > s.bestValue) {
+  if (beats(value, s.bestValue)) {
     s.best = next
     s.bestValue = value
   }
@@ -153,7 +161,9 @@ function moveTo<S>(problem: LocalSearchProblem<S>, s: Mutable<S>, next: S, value
 
 function evaluate<S>(problem: LocalSearchProblem<S>, s: Mutable<S>, state: S): number {
   s.evaluations += 1
-  return problem.value(state)
+  const value = problem.value(state)
+  s.tally = tallyOf([value], s.tally)
+  return value
 }
 
 function pick<T>(rng: Generator, items: readonly T[]): T | undefined {
@@ -206,14 +216,12 @@ function localAlgorithm<S, X>(
       s.history.push(s.value)
       return s
     },
-    done: (s, t) => {
+    done: (s) => {
       if (s.status === 'goal') return 'converged'
-      // After the first step, so that the search has made the move (or found none) that its result reports.
-      if (t > 0 && (Number.isNaN(s.value) || Number.isNaN(s.bestValue))) return 'diverged'
       return s.status === 'running' ? undefined : 'stopped'
     },
+    tally: (s) => s.tally,
     reason: (s, _t, status) => {
-      if (status === 'diverged') return UNDEFINED_VALUE
       if (status !== 'stopped') return undefined
       return s.status === 'frozen' ? 'the temperature reached zero' : STUCK[name]
     },
@@ -231,6 +239,7 @@ function runLocal<S>(algorithm: Algorithm<LocalSearchState<S>>, options: LocalSe
     status: state.status === 'running' ? 'budget' : state.status,
     iterations: state.iterations,
     evaluations: state.evaluations,
+    tally: state.tally,
     history: state.history,
   }
 }
@@ -323,7 +332,7 @@ export function hillClimbingAlgorithm<S>(
           const n = randomNeighbour(problem, s.current, rng)
           if (n === undefined) break
           const v = evaluate(problem, s, n)
-          if (v > s.value) {
+          if (beats(v, s.value)) {
             next = n
             nextValue = v
             break
@@ -332,7 +341,7 @@ export function hillClimbingAlgorithm<S>(
       } else {
         const scored = problem.neighbours(s.current).map((n) => ({ n, v: evaluate(problem, s, n) }))
         if (variant === 'stochastic') {
-          const up = scored.filter((x) => x.v > s.value)
+          const up = scored.filter((x) => beats(x.v, s.value))
           const chosen = pick(rng, up.length > 0 ? up : scored.filter((x) => x.v === s.value && memory.flat < sideways))
           if (chosen !== undefined) {
             next = chosen.n
@@ -347,7 +356,7 @@ export function hillClimbingAlgorithm<S>(
           }
         }
       }
-      const improves = next !== undefined && nextValue > s.value
+      const improves = next !== undefined && beats(nextValue, s.value)
       const sideStep = next !== undefined && nextValue === s.value && memory.flat < sideways
       s.move = next === undefined ? null : { value: nextValue, accepted: improves || sideStep }
       if (next !== undefined && (improves || sideStep)) {
@@ -385,6 +394,7 @@ export interface RestartState<S> {
   readonly restarts: number
   readonly best: LocalSearchResult<S> | null
   readonly evaluations: number
+  readonly tally: CandidateTally
 }
 
 /** What {@link randomRestartHillClimbingAlgorithm} writes. */
@@ -449,7 +459,7 @@ export function randomRestartHillClimbingAlgorithm<S>(
         restarts: { description: randomRestartHillClimbingChannels.restarts.description },
       },
     }),
-    init: () => ({ restarts: 0, best: null, evaluations: 0 }),
+    init: () => ({ restarts: 0, best: null, evaluations: 0, tally: tallyOf([]) }),
     step: (s, ctx) => {
       const fresh = { ...problem, initial: random(ctx.key) }
       const algorithm = hillClimbingAlgorithm(fresh, climb)
@@ -460,20 +470,18 @@ export function randomRestartHillClimbingAlgorithm<S>(
         status: state.status === 'running' ? 'budget' : state.status,
         iterations: state.iterations,
         evaluations: state.evaluations,
+        tally: state.tally,
         history: state.history,
       }
       return {
         restarts: s.restarts + 1,
-        best: s.best === null || r.value > s.best.value ? r : s.best,
+        best: s.best === null || beats(r.value, s.best.value) ? r : s.best,
         evaluations: s.evaluations + r.evaluations,
+        tally: { succeeded: s.tally.succeeded + r.tally.succeeded, nan: s.tally.nan + r.tally.nan },
       }
     },
-    done: (s) => {
-      if (s.best?.status === 'goal') return 'converged'
-      // A best that is not a number is never replaced, so no later restart can be reported.
-      return s.best !== null && Number.isNaN(s.best.value) ? 'diverged' : undefined
-    },
-    reason: (_s, _t, status) => (status === 'diverged' ? UNDEFINED_VALUE : undefined),
+    done: (s) => (s.best?.status === 'goal' ? 'converged' : undefined),
+    tally: (s) => s.tally,
     observe: (s): ObservationOf<RandomRestartHillClimbingChannels> => ({
       metrics: { ...(s.best === null ? {} : { best: s.best.value }), restarts: s.restarts },
     }),
@@ -513,7 +521,7 @@ export function randomRestartHillClimbing<S>(
   const { state } = runAlgorithm(randomRestartHillClimbingAlgorithm(problem, climb), { ...run, maxSteps: restarts })
   const best = state.best
   if (best === null) throw new OmaiError('value', 'randomRestartHillClimbing: restarts must be at least 1')
-  return { ...best, evaluations: state.evaluations }
+  return { ...best, evaluations: state.evaluations, tally: state.tally }
 }
 
 /** A cooling schedule: the temperature at iteration t (0 stops the search). */
@@ -645,7 +653,7 @@ export function simulatedAnnealingAlgorithm<S>(
       }
       const v = evaluate(problem, s, next)
       const delta = v - s.value
-      const accepted = delta > 0 || (rng.uniform([1]).data[0] ?? 1) < Math.exp(delta / T)
+      const accepted = beats(v, s.value) || (rng.uniform([1]).data[0] ?? 1) < Math.exp(delta / T)
       s.move = { value: v, accepted }
       if (accepted) moveTo(problem, s, next, v)
     },
@@ -709,7 +717,7 @@ export function tabuSearchAlgorithm<S>(
       let nextValue = Number.NEGATIVE_INFINITY
       for (const n of problem.neighbours(s.current)) {
         const v = evaluate(problem, s, n)
-        const allowed = !memory.tabu.includes(key(n)) || (aspiration && v > s.bestValue)
+        const allowed = !memory.tabu.includes(key(n)) || (aspiration && beats(v, s.bestValue))
         if (allowed && v > nextValue) {
           next = n
           nextValue = v
@@ -762,6 +770,7 @@ export interface BeamState<S> {
   readonly best: S
   readonly bestValue: number
   readonly evaluations: number
+  readonly tally: CandidateTally
   readonly status: 'running' | LocalStatus
 }
 
@@ -826,7 +835,7 @@ export function localBeamSearchAlgorithm<S>(
       const rng = new Generator(rootKey)
       const states = Array.from({ length: k }, () => startState(problem, rng.nextKey(), 'localBeamSearch'))
       const values = states.map((x) => problem.value(x))
-      const b = argmaxOf(values)
+      const b = Math.max(0, nanArgmaxOf(values))
       const best = states[b] as S
       const s: Mut = {
         states,
@@ -834,6 +843,7 @@ export function localBeamSearchAlgorithm<S>(
         best,
         bestValue: values[b] ?? Number.NEGATIVE_INFINITY,
         evaluations: k,
+        tally: tallyOf(values),
         status: states.some((x) => problem.isGoal?.(x) === true) ? 'goal' : 'running',
       }
       if (s.status === 'goal') s.best = states.find((x) => problem.isGoal?.(x) === true) as S
@@ -851,7 +861,10 @@ export function localBeamSearchAlgorithm<S>(
           seen.add(kn)
           const v = problem.value(n)
           s.evaluations += 1
-          pool.push({ x: n, v })
+          s.tally = tallyOf([v], s.tally)
+          // A neighbour with no value cannot be ranked. A search with a goal keeps it, after every numbered one, so
+          // that a goal beyond it is still reached; a search for the best value passes over it.
+          if (problem.isGoal !== undefined || !Number.isNaN(v)) pool.push({ x: n, v })
           if (problem.isGoal?.(n) === true) {
             s.best = n
             s.bestValue = v
@@ -868,7 +881,9 @@ export function localBeamSearchAlgorithm<S>(
       if (options.stochastic === true) {
         let hi = Number.NEGATIVE_INFINITY
         for (const p of pool) if (p.v > hi) hi = p.v
-        const w = pool.map((p) => Math.exp((p.v - hi) / temperature))
+        // A neighbour with no value has no weight, unless none has a value, when all have the same.
+        const none = pool.every((p) => Number.isNaN(p.v))
+        const w = pool.map((p) => (none ? 1 : Number.isNaN(p.v) ? 0 : Math.exp((p.v - hi) / temperature)))
         const total = w.reduce((a, b) => a + b, 0)
         chosen = Array.from({ length: k }, () => {
           let u = (rng.uniform([1]).data[0] ?? 0) * total
@@ -881,31 +896,27 @@ export function localBeamSearchAlgorithm<S>(
       } else {
         chosen = pool
           .map((p, i) => ({ p, i }))
-          .sort((a, b) => b.p.v - a.p.v || a.i - b.i)
+          .sort((a, b) => Number(Number.isNaN(a.p.v)) - Number(Number.isNaN(b.p.v)) || b.p.v - a.p.v || a.i - b.i)
           .slice(0, k)
           .map((q) => q.p)
       }
       s.states = chosen.map((c) => c.x)
       s.values = chosen.map((c) => c.v)
       for (const c of chosen) {
-        if (c.v > s.bestValue) {
+        if (beats(c.v, s.bestValue)) {
           s.best = c.x
           s.bestValue = c.v
         }
       }
       return s
     },
-    done: (s, t) => {
+    done: (s) => {
       if (s.status === 'goal') return 'converged'
-      // A best that is not a number is never replaced, but a beam with values left can still reach a goal, which sets
-      // the best outright: only a beam with no value at all is lost.
-      if (t > 0 && Number.isNaN(s.bestValue) && s.values.every(Number.isNaN)) return 'diverged'
       return s.status === 'running' ? undefined : 'stopped'
     },
-    reason: (_s, _t, status) => {
-      if (status === 'diverged') return UNDEFINED_VALUE
-      return status === 'stopped' ? 'no neighbour of the beam is better than the best state found' : undefined
-    },
+    tally: (s) => s.tally,
+    reason: (_s, _t, status) =>
+      status === 'stopped' ? 'no neighbour of the beam is better than the best state found' : undefined,
     observe: (s): ObservationOf<LocalBeamSearchChannels> => ({
       metrics: { best: s.bestValue, evaluations: s.evaluations },
     }),
@@ -948,6 +959,7 @@ export function localBeamSearch<S>(
     status: state.status === 'running' ? 'budget' : state.status,
     iterations: steps,
     evaluations: state.evaluations,
+    tally: state.tally,
     history: [],
   }
 }
@@ -991,7 +1003,7 @@ export function lateAcceptanceAlgorithm<S>(
       }
       const v = evaluate(problem, s, next)
       const slot = s.iterations % length
-      const accepted = v >= (past[slot] ?? Number.NEGATIVE_INFINITY) || v >= s.value
+      const accepted = beats(v, s.value) || v >= (past[slot] ?? Number.NEGATIVE_INFINITY) || v >= s.value
       s.move = { value: v, accepted }
       if (accepted) moveTo(problem, s, next, v)
       past[slot] = s.value

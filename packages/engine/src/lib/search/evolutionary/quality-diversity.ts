@@ -10,6 +10,7 @@ import { foldIn, type Key } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   type ChannelTable,
   type CountSteps,
   channels,
@@ -17,6 +18,7 @@ import {
   type RealSteps,
   runAlgorithm,
   stepChannels,
+  tallyOf,
 } from '../../trace/index.ts'
 import { draws } from '../_draw.ts'
 import type { SearchRunOptions } from '../problem.ts'
@@ -58,6 +60,8 @@ export interface MapElitesState<G> {
   readonly archive: ReadonlyMap<number, Elite<G>>
   readonly evaluations: number
   readonly iteration: number
+  /** The fitness evaluations, by whether they gave a number: a NaN genome is never an elite. */
+  readonly tally: CandidateTally
 }
 
 /** The result of MAP-Elites: the filled cells with their elites, coverage and QD score. */
@@ -70,6 +74,8 @@ export interface MapElitesResult<G> {
   readonly qdScore: number
   readonly best: Elite<G> | null
   readonly evaluations: number
+  /** The fitness evaluations, by whether they gave a number (a NaN one is passed over). */
+  readonly tally: CandidateTally
 }
 
 function cellOf(
@@ -144,11 +150,15 @@ export function mapElitesAlgorithm<G>(
   const { cells } = mapConfig(options)
   const initial = options.initial ?? 100
   const batch = options.batch ?? 50
-  const offer = (archive: Map<number, Elite<G>>, genome: G): void => {
-    const e = { genome, fitness: problem.fitness(genome), descriptor: problem.descriptor(genome) }
+  /** Offer a genome to its cell, and return its fitness. One that is not a number takes no cell. */
+  const offer = (archive: Map<number, Elite<G>>, genome: G): number => {
+    const fitness = problem.fitness(genome)
+    if (Number.isNaN(fitness)) return fitness
+    const e = { genome, fitness, descriptor: problem.descriptor(genome) }
     const c = cellOf(e.descriptor, options.bins, options.bounds)
     const old = archive.get(c)
     if (old === undefined || e.fitness > old.fitness) archive.set(c, e)
+    return fitness
   }
   return {
     name: 'map-elites',
@@ -162,16 +172,17 @@ export function mapElitesAlgorithm<G>(
     }),
     init: (key) => {
       const archive = new Map<number, Elite<G>>()
-      for (let i = 0; i < initial; i++) offer(archive, problem.random(foldIn(key, i)))
-      return { archive, evaluations: initial, iteration: 0 }
+      const scores = Array.from({ length: initial }, (_, i) => offer(archive, problem.random(foldIn(key, i))))
+      return { archive, evaluations: initial, iteration: 0, tally: tallyOf(scores) }
     },
     step: (s, ctx) => {
       const d = draws(ctx.key)
       const archive = new Map(s.archive)
       const elites = [...s.archive.values()]
+      const scores: number[] = []
       for (let i = 0; i < batch; i++) {
         if (elites.length === 0) {
-          offer(archive, problem.random(d.key()))
+          scores.push(offer(archive, problem.random(d.key())))
           continue
         }
         const a = elites[d.int(elites.length)] as Elite<G>
@@ -179,13 +190,16 @@ export function mapElitesAlgorithm<G>(
         if (problem.crossover !== undefined && elites.length > 1) {
           child = problem.crossover(d.key(), a.genome, (elites[d.int(elites.length)] as Elite<G>).genome)
         }
-        offer(archive, problem.mutate(d.key(), child))
+        scores.push(offer(archive, problem.mutate(d.key(), child)))
       }
-      return { archive, evaluations: s.evaluations + batch, iteration: s.iteration + 1 }
+      return {
+        archive,
+        evaluations: s.evaluations + batch,
+        iteration: s.iteration + 1,
+        tally: tallyOf(scores, s.tally),
+      }
     },
-    done: (s) =>
-      s.archive.size > 0 && [...s.archive.values()].every((e) => Number.isNaN(e.fitness)) ? 'diverged' : undefined,
-    reason: (_s, _t, status) => (status === 'diverged' ? 'no elite has a fitness that is a number' : undefined),
+    tally: (s) => s.tally,
     observe: (s): ObservationOf<MapElitesChannels> => {
       let qd = 0
       let best = Number.NEGATIVE_INFINITY
@@ -232,7 +246,8 @@ export function mapElites<G>(problem: QualityDiversityProblem<G>, options: MapEl
     qdScore += e.fitness
     if (best === null || e.fitness > best.fitness) best = e
   }
-  return { archive: state.archive, coverage: state.archive.size / cells, qdScore, best, evaluations: state.evaluations }
+  const { archive, evaluations, tally } = state
+  return { archive, coverage: archive.size / cells, qdScore, best, evaluations, tally }
 }
 
 /** Options of {@link noveltySearch}. */

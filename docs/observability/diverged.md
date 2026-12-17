@@ -300,3 +300,87 @@ reason text.
   and tests. layers and barrels-check ran after the both-infinities commits.
 - Not run: make verify, make check, make agent-index (line numbers moved), the full suite.
 - New: games/_payoffs.ts (private), a corridor environment in testing/rl.ts.
+
+## Third pass (17 December)
+
+Each call was run on release 0.1.17 and on the branch unless said otherwise.
+
+### A (wrong, fixed)
+
+| area | entry | input | was | commit |
+| --- | --- | --- | --- | --- |
+| sampling, probprog | MCMC driver, NUTS, hybrid | one chain of several lost | every chain ended with it | 4b53a212b |
+| games | fictitious play, best responses, PSRO, CFR, MCCFR | a payoff of -Infinity | diverged | 253b2b46a |
+| decomposition | power and sparse PCA | constant data | diverged after one component | 544ea1b9e |
+| vision | slicAlgorithm | a NaN or infinite pixel | stopped early | 33e089dba |
+
+The NUTS change is by reading: no input found reaches it.
+
+### Decided by the owner and built
+
+- A solver that cannot get more precise ends `converged` within tolerance, else `stopped` (`failed` only if it never
+  moved). Conjugate gradient (f8ad16af2) and L-BFGS (1b1e57ad8) now take a first step shorter than their search floor
+  when every trial overshot. Runs that had failed there now go on; multiclass linearSvc on features scaled by 1000 and
+  10000 reaches Newton's weights. At a scale of 1e6 L-BFGS now moves, where it failed with zero
+  weights before, and ends stopped with the intercept unfitted.
+- A stop short of the absolute gradient test (L-BFGS's ftol, or a line search of a smooth solver that can do no better)
+  is `converged` only when no component of the gradient above the tolerance is still far from flat: one that started at
+  1 or more has come down to a tenth of its start, and one that started smaller has |g| max(1, |x|) within a twentieth of
+  max(1, |f|). Otherwise it is `stopped`. Weights and steps are unchanged. In 1900 runs (squared hinge, logistic and
+  ridge at scales 0.001 to 1e6) none within 1e-3 (relative) of Newton's objective changed status; 148 L-BFGS runs further
+  from it went from converged to stopped. 38 such runs stay converged: 32 with objectives below 0.01, and 6 with an
+  objective of 0.1 that is 0.45% above Newton's. A per-component test against `gradTol` itself was measured and not used:
+  it stopped 277 of the 384 ftol stops that had reached the optimum.
+- A candidate with a NaN value is passed over, or ranked last where the search's success is reaching a goal; the run
+  finishes its budget, counts `candidates: { succeeded, nan }` and says so in the end reason; diverged only when no
+  candidate gave a number (808483794): local and evolutionary searches, swarms, quality-diversity, the beam searches,
+  MCTS, rollout, CEM, MPPI and decoding beam search.
+- gridReduction with a single group refuses instead of never returning (114f290e7).
+- `tol` of linearSvc and linearSvr is documented as to which solvers read it (bed83e222). The `converged: false` of
+  dual coordinate descent is its 1000-sweep cap, as sklearn warns on the same problems.
+
+### The eleven conditions never reached: all run, no A case
+
+covariance scatter (branch not reached: a singular scatter throws first), maximiseEvidence, IRLS, the particle filter,
+bridge sampling, dp-sgd, truncated BPTT, meta-learning, neural process, iterative pruning. The hybrid's was run with
+the chains above.
+
+### Infinite inputs, no A case
+
+Message passing (infinite observations, uniform and truncated-normal priors with infinite ends; comparison thresholds,
+cuts and censoring times refuse an infinity on both), GP search bounds, rate distortion, the information bottleneck,
+fairness bounds, fitDistribution, the estimator knob sweep of gp and survival, diffusion, flow-matching, consistency and
+GAN trainers, rbm, swag, Bayesian trees on constant targets.
+
+### Never run before, now run, no A case
+
+cca, PLS, incremental and Oja PCA, random projection, truncated SVD, sparse coder, random survival forest, gradient
+boosting survival, discrete hazard, trAdaBoost, spectral biclustering, word2vec, GloVe, Poincare embedding, ray casting,
+Whitted and path tracing, the adaptive filters, VMD, Horn-Schunck, PCFG training, max-ent IRL, tunedLens,
+fitDynamicsEnsemble.
+
+### B (judgement, not changed)
+
+- dp-sgd, truncated BPTT and meta-learning end diverged at a +Infinity loss whose gradient is finite, where the release
+  finished with usable weights. `fit` already did so on the release, and existing tests assert it for these loops.
+- Iterative magnitude pruning ends diverged when a trained parameter is infinite; the release finished.
+- incrementalPca of all-constant data ends diverged (explained shares 0 over 0) with the release's parameters.
+- gpClassifier with `tol: Infinity` ends stopped, where the release said converged: the same steps and predictions, and
+  the hyperparameter search did end on a failed line search.
+
+### Still unprobed
+
+- learn meta-estimators that need a base estimator. By grep, learn/ has diverged conditions of its own only in dp-sgd
+  and MC dropout.
+- Infinite knobs of sampling and stats beyond those above; the probprog estimator sweep; sequence tagger parameters of
+  -Infinity (its `allowed` constraints are booleans).
+- Novelty search, the global minimisers of optim and tune/ (hyperparameter search) do not count NaN candidates: they
+  were not in the list of searches to change. tpeAlgorithm throws on a NaN loss.
+
+### Older faults seen, not fixed (the same on both trees)
+
+- dp-sgd with `clipNorm: Infinity` gives NaN parameters (0 times Infinity).
+- exponentiatedGradientReduction with `epsilon: Infinity` throws a TypeError.
+- A Gaussian observation of +-Infinity, and a uniform prior with an infinite end, end converged with NaN evidence.
+- `linearSvc.with({ solver: { kind: 'lbfgs' } })` throws "outside the method's space" at fit; the full value from
+  `solverConfigOf` works.

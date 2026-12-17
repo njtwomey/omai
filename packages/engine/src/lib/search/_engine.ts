@@ -194,6 +194,7 @@ export function toResult<S, A>(
     stats,
     effectiveBranchingFactor: node === null ? Number.NaN : effectiveBranchingFactor(stats.generated, depth),
     ...(tree === undefined ? {} : { tree }),
+    ...(s.tally === undefined ? {} : { tally: s.tally }),
   }
 }
 

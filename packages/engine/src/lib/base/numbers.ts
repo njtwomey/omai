@@ -370,6 +370,50 @@ export function argmaxOf(xs: ArrayLike<number>): number {
 }
 
 /**
+ * Index of the largest element that is a number: a NaN is passed over, where {@link argmaxOf} returns it. For ranking
+ * candidates of which some have no score.
+ *
+ * @param xs - The numbers.
+ * @returns The index of the first such maximum, or -1 when no element is a number.
+ * @example
+ * ```ts
+ * import { nanArgmaxOf } from 'omai-engine/base'
+ * nanArgmaxOf([Number.NaN, 3, 9, 9]) // => 2
+ * nanArgmaxOf([Number.NaN]) // => -1
+ * ```
+ */
+export function nanArgmaxOf(xs: ArrayLike<number>): number {
+  let best = -1
+  let m = -Infinity
+  for (let i = 0; i < xs.length; i++) {
+    const x = xs[i] ?? Number.NaN
+    if (!Number.isNaN(x) && (best === -1 || x > m)) {
+      best = i
+      m = x
+    }
+  }
+  return best
+}
+
+/**
+ * Whether `a` ranks above `b` when higher is better and a NaN ranks below every number, `-Infinity` included: the
+ * test that lets a score replace a best that is not a number.
+ *
+ * @param a - The new score.
+ * @param b - The score to beat.
+ * @returns True when `a > b`, or `a` is a number and `b` is not.
+ * @example
+ * ```ts
+ * import { beats } from 'omai-engine/base'
+ * beats(-Infinity, Number.NaN) // => true
+ * beats(Number.NaN, 0) // => false
+ * ```
+ */
+export function beats(a: number, b: number): boolean {
+  return a > b || (Number.isNaN(b) && !Number.isNaN(a))
+}
+
+/**
  * Index of the first minimum of a list. A NaN wins, as in {@link minOf} and numpy's `argmin`: the index of the first NaN
  * is returned.
  *

@@ -22,6 +22,7 @@ import { type LineSearch, type LineSearchResult, lineFunction } from '../line-se
 import { moreThuente, wolfe12 } from '../line-search-interval.ts'
 import {
   CURVATURE_CHANNEL,
+  componentLeft,
   configOf,
   curvatureMessage,
   gradientStop,
@@ -252,6 +253,7 @@ function bfgsOn(obj: FlatObjective, options: BfgsOptions): Algorithm<BfgsState> 
             gtol,
             () => gradNormAtStart(obj),
             'desired error not necessarily achieved due to precision loss',
+            () => componentLeft(obj, s, gtol),
           ),
         }
       }
@@ -475,7 +477,8 @@ export const lbfgsChannels: ChannelTable<LbfgsChannels> = {
 /**
  * L-BFGS as a traced algorithm: the two-loop recursion over the last `memory` curvature pairs gives the direction, a
  * More-Thuente line search the step (starting from 1 / |g| on the first iteration, as L-BFGS-B), and pairs with
- * s'y <= eps y'y are skipped. Stops on the gradient's infinity norm or a relative reduction below `ftol`.
+ * s'y <= eps y'y are skipped. Stops on the gradient's infinity norm or a relative reduction below `ftol`; the second
+ * is `converged` only if no component of the gradient is still far from flat, otherwise `stopped`.
  *
  * @param f - The objective.
  * @param x0 - The start.
@@ -528,6 +531,9 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
   const gtol = gradientThreshold(obj, options, defaultGradTol)
   const ftol = options.ftol ?? defaultFtol
   const search = options.lineSearch ?? moreThuente({ alphaMax: 1e10 })
+  // On badly scaled parameters the step that lowers f can be shorter than the floor of the search (1e-8), and the run
+  // ended before its first step. Only then the search is made again with no floor, as L-BFGS-B's is.
+  const unfloored = options.lineSearch === undefined ? moreThuente({ alphaMin: 0, alphaMax: 1e10 }) : undefined
   return {
     name: 'lbfgs',
     config: configOf({ ...options, gradTol: gtol, ftol }),
@@ -558,10 +564,23 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
       const slope = ddot(st.grad, p)
       const first = st.s.length === 0
       const alpha0 = first ? Math.min(1, 1 / dnrm2(p)) : 1
-      const raw = search(lineFunction(obj, st.x, p), { value: st.value, slope, alpha: alpha0 })
+      const phi = lineFunction(obj, st.x, p)
+      const start = { value: st.value, slope, alpha: alpha0 }
       // More-Thuente's warnings (xtol, step bounds, rounding) still end at a usable trial step, as in L-BFGS-B.
-      const usable = !raw.success && Number.isFinite(raw.alpha) && raw.value <= st.value && raw.warning !== undefined
-      const ls = usable ? { ...raw, success: true } : raw
+      const taken = (r: LineSearchResult): LineSearchResult =>
+        !r.success && Number.isFinite(r.alpha) && r.value <= st.value && r.warning !== undefined
+          ? { ...r, success: true }
+          : r
+      let ls = taken(search(phi, start))
+      if (first && !ls.success && unfloored !== undefined && slope < 0) {
+        const again = taken(unfloored(phi, start))
+        ls = {
+          ...again,
+          evaluations: ls.evaluations + again.evaluations,
+          gradEvaluations: ls.gradEvaluations + again.gradEvaluations,
+          trials: [...ls.trials, ...again.trials],
+        }
+      }
       const nfev = st.nfev + ls.evaluations
       let ngev = st.ngev + ls.gradEvaluations
       if (!ls.success) {
@@ -574,7 +593,14 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
           nfev,
           ngev,
           lineSearch: ls,
-          stop: stallStop(st, infNorm(st.grad), gtol, () => gradNormAtStart(obj), `line search failed: ${ls.message}`),
+          stop: stallStop(
+            st,
+            infNorm(st.grad),
+            gtol,
+            () => gradNormAtStart(obj),
+            `line search failed: ${ls.message}`,
+            () => componentLeft(obj, st, gtol),
+          ),
         }
       }
       const step = dscal(ls.alpha, p)
@@ -594,7 +620,12 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
         infNorm(grad) <= gtol
           ? gradientStop(grad, gtol)
           : reduction <= ftol
-            ? { status: 'converged' as const, message: 'relative reduction of f below ftol' }
+            ? componentLeft(obj, { x, value: ls.value, grad }, gtol)
+              ? {
+                  status: 'stopped' as const,
+                  message: 'relative reduction of f below ftol, with a component of the gradient not yet down',
+                }
+              : { status: 'converged' as const, message: 'relative reduction of f below ftol' }
             : undefined
       return {
         x,
