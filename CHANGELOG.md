@@ -6,6 +6,22 @@ mdml-engine, mdml-render and mdml-meta.
 ## 0.1.18
 
 Inline maths and layout fixes for the ml-concepts site, what a run says about itself in omai-engine (an observability audit of optim, linear, learn, nn, dynamics, cluster and decomposition), and typed, opt-in observables, with timing, for the neighbour learners, decision trees, linear models, clustering and decompositions.
+- Changed behaviour in omai-engine, every area (`docs/observability/`): a run that hits a number that is not finite ends
+  `diverged`, or `failed` where there is no usable answer, where it used to end `completed` or `converged`. Ends say why.
+  Placeholder first values (`-1`, infinity) are no longer recorded, so some series start one step later. Fitted results on
+  finite inputs are unchanged.
+- Changed behaviour in omai-engine: other statuses that were wrong. A smooth solver under `svm` that failed or hit its cap
+  no longer ends `converged`; some Gaussian-process searches end `failed` or `completed`; the HDBSCAN estimators and
+  `glsar` end `completed`; `rusBoostClassifier` ends `stopped`; a search that finds nothing ends `completed`.
+- Changed behaviour in omai-engine: these now throw on input they cannot use: `emd` (a cost that is not finite, infinity
+  included), `minCostFlow`, `neighbourhoodSelection`, `massFunction`, `stackingWeights`, `clutterEp`, `eigsh` and `trimap`
+  (too few points for its outliers).
+- Added in omai-engine: most one-call functions take a tracer; runs declare the paths they write; `observedRun` and
+  channel tables give typed channels to a plain algorithm, tried on ten `graph` algorithms.
+- Fixed in omai-engine: LSQR returned `NaN` after an exact solve; one `NaN` score froze the best of the discrete particle
+  swarm; MPLP gave a `NaN` dual on models with deterministic factors; Pathfinder failed when its approximation was exact;
+  `trimap` could loop for ever; LOF, COF, kNN anomaly, UMAP and some games overflowed the stack on large inputs; the knobs
+  of `selectKBest`, `selectPercentile` and `selectByPValue` did nothing; several estimators threw with `logs: 'all'`.
 - Added in omai-engine: a `timing` channel on every converted model, on both phases (`{ timing: { clock } }`, or `session(method, { timing })`): a label, a start and a duration in milliseconds for `init`, each step, `conclude`, the whole fit, each step of a query and the whole query. The library reads no clock, so it cannot be switched on without one, and nothing is measured when it is off. `ctx.span`, `report.span` and `step.span` time a finer part.
 - Added in omai-engine: typed observables for all 40 estimators of `linear`: their fit channels, and for a query `query/score` and the per-feature `query/contributions` (with what each family adds: `query/std`, `query/random`, `query/support`, the two parts of a zero-inflated count). `observableEstimator` and `observableExplained` give estimators fitted in one call the same surface, the solver slot has typed channels (`solverChannels`, `solverStepChannels`), and `onlyWhen` marks a channel only some configurations write. The `gradient` solver now reports `solver/lr`.
 - Changed behaviour in omai-engine for the `linear` estimators: a fit or session with nothing switched on logs none of their channels (each used to log its method's paths); switch them on with `withObservables`, or pass `logs`. `logs` on them names only their paths. `bayesianOnlineLinear` logs `blr/covariance` as the `[p, p]` matrix its contract declares, where it logged `p * p` numbers.
