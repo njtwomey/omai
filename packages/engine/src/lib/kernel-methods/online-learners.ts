@@ -29,12 +29,18 @@ import { choice, dict, int, real, type Space } from '../space/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type Steps,
   stateFromJson,
   stateToJson,
+  stepChannels,
   steps,
+  type TensorSteps,
 } from '../trace/index.ts'
 import {
   classifierVerbs,
@@ -140,6 +146,30 @@ export interface OnlineRegressorVerbs {
 
 const KLMS_DEFAULTS: KlmsHyper = { ...KERNEL_DEFAULTS, eta: 0.3, quantisation: 0, budget: 0, epochs: 1 }
 
+/** What {@link klmsAlgorithm} writes. */
+export interface KlmsChannels {
+  readonly loss: RealSteps
+  readonly meanLoss: RealSteps
+  readonly centres: CountSteps
+  readonly coef: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link klmsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { klmsChannels } from 'omai-engine/kernel-methods'
+ * Object.keys(klmsChannels) // => ['loss', 'meanLoss', 'centres', 'coef']
+ * ```
+ */
+export const klmsChannels: ChannelTable<KlmsChannels> = {
+  loss: stepChannels.real('the squared prediction error before the update', 'lower'),
+  meanLoss: stepChannels.real('the mean squared error so far', 'lower'),
+  centres: stepChannels.integer('the number of centres'),
+  coef: stepChannels.float64('the coefficients of the expansion', 'centres'),
+}
+
 /**
  * The KLMS algorithm (Liu, Pokharel and Principe) and its quantised form (Chen et al.): one step of `f <- f + eta e
  * k(x, .)` with the prediction error `e = y - f(x)`; with a positive `quantisation` an input whose nearest centre is
@@ -161,7 +191,7 @@ const KLMS_DEFAULTS: KlmsHyper = { ...KERNEL_DEFAULTS, eta: 0.3, quantisation: 0
  * runAlgorithm(alg, { maxSteps: 10 }).state.step // => 3
  * ```
  */
-export function klmsAlgorithm(data: LearnData, hyper: KlmsHyper): Algorithm<ExpansionState> {
+export function klmsAlgorithm(data: LearnData, hyper: KlmsHyper): Algorithm<ExpansionState, keyof KlmsChannels> {
   const who = 'klms'
   if (!(hyper.eta > 0)) throw new OmaiError('value', `${who}: eta must be positive`)
   if (!(hyper.quantisation >= 0)) throw new OmaiError('value', `${who}: quantisation must not be negative`)
@@ -176,11 +206,11 @@ export function klmsAlgorithm(data: LearnData, hyper: KlmsHyper): Algorithm<Expa
     config: { eta: hyper.eta, quantisation: hyper.quantisation, budget: hyper.budget, kernel: kernel.kernel },
     schema: channels({
       metrics: {
-        loss: { description: 'the squared prediction error before the update', direction: 'lower' },
-        meanLoss: { description: 'the mean squared error so far', direction: 'lower' },
-        centres: { description: 'the number of centres' },
+        loss: { description: klmsChannels.loss.description, direction: 'lower' },
+        meanLoss: { description: klmsChannels.meanLoss.description, direction: 'lower' },
+        centres: { description: klmsChannels.centres.description },
       },
-      tensors: { coef: { role: 'param', description: 'the coefficients of the expansion', shape: ['centres'] } },
+      tensors: { coef: { role: 'param', description: klmsChannels.coef.description, shape: ['centres'] } },
     }),
     init: () => EMPTY,
     step: (s) => {
@@ -213,7 +243,7 @@ export function klmsAlgorithm(data: LearnData, hyper: KlmsHyper): Algorithm<Expa
     },
     done: (s) => divergedIfNotFinite(s.loss, s.coef) ?? (s.step >= total ? 'converged' : undefined),
     reason: (_s, _t, status) => (status === 'converged' ? `all ${total} observations absorbed` : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<KlmsChannels> => ({
       metrics: {
         loss: s.last * s.last,
         meanLoss: s.step === 0 ? 0 : s.loss / s.step,
@@ -542,6 +572,32 @@ function signedLabels(data: LearnData, n: number, who: string): { y: Float64Arra
 
 type Rule = (margin: number, selfK: number) => number
 
+/** What {@link kernelPerceptronAlgorithm} and {@link kernelPassiveAggressiveAlgorithm} write. */
+export interface ExpansionChannels {
+  readonly loss: RealSteps
+  readonly mistakes: RealSteps
+  readonly supportVectors: CountSteps
+  readonly residual: RealSteps
+  readonly coef: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link kernelPerceptronAlgorithm} and {@link kernelPassiveAggressiveAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { expansionChannels } from 'omai-engine/kernel-methods'
+ * Object.keys(expansionChannels) // => ['loss', 'mistakes', 'supportVectors', 'residual', 'coef']
+ * ```
+ */
+export const expansionChannels: ChannelTable<ExpansionChannels> = {
+  loss: stepChannels.real('the hinge loss of the observation before the update', 'lower'),
+  mistakes: stepChannels.real('the mistakes so far', 'lower'),
+  supportVectors: stepChannels.integer('the number of support vectors'),
+  residual: stepChannels.real('the squared distance to the span of the dictionary of the last Projectron projection'),
+  coef: stepChannels.float64('the coefficients of the expansion', 'centres'),
+}
+
 function classifierAlgorithm(
   name: string,
   data: LearnData,
@@ -560,14 +616,14 @@ function classifierAlgorithm(
     config: { ...config, budget: hyper.budget, size: hyper.size, kernel: kernel.kernel },
     schema: channels({
       metrics: {
-        loss: { description: 'the hinge loss of the observation before the update', direction: 'lower' },
-        mistakes: { description: 'the mistakes so far', direction: 'lower' },
-        supportVectors: { description: 'the number of support vectors' },
+        loss: { description: expansionChannels.loss.description, direction: 'lower' },
+        mistakes: { description: expansionChannels.mistakes.description, direction: 'lower' },
+        supportVectors: { description: expansionChannels.supportVectors.description },
         residual: {
-          description: 'the squared distance to the span of the dictionary of the last Projectron projection',
+          description: expansionChannels.residual.description,
         },
       },
-      tensors: { coef: { role: 'param', description: 'the coefficients of the expansion', shape: ['centres'] } },
+      tensors: { coef: { role: 'param', description: expansionChannels.coef.description, shape: ['centres'] } },
     }),
     init: () => EMPTY,
     step: (s, ctx) => {
@@ -629,7 +685,10 @@ function classifierAlgorithm(
  * runAlgorithm(alg, { maxSteps: 100 }).state.mistakes // => 1
  * ```
  */
-export function kernelPerceptronAlgorithm(data: LearnData, hyper: OnlineClassifierHyper): Algorithm<ExpansionState> {
+export function kernelPerceptronAlgorithm(
+  data: LearnData,
+  hyper: OnlineClassifierHyper,
+): Algorithm<ExpansionState, keyof ExpansionChannels> {
   return classifierAlgorithm('kernel-perceptron', data, hyper, (margin) => (margin <= 0 ? 1 : 0), {})
 }
 
@@ -659,7 +718,7 @@ export const kernelPerceptronDefaults: OnlineClassifierHyper = CLASSIFIER_DEFAUL
 export function kernelPassiveAggressiveAlgorithm(
   data: LearnData,
   hyper: PassiveAggressiveHyper,
-): Algorithm<ExpansionState> {
+): Algorithm<ExpansionState, keyof ExpansionChannels> {
   if (!(hyper.C > 0)) throw new OmaiError('value', 'kernelPassiveAggressive: C must be positive')
   const rule: Rule = (margin, selfK) => {
     const loss = Math.max(0, 1 - margin)

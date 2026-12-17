@@ -45,10 +45,14 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type RealSteps,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor,
   traceFit,
@@ -353,6 +357,30 @@ export const mklContract: Contract<unknown, MklPath> = defineContract({
   }),
 })
 
+/** What {@link mklAlgorithm} writes. */
+export interface MklChannels {
+  readonly 'solver/objective': RealSteps
+  readonly 'solver/gradNorm': RealSteps
+  readonly 'solver/step': RealSteps
+  readonly 'mkl/weights': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link mklAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mklChannels } from 'omai-engine/kernel-methods'
+ * Object.keys(mklChannels) // => ['solver/objective', 'solver/gradNorm', 'solver/step', 'mkl/weights']
+ * ```
+ */
+export const mklChannels: ChannelTable<MklChannels> = {
+  'solver/objective': stepChannels.real(solverContract['solver/objective'].description, 'lower'),
+  'solver/gradNorm': stepChannels.real(solverContract['solver/gradNorm'].description, 'lower'),
+  'solver/step': stepChannels.real(solverContract['solver/step'].description),
+  'mkl/weights': stepChannels.float64(mklContract['mkl/weights'].description, 'kernels'),
+}
+
 /**
  * Multiple kernel learning as an algorithm over the solver slot: a solver of `smoothSolvers` (L-BFGS by default)
  * minimises {@link mklProblem}, logging the objective, gradient norm and step of the solver and `mkl/weights`, the
@@ -376,7 +404,7 @@ export function mklAlgorithm(
   grams: readonly TensorLike[],
   y: TensorLike,
   options: { readonly lambda?: number; readonly solver?: SpaceValue; readonly key?: Key } = {},
-): Algorithm<unknown, MklPath> {
+): Algorithm<unknown, keyof MklChannels> {
   const solver = options.solver ?? smoothSolverConfig({ kind: 'lbfgs' })
   const algorithm = loggedSolver<'mkl/weights'>(
     mklProblem(grams, y, options.lambda ?? 1),

@@ -36,7 +36,17 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+} from '../trace/index.ts'
 import { KERNEL_DEFAULTS, type KernelOptions, queryView } from './_classifier.ts'
 import { invRidged } from './_ridged.ts'
 import {
@@ -223,6 +233,26 @@ function plsSetup(
   return { n, d: m.d, q, multi: yt.shape.length === 2, k, gram, y, yMean, gramMeans, gramMean, resolved }
 }
 
+/** What {@link kernelPlsAlgorithm} writes. */
+export interface KernelPlsChannels {
+  readonly residual: RealSteps
+  readonly iterations: RealSteps
+}
+
+/**
+ * The channels of {@link kernelPlsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { kernelPlsChannels } from 'omai-engine/kernel-methods'
+ * Object.keys(kernelPlsChannels) // => ['residual', 'iterations']
+ * ```
+ */
+export const kernelPlsChannels: ChannelTable<KernelPlsChannels> = {
+  residual: stepChannels.real('the squared norm of the targets left after the components so far', 'lower'),
+  iterations: stepChannels.real('NIPALS iterations the last component took'),
+}
+
 /**
  * Kernel partial least squares (Rosipal and Trejo) as an algorithm, one latent component per step: NIPALS on the centred
  * Gram matrix `K` and targets `Y`: iterate `t = K u / |K u|`, `c = Y' t`, `u = Y c / |Y c|` to convergence, then deflate
@@ -245,7 +275,10 @@ function plsSetup(
  * runAlgorithm(alg, { maxSteps: 5 }).state.found // => 1
  * ```
  */
-export function kernelPlsAlgorithm(data: LearnData, hyper: KernelPlsHyper): Algorithm<KernelPlsState> {
+export function kernelPlsAlgorithm(
+  data: LearnData,
+  hyper: KernelPlsHyper,
+): Algorithm<KernelPlsState, keyof KernelPlsChannels> {
   if (!Number.isInteger(hyper.nComponents) || hyper.nComponents < 1)
     throw new OmaiError('value', `${WHO}: nComponents must be a positive integer`)
   const s = plsSetup(data, hyper)
@@ -257,10 +290,10 @@ export function kernelPlsAlgorithm(data: LearnData, hyper: KernelPlsHyper): Algo
     schema: channels({
       metrics: {
         residual: {
-          description: 'the squared norm of the targets left after the components so far',
+          description: kernelPlsChannels.residual.description,
           direction: 'lower',
         },
-        iterations: { description: 'NIPALS iterations the last component took' },
+        iterations: { description: kernelPlsChannels.iterations.description },
       },
     }),
     init: () => ({
@@ -315,7 +348,9 @@ export function kernelPlsAlgorithm(data: LearnData, hyper: KernelPlsHyper): Algo
     },
     done: (st) => divergedIfNotFinite(st.targets) ?? (st.found >= hyper.nComponents ? 'converged' : undefined),
     reason: (_st, _t, status) => (status === 'converged' ? `all ${hyper.nComponents} components found` : undefined),
-    observe: (st) => ({ metrics: { residual: st.targets.reduce((a, v) => a + v * v, 0), iterations: st.iterations } }),
+    observe: (st): ObservationOf<KernelPlsChannels> => ({
+      metrics: { residual: st.targets.reduce((a, v) => a + v * v, 0), iterations: st.iterations },
+    }),
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as KernelPlsState,
   }
