@@ -4916,6 +4916,8 @@ modAL for active learning, diffprivlib and opacus for privacy
   classes, any class scored by the log-likelihood of its attribute vector; `predict` and `scores` take a class subset),
   `calibratedStacking` (subtract gamma from the seen classes' scores) and `generalisedZeroShot` (per-class accuracy of
   seen and unseen classes and their harmonic mean).
+- `coupling.ts`: `pairwiseCoupling` (Wu, Lin and Weng; libsvm's iteration or the exact system) and
+  `hastieTibshiraniCoupling`, used by `oneVsOne` and offered by `svm`. oracle: `learn/coupling` against numpy and scipy.
 - `discriminant.ts`: `discriminantAnalysis` (pooled or per-class Gaussian covariances, shrinkage by a fixed intensity or
   Ledoit-Wolf, Friedman's mix of the two, eigenvalue regularisation, priors, singular covariances by pseudo-inverse;
   Fisher's axes as `transform` with `explainedVarianceRatio`), its presets `linearDiscriminant` and

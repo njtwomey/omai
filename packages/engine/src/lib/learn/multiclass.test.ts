@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { linearModel } from '../linear/index.ts'
 import { key } from '../random/index.ts'
+import { linearSvc } from '../svm/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
 import { metricSeries } from '../trace/index.ts'
+import { pairwiseCoupling } from './coupling.ts'
 import { linearDiscriminant } from './discriminant.ts'
 import { revive, serialiseFitted } from './estimator.ts'
 import { nestedDichotomies, oneVsOne, oneVsRest, outputCode } from './multiclass.ts'
@@ -49,6 +51,57 @@ describe('multiclass reductions', () => {
     const f = oneVsOne(linearModel({ family: 'binomial', alpha: 0.01 })).fit({ x, y })
     expect(toFlat(f.predict(queries))).toEqual([0, 1, 2, 3])
     expect(f.score({ x, y })).toBe(1)
+  })
+
+  it('walks a decision DAG: one pair per class dropped, and the class left never lost a pair it was asked', () => {
+    const f = oneVsOne(linearDiscriminant(), { combine: 'dag', order: [2, 0, 3, 1] }).fit({ x, y })
+    const q = f.withObservables({ predict: 'all' }).query(queries)
+    expect(toFlat(q.predicted)).toEqual([0, 1, 2, 3])
+    const path = toArray(q.observed['query/path'] as never) as number[][]
+    expect(path.map((row) => row.length)).toEqual([3, 3, 3, 3])
+    // Pairs in plan order; the first asked is the first candidate against the last, classes 2 and 1.
+    const pairs = [
+      [0, 1],
+      [0, 2],
+      [0, 3],
+      [1, 2],
+      [1, 3],
+      [2, 3],
+    ]
+    expect(path[0]?.[0]).toBe(3)
+    const proba = toArray(
+      (f.pairwiseProbabilities as NonNullable<typeof f.pairwiseProbabilities>)(queries),
+    ) as number[][][]
+    for (const [r, row] of path.entries()) {
+      const winner = toFlat(q.predicted)[r] as number
+      for (const m of row) {
+        const [a, b] = pairs[m] as [number, number]
+        if (a === winner) expect(proba[r]?.[a]?.[b]).toBeGreaterThan(0.5)
+        if (b === winner) expect(proba[r]?.[b]?.[a]).toBeGreaterThan(0.5)
+      }
+    }
+  })
+
+  it('couples the pairwise probabilities into class probabilities', () => {
+    const f = oneVsOne(linearDiscriminant(), { combine: 'coupling' }).fit({ x, y })
+    const near = [
+      [3, 3],
+      [0.5, 0.5],
+    ]
+    const r = toArray((f.pairwiseProbabilities as NonNullable<typeof f.pairwiseProbabilities>)(near)) as number[][][]
+    const p = toArray((f.predictProba as NonNullable<typeof f.predictProba>)(near)) as number[][]
+    for (const [q, row] of p.entries()) {
+      expect(row).toEqual(pairwiseCoupling(r[q] as number[][]))
+      expect(row.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 8)
+    }
+    expect(toFlat(f.predict(near))).toEqual(p.map((row) => row.indexOf(Math.max(...row))))
+    expect(() => oneVsOne(linearSvc, { combine: 'coupling' }).fit({ x, y }).predict(near)).toThrow(/predictProba/)
+  })
+
+  it('leaves a tie to the first class when asked', () => {
+    // Three classes that beat each other in a cycle get one vote each.
+    const f = oneVsOne(linearDiscriminant(), { ties: 'none' }).fit({ x, y })
+    expect(toFlat(f.predict(queries))).toEqual([0, 1, 2, 3])
   })
 
   it('gives probabilities that sum to one where the base does', () => {

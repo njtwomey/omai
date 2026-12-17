@@ -9,7 +9,7 @@
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
-import { type DictSpace, dict, real } from '../space/index.ts'
+import { choice, type DictSpace, dict, real } from '../space/index.ts'
 import { fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import type { ChannelTable } from '../trace/index.ts'
 import { accuracyOf, type ScoreClassifierVerbs } from './_classify.ts'
@@ -25,6 +25,7 @@ import {
   type ProblemFitChannels,
   type ProblemPredictChannels,
 } from './channels.ts'
+import { pairwiseCoupling } from './coupling.ts'
 import { type Estimator, type Fitted, type Holding, holding, type LearnData } from './estimator.ts'
 import { encodeLabels, matrixView, rowsOf, takeData } from './validation.ts'
 
@@ -67,6 +68,8 @@ export interface MulticlassVerbs extends Omit<ScoreClassifierVerbs, 'predictProb
   readonly predictProba?: (x: TensorLike) => Tensor
   /** The problems solved (and so the base's fitted values, in the plan's order). */
   readonly nProblems: number
+  /** `[m, k, k]`: of `oneVsOne` over a base with probabilities, the row class against the column class. */
+  readonly pairwiseProbabilities?: (x: TensorLike) => Tensor
 }
 
 type Problem = { readonly rows?: readonly number[]; readonly labels: ArrayLike<number> }
@@ -92,6 +95,7 @@ interface Reading<Q> {
   readonly proba: boolean
   readonly decision: (x: TensorLike) => Tensor
   readonly chain: Chain<MulticlassAnswers, Q>
+  readonly pairwise?: (x: TensorLike) => Tensor
 }
 
 /** The confidences of the bases for some rows, one column per problem, `[queries, problems]`. */
@@ -162,13 +166,14 @@ function build<Plan extends Json, H extends MulticlassHyper, Q>(
       params: (s, data) => ({ classes: [...setup(data, name).classes], plan: s.plan, models: s.models }),
       verbs: (p, h, chain) => {
         const reading = readingOf(p, h)
-        return finish(
+        const verbs = finish(
           p,
           reading.d,
           (x) => chain(x).answers.predicted(),
           reading.decision,
           reading.proba ? (x) => chain(x).answers.proba?.() as Tensor : undefined,
         )
+        return reading.pairwise === undefined ? verbs : { ...verbs, pairwiseProbabilities: reading.pairwise }
       },
     },
     hyper,
@@ -312,13 +317,35 @@ export function oneVsRest<E extends Estimator>(
 /** One-versus-one plan: the pair of class indices each problem separates (the second is the positive). */
 export type OneVsOnePlan = { readonly pairs: [number, number][] }
 
+/** The hyperparameters of {@link oneVsOne}. */
+export interface OneVsOneHyper extends MulticlassHyper {
+  /**
+   * How the pairs decide: the most votes, a decision DAG that drops one class per pair asked, or the argmax of the
+   * coupled pairwise probabilities (libsvm's rule; needs a base with `predictProba`, and gives one).
+   */
+  readonly combine: 'votes' | 'dag' | 'coupling'
+  /** The candidate order of the decision DAG, as class labels (default ascending). */
+  readonly order?: readonly number[]
+  /** Under `'votes'`, a tie goes to the class with more summed confidence (scikit-learn) or to the first class. */
+  readonly ties: 'confidence' | 'none'
+}
+
+/** Probabilities are kept this far from 0 and 1 before coupling, as libsvm does. */
+const CERTAIN = 1e-7
+
 /**
  * One-versus-one (`sklearn.multiclass.OneVsOneClassifier`): one base classifier for every pair of classes, fitted on
- * the rows of those two; a prediction is the class with most pairwise votes, ties broken by the sum of the pairwise
- * confidences (scikit-learn's `_ovr_decision_function`). The decision function is that votes-plus-confidence score.
+ * the rows of those two. By default a prediction is the class with most pairwise votes, ties broken by the sum of the
+ * pairwise confidences (scikit-learn's `_ovr_decision_function`), and the decision function is that
+ * votes-plus-confidence score. `combine: 'dag'` asks only `k - 1` pairs (Platt, Cristianini and Shawe-Taylor's decision
+ * DAG: the first and last candidates are compared and the loser is dropped); `combine: 'coupling'` couples the pairs'
+ * probabilities into class probabilities ({@link pairwiseCoupling}). A base with probabilities also gives
+ * `pairwiseProbabilities`, `[m, k, k]`.
  *
  * @param estimator - The binary base classifier.
+ * @param hyper - `combine`, `order` and `ties`.
  * @returns The estimator.
+ * @reference J. C. Platt, N. Cristianini and J. Shawe-Taylor, Large margin DAGs for multiclass classification (2000).
  * @index estimator Multiclass by one classifier per pair.
  * @example
  * ```ts
@@ -327,15 +354,18 @@ export type OneVsOnePlan = { readonly pairs: [number, number][] }
  * const x = [[0], [1], [5], [6], [10], [11]]
  * const f = oneVsOne(linearDiscriminant()).fit({ x, y: [0, 0, 1, 1, 2, 2] })
  * toFlat(f.predict([[0.5], [5.5], [10.5]])) // => [0, 1, 2]
+ * const dag = oneVsOne(linearDiscriminant(), { combine: 'dag' }).fit({ x, y: [0, 0, 1, 1, 2, 2] })
+ * toFlat(dag.predict([[0.5], [5.5], [10.5]])) // => [0, 1, 2]
  * ```
  */
 export function oneVsOne<E extends Estimator>(
   estimator: E,
-): Holding<MulticlassEstimator<MulticlassHyper, OneVsOnePlan, OneVsOnePredictChannels>, E> {
+  hyper: Partial<Omit<OneVsOneHyper, 'estimator'>> = {},
+): Holding<MulticlassEstimator<OneVsOneHyper, OneVsOnePlan, OneVsOnePredictChannels>, E> {
   return holding(
-    build<OneVsOnePlan, MulticlassHyper, OneVsOnePredictChannels>(
+    build<OneVsOnePlan, OneVsOneHyper, OneVsOnePredictChannels>(
       'one-vs-one',
-      { estimator },
+      { estimator, combine: 'votes', ties: 'confidence', ...hyper },
       {
         plan: (classes) => ({
           pairs: classes.flatMap((_, i) => classes.slice(i + 1).map((_, o): [number, number] => [i, i + 1 + o])),
@@ -352,19 +382,38 @@ export function oneVsOne<E extends Estimator>(
           const k = p.classes.length
           const d = fits[0]?.nFeaturesIn ?? 0
           const threshold = fits[0] !== undefined && hasDecision(fits[0]) ? 0 : 0.5
-          const decide = (
-            x: TensorLike,
-          ): {
-            readonly n: number
-            readonly c: Float64Array[]
-            readonly votes: Float64Array
-            readonly y: Float64Array
-          } => {
+          const soft = fits.length > 0 && fits.every((f) => f.predictProba !== undefined)
+          if (h.combine === 'coupling' && fits.length > 0 && !soft)
+            throw new OmaiError('value', "oneVsOne: combine: 'coupling' needs a base estimator with predictProba")
+          const order = h.order === undefined ? p.classes.map((_, c) => c) : h.order.map((v) => p.classes.indexOf(v))
+          if (order.length !== k || new Set(order).size !== k || order.includes(-1))
+            throw new OmaiError('value', 'oneVsOne: order must list every class once')
+          /** The pairwise probabilities of each query: `[n, k, k]`, the row class against the column class. */
+          const pairwise = (x: TensorLike): { readonly n: number; readonly r: Float64Array } => {
+            const n = matrixView(x, 'oneVsOne').n
+            // A pair not yet solved, in a session, is even.
+            const r = new Float64Array(n * k * k).fill(0.5)
+            for (let q = 0; q < n; q++) for (let a = 0; a < k; a++) r[q * k * k + a * k + a] = 0
+            fits.forEach((f, m) => {
+              const [a, b] = p.plan.pairs[m] ?? [0, 1]
+              const pr = (f.predictProba as (x: TensorLike) => Tensor)(x)
+              const columns = pr.shape[1] ?? 2
+              const flat = toFlat(pr)
+              for (let q = 0; q < n; q++) {
+                const second = Math.min(Math.max(flat[q * columns + columns - 1] ?? 0.5, CERTAIN), 1 - CERTAIN)
+                r[q * k * k + b * k + a] = second
+                r[q * k * k + a * k + b] = 1 - second
+              }
+            })
+            return { n, r }
+          }
+          const decide = (x: TensorLike) => {
             const conf = fits.map((f) => confidence(f, x))
             const hard = fits.map((f) => predicted(f, x))
             const n = conf[0]?.length ?? 0
             const votes = new Float64Array(n * k)
             const sums = new Float64Array(n * k)
+            const winners = new Int32Array(n * fits.length)
             fits.forEach((_, m) => {
               const [a, b] = p.plan.pairs[m] ?? [0, 1]
               for (let r = 0; r < n; r++) {
@@ -375,48 +424,126 @@ export function oneVsOne<E extends Estimator>(
                 // probability) votes by its confidence against the threshold.
                 const label = hard[m]?.[r] ?? 0
                 const target = label === 0 ? a : label === 1 ? b : c > threshold ? b : a
+                winners[r * fits.length + m] = target
                 votes[r * k + target] = (votes[r * k + target] ?? 0) + 1
               }
             })
-            const y = votes.map((v, i) => v + (sums[i] ?? 0) / (3 * (Math.abs(sums[i] ?? 0) + 1)))
-            return { n, c: conf, votes, y }
+            const y =
+              h.ties === 'none'
+                ? votes.slice()
+                : votes.map((v, i) => v + (sums[i] ?? 0) / (3 * (Math.abs(sums[i] ?? 0) + 1)))
+            const pairs = soft ? pairwise(x).r : null
+            return { n, c: conf, votes, y, winners, pairs }
           }
-          const labels = ({ n, y }: ReturnType<typeof decide>): Tensor => {
-            if (k === 2)
+          type Decided = ReturnType<typeof decide>
+          const coupled = ({ n, pairs }: Decided): Float64Array => {
+            const out = new Float64Array(n * k)
+            for (let q = 0; q < n; q++) {
+              const r = Array.from({ length: k }, (_, a) =>
+                Array.from({ length: k }, (_, b) => pairs?.[q * k * k + a * k + b] ?? 0),
+              )
+              out.set(pairwiseCoupling(r), q * k)
+            }
+            return out
+          }
+          /** The decision DAG of each query: the class left, and the problems asked. */
+          const walk = ({ n, winners }: Decided): { readonly left: Int32Array; readonly path: Int32Array } => {
+            const left = new Int32Array(n)
+            const path = new Int32Array(n * (k - 1))
+            const index = new Map(p.plan.pairs.map(([a, b], m) => [a * k + b, m]))
+            for (let q = 0; q < n; q++) {
+              let candidates = order
+              for (let step = 0; candidates.length > 1; step++) {
+                const first = candidates[0] as number
+                const last = candidates.at(-1) as number
+                const m = index.get(Math.min(first, last) * k + Math.max(first, last)) ?? -1
+                path[q * (k - 1) + step] = m
+                // A problem not yet solved, in a session, keeps the first candidate.
+                const winner = m < 0 || m >= fits.length ? first : (winners[q * fits.length + m] as number)
+                candidates = winner === first ? candidates.slice(0, -1) : candidates.slice(1)
+              }
+              left[q] = candidates[0] as number
+            }
+            return { left, path }
+          }
+          const argmaxLabels = (scores: Float64Array, n: number): Tensor =>
+            matrix(
+              Array.from({ length: n }, (_, r) => p.classes[argmaxOf(scores.subarray(r * k, (r + 1) * k))] ?? 0),
+              [n],
+            )
+          const labels = (q: Decided): Tensor => {
+            const { n, y } = q
+            if (h.combine === 'dag')
+              return matrix(
+                Array.from(walk(q).left, (c) => p.classes[c] ?? 0),
+                [n],
+              )
+            if (h.combine === 'coupling') return argmaxLabels(coupled(q), n)
+            if (k === 2 && h.ties === 'confidence')
               return matrix(
                 Array.from({ length: n }, (_, r) => p.classes[(y[r * 2 + 1] ?? 0) > threshold ? 1 : 0] ?? 0),
                 [n],
               )
-            return matrix(
-              Array.from({ length: n }, (_, r) => p.classes[argmaxOf(y.subarray(r * k, (r + 1) * k))] ?? 0),
-              [n],
-            )
+            return argmaxLabels(y, n)
           }
           const decision = (x: TensorLike): Tensor => {
-            const { n, y } = decide(x)
+            const q = decide(x)
+            const scores = h.combine === 'coupling' ? coupled(q) : q.y
             return k === 2
               ? matrix(
-                  Array.from({ length: n }, (_, r) => y[r * 2 + 1] ?? 0),
-                  [n],
+                  Array.from({ length: q.n }, (_, r) => scores[r * 2 + 1] ?? 0),
+                  [q.n],
                 )
-              : matrix(y, [n, k])
+              : matrix(scores, [q.n, k])
           }
+          const cube = (values: Float64Array, n: number): Tensor<'float64'> =>
+            matrix(values, [n, k, k]) as Tensor<'float64'>
           const chain: Chain<MulticlassAnswers, OneVsOnePredictChannels> = (x, step) => {
             const q = step('problems', () => decide(x))
             return {
-              answers: { predicted: step('predicted', () => labels(q())) },
+              answers: {
+                predicted: step('predicted', () => labels(q())),
+                ...(h.combine === 'coupling' ? { proba: step('proba', () => matrix(coupled(q()), [q().n, k])) } : {}),
+              },
               channels: {
                 'query/problems': step('query/problems', () => problemsOf(q())),
                 'query/votes': step('query/votes', () => ({
                   values: matrix(q().votes, [q().n, k]) as Tensor<'float64'>,
                 })),
                 'query/score': step('query/score', () => ({ values: matrix(q().y, [q().n, k]) as Tensor<'float64'> })),
+                'query/path': step('query/path', () =>
+                  h.combine === 'dag'
+                    ? (fromStorage(walk(q()).path, [q().n, k - 1], 'int32') as Tensor<'int32'>)
+                    : null,
+                ),
+                'query/pairwise': step('query/pairwise', () => {
+                  const pairs = q().pairs
+                  return pairs === null ? null : cube(pairs, q().n)
+                }),
               },
             }
           }
-          return { d, proba: false, decision, chain }
+          return {
+            d,
+            proba: h.combine === 'coupling',
+            decision,
+            chain,
+            ...(soft
+              ? {
+                  pairwise: (x: TensorLike): Tensor => {
+                    const { n, r } = pairwise(x)
+                    return cube(r, n)
+                  },
+                }
+              : {}),
+          }
         },
       },
+      (h) =>
+        dict({
+          combine: choice(['votes', 'dag', 'coupling'] as const, { default: h.combine }),
+          ties: choice(['confidence', 'none'] as const, { default: h.ties }),
+        }),
     ),
     'estimator',
     estimator,

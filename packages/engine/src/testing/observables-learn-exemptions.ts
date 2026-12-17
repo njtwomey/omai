@@ -205,6 +205,8 @@ export const exemptions: ObservableExemptions = {
     ['largeMarginNearestNeighbour', 3, 0, 1, 1],
     ['oneVsRest', 1, 0, 0, 1],
     ['oneVsOne', 1, 0, 0, 1],
+    ['oneVsOne:dag', 1, 0, 0, 1],
+    ['oneVsOne:coupling', 1, 0, 0, 1],
     ['outputCode', 1, 0, 0, 1],
     ['nestedDichotomies', 1, 0, 0, 1],
     ['binaryRelevance', 1, 0, 0, 1],

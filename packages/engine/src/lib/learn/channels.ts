@@ -192,6 +192,10 @@ export interface OneVsOnePredictChannels extends ProblemPredictChannels {
   readonly 'query/votes': { readonly values: Tensor<'float64'> }
   /** The votes with the confidences as tie-break, which the label is read from, `values` `[queries, classes]`. */
   readonly 'query/score': { readonly values: Tensor<'float64'> }
+  /** The problems the decision DAG asked, in order, `[queries, classes - 1]`; null for the other rules. */
+  readonly 'query/path': Tensor<'int32'> | null
+  /** `[queries, classes, classes]`: the probability of the row class against the column class; null without them. */
+  readonly 'query/pairwise': Tensor<'float64'> | null
 }
 
 const perClass = (description: string) =>
@@ -202,6 +206,14 @@ export const ONE_VS_ONE_PREDICT: ChannelTable<OneVsOnePredictChannels> = {
   'query/problems': problems,
   'query/votes': perClass('the votes each class got'),
   'query/score': perClass('the votes with the confidences as tie-break, which the label is read from'),
+  'query/path': onceChannel(
+    'the problems the decision DAG asked, in the order it asked them',
+    valueTypes.nullable(valueTypes.int32(['queries', 'steps'])),
+  ),
+  'query/pairwise': onceChannel(
+    'the probability of each class against each other, from the binary models',
+    valueTypes.nullable(valueTypes.float64(['queries', 'classes', 'classes'])),
+  ),
 }
 
 /** What lies behind the answer of `outputCode`. */

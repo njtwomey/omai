@@ -275,6 +275,15 @@ export const cases: readonly ObservableCase[] = [
   // reductions to binary problems: one problem per step
   estimatorCase('oneVsRest', () => Learn.oneVsRest(Learn.linearDiscriminant()), threeClasses, { skip: { R3: staged } }),
   estimatorCase('oneVsOne', () => Learn.oneVsOne(Learn.linearDiscriminant()), threeClasses, { skip: { R3: staged } }),
+  estimatorCase('oneVsOne:dag', () => Learn.oneVsOne(Learn.linearDiscriminant(), { combine: 'dag' }), threeClasses, {
+    skip: { R3: staged },
+  }),
+  estimatorCase(
+    'oneVsOne:coupling',
+    () => Learn.oneVsOne(Learn.linearDiscriminant(), { combine: 'coupling' }),
+    threeClasses,
+    { skip: { R3: staged } },
+  ),
   estimatorCase('outputCode', () => Learn.outputCode(Learn.linearDiscriminant(), { codeSize: 2 }), threeClasses, {
     skip: { R3: staged },
   }),
