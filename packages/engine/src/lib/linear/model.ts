@@ -258,7 +258,9 @@ export function fitLinear(
         }
   // The solver works on the kept features, about the centre: a step is put back among all the features as the fit is.
   const { onStep } = options
+  let watched = false
   const stepped = (t: number, step: GlmStepRecord): void => {
+    watched = true
     const all = expand(Array.from(step.coef), kept, raw.x.d)
     const coef = shift === undefined ? all : all.map((v, j) => v + (shift[j] ?? 0))
     onStep?.(t, { ...step, coef })
@@ -277,7 +279,8 @@ export function fitLinear(
           ...(options.policy === undefined ? {} : { policy: options.policy }),
           ...(options.parent === undefined ? {} : { parent: options.parent }),
         })
-  if (h.positive === true && onStep !== undefined) stepped(0, solution)
+  // A solve that takes no steps (the non-negative one, or a start already at the solution) is watched at its end.
+  if (onStep !== undefined && !watched) stepped(Math.max(0, solution.history.length - 1), solution)
   const fitted = expand(Array.from(solution.coef), kept, raw.x.d)
   const coef = shift === undefined ? fitted : fitted.map((v, j) => v + (shift[j] ?? 0))
   const eta = designPredictor(raw, coef, solution.intercept)
@@ -490,7 +493,9 @@ export function glmStepWriter(
   if (!names.some((name) => name !== 'solver/objective' && report.wants(name))) return undefined
   return (t, step) => {
     const write = report.at(t)
-    const { length, lr, gradNorm, record } = step
+    const { coef, intercept, length, lr, gradNorm, record } = step
+    write('solver/coefficients', () => vectorTensor(Float64Array.from(coef)) as Tensor<'float64'>)
+    write('solver/intercept', () => intercept)
     if (gradNorm !== undefined) write('solver/gradNorm', () => gradNorm())
     if (length !== undefined) write('solver/step', () => length)
     if (lr !== undefined) write('solver/lr', () => lr)

@@ -3,9 +3,9 @@
 import { describe, expect, it } from 'vitest'
 import { smoothSolverConfig } from '../optim/index.ts'
 import { key, normal } from '../random/index.ts'
-import { toArray, toFlat } from '../tensor/index.ts'
+import { type Tensor, toArray, toFlat } from '../tensor/index.ts'
 import { recorder } from '../trace/index.ts'
-import { linearModel, multinomial } from './index.ts'
+import { linearModel, multinomial, negativeBinomialRegression } from './index.ts'
 
 const x = toArray(normal(key(1), [60, 3])) as number[][]
 const noise = toArray(normal(key(4), [60])) as number[]
@@ -61,5 +61,57 @@ describe('multinomial, on the slot', () => {
   it('writes none of them when off', () => {
     const events = multinomial({ alpha: 0.1 }).fit(data).run.events
     expect(events.map((e) => e.type)).toEqual(['run', 'end'])
+  })
+})
+
+describe('linearModel, the coefficients at each solver step', () => {
+  const counts = x.map(([a = 0, b = 0], i) =>
+    Math.max(0, Math.round(Math.exp(0.5 * a - 0.2 * b + 0.3 * (noise[i] as number)))),
+  )
+  const continuous = x.map(([a = 0, b = 0], i) => 2 * a - b + 0.1 * (noise[i] as number))
+  const gaussian = { family: 'gaussian', alpha: 0.05 } as const
+
+  const cases: readonly (readonly [string, Parameters<typeof linearModel>[0], readonly number[]])[] = [
+    ['IRLS', hyper, y],
+    ['IRLS without an intercept', { ...hyper, fitIntercept: false }, y],
+    ['Newton', { ...hyper, solver: smoothSolverConfig({ kind: 'newton' }) }, y],
+    ['L-BFGS', { ...hyper, solver: smoothSolverConfig({ kind: 'lbfgs' }) }, y],
+    ['gradient descent', { ...hyper, solver: smoothSolverConfig({ kind: 'gradientDescent' }) }, y],
+    ['the elastic net', { ...hyper, l1Ratio: 0.5 }, y],
+    ['a centred penalty', { ...hyper, centre: [1, -1, 0] }, y],
+    ['a feature left out', { ...hyper, penaltyFactor: [1, Number.POSITIVE_INFINITY, 1] }, y],
+    ['Poisson', { family: 'poisson', alpha: 0.01 }, counts],
+    ['the lasso', { ...gaussian, l1Ratio: 1 }, continuous],
+    ['the lasso with a free coefficient', { ...gaussian, l1Ratio: 1, penaltyFactor: [0, 1, 1] }, continuous],
+    ['a direct solve', gaussian, continuous],
+    ['non-negative least squares', { family: 'gaussian', alpha: 0, positive: true }, continuous],
+  ]
+
+  it.each(cases)('ends at the fitted ones: %s', (_name, given, target) => {
+    const fitted = linearModel(given)
+      .withObservables({ fit: { 'solver/coefficients': true, 'solver/intercept': true, 'solver/objective': true } })
+      .fit({ x, y: target })
+    const coefficients = fitted.observed['solver/coefficients']
+    expect(toFlat(coefficients.steps)).toEqual(toFlat(fitted.observed['solver/objective'].steps))
+    expect(toFlat(coefficients.values.at(-1) as Tensor)).toEqual(fitted.params.coef)
+    expect(toFlat(fitted.observed['solver/intercept'].values).at(-1)).toBe(fitted.params.intercept)
+  })
+
+  it('shows the boundary moving step by step', () => {
+    const fitted = linearModel(hyper)
+      .withObservables({ fit: { 'solver/coefficients': true } })
+      .fit(data)
+    const { steps, values } = fitted.observed['solver/coefficients']
+    expect(values).toHaveLength(toFlat(steps).length)
+    expect(values.length).toBeGreaterThan(3)
+    expect(toFlat(values[0] as Tensor)).not.toEqual(toFlat(values.at(-1) as Tensor))
+  })
+
+  it('does the same for the negative binomial at the dispersion it reports', () => {
+    const over = x.map(([a = 0], i) => Math.max(0, Math.round(Math.exp(0.8 * a + 1.2 * (noise[i] as number)))))
+    const fitted = negativeBinomialRegression()
+      .withObservables({ fit: { 'solver/coefficients': true } })
+      .fit({ x, y: over })
+    expect(toFlat(fitted.observed['solver/coefficients'].values.at(-1) as Tensor)).toEqual(fitted.params.coef)
   })
 })

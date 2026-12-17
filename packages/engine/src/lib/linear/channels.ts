@@ -529,6 +529,10 @@ export const BAYESIAN_ONLINE_FIT: ChannelTable<BayesianOnlineFitChannels> = {
 export interface GlmFitChannels extends SolverStepChannels, SolverRecordChannels {
   /** The solver's objective after each iteration (one value from a direct solve). */
   readonly 'solver/objective': RealSteps
+  /** The coefficients after each iteration, one per feature: the last are the fitted ones. */
+  readonly 'solver/coefficients': TensorSteps
+  /** The intercept after each iteration (0 in a model without one). */
+  readonly 'solver/intercept': RealSteps
 }
 
 const SMOOTH = 'an iterative solver of a smooth objective'
@@ -536,6 +540,8 @@ const SMOOTH = 'an iterative solver of a smooth objective'
 /** The fit channels of `linearModel` and `negativeBinomialRegression`. */
 export const GLM_FIT: ChannelTable<GlmFitChannels> = {
   'solver/objective': real('the objective after each iteration of the solver', 'lower'),
+  'solver/coefficients': floats('the coefficients after each iteration', 'features'),
+  'solver/intercept': real('the intercept after each iteration'),
   'solver/gradNorm': onlyWhen(SMOOTH, solverStepChannels['solver/gradNorm']),
   'solver/step': onlyWhen('an iterative solver', solverStepChannels['solver/step']),
   'solver/lr': solverStepChannels['solver/lr'],
