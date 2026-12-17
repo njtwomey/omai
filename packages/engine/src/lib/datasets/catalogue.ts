@@ -63,7 +63,7 @@ import { glmCurve, zeroInflatedCounts } from './glm-curves.ts'
 import { contextualSbm, graphFamilies, karateClub, kinshipTriples, lesMiserables, smallMolecules } from './graphs.ts'
 import { dishonestCasino, regimeSwitching } from './hidden-markov.ts'
 import { hyphenationWords } from './hyphenation.ts'
-import { barsAndStripes, digitGlyphs, fashionMnistTest, geometricScenes, shapes } from './images.ts'
+import { barsAndStripes, digitGlyphs, fashionMnistTest, geometricScenes, shapes, zonePlate } from './images.ts'
 import {
   blockCovarianceData,
   factorCovarianceData,
@@ -321,6 +321,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   wishartCovarianceData,
   xor,
   zipfianCatalogue,
+  zonePlate,
 } as Readonly<Record<string, DatasetGenerator>>
 
 /**
@@ -464,6 +465,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['digitGlyphs', 'Digit glyphs'],
     ['geometricScenes', 'Geometric scenes'],
     ['shapes', 'Shapes'],
+    ['zonePlate', 'Zone plate'],
     ['captionedShapes', 'Captioned shapes'],
     ['multiViewImages', 'Posed views of a small scene (novel view synthesis)'],
     ['latentFactors', 'Blobs from position, scale and orientation factors'],

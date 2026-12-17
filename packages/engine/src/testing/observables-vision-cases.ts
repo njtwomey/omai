@@ -192,6 +192,16 @@ export const cases: readonly ObservableCase[] = [
   simulationCase('randAugmentAlgorithm', () => vision.randAugmentAlgorithm(pictures(0.5), { key: key(0) }), {
     failure: failureFixture(() => vision.randAugmentAlgorithm(pictures(nan), { key: key(0) })),
   }),
+  simulationCase('stitchAlgorithm', () => vision.stitchAlgorithm(vision.cutTiles(halves, { size: 8, overlap: 4 })), {
+    failure: failureFixture(() => vision.stitchAlgorithm(vision.cutTiles(lostHalves, { size: 8, overlap: 4 }))),
+  }),
+  pathCase('stitchTiles', (tracer, policy) => {
+    const cut = vision.cutTiles(halves, { size: 8, overlap: 4 })
+    return vision.stitchTiles(cut.tiles, cut.offsets, cut.size, { tracer, policy })
+  }),
+  pathCase('withRandAugment', (tracer, policy) =>
+    vision.withRandAugment(pictures(0.5), { key: key(0), tracer, policy }),
+  ),
   pathCase('subtractBackground', (tracer, policy) => vision.subtractBackground(frames, { tracer, policy })),
   pathCase('softNms', (tracer, policy) => vision.softNms(boxes, scores, { tracer, policy })),
   pathCase('floodFill', (tracer, policy) => vision.floodFill(textured, [0, 0], 0.5, { tracer, policy })),

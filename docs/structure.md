@@ -2560,6 +2560,9 @@ representations are in `optim/sparse.ts`.
   Zhang-Suen skeletonisation.
 - `image/geometry.ts`: `mapCoordinates`, affine transforms, shifts, zooms and rotations (orders 0 and 1, every ndimage
   mode), scikit-image resizing and projective warps, Gaussian pyramids, integral images. TODO: spline orders 2 to 5.
+- `image/resample.ts`: resizing with a filter, as Pillow (`resample`: nearest, box, bilinear, hamming, bicubic, lanczos,
+  antialiased when shrinking) and OpenCV's `INTER_AREA` (`area`); the kernels (`resampleFilters`) and the weight matrix
+  of an axis (`resampleWeights`). oracle: `signal/image/resample` (Pillow, OpenCV).
 - `image/segmentation.ts`: Otsu and Li thresholds, marker watershed, Felzenszwalb's graph-based segmentation (`felzenszwalbAlgorithm`, one edge per step, `seg/` paths; `felzenszwalbCoarseness` in `segmentation-options.ts`), exact
   binary graph cuts (by `graph` minimum cut). TODO: SLIC superpixels.
 - `image/motion.ts`: template matching (normalised cross-correlation), phase correlation, block matching, dense
@@ -6478,6 +6481,12 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
 - `tiling.ts`: `anyResolutionGrid`, the tile grid of a vision-language model for an image of any resolution (the InternVL
   rule: the grid of at most `maxTiles` whose aspect ratio is closest, the resized size, the crops and boxes, and an optional
   thumbnail view). Geometry only; no pixels are resampled.
+- `letterbox.ts`: pictures of any size brought to one shape, each with the matrix that moves boxes: `letterbox` (Pillow's
+  `ImageOps.pad`), `coverCrop` (`ImageOps.fit`), `cropToShape` (torchvision's `center_crop`) and `withImageShape` over a
+  dataset with its boxes and masks. oracle: `vision/letterbox` (Pillow, torchvision).
+- `stitching.ts`: `cutTiles` (overlapping tiles, the last flush with the edge), `tileWindow` (linear, hann, mean),
+  `stitchAlgorithm` (a tile per step, `stitch/` channels: the tile, its corner, the weights, the picture so far) and
+  `stitchTiles`.
 - `augmentations.ts`: the augmentations of self-supervised views as data modifiers (draws kept in `truth.latents`):
   `withRandomResizedCrop` (area and ratio ranges, ten tries then the centred window, bilinear resize), `withColourJitter`
   (brightness, contrast, saturation and an HSV hue turn, each by a factor drawn per image), `withRandomGreyscale`,
@@ -9162,7 +9171,7 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   SMILES, with formulas, weights and ring counts), knowledge-graph triples (`kinshipTriples`, family trees with
   planted rules).
 - `images.ts`: `shapes` (with boxes and masks), `digitGlyphs` (its 5 by 7 font as `digitFont`), `barsAndStripes`, geometric scenes with true edges and
-  corners (`geometricScenes`), a small Fashion-MNIST (`fashionMnistTest`, remote, parsed by `parseIdxImages`). The shapes of `shapes`,
+  corners (`geometricScenes`), the resampling test pattern (`zonePlate`, with its local frequency), a small Fashion-MNIST (`fashionMnistTest`, remote, parsed by `parseIdxImages`). The shapes of `shapes`,
   `geometricScenes` and `captionedShapes` (`captions.ts`) are drawn over their bounding boxes, and a scene's polygons by scanlines
   (`_raster.ts`, equal to the even-odd test of every pixel it replaces), with the edge map written in the pass that writes the pixels.
 - `latent-factors.ts`: `latentFactors`, blobs or soft-edged rectangles rendered by tensor ops from independent position, scale and
