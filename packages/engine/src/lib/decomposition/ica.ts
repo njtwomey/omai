@@ -11,7 +11,18 @@ import { linalg } from '../numerics/index.ts'
 import { normal } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+} from '../trace/index.ts'
 import { projectionChain } from './_chains.ts'
 import { centred, columnMeans, mm, namingData, pinvRows, reconstruct, thinSvd, tr } from './_linear.ts'
 import {
@@ -98,26 +109,74 @@ export interface FastIcaState {
   readonly rounds?: number
 }
 
+/** What {@link fastIcaAlgorithm} writes. */
+export interface FastIcaChannels {
+  readonly negentropy: RealSteps
+  readonly change: RealSteps
+  readonly unmixing: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link fastIcaAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fastIcaChannels } from 'omai-engine/decomposition'
+ * Object.keys(fastIcaChannels) // => ['negentropy', 'change', 'unmixing']
+ * ```
+ */
+export const fastIcaChannels: ChannelTable<FastIcaChannels> = {
+  negentropy: stepChannels.real('the approximate negentropy of the sources, which the fixed point maximises', 'higher'),
+  change: stepChannels.real('how far the unmixing rows turned this step (large before the first)'),
+  unmixing: stepChannels.float64('the unmixing matrix of the whitened data', 'k', 'k'),
+}
+
 const icaSchema = channels({
   metrics: {
     negentropy: {
-      description: 'the approximate negentropy of the sources, which the fixed point maximises',
+      description: fastIcaChannels.negentropy.description,
       direction: 'higher',
       quantity: 'objective',
     },
-    change: { description: 'how far the unmixing rows turned this step (large before the first)', quantity: 'change' },
+    change: { description: fastIcaChannels.change.description, quantity: 'change' },
   },
-  tensors: { unmixing: { role: 'state', description: 'the unmixing matrix of the whitened data', shape: ['k', 'k'] } },
+  tensors: { unmixing: { role: 'state', description: fastIcaChannels.unmixing.description, shape: ['k', 'k'] } },
 })
+
+/** What {@link fastIcaDeflationAlgorithm} writes. */
+export interface FastIcaDeflationChannels {
+  readonly negentropy: RealSteps
+  readonly change: RealSteps
+  readonly rounds: RealSteps
+  readonly unmixing: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link fastIcaDeflationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fastIcaDeflationChannels } from 'omai-engine/decomposition'
+ * Object.keys(fastIcaDeflationChannels) // => ['negentropy', 'change', 'rounds', 'unmixing']
+ * ```
+ */
+export const fastIcaDeflationChannels: ChannelTable<FastIcaDeflationChannels> = {
+  negentropy: stepChannels.real('the approximate negentropy of the sources, which the fixed point maximises', 'higher'),
+  change: stepChannels.real('how far the unmixing rows turned this step (large before the first)'),
+  rounds: stepChannels.real('fixed-point iterations that found the component of this step'),
+  unmixing: stepChannels.float64('the unmixing rows found so far', 'j', 'k'),
+}
 
 /** Deflation emits the rows found so far, and counts the inner iterations that found the last. */
 const deflationSchema = channels({
   ...icaSchema,
   metrics: {
     ...icaSchema.metrics,
-    rounds: { description: 'fixed-point iterations that found the component of this step' },
+    rounds: { description: fastIcaDeflationChannels.rounds.description },
   },
-  tensors: { unmixing: { role: 'state', description: 'the unmixing rows found so far', shape: ['j', 'k'] } },
+  tensors: {
+    unmixing: { role: 'state', description: fastIcaDeflationChannels.unmixing.description, shape: ['j', 'k'] },
+  },
 })
 
 /**
@@ -139,7 +198,7 @@ export function fastIcaAlgorithm(
   z: readonly (readonly number[])[],
   init: readonly (readonly number[])[],
   options: { readonly fun?: IcaContrast; readonly tol?: number } = {},
-): Algorithm<FastIcaState> {
+): Algorithm<FastIcaState, keyof FastIcaChannels> {
   const fun = options.fun ?? 'logcosh'
   const tol = options.tol ?? 1e-4
   const n = z[0]?.length ?? 0
@@ -167,7 +226,7 @@ export function fastIcaAlgorithm(
       status === 'converged'
         ? toleranceStop('the unmixing turned by less than the tolerance', s.change, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<FastIcaChannels> => ({
       metrics: {
         negentropy: negentropy(fun, mm(s.w, z)),
         ...(s.change === Number.MAX_VALUE ? {} : { change: s.change }),
@@ -201,7 +260,7 @@ export function fastIcaDeflationAlgorithm(
   z: readonly (readonly number[])[],
   init: readonly (readonly number[])[],
   options: { readonly fun?: IcaContrast; readonly tol?: number; readonly maxIter?: number } = {},
-): Algorithm<FastIcaState> {
+): Algorithm<FastIcaState, keyof FastIcaDeflationChannels> {
   const fun = options.fun ?? 'logcosh'
   const tol = options.tol ?? 1e-4
   const maxIter = options.maxIter ?? 200
@@ -245,7 +304,7 @@ export function fastIcaDeflationAlgorithm(
     done: (s) => (s.w.length >= k ? 'completed' : undefined),
     reason: (s, _t, status) =>
       status === 'completed' ? `${s.w.length} ${s.w.length === 1 ? 'component' : 'components'} found` : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<FastIcaDeflationChannels> => ({
       metrics:
         s.w.length === 0 || s.rounds === undefined
           ? {}

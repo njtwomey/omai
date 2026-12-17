@@ -13,11 +13,16 @@ import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
 } from '../trace/index.ts'
 import { solveChain } from './_chains.ts'
 import { mm, thinSvd, tr } from './_linear.ts'
@@ -145,6 +150,33 @@ export interface NmfOptions {
   readonly fixH?: boolean
 }
 
+/** What {@link nmfAlgorithm} writes. */
+export interface NmfChannels {
+  readonly error: RealSteps
+  readonly change: RealSteps
+  readonly components: TensorSteps<'float64'>
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link nmfAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { nmfChannels } from 'omai-engine/decomposition'
+ * Object.keys(nmfChannels) // => ['error', 'change', 'components', 'weights']
+ * ```
+ */
+export const nmfChannels: ChannelTable<NmfChannels> = {
+  error: stepChannels.real('the beta divergence between the data and W H', 'lower'),
+  change: stepChannels.real(
+    'the fall in error since the last check over the starting error, on the updates that check',
+    'lower',
+  ),
+  components: stepChannels.float64('the non-negative components H', 'k', 'd'),
+  weights: stepChannels.float64('the non-negative weights W', 'n', 'k'),
+}
+
 /**
  * NMF as a traced {@link Algorithm}, one update per step: multiplicative (Lee and Seung 2001; sklearn's `solver='mu'`,
  * Frobenius or KL) or HALS (cyclic coordinate descent; sklearn's `solver='cd'`, Frobenius), each updating W and then H.
@@ -164,7 +196,12 @@ export interface NmfOptions {
  * out.state.error < 0.001 // => true
  * ```
  */
-export function nmfAlgorithm(x: Rows, w0: Rows, h0: Rows, options: NmfOptions = {}): Algorithm<NmfState> {
+export function nmfAlgorithm(
+  x: Rows,
+  w0: Rows,
+  h0: Rows,
+  options: NmfOptions = {},
+): Algorithm<NmfState, keyof NmfChannels> {
   const loss = options.loss ?? 'frobenius'
   const solver = options.solver ?? 'mu'
   const tol = options.tol ?? 1e-4
@@ -180,19 +217,19 @@ export function nmfAlgorithm(x: Rows, w0: Rows, h0: Rows, options: NmfOptions = 
     schema: channels({
       metrics: {
         error: {
-          description: 'the beta divergence between the data and W H',
+          description: nmfChannels.error.description,
           direction: 'lower',
           quantity: 'objective',
         },
         change: {
-          description: 'the fall in error since the last check over the starting error, on the updates that check',
+          description: nmfChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
       },
       tensors: {
-        components: { role: 'state', description: 'the non-negative components H', shape: ['k', 'd'] },
-        weights: { role: 'state', description: 'the non-negative weights W', shape: ['n', 'k'] },
+        components: { role: 'state', description: nmfChannels.components.description, shape: ['k', 'd'] },
+        weights: { role: 'state', description: nmfChannels.weights.description, shape: ['n', 'k'] },
       },
     }),
     init: () => {
@@ -229,7 +266,7 @@ export function nmfAlgorithm(x: Rows, w0: Rows, h0: Rows, options: NmfOptions = 
     done: (s) => divergedIfNotFinite(s.error) ?? (s.stalled ? 'converged' : undefined),
     reason: (_s, _t, status) =>
       status === 'converged' ? `over 10 updates the error fell by less than ${tol} of its starting value` : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<NmfChannels> => ({
       metrics: { error: s.error, ...(s.change === undefined ? {} : { change: s.change }) },
       tensors: {
         components: { role: 'state', value: s.h.flat(), shape: [k, d] },

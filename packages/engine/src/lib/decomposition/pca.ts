@@ -21,12 +21,18 @@ import { bool, choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type Step,
   stateFromJson,
   stateToJson,
+  stepChannels,
   steps,
+  type TensorSteps,
 } from '../trace/index.ts'
 import { projectionChain, projectionSteps } from './_chains.ts'
 import { centred, columnMeans, flipSigns, mm, namingData, reconstruct, thinSvd, tr } from './_linear.ts'
@@ -86,21 +92,69 @@ export interface ProjectionVerbs {
 /** A fitted PCA. */
 export type FittedPca = Fitted<PcaParams> & ProjectionVerbs
 
+/** What {@link pcaSvdAlgorithm} and {@link sparsePcaAlgorithm} write. */
+export interface PcaChannels {
+  readonly explained: RealSteps
+  readonly found: CountSteps
+  readonly components: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link pcaSvdAlgorithm} and {@link sparsePcaAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pcaChannels } from 'omai-engine/decomposition'
+ * Object.keys(pcaChannels) // => ['explained', 'found', 'components']
+ * ```
+ */
+export const pcaChannels: ChannelTable<PcaChannels> = {
+  explained: stepChannels.real('the share of the variance explained by the components found so far'),
+  found: stepChannels.integer('the number of components found'),
+  components: stepChannels.float64('the principal axes found so far', 'k', 'd'),
+}
+
 const pcaSchema = channels({
   metrics: {
-    explained: { description: 'the share of the variance explained by the components found so far' },
-    found: { description: 'the number of components found' },
+    explained: { description: pcaChannels.explained.description },
+    found: { description: pcaChannels.found.description },
   },
-  tensors: { components: { role: 'state', description: 'the principal axes found so far', shape: ['k', 'd'] } },
+  tensors: { components: { role: 'state', description: pcaChannels.components.description, shape: ['k', 'd'] } },
 })
+
+/** What {@link powerPcaAlgorithm} writes. */
+export interface PowerPcaChannels {
+  readonly explained: RealSteps
+  readonly found: CountSteps
+  readonly rounds: RealSteps
+  readonly change: RealSteps
+  readonly components: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link powerPcaAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { powerPcaChannels } from 'omai-engine/decomposition'
+ * Object.keys(powerPcaChannels) // => ['explained', 'found', 'rounds', 'change', 'components']
+ * ```
+ */
+export const powerPcaChannels: ChannelTable<PowerPcaChannels> = {
+  explained: stepChannels.real('the share of the variance explained by the components found so far'),
+  found: stepChannels.integer('the number of components found'),
+  rounds: stepChannels.real('power iterations that found the component of this step'),
+  change: stepChannels.real('how far the iterate moved in the last of them', 'lower'),
+  components: stepChannels.float64('the principal axes found so far', 'k', 'd'),
+}
 
 /** Power iteration also says how much work each component took. */
 const powerSchema = channels({
   ...pcaSchema,
   metrics: {
     ...pcaSchema.metrics,
-    rounds: { description: 'power iterations that found the component of this step' },
-    change: { description: 'how far the iterate moved in the last of them', direction: 'lower', quantity: 'change' },
+    rounds: { description: powerPcaChannels.rounds.description },
+    change: { description: powerPcaChannels.change.description, direction: 'lower', quantity: 'change' },
   },
 })
 
@@ -249,7 +303,11 @@ export interface PcaAlgorithmOptions {
  * runAlgorithm(pcaSvdAlgorithm(x, 1), { maxSteps: 2 }).state.explainedVarianceRatio[0] // => 0.998404
  * ```
  */
-export function pcaSvdAlgorithm(x: TensorLike, k: number, options: PcaAlgorithmOptions = {}): Algorithm<PcaState> {
+export function pcaSvdAlgorithm(
+  x: TensorLike,
+  k: number,
+  options: PcaAlgorithmOptions = {},
+): Algorithm<PcaState, keyof PcaChannels> {
   const m = matrixView(x, 'pca', { minSamples: 2 })
   const full = Math.min(m.n, m.d)
   if (!(Number.isInteger(k) && k >= 1 && k <= full))
@@ -287,7 +345,7 @@ export function pcaSvdAlgorithm(x: TensorLike, k: number, options: PcaAlgorithmO
       status === 'completed'
         ? `${s.components.length} ${s.components.length === 1 ? 'component' : 'components'} found`
         : undefined,
-    observe: (s) => observePca(s, m.d),
+    observe: (s): ObservationOf<PcaChannels> => observePca(s, m.d),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PcaState,
   }
@@ -336,7 +394,7 @@ export function powerPcaAlgorithm(
   x: TensorLike,
   k: number,
   options: { readonly tol?: number; readonly maxIter?: number } = {},
-): Algorithm<PcaState> {
+): Algorithm<PcaState, keyof PowerPcaChannels> {
   const m = matrixView(x, 'pca', { minSamples: 2 })
   const full = Math.min(m.n, m.d)
   if (!(Number.isInteger(k) && k >= 1 && k <= full))
@@ -398,7 +456,7 @@ export function powerPcaAlgorithm(
       status === 'completed'
         ? `${s.components.length} ${s.components.length === 1 ? 'component' : 'components'} found`
         : undefined,
-    observe: (s) => {
+    observe: (s): ObservationOf<PowerPcaChannels> => {
       const seen = observePca(s, m.d)
       return s.rounds === undefined
         ? seen
@@ -519,6 +577,28 @@ export function batchRanges(n: number, size: number, min = 0): [number, number][
   return out
 }
 
+/** What {@link incrementalPcaAlgorithm} writes. */
+export interface IncrementalPcaChannels {
+  readonly seen: RealSteps
+  readonly explained: RealSteps
+  readonly components: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link incrementalPcaAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { incrementalPcaChannels } from 'omai-engine/decomposition'
+ * Object.keys(incrementalPcaChannels) // => ['seen', 'explained', 'components']
+ * ```
+ */
+export const incrementalPcaChannels: ChannelTable<IncrementalPcaChannels> = {
+  seen: stepChannels.real('the rows folded in so far'),
+  explained: stepChannels.real('the share of the variance explained by the components'),
+  components: stepChannels.float64('the principal axes so far', 'k', 'd'),
+}
+
 /**
  * Incremental PCA (Ross et al. 2008; sklearn.decomposition.IncrementalPCA) as a traced {@link Algorithm}: each step
  * folds one batch into the running mean, variance and SVD (the previous axes scaled by their singular values, the
@@ -540,7 +620,7 @@ export function incrementalPcaAlgorithm(
   x: TensorLike,
   k: number,
   batches: readonly (readonly [number, number])[],
-): Algorithm<IncrementalPcaState> {
+): Algorithm<IncrementalPcaState, keyof IncrementalPcaChannels> {
   const m = matrixView(x, 'incrementalPca')
   const d = m.d
   return {
@@ -548,10 +628,12 @@ export function incrementalPcaAlgorithm(
     config: { k, batches: batches.length },
     schema: channels({
       metrics: {
-        seen: { description: 'the rows folded in so far' },
-        explained: { description: 'the share of the variance explained by the components' },
+        seen: { description: incrementalPcaChannels.seen.description },
+        explained: { description: incrementalPcaChannels.explained.description },
       },
-      tensors: { components: { role: 'state', description: 'the principal axes so far', shape: ['k', 'd'] } },
+      tensors: {
+        components: { role: 'state', description: incrementalPcaChannels.components.description, shape: ['k', 'd'] },
+      },
     }),
     init: () => ({
       ...emptyState(new Array<number>(d).fill(0), 1),
@@ -607,7 +689,7 @@ export function incrementalPcaAlgorithm(
         : undefined,
     reason: (s, _t, status) =>
       status === 'completed' ? `${s.batch} ${s.batch === 1 ? 'batch' : 'batches'} read` : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<IncrementalPcaChannels> => ({
       metrics: { seen: s.seen, explained: s.explainedVarianceRatio.reduce((acc, v) => acc + v, 0) },
       tensors: { components: { role: 'state', value: s.components.flat(), shape: [s.components.length, d] } },
     }),
@@ -706,7 +788,7 @@ export function sparsePcaAlgorithm(
   x: TensorLike,
   k: number,
   options: { readonly alpha?: number; readonly tol?: number; readonly maxIter?: number } = {},
-): Algorithm<PcaState> {
+): Algorithm<PcaState, keyof PcaChannels> {
   const m = matrixView(x, 'sparsePca', { minSamples: 2 })
   const alpha = options.alpha ?? 0.3
   if (!(alpha >= 0 && alpha < 1)) throw new OmaiError('value', `sparsePca: alpha must be in [0, 1), got ${alpha}`)
@@ -764,7 +846,7 @@ export function sparsePcaAlgorithm(
       status === 'completed'
         ? `${s.components.length} ${s.components.length === 1 ? 'component' : 'components'} found`
         : undefined,
-    observe: (s) => observePca(s, m.d),
+    observe: (s): ObservationOf<PcaChannels> => observePca(s, m.d),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PcaState,
   }

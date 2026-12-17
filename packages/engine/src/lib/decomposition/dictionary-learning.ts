@@ -17,7 +17,19 @@ import { observable, type TransformerAnswers } from '../learn/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+} from '../trace/index.ts'
 import {
   asRows,
   coherenceOf,
@@ -94,22 +106,54 @@ export interface DictionaryLearningOptions {
   readonly fitMaxIter?: number
 }
 
+/** What {@link dictionaryLearningAlgorithm} writes. */
+export interface DictionaryLearningChannels {
+  readonly objective: RealSteps
+  readonly error: RealSteps
+  readonly sparsity: RealSteps
+  readonly coherence: RealSteps
+  readonly unused: RealSteps
+  readonly change: RealSteps
+  readonly dictionary: TensorSteps<'float64'>
+  readonly codes: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link dictionaryLearningAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { dictionaryLearningChannels } from 'omai-engine/decomposition'
+ * Object.keys(dictionaryLearningChannels).length // => 8
+ * ```
+ */
+export const dictionaryLearningChannels: ChannelTable<DictionaryLearningChannels> = {
+  objective: stepChannels.real('half the squared residual plus the penalty times the L1 norm of the codes', 'lower'),
+  error: stepChannels.real('Frobenius norm of the residual X - C D', 'lower'),
+  sparsity: stepChannels.real('mean number of nonzero codes per signal'),
+  coherence: stepChannels.real('largest absolute cosine between two atoms'),
+  unused: stepChannels.real('atoms replaced because no code used them'),
+  change: stepChannels.real('relative decrease of the objective in the iteration'),
+  dictionary: stepChannels.float64('the atoms, one per row', 'k', 'd'),
+  codes: stepChannels.float64('the sparse codes of the signals', 'n', 'k'),
+}
+
 const SCHEMA = channels({
   metrics: {
     objective: {
-      description: 'half the squared residual plus the penalty times the L1 norm of the codes',
+      description: dictionaryLearningChannels.objective.description,
       direction: 'lower',
       quantity: 'objective',
     },
-    error: { description: 'Frobenius norm of the residual X - C D', direction: 'lower' },
-    sparsity: { description: 'mean number of nonzero codes per signal' },
-    coherence: { description: 'largest absolute cosine between two atoms' },
-    unused: { description: 'atoms replaced because no code used them' },
-    change: { description: 'relative decrease of the objective in the iteration', quantity: 'change' },
+    error: { description: dictionaryLearningChannels.error.description, direction: 'lower' },
+    sparsity: { description: dictionaryLearningChannels.sparsity.description },
+    coherence: { description: dictionaryLearningChannels.coherence.description },
+    unused: { description: dictionaryLearningChannels.unused.description },
+    change: { description: dictionaryLearningChannels.change.description, quantity: 'change' },
   },
   tensors: {
-    dictionary: { role: 'param', description: 'the atoms, one per row', shape: ['k', 'd'] },
-    codes: { role: 'state', description: 'the sparse codes of the signals', shape: ['n', 'k'] },
+    dictionary: { role: 'param', description: dictionaryLearningChannels.dictionary.description, shape: ['k', 'd'] },
+    codes: { role: 'state', description: dictionaryLearningChannels.codes.description, shape: ['n', 'k'] },
   },
 })
 
@@ -204,7 +248,7 @@ export function dictionaryLearningAlgorithm(
   x: Rows,
   dictionary0: Rows,
   options: DictionaryLearningOptions = {},
-): Algorithm<DictionaryLearningState> {
+): Algorithm<DictionaryLearningState, keyof DictionaryLearningChannels> {
   const update = options.dictUpdate ?? 'cd'
   const tol = options.tol ?? 1e-8
   const positiveDict = options.positiveDict ?? false
@@ -261,7 +305,7 @@ export function dictionaryLearningAlgorithm(
       status === 'converged'
         ? toleranceStop('the relative fall of the objective was below the tolerance', s.change, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<DictionaryLearningChannels> => ({
       metrics: {
         objective: s.objective,
         error: s.error,
@@ -409,7 +453,8 @@ export const dictionaryLearning: ObservableTransformer<
       dictUpdate: choice(['cd', 'mod', 'ksvd'] as const, { default: h.dictUpdate, label: 'atom update' }),
       maxIter: int(1, 1000, { default: h.maxIter, label: 'iterations' }),
     }),
-  algorithm: (data, h, key) => {
+  // Widened: the estimator's contract names the paths.
+  algorithm: (data, h, key): Algorithm<DictionaryLearningState> => {
     const x = asRows(data.x, 'dictionaryLearning')
     return dictionaryLearningAlgorithm(x, startingAtoms(x, h, key), h)
   },

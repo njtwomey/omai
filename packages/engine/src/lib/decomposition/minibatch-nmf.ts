@@ -14,10 +14,15 @@ import { dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { solveChain } from './_chains.ts'
@@ -346,20 +351,46 @@ export type MiniBatchNmfState = {
   readonly converged: boolean
 }
 
+/** What {@link miniBatchNmfAlgorithm} writes. */
+export interface MiniBatchNmfChannels {
+  readonly batchCost: RealSteps
+  readonly hChange: RealSteps
+  readonly noImprovement: RealSteps
+  readonly components: TensorSteps<'float64'>
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link miniBatchNmfAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { miniBatchNmfChannels } from 'omai-engine/decomposition'
+ * Object.keys(miniBatchNmfChannels).length // => 5
+ * ```
+ */
+export const miniBatchNmfChannels: ChannelTable<MiniBatchNmfChannels> = {
+  batchCost: stepChannels.real('the mean cost (divergence and penalties) of the last batch', 'lower'),
+  hChange: stepChannels.real('the relative change of the components over the last step'),
+  noImprovement: stepChannels.real('steps since the smoothed batch cost last improved'),
+  components: stepChannels.float64('the non-negative components H', 'components', 'features'),
+  weights: stepChannels.float64('the non-negative weights W of all rows', 'rows', 'components'),
+}
+
 const miniBatchNmfSchema = (k: number, d: number, n: number): ReturnType<typeof channels> =>
   channels({
     metrics: {
       batchCost: {
-        description: 'the mean cost (divergence and penalties) of the last batch',
+        description: miniBatchNmfChannels.batchCost.description,
         direction: 'lower',
         quantity: 'objective',
       },
-      hChange: { description: 'the relative change of the components over the last step', quantity: 'change' },
-      noImprovement: { description: 'steps since the smoothed batch cost last improved' },
+      hChange: { description: miniBatchNmfChannels.hChange.description, quantity: 'change' },
+      noImprovement: { description: miniBatchNmfChannels.noImprovement.description },
     },
     tensors: {
-      components: { role: 'state', description: 'the non-negative components H', shape: [k, d] },
-      weights: { role: 'state', description: 'the non-negative weights W of all rows', shape: [n, k] },
+      components: { role: 'state', description: miniBatchNmfChannels.components.description, shape: [k, d] },
+      weights: { role: 'state', description: miniBatchNmfChannels.weights.description, shape: [n, k] },
     },
   })
 
@@ -391,7 +422,7 @@ export function miniBatchNmfAlgorithm(
   w0: Rows,
   h0: Rows,
   options: MiniBatchNmfOptions = {},
-): Algorithm<MiniBatchNmfState> {
+): Algorithm<MiniBatchNmfState, keyof MiniBatchNmfChannels> {
   const beta = betaOf(options.betaLoss ?? 'frobenius')
   const n = x.length
   const d = x[0]?.length ?? 0
@@ -492,7 +523,7 @@ export function miniBatchNmfAlgorithm(
         ? toleranceStop('the components changed by no more than the tolerance', s.hChange, tol)
         : `the smoothed batch cost has not improved for ${s.noImprovement} batches`
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<MiniBatchNmfChannels> => ({
       metrics:
         s.step === 0
           ? {}

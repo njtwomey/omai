@@ -10,7 +10,18 @@ import { matrixView, observable, type TransformerAnswers } from '../learn/index.
 import { linalg } from '../numerics/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { linearMapChain } from './_chains.ts'
 import { flipSigns, project, reconstruct, thinSvd } from './_linear.ts'
 import {
@@ -45,9 +56,31 @@ export interface TruncatedSvdOptions {
   readonly nOversamples?: number
 }
 
+/** What {@link truncatedSvdAlgorithm} writes. */
+export interface TruncatedSvdChannels {
+  readonly explained: RealSteps
+  readonly components: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link truncatedSvdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { truncatedSvdChannels } from 'omai-engine/decomposition'
+ * Object.keys(truncatedSvdChannels) // => ['explained', 'components']
+ * ```
+ */
+export const truncatedSvdChannels: ChannelTable<TruncatedSvdChannels> = {
+  explained: stepChannels.real('the share of the feature variance the components explain'),
+  components: stepChannels.float64('the right singular vectors', 'k', 'd'),
+}
+
 const schema = channels({
-  metrics: { explained: { description: 'the share of the feature variance the components explain' } },
-  tensors: { components: { role: 'state', description: 'the right singular vectors', shape: ['k', 'd'] } },
+  metrics: { explained: { description: truncatedSvdChannels.explained.description } },
+  tensors: {
+    components: { role: 'state', description: truncatedSvdChannels.components.description, shape: ['k', 'd'] },
+  },
 })
 
 const variance = (values: ArrayLike<number>): number => {
@@ -80,7 +113,7 @@ export function truncatedSvdAlgorithm(
   x: TensorLike,
   k: number,
   options: TruncatedSvdOptions = {},
-): Algorithm<TruncatedSvdState> {
+): Algorithm<TruncatedSvdState, keyof TruncatedSvdChannels> {
   const m = matrixView(x, 'truncatedSvd', { minSamples: 1 })
   const full = Math.min(m.n, m.d)
   if (!(Number.isInteger(k) && k >= 1 && k <= full))
@@ -138,7 +171,7 @@ export function truncatedSvdAlgorithm(
       status === 'completed'
         ? `${s.components.length} ${s.components.length === 1 ? 'component' : 'components'} found`
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<TruncatedSvdChannels> => ({
       metrics: { explained: s.explainedVarianceRatio.reduce((a, v) => a + v, 0) },
       tensors: { components: { role: 'state', value: s.components.flat(), shape: [s.components.length, m.d] } },
     }),

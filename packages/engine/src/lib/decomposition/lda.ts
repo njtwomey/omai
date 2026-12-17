@@ -16,13 +16,18 @@ import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   derived,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
 } from '../trace/index.ts'
 import {
   LDA_FIT,
@@ -283,6 +288,35 @@ export interface LdaOptions {
   readonly evaluate?: 'step' | 'epoch'
 }
 
+/** What {@link ldaAlgorithm} writes. */
+export interface LdaChannels {
+  readonly bound: RealSteps
+  readonly perplexity: RealSteps
+  readonly change: RealSteps
+  readonly components: TensorSteps<'float64'>
+  readonly docTopic: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link ldaAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ldaChannels } from 'omai-engine/decomposition'
+ * Object.keys(ldaChannels) // => ['bound', 'perplexity', 'change', 'components', 'docTopic']
+ * ```
+ */
+export const ldaChannels: ChannelTable<LdaChannels> = {
+  bound: stepChannels.real('the variational lower bound on the log-likelihood of the corpus', 'higher'),
+  perplexity: stepChannels.real('exp(-bound / words) of the corpus', 'lower'),
+  change: stepChannels.real(
+    'how far the perplexity moved since it was last compared: the stopping rule test, else evaluation',
+    'lower',
+  ),
+  components: stepChannels.float64('the topic-word parameters (lambda)', 'k', 'v'),
+  docTopic: stepChannels.float64('the topic proportions of each document', 'n', 'k'),
+}
+
 /**
  * Latent Dirichlet allocation as a traced {@link Algorithm}, one variational EM update per step: the E-step fits every
  * document's topic proportions (all documents in batch mode, the next mini-batch in online mode), the M-step moves the
@@ -306,7 +340,11 @@ export interface LdaOptions {
  * out.state.perplexity < 4 // => true
  * ```
  */
-export function ldaAlgorithm(x: Rows, components0: Rows, options: LdaOptions = {}): Algorithm<LdaState> {
+export function ldaAlgorithm(
+  x: Rows,
+  components0: Rows,
+  options: LdaOptions = {},
+): Algorithm<LdaState, keyof LdaChannels> {
   const n = x.length
   const v = x[0]?.length ?? 0
   const k = components0.length
@@ -356,21 +394,20 @@ export function ldaAlgorithm(x: Rows, components0: Rows, options: LdaOptions = {
     schema: channels({
       metrics: {
         bound: {
-          description: 'the variational lower bound on the log-likelihood of the corpus',
+          description: ldaChannels.bound.description,
           direction: 'higher',
           quantity: 'evidence',
         },
-        perplexity: { description: 'exp(-bound / words) of the corpus', direction: 'lower' },
+        perplexity: { description: ldaChannels.perplexity.description, direction: 'lower' },
         change: {
-          description:
-            'how far the perplexity moved since it was last compared: the stopping rule test, else evaluation',
+          description: ldaChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
       },
       tensors: {
-        components: { role: 'state', description: 'the topic-word parameters (lambda)', shape: ['k', 'v'] },
-        docTopic: { role: 'state', description: 'the topic proportions of each document', shape: ['n', 'k'] },
+        components: { role: 'state', description: ldaChannels.components.description, shape: ['k', 'v'] },
+        docTopic: { role: 'state', description: ldaChannels.docTopic.description, shape: ['n', 'k'] },
       },
     }),
     init: () => {
@@ -424,7 +461,7 @@ export function ldaAlgorithm(x: Rows, components0: Rows, options: LdaOptions = {
       divergedIfNotFinite(s.bound, s.nBatchIter > 1 ? s.perplexity : 0) ?? (s.stalled ? 'converged' : undefined),
     reason: (_s, _t, status) =>
       status === 'converged' ? `the perplexity moved by less than ${perpTol} between two evaluations` : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<LdaChannels> => ({
       metrics: {
         bound: s.bound,
         perplexity: s.perplexity,
@@ -622,7 +659,8 @@ export const latentDirichletAllocation: ObservableTransformer<
       maxIter: int(1, 500, { default: h.maxIter, label: 'passes' }),
       batchSize: int(1, 10_000, { default: h.batchSize, label: 'mini-batch size' }),
     }),
-  algorithm: (data, h, key: Key) => {
+  // Widened: the estimator's contract names the paths.
+  algorithm: (data, h, key: Key): Algorithm<LdaState> => {
     const x = asRows(data.x, 'latentDirichletAllocation')
     const d = x[0]?.length ?? 0
     let start: number[][]

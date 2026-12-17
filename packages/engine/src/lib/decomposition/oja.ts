@@ -38,7 +38,17 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { flipSigns } from './_linear.ts'
 import {
   type ObservableTransformer,
@@ -101,17 +111,41 @@ export interface OjaState {
   readonly captured: number
 }
 
+/** What {@link ojaPcaAlgorithm} writes. */
+export interface OjaPcaChannels {
+  readonly captured: RealSteps
+  readonly rate: RealSteps
+  readonly seen: RealSteps
+  readonly components: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link ojaPcaAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ojaPcaChannels } from 'omai-engine/decomposition'
+ * Object.keys(ojaPcaChannels) // => ['captured', 'rate', 'seen', 'components']
+ * ```
+ */
+export const ojaPcaChannels: ChannelTable<OjaPcaChannels> = {
+  captured: stepChannels.real('the share of the last batch’s variance the axes capture', 'higher'),
+  rate: stepChannels.real('the step size of the last step'),
+  seen: stepChannels.real('the rows read so far'),
+  components: stepChannels.float64('the axes so far', 'k', 'd'),
+}
+
 const schema = channels({
   metrics: {
     captured: {
-      description: 'the share of the last batch’s variance the axes capture',
+      description: ojaPcaChannels.captured.description,
       direction: 'higher',
       quantity: 'objective',
     },
-    rate: { description: 'the step size of the last step' },
-    seen: { description: 'the rows read so far' },
+    rate: { description: ojaPcaChannels.rate.description },
+    seen: { description: ojaPcaChannels.seen.description },
   },
-  tensors: { components: { role: 'state', description: 'the axes so far', shape: ['k', 'd'] } },
+  tensors: { components: { role: 'state', description: ojaPcaChannels.components.description, shape: ['k', 'd'] } },
 })
 
 /** The Q factor of the columns of a matrix with the signs of R's diagonal removed, so a nearly orthonormal input barely moves. */
@@ -143,7 +177,7 @@ function orthonormalColumns(a: Tensor): Tensor {
  * runAlgorithm(ojaPcaAlgorithm(x, { nComponents: 1, batchSize: 3, epochs: 30 }), { maxSteps: 60, key: key(0) }).state.components.shape // => [1, 2]
  * ```
  */
-export function ojaPcaAlgorithm(x: TensorLike, options: OjaOptions): Algorithm<OjaState> {
+export function ojaPcaAlgorithm(x: TensorLike, options: OjaOptions): Algorithm<OjaState, keyof OjaPcaChannels> {
   const m = matrixView(x, 'ojaPca', { minSamples: 2 })
   const { nComponents: k } = options
   if (!(Number.isInteger(k) && k >= 1 && k <= m.d))
@@ -243,7 +277,7 @@ export function ojaPcaAlgorithm(x: TensorLike, options: OjaOptions): Algorithm<O
       status === 'completed'
         ? `all ${total} batches read, in ${epochs} ${epochs === 1 ? 'pass' : 'passes'}`
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<OjaPcaChannels> => ({
       metrics: { captured: s.captured, rate: rate / (1 + decay * Math.max(0, s.batch - 1)), seen: s.seen },
       tensors: { components: { role: 'state', value: s.components } },
     }),
