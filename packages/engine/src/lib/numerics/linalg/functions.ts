@@ -30,6 +30,7 @@ import {
   where,
   zeros,
 } from '../../tensor/index.ts'
+import { type TraceTarget, traceGrid } from '../../trace/index.ts'
 import { complexOps as C, type ComplexNumber } from '../differentiate/index.ts'
 import { identity, mT, namingSingular, squareSize } from './_matrix.ts'
 import { schurKernel } from './_schur.ts'
@@ -158,7 +159,7 @@ export interface MatrixIterationOptions {
  * covariance), for which the iteration has no invertible iterates, takes the root through its eigendecomposition.
  *
  * @param a - Square matrix.
- * @param options - Iteration cap and tolerance.
+ * @param options - Iteration cap and tolerance; `tracer`, `policy` and `parent` record a step per iteration.
  * @returns sqrt(A).
  * @throws OmaiError with code `convergence` when the iteration does not converge.
  * @throws OmaiError with code `value` when an iterate is singular and the matrix is not a symmetric positive semidefinite one.
@@ -171,7 +172,28 @@ export interface MatrixIterationOptions {
  * toArray(sqrtm([[2, 0], [0, 0]])).map((r) => r.map((v) => Math.round(v * 1e9) / 1e9)) // => [[1.414213562, 0], [0, 0]]
  * ```
  */
-export function sqrtm(a: TensorLike, options: MatrixIterationOptions = {}): Value {
+export function sqrtm(a: TensorLike, options: MatrixIterationOptions & TraceTarget = {}): Value {
+  const changes: number[] = []
+  return traceGrid(
+    'sqrtm',
+    options,
+    {
+      change: { description: 'relative change of the iterate in the 1-norm', direction: 'lower', quantity: 'change' },
+    },
+    () => denmanBeavers(a, options, (change) => changes.push(change)),
+    () => ({ change: changes }),
+    () => ({
+      status: 'converged',
+      reason:
+        changes.length === 0
+          ? 'the root was taken without iterating'
+          : 'the iterate changed by no more than the tolerance',
+    }),
+  )
+}
+
+/** The iteration itself; `onStep` hears the change of each. */
+function denmanBeavers(a: TensorLike, options: MatrixIterationOptions, onStep: (change: number) => void): Value {
   const [m] = promoteFloat(a) as [Value]
   const n = squareSize(m.shape, 'sqrtm')
   if (toFlat(primalOf(m)).every((x) => x === 0)) return m
@@ -194,6 +216,7 @@ export function sqrtm(a: TensorLike, options: MatrixIterationOptions = {}): Valu
         z = mul(add(z, yi), 0.5)
         const change = norm1(sub(next, y)) / Math.max(norm1(next), 1e-300)
         y = next
+        onStep(change)
         if (change <= tol) return y
       }
       throw new OmaiError('convergence', 'sqrtm: the Denman-Beavers iteration did not converge')

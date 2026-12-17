@@ -54,17 +54,17 @@ omai-engine/nn	1093	f8e6e0469af7
 omai-engine/nn/blocks	290	b852d2f20c79
 omai-engine/numerics/approximation	41	96a70b5c3880
 omai-engine/numerics/convolution	22	b55fba6d51e6
-omai-engine/numerics/differentiate	12	5e874ff708eb
+omai-engine/numerics/differentiate	12	dbf4848ea727
 omai-engine/numerics/fourier	32	87d0ad7d8443
 omai-engine/numerics/geometry	105	ceb37c732aa1
 omai-engine/numerics/interpolate	47	a5f3dac90eb3
 omai-engine/numerics/inverse	22	721ab692c288
-omai-engine/numerics/linalg	170	2e99ae4a191e
+omai-engine/numerics/linalg	170	9414819e17d0
 omai-engine/numerics/polynomial	31	6b24d8692a9b
-omai-engine/numerics/quadrature	40	991922cc5b6b
-omai-engine/numerics/roots	55	d7c8fee2d3e1
+omai-engine/numerics/quadrature	40	62fd58cfcd3d
+omai-engine/numerics/roots	55	e6a0ef8bcbd0
 omai-engine/numerics/sparse	81	12bbec93d30a
-omai-engine/numerics/spatial	59	24ac8d91cffe
+omai-engine/numerics/spatial	59	61b64b2f0020
 omai-engine/numerics/special	81	07a615ede25e
 omai-engine/optim	891	021e81a60ce0
 omai-engine/patterns	63	03a3ee2d77e1
@@ -105,7 +105,7 @@ omai-engine/tensor	263	cbfc4a8636d0
 omai-engine/text	366	0a33f6a69e76
 omai-engine/text/subword	32	434bef8f6be7
 omai-engine/timeseries	313	8b3857af9a46
-omai-engine/trace	272	35a8b0144c90
+omai-engine/trace	272	9abbc2134398
 omai-engine/trees	267	9023392bafe1
 omai-engine/tune	177	dfe0ffcb90ec
 omai-engine/vision	350	60be9d8d450c
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	23382	48d2782fa344
+total	23382	6fbba4c8db52

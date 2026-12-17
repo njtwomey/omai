@@ -1,11 +1,25 @@
 import { describe, expect, it } from 'vitest'
+import { key } from '../random/index.ts'
 import { cos, exp, sin, sqrt, square, sub, tensor, type Value } from '../tensor/index.ts'
-import type { RunStatus } from '../trace/index.ts'
+import { metricSeries, type RunStatus, recorder, type Tracer } from '../trace/index.ts'
 import { remez } from './approximation/index.ts'
-import { jacobiSvd, powerIteration, subspaceIteration } from './linalg/index.ts'
+import { derivative } from './differentiate/index.ts'
+import { jacobiSvd, powerIteration, sqrtm, subspaceIteration } from './linalg/index.ts'
 import { adaptiveSimpson, quad, romberg, tanhSinh } from './quadrature/index.ts'
-import { bisect, brentq, broyden, fixedPoint, fsolve, homotopy, newton, ridder, toms748 } from './roots/index.ts'
+import {
+  arcLengthContinuation,
+  bisect,
+  brentq,
+  broyden,
+  fixedPoint,
+  fsolve,
+  homotopy,
+  newton,
+  ridder,
+  toms748,
+} from './roots/index.ts'
 import { bicgstab, cg, gmres, minres, stationarySolve } from './sparse/index.ts'
+import { kmeansCodebook } from './spatial/index.ts'
 
 // The failure convention of the numeric routines (see `trace/events.ts`): a routine that returns a result reports `status`
 // (a `RunStatus`) and `converged` (true exactly when the status is `converged`) and does not throw for non-convergence.
@@ -118,5 +132,38 @@ describe('the numeric solvers share one failure convention', () => {
     expect(r.message).toMatch(/^homotopy: the corrector failed at t = /)
     expect(r.path.length).toBeGreaterThanOrEqual(1)
     expect(r.path[0]?.t).toBe(0)
+  })
+})
+
+describe('the one-call functions under a tracer', () => {
+  const points = [[0], [0.1], [10], [10.1]]
+  const endOf = (run: (tracer: Tracer) => unknown): [RunStatus, string] => {
+    const rec = recorder()
+    run(rec)
+    const end = rec.events.find((e) => e.type === 'end')
+    return end?.type === 'end' ? [end.status, end.reason ?? ''] : ['failed', 'no end']
+  }
+
+  it('return what they return without one', () => {
+    const tracer = recorder()
+    expect(romberg((x) => exp(x), 0, 1, { tracer }).value).toBe(romberg((x) => exp(x), 0, 1).value)
+    expect(derivative(Math.exp, 1, { tracer }).df).toBe(derivative(Math.exp, 1).df)
+    expect(tanhSinh((x) => sqrt(x), 0, 1, { tracer }).value).toEqual(tanhSinh((x) => sqrt(x), 0, 1).value)
+    expect(sqrtm(spd, { tracer })).toEqual(sqrtm(spd))
+    const book = kmeansCodebook(points, 2, { key: key(0), tracer })
+    expect(book.inertia).toBe(kmeansCodebook(points, 2, { key: key(0) }).inertia)
+    expect(metricSeries(tracer.run(), 'inertia').values).toEqual(book.history)
+  })
+
+  it('say on the tape when they stopped short of the tolerance', () => {
+    expect(endOf((tracer) => romberg((x) => sqrt(x), 0, 1, { tracer, divmax: 3 }))[0]).toBe('completed')
+    expect(endOf((tracer) => romberg((x) => exp(x), 0, 1, { tracer }))[0]).toBe('converged')
+    expect(endOf((tracer) => kmeansCodebook(points, 2, { key: key(0), tracer, maxIterations: 1 }))[0]).toBe('completed')
+    // x = lambda^2 written as sqrt(x) = lambda: the curve ends at 0, where the corrector has nowhere to go.
+    const [status, reason] = endOf((tracer) =>
+      arcLengthContinuation((x, l) => sub(sqrt(x), l), [1], 1, { ds: 0.5, steps: 10, direction: -1, tracer }),
+    )
+    expect(status).toBe('failed')
+    expect(reason).toMatch(/^the corrector failed at step/)
   })
 })

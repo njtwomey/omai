@@ -19,7 +19,8 @@ import {
   type Value,
   zeros,
 } from '../../tensor/index.ts'
-import type { RunStatus } from '../../trace/index.ts'
+import { type RunStatus, type TraceTarget, traceGrid } from '../../trace/index.ts'
+import { endOf } from '../_trace.ts'
 
 /** Sample spacing: explicit sample points `x`, or a constant step `dx` (default 1). */
 export interface SpacingOptions {
@@ -163,7 +164,8 @@ export type RombergRow = readonly number[]
  * @param f - The integrand (vectorised over a 1-D value of points).
  * @param a - Lower limit.
  * @param b - Upper limit.
- * @param options - Absolute and relative tolerances (1.48e-8) and the maximum number of halvings (10).
+ * @param options - Absolute and relative tolerances (1.48e-8) and the maximum number of halvings (10); `tracer`,
+ * `policy` and `parent` record a step per halving.
  * @returns The estimate and the Romberg table; `converged` is false (status `completed`) when the diagonal never settled
  *   within the halvings.
  * @example
@@ -177,13 +179,43 @@ export function romberg(
   f: (x: Value) => Value,
   a: number,
   b: number,
-  options: { readonly tol?: number; readonly rtol?: number; readonly divmax?: number } = {},
-): {
+  options: { readonly tol?: number; readonly rtol?: number; readonly divmax?: number } & TraceTarget = {},
+): RombergResult {
+  const diagonal = (row: RombergRow): number => row[row.length - 1] ?? Number.NaN
+  return traceGrid(
+    'romberg',
+    options,
+    {
+      estimate: { description: 'the last diagonal entry of the table after this halving' },
+      change: {
+        description: 'how far it moved from the diagonal entry before',
+        direction: 'lower',
+        quantity: 'change',
+      },
+    },
+    () => rombergTable(f, a, b, options),
+    ({ table }) => ({
+      estimate: table.slice(1).map(diagonal),
+      change: table.slice(1).map((row, k) => Math.abs(diagonal(row) - diagonal(table[k] as RombergRow))),
+    }),
+    (r) => endOf(r.value, r.converged, 'two diagonal entries agree', 'the diagonal did not settle within the halvings'),
+  )
+}
+
+interface RombergResult {
   readonly value: number
   readonly table: readonly RombergRow[]
   readonly converged: boolean
   readonly status: RunStatus
-} {
+}
+
+/** The table itself, without the tape. */
+function rombergTable(
+  f: (x: Value) => Value,
+  a: number,
+  b: number,
+  options: { readonly tol?: number; readonly rtol?: number; readonly divmax?: number },
+): RombergResult {
   const tol = options.tol ?? 1.48e-8
   const rtol = options.rtol ?? 1.48e-8
   const evaluate = (xs: number[]): number[] =>

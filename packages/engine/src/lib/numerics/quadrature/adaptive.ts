@@ -33,10 +33,12 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   tensor,
+  traceGrid,
   withContract,
 } from '../../trace/index.ts'
-import { type TraceOptions, tracingOf } from '../_trace.ts'
+import { endOf, type TraceOptions, tracingOf } from '../_trace.ts'
 
 // Gauss-Kronrod 7-15 nodes (non-negative half) and weights (QUADPACK qk15).
 const XGK = [
@@ -356,7 +358,8 @@ const SIMPSON_EVALUATION_CAP = 1_000_000
  * @param f - The integrand (vectorised over a 1-D value).
  * @param a - Lower limit.
  * @param b - Upper limit.
- * @param options - Tolerance (default 1e-10) and maximum depth (default 50).
+ * @param options - Tolerance (default 1e-10) and maximum depth (default 50); `tracer`, `policy` and `parent` record the
+ * result.
  * @returns The estimate and the number of evaluations; `converged` is false (status `completed`) when some panel was
  *   accepted at the depth limit or the evaluation cap without meeting the tolerance.
  * @throws OmaiError with code `value` when a limit is not finite or the integrand is not finite at a point it is
@@ -372,7 +375,28 @@ export function adaptiveSimpson(
   f: (x: Value) => Value,
   a: number,
   b: number,
-  options: { readonly tol?: number; readonly maxDepth?: number } = {},
+  options: { readonly tol?: number; readonly maxDepth?: number } & TraceTarget = {},
+): { readonly value: number; readonly evaluations: number; readonly converged: boolean; readonly status: RunStatus } {
+  // The recursion has no iterations to record: the tape gets the result as one step.
+  return traceGrid(
+    'adaptive-simpson',
+    options,
+    {
+      estimate: { description: 'the integral' },
+      evaluations: { description: 'evaluations of the integrand' },
+    },
+    () => simpson(f, a, b, options),
+    (r) => ({ estimate: [r.value], evaluations: [r.evaluations] }),
+    (r) => endOf(r.value, r.converged, 'every panel met the tolerance', 'a panel was accepted at the depth limit'),
+  )
+}
+
+/** The recursion itself, without the tape. */
+function simpson(
+  f: (x: Value) => Value,
+  a: number,
+  b: number,
+  options: { readonly tol?: number; readonly maxDepth?: number },
 ): { readonly value: number; readonly evaluations: number; readonly converged: boolean; readonly status: RunStatus } {
   if (!Number.isFinite(a) || !Number.isFinite(b))
     throw new OmaiError('value', 'adaptiveSimpson: the limits must be finite')
@@ -435,7 +459,8 @@ const TANH_SINH_TMAX = 6.5
  * @param f - The integrand (vectorised over a 1-D value).
  * @param a - Lower limit.
  * @param b - Upper limit.
- * @param options - Tolerance (default 1e-12) and maximum level (default 8).
+ * @param options - Tolerance (default 1e-12) and maximum level (default 8); `tracer`, `policy` and `parent` record a
+ * step per level.
  * @returns The value (differentiable in f's parameters) and the levels used; `converged` is false (status `completed`)
  *   when two levels never agreed within the maximum level. A singularity at the lower end point is integrated to its
  *   tail (the nodes are measured from the end point, down to the smallest double); at an upper end point other than 0
@@ -452,7 +477,35 @@ export function tanhSinh(
   f: (x: Value) => Value,
   a: number,
   b: number,
-  options: { readonly tol?: number; readonly maxLevel?: number } = {},
+  options: { readonly tol?: number; readonly maxLevel?: number } & TraceTarget = {},
+): { readonly value: Value; readonly levels: number; readonly converged: boolean; readonly status: RunStatus } {
+  const estimates: number[] = []
+  const changes: number[] = []
+  const number = (v: Value): number => item(primalOf(v))
+  return traceGrid(
+    'tanh-sinh',
+    options,
+    {
+      estimate: { description: 'the estimate of the level' },
+      change: { description: 'how far it moved from the level before', direction: 'lower', quantity: 'change' },
+    },
+    () =>
+      tanhSinhLevels(f, a, b, options, (next, previous) => {
+        estimates.push(number(next))
+        changes.push(Math.abs(number(next) - number(previous)))
+      }),
+    () => ({ estimate: estimates, change: changes }),
+    (r) => endOf(number(r.value), r.converged, 'two levels agree', 'no two levels agreed within the maximum level'),
+  )
+}
+
+/** The levels themselves; `onLevel` hears each estimate with the one before. */
+function tanhSinhLevels(
+  f: (x: Value) => Value,
+  a: number,
+  b: number,
+  options: { readonly tol?: number; readonly maxLevel?: number },
+  onLevel: (next: Value, previous: Value) => void,
 ): { readonly value: Value; readonly levels: number; readonly converged: boolean; readonly status: RunStatus } {
   const half = (b - a) / 2
   const estimate = (h: number): Value => {
@@ -480,6 +533,7 @@ export function tanhSinh(
   for (let level = 1; level <= (options.maxLevel ?? 8); level++) {
     h /= 2
     const next = estimate(h)
+    onLevel(next, previous)
     if (
       Math.abs(item(primalOf(next)) - item(primalOf(previous))) <=
       (options.tol ?? 1e-12) * Math.max(1, Math.abs(item(primalOf(next))))

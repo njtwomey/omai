@@ -23,6 +23,7 @@ import {
   toVector,
   type Value,
 } from '../../tensor/index.ts'
+import { type TraceTarget, traceGrid } from '../../trace/index.ts'
 import { vectorOf } from '../_vector.ts'
 
 const EPS = Number.EPSILON
@@ -46,7 +47,7 @@ export interface DerivativeResult {
  * @param f - The function.
  * @param x - The point.
  * @param options - Initial step (default 0.5, or |x| / 256 where 0.5 is lost in the rounding of x, beyond about 4e15),
- * step factor (default 2) and maximum levels (default 12).
+ * step factor (default 2) and maximum levels (default 12); `tracer`, `policy` and `parent` record a step per halving.
  * @returns The derivative, its error estimate and the tableau.
  * @concept finite-differences
  * @index function Derivative of a scalar function by Richardson-extrapolated differences.
@@ -59,7 +60,37 @@ export interface DerivativeResult {
 export function derivative(
   f: (x: number) => number,
   x: number,
-  options: { readonly initialStep?: number; readonly stepFactor?: number; readonly maxLevels?: number } = {},
+  options: {
+    readonly initialStep?: number
+    readonly stepFactor?: number
+    readonly maxLevels?: number
+  } & TraceTarget = {},
+): DerivativeResult {
+  const diagonal = (row: readonly number[]): number => row[row.length - 1] ?? Number.NaN
+  return traceGrid(
+    'derivative',
+    options,
+    {
+      estimate: { description: 'the most extrapolated difference of this step size' },
+      change: { description: 'how far it moved from the one before', direction: 'lower', quantity: 'change' },
+    },
+    () => ridders(f, x, options),
+    ({ table }) => ({
+      estimate: table.slice(1).map(diagonal),
+      change: table.slice(1).map((row, k) => Math.abs(diagonal(row) - diagonal(table[k] ?? []))),
+    }),
+    (r) =>
+      Number.isFinite(r.df)
+        ? { status: 'completed', reason: `the extrapolation kept the estimate of level ${r.levels}` }
+        : { status: 'diverged', reason: 'the derivative is not finite' },
+  )
+}
+
+/** The tableau itself, without the tape. */
+function ridders(
+  f: (x: number) => number,
+  x: number,
+  options: { readonly initialStep?: number; readonly stepFactor?: number; readonly maxLevels?: number },
 ): DerivativeResult {
   const c = options.stepFactor ?? 2
   const c2 = c * c
