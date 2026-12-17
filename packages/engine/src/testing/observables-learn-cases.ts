@@ -579,6 +579,18 @@ export const cases: readonly ObservableCase[] = [
   }),
   estimatorCase('byol', () => Learn.byol({ code: 3, hidden: [4], projection: 2, epochs: 6 }), binary, { steps: 6 }),
   estimatorCase(
+    'metricEncoder',
+    () => Learn.metricEncoder({ code: 3, hidden: [4], steps: 6, perClass: 4 }),
+    { x: xCls3, y: yCls3 },
+    { steps: 6, skip: noStop('a fixed number of steps: nothing is tested') },
+  ),
+  estimatorCase(
+    'dualEncoder',
+    () => Learn.dualEncoder({ code: 3, steps: 6, batchSize: 8 }),
+    { x: xReg, y: yMulti },
+    { steps: 6, skip: noStop('a fixed number of steps: nothing is tested') },
+  ),
+  estimatorCase(
     'semiSupervisedClassifier',
     () => Learn.semiSupervisedClassifier({ hidden: [4], steps: 6, batchSize: 8 }),
     // Four labelled rows of each class, the rest without.

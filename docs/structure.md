@@ -3739,6 +3739,8 @@ share a concept they share a definition but not a name.
 - `few-shot.ts`: the loss of prototypical networks (Snell et al.): `classPrototypes` (the class means of an embedded support
   set), `prototypeDistances` (squared Euclidean or cosine), `prototypeLogits` (minus the scaled distances) and
   `prototypicalLoss` (their cross-entropy against the queries' classes, differentiable in both embeddings).
+- `metric-learning.ts`: `mineTriplets` (all, batch-hard, semi-hard), `tripletViolations`, `minedTripletLoss`, the
+  proxy losses `proxyNca` and `proxyAnchor`, and `classBalancedBatch` (several rows of each of several classes).
 - `preference.ts`: preference objectives on response log-probabilities: `bradleyTerry` (reward-model pairwise loss with a
   margin), `dpo` (with conservative label smoothing and the reference-free form), `implicitRewards`, `ipo`, `kto`,
   `orpo`, `simpo`, `slic` (the hinge member of the margin family, with a margin), `sequenceLogProb`; `tables.ts` has them as `preferenceLosses` (needs a reference, length-normalised,
@@ -4844,6 +4846,13 @@ modAL for active learning, diffprivlib and opacus for privacy
   `semiSupervisedMethods` (supervised baseline, pseudo-labels, entropy minimisation, Pi-model, mean teacher, VAT,
   FixMatch). Channels `semi/...` (losses, weight, share used, confidence, teacher agreement, class shares,
   probabilities of unlabelled rows) show confirmation bias.
+- `metric-encoder.ts`: `metricEncoder`, a network that learns a metric from labelled rows, with the table
+  `metricLosses` (triplets mined semi-hard, batch-hard or all; supervised contrastive; ProxyNCA; Proxy-Anchor), and
+  `retrievalRecall`. Judged on classes held out of training. Channels `metric/...` (loss, share of triplets that break
+  the margin, recall, distances within and between classes, spread, codes, class vectors).
+- `dual-encoder.ts`: `dualEncoder`, projection heads over the features of two frozen towers, with the table
+  `dualLosses` (CLIP, SigLIP) and a learnt sharpness. Channels `dual/...` (loss, scale, recall both ways, cosines of
+  pairs and non-pairs, codes).
 - `views.ts`: `viewMakers`, the table of what two views of a row are: `tabular` (entries swapped for values the same
   column takes elsewhere, after SCARF) and `image` (small rotations, shifts and shears, noise and brightness).
 - `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix with a few nodes

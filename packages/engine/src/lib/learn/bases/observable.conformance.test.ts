@@ -256,6 +256,17 @@ const ROWS: readonly ChannelRow[] = [
     answers: { predicted: 'predict' },
     same: { transform: 'query/code', project: 'query/projection' },
   }),
+  row('metricEncoder', () => learn.metricEncoder({ code: 3, hidden: [4], steps: 3, perClass: 4 }), classes, {
+    queries: classes.x as number[][],
+    answers: { predicted: 'predict' },
+    same: { transform: 'query/code' },
+  }),
+  row(
+    'dualEncoder',
+    () => learn.dualEncoder({ code: 3, steps: 3, batchSize: 10 }),
+    { x, y: x.map((r) => [r[1] as number, r[0] as number]) },
+    { answers: { predicted: 'predict' }, same: { transform: 'query/code' } },
+  ),
   row(
     'vectorQuantisedAutoencoder',
     () => learn.vectorQuantisedAutoencoder({ codes: 4, slots: 2, codeWidth: 2, hidden: [3], epochs: 2, batchSize: 10 }),
