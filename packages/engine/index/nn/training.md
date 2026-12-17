@@ -28,7 +28,7 @@ Part of [nn](../nn.md).
 - function `trainNeuralProcess`: Train a neural process over functions from a task sampler. `src/lib/nn/training/neural-process.ts:305` `omai-engine/nn`
 - function `truncatedBptt`: Train a recurrent model on a sequence by truncated backpropagation through time. `src/lib/nn/training/truncated-bptt.ts:553` `omai-engine/nn`
 - function `truncatedBpttGradients`: The parameter gradients of every update of truncated BPTT along a sequence. `src/lib/nn/training/truncated-bptt.ts:343` `omai-engine/nn`
-- function `updateLogger`: A training callback logging update norms, update ratios and clipping. `src/lib/nn/training/callbacks.ts:286` `omai-engine/nn`
+- function `updateLogger`: A training callback logging update norms, update ratios and clipping. `src/lib/nn/training/callbacks.ts:294` `omai-engine/nn`
 - function `updateReplayPool`: CycleGAN replay pool of past generated samples. `src/lib/nn/training/cycle-gan.ts:187` `omai-engine/nn`
 
 - algorithm `alternatingAlgorithm`: Train modules in an alternating schedule. `src/lib/nn/training/alternating.ts:231` `omai-engine/nn`

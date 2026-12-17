@@ -93,8 +93,8 @@ Part of [optim](../optim.md).
 - algorithm `tv2dAlgorithm`: Two-dimensional total-variation denoising. `src/lib/optim/total-variation.ts:308` `omai-engine/optim`
 
 - table `boundedSolvers`: The solvers of a smooth objective on a box. `src/lib/optim/bounded-solvers.ts:226` `omai-engine/optim`
-- table `familySolvers`: Solver table: a model's own modes plus the smooth solvers. `src/lib/optim/slot.ts:78` `omai-engine/optim`
-- table `glmSolvers`: Solvers for a smooth penalised GLM. `src/lib/optim/glm.ts:526` `omai-engine/optim`
+- table `familySolvers`: Solver table: a model's own modes plus the smooth solvers. `src/lib/optim/slot.ts:80` `omai-engine/optim`
+- table `glmSolvers`: Solvers for a smooth penalised GLM. `src/lib/optim/glm.ts:533` `omai-engine/optim`
 - table `optimisers`: SGD, RMSprop, Adagrad, Adam and relatives as one slot. `src/lib/optim/optimiser-table.ts:58` `omai-engine/optim`
 - table `schedules`: Learning-rate schedules as one slot. `src/lib/optim/schedule-table.ts:58` `omai-engine/optim`
-- table `smoothSolvers`: Smooth-objective solvers as one slot: gradient descent to L-BFGS. `src/lib/optim/solvers.ts:333` `omai-engine/optim`
+- table `smoothSolvers`: Smooth-objective solvers as one slot: gradient descent to L-BFGS. `src/lib/optim/solvers.ts:342` `omai-engine/optim`

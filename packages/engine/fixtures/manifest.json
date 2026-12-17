@@ -1712,6 +1712,24 @@
       "cases": 26
     },
     {
+      "fixture": "learn/preprocessing/supervised_encoders.json",
+      "source": "oracle/cases/learn/preprocessing/supervised_encoders.py",
+      "reference": {
+        "pandas": "3.1.0",
+        "scikit-learn": "1.9.1",
+        "statsmodels": "0.15.0"
+      },
+      "cases": 8
+    },
+    {
+      "fixture": "learn/preprocessing/time_features.json",
+      "source": "oracle/cases/learn/preprocessing/time_features.py",
+      "reference": {
+        "pandas": "3.1.0"
+      },
+      "cases": 3
+    },
+    {
       "fixture": "learn/privacy.json",
       "source": "oracle/cases/learn/privacy.py",
       "reference": {

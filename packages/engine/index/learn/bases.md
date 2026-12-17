@@ -17,10 +17,12 @@ Part of [learn](../learn.md).
 
 - function `defineEstimator`: Build an estimator with nothing to observe from a spec. `src/lib/learn/bases/defined.ts:152` `omai-engine/learn`
 - function `defineExplainedEstimator`: Build an estimator with nothing to observe whose fits carry records. `src/lib/learn/bases/defined.ts:195` `omai-engine/learn`
-- function `observable`: Build an estimator with typed, opt-in observables. `src/lib/learn/bases/observable.ts:295` `omai-engine/learn`
+- function `observable`: Build an estimator with typed, opt-in observables. `src/lib/learn/bases/observable.ts:345` `omai-engine/learn`
 - function `observableComposite`: Give a composite estimator typed observables. `src/lib/learn/bases/observable-direct.ts:306` `omai-engine/learn`
 - function `observableEstimator`: Build a one-call estimator with typed observables. `src/lib/learn/bases/observable-direct.ts:238` `omai-engine/learn`
 - function `observableExplained`: Build a one-call estimator with exposition and typed observables. `src/lib/learn/bases/observable-direct.ts:366` `omai-engine/learn`
-- function `observableTrainer`: Build a network estimator with typed, opt-in observables. `src/lib/learn/bases/observable-trainer.ts:221` `omai-engine/learn`
+- function `observableTrainer`: Build a network estimator with typed, opt-in observables. `src/lib/learn/bases/observable-trainer.ts:372` `omai-engine/learn`
 
 - algorithm `sweep`: Run a method over a grid of knobs, one trial per step. `src/lib/learn/bases/sweep.ts:588` `omai-engine/learn`
+
+- structure `SiteRequest`: Which network sites a fit records, chosen by name pattern. `src/lib/learn/bases/observable-trainer.ts:147` `omai-engine/learn`

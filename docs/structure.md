@@ -4728,6 +4728,11 @@ modAL for active learning, diffprivlib and opacus for privacy
   transformers.
 - `preprocessing/encoders.ts`: one-hot, ordinal, label, target (cross-fitted; `scheme: 'greedy' | 'ordered'` for the training
   rows), label and multi-label binarisers.
+- `preprocessing/supervised-encoders.ts`: `weightOfEvidenceEncoder`, `leaveOneOutEncoder` and `quantileEncoder`, whose
+  `fitTransform` encodes each training row without its own target. `preprocessing/_categories.ts` (private) finds a
+  value among a feature's categories.
+- `preprocessing/time-features.ts`: `epochDays` (ISO dates to days since 1970), `datePartsEncoder` (year, month,
+  weekday, hour and the rest, optionally on the circle) and `cyclicalEncoder` (sine and cosine of periodic columns).
 - `preprocessing/ordered-target.ts`: `orderedTargetStatistics`, CatBoost's ordered target statistic (a category encoded from
   the earlier rows of a random order only), which the target encoder's `ordered` scheme uses.
 - `preprocessing/features.ts`: polynomial features, spline features, binning (`kBinsDiscretizer` with a `range` of fixed

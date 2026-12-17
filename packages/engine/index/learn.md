@@ -4,7 +4,7 @@
 
 The toolkit around models, scikit-learn style: the estimator protocol, preprocessing (scalers, encoders, imputers), composition (pipelines, column transformers), model selection (cross-validation, searches), calibration, conformal prediction, active learning and privacy. Explanation lives in `explain`, fairness in `fairness`.
 
-189 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+196 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## learn
@@ -74,7 +74,7 @@ Files in `src/lib/learn/bases/`; import from `omai-engine/learn`. One line per n
 - `defined.ts`: Bases for estimators with nothing to observe: a declared, empty channel table. Names: `defineEstimator`, `defineExplainedEstimator`
 - `iterative.ts`: Iterative base: an estimator whose fit is an Algorithm run live.
 - `observable-direct.ts`: Observable surface for one-call estimators: typed, opt-in channels. Names: `observableComposite`, `observableEstimator`, `observableExplained`
-- `observable-trainer.ts`: Observable trainer base: network training with typed, opt-in channels. Names: `observableTrainer`
+- `observable-trainer.ts`: Observable trainer base: network training with typed, opt-in channels. Names: `observableTrainer`, `SiteRequest`
 - `observable.ts`: Observable base: an estimator with typed, opt-in channels. Names: `observable`
 - `sweep.ts`: Sweep and race: run an inner method over a grid of knobs. Names: `sweep`
 - `trainer.ts`: Trainer base: minibatch training of an nn module as a session.
@@ -108,5 +108,7 @@ Files in `src/lib/learn/preprocessing/`; import from `omai-engine/learn/preproce
 - `ordered-target.ts`: `orderedTargetStatistics`
 - `oversampling.ts`: `kMeansSmote`, `smoten`, `smotenc`, `svmSmote`
 - `scalers.ts`: `maxAbsScaler`, `minMaxScaler`, `normalizer`, `powerTransformer`, `quantileTransformer`, `robustScaler`, `standardScaler`
+- `supervised-encoders.ts`: `leaveOneOutEncoder`, `quantileEncoder`, `weightOfEvidenceEncoder`
+- `time-features.ts`: `epochDays`, `cyclicalEncoder`, `datePartsEncoder`
 - `undersampling.ts`: `editedNearestNeighbours`
 - `whitening.ts`: `whitening`
