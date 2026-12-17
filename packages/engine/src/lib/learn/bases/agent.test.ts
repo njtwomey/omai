@@ -260,6 +260,11 @@ describe('a ready session for an agent of trainAgent', () => {
     expect(s.status).toBe('completed')
     expect(s.state.returns).toHaveLength(3)
     expect(metricSeries(s.run(), 'learn/td-error').values.length).toBeGreaterThan(0)
+    // The other training loop writes the temporal difference error on the same path, value for value.
+    const trained = trainAgent(lake, agent, { episodes: 3, seed: 1 })
+    expect(Array.from(trained.observed['learn/td-error'].values.data)).toEqual(
+      metricSeries(s.run(), 'learn/td-error').values,
+    )
     const fixed = agentSession(
       pole,
       policyAgent(() => 1),
