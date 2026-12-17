@@ -26,6 +26,49 @@ function last(alg: ReturnType<typeof bayesianOptimisationAlgorithm>, steps: numb
   return runAlgorithm(alg, { maxSteps: steps, seed: 0 }).state
 }
 
+describe('bayesianOptimisationAlgorithm on an objective that is not a number somewhere', () => {
+  const half = (x: readonly number[]): number => ((x[0] ?? 0) > 0.6 ? Number.NaN : ((x[0] ?? 0) - 0.3) ** 2)
+
+  it.each([
+    ['ei', {}],
+    ['ucb', { acquisition: 'ucb' }],
+    ['thompson', { acquisition: 'thompson' }],
+    ['a batch', { batch: { size: 3 } }],
+    ['lbfgsb', { search: 'lbfgsb' }],
+  ] as const)('%s: passes over it, counts it and never tries a lost point again', (_name, options) => {
+    const run = runAlgorithm(bayesianOptimisationAlgorithm(half, unit, { grid: 41, ...options }), {
+      maxSteps: 15,
+      seed: 0,
+    })
+    const { x, y, best, tally } = run.state
+    expect(run.status).toBe('completed')
+    expect(best).toBeLessThan(1e-3)
+    const lost = x.filter((_, i) => Number.isNaN(y[i])).map((p) => p[0])
+    expect(lost.length).toBeGreaterThan(0)
+    expect(new Set(lost).size).toBe(lost.length)
+    expect(tally).toEqual({ succeeded: y.length - lost.length, nan: lost.length })
+  })
+
+  it('draws untried points while nothing has a value, and ends diverged', () => {
+    const run = runAlgorithm(
+      bayesianOptimisationAlgorithm(() => Number.NaN, unit, { grid: 41 }),
+      {
+        maxSteps: 10,
+        seed: 0,
+      },
+    )
+    expect(run.status).toBe('diverged')
+    expect([run.state.best, run.state.bestX]).toEqual([Number.POSITIVE_INFINITY, []])
+    expect(run.state.tally).toEqual({ succeeded: 0, nan: 14 })
+    expect(new Set(run.state.x.map((p) => p[0])).size).toBe(14)
+  })
+
+  it('still refuses an infinite value', () => {
+    const alg = bayesianOptimisationAlgorithm(() => Number.POSITIVE_INFINITY, unit)
+    expect(() => runAlgorithm(alg, { maxSteps: 1 })).toThrow(/returned Infinity/)
+  })
+})
+
 describe('bayesianOptimisationAlgorithm', () => {
   it('holds the posterior of its observations, the acquisition on the grid and its maximiser', () => {
     const kernel = { lengthScales: [0.15], kernelScale: 20, noise: 1e-6 }

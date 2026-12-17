@@ -9,23 +9,26 @@ import { metricFunction } from '../../numerics/geometry/index.ts'
 import { Generator } from '../../random/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import {
+  type CandidateTally,
   type ChannelTable,
   type RealSteps,
   type Stepped,
   stepChannel,
   stepChannels,
   type TensorSteps,
+  tallyOf,
   valueTypes,
 } from '../../trace/index.ts'
 import { asPairs, type BoundArrays, boundArrays, clipInto } from './_bounds.ts'
 import { defaultLocal, localSearch } from './_local.ts'
 import {
   configOf,
+  globalDone,
+  lower,
   noParametersResult,
   observeVector,
   runVector,
   type VectorState,
-  vectorDone,
   vectorReason,
   vectorSchema,
 } from './_shared.ts'
@@ -84,6 +87,8 @@ export interface SimulatedAnnealingState extends VectorState {
   readonly steps: Float64Array
   /** Acceptance rate at the last level. */
   readonly acceptance: number
+  /** The points evaluated, by whether their value was a number: a NaN one is never accepted. */
+  readonly tally: CandidateTally
 }
 
 /** Reflect a point into a box (mirror at the walls), then clip. */
@@ -217,6 +222,7 @@ export function simulatedAnnealingAlgorithm(
         level: 0,
         steps: step0,
         acceptance: 0,
+        tally: tallyOf([fx]),
       }
     },
     step: (s, ctx) => {
@@ -228,6 +234,7 @@ export function simulatedAnnealingAlgorithm(
       let fbest = s.value
       let accepted = 0
       let moved = 0
+      let tally = s.tally
       const noise = rng.normal([moves, n]).data
       const u = rng.uniform([moves]).data
       for (let k = 0; k < moves; k++) {
@@ -236,12 +243,14 @@ export function simulatedAnnealingAlgorithm(
           box,
         )
         const fp = obj.value(proposal)
+        tally = tallyOf([fp], tally)
         const delta = fp - fcur
-        if (delta <= 0 || (u[k] ?? 1) < Math.exp(-delta / temperature)) {
+        // A proposal with no value is never taken (both tests are false for it), and any value beats none.
+        if (lower(fp, fcur) || delta <= 0 || (u[k] ?? 1) < Math.exp(-delta / temperature)) {
           current = proposal
           fcur = fp
           accepted += 1
-          if (fp < fbest) {
+          if (lower(fp, fbest)) {
             moved = euclid(proposal, 0, best, 0)
             best = proposal
             fbest = fp
@@ -250,7 +259,8 @@ export function simulatedAnnealingAlgorithm(
       }
       const rate = accepted / moves
       let steps = s.steps
-      if (adapt) {
+      // A chain still looking for its first value keeps its step, or it would never leave the region without one.
+      if (adapt && !Number.isNaN(fcur)) {
         const factor = rate > 0.6 ? 1 + (2 * (rate - 0.6)) / 0.4 : rate < 0.4 ? 1 / (1 + (2 * (0.4 - rate)) / 0.4) : 1
         steps = Float64Array.from(s.steps, (v) => v * factor)
       }
@@ -270,11 +280,13 @@ export function simulatedAnnealingAlgorithm(
         level,
         steps,
         acceptance: rate,
+        tally,
         ...(next < minT ? { stop: { status: 'converged' as const, message: 'temperature below minTemperature' } } : {}),
       }
     },
-    done: vectorDone,
+    done: globalDone,
     reason: vectorReason,
+    tally: (s) => s.tally,
     observe: (s) =>
       observeVector(s, {
         metrics: { temperature: s.temperature, acceptance: s.acceptance, current: s.currentValue },
@@ -345,6 +357,8 @@ export interface BasinHoppingState extends VectorState {
   /** Whether the last hop was accepted. */
   readonly lastAccepted: boolean
   readonly started: boolean
+  /** The start and the local minima found, by whether their value was a number: a NaN one is passed over. */
+  readonly tally: CandidateTally
 }
 
 /** One record of the `hop` channel. */
@@ -457,20 +471,23 @@ export function basinHoppingAlgorithm(
         sinceImprovement: 0,
         lastAccepted: false,
         started: false,
+        tally: tallyOf([fx]),
       }
     },
     step: (s, ctx) => {
       if (!s.started) {
         const r = localSearch(obj, local, s.x, localOptions, ctx)
+        const found = !Number.isNaN(r.fun) || Number.isNaN(s.value)
         return {
           ...s,
-          x: r.x,
-          value: r.fun,
-          current: r.x,
-          currentValue: r.fun,
+          x: found ? r.x : s.x,
+          value: found ? r.fun : s.value,
+          current: found ? r.x : s.current,
+          currentValue: found ? r.fun : s.currentValue,
           nfev: s.nfev + r.nfev,
           started: true,
-          lastAccepted: true,
+          lastAccepted: found,
+          tally: tallyOf([r.fun], s.tally),
         }
       }
       const rng = new Generator(ctx.key)
@@ -487,8 +504,9 @@ export function basinHoppingAlgorithm(
           temperature === 0 ? (r.fun < s.currentValue ? 0 : -Infinity) : -(r.fun - s.currentValue) / temperature,
         ),
       )
-      const accept = w >= (u[n] ?? 1) && Number.isFinite(r.fun)
-      const improved = accept && r.fun < s.value
+      // With no value to compare with, the first minimum that has one is taken.
+      const accept = (Number.isNaN(s.currentValue) || w >= (u[n] ?? 1)) && Number.isFinite(r.fun)
+      const improved = accept && lower(r.fun, s.value)
       const sinceImprovement = improved ? 0 : s.sinceImprovement + 1
       const stop = niterSuccess !== undefined && sinceImprovement > niterSuccess
       return {
@@ -504,13 +522,15 @@ export function basinHoppingAlgorithm(
         accepted: s.accepted + (accept ? 1 : 0),
         sinceImprovement,
         lastAccepted: accept,
+        tally: tallyOf([r.fun], s.tally),
         ...(stop
           ? { stop: { status: 'converged' as const, message: 'success condition satisfied (niterSuccess)' } }
           : {}),
       }
     },
-    done: vectorDone,
+    done: globalDone,
     reason: vectorReason,
+    tally: (s) => s.tally,
     observe: (s) =>
       observeVector(s, {
         metrics: { current: s.currentValue, stepSize: s.stepSize, acceptRate: s.hops === 0 ? 0 : s.accepted / s.hops },

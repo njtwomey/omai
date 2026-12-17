@@ -374,8 +374,10 @@ fitDynamicsEnsemble.
   and MC dropout.
 - Infinite knobs of sampling and stats beyond those above; the probprog estimator sweep; sequence tagger parameters of
   -Infinity (its `allowed` constraints are booleans).
-- Novelty search, the global minimisers of optim and tune/ (hyperparameter search) do not count NaN candidates: they
-  were not in the list of searches to change. tpeAlgorithm throws on a NaN loss.
+- Since done: novelty search, the global minimisers of `optim/minimize`, a study, `tpeAlgorithm` (which threw) and
+  `bayesianOptimisationAlgorithm` (which threw) pass over a NaN candidate and count it, as the other searches do.
+  `dualAnnealing` still throws when it finds no finite value at its start, as scipy does, and the search wrappers
+  (`gridSearchCv` and the rest) still throw when every candidate failed. NSGA-II was not looked at.
 
 ### Older faults seen, not fixed (the same on both trees)
 

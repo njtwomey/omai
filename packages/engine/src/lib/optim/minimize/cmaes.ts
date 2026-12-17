@@ -9,15 +9,23 @@ import { eigh } from '../../numerics/linalg/index.ts'
 import { Generator } from '../../random/index.ts'
 import { fromStorage, toFlat } from '../../tensor/index.ts'
 import type { Algorithm, StepContext } from '../../trace/index.ts'
-import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
+import {
+  type CandidateTally,
+  type ChannelTable,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  tallyOf,
+} from '../../trace/index.ts'
 import { boundArrays, clipInto } from './_bounds.ts'
 import {
   configOf,
+  globalDone,
+  lower,
   noParametersResult,
   observeVector,
   runVector,
   type VectorState,
-  vectorDone,
   vectorReason,
   vectorSchema,
 } from './_shared.ts'
@@ -72,6 +80,8 @@ export interface CmaesState extends VectorState {
    */
   readonly population: Float64Array
   readonly populationValues: Float64Array
+  /** The points evaluated, by whether their value was a number: a NaN one takes no part in the update. */
+  readonly tally: CandidateTally
 }
 
 /** What {@link cmaesAlgorithm} writes. */
@@ -201,10 +211,12 @@ export function cmaesAlgorithm(
         spread: Number.POSITIVE_INFINITY,
         population: new Float64Array(0),
         populationValues: new Float64Array(0),
+        tally: tallyOf([fm]),
       }
     },
-    done: vectorDone,
+    done: globalDone,
     reason: vectorReason,
+    tally: (s) => s.tally,
     observe: (s) => {
       let lo = Number.POSITIVE_INFINITY
       let hi = 0
@@ -243,15 +255,27 @@ export function cmaesAlgorithm(
         offspring.push({ x, y, f: fx })
         nfev += 1
       }
-      offspring.sort((a, b) => a.f - b.f)
-      const bestChild = offspring[0] as { x: Float64Array; f: number }
+      const tally = tallyOf(populationValues, s.tally)
+      // Offspring with no value are passed over: the best ones with a value are recombined, fewer than mu if need be.
+      const ranked = offspring.filter((o) => !Number.isNaN(o.f)).sort((a, b) => a.f - b.f)
+      const parents = Math.min(mu, ranked.length)
+      if (parents === 0) {
+        const stop =
+          nfev >= maxfun
+            ? { status: 'failed' as const, message: 'maximum number of function evaluations reached' }
+            : null
+        return { ...s, nfev, population, populationValues, tally, ...(stop === null ? {} : { stop }) }
+      }
+      const sum = weights.slice(0, parents).reduce((a, w) => a + w, 0)
+      const used = parents === mu ? weights : weights.slice(0, parents).map((w) => w / sum)
+      const bestChild = ranked[0] as { x: Float64Array; f: number }
       const mean = new Float64Array(n)
       const yw = new Float64Array(n)
-      for (let k = 0; k < mu; k++) {
-        const o = offspring[k] as { x: Float64Array; y: Float64Array }
+      for (let k = 0; k < parents; k++) {
+        const o = ranked[k] as { x: Float64Array; y: Float64Array }
         for (let i = 0; i < n; i++) {
-          mean[i] = (mean[i] ?? 0) + (weights[k] ?? 0) * (o.x[i] ?? 0)
-          yw[i] = (yw[i] ?? 0) + (weights[k] ?? 0) * (o.y[i] ?? 0)
+          mean[i] = (mean[i] ?? 0) + (used[k] ?? 0) * (o.x[i] ?? 0)
+          yw[i] = (yw[i] ?? 0) + (used[k] ?? 0) * (o.y[i] ?? 0)
         }
       }
       // C^{-1/2} yw = B D^{-1} B^T yw
@@ -278,9 +302,9 @@ export function cmaesAlgorithm(
       for (let i = 0; i < n; i++) {
         for (let j = 0; j <= i; j++) {
           let rankMu = 0
-          for (let k = 0; k < mu; k++) {
-            const o = offspring[k] as { y: Float64Array }
-            rankMu += (weights[k] ?? 0) * (o.y[i] ?? 0) * (o.y[j] ?? 0)
+          for (let k = 0; k < parents; k++) {
+            const o = ranked[k] as { y: Float64Array }
+            rankMu += (used[k] ?? 0) * (o.y[i] ?? 0) * (o.y[j] ?? 0)
           }
           const v = keep * (s.cov[i * n + j] ?? 0) + c1 * (pathC[i] ?? 0) * (pathC[j] ?? 0) + cmu * rankMu
           cov[i * n + j] = v
@@ -292,9 +316,9 @@ export function cmaesAlgorithm(
       const values = toFlat(eigenvalues)
       const basis = Float64Array.from(toFlat(eigenvectors))
       const scales = Float64Array.from(values, (v) => Math.sqrt(Math.max(v, 1e-300)))
-      const better = bestChild.f < s.value
+      const better = lower(bestChild.f, s.value)
       const recent = [...s.recent, bestChild.f].slice(-history)
-      const spread = (offspring[lambda - 1] as { f: number }).f - bestChild.f
+      const spread = (ranked.at(-1) as { f: number }).f - bestChild.f
       let stop: CmaesState['stop']
       let recentRange = 0
       if (recent.length >= history) {
@@ -341,6 +365,7 @@ export function cmaesAlgorithm(
         spread,
         population,
         populationValues,
+        tally,
         ...(stop === undefined ? {} : { stop }),
       }
     },

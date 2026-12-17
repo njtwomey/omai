@@ -27,7 +27,7 @@ import {
   treeUnflatten,
   type Value,
 } from '../../tensor/index.ts'
-import type { RunOptions, RunStatus } from '../../trace/index.ts'
+import type { CandidateTally, RunOptions, RunStatus } from '../../trace/index.ts'
 import { flatOf } from '../_vector.ts'
 import type { ParamTree } from '../transform.ts'
 
@@ -323,6 +323,8 @@ export interface MinimizeResult {
   readonly converged: boolean
   /** Why the method stopped. */
   readonly message: string
+  /** For the global methods: the candidates evaluated, by whether their value was a number. A NaN one is passed over. */
+  readonly tally?: CandidateTally
 }
 
 /**

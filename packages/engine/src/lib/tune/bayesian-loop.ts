@@ -10,7 +10,7 @@
 
 import { argmaxOf, argminOf, argTopKOf, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { choleskyJitter } from '../numerics/linalg/index.ts'
-import { foldIn, type Key, key as makeKey, normal, scrambledSobol } from '../random/index.ts'
+import { foldIn, type Key, key as makeKey, normal, scrambledSobol, uniform } from '../random/index.ts'
 import {
   add,
   asTensor,
@@ -22,15 +22,19 @@ import {
   meshgrid,
   mul,
   neg,
+  ones,
   reshape,
   stack,
   sub,
   toArray,
   toFlat,
   transpose,
+  type Value,
+  zeros,
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   type ChannelTable,
   channels,
   type ObservationOf,
@@ -39,6 +43,7 @@ import {
   stateToJson,
   stepChannels,
   type TensorSteps,
+  tallyOf,
 } from '../trace/index.ts'
 import { maxValueEntropySearch, maxValueSamples, ucbBeta } from './acquisitions.ts'
 import {
@@ -140,9 +145,11 @@ export interface BayesianOptimisationState {
   readonly next: readonly number[]
   /** Its index in the grid, or -1 when L-BFGS-B moved it off the grid. */
   readonly nextIndex: number
-  /** The smallest value observed, and where. */
+  /** The smallest value observed, and where (Infinity and empty before any value that is a number). */
   readonly best: number
   readonly bestX: readonly number[]
+  /** The evaluations, by whether their value was a number: a NaN one is passed over. */
+  readonly tally: CandidateTally
   /**
    * The surrogate's hyperparameters: length scales in the units of the box; kernel scale and noise in the units of
    * the standardised objective when fitted, of the objective when given.
@@ -254,16 +261,18 @@ export const bayesianOptimisationChannels: ChannelTable<BayesianOptimisationChan
  * stays on the grid). The lower confidence bound uses mu - sqrt(beta) sigma with a fixed beta or Srinivas et al.'s
  * beta_t over the grid; max-value entropy search draws Gumbel samples of the minimum from the posterior on the grid.
  * Keys: the design and its evaluations come from the initial key, and step t evaluates with `foldIn(stepKey, 0)` and
- * proposes with `foldIn(stepKey, 1)`, so a run resumed at step t continues as an uninterrupted one would. It runs until
- * its step budget is spent.
+ * proposes with `foldIn(stepKey, 1)`, so a run resumed at step t continues as an uninterrupted one would. A point
+ * where the objective returns NaN is counted in `tally` and is never the best; the surrogate is fitted without it and
+ * believes its posterior mean there, so the search does not come back to it. Until some value is a number the next
+ * point is drawn from the grid points not yet tried. It runs until its step budget is spent.
  *
  * @param objective - The objective, minimised: the point and a key (for a noisy objective).
  * @param box - The bounds of the search.
  * @param options - Initial design, grid, search, acquisition and its parameters, noise or a fixed kernel.
  * @returns The algorithm.
  * @throws OmaiError with code `shape` or `value` for a malformed box, design or grid, a grid given that is too large
- *   (over 100,000 points, or 2048 for Thompson sampling), Thompson sampling with L-BFGS-B, or an objective that returns a
- *   value that is not finite.
+ *   (over 100,000 points, or 2048 for Thompson sampling), Thompson sampling with L-BFGS-B, or an objective that returns
+ *   an infinite value.
  * @concept bayesian-optimisation
  * @reference Jones, Schonlau and Welch (1998); Srinivas et al. (2010); Wang and Jegelka (2017); Shahriari et al.
  *   (2016), Taking the human out of the loop: a review of Bayesian optimization.
@@ -333,7 +342,7 @@ export function bayesianOptimisationAlgorithm(
 
   const evaluate = (point: readonly number[], key: Key): number => {
     const v = objective(point, key)
-    if (!Number.isFinite(v))
+    if (v === Number.POSITIVE_INFINITY || v === Number.NEGATIVE_INFINITY)
       throw new OmaiError(
         'value',
         `bayesianOptimisationAlgorithm: the objective returned ${v} at [${point.join(', ')}]`,
@@ -383,6 +392,45 @@ export function bayesianOptimisationAlgorithm(
     }
   }
 
+  /** Whether a point is one of those already tried that gave no value. */
+  const among = (lost: readonly (readonly number[])[], point: readonly number[]): boolean =>
+    lost.some((p) => p.every((v, j) => Math.abs(v - (point[j] as number)) <= 1e-9 * (widths[j] ?? 1)))
+
+  /** The state while no value is a number: there is nothing to fit, so untried grid points are drawn. */
+  const blind = (
+    t: number,
+    x: readonly (readonly number[])[],
+    y: readonly number[],
+    key: Key,
+  ): BayesianOptimisationState => {
+    let open = [...grid.keys()].filter((i) => !among(x, grid[i] as number[]))
+    const picks = toFlat(uniform(key, [q])).map((u) => {
+      if (open.length === 0) open = [...grid.keys()]
+      const index = open[Math.floor(u * open.length)] as number
+      open = open.filter((i) => i !== index)
+      return index
+    })
+    const batch = picks.map((i) => grid[i] as number[])
+    const none = toFlat(zeros([grid.length]))
+    return {
+      ...(q > 1 ? { batch, batchIndices: picks, batchAcquisition: picks.map(() => none), fantasies: [] } : {}),
+      t,
+      x,
+      y,
+      grid,
+      mean: none,
+      sd: toFlat(ones([grid.length])),
+      acquisition: none,
+      next: batch[0] as number[],
+      nextIndex: picks[0] as number,
+      best: Number.POSITIVE_INFINITY,
+      bestX: [],
+      hyper: kernel ?? { lengthScales: widths, kernelScale: 1, noise: 0 },
+      evaluations: y.length,
+      tally: tallyOf(y),
+    }
+  }
+
   /** The posterior given the observations, the acquisition and the next point (or batch). */
   const propose = (
     t: number,
@@ -390,10 +438,26 @@ export function bayesianOptimisationAlgorithm(
     y: readonly number[],
     key: Key,
   ): BayesianOptimisationState => {
-    const surrogate = surrogateOf(x, y)
-    const { mean, std } = surrogate.predict(gridUnit)
-    const bestIndex = argminOf(y)
-    const best = y[bestIndex] as number
+    // The surrogate is fitted to the points with a value; the others are only remembered, so as not to be tried again.
+    const known = [...y.keys()].filter((i) => !Number.isNaN(y[i]))
+    if (known.length === 0) return blind(t, x, y, key)
+    const seenX = known.map((i) => x[i] as number[])
+    const seenY = known.map((i) => y[i] as number)
+    const lost = x.filter((_, i) => Number.isNaN(y[i]))
+    const surrogate = surrogateOf(seenX, seenY)
+    // A point with no value is believed to have the posterior mean there (the kriging believer's fantasy).
+    const baseX = lost.length === 0 ? seenX : [...seenX, ...lost]
+    const baseY = lost.length === 0 ? seenY : [...seenY, ...surrogate.predict(toUnit(lost)).mean]
+    const model = lost.length === 0 ? { surrogate, offset: 0 } : conditioned(surrogate, seenY, baseX, baseY)
+    const predicted = model.surrogate.predict(gridUnit)
+    const mean = model.offset === 0 ? predicted.mean : predicted.mean.map((v) => v + model.offset)
+    const std = predicted.std
+    const spent = new Set(lost.length === 0 ? [] : [...grid.keys()].filter((i) => among(lost, grid[i] as number[])))
+    /** The scores with those of the grid points that gave no value out of the running. */
+    const open = (scores: number[]): number[] =>
+      spent.size === 0 ? scores : scores.map((v, i) => (spent.has(i) ? Number.NEGATIVE_INFINITY : v))
+    const bestIndex = argminOf(seenY)
+    const best = seenY[bestIndex] as number
     let beta: number | undefined
     let draw: number[] | undefined
     let minima: number[] | undefined
@@ -405,7 +469,7 @@ export function bayesianOptimisationAlgorithm(
     if (kind === 'thompson') {
       const memberKeys =
         strategy === 'thompson' ? Array.from({ length: q - 1 }, (_, i) => foldIn(foldIn(key, 2), i + 1)) : []
-      batchDraws = drawsOn(surrogate, mean, [foldIn(key, 0), ...memberKeys])
+      batchDraws = drawsOn(model.surrogate, mean, [foldIn(key, 0), ...memberKeys])
       draw = batchDraws[0] as number[]
       acquisition = toFlat(neg(asTensor(draw)))
     } else {
@@ -422,14 +486,19 @@ export function bayesianOptimisationAlgorithm(
       else acquire = (m, s, f) => expectedImprovement(m, s, f, xi)
       acquisition = toFlat(acquire(asTensor(mean), asTensor(std), best))
     }
-    let nextIndex = argmaxOf(acquisition)
+    let nextIndex = argmaxOf(open(acquisition))
     let next = grid[nextIndex] as number[]
     if (search === 'lbfgsb' && acquire !== undefined) {
-      const seeds = argTopKOf(acquisition, 3).map((i) => gridUnit[i] as number[])
-      const found = maximizeAcquisition(surrogate, acquire, best, foldIn(key, 1), { seeds, nCandidates: 64 })
+      const seeds = argTopKOf(open(acquisition), 3).map((i) => gridUnit[i] as number[])
+      const plain = acquire
+      const shifted: Acquisition = model.offset === 0 ? plain : (m, s, f) => plain(add(m as Value, model.offset), s, f)
+      const found = maximizeAcquisition(model.surrogate, shifted, best, foldIn(key, 1), { seeds, nCandidates: 64 })
       if (found.value > (acquisition[nextIndex] ?? Number.NEGATIVE_INFINITY)) {
-        next = toFlat(add(lo, mul(asTensor(found.point), width)))
-        nextIndex = -1
+        const point = toFlat(add(lo, mul(asTensor(found.point), width)))
+        if (!among(lost, point)) {
+          next = point
+          nextIndex = -1
+        }
       }
     }
     let extra: Pick<BayesianOptimisationState, 'batch' | 'batchIndices' | 'batchAcquisition' | 'fantasies'> = {}
@@ -438,9 +507,9 @@ export function bayesianOptimisationAlgorithm(
       const batchIndices = [nextIndex]
       const batchAcquisition = [acquisition]
       const fantasies: number[] = []
-      const xs = [...x]
-      const ys = [...y]
-      let current = { surrogate, offset: 0 }
+      const xs = [...baseX]
+      const ys = [...baseY]
+      let current = model
       for (let j = 1; j < q; j++) {
         let scores: number[]
         if (strategy === 'thompson') {
@@ -452,22 +521,22 @@ export function bayesianOptimisationAlgorithm(
             strategy === 'kriging-believer'
               ? believed
               : strategy === 'constant-liar-min'
-                ? Math.min(...y)
+                ? Math.min(...seenY)
                 : strategy === 'constant-liar-max'
-                  ? Math.max(...y)
-                  : meanOf(y)
+                  ? Math.max(...seenY)
+                  : meanOf(seenY)
           xs.push(last)
           ys.push(lie)
           fantasies.push(lie)
-          current = conditioned(surrogate, y, xs, ys)
+          current = conditioned(surrogate, seenY, xs, ys)
           const p = current.surrogate.predict(gridUnit)
           const m = p.mean.map((v) => v + current.offset)
           scores =
             kind === 'thompson'
               ? toFlat(neg(asTensor(drawsOn(current.surrogate, m, [foldIn(foldIn(key, 2), j)])[0] as number[])))
-              : toFlat((acquire as Acquisition)(asTensor(m), asTensor(p.std), Math.min(...ys)))
+              : toFlat((acquire as Acquisition)(asTensor(m), asTensor(p.std), Math.min(...seenY, ...fantasies)))
         }
-        const index = argmaxOf(scores)
+        const index = argmaxOf(open(scores))
         batch.push(grid[index] as number[])
         batchIndices.push(index)
         batchAcquisition.push(scores)
@@ -487,9 +556,10 @@ export function bayesianOptimisationAlgorithm(
       next,
       nextIndex,
       best,
-      bestX: x[bestIndex] as number[],
+      bestX: seenX[bestIndex] as number[],
       hyper: { ...h, lengthScales: h.lengthScales.map((l, j) => l * (widths[j] ?? 1)) },
       evaluations: y.length,
+      tally: tallyOf(y),
       ...(beta === undefined ? {} : { beta }),
       ...(draw === undefined ? {} : { draw }),
       ...(minima === undefined ? {} : { maxValues: minima }),
@@ -552,6 +622,7 @@ export function bayesianOptimisationAlgorithm(
       const values = points.map((p, j) => evaluate(p, j === 0 ? foldIn(ctx.key, 0) : foldIn(foldIn(ctx.key, 0), j)))
       return propose(s.t + 1, [...s.x, ...points], [...s.y, ...values], foldIn(ctx.key, 1))
     },
+    tally: (s) => s.tally,
     observe: (s): ObservationOf<BayesianOptimisationChannels> => ({
       metrics: {
         best: s.best,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ackley, himmelblau, hop2, quadratic, rastrigin, rosen, sixHumpCamel } from '../../../testing/optim-problems.ts'
-import { add, item, sliceAxis, square, sub, sum, toFlat, type Value } from '../../tensor/index.ts'
+import { add, item, mul, sliceAxis, sqrt, square, sub, sum, toFlat, type Value } from '../../tensor/index.ts'
 import { iterate, messages, metricSeries, policies, recorder, runTree, tensorSeries } from '../../trace/index.ts'
 import { cmaes, cmaesAlgorithm } from './cmaes.ts'
 import { nelderMead } from './derivative-free.ts'
@@ -324,4 +324,56 @@ describe('annealing and basin hopping', () => {
     expect(capped.status).toBe('failed')
     expect(() => dualAnnealing((x) => sum(v(x)), [0], { bounds: [[0, Infinity]] })).toThrow()
   })
+})
+
+describe('an objective that is not a number somewhere', () => {
+  // (x - 1)^2 where x >= 0, and no value below: the square root is NaN there.
+  const half = (x: unknown): Value => sum(add(square(sub(v(x), 1)), mul(sqrt(v(x)), 0)))
+  const none = (x: unknown): Value => sum(mul(v(x), Number.NaN))
+  const box: [number, number][] = [[-4, 4]]
+  type Run = (f: typeof half, x0: number, tracer: ReturnType<typeof recorder>) => ReturnType<typeof cmaes>
+  const methods: [string, Run][] = [
+    ['simulatedAnnealing', (f, x0, tracer) => simulatedAnnealing(f, [x0], { bounds: box, seed: 0, tracer })],
+    ['basinHopping', (f, x0, tracer) => basinHopping(f, [x0], { seed: 0, maxIterations: 40, tracer })],
+    ['dualAnnealing', (f, x0, tracer) => dualAnnealing(f, [x0], { bounds: box, seed: 0, maxIterations: 50, tracer })],
+    [
+      'differentialEvolution',
+      (f, x0, tracer) =>
+        differentialEvolution(f, [x0], { bounds: box, seed: 0, maxIterations: 60, polish: false, tracer }),
+    ],
+    ['particleSwarm', (f, x0, tracer) => particleSwarm(f, [x0], { bounds: box, seed: 0, maxIterations: 100, tracer })],
+    ['cmaes', (f, x0, tracer) => cmaes(f, [x0], { seed: 0, maxIterations: 100, tracer })],
+  ]
+  // The run's own end, after those of any child runs.
+  const endOf = (rec: ReturnType<typeof recorder>) => rec.run().events.findLast((e) => e.type === 'end')
+
+  it.each(methods)('%s: passes over it, counts it and finds the minimum', (_name, run) => {
+    const rec = recorder()
+    const r = run(half, 3, rec)
+    expect(flat(r.x)[0]).toBeCloseTo(1, 2)
+    expect(r.status).not.toBe('diverged')
+    expect(r.tally?.succeeded).toBeGreaterThan(0)
+    const end = endOf(rec)
+    const reason = end?.type === 'end' ? end.reason : ''
+    if ((r.tally?.nan ?? 0) > 0) expect(reason).toContain('gave a value that is not a number')
+  })
+
+  it.each(methods)('%s: goes on from a start that has no value', (_name, run) => {
+    const r = run(half, -0.2, recorder())
+    expect(r.status).not.toBe('diverged')
+    expect(flat(r.x)[0]).toBeCloseTo(1, 2)
+    expect(r.tally?.nan).toBeGreaterThan(0)
+  })
+
+  // Dual annealing refuses at the start an objective that is finite nowhere it tried, as scipy does.
+  it.each(methods.filter(([name]) => name !== 'dualAnnealing'))(
+    '%s: ends diverged when nothing has a value',
+    (_n, run) => {
+      const rec = recorder()
+      const r = run(none, 3, rec)
+      expect([r.status, r.converged, r.tally?.succeeded]).toEqual(['diverged', false, 0])
+      expect(r.message).toBe(`no candidate gave a number (${r.tally?.nan} tried)`)
+      expect(endOf(rec)).toMatchObject({ status: 'diverged', reason: r.message })
+    },
+  )
 })
