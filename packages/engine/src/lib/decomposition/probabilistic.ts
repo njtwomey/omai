@@ -36,7 +36,7 @@ import {
   steps,
   toleranceStop,
 } from '../trace/index.ts'
-import { centred, columnMeans, projectCentred, thinSvd } from './_linear.ts'
+import { centred, columnMeans, namingData, projectCentred, thinSvd } from './_linear.ts'
 import {
   FACTOR_ANALYSIS_FIT,
   type FactorAnalysisFitChannels,
@@ -100,10 +100,11 @@ function latentChain(p: LatentGaussianParams): Chain<LatentAnswers, LatentPredic
       return v
     }),
   )
-  const covZ = k === 0 ? [] : toFlat(linalg.inv(inner))
+  const invert = (m: number[][]): number[] => namingData('latent linear model', () => toFlat(linalg.inv(m)))
+  const covZ = k === 0 ? [] : invert(inner)
   const density = (): { precision: number[]; logdet: number } => {
     const cov = latentCovariance(p)
-    return { precision: toFlat(linalg.inv(cov)), logdet: toFlat(linalg.slogdet(cov).logabsdet)[0] ?? 0 }
+    return { precision: invert(cov), logdet: toFlat(linalg.slogdet(cov).logabsdet)[0] ?? 0 }
   }
   // A model with no components, such as the empty first state of a session, may have no noise either and so no density:
   // its covariance is inverted only when a score is asked for, and its transform is the empty [n, 0].

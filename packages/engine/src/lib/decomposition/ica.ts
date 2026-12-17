@@ -13,7 +13,7 @@ import { choice, dict, int } from '../space/index.ts'
 import { type TensorLike, toArray, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
 import { projectionChain } from './_chains.ts'
-import { centred, columnMeans, mm, pinvRows, reconstruct, thinSvd, tr } from './_linear.ts'
+import { centred, columnMeans, mm, namingData, pinvRows, reconstruct, thinSvd, tr } from './_linear.ts'
 import {
   FAST_ICA_FIT,
   type FastIcaFitChannels,
@@ -81,7 +81,8 @@ function negentropy(fun: IcaContrast, wx: readonly (readonly number[])[]): numbe
  * ```
  */
 export function symmetricDecorrelation(w: readonly (readonly number[])[]): number[][] {
-  const { eigenvalues, eigenvectors } = linalg.eigh(mm(w, tr(w)))
+  // The unmixing matrix leaves the finite numbers when whitening divided by a direction the data do not have.
+  const { eigenvalues, eigenvectors } = namingData('fastIca', () => linalg.eigh(mm(w, tr(w))))
   const s = toFlat(eigenvalues).map((v) => Math.max(v, Number.MIN_VALUE))
   const u = toArray(eigenvectors) as number[][]
   const scaled = u.map((row) => row.map((v, c) => v / Math.sqrt(s[c] ?? 1)))

@@ -4,11 +4,30 @@
  * reconstructions through a set of components, and products and pseudo-inverses of row arrays.
  */
 
-import { toRows } from '../base/index.ts'
+import { OmaiError, toRows } from '../base/index.ts'
 import type { MatrixView } from '../learn/index.ts'
 import { matrixView } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { fromStorage, matmul, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
+
+/**
+ * Run an inverse or eigendecomposition of a fitted model. What it refuses (a singular or non-finite matrix) is a fault
+ * of the training data, so the error says that instead of naming the routine.
+ */
+export function namingData<T>(who: string, run: () => T): T {
+  try {
+    return run()
+  } catch (error) {
+    if (!(error instanceof OmaiError) || error.code !== 'value') throw error
+    throw new OmaiError(
+      'value',
+      `${who}: the training data give no finite solution (a constant column, too few independent directions, or ` +
+        'entries too large to square)',
+      {},
+      { cause: error },
+    )
+  }
+}
 
 /** Column means of a matrix view. */
 export function columnMeans(m: MatrixView): number[] {
