@@ -8,11 +8,13 @@ import { describe, expect, it } from 'vitest'
 import { argmaxOf } from '../base/index.ts'
 import { cartPole, pendulum, randomWalk } from '../environments/index.ts'
 import { foldIn, key } from '../random/index.ts'
-import { type Agent, make, type ObservableAgent, type PerStep, trainAgent } from '../rl/index.ts'
+import { type Agent, make, type ObservableAgent, type PerStep, type Transition, trainAgent } from '../rl/index.ts'
 import { matmul, mean, sum, toArray, toFlat } from '../tensor/index.ts'
 import { ddpg, sac, sacDiscrete, td3 } from './actor-critic.ts'
 import { c51, iqn, qrDqn, rainbow } from './distributional.ts'
 import { categoricalTd, quantileTd } from './distributional-td.ts'
+import { a2c, ppo, reinforce, trpo } from './policy-gradient.ts'
+import { lagrangianPpo } from './safe.ts'
 
 const cart = () => make(cartPole)
 const walk = () => randomWalk.create({ n: 3 })
@@ -162,6 +164,49 @@ describe('the off-policy actor-critics with their channels on', () => {
     expect(toFlat(sum(o['act/probabilities']))[0]).toBeCloseTo(1, 12)
     expect(o['act/values'].shape).toEqual([2])
     expect(o['act/explored']).toBe(0)
+  })
+})
+
+describe('the policy-gradient agents with their channels on', () => {
+  const rollout = { hidden: [8], nSteps: 16, batchSize: 8 }
+
+  it('reinforce and a2c: the distribution the action is drawn from, and the losses of the last update', () => {
+    for (const agent of [reinforce(cartPole.create(), { hidden: [8] }), a2c(cartPole.create(), { hidden: [8] })]) {
+      const run = unchanged(cart, agent, 40)
+      expect(run.agent.updates).toBeGreaterThan(0)
+      expect(toFlat(run.observed['learn/policy-loss'].values).at(-1)).toBe(run.agent.stats['policyLoss'])
+      const on = agent.withObservables({ act: 'all' })
+      agrees(on, run.agent, still)
+      const policy = on.query(run.agent, still, key(2)).observed['act/policy']
+      if (!policy.discrete) throw new Error('cart-pole actions are discrete')
+      expect(argmaxOf(toFlat(policy.probabilities))).toBe(agent.greedy(run.agent, still))
+      expect(toFlat(sum(policy.probabilities))[0]).toBeCloseTo(1, 12)
+      expect(run.observed['act/policy'].values).toHaveLength(40)
+    }
+  })
+
+  it('a2c over a box: the mean is the greedy action', () => {
+    const agent = a2c(pendulum.create(), { hidden: [8], nSteps: 8 })
+    const run = unchanged(() => make(pendulum), agent, 20)
+    const up = [-0.5, 0.8, 1]
+    const policy = agent.withObservables({ act: 'all' }).query(run.agent, up, key(2)).observed['act/policy']
+    if (policy.discrete) throw new Error('pendulum actions are continuous')
+    expect(toFlat(policy.mean)).toEqual(agent.greedy(run.agent, up))
+    expect(toFlat(policy.std)[0]).toBeGreaterThan(0)
+  })
+
+  it('trpo, ppo and Lagrangian ppo: what their updates report', () => {
+    const trust = unchanged(cart, trpo(cartPole.create(), { ...rollout, criticUpdates: 2 }), 40)
+    const accepted = toFlat(trust.observed['learn/line-search-success'].values).at(-1)
+    expect(accepted).toBe(trust.agent.stats['lineSearchSuccess'])
+    const clipped = unchanged(cart, ppo(cartPole.create(), { ...rollout, nEpochs: 2, objective: 'kl' }), 40)
+    expect(toFlat(clipped.observed['learn/kl-coefficient'].values).at(-1)).toBe(clipped.agent.klCoef)
+    expect(toFlat(clipped.observed['learn/clip-fraction'].values).at(-1)).toBe(clipped.agent.stats['clipFraction'])
+    const cost = (t: Transition<readonly number[], unknown>) => Math.abs(t.nextObservation[0] ?? 0)
+    const safe = lagrangianPpo(cartPole.create(), { ...rollout, nEpochs: 2, cost })
+    const priced = unchanged(cart, safe, 40)
+    expect(toFlat(priced.observed['learn/lagrange-multiplier'].values).at(-1)).toBe(priced.agent.lagrange)
+    agrees(safe.withObservables({ act: 'all' }), priced.agent, still)
   })
 })
 

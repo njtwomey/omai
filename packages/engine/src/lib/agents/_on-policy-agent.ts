@@ -1,17 +1,25 @@
 /**
- * Plumbing shared by the policy-gradient agents (policy-gradient.ts), private to the agents: their state and metrics,
- * gradient-norm clipping of the optimiser, and the agent that collects transitions and updates when a rollout or
- * episode is complete.
+ * Plumbing shared by the policy-gradient agents (policy-gradient.ts), private to the agents: their state, metrics and
+ * channels, gradient-norm clipping of the optimiser, and the agent that collects transitions and updates when a rollout
+ * or episode is complete.
  */
 
 import type { Json } from '../base/index.ts'
 import type { Params } from '../nn/index.ts'
 import { chain, clipByGlobalNorm, type GradientTransformation, type ParamTree } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
-import type { Agent, Transition } from '../rl/index.ts'
+import { type LearnReport, type ObservableAgent, observableAgent, type PerStep, type Transition } from '../rl/index.ts'
 import { mean, square, sub, type Value } from '../tensor/index.ts'
-import type { MetricChannel } from '../trace/index.ts'
-import type { ActorCritic, ActorCriticOptions, ActorCriticParams, PolicyAction } from './_on-policy.ts'
+import { type ChannelTable, type MetricChannel, type RealSteps, stepChannels } from '../trace/index.ts'
+import {
+  type ActorCritic,
+  type ActorCriticOptions,
+  type ActorCriticParams,
+  type PolicyActChannels,
+  type PolicyAction,
+  policyActChannels,
+  policyBehind,
+} from './_on-policy.ts'
 
 /** The state of the policy-gradient agents. */
 export interface PolicyGradientState {
@@ -39,6 +47,29 @@ export const METRICS: Readonly<Record<string, MetricChannel>> = {
   approxKl: { description: 'KL divergence between the behaviour and the updated policy' },
   explainedVariance: { description: 'explained variance of the value predictions', direction: 'higher' },
 }
+
+/** What a learning step of a policy-gradient agent can report: those of the last update, 0 before the first. */
+export interface PolicyGradientLearnChannels {
+  readonly 'learn/policy-loss': RealSteps
+  readonly 'learn/value-loss': RealSteps
+  readonly 'learn/entropy': RealSteps
+  readonly 'learn/explained-variance': RealSteps
+}
+
+export const policyLearnChannels: ChannelTable<PolicyGradientLearnChannels> = {
+  'learn/policy-loss': stepChannels.real('policy loss (negative surrogate objective) of the last update', 'lower'),
+  'learn/value-loss': stepChannels.real('value regression loss of the last update', 'lower'),
+  'learn/entropy': stepChannels.real('mean policy entropy on the last rollout'),
+  'learn/explained-variance': stepChannels.real('explained variance of the value predictions', 'higher'),
+}
+
+/** The values of {@link policyLearnChannels} after a step. */
+export const policyReport = (s: PolicyGradientState): LearnReport<PolicyGradientLearnChannels> => ({
+  'learn/policy-loss': () => s.stats['policyLoss'] ?? 0,
+  'learn/value-loss': () => s.stats['valueLoss'] ?? 0,
+  'learn/entropy': () => s.stats['entropy'] ?? 0,
+  'learn/explained-variance': () => s.stats['explainedVariance'] ?? 0,
+})
 
 /** Options shared by the policy-gradient agents. */
 export interface PolicyGradientOptions extends ActorCriticOptions {
@@ -77,10 +108,11 @@ export function withClip(opt: GradientTransformation, maxGradNorm: number | unde
 }
 
 /**
- * An agent that collects transitions and calls `update` when `ready` says so (after appending the transition).
+ * An agent that collects transitions and calls `update` when `ready` says so (after appending the transition). Its learn
+ * channels are those given; behind each action it reports the policy's distribution and the critic's value.
  *
  */
-export function onPolicyAgent<A>(
+export function onPolicyAgent<A, L extends PerStep<L>>(
   name: string,
   config: Json,
   metrics: Readonly<Record<string, MetricChannel>>,
@@ -88,13 +120,20 @@ export function onPolicyAgent<A>(
   init: () => PolicyGradientState,
   ready: (s: PolicyGradientState, t: Transition<readonly number[], PolicyAction>) => boolean,
   update: (s: PolicyGradientState, key: Key) => PolicyGradientState,
-): Agent<PolicyGradientState, readonly number[], A> {
-  return {
+  learnChannels: ChannelTable<L>,
+  report: (s: PolicyGradientState) => LearnReport<L>,
+): ObservableAgent<PolicyGradientState, readonly number[], A, L, PolicyActChannels> {
+  return observableAgent<PolicyGradientState, readonly number[], A, L, PolicyActChannels>({
     name,
     config,
     metrics,
     init,
-    act: (s, obs, k) => net.sample(s.params.policy, obs, k) as A,
+    channels: { learn: learnChannels, act: policyActChannels },
+    report,
+    decide: (s, obs, k, step) => ({
+      action: step('action', () => net.sample(s.params.policy, obs, k) as A),
+      channels: policyBehind(net, s.params, obs, step),
+    }),
     greedy: (s, obs) => net.greedy(s.params.policy, obs) as A,
     learn: (s, t, k) => {
       const tr = t as Transition<readonly number[], PolicyAction>
@@ -108,7 +147,7 @@ export function onPolicyAgent<A>(
       return { ...update(next, k), pending: [], updates: next.updates + 1 }
     },
     stats: (s) => s.stats,
-  }
+  })
 }
 
 export const valueLossOf =
