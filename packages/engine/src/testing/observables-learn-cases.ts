@@ -125,6 +125,8 @@ const greedy = 'a greedy selection, one choice per step: it has no objective of 
 const resampling = 'a sampled estimate, one draw per step: it has no objective and no stop test'
 const study = 'a study that fits again and again, one fit or one fold per step: it has no objective and no stop test'
 const selfLabelling = 'a wrapper that labels or fits in rounds on a base estimator: no objective of its own'
+const selfPacing =
+  'the rows the objective is taken over change from round to round, and a fixed number of rounds is run'
 const composition = 'a composition of fits: its tape has one step per stage and no objective of its own'
 const fixedSteps = 'a fixed number of steps by design: there is no stop test'
 const wrapperSearch = 'a search over feature subsets by a base estimator: no objective of its own'
@@ -336,6 +338,24 @@ export const cases: readonly ObservableCase[] = [
   }),
 
   // semi-supervised: rows that carry a label alternate with rows that do not, and the method labels them in rounds
+  // rows weighted by their loss, easy ones first
+  estimatorCase(
+    'selfPacedLearning',
+    () => Learn.selfPacedLearning(gnb, { rounds: 4 }),
+    { x: xBin, y: yBin },
+    {
+      skip: { R3: selfPacing },
+    },
+  ),
+  solverCase(
+    'selfPacedAlgorithm',
+    () =>
+      Learn.selfPacedAlgorithm(
+        { x: xBin, y: yBin },
+        { base: gnb, lambda0: null, startFraction: 0.5, growth: 1.3, rounds: 4, weighting: 'hard', loss: null },
+      ),
+    { skip: { R3: selfPacing } },
+  ),
   estimatorCase('selfTraining', () => Learn.selfTraining(gnb, { threshold: 0.6 }), semi, {
     skip: { R3: selfLabelling },
   }),

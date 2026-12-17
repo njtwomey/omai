@@ -57,6 +57,7 @@ import { hartCondensingChannels } from './preprocessing/hart-condensing.ts'
 import * as Preprocessing from './preprocessing/index.ts'
 import { gradientLeakageChannels, modelInversionChannels } from './privacy-attacks.ts'
 import { reliefChannels } from './relief.ts'
+import { selfPacedChannels } from './self-paced.ts'
 import {
   coTrainingChannels,
   graphLabelChannels,
@@ -369,6 +370,23 @@ describeAlgorithmChannels([
     6,
   ),
   algorithmRow(() => Learn.reliefAlgorithm(xBin, yBin, { k: 2 }), reliefChannels, 30),
+  algorithmRow(
+    () =>
+      Learn.selfPacedAlgorithm(
+        { x: [[0], [0.2], [0.4], [5], [5.2], [5.4], [5.1]], y: [0, 0, 0, 1, 1, 1, 0] },
+        {
+          base: gaussianNaiveBayes(),
+          lambda0: 1,
+          startFraction: 0.5,
+          growth: 2,
+          rounds: 4,
+          weighting: 'hard',
+          loss: null,
+        },
+      ),
+    selfPacedChannels,
+    6,
+  ),
   algorithmRow(
     () =>
       Learn.selfTrainingAlgorithm(

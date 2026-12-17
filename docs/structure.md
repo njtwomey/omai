@@ -4963,6 +4963,8 @@ modAL for active learning, diffprivlib and opacus for privacy
   refit), query-strategy contract (uncertainty, margin, entropy, random, ranked batch, expected error reduction, query
   by committee, expected model change, BALD and BatchBALD, density-weighted uncertainty, k-centre core sets through
   `coresets.ts`, BADGE), budget handling. `activeLearningAlgorithm` is the stepped form.
+- `self-paced.ts`: self-paced learning around any classifier or regressor (`selfPacedAlgorithm`, one reweighting and
+  refit per step; `selfPacedLearning`; hard, linear and logarithmic weights in `selfPacedWeights`).
 - `coresets.ts`: Gonzalez's k-centre traversal (`kCenterGreedyAlgorithm`, with fixed outside centres), kernel herding,
   leverage-score and sensitivity-sampling coresets with their importance weights, Frank-Wolfe Bayesian coresets.
 - `uncertainty.ts`: deep ensembles (`deepEnsembleAlgorithm`, one member per step under its own key, optionally on

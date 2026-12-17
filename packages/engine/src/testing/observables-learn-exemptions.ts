@@ -218,6 +218,8 @@ export const exemptions: ObservableExemptions = {
     ['multiOutputRegressor', 1, 0, 0, 1],
     ['regressorChain', 1, 0, 0, 1],
     ['independentOutputs', 1, 0, 0, 1],
+    ['selfPacedLearning', 1, 0, 2, 1],
+    ['selfPacedAlgorithm', 1, 0, 2, 0],
     ['selfTraining', 1, 0, 0, 1],
     ['coTraining', 1, 0, 0, 1],
     ['triTraining', 3, 0, 0, 1],
