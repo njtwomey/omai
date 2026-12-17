@@ -16,6 +16,7 @@ import {
   stack,
   sub,
   sum,
+  type Tensor,
   tensor,
   treeMap,
   type Value,
@@ -33,7 +34,7 @@ import { iterativeMagnitudePruningChannels } from './pruning-iterative.ts'
 import { awqChannels, gptqChannels } from './quantise.ts'
 import { ringAttentionChannels } from './ring-attention.ts'
 import { swagChannels } from './swag.ts'
-import { ganChannels } from './training/alternating.ts'
+import { alternatingChannels, ganChannels } from './training/alternating.ts'
 import { criticChannels } from './training/critic.ts'
 import { cycleGanChannels } from './training/cycle-gan.ts'
 import { metaLearnChannels } from './training/meta-learning.ts'
@@ -272,5 +273,22 @@ describeAlgorithmChannels([
       }),
     truncatedBpttChannels,
     8,
+  ),
+  algorithmRow(
+    () =>
+      Nn.alternatingAlgorithm({
+        players: [
+          {
+            name: 'a',
+            module: new Nn.Linear(1, 1, { key: key(13) }),
+            optimizer: adam({ learningRate: 0.1 }),
+            loss: (own, _all, _batch, scope) => sum(square(scope.apply('a', own, tensor([[1]])) as Tensor)),
+          },
+        ],
+        batch: () => 0,
+        rounds: 3,
+      }),
+    alternatingChannels(['a']),
+    5,
   ),
 ])
