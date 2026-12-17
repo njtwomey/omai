@@ -11,7 +11,7 @@ Clustering as traced `Algorithm`s with estimators on the iterative base: k-means
 - function `hopkinsStatistic`: Hopkins statistic of clustering tendency against uniform reference points. `src/lib/cluster/tendency.ts:74` `omai-engine/cluster`
 - function `kmeansPlusPlus`: k-means++ seeding as a standalone function: centres and the rows they came from. `src/lib/cluster/kmeans.ts:370` `omai-engine/cluster`
 
-- estimator `affinityPropagation`: Affinity propagation clustering by message passing. `src/lib/cluster/exemplar.ts:274` `omai-engine/cluster`
+- estimator `affinityPropagation`: Affinity propagation clustering by message passing. `src/lib/cluster/exemplar.ts:273` `omai-engine/cluster`
 - estimator `agglomerativeClustering`: Agglomerative clustering with the linkage matrix. `src/lib/cluster/hierarchical.ts:517` `omai-engine/cluster`
 - estimator `birch`: BIRCH clustering: a tree of clustering features, one row at a time. `src/lib/cluster/hierarchical.ts:830` `omai-engine/cluster`
 - estimator `bisectingKMeans`: Bisecting k-means; Elkan and kernel k-means beside it. `src/lib/cluster/kmeans-variants.ts:400` `omai-engine/cluster`

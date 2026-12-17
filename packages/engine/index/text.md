@@ -76,7 +76,7 @@ Text processing: normalisation, tokenisation, stemming, vocabularies, subword mo
 - function `zipfFit`: Fit Zipf's law to a text. `src/lib/text/statistics.ts:49` `omai-engine/text`
 
 - algorithm `cykAlgorithm`: CYK parsing. `src/lib/text/parsing.ts:225` `omai-engine/text`
-- algorithm `dpAlgorithm`: Edit-distance table, stepped. `src/lib/text/dp-tables.ts:126` `omai-engine/text`
+- algorithm `dpAlgorithm`: Edit-distance table, stepped. `src/lib/text/dp-tables.ts:125` `omai-engine/text`
 - algorithm `earleyAlgorithm`: Earley parsing. `src/lib/text/parsing.ts:400` `omai-engine/text`
 - algorithm `fellegiSunterAlgorithm`: Fellegi-Sunter record linkage by EM. `src/lib/text/linkage.ts:242` `omai-engine/text`
 - algorithm `indexingAlgorithm`: Build a search index. `src/lib/text/retrieval.ts:117` `omai-engine/text`

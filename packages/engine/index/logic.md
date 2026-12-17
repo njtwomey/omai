@@ -10,7 +10,7 @@ Logic programming, satisfiability and inductive logic programming: terms, parsin
 
 - function `compileDdnnf`: Compile a formula to a decision-DNNF circuit with evaluate and gradient passes. `src/lib/logic/circuit.ts:210` `omai-engine/logic`
 - function `groundSoftLogic`: Ground weighted soft-logic rules into hinge-loss MRF potentials. `src/lib/logic/soft-logic.ts:123` `omai-engine/logic`
-- function `hingeMrfMap`: MAP inference in a hinge-loss Markov random field by LP, QP or consensus ADMM. `src/lib/logic/hinge-mrf.ts:412` `omai-engine/logic`
+- function `hingeMrfMap`: MAP inference in a hinge-loss Markov random field by LP, QP or consensus ADMM. `src/lib/logic/hinge-mrf.ts:414` `omai-engine/logic`
 - function `learnSoftLogicWeights`: Learn soft-logic rule weights from observed truth values. `src/lib/logic/soft-logic.ts:336` `omai-engine/logic`
 - function `problogQueryProbability`: Differentiable ProbLog query probability with annotated disjunctions. `src/lib/logic/problog.ts:601` `omai-engine/logic`
 - function `semanticLoss`: Semantic loss, the negative log probability that outputs satisfy a constraint. `src/lib/logic/circuit.ts:366` `omai-engine/logic`
@@ -25,7 +25,7 @@ Logic programming, satisfiability and inductive logic programming: terms, parsin
 - algorithm `evidenceAlgorithm`: Dempster-Shafer evidence combination. `src/lib/logic/uncertain.ts:299` `omai-engine/logic`
 - algorithm `fuzzyTheoryAlgorithm`: Train a fuzzy logic theory. `src/lib/logic/fuzzy-logic.ts:732` `omai-engine/logic`
 - algorithm `groundedAlgorithm`: Grounded labelling of an argumentation framework. `src/lib/logic/argumentation.ts:283` `omai-engine/logic`
-- algorithm `hingeMrfAdmmAlgorithm`: Consensus ADMM for hinge-loss MRF MAP inference. `src/lib/logic/hinge-mrf.ts:242` `omai-engine/logic`
+- algorithm `hingeMrfAdmmAlgorithm`: Consensus ADMM for hinge-loss MRF MAP inference. `src/lib/logic/hinge-mrf.ts:244` `omai-engine/logic`
 - algorithm `maxsatAlgorithm`: Weighted partial MaxSAT. `src/lib/logic/maxsat.ts:411` `omai-engine/logic`
 - algorithm `mlnGibbsAlgorithm`: Gibbs sampling in a Markov logic network. `src/lib/logic/markov-logic.ts:1185` `omai-engine/logic`
 - algorithm `mlnMcSatAlgorithm`: MC-SAT sampling in a Markov logic network. `src/lib/logic/markov-logic.ts:1241` `omai-engine/logic`

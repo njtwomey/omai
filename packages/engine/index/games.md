@@ -9,12 +9,12 @@ Game theory: normal-form games and their equilibria (Nash, correlated, evolution
 - algorithm `asymmetricReplicatorDynamicsAlgorithm`: Two-population replicator dynamics. `src/lib/games/evolutionary.ts:314` `omai-engine/games`
 - algorithm `bestResponseDynamicsAlgorithm`: Best-response dynamics. `src/lib/games/learning.ts:288` `omai-engine/games`
 - algorithm `fictitiousPlayAlgorithm`: Fictitious play. `src/lib/games/learning.ts:97` `omai-engine/games`
-- algorithm `multiplicativeWeightsAlgorithm`: Multiplicative weights (Hedge) in a matrix game. `src/lib/games/no-regret.ts:280` `omai-engine/games`
+- algorithm `multiplicativeWeightsAlgorithm`: Multiplicative weights (Hedge) in a matrix game. `src/lib/games/no-regret.ts:279` `omai-engine/games`
 - algorithm `projectedReplicatorDynamicsAlgorithm`: Projected replicator dynamics. `src/lib/games/evolutionary.ts:410` `omai-engine/games`
 - algorithm `psroAlgorithm`: Policy-space response oracles with a meta-solver and an oracle, on normal-form games. `src/lib/games/psro.ts:106` `omai-engine/games`
-- algorithm `regretMatchingAlgorithm`: Regret matching. `src/lib/games/no-regret.ts:188` `omai-engine/games`
+- algorithm `regretMatchingAlgorithm`: Regret matching. `src/lib/games/no-regret.ts:187` `omai-engine/games`
 - algorithm `replicatorDynamicsAlgorithm`: Replicator dynamics of a symmetric game. `src/lib/games/evolutionary.ts:255` `omai-engine/games`
-- algorithm `sampledShapleyAlgorithm`: Shapley values of a game by sampling. `src/lib/games/cooperative.ts:428` `omai-engine/games`
+- algorithm `sampledShapleyAlgorithm`: Shapley values of a game by sampling. `src/lib/games/cooperative.ts:427` `omai-engine/games`
 - algorithm `stochasticFictitiousPlayAlgorithm`: Stochastic fictitious play. `src/lib/games/learning.ts:195` `omai-engine/games`
 
 ## games/extensive-form
