@@ -202,7 +202,9 @@ export interface LogEvent {
  * The last event of every run. `reason` says in words why the run ended (the test that fired and its value, the budget
  * that ran out, a non-finite value, what a hook stopped it for): it is optional, and tapes recorded before it existed
  * have none. `summary` holds numbers only; where a method has a stop test, its value and tolerance are in it as
- * `stopValue` and `stopTolerance`.
+ * `stopValue` and `stopTolerance`. `dropped` is how many events the run did not record because it reached its recording
+ * budget (the policy's `maxEvents` or `maxBytes`), so the tape is not whole; it is absent when none were, and it says
+ * nothing about `status`, which is how the algorithm ended.
  */
 export interface EndEvent {
   readonly type: 'end'
@@ -211,6 +213,7 @@ export interface EndEvent {
   readonly steps: number
   readonly summary: Readonly<Record<string, number>>
   readonly reason?: string
+  readonly dropped?: number
 }
 
 /** Any trace event. */
@@ -320,6 +323,7 @@ export const TraceEventSchema: z.ZodType<TraceEvent> = z.discriminatedUnion('typ
     steps: z.number().int(),
     summary: z.record(z.string(), number),
     reason: z.string().optional(),
+    dropped: z.number().int().optional(),
   }),
   // The cast is for `exactOptionalPropertyTypes` (zod reads `parent?: string | undefined`); `events.test.ts` is what
   // checks that this schema and the interfaces above name the same fields, kinds, statuses and roles.

@@ -245,13 +245,21 @@ export function startRun(tracer: Tracer, info: RunInfo): RunHandle {
   const lastTensor = new Map<string, Float64Array>()
   let count = 0
   let bytes = 0
+  let dropped = 0
   let children = 0
   const emit = (event: TraceEvent, always = false): void => {
     if (!enabled) return
-    if (!always && count >= policy.maxEvents) return
+    // What is over the budget is counted, for the end event to say: the tape is not whole.
+    if (!always && count >= policy.maxEvents) {
+      dropped += 1
+      return
+    }
     if (budgetBytes) {
       const size = JSON.stringify(event).length
-      if (!always && bytes + size > policy.maxBytes) return
+      if (!always && bytes + size > policy.maxBytes) {
+        dropped += 1
+        return
+      }
       bytes += size
     }
     count += 1
@@ -344,7 +352,9 @@ export function startRun(tracer: Tracer, info: RunInfo): RunHandle {
       emit({ type: 'log', runId, step, level, text })
     },
     end: (status, steps, summary = {}, reason) => {
-      emit({ type: 'end', runId, status, steps, summary, ...(reason === undefined ? {} : { reason }) }, true)
+      const why = reason === undefined ? {} : { reason }
+      const lost = dropped === 0 ? {} : { dropped }
+      emit({ type: 'end', runId, status, steps, summary, ...why, ...lost }, true)
     },
     child: (childInfo) => {
       children += 1

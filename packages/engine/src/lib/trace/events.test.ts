@@ -43,7 +43,15 @@ const samples: { readonly [E in TraceEvent as E['type']]: Required<E> } = {
   frame: { type: 'frame', runId: 'r', step: 1, frame: [1] },
   checkpoint: { type: 'checkpoint', runId: 'r', step: 1, state: { s: 1 } },
   log: { type: 'log', runId: 'r', step: 1, level: 'warn', text: 'x' },
-  end: { type: 'end', runId: 'r', status: 'failed', steps: 3, summary: { loss: 1 }, reason: 'line search failed' },
+  end: {
+    type: 'end',
+    runId: 'r',
+    status: 'failed',
+    steps: 3,
+    summary: { loss: 1 },
+    reason: 'line search failed',
+    dropped: 4,
+  },
 }
 
 const statuses: Record<RunStatus, true> = {
