@@ -5958,6 +5958,16 @@
       "cases": 2
     },
     {
+      "fixture": "vision/augment.json",
+      "source": "oracle/cases/vision/augment.py",
+      "reference": {
+        "torchvision": "0.29.1",
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 18
+    },
+    {
       "fixture": "vision/background.json",
       "source": "oracle/cases/vision/background.py",
       "reference": {

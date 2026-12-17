@@ -53,7 +53,7 @@ describe('withRandomResizedCrop', () => {
     expect(latent(out, 'cropBoxes')).toEqual([2, 0, 6, 4, 2, 0, 6, 4])
   })
 
-  it('is repeatable, depends on the key, drops boxes and masks, and refuses bad ranges', () => {
+  it('is repeatable, depends on the key, keeps boxes inside the output, and refuses bad ranges', () => {
     const d = rgb(6, 16, 16)
     const one = withRandomResizedCrop(d, { size: 4, key: key(5) })
     expect(pixels(withRandomResizedCrop(d, { size: 4, key: key(5) }))).toEqual(pixels(one))
@@ -67,7 +67,9 @@ describe('withRandomResizedCrop', () => {
     const withBoxes = asGenerated(
       images(uniform(key(1), [2, 8, 8, 1]), { boxes: [[[0, 0, 4, 4]], [[1, 1, 3, 3]]], boxLabels: [[0], [1]] }),
     )
-    expect(withRandomResizedCrop(withBoxes, { size: 4, key: key(0) }).data.boxes).toBeUndefined()
+    const moved = withRandomResizedCrop(withBoxes, { size: 4, key: key(0) }).data.boxes ?? []
+    expect(moved).toHaveLength(2)
+    for (const boxes of moved) expect(flat(boxes).every((v) => v >= 0 && v <= 4)).toBe(true)
     expect(() => withRandomResizedCrop(d, { size: 4, scale: [0, 1], key: key(0) })).toThrow(/scale/)
     expect(() => withRandomResizedCrop(d, { size: 0, key: key(0) })).toThrow(/size/)
   })

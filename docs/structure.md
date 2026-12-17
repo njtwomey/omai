@@ -1510,6 +1510,8 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
   recurring), `shiftedSplit`, `semiSupervisedSplit`.
 - `modifiers/shift.ts` also has `withSubpopulationShift` (a group under-represented in the source, with the density ratio) and
   `withShortcut` (a feature tracking the label at the source and independent of it at the target).
+- `modifiers/points.ts`: augmentations of rows that keep the target, one draw per row kept as truth: `withJitter`,
+  `withPointRotation` (in a plane, about a centre) and `withRandomScaling`.
 - `modifiers/leaks.ts`: `withLeak` (a noisy copy of the target, or a target encoding fitted on all rows) and
   `withDuplicates` (exact or jittered copies shuffled in, with the source row of each as truth).
 - `modifiers/images.ts`: image augmentations with their draws kept as truth: `withRandomCrop` (padding, offsets), `withRandomFlip`,
@@ -6499,6 +6501,8 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
 - `tiling.ts`: `anyResolutionGrid`, the tile grid of a vision-language model for an image of any resolution (the InternVL
   rule: the grid of at most `maxTiles` whose aspect ratio is closest, the resized size, the crops and boxes, and an optional
   thumbnail view). Geometry only; no pixels are resampled.
+- `random-augment.ts`: `withRandomAffine`, `withRandomRotation`, `withRandAugment`, `withTrivialAugment` and the one
+  operation on one image, `augmentImage` (torchvision's fourteen; boxes and masks move by `_moves.ts`).
 - `augmentations.ts`: the augmentations of self-supervised views as data modifiers (draws kept in `truth.latents`):
   `withRandomResizedCrop` (area and ratio ranges, ten tries then the centred window, bilinear resize), `withColourJitter`
   (brightness, contrast, saturation and an HSV hue turn, each by a factor drawn per image), `withRandomGreyscale`,

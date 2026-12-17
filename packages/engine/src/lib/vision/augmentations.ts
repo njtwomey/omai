@@ -33,16 +33,12 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
+import { movedAnnotations, withMoved } from './_moves.ts'
 import { gaussianBlur } from './blur.ts'
 import { hsvToRgb, rgbToHsv } from './colour.ts'
 
-/** The image pixels replaced, with the annotations a resize would leave stale dropped on request. */
-function withPixels(data: ImageData, pixels: Value, dropAnnotations = false): ImageData {
-  const images = primalOf(pixels) as Tensor
-  if (!dropAnnotations) return { ...data, images }
-  const { boxes: _b, boxLabels: _bl, masks: _m, ...rest } = data
-  return { ...rest, images }
-}
+/** The image pixels replaced, the annotations left where they are. */
+const withPixels = (data: ImageData, pixels: Value): ImageData => ({ ...data, images: primalOf(pixels) as Tensor })
 
 /** The BT.601 luma weights as a column, so `matmul(x, LUMA)` is the grey of RGB images. */
 const LUMA_COLUMN = tensor([[0.299], [0.587], [0.114]])
@@ -71,7 +67,8 @@ export interface RandomResizedCropOptions {
  * Random resized crops (torchvision's RandomResizedCrop, the first augmentation of SimCLR): for each image, up to ten
  * draws of an area share and an aspect ratio from the ranges give a window; the first that fits is placed uniformly in
  * the image, and when none fits the largest centred window within the ratio range is taken. The window is resized to
- * `size` bilinearly (with anti-aliasing when it shrinks). Boxes and masks do not survive a resize and are dropped.
+ * `size` bilinearly (with anti-aliasing when it shrinks). Boxes are cut to the window and scaled with it, those left
+ * without area dropped; masks are cut and resized by nearest neighbour.
  *
  * @param input - Images and their truth.
  * @param options - Output size, area and ratio ranges, and key.
@@ -103,6 +100,7 @@ export function withRandomResizedCrop(input: Generated, options: RandomResizedCr
   const u = uniform(options.key, [n, attempts, 4]).data
   const crops: Value[] = []
   const windows: (readonly [number, number, number, number])[] = []
+  const moved: ReturnType<typeof movedAnnotations>[] = []
   for (let i = 0; i < n; i++) {
     let window: readonly [number, number, number, number] | undefined
     for (let t = 0; t < attempts && window === undefined; t++) {
@@ -122,11 +120,13 @@ export function withRandomResizedCrop(input: Generated, options: RandomResizedCr
     }
     const [x0, y0, cw, ch] = window
     windows.push([x0, y0, x0 + cw, y0 + ch])
+    const [sx, sy] = [ow / cw, oh / ch]
+    moved.push(movedAnnotations(data, i, { a: sx, b: 0, c: 0, d: sy, tx: -x0 * sx, ty: -y0 * sy }, [oh, ow]))
     const image = reshape(sliceAxis(data.images, 0, i, i + 1), [h, w, c])
     crops.push(imageOps.resize(sliceAxis(sliceAxis(image, 0, y0, y0 + ch), 1, x0, x0 + cw), [oh, ow, c]))
   }
   return {
-    data: withPixels(data, stack(crops, 0), true),
+    data: withMoved(data, stack(crops, 0) as Tensor, moved),
     truth: withLatents(input, { cropBoxes: tensor(windows) }),
   }
 }
