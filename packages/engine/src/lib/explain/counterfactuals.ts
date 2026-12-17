@@ -41,15 +41,21 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   type StepContext,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor as tensorSource,
   toleranceStop,
@@ -188,6 +194,42 @@ export const counterfactualContract: Contract<WachterState, CounterfactualPath> 
   }),
 })
 
+/** What {@link wachterAlgorithm} writes. */
+export interface WachterChannels {
+  readonly lambda: RealSteps
+  readonly gap: RealSteps
+  readonly 'cf/prediction': RealSteps
+  readonly 'cf/loss': RealSteps
+  readonly 'cf/distance': RealSteps
+  readonly 'cf/validity': CountSteps
+  readonly 'cf/lambda': RealSteps
+  readonly 'cf/round': RealSteps
+  readonly 'cf/change': RealSteps
+  readonly 'cf/x': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link wachterAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { wachterChannels } from 'omai-engine/explain'
+ * Object.keys(wachterChannels).length // => 10
+ * ```
+ */
+export const wachterChannels: ChannelTable<WachterChannels> = {
+  lambda: stepChannels.real('the weight of the prediction loss'),
+  gap: stepChannels.real("|f(x') - target|", 'lower'),
+  'cf/prediction': stepChannels.real(counterfactualContract['cf/prediction'].description),
+  'cf/loss': stepChannels.real(counterfactualContract['cf/loss'].description, 'lower'),
+  'cf/distance': stepChannels.real(counterfactualContract['cf/distance'].description, 'lower'),
+  'cf/validity': stepChannels.integer(counterfactualContract['cf/validity'].description),
+  'cf/lambda': stepChannels.real(counterfactualContract['cf/lambda'].description),
+  'cf/round': stepChannels.real(counterfactualContract['cf/round'].description),
+  'cf/change': stepChannels.real(counterfactualContract['cf/change'].description, 'lower'),
+  'cf/x': stepChannels.float64(counterfactualContract['cf/x'].description, 'features'),
+}
+
 /**
  * Wachter counterfactuals (Wachter, Mittelstadt and Russell 2017) as a stepped algorithm: the closest point, in the
  * MAD-weighted L1 distance, at which the model's output reaches a target, from argmin lambda (f(x') - y')^2 +
@@ -266,8 +308,8 @@ export function wachterAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          lambda: { description: 'the weight of the prediction loss' },
-          gap: { description: "|f(x') - target|", direction: 'lower' },
+          lambda: { description: wachterChannels.lambda.description },
+          gap: { description: wachterChannels.gap.description, direction: 'lower' },
         },
       }),
       counterfactualContract,
@@ -330,7 +372,9 @@ export function wachterAlgorithm(
     },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as WachterState,
-    observe: (s) => ({ metrics: { lambda: s.lambda, gap: Math.abs(s.value - settings.target) } }),
+    observe: (s): ObservationOf<WachterChannels> => ({
+      metrics: { lambda: s.lambda, gap: Math.abs(s.value - settings.target) },
+    }),
   }
 }
 
@@ -456,6 +500,38 @@ interface DiceRun {
   readonly finish: (state: DiceState) => DiverseCounterfactuals
 }
 
+/** What {@link diverseCounterfactualsAlgorithm} writes. */
+export interface DiverseCounterfactualsChannels {
+  readonly loss: RealSteps
+  readonly 'dice/loss': RealSteps
+  readonly 'dice/validity': CountSteps
+  readonly 'dice/proximity': RealSteps
+  readonly 'dice/diversity': RealSteps
+  readonly 'dice/iteration': RealSteps
+  readonly 'dice/change': RealSteps
+  readonly 'dice/x': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link diverseCounterfactualsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { diverseCounterfactualsChannels } from 'omai-engine/explain'
+ * Object.keys(diverseCounterfactualsChannels).length // => 8
+ * ```
+ */
+export const diverseCounterfactualsChannels: ChannelTable<DiverseCounterfactualsChannels> = {
+  loss: stepChannels.real('the DiCE objective', 'lower'),
+  'dice/loss': stepChannels.real(diceContract['dice/loss'].description, 'lower'),
+  'dice/validity': stepChannels.integer(diceContract['dice/validity'].description, 'higher'),
+  'dice/proximity': stepChannels.real(diceContract['dice/proximity'].description, 'lower'),
+  'dice/diversity': stepChannels.real(diceContract['dice/diversity'].description, 'higher'),
+  'dice/iteration': stepChannels.real(diceContract['dice/iteration'].description),
+  'dice/change': stepChannels.real(diceContract['dice/change'].description, 'lower'),
+  'dice/x': stepChannels.float64(diceContract['dice/x'].description, 'count', 'features'),
+}
+
 function diceRun(model: DifferentiableModel, x: TensorLike, options: DiverseOptions): DiceRun {
   const x0 = rowOf(x, 'diverseCounterfactuals')
   const d = x0.length
@@ -497,7 +573,15 @@ function diceRun(model: DifferentiableModel, x: TensorLike, options: DiverseOpti
     name: 'diverse-counterfactuals',
     config: { count: k, features: d },
     schema: withContract(
-      channels({ metrics: { loss: { description: 'the DiCE objective', direction: 'lower', quantity: 'objective' } } }),
+      channels({
+        metrics: {
+          loss: {
+            description: diverseCounterfactualsChannels.loss.description,
+            direction: 'lower',
+            quantity: 'objective',
+          },
+        },
+      }),
       diceContract,
     ),
     init: () => {
@@ -674,6 +758,52 @@ export interface FaceState {
   readonly best: number
 }
 
+/** What {@link faceCounterfactualAlgorithm} writes. */
+export interface FaceCounterfactualChannels {
+  readonly 'sp/settled': CountSteps
+  readonly 'sp/priority': RealSteps
+  readonly 'sp/relaxed': CountSteps
+  readonly best: RealSteps
+  readonly 'face/settled': CountSteps
+  readonly 'face/cost': RealSteps
+  readonly 'face/accepted': RealSteps
+  readonly 'face/best': CountSteps
+  readonly 'face/frontier': CountSteps
+  readonly 'sp/frontier': TensorSteps<'int32'>
+  readonly 'sp/distance': TensorSteps<'float64'>
+  readonly 'sp/predecessor': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link faceCounterfactualAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { faceCounterfactualChannels } from 'omai-engine/explain'
+ * Object.keys(faceCounterfactualChannels).length // => 12
+ * ```
+ */
+export const faceCounterfactualChannels: ChannelTable<FaceCounterfactualChannels> = {
+  'sp/settled': stepChannels.integer('the node settled at this step (Dijkstra, A*)'),
+  'sp/priority': stepChannels.real('the priority of the settled node: its distance plus the weighted heuristic'),
+  'sp/relaxed': stepChannels.integer('edges that improved a distance at this step'),
+  best: stepChannels.real('the cheapest qualifying node so far'),
+  'face/settled': stepChannels.integer(faceContract['face/settled'].description),
+  'face/cost': stepChannels.real(faceContract['face/cost'].description, 'lower'),
+  'face/accepted': stepChannels.real(faceContract['face/accepted'].description),
+  'face/best': stepChannels.integer(faceContract['face/best'].description),
+  'face/frontier': stepChannels.integer(faceContract['face/frontier'].description),
+  'sp/frontier': stepChannels.int32('the nodes waiting to be settled, in the order they will be', 'frontier'),
+  'sp/distance': stepChannels.float64(
+    'the distance found so far (Infinity when unreached); for Floyd-Warshall an n by n matrix, flat',
+    'nodes',
+  ),
+  'sp/predecessor': stepChannels.int32(
+    'the node before each on its best path so far (-1 for none); for Floyd-Warshall the n by n matrix, flat',
+    'nodes',
+  ),
+}
+
 function faceRun(
   predict: (x: Tensor) => Tensor,
   x: TensorLike,
@@ -729,7 +859,7 @@ function faceRun(
     schema: withContract(
       channels({
         ...inner.schema,
-        metrics: { ...inner.schema?.metrics, best: { description: 'the cheapest qualifying node so far' } },
+        metrics: { ...inner.schema?.metrics, best: { description: faceCounterfactualChannels.best.description } },
       }),
       faceContract,
     ),
@@ -1070,6 +1200,34 @@ export interface GrowingSpheresState {
   readonly lost?: boolean
 }
 
+/** What {@link growingSpheresAlgorithm} writes. */
+export interface GrowingSpheresChannels {
+  readonly radius: RealSteps
+  readonly 'gs/radius': RealSteps
+  readonly 'gs/layer': RealSteps
+  readonly 'gs/enemies': RealSteps
+  readonly 'gs/distance': RealSteps
+  readonly 'gs/restored': RealSteps
+}
+
+/**
+ * The channels of {@link growingSpheresAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { growingSpheresChannels } from 'omai-engine/explain'
+ * Object.keys(growingSpheresChannels).length // => 6
+ * ```
+ */
+export const growingSpheresChannels: ChannelTable<GrowingSpheresChannels> = {
+  radius: stepChannels.real('the radius'),
+  'gs/radius': stepChannels.real(growingSpheresContract['gs/radius'].description),
+  'gs/layer': stepChannels.real(growingSpheresContract['gs/layer'].description),
+  'gs/enemies': stepChannels.real(growingSpheresContract['gs/enemies'].description),
+  'gs/distance': stepChannels.real(growingSpheresContract['gs/distance'].description, 'lower'),
+  'gs/restored': stepChannels.real(growingSpheresContract['gs/restored'].description),
+}
+
 function growingSpheresRun(
   predict: (x: Tensor) => Tensor,
   x: TensorLike,
@@ -1118,7 +1276,10 @@ function growingSpheresRun(
   const algorithm: Algorithm<GrowingSpheresState, GrowingSpheresPath> = {
     name: 'growing-spheres',
     config: { features: d, nSamples: ns, maxLayers },
-    schema: withContract(channels({ metrics: { radius: { description: 'the radius' } } }), growingSpheresContract),
+    schema: withContract(
+      channels({ metrics: { radius: { description: growingSpheresChannels.radius.description } } }),
+      growingSpheresContract,
+    ),
     init: () => empty,
     step: (s, ctx) => {
       if (s.phase === 'shrink') {
@@ -1704,6 +1865,38 @@ function prototypeRun(
 export type PrototypeResult = ContrastiveResult & {
   readonly prototype: readonly number[]
   readonly targetClass: number
+}
+
+/** What {@link prototypeCounterfactualAlgorithm} writes. */
+export interface PrototypeCounterfactualChannels {
+  readonly distance: RealSteps
+  readonly 'search/distance': RealSteps
+  readonly 'search/change': RealSteps
+  readonly 'search/c': RealSteps
+  readonly 'search/round': CountSteps
+  readonly 'search/valid': CountSteps
+  readonly 'search/best': RealSteps
+  readonly 'search/delta': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link prototypeCounterfactualAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { prototypeCounterfactualChannels } from 'omai-engine/explain'
+ * Object.keys(prototypeCounterfactualChannels).length // => 8
+ * ```
+ */
+export const prototypeCounterfactualChannels: ChannelTable<PrototypeCounterfactualChannels> = {
+  distance: stepChannels.real('the size of the perturbation', 'lower'),
+  'search/distance': stepChannels.real(elasticSearchContract['search/distance'].description, 'lower'),
+  'search/change': stepChannels.real(elasticSearchContract['search/change'].description, 'lower'),
+  'search/c': stepChannels.real(elasticSearchContract['search/c'].description),
+  'search/round': stepChannels.integer(elasticSearchContract['search/round'].description),
+  'search/valid': stepChannels.integer(elasticSearchContract['search/valid'].description),
+  'search/best': stepChannels.real(elasticSearchContract['search/best'].description, 'lower'),
+  'search/delta': stepChannels.float64(elasticSearchContract['search/delta'].description, 'features'),
 }
 
 /**

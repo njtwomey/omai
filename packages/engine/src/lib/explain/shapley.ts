@@ -15,11 +15,16 @@ import { foldIn, type Key, normal, permutation, randint } from '../random/index.
 import { asTensor, fromStorage, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   divergedIfNotFinite,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   withContract,
 } from '../trace/index.ts'
 import type { TreeModel } from '../trees/tree.ts'
@@ -304,6 +309,32 @@ export interface SamplingShapleyOptions extends FitOptions {
 /** The state of {@link samplingShapleyAlgorithm}: the running sums of marginal contributions (it serialises). */
 export type SamplingShapleyState = ShapleyState
 
+/** What {@link samplingShapleyAlgorithm} and {@link sageAlgorithm} write. */
+export interface ShapleyChannels {
+  readonly count: CountSteps
+  readonly 'shapley/permutation': RealSteps
+  readonly 'shapley/phi': TensorSteps<'float64'>
+  readonly 'shapley/stderr': TensorSteps<'float64'>
+  readonly 'shapley/marginal': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link samplingShapleyAlgorithm} and {@link sageAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { shapleyChannels } from 'omai-engine/explain'
+ * Object.keys(shapleyChannels).length // => 5
+ * ```
+ */
+export const shapleyChannels: ChannelTable<ShapleyChannels> = {
+  count: stepChannels.integer('permutations so far'),
+  'shapley/permutation': stepChannels.real(shapleyContract['shapley/permutation'].description),
+  'shapley/phi': stepChannels.float64(shapleyContract['shapley/phi'].description, 'players'),
+  'shapley/stderr': stepChannels.float64(shapleyContract['shapley/stderr'].description, 'players'),
+  'shapley/marginal': stepChannels.float64(shapleyContract['shapley/marginal'].description, 'players'),
+}
+
 function samplingShapleyRun(
   predict: PredictFunction,
   x: TensorLike,
@@ -320,7 +351,10 @@ function samplingShapleyRun(
   const algorithm: Algorithm<ShapleyState, ShapleyPath> = {
     name: 'sampling-shapley',
     config: { features: d, nPermutations: nPerm },
-    schema: withContract(channels({ metrics: { count: { description: 'permutations so far' } } }), shapleyContract),
+    schema: withContract(
+      channels({ metrics: { count: { description: shapleyChannels.count.description } } }),
+      shapleyContract,
+    ),
     init: () => shapleyStart(d),
     step: (s, ctx) => {
       const k = foldIn(key, s.count)
@@ -1114,7 +1148,10 @@ function sageRun(
   const algorithm: Algorithm<ShapleyState, ShapleyPath> = {
     name: 'sage',
     config: { features: d, nPermutations: nPerm },
-    schema: withContract(channels({ metrics: { count: { description: 'permutations so far' } } }), shapleyContract),
+    schema: withContract(
+      channels({ metrics: { count: { description: shapleyChannels.count.description } } }),
+      shapleyContract,
+    ),
     init: () => shapleyStart(d),
     step: (st, ctx) => {
       const k = foldIn(key, st.count)

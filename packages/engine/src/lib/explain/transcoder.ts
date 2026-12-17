@@ -44,13 +44,19 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
   withContract,
 } from '../trace/index.ts'
@@ -118,36 +124,117 @@ export type TranscoderPath =
   | 'transcoder/dead'
   | 'transcoder/dictionary'
 
+/** What {@link transcoderAlgorithm} writes. */
+export interface TranscoderChannels {
+  readonly loss: RealSteps
+  readonly reconstruction: RealSteps
+  readonly l0: RealSteps
+  readonly dead: CountSteps
+  readonly 'transcoder/loss': RealSteps
+  readonly 'transcoder/gradNorm': RealSteps
+  readonly 'transcoder/reconstruction': RealSteps
+  readonly 'transcoder/l0': RealSteps
+  readonly 'transcoder/dead': CountSteps
+  readonly dictionary: TensorSteps<'float64'>
+  readonly 'transcoder/dictionary': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link transcoderAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { transcoderChannels } from 'omai-engine/explain'
+ * Object.keys(transcoderChannels).length // => 11
+ * ```
+ */
+export const transcoderChannels: ChannelTable<TranscoderChannels> = {
+  loss: stepChannels.real('the objective on the batch', 'lower'),
+  reconstruction: stepChannels.real('the mean squared reconstruction error', 'lower'),
+  l0: stepChannels.real('the mean number of active features per row'),
+  dead: stepChannels.integer('the number of features that fire on no row'),
+  'transcoder/loss': stepChannels.real('the objective on the batch: reconstruction plus the sparsity penalty', 'lower'),
+  'transcoder/gradNorm': stepChannels.real('the L2 norm of the gradient of the objective', 'lower'),
+  'transcoder/reconstruction': stepChannels.real(
+    'the mean squared error between the target and the transcoder output over the data',
+    'lower',
+  ),
+  'transcoder/l0': stepChannels.real('the mean number of active features per row', 'lower'),
+  'transcoder/dead': stepChannels.integer('the number of features that fire on no row', 'lower'),
+  dictionary: stepChannels.float64('the decoder directions, one per row', 'features', 'dim'),
+  'transcoder/dictionary': stepChannels.float64('the decoder directions, one per row', 'features', 'dim'),
+}
+
+/** What {@link crossLayerTranscoderAlgorithm} writes. */
+export interface CrossLayerTranscoderChannels {
+  readonly loss: RealSteps
+  readonly reconstruction: RealSteps
+  readonly l0: RealSteps
+  readonly dead: CountSteps
+  readonly 'crosslayer/loss': RealSteps
+  readonly 'crosslayer/gradNorm': RealSteps
+  readonly 'crosslayer/reconstruction': RealSteps
+  readonly 'crosslayer/l0': RealSteps
+  readonly 'crosslayer/dead': RealSteps
+}
+
+/**
+ * The channels of {@link crossLayerTranscoderAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { crossLayerTranscoderChannels } from 'omai-engine/explain'
+ * Object.keys(crossLayerTranscoderChannels).length // => 9
+ * ```
+ */
+export const crossLayerTranscoderChannels: ChannelTable<CrossLayerTranscoderChannels> = {
+  loss: stepChannels.real('the objective on the batch', 'lower'),
+  reconstruction: stepChannels.real('the mean squared reconstruction error', 'lower'),
+  l0: stepChannels.real('the mean number of active features per row'),
+  dead: stepChannels.integer('the number of features that fire on no row'),
+  'crosslayer/loss': stepChannels.real(
+    'the objective on the batch: reconstruction of every layer plus the sparsity penalty',
+    'lower',
+  ),
+  'crosslayer/gradNorm': stepChannels.real('the L2 norm of the gradient of the objective', 'lower'),
+  'crosslayer/reconstruction': stepChannels.real(
+    'the mean over layers of the squared error of each layer output',
+    'lower',
+  ),
+  'crosslayer/l0': stepChannels.real('the mean over layers of the active features per row', 'lower'),
+  'crosslayer/dead': stepChannels.real('the features that fire on no row, over all layers', 'lower'),
+}
+
 /** The metrics both transcoders record of their state. */
 const transcoderMetrics = {
-  loss: { description: 'the objective on the batch', direction: 'lower', quantity: 'objective' },
-  reconstruction: { description: 'the mean squared reconstruction error', direction: 'lower' },
-  l0: { description: 'the mean number of active features per row' },
-  dead: { description: 'the number of features that fire on no row' },
+  loss: { description: transcoderChannels.loss.description, direction: 'lower', quantity: 'objective' },
+  reconstruction: { description: transcoderChannels.reconstruction.description, direction: 'lower' },
+  l0: { description: transcoderChannels.l0.description },
+  dead: { description: transcoderChannels.dead.description },
 } as const
 
 /** What a transcoder run logs. */
 export const transcoderContract: Contract<TranscoderState, TranscoderPath> = defineContract({
   'transcoder/loss': scalar({
-    description: 'the objective on the batch: reconstruction plus the sparsity penalty',
+    description: transcoderChannels['transcoder/loss'].description,
     direction: 'lower',
     quantity: 'objective',
   }),
   'transcoder/gradNorm': scalar({
-    description: 'the L2 norm of the gradient of the objective',
+    description: transcoderChannels['transcoder/gradNorm'].description,
     direction: 'lower',
     quantity: 'stationarity',
   }),
   'transcoder/reconstruction': scalar({
-    description: 'the mean squared error between the target and the transcoder output over the data',
+    description: transcoderChannels['transcoder/reconstruction'].description,
     direction: 'lower',
   }),
-  'transcoder/l0': scalar({ description: 'the mean number of active features per row', direction: 'lower' }),
-  'transcoder/dead': scalar({ description: 'the number of features that fire on no row', direction: 'lower' }),
+  'transcoder/l0': scalar({ description: transcoderChannels['transcoder/l0'].description, direction: 'lower' }),
+  'transcoder/dead': scalar({ description: transcoderChannels['transcoder/dead'].description, direction: 'lower' }),
   'transcoder/dictionary': tensorSource({
     role: 'param',
     shape: ['features', 'dim'],
-    description: 'the decoder directions, one per row',
+    description: transcoderChannels['transcoder/dictionary'].description,
   }),
 })
 
@@ -351,12 +438,16 @@ export function transcoderAlgorithm(
       channels({
         metrics: transcoderMetrics,
         tensors: {
-          dictionary: { role: 'param', shape: ['features', 'dim'], description: 'the decoder directions, one per row' },
+          dictionary: {
+            role: 'param',
+            shape: ['features', 'dim'],
+            description: transcoderChannels.dictionary.description,
+          },
         },
       }),
       transcoderContract,
     ),
-    observe: (s) => ({
+    observe: (s): ObservationOf<TranscoderChannels> => ({
       metrics: { loss: s.loss, reconstruction: s.reconstruction, l0: s.l0, dead: s.dead },
       tensors: { dictionary: { role: 'param', value: s.params.decoder } },
     }),
@@ -447,21 +538,27 @@ export type CrossLayerTranscoderPath =
 export const crossLayerTranscoderContract: Contract<CrossLayerTranscoderState, CrossLayerTranscoderPath> =
   defineContract({
     'crosslayer/loss': scalar({
-      description: 'the objective on the batch: reconstruction of every layer plus the sparsity penalty',
+      description: crossLayerTranscoderChannels['crosslayer/loss'].description,
       direction: 'lower',
       quantity: 'objective',
     }),
     'crosslayer/gradNorm': scalar({
-      description: 'the L2 norm of the gradient of the objective',
+      description: crossLayerTranscoderChannels['crosslayer/gradNorm'].description,
       direction: 'lower',
       quantity: 'stationarity',
     }),
     'crosslayer/reconstruction': scalar({
-      description: 'the mean over layers of the squared error of each layer output',
+      description: crossLayerTranscoderChannels['crosslayer/reconstruction'].description,
       direction: 'lower',
     }),
-    'crosslayer/l0': scalar({ description: 'the mean over layers of the active features per row', direction: 'lower' }),
-    'crosslayer/dead': scalar({ description: 'the features that fire on no row, over all layers', direction: 'lower' }),
+    'crosslayer/l0': scalar({
+      description: crossLayerTranscoderChannels['crosslayer/l0'].description,
+      direction: 'lower',
+    }),
+    'crosslayer/dead': scalar({
+      description: crossLayerTranscoderChannels['crosslayer/dead'].description,
+      direction: 'lower',
+    }),
   })
 
 function crossCodes(
@@ -657,7 +754,9 @@ export function crossLayerTranscoderAlgorithm(
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss is not finite' : 'every training step has been taken',
     schema: withContract(channels({ metrics: transcoderMetrics }), crossLayerTranscoderContract),
-    observe: (s) => ({ metrics: { loss: s.loss, reconstruction: s.reconstruction, l0: s.l0, dead: s.dead } }),
+    observe: (s): ObservationOf<CrossLayerTranscoderChannels> => ({
+      metrics: { loss: s.loss, reconstruction: s.reconstruction, l0: s.l0, dead: s.dead },
+    }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as CrossLayerTranscoderState,
   }

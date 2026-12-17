@@ -21,14 +21,18 @@ import { foldIn, permutation, subsample } from '../random/index.ts'
 import { arange, div, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   withContract,
 } from '../trace/index.ts'
 
@@ -75,6 +79,32 @@ export interface PermutationImportanceState {
   readonly drops: readonly (readonly number[])[]
 }
 
+/** What {@link permutationImportanceAlgorithm} writes. */
+export interface PermutationImportanceChannels {
+  readonly importance: RealSteps
+  readonly 'importance/feature': CountSteps
+  readonly 'importance/mean': RealSteps
+  readonly 'importance/std': RealSteps
+  readonly 'importance/baseline': RealSteps
+}
+
+/**
+ * The channels of {@link permutationImportanceAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { permutationImportanceChannels } from 'omai-engine/explain'
+ * Object.keys(permutationImportanceChannels).length // => 5
+ * ```
+ */
+export const permutationImportanceChannels: ChannelTable<PermutationImportanceChannels> = {
+  importance: stepChannels.real('the mean drop in score of the feature just permuted'),
+  'importance/feature': stepChannels.integer(permutationImportanceContract['importance/feature'].description),
+  'importance/mean': stepChannels.real(permutationImportanceContract['importance/mean'].description, 'higher'),
+  'importance/std': stepChannels.real(permutationImportanceContract['importance/std'].description),
+  'importance/baseline': stepChannels.real(permutationImportanceContract['importance/baseline'].description),
+}
+
 function permutationImportanceRun(
   fitted: Fitted,
   data: LearnData,
@@ -103,7 +133,7 @@ function permutationImportanceRun(
     name: 'permutation-importance',
     config: { estimator: fitted.estimator, features: groups.length, nRepeats },
     schema: withContract(
-      channels({ metrics: { importance: { description: 'the mean drop in score of the feature just permuted' } } }),
+      channels({ metrics: { importance: { description: permutationImportanceChannels.importance.description } } }),
       permutationImportanceContract,
     ),
     init: () => ({ drops: [] }),

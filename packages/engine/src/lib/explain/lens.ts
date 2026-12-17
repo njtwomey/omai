@@ -37,13 +37,18 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
   withContract,
 } from '../trace/index.ts'
@@ -231,6 +236,34 @@ export interface TunedLensOptions {
   readonly steps?: number
 }
 
+/** What {@link tunedLensAlgorithm} writes. */
+export interface TunedLensChannels {
+  readonly loss: RealSteps
+  readonly 'lens/loss': RealSteps
+  readonly 'lens/gradNorm': RealSteps
+  readonly layerDivergence: TensorSteps<'float64'>
+  readonly 'lens/layerDivergence': TensorSteps<'float64'>
+  readonly 'lens/translators': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link tunedLensAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { tunedLensChannels } from 'omai-engine/explain'
+ * Object.keys(tunedLensChannels).length // => 6
+ * ```
+ */
+export const tunedLensChannels: ChannelTable<TunedLensChannels> = {
+  loss: stepChannels.real('the summed KL over the depths', 'lower'),
+  'lens/loss': stepChannels.real(tunedLensContract['lens/loss'].description, 'lower'),
+  'lens/gradNorm': stepChannels.real(tunedLensContract['lens/gradNorm'].description, 'lower'),
+  layerDivergence: stepChannels.float64('the KL from the final distribution at each depth', 'depth'),
+  'lens/layerDivergence': stepChannels.float64(tunedLensContract['lens/layerDivergence'].description, 'depth'),
+  'lens/translators': stepChannels.float64(tunedLensContract['lens/translators'].description, 'depth', 'dim', 'dim'),
+}
+
 /**
  * Train the tuned lens as an algorithm: the translators start at the identity map (so the first step is the plain
  * logit lens), and each step takes one full-batch Adam step on the summed KL divergence from the model's final
@@ -303,18 +336,20 @@ export function tunedLensAlgorithm(
       status === 'diverged' ? 'the loss is not finite' : 'every training step has been taken',
     schema: withContract(
       channels({
-        metrics: { loss: { description: 'the summed KL over the depths', direction: 'lower', quantity: 'objective' } },
+        metrics: {
+          loss: { description: tunedLensChannels.loss.description, direction: 'lower', quantity: 'objective' },
+        },
         tensors: {
           layerDivergence: {
             role: 'state',
             shape: ['depth'],
-            description: 'the KL from the final distribution at each depth',
+            description: tunedLensChannels.layerDivergence.description,
           },
         },
       }),
       tunedLensContract,
     ),
-    observe: (s) => ({
+    observe: (s): ObservationOf<TunedLensChannels> => ({
       metrics: { loss: s.loss },
       tensors: { layerDivergence: { role: 'state', value: s.layerDivergence } },
     }),

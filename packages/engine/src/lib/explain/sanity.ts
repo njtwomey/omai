@@ -12,14 +12,19 @@ import { foldIn, type Key, normal, permutation } from '../random/index.ts'
 import { asTensor, mul, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor as tensorSource,
   traceTarget,
@@ -72,6 +77,32 @@ function randomLike(layer: Tensor, key: Key): Tensor {
   const flat = toFlat(layer)
   const sd = Math.sqrt(flat.reduce((a, b) => a + b * b, 0) / Math.max(1, flat.length)) || 1
   return mul(normal(key, [...layer.shape]), sd) as Tensor
+}
+
+/** What {@link randomisationTestAlgorithm} writes. */
+export interface RandomisationTestChannels {
+  readonly similarity: RealSteps
+  readonly 'sanity/layer': RealSteps
+  readonly 'sanity/similarity': RealSteps
+  readonly map: TensorSteps<'float64'>
+  readonly 'sanity/map': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link randomisationTestAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { randomisationTestChannels } from 'omai-engine/explain'
+ * Object.keys(randomisationTestChannels).length // => 5
+ * ```
+ */
+export const randomisationTestChannels: ChannelTable<RandomisationTestChannels> = {
+  similarity: stepChannels.real('the similarity of the map to the trained model’s'),
+  'sanity/layer': stepChannels.real(randomisationContract['sanity/layer'].description),
+  'sanity/similarity': stepChannels.real(randomisationContract['sanity/similarity'].description),
+  map: stepChannels.float64('the saliency map of the model as randomised so far', 'features'),
+  'sanity/map': stepChannels.float64(randomisationContract['sanity/map'].description, 'features'),
 }
 
 /**
@@ -137,18 +168,18 @@ export function randomisationTestAlgorithm(
       status === 'diverged' ? 'an entry of the saliency map is not finite' : 'every layer has been randomised',
     schema: withContract(
       channels({
-        metrics: { similarity: { description: 'the similarity of the map to the trained model’s' } },
+        metrics: { similarity: { description: randomisationTestChannels.similarity.description } },
         tensors: {
           map: {
             role: 'output',
             shape: ['features'],
-            description: 'the saliency map of the model as randomised so far',
+            description: randomisationTestChannels.map.description,
           },
         },
       }),
       randomisationContract,
     ),
-    observe: (s) => ({
+    observe: (s): ObservationOf<RandomisationTestChannels> => ({
       metrics: { similarity: s.similarity[s.similarity.length - 1] ?? 1 },
       tensors: { map: { role: 'output', value: s.map } },
     }),
