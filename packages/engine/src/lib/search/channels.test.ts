@@ -20,13 +20,14 @@ import { stepBeamSearchChannels } from './step-beam.ts'
 import { antColonyChannels, discreteParticleSwarmChannels } from './swarm.ts'
 import { breadthFirstSearchChannels, depthLimitedSearchChannels } from './uninformed.ts'
 
-const walk = {
+// With no heuristic, the nodes of an uninformed search have no estimate: their `h` is null.
+const blindWalk = {
   initial: 0,
   actions: (s: number) => (s < 6 ? [1, -1] : [-1]),
   result: (s: number, a: number) => Math.max(0, s + a),
   isGoal: (s: number) => s === 4,
-  heuristic: (s: number) => Math.abs(4 - s),
 }
+const walk = { ...blindWalk, heuristic: (s: number) => Math.abs(4 - s) }
 const twoEnds = { ...walk, goal: 4 }
 const game = {
   initial: 0,
@@ -118,7 +119,9 @@ describeAlgorithmChannels([
   algorithmRow(() => search.stepBeamSearchAlgorithm(0, steps), stepBeamSearchChannels, 30),
   algorithmRow(() => search.antColonyAlgorithm(cities), antColonyChannels, 30),
   algorithmRow(() => search.discreteParticleSwarmAlgorithm(ones, 8), discreteParticleSwarmChannels, 30),
-  algorithmRow(() => search.breadthFirstSearchAlgorithm(walk), breadthFirstSearchChannels, 30),
+  algorithmRow(() => search.breadthFirstSearchAlgorithm(walk), breadthFirstSearchChannels, 30, [
+    () => search.breadthFirstSearchAlgorithm(blindWalk),
+  ]),
   algorithmRow(() => search.depthFirstSearchAlgorithm(walk), breadthFirstSearchChannels, 30),
   algorithmRow(() => search.uniformCostSearchAlgorithm(walk), breadthFirstSearchChannels, 30),
   algorithmRow(() => search.bidirectionalSearchAlgorithm(twoEnds), breadthFirstSearchChannels, 30),

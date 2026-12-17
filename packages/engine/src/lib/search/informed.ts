@@ -56,7 +56,7 @@ export type ExpandedNode = {
   readonly node: string
   readonly parent: string | null
   readonly g: number
-  readonly h: number
+  readonly h: number | null
   readonly depth: number
 }
 
@@ -66,7 +66,7 @@ export type GeneratedNodes = {
     readonly node: string
     readonly parent: string
     readonly g: number
-    readonly h: number
+    readonly h: number | null
     readonly added: boolean
   }[]
 }
@@ -105,7 +105,7 @@ export const searchChannels: ChannelTable<SearchChannels> = {
       node: valueTypes.text(),
       parent: valueTypes.nullable(valueTypes.text()),
       g: valueTypes.real(),
-      h: valueTypes.real(),
+      h: valueTypes.nullable(valueTypes.real()),
       depth: valueTypes.integer(),
     }),
   ),
@@ -117,7 +117,7 @@ export const searchChannels: ChannelTable<SearchChannels> = {
           node: valueTypes.text(),
           parent: valueTypes.text(),
           g: valueTypes.real(),
-          h: valueTypes.real(),
+          h: valueTypes.nullable(valueTypes.real()),
           added: valueTypes.flag(),
         }),
       ),
@@ -422,7 +422,7 @@ export const idaStarSearchChannels: ChannelTable<IdaStarSearchChannels> = {
       node: valueTypes.text(),
       parent: valueTypes.nullable(valueTypes.text()),
       g: valueTypes.real(),
-      h: valueTypes.real(),
+      h: valueTypes.nullable(valueTypes.real()),
       depth: valueTypes.integer(),
     }),
   ),
@@ -434,7 +434,7 @@ export const idaStarSearchChannels: ChannelTable<IdaStarSearchChannels> = {
           node: valueTypes.text(),
           parent: valueTypes.text(),
           g: valueTypes.real(),
-          h: valueTypes.real(),
+          h: valueTypes.nullable(valueTypes.real()),
           added: valueTypes.flag(),
         }),
       ),
@@ -750,7 +750,7 @@ export function beamSearch<S, A>(problem: SearchProblem<S, A>, options: BeamSear
 /** A state where a heuristic check fails: the state's label, its heuristic, and the bound it exceeds. */
 export interface HeuristicViolation {
   readonly state: string
-  readonly h: number
+  readonly h: number | null
   readonly bound: number
 }
 

@@ -265,5 +265,19 @@ describeAlgorithmChannels([
       ),
     candidateEliminationChannels,
     30,
+    [
+      // A negative first: the specific boundary still matches nothing, its values all null.
+      () =>
+        ilp.candidateEliminationAlgorithm(
+          [
+            { values: ['rainy', 'cold'], positive: false },
+            { values: ['sunny', 'warm'], positive: true },
+          ],
+          [
+            ['sunny', 'rainy'],
+            ['warm', 'cold'],
+          ],
+        ),
+    ],
   ),
 ])

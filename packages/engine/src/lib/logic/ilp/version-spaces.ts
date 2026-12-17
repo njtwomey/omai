@@ -195,8 +195,8 @@ function dedupe(hs: readonly Hypothesis[]): Hypothesis[] {
 export type BoundaryExample = {
   readonly example: readonly string[]
   readonly positive: boolean
-  readonly S: readonly (readonly string[])[]
-  readonly G: readonly (readonly string[])[]
+  readonly S: readonly (readonly (string | null)[])[]
+  readonly G: readonly (readonly (string | null)[])[]
 }
 
 /** What {@link candidateEliminationAlgorithm} writes. */
@@ -223,8 +223,8 @@ export const candidateEliminationChannels: ChannelTable<CandidateEliminationChan
     valueTypes.record({
       example: valueTypes.list(valueTypes.text()),
       positive: valueTypes.flag(),
-      S: valueTypes.list(valueTypes.list(valueTypes.text())),
-      G: valueTypes.list(valueTypes.list(valueTypes.text())),
+      S: valueTypes.list(valueTypes.list(valueTypes.nullable(valueTypes.text()))),
+      G: valueTypes.list(valueTypes.list(valueTypes.nullable(valueTypes.text()))),
     }),
   ),
 }
