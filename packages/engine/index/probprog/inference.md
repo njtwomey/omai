@@ -18,7 +18,7 @@ Part of [probprog](../probprog.md).
 - function `oneShotMethod`: An inference method that finishes in one step. `src/lib/probprog/inference/one-step.ts:72` `omai-engine/probprog/inference`
 - function `runAnytimeAsync`: runAnytime in slices that hand the page the thread: budget, snapshots, cancellable. `src/lib/probprog/inference/method.ts:328` `omai-engine/probprog/inference`
 
-- estimator `abcRejectionMethod`: Rejection ABC with summary statistics, as a one-step method. `src/lib/probprog/inference/abc-methods.ts:259` `omai-engine/probprog/inference`
+- estimator `abcRejectionMethod`: Rejection ABC with summary statistics, as a one-step method. `src/lib/probprog/inference/abc-methods.ts:263` `omai-engine/probprog/inference`
 - estimator `abcSmcMethod`: ABC-SMC, one generation per step, with the tolerance shrinking on the tape. `src/lib/probprog/inference/abc-methods.ts:132` `omai-engine/probprog/inference`
 - estimator `aiesMethod`: Affine-invariant ensemble sampler (stretch and differential moves) as a steppable method. `src/lib/probprog/inference/ensemble-methods.ts:93` `omai-engine/probprog/inference`
 - estimator `barkerMethod`: Barker's proposal with window-adapted step size as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:229` `omai-engine/probprog/inference`
@@ -51,7 +51,7 @@ Part of [probprog](../probprog.md).
 - estimator `sghmcMethod`: Stochastic-gradient Hamiltonian Monte Carlo with friction as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:582` `omai-engine/probprog/inference`
 - estimator `sgldMethod`: Stochastic-gradient Langevin dynamics on a program with subsampled plates, as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:531` `omai-engine/probprog/inference`
 - estimator `sliceMethod`: Coordinate-wise slice sampling as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:323` `omai-engine/probprog/inference`
-- estimator `stateSpaceFilterMethod`: Particle filter of a state-space model: bootstrap, auxiliary or guided proposal, one observation per step. `src/lib/probprog/inference/state-space-methods.ts:89` `omai-engine/probprog/inference`
+- estimator `stateSpaceFilterMethod`: Particle filter of a state-space model: bootstrap, auxiliary or guided proposal, one observation per step. `src/lib/probprog/inference/state-space-methods.ts:91` `omai-engine/probprog/inference`
 - estimator `steppingStoneMethod`: Stepping-stone evidence over the adaptive tempering ladder, one temperature per step. `src/lib/probprog/inference/evidence-methods.ts:270` `omai-engine/probprog/inference`
 - estimator `temperedSmcMethod`: Adaptive-tempering SMC, one temperature per step, with the evidence. `src/lib/probprog/inference/smc-methods.ts:128` `omai-engine/probprog/inference`
 - estimator `temperingMethod`: Parallel tempering (replica exchange) over HMC, NUTS, MALA, Barker or a random walk, with swap diagnostics. `src/lib/probprog/inference/tempering-method.ts:108` `omai-engine/probprog/inference`

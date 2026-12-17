@@ -12,7 +12,7 @@ Part of [agents](../agents.md).
 - function `bitFlippingFeatures`: Goal-conditioned Q-learning features for the bit-flipping task. `src/lib/agents/goal-conditioned.ts:273` `omai-engine/agents`
 - function `controlModelFromNetworks`: A control model whose dynamics are an ensemble of fitted networks. `src/lib/agents/learned-dynamics.ts:99` `omai-engine/agents`
 - function `daggerPolicy`: The learner's policy from a DAgger state. `src/lib/agents/imitation.ts:289` `omai-engine/agents`
-- function `empiricalMdp`: The count model of a transition dataset as a tabular MDP. `src/lib/agents/offline-tabular.ts:164` `omai-engine/agents`
+- function `empiricalMdp`: The count model of a transition dataset as a tabular MDP. `src/lib/agents/offline-tabular.ts:167` `omai-engine/agents`
 - function `exactReturnDistribution`: Exact return distributions of a small acyclic process under a policy. `src/lib/agents/distributional-td.ts:491` `omai-engine/agents`
 - function `groupAdvantages`: Group-relative advantages of GRPO: rewards standardised within each prompt's group. `src/lib/agents/group-relative.ts:87` `omai-engine/agents`
 - function `mirrorDescentPolicyStep`: One mirror-descent policy step on the advantages of a reward. `src/lib/agents/adversarial-imitation.ts:71` `omai-engine/agents`
@@ -21,8 +21,8 @@ Part of [agents](../agents.md).
 - function `returnDistributionFrom`: Return distribution built from values and their masses. `src/lib/agents/distributional-td.ts:59` `omai-engine/agents`
 - function `selectQuery`: Next pair to ask a rater about: least sure, most informative or most volume removed. `src/lib/agents/preference-reward.ts:231` `omai-engine/agents`
 - function `subgoalValues`: Top-level subgoal values of a two-level agent. `src/lib/agents/two-level.ts:318` `omai-engine/agents`
-- function `tabularBehaviourCloning`: Behaviour cloning of a tabular dataset: the most frequent action in each state. `src/lib/agents/offline-tabular.ts:403` `omai-engine/agents`
-- function `tabularIql`: Tabular implicit Q-learning on a transition dataset, with its policy. `src/lib/agents/offline-tabular.ts:369` `omai-engine/agents`
+- function `tabularBehaviourCloning`: Behaviour cloning of a tabular dataset: the most frequent action in each state. `src/lib/agents/offline-tabular.ts:423` `omai-engine/agents`
+- function `tabularIql`: Tabular implicit Q-learning on a transition dataset, with its policy. `src/lib/agents/offline-tabular.ts:389` `omai-engine/agents`
 - function `tilted`: KL-regularised optimum over a pool: base times exp(score / beta), with its KL. `src/lib/agents/best-of-n.ts:225` `omai-engine/agents`
 - function `timeLimitedOption`: Option that stops after at most k steps. `src/lib/agents/hierarchical.ts:76` `omai-engine/agents`
 - function `trpoLineSearch`: TRPO's backtracking line search with every trial returned. `src/lib/agents/policy-gradient.ts:516` `omai-engine/agents`
@@ -42,7 +42,7 @@ Part of [agents](../agents.md).
 - algorithm `selfPlayAlgorithm`: Self-play against a pool of past selves. `src/lib/agents/multi-agent.ts:382` `omai-engine/agents`
 - algorithm `successiveEliminationAlgorithm`: Successive elimination best-arm identification. `src/lib/agents/best-arm.ts:332` `omai-engine/agents`
 - algorithm `tabularAdversarialImitation`: Exact GAIL or AIRL on a tabular MDP: discriminator, reward, mirror descent. `src/lib/agents/adversarial-imitation.ts:179` `omai-engine/agents`
-- algorithm `tabularIqlAlgorithm`: Tabular implicit Q-learning: in-sample expectile backups on a transition dataset. `src/lib/agents/offline-tabular.ts:281` `omai-engine/agents`
+- algorithm `tabularIqlAlgorithm`: Tabular implicit Q-learning: in-sample expectile backups on a transition dataset. `src/lib/agents/offline-tabular.ts:296` `omai-engine/agents`
 - algorithm `trackAndStopAlgorithm`: Track-and-stop best-arm identification. `src/lib/agents/best-arm.ts:803` `omai-engine/agents`
 
 - table `banditStrategies`: Bandit strategies as one slot. `src/lib/agents/bandits.ts:989` `omai-engine/agents`

@@ -27,7 +27,7 @@ Information theory and coding: entropies and divergences of distributions, estim
 - function `jointEntropy`: Joint entropy of a probability table. `src/lib/information/discrete.ts:118` `omai-engine/information`
 - function `kozachenkoLeonenkoEntropy`: The Kozachenko-Leonenko k-nearest-neighbour estimate of differential entropy. `src/lib/information/neighbour-estimators.ts:42` `omai-engine/information`
 - function `ksgMutualInformation`: The Kraskov-Stoegbauer-Grassberger k-nearest-neighbour estimate of mutual information between continuous variables. `src/lib/information/neighbour-estimators.ts:78` `omai-engine/information`
-- function `ldpcDecode`: Decode an LDPC code by belief propagation. `src/lib/information/ldpc.ts:330` `omai-engine/information`
+- function `ldpcDecode`: Decode an LDPC code by belief propagation. `src/lib/information/ldpc.ts:344` `omai-engine/information`
 - function `lz77Encode`: The LZ77 parse. `src/lib/information/dictionary-coding.ts:177` `omai-engine/information`
 - function `lzwEncode`: Lempel-Ziv-Welch coding. `src/lib/information/dictionary-coding.ts:292` `omai-engine/information`
 - function `mineBound`: The Donsker-Varadhan lower bound used by MINE from critic scores. `src/lib/information/estimators.ts:307` `omai-engine/information`
