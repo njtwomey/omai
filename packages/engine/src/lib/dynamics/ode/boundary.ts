@@ -11,12 +11,14 @@ import { concat, reshape, sliceAxis, sub, type Tensor, type TensorLike, type Val
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
 import {
   collocation,
@@ -455,6 +457,7 @@ function shootingAlgorithm(
   return {
     ...inner,
     name,
+    schema: withContract(channels({}), shootContract),
     step: (s, ctx) => {
       const next = inner.step(s, ctx)
       ctx.log('shoot/miss', next.history[next.history.length - 1] ?? Number.NaN)

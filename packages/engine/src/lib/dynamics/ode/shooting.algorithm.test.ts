@@ -40,7 +40,13 @@ describe('singleShootingAlgorithm', () => {
     const miss = rec.events.flatMap((e) => (e.type === 'metric' && e.name === 'shoot/miss' ? [e.value] : []))
     expect(miss).toHaveLength(whole.steps)
     expect(miss.at(-1) ?? 1).toBeLessThan(1e-8)
-    expect(Object.keys(shootContract)).toHaveLength(7)
+    // The five of the system contract with its `system/change`, and the two of its own.
+    expect(Object.keys(shootContract)).toHaveLength(8)
+    // The run event declares what the wrapper logs, not only what the Newton iteration it wraps does.
+    const start = rec.events.find((e) => e.type === 'run')
+    const channels = start?.type === 'run' ? (start.channels as { readonly metrics?: object } | undefined) : undefined
+    const declared = Object.keys(channels?.metrics ?? {})
+    expect(declared).toEqual(expect.arrayContaining(['shoot/miss', 'system/change']))
     const part = runAlgorithm(alg, { maxSteps: 1 }).state
     const rest = runAlgorithm(alg, {
       maxSteps: 50,
