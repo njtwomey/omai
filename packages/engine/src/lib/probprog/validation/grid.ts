@@ -60,6 +60,11 @@ export interface GridPosterior {
   readonly logEvidence: number
   /** The change of the log evidence at the last refinement (an error estimate). */
   readonly evidenceError: number
+  /**
+   * Whether that change is below the tolerance with no mass left at the edges of the box (false: do not take the grid as
+   * exact); absent when `maxRefinements` is 0 and the box holds the mass, as nothing was compared.
+   */
+  readonly converged?: boolean
   /** The points per axis and the box of the final grid. */
   readonly points: number
   readonly box: readonly (readonly [number, number])[]
@@ -377,6 +382,11 @@ export function gridPosterior<D = void>(model: Model<D>, data: D, options: GridO
     names,
     logEvidence: final.logZ,
     evidenceError: error,
+    ...(e.edge.some(([lo, hi]) => lo > 1e-9 || hi > 1e-9)
+      ? { converged: false }
+      : Number.isNaN(error)
+        ? {}
+        : { converged: error < tol }),
     points: n,
     box,
     evaluations,

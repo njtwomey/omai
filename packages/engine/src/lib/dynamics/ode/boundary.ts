@@ -458,6 +458,7 @@ function shootingAlgorithm(
   return {
     ...inner,
     name,
+    schema: withContract(channels({}), shootContract),
     step: (s, ctx) => {
       const next = inner.step(s, ctx)
       ctx.log('shoot/miss', next.history[next.history.length - 1] ?? Number.NaN)

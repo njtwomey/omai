@@ -200,6 +200,17 @@ describe('conjugate natural-gradient SVI', () => {
     expect(err(400)).toBeLessThan(plainErr + 0.02)
   })
 
+  it('does not end diverged when a draw of the ELBO estimate lands on a pole of the prior', () => {
+    // All counts 0 under a gamma(0.001, 1) rate: many draws of the rate are exactly 0, and the ELBO is then NaN.
+    const sparse: Model = () => {
+      const r = sample('rate', gamma(0.001, 1))
+      plate('n', 4, () => observe('k', poisson(r), [0, 0, 0, 0]))
+    }
+    const r = runAlgorithm(conjugateNaturalGradientAlgorithm(sparse, undefined), { seed: 1, maxSteps: 20 })
+    expect(r.state.elbo).toBeNaN()
+    expect([r.status, r.steps]).toEqual(['completed', 20])
+  })
+
   it('refuses a program that is not conjugate', () => {
     expect(() =>
       runAlgorithm(conjugateNaturalGradientAlgorithm(MODELS['logistic'] as Model, undefined), { seed: 0, maxSteps: 1 }),

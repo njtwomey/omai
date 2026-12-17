@@ -413,7 +413,11 @@ export function variationalMethod(
     posterior,
     defaults: { 'svi/elbo': Log(), 'svi/loss': Log() },
     contract: (config): Contract<SviState, VariationalPath> => {
-      const sources = channelSources(variationalChannels, { 'svi/params/*': { role: 'param' } })
+      const sources = channelSources(variationalChannels, {
+        'svi/elbo': { quantity: 'objective' },
+        'svi/gradNorm': { quantity: 'stationarity' },
+        'svi/params/*': { role: 'param' },
+      })
       return defineContract({
         ...sources,
         'svi/elbo': { ...sources['svi/elbo'], description: elboDescription(spec, config, custom) },

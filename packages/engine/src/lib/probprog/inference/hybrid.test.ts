@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { expectCancelAndContinue, expectResumeEqual, expectSnapshotCadence } from '../../../testing/methods.ts'
 import { DISCRETE } from '../../../testing/probprog.ts'
 import type { Json } from '../../base/index.ts'
-import { gamma, normal } from '../../dists/index.ts'
+import { gamma, normal, poisson } from '../../dists/index.ts'
 import { normal as drawNormal, foldIn, key } from '../../random/index.ts'
 import { sliceSampler } from '../../sampling/index.ts'
 import { type Tensor, tensor, toFlat } from '../../tensor/index.ts'
@@ -305,5 +305,20 @@ describe('the plan and the method convention', () => {
     const s = session(m, { config: { ...small, order: 'random' }, steps: 500, mode: 'eager', logs: 'all' })
     const orders = s.run().events.filter((e) => 'name' in e && e.name === 'hybrid/order')
     expect(orders.length).toBeGreaterThan(5)
+  })
+})
+
+describe('a draw on a pole of the density', () => {
+  // All counts 0 under a gamma(0.001, 1) rate: many Gibbs draws are exactly 0, where the log density is +Infinity.
+  const sparse: Model = () => {
+    const r = sample('r', gamma(0.001, 1))
+    plate('n', 4, () => observe('y', poisson(r), [0, 0, 0, 0]))
+  }
+
+  it('does not end the run diverged', () => {
+    const m = hybridMethod(sparse, { blocks: [{ sites: ['r'], kernel: blockKernels.gibbs() }] })
+    const s = session(m, { config: { numChains: 2, numWarmup: 3, numDraws: 30 }, key: key(1), logs: 'off' })
+    s.advance({ steps: 1000 })
+    expect([s.status, s.t]).toEqual(['converged', 34])
   })
 })

@@ -235,7 +235,12 @@ export function naturalGradientSviMethod(
     defaults: { 'svi/elbo': Log(), 'svi/naturalGradNorm': Log() },
     contract: (config): Contract<GaussianNaturalState, NaturalPath> =>
       defineContract({
-        ...channelSources(naturalChannels, { 'svi/params/*': { role: 'param' } }),
+        ...channelSources(naturalChannels, {
+          'svi/elbo': { quantity: 'objective' },
+          'svi/naturalGradNorm': { quantity: 'stationarity' },
+          'svi/rate': { quantity: 'step' },
+          'svi/params/*': { role: 'param' },
+        }),
         'svi/snapshot': derived<GaussianNaturalState>({
           cost: 'dear',
           description: 'the variational posterior of the state as JSON',
@@ -383,7 +388,11 @@ export function conjugateNaturalSviMethod(
     defaults: { 'svi/elbo': Log(), 'svi/naturalGradNorm': Log() },
     contract: (): Contract<ConjugateNaturalState, ConjugateNaturalPath> =>
       defineContract({
-        ...channelSources(conjugateNaturalChannels),
+        ...channelSources(conjugateNaturalChannels, {
+          'svi/elbo': { quantity: 'objective' },
+          'svi/naturalGradNorm': { quantity: 'stationarity' },
+          'svi/rate': { quantity: 'step' },
+        }),
         'svi/snapshot': derived<ConjugateNaturalState>({
           cost: 'dear',
           description: 'the variational posterior of the state as JSON',

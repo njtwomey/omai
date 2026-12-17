@@ -30,6 +30,7 @@ import {
   stateToJson,
   stepChannels,
   type TensorSteps,
+  toleranceStop,
 } from '../../../trace/index.ts'
 import {
   findInitialParams,
@@ -220,7 +221,12 @@ export function laplaceMethod(
     defaults: { 'laplace/logDensity': Log(), 'laplace/gradNorm': Log() },
     contract: (): Contract<LaplaceRunState, LaplacePath> =>
       defineContract({
-        ...channelSources(laplaceChannels, { 'laplace/mode': { role: 'param' } }),
+        ...channelSources(laplaceChannels, {
+          'laplace/logDensity': { quantity: 'objective' },
+          'laplace/gradNorm': { quantity: 'stationarity' },
+          'laplace/logEvidence': { quantity: 'evidence' },
+          'laplace/mode': { role: 'param' },
+        }),
         'laplace/snapshot': derived<LaplaceRunState>({
           cost: 'dear',
           description:
@@ -292,16 +298,23 @@ export function laplaceMethod(
             return { ...s, stage: 'done', failure: e instanceof Error ? e.message : String(e) }
           }
         },
-        done: (s) =>
-          s.stage !== 'done'
-            ? undefined
-            : s.degenerate
-              ? 'diverged'
-              : s.failure !== null
-                ? 'failed'
-                : s.fit?.converged === true
-                  ? 'converged'
-                  : 'completed',
+        done: (s) => {
+          if (s.stage !== 'done') return undefined
+          // An iterate whose log density is not finite is a run gone bad, as is a mode on the boundary.
+          if (s.degenerate || (s.opt !== null && !Number.isFinite(s.opt.value))) return 'diverged'
+          if (s.failure !== null) return 'failed'
+          return s.fit?.converged === true ? 'converged' : 'completed'
+        },
+        reason: (s, _t, status) => {
+          if (s.failure !== null) return s.failure
+          if (status === 'converged' && s.opt !== null)
+            return toleranceStop(
+              'the largest component of the gradient fell below the tolerance',
+              infNorm(s.opt.grad),
+              gradTol,
+            )
+          return `the optimiser stopped after ${s.iteration} iterations without meeting the gradient tolerance`
+        },
         serialise: (s) => ({
           stage: s.stage,
           iteration: s.iteration,

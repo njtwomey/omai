@@ -8,7 +8,7 @@
  */
 
 import { type Json, OmaiError } from '../../../base/index.ts'
-import { cholesky, ddot, solveTriangular } from '../../../numerics/linalg/index.ts'
+import { cholesky, ddot, dnrm2, solveTriangular } from '../../../numerics/linalg/index.ts'
 import { bfgsInverseUpdate, type LbfgsState, lbfgsAlgorithm, twoLoopRecursion } from '../../../optim/index.ts'
 import { choice, foldIn, type Key, key as makeKey, normal as normalDraws } from '../../../random/index.ts'
 import { importanceEss, paretoSmoothedWeights } from '../../../sampling/index.ts'
@@ -240,7 +240,16 @@ export function pathfinderAlgorithm<D = void>(
     config: { paths: nPaths, maxIterations, memory: memoryGiven, elboDraws, numDraws, weights: mode } as Json,
     schema: channels({
       metrics: {
-        elbo: { description: 'the best ELBO over every path and iterate so far', direction: 'higher' },
+        elbo: {
+          description: 'the best ELBO over every path and iterate so far',
+          direction: 'higher',
+          quantity: 'objective',
+        },
+        gradNorm: {
+          description: 'the largest gradient norm of the log density at the latest iterate of any path',
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
         paretoK: {
           description: 'the Pareto k-hat of the importance weights of the final approximation',
           direction: 'lower',
@@ -331,11 +340,17 @@ export function pathfinderAlgorithm<D = void>(
         let logWeights = new Float64Array(total)
         let paretoK = Number.NaN
         if (mode !== 'none' && total >= 25 && ratios.every((r) => Number.isFinite(r))) {
-          const ps = paretoSmoothedWeights(ratios)
           // Constant ratios (the approximation is the posterior) have no tail to fit: the weights are uniform, k reads 0.
-          const spread = Math.max(...ratios) - Math.min(...ratios)
-          paretoK = Number.isNaN(ps.paretoK) && spread < 1e-8 ? 0 : ps.paretoK
-          logWeights = Float64Array.from(toFlat(primalOf(ps.logWeights)))
+          const constant = Math.max(...ratios) - Math.min(...ratios) < 1e-8
+          try {
+            const ps = paretoSmoothedWeights(ratios)
+            paretoK = Number.isNaN(ps.paretoK) && constant ? 0 : ps.paretoK
+            logWeights = Float64Array.from(toFlat(primalOf(ps.logWeights)))
+          } catch (e) {
+            // Ratios equal to the last bit leave the smoother with nothing to fit at all.
+            if (!constant) throw e
+            paretoK = 0
+          }
         }
         let finalDraws = Float64Array.from(rows)
         if (mode === 'resample' && !Number.isNaN(paretoK)) {
@@ -348,15 +363,20 @@ export function pathfinderAlgorithm<D = void>(
       return s
     },
     done: (s) => (s.stage === 'done' ? 'converged' : undefined),
+    reason: (s) => `every path finished and ${s.logWeights?.length ?? 0} draws of the approximation were taken`,
     observe: (s) => ({
       metrics: {
         ...(Number.isFinite(s.elbo) ? { elbo: s.elbo } : {}),
+        ...(Number.isFinite(gradientNorm(s)) ? { gradNorm: gradientNorm(s) } : {}),
         ...(Number.isFinite(s.paretoK) ? { paretoK: s.paretoK } : {}),
         ...(Number.isFinite(s.ess) ? { ess: s.ess } : {}),
       },
     }),
   }
 }
+
+// The largest gradient norm over the paths, at the latest iterate of each.
+const gradientNorm = (s: PathfinderState): number => Math.max(...s.paths.map((p) => dnrm2(p.lbfgs.grad)))
 
 /** The weights exp(lw - max) / sum of the same, for log weights `lw`. */
 const normaliseExp = (lw: Float64Array): Tensor => {

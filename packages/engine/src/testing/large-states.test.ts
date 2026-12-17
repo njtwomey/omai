@@ -38,7 +38,7 @@ describe('an end test on a large state', () => {
       },
     ],
     ['lof', () => verdict(lofAlgorithm(points, { nNeighbors: 2 }), { stage: 3, lof: ones })],
-    ['cof', () => verdict(cofAlgorithm(points, { nNeighbors: 2 }), { stage: 3, cof: ones })],
+    ['cof', () => verdict(cofAlgorithm(points, { nNeighbors: 2 }), { stage: 3, acDist: ones })],
     ['knn', () => verdict(knnAlgorithm(points, { nNeighbors: 2 }), { stage: 2, scores: ones })],
     [
       'umap',

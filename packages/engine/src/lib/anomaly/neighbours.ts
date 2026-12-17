@@ -608,9 +608,12 @@ export function cofAlgorithm(x: TensorLike, options: CofAlgorithmOptions = {}): 
       )
       return { ...s, stage: 3, cof }
     },
-    done: (s) => (s.stage >= 3 ? (divergedIfNotFinite(s.cof) ?? 'completed') : undefined),
+    // A factor may be infinite (a row off a cluster of duplicates); lost numbers show in the chaining distances.
+    done: (s) => (s.stage >= 3 ? (divergedIfNotFinite(s.acDist) ?? 'completed') : undefined),
     reason: (_s, _t, status) =>
-      status === 'diverged' ? 'a factor is not finite' : 'neighbourhoods, chaining distances and factors are computed',
+      status === 'diverged'
+        ? 'a chaining distance is not finite'
+        : 'neighbourhoods, chaining distances and factors are computed',
     observe: (s) => ({
       metrics: { stage: s.stage, ...(s.stage >= 3 ? { maxFactor: maxOf(s.cof) } : {}) },
       tensors: {

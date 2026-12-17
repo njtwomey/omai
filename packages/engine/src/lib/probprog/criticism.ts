@@ -40,6 +40,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
+import type { RunOptions } from '../trace/index.ts'
 
 /** An estimate of the expected log pointwise predictive density (elpd), with its parts. */
 export interface ElpdEstimate {
@@ -217,8 +218,9 @@ export function posteriorPredictiveCheck(
  * pointwise LOO densities, found by L-BFGS on a softmax parameterisation.
  *
  * @param pointwise - Each model's pointwise elpd (all of the same length).
+ * @param run - Where the L-BFGS solve is recorded (`tracer`, `policy`, `parent`); nowhere by default.
  * @returns The weights (summing to one).
- * @throws OmaiError with code `value` for no models or unequal lengths.
+ * @throws OmaiError with code `value` for no models, unequal lengths, or a log density that is NaN or +Infinity.
  * @concept model-comparison
  * @example
  * ```ts
@@ -227,7 +229,10 @@ export function posteriorPredictiveCheck(
  * stackingWeights([[-2, -2, -2], [-1, -1, -1]]).map((w) => Math.round(w * 1e4) / 1e4) // => [0, 1]
  * ```
  */
-export function stackingWeights(pointwise: readonly ArrayLike<number>[]): number[] {
+export function stackingWeights(
+  pointwise: readonly ArrayLike<number>[],
+  run: Partial<Pick<RunOptions, 'tracer' | 'policy' | 'parent'>> = {},
+): number[] {
   const K = pointwise.length
   if (K === 0) throw new OmaiError('value', 'stackingWeights: no models')
   const N = pointwise[0]?.length ?? 0
@@ -235,12 +240,18 @@ export function stackingWeights(pointwise: readonly ArrayLike<number>[]): number
   if (K === 1) return [1]
   // exp(elpd_ik - max_k elpd_ik): the shift cancels in the argmax.
   const elpds = stack(pointwise.map((p) => tensor(Array.from(p))))
+  if (toFlat(elpds).some((v) => Number.isNaN(v) || v === Number.POSITIVE_INFINITY))
+    throw new OmaiError('value', 'stackingWeights: a log density is NaN or +Infinity')
   const E = transpose(exp(sub(elpds, max(elpds, 0, true))))
   const objective = (z: Value): Value => {
     const w = softmax(concat([z, tensor([0])]), 0)
     return neg(sum(log(matmul(E, w))))
   }
-  const r = lbfgs(objective, Float64Array.from(toFlat(zeros([K - 1]))), { maxIterations: 1000, gradTol: 1e-12 })
+  const r = lbfgs(objective, Float64Array.from(toFlat(zeros([K - 1]))), {
+    ...run,
+    maxIterations: 1000,
+    gradTol: 1e-12,
+  })
   const z = toFlat(primalOf(asTensor(r.x as Value)))
   const w = toFlat(primalOf(softmax(concat([tensor(z), tensor([0])]), 0)))
   return w

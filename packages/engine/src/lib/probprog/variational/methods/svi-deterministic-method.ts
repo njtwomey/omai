@@ -32,6 +32,7 @@ import {
   stateToJson,
   stepChannel,
   stepChannels,
+  toleranceStop,
   valueTypes,
 } from '../../../trace/index.ts'
 import {
@@ -320,7 +321,11 @@ export function deterministicSviMethod(
     defaults: { 'svi/elbo': Log(), 'svi/loss': Log() },
     contract: (config): Contract<DeterministicState, DeterministicPath> =>
       defineContract({
-        ...channelSources(fitChannels, { 'svi/params/*': { role: 'param' } }),
+        ...channelSources(fitChannels, {
+          'svi/elbo': { quantity: 'objective' },
+          'svi/gradNorm': { quantity: 'stationarity' },
+          'svi/params/*': { role: 'param' },
+        }),
         'svi/snapshot': derived<DeterministicState>({
           cost: 'dear',
           description:
@@ -409,14 +414,22 @@ export function deterministicSviMethod(
           }
           return { ...s, stage: 'done', fit, response }
         },
-        done: (s) =>
-          s.stage !== 'done'
-            ? undefined
-            : s.failure !== null
-              ? 'failed'
-              : s.fit?.converged === true
-                ? 'converged'
-                : 'completed',
+        done: (s) => {
+          if (s.stage !== 'done') return undefined
+          if (s.opt !== null && !Number.isFinite(s.opt.value)) return 'diverged'
+          if (s.failure !== null) return 'failed'
+          return s.fit?.converged === true ? 'converged' : 'completed'
+        },
+        reason: (s, _t, status) => {
+          if (s.failure !== null) return s.failure
+          if (status === 'converged' && s.opt !== null)
+            return toleranceStop(
+              'the largest component of the gradient fell below the tolerance',
+              infNorm(s.opt.grad),
+              gradTol,
+            )
+          return `the optimiser stopped after ${s.iteration} iterations without meeting the gradient tolerance`
+        },
         serialise: (s) => ({
           stage: s.stage,
           iteration: s.iteration,

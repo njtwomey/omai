@@ -16,7 +16,8 @@
         "metrics": {
           "elbo": {
             "description": "estimated evidence lower bound",
-            "direction": "higher"
+            "direction": "higher",
+            "quantity": "objective"
           },
           "loss": {
             "description": "surrogate loss (minus the ELBO)",
