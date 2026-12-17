@@ -13,7 +13,9 @@ import {
   bufferAdd,
   bufferItems,
   bufferSample,
+  type CarriedChoices,
   cem,
+  type Decision,
   type Ensemble,
   type EpisodeStore,
   ensembleSample,
@@ -21,7 +23,10 @@ import {
   episodeStore,
   modelEnv,
   modelTargets,
+  type NoAgentChannels,
   type ObservableAgent,
+  observableAgent,
+  type PlanResult,
   type ReplayBuffer,
   replayBuffer,
   sampleSequences,
@@ -29,7 +34,28 @@ import {
   wrappedAgent,
 } from '../rl/index.ts'
 import type { Space } from '../space/index.ts'
-import { add, argmax, concat, mean, mul, square, squeeze, sub, sum, toFlat, type Value } from '../tensor/index.ts'
+import {
+  add,
+  argmax,
+  concat,
+  div,
+  fromVector,
+  mean,
+  mul,
+  oneHot,
+  pow,
+  softmax,
+  square,
+  squeeze,
+  sub,
+  sum,
+  type Tensor,
+  tensor,
+  toFlat,
+  type Value,
+  zeros,
+} from '../tensor/index.ts'
+import { type ChannelTable, type CountSteps, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import {
   actionBox,
   actionCount,
@@ -40,7 +66,9 @@ import {
   vectorTensor,
 } from './_common.ts'
 import {
+  actorDistribution,
   actorHead,
+  criticValues,
   type DreamerParams,
   type DreamerSizes,
   dreamerNets,
@@ -66,6 +94,103 @@ import {
   unrollLoss,
   unrollTargets,
 } from './_muzero.ts'
+import { actionDistribution, type PolicyActChannels, policyActChannels } from './_on-policy.ts'
+import type { PlanActChannels } from './control.ts'
+
+// ------------------------------------------------------------------------------------------------------ channels
+
+/** What a learning step of {@link pets} can report: the ensemble's last training round. */
+export interface PetsLearnChannels {
+  readonly 'learn/model-loss': RealSteps
+  readonly 'learn/trainings': CountSteps
+}
+
+/** What a learning step of {@link mbpo} can report: the ensemble's, and how much the learner was fed from it. */
+export interface MbpoLearnChannels extends PetsLearnChannels {
+  readonly 'learn/model-transitions': CountSteps
+}
+
+/** What lies behind an action of {@link pets}: the plan it is the first step of, and the last batch of candidates. */
+export interface PetsActChannels extends PlanActChannels {
+  readonly 'act/explored': CountSteps
+}
+
+/** What a learning step of {@link dreamer} can report: the losses of its last update. */
+export interface DreamerLearnChannels {
+  readonly 'learn/world-loss': RealSteps
+  readonly 'learn/kl': RealSteps
+  readonly 'learn/actor-loss': RealSteps
+  readonly 'learn/critic-loss': RealSteps
+  readonly 'learn/imagined-return': RealSteps
+}
+
+/** What lies behind an action of {@link dreamer}: the latent state, the actor's distribution and the critic's value. */
+export interface DreamerActChannels extends PolicyActChannels {
+  readonly 'act/belief': TensorSteps
+  readonly 'act/explored': CountSteps
+}
+
+/** What a learning step of {@link muZero} can report. */
+export interface MuZeroLearnChannels {
+  readonly 'learn/loss': RealSteps
+  readonly 'learn/root-value': RealSteps
+}
+
+/** What lies behind an action of {@link muZero}: the search of the learnt model. */
+export interface MuZeroActChannels {
+  readonly 'act/visits': TensorSteps
+  readonly 'act/values': TensorSteps
+  readonly 'act/priors': TensorSteps
+  readonly 'act/probabilities': TensorSteps
+  readonly 'act/value': RealSteps
+}
+
+const petsLearnChannels: ChannelTable<PetsLearnChannels> = {
+  'learn/model-loss': stepChannels.real('Gaussian NLL of the last ensemble training round', 'lower'),
+  'learn/trainings': stepChannels.integer('ensemble training rounds so far'),
+}
+
+const mbpoLearnChannels: ChannelTable<MbpoLearnChannels> = {
+  ...petsLearnChannels,
+  'learn/model-transitions': stepChannels.integer('model transitions fed to the learner so far'),
+}
+
+const petsActChannels: ChannelTable<PetsActChannels> = {
+  'act/plan': stepChannels.float64('the planned actions, empty before the first model', 'horizon', 'actions'),
+  'act/value': stepChannels.real('predicted return of the plan, 0 before the first model'),
+  'act/returns': stepChannels.float64(
+    'predicted return of each candidate of the last planning iteration, empty before the first model',
+    'candidates',
+  ),
+  'act/explored': stepChannels.integer('1 for a uniformly random action taken before the first model'),
+}
+
+const dreamerLearnChannels: ChannelTable<DreamerLearnChannels> = {
+  'learn/world-loss': stepChannels.real('world-model loss of the last update', 'lower'),
+  'learn/kl': stepChannels.real('balanced KL of the last update'),
+  'learn/actor-loss': stepChannels.real('actor loss of the last update', 'lower'),
+  'learn/critic-loss': stepChannels.real('critic loss of the last update', 'lower'),
+  'learn/imagined-return': stepChannels.real('mean imagined lambda-return of the last update', 'higher'),
+}
+
+const dreamerActChannels: ChannelTable<DreamerActChannels> = {
+  ...policyActChannels,
+  'act/belief': stepChannels.float64('the latent state: deterministic part, then stochastic mean', 'latent'),
+  'act/explored': stepChannels.integer('1 for a uniformly random action of the warm-up'),
+}
+
+const muZeroLearnChannels: ChannelTable<MuZeroLearnChannels> = {
+  'learn/loss': stepChannels.real('unrolled MuZero loss of the last update', 'lower'),
+  'learn/root-value': stepChannels.real('value of the root of the last search', 'higher'),
+}
+
+const muZeroActChannels: ChannelTable<MuZeroActChannels> = {
+  'act/visits': stepChannels.float64('search visit counts of the actions', 'actions'),
+  'act/values': stepChannels.float64('mean search returns of the actions', 'actions'),
+  'act/priors': stepChannels.float64('the prediction network policy at the root', 'actions'),
+  'act/probabilities': stepChannels.float64('the probability of each action under the visit temperature', 'actions'),
+  'act/value': stepChannels.real('value of the search root'),
+}
 
 // ------------------------------------------------------------------------------------------- learned ensembles
 
@@ -194,6 +319,17 @@ export interface PetsState extends ModelBasedState {
   readonly plan?: readonly (readonly number[])[]
   readonly plannedFor?: readonly number[]
   readonly planValue: number
+  /** The predicted returns of the last batch of candidates of the stored plan's search. */
+  readonly planReturns?: readonly number[]
+}
+
+/** An action of PETS and what it came from. */
+interface Chosen {
+  readonly action: readonly number[]
+  readonly plan: readonly (readonly number[])[]
+  readonly value: number
+  readonly returns: readonly number[]
+  readonly explored: boolean
 }
 
 /**
@@ -219,7 +355,10 @@ export interface PetsState extends ModelBasedState {
  * agent.act(agent.init(key(0)), [1, 0, 0], key(1)).length // => 1
  * ```
  */
-export function pets(env: Spaces, options: PetsOptions = {}): Agent<PetsState, readonly number[], readonly number[]> {
+export function pets(
+  env: Spaces,
+  options: PetsOptions = {},
+): ObservableAgent<PetsState, readonly number[], readonly number[], PetsLearnChannels, PetsActChannels> {
   const warmup = options.warmup ?? 200
   const learner = ensembleLearner(env, options, warmup)
   const { low, high, size } = actionBox(env.actionSpace, 'pets')
@@ -233,7 +372,7 @@ export function pets(env: Spaces, options: PetsOptions = {}): Agent<PetsState, r
     const u = uniform(k, [size]).data
     return low.map((l, i) => l + ((high[i] ?? l) - l) * (u[i] ?? 0))
   }
-  const plan = (s: PetsState, obs: readonly number[], k: Key): { plan: number[][]; value: number } => {
+  const plan = (s: PetsState, obs: readonly number[], k: Key): Omit<PlanResult, 'action'> => {
     const ensemble = learner.ensemble(s)
     const warm =
       s.plan === undefined ? undefined : [...s.plan.slice(1).map((u) => [...u]), [...(s.plan[s.plan.length - 1] ?? [])]]
@@ -257,14 +396,21 @@ export function pets(env: Spaces, options: PetsOptions = {}): Agent<PetsState, r
         ...(warm === undefined ? {} : { initial: warm }),
       },
     )
-    return { plan: r.plan, value: r.value }
+    return { plan: r.plan, value: r.value, returns: r.returns }
   }
-  const choose = (s: PetsState, obs: readonly number[], k: Key): number[] => {
-    if (s.trainings === 0) return random(k)
-    if (s.plan !== undefined && sameObservation(s.plannedFor, obs)) return [...(s.plan[0] ?? [])]
-    return plan(s, obs, k).plan[0] ?? random(k)
+  const choose = (s: PetsState, obs: readonly number[], k: Key): Chosen => {
+    if (s.trainings === 0) return { action: random(k), plan: [], value: 0, returns: [], explored: true }
+    if (s.plan !== undefined && sameObservation(s.plannedFor, obs)) {
+      const stored = { plan: s.plan, value: s.planValue, returns: s.planReturns ?? [] }
+      return { ...stored, action: [...(s.plan[0] ?? [])], explored: false }
+    }
+    const made = plan(s, obs, k)
+    return { ...made, action: made.plan[0] ?? random(k), explored: false }
   }
-  return {
+  /** A plan as a `[horizon, actions]` tensor. */
+  const planned = (actions: readonly (readonly number[])[]): Tensor<'float64'> =>
+    actions.length === 0 ? zeros([0, size]) : tensor(actions)
+  return observableAgent<PetsState, readonly number[], readonly number[], PetsLearnChannels, PetsActChannels>({
     name: 'pets',
     config: {
       hidden: [...(options.hidden ?? [64, 64])],
@@ -279,20 +425,37 @@ export function pets(env: Spaces, options: PetsOptions = {}): Agent<PetsState, r
       planValue: { description: 'predicted return of the current plan', direction: 'higher' },
     },
     init: () => ({ ...learner.init(), planValue: 0 }),
-    act: (s, obs, k) => choose(s, obs, k),
-    greedy: (s, obs) => choose(s, obs, makeKey(0)),
+    channels: { learn: petsLearnChannels, act: petsActChannels },
+    decide: (s, obs, k, step) => {
+      const chosen = step('chosen', () => choose(s, obs, k))
+      return {
+        action: step('action', () => chosen().action),
+        channels: {
+          'act/plan': step('act/plan', () => planned(chosen().plan)),
+          'act/value': step('act/value', () => chosen().value),
+          'act/returns': step('act/returns', () => fromVector(chosen().returns)),
+          'act/explored': step('act/explored', () => Number(chosen().explored)),
+        },
+      }
+    },
+    report: (s) => ({
+      'learn/model-loss': () => s.modelLoss,
+      'learn/trainings': () => s.trainings,
+    }),
+    greedy: (s, obs) => choose(s, obs, makeKey(0)).action,
     learn: (s, t, k) => {
       const base = learner.record(s, t, foldIn(k, 0))
       const next: PetsState = { ...s, ...base }
       if (next.trainings === 0 || t.terminated || t.truncated) {
-        const { plan: _p, plannedFor: _f, ...rest } = next
+        const { plan: _p, plannedFor: _f, planReturns: _r, ...rest } = next
         return rest
       }
       const r = plan(next, t.nextObservation, foldIn(k, 1))
-      return { ...next, plan: r.plan, plannedFor: [...t.nextObservation], planValue: r.value }
+      const found = { plan: r.plan, planValue: r.value, planReturns: r.returns }
+      return { ...next, ...found, plannedFor: [...t.nextObservation] }
     },
     stats: (s) => ({ modelLoss: s.modelLoss, planValue: s.planValue }),
-  }
+  })
 }
 
 // --------------------------------------------------------------------------------------------------------- MBPO
@@ -333,8 +496,9 @@ export interface MbpoState<G> extends ModelBasedState {
  * @param env - The environment's spaces.
  * @param learner - The off-policy learner that consumes real and model transitions.
  * @param options - Ensemble, warm-up, rollout length and count, and known termination, reward or projection.
- * @returns The agent. It keeps the learner's typed channels; its learn channels report the update from the real
- *   transition, not the updates from model rollouts.
+ * @returns The agent. Its learn channels are the ensemble's (`model-loss`, `trainings`, `model-transitions`) beside
+ *   the learner's, and its act channels the learner's. The learner's report the update from the real transition, not the
+ *   updates from model rollouts.
  * @concept model-based-rl
  * @index agent Model-based policy optimisation.
  * @example
@@ -349,17 +513,17 @@ export function mbpo<G, A extends number | readonly number[], L, Q, LC, QC>(
   env: Spaces,
   learner: ObservableAgent<G, readonly number[], A, L, Q, LC, QC>,
   options?: MbpoOptions,
-): ObservableAgent<MbpoState<G>, readonly number[], A, L, Q, LC, QC>
+): ObservableAgent<MbpoState<G>, readonly number[], A, L & MbpoLearnChannels, Q, CarriedChoices<LC, L>, QC>
 export function mbpo<G, A extends number | readonly number[]>(
   env: Spaces,
   learner: Agent<G, readonly number[], A>,
   options?: MbpoOptions,
-): Agent<MbpoState<G>, readonly number[], A>
+): ObservableAgent<MbpoState<G>, readonly number[], A, MbpoLearnChannels, NoAgentChannels>
 export function mbpo<G, A extends number | readonly number[]>(
   env: Spaces,
   learner: Agent<G, readonly number[], A>,
   options: MbpoOptions = {},
-): Agent<MbpoState<G>, readonly number[], A> {
+): ObservableAgent<MbpoState<G>, readonly number[], A, MbpoLearnChannels, NoAgentChannels> {
   const warmup = options.warmup ?? 200
   const models = ensembleLearner(env, options, warmup)
   const length = options.rolloutLength ?? 1
@@ -400,7 +564,7 @@ export function mbpo<G, A extends number | readonly number[]>(
     }
     return { ...s, learner: g, modelTransitions: s.modelTransitions + fed }
   }
-  return wrappedAgent<MbpoState<G>, G, readonly number[], A>(learner, {
+  return wrappedAgent<MbpoState<G>, G, readonly number[], A, MbpoLearnChannels>(learner, {
     name: `mbpo-${learner.name}`,
     config: { learner: learner.config, rolloutLength: length, rollouts: count, warmup } as Json,
     metrics: {
@@ -409,6 +573,12 @@ export function mbpo<G, A extends number | readonly number[]>(
     },
     inner: (s) => s.learner,
     init: (k) => ({ ...models.init(), learner: learner.init(k), modelTransitions: 0 }),
+    channels: { learn: mbpoLearnChannels },
+    report: (s) => ({
+      'learn/model-loss': () => s.modelLoss,
+      'learn/trainings': () => s.trainings,
+      'learn/model-transitions': () => s.modelTransitions,
+    }),
     learn: (s, t, k, learnInner) => {
       const g = learnInner(s.learner, t, foldIn(k, 0))
       const base = models.record(s, t as Transition<readonly number[], readonly number[] | number>, foldIn(k, 1))
@@ -502,7 +672,7 @@ export interface DreamerState {
 export function dreamer<A extends number | readonly number[] = readonly number[]>(
   env: Spaces,
   options: DreamerOptions = {},
-): Agent<DreamerState, readonly number[], A> {
+): ObservableAgent<DreamerState, readonly number[], A, DreamerLearnChannels, DreamerActChannels> {
   const d = observationSize(env.observationSpace)
   const isDiscrete = env.actionSpace.kind === 'discrete'
   const enc = actionEncoding(env.actionSpace)
@@ -541,17 +711,20 @@ export function dreamer<A extends number | readonly number[] = readonly number[]
     const q = posterior(nets, params.world, h, rowsTensor([obs], d))
     return { h: toFlat(h), z: toFlat(q.mean) }
   }
-  const choose = (s: DreamerState, obs: readonly number[], k: Key | undefined): A => {
-    const b =
-      s.belief !== undefined && sameObservation(s.belief.for, obs)
-        ? s.belief
-        : beliefOf(s.params, undefined, undefined, obs)
+  /** The latent state the agent acts from: the one filtered along the episode, or one from the observation alone. */
+  const stateOf = (s: DreamerState, obs: readonly number[]): { h: readonly number[]; z: readonly number[] } =>
+    s.belief !== undefined && sameObservation(s.belief.for, obs)
+      ? s.belief
+      : beliefOf(s.params, undefined, undefined, obs)
+  const featuresOf = (b: { h: readonly number[]; z: readonly number[] }): Value =>
+    rowsTensor([[...b.h, ...b.z]], sizes.deter + sizes.stoch)
+  const choose = (s: DreamerState, b: { h: readonly number[]; z: readonly number[] }, k: Key | undefined): A => {
     if (s.steps < warmup && k !== undefined) {
       if (isDiscrete) return (Math.floor((uniform(k, []).data[0] ?? 0) * enc.size) % enc.size) as A
       const u = uniform(k, [enc.size]).data
       return bounds.low.map((l, i) => l + ((bounds.high[i] ?? l) - l) * (u[i] ?? 0)) as unknown as A
     }
-    const head = actorHead(nets, s.params.actor, rowsTensor([[...b.h, ...b.z]], sizes.deter + sizes.stoch))
+    const head = actorHead(nets, s.params.actor, featuresOf(b))
     const a = k === undefined ? head.mode() : head.sample(k)
     return (isDiscrete ? (toFlat(a)[0] ?? 0) : toFlat(a)) as unknown as A
   }
@@ -655,7 +828,7 @@ export function dreamer<A extends number | readonly number[] = readonly number[]
     }
   }
 
-  return {
+  return observableAgent<DreamerState, readonly number[], A, DreamerLearnChannels, DreamerActChannels>({
     name: 'dreamer',
     config: { ...sizes, batchSize: B, sequenceLength: L, horizon: H, gamma, lambda, ...kl } as Json,
     metrics: {
@@ -684,8 +857,26 @@ export function dreamer<A extends number | readonly number[] = readonly number[]
         imaginedReturn: 0,
       }
     },
-    act: (s, obs, k) => choose(s, obs, k),
-    greedy: (s, obs) => choose(s, obs, undefined),
+    channels: { learn: dreamerLearnChannels, act: dreamerActChannels },
+    decide: (s, obs, k, step) => {
+      const belief = step('belief', () => stateOf(s, obs))
+      const features = step('features', () => featuresOf(belief()))
+      const channels: Decision<A, DreamerActChannels>['channels'] = {
+        'act/policy': step('act/policy', () => actionDistribution(actorDistribution(nets, s.params.actor, features()))),
+        'act/value': step('act/value', () => toFlat(criticValues(nets, s.params.critic, features()))[0] ?? 0),
+        'act/belief': step('act/belief', () => fromVector([...belief().h, ...belief().z])),
+        'act/explored': step('act/explored', () => Number(s.steps < warmup)),
+      }
+      return { action: step('action', () => choose(s, belief(), k)), channels }
+    },
+    report: (s) => ({
+      'learn/world-loss': () => s.worldLoss,
+      'learn/kl': () => s.kl,
+      'learn/actor-loss': () => s.actorLoss,
+      'learn/critic-loss': () => s.criticLoss,
+      'learn/imagined-return': () => s.imaginedReturn,
+    }),
+    greedy: (s, obs) => choose(s, stateOf(s, obs), undefined),
     learn: (s, t, k) => {
       const a = enc.encode(t.action as number | readonly number[])
       const done = t.terminated || t.truncated
@@ -726,7 +917,7 @@ export function dreamer<A extends number | readonly number[] = readonly number[]
       criticLoss: s.criticLoss,
       imaginedReturn: s.imaginedReturn,
     }),
-  }
+  })
 }
 
 // ------------------------------------------------------------------------------------------------------- MuZero
@@ -795,7 +986,10 @@ export interface MuZeroState {
  * [0, 1].includes(agent.greedy(agent.init(key(0)), [0, 0, 0, 0])) // => true
  * ```
  */
-export function muZero(env: Spaces, options: MuZeroOptions = {}): Agent<MuZeroState, readonly number[], number> {
+export function muZero(
+  env: Spaces,
+  options: MuZeroOptions = {},
+): ObservableAgent<MuZeroState, readonly number[], number, MuZeroLearnChannels, MuZeroActChannels> {
   const d = observationSize(env.observationSpace)
   const nA = actionCount(env.actionSpace, 'muZero')
   const nets = muZeroNets(d, nA, options.latent ?? 16, options.hidden ?? 32, options.key ?? makeKey(0))
@@ -859,7 +1053,18 @@ export function muZero(env: Spaces, options: MuZeroOptions = {}): Agent<MuZeroSt
     }
     return w.length - 1
   }
-  return {
+  /** The distribution {@link pick} draws from: visit counts raised to the inverse temperature. */
+  const probabilities = (r: SearchResult): Tensor<'float64'> => {
+    if (temperature === 0) return fromVector(toFlat(oneHot(argmaxOf(r.visits), nA)))
+    const w = pow(fromVector(r.visits), 1 / temperature)
+    const total = toFlat(sum(w))[0] ?? 0
+    return fromVector(toFlat(total > 0 ? div(w, total) : w))
+  }
+  const priorsOf = (s: MuZeroState, obs: readonly number[]): Tensor<'float64'> => {
+    const { logits } = predict(nets, s.params, represent(nets, s.params, rowsTensor([obs], d)))
+    return fromVector(toFlat(softmax(logits, -1)))
+  }
+  return observableAgent<MuZeroState, readonly number[], number, MuZeroLearnChannels, MuZeroActChannels>({
     name: 'muzero',
     config: { latent: nets.latent, unroll: K, nStep: n, ...search, batchSize: B } as Json,
     metrics: {
@@ -879,7 +1084,24 @@ export function muZero(env: Spaces, options: MuZeroOptions = {}): Agent<MuZeroSt
         rootValue: 0,
       }
     },
-    act: (s, obs, k) => pick(searchOf(s, obs, foldIn(k, 0)), foldIn(k, 1)),
+    channels: { learn: muZeroLearnChannels, act: muZeroActChannels },
+    decide: (s, obs, k, step) => {
+      const found = step('search', () => searchOf(s, obs, foldIn(k, 0)))
+      return {
+        action: step('action', () => pick(found(), foldIn(k, 1))),
+        channels: {
+          'act/visits': step('act/visits', () => fromVector(found().visits)),
+          'act/values': step('act/values', () => fromVector(found().values)),
+          'act/priors': step('act/priors', () => priorsOf(s, obs)),
+          'act/probabilities': step('act/probabilities', () => probabilities(found())),
+          'act/value': step('act/value', () => found().rootValue),
+        },
+      }
+    },
+    report: (s) => ({
+      'learn/loss': () => s.loss,
+      'learn/root-value': () => s.rootValue,
+    }),
     greedy: (s, obs) => pick(searchOf(s, obs, makeKey(0)), undefined),
     learn: (s, t, k) => {
       const root = searchOf(s, t.observation, foldIn(k, 0))
@@ -911,5 +1133,5 @@ export function muZero(env: Spaces, options: MuZeroOptions = {}): Agent<MuZeroSt
       return { ...next, search: { ...ahead, for: [...t.nextObservation] } }
     },
     stats: (s) => ({ loss: s.loss, rootValue: s.rootValue }),
-  }
+  })
 }

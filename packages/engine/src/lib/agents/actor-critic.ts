@@ -10,11 +10,11 @@ import type { Params } from '../nn/index.ts'
 import { adam, incrementalUpdate, type ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, normal, uniform } from '../random/index.ts'
 import {
-  type Agent,
   categoricalPolicy,
   gaussianNoise,
   gaussianPolicy,
   type NoiseProcess,
+  type ObservableAgent,
   ornsteinUhlenbeckNoise,
   replayBuffer,
 } from '../rl/index.ts'
@@ -23,6 +23,7 @@ import {
   clip,
   exp,
   fromStorage,
+  fromVector,
   item,
   logSoftmax,
   mean,
@@ -39,6 +40,7 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
+import { type ChannelTable, type CountSteps, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { actionCount, gradientStep, observationSize, rowsTensor, type Spaces, vectorTensor } from './_common.ts'
 import { mlpNet } from './_networks.ts'
 import {
@@ -46,17 +48,89 @@ import {
   baseConfig,
   boxNetworks,
   common,
+  criticValue,
   type Machinery,
   METRICS,
   mse,
   type OffPolicyOptions,
   offPolicyAgent,
+  offPolicyLearnChannels,
+  offPolicyReport,
   SAC_METRICS,
   sampleBatch,
   scalar,
 } from './_off-policy.ts'
+import type { DqnActChannels } from './value-based.ts'
 
 export type { ActorCriticAgentState, OffPolicyOptions } from './_off-policy.ts'
+
+// ------------------------------------------------------------------------------------------------------ channels
+
+/** What a learning step of an off-policy actor-critic can report: those of the last update. */
+export interface ActorCriticLearnChannels {
+  readonly 'learn/actor-loss': RealSteps
+  readonly 'learn/critic-loss': RealSteps
+  readonly 'learn/q-value': RealSteps
+}
+
+/** What a learning step of {@link sac} or {@link sacDiscrete} can report: the temperature and entropy as well. */
+export interface SacLearnChannels extends ActorCriticLearnChannels {
+  readonly 'learn/alpha': RealSteps
+  readonly 'learn/entropy': RealSteps
+}
+
+/** What lies behind an action of {@link ddpg} or {@link td3}. */
+export interface DdpgActChannels {
+  readonly 'act/mean': TensorSteps
+  readonly 'act/noise': TensorSteps
+  readonly 'act/value': RealSteps
+  readonly 'act/explored': CountSteps
+}
+
+/** What lies behind an action of {@link sac}. */
+export interface SacActChannels {
+  readonly 'act/mean': TensorSteps
+  readonly 'act/std': TensorSteps
+  readonly 'act/value': RealSteps
+  readonly 'act/explored': CountSteps
+}
+
+/** What lies behind an action of {@link sacDiscrete}: the channels of {@link DqnActChannels}. */
+export type SacDiscreteActChannels = DqnActChannels
+
+const explored = stepChannels.integer('1 for a uniformly random action of the warm-up, 0 for one of the policy')
+
+const ddpgActChannels: ChannelTable<DdpgActChannels> = {
+  'act/mean': stepChannels.float64("the actor's action before noise, in the environment's units", 'actions'),
+  'act/noise': stepChannels.float64('the exploration noise, in units of half the action range', 'actions'),
+  'act/value': stepChannels.real("the critic's value of the action taken (the smaller of twin critics)"),
+  'act/explored': explored,
+}
+
+const sacLearnChannels: ChannelTable<SacLearnChannels> = {
+  ...offPolicyLearnChannels,
+  'learn/alpha': stepChannels.real('the entropy temperature of the last update'),
+  'learn/entropy': stepChannels.real('policy entropy estimate on the last batch'),
+}
+
+const sacReport = (s: ActorCriticAgentState) => ({
+  ...offPolicyReport(s),
+  'learn/alpha': () => s.stats['alpha'] ?? 0,
+  'learn/entropy': () => s.stats['entropy'] ?? 0,
+})
+
+const sacActChannels: ChannelTable<SacActChannels> = {
+  'act/mean': stepChannels.float64("the policy's mode, in the environment's units", 'actions'),
+  'act/std': stepChannels.float64('the standard deviation of the Gaussian before squashing', 'actions'),
+  'act/value': stepChannels.real("the smaller of the twin critics' values of the action taken"),
+  'act/explored': explored,
+}
+
+const sacDiscreteActChannels: ChannelTable<SacDiscreteActChannels> = {
+  'act/values': stepChannels.float64("the smaller of the twin critics' values of each action", 'actions'),
+  'act/probabilities': stepChannels.float64("the policy's probability of each action", 'actions'),
+  'act/explored': explored,
+}
 
 // ------------------------------------------------------------------------------------------------- DDPG and TD3
 
@@ -78,7 +152,12 @@ export interface Td3Options extends DdpgOptions {
   readonly targetNoiseClip?: number
 }
 
-function deterministic(env: Spaces, options: Td3Options, twin: boolean, name: string) {
+function deterministic(
+  env: Spaces,
+  options: Td3Options,
+  twin: boolean,
+  name: string,
+): Machinery<ActorCriticLearnChannels, DdpgActChannels> {
   const net = boxNetworks(env, options, name, (k) => k)
   const c = common(options, 1e-3)
   const sigma = options.noiseSigma ?? 0.1
@@ -137,8 +216,16 @@ function deterministic(env: Spaces, options: Td3Options, twin: boolean, name: st
     return next
   }
 
-  const machinery: Machinery = {
+  const machinery: Machinery<ActorCriticLearnChannels, DdpgActChannels> = {
     name,
+    channels: { learn: offPolicyLearnChannels, act: ddpgActChannels },
+    report: offPolicyReport,
+    behind: (s, obs, action, warming, step) => ({
+      'act/mean': step('act/mean', () => fromVector(net.toEnv(muOf(s.actor, obs)))),
+      'act/noise': step('act/noise', () => fromVector(s.noise)),
+      'act/value': step('act/value', () => criticValue(net, s.critic, obs, action())),
+      'act/explored': warming,
+    }),
     config: {
       ...baseConfig(options, c),
       noise: typeof options.noise === 'object' ? 'custom' : (options.noise ?? 'gaussian'),
@@ -193,8 +280,11 @@ function deterministic(env: Spaces, options: Td3Options, twin: boolean, name: st
 export function ddpg<A extends readonly number[] = readonly number[]>(
   env: Spaces,
   options: DdpgOptions = {},
-): Agent<ActorCriticAgentState, readonly number[], A> {
-  return offPolicyAgent<A>(deterministic(env, options, false, 'ddpg'), options)
+): ObservableAgent<ActorCriticAgentState, readonly number[], A, ActorCriticLearnChannels, DdpgActChannels> {
+  return offPolicyAgent<A, ActorCriticLearnChannels, DdpgActChannels>(
+    deterministic(env, options, false, 'ddpg'),
+    options,
+  )
 }
 
 /**
@@ -219,8 +309,8 @@ export function ddpg<A extends readonly number[] = readonly number[]>(
 export function td3<A extends readonly number[] = readonly number[]>(
   env: Spaces,
   options: Td3Options = {},
-): Agent<ActorCriticAgentState, readonly number[], A> {
-  return offPolicyAgent<A>(deterministic(env, options, true, 'td3'), options)
+): ObservableAgent<ActorCriticAgentState, readonly number[], A, ActorCriticLearnChannels, DdpgActChannels> {
+  return offPolicyAgent<A, ActorCriticLearnChannels, DdpgActChannels>(deterministic(env, options, true, 'td3'), options)
 }
 
 // ------------------------------------------------------------------------------------------------------------ SAC
@@ -287,7 +377,7 @@ const LOG_STD_MAX = 2
 export function sac<A extends readonly number[] = readonly number[]>(
   env: Spaces,
   options: SacOptions = {},
-): Agent<ActorCriticAgentState, readonly number[], A> {
+): ObservableAgent<ActorCriticAgentState, readonly number[], A, SacLearnChannels, SacActChannels> {
   const net = boxNetworks(env, options, 'sac', (k) => 2 * k)
   const c = common(options, 3e-4)
   const temp = temperature(options)
@@ -298,10 +388,15 @@ export function sac<A extends readonly number[] = readonly number[]>(
   const target = targetEntropy + logScale
   const critic: Params = { q1: net.q1.params, q2: net.q2.params }
   const bounds = { squash: true, low: [...net.box.low], high: [...net.box.high] }
-  const head = (actor: Params, obs: Value) => {
+  /** The Gaussian the actor's outputs name, before squashing. */
+  const gaussian = (actor: Params, obs: Value): { readonly mean: Value; readonly logStd: Value } => {
     const out = net.actor.apply(actor, obs)
-    const ls = clip(sliceAxis(out, 1, net.k, 2 * net.k), LOG_STD_MIN, LOG_STD_MAX)
-    return gaussianPolicy(sliceAxis(out, 1, 0, net.k), ls, bounds)
+    const logStd = clip(sliceAxis(out, 1, net.k, 2 * net.k), LOG_STD_MIN, LOG_STD_MAX)
+    return { mean: sliceAxis(out, 1, 0, net.k), logStd }
+  }
+  const head = (actor: Params, obs: Value) => {
+    const g = gaussian(actor, obs)
+    return gaussianPolicy(g.mean, g.logStd, bounds)
   }
   const normaliseT = (a: Value): Value =>
     mul(
@@ -351,8 +446,16 @@ export function sac<A extends readonly number[] = readonly number[]>(
     }
   }
   const one = (obs: readonly number[]): Tensor => rowsTensor([obs], net.d)
-  const machinery: Machinery = {
+  const machinery: Machinery<SacLearnChannels, SacActChannels> = {
     name: 'sac',
+    channels: { learn: sacLearnChannels, act: sacActChannels },
+    report: sacReport,
+    behind: (s, obs, action, warming, step) => ({
+      'act/mean': step('act/mean', () => fromVector(toFlat(head(s.actor, one(obs)).mode()))),
+      'act/std': step('act/std', () => fromVector(toFlat(exp(gaussian(s.actor, one(obs)).logStd)))),
+      'act/value': step('act/value', () => criticValue(net, s.critic, obs, action())),
+      'act/explored': warming,
+    }),
     config: { ...baseConfig(options, c), targetEntropy, autoAlpha: temp.tune },
     metrics: SAC_METRICS,
     init: () => ({
@@ -375,7 +478,7 @@ export function sac<A extends readonly number[] = readonly number[]>(
     greedy: (s, obs) => toFlat(head(s.actor, one(obs)).mode()),
     update,
   }
-  return offPolicyAgent<A>(machinery, options)
+  return offPolicyAgent<A, SacLearnChannels, SacActChannels>(machinery, options)
 }
 
 /**
@@ -401,7 +504,7 @@ export function sac<A extends readonly number[] = readonly number[]>(
 export function sacDiscrete(
   env: Spaces,
   options: SacOptions = {},
-): Agent<ActorCriticAgentState, readonly number[], number> {
+): ObservableAgent<ActorCriticAgentState, readonly number[], number, SacLearnChannels, SacDiscreteActChannels> {
   const d = observationSize(env.observationSpace)
   const nA = actionCount(env.actionSpace, 'sacDiscrete')
   const hidden = options.hidden ?? [64, 64]
@@ -461,8 +564,17 @@ export function sacDiscrete(
     }
   }
   const one = (obs: readonly number[]): Tensor => rowsTensor([obs], d)
-  const machinery: Machinery = {
+  const machinery: Machinery<SacLearnChannels, SacDiscreteActChannels> = {
     name: 'sacDiscrete',
+    channels: { learn: sacLearnChannels, act: sacDiscreteActChannels },
+    report: sacReport,
+    behind: (s, obs, _action, warming, step) => ({
+      'act/values': step('act/values', () => fromVector(toFlat(minQ(s.critic, one(obs))))),
+      'act/probabilities': step('act/probabilities', () =>
+        fromVector(toFlat(softmax(actor.apply(s.actor, one(obs)), -1))),
+      ),
+      'act/explored': warming,
+    }),
     config: { ...baseConfig(options, c), targetEntropy, autoAlpha: temp.tune },
     metrics: SAC_METRICS,
     init: () => ({
@@ -485,5 +597,5 @@ export function sacDiscrete(
     greedy: (s, obs) => argmaxOf(toFlat(actor.apply(s.actor, one(obs)))),
     update,
   }
-  return offPolicyAgent<number>(machinery, options)
+  return offPolicyAgent<number, SacLearnChannels, SacDiscreteActChannels>(machinery, options)
 }

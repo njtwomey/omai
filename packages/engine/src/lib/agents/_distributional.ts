@@ -1,15 +1,20 @@
 // Shared machinery of the distributional agents (private to methods/rl/agents): the replay agent they all are, the
-// head contract that distinguishes them, and the quantile Huber kernel with its derivative rules.
+// head contract that distinguishes them, their channels, and the quantile Huber kernel with its derivative rules.
 import { customVjp } from '../autodiff/index.ts'
 import { argmaxOf, type Json, toRows } from '../base/index.ts'
 import { incrementalUpdate, linearSchedule, type ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import {
-  type Agent,
   bufferAdd,
   bufferSample,
+  type Decision,
+  epsilonGreedyProbabilities,
+  type LearnReport,
   nStepAdd,
   nStepBuffer,
+  type ObservableAgent,
+  observableAgent,
+  type PerStep,
   prioritizedAdd,
   prioritizedReplay,
   prioritizedSample,
@@ -24,6 +29,7 @@ import {
   concat,
   expandDims,
   fromStorage,
+  fromVector,
   item,
   matmul,
   mean,
@@ -36,6 +42,7 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
+import { type ChannelTable, type Step, type Steps, stepChannels } from '../trace/index.ts'
 import {
   actionCount,
   gradientStepWithTerms,
@@ -45,7 +52,7 @@ import {
   type Spaces,
   vectorTensor,
 } from './_common.ts'
-import type { DqnOptions, DqnState, QParams } from './value-based.ts'
+import type { DqnActChannels, DqnLearnChannels, DqnOptions, DqnState, QParams } from './value-based.ts'
 
 export const asFloat = (x: TensorLike): Value => cast(asTensor(x), 'float64')
 export const scalarTensor = (x: number): Tensor => fromStorage(Float64Array.of(x), [], 'float64')
@@ -143,13 +150,45 @@ export interface Batch {
   readonly size: number
 }
 
-/** How an agent represents, targets and fits its return distribution. */
-export interface Head {
+const learnChannels: ChannelTable<DqnLearnChannels> = {
+  'learn/epsilon': stepChannels.real('exploration rate'),
+  'learn/loss': stepChannels.real('distributional loss of the last update', 'lower'),
+  'learn/td-error': stepChannels.real('mean absolute error between the mean target and Q in the last batch', 'lower'),
+  'learn/q-value': stepChannels.real('mean Q value (mean of the return distribution) of the last batch'),
+}
+
+/** The act channels every distributional deep agent has; a head adds those of its distribution. */
+export const valueActChannels: ChannelTable<DqnActChannels> = {
+  'act/values': stepChannels.float64(
+    "the mean of each action's return distribution, as the choice reads it",
+    'actions',
+  ),
+  'act/probabilities': stepChannels.float64(
+    "the probability of each action under the exploration rate, given this draw of the network's noise or fractions",
+    'actions',
+  ),
+  'act/explored': stepChannels.integer('1 for an action drawn at random, 0 for the one of largest value'),
+}
+
+/**
+ * How an agent represents, targets and fits its return distribution: `Q` are its act channels, `D` what one forward
+ * pass says of the distributions.
+ */
+export interface Head<Q, D> {
   readonly params: QParams
   /** Whether acting draws randomness from the head (noisy layers, sampled fractions). */
   readonly stochastic: boolean
-  /** Action values `[B, nA]`; a key draws the head's randomness, none gives the deterministic readout. */
-  q(params: QParams, x: Value, key?: Key): Value
+  /** The return distributions of a batch; a key draws the head's randomness, none gives the deterministic readout. */
+  distribution(params: QParams, x: Value, key?: Key): D
+  /** Action values `[B, nA]` of those distributions. */
+  value(distribution: D): Value
+  readonly channels: ChannelTable<Q>
+  /** The act channels of one decision: those every such agent has, and those of the distribution behind it. */
+  behind(
+    step: Steps,
+    distribution: Step<D>,
+    values: Decision<number, DqnActChannels>['channels'],
+  ): Decision<number, Q>['channels']
   /** Per-sample losses of a batch (targets computed outside the gradient) and what to report about them. */
   prepare(
     online: QParams,
@@ -181,13 +220,13 @@ export const selectLast = (x: Value, mask: Value): Value => {
   return reshape(matmul(x, expandDims(mask, -1)), [b, n])
 }
 
-export function distributionalAgent(
+export function distributionalAgent<Q extends PerStep<Q>, D>(
   name: string,
   env: Spaces,
   options: DqnOptions,
-  head: Head,
+  head: Head<Q, D>,
   extraConfig: Readonly<Record<string, Json>>,
-): Agent<DqnState, Obs, number> {
+): ObservableAgent<DqnState, Obs, number, DqnLearnChannels, Q> {
   const d = observationSize(env.observationSpace)
   const nA = actionCount(env.actionSpace, name)
   const gamma = options.gamma ?? 0.99
@@ -214,7 +253,9 @@ export function distributionalAgent(
   const betaSteps = per?.betaSteps ?? 10_000
   const n = options.nStep ?? 1
   const capacity = options.bufferSize ?? 10_000
-  const qOf = (p: QParams, obs: Obs, k?: Key): number[] => toFlat(head.q(p, rowsTensor([obs], d), k))
+  const qOf = (p: QParams, obs: Obs, k?: Key): number[] =>
+    toFlat(head.value(head.distribution(p, rowsTensor([obs], d), k)))
+  const explorationRate = (s: DqnState): number => (noisy ? 0 : epsilon(s.steps))
 
   const update = (s: DqnState, k: Key): DqnState => {
     const beta = Math.min(1, beta0 + (1 - beta0) * (s.steps / betaSteps))
@@ -268,7 +309,7 @@ export function distributionalAgent(
     }
   }
 
-  return {
+  return observableAgent<DqnState, Obs, number, DqnLearnChannels, Q>({
     name,
     config: {
       hidden: [...(options.hidden ?? [64, 64])],
@@ -305,12 +346,32 @@ export function distributionalAgent(
       tdError: 0,
       qValue: 0,
     }),
-    act: (s, obs, k) => {
-      if (noisy) return argmaxOf(qOf(s.params, obs, foldIn(k, 1)))
-      if ((uniform(foldIn(k, 0), []).data[0] ?? 1) < epsilon(s.steps))
-        return Math.min(nA - 1, Math.floor((uniform(foldIn(k, 2), []).data[0] ?? 0) * nA))
-      return argmaxOf(qOf(s.params, obs, head.stochastic ? foldIn(k, 1) : undefined))
+    channels: { learn: learnChannels, act: head.channels },
+    decide: (s, obs, k, step) => {
+      const eps = explorationRate(s)
+      const drawn = step('distribution', () =>
+        head.distribution(s.params, rowsTensor([obs], d), noisy || head.stochastic ? foldIn(k, 1) : undefined),
+      )
+      const values = step('values', () => toFlat(head.value(drawn())))
+      const explored = step('explored', () => !noisy && (uniform(foldIn(k, 0), []).data[0] ?? 1) < eps)
+      return {
+        // An exploring action takes no forward pass.
+        action: step('action', () =>
+          explored() ? Math.min(nA - 1, Math.floor((uniform(foldIn(k, 2), []).data[0] ?? 0) * nA)) : argmaxOf(values()),
+        ),
+        channels: head.behind(step, drawn, {
+          'act/values': step('act/values', () => fromVector(values())),
+          'act/probabilities': step('act/probabilities', () => fromVector(epsilonGreedyProbabilities(values(), eps))),
+          'act/explored': step('act/explored', () => Number(explored())),
+        }),
+      }
     },
+    report: (s): LearnReport<DqnLearnChannels> => ({
+      'learn/epsilon': () => explorationRate(s),
+      'learn/loss': () => s.loss,
+      'learn/td-error': () => s.tdError,
+      'learn/q-value': () => s.qValue,
+    }),
     greedy: (s, obs) => argmaxOf(qOf(s.params, obs)),
     learn: (s, t: Transition<Obs, number>, k) => {
       const acc = nStepAdd(s.nstep, t)
@@ -335,6 +396,6 @@ export function distributionalAgent(
       else if (next.steps % targetInterval === 0) next = { ...next, target: next.params }
       return next
     },
-    stats: (s) => ({ epsilon: noisy ? 0 : epsilon(s.steps), loss: s.loss, tdError: s.tdError, qValue: s.qValue }),
-  }
+    stats: (s) => ({ epsilon: explorationRate(s), loss: s.loss, tdError: s.tdError, qValue: s.qValue }),
+  })
 }

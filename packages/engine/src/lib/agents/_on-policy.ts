@@ -12,6 +12,7 @@ import type { GradientTransformation, ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import {
   categoricalPolicy,
+  type Decision,
   gaussianPolicy,
   minibatchIndices,
   type PolicyHead,
@@ -25,12 +26,14 @@ import {
   clip,
   exp,
   fromStorage,
+  fromVector,
   item,
   logSoftmax,
   mean,
   mul,
   primalOf,
   sliceAxis,
+  softmax,
   square,
   sub,
   sum,
@@ -39,6 +42,16 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
+import {
+  type ChannelFor,
+  type ChannelTable,
+  type RealSteps,
+  type Stepped,
+  type Steps,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../trace/index.ts'
 import {
   actionBox,
   actionCount,
@@ -76,6 +89,42 @@ export interface ActorCriticParams {
   readonly policy: Params
   readonly value: Params
   readonly cost?: Params
+}
+
+/**
+ * The distribution of one action of a policy: the probability of each action, or the mean and standard deviation of the
+ * Gaussian over a box action space (before any squashing).
+ */
+export type ActionDistribution =
+  | { readonly discrete: true; readonly probabilities: Tensor<'float64'> }
+  | { readonly discrete: false; readonly mean: Tensor<'float64'>; readonly std: Tensor<'float64'> }
+
+/** What lies behind an action of a policy agent: the distribution it was drawn from and the critic's value. */
+export interface PolicyActChannels {
+  readonly 'act/policy': Stepped<readonly ActionDistribution[]>
+  readonly 'act/value': RealSteps
+}
+
+const actionDistributionType = valueTypes.either(
+  'discrete',
+  valueTypes.record({ discrete: valueTypes.flag(), probabilities: valueTypes.float64(['actions']) }),
+  valueTypes.record({
+    discrete: valueTypes.flag(),
+    mean: valueTypes.float64(['actions']),
+    std: valueTypes.float64(['actions']),
+  }),
+)
+
+/** The declaration of an `act/policy` channel. */
+export const policyChannel: ChannelFor<Stepped<readonly ActionDistribution[]>> = stepChannel(
+  'the distribution the action is drawn from (a Gaussian: before any squashing)',
+  actionDistributionType,
+)
+
+/** The act channels of a policy agent. */
+export const policyActChannels: ChannelTable<PolicyActChannels> = {
+  'act/policy': policyChannel,
+  'act/value': stepChannels.real("the critic's value of the observation"),
 }
 
 /** A batch of policy distributions by their parameters. */
@@ -197,6 +246,28 @@ export function distRows(q: PolicyDist, rows: Tensor): PolicyDist {
   return q.kind === 'categorical'
     ? { kind: 'categorical', logits: take(q.logits, rows, 0) }
     : { kind: 'gaussian', mean: take(q.mean, rows, 0), logStd: take(q.logStd, rows, 0) }
+}
+
+/** The distribution of the single row of a batch, as a channel holds it. */
+export function actionDistribution(q: PolicyDist): ActionDistribution {
+  const row = (x: Value): Tensor<'float64'> => fromVector(toFlat(x))
+  return q.kind === 'categorical'
+    ? { discrete: true, probabilities: row(softmax(q.logits, -1)) }
+    : { discrete: false, mean: row(q.mean), std: row(exp(q.logStd)) }
+}
+
+/** The act channels of one decision of an actor-critic. */
+export function policyBehind(
+  net: ActorCritic,
+  params: ActorCriticParams,
+  observation: readonly number[],
+  step: Steps,
+): Decision<PolicyAction, PolicyActChannels>['channels'] {
+  const rows = (): Tensor => rowsTensor([observation], net.observationSize)
+  return {
+    'act/policy': step('act/policy', () => actionDistribution(net.dist(params.policy, rows()))),
+    'act/value': step('act/value', () => toFlat(net.value(params.value, rows()))[0] ?? 0),
+  }
 }
 
 /** The concrete (untraced) version of a distribution. */

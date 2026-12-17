@@ -11,8 +11,25 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { wasserstein1d } from '../optim/index.ts'
 import { foldIn, uniform } from '../random/index.ts'
-import type { Agent, EnvModel, Transition } from '../rl/index.ts'
-import { add, arange, div, full, item, toFlat, zeros } from '../tensor/index.ts'
+import {
+  type AgentChannels,
+  type Decision,
+  type EnvModel,
+  type LearnReport,
+  type ObservableAgent,
+  observableAgent,
+  type PerStep,
+  type Transition,
+} from '../rl/index.ts'
+import { add, arange, div, fromStorage, fromVector, full, item, type Tensor, toFlat, zeros } from '../tensor/index.ts'
+import {
+  type ChannelTable,
+  type RealSteps,
+  type Step,
+  type Steps,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import {
   filled,
   type StepSize,
@@ -215,9 +232,61 @@ export function returnDistribution(state: DistributionalTdState, s: number, a: n
   return readPair(state, s * state.nActions + a)
 }
 
-interface Learner<O> {
+/** What a learning step of {@link quantileTd} or {@link categoricalTd} can report beside the distributions. */
+export interface DistributionalTdLearnChannels {
+  readonly 'learn/td-error': RealSteps
+  readonly 'learn/values': TensorSteps
+}
+
+/** What a learning step of {@link quantileTd} can report: DistributionalTd's and every pair's quantiles. */
+export interface QuantileTdLearnChannels extends DistributionalTdLearnChannels {
+  readonly 'learn/quantiles': TensorSteps
+}
+
+/** What a learning step of {@link categoricalTd} can report: DistributionalTd's and every pair's probabilities. */
+export interface CategoricalTdLearnChannels extends DistributionalTdLearnChannels {
+  readonly 'learn/atom-probabilities': TensorSteps
+}
+
+/** What lies behind an action of {@link quantileTd} or {@link categoricalTd}, beside the distributions. */
+export interface DistributionalTdActChannels {
+  readonly 'act/probabilities': TensorSteps
+  readonly 'act/values': TensorSteps
+}
+
+/** What lies behind an action of {@link quantileTd}: the quantiles of each action in the state. */
+export interface QuantileTdActChannels extends DistributionalTdActChannels {
+  readonly 'act/quantiles': TensorSteps
+}
+
+/** What lies behind an action of {@link categoricalTd}: the atoms and each action's probabilities on them. */
+export interface CategoricalTdActChannels extends DistributionalTdActChannels {
+  readonly 'act/atoms': TensorSteps
+  readonly 'act/atom-probabilities': TensorSteps
+}
+
+const learnChannels: ChannelTable<DistributionalTdLearnChannels> = {
+  'learn/td-error': stepChannels.real('target mean minus the mean of the pair before the update'),
+  'learn/values': stepChannels.float64("the mean of every pair's distribution", 'states', 'actions'),
+}
+
+const actChannels: ChannelTable<DistributionalTdActChannels> = {
+  'act/probabilities': stepChannels.float64('the probability of each action under the behaviour policy', 'actions'),
+  'act/values': stepChannels.float64("the mean of each action's distribution in the state", 'actions'),
+}
+
+interface Learner<O, L, Q> {
   readonly name: string
   readonly kind: 'quantile' | 'categorical'
+  readonly channels: AgentChannels<L, Q>
+  /** The learn channels of a step: the shared ones and the table of every pair's row. */
+  report(values: LearnReport<DistributionalTdLearnChannels>, rows: () => Tensor<'float64'>): LearnReport<L>
+  /** The act channels of a decision: the shared ones and the rows of the state's actions. */
+  behind(
+    step: Steps,
+    values: Decision<number, DistributionalTdActChannels>['channels'],
+    rows: Step<Tensor<'float64'>>,
+  ): Decision<number, Q>['channels']
   readonly config: Json
   readonly grid: readonly number[]
   readonly mass: readonly number[]
@@ -233,7 +302,10 @@ interface Learner<O> {
   readonly options: DistributionalTdOptions<O>
 }
 
-function distributionalAgent<O>(env: TabularEnvLike<O>, learner: Learner<O>): Agent<DistributionalTdState, O, number> {
+function distributionalAgent<O, L extends PerStep<L>, Q extends PerStep<Q>>(
+  env: TabularEnvLike<O>,
+  learner: Learner<O, L, Q>,
+): ObservableAgent<DistributionalTdState, O, number, L, Q> {
   const o = learner.options
   const coding = tabularCoding(env, o, learner.name)
   const { nStates: nS, nActions: nA } = coding
@@ -250,7 +322,7 @@ function distributionalAgent<O>(env: TabularEnvLike<O>, learner: Learner<O>): Ag
     return code
   }
   const meanOfRow = (state: DistributionalTdState, i: number): number => readPair(state, i).mean()
-  return {
+  return observableAgent<DistributionalTdState, O, number, L, Q>({
     name: learner.name,
     config: {
       nStates: nS,
@@ -281,8 +353,33 @@ function distributionalAgent<O>(env: TabularEnvLike<O>, learner: Learner<O>): Ag
       }
       return { ...base, Q: filled(nS * nA, readPair(base, 0).mean()) }
     },
-    act: (_s, observation, k) =>
-      sampleIndex(behaviour(check(coding.encode(observation))), uniform(foldIn(k, 0), []).data[0] ?? 0),
+    channels: learner.channels,
+    decide: (s, observation, k, step) => {
+      const code = step('state', () => check(coding.encode(observation)))
+      const probabilities = step('probabilities', () => behaviour(code()))
+      const rows = step('rows', () =>
+        fromStorage(s.theta.slice(code() * nA * size, (code() + 1) * nA * size), [nA, size], 'float64'),
+      )
+      return {
+        action: step('action', () => sampleIndex(probabilities(), uniform(foldIn(k, 0), []).data[0] ?? 0)),
+        channels: learner.behind(
+          step,
+          {
+            'act/probabilities': step('act/probabilities', () => fromVector(probabilities())),
+            'act/values': step('act/values', () => fromVector(s.Q.slice(code() * nA, (code() + 1) * nA))),
+          },
+          rows,
+        ),
+      }
+    },
+    report: (s) =>
+      learner.report(
+        {
+          'learn/td-error': () => s.tdError,
+          'learn/values': () => fromStorage(s.Q.slice(), [nS, nA], 'float64'),
+        },
+        () => fromStorage(s.theta.slice(), [nS, nA, size], 'float64'),
+      ),
     greedy: (s, observation) => {
       const code = check(coding.encode(observation))
       let best = 0
@@ -321,7 +418,7 @@ function distributionalAgent<O>(env: TabularEnvLike<O>, learner: Learner<O>): Ag
       }
     },
     stats: (s) => ({ tdError: s.tdError }),
-  }
+  })
 }
 
 /**
@@ -351,15 +448,36 @@ function distributionalAgent<O>(env: TabularEnvLike<O>, learner: Learner<O>): Ag
 export function quantileTd<O>(
   env: TabularEnvLike<O>,
   options: QuantileTdOptions<O> = {},
-): Agent<DistributionalTdState, O, number> {
+): ObservableAgent<DistributionalTdState, O, number, QuantileTdLearnChannels, QuantileTdActChannels> {
   const n = options.levels ?? 32
   const levels: readonly number[] = typeof n === 'number' ? toFlat(div(add(arange(n), 0.5), n)) : n
   if (levels.length === 0 || levels.some((t, i) => !(t > 0 && t < 1) || (i > 0 && !(t > (levels[i - 1] ?? 0)))))
     throw new OmaiError('value', 'quantileTd: the levels must increase within (0, 1)')
   const mass = levelMasses(levels)
-  return distributionalAgent(env, {
+  return distributionalAgent<O, QuantileTdLearnChannels, QuantileTdActChannels>(env, {
     name: 'quantileTd',
     kind: 'quantile',
+    channels: {
+      learn: {
+        ...learnChannels,
+        'learn/quantiles': stepChannels.float64(
+          "every pair's quantile locations, as stored",
+          'states',
+          'actions',
+          'quantiles',
+        ),
+      },
+      act: {
+        ...actChannels,
+        'act/quantiles': stepChannels.float64(
+          "each action's quantile locations in the state, as stored",
+          'actions',
+          'quantiles',
+        ),
+      },
+    },
+    report: (values, rows) => ({ ...values, 'learn/quantiles': rows }),
+    behind: (step, values, rows) => ({ ...values, 'act/quantiles': step('act/quantiles', rows) }),
     config: { levels: levels.length },
     grid: levels,
     mass,
@@ -414,7 +532,7 @@ export function quantileTd<O>(
 export function categoricalTd<O>(
   env: TabularEnvLike<O>,
   options: CategoricalTdOptions<O> = {},
-): Agent<DistributionalTdState, O, number> {
+): ObservableAgent<DistributionalTdState, O, number, CategoricalTdLearnChannels, CategoricalTdActChannels> {
   const atoms = options.atoms ?? 51
   const vMin = options.vMin ?? -10
   const vMax = options.vMax ?? 10
@@ -425,9 +543,35 @@ export function categoricalTd<O>(
     unit[0] = 1
     return categoricalProjection([unit], [value], [0], vMin, vMax)[0] ?? unit
   }
-  return distributionalAgent(env, {
+  return distributionalAgent<O, CategoricalTdLearnChannels, CategoricalTdActChannels>(env, {
     name: 'categoricalTd',
     kind: 'categorical',
+    channels: {
+      learn: {
+        ...learnChannels,
+        'learn/atom-probabilities': stepChannels.float64(
+          "every pair's probabilities on the atoms",
+          'states',
+          'actions',
+          'atoms',
+        ),
+      },
+      act: {
+        ...actChannels,
+        'act/atoms': stepChannels.float64('the returns the probabilities sit on', 'atoms'),
+        'act/atom-probabilities': stepChannels.float64(
+          "each action's probabilities on the atoms in the state",
+          'actions',
+          'atoms',
+        ),
+      },
+    },
+    report: (values, rows) => ({ ...values, 'learn/atom-probabilities': rows }),
+    behind: (step, values, rows) => ({
+      ...values,
+      'act/atoms': step('act/atoms', () => fromVector(grid)),
+      'act/atom-probabilities': step('act/atom-probabilities', rows),
+    }),
     config: { atoms, vMin, vMax },
     grid,
     mass: [],

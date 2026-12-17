@@ -9,7 +9,7 @@
 import { type Json, linspaceNumbers, OmaiError } from '../base/index.ts'
 import { ndtr, ndtri } from '../numerics/special/index.ts'
 import { foldIn, type Key, key as makeKey, uniform } from '../random/index.ts'
-import type { Agent } from '../rl/index.ts'
+import type { ObservableAgent } from '../rl/index.ts'
 import {
   add,
   argmax,
@@ -17,12 +17,14 @@ import {
   cos,
   exp,
   fromStorage,
+  fromVector,
   logSoftmax,
   matmul,
   mean,
   mul,
   neg,
   oneHot,
+  primalOf,
   relu,
   repeat,
   reshape,
@@ -31,8 +33,10 @@ import {
   type Tensor,
   type TensorLike,
   toFlat,
+  transpose,
   type Value,
 } from '../tensor/index.ts'
+import { stepChannels, type TensorSteps } from '../trace/index.ts'
 import { actionCount, observationSize, rowsTensor, type Spaces, vectorTensor } from './_common.ts'
 import {
   asFloat,
@@ -43,8 +47,11 @@ import {
   scalarTensor,
   selectAtoms,
   selectLast,
+  valueActChannels,
 } from './_distributional.ts'
 import {
+  type DqnActChannels,
+  type DqnLearnChannels,
   type DqnOptions,
   type DqnState,
   type QNetwork,
@@ -293,7 +300,26 @@ export interface C51Options extends DqnOptions {
   readonly vMax?: number
 }
 
-function categoricalHead(env: Spaces, options: C51Options): { head: Head; net: QNetwork } {
+/** What lies behind an action of {@link c51} or {@link rainbow}: DQN's channels and the distributions on the atoms. */
+export interface CategoricalActChannels extends DqnActChannels {
+  readonly 'act/atoms': TensorSteps
+  readonly 'act/atom-probabilities': TensorSteps
+}
+
+/** What lies behind an action of {@link qrDqn}: DQN's channels and the quantiles of each action's return. */
+export interface QuantileActChannels extends DqnActChannels {
+  readonly 'act/quantiles': TensorSteps
+}
+
+/** What lies behind an action of {@link iqn}: DQN's channels, the fractions drawn and the quantiles at them. */
+export interface ImplicitQuantileActChannels extends QuantileActChannels {
+  readonly 'act/fractions': TensorSteps
+}
+
+function categoricalHead(
+  env: Spaces,
+  options: C51Options,
+): { head: Head<CategoricalActChannels, Value>; net: QNetwork } {
   const d = observationSize(env.observationSpace)
   const nA = actionCount(env.actionSpace, 'c51')
   const atoms = options.atoms ?? 51
@@ -305,10 +331,28 @@ function categoricalHead(env: Spaces, options: C51Options): { head: Head; net: Q
   const noisy = options.noisy ?? false
   const probs = (p: QParams, x: Value, k?: Key): Value => softmax(net.apply(p, x, k), -1)
   const q = (p: QParams, x: Value, k?: Key): Value => matmul(probs(p, x, k), z)
-  const head: Head = {
+  const head: Head<CategoricalActChannels, Value> = {
     params: net.params,
     stochastic: noisy,
-    q,
+    distribution: probs,
+    value: (p) => matmul(p, z),
+    channels: {
+      ...valueActChannels,
+      'act/atoms': stepChannels.float64('the returns the probabilities sit on', 'atoms'),
+      'act/atom-probabilities': stepChannels.float64(
+        "the probability of each atom in each action's return",
+        'actions',
+        'atoms',
+      ),
+    },
+    behind: (step, drawn, values) => ({
+      ...values,
+      'act/atoms': step('act/atoms', () => fromVector(support)),
+      'act/atom-probabilities': step(
+        'act/atom-probabilities',
+        () => primalOf(reshape(drawn(), [nA, atoms])) as Tensor<'float64'>,
+      ),
+    }),
     prepare: (online, target, batch, k) => {
       const nk = (j: number): Key | undefined => (noisy ? foldIn(k, j) : undefined)
       const pNext = probs(target, batch.next, nk(0))
@@ -365,7 +409,10 @@ function categoricalHead(env: Spaces, options: C51Options): { head: Head; net: Q
  * c51(cartPole.create(), { atoms: 11, vMin: 0, vMax: 100 }).name // => 'c51'
  * ```
  */
-export function c51(env: Spaces, options: C51Options = {}): Agent<DistributionalState, readonly number[], number> {
+export function c51(
+  env: Spaces,
+  options: C51Options = {},
+): ObservableAgent<DistributionalState, readonly number[], number, DqnLearnChannels, CategoricalActChannels> {
   const { head } = categoricalHead(env, options)
   return distributionalAgent('c51', env, options, head, {
     atoms: options.atoms ?? 51,
@@ -397,7 +444,7 @@ export type RainbowOptions = C51Options
 export function rainbow(
   env: Spaces,
   options: RainbowOptions = {},
-): Agent<DistributionalState, readonly number[], number> {
+): ObservableAgent<DistributionalState, readonly number[], number, DqnLearnChannels, CategoricalActChannels> {
   const full: C51Options = {
     double: true,
     dueling: true,
@@ -482,7 +529,10 @@ function quantileNet(env: Spaces, options: QrDqnOptions): QNetwork {
  * qrDqn(cartPole.create(), { quantiles: 8 }).config['quantiles'] // => 8
  * ```
  */
-export function qrDqn(env: Spaces, options: QrDqnOptions = {}): Agent<DistributionalState, readonly number[], number> {
+export function qrDqn(
+  env: Spaces,
+  options: QrDqnOptions = {},
+): ObservableAgent<DistributionalState, readonly number[], number, DqnLearnChannels, QuantileActChannels> {
   const nA = actionCount(env.actionSpace, 'qrDqn')
   const N = options.quantiles ?? 200
   const kappa = options.kappa ?? 1
@@ -490,10 +540,23 @@ export function qrDqn(env: Spaces, options: QrDqnOptions = {}): Agent<Distributi
   const taus = vectorTensor(Array.from({ length: N }, (_, i) => (2 * i + 1) / (2 * N)))
   const noisy = options.noisy ?? false
   const q = (p: QParams, x: Value, k?: Key): Value => mean(net.apply(p, x, k), -1)
-  const head: Head = {
+  const head: Head<QuantileActChannels, Value> = {
     params: net.params,
     stochastic: noisy,
-    q,
+    distribution: (p, x, k) => net.apply(p, x, k),
+    value: (zs) => mean(zs, -1),
+    channels: {
+      ...valueActChannels,
+      'act/quantiles': stepChannels.float64(
+        "the quantiles of each action's return at the fractions (2i + 1) / 2N",
+        'actions',
+        'quantiles',
+      ),
+    },
+    behind: (step, drawn, values) => ({
+      ...values,
+      'act/quantiles': step('act/quantiles', () => primalOf(reshape(drawn(), [nA, N])) as Tensor<'float64'>),
+    }),
     prepare: (online, target, batch, k) => {
       const nk = (j: number): Key | undefined => (noisy ? foldIn(k, j) : undefined)
       const zNext = net.apply(target, batch.next, nk(0))
@@ -583,7 +646,10 @@ export interface IqnOptions extends Omit<DqnOptions, 'dueling' | 'noisy' | 'sigm
  * iqn(cartPole.create(), { distortion: { kind: 'cvar', eta: 0.25 } }).name // => 'iqn'
  * ```
  */
-export function iqn(env: Spaces, options: IqnOptions = {}): Agent<DistributionalState, readonly number[], number> {
+export function iqn(
+  env: Spaces,
+  options: IqnOptions = {},
+): ObservableAgent<DistributionalState, readonly number[], number, DqnLearnChannels, ImplicitQuantileActChannels> {
   const d = observationSize(env.observationSpace)
   const nA = actionCount(env.actionSpace, 'iqn')
   const N = options.quantiles ?? 64
@@ -612,10 +678,31 @@ export function iqn(env: Spaces, options: IqnOptions = {}): Agent<Distributional
     return fromStorage(Float64Array.from(beta(u)), [rows, K], 'float64')
   }
   const q = (p: QParams, x: Value, k?: Key): Value => mean(net.apply(p, x, fractions(x.shape[0] ?? 1, k)), 1)
-  const head: Head = {
+  const head: Head<ImplicitQuantileActChannels, { readonly quantiles: Value; readonly fractions: Tensor }> = {
     params: net.params,
     stochastic: true,
-    q,
+    distribution: (p, x, k) => {
+      const drawn = fractions(x.shape[0] ?? 1, k)
+      return { quantiles: net.apply(p, x, drawn), fractions: drawn }
+    },
+    value: (drawn) => mean(drawn.quantiles, 1),
+    channels: {
+      ...valueActChannels,
+      'act/fractions': stepChannels.float64(
+        'the fractions the quantiles are read at, after the distortion',
+        'quantiles',
+      ),
+      'act/quantiles': stepChannels.float64("the quantiles of each action's return", 'actions', 'quantiles'),
+    },
+    behind: (step, drawn, values) => ({
+      ...values,
+      'act/fractions': step('act/fractions', () => primalOf(reshape(drawn().fractions, [K])) as Tensor<'float64'>),
+      // The network gives fractions by actions.
+      'act/quantiles': step(
+        'act/quantiles',
+        () => primalOf(transpose(reshape(drawn().quantiles, [K, nA]), [1, 0])) as Tensor<'float64'>,
+      ),
+    }),
     prepare: (online, target, batch, k) => {
       const B = batch.size
       const best = oneHot(argmax(q(options.double === true ? online : target, batch.next, foldIn(k, 0)), -1), nA)
