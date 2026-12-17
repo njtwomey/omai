@@ -98,12 +98,16 @@ interface Plan {
  * the session's log, so that it is checked, scheduled and numbered as the base's own paths are. The loop numbers what
  * its callbacks write by the step it is at after the update; the session numbers a step's record by the step itself.
  */
-function observing(ctx: StepContext<TrainerPath>, families: readonly string[]): StepContext<TrainerPath> {
+function observing(
+  ctx: StepContext<TrainerPath>,
+  families: readonly string[],
+  keep: (name: string) => boolean,
+): StepContext<TrainerPath> {
   const run: RunHandle = {
     ...ctx.run,
     metric: (step, name, value) => {
       if (!families.some((family) => name.startsWith(family))) ctx.run.metric(step, name, value)
-      else if (ctx.wants(name as TrainerPath)) ctx.log(name as TrainerPath, value)
+      else if (keep(name) && ctx.wants(name as TrainerPath)) ctx.log(name as TrainerPath, value)
     },
   }
   return { ...ctx, run }
@@ -179,6 +183,7 @@ export function defineTrainer<H extends object, K extends string = string>(
     const callbacks = [...(settings.callbacks ?? []), ...(observed?.callbacks ?? [])]
     // Under what the observers write: `updateRatio/` for the family `updateRatio/*`.
     const families = (observed?.families ?? []).map((family) => family.slice(0, -1))
+    const keep = observed?.keep ?? (() => true)
     const inner = fitAlgorithm(model, rows, {
       loss,
       ...(phases === undefined
@@ -220,7 +225,7 @@ export function defineTrainer<H extends object, K extends string = string>(
         let used = rateAt(s)
         for (let i = 0; i < todo && (i === 0 || inner.done?.(st, ctx.t) === undefined); i++) {
           used = rateAt(st)
-          st = inner.step(st, families.length === 0 ? ctx : observing(ctx, families))
+          st = inner.step(st, families.length === 0 ? ctx : observing(ctx, families, keep))
           sum += st.loss
         }
         ctx.log('train/loss', todo > 1 ? sum / todo : st.loss)

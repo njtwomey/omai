@@ -10,7 +10,7 @@
  * @index structure Observable trainer base: network training with typed, opt-in channels.
  */
 
-import type { Json } from '../../base/index.ts'
+import { type Json, OmaiError } from '../../base/index.ts'
 import {
   activationLogger,
   type Callback,
@@ -21,13 +21,14 @@ import {
   type TrainState,
   updateLogger,
 } from '../../nn/index.ts'
-import { asTensor, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { asTensor, type Tensor, type TensorLike, toFlat, treePaths } from '../../tensor/index.ts'
 import {
   type ChannelChoices,
   type ChannelTable,
   type Contract,
   channelLogs,
   channelSources,
+  matchesPath,
   observedOn,
   onlyWhen,
   type RealSteps,
@@ -119,6 +120,75 @@ const outputSites = (model: Module): ReadonlyMap<string, string> => {
       visit(part, path === '' ? n : `${path}.${n}`)
   }
   visit(model, '')
+  return out
+}
+
+/**
+ * What a fit can measure at a site: the norm of a parameter's gradient, the norm of its update, that norm over the
+ * parameter's, or the share of exact zeros in a layer's output (the dead units of a ReLU).
+ */
+export type SiteMeasure = 'gradNorm' | 'updateNorm' | 'updateRatio' | 'zeros'
+
+/**
+ * Which sites of a network a fit records, by name pattern, for `fit(data, { sites })`. A parameter's site is its path
+ * (`0.weight`, `layers.0.ffn_norm.weight`), a layer output's its path and kind (`1.relu`). `*` stands for one part of
+ * a name and `**` for any number, and a part ending in `*` for any that begins so.
+ *
+ * @index structure Which network sites a fit records, chosen by name pattern.
+ * @example
+ * ```ts
+ * import { mlpClassifier, type SiteRequest } from 'omai-engine/learn'
+ * const sites: SiteRequest = { '*.weight': ['gradNorm', 'updateRatio'], '*.relu': ['zeros'] }
+ * const data = { x: [[0, 0], [1, 1], [0, 1], [1, 0]], y: [0, 1, 0, 1] }
+ * const fitted = mlpClassifier({ hidden: [3], epochs: 2 }).fit(data, { sites })
+ * Object.keys(fitted.observed) // => ['gradNorm/*', 'updateRatio/*', 'activation_zeros/*']
+ * ```
+ */
+export type SiteRequest = Readonly<Record<string, readonly SiteMeasure[]>>
+
+/** The fit channel each measure is read from. */
+interface SiteChannel {
+  readonly gradNorm: 'gradNorm/*'
+  readonly updateNorm: 'updateNorm/*'
+  readonly updateRatio: 'updateRatio/*'
+  readonly zeros: 'activation_zeros/*'
+}
+
+const SITE_CHANNELS: SiteChannel = {
+  gradNorm: 'gradNorm/*',
+  updateNorm: 'updateNorm/*',
+  updateRatio: 'updateRatio/*',
+  zeros: 'activation_zeros/*',
+}
+
+/**
+ * The fit channels switched on when the sites `R` are asked for too. A request typed only as {@link SiteRequest} may
+ * switch any of them on, so each of those is possibly `undefined`.
+ */
+export type WithSites<FC, R extends SiteRequest> = [FC] extends ['all']
+  ? FC
+  : FC & {
+      readonly [M in string extends keyof R ? SiteMeasure : R[keyof R][number] as SiteChannel[M]]: //
+      string extends keyof R ? boolean : true
+    }
+
+/** The names a request lets through, as `<family>/<site>`; a measure whose pattern matches no site of it is refused. */
+function siteNames(model: Module, request: SiteRequest, who: string): ReadonlySet<string> {
+  const parameters = Object.keys(treePaths(model.params))
+  const sites = outputSites(model)
+  const outputs = model.tapNames().flatMap((tapped) => sites.get(tapped) ?? [])
+  const out = new Set<string>()
+  for (const [pattern, measures] of Object.entries(request))
+    for (const measure of measures) {
+      const known = measure === 'zeros' ? outputs : parameters
+      const matched = known.filter((s) => matchesPath(pattern.replaceAll('.', '/'), s.replaceAll('.', '/')))
+      if (matched.length === 0)
+        throw new OmaiError(
+          'value',
+          `${who}: no site for '${measure}' matches '${pattern}' (its sites are ${known.join(', ')})`,
+        )
+      for (const site of matched) out.add(`${SITE_CHANNELS[measure].slice(0, -1)}${site}`)
+    }
   return out
 }
 
@@ -238,6 +308,15 @@ export interface ObservableTrainerEstimator<
     readonly fit?: WrittenChoices<U, F & StandardChannels>
     readonly predict?: WrittenChoices<W, Q & StandardChannels>
   }): ObservableTrainerEstimator<H, K, B, A, F, Q, U, W>
+  /**
+   * Fit, recording at the sites asked for by name too: the channel of each measure asked for is in `observed`, with
+   * the sites its patterns match and no others, unless `withObservables` already switched all of it on. A pattern that
+   * matches no site is an error that lists them.
+   */
+  fit<const R extends SiteRequest>(
+    data: LearnData,
+    options: FitOptions & { readonly sites: R },
+  ): ObservableTrainerFitted<B, A, F, Q, WithSites<FC, R>, C>
   fit(data: LearnData, options?: FitOptions): ObservableTrainerFitted<B, A, F, Q, FC, C>
   revive(params: Json): ObservableTrainerFitted<B, A, F, Q, FC, C>
   // Said again with this model's fitted value, so a wrapper infers the fitted type with its channels.
@@ -295,11 +374,40 @@ export function observableTrainer<H extends object, K extends string, B, A, F, Q
   hyper: H = p.defaults,
   choices: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> } = {},
 ): ObservableTrainerEstimator<H, K, B, A, F, Q, FC, C> {
+  return trainerWith<H, K, B, A, F, Q, FC, C>(p, hyper, choices)
+}
+
+/** {@link observableTrainer}, recording too at the sites one fit asks for. */
+function trainerWith<H extends object, K extends string, B, A, F, Q, FC, C>(
+  p: ObservableTrainerParticular<H, K, F, Q>,
+  hyper: H,
+  choices: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> },
+  sites?: SiteRequest,
+): ObservableTrainerEstimator<H, K, B, A, F, Q, FC, C> {
   const tables = withStandard(p.channels)
   type FitChoices = ChannelChoices<F & StandardChannels> | undefined
   type PredictChoices = ChannelChoices<Q & StandardChannels> | undefined
   const predictChosen = choices.predict as unknown as PredictChoices
-  const chosen = fitChoice(tables.fit, choices.fit as unknown as FitChoices, p.name)
+  const asked = choices.fit as unknown as FitChoices
+  // What `withObservables` switched on is recorded at every site; what only the sites ask for, at those they match.
+  const switched = fitChoice(tables.fit, asked, p.name)
+  const added = [...new Set(Object.values(sites ?? {}).flat())].map((measure) => {
+    const family = SITE_CHANNELS[measure]
+    if (family === undefined) throw new OmaiError('value', `${p.name}: there is no site measure '${measure}'`)
+    return family
+  })
+  const chosen = added.every((family) => switched.names.includes(family as keyof F & string))
+    ? switched
+    : fitChoice(
+        tables.fit,
+        { ...(asked as object), ...Object.fromEntries(added.map((family) => [family, true])) } as FitChoices,
+        p.name,
+      )
+  const kept = (model: Module): ((name: string) => boolean) => {
+    const whole = switched.names.filter((n) => BY_CALLBACK.includes(n)).map((n) => n.slice(0, -1))
+    const matched = siteNames(model, sites as SiteRequest, p.name)
+    return (name) => matched.has(name) || whole.some((family) => name.startsWith(family))
+  }
   // A wrong predict choice is refused here, when the model is made, not at its first query.
   channelLogs(tables.predict, predictChosen, p.name)
   type Chained = (x: TensorLike, step: Steps) => PredictChain<A, Q>
@@ -333,6 +441,7 @@ export function observableTrainer<H extends object, K extends string, B, A, F, Q
       observers: (model) => ({
         callbacks: loopCallbacks(model, chosen.names),
         families: BY_CALLBACK.filter((family) => chosen.names.includes(family as keyof F & string)),
+        ...(sites === undefined ? {} : { keep: kept(model) }),
       }),
       // The base declares the `eval/` paths itself when there are validation rows, so a run without them declares one
       // only when its channel is switched on, as for what the loop's callbacks write: the run's header stays what it
@@ -372,7 +481,11 @@ export function observableTrainer<H extends object, K extends string, B, A, F, Q
     channels: listing(tables),
     withObservables: (next: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> }) =>
       observableTrainer(p, hyper, next),
-    fit: (data: LearnData, options: FitOptions = {}) => {
+    fit: (data: LearnData, options: FitOptions & { readonly sites?: SiteRequest } = {}): unknown => {
+      if (options.sites !== undefined) {
+        const { sites: at, ...rest } = options
+        return trainerWith<H, K, B, A, F, Q, FC, C>(p, hyper, choices, at).fit(data, rest)
+      }
       const given: FitOptions = withLogs(options)
       const fitted = base.fit(data, given)
       const logs = chosen.readUnder(given.logs ?? 'defaults')

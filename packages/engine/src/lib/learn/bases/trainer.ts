@@ -147,7 +147,12 @@ export interface TrainerParticular<H extends object, K extends string = string> 
    * paths (`updateRatio/*`) they write: what they write there is logged at the session's own step, as the base's paths
    * are. How the observable base writes what is switched on.
    */
-  observers?(model: Module): { readonly callbacks: readonly Callback[]; readonly families: readonly string[] }
+  observers?(model: Module): {
+    readonly callbacks: readonly Callback[]
+    readonly families: readonly string[]
+    /** Which of the names under those families are written (default all). */
+    readonly keep?: (name: string) => boolean
+  }
   /** What the state can tell beyond the standard paths. */
   contract?(data: LearnData, hyper: H): Contract<TrainState, K>
   records?(state: TrainState, data: LearnData, hyper: H): readonly Exposition[]
