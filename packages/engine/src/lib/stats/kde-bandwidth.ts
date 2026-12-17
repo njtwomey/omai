@@ -10,11 +10,15 @@ import { cdist } from '../numerics/geometry/index.ts'
 import { cholesky, solveTriangular } from '../numerics/linalg/index.ts'
 import {
   asTensor,
+  diagonal,
+  expandDims,
   eye,
-  fromStorage,
+  item,
+  log,
   logsumexp,
   matmul,
   mean,
+  min,
   mul,
   sub,
   sum,
@@ -54,10 +58,9 @@ export interface KdeRows {
 
 /** The values as a matrix of rows; a vector is one variable. */
 function matrixOf(who: string, x: TensorLike): Tensor<'float64'> {
-  const t = asTensor(x)
-  const [n = 0, d = 1] = t.shape
+  const t = asTensor(x, 'float64')
   if (t.shape.length < 1 || t.shape.length > 2) throw new OmaiError('shape', `${who}: rows must be [n] or [n, d]`)
-  return fromStorage(Float64Array.from(toFlat(t)), [n, d], 'float64') as Tensor<'float64'>
+  return (t.shape.length === 1 ? expandDims(t, 1) : t) as Tensor<'float64'>
 }
 
 /**
@@ -84,13 +87,13 @@ export function kdeRows(x: TensorLike): KdeRows {
   } catch {
     throw new OmaiError('singular', 'kdeRows: the data covariance is singular')
   }
-  const diagonal = Array.from({ length: d }, (_, j) => toFlat(factor)[j * d + j] as number)
-  if (!diagonal.every((v) => v > 0)) throw new OmaiError('singular', 'kdeRows: the data covariance is singular')
+  const spread = diagonal(factor) as Tensor
+  if (!((item(min(spread)) as number) > 0)) throw new OmaiError('singular', 'kdeRows: the data covariance is singular')
   const transform = swapaxes(solveTriangular(factor, eye(d), { lower: true }) as Tensor, 0, 1) as Tensor
   return {
     points: matmul(data, transform) as Tensor,
     transform,
-    halfLogDet: diagonal.reduce((s, v) => s + Math.log(v), 0),
+    halfLogDet: item(sum(log(spread))) as number,
     n,
     d,
   }
