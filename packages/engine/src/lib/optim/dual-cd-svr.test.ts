@@ -46,6 +46,16 @@ describe('linearSvrDualCd', () => {
     expect(wide.converged).toBe(true)
   })
 
+  it('solves a hard tube (an infinite penalty), whose primal is infinite while a point is outside it', () => {
+    const x = [[0], [1], [2], [3]]
+    const y = [0, 1, 2.05, 3]
+    const r = linearSvrDualCd(x, y, Number.POSITIVE_INFINITY, { epsilon: 0.2 })
+    expect(r.status).toBe('converged')
+    const large = linearSvrDualCd(x, y, 1e8, { epsilon: 0.2 })
+    expect(r.coef[0]).toBeCloseTo(large.coef[0] ?? Number.NaN, 4)
+    expect(r.intercept).toBeCloseTo(large.intercept, 4)
+  })
+
   it('row weights multiply C: weight 2 equals a repeated row; resuming from a checkpoint reproduces the run', () => {
     const { x, y } = data(3, 30)
     const w = y.map((_, i) => (i % 4 === 0 ? 2 : 1))

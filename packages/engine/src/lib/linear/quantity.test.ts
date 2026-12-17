@@ -25,7 +25,11 @@ const declared = (algorithm: { readonly schema?: TraceSchema }, quantity: Metric
 
 describe('the quantities the linear estimators declare', () => {
   it('the evidence of the Bayesian models is tagged, in the schema and in the contract', () => {
-    expect(declared(maximiseEvidenceAlgorithm(design, { alpha: 1, beta: 1 }), 'evidence')).toEqual(['logEvidence'])
+    // The run records the number twice, as the metric of a step and on the contract's path, and declares both.
+    expect(declared(maximiseEvidenceAlgorithm(design, { alpha: 1, beta: 1 }), 'evidence')).toEqual([
+      'logEvidence',
+      'evidence/logEvidence',
+    ])
     expect(metricsOfQuantity(contractSchema(evidenceContract), 'evidence')).toEqual(['evidence/logEvidence'])
     expect(metricsOfQuantity(contractSchema(bayesianOnlineContract), 'evidence')).toEqual(['blr/log-evidence'])
     const batch = bayesianLinearAlgorithm(design, { alpha: 1, beta: 25 }, [0, 1, 2])

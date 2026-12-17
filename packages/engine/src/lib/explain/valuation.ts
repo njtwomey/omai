@@ -19,7 +19,6 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
-  divergedIfNotFinite,
   type RealSteps,
   runAlgorithm,
   stateFromJson,
@@ -279,9 +278,9 @@ function dataShapleyRun(
       logShapley(ctx, next, marginal)
       return next
     },
-    done: (s) => (s.count >= nPerm ? (divergedIfNotFinite(s.sum) ?? 'completed') : undefined),
+    done: (s) => (s.count >= nPerm ? (s.sum.some(Number.isNaN) ? 'diverged' : 'completed') : undefined),
     reason: (_s, _t, status) =>
-      status === 'diverged' ? 'a marginal contribution is not finite' : 'every order has been sampled',
+      status === 'diverged' ? 'a marginal contribution is not a number' : 'every order has been sampled',
     observe: (s) => ({ metrics: { permutations: s.count } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ShapleyState,

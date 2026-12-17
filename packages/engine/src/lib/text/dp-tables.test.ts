@@ -77,6 +77,21 @@ describe('dpAlgorithm', () => {
   })
 })
 
+describe('a weight that forbids an operation', () => {
+  it('ends converged with an infinite cost when no edit sequence exists', () => {
+    const run = runAlgorithm(dpAlgorithm('abcd', 'ab', { weights: { deletion: Number.POSITIVE_INFINITY } }), {
+      maxSteps: 20,
+    })
+    expect(run.status).toBe('converged')
+    expect(run.state.table[run.state.table.length - 1]).toBe(Number.POSITIVE_INFINITY)
+  })
+
+  it('ends diverged when a weight is not a number', () => {
+    const run = runAlgorithm(dpAlgorithm('abcd', 'abx', { weights: { substitution: Number.NaN } }), { maxSteps: 20 })
+    expect(run.status).toBe('diverged')
+  })
+})
+
 describe('dpKinds', () => {
   it('names the tables and builds options', () => {
     expect(dpKinds.names).toEqual(['levenshtein', 'lcs', 'edit-counts', 'sellers'])

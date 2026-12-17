@@ -13,23 +13,23 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - function `beliefValue`: The value of a belief under alpha vectors and the maximising vector. `src/lib/rl/pomdp.ts:253` `omai-engine/rl`
 - function `episodeCurve`: Mean episode return per bin of environment steps, a shared grid. `src/lib/rl/evaluation.ts:580` `omai-engine/rl`
 - function `evaluateNonStationaryPolicy`: Exact value of a step-dependent policy over its horizon. `src/lib/rl/finite-horizon.ts:111` `omai-engine/rl`
-- function `evaluatePolicy`: Evaluate a policy over episodes. `src/lib/rl/rollout.ts:137` `omai-engine/rl`
+- function `evaluatePolicy`: Evaluate a policy over episodes. `src/lib/rl/rollout.ts:142` `omai-engine/rl`
 - function `finiteHorizonValueIteration`: Backward induction over a finite horizon, step-dependent policy and values. `src/lib/rl/finite-horizon.ts:64` `omai-engine/rl`
-- function `fittedQIteration`: Fitted Q iteration: a greedy policy from logged transitions, any regressor. `src/lib/rl/off-policy.ts:654` `omai-engine/rl`
+- function `fittedQIteration`: Fitted Q iteration: a greedy policy from logged transitions, any regressor. `src/lib/rl/off-policy.ts:667` `omai-engine/rl`
 - function `gae`: Generalised advantage estimation. `src/lib/rl/returns.ts:215` `omai-engine/rl`
 - function `gpi`: Generalised policy improvement over successor features of several policies. `src/lib/rl/successor.ts:201` `omai-engine/rl`
 - function `lagrangeStep`: One Lagrange multiplier update from a measured cost. `src/lib/rl/constrained.ts:186` `omai-engine/rl`
 - function `make`: Make an environment by name with wrappers, like gymnasium.make. `src/lib/rl/gym.ts:74` `omai-engine/rl`
 - function `mdpFromCounts`: The empirical MDP of a transition count table. `src/lib/rl/counts.ts:195` `omai-engine/rl`
 - function `perDecisionIs`: Per-decision importance sampling estimate of a policy's return from logged trajectories. `src/lib/rl/off-policy-sequential.ts:165` `omai-engine/rl`
-- function `pointBasedValueIteration`: Point-based POMDP value iteration; returns the alpha vectors. `src/lib/rl/pomdp.ts:676` `omai-engine/rl`
+- function `pointBasedValueIteration`: Point-based POMDP value iteration; returns the alpha vectors. `src/lib/rl/pomdp.ts:689` `omai-engine/rl`
 - function `pomdpValueIteration`: Exact finite-horizon POMDP value iteration; returns the alpha-vector layers. `src/lib/rl/pomdp.ts:548` `omai-engine/rl`
 - function `potentialShaping`: Policy-invariant potential-based reward shaping as an environment wrapper. `src/lib/rl/wrappers.ts:637` `omai-engine/rl`
-- function `predictorOf`: Wrap a fitted estimator as a predictor for fitted Q methods. `src/lib/rl/off-policy.ts:434` `omai-engine/rl`
+- function `predictorOf`: Wrap a fitted estimator as a predictor for fitted Q methods. `src/lib/rl/off-policy.ts:439` `omai-engine/rl`
 - function `rmaxMdp`: R-max optimistic model built from transition counts. `src/lib/rl/counts.ts:254` `omai-engine/rl`
 - function `samplePosteriorMdp`: One MDP drawn from the posterior of a transition count table. `src/lib/rl/counts.ts:320` `omai-engine/rl`
 - function `sequentialDoublyRobust`: Sequential doubly robust estimate of a policy's return from logged trajectories. `src/lib/rl/off-policy-sequential.ts:244` `omai-engine/rl`
-- function `simulatePomdp`: Rollout of a POMDP policy with its beliefs. `src/lib/rl/pomdp.ts:724` `omai-engine/rl`
+- function `simulatePomdp`: Rollout of a POMDP policy with its beliefs. `src/lib/rl/pomdp.ts:737` `omai-engine/rl`
 - function `solveConstrainedMdp`: Optimal randomised policy of a constrained tabular MDP by linear programming. `src/lib/rl/constrained.ts:104` `omai-engine/rl`
 - function `successorFeatures`: Successor features of a policy, M times the state features. `src/lib/rl/successor.ts:133` `omai-engine/rl`
 - function `successorMatrix`: Exact successor matrix of a policy on a tabular MDP. `src/lib/rl/successor.ts:102` `omai-engine/rl`
@@ -41,8 +41,8 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - function `valueIteration`: Exact value iteration on a tabular MDP. `src/lib/rl/mdp.ts:328` `omai-engine/rl`
 - function `weightedPerDecisionIs`: Weighted per-decision importance sampling estimate from logged trajectories. `src/lib/rl/off-policy-sequential.ts:197` `omai-engine/rl`
 
-- algorithm `cemPlannerAlgorithm`: Cross-entropy method planning over action sequences. `src/lib/rl/planning.ts:635` `omai-engine/rl`
-- algorithm `fittedQEvaluationAlgorithm`: Fitted Q off-policy evaluation. `src/lib/rl/off-policy.ts:485` `omai-engine/rl`
+- algorithm `cemPlannerAlgorithm`: Cross-entropy method planning over action sequences. `src/lib/rl/planning.ts:666` `omai-engine/rl`
+- algorithm `fittedQEvaluationAlgorithm`: Fitted Q off-policy evaluation. `src/lib/rl/off-policy.ts:490` `omai-engine/rl`
 - algorithm `modifiedPolicyIterationAlgorithm`: Modified policy iteration: greedy improvement then m warm-started sweeps. `src/lib/rl/mdp.ts:718` `omai-engine/rl`
 - algorithm `pointBasedValueIterationAlgorithm`: Point-based POMDP value iteration over a fixed set of beliefs. `src/lib/rl/pomdp.ts:615` `omai-engine/rl`
 - algorithm `policyEvaluationAlgorithm`: Iterative policy evaluation. `src/lib/rl/mdp.ts:450` `omai-engine/rl`
@@ -50,8 +50,8 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - algorithm `pomdpValueIterationAlgorithm`: Exact POMDP value iteration over alpha vectors with incremental pruning. `src/lib/rl/pomdp.ts:491` `omai-engine/rl`
 - algorithm `primalDualPolicyGradientAlgorithm`: Primal-dual policy gradient on a tabular constrained MDP, exact values. `src/lib/rl/constrained.ts:283` `omai-engine/rl`
 - algorithm `rolloutAlgorithm`: Run a policy in an environment. `src/lib/rl/rollout.ts:51` `omai-engine/rl`
-- algorithm `rolloutPlannerAlgorithm`: Monte Carlo rollout planning. `src/lib/rl/planning.ts:460` `omai-engine/rl`
-- algorithm `tabularFqeAlgorithm`: Tabular fitted Q evaluation. `src/lib/rl/off-policy.ts:300` `omai-engine/rl`
+- algorithm `rolloutPlannerAlgorithm`: Monte Carlo rollout planning. `src/lib/rl/planning.ts:475` `omai-engine/rl`
+- algorithm `tabularFqeAlgorithm`: Tabular fitted Q evaluation. `src/lib/rl/off-policy.ts:301` `omai-engine/rl`
 - algorithm `trainingAlgorithm`: The RL training loop: act, step, learn, evaluate. `src/lib/rl/training.ts:287` `omai-engine/rl`
 - algorithm `valueIterationAlgorithm`: Value iteration, one sweep per step. `src/lib/rl/mdp.ts:258` `omai-engine/rl`
 

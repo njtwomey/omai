@@ -146,6 +146,28 @@ describe('stepBeamSearch', () => {
     expect(run.state.frontier[0]?.state).toBe(4)
   })
 
+  it('carries on past one candidate with no score, and ends diverged only when none has one', () => {
+    const run = (score: (s: number) => number) =>
+      runAlgorithm(
+        stepBeamSearchAlgorithm(0, {
+          expand: (s, count) => toFlat(add(arange(count), s * 10 + 1)),
+          score,
+          width: 2,
+          branching: 5,
+          depth: 3,
+        }),
+        { maxSteps: 3, seed: 0 },
+      )
+    // State 1 has no score; a tie by the sort, it leads the first frontier and its children overtake it.
+    const one = run((s) => (s === 1 ? Number.NaN : s % 10))
+    expect(one.status).toBe('completed')
+    expect(one.state.step).toBe(3)
+    expect(one.state.frontier.map((l) => l.state)).toEqual([155, 955])
+    const none = run(() => Number.NaN)
+    expect(none.status).toBe('diverged')
+    expect(none.state.step).toBe(1)
+  })
+
   it('refuses a width, branching or depth that is not an integer in range', () => {
     const base = { expand: () => [], score: () => 0, width: 1, branching: 1, depth: 1 }
     expect(() => stepBeamSearch(0, { ...base, width: 0 })).toThrow(/width/)

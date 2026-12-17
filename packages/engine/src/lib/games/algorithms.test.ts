@@ -18,11 +18,13 @@ import {
   replicatorDynamicsAlgorithm,
   replicatorIntegrators,
 } from './evolutionary.ts'
+import { multiplicativeWeights, multiplicativeWeightsAlgorithm } from './no-regret.ts'
 import {
   dominanceRules,
   eliminationContract,
   iteratedElimination,
   iteratedEliminationAlgorithm,
+  normalFormGame,
   prisonersDilemma,
   rockPaperScissors,
   stagHunt,
@@ -214,5 +216,65 @@ describe('sampledShapleyAlgorithm', () => {
     const s = expectResumes(sampledShapleyAlgorithm(3, glove, { samples: 30, key: key(5) }), 12, (x) => x.draws)
     expect(s.t).toBe(30)
     expect(() => sampledShapleyAlgorithm(3, glove, { samples: 0 })).toThrow(/at least one/)
+  })
+})
+
+describe('infinite payoffs and worths do not end a run', () => {
+  const never = Number.NEGATIVE_INFINITY
+
+  it('eliminates a forbidden action and what it then leaves dominated', () => {
+    // Actions 0 and 1 are the prisoner's dilemma; action 2 is forbidden to both.
+    const u0 = [
+      [3, 0, 1],
+      [5, 1, 2],
+      [never, never, never],
+    ]
+    const game = normalFormGame([u0, [0, 1, 2].map((j) => u0.map((row) => row[j] as number))])
+    const r = runAlgorithm(iteratedEliminationAlgorithm(game), { maxSteps: 10 })
+    expect(r.status).toBe('converged')
+    expect(r.state.actions).toEqual([[1], [1]])
+    const undefinedGame = normalFormGame([[[Number.NaN, 1]], [[1, 1]]])
+    expect(runAlgorithm(iteratedEliminationAlgorithm(undefinedGame), { maxSteps: 10 }).status).toBe('diverged')
+  })
+
+  it('lets multiplicative weights give a forbidden action no weight', () => {
+    const forbidden = [
+      [3, 1],
+      [never, never],
+    ]
+    const other = [
+      [3, 1],
+      [2, 0],
+    ]
+    const r = multiplicativeWeights(normalFormGame([forbidden, other]), { iterations: 200 })
+    expect(r.iterations).toBe(200)
+    expect(r.current[0]).toEqual([1, 0])
+    expect(r.current[1]?.[0]).toBeCloseTo(1, 12)
+    // An infinite payoff that meets a probability of zero is not a number: there is no strategy to go on with.
+    const both = normalFormGame([
+      [
+        [1, 1],
+        [never, never],
+      ],
+      [
+        [1, never],
+        [1, never],
+      ],
+    ])
+    expect(runAlgorithm(multiplicativeWeightsAlgorithm(both), { maxSteps: 20 }).status).toBe('diverged')
+  })
+
+  it('samples every order when a coalition is worth infinitely much', () => {
+    const worth = (s: readonly number[]): number => (s.length === 3 ? Number.POSITIVE_INFINITY : s.length)
+    const r = runAlgorithm(sampledShapleyAlgorithm(3, worth, { samples: 50 }), { maxSteps: 50 })
+    expect([r.status, r.state.t]).toEqual(['converged', 50])
+    expect(sampledShapley(3, worth, { samples: 50 }).values).toEqual(
+      [worth, worth, worth].map(() => Number.POSITIVE_INFINITY),
+    )
+    const lost = runAlgorithm(
+      sampledShapleyAlgorithm(2, () => Number.NaN, { samples: 4 }),
+      { maxSteps: 4 },
+    )
+    expect([lost.status, lost.state.t]).toEqual(['diverged', 4])
   })
 })

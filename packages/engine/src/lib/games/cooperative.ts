@@ -16,7 +16,6 @@ import {
   type Contract,
   channels,
   defineContract,
-  divergedIfNotFinite,
   runAlgorithm,
   stateFromJson,
   stateToJson,
@@ -491,11 +490,14 @@ export function sampledShapleyAlgorithm(
       }
       return { draws, t: s.t + 1, order }
     },
-    // Only the newest contribution of each player is looked at: the earlier ones were on an earlier step.
-    done: (s) =>
-      divergedIfNotFinite(s.draws.map((d) => d[d.length - 1] ?? 0)) ?? (s.t >= samples ? 'converged' : undefined),
+    // Judged once all orders are in: an infinite worth gives its players an infinite value, which more orders do not
+    // change and the other players' estimates still need, and only a mean that is not a number is no estimate.
+    done: (s) => {
+      if (s.t < samples) return undefined
+      return s.draws.some((d) => Number.isNaN(meanOf(d))) ? 'diverged' : 'converged'
+    },
     reason: (_s, _t, status) => {
-      if (status === 'diverged') return 'the value of a coalition is not finite'
+      if (status === 'diverged') return 'a Shapley estimate is not a number'
       return status === 'converged' ? `all ${samples} orders are sampled` : undefined
     },
     serialise: (s) => stateToJson(s),

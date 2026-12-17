@@ -234,11 +234,13 @@ export function stepBeamSearchAlgorithm<S>(
       return { frontier, step: s.step + 1, tree, candidates: fresh }
     },
     done: (s) => {
-      if (s.step > 0 && Number.isNaN((s.frontier[0] as Live<S>).score)) return 'diverged'
+      // A score that is not a number sorts as a tie, so one can lead the frontier while the rest are still good and go
+      // on to overtake it: the search is lost only when no kept state has a score.
+      if (s.step > 0 && s.frontier.every((l) => Number.isNaN(l.score))) return 'diverged'
       return s.step >= depth || s.frontier.every((l) => l.finished) ? 'completed' : undefined
     },
     reason: (s, _t, status) => {
-      if (status === 'diverged') return 'the best score on the frontier is not a number'
+      if (status === 'diverged') return 'no score on the frontier is a number'
       return s.step >= depth ? `the depth of ${depth} steps was reached` : 'every kept state is finished'
     },
     observe: (s): ObservationOf<StepBeamSearchChannels> => {

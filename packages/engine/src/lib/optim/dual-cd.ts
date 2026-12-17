@@ -124,7 +124,8 @@ function objectives(
     let z = 0
     for (let j = 0; j < p.d; j++) z += (w[j] ?? 0) * (p.x[i * p.d + j] ?? 0)
     const slack = Math.max(0, 1 - (p.y[i] ?? 0) * z)
-    hinge += (C[i] ?? 0) * (loss === 'l1' ? slack : slack * slack)
+    // A met margin costs nothing, also under the infinite penalty of a hard margin (Infinity * 0 is not a number).
+    if (slack > 0) hinge += (C[i] ?? 0) * (loss === 'l1' ? slack : slack * slack)
     a += alpha[i] ?? 0
     aa += (alpha[i] ?? 0) ** 2 / (C[i] ?? 1)
   }
@@ -209,6 +210,9 @@ export function linearSvmDualCdAlgorithm(
   })
   // A row whose squared norm overflows cannot be moved by any step, so the run could only end where it began.
   const lost = !qii.every((v) => Number.isFinite(v))
+  // A hard margin (an infinite penalty) has a primal of +Infinity while any margin is missed, however slightly, so
+  // such a run is judged by its dual alone, which is finite while the weights are.
+  const hard = cs.some((v) => v === Number.POSITIVE_INFINITY)
   return {
     name: 'linear-svm-dual-cd',
     config: { n: p.n, d: p.d, C, loss, tol, shrinking, weighted: weights !== undefined } as Json,
@@ -303,7 +307,7 @@ export function linearSvmDualCdAlgorithm(
       }
     },
     done: (s) =>
-      lost ? 'diverged' : (divergedIfNotFinite(s.primal, s.dual) ?? (s.converged ? 'converged' : undefined)),
+      lost ? 'diverged' : (divergedIfNotFinite(s.dual, hard ? 0 : s.primal) ?? (s.converged ? 'converged' : undefined)),
     reason: (s, _t, status) => {
       if (status === 'diverged')
         return lost ? 'the squared norm of a row is not finite' : 'the objective left the finite numbers'

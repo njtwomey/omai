@@ -389,7 +389,8 @@ export function regionGrowingAlgorithm(
     ] as const)
       if (yy >= 0 && yy < h && x2 >= 0 && x2 < w && (st.labels[yy * w + x2] ?? 0) === 0) push(st, yy * w + x2, reg)
   }
-  const lost = divergedIfNotFinite(r.data) !== undefined
+  // A pixel of +Infinity is a wall no region grows into; only a pixel that is not a number is a lost one.
+  const lost = r.data.some(Number.isNaN)
   return {
     name: 'vision/region-growing',
     config: { seeds: seeds.length, threshold: thr, h, w },

@@ -371,7 +371,7 @@ export function trainingAlgorithm<G, S, O, A>(
     done: (s) =>
       divergedReturn(s) ?? (options.episodes !== undefined && s.episode >= options.episodes ? 'completed' : undefined),
     reason: (s, _t, status) => {
-      if (status === 'diverged') return 'a return is not finite'
+      if (status === 'diverged') return 'a return is not a number'
       return options.episodes !== undefined && s.episode >= options.episodes
         ? `all ${options.episodes} episodes are done`
         : undefined

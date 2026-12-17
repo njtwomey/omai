@@ -43,12 +43,12 @@ Part of [nn](../nn.md).
 - estimator `esnFit`: Echo state network: a fixed random reservoir with a ridge-regression readout. `src/lib/nn/reservoir.ts:252` `omai-engine/nn`
 
 - algorithm `awqAlgorithm`: AWQ activation-aware weight quantisation. `src/lib/nn/quantise.ts:719` `omai-engine/nn`
-- algorithm `carliniWagnerAlgorithm`: Carlini-Wagner adversarial attack. `src/lib/nn/adversarial.ts:488` `omai-engine/nn`
-- algorithm `deepFoolAlgorithm`: DeepFool adversarial attack. `src/lib/nn/adversarial.ts:693` `omai-engine/nn`
+- algorithm `carliniWagnerAlgorithm`: Carlini-Wagner adversarial attack. `src/lib/nn/adversarial.ts:505` `omai-engine/nn`
+- algorithm `deepFoolAlgorithm`: DeepFool adversarial attack. `src/lib/nn/adversarial.ts:715` `omai-engine/nn`
 - algorithm `gptqAlgorithm`: GPTQ quantisation. `src/lib/nn/quantise.ts:558` `omai-engine/nn`
 - algorithm `iterativeMagnitudePruningAlgorithm`: Iterative magnitude pruning (lottery ticket). `src/lib/nn/pruning-iterative.ts:113` `omai-engine/nn`
-- algorithm `pgdAlgorithm`: Projected gradient descent adversarial attack. `src/lib/nn/adversarial.ts:337` `omai-engine/nn`
+- algorithm `pgdAlgorithm`: Projected gradient descent adversarial attack. `src/lib/nn/adversarial.ts:351` `omai-engine/nn`
 - algorithm `ringAttentionAlgorithm`: Ring attention schedule over devices with the online-softmax merge, one hop per step. `src/lib/nn/ring-attention.ts:163` `omai-engine/nn`
 - algorithm `smoothingAlgorithm`: Randomised smoothing certification. `src/lib/nn/certify.ts:316` `omai-engine/nn`
-- algorithm `squareAlgorithm`: Square black-box adversarial attack. `src/lib/nn/adversarial.ts:966` `omai-engine/nn`
+- algorithm `squareAlgorithm`: Square black-box adversarial attack. `src/lib/nn/adversarial.ts:988` `omai-engine/nn`
 - algorithm `swagAlgorithm`: Collect SWAG weight moments along training. `src/lib/nn/swag.ts:219` `omai-engine/nn`

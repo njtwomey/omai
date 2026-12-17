@@ -26,7 +26,6 @@ import {
   type CountSteps,
   channels,
   defineContract,
-  divergedIfNotFinite,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -152,9 +151,11 @@ function permutationImportanceRun(
       ctx.log('importance/baseline', baseline)
       return { drops: [...s.drops, drops] }
     },
-    done: (s) => (s.drops.length >= groups.length ? (divergedIfNotFinite(s.drops.flat()) ?? 'completed') : undefined),
+    // A shuffle the scorer gives -Infinity is an infinite drop; only a drop that is not a number is lost.
+    done: (s) =>
+      s.drops.length >= groups.length ? (s.drops.flat().some(Number.isNaN) ? 'diverged' : 'completed') : undefined,
     reason: (_s, _t, status) =>
-      status === 'diverged' ? 'a drop in score is not finite' : 'every feature has been permuted',
+      status === 'diverged' ? 'a drop in score is not a number' : 'every feature has been permuted',
     observe: (s) => ({
       metrics: s.drops.length === 0 ? {} : { importance: meanOf(s.drops[s.drops.length - 1] ?? []) },
     }),

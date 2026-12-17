@@ -156,6 +156,9 @@ export function linearSvrDualCdAlgorithm(
   })
   // A row whose squared norm overflows cannot be moved by any step, so the run could only end at its sweep cap.
   const lost = !qii.every((v) => Number.isFinite(v))
+  // With an infinite penalty the primal is +Infinity while any point is outside the tube, however slightly, so such a
+  // run is judged by its dual alone, which is finite while the weights are.
+  const hard = cs.some((v) => v === Number.POSITIVE_INFINITY)
   const dot = (w: Float64Array, i: number): number => {
     let z = 0
     for (let j = 0; j < d; j++) z += (w[j] ?? 0) * (data[i * d + j] ?? 0)
@@ -168,7 +171,8 @@ export function linearSvrDualCdAlgorithm(
     let dual = 0.5 * ww
     for (let i = 0; i < n; i++) {
       const excess = Math.max(0, Math.abs(dot(w, i) - (targets[i] ?? 0)) - epsilon)
-      primal += (cs[i] ?? 0) * (loss === 'l1' ? excess : excess * excess)
+      // A point inside the tube costs nothing, also under an infinite penalty (Infinity * 0 is not a number).
+      if (excess > 0) primal += (cs[i] ?? 0) * (loss === 'l1' ? excess : excess * excess)
       const b = beta[i] ?? 0
       dual += 0.5 * lambda(i) * b * b - (targets[i] ?? 0) * b + epsilon * Math.abs(b)
     }
@@ -222,7 +226,7 @@ export function linearSvrDualCdAlgorithm(
       return { beta, w, sweep: s.sweep + 1, violation: worst, ...objectives(beta, w), converged: worst <= tol }
     },
     done: (s) =>
-      lost ? 'diverged' : (divergedIfNotFinite(s.primal, s.dual) ?? (s.converged ? 'converged' : undefined)),
+      lost ? 'diverged' : (divergedIfNotFinite(s.dual, hard ? 0 : s.primal) ?? (s.converged ? 'converged' : undefined)),
     reason: (s, _t, status) => {
       if (status === 'diverged')
         return lost ? 'the squared norm of a row is not finite' : 'the objective left the finite numbers'

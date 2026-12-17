@@ -87,7 +87,8 @@ const linear = (constant: number, terms: Terms, y: ArrayLike<number>): number =>
 }
 
 /**
- * The distances to satisfaction and the objective of a truth assignment.
+ * The distances to satisfaction and the objective of a truth assignment. A satisfied potential costs nothing, also
+ * when its weight is Infinity (a hard constraint).
  *
  * @param potentials - The potentials.
  * @param y - Truth values.
@@ -105,10 +106,11 @@ export function hingeMrfObjective(
   y: ArrayLike<number>,
 ): { readonly distances: number[]; readonly objective: number } {
   const distances = potentials.map((p) => Math.max(0, linear(p.constant, p.terms, y)))
-  const objective = potentials.reduce(
-    (s, p, r) => s + p.weight * (p.squared ? (distances[r] as number) ** 2 : (distances[r] as number)),
-    0,
-  )
+  // Infinity times a distance of 0 would be NaN, so a satisfied potential is left out of the sum.
+  const objective = potentials.reduce((s, p, r) => {
+    const d = distances[r] as number
+    return d === 0 ? s : s + p.weight * (p.squared ? d ** 2 : d)
+  }, 0)
   return { distances, objective }
 }
 

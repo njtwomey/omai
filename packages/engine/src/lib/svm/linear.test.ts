@@ -124,6 +124,32 @@ describe('linearSvc', () => {
   })
 })
 
+describe('linearSvc one class at a time', () => {
+  it('solves every class when a line search stops at the limit of precision, and the run says failed', () => {
+    const three = blobs(3, 10, 2)
+    const exact = linearSvc.with({ loss: 'squaredHinge', tol: 1e-10, maxIter: 20_000 }).fit(three).params
+    for (const kind of ['bfgs', 'conjugateGradient']) {
+      const est = linearSvc.with({ loss: 'squaredHinge', solver: svcSolver({ kind, gradTol: 1e-12 }) })
+      const s = est.session(three, { key: key(0), logs: 'all' })
+      s.advance()
+      expect(s.status, kind).toBe('failed')
+      const fitted = est.fit(three).params
+      expect(fitted.converged, kind).toBe(true)
+      for (let c = 0; c < 3; c++) close([...(fitted.coef[c] ?? [])], [...(exact.coef[c] ?? [])], 1e-5)
+      close([...fitted.intercept], [...exact.intercept], 1e-5)
+    }
+  })
+
+  it('does not call the weights converged when a problem left the finite numbers', () => {
+    const three = blobs(3, 10, 2)
+    const vast = { x: three.x.map((row) => row.map((v) => v * 1e200)), y: three.y }
+    const s = linearSvc.session(vast, { key: key(0), logs: 'all' })
+    s.advance()
+    expect(s.status).toBe('diverged')
+    expect(linearSvc.fit(vast).params.converged).toBe(false)
+  })
+})
+
 describe('linearSvr', () => {
   const x = gauss(7, 60, 2)
   const y = x.map((r, i) => 2 * (r[0] ?? 0) - (r[1] ?? 0) + 1 + 0.05 * Math.sin(i))

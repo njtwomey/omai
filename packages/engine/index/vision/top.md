@@ -49,7 +49,7 @@ Part of [vision](../vision.md).
 - function `hogFeatures`: HOG descriptors of windows. `src/lib/vision/hog-detector.ts:41` `omai-engine/vision`
 - function `imgToGraph`: The pixel-grid graph of an image weighted by intensity differences. `src/lib/vision/patches.ts:328` `omai-engine/vision`
 - function `inpaint`: Inpaint masked pixels by harmonic diffusion. `src/lib/vision/denoise.ts:527` `omai-engine/vision`
-- function `kmeansQuantise`: Colour quantisation by k-means: every pixel replaced by its cluster's mean colour. `src/lib/vision/segmentation.ts:703` `omai-engine/vision`
+- function `kmeansQuantise`: Colour quantisation by k-means: every pixel replaced by its cluster's mean colour. `src/lib/vision/segmentation.ts:704` `omai-engine/vision`
 - function `matchAnchors`: Match anchors to targets by IoU. `src/lib/vision/boxes.ts:579` `omai-engine/vision`
 - function `matchDescriptors`: Brute-force matching. `src/lib/vision/matching.ts:252` `omai-engine/vision`
 - function `matchHistograms`: Histogram matching. `src/lib/vision/histograms.ts:295` `omai-engine/vision`
@@ -58,13 +58,13 @@ Part of [vision](../vision.md).
 - function `minAreaRect`: The minimum-area rotated rectangle enclosing points. `src/lib/vision/fitting.ts:156` `omai-engine/vision`
 - function `minEnclosingCircle`: The smallest circle enclosing points. `src/lib/vision/fitting.ts:345` `omai-engine/vision`
 - function `moments`: The moments of a polygon. `src/lib/vision/moments.ts:123` `omai-engine/vision`
-- function `nms`: Hard non-maximum suppression. `src/lib/vision/boxes.ts:197` `omai-engine/vision`
+- function `nms`: Hard non-maximum suppression. `src/lib/vision/boxes.ts:196` `omai-engine/vision`
 - function `nonLocalMeans`: Non-local means denoising. `src/lib/vision/denoise.ts:73` `omai-engine/vision`
 - function `orb`: ORB keypoint descriptors; matchDescriptors in matching.ts. `src/lib/vision/descriptors.ts:232` `omai-engine/vision`
 - function `pyramidBlend`: Multiresolution blending. `src/lib/vision/pyramids.ts:213` `omai-engine/vision`
 - function `reconstructFromPatches2d`: Average overlapping patches back into an image. `src/lib/vision/patches.ts:139` `omai-engine/vision`
 - function `recoverPose`: Recover the relative pose from an essential matrix. `src/lib/vision/epipolar.ts:232` `omai-engine/vision`
-- function `regionGrowing`: Seeded region growing. `src/lib/vision/segmentation.ts:428` `omai-engine/vision`
+- function `regionGrowing`: Seeded region growing. `src/lib/vision/segmentation.ts:429` `omai-engine/vision`
 - function `rgbToGrey`: Grey from RGB. `src/lib/vision/colour.ts:54` `omai-engine/vision`
 - function `rgbToHsv`: HSV from RGB. `src/lib/vision/colour.ts:98` `omai-engine/vision`
 - function `rgbToLab`: CIE L*a*b* from sRGB. `src/lib/vision/colour.ts:228` `omai-engine/vision`
@@ -106,12 +106,12 @@ Part of [vision](../vision.md).
 - algorithm `inpaintAlgorithm`: Inpainting by harmonic diffusion. `src/lib/vision/denoise.ts:445` `omai-engine/vision`
 - algorithm `kltAlgorithm`: KLT point tracking. `src/lib/vision/tracking.ts:711` `omai-engine/vision`
 - algorithm `meanShiftAlgorithm`: Mean shift tracking on a probability image. `src/lib/vision/tracking.ts:324` `omai-engine/vision`
-- algorithm `meanShiftSegmentationAlgorithm`: Mean-shift segmentation. `src/lib/vision/segmentation.ts:618` `omai-engine/vision`
+- algorithm `meanShiftSegmentationAlgorithm`: Mean-shift segmentation. `src/lib/vision/segmentation.ts:619` `omai-engine/vision`
 - algorithm `minEnclosingCircleAlgorithm`: Smallest enclosing circle. `src/lib/vision/fitting.ts:252` `omai-engine/vision`
 - algorithm `mixtureBackgroundAlgorithm`: Mixture-of-Gaussians background subtraction. `src/lib/vision/background.ts:140` `omai-engine/vision`
 - algorithm `regionGrowingAlgorithm`: Seeded region growing. `src/lib/vision/segmentation.ts:307` `omai-engine/vision`
 - algorithm `runningAverageAlgorithm`: Running-average background subtraction. `src/lib/vision/background.ts:72` `omai-engine/vision`
 - algorithm `seamCarveAlgorithm`: Seam carving. `src/lib/vision/seams.ts:206` `omai-engine/vision`
 - algorithm `slicAlgorithm`: SLIC superpixels. `src/lib/vision/segmentation.ts:78` `omai-engine/vision`
-- algorithm `softNmsAlgorithm`: Soft non-maximum suppression. `src/lib/vision/boxes.ts:302` `omai-engine/vision`
+- algorithm `softNmsAlgorithm`: Soft non-maximum suppression. `src/lib/vision/boxes.ts:301` `omai-engine/vision`
 - algorithm `sortAlgorithm`: SORT multi-object tracking. `src/lib/vision/tracking.ts:114` `omai-engine/vision`

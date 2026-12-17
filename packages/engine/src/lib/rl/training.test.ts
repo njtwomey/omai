@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { corridor } from '../../testing/rl.ts'
 import { cartPole } from '../environments/index.ts'
 import { key } from '../random/index.ts'
 import { episodes, recorder } from '../trace/index.ts'
@@ -9,6 +10,21 @@ import { replayEpisode, trainAgent, trainingAlgorithm } from './training.ts'
 const balance = (o: readonly number[]): number => ((o[2] ?? 0) + 0.5 * (o[3] ?? 0) > 0 ? 1 : 0)
 
 describe('training loops', () => {
+  it('train through episodes that earn an infinite penalty', () => {
+    let steps = 0
+    // Walks off the edge of the corridor on the first move of all, and goes right ever after.
+    const agent = policyAgent((): number => (steps++ === 0 ? 0 : 1), 'once-off')
+    const rec = recorder()
+    const r = trainAgent(corridor(), agent, { episodes: 3, tracer: rec })
+    expect(r.returns).toEqual([Number.NEGATIVE_INFINITY, -2, -2])
+    expect(
+      rec
+        .run()
+        .events.filter((e) => e.type === 'end')
+        .at(-1),
+    ).toMatchObject({ status: 'completed' })
+  })
+
   it('train an agent for episodes, evaluate greedily and record agent statistics', () => {
     const rec = recorder()
     let calls = 0

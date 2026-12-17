@@ -15,7 +15,6 @@ import {
   type CountSteps,
   channels,
   defineContract,
-  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
@@ -26,6 +25,7 @@ import {
   tensor,
   withContract,
 } from '../../trace/index.ts'
+import { undefinedPayoffs } from '../_payoffs.ts'
 import { actionRows, decodeProfile, profileCount } from './_profiles.ts'
 import type { NormalFormGame } from './game.ts'
 
@@ -328,8 +328,8 @@ export function iteratedEliminationAlgorithm(
   game: NormalFormGame,
   options: DominanceOptions = {},
 ): Algorithm<EliminationState, EliminationPath> {
-  // No comparison with a payoff that is not finite holds, so nothing would be removed: it is looked for first.
-  const broken = divergedIfNotFinite(...game.payoffs)
+  // No comparison with a payoff that is not a number holds, so nothing would be removed: it is looked for first.
+  const broken = undefinedPayoffs(game)
   return {
     name: 'iterated-elimination',
     config: { players: game.shape.length, strict: options.strict ?? true, mixed: options.mixed ?? false },
@@ -359,7 +359,7 @@ export function iteratedEliminationAlgorithm(
     },
     done: (s) => broken ?? (s.finished ? 'converged' : undefined),
     reason: (_s, _t, status) => {
-      if (status === 'diverged') return 'a payoff is not finite'
+      if (status === 'diverged') return 'a payoff is not a number'
       return status === 'converged' ? 'a round removes no action' : undefined
     },
     serialise: (s) => stateToJson(s),

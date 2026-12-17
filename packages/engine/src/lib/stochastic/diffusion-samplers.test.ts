@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { foldIn, key } from '../random/index.ts'
-import { full, item, tensor, toArray } from '../tensor/index.ts'
+import { full, item, mul, tensor, toArray, type Value, where } from '../tensor/index.ts'
 import { nullTracer, runAlgorithm, startRun, stepContext } from '../trace/index.ts'
 import * as D from './index.ts'
 
@@ -251,6 +251,26 @@ describe('the sampler as an algorithm', () => {
     expect(logged).toEqual(['sampler/xt', 'sampler/x0Hat', 'sampler/noiseLevel', 'sampler/time', 'sampler/step'])
     const cloud = D.diffusionSamplerContract['sampler/cloud']
     expect(cloud.kind).toBe('derived')
+  })
+
+  it('carries the other samples to zero noise when one leaves the finite numbers', () => {
+    const clean = gaussian.model(schedule, 'epsilon')
+    const options = { schedule, shape: [4, 1], steps: 10 }
+    // From half way on the model has no number for the first sample.
+    const patchy = (x: Value, t: number): Value =>
+      t < 0.5 ? where(tensor([[true], [false], [false], [false]]), Number.NaN, clean(x, t)) : clean(x, t)
+    const lost = runAlgorithm(D.ddimSampler({ ...options, model: patchy }), { maxSteps: 20 })
+    const whole = runAlgorithm(D.ddimSampler({ ...options, model: clean }), { maxSteps: 20 })
+    expect([lost.status, lost.steps, lost.state.t]).toEqual(['diverged', 10, 0])
+    expect((toArray(lost.state.x) as number[][]).slice(1)).toEqual((toArray(whole.state.x) as number[][]).slice(1))
+  })
+
+  it('ends at once when no sample is left', () => {
+    const clean = gaussian.model(schedule, 'epsilon')
+    const model = (x: Value, t: number): Value => (t < 0.5 ? mul(clean(x, t), Number.NaN) : clean(x, t))
+    const r = runAlgorithm(D.ddimSampler({ schedule, model, shape: [4, 1], steps: 10 }), { maxSteps: 20 })
+    expect(r.status).toBe('diverged')
+    expect(r.steps).toBeLessThan(10)
   })
 
   it('refuses times that do not end at zero', () => {

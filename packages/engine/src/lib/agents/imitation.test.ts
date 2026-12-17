@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { hazardGrid, reach } from '../../testing/rl-continuous.ts'
 import { argmaxOf } from '../base/index.ts'
 import { cartPole as cartPoleDefinition, frozenLake, makeGridWorld } from '../environments/index.ts'
-import { key } from '../random/index.ts'
+import { foldIn, key, uniform } from '../random/index.ts'
 import {
   evaluatePolicy,
   greedyPolicyOf,
@@ -53,6 +53,50 @@ describe('DAgger', () => {
       .events.filter((e) => e.type === 'metric' && (e as { name: string }).name === 'beta')
       .map((e) => (e as { value: number }).value)
     expect(betas.slice(0, 3)).toEqual([1, 0.5, 0.25])
+  })
+
+  it('goes on when a failure in the task costs -Infinity, which the fit to the expert never reads', () => {
+    const env = make(cartPoleDefinition)
+    const falling: typeof env = {
+      ...env,
+      step: (s, a, k) => {
+        const r = env.step(s, a, k)
+        return r.terminated ? { ...r, reward: Number.NEGATIVE_INFINITY } : r
+      },
+    }
+    const expert = (o: readonly number[]): number => ((o[2] ?? 0) + 0.5 * (o[3] ?? 0) > 0 ? 1 : 0)
+    const rec = recorder()
+    const result = dagger(falling, expert, { iterations: 3, epochs: 10, tracer: rec })
+    expect(result.iterations).toBe(3)
+    expect(
+      rec
+        .run()
+        .events.filter((e) => e.type === 'end')
+        .at(-1),
+    ).toMatchObject({ status: 'completed' })
+  })
+
+  it('goes on when a success pays +Infinity too, though the mean return is then not a number', () => {
+    const env = timeLimit(make(cartPoleDefinition), 30)
+    const ending: typeof env = {
+      ...env,
+      step: (s, a, k) => {
+        const r = env.step(s, a, k)
+        if (!(r.terminated || r.truncated)) return r
+        const u = uniform(foldIn(k, 9), []).data[0] ?? 0
+        return { ...r, reward: u < 0.5 ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY }
+      },
+    }
+    const expert = (o: readonly number[]): number => ((o[2] ?? 0) + 0.5 * (o[3] ?? 0) > 0 ? 1 : 0)
+    const rec = recorder()
+    const result = dagger(ending, expert, { iterations: 3, epochs: 10, tracer: rec })
+    expect(result.iterations).toBe(3)
+    expect(
+      rec
+        .run()
+        .events.filter((e) => e.type === 'end')
+        .at(-1),
+    ).toMatchObject({ status: 'completed' })
   })
 
   it('imitates a continuous controller by regression, visiting the states the learner reaches', () => {

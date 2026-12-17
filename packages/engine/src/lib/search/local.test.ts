@@ -86,6 +86,32 @@ describe('local search on eight queens', () => {
   })
 })
 
+describe('a beam with a start that has no value', () => {
+  // Four starts, the first of them outside the domain of the value.
+  const problem = () => {
+    const starts = [-1, 2, 3, 1]
+    let i = 0
+    return {
+      random: () => starts[i++ % starts.length] as number,
+      neighbours: (x: number) => [x - 1, x + 1],
+      value: (x: number) => Math.sqrt(x),
+    }
+  }
+
+  it('still reaches the goal through the other states', () => {
+    const r = localBeamSearch({ ...problem(), isGoal: (x: number) => x === 7 }, { k: 4, seed: 0, maxIterations: 50 })
+    expect(r.status).toBe('goal')
+    expect(r.state).toBe(7)
+    expect(r.iterations).toBe(4)
+  })
+
+  it('stops at once when no state of the beam has a value', () => {
+    const lost = { random: () => -5, neighbours: (x: number) => [x - 1], value: (x: number) => Math.sqrt(x) }
+    const r = localBeamSearch(lost, { k: 3, seed: 0, maxIterations: 6 })
+    expect(r.iterations).toBe(1)
+  })
+})
+
 describe('schedules, neighbourhoods and spaces', () => {
   it('cools as specified', () => {
     const T = exponentialSchedule({ k: 10, lambda: 0.1, limit: 5 })

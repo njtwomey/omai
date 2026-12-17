@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { corridor } from '../../testing/rl.ts'
 import { cartPole, frozenLake } from '../environments/index.ts'
 import { key } from '../random/index.ts'
 import { episodes, frames, recorder, resume, runAlgorithm, tracePolicy } from '../trace/index.ts'
@@ -8,6 +9,19 @@ import { compareAgents, evaluatePolicy, rolloutAlgorithm, runEpisode } from './r
 const balance = (o: readonly number[]): number => ((o[2] ?? 0) + 0.5 * (o[3] ?? 0) > 0 ? 1 : 0)
 
 describe('rollouts', () => {
+  it('play every episode when one of them earns an infinite penalty or is lost', () => {
+    let steps = 0
+    // The first move of all walks off the edge of the corridor; every later one goes right.
+    const once = (): number => (steps++ === 0 ? 0 : 1)
+    const r = evaluatePolicy(corridor(), once, { episodes: 5 })
+    expect(r.returns).toEqual([Number.NEGATIVE_INFINITY, -2, -2, -2, -2])
+    steps = 0
+    const lost = runAlgorithm(rolloutAlgorithm(corridor({ edge: Number.NaN }), once, { episodes: 3 }), {
+      maxSteps: 100,
+    })
+    expect([lost.status, lost.state.episode]).toEqual(['diverged', 3])
+  })
+
   it('evaluate policies: a balancing controller solves CartPole, pushing one way does not', () => {
     const env = make(cartPole)
     expect(evaluatePolicy(env, balance, { episodes: 5, seed: 0 }).meanReturn).toBe(500)

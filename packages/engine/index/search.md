@@ -12,7 +12,7 @@ Search, AIMA style: state-space search (uninformed and informed), local, evoluti
 - function `backtrackingSearch`: Backtracking search for constraint satisfaction problems. `src/lib/search/csp.ts:813` `omai-engine/search`
 - function `mcts`: Monte Carlo tree search for games. `src/lib/search/adversarial.ts:816` `omai-engine/search`
 - function `simulatedAnnealing`: Simulated annealing local search. `src/lib/search/local.ts:585` `omai-engine/search`
-- function `stepBeamSearch`: Step-level beam search: write, score and keep the best prefixes. `src/lib/search/step-beam.ts:251` `omai-engine/search`
+- function `stepBeamSearch`: Step-level beam search: write, score and keep the best prefixes. `src/lib/search/step-beam.ts:253` `omai-engine/search`
 - function `uniformCostSearch`: Uniform-cost search; BFS, DFS and iterative deepening beside it. `src/lib/search/uninformed.ts:489` `omai-engine/search`
 
 - algorithm `aStarSearchAlgorithm`: A* recording its frontier and explored set each step. `src/lib/search/informed.ts:138` `omai-engine/search`
@@ -29,7 +29,7 @@ Search, AIMA style: state-space search (uninformed and informed), local, evoluti
 - algorithm `hillClimbingAlgorithm`: Hill climbing. `src/lib/search/local.ts:271` `omai-engine/search`
 - algorithm `idaStarSearchAlgorithm`: IDA* search. `src/lib/search/informed.ts:321` `omai-engine/search`
 - algorithm `iterativeDeepeningSearchAlgorithm`: Iterative deepening search. `src/lib/search/uninformed.ts:420` `omai-engine/search`
-- algorithm `lateAcceptanceAlgorithm`: Late acceptance hill climbing. `src/lib/search/local.ts:864` `omai-engine/search`
+- algorithm `lateAcceptanceAlgorithm`: Late acceptance hill climbing. `src/lib/search/local.ts:866` `omai-engine/search`
 - algorithm `localBeamSearchAlgorithm`: Local beam search. `src/lib/search/local.ts:701` `omai-engine/search`
 - algorithm `minConflictsAlgorithm`: Min-conflicts local search. `src/lib/search/csp.ts:943` `omai-engine/search`
 - algorithm `minimaxAlgorithm`: Minimax game search. `src/lib/search/adversarial.ts:393` `omai-engine/search`

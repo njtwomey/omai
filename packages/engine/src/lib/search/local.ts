@@ -900,7 +900,9 @@ export function localBeamSearchAlgorithm<S>(
     },
     done: (s, t) => {
       if (s.status === 'goal') return 'converged'
-      if (t > 0 && Number.isNaN(s.bestValue)) return 'diverged'
+      // A best that is not a number is never replaced, but a beam with values left can still reach a goal, which sets
+      // the best outright: only a beam with no value at all is lost.
+      if (t > 0 && Number.isNaN(s.bestValue) && s.values.every(Number.isNaN)) return 'diverged'
       return s.status === 'running' ? undefined : 'stopped'
     },
     reason: (_s, _t, status) => {

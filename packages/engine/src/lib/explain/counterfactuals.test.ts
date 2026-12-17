@@ -2,17 +2,40 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { linprog } from '../optim/index.ts'
 import { key } from '../random/index.ts'
-import { fromStorage, matmul, sigmoid, type Tensor, type Value } from '../tensor/index.ts'
+import { add, fromStorage, matmul, mul, sigmoid, sqrt, type Tensor, type Value } from '../tensor/index.ts'
+import { recorder } from '../trace/index.ts'
 import {
   diverseCounterfactuals,
   faceCounterfactual,
   linearRecourse,
   medianAbsoluteDeviations,
+  pertinentNegative,
   wachterCounterfactual,
 } from './counterfactuals.ts'
 
 const w = fromStorage(Float64Array.from([1.5, -1, 0.2]), [3, 1], 'float64')
 const proba = (v: Value): Value => sigmoid(matmul(v, w))
+
+describe('a contrastive search that steps outside the domain of the model', () => {
+  // Class 0 wins while sqrt(x) > 0.2; a long step takes x below zero, where the model is not a number.
+  const scores = (v: Value): Value => add(matmul(sqrt(v), [[1, 0]]), [[0, 0.2]])
+  const ended = (rec: ReturnType<typeof recorder>) => rec.run().events.find((e) => e.type === 'end')
+
+  it('goes on to the rounds that start again and finds the pertinent negative', () => {
+    const rec = recorder()
+    const r = pertinentNegative(scores, [1], { beta: 0.01, c: 1, rounds: 8, tracer: rec })
+    expect(r?.predictedClass).toBe(1)
+    expect(r?.delta[0]).toBeCloseTo(-0.97229, 4)
+    expect(ended(rec)).toMatchObject({ status: 'completed', steps: 2400 })
+  })
+
+  it('ends diverged at once when the first move is already lost', () => {
+    const rec = recorder()
+    const r = pertinentNegative((v) => mul(scores(v), Number.NaN), [1], { tracer: rec })
+    expect(r).toBeUndefined()
+    expect(ended(rec)).toMatchObject({ status: 'diverged', steps: 1 })
+  })
+})
 
 describe('counterfactuals', () => {
   it('Wachter moves the most effective mutable feature and reaches the target', () => {

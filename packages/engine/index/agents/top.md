@@ -11,7 +11,7 @@ Part of [agents](../agents.md).
 - function `bestOfNRankWeights`: Probability that the best of n candidates has each rank. `src/lib/agents/best-of-n.ts:112` `omai-engine/agents`
 - function `bitFlippingFeatures`: Goal-conditioned Q-learning features for the bit-flipping task. `src/lib/agents/goal-conditioned.ts:273` `omai-engine/agents`
 - function `controlModelFromNetworks`: A control model whose dynamics are an ensemble of fitted networks. `src/lib/agents/learned-dynamics.ts:99` `omai-engine/agents`
-- function `daggerPolicy`: The learner's policy from a DAgger state. `src/lib/agents/imitation.ts:249` `omai-engine/agents`
+- function `daggerPolicy`: The learner's policy from a DAgger state. `src/lib/agents/imitation.ts:256` `omai-engine/agents`
 - function `empiricalMdp`: The count model of a transition dataset as a tabular MDP. `src/lib/agents/offline-tabular.ts:160` `omai-engine/agents`
 - function `exactReturnDistribution`: Exact return distributions of a small acyclic process under a policy. `src/lib/agents/distributional-td.ts:491` `omai-engine/agents`
 - function `groupAdvantages`: Group-relative advantages of GRPO: rewards standardised within each prompt's group. `src/lib/agents/group-relative.ts:82` `omai-engine/agents`
@@ -31,12 +31,12 @@ Part of [agents](../agents.md).
 - estimator `preferenceRewardModel`: Linear Bradley-Terry reward model fitted to pairwise preferences. `src/lib/agents/preference-reward.ts:151` `omai-engine/agents`
 
 - algorithm `alphaZeroAlgorithm`: AlphaZero self-play training. `src/lib/agents/planning.ts:754` `omai-engine/agents`
-- algorithm `banditAlgorithm`: A bandit agent pulling arms, one pull per step. `src/lib/agents/bandits.ts:859` `omai-engine/agents`
-- algorithm `daggerAlgorithm`: DAgger imitation learning. `src/lib/agents/imitation.ts:116` `omai-engine/agents`
-- algorithm `fictitiousSelfPlayAlgorithm`: Neural fictitious self-play. `src/lib/agents/multi-agent.ts:563` `omai-engine/agents`
+- algorithm `banditAlgorithm`: A bandit agent pulling arms, one pull per step. `src/lib/agents/bandits.ts:858` `omai-engine/agents`
+- algorithm `daggerAlgorithm`: DAgger imitation learning. `src/lib/agents/imitation.ts:118` `omai-engine/agents`
+- algorithm `fictitiousSelfPlayAlgorithm`: Neural fictitious self-play. `src/lib/agents/multi-agent.ts:564` `omai-engine/agents`
 - algorithm `grpoAlgorithm`: GRPO: softmax policy trained with group-standardised advantages and a clipped step. `src/lib/agents/group-relative.ts:196` `omai-engine/agents`
 - algorithm `lucbAlgorithm`: LUCB best-arm identification. `src/lib/agents/best-arm.ts:444` `omai-engine/agents`
-- algorithm `maxEntIrlAlgorithm`: Maximum-entropy inverse reinforcement learning. `src/lib/agents/imitation.ts:700` `omai-engine/agents`
+- algorithm `maxEntIrlAlgorithm`: Maximum-entropy inverse reinforcement learning. `src/lib/agents/imitation.ts:707` `omai-engine/agents`
 - algorithm `medianEliminationAlgorithm`: Median elimination best-arm identification. `src/lib/agents/best-arm.ts:361` `omai-engine/agents`
 - algorithm `offlineAlgorithm`: Run an offline learner as an algorithm. `src/lib/agents/offline.ts:175` `omai-engine/agents`
 - algorithm `selfPlayAlgorithm`: Self-play against a pool of past selves. `src/lib/agents/multi-agent.ts:351` `omai-engine/agents`
@@ -61,22 +61,22 @@ Part of [agents](../agents.md).
 - agent `dreamer`: Dreamer world-model agent. `src/lib/agents/model-based.ts:490` `omai-engine/agents`
 - agent `dynaQ`: Dyna-Q: Q-learning with a learned model. `src/lib/agents/tabular.ts:791` `omai-engine/agents`
 - agent `emphaticTd`: Emphatic TD(lambda). `src/lib/agents/approximation.ts:531` `omai-engine/agents`
-- agent `epsilonGreedyBandit`: Epsilon-greedy bandit agent. `src/lib/agents/bandits.ts:165` `omai-engine/agents`
-- agent `exp3`: EXP3 adversarial bandit. `src/lib/agents/bandits.ts:499` `omai-engine/agents`
+- agent `epsilonGreedyBandit`: Epsilon-greedy bandit agent. `src/lib/agents/bandits.ts:164` `omai-engine/agents`
+- agent `exp3`: EXP3 adversarial bandit. `src/lib/agents/bandits.ts:498` `omai-engine/agents`
 - agent `expectedSarsa`: Expected SARSA. `src/lib/agents/tabular.ts:346` `omai-engine/agents`
-- agent `gail`: Generative adversarial imitation learning. `src/lib/agents/imitation.ts:359` `omai-engine/agents`
+- agent `gail`: Generative adversarial imitation learning. `src/lib/agents/imitation.ts:366` `omai-engine/agents`
 - agent `gameMctsAgent`: MCTS game player. `src/lib/agents/planning.ts:345` `omai-engine/agents`
 - agent `goalConditionedQ`: Goal-conditioned Q-learning with hindsight. `src/lib/agents/goal-conditioned.ts:169` `omai-engine/agents`
-- agent `gradientBandit`: Gradient bandit. `src/lib/agents/bandits.ts:570` `omai-engine/agents`
+- agent `gradientBandit`: Gradient bandit. `src/lib/agents/bandits.ts:569` `omai-engine/agents`
 - agent `gradientTd`: Gradient-TD with linear features. `src/lib/agents/approximation.ts:470` `omai-engine/agents`
 - agent `independentLearners`: Independent multi-agent learners. `src/lib/agents/multi-agent.ts:110` `omai-engine/agents`
 - agent `intraOptionQLearning`: Intra-option Q-learning. `src/lib/agents/hierarchical.ts:523` `omai-engine/agents`
 - agent `intrinsicReward`: Add an intrinsic-reward bonus to any agent. `src/lib/agents/exploration.ts:125` `omai-engine/agents`
 - agent `iqn`: Implicit quantile networks. `src/lib/agents/distributional.ts:586` `omai-engine/agents`
-- agent `klUcb`: KL-UCB bandit. `src/lib/agents/bandits.ts:265` `omai-engine/agents`
+- agent `klUcb`: KL-UCB bandit. `src/lib/agents/bandits.ts:264` `omai-engine/agents`
 - agent `lagrangianPpo`: Lagrangian PPO for constrained MDPs. `src/lib/agents/safe.ts:128` `omai-engine/agents`
-- agent `linUcb`: LinUCB contextual bandit. `src/lib/agents/bandits.ts:731` `omai-engine/agents`
-- agent `linearThompson`: Linear Thompson sampling. `src/lib/agents/bandits.ts:765` `omai-engine/agents`
+- agent `linUcb`: LinUCB contextual bandit. `src/lib/agents/bandits.ts:730` `omai-engine/agents`
+- agent `linearThompson`: Linear Thompson sampling. `src/lib/agents/bandits.ts:764` `omai-engine/agents`
 - agent `lqrAgent`: LQR controller as an agent. `src/lib/agents/control.ts:106` `omai-engine/agents`
 - agent `maddpg`: Multi-agent DDPG. `src/lib/agents/cooperative.ts:358` `omai-engine/agents`
 - agent `mbpo`: Model-based policy optimisation. `src/lib/agents/model-based.ts:345` `omai-engine/agents`
@@ -119,11 +119,11 @@ Part of [agents](../agents.md).
 - agent `td0`: TD(0) prediction. `src/lib/agents/tabular.ts:1089` `omai-engine/agents`
 - agent `td3`: Twin delayed DDPG (TD3). `src/lib/agents/actor-critic.ts:219` `omai-engine/agents`
 - agent `tdLambda`: TD(lambda) prediction. `src/lib/agents/tabular.ts:1126` `omai-engine/agents`
-- agent `thompsonBernoulli`: Thompson sampling for Bernoulli arms. `src/lib/agents/bandits.ts:314` `omai-engine/agents`
-- agent `thompsonGaussian`: Thompson sampling for Gaussian arms. `src/lib/agents/bandits.ts:428` `omai-engine/agents`
+- agent `thompsonBernoulli`: Thompson sampling for Bernoulli arms. `src/lib/agents/bandits.ts:313` `omai-engine/agents`
+- agent `thompsonGaussian`: Thompson sampling for Gaussian arms. `src/lib/agents/bandits.ts:427` `omai-engine/agents`
 - agent `trpo`: Trust region policy optimisation. `src/lib/agents/policy-gradient.ts:577` `omai-engine/agents`
 - agent `twoLevelAgent`: Two-level subgoal agent: SMDP Q-learning above, model skills or a learnt table below. `src/lib/agents/two-level.ts:138` `omai-engine/agents`
-- agent `ucb1`: UCB1 bandit agent; Thompson and EXP3 beside it. `src/lib/agents/bandits.ts:224` `omai-engine/agents`
+- agent `ucb1`: UCB1 bandit agent; Thompson and EXP3 beside it. `src/lib/agents/bandits.ts:223` `omai-engine/agents`
 - agent `ucbviAgent`: UCB-VI: empirical model plus count bonus, finite-horizon plan per episode. `src/lib/agents/episodic-exploration.ts:214` `omai-engine/agents`
 - agent `valueIterationAgent`: Agent that solves the model by value iteration. `src/lib/agents/planning.ts:135` `omai-engine/agents`
 - agent `vdn`: Value-decomposition networks. `src/lib/agents/cooperative.ts:257` `omai-engine/agents`

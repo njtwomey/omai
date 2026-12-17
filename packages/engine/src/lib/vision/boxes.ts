@@ -16,7 +16,6 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
-  divergedIfNotFinite,
   type RealSteps,
   runAlgorithm,
   stateFromJson,
@@ -337,8 +336,9 @@ export function softNmsAlgorithm(
   const thr = f32(options.iouThreshold ?? 0.3)
   const scoreThr = f32(options.scoreThreshold ?? 0.001)
   const topK = options.topK === undefined || options.topK === 0 ? n : Math.min(options.topK, n)
-  // A score or a box that is not a number passes through the comparisons: the run says so when it ends.
-  const lost = divergedIfNotFinite(s0, packed) !== undefined
+  // A score or a box that is not a number passes through the comparisons: the run says so when it ends. A score of
+  // -Infinity (a box already ruled out) orders like any other.
+  const lost = s0.some(Number.isNaN) || packed.some(Number.isNaN)
   return {
     name: 'vision/soft-nms',
     config: { method, sigma, iouThreshold: thr, scoreThreshold: scoreThr, topK },
