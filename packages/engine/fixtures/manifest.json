@@ -82,6 +82,14 @@
       "cases": 7
     },
     {
+      "fixture": "cluster/optics_xi.json",
+      "source": "oracle/cases/cluster/optics_xi.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 18
+    },
+    {
       "fixture": "cluster/subspace.json",
       "source": "oracle/cases/cluster/subspace.py",
       "reference": {

@@ -5973,6 +5973,8 @@ the distance-based ones take a `metric` from `distances` (or `'precomputed'`, th
 - `k-prototypes.ts`: `kPrototypesAlgorithm` (Huang 1998: assign and update as alternate steps, means and modes,
   `prototypeGamma`), `kPrototypes` and `kModes`. `consensus.ts`: consensus clustering (`consensusAlgorithm`, one
   resample per step; `coAssociation`, `consensusClustering`, `consensusSweep` with the ambiguity and the area).
+- `optics-xi.ts`: the xi extraction of OPTICS (`opticsXiAlgorithm`, one steep area of the reachability plot per step;
+  `opticsXi`). oracle: `cluster/optics_xi` against scikit-learn's `cluster_optics_xi`.
 - `subspace.ts`: sparse subspace clustering (`sparseSubspaceAlgorithm`, one ADMM iteration of the joint sparse coding
   per step, with the affine constraint; `sparseSubspaceClustering`, spectral clustering of the coefficient graph).
   oracle: `cluster/subspace` against scikit-learn's `Lasso` and scipy's SLSQP.

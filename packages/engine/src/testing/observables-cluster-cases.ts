@@ -192,6 +192,21 @@ export const cases: readonly ObservableCase[] = [
     steps: 20,
     skip: { R3: graphExpansion },
   }),
+  estimatorCase('optics:xi', () => C.optics.with({ minSamples: 2, clusterMethod: 'xi' }), points, {
+    steps: 20,
+    skip: { R3: graphExpansion },
+  }),
+  solverCase(
+    'opticsXiAlgorithm',
+    () => C.opticsXiAlgorithm(C.opticsOrdering(blobs, { minSamples: 2 }), { minSamples: 2 }),
+    {
+      steps: 20,
+      skip: {
+        R3: 'a single scan of the reachability plot: it minimises nothing',
+        R7: 'no input can make a scan of a finished ordering fail',
+      },
+    },
+  ),
   estimatorCase('hdbscanEstimator', () => C.hdbscanEstimator.with({ minClusterSize: 3 }), points, {
     steps: 40,
     skip: { R3: densityTree },
