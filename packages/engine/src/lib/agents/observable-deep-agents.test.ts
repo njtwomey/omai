@@ -1,0 +1,125 @@
+/**
+ * The typed channels of the distributional, actor-critic, policy-gradient, model-based and planning agents. Switching
+ * them on changes nothing an agent computes or draws, every value fits its declaration, and what is reported agrees
+ * with what was done.
+ */
+
+import { describe, expect, it } from 'vitest'
+import { argmaxOf } from '../base/index.ts'
+import { cartPole, randomWalk } from '../environments/index.ts'
+import { foldIn, key } from '../random/index.ts'
+import { type Agent, make, type ObservableAgent, type PerStep, trainAgent } from '../rl/index.ts'
+import { matmul, mean, sum, toArray, toFlat } from '../tensor/index.ts'
+import { c51, iqn, qrDqn, rainbow } from './distributional.ts'
+import { categoricalTd, quantileTd } from './distributional-td.ts'
+
+const cart = () => make(cartPole)
+const walk = () => randomWalk.create({ n: 3 })
+const value = { hidden: [8], learningStarts: 16, batchSize: 8, explorationSteps: 40 }
+const still = [0.01, 0, 0.02, 0]
+
+/**
+ * The same run with nothing switched on and with everything: equal returns, equal final state (the parameters, buffers
+ * and counters, so every number and draw). Every channel of the run is then read, which checks it against its
+ * declaration.
+ */
+function unchanged<G, O, A, L extends PerStep<L>, Q extends PerStep<Q>>(
+  env: () => Parameters<typeof trainAgent<G, unknown, O, A>>[0],
+  agent: ObservableAgent<G, O, A, L, Q>,
+  steps: number,
+) {
+  const off = trainAgent(env(), agent, { maxSteps: steps, seed: 1 })
+  const on = trainAgent(env(), agent.withObservables({ learn: 'all', act: 'all' }), { maxSteps: steps, seed: 1 })
+  expect(on.returns).toEqual(off.returns)
+  expect(on.agent).toEqual(off.agent)
+  const series = Object.entries(on.observed as Readonly<Record<string, { readonly steps: unknown }>>)
+  expect(series.map(([name]) => name).sort()).toEqual(
+    [...Object.keys(agent.channels.learn), ...Object.keys(agent.channels.act)].sort(),
+  )
+  for (const [, read] of series) expect(read).toBeDefined()
+  return on
+}
+
+/** A query answers with the action `act` gives for the same key, under several keys. */
+function agrees<G, O, A>(
+  agent: Agent<G, O, A> & { query(s: G, o: O, k: ReturnType<typeof key>): { action: A } },
+  state: G,
+  observation: O,
+) {
+  for (let i = 0; i < 6; i++) {
+    const k = foldIn(key(7), i)
+    expect(agent.query(state, observation, k).action).toEqual(agent.act(state, observation, k))
+  }
+}
+
+describe('the distributional agents with their channels on', () => {
+  it('c51: the values are the means of the distributions the action was chosen from', () => {
+    const agent = c51(cart(), { ...value, atoms: 11, vMin: 0, vMax: 50 })
+    const run = unchanged(cart, agent, 32)
+    const on = agent.withObservables({ act: 'all' })
+    agrees(on, run.agent, still)
+    for (let i = 0; i < 12; i++) {
+      const asked = on.query(run.agent, still, foldIn(key(3), i))
+      const o = asked.observed
+      const means = toFlat(matmul(o['act/atom-probabilities'], o['act/atoms']))
+      expect(means).toEqual(toFlat(o['act/values']))
+      if (o['act/explored'] === 0) expect(asked.action).toBe(argmaxOf(toFlat(o['act/values'])))
+    }
+    expect(toFlat(run.observed['learn/loss'].values).at(-1)).toBe(run.agent.loss)
+    expect(run.agent.updates).toBeGreaterThan(0)
+  })
+
+  it('rainbow: its noise explores, so it never says it drew at random', () => {
+    const agent = rainbow(cart(), { ...value, atoms: 11, vMin: 0, vMax: 50 })
+    const run = unchanged(cart, agent, 28)
+    const asked = agent.withObservables({ act: 'all' }).query(run.agent, still, key(2))
+    expect(asked.observed['act/explored']).toBe(0)
+    expect(toFlat(asked.observed['act/probabilities'])[asked.action]).toBe(1)
+    expect(argmaxOf(toFlat(asked.observed['act/values']))).toBe(asked.action)
+  })
+
+  it('qrDqn: the values are the means of the quantiles', () => {
+    const agent = qrDqn(cart(), { ...value, quantiles: 8 })
+    const run = unchanged(cart, agent, 32)
+    const on = agent.withObservables({ act: 'all' })
+    agrees(on, run.agent, still)
+    const o = on.query(run.agent, still, key(2)).observed
+    expect(o['act/quantiles'].shape).toEqual([2, 8])
+    expect(toFlat(mean(o['act/quantiles'], 1))).toEqual(toFlat(o['act/values']))
+  })
+
+  it('iqn: the quantiles are read at the fractions of this draw', () => {
+    const sizes = { embedding: 4, quantiles: 4, targetQuantiles: 4, policySamples: 6 }
+    const agent = iqn(cart(), { ...value, ...sizes, distortion: { kind: 'cvar', eta: 0.5 } })
+    const run = unchanged(cart, agent, 28)
+    const on = agent.withObservables({ act: 'all' })
+    agrees(on, run.agent, still)
+    const o = on.query(run.agent, still, key(2)).observed
+    expect(o['act/quantiles'].shape).toEqual([2, 6])
+    for (const tau of toFlat(o['act/fractions'])) expect(tau).toBeLessThanOrEqual(0.5)
+    for (const [a, quantiles] of (toArray(o['act/quantiles']) as number[][]).entries())
+      expect(toFlat(o['act/values'])[a]).toBeCloseTo(toFlat(mean(quantiles))[0] ?? Number.NaN, 12)
+  })
+
+  it('quantile and categorical TD: the whole table as learnt, and the rows of the state behind an action', () => {
+    const quantile = quantileTd(walk(), { levels: 4 })
+    const run = unchanged(walk, quantile, 25)
+    expect(toFlat(run.observed['learn/quantiles'].values.at(-1) ?? fail())).toEqual(Array.from(run.agent.theta))
+    expect(toFlat(run.observed['learn/values'].values.at(-1) ?? fail())).toEqual(Array.from(run.agent.Q))
+    const asked = quantile.withObservables({ act: 'all' }).query(run.agent, 1, key(2))
+    expect(asked.action).toBe(quantile.act(run.agent, 1, key(2)))
+    expect(asked.observed['act/quantiles'].shape).toEqual([2, 4])
+    expect(toFlat(asked.observed['act/probabilities'])).toEqual([0.5, 0.5])
+
+    const categorical = categoricalTd(walk(), { atoms: 5, vMin: 0, vMax: 1 })
+    const other = unchanged(walk, categorical, 25)
+    const o = categorical.withObservables({ act: 'all' }).query(other.agent, 1, key(2)).observed
+    const means = toFlat(matmul(o['act/atom-probabilities'], o['act/atoms']))
+    for (const [a, q] of toFlat(o['act/values']).entries()) expect(means[a]).toBeCloseTo(q, 12)
+    for (const p of toFlat(sum(o['act/atom-probabilities'], 1))) expect(p).toBeCloseTo(1, 12)
+  })
+})
+
+function fail(): never {
+  throw new Error('no value')
+}
