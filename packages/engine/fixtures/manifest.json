@@ -5791,6 +5791,14 @@
       "cases": 2
     },
     {
+      "fixture": "vision/augmentation.json",
+      "source": "oracle/cases/vision/augmentation.py",
+      "reference": {
+        "torchvision": "0.29.1"
+      },
+      "cases": 33
+    },
+    {
       "fixture": "vision/background.json",
       "source": "oracle/cases/vision/background.py",
       "reference": {

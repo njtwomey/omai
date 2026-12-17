@@ -1514,6 +1514,9 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
   `withShortcut` (a feature tracking the label at the source and independent of it at the target).
 - `modifiers/leaks.ts`: `withLeak` (a noisy copy of the target, or a target encoding fitted on all rows) and
   `withDuplicates` (exact or jittered copies shuffled in, with the source row of each as truth).
+- `modifiers/augment.ts`: augmentations of tables and point sets: `withJitter` (noise a share of each column's spread),
+  `withSwapNoise` (cells replaced by other rows' values, as in SCARF), both also recipe modifiers, and
+  `withPointAugmentation` (rotate, scale, shift, jitter and drop the points of a cloud, as PointNet trains).
 - `modifiers/images.ts`: image augmentations with their draws kept as truth: `withRandomCrop` (padding, offsets), `withRandomFlip`,
   `withCutout`, `withMixup` and `withCutmix` (weights, partners and soft labels), each also a recipe modifier; and the public
   helpers `requireImages`, `imageDims` and `withLatents` that augmentations in other domains share. The views of self-supervised
@@ -6480,6 +6483,15 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
   (brightness, contrast, saturation and an HSV hue turn, each by a factor drawn per image), `withRandomGreyscale`,
   `withGaussianBlur` (sigma range, kernel a share of the image side), `withSolarize`, and `augmentedViews` (a pipeline run twice
   with two keys: SimCLR, BYOL, DINO, VICReg).
+- `enhance.ts`: the photometric operations on an image or a batch: `adjustBrightness`, `adjustContrast`,
+  `adjustSaturation`, `adjustSharpness`, `autoContrast`, `posterize`, `solarize`, `equalizeChannels`.
+- `affine.ts`: `affineMatrix` (torchvision's parametrisation, continuous pixel coordinates), `warpImage` and `warpBoxes`
+  (the upright box around the moved corners, clipped, dropped below a visible share). `random-affine.ts`:
+  `withRandomAffine`, which moves boxes and masks with the pixels. `_annotated.ts` (private): an image with its boxes and
+  mask, warped together.
+- `rand-augment.ts`: RandAugment with torchvision's operations and strengths: `augmentOperations` (the table),
+  `augmentImage`, `randAugmentAlgorithm` (one operation per step, channels `randAugmentChannels`) and
+  `withRandAugment`. oracle: `vision/augmentation` (torchvision).
 - `segmentation.ts`: SLIC superpixels, seeded region growing (`regionGrowingAlgorithm`, a pixel per step), mean-shift segmentation, k-means colour quantisation
   (over `cluster`). `snakes.ts`: active contours. `grabcut.ts`: GrabCut with mixture colour models and min cuts.
   `seams.ts`: seam energy, minimum seams, removal, content-aware resizing (`seamCarveAlgorithm`, a seam per step, `seam/` paths, protect

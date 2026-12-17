@@ -5,6 +5,7 @@
  * API: `lib/vision/observables.test.ts` reads it, with the exemptions beside it.
  */
 
+import { asGenerated, images as imageData } from '../lib/data/index.ts'
 import { key } from '../lib/random/index.ts'
 import { fromStorage } from '../lib/tensor/index.ts'
 import {
@@ -26,6 +27,10 @@ const halves = grid(12, 12, (_, j) => (j < 6 ? 0.1 : 0.9))
 const lostHalves = grid(12, 12, (i, j) => (i === 3 && j === 4 ? nan : j < 6 ? 0.1 : 0.9))
 const textured = grid(6, 8, (i, j) => (i * j) % 3)
 const lostTextured = grid(6, 8, (i, j) => (i === 2 && j === 2 ? nan : (i * j) % 3))
+const pictures = (value: number) =>
+  asGenerated(
+    imageData([grid(8, 8, (i, j) => (i === 3 && j === 4 ? value : j < 4 ? 0.1 : 0.9))], { boxes: [[[4, 0, 8, 8]]] }),
+  )
 const blob = grid(20, 20, (i, j) => (i >= 12 && i < 16 && j >= 10 && j < 14 ? 1 : 0))
 const lostBlob = grid(20, 20, (i, j) => (i === 8 && j === 9 ? nan : i >= 12 && i < 16 && j >= 10 && j < 14 ? 1 : 0))
 const still = grid(2, 2, () => 0.2)
@@ -183,6 +188,9 @@ export const cases: readonly ObservableCase[] = [
   }),
   simulationCase('kltAlgorithm', () => vision.kltAlgorithm(waves, [[12, 12]]), {
     failure: failureFixture(() => vision.kltAlgorithm([wave(0), grid(24, 24, () => nan)], [[12, 12]])),
+  }),
+  simulationCase('randAugmentAlgorithm', () => vision.randAugmentAlgorithm(pictures(0.5), { key: key(0) }), {
+    failure: failureFixture(() => vision.randAugmentAlgorithm(pictures(nan), { key: key(0) })),
   }),
   pathCase('subtractBackground', (tracer, policy) => vision.subtractBackground(frames, { tracer, policy })),
   pathCase('softNms', (tracer, policy) => vision.softNms(boxes, scores, { tracer, policy })),

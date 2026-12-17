@@ -35,6 +35,7 @@ export const exemptions: ObservableExemptions = {
     ['meanShiftAlgorithm', 2, 0, 1, 0],
     ['camShiftAlgorithm', 2, 0, 2, 0],
     ['kltAlgorithm', 0, 0, 1, 0],
+    ['randAugmentAlgorithm', 0, 0, 3, 0],
     ['subtractBackground', 0, 0, 0, 0],
     ['softNms', 1, 0, 0, 0],
     ['floodFill', 0, 0, 0, 0],
