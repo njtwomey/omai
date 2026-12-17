@@ -5,7 +5,7 @@
  * estimator on the iterative base.
  */
 
-import { maxOf, OmaiError } from '../base/index.ts'
+import { maxOf, OmaiError, penaltyOf } from '../base/index.ts'
 import { regularisationPath } from '../exposition/index.ts'
 import {
   ExplainedEstimatorClass,
@@ -91,7 +91,7 @@ export function graphicalLassoObjective(
   for (let a = 0; a < p; a++)
     for (let b = 0; b < p; b++) {
       trace += (s[a]?.[b] ?? 0) * (precision[b]?.[a] ?? 0)
-      if (a !== b) l1 += penaltyAt(alpha, a, b) * Math.abs(precision[a]?.[b] ?? 0)
+      if (a !== b) l1 += penaltyOf(penaltyAt(alpha, a, b), Math.abs(precision[a]?.[b] ?? 0))
     }
   return -item(linalg.slogdet(precision as number[][]).logabsdet) + trace + l1
 }
@@ -107,7 +107,7 @@ function dualGap(
   for (let a = 0; a < p; a++)
     for (let b = 0; b < p; b++) {
       gap += (s[a]?.[b] ?? 0) * (precision[b]?.[a] ?? 0)
-      if (a !== b) gap += penaltyAt(alpha, a, b) * Math.abs(precision[a]?.[b] ?? 0)
+      if (a !== b) gap += penaltyOf(penaltyAt(alpha, a, b), Math.abs(precision[a]?.[b] ?? 0))
     }
   return gap
 }

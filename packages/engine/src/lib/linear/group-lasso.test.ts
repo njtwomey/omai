@@ -246,3 +246,34 @@ describe('the group lasso path', () => {
     }
   })
 })
+
+describe('an infinite penalty in the group lasso', () => {
+  const design = () => designOf({ x, y }, 'test')
+  const groups = [0, 0, 1, 1, 2, 2]
+  const run = (options: Parameters<typeof groupLassoAlgorithm>[1]) =>
+    runAlgorithm(groupLassoAlgorithm(design(), { groups, tol: 1e-10, ...options }), { maxSteps: 2000 })
+
+  it('on one group leaves it out and fits the others', () => {
+    const r = run({ alpha: 0.05, groupWeights: [1, 1, Number.POSITIVE_INFINITY] })
+    const huge = run({ alpha: 0.05, groupWeights: [1, 1, 1e12] })
+    expect(r.status).toBe('converged')
+    expect(r.state.coef.slice(4).every((v) => v === 0)).toBe(true)
+    for (let j = 0; j < 6; j++) expect(r.state.coef[j]).toBeCloseTo(huge.state.coef[j] ?? Number.NaN, 8)
+  })
+
+  it('on every group leaves no coefficient and converges', () => {
+    for (const solver of ['bcd', 'fista'] as const) {
+      const r = run({ alpha: Number.POSITIVE_INFINITY, solver })
+      expect(r.status).toBe('converged')
+      expect(r.state.coef.every((v) => v === 0)).toBe(true)
+    }
+    const multi = runAlgorithm(
+      multiTaskLassoAlgorithm(multiTaskDesign({ x, y: y.map((v) => [v, -v]) }, 'test'), {
+        alpha: Number.POSITIVE_INFINITY,
+      }),
+      { maxSteps: 50 },
+    )
+    expect(multi.status).toBe('converged')
+    expect(multi.state.coef.every((v) => v === 0)).toBe(true)
+  })
+})

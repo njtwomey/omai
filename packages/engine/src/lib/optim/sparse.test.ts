@@ -276,3 +276,31 @@ describe('the pursuits on a Gaussian dictionary and on ties', () => {
     for (const j of first(40)) expect(iht40.x[j]).toBeCloseTo(1, 10)
   })
 })
+
+describe('an infinite penalty', () => {
+  const d = [
+    [1, 0.5],
+    [0, 1],
+    [1, 1],
+  ]
+  const y = [1, 2, 3]
+  it('leaves nothing of the coefficients and converges, from a warm start too', () => {
+    const gram = [
+      [2, 1.5],
+      [1.5, 2.25],
+    ]
+    for (const x0 of [undefined, [1, 1]]) {
+      const options = x0 === undefined ? {} : { x0 }
+      for (const run of [
+        runAlgorithm(O.lassoCoordinateDescentAlgorithm(d, y, Number.POSITIVE_INFINITY, options), { maxSteps: 20 }),
+        runAlgorithm(O.lassoCoordinateDescentGramAlgorithm(gram, [4, 5.5], 14, Number.POSITIVE_INFINITY, options), {
+          maxSteps: 20,
+        }),
+      ]) {
+        expect(run.status).toBe('converged')
+        expect(Array.from(run.state.x)).toEqual([0, 0])
+        expect(Number.isFinite(run.state.objective)).toBe(true)
+      }
+    }
+  })
+})

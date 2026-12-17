@@ -30,7 +30,7 @@ Part of [nn](../nn.md).
 - function `randomMasks`: Random pruning masks, per layer or over the whole network. `src/lib/nn/pruning.ts:147` `omai-engine/nn`
 - function `reservoir`: A random recurrent reservoir at a chosen spectral radius, for an echo state network. `src/lib/nn/reservoir.ts:94` `omai-engine/nn`
 - function `reservoirStates`: The leaky tanh state trajectory of a reservoir driven by an input sequence. `src/lib/nn/reservoir.ts:163` `omai-engine/nn`
-- function `ringAttention`: Simulated ring attention across devices. `src/lib/nn/ring-attention.ts:270` `omai-engine/nn`
+- function `ringAttention`: Simulated ring attention across devices. `src/lib/nn/ring-attention.ts:274` `omai-engine/nn`
 - function `ringOwners`: Which device owns each token in ring attention. `src/lib/nn/ring-attention.ts:124` `omai-engine/nn`
 - function `roofline`: Roofline time and bound of work from its FLOPs and bytes and a device's peak rates. `src/lib/nn/cost-transformer.ts:424` `omai-engine/nn`
 - function `sequenceLogProbs`: Per-position log-probability of each next token of a sequence, from one logits call. `src/lib/nn/language-model.ts:235` `omai-engine/nn`

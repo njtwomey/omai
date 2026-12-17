@@ -137,3 +137,20 @@ describe('the precomputed entry', () => {
     ).toThrow(/square/)
   })
 })
+
+describe('the graphical lasso with an infinite penalty', () => {
+  it('keeps only the variances and converges', () => {
+    const s = [
+      [2, 0.5, 0.2],
+      [0.5, 4, 0.3],
+      [0.2, 0.3, 5],
+    ]
+    const r = runAlgorithm(graphicalLassoAlgorithm(s, Number.POSITIVE_INFINITY), { maxSteps: 50 })
+    expect(r.status).toBe('converged')
+    expect(r.state.precision.map((row) => row.map(Math.abs))).toEqual([
+      [0.5, 0, 0],
+      [0, 0.25, 0],
+      [0, 0, 0.2],
+    ])
+  })
+})

@@ -7,7 +7,7 @@
  * `optim`. The first two are `Algorithm`s on the iterative base.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, penaltyOf } from '../base/index.ts'
 import { type LearnData, observable, observableEstimator, type RegressorAnswers } from '../learn/index.ts'
 import { ddot, pinv } from '../numerics/linalg/index.ts'
 import { linprog } from '../optim/index.ts'
@@ -405,7 +405,7 @@ export function huberObjective(
     const w = design.w[i] ?? 0
     total += w * (scale + (z <= epsilon ? (r * r) / scale : 2 * epsilon * Math.abs(r) - epsilon * epsilon * scale))
   }
-  return total + alpha * ddot(coef, coef)
+  return total + penaltyOf(alpha, ddot(coef, coef))
 }
 
 /** What {@link huberAlgorithm} writes. */

@@ -113,3 +113,14 @@ describe('quantile regression', () => {
     expect(() => quantileRegression({ x, y }, { quantile: 1 })).toThrow(/quantile/)
   })
 })
+
+describe('huber with an infinite penalty', () => {
+  it('leaves no coefficient and converges to the intercept of a very large one', () => {
+    const design = designOf({ x, y }, 'test')
+    const run = (alpha: number) => runAlgorithm(huberAlgorithm(design, { alpha }), { maxSteps: 500 })
+    const r = run(Number.POSITIVE_INFINITY)
+    expect(r.status).toBe('converged')
+    expect(r.state.coef).toEqual([0, 0])
+    expect(r.state.intercept).toBeCloseTo(run(1e14).state.intercept, 8)
+  })
+})

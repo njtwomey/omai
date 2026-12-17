@@ -5,7 +5,7 @@
  * as traced algorithms.
  */
 
-import { argmaxOf, argTopKOf, type Json, OmaiError } from '../base/index.ts'
+import { argmaxOf, argTopKOf, type Json, OmaiError, penaltyOf } from '../base/index.ts'
 import { cholesky, choSolve, daxpy, ddot, dgemv, dnrm2, lstsq } from '../numerics/linalg/index.ts'
 import {
   asTensor,
@@ -844,7 +844,7 @@ export function lassoCoordinateDescentAlgorithm(
     }
   const objective = (x: Float64Array, r: Float64Array): number => {
     const { l1, sq } = weightedNorms(x, factor)
-    return ddot(r, r) / 2 + lambda * l1 + (l2 / 2) * sq
+    return ddot(r, r) / 2 + penaltyOf(lambda, l1) + penaltyOf(l2 / 2, sq)
   }
   const dualityGap = (x: Float64Array, r: Float64Array): number => {
     // sklearn's gap for the elastic net (in the scaling |r|^2 / 2 + lambda |x|_1 + l2 |x|^2 / 2).
@@ -852,7 +852,7 @@ export function lassoCoordinateDescentAlgorithm(
     let dualNorm = 0
     for (let j = 0; j < d.cols; j++) {
       const w = factor?.[j] ?? 1
-      const v = ((corr[j] ?? 0) - l2 * w * (x[j] ?? 0)) / w
+      const v = ((corr[j] ?? 0) - penaltyOf(l2 * w, x[j] ?? 0)) / w
       dualNorm = Math.max(dualNorm, positive ? v : Math.abs(v))
     }
     const rNorm2 = ddot(r, r)
@@ -863,7 +863,7 @@ export function lassoCoordinateDescentAlgorithm(
       constant = lambda / dualNorm
       gap = 0.5 * rNorm2 * (1 + constant * constant)
     } else gap = rNorm2
-    gap += lambda * l1 - constant * ddot(r, yv) + 0.5 * l2 * (1 + constant * constant) * wNorm2
+    gap += penaltyOf(lambda, l1) - constant * ddot(r, yv) + penaltyOf(0.5 * l2 * (1 + constant * constant), wNorm2)
     return gap
   }
   return {
@@ -913,7 +913,9 @@ export function lassoCoordinateDescentAlgorithm(
       const gap = small ? dualityGap(x, r) : Infinity
       return { x, residual: r, gap, maxUpdate, objective: objective(x, r) }
     },
-    done: (s) => divergedIfNotFinite(s.objective) ?? (s.gap <= tol ? 'converged' : undefined),
+    // The start is not judged: an infinite penalty charges a non-zero warm start an infinite objective, which the first
+    // sweep removes.
+    done: (s, t) => (t > 0 ? divergedIfNotFinite(s.objective) : undefined) ?? (s.gap <= tol ? 'converged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('duality gap below tolerance', s.gap, tol) : undefined,
     observe: (s): ObservationOf<LassoCoordinateDescentChannels> => ({
@@ -974,14 +976,16 @@ export function lassoCoordinateDescentGramAlgorithm(
   const tol = (options.tol ?? 1e-4) * yty
   // |r|^2 = |y|^2 - 2 x^T q + x^T Q x, from the kept Q x.
   const residual2 = (x: Float64Array, qx: Float64Array): number => yty - 2 * ddot(x, b) + ddot(x, qx)
-  const objective = (x: Float64Array, qx: Float64Array): number =>
-    residual2(x, qx) / 2 + lambda * weightedNorms(x, factor).l1 + (l2 / 2) * weightedNorms(x, factor).sq
+  const objective = (x: Float64Array, qx: Float64Array): number => {
+    const { l1, sq } = weightedNorms(x, factor)
+    return residual2(x, qx) / 2 + penaltyOf(lambda, l1) + penaltyOf(l2 / 2, sq)
+  }
   const dualityGap = (x: Float64Array, qx: Float64Array): number => {
     // As the residual form, with D^T r = q - Q x and r^T y = |y|^2 - x^T q.
     let dualNorm = 0
     for (let j = 0; j < k; j++) {
       const w = factor?.[j] ?? 1
-      const v = ((b[j] ?? 0) - (qx[j] ?? 0) - l2 * w * (x[j] ?? 0)) / w
+      const v = ((b[j] ?? 0) - (qx[j] ?? 0) - penaltyOf(l2 * w, x[j] ?? 0)) / w
       dualNorm = Math.max(dualNorm, positive ? v : Math.abs(v))
     }
     const rNorm2 = residual2(x, qx)
@@ -992,7 +996,7 @@ export function lassoCoordinateDescentGramAlgorithm(
       gap = 0.5 * rNorm2 * (1 + constant * constant)
     } else gap = rNorm2
     const { l1, sq } = weightedNorms(x, factor)
-    gap += lambda * l1 - constant * (yty - ddot(x, b)) + 0.5 * l2 * (1 + constant * constant) * sq
+    gap += penaltyOf(lambda, l1) - constant * (yty - ddot(x, b)) + penaltyOf(0.5 * l2 * (1 + constant * constant), sq)
     return gap
   }
   return {
@@ -1040,7 +1044,9 @@ export function lassoCoordinateDescentGramAlgorithm(
       const gap = small ? dualityGap(x, qx) : Infinity
       return { x, qx, gap, maxUpdate, objective: objective(x, qx) }
     },
-    done: (s) => divergedIfNotFinite(s.objective) ?? (s.gap <= tol ? 'converged' : undefined),
+    // The start is not judged: an infinite penalty charges a non-zero warm start an infinite objective, which the first
+    // sweep removes.
+    done: (s, t) => (t > 0 ? divergedIfNotFinite(s.objective) : undefined) ?? (s.gap <= tol ? 'converged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('duality gap below tolerance', s.gap, tol) : undefined,
     observe: (s): ObservationOf<LassoCoordinateDescentChannels> => ({

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../random/index.ts'
-import { arange, full, toArray, toFlat, zeros } from '../tensor/index.ts'
+import { arange, full, tensor, toArray, toFlat, zeros } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
 import { attention } from './functional/attention.ts'
 import { type RingLayout, type RingState, ringAttention, ringAttentionAlgorithm, ringOwners } from './ring-attention.ts'
@@ -150,5 +150,32 @@ describe('ringAttention', () => {
     expect(back.work).toEqual(mid.work)
     expect(toFlat(back.folded)).toEqual(toFlat(mid.folded).map((x) => x))
     expect(toFlat(back.max)).toEqual(toFlat(mid.max))
+  })
+})
+
+describe('a key that a score of -Infinity forbids', () => {
+  const queries = tensor([
+    [1, 1],
+    [1, 1],
+  ])
+  const values = tensor([[1], [3]])
+
+  it('is left out of the softmax, and the run completes', () => {
+    const keys = tensor([
+      [Number.NEGATIVE_INFINITY, 0],
+      [0, 1],
+    ])
+    const r = runAlgorithm(ringAttentionAlgorithm(queries, keys, values, { devices: 2 }), { maxSteps: 10 })
+    expect(r.status).toBe('completed')
+    expect(toFlat(r.state.output)).toEqual([3, 3])
+  })
+
+  it('still ends diverged on a score that is not a number', () => {
+    const keys = tensor([
+      [Number.NaN, 0],
+      [0, 1],
+    ])
+    const r = runAlgorithm(ringAttentionAlgorithm(queries, keys, values, { devices: 2 }), { maxSteps: 10 })
+    expect(r.status).toBe('diverged')
   })
 })

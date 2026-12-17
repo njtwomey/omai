@@ -19,6 +19,7 @@ import {
   minOf,
   pairwiseSum,
   pairwiseSumRange,
+  penaltyOf,
   popcount,
   quantileOf,
   quantilesOf,
@@ -612,5 +613,15 @@ describe("pairwiseSum and pairwiseSumRange are numpy's blocked pairwise sum", ()
     expect(meanOf(xs)).toBe(numpyPairwise(xs) / 300)
     expect(pairwiseSum([1e308, 1e308, -1e308, 0, 0, 0, 0, 0, 0, 0, 0])).toBe(1e308)
     expect(meanOf(Array.from({ length: 20 }, () => 1e308))).toBe(1e308)
+  })
+})
+
+describe('penaltyOf', () => {
+  it('is zero when either factor is, the other being infinite', () => {
+    expect(penaltyOf(Number.POSITIVE_INFINITY, 0)).toBe(0)
+    expect(penaltyOf(0, Number.POSITIVE_INFINITY)).toBe(0)
+    expect(penaltyOf(Number.POSITIVE_INFINITY, 2)).toBe(Number.POSITIVE_INFINITY)
+    expect(penaltyOf(3, -2)).toBe(-6)
+    expect(penaltyOf(Number.NaN, 2)).toBeNaN()
   })
 })

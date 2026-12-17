@@ -7,7 +7,7 @@
  * the iterative base, so a session shows groups appearing along the optimisation.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, penaltyOf } from '../base/index.ts'
 import {
   type LearnData,
   matrixView,
@@ -360,23 +360,24 @@ function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Alg
     for (let j = 0; j < d; j++) sq += (coef[j] ?? 0) ** 2
     for (let g = 0; g < nGroups; g++) {
       const m = structure.members[g] ?? []
-      const w = alpha * (structure.weights[g] ?? 0)
+      const w = penaltyOf(alpha, structure.weights[g] ?? 0)
       let bn = 0
       let gn = 0
       for (const j of m) {
         bn += (coef[j] ?? 0) ** 2
-        gn += ((correlation[j] ?? 0) - ridge * (coef[j] ?? 0)) ** 2
+        gn += ((correlation[j] ?? 0) - penaltyOf(ridge, coef[j] ?? 0)) ** 2
       }
       bn = Math.sqrt(bn)
-      penalty += w * bn
+      penalty += penaltyOf(w, bn)
       if (bn > 0) {
         // Stationarity: -X_g'r / W + ridge b_g + w b_g / |b_g| = 0.
         let v = 0
-        for (const j of m) v += ((correlation[j] ?? 0) - ridge * (coef[j] ?? 0) - (w * (coef[j] ?? 0)) / bn) ** 2
+        for (const j of m)
+          v += ((correlation[j] ?? 0) - penaltyOf(ridge, coef[j] ?? 0) - penaltyOf(w, coef[j] ?? 0) / bn) ** 2
         kkt = Math.max(kkt, Math.sqrt(v))
       } else kkt = Math.max(kkt, Math.max(0, Math.sqrt(gn) - w))
     }
-    return { objective: rssOf(coef, correlation, residual) / 2 + penalty + (ridge * sq) / 2, kkt }
+    return { objective: rssOf(coef, correlation, residual) / 2 + penalty + penaltyOf(ridge, sq) / 2, kkt }
   }
   /** The state at coefficients, with what the solver keeps: the correlations, and the residual without the Gram form. */
   const stateAt = (
@@ -444,12 +445,12 @@ function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Alg
               for (let i = 0; i < n; i++) dot += (x[i * d + j] ?? 0) * (r?.[i] ?? 0)
               xr = dot / scale
             }
-            return (next[j] ?? 0) - (-xr + ridge * (next[j] ?? 0)) / lg
+            return (next[j] ?? 0) - (-xr + penaltyOf(ridge, next[j] ?? 0)) / lg
           })
           let un = 0
           for (const v of u) un += v * v
           un = Math.sqrt(un)
-          const t = (alpha * (structure.weights[g] ?? 0)) / lg
+          const t = penaltyOf(alpha, structure.weights[g] ?? 0) / lg
           const factor = un > t ? 1 - t / un : 0
           m.forEach((j, k) => {
             const nb = factor * (u[k] ?? 0)
@@ -472,7 +473,7 @@ function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Alg
       let z = s.z
       let momentum = s.momentum
       const gz = gram === undefined ? correlationOfResidual(residualOf(z)) : correlationOfGram(gram, z)
-      const u = Float64Array.from(z, (v, j) => v - (-(gz[j] ?? 0) + ridge * v) / lipschitzAll)
+      const u = Float64Array.from(z, (v, j) => v - (-(gz[j] ?? 0) + penaltyOf(ridge, v)) / lipschitzAll)
       const next = toFlat(primalOf(proxGroupLasso(u, alpha / lipschitzAll, structure.positions, structure.weights)))
       const nextMomentum = (1 + Math.sqrt(1 + 4 * momentum * momentum)) / 2
       // Restart the momentum when it points against the descent direction.
@@ -492,7 +493,9 @@ function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Alg
       const residual = residualOf(nextCoef)
       return stateAt(nextCoef, z, momentum, correlationOfResidual(residual), residual, s.sweeps + 1)
     },
-    done: (s) => divergedIfNotFinite(s.objective) ?? (s.kkt <= tol ? 'converged' : undefined),
+    // The start is not judged: an infinite penalty charges a non-zero warm start an infinite objective.
+    done: (s) =>
+      (s.sweeps > 0 ? divergedIfNotFinite(s.objective) : undefined) ?? (s.kkt <= tol ? 'converged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('optimality violation below tolerance', s.kkt, tol) : undefined,
     observe: (s) => ({
@@ -841,8 +844,8 @@ export function multiTaskLassoAlgorithm(
   const tol = options.tol ?? 1e-9
   if (!(alpha >= 0) || !(l1Ratio >= 0 && l1Ratio <= 1))
     throw new OmaiError('value', 'multiTaskLasso: alpha >= 0 and l1Ratio in [0, 1]')
-  const l1 = alpha * l1Ratio
-  const l2 = alpha * (1 - l1Ratio)
+  const l1 = penaltyOf(alpha, l1Ratio)
+  const l2 = penaltyOf(alpha, 1 - l1Ratio)
   const c = centre(design, options.fitIntercept ?? true)
   const x = c.x
   const scale = design.w.reduce((a, b) => a + b, 0)
@@ -875,22 +878,22 @@ export function multiTaskLassoAlgorithm(
         bn += (coef[j * k + t] ?? 0) ** 2
         let dot = 0
         for (let i = 0; i < n; i++) dot += (x[i * d + j] ?? 0) * (r[i * k + t] ?? 0)
-        g[t] = dot / scale - l2 * (coef[j * k + t] ?? 0)
+        g[t] = dot / scale - penaltyOf(l2, coef[j * k + t] ?? 0)
       }
       ridge += bn
       bn = Math.sqrt(bn)
-      penalty += l1 * bn
+      penalty += penaltyOf(l1, bn)
       let v = 0
       if (bn > 0) {
         active++
-        for (let t = 0; t < k; t++) v += ((g[t] ?? 0) - (l1 * (coef[j * k + t] ?? 0)) / bn) ** 2
+        for (let t = 0; t < k; t++) v += ((g[t] ?? 0) - penaltyOf(l1, coef[j * k + t] ?? 0) / bn) ** 2
         kkt = Math.max(kkt, Math.sqrt(v))
       } else {
         for (let t = 0; t < k; t++) v += (g[t] ?? 0) ** 2
         kkt = Math.max(kkt, Math.max(0, Math.sqrt(v) - l1))
       }
     }
-    return { objective: rss / (2 * scale) + penalty + (l2 * ridge) / 2, kkt, active }
+    return { objective: rss / (2 * scale) + penalty + penaltyOf(l2, ridge) / 2, kkt, active }
   }
   const zero = new Array<number>(d * k).fill(0)
   return {
@@ -952,7 +955,9 @@ export function multiTaskLassoAlgorithm(
         sweeps: s.sweeps + 1,
       }
     },
-    done: (s) => divergedIfNotFinite(s.objective) ?? (s.kkt <= tol ? 'converged' : undefined),
+    // The start is not judged: an infinite penalty charges a non-zero warm start an infinite objective.
+    done: (s) =>
+      (s.sweeps > 0 ? divergedIfNotFinite(s.objective) : undefined) ?? (s.kkt <= tol ? 'converged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('optimality violation below tolerance', s.kkt, tol) : undefined,
     observe: (s): ObservationOf<MultiTaskLassoChannels> => ({
