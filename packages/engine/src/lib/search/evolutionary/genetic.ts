@@ -7,7 +7,16 @@
 
 import { argmaxOf, type Json, meanOf, minOf, OmaiError } from '../../base/index.ts'
 import { foldIn, type Key, permutation } from '../../random/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TraceSchema } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TraceSchema,
+} from '../../trace/index.ts'
 import { draws } from '../_draw.ts'
 import type { SearchRunOptions } from '../problem.ts'
 import {
@@ -215,12 +224,36 @@ export interface EvolutionResult<G> {
   readonly status: 'target' | 'budget'
 }
 
+/** What {@link geneticAlgorithmAlgorithm} and {@link evolutionStrategyAlgorithm} write. */
+export interface GeneticChannels {
+  readonly best: RealSteps
+  readonly mean: RealSteps
+  readonly worst: RealSteps
+  readonly evaluations: RealSteps
+}
+
+/**
+ * The channels of {@link geneticAlgorithmAlgorithm} and {@link evolutionStrategyAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { geneticChannels } from 'omai-engine/search/evolutionary'
+ * Object.keys(geneticChannels) // => ['best', 'mean', 'worst', 'evaluations']
+ * ```
+ */
+export const geneticChannels: ChannelTable<GeneticChannels> = {
+  best: stepChannels.real('best fitness so far', 'higher'),
+  mean: stepChannels.real('mean fitness of the population', 'higher'),
+  worst: stepChannels.real('worst fitness of the population'),
+  evaluations: stepChannels.real('fitness evaluations so far'),
+}
+
 const POPULATION_SCHEMA: TraceSchema = channels({
   metrics: {
-    best: { description: 'best fitness so far', direction: 'higher' },
-    mean: { description: 'mean fitness of the population', direction: 'higher' },
-    worst: { description: 'worst fitness of the population' },
-    evaluations: { description: 'fitness evaluations so far' },
+    best: { description: geneticChannels.best.description, direction: 'higher' },
+    mean: { description: geneticChannels.mean.description, direction: 'higher' },
+    worst: { description: geneticChannels.worst.description },
+    evaluations: { description: geneticChannels.evaluations.description },
   },
 })
 
@@ -263,7 +296,7 @@ export function geneticAlgorithmAlgorithm<G>(
   representation: Representation<G>,
   fitness: (genome: G) => number,
   options: GeneticOptions = {},
-): Algorithm<GeneticState<G>> {
+): Algorithm<GeneticState<G>, keyof GeneticChannels> {
   const size = options.populationSize ?? 50
   const crossoverRate = options.crossoverRate ?? 0.9
   const mutationRate = options.mutationRate ?? 1
@@ -328,7 +361,7 @@ export function geneticAlgorithmAlgorithm<G>(
       return target !== undefined && s.bestFitness >= target ? 'converged' : undefined
     },
     reason: (_s, _t, status) => (status === 'diverged' ? 'the best fitness is not a number' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<GeneticChannels> => {
       const { mean, worst } = stats(s.fitness)
       return { metrics: { best: s.bestFitness, mean, worst, evaluations: s.evaluations } }
     },
@@ -458,7 +491,7 @@ export function evolutionStrategyAlgorithm(
   fitness: (x: readonly number[]) => number,
   x0: readonly number[],
   options: EvolutionStrategyOptions = {},
-): Algorithm<GeneticState<Strategist>> {
+): Algorithm<GeneticState<Strategist>, keyof GeneticChannels> {
   const mu = options.mu ?? 5
   const lambda = options.lambda ?? 30
   const plus = options.plus ?? false
@@ -534,7 +567,7 @@ export function evolutionStrategyAlgorithm(
       return options.target !== undefined && s.bestFitness >= options.target ? 'converged' : undefined
     },
     reason: (_s, _t, status) => (status === 'diverged' ? 'the best fitness is not a number' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<GeneticChannels> => {
       const { mean, worst } = stats(s.fitness)
       return { metrics: { best: s.bestFitness, mean, worst, evaluations: s.evaluations } }
     },

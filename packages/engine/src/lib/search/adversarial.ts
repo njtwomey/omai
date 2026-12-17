@@ -7,7 +7,19 @@
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { Generator, type Key } from '../random/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 import { type SearchRunOptions, type StateKey, stateKeyOf } from './problem.ts'
 
 /**
@@ -372,6 +384,36 @@ function runGame<S, A>(algorithm: Algorithm<GameSearchState<A> & EngineState<S, 
   }
 }
 
+/** One record of the `visit` channel. */
+export type VisitedNode = { readonly node: string; readonly depth: number; readonly kind: string }
+
+/** What {@link minimaxAlgorithm} and {@link expectimaxAlgorithm} write. */
+export interface GameSearchChannels {
+  readonly nodes: CountSteps
+  readonly cutoffs: RealSteps
+  readonly value: RealSteps
+  readonly visit: Stepped<readonly VisitedNode[]>
+}
+
+/**
+ * The channels of {@link minimaxAlgorithm} and {@link expectimaxAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gameSearchChannels } from 'omai-engine/search'
+ * Object.keys(gameSearchChannels) // => ['nodes', 'cutoffs', 'value', 'visit']
+ * ```
+ */
+export const gameSearchChannels: ChannelTable<GameSearchChannels> = {
+  nodes: stepChannels.integer('nodes visited so far'),
+  cutoffs: stepChannels.real('alpha-beta cutoffs so far'),
+  value: stepChannels.real('the root value so far'),
+  visit: stepChannel(
+    'the node visited',
+    valueTypes.record({ node: valueTypes.text(), depth: valueTypes.integer(), kind: valueTypes.text() }),
+  ),
+}
+
 /**
  * Minimax search as a traced algorithm (aima-python's `minimax_decision`, with an optional depth limit): values are
  * utilities for the player to move at the root, maximised where that player moves and minimised elsewhere. Each step
@@ -394,7 +436,7 @@ export function minimaxAlgorithm<S, A>(
   game: Game<S, A>,
   state: S,
   options: GameSearchOptions<S, A> = {},
-): Algorithm<GameSearchState<A>> {
+): Algorithm<GameSearchState<A>, keyof GameSearchChannels> {
   return gameEngine('minimax', 'minimax', game, state, options)
 }
 
@@ -421,6 +463,43 @@ export function minimax<S, A>(game: Game<S, A>, state: S, options: GameSearchOpt
   return runGame(gameEngine('minimax', 'minimax', game, state, options), options)
 }
 
+/** One record of the `prune` channel. */
+export type CutOffs = { readonly nodes: readonly { readonly node: string; readonly skipped: number }[] }
+
+/** What {@link alphaBetaAlgorithm} and {@link negamaxAlgorithm} write. */
+export interface AlphaBetaChannels {
+  readonly nodes: CountSteps
+  readonly cutoffs: RealSteps
+  readonly value: RealSteps
+  readonly visit: Stepped<readonly VisitedNode[]>
+  readonly prune: Stepped<readonly CutOffs[]>
+}
+
+/**
+ * The channels of {@link alphaBetaAlgorithm} and {@link negamaxAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { alphaBetaChannels } from 'omai-engine/search'
+ * Object.keys(alphaBetaChannels) // => ['nodes', 'cutoffs', 'value', 'visit', 'prune']
+ * ```
+ */
+export const alphaBetaChannels: ChannelTable<AlphaBetaChannels> = {
+  nodes: stepChannels.integer('nodes visited so far'),
+  cutoffs: stepChannels.real('alpha-beta cutoffs so far'),
+  value: stepChannels.real('the root value so far'),
+  visit: stepChannel(
+    'the node visited',
+    valueTypes.record({ node: valueTypes.text(), depth: valueTypes.integer(), kind: valueTypes.text() }),
+  ),
+  prune: stepChannel(
+    'cutoffs',
+    valueTypes.record({
+      nodes: valueTypes.list(valueTypes.record({ node: valueTypes.text(), skipped: valueTypes.integer() })),
+    }),
+  ),
+}
+
 /**
  * Alpha-beta search as a traced algorithm (aima-python's `alpha_beta_search` and `alpha_beta_cutoff_search`): minimax
  * that stops searching a node's moves once its value can no longer affect the root (a cutoff), with optional move
@@ -442,7 +521,7 @@ export function alphaBetaAlgorithm<S, A>(
   game: Game<S, A>,
   state: S,
   options: GameSearchOptions<S, A> = {},
-): Algorithm<GameSearchState<A>> {
+): Algorithm<GameSearchState<A>, keyof AlphaBetaChannels> {
   return gameEngine('alpha-beta', 'alpha-beta', game, state, options)
 }
 
@@ -496,7 +575,7 @@ export function negamaxAlgorithm<S, A>(
   game: Game<S, A>,
   state: S,
   options: GameSearchOptions<S, A> & { readonly alphaBeta?: boolean } = {},
-): Algorithm<GameSearchState<A>> {
+): Algorithm<GameSearchState<A>, keyof AlphaBetaChannels> {
   return gameEngine('negamax', options.alphaBeta === false ? 'negamax' : 'negamax-alpha-beta', game, state, options)
 }
 
@@ -549,7 +628,7 @@ export function expectimaxAlgorithm<S, A>(
   game: StochasticGame<S, A>,
   state: S,
   options: GameSearchOptions<S, A> = {},
-): Algorithm<GameSearchState<A>> {
+): Algorithm<GameSearchState<A>, keyof GameSearchChannels> {
   return gameEngine('expectimax', 'expectimax', game, state, options)
 }
 
@@ -639,6 +718,34 @@ export interface MctsResult<A> {
   readonly simulations: number
 }
 
+/** One record of the `simulation` channel. */
+export type SimulatedPath = { readonly path: readonly string[] }
+
+/** What {@link mctsAlgorithm} writes. */
+export interface MctsChannels {
+  readonly simulations: RealSteps
+  readonly best: RealSteps
+  readonly simulation: Stepped<readonly SimulatedPath[]>
+}
+
+/**
+ * The channels of {@link mctsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mctsChannels } from 'omai-engine/search'
+ * Object.keys(mctsChannels) // => ['simulations', 'best', 'simulation']
+ * ```
+ */
+export const mctsChannels: ChannelTable<MctsChannels> = {
+  simulations: stepChannels.real('simulations so far'),
+  best: stepChannels.real('visits of the best move'),
+  simulation: stepChannel(
+    'the tree path of a simulation',
+    valueTypes.record({ path: valueTypes.list(valueTypes.text()) }),
+  ),
+}
+
 function mctsEngine<S, A>(
   game: Game<S, A>,
   state: S,
@@ -690,8 +797,11 @@ function mctsEngine<S, A>(
     name: 'mcts',
     config: { c, puct, rolloutDepth },
     schema: channels({
-      metrics: { simulations: { description: 'simulations so far' }, best: { description: 'visits of the best move' } },
-      messages: { simulation: { description: 'the tree path of a simulation', payload: { path: 'state labels' } } },
+      metrics: {
+        simulations: { description: mctsChannels.simulations.description },
+        best: { description: mctsChannels.best.description },
+      },
+      messages: { simulation: { description: mctsChannels.simulation.description, payload: { path: 'state labels' } } },
     }),
     init: () => {
       const tree = node(state)
@@ -790,7 +900,7 @@ export function mctsAlgorithm<S, A>(
   game: Game<S, A>,
   state: S,
   options: MctsOptions<S, A> = {},
-): Algorithm<MctsState<S, A>> {
+): Algorithm<MctsState<S, A>, keyof MctsChannels> {
   return mctsEngine(game, state, options)
 }
 

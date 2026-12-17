@@ -6,7 +6,18 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { type Structure, type StructureNode, structure } from '../../scene/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../../trace/index.ts'
 import type { SearchRunOptions } from '../problem.ts'
 import { applicable, applyAction, type PlanState, type StripsAction } from './strips.ts'
 
@@ -69,6 +80,34 @@ interface Internal extends HtnState {
   readonly stack: Node[]
 }
 
+/** One record of the `decompose` channel. */
+export type AccomplishedTask = { readonly task: string; readonly method: string | null }
+
+/** What {@link htnPlanAlgorithm} writes. */
+export interface HtnPlanChannels {
+  readonly expansions: RealSteps
+  readonly frontier: CountSteps
+  readonly decompose: Stepped<readonly AccomplishedTask[]>
+}
+
+/**
+ * The channels of {@link htnPlanAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { htnPlanChannels } from 'omai-engine/search/planning'
+ * Object.keys(htnPlanChannels) // => ['expansions', 'frontier', 'decompose']
+ * ```
+ */
+export const htnPlanChannels: ChannelTable<HtnPlanChannels> = {
+  expansions: stepChannels.real('decompositions tried'),
+  frontier: stepChannels.integer('open choice points'),
+  decompose: stepChannel(
+    'a task accomplished',
+    valueTypes.record({ task: valueTypes.text(), method: valueTypes.nullable(valueTypes.text()) }),
+  ),
+}
+
 function htnEngine(domain: HtnDomain, initial: readonly string[], tasks: readonly string[]): Algorithm<Internal> {
   const actions = new Map(domain.actions.map((a) => [a.name, a]))
   const methods = new Map<string, HtnMethod[]>()
@@ -80,9 +119,15 @@ function htnEngine(domain: HtnDomain, initial: readonly string[], tasks: readonl
     name: 'htn',
     config: { tasks: [...tasks] },
     schema: channels({
-      metrics: { expansions: { description: 'decompositions tried' }, frontier: { description: 'open choice points' } },
+      metrics: {
+        expansions: { description: htnPlanChannels.expansions.description },
+        frontier: { description: htnPlanChannels.frontier.description },
+      },
       messages: {
-        decompose: { description: 'a task accomplished', payload: { task: 'task', method: 'method or null' } },
+        decompose: {
+          description: htnPlanChannels.decompose.description,
+          payload: { task: 'task', method: 'method or null' },
+        },
       },
     }),
     init: () => ({
@@ -176,7 +221,7 @@ export function htnPlanAlgorithm(
   domain: HtnDomain,
   initial: readonly string[],
   tasks: readonly string[],
-): Algorithm<HtnState> {
+): Algorithm<HtnState, keyof HtnPlanChannels> {
   return htnEngine(domain, initial, tasks)
 }
 

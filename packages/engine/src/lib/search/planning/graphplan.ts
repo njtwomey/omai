@@ -5,7 +5,15 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+} from '../../trace/index.ts'
 import type { SearchRunOptions } from '../problem.ts'
 import { type StripsProblem, validatePlan } from './strips.ts'
 
@@ -164,6 +172,30 @@ function builder(problem: StripsProblem): {
   return { names, ops, id, expand, levelledOff }
 }
 
+/** What {@link graphplanAlgorithm} writes. */
+export interface GraphplanChannels {
+  readonly levels: RealSteps
+  readonly facts: CountSteps
+  readonly mutexes: RealSteps
+  readonly nogoods: RealSteps
+}
+
+/**
+ * The channels of {@link graphplanAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { graphplanChannels } from 'omai-engine/search/planning'
+ * Object.keys(graphplanChannels) // => ['levels', 'facts', 'mutexes', 'nogoods']
+ * ```
+ */
+export const graphplanChannels: ChannelTable<GraphplanChannels> = {
+  levels: stepChannels.real('action levels in the planning graph'),
+  facts: stepChannels.integer('facts in the last level'),
+  mutexes: stepChannels.real('fact mutexes in the last level'),
+  nogoods: stepChannels.real('memoised failed goal sets'),
+}
+
 function graphplanEngine(
   problem: StripsProblem,
   options: { readonly maxLevels?: number; readonly maxNodes?: number },
@@ -222,10 +254,10 @@ function graphplanEngine(
     config: { maxLevels } as Json,
     schema: channels({
       metrics: {
-        levels: { description: 'action levels in the planning graph' },
-        facts: { description: 'facts in the last level' },
-        mutexes: { description: 'fact mutexes in the last level' },
-        nogoods: { description: 'memoised failed goal sets' },
+        levels: { description: graphplanChannels.levels.description },
+        facts: { description: graphplanChannels.facts.description },
+        mutexes: { description: graphplanChannels.mutexes.description },
+        nogoods: { description: graphplanChannels.nogoods.description },
       },
     }),
     init: () => {
@@ -372,7 +404,7 @@ export function mutexPairs(
 export function graphplanAlgorithm(
   problem: StripsProblem,
   options: { readonly maxLevels?: number; readonly maxNodes?: number } = {},
-): Algorithm<GraphPlanState> {
+): Algorithm<GraphPlanState, keyof GraphplanChannels> {
   return graphplanEngine(problem, options)
 }
 

@@ -8,7 +8,16 @@ import { meanOf, OmaiError } from '../../base/index.ts'
 import { kNearest } from '../../numerics/spatial/index.ts'
 import { foldIn, type Key } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+} from '../../trace/index.ts'
 import { draws } from '../_draw.ts'
 import type { SearchRunOptions } from '../problem.ts'
 
@@ -88,6 +97,28 @@ function mapConfig(options: MapElitesOptions): { cells: number } {
   return { cells: options.bins.reduce((a, b) => a * b, 1) }
 }
 
+/** What {@link mapElitesAlgorithm} writes. */
+export interface MapElitesChannels {
+  readonly coverage: RealSteps
+  readonly qdScore: RealSteps
+  readonly best: RealSteps
+}
+
+/**
+ * The channels of {@link mapElitesAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mapElitesChannels } from 'omai-engine/search/evolutionary'
+ * Object.keys(mapElitesChannels) // => ['coverage', 'qdScore', 'best']
+ * ```
+ */
+export const mapElitesChannels: ChannelTable<MapElitesChannels> = {
+  coverage: stepChannels.real('fraction of cells filled', 'higher'),
+  qdScore: stepChannels.real('sum of elite fitnesses', 'higher'),
+  best: stepChannels.real('best elite fitness', 'higher'),
+}
+
 /**
  * MAP-Elites (Mouret and Clune 2015) as a traced algorithm: a grid over behaviour descriptors keeps the fittest genome
  * found in each cell; each step mutates (and optionally recombines) random elites and offers the offspring to their
@@ -109,7 +140,7 @@ function mapConfig(options: MapElitesOptions): { cells: number } {
 export function mapElitesAlgorithm<G>(
   problem: QualityDiversityProblem<G>,
   options: MapElitesOptions,
-): Algorithm<MapElitesState<G>> {
+): Algorithm<MapElitesState<G>, keyof MapElitesChannels> {
   const { cells } = mapConfig(options)
   const initial = options.initial ?? 100
   const batch = options.batch ?? 50
@@ -124,9 +155,9 @@ export function mapElitesAlgorithm<G>(
     config: { bins: [...options.bins], initial, batch },
     schema: channels({
       metrics: {
-        coverage: { description: 'fraction of cells filled', direction: 'higher' },
-        qdScore: { description: 'sum of elite fitnesses', direction: 'higher' },
-        best: { description: 'best elite fitness', direction: 'higher' },
+        coverage: { description: mapElitesChannels.coverage.description, direction: 'higher' },
+        qdScore: { description: mapElitesChannels.qdScore.description, direction: 'higher' },
+        best: { description: mapElitesChannels.best.description, direction: 'higher' },
       },
     }),
     init: (key) => {
@@ -155,7 +186,7 @@ export function mapElitesAlgorithm<G>(
     done: (s) =>
       s.archive.size > 0 && [...s.archive.values()].every((e) => Number.isNaN(e.fitness)) ? 'diverged' : undefined,
     reason: (_s, _t, status) => (status === 'diverged' ? 'no elite has a fitness that is a number' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<MapElitesChannels> => {
       let qd = 0
       let best = Number.NEGATIVE_INFINITY
       for (const e of s.archive.values()) {
@@ -261,6 +292,28 @@ function noveltyOf(
   })
 }
 
+/** What {@link noveltySearchAlgorithm} writes. */
+export interface NoveltySearchChannels {
+  readonly novelty: RealSteps
+  readonly archive: CountSteps
+  readonly best: RealSteps
+}
+
+/**
+ * The channels of {@link noveltySearchAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { noveltySearchChannels } from 'omai-engine/search/evolutionary'
+ * Object.keys(noveltySearchChannels) // => ['novelty', 'archive', 'best']
+ * ```
+ */
+export const noveltySearchChannels: ChannelTable<NoveltySearchChannels> = {
+  novelty: stepChannels.real('mean novelty of the population', 'higher'),
+  archive: stepChannels.integer('archived behaviours'),
+  best: stepChannels.real('best fitness seen', 'higher'),
+}
+
 /**
  * Novelty search (Lehman and Stanley 2011) as a traced algorithm: selection rewards behaviours far from those seen
  * (mean distance to the k nearest in the population and an archive of novel behaviours), not fitness, which escapes
@@ -282,7 +335,7 @@ function noveltyOf(
 export function noveltySearchAlgorithm<G>(
   problem: NoveltyProblem<G>,
   options: NoveltyOptions<G> = {},
-): Algorithm<NoveltyState<G>> {
+): Algorithm<NoveltyState<G>, keyof NoveltySearchChannels> {
   const size = options.populationSize ?? 50
   const k = options.k ?? 15
   const threshold = options.threshold ?? 1
@@ -312,9 +365,9 @@ export function noveltySearchAlgorithm<G>(
     config: { size, k, threshold, tournament },
     schema: channels({
       metrics: {
-        novelty: { description: 'mean novelty of the population', direction: 'higher' },
-        archive: { description: 'archived behaviours' },
-        best: { description: 'best fitness seen', direction: 'higher' },
+        novelty: { description: noveltySearchChannels.novelty.description, direction: 'higher' },
+        archive: { description: noveltySearchChannels.archive.description },
+        best: { description: noveltySearchChannels.best.description, direction: 'higher' },
       },
     }),
     init: (key) => {
@@ -339,7 +392,7 @@ export function noveltySearchAlgorithm<G>(
       }
     },
     done: (s) => (s.found !== null ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<NoveltySearchChannels> => ({
       metrics: {
         novelty: meanOf(s.novelty),
         archive: s.archive.length,

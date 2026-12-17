@@ -8,7 +8,19 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { BinaryHeap } from '../graph/index.ts'
 import { metricFunction } from '../numerics/geometry/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 import { type SearchRunOptions, type StateKey, stateKeyOf } from './problem.ts'
 
 /**
@@ -422,6 +434,37 @@ function runRefinement<P>(algorithm: Algorithm<Internal<P>>, options: Refinement
   }
 }
 
+/** One record of the `refine` channel. */
+export type RefinedPattern = { readonly pattern: string }
+
+/** What {@link refinementExhaustiveAlgorithm}, {@link refinementBestFirstAlgorithm} and {@link refinementBeamSearchAlgorithm} write. */
+export interface RefinementChannels {
+  readonly threshold: RealSteps
+  readonly best: RealSteps
+  readonly expanded: CountSteps
+  readonly pruned: CountSteps
+  readonly frontier: CountSteps
+  readonly refine: Stepped<readonly RefinedPattern[]>
+}
+
+/**
+ * The channels of {@link refinementExhaustiveAlgorithm}, {@link refinementBestFirstAlgorithm} and {@link refinementBeamSearchAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { refinementChannels } from 'omai-engine/search'
+ * Object.keys(refinementChannels) // => ['threshold', 'best', 'expanded', 'pruned', 'frontier', 'refine']
+ * ```
+ */
+export const refinementChannels: ChannelTable<RefinementChannels> = {
+  threshold: stepChannels.real('the quality to beat (k-th best)', 'higher'),
+  best: stepChannels.real('best quality so far', 'higher'),
+  expanded: stepChannels.integer('patterns refined'),
+  pruned: stepChannels.integer('patterns pruned by optimistic estimates'),
+  frontier: stepChannels.integer('patterns waiting'),
+  refine: stepChannel('the pattern refined', valueTypes.record({ pattern: valueTypes.text() })),
+}
+
 /**
  * Exhaustive refinement search as a traced algorithm: depth-first through the refinement tree to `maxDepth`, keeping
  * the top k, and skipping the refinements of any pattern whose optimistic estimate cannot beat the k-th best (the
@@ -441,7 +484,7 @@ function runRefinement<P>(algorithm: Algorithm<Internal<P>>, options: Refinement
 export function refinementExhaustiveAlgorithm<P>(
   problem: RefinementProblem<P>,
   options: RefinementOptions = {},
-): Algorithm<RefinementState<P>> {
+): Algorithm<RefinementState<P>, keyof RefinementChannels> {
   return refinementEngine('exhaustive', problem, options)
 }
 
@@ -491,7 +534,7 @@ export function refinementExhaustive<P>(
 export function refinementBestFirstAlgorithm<P>(
   problem: RefinementProblem<P>,
   options: RefinementOptions = {},
-): Algorithm<RefinementState<P>> {
+): Algorithm<RefinementState<P>, keyof RefinementChannels> {
   return refinementEngine('best-first', problem, options)
 }
 
@@ -542,7 +585,7 @@ export function refinementBestFirst<P>(
 export function refinementBeamSearchAlgorithm<P>(
   problem: RefinementProblem<P>,
   options: RefinementOptions & { readonly width?: number } = {},
-): Algorithm<RefinementState<P>> {
+): Algorithm<RefinementState<P>, keyof RefinementChannels> {
   return refinementEngine('beam', problem, options)
 }
 

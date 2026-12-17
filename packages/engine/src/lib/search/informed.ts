@@ -7,6 +7,14 @@
 import { OmaiError } from '../base/index.ts'
 import { digraph, dijkstra } from '../graph/index.ts'
 import type { Algorithm } from '../trace/index.ts'
+import {
+  type ChannelTable,
+  type CountSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../trace/index.ts'
 import { type BestFirstOptions, bestFirstEngine } from './_best-first.ts'
 import {
   BOUNDED_PATH_SCHEMA,
@@ -43,6 +51,84 @@ const hOf =
   (s) =>
     problem.heuristic?.(s) ?? 0
 
+/** One record of the `expand` channel. */
+export type ExpandedNode = {
+  readonly node: string
+  readonly parent: string | null
+  readonly g: number
+  readonly h: number
+  readonly depth: number
+}
+
+/** One record of the `generate` channel. */
+export type GeneratedNodes = {
+  readonly nodes: readonly {
+    readonly node: string
+    readonly parent: string
+    readonly g: number
+    readonly h: number
+    readonly added: boolean
+  }[]
+}
+
+/** One record of the `solution` channel. */
+export type FoundSolution = { readonly path: readonly string[]; readonly cost: number }
+
+/** What {@link bestFirstSearchAlgorithm}, {@link aStarSearchAlgorithm}, {@link recursiveBestFirstSearchAlgorithm} and {@link beamSearchAlgorithm} write. */
+export interface SearchChannels {
+  readonly expanded: CountSteps
+  readonly generated: CountSteps
+  readonly frontier: CountSteps
+  readonly explored: CountSteps
+  readonly expand: Stepped<readonly ExpandedNode[]>
+  readonly generate: Stepped<readonly GeneratedNodes[]>
+  readonly solution: Stepped<readonly FoundSolution[]>
+}
+
+/**
+ * The channels of {@link bestFirstSearchAlgorithm}, {@link aStarSearchAlgorithm}, {@link recursiveBestFirstSearchAlgorithm} and {@link beamSearchAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { searchChannels } from 'omai-engine/search'
+ * Object.keys(searchChannels).length // => 7
+ * ```
+ */
+export const searchChannels: ChannelTable<SearchChannels> = {
+  expanded: stepChannels.integer('nodes expanded so far'),
+  generated: stepChannels.integer('nodes generated so far'),
+  frontier: stepChannels.integer('nodes on the frontier'),
+  explored: stepChannels.integer('states in the explored set'),
+  expand: stepChannel(
+    'the node expanded in this step',
+    valueTypes.record({
+      node: valueTypes.text(),
+      parent: valueTypes.nullable(valueTypes.text()),
+      g: valueTypes.real(),
+      h: valueTypes.real(),
+      depth: valueTypes.integer(),
+    }),
+  ),
+  generate: stepChannel(
+    'the children generated',
+    valueTypes.record({
+      nodes: valueTypes.list(
+        valueTypes.record({
+          node: valueTypes.text(),
+          parent: valueTypes.text(),
+          g: valueTypes.real(),
+          h: valueTypes.real(),
+          added: valueTypes.flag(),
+        }),
+      ),
+    }),
+  ),
+  solution: stepChannel(
+    'the solution found',
+    valueTypes.record({ path: valueTypes.list(valueTypes.text()), cost: valueTypes.real() }),
+  ),
+}
+
 /**
  * Best-first search on an evaluation function as a traced algorithm (aima-python's `best_first_graph_search`): expand
  * the frontier node of lowest `f`, testing for the goal when a node is selected; a frontier node is replaced when a
@@ -65,7 +151,7 @@ export function bestFirstSearchAlgorithm<S, A>(
   problem: SearchProblem<S, A>,
   f: (node: SearchNode<S, A>) => number,
   options: BestFirstOptions<S> = {},
-): Algorithm<SearchState<S, A>> {
+): Algorithm<SearchState<S, A>, keyof SearchChannels> {
   return bestFirstEngine('best-first', problem, f, options, { graph: options.graph ?? true })
 }
 
@@ -138,7 +224,7 @@ export function greedyBestFirstSearch<S, A>(
 export function aStarSearchAlgorithm<S, A>(
   problem: SearchProblem<S, A>,
   options: BestFirstOptions<S> = {},
-): Algorithm<SearchState<S, A>> {
+): Algorithm<SearchState<S, A>, keyof SearchChannels> {
   const h = hOf(problem)
   return bestFirstEngine('a-star', problem, (n) => n.pathCost + h(n.state), options, { graph: options.graph ?? true })
 }
@@ -301,6 +387,69 @@ function ida<S, A>(
   }
 }
 
+/** One record of the `bound` channel. */
+export type DeepeningBound = { readonly bound: number }
+
+/** What {@link idaStarSearchAlgorithm} writes. */
+export interface IdaStarSearchChannels {
+  readonly expanded: CountSteps
+  readonly generated: CountSteps
+  readonly frontier: CountSteps
+  readonly explored: CountSteps
+  readonly expand: Stepped<readonly ExpandedNode[]>
+  readonly generate: Stepped<readonly GeneratedNodes[]>
+  readonly solution: Stepped<readonly FoundSolution[]>
+  readonly bound: Stepped<readonly DeepeningBound[]>
+}
+
+/**
+ * The channels of {@link idaStarSearchAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { idaStarSearchChannels } from 'omai-engine/search'
+ * Object.keys(idaStarSearchChannels).length // => 8
+ * ```
+ */
+export const idaStarSearchChannels: ChannelTable<IdaStarSearchChannels> = {
+  expanded: stepChannels.integer('nodes expanded so far'),
+  generated: stepChannels.integer('nodes generated so far'),
+  frontier: stepChannels.integer('nodes on the frontier'),
+  explored: stepChannels.integer('states in the explored set'),
+  expand: stepChannel(
+    'the node expanded in this step',
+    valueTypes.record({
+      node: valueTypes.text(),
+      parent: valueTypes.nullable(valueTypes.text()),
+      g: valueTypes.real(),
+      h: valueTypes.real(),
+      depth: valueTypes.integer(),
+    }),
+  ),
+  generate: stepChannel(
+    'the children generated',
+    valueTypes.record({
+      nodes: valueTypes.list(
+        valueTypes.record({
+          node: valueTypes.text(),
+          parent: valueTypes.text(),
+          g: valueTypes.real(),
+          h: valueTypes.real(),
+          added: valueTypes.flag(),
+        }),
+      ),
+    }),
+  ),
+  solution: stepChannel(
+    'the solution found',
+    valueTypes.record({ path: valueTypes.list(valueTypes.text()), cost: valueTypes.real() }),
+  ),
+  bound: stepChannel(
+    'a new depth or cost bound of an iterative deepening search',
+    valueTypes.record({ bound: valueTypes.real() }),
+  ),
+}
+
 /**
  * IDA* as a traced algorithm (Korf 1985): depth-first searches bounded by f = g + h, each bound the smallest f that
  * exceeded the last, with cycle checking along the current path. Optimal with an admissible heuristic, in memory
@@ -321,7 +470,7 @@ function ida<S, A>(
 export function idaStarSearchAlgorithm<S, A>(
   problem: SearchProblem<S, A>,
   options: SearchOptions = {},
-): Algorithm<SearchState<S, A>> {
+): Algorithm<SearchState<S, A>, keyof IdaStarSearchChannels> {
   return ida(problem, options)
 }
 
@@ -455,7 +604,7 @@ function rbfs<S, A>(
 export function recursiveBestFirstSearchAlgorithm<S, A>(
   problem: SearchProblem<S, A>,
   options: SearchOptions = {},
-): Algorithm<SearchState<S, A>> {
+): Algorithm<SearchState<S, A>, keyof SearchChannels> {
   return rbfs(problem, options)
 }
 
@@ -513,7 +662,7 @@ interface BeamState<S, A> extends Core<S, A> {
 export function beamSearchAlgorithm<S, A>(
   problem: SearchProblem<S, A>,
   options: BeamSearchOptions = {},
-): Algorithm<SearchState<S, A>> {
+): Algorithm<SearchState<S, A>, keyof SearchChannels> {
   return beam(problem, options)
 }
 

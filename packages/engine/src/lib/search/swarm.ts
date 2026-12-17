@@ -7,7 +7,16 @@
 import { argmaxOf, meanOf, OmaiError } from '../base/index.ts'
 import { foldIn } from '../random/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { draws } from './_draw.ts'
 import type { SearchRunOptions } from './problem.ts'
 
@@ -78,6 +87,28 @@ function tourLength(d: readonly number[], n: number, tour: readonly number[]): n
   return s
 }
 
+/** What {@link antColonyAlgorithm} writes. */
+export interface AntColonyChannels {
+  readonly best: RealSteps
+  readonly mean: RealSteps
+  readonly pheromone: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link antColonyAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { antColonyChannels } from 'omai-engine/search'
+ * Object.keys(antColonyChannels) // => ['best', 'mean', 'pheromone']
+ * ```
+ */
+export const antColonyChannels: ChannelTable<AntColonyChannels> = {
+  best: stepChannels.real('best tour length so far', 'lower'),
+  mean: stepChannels.real('mean tour length of the iteration', 'lower'),
+  pheromone: stepChannels.float64('pheromone on each edge', 'n', 'n'),
+}
+
 /**
  * Ant colony optimisation for the travelling salesman problem (Dorigo, Maniezzo and Colorni 1996; MAX-MIN, Stutzle
  * and Hoos 2000) as a traced algorithm: each step, every ant builds a tour city by city with probability proportional
@@ -96,7 +127,10 @@ function tourLength(d: readonly number[], n: number, tour: readonly number[]): n
  * antColonyAlgorithm([[0, 1], [1, 0]]).name // => 'ant-colony'
  * ```
  */
-export function antColonyAlgorithm(distances: TensorLike, options: AntColonyOptions = {}): Algorithm<AntColonyState> {
+export function antColonyAlgorithm(
+  distances: TensorLike,
+  options: AntColonyOptions = {},
+): Algorithm<AntColonyState, keyof AntColonyChannels> {
   const { n, d } = distanceMatrix(distances)
   const ants = options.ants ?? n
   const alpha = options.alpha ?? 1
@@ -136,10 +170,12 @@ export function antColonyAlgorithm(distances: TensorLike, options: AntColonyOpti
     config: { n, ants, alpha, beta, rho, q, variant, elite },
     schema: channels({
       metrics: {
-        best: { description: 'best tour length so far', direction: 'lower' },
-        mean: { description: 'mean tour length of the iteration', direction: 'lower' },
+        best: { description: antColonyChannels.best.description, direction: 'lower' },
+        mean: { description: antColonyChannels.mean.description, direction: 'lower' },
       },
-      tensors: { pheromone: { role: 'state', description: 'pheromone on each edge', shape: ['n', 'n'] } },
+      tensors: {
+        pheromone: { role: 'state', description: antColonyChannels.pheromone.description, shape: ['n', 'n'] },
+      },
     }),
     init: () => ({
       pheromone: new Float64Array(n * n).fill(variant === 'max-min' ? tauMax(nn) : ants / nn),
@@ -204,7 +240,7 @@ export function antColonyAlgorithm(distances: TensorLike, options: AntColonyOpti
       }
       return { pheromone: next, best, bestLength, tours, iteration: s.iteration + 1 }
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<AntColonyChannels> => ({
       // Before the first iteration there is no tour, so neither length.
       metrics:
         s.tours.length === 0
@@ -287,6 +323,26 @@ export interface ParticleSwarmResult {
   readonly status: 'target' | 'budget'
 }
 
+/** What {@link discreteParticleSwarmAlgorithm} writes. */
+export interface DiscreteParticleSwarmChannels {
+  readonly best: RealSteps
+  readonly mean: RealSteps
+}
+
+/**
+ * The channels of {@link discreteParticleSwarmAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { discreteParticleSwarmChannels } from 'omai-engine/search'
+ * Object.keys(discreteParticleSwarmChannels) // => ['best', 'mean']
+ * ```
+ */
+export const discreteParticleSwarmChannels: ChannelTable<DiscreteParticleSwarmChannels> = {
+  best: stepChannels.real('best fitness so far', 'higher'),
+  mean: stepChannels.real('mean personal-best fitness', 'higher'),
+}
+
 /**
  * Binary particle swarm optimisation (Kennedy and Eberhart 1997) as a traced algorithm: each particle keeps a real
  * velocity per bit, pulled towards its own best and the swarm's best; a bit is set with probability sigmoid(velocity).
@@ -309,7 +365,7 @@ export function discreteParticleSwarmAlgorithm(
   fitness: (bits: readonly number[]) => number,
   n: number,
   options: ParticleSwarmOptions = {},
-): Algorithm<ParticleSwarmState> {
+): Algorithm<ParticleSwarmState, keyof DiscreteParticleSwarmChannels> {
   const particles = options.particles ?? 30
   const w = options.inertia ?? 0.9
   const c1 = options.cognitive ?? 2
@@ -324,8 +380,8 @@ export function discreteParticleSwarmAlgorithm(
     config: { n, particles, inertia: w, cognitive: c1, social: c2, vMax },
     schema: channels({
       metrics: {
-        best: { description: 'best fitness so far', direction: 'higher' },
-        mean: { description: 'mean personal-best fitness', direction: 'higher' },
+        best: { description: discreteParticleSwarmChannels.best.description, direction: 'higher' },
+        mean: { description: discreteParticleSwarmChannels.mean.description, direction: 'higher' },
       },
     }),
     init: (key) => {
@@ -384,7 +440,7 @@ export function discreteParticleSwarmAlgorithm(
       return options.target !== undefined && s.bestFitness >= options.target ? 'converged' : undefined
     },
     reason: (_s, _t, status) => (status === 'diverged' ? 'the best fitness is not a number' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<DiscreteParticleSwarmChannels> => ({
       metrics: {
         best: s.bestFitness,
         mean: meanOf(s.personalFitness),

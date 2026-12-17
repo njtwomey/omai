@@ -8,6 +8,7 @@
 import { OmaiError } from '../../base/index.ts'
 import type { Key } from '../../random/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels } from '../../trace/index.ts'
 import { type Draw, draws } from '../_draw.ts'
 import {
   type EvolutionResult,
@@ -426,6 +427,30 @@ export interface ProgrammingOptions extends GeneticOptions {
   readonly maxDepth?: number
 }
 
+/** What {@link geneticProgrammingAlgorithm} writes. */
+export interface GeneticProgrammingChannels {
+  readonly best: RealSteps
+  readonly mean: RealSteps
+  readonly worst: RealSteps
+  readonly evaluations: RealSteps
+}
+
+/**
+ * The channels of {@link geneticProgrammingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { geneticProgrammingChannels } from 'omai-engine/search/evolutionary'
+ * Object.keys(geneticProgrammingChannels) // => ['best', 'mean', 'worst', 'evaluations']
+ * ```
+ */
+export const geneticProgrammingChannels: ChannelTable<GeneticProgrammingChannels> = {
+  best: stepChannels.real('best fitness so far', 'higher'),
+  mean: stepChannels.real('mean fitness of the population', 'higher'),
+  worst: stepChannels.real('worst fitness of the population'),
+  evaluations: stepChannels.real('fitness evaluations so far'),
+}
+
 /**
  * Genetic programming (Koza 1992) as a traced algorithm: a genetic algorithm over expression trees with ramped
  * half-and-half initialisation, tournament selection, subtree crossover and (by default rarely) subtree mutation.
@@ -446,7 +471,7 @@ export function geneticProgrammingAlgorithm(
   set: PrimitiveSet,
   fitness: (tree: ExprTree) => number,
   options: ProgrammingOptions = {},
-): Algorithm<GeneticState<ExprTree>> {
+): Algorithm<GeneticState<ExprTree>, keyof GeneticProgrammingChannels> {
   const { minDepth, initialDepth, maxDepth, ...ga } = options
   const representation = trees(set, {
     ...(minDepth === undefined ? {} : { minDepth }),

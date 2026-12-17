@@ -11,12 +11,19 @@ import { maxOf, OmaiError } from '../../base/index.ts'
 import { type Key, uniformStream } from '../../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   event,
+  type RealSteps,
+  type Stepped,
   scalar,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
   withContract,
 } from '../../trace/index.ts'
 
@@ -213,6 +220,40 @@ function reaches(g: NeatGenome, start: number, target: number): boolean {
     for (const c of g.connections) if (c.from === at) stack.push(c.to)
   }
   return false
+}
+
+/** One record of the `structure/added` channel. */
+export type StructuralMutation = { readonly kind: string; readonly innovation: number }
+
+/** What {@link neatAlgorithm} writes. */
+export interface NeatChannels {
+  readonly 'generation/best': RealSteps
+  readonly 'generation/mean': RealSteps
+  readonly 'generation/nodes': RealSteps
+  readonly 'generation/connections': RealSteps
+  readonly 'generation/species': TensorSteps<'int32'>
+  readonly 'structure/added': Stepped<readonly StructuralMutation[]>
+}
+
+/**
+ * The channels of {@link neatAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { neatChannels } from 'omai-engine/search/evolutionary'
+ * Object.keys(neatChannels).length // => 6
+ * ```
+ */
+export const neatChannels: ChannelTable<NeatChannels> = {
+  'generation/best': stepChannels.real(neatContract['generation/best'].description, 'higher'),
+  'generation/mean': stepChannels.real(neatContract['generation/mean'].description, 'higher'),
+  'generation/nodes': stepChannels.real(neatContract['generation/nodes'].description),
+  'generation/connections': stepChannels.real(neatContract['generation/connections'].description),
+  'generation/species': stepChannels.int32(neatContract['generation/species'].description, 'species'),
+  'structure/added': stepChannel(
+    neatContract['structure/added'].description,
+    valueTypes.record({ kind: valueTypes.text(), innovation: valueTypes.integer() }),
+  ),
 }
 
 /**
