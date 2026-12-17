@@ -207,7 +207,13 @@ export function likelihoodSlot(
   negLogLikPerObs: (x: Float64Array) => number,
   x0: ArrayLike<number>,
   nobs: number,
-  options: { readonly solver?: SpaceValue; readonly tol?: number; readonly key?: Key } = {},
+  options: {
+    readonly solver?: SpaceValue
+    readonly tol?: number
+    readonly key?: Key
+    /** The exact gradient of the objective; central differences without it. */
+    readonly gradient?: (x: Float64Array) => Float64Array
+  } = {},
 ): Algorithm<LikelihoodState> {
   const tol = options.tol ?? 1e-6
   const solver = options.solver ?? { kind: 'bfgs', gradTol: tol }
@@ -226,7 +232,13 @@ export function likelihoodSlot(
       },
       tensors: { parameters: { role: 'param', description: 'the unconstrained parameters', shape: [x0.length] } },
     },
-    problem: finiteDifferenceProblem(negLogLikPerObs, x0),
+    problem:
+      options.gradient === undefined
+        ? finiteDifferenceProblem(negLogLikPerObs, x0)
+        : {
+            objective: analyticObjective({ value: negLogLikPerObs, gradient: options.gradient }),
+            x0: Array.from(x0),
+          },
     solver,
     ...(options.key === undefined ? {} : { key: options.key }),
     tol,
