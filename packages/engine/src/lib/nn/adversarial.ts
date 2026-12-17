@@ -19,6 +19,7 @@ import {
   clip,
   div,
   fromStorage,
+  greater,
   item,
   max,
   maximum,
@@ -40,13 +41,13 @@ import {
   type TensorLike,
   toFlat,
   type Value,
+  where,
 } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
   channels,
   defineContract,
-  divergedIfNotFinite,
   event,
   type MetricChannel,
   runAlgorithm,
@@ -104,7 +105,8 @@ export function marginLoss(logits: TensorLike, labels: TensorLike, kappa: number
   const z = asTensor(logits)
   const c = z.shape[z.shape.length - 1] ?? 0
   const hot = oneHot(labels, c)
-  const own = sum(mul(z, hot), -1)
+  // The label's logit is picked, not multiplied out: a class masked at -Infinity would make 0 times it NaN.
+  const own = sum(where(greater(hot, 0), z, 0), -1)
   const other = max(sub(z, mul(hot, 1e9)), -1)
   const m = sub(other, own)
   return Number.isFinite(kappa) ? minimum(m, kappa) : m
@@ -305,6 +307,18 @@ export interface PgdState {
   readonly successRate: number
   /** Which inputs have been fooled at some step. */
   readonly everFooled: readonly boolean[]
+  /** How many inputs have a loss that is not a number. */
+  readonly lost: number
+}
+
+/**
+ * The verdict of a stepped attack. The inputs are attacked side by side, so one whose loss or margin is not a number does
+ * not end the others: the run is `diverged` at once only when none is left, and at its end when some were lost. An
+ * infinite loss or margin is a class the model gives no chance, which is an answer.
+ */
+const verdictOf = (lost: number, inputs: number, over: boolean): 'diverged' | 'completed' | undefined => {
+  if (lost > 0 && (over || lost >= inputs)) return 'diverged'
+  return over ? 'completed' : undefined
 }
 
 function fooled(logits: Value, y: Value, targeted: boolean): boolean[] {
@@ -354,6 +368,7 @@ export function pgdAlgorithm(
       x: toTensor(adv),
       step,
       loss: item(mean(l)),
+      lost: toFlat(l).filter(Number.isNaN).length,
       distance: item(mean(rowNorm(sub(adv, x0), options.norm ?? 'linf'))),
       successRate: f.filter(Boolean).length / f.length,
       everFooled: f.map((v, i) => v || (ever[i] ?? false)),
@@ -383,7 +398,7 @@ export function pgdAlgorithm(
       ctx.log('attack/successRate', next.successRate)
       return next
     },
-    done: (s) => divergedIfNotFinite(s.loss) ?? (s.step >= steps ? 'completed' : undefined),
+    done: (s) => verdictOf(s.lost, s.everFooled.length, s.step >= steps),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${steps} steps of the attack taken` : undefined),
     schema: attackSchema(pgdContract, ['loss', 'distance', 'successRate']),
     serialise: (s) => stateToJson(s),
@@ -444,6 +459,8 @@ export interface CarliniWagnerState {
   readonly margin: number
   readonly norm: number
   readonly successRate: number
+  /** How many inputs have a margin that is not a number. */
+  readonly lost: number
 }
 
 /** What a stepped Carlini-Wagner attack logs: the perturbation, the objective, the mean margin, the distance and the share fooled. */
@@ -526,6 +543,7 @@ export function carliniWagnerAlgorithm(
       margin: 0,
       norm: 0,
       successRate: 0,
+      lost: 0,
     }),
     step: (s, ctx) => {
       const { value, grad: g } = valueAndGrad(objective)(s.delta as Value)
@@ -547,6 +565,7 @@ export function carliniWagnerAlgorithm(
         }
       })
       const mean_ = (v: readonly number[]): number => v.reduce((a, b) => a + b, 0) / Math.max(1, n)
+      const margins = toFlat(marginLoss(z, y))
       const next: CarliniWagnerState = {
         step: s.step + 1,
         delta,
@@ -555,9 +574,10 @@ export function carliniWagnerAlgorithm(
         bestDistance,
         won,
         loss: item(value) / Math.max(1, n),
-        margin: mean_(toFlat(marginLoss(z, y))),
+        margin: mean_(margins),
         norm: mean_(dist),
         successRate: f.filter(Boolean).length / Math.max(1, f.length),
+        lost: margins.filter(Number.isNaN).length,
       }
       ctx.log('attack/step', next.step)
       ctx.log('attack/delta', next.delta)
@@ -567,7 +587,7 @@ export function carliniWagnerAlgorithm(
       ctx.log('attack/success', next.successRate)
       return next
     },
-    done: (s) => divergedIfNotFinite(s.loss) ?? (s.step >= steps ? 'completed' : undefined),
+    done: (s) => verdictOf(s.lost, n, s.step >= steps),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${steps} steps of the attack taken` : undefined),
     schema: attackSchema(carliniWagnerContract, ['loss', 'margin', 'norm', 'successRate']),
     serialise: (s) => stateToJson(s),
@@ -654,6 +674,8 @@ export interface DeepFoolState {
   readonly margin: number
   readonly norm: number
   readonly successRate: number
+  /** How many inputs have a margin that is not a number or a distance that is not finite. */
+  readonly lost: number
 }
 
 /** What a stepped DeepFool attack logs: the adversarial inputs, the mean margin to the original class, the mean l2 distance and the share fooled. */
@@ -702,7 +724,7 @@ export function deepFoolAlgorithm(
   const n = rows.length
   const classes = n === 0 ? 0 : (model(rows[0] as Value).shape.at(-1) ?? 0)
   const predicted = (v: Value): number => item(argmax(model(v), -1))
-  const measure = (s: Omit<DeepFoolState, 'margin' | 'norm' | 'successRate'>): DeepFoolState => {
+  const measure = (s: Omit<DeepFoolState, 'margin' | 'norm' | 'successRate' | 'lost'>): DeepFoolState => {
     const adv = batchRows(s.x)
     const margins = adv.map((r, i) => item(marginLoss(model(r), [s.original[i] ?? 0])))
     const norms = adv.map((r, i) => item(norm(reshape(sub(r, rows[i] as Value), [-1]), 2)))
@@ -712,6 +734,7 @@ export function deepFoolAlgorithm(
       margin: margins.reduce((a, b) => a + b, 0) / Math.max(1, n),
       norm: norms.reduce((a, b) => a + b, 0) / Math.max(1, n),
       successRate: fooledCount / Math.max(1, n),
+      lost: margins.filter((m, i) => Number.isNaN(m) || !Number.isFinite(norms[i])).length,
     }
   }
   const advance = (row: Tensor, adv0: Tensor, total0: Tensor, original: number): { adv: Tensor; total: Tensor } => {
@@ -781,8 +804,7 @@ export function deepFoolAlgorithm(
       ctx.log('attack/success', next.successRate)
       return next
     },
-    done: (s) =>
-      divergedIfNotFinite(s.margin, s.norm) ?? (s.step >= steps || s.active.every((a) => !a) ? 'completed' : undefined),
+    done: (s) => verdictOf(s.lost, n, s.step >= steps || s.active.every((a) => !a)),
     reason: (s, _t, status) => {
       if (status !== 'completed') return undefined
       return s.active.every((a) => !a) ? 'every input has left its class' : `all ${steps} linearisation steps taken`
@@ -1059,8 +1081,7 @@ export function squareAlgorithm(
       )
       return out
     },
-    done: (s) =>
-      divergedIfNotFinite(s.margins) ?? (s.step >= budget || s.done.every(Boolean) ? 'completed' : undefined),
+    done: (s) => verdictOf(s.margins.filter(Number.isNaN).length, n, s.step >= budget || s.done.every(Boolean)),
     reason: (s, _t, status) => {
       if (status !== 'completed') return undefined
       return s.done.every(Boolean) ? 'every input is fooled' : `the budget of ${budget} queries is spent`
