@@ -23,7 +23,17 @@ import {
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
 import { baldAcquisition, predictiveEntropy } from './active-learning.ts'
-import { type Estimator, type FitOptions, type Fitted, type LearnData, requireVerb, revive, type SerialisedFitted, serialiseFitted, type Hyper } from './estimator.ts'
+import {
+  type Estimator,
+  type FitOptions,
+  type Fitted,
+  type Hyper,
+  type LearnData,
+  requireVerb,
+  revive,
+  type SerialisedFitted,
+  serialiseFitted,
+} from './estimator.ts'
 import { integerOption, matrixView, takeData, targetVector } from './validation.ts'
 
 /** Decomposition of predictive uncertainty across ensemble members or stochastic passes. */

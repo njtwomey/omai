@@ -5,7 +5,18 @@
  */
 
 import { meanOf, OmaiError, varianceOf } from '../base/index.ts'
-import { type Estimator, type LearnData, makeScorer, type ResponseMethod, type Scorer, type ScorerName, scorerFor, takeData, type Fitted, type Hyper } from '../learn/index.ts'
+import {
+  type Estimator,
+  type Fitted,
+  type Hyper,
+  type LearnData,
+  makeScorer,
+  type ResponseMethod,
+  type Scorer,
+  type ScorerName,
+  scorerFor,
+  takeData,
+} from '../learn/index.ts'
 import { checkCv, type Fold, type Splitter, splitIndices, splitInputOf } from '../learn/model-selection/index.ts'
 import type { Metric } from '../metrics/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'

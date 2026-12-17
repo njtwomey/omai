@@ -36,7 +36,18 @@ import {
   TARGET_PREDICT,
   type TargetPredictChannels,
 } from './channels.ts'
-import { type Estimator, type EstimatorKind, type FitOptions, type Fitted, isEstimator, type LearnData, requireTargets, requireVerb, type Verbs, type FittedByName } from './estimator.ts'
+import {
+  type Estimator,
+  type EstimatorKind,
+  type FitOptions,
+  type Fitted,
+  type FittedByName,
+  isEstimator,
+  type LearnData,
+  requireTargets,
+  requireVerb,
+  type Verbs,
+} from './estimator.ts'
 import { classNamesOf, featureNamesOf } from './explained.ts'
 import { isResampler, type Resampler } from './preprocessing/resampler.ts'
 import { fromView, hstackViews, type MatrixView, matrixView, takeColumns, targetVector } from './validation.ts'

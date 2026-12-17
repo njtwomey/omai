@@ -34,7 +34,7 @@ import {
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, rbfGram, runOptionsFor } from './_shared.ts'
 import { kCenterGreedy } from './coresets.ts'
-import { type Estimator, type FitOptions, type Fitted, type LearnData, requireVerb, type Hyper } from './estimator.ts'
+import { type Estimator, type FitOptions, type Fitted, type Hyper, type LearnData, requireVerb } from './estimator.ts'
 import { type Scorer, type Scoring, scorersOf } from './scoring.ts'
 import {
   encodeLabels,
