@@ -2,15 +2,27 @@
  * Offline (batch) reinforcement learning: learning from a fixed dataset of transitions collected by some behaviour
  * policy, without interacting with the environment. Collecting a dataset and splitting it into episodes, the
  * `OfflineLearner` contract (pure functions over a state, updated on minibatches), `offlineAlgorithm` and
- * `trainOffline` to run a learner as a traced algorithm, `offlineAgent` to evaluate the result like any other agent,
- * and behaviour cloning as the simplest learner.
+ * `trainOffline` to run a learner as a traced algorithm, `offlineAgent` to evaluate the result like any other agent
+ * (with typed act channels for a learner that can tell what lies behind its action), and behaviour cloning as the
+ * simplest learner.
  */
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { crossEntropy, gaussianNll, mse } from '../losses/index.ts'
 import type { ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, normal, randint } from '../random/index.ts'
-import { type Agent, categoricalPolicy, type Env, type Policy, runEpisode, type Transition } from '../rl/index.ts'
+import {
+  type Agent,
+  categoricalPolicy,
+  type Env,
+  type NoAgentChannels,
+  type ObservableAgent,
+  observableAgent,
+  type PerStep,
+  type Policy,
+  runEpisode,
+  type Transition,
+} from '../rl/index.ts'
 import { exp, mul, toFlat, type Value } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -22,7 +34,10 @@ import {
   type RealSteps,
   type RunOptions,
   runAlgorithm,
+  type Step,
+  type Steps,
   stepChannels,
+  type Written,
 } from '../trace/index.ts'
 import {
   gradientNormMetric,
@@ -32,7 +47,19 @@ import {
   type Spaces,
   vectorTensor,
 } from './_common.ts'
-import { clipToBox, network, type OfflineSpaces, offlineBatch, offlineSpaces, squashToBox } from './_offline.ts'
+import {
+  clipToBox,
+  network,
+  type OfflinePolicyActChannels,
+  type OfflineSpaces,
+  offlineBatch,
+  offlinePolicyActChannels,
+  offlinePolicyBehind,
+  offlineSpaces,
+  squashToBox,
+} from './_offline.ts'
+
+export type { OfflinePolicyActChannels } from './_offline.ts'
 
 // ------------------------------------------------------------------------------------------------- datasets
 
@@ -142,6 +169,18 @@ export interface OfflineLearner<G, O, A> {
   act?(state: G, observation: O, key: Key): A
 }
 
+/**
+ * An offline learner that can tell what lies behind its action: its act channels, and a step for each. `behind` reads
+ * the state and the observation and draws nothing. {@link offlineAgent} gives such a learner typed channels.
+ *
+ * @concept offline-rl
+ */
+export interface ObservableOfflineLearner<G, O, A, Q> extends OfflineLearner<G, O, A> {
+  /** Named `act/...`. */
+  readonly channels: ChannelTable<Q>
+  behind(state: G, observation: O, step: Steps): { readonly [N in keyof Q]: Step<Written<Q[N]>> }
+}
+
 /** Options of {@link offlineAlgorithm} and {@link trainOffline}. */
 export interface OfflineOptions {
   /** Gradient steps (default 1000). */
@@ -247,6 +286,9 @@ export function offlineAlgorithm<G, O, A>(
  * are the learned policy, and `learn` ignores online transitions, so the result works with `evaluatePolicy`,
  * `greedyPolicyOf`, `compareAgents` and `trainAgent`.
  *
+ * Nothing is learnt, so there are no learn channels. A learner that says what lies behind its action
+ * ({@link ObservableOfflineLearner}, as every learner of this library does) gives the agent its typed act channels.
+ *
  * @param learner - The learner.
  * @param trained - Its trained state.
  * @returns The agent.
@@ -261,17 +303,35 @@ export function offlineAlgorithm<G, O, A>(
  * offlineAgent(learner, learner.init(key(0), [])).name // => 'behaviourCloning'
  * ```
  */
-export function offlineAgent<G, O, A>(learner: OfflineLearner<G, O, A>, trained: G): Agent<G, O, A> {
-  return {
+export function offlineAgent<G, O, A, Q extends PerStep<Q>>(
+  learner: ObservableOfflineLearner<G, O, A, Q>,
+  trained: G,
+): ObservableAgent<G, O, A, NoAgentChannels, Q>
+export function offlineAgent<G, O, A>(learner: OfflineLearner<G, O, A>, trained: G): Agent<G, O, A>
+export function offlineAgent<G, O, A, Q extends PerStep<Q>>(
+  learner: OfflineLearner<G, O, A> | ObservableOfflineLearner<G, O, A, Q>,
+  trained: G,
+): Agent<G, O, A> {
+  const act = (s: G, o: O, k: Key): A => (learner.act === undefined ? learner.greedy(s, o) : learner.act(s, o, k))
+  const rest: Omit<Agent<G, O, A>, 'act'> = {
     name: learner.name,
     config: learner.config,
     metrics: learner.metrics,
     init: () => trained,
-    act: (s, o, k) => (learner.act === undefined ? learner.greedy(s, o) : learner.act(s, o, k)),
     learn: (s) => s,
     greedy: (s, o) => learner.greedy(s, o),
     stats: (s) => learner.stats(s),
   }
+  if (!('behind' in learner)) return { ...rest, act }
+  return observableAgent<G, O, A, NoAgentChannels, Q>({
+    ...rest,
+    channels: { learn: {}, act: learner.channels },
+    decide: (s, o, k, step) => ({
+      action: step('action', () => act(s, o, k)),
+      channels: learner.behind(s, o, step),
+    }),
+    report: () => ({}),
+  })
 }
 
 /** The outcome of {@link trainOffline}. */
@@ -282,6 +342,11 @@ export interface OfflineResult<G, O, A> {
   /** The greedy policy. */
   readonly policy: Policy<O, A>
   readonly steps: number
+}
+
+/** The outcome of {@link trainOffline} for a learner with typed channels: its agent has them. */
+export interface ObservableOfflineResult<G, O, A, Q> extends OfflineResult<G, O, A> {
+  readonly agent: ObservableAgent<G, O, A, NoAgentChannels, Q>
 }
 
 /**
@@ -301,6 +366,16 @@ export interface OfflineResult<G, O, A> {
  * trainOffline(behaviourCloningLearner(cartPole.create(), { hidden: [4] }), [t], { steps: 20 }).policy([0, 0, 0, 0], key(0)) // => 1
  * ```
  */
+export function trainOffline<G, O, A, Q extends PerStep<Q>>(
+  learner: ObservableOfflineLearner<G, O, A, Q>,
+  dataset: TransitionDataset<O, A>,
+  options?: OfflineOptions & Partial<Omit<RunOptions, 'maxSteps'>>,
+): ObservableOfflineResult<G, O, A, Q>
+export function trainOffline<G, O, A>(
+  learner: OfflineLearner<G, O, A>,
+  dataset: TransitionDataset<O, A>,
+  options?: OfflineOptions & Partial<Omit<RunOptions, 'maxSteps'>>,
+): OfflineResult<G, O, A>
 export function trainOffline<G, O, A>(
   learner: OfflineLearner<G, O, A>,
   dataset: TransitionDataset<O, A>,
@@ -375,7 +450,7 @@ function policyNet(sp: OfflineSpaces, hidden: readonly number[], key: Key) {
 export function behaviourCloningLearner<O, A>(
   env: Spaces,
   options: BehaviourCloningOptions = {},
-): OfflineLearner<BehaviourCloningState, O, A> {
+): ObservableOfflineLearner<BehaviourCloningState, O, A, OfflinePolicyActChannels> {
   const sp = offlineSpaces(env)
   const hidden = options.hidden ?? [64, 64]
   const kind = sp.discrete ? 'crossEntropy' : (options.loss ?? 'mse')
@@ -394,6 +469,14 @@ export function behaviourCloningLearner<O, A>(
   return {
     name: 'behaviourCloning',
     config: { hidden: [...hidden], ...(sp.discrete ? {} : { loss: kind }) },
+    channels: offlinePolicyActChannels,
+    behind: (s, o, step) =>
+      offlinePolicyBehind(
+        sp,
+        step,
+        () => out(s, o),
+        kind === 'gaussian' ? (s.params as { logStd: Value }).logStd : undefined,
+      ),
     metrics: {
       loss: { description: 'imitation loss of the last minibatch', direction: 'lower', quantity: 'objective' },
       gradientNorm: gradientNormMetric,
@@ -453,6 +536,6 @@ export function behaviourCloning<O, A>(
   env: Spaces,
   dataset: TransitionDataset<O, A>,
   options: BehaviourCloningOptions & OfflineOptions & Partial<Omit<RunOptions, 'maxSteps'>> = {},
-): OfflineResult<BehaviourCloningState, O, A> {
+): ObservableOfflineResult<BehaviourCloningState, O, A, OfflinePolicyActChannels> {
   return trainOffline(behaviourCloningLearner<O, A>(env, options), dataset, options)
 }

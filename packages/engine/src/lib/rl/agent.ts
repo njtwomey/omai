@@ -1,12 +1,13 @@
 /**
  * The agent contract of reinforcement learning: policies, transitions, and agents as pure functions over an explicit
  * learning state (`act` explores, `learn` folds in a transition, a greedy policy evaluates). Also the frozen behaviour
- * and greedy policies of an agent, and a non-learning agent that follows a fixed policy for baselines.
+ * and greedy policies of an agent, a non-learning agent that follows a fixed policy for baselines, and the two steps a
+ * loop takes so that an agent's switched-on channels are written (see `observableAgent`).
  */
 
 import type { Json } from '../base/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
-import type { MetricChannel } from '../trace/index.ts'
+import type { ChannelSources, ChannelTable, LogContext, LogSpec, MetricChannel } from '../trace/index.ts'
 
 /** A policy: an action for an observation (and a key, for stochastic policies). */
 export type Policy<O, A> = (observation: O, key: Key) => A
@@ -42,6 +43,94 @@ export interface Agent<G, O, A> {
   learn(state: G, transition: Transition<O, A>, key: Key): G
   greedy(state: G, observation: O): A
   stats?(state: G): Readonly<Record<string, number>>
+  /** What a loop writes of this agent: there only while some of its typed channels are switched on. */
+  readonly recording?: AgentRecording<G, O, A>
+}
+
+/**
+ * The channels of an agent that are switched on, as a loop writes them. `observableAgent` makes one; a loop goes through
+ * {@link actAndRecord} and {@link learnAndRecord}.
+ */
+export interface AgentRecording<G, O, A> {
+  /** Every channel of the agent. */
+  readonly table: ChannelTable<unknown>
+  /** The subscription of each channel switched on. */
+  readonly logs: Readonly<Record<string, LogSpec>>
+  /** The contract entries of the channels switched on, for the schema of a loop. */
+  readonly sources: ChannelSources<string>
+  /** The action `agent.act` gives, with what lies behind it written. */
+  act(agent: Agent<G, O, A>, state: G, observation: O, key: Key, ctx: Pick<LogContext, 'wants' | 'log'>): A
+  /** The state `agent.learn` gives, with what the step learnt written. */
+  learn(
+    agent: Agent<G, O, A>,
+    state: G,
+    transition: Transition<O, A>,
+    key: Key,
+    ctx: Pick<LogContext, 'wants' | 'log'>,
+  ): G
+}
+
+/**
+ * `agent.act` in a run: the same action from the same key, and the agent's switched-on act channels written beside it.
+ * Every loop that runs an agent it was handed takes its actions through this.
+ *
+ * @param agent - The agent.
+ * @param state - The agent state.
+ * @param observation - The observation.
+ * @param key - The key `act` would take.
+ * @param ctx - The log context of the step.
+ * @returns The action.
+ * @concept agents
+ * @example
+ * ```ts
+ * import { actAndRecord, policyAgent } from 'omai-engine/rl'
+ * import { key } from 'omai-engine/random'
+ * const ctx = { wants: () => false, log: () => {} }
+ * actAndRecord(policyAgent((o: number) => o + 1), null, 1, key(0), ctx) // => 2
+ * ```
+ */
+export function actAndRecord<G, O, A>(
+  agent: Agent<G, O, A>,
+  state: G,
+  observation: O,
+  key: Key,
+  ctx: Pick<LogContext, 'wants' | 'log'>,
+): A {
+  return agent.recording === undefined
+    ? agent.act(state, observation, key)
+    : agent.recording.act(agent, state, observation, key, ctx)
+}
+
+/**
+ * `agent.learn` in a run: the same state, and the agent's switched-on learn channels written beside it. Every loop that
+ * runs an agent it was handed lets it learn through this.
+ *
+ * @param agent - The agent.
+ * @param state - The agent state.
+ * @param transition - What happened.
+ * @param key - The key `learn` would take.
+ * @param ctx - The log context of the step.
+ * @returns The new state.
+ * @concept agents
+ * @example
+ * ```ts
+ * import { learnAndRecord, policyAgent } from 'omai-engine/rl'
+ * import { key } from 'omai-engine/random'
+ * const t = { observation: 0, action: 1, reward: 1, nextObservation: 0, terminated: false, truncated: false }
+ * const ctx = { wants: () => false, log: () => {} }
+ * learnAndRecord(policyAgent((o: number) => o + 1), null, t, key(0), ctx) // => null
+ * ```
+ */
+export function learnAndRecord<G, O, A>(
+  agent: Agent<G, O, A>,
+  state: G,
+  transition: Transition<O, A>,
+  key: Key,
+  ctx: Pick<LogContext, 'wants' | 'log'>,
+): G {
+  return agent.recording === undefined
+    ? agent.learn(state, transition, key)
+    : agent.recording.learn(agent, state, transition, key, ctx)
 }
 
 /**

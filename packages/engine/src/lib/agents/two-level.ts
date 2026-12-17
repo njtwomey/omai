@@ -10,21 +10,40 @@
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
-import type { Agent, Env, EnvModel } from '../rl/index.ts'
+import {
+  type Env,
+  type EnvModel,
+  epsilonGreedyProbabilities,
+  type NoAgentChannels,
+  type ObservableAgent,
+  observableAgent,
+} from '../rl/index.ts'
+import { fromVector, oneHot, toFlat } from '../tensor/index.ts'
+import {
+  type ChannelChoices,
+  type ChannelTable,
+  type CountSteps,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  type WrittenChoices,
+} from '../trace/index.ts'
 import {
   argmaxRandom,
   epsilonGreedyRow,
+  explores,
   filled,
   nested,
   type Rate,
   randomIndex,
   rateAt,
+  row,
   type StepSize,
   stepSizeAt,
   type TabularCodingOptions,
   type TabularEnvLike,
+  tableTensor,
   tabularCoding,
-  unit,
 } from './_tabular.ts'
 import { subgoalOption } from './hierarchical.ts'
 
@@ -99,8 +118,62 @@ export interface TwoLevelRollout {
   readonly chosen: number[]
 }
 
-/** The agent of {@link twoLevelAgent}: an {@link Agent} that can also walk its greedy policy through an environment. */
-export interface TwoLevelAgent<O> extends Agent<TwoLevelState, O, number> {
+/** What a learning step of {@link twoLevelAgent} can report. */
+export interface TwoLevelLearnChannels {
+  readonly 'learn/subgoal-values': TensorSteps<'float64'>
+  readonly 'learn/low-values': TensorSteps<'float64'>
+  readonly 'learn/td-error': RealSteps
+  readonly 'learn/pursuit-length': CountSteps
+  readonly 'learn/epsilon': RealSteps
+}
+
+const learnChannels: ChannelTable<TwoLevelLearnChannels> = {
+  'learn/subgoal-values': stepChannels.float64('the value of every subgoal in every state', 'states', 'subgoals'),
+  'learn/low-values': stepChannels.float64(
+    "the bottom level's action values for every subgoal, in the state the step started in (zeros with low 'model')",
+    'subgoals',
+    'actions',
+  ),
+  'learn/td-error': stepChannels.real('TD error of the last subgoal update'),
+  'learn/pursuit-length': stepChannels.integer('steps of the last pursuit to end'),
+  'learn/epsilon': stepChannels.real('exploration rate of the top level'),
+}
+
+/** What lies behind a primitive action of {@link twoLevelAgent}. */
+export interface TwoLevelActChannels {
+  readonly 'act/subgoal': CountSteps
+  readonly 'act/new-subgoal': CountSteps
+  readonly 'act/explored-subgoal': CountSteps
+  readonly 'act/subgoal-values': TensorSteps<'float64'>
+  readonly 'act/values': TensorSteps<'float64'>
+  readonly 'act/probabilities': TensorSteps<'float64'>
+  readonly 'act/explored': CountSteps
+}
+
+const actChannels: ChannelTable<TwoLevelActChannels> = {
+  'act/subgoal': stepChannels.integer('the state the pursued subgoal is'),
+  'act/new-subgoal': stepChannels.integer('1 when the subgoal was chosen at this step, 0 while it is pursued'),
+  'act/explored-subgoal': stepChannels.integer('1 for a subgoal drawn at random at this step, else 0'),
+  'act/subgoal-values': stepChannels.float64('the value of each subgoal in the state', 'subgoals'),
+  'act/values': stepChannels.float64("the bottom level's value of each action (zeros with low 'model')", 'actions'),
+  'act/probabilities': stepChannels.float64('the probability of each action under the bottom level', 'actions'),
+  'act/explored': stepChannels.integer('1 for an action drawn at random, else 0'),
+}
+
+/**
+ * The agent of {@link twoLevelAgent}: an observable agent that can also walk its greedy policy through an environment,
+ * with whichever channels are switched on.
+ */
+export interface TwoLevelAgent<O, LC = NoAgentChannels, QC = NoAgentChannels>
+  extends ObservableAgent<TwoLevelState, O, number, TwoLevelLearnChannels, TwoLevelActChannels, LC, QC> {
+  /** The same agent with these channels switched on and every other off. */
+  withObservables<
+    const U extends ChannelChoices<TwoLevelLearnChannels> = NoAgentChannels,
+    const W extends ChannelChoices<TwoLevelActChannels> = NoAgentChannels,
+  >(choices: {
+    readonly learn?: WrittenChoices<U, TwoLevelLearnChannels>
+    readonly act?: WrittenChoices<W, TwoLevelActChannels>
+  }): TwoLevelAgent<O, U, W>
   /**
    * Walk the greedy policy: from the state `start` (a tabular environment's state is its index; default a reset), choose
    * the best subgoal, drive to it for at most `horizon` steps, and repeat until the episode ends or `maxSteps` passes.
@@ -169,11 +242,14 @@ export function twoLevelAgent<O>(env: TabularEnvLike<O>, options: TwoLevelAgentO
   const choose = (st: TwoLevelState, s: number): number =>
     epsilonGreedyRow(st.high, s, nG, rateAt(epsilon, st.decisions), foldIn(st.key, st.decisions))
   const current = (st: TwoLevelState, s: number): number => st.running?.goal ?? choose(st, s)
-  const lowAct = (st: TwoLevelState, s: number, gi: number, explore: boolean, k: Key): number => {
+  const lowExplores = (st: TwoLevelState, k: Key): boolean => learnt && explores(rateAt(lowEpsilon, st.steps), k)
+  const lowAct = (st: TwoLevelState, s: number, gi: number, k: Key): number => {
     if (!learnt) return skills[gi]?.[s] ?? 0
-    if (explore && unit(foldIn(k, 0)) < rateAt(lowEpsilon, st.steps)) return randomIndex(foldIn(k, 1), nA)
+    if (lowExplores(st, k)) return randomIndex(foldIn(k, 1), nA)
     return argmaxRandom(lowValues(st, s), gi * nA, nA, foldIn(k, 2))
   }
+  const lowRow = (st: TwoLevelState, s: number, gi: number): Float64Array =>
+    lowValues(st, s).subarray(gi * nA, (gi + 1) * nA)
   const bestHigh = (high: Float64Array, s: number): number => {
     let m = Number.NEGATIVE_INFINITY
     for (let g = 0; g < nG; g++) m = Math.max(m, high[s * nG + g] ?? 0)
@@ -184,12 +260,9 @@ export function twoLevelAgent<O>(env: TabularEnvLike<O>, options: TwoLevelAgentO
     for (let g = 1; g < nG; g++) if ((st.high[s * nG + g] ?? 0) > (st.high[s * nG + top] ?? 0)) top = g
     return top
   }
-  const greedyAction = (st: TwoLevelState, s: number, gi: number): number => {
-    if (!learnt) return skills[gi]?.[s] ?? 0
-    const row = lowValues(st, s)
-    return argmaxOf(row.subarray(gi * nA, (gi + 1) * nA))
-  }
-  const agent: Agent<TwoLevelState, O, number> = {
+  const greedyAction = (st: TwoLevelState, s: number, gi: number): number =>
+    learnt ? argmaxOf(lowRow(st, s, gi)) : (skills[gi]?.[s] ?? 0)
+  const agent = observableAgent<TwoLevelState, O, number, TwoLevelLearnChannels, TwoLevelActChannels>({
     name: 'twoLevelAgent',
     config: { subgoals: [...goals], horizon, low: options.low, gamma, relabel, nStates: nS } as Json,
     metrics: {
@@ -212,10 +285,40 @@ export function twoLevelAgent<O>(env: TabularEnvLike<O>, options: TwoLevelAgentO
       tdError: 0,
       lastLength: 0,
     }),
-    act: (st, obs, k) => {
+    channels: { learn: learnChannels, act: actChannels },
+    decide: (st, obs, k, step) => {
       const s = coding.encode(obs)
-      return lowAct(st, s, current(st, s), true, k)
+      const goal = step('subgoal', () => current(st, s))
+      const fresh = st.running === undefined
+      return {
+        action: step('action', () => lowAct(st, s, goal(), k)),
+        channels: {
+          'act/subgoal': step('act/subgoal', () => goals[goal()] ?? 0),
+          'act/new-subgoal': step('act/new-subgoal', () => Number(fresh)),
+          // The draw `choose` explores with.
+          'act/explored-subgoal': step('act/explored-subgoal', () =>
+            Number(fresh && explores(rateAt(epsilon, st.decisions), foldIn(st.key, st.decisions))),
+          ),
+          'act/subgoal-values': step('act/subgoal-values', () => fromVector(row(st.high, s, nG))),
+          'act/values': step('act/values', () => fromVector(lowRow(st, s, goal()))),
+          'act/probabilities': step('act/probabilities', () =>
+            learnt
+              ? fromVector(
+                  epsilonGreedyProbabilities(lowRow(st, s, goal()), rateAt(lowEpsilon, st.steps), { ties: 'random' }),
+                )
+              : fromVector(toFlat(oneHot(skills[goal()]?.[s] ?? 0, nA))),
+          ),
+          'act/explored': step('act/explored', () => Number(lowExplores(st, k))),
+        },
+      }
     },
+    report: (st, t) => ({
+      'learn/subgoal-values': () => tableTensor(st.high, nS, nG),
+      'learn/low-values': () => tableTensor(lowValues(st, coding.encode(t.observation)), nG, nA),
+      'learn/td-error': () => st.tdError,
+      'learn/pursuit-length': () => st.lastLength,
+      'learn/epsilon': () => rateAt(epsilon, st.decisions),
+    }),
     greedy: (st, obs) => {
       const s = coding.encode(obs)
       return greedyAction(st, s, st.running?.goal ?? best(st, s))
@@ -268,35 +371,54 @@ export function twoLevelAgent<O>(env: TabularEnvLike<O>, options: TwoLevelAgentO
       pursuitLength: st.lastLength,
       meanPursuitLength: st.steps / Math.max(st.decisions, 1),
     }),
-  }
-  return {
-    ...agent,
-    rollout: (st, runEnv, o = {}) => {
-      const maxSteps = o.maxSteps ?? 1000
-      const k = o.key ?? foldIn(st.key, 0x726f6c6c)
-      const first = o.start === undefined ? runEnv.reset(k) : undefined
-      let state = o.start ?? (first?.state as number)
-      let s = o.start === undefined ? coding.encode(first?.observation as O) : o.start
-      const path = [s]
-      const chosen: number[] = []
-      let t = 0
-      let done = false
-      while (t < maxSteps && !done) {
-        const gi = best(st, s)
-        chosen.push(goals[gi] ?? s)
-        for (let tau = 0; tau < horizon && t < maxSteps; tau++) {
-          const step = runEnv.step(state, greedyAction(st, s, gi), foldIn(k, t + 1))
-          state = step.state
-          s = coding.encode(step.observation)
-          path.push(s)
-          t += 1
-          done = step.terminated || step.truncated
-          if (done || s === goals[gi]) break
-        }
+  })
+  const rollout: TwoLevelAgent<O>['rollout'] = (st, runEnv, o = {}) => {
+    const maxSteps = o.maxSteps ?? 1000
+    const k = o.key ?? foldIn(st.key, 0x726f6c6c)
+    const first = o.start === undefined ? runEnv.reset(k) : undefined
+    let state = o.start ?? (first?.state as number)
+    let s = o.start === undefined ? coding.encode(first?.observation as O) : o.start
+    const path = [s]
+    const chosen: number[] = []
+    let t = 0
+    let done = false
+    while (t < maxSteps && !done) {
+      const gi = best(st, s)
+      chosen.push(goals[gi] ?? s)
+      for (let tau = 0; tau < horizon && t < maxSteps; tau++) {
+        const step = runEnv.step(state, greedyAction(st, s, gi), foldIn(k, t + 1))
+        state = step.state
+        s = coding.encode(step.observation)
+        path.push(s)
+        t += 1
+        done = step.terminated || step.truncated
+        if (done || s === goals[gi]) break
       }
-      return { path, chosen }
-    },
+    }
+    return { path, chosen }
   }
+  // `withObservables` gives an observable agent; this gives it the walk back, in the types as in the value.
+  const walking = <LC, QC>(
+    inner: ObservableAgent<TwoLevelState, O, number, TwoLevelLearnChannels, TwoLevelActChannels, LC, QC>,
+  ): TwoLevelAgent<O, LC, QC> => ({
+    ...inner,
+    rollout,
+    withObservables<
+      const U extends ChannelChoices<TwoLevelLearnChannels> = NoAgentChannels,
+      const W extends ChannelChoices<TwoLevelActChannels> = NoAgentChannels,
+    >(
+      this: TwoLevelAgent<O, LC, QC>,
+      choices: {
+        readonly learn?: WrittenChoices<U, TwoLevelLearnChannels>
+        readonly act?: WrittenChoices<W, TwoLevelActChannels>
+      },
+    ): TwoLevelAgent<O, U, W> {
+      // What a copy of this agent changed goes with it, as it does in `observableAgent`.
+      const { withObservables: _own, rollout: _walk, ...changed } = this
+      return walking<U, W>({ ...inner, ...changed }.withObservables<U, W>(choices))
+    },
+  })
+  return walking(agent)
 }
 
 /**

@@ -220,6 +220,22 @@ describe('lists, maps and tensors of any shape', () => {
     expect(readChannel(tape, diagnostics, 'diag/*').values).toEqual([{ ess: 2, cells: 3 }])
   })
 
+  it('writes a map under a family one path per name, as it reads them back', () => {
+    const resolved = resolve(channelSources(table), channelLogs(table, { 'site/*': true }, 'sites'))
+    const sink = recorder()
+    const sched = scheduler(resolved)
+    const run = startRun(gated(sink, resolved, sched), { name: 'sites', seed: 0, config: {}, policy: resolved.policy })
+    const write = channelWriter(logContext(run, resolved, sched, 0, { stop: () => {} }), table)
+    write('site/*', () => ({ mu: tensor(1), z: tensor([2, 3]) }))
+    write('window/end', () => expect.fail('a channel not switched on must not be computed'))
+    run.end('completed', 1)
+    const tape: Run = { schema: 'omai.run/1', events: sink.events }
+    expect(sink.events.flatMap((e) => (e.type === 'tensor' ? [e.name] : []))).toEqual(['site/mu', 'site/z'])
+    const [sites] = readChannel(tape, table, 'site/*').values
+    expect(Object.keys(sites ?? {})).toEqual(['mu', 'z'])
+    expect(toArray(sites?.['z'] as never)).toEqual([2, 3])
+  })
+
   it('takes any plain data for a json value, and nothing that is not data', () => {
     const any = valueTypes.json()
     for (const value of [1, 'a', true, null, [1, [2]], { a: { b: 1 } }])

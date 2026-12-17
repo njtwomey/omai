@@ -879,6 +879,8 @@ export interface PlanResult {
   readonly value: number
   /** The sequences scored, by whether their score was a number (a NaN one is passed over). */
   readonly tally: CandidateTally
+  /** The simulated return of each candidate of the last iteration (empty when there were no iterations). */
+  readonly returns: readonly number[]
 }
 
 /**
@@ -906,6 +908,16 @@ export function cem<S, O>(
   } & Partial<Omit<RunOptions, 'maxSteps'>> = {},
 ): PlanResult {
   const { iterations, horizon, population, gamma, initial, sigma, elites, alpha, score, ...run } = options
+  // Scored here so that the last iteration's returns are kept; without `score`, as the algorithm would.
+  const scorer =
+    score ??
+    ((plans: readonly (readonly (readonly number[])[])[], k: Key): readonly number[] =>
+      plans.map((plan) => evaluateSequence(env, state, plan, gamma ?? 1, k)))
+  let returns: readonly number[] = []
+  const kept = (plans: readonly (readonly (readonly number[])[])[], k: Key): readonly number[] => {
+    returns = scorer(plans, k)
+    return returns
+  }
   const opts = {
     ...(horizon === undefined ? {} : { horizon }),
     ...(population === undefined ? {} : { population }),
@@ -914,12 +926,12 @@ export function cem<S, O>(
     ...(sigma === undefined ? {} : { sigma }),
     ...(elites === undefined ? {} : { elites }),
     ...(alpha === undefined ? {} : { alpha }),
-    ...(score === undefined ? {} : { score }),
+    score: kept,
   }
   const result = runAlgorithm(cemPlannerAlgorithm(env, state, opts), { ...run, maxSteps: iterations ?? 5 })
   const plan = result.state.mean.map((r) => [...r])
   const { eliteReturn, tally } = result.state
-  return { action: [...(plan[0] ?? [])], plan, value: tally.succeeded === 0 ? Number.NaN : eliteReturn, tally }
+  return { action: [...(plan[0] ?? [])], plan, value: tally.succeeded === 0 ? Number.NaN : eliteReturn, tally, returns }
 }
 
 /**
@@ -961,6 +973,7 @@ export function mppi<S, O>(
   )
   let value = -Infinity
   let tally = tallyOf([])
+  let returns: readonly number[] = []
   for (let it = 0; it < (options.iterations ?? 1); it++) {
     const z = normal(foldIn(k, 2 * it), [population, horizon, dim]).data
     const candidates = Array.from({ length: population }, (_, p) =>
@@ -993,11 +1006,13 @@ export function mppi<S, O>(
     let v = 0
     for (const [p, s] of scores.entries()) if ((weights[p] ?? 0) !== 0) v += ((weights[p] ?? 0) / total) * s
     value = v
+    returns = scores
   }
   return {
     action: [...(plan[0] ?? [])],
     plan,
     value: tally.nan > 0 && tally.succeeded === 0 ? Number.NaN : value,
     tally,
+    returns,
   }
 }

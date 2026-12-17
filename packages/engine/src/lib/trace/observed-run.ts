@@ -199,10 +199,47 @@ export function observedRun<S, K extends string, V, const U extends ChannelChoic
   options: Omit<RunOptions, 'parent'>,
 ): RunResult<S> & { readonly observed: Chosen<V, U> } {
   const channels: ChannelTable<V> = table
-  const logs = channelLogs(channels, choices as ChannelChoices<V>, algorithm.name)
+  const out = recordedRun(algorithm, channels as ChannelTable<unknown>, choices as ChannelChoices<unknown>, options)
+  return out as RunResult<S> & { readonly observed: Chosen<V, U> }
+}
+
+/**
+ * {@link observedRun} without the types that hold a table to the algorithm: for a loop that writes the channels of
+ * something it was handed (an agent) beside its own, and knows their types from there.
+ *
+ * With nothing chosen this is `runAlgorithm`. A child run (`parent`) writes into its parent's tape, so there is no tape
+ * of its own to read: reading a chosen channel throws.
+ *
+ * @param algorithm - The algorithm, which writes the channels by name when its log context wants them.
+ * @param table - The channels.
+ * @param choices - The ones to record.
+ * @param options - Those of `runAlgorithm`.
+ * @returns The result of the run and the chosen channels, each read from the tape when first asked for.
+ * @throws OmaiError with code `value` for a name the table does not have.
+ * @example
+ * ```ts
+ * import { type Algorithm, recordedRun, stepChannel, valueTypes } from 'omai-engine/trace'
+ * const count: Algorithm<number> = {
+ *   name: 'count', config: {}, init: () => 0, step: (s, ctx) => { ctx.log('n', s); return s + 1 },
+ * }
+ * const out = recordedRun(count, { n: stepChannel('the count', valueTypes.integer()) }, 'all', { seed: 0, maxSteps: 3 })
+ * Object.keys(out.observed) // => ['n']
+ * ```
+ */
+export function recordedRun<S>(
+  algorithm: Algorithm<S>,
+  table: ChannelTable<unknown>,
+  choices: ChannelChoices<unknown>,
+  options: RunOptions,
+): RunResult<S> & { readonly observed: Readonly<Record<string, unknown>> } {
+  const logs = channelLogs(table, choices, algorithm.name)
   const names = Object.keys(logs)
-  if (names.length === 0) return { ...runAlgorithm(algorithm, options), observed: {} as Chosen<V, U> }
-  const sources: ChannelSources<string> = channelSources(channels)
+  if (names.length === 0) return { ...runAlgorithm(algorithm, options), observed: {} }
+  if (options.parent !== undefined) {
+    const unread = observedOn({ schema: 'omai.run/1', events: [] }, table, names, 'off')
+    return { ...runAlgorithm(algorithm, options), observed: unread }
+  }
+  const sources: ChannelSources<string> = channelSources(table)
   const policy = options.policy ?? chosenPolicy(names, options.tracer !== undefined)
   // The channels the policy records. Reading another throws, rather than giving an empty series.
   const recorded = names.filter((name) => {
@@ -222,5 +259,5 @@ export function observedRun<S, K extends string, V, const U extends ChannelChoic
     asked === true || (typeof asked === 'function' && asked(path)) || names.some((name) => matchesPath(name, path))
   const result = runAlgorithm(algorithm, { ...options, tracer, policy, conclude })
   const kept = Object.fromEntries(Object.entries(logs).filter(([name]) => recorded.includes(name)))
-  return { ...result, observed: observedOn(tape.run(), channels, names, kept) as Chosen<V, U> }
+  return { ...result, observed: observedOn(tape.run(), table, names, kept) }
 }

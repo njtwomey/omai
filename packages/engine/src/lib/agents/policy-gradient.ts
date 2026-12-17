@@ -12,7 +12,7 @@ import { daxpy, dnrm2 } from '../numerics/linalg/index.ts'
 import { cg } from '../numerics/sparse/index.ts'
 import { adam, type ParamTree, rmsprop } from '../optim/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
-import { type Agent, discountedReturns, minibatchIndices } from '../rl/index.ts'
+import { discountedReturns, minibatchIndices, type ObservableAgent } from '../rl/index.ts'
 import {
   add,
   clip,
@@ -29,11 +29,13 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
+import { type ChannelTable, type CountSteps, type RealSteps, stepChannels } from '../trace/index.ts'
 import { gradientStep, rowsTensor, type Spaces, vectorTensor } from './_common.ts'
 import {
   type ActorCriticParams,
   actorCritic,
   explainedVariance,
+  type PolicyActChannels,
   type PolicyAction,
   policyKl,
   ppoEpochs,
@@ -45,14 +47,45 @@ import {
   initialState,
   METRICS,
   onPolicyAgent,
+  type PolicyGradientLearnChannels,
   type PolicyGradientOptions,
   type PolicyGradientState,
+  type PpoLearnChannels,
+  policyLearnChannels,
+  policyReport,
+  ppoLearnChannels,
+  ppoReport,
   valueLossOf,
   withClip,
 } from './_on-policy-agent.ts'
 
-export type { ActorCriticOptions, ActorCriticParams, PolicyAction } from './_on-policy.ts'
-export type { PolicyGradientOptions, PolicyGradientState } from './_on-policy-agent.ts'
+export type {
+  ActionDistribution,
+  ActorCriticOptions,
+  ActorCriticParams,
+  PolicyActChannels,
+  PolicyAction,
+} from './_on-policy.ts'
+export type {
+  PolicyGradientLearnChannels,
+  PolicyGradientOptions,
+  PolicyGradientState,
+  PpoLearnChannels,
+} from './_on-policy-agent.ts'
+
+// ------------------------------------------------------------------------------------------------------ channels
+
+/** What a learning step of {@link trpo} can report: the policy-gradient channels, the step's KL and its acceptance. */
+export interface TrpoLearnChannels extends PolicyGradientLearnChannels {
+  readonly 'learn/approx-kl': RealSteps
+  readonly 'learn/line-search-success': CountSteps
+}
+
+const trpoLearnChannels: ChannelTable<TrpoLearnChannels> = {
+  ...policyLearnChannels,
+  'learn/approx-kl': stepChannels.real('KL divergence of the accepted step from the old policy'),
+  'learn/line-search-success': stepChannels.integer('1 when the line search accepted a step, 0 otherwise'),
+}
 
 // ------------------------------------------------------------------------------------------------- objectives
 
@@ -258,7 +291,7 @@ export interface ReinforceOptions extends PolicyGradientOptions {
 export function reinforce<A extends PolicyAction = PolicyAction>(
   env: Spaces,
   options: ReinforceOptions = {},
-): Agent<PolicyGradientState, readonly number[], A> {
+): ObservableAgent<PolicyGradientState, readonly number[], A, PolicyGradientLearnChannels, PolicyActChannels> {
   const net = actorCritic(env, options, 'reinforce')
   const gamma = options.gamma ?? 0.99
   const baseline = options.baseline ?? 'value'
@@ -345,7 +378,7 @@ export function reinforce<A extends PolicyAction = PolicyAction>(
     }
   }
 
-  return onPolicyAgent<A>(
+  return onPolicyAgent<A, PolicyGradientLearnChannels>(
     'reinforce',
     {
       hidden: [...(options.hidden ?? [64, 64])],
@@ -360,6 +393,8 @@ export function reinforce<A extends PolicyAction = PolicyAction>(
     () => initialState(net, opt.init(net.params.policy), valueOpt.init(net.params.value)),
     (s, t) => (t.terminated || t.truncated) && s.episodes % perUpdate === 0,
     update,
+    policyLearnChannels,
+    policyReport,
   )
 }
 
@@ -400,7 +435,7 @@ export interface A2cOptions extends PolicyGradientOptions {
 export function a2c<A extends PolicyAction = PolicyAction>(
   env: Spaces,
   options: A2cOptions = {},
-): Agent<PolicyGradientState, readonly number[], A> {
+): ObservableAgent<PolicyGradientState, readonly number[], A, PolicyGradientLearnChannels, PolicyActChannels> {
   const net = actorCritic(env, options, 'a2c')
   const gamma = options.gamma ?? 0.99
   const nSteps = options.nSteps ?? 5
@@ -439,7 +474,7 @@ export function a2c<A extends PolicyAction = PolicyAction>(
       stats: { ...aux, explainedVariance: explainedVariance(batch.reward.values, batch.reward.returns) },
     }
   }
-  return onPolicyAgent<A>(
+  return onPolicyAgent<A, PolicyGradientLearnChannels>(
     'a2c',
     { hidden: [...(options.hidden ?? [64, 64])], gamma, nSteps, gaeLambda: lambda, entCoef, vfCoef } as Json,
     METRICS,
@@ -447,6 +482,8 @@ export function a2c<A extends PolicyAction = PolicyAction>(
     () => initialState(net, opt.init(net.params), null),
     (s) => s.pending.length >= nSteps,
     update,
+    policyLearnChannels,
+    policyReport,
   )
 }
 
@@ -577,7 +614,7 @@ export interface TrpoOptions extends PolicyGradientOptions, TrpoStepOptions {
 export function trpo<A extends PolicyAction = PolicyAction>(
   env: Spaces,
   options: TrpoOptions = {},
-): Agent<PolicyGradientState, readonly number[], A> {
+): ObservableAgent<PolicyGradientState, readonly number[], A, TrpoLearnChannels, PolicyActChannels> {
   const net = actorCritic(env, options, 'trpo')
   const gamma = options.gamma ?? 0.99
   const lambda = options.gaeLambda ?? 0.95
@@ -662,7 +699,7 @@ export function trpo<A extends PolicyAction = PolicyAction>(
       },
     }
   }
-  return onPolicyAgent<A>(
+  return onPolicyAgent<A, TrpoLearnChannels>(
     'trpo',
     { hidden: [...(options.hidden ?? [64, 64])], gamma, gaeLambda: lambda, nSteps, maxKl } as Json,
     { ...METRICS, lineSearchSuccess: { description: 'whether the line search accepted a step (1) or not (0)' } },
@@ -670,6 +707,12 @@ export function trpo<A extends PolicyAction = PolicyAction>(
     () => initialState(net, null, valueOpt.init(net.params.value)),
     (s) => s.pending.length >= nSteps,
     update,
+    trpoLearnChannels,
+    (s) => ({
+      ...policyReport(s),
+      'learn/approx-kl': () => s.stats['approxKl'] ?? 0,
+      'learn/line-search-success': () => s.stats['lineSearchSuccess'] ?? 0,
+    }),
   )
 }
 
@@ -728,7 +771,7 @@ export interface PpoOptions extends PolicyGradientOptions {
 export function ppo<A extends PolicyAction = PolicyAction>(
   env: Spaces,
   options: PpoOptions = {},
-): Agent<PolicyGradientState, readonly number[], A> {
+): ObservableAgent<PolicyGradientState, readonly number[], A, PpoLearnChannels, PolicyActChannels> {
   const net = actorCritic(env, options, 'ppo')
   const gamma = options.gamma ?? 0.99
   const lambda = options.gaeLambda ?? 0.95
@@ -786,7 +829,7 @@ export function ppo<A extends PolicyAction = PolicyAction>(
     }
     return { ...s, params: result.params, optState: result.optState, klCoef, stats }
   }
-  return onPolicyAgent<A>(
+  return onPolicyAgent<A, PpoLearnChannels>(
     'ppo',
     {
       hidden: [...(options.hidden ?? [64, 64])],
@@ -807,5 +850,7 @@ export function ppo<A extends PolicyAction = PolicyAction>(
     () => initialState(net, opt.init(net.params), null, options.klCoef ?? 1),
     (s) => s.pending.length >= nSteps,
     update,
+    ppoLearnChannels,
+    ppoReport,
   )
 }

@@ -3,7 +3,8 @@
  * must balance trying arms against exploiting the best so far. Epsilon-greedy, UCB1, KL-UCB, Thompson sampling for
  * Bernoulli and Gaussian arms, EXP3 for adversarial rewards and the gradient bandit, the contextual linear bandits
  * `linUcb` and `linearThompson`, and `runBandit`, which runs an agent and measures its cumulative regret against the
- * environment's oracle.
+ * environment's oracle. Every agent has typed, opt-in channels (`observableAgent`): the statistics, estimates and
+ * posteriors each pull leaves, and the values, bounds, samples or probabilities behind each choice.
  */
 
 import { argmaxOf, type Json, maxOf, OmaiError } from '../base/index.ts'
@@ -11,15 +12,22 @@ import { cholesky, choSolve, ddot, dnrm2, solveTriangular } from '../numerics/li
 import { categorical, foldIn, gammaVariates, type Key, key as makeKey, normal } from '../random/index.ts'
 import {
   type Agent,
+  type AgentObserved,
+  actAndRecord,
   type BanditFamily,
   boltzmannProbabilities,
   type Env,
+  epsilonGreedyProbabilities,
   isBandit,
   klUcbIndex,
+  type LearnReport,
+  learnAndRecord,
+  type ObservableAgent,
+  observableAgent,
   ucb1Index,
 } from '../rl/index.ts'
 import { dict, flatDim, type OptionTable, optionTable, real, type Space } from '../space/index.ts'
-import { fromStorage, toFlat } from '../tensor/index.ts'
+import { add, cast, div, fromStorage, fromVector, stack, type Tensor, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -28,6 +36,7 @@ import {
   channels,
   defineContract,
   type RealSteps,
+  recordedRun,
   runAlgorithm,
   scalar,
   stateFromJson,
@@ -97,20 +106,22 @@ interface BanditSpec<G extends BanditState, O> {
   readonly config: Json
   readonly metrics?: Agent<G, O, number>['metrics']
   init(base: BanditState): G
-  choose(state: G, observation: O, key: Key): number
   greedy(state: G, observation: O): number
   /** Fold a pull into the agent-specific part of the state (the shared counts are already updated). */
   update?(state: G, arm: number, reward: number, observation: O, key: Key): G
   stats?(state: G): Readonly<Record<string, number>>
 }
 
-function banditAgent<G extends BanditState, O>(k: number, spec: BanditSpec<G, O>): Agent<G, O, number> {
+/** What a bandit agent is apart from how it chooses and what it reports. */
+function banditBase<G extends BanditState, O>(
+  k: number,
+  spec: BanditSpec<G, O>,
+): Omit<Agent<G, O, number>, 'act' | 'recording'> {
   return {
     name: spec.name,
     config: spec.config,
     metrics: { ...BANDIT_METRICS, ...(spec.metrics ?? {}) },
     init: () => spec.init(emptyBandit(k)),
-    act: (s, o, key) => spec.choose(s, o, key),
     greedy: (s, o) => spec.greedy(s, o),
     learn: (s, t, key) => {
       const next = { ...s, ...recordPull(s, t.action, t.reward) }
@@ -119,6 +130,39 @@ function banditAgent<G extends BanditState, O>(k: number, spec: BanditSpec<G, O>
     stats: (s) => ({ ...banditStats(s), ...(spec.stats === undefined ? {} : spec.stats(s)) }),
   }
 }
+
+/** What a learning step of a context-free bandit agent can report. */
+export interface BanditLearnChannels {
+  readonly 'learn/counts': TensorSteps<'int32'>
+  readonly 'learn/means': TensorSteps<'float64'>
+}
+
+const banditLearnChannels: ChannelTable<BanditLearnChannels> = {
+  'learn/counts': stepChannels.int32('the pulls of each arm so far', 'arms'),
+  'learn/means': stepChannels.float64('the sample mean reward of each arm', 'arms'),
+}
+
+const banditReport = (s: BanditState): LearnReport<BanditLearnChannels> => ({
+  'learn/counts': () => cast(fromVector(s.counts), 'int32') as Tensor<'int32'>,
+  'learn/means': () => fromVector(s.means),
+})
+
+/** What lies behind a pull of {@link ucb1} and {@link klUcb}. */
+export interface Ucb1ActChannels {
+  readonly 'act/values': TensorSteps<'float64'>
+  readonly 'act/bounds': TensorSteps<'float64'>
+}
+
+const ucb1ActChannels: ChannelTable<Ucb1ActChannels> = {
+  'act/values': stepChannels.float64('the sample mean reward of each arm', 'arms'),
+  'act/bounds': stepChannels.float64(
+    'the upper confidence bound of each arm (infinite for an arm never pulled)',
+    'arms',
+  ),
+}
+
+const valuesDecl = stepChannels.float64('the value of each arm that the choice is made from', 'arms')
+const probabilitiesDecl = stepChannels.float64('the probability of choosing each arm', 'arms')
 
 const entropy = (p: ArrayLike<number>): number => {
   let h = 0
@@ -146,10 +190,34 @@ export interface EpsilonGreedyBanditState extends BanditState {
   readonly estimates: Float64Array
 }
 
+/** What a learning step of {@link epsilonGreedyBandit} can report. */
+export interface EpsilonGreedyBanditLearnChannels extends BanditLearnChannels {
+  readonly 'learn/estimates': TensorSteps<'float64'>
+}
+
+/** What lies behind a pull of {@link epsilonGreedyBandit}. */
+export interface EpsilonGreedyBanditActChannels {
+  readonly 'act/values': TensorSteps<'float64'>
+  readonly 'act/probabilities': TensorSteps<'float64'>
+  readonly 'act/explored': CountSteps
+}
+
+const epsilonLearnChannels: ChannelTable<EpsilonGreedyBanditLearnChannels> = {
+  ...banditLearnChannels,
+  'learn/estimates': stepChannels.float64('the estimate of the value of each arm', 'arms'),
+}
+
+const epsilonActChannels: ChannelTable<EpsilonGreedyBanditActChannels> = {
+  'act/values': valuesDecl,
+  'act/probabilities': probabilitiesDecl,
+  'act/explored': stepChannels.integer('1 for a uniformly random arm, 0 for the greedy one'),
+}
+
 /**
  * The epsilon-greedy bandit agent of Sutton and Barto (chapter 2): estimates by sample averages (section 2.4) or a
  * constant step size for non-stationary arms (section 2.5), optimistic initial values (section 2.6), and the greedy
- * arm with probability `1 - epsilon` (ties broken at random), a uniformly random arm otherwise.
+ * arm with probability `1 - epsilon` (ties broken at random), a uniformly random arm otherwise. Behind each pull it can
+ * report its estimates, the probability of each arm and whether it explored.
  *
  * @param env - The bandit (its arms).
  * @param options - Exploration rate or schedule, step size and initial values.
@@ -169,11 +237,17 @@ export interface EpsilonGreedyBanditState extends BanditState {
 export function epsilonGreedyBandit(
   env: BanditSpaces,
   options: EpsilonGreedyBanditOptions = {},
-): Agent<EpsilonGreedyBanditState, unknown, number> {
+): ObservableAgent<
+  EpsilonGreedyBanditState,
+  unknown,
+  number,
+  EpsilonGreedyBanditLearnChannels,
+  EpsilonGreedyBanditActChannels
+> {
   const k = arms(env, 'epsilonGreedyBandit')
   const epsilon = options.epsilon ?? 0.1
   const init = options.initialValue ?? 0
-  return banditAgent<EpsilonGreedyBanditState, unknown>(k, {
+  const base = banditBase<EpsilonGreedyBanditState, unknown>(k, {
     name: 'epsilonGreedyBandit',
     config: {
       arms: k,
@@ -183,10 +257,6 @@ export function epsilonGreedyBandit(
     },
     metrics: { epsilon: { description: 'exploration rate' } },
     init: (b) => ({ ...b, estimates: new Float64Array(k).fill(init) }),
-    choose: (s, _, key) =>
-      unit(foldIn(key, 0)) < rateAt(epsilon, s.t)
-        ? randomIndex(foldIn(key, 1), k)
-        : argmaxRandom(s.estimates, 0, k, foldIn(key, 2)),
     greedy: (s) => argmaxOf(s.estimates),
     update: (s, arm, reward) => {
       const estimates = s.estimates.slice()
@@ -195,6 +265,32 @@ export function epsilonGreedyBandit(
       return { ...s, estimates }
     },
     stats: (s) => ({ epsilon: rateAt(epsilon, s.t) }),
+  })
+  return observableAgent<
+    EpsilonGreedyBanditState,
+    unknown,
+    number,
+    EpsilonGreedyBanditLearnChannels,
+    EpsilonGreedyBanditActChannels
+  >({
+    ...base,
+    channels: { learn: epsilonLearnChannels, act: epsilonActChannels },
+    decide: (s, _observation, key, step) => {
+      const explored = step('explored', () => unit(foldIn(key, 0)) < rateAt(epsilon, s.t))
+      return {
+        action: step('action', () =>
+          explored() ? randomIndex(foldIn(key, 1), k) : argmaxRandom(s.estimates, 0, k, foldIn(key, 2)),
+        ),
+        channels: {
+          'act/values': step('act/values', () => fromVector(s.estimates)),
+          'act/probabilities': step('act/probabilities', () =>
+            fromVector(epsilonGreedyProbabilities(s.estimates, rateAt(epsilon, s.t), { ties: 'random' })),
+          ),
+          'act/explored': step('act/explored', () => Number(explored())),
+        },
+      }
+    },
+    report: (s) => ({ ...banditReport(s), 'learn/estimates': () => fromVector(s.estimates) }),
   })
 }
 
@@ -209,7 +305,7 @@ export interface Ucb1Options {
 /**
  * UCB1 (Auer, Cesa-Bianchi and Fischer 2002): pull every arm once, then the arm with the largest upper confidence
  * bound `mean + sqrt(c log t / n)` (`ucb1Index` of `lib/rl`; the first such arm on ties). Its regret grows
- * logarithmically.
+ * logarithmically. Behind each pull it can report the sample means and the bounds it compared.
  *
  * @param env - The bandit.
  * @param options - The exploration constant.
@@ -223,19 +319,46 @@ export interface Ucb1Options {
  * import { key } from 'omai-engine/random'
  * const agent = ucb1(bernoulliBandit.create())
  * agent.act(agent.init(key(0)), 0, key(1)) // => 0
+ * const asked = agent.withObservables({ act: { 'act/bounds': true } }).query(agent.init(key(0)), 0, key(1))
+ * asked.observed['act/bounds'].data[0] // => Infinity
  * ```
  */
-export function ucb1(env: BanditSpaces, options: Ucb1Options = {}): Agent<BanditState, unknown, number> {
+export function ucb1(
+  env: BanditSpaces,
+  options: Ucb1Options = {},
+): ObservableAgent<BanditState, unknown, number, BanditLearnChannels, Ucb1ActChannels> {
   const k = arms(env, 'ucb1')
   const c = options.c ?? 2
   const indices = (s: BanditState): number[] =>
     Array.from({ length: k }, (_, a) => ucb1Index(s.means[a] ?? 0, s.counts[a] ?? 0, s.t, c))
-  return banditAgent<BanditState, unknown>(k, {
+  const base = banditBase<BanditState, unknown>(k, {
     name: 'ucb1',
     config: { arms: k, c },
     init: (b) => b,
-    choose: (s) => argmaxOf(indices(s)),
     greedy: (s) => argmaxOf(s.means),
+  })
+  return upperBoundAgent(base, indices)
+}
+
+/** An agent that pulls the arm of the largest upper bound, and reports the means and bounds it compared. */
+function upperBoundAgent(
+  base: Omit<Agent<BanditState, unknown, number>, 'act' | 'recording'>,
+  indices: (s: BanditState) => number[],
+): ObservableAgent<BanditState, unknown, number, BanditLearnChannels, Ucb1ActChannels> {
+  return observableAgent<BanditState, unknown, number, BanditLearnChannels, Ucb1ActChannels>({
+    ...base,
+    channels: { learn: banditLearnChannels, act: ucb1ActChannels },
+    decide: (s, _observation, _key, step) => {
+      const bounds = step('bounds', () => indices(s))
+      return {
+        action: step('action', () => argmaxOf(bounds())),
+        channels: {
+          'act/values': step('act/values', () => fromVector(s.means)),
+          'act/bounds': step('act/bounds', () => fromVector(bounds())),
+        },
+      }
+    },
+    report: banditReport,
   })
 }
 
@@ -266,18 +389,22 @@ export interface KlUcbOptions {
  * klUcb(gaussianBandit.create(), { family: 'gaussian' }).name // => 'klUcb'
  * ```
  */
-export function klUcb(env: BanditSpaces, options: KlUcbOptions = {}): Agent<BanditState, unknown, number> {
+export function klUcb(
+  env: BanditSpaces,
+  options: KlUcbOptions = {},
+): ObservableAgent<BanditState, unknown, number, BanditLearnChannels, Ucb1ActChannels> {
   const k = arms(env, 'klUcb')
   const family = options.family ?? 'bernoulli'
   const opts = { family, c: options.c ?? 0, variance: options.variance ?? 1 }
-  return banditAgent<BanditState, unknown>(k, {
+  const base = banditBase<BanditState, unknown>(k, {
     name: 'klUcb',
     config: { arms: k, ...opts },
     init: (b) => b,
-    choose: (s) =>
-      argmaxOf(Array.from({ length: k }, (_, a) => klUcbIndex(s.means[a] ?? 0, s.counts[a] ?? 0, s.t, opts))),
     greedy: (s) => argmaxOf(s.means),
   })
+  return upperBoundAgent(base, (s) =>
+    Array.from({ length: k }, (_, a) => klUcbIndex(s.means[a] ?? 0, s.counts[a] ?? 0, s.t, opts)),
+  )
 }
 
 // ---------------------------------------------------------------------------------------------- Thompson sampling
@@ -292,6 +419,29 @@ export interface ThompsonBernoulliOptions {
 export interface ThompsonBernoulliState extends BanditState {
   readonly alpha: Float64Array
   readonly beta: Float64Array
+}
+
+/** What a learning step of {@link thompsonBernoulli} can report: the Beta posterior of each arm beside the statistics. */
+export interface ThompsonBernoulliLearnChannels extends BanditLearnChannels {
+  readonly 'learn/alpha': TensorSteps<'float64'>
+  readonly 'learn/beta': TensorSteps<'float64'>
+}
+
+/** What lies behind a pull of {@link thompsonBernoulli}. */
+export interface ThompsonBernoulliActChannels {
+  readonly 'act/values': TensorSteps<'float64'>
+  readonly 'act/samples': TensorSteps<'float64'>
+}
+
+const thompsonBernoulliLearnChannels: ChannelTable<ThompsonBernoulliLearnChannels> = {
+  ...banditLearnChannels,
+  'learn/alpha': stepChannels.float64('the first parameter of the Beta posterior of each arm', 'arms'),
+  'learn/beta': stepChannels.float64('the second parameter of the Beta posterior of each arm', 'arms'),
+}
+
+const thompsonBernoulliActChannels: ChannelTable<ThompsonBernoulliActChannels> = {
+  'act/values': valuesDecl,
+  'act/samples': stepChannels.float64('the success probability sampled for each arm', 'arms'),
 }
 
 /**
@@ -318,17 +468,19 @@ export interface ThompsonBernoulliState extends BanditState {
 export function thompsonBernoulli(
   env: BanditSpaces,
   options: ThompsonBernoulliOptions = {},
-): Agent<ThompsonBernoulliState, unknown, number> {
+): ObservableAgent<
+  ThompsonBernoulliState,
+  unknown,
+  number,
+  ThompsonBernoulliLearnChannels,
+  ThompsonBernoulliActChannels
+> {
   const k = arms(env, 'thompsonBernoulli')
   const [a0, b0] = options.prior ?? [1, 1]
-  return banditAgent<ThompsonBernoulliState, unknown>(k, {
+  const base = banditBase<ThompsonBernoulliState, unknown>(k, {
     name: 'thompsonBernoulli',
     config: { arms: k, prior: [a0, b0] },
     init: (b) => ({ ...b, alpha: new Float64Array(k).fill(a0), beta: new Float64Array(k).fill(b0) }),
-    choose: (s, _, key) => {
-      const g = gammaVariates(key, [...s.alpha, ...s.beta])
-      return argmaxOf(Array.from({ length: k }, (_, a) => (g[a] ?? 0) / ((g[a] ?? 0) + (g[k + a] ?? 0))))
-    },
     greedy: (s) =>
       argmaxOf(Array.from({ length: k }, (_, a) => (s.alpha[a] ?? 0) / ((s.alpha[a] ?? 0) + (s.beta[a] ?? 0)))),
     update: (s, arm, reward, _, key) => {
@@ -340,6 +492,37 @@ export function thompsonBernoulli(
       else beta[arm] = (beta[arm] ?? 0) + 1
       return { ...s, alpha, beta }
     },
+  })
+  return observableAgent<
+    ThompsonBernoulliState,
+    unknown,
+    number,
+    ThompsonBernoulliLearnChannels,
+    ThompsonBernoulliActChannels
+  >({
+    ...base,
+    channels: { learn: thompsonBernoulliLearnChannels, act: thompsonBernoulliActChannels },
+    decide: (s, _observation, key, step) => {
+      const samples = step('samples', () => {
+        const g = gammaVariates(key, [...s.alpha, ...s.beta])
+        return Array.from({ length: k }, (_, a) => (g[a] ?? 0) / ((g[a] ?? 0) + (g[k + a] ?? 0)))
+      })
+      return {
+        action: step('action', () => argmaxOf(samples())),
+        channels: {
+          'act/values': step('act/values', () => {
+            const alpha = fromVector(s.alpha)
+            return div(alpha, add(alpha, fromVector(s.beta))) as Tensor<'float64'>
+          }),
+          'act/samples': step('act/samples', () => fromVector(samples())),
+        },
+      }
+    },
+    report: (s) => ({
+      ...banditReport(s),
+      'learn/alpha': () => fromVector(s.alpha),
+      'learn/beta': () => fromVector(s.beta),
+    }),
   })
 }
 
@@ -412,6 +595,47 @@ export function gaussianPosterior(state: BanditState, options: ThompsonGaussianO
   return { mean, precision: kappa, shape, rate }
 }
 
+/** What a learning step of {@link thompsonGaussian} can report: the posterior of each arm beside the statistics. */
+export interface ThompsonGaussianLearnChannels extends BanditLearnChannels {
+  readonly 'learn/posterior-means': TensorSteps<'float64'>
+  readonly 'learn/posterior-precisions': TensorSteps<'float64'>
+  readonly 'learn/posterior-shapes': TensorSteps<'float64'>
+  readonly 'learn/posterior-rates': TensorSteps<'float64'>
+}
+
+/** What lies behind a pull of {@link thompsonGaussian}. */
+export interface ThompsonGaussianActChannels {
+  readonly 'act/values': TensorSteps<'float64'>
+  readonly 'act/samples': TensorSteps<'float64'>
+  readonly 'act/precisions': TensorSteps<'float64'>
+}
+
+const thompsonGaussianLearnChannels: ChannelTable<ThompsonGaussianLearnChannels> = {
+  ...banditLearnChannels,
+  'learn/posterior-means': stepChannels.float64('the posterior mean of the reward of each arm', 'arms'),
+  'learn/posterior-precisions': stepChannels.float64(
+    'the precision of the mean of each arm, or the normal-gamma kappa when the variance is estimated',
+    'arms',
+  ),
+  'learn/posterior-shapes': stepChannels.float64(
+    'the normal-gamma shape of each arm (empty when the reward variance is known)',
+    'arms',
+  ),
+  'learn/posterior-rates': stepChannels.float64(
+    'the normal-gamma rate of each arm (empty when the reward variance is known)',
+    'arms',
+  ),
+}
+
+const thompsonGaussianActChannels: ChannelTable<ThompsonGaussianActChannels> = {
+  'act/values': valuesDecl,
+  'act/samples': stepChannels.float64('the mean sampled for each arm', 'arms'),
+  'act/precisions': stepChannels.float64(
+    'the reward precision sampled for each arm (empty when the reward variance is known)',
+    'arms',
+  ),
+}
+
 /**
  * Thompson sampling for Gaussian arms: with a known reward variance each arm's mean has a normal posterior; with the
  * variance unknown (the default) a normal-gamma posterior, sampled as a precision `tau ~ Gamma(shape, rate)` and then
@@ -432,9 +656,9 @@ export function gaussianPosterior(state: BanditState, options: ThompsonGaussianO
 export function thompsonGaussian(
   env: BanditSpaces,
   options: ThompsonGaussianOptions = {},
-): Agent<BanditState, unknown, number> {
+): ObservableAgent<BanditState, unknown, number, ThompsonGaussianLearnChannels, ThompsonGaussianActChannels> {
   const k = arms(env, 'thompsonGaussian')
-  return banditAgent<BanditState, unknown>(k, {
+  const base = banditBase<BanditState, unknown>(k, {
     name: 'thompsonGaussian',
     config: {
       arms: k,
@@ -445,22 +669,49 @@ export function thompsonGaussian(
         : { priorVariance: options.priorVariance ?? 1 }),
     },
     init: (b) => b,
-    choose: (s, _, key) => {
-      const p = gaussianPosterior(s, options)
-      const z = normal(foldIn(key, 0), [k]).data
-      if (p.shape === undefined || p.rate === undefined) {
-        return argmaxOf(p.mean.map((m, a) => m + (z[a] ?? 0) / Math.sqrt(p.precision[a] ?? 1)))
-      }
-      const g = gammaVariates(foldIn(key, 1), p.shape)
-      const rate = p.rate
-      return argmaxOf(
-        p.mean.map((m, a) => {
-          const tau = (g[a] ?? 1) / (rate[a] ?? 1)
-          return m + (z[a] ?? 0) / Math.sqrt((p.precision[a] ?? 1) * tau)
-        }),
-      )
-    },
     greedy: (s) => argmaxOf(gaussianPosterior(s, options).mean),
+  })
+  return observableAgent<BanditState, unknown, number, ThompsonGaussianLearnChannels, ThompsonGaussianActChannels>({
+    ...base,
+    channels: { learn: thompsonGaussianLearnChannels, act: thompsonGaussianActChannels },
+    decide: (s, _observation, key, step) => {
+      const posterior = step('posterior', () => gaussianPosterior(s, options))
+      const draws = step('draws', () => {
+        const p = posterior()
+        const z = normal(foldIn(key, 0), [k]).data
+        if (p.shape === undefined || p.rate === undefined) {
+          const samples = p.mean.map((m, a) => m + (z[a] ?? 0) / Math.sqrt(p.precision[a] ?? 1))
+          return { samples, precisions: [] }
+        }
+        const g = gammaVariates(foldIn(key, 1), p.shape)
+        const rate = p.rate
+        const precisions = p.mean.map((_, a) => (g[a] ?? 1) / (rate[a] ?? 1))
+        const samples = p.mean.map((m, a) => m + (z[a] ?? 0) / Math.sqrt((p.precision[a] ?? 1) * (precisions[a] ?? 1)))
+        return { samples, precisions }
+      })
+      return {
+        action: step('action', () => argmaxOf(draws().samples)),
+        channels: {
+          'act/values': step('act/values', () => fromVector(posterior().mean)),
+          'act/samples': step('act/samples', () => fromVector(draws().samples)),
+          'act/precisions': step('act/precisions', () => fromVector(draws().precisions)),
+        },
+      }
+    },
+    report: (s) => {
+      let kept: GaussianPosterior | undefined
+      const posterior = (): GaussianPosterior => {
+        kept ??= gaussianPosterior(s, options)
+        return kept
+      }
+      return {
+        ...banditReport(s),
+        'learn/posterior-means': () => fromVector(posterior().mean),
+        'learn/posterior-precisions': () => fromVector(posterior().precision),
+        'learn/posterior-shapes': () => fromVector(posterior().shape ?? []),
+        'learn/posterior-rates': () => fromVector(posterior().rate ?? []),
+      }
+    },
   })
 }
 
@@ -479,6 +730,27 @@ export interface Exp3State extends BanditState {
   readonly logWeights: Float64Array
   readonly probabilities: Float64Array
 }
+
+/** What a learning step of {@link exp3} can report. */
+export interface Exp3LearnChannels extends BanditLearnChannels {
+  readonly 'learn/log-weights': TensorSteps<'float64'>
+  readonly 'learn/probabilities': TensorSteps<'float64'>
+  readonly 'learn/estimate': RealSteps
+}
+
+/** What lies behind a pull of {@link exp3}. */
+export interface Exp3ActChannels {
+  readonly 'act/probabilities': TensorSteps<'float64'>
+}
+
+const exp3LearnChannels: ChannelTable<Exp3LearnChannels> = {
+  ...banditLearnChannels,
+  'learn/log-weights': stepChannels.float64('the logarithm of the weight of each arm', 'arms'),
+  'learn/probabilities': probabilitiesDecl,
+  'learn/estimate': stepChannels.real('the importance-weighted reward of the arm pulled'),
+}
+
+const exp3ActChannels: ChannelTable<Exp3ActChannels> = { 'act/probabilities': probabilitiesDecl }
 
 /**
  * EXP3 (Auer, Cesa-Bianchi, Freund and Schapire 2002), for adversarial rewards: arm probabilities
@@ -500,7 +772,10 @@ export interface Exp3State extends BanditState {
  * Array.from(agent.init(key(0)).probabilities) // => [0.5, 0.5]
  * ```
  */
-export function exp3(env: BanditSpaces, options: Exp3Options = {}): Agent<Exp3State, unknown, number> {
+export function exp3(
+  env: BanditSpaces,
+  options: Exp3Options = {},
+): ObservableAgent<Exp3State, unknown, number, Exp3LearnChannels, Exp3ActChannels> {
   const k = arms(env, 'exp3')
   const gamma = options.gamma ?? 0.1
   if (!(gamma > 0 && gamma <= 1)) throw new OmaiError('value', 'exp3: gamma must be in (0, 1]')
@@ -512,7 +787,9 @@ export function exp3(env: BanditSpaces, options: Exp3Options = {}): Agent<Exp3St
     for (const x of w) total += x
     return Float64Array.from(w, (x) => ((1 - gamma) * x) / total + gamma / k)
   }
-  return banditAgent<Exp3State, unknown>(k, {
+  // The reward brought to [0, 1], as the estimate takes it.
+  const scaled = (reward: number): number => Math.min(Math.max((reward - lo) / (hi - lo), 0), 1)
+  const base = banditBase<Exp3State, unknown>(k, {
     name: 'exp3',
     config: { arms: k, gamma, rewardRange: [lo, hi] },
     metrics: { entropy: { description: 'entropy of the arm probabilities' } },
@@ -520,15 +797,28 @@ export function exp3(env: BanditSpaces, options: Exp3Options = {}): Agent<Exp3St
       const logWeights = new Float64Array(k)
       return { ...b, logWeights, probabilities: probabilitiesOf(logWeights) }
     },
-    choose: (s, _, key) => categorical(key, Array.from(s.probabilities), []).data[0] ?? 0,
     greedy: (s) => argmaxOf(s.probabilities),
     update: (s, arm, reward) => {
-      const x = Math.min(Math.max((reward - lo) / (hi - lo), 0), 1)
+      const x = scaled(reward)
       const logWeights = s.logWeights.slice()
       logWeights[arm] = (logWeights[arm] ?? 0) + (gamma * x) / ((s.probabilities[arm] ?? 1) * k)
       return { ...s, logWeights, probabilities: probabilitiesOf(logWeights) }
     },
     stats: (s) => ({ entropy: entropy(s.probabilities) }),
+  })
+  return observableAgent<Exp3State, unknown, number, Exp3LearnChannels, Exp3ActChannels>({
+    ...base,
+    channels: { learn: exp3LearnChannels, act: exp3ActChannels },
+    decide: (s, _observation, key, step) => ({
+      action: step('action', () => categorical(key, Array.from(s.probabilities), []).data[0] ?? 0),
+      channels: { 'act/probabilities': step('act/probabilities', () => fromVector(s.probabilities)) },
+    }),
+    report: (s, t, previous) => ({
+      ...banditReport(s),
+      'learn/log-weights': () => fromVector(s.logWeights),
+      'learn/probabilities': () => fromVector(s.probabilities),
+      'learn/estimate': () => scaled(t.reward) / (previous.probabilities[t.action] ?? 1),
+    }),
   })
 }
 
@@ -549,6 +839,35 @@ export interface GradientBanditState extends BanditState {
   readonly preferences: Float64Array
   readonly baseline: number
   readonly probabilities: Float64Array
+}
+
+/** What a learning step of {@link gradientBandit} can report. */
+export interface GradientBanditLearnChannels extends BanditLearnChannels {
+  readonly 'learn/preferences': TensorSteps<'float64'>
+  readonly 'learn/probabilities': TensorSteps<'float64'>
+  readonly 'learn/baseline': RealSteps
+  readonly 'learn/advantage': RealSteps
+}
+
+/** What lies behind a pull of {@link gradientBandit}. */
+export interface GradientBanditActChannels {
+  readonly 'act/preferences': TensorSteps<'float64'>
+  readonly 'act/probabilities': TensorSteps<'float64'>
+}
+
+const preferencesDecl = stepChannels.float64('the preference for each arm', 'arms')
+
+const gradientBanditLearnChannels: ChannelTable<GradientBanditLearnChannels> = {
+  ...banditLearnChannels,
+  'learn/preferences': preferencesDecl,
+  'learn/probabilities': probabilitiesDecl,
+  'learn/baseline': stepChannels.real('the average reward the next advantage is measured from'),
+  'learn/advantage': stepChannels.real('the reward of the pull above the baseline'),
+}
+
+const gradientBanditActChannels: ChannelTable<GradientBanditActChannels> = {
+  'act/preferences': preferencesDecl,
+  'act/probabilities': probabilitiesDecl,
 }
 
 /**
@@ -574,12 +893,16 @@ export interface GradientBanditState extends BanditState {
 export function gradientBandit(
   env: BanditSpaces,
   options: GradientBanditOptions = {},
-): Agent<GradientBanditState, unknown, number> {
+): ObservableAgent<GradientBanditState, unknown, number, GradientBanditLearnChannels, GradientBanditActChannels> {
   const k = arms(env, 'gradientBandit')
   const alpha = options.alpha ?? 0.1
   const useBaseline = options.baseline ?? true
   const policy = (h: Float64Array): Float64Array => Float64Array.from(boltzmannProbabilities(h, 1))
-  return banditAgent<GradientBanditState, unknown>(k, {
+  // The baseline is the average of the rewards before this one, and the first reward itself on the first pull (Sutton
+  // and Barto, equation 2.12).
+  const advantageOf = (pulls: number, average: number, reward: number): number =>
+    useBaseline ? reward - (pulls === 1 ? reward : average) : reward
+  const base = banditBase<GradientBanditState, unknown>(k, {
     name: 'gradientBandit',
     config: { arms: k, alpha, baseline: useBaseline, baselineAlpha: options.baselineAlpha ?? 'sample-average' },
     metrics: { entropy: { description: 'entropy of the softmax policy' } },
@@ -587,12 +910,9 @@ export function gradientBandit(
       const preferences = new Float64Array(k)
       return { ...b, preferences, baseline: 0, probabilities: policy(preferences) }
     },
-    choose: (s, _, key) => categorical(key, Array.from(s.probabilities), []).data[0] ?? 0,
     greedy: (s) => argmaxOf(s.preferences),
     update: (s, arm, reward) => {
-      // The baseline is the average of the rewards before this one, and the first reward itself on the first pull
-      // (Sutton and Barto, equation 2.12).
-      const advantage = useBaseline ? reward - (s.t === 1 ? reward : s.baseline) : reward
+      const advantage = advantageOf(s.t, s.baseline, reward)
       const preferences = Float64Array.from(
         s.preferences,
         (h, b) => h + alpha * advantage * ((b === arm ? 1 : 0) - (s.probabilities[b] ?? 0)),
@@ -606,6 +926,24 @@ export function gradientBandit(
       }
     },
     stats: (s) => ({ entropy: entropy(s.probabilities) }),
+  })
+  return observableAgent<GradientBanditState, unknown, number, GradientBanditLearnChannels, GradientBanditActChannels>({
+    ...base,
+    channels: { learn: gradientBanditLearnChannels, act: gradientBanditActChannels },
+    decide: (s, _observation, key, step) => ({
+      action: step('action', () => categorical(key, Array.from(s.probabilities), []).data[0] ?? 0),
+      channels: {
+        'act/preferences': step('act/preferences', () => fromVector(s.preferences)),
+        'act/probabilities': step('act/probabilities', () => fromVector(s.probabilities)),
+      },
+    }),
+    report: (s, t, previous) => ({
+      ...banditReport(s),
+      'learn/preferences': () => fromVector(s.preferences),
+      'learn/probabilities': () => fromVector(s.probabilities),
+      'learn/baseline': () => s.baseline,
+      'learn/advantage': () => advantageOf(s.t, previous.baseline, t.reward),
+    }),
   })
 }
 
@@ -684,31 +1022,64 @@ function confidenceWidth(L: Float64Array, x: readonly number[], d: number): numb
   return dnrm2(toFlat(solveTriangular(fromStorage(L, [d, d], 'float64'), [...x], { lower: true })))
 }
 
-function linearAgent(
+/** What a learning step of {@link linUcb} and {@link linearThompson} can report. */
+export interface LinearBanditLearnChannels extends BanditLearnChannels {
+  readonly 'learn/theta': TensorSteps<'float64'>
+}
+
+const linearLearnChannels: ChannelTable<LinearBanditLearnChannels> = {
+  ...banditLearnChannels,
+  'learn/theta': stepChannels.float64('the ridge estimate of the coefficients of each model', 'models', 'dimension'),
+}
+
+const matrixOf = (rows: readonly Float64Array[]): Tensor<'float64'> =>
+  stack(rows.map((row) => fromVector(row))) as Tensor<'float64'>
+
+const linearReport = (s: LinearBanditState): LearnReport<LinearBanditLearnChannels> => ({
+  ...banditReport(s),
+  'learn/theta': () => matrixOf(s.theta),
+})
+
+/** A linear bandit apart from how it chooses, with which model each arm reads. */
+function linearBase(
   env: BanditSpaces,
   options: LinearBanditOptions,
   name: string,
   extra: Readonly<Record<string, Json>>,
-  score: (s: LinearBanditState, features: ArmFeatures, key: Key | undefined) => number[],
-): Agent<LinearBanditState, ArmFeatures, number> {
+): {
+  readonly base: Omit<Agent<LinearBanditState, ArmFeatures, number>, 'act' | 'recording'>
+  readonly modelOf: (arm: number) => number
+} {
   const k = arms(env, name)
   const d = dimensionOf(env, options, name)
   const shared = (options.model ?? 'shared') === 'shared'
   const lambda = options.lambda ?? 1
-  return banditAgent<LinearBanditState, ArmFeatures>(k, {
+  const modelOf = (arm: number): number => (shared ? 0 : arm)
+  const base = banditBase<LinearBanditState, ArmFeatures>(k, {
     name,
     config: { arms: k, dimension: d, lambda, model: shared ? 'shared' : 'disjoint', ...extra },
     init: (b) => linearInit(b, shared ? 1 : k, d, lambda),
-    choose: (s, features, key) => argmaxOf(score(s, features, key)),
-    greedy: (s, features) => argmaxOf(features.map((x, a) => ddot(s.theta[shared ? 0 : a] as Float64Array, x))),
-    update: (s, arm, reward, features) => linearUpdate(s, shared ? 0 : arm, features[arm] ?? [], reward),
+    greedy: (s, features) => argmaxOf(features.map((x, a) => ddot(s.theta[modelOf(a)] as Float64Array, x))),
+    update: (s, arm, reward, features) => linearUpdate(s, modelOf(arm), features[arm] ?? [], reward),
   })
+  return { base, modelOf }
 }
 
 /** Options of {@link linUcb}. */
 export interface LinUcbOptions extends LinearBanditOptions {
   /** The width multiplier `alpha` of the confidence bound (default 1). */
   readonly alpha?: number
+}
+
+/** What lies behind a pull of {@link linUcb}. */
+export interface LinUcbActChannels {
+  readonly 'act/values': TensorSteps<'float64'>
+  readonly 'act/bounds': TensorSteps<'float64'>
+}
+
+const linUcbActChannels: ChannelTable<LinUcbActChannels> = {
+  'act/values': valuesDecl,
+  'act/bounds': stepChannels.float64('the upper confidence bound of each arm', 'arms'),
 }
 
 /**
@@ -732,21 +1103,51 @@ export interface LinUcbOptions extends LinearBanditOptions {
  * Array.from(agent.learn(agent.init(key(0)), t, key(1)).theta[0] ?? []) // => [0.5, 0]
  * ```
  */
-export function linUcb(env: BanditSpaces, options: LinUcbOptions = {}): Agent<LinearBanditState, ArmFeatures, number> {
+export function linUcb(
+  env: BanditSpaces,
+  options: LinUcbOptions = {},
+): ObservableAgent<LinearBanditState, ArmFeatures, number, LinearBanditLearnChannels, LinUcbActChannels> {
   const alpha = options.alpha ?? 1
-  const shared = (options.model ?? 'shared') === 'shared'
-  return linearAgent(env, options, 'linUcb', { alpha }, (s, features) =>
-    features.map((x, a) => {
-      const m = shared ? 0 : a
-      return ddot(s.theta[m] as Float64Array, x) + alpha * confidenceWidth(s.L[m] as Float64Array, x, s.dimension)
-    }),
-  )
+  const { base, modelOf } = linearBase(env, options, 'linUcb', { alpha })
+  return observableAgent<LinearBanditState, ArmFeatures, number, LinearBanditLearnChannels, LinUcbActChannels>({
+    ...base,
+    channels: { learn: linearLearnChannels, act: linUcbActChannels },
+    decide: (s, features, _key, step) => {
+      const values = step('values', () => features.map((x, a) => ddot(s.theta[modelOf(a)] as Float64Array, x)))
+      const bounds = step('bounds', () =>
+        features.map(
+          (x, a) => (values()[a] ?? 0) + alpha * confidenceWidth(s.L[modelOf(a)] as Float64Array, x, s.dimension),
+        ),
+      )
+      return {
+        action: step('action', () => argmaxOf(bounds())),
+        channels: {
+          'act/values': step('act/values', () => fromVector(values())),
+          'act/bounds': step('act/bounds', () => fromVector(bounds())),
+        },
+      }
+    },
+    report: linearReport,
+  })
 }
 
 /** Options of {@link linearThompson}. */
 export interface LinearThompsonOptions extends LinearBanditOptions {
   /** The scale `v` of the posterior `N(theta, v^2 A^{-1})` (default 1; the reward noise's standard deviation). */
   readonly v?: number
+}
+
+/** What lies behind a pull of {@link linearThompson}. */
+export interface LinearThompsonActChannels {
+  readonly 'act/values': TensorSteps<'float64'>
+  readonly 'act/theta': TensorSteps<'float64'>
+  readonly 'act/samples': TensorSteps<'float64'>
+}
+
+const linearThompsonActChannels: ChannelTable<LinearThompsonActChannels> = {
+  'act/values': valuesDecl,
+  'act/theta': stepChannels.float64('the coefficients sampled for each model', 'models', 'dimension'),
+  'act/samples': stepChannels.float64('the reward of each arm under the sampled coefficients', 'arms'),
 }
 
 /**
@@ -769,18 +1170,35 @@ export interface LinearThompsonOptions extends LinearBanditOptions {
 export function linearThompson(
   env: BanditSpaces,
   options: LinearThompsonOptions = {},
-): Agent<LinearBanditState, ArmFeatures, number> {
+): ObservableAgent<LinearBanditState, ArmFeatures, number, LinearBanditLearnChannels, LinearThompsonActChannels> {
   const v = options.v ?? 1
-  const shared = (options.model ?? 'shared') === 'shared'
-  return linearAgent(env, options, 'linearThompson', { v }, (s, features, key) => {
-    const d = s.dimension
-    const draws = s.theta.map((theta, m) => {
-      const z = normal(foldIn(key ?? makeKey(0), m), [d])
-      const L = fromStorage(s.L[m] as Float64Array, [d, d], 'float64')
-      const noise = toFlat(solveTriangular(L, z, { lower: true, transpose: true }))
-      return Float64Array.from(theta, (x, i) => x + v * (noise[i] ?? 0))
-    })
-    return features.map((x, a) => ddot(draws[shared ? 0 : a] as Float64Array, x))
+  const { base, modelOf } = linearBase(env, options, 'linearThompson', { v })
+  return observableAgent<LinearBanditState, ArmFeatures, number, LinearBanditLearnChannels, LinearThompsonActChannels>({
+    ...base,
+    channels: { learn: linearLearnChannels, act: linearThompsonActChannels },
+    decide: (s, features, key, step) => {
+      const draws = step('draws', () => {
+        const d = s.dimension
+        return s.theta.map((theta, m) => {
+          const z = normal(foldIn(key, m), [d])
+          const L = fromStorage(s.L[m] as Float64Array, [d, d], 'float64')
+          const noise = toFlat(solveTriangular(L, z, { lower: true, transpose: true }))
+          return Float64Array.from(theta, (x, i) => x + v * (noise[i] ?? 0))
+        })
+      })
+      const samples = step('samples', () => features.map((x, a) => ddot(draws()[modelOf(a)] as Float64Array, x)))
+      return {
+        action: step('action', () => argmaxOf(samples())),
+        channels: {
+          'act/values': step('act/values', () =>
+            fromVector(features.map((x, a) => ddot(s.theta[modelOf(a)] as Float64Array, x))),
+          ),
+          'act/theta': step('act/theta', () => matrixOf(draws())),
+          'act/samples': step('act/samples', () => fromVector(samples())),
+        },
+      }
+    },
+    report: linearReport,
   })
 }
 
@@ -894,10 +1312,11 @@ export function banditAlgorithm<G, S, O>(
   if (!isBandit(env)) throw new OmaiError('value', `runBandit: ${env.spec.id} has no oracle or discrete arms`)
   const oracle = env.oracle
   const root = options.key
+  const schema = withContract(channels({}), banditContract)
   return {
     name: `bandit:${agent.name}`,
     config: { env: env.spec.id, agent: agent.config, pulls: options.pulls ?? null } as Json,
-    schema: withContract(channels({}), banditContract),
+    schema: agent.recording === undefined ? schema : withContract(schema, agent.recording.sources),
     init: (k) => {
       const r = env.reset(foldIn(root ?? k, 1))
       return {
@@ -912,12 +1331,13 @@ export function banditAlgorithm<G, S, O>(
     },
     step: (s, ctx) => {
       const k = root === undefined ? ctx.key : foldIn(foldIn(root, 2), ctx.t)
-      const action = agent.act(s.agent, s.observation, foldIn(k, 0))
+      const action = actAndRecord(agent, s.agent, s.observation, foldIn(k, 0), ctx)
       const step = env.step(s.envState, action, foldIn(k, 1))
       const regret =
         (s.regret[s.t - 1] ?? 0) +
         (oracle.optimalExpectedReward(s.envState) - oracle.expectedReward(s.envState, action))
-      const g = agent.learn(
+      const g = learnAndRecord(
+        agent,
         s.agent,
         {
           observation: s.observation,
@@ -928,6 +1348,7 @@ export function banditAlgorithm<G, S, O>(
           truncated: step.truncated,
         },
         foldIn(k, 2),
+        ctx,
       )
       let envState = step.state
       let observation = step.observation
@@ -963,8 +1384,13 @@ export function banditAlgorithm<G, S, O>(
   }
 }
 
-/** What builds a bandit agent from the arms. */
-export type BanditStrategyBuilder = (env: BanditSpaces) => Agent<BanditState, unknown, number>
+/**
+ * What builds a bandit agent from the arms. Every strategy can report the pulls and means of the arms; the channels of
+ * its own, and those behind a choice, are on the types of the agent's own factory.
+ */
+export type BanditStrategyBuilder = (
+  env: BanditSpaces,
+) => ObservableAgent<BanditState, unknown, number, BanditLearnChannels, Record<never, never>>
 
 /** What a bandit strategy can do, for validity rules and selectors. */
 export interface BanditStrategyProperties {
@@ -986,7 +1412,10 @@ export interface BanditStrategyProperties {
  * banditStrategies.where((p) => p.logarithmicRegret) // => ['ucb1', 'kl-ucb', 'thompson-bernoulli']
  * ```
  */
-export const banditStrategies: OptionTable<BanditStrategyBuilder, BanditStrategyProperties> = optionTable(
+export const banditStrategies: OptionTable<BanditStrategyBuilder, BanditStrategyProperties> = optionTable<
+  BanditStrategyBuilder,
+  BanditStrategyProperties
+>(
   {
     'epsilon-greedy': {
       description: 'the best arm so far, a random one with probability epsilon',
@@ -1045,7 +1474,8 @@ export interface BanditRun<G> {
  * Run a learning agent on a bandit for a number of pulls and measure its cumulative pseudo-regret with the
  * environment's oracle (`cumulativeRegret` of `lib/rl`), which `trainAgent` cannot see because it needs the
  * environment state before every pull. Keys derive from the run key and the pull number. This is
- * {@link banditAlgorithm} run to the end.
+ * {@link banditAlgorithm} run to the end. For an {@link ObservableAgent} the result has `observed`: the channels
+ * switched on, a series each.
  *
  * @param env - The bandit (with an oracle).
  * @param agent - The agent.
@@ -1061,20 +1491,44 @@ export interface BanditRun<G> {
  * runBandit(env, ucb1(env), { pulls: 2 }).regret // => [0.5, 0.5]
  * ```
  */
+export function runBandit<G, S, O, L, Q, LC, QC>(
+  env: Env<S, O, number>,
+  agent: ObservableAgent<G, O, number, L, Q, LC, QC>,
+  options?: { readonly pulls?: number; readonly seed?: number; readonly key?: Key } & TraceTarget,
+): BanditRun<G> & { readonly observed: AgentObserved<L, Q, LC, QC> }
+export function runBandit<G, S, O>(
+  env: Env<S, O, number>,
+  agent: Agent<G, O, number>,
+  options?: { readonly pulls?: number; readonly seed?: number; readonly key?: Key } & TraceTarget,
+): BanditRun<G>
 export function runBandit<G, S, O>(
   env: Env<S, O, number>,
   agent: Agent<G, O, number>,
   options: { readonly pulls?: number; readonly seed?: number; readonly key?: Key } & TraceTarget = {},
-): BanditRun<G> {
+): BanditRun<G> & { readonly observed?: Readonly<Record<string, unknown>> } {
   const pulls = options.pulls ?? env.spec.maxEpisodeSteps ?? 1000
   const root = options.key ?? makeKey(options.seed ?? 0)
   const { tracer, policy, parent } = options
-  const { state } = runAlgorithm(banditAlgorithm(env, agent, { pulls, key: root }), {
+  const algorithm = banditAlgorithm(env, agent, { pulls, key: root })
+  const settings = {
     key: root,
     maxSteps: pulls,
     ...(tracer === undefined ? {} : { tracer }),
     ...(policy === undefined ? {} : { policy }),
     ...(parent === undefined ? {} : { parent }),
-  })
-  return { agent: state.agent, actions: [...state.actions], rewards: [...state.rewards], regret: [...state.regret] }
+  }
+  const { recording } = agent
+  const result =
+    recording === undefined
+      ? { ...runAlgorithm(algorithm, settings), observed: {} }
+      : recordedRun(algorithm, recording.table, recording.logs, settings)
+  const { state } = result
+  return {
+    // An observable agent with nothing switched on has an empty record of it, as its type says.
+    ...('withObservables' in agent ? { observed: result.observed } : {}),
+    agent: state.agent,
+    actions: [...state.actions],
+    rewards: [...state.rewards],
+    regret: [...state.regret],
+  }
 }

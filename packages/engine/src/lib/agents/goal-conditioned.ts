@@ -3,13 +3,16 @@
  * sparse reward for reaching a goal, almost every episode fails and teaches nothing; hindsight relabels a failed episode
  * with a goal it did reach, so that the same transitions become successes for that goal. This module holds the
  * relabelling (the final, future and episode strategies) and a goal-conditioned Q-learning agent over linear features
- * that replays every episode's transitions with their relabelled goals.
+ * that replays every episode's transitions with their relabelled goals, with typed, opt-in channels.
  */
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
+import { dnrm2 } from '../numerics/linalg/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
-import type { Agent } from '../rl/index.ts'
+import { type ObservableAgent, observableAgent } from '../rl/index.ts'
 import type { Space } from '../space/index.ts'
+import { fromVector } from '../tensor/index.ts'
+import { type ChannelTable, type CountSteps, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { argmaxRandom, type Rate, rateAt, unit } from './_tabular.ts'
 import { type ActionFeatureMap, featureValue, type SparseFeatures } from './approximation.ts'
 
@@ -143,6 +146,38 @@ export interface GoalConditionedState {
   readonly tdError: number
 }
 
+/** What a learning step of {@link goalConditionedQ} can report. */
+export interface GoalConditionedLearnChannels {
+  readonly 'learn/weights': TensorSteps
+  readonly 'learn/td-error': RealSteps
+  readonly 'learn/weight-norm': RealSteps
+  readonly 'learn/success-rate': RealSteps
+  readonly 'learn/relabelled': CountSteps
+  readonly 'learn/epsilon': RealSteps
+}
+
+/** What lies behind an action of {@link goalConditionedQ}. */
+export interface GoalConditionedActChannels {
+  readonly 'act/values': TensorSteps
+  readonly 'act/probabilities': TensorSteps
+  readonly 'act/explored': CountSteps
+}
+
+const goalLearnChannels: ChannelTable<GoalConditionedLearnChannels> = {
+  'learn/weights': stepChannels.float64('the weights of the action values', 'features'),
+  'learn/td-error': stepChannels.real('TD error of the last update, relabelled ones included'),
+  'learn/weight-norm': stepChannels.real('Euclidean norm of the weights'),
+  'learn/success-rate': stepChannels.real('moving average of episodes that reached their goal', 'higher'),
+  'learn/relabelled': stepChannels.integer('relabelled transitions learnt from so far'),
+  'learn/epsilon': stepChannels.real('exploration rate'),
+}
+
+const goalActChannels: ChannelTable<GoalConditionedActChannels> = {
+  'act/values': stepChannels.float64('the value the weights give each action', 'actions'),
+  'act/probabilities': stepChannels.float64('the probability of each action under the behaviour policy', 'actions'),
+  'act/explored': stepChannels.integer('1 for an action drawn at random, 0 for one of largest value'),
+}
+
 /**
  * Goal-conditioned Q-learning over linear features, with hindsight experience replay: a universal value function
  * `q(s, g, a) = w . x(s, g, a)` that takes the goal as part of its observation, an epsilon-greedy policy, one Q-learning
@@ -169,7 +204,13 @@ export interface GoalConditionedState {
 export function goalConditionedQ(
   env: { readonly actionSpace: Space },
   options: GoalConditionedQOptions,
-): Agent<GoalConditionedState, readonly number[], number> {
+): ObservableAgent<
+  GoalConditionedState,
+  readonly number[],
+  number,
+  GoalConditionedLearnChannels,
+  GoalConditionedActChannels
+> {
   const n = options.nActions ?? (env.actionSpace.kind === 'discrete' ? env.actionSpace.n : undefined)
   if (n === undefined) throw new OmaiError('value', 'goalConditionedQ: needs a discrete action space or nActions')
   const alpha = options.alpha ?? 0.05
@@ -189,7 +230,13 @@ export function goalConditionedQ(
     for (const [j, i] of phi.indices.entries()) w[i] = (w[i] ?? 0) + alpha * delta * (phi.values?.[j] ?? 1)
     return delta
   }
-  return {
+  return observableAgent<
+    GoalConditionedState,
+    readonly number[],
+    number,
+    GoalConditionedLearnChannels,
+    GoalConditionedActChannels
+  >({
     name: 'goalConditionedQ',
     config: { alpha, gamma, strategy, k, passes, features: options.features.size, nActions: n } as Json,
     metrics: {
@@ -207,11 +254,38 @@ export function goalConditionedQ(
       relabelled: 0,
       tdError: 0,
     }),
-    act: (s, o, key) => {
+    channels: { learn: goalLearnChannels, act: goalActChannels },
+    decide: (s, o, key, step) => {
       const eps = rateAt(epsilon, s.steps)
-      if (eps > 0 && unit(foldIn(key, 0)) < eps) return Math.min(n - 1, Math.floor(unit(foldIn(key, 1)) * n))
-      return argmaxRandom(qs(s.w, o), 0, n, foldIn(key, 2))
+      const explored = step('explored', () => eps > 0 && unit(foldIn(key, 0)) < eps)
+      const values = step('values', () => qs(s.w, o))
+      return {
+        // An exploring action computes no value.
+        action: step('action', () =>
+          explored()
+            ? Math.min(n - 1, Math.floor(unit(foldIn(key, 1)) * n))
+            : argmaxRandom(values(), 0, n, foldIn(key, 2)),
+        ),
+        channels: {
+          'act/values': step('act/values', () => fromVector(values())),
+          'act/probabilities': step('act/probabilities', () => {
+            const q = values()
+            const top = maxOf(q)
+            const ties = q.filter((x) => x === top).length
+            return fromVector(q.map((x) => eps / n + (x === top ? (1 - eps) / ties : 0)))
+          }),
+          'act/explored': step('act/explored', () => Number(explored())),
+        },
+      }
     },
+    report: (s) => ({
+      'learn/weights': () => fromVector(s.w),
+      'learn/td-error': () => s.tdError,
+      'learn/weight-norm': () => dnrm2(s.w),
+      'learn/success-rate': () => s.successRate,
+      'learn/relabelled': () => s.relabelled,
+      'learn/epsilon': () => rateAt(epsilon, s.steps),
+    }),
     greedy: (s, o) => {
       const q = qs(s.w, o)
       let best = 0
@@ -251,7 +325,7 @@ export function goalConditionedQ(
       }
     },
     stats: (s) => ({ success: s.successRate, relabelled: s.relabelled, tdError: s.tdError }),
-  }
+  })
 }
 
 /**
