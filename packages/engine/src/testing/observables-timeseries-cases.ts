@@ -166,6 +166,24 @@ export const cases: readonly ObservableCase[] = [
       }),
     { skip: { 'R3.stop': 'it walks until no neighbour is better: there is no distance to its end' } },
   ),
+  estimatorCase('thetaForecaster', () => ts.thetaForecaster(), { x: wave }),
+  estimatorCase(
+    'crostonForecaster',
+    () => ts.crostonForecaster(),
+    { x: [0, 2, 0, 0, 3, 1, 0, 4, 0, 0, 2, 0] },
+    {
+      skip: {
+        'R3.objective': 'it smooths the series once: it has no objective',
+        'R3.stop': 'it reads each period once: there is no distance to its end',
+      },
+    },
+  ),
+  solverCase('intermittentAlgorithm', () => ts.intermittentAlgorithm([0, 2, 0, 0, 3, 1, 0, 4, 0, 0, 2, 0]), {
+    skip: {
+      'R3.objective': 'it smooths the series once: it has no objective',
+      'R3.stop': 'it reads each period once: there is no distance to its end',
+    },
+  }),
   estimatorCase('structuralForecaster', () => ts.structuralForecaster({ seasonal: 'dummy', period: 4 }), { x: wave }),
 
   solverCase('backtestAlgorithm', () => ts.backtestAlgorithm(rivals, series), {

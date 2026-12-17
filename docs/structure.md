@@ -6598,6 +6598,11 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   `auto.arima`), `autoArima` (stepwise as Hyndman and Khandakar, or a grid; AIC, AICc, BIC), `autoEts` (every
   admissible error, trend and season), their algorithms and the forecasters `autoArimaForecaster` and
   `autoEtsForecaster`.
+- `theta.ts`: the Theta method as statsmodels' `ThetaModel` (`thetaSeason` tests for a season and takes it out;
+  `thetaForecaster` fits the smoothing weight with any solver of `smoothSolvers` and forecasts level, trend and season
+  apart).
+- `intermittent.ts`: intermittent demand: `intermittentAlgorithm` (Croston, the Syntetos-Boylan approximation and
+  Teunter-Syntetos-Babai, a period a step), `intermittentDemand` and `crostonForecaster`.
 - `forecasters.ts`: forecasters as estimators (`fit` takes a series, `forecast(horizon, { level, key })` gives the
   means and a prediction interval): `seasonalNaive` (channel `solver/residuals`), `etsForecaster` and
   `arimaForecaster` over `etsFitAlgorithm` and `arimaFitAlgorithm` on the iterative base (`session` steps through the fit,

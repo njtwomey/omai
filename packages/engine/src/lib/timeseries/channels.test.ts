@@ -41,6 +41,12 @@ const ROWS: readonly ChannelRow[] = [
     queries: [],
   },
   {
+    name: 'crostonForecaster',
+    make: () => timeseries.crostonForecaster(),
+    data: { x: series.map((v, i) => (i % 3 === 0 ? Math.abs(v) : 0)) },
+    queries: [],
+  },
+  {
     name: 'etsForecaster',
     make: () => timeseries.etsForecaster(),
     data: { x: series },
@@ -73,6 +79,12 @@ const ROWS: readonly ChannelRow[] = [
   {
     name: 'structuralForecaster',
     make: () => timeseries.structuralForecaster(),
+    data: { x: series },
+    queries: [],
+  },
+  {
+    name: 'thetaForecaster',
+    make: () => timeseries.thetaForecaster(),
     data: { x: series },
     queries: [],
   },

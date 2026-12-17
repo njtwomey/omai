@@ -5706,6 +5706,15 @@
       "cases": 16
     },
     {
+      "fixture": "timeseries/theta.json",
+      "source": "oracle/cases/timeseries/theta.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "numpy": "2.5.4"
+      },
+      "cases": 10
+    },
+    {
       "fixture": "timeseries/var.json",
       "source": "oracle/cases/timeseries/var.py",
       "reference": {
