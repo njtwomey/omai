@@ -16,7 +16,7 @@ from statsmodels.tools.numdiff import approx_hess
 REFERENCE: dict[str, str] = {"statsmodels": statsmodels.__version__}
 
 
-def _adjacent_proba(params: NDArray[np.float64], x: NDArray[np.float64], k: int, link: str) -> NDArray[np.float64]:
+def _adjacent_proba(params: NDArray[np.float64], x: NDArray[np.float64], link: str) -> NDArray[np.float64]:
     d = x.shape[1]
     z = (x @ params[:d])[:, None] - params[d:][None, :]
     dist = st.logistic if link == "logit" else st.norm
@@ -30,7 +30,7 @@ def _adjacent(name: str, x: NDArray[np.float64], y: NDArray[np.float64], k: int,
     index = y.astype(np.int64)
 
     def nll(params: NDArray[np.float64]) -> float:
-        p = _adjacent_proba(params, x, k, link)
+        p = _adjacent_proba(params, x, link)
         return float(-np.sum(np.log(p[np.arange(x.shape[0]), index])))
 
     res = minimize(nll, np.zeros(d + k - 1), method="BFGS", options={"gtol": 1e-8, "maxiter": 5000})
@@ -45,7 +45,7 @@ def _adjacent(name: str, x: NDArray[np.float64], y: NDArray[np.float64], k: int,
             "thresholds": theta[d:],
             "logLikelihood": np.array(-float(res.fun)),
             "bse": np.sqrt(np.diag(covariance))[:d],
-            "proba": _adjacent_proba(theta, x[:10], k, link),
+            "proba": _adjacent_proba(theta, x[:10], link),
         },
         rtol=1e-4,
         atol=1e-5,

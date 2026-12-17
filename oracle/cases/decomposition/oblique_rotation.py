@@ -24,23 +24,16 @@ def _canonical(pattern: NDArray[np.float64], phi: NDArray[np.float64]) -> dict[s
 
 
 def _oblimin(a: NDArray[np.float64], gamma: float) -> dict[str, NDArray[np.float64]]:
-    def vgq(
-        L: NDArray[np.float64] | None = None,  # noqa: N803 (statsmodels' argument names)
-        A: NDArray[np.float64] | None = None,  # noqa: N803
-        T: NDArray[np.float64] | None = None,  # noqa: N803
-    ) -> object:
-        return oblimin_objective(L=L, A=A, T=T, gamma=gamma, return_gradient=True)
+    def vgq(L: NDArray[np.float64]) -> object:  # noqa: N803 (statsmodels' argument name)
+        # statsmodels types gamma as int, from its default of 0; it is a float.
+        return oblimin_objective(L=L, gamma=gamma, return_gradient=True)  # pyright: ignore[reportArgumentType]
 
     pattern, phi, _, _ = GPA(a, vgQ=vgq, rotation_method="oblique", tol=1e-9, max_tries=5000)
     return _canonical(np.asarray(pattern, dtype=np.float64), np.asarray(phi, dtype=np.float64))
 
 
 def _geomin(a: NDArray[np.float64], delta: float) -> dict[str, NDArray[np.float64]]:
-    def vgq(
-        L: NDArray[np.float64],  # noqa: N803 (statsmodels' argument names)
-        A: NDArray[np.float64] | None = None,  # noqa: N803
-        T: NDArray[np.float64] | None = None,  # noqa: N803
-    ) -> tuple[float, NDArray[np.float64]]:
+    def vgq(L: NDArray[np.float64]) -> tuple[float, NDArray[np.float64]]:  # noqa: N803 (statsmodels' argument name)
         k = L.shape[1]
         shifted = L**2 + delta
         means = np.exp(np.log(shifted).sum(axis=1) / k)
