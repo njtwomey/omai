@@ -29,7 +29,19 @@ import {
   where,
   zeros,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../../trace/index.ts'
 import { type TraceOptions, tracingOf } from '../_trace.ts'
 import { eigh } from '../linalg/eigh.ts'
 
@@ -89,13 +101,35 @@ export interface BatchedCgState {
   readonly iteration: number
 }
 
+/** What {@link batchedCgAlgorithm} writes. */
+export interface BatchedCgChannels {
+  readonly residual: RealSteps
+  readonly active: CountSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link batchedCgAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { batchedCgChannels } from 'omai-engine/numerics/sparse'
+ * Object.keys(batchedCgChannels) // => ['residual', 'active', 'x']
+ * ```
+ */
+export const batchedCgChannels: ChannelTable<BatchedCgChannels> = {
+  residual: stepChannels.real("the largest residual norm of a column over that column's tolerance"),
+  active: stepChannels.integer('the number of columns that have not reached their tolerance'),
+  x: stepChannels.float64('the current solutions', 'n', 't'),
+}
+
 const schema = channels({
   metrics: {
-    residual: { description: "the largest residual norm of a column over that column's tolerance" },
-    active: { description: 'the number of columns that have not reached their tolerance' },
+    residual: { description: batchedCgChannels.residual.description },
+    active: { description: batchedCgChannels.active.description },
   },
   tensors: {
-    x: { role: 'state', description: 'the current solutions', shape: ['n', 't'] },
+    x: { role: 'state', description: batchedCgChannels.x.description, shape: ['n', 't'] },
   },
 })
 
@@ -120,7 +154,7 @@ export function batchedCgAlgorithm(
   a: BlockOperator,
   b: TensorLike,
   options: Pick<BatchedCgOptions, 'rtol' | 'preconditioner'> = {},
-): Algorithm<BatchedCgState> {
+): Algorithm<BatchedCgState, keyof BatchedCgChannels> {
   const rhs = asTensor(b) as Tensor
   if (rhs.shape.length !== 2) throw new OmaiError('shape', `batchedCg: b must be [n, t], got [${rhs.shape.join(', ')}]`)
   const [n, t] = rhs.shape as [number, number]
@@ -187,7 +221,7 @@ export function batchedCgAlgorithm(
     done: (s) =>
       Number.isFinite(s.residual) ? (toFlat(s.active).some((v) => v !== 0) ? undefined : 'converged') : 'diverged',
     reason: (_s, _t, status) => (status === 'diverged' ? 'a residual norm is not finite' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<BatchedCgChannels> => ({
       metrics: { residual: s.residual, active: Array.from(toFlat(s.active)).reduce((acc, v) => acc + v, 0) },
       tensors: { x: { role: 'state', value: s.x } },
     }),

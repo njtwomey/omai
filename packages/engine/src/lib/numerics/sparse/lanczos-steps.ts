@@ -8,7 +8,17 @@
 import { type Json, maxOf, OmaiError } from '../../base/index.ts'
 import { type Key, normal } from '../../random/index.ts'
 import { fromStorage, primalOf, type TensorLike, toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../../trace/index.ts'
 import { eighKernel } from '../linalg/_kernels.ts'
 import { ddot as dot, dnrm2 as norm } from '../linalg/blas.ts'
 import { asOperator, type CsrMatrix, type LinearOperator } from './csr.ts'
@@ -38,17 +48,45 @@ export interface LanczosStepsState {
   readonly invariant: boolean
 }
 
+/** What {@link lanczosAlgorithm} writes. */
+export interface LanczosChannels {
+  readonly orthogonalityLoss: RealSteps
+  readonly maxResidual: RealSteps
+  readonly beta: TensorSteps<'float64'>
+  readonly ritzValues: TensorSteps<'float64'>
+  readonly ritzResiduals: TensorSteps<'float64'>
+  readonly alpha: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link lanczosAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lanczosChannels } from 'omai-engine/numerics/sparse'
+ * Object.keys(lanczosChannels).length // => 6
+ * ```
+ */
+export const lanczosChannels: ChannelTable<LanczosChannels> = {
+  orthogonalityLoss: stepChannels.real('largest departure of the basis from orthonormality', 'lower'),
+  maxResidual: stepChannels.real('largest residual norm of a Ritz pair', 'lower'),
+  beta: stepChannels.float64('the off-diagonal of T', 'steps'),
+  ritzValues: stepChannels.float64('the eigenvalues of the tridiagonal matrix', 'steps'),
+  ritzResiduals: stepChannels.float64('the residual norm of each Ritz pair', 'steps'),
+  alpha: stepChannels.float64('the diagonal of T', 'steps'),
+}
+
 const SCHEMA = channels({
   metrics: {
-    orthogonalityLoss: { description: 'largest departure of the basis from orthonormality', direction: 'lower' },
-    maxResidual: { description: 'largest residual norm of a Ritz pair', direction: 'lower' },
+    orthogonalityLoss: { description: lanczosChannels.orthogonalityLoss.description, direction: 'lower' },
+    maxResidual: { description: lanczosChannels.maxResidual.description, direction: 'lower' },
     beta: { description: 'the newest off-diagonal entry of T' },
   },
   tensors: {
-    ritzValues: { role: 'state', description: 'the eigenvalues of the tridiagonal matrix', shape: ['steps'] },
-    ritzResiduals: { role: 'state', description: 'the residual norm of each Ritz pair', shape: ['steps'] },
-    alpha: { role: 'state', description: 'the diagonal of T', shape: ['steps'] },
-    beta: { role: 'state', description: 'the off-diagonal of T', shape: ['steps'] },
+    ritzValues: { role: 'state', description: lanczosChannels.ritzValues.description, shape: ['steps'] },
+    ritzResiduals: { role: 'state', description: lanczosChannels.ritzResiduals.description, shape: ['steps'] },
+    alpha: { role: 'state', description: lanczosChannels.alpha.description, shape: ['steps'] },
+    beta: { role: 'state', description: lanczosChannels.beta.description, shape: ['steps'] },
   },
 })
 
@@ -98,7 +136,7 @@ function orthogonalityLossOf(basis: readonly (readonly number[])[]): number {
 export function lanczosAlgorithm(
   a: CsrMatrix | TensorLike | LinearOperator,
   options: LanczosStepsOptions = {},
-): Algorithm<LanczosStepsState> {
+): Algorithm<LanczosStepsState, keyof LanczosChannels> {
   const op = asOperator(a)
   const n = op.shape[0]
   if (op.shape[1] !== n) throw new OmaiError('shape', 'lanczosAlgorithm needs a square operator')

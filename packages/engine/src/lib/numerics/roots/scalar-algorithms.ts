@@ -10,19 +10,26 @@
 import { OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   message,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
   runStatusOf,
   type StepContext,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   type TraceSchema,
   tensor,
+  valueTypes,
   withContract,
 } from '../../trace/index.ts'
 import type { TraceOptions } from '../_trace.ts'
@@ -292,6 +299,37 @@ export function solveRoot(
   trace: TraceOptions = {},
 ): RootResult {
   return rootResultOf(runAlgorithm(algorithm, { ...trace, maxSteps: maxIterations }).state)
+}
+
+/** One record of the `root/method` channel. */
+export type RootRule = { readonly rule: string }
+
+/** What {@link bisectAlgorithm}, {@link brentqAlgorithm}, {@link ridderAlgorithm} and {@link toms748Algorithm} write. */
+export interface RootChannels {
+  readonly 'root/x': RealSteps
+  readonly 'root/fx': RealSteps
+  readonly 'root/step': RealSteps
+  readonly 'root/bracket-width': RealSteps
+  readonly 'root/bracket': TensorSteps<'float64'>
+  readonly 'root/method': Stepped<readonly RootRule[]>
+}
+
+/**
+ * The channels of {@link bisectAlgorithm}, {@link brentqAlgorithm}, {@link ridderAlgorithm} and {@link toms748Algorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { rootChannels } from 'omai-engine/numerics/roots'
+ * Object.keys(rootChannels).length // => 6
+ * ```
+ */
+export const rootChannels: ChannelTable<RootChannels> = {
+  'root/x': stepChannels.real(rootContract['root/x'].description),
+  'root/fx': stepChannels.real(rootContract['root/fx'].description, 'lower'),
+  'root/step': stepChannels.real(rootContract['root/step'].description, 'lower'),
+  'root/bracket-width': stepChannels.real(rootContract['root/bracket-width'].description, 'lower'),
+  'root/bracket': stepChannel(rootContract['root/bracket'].description, valueTypes.float64([2])),
+  'root/method': stepChannel(rootContract['root/method'].description, valueTypes.record({ rule: valueTypes.text() })),
 }
 
 /**
@@ -734,6 +772,30 @@ export function toms748Algorithm(
   )
 }
 
+/** What {@link newtonAlgorithm}, {@link secantAlgorithm} and {@link halleyAlgorithm} write. */
+export interface NewtonChannels {
+  readonly 'root/x': RealSteps
+  readonly 'root/fx': RealSteps
+  readonly 'root/step': RealSteps
+  readonly 'root/method': Stepped<readonly RootRule[]>
+}
+
+/**
+ * The channels of {@link newtonAlgorithm}, {@link secantAlgorithm} and {@link halleyAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { newtonChannels } from 'omai-engine/numerics/roots'
+ * Object.keys(newtonChannels) // => ['root/x', 'root/fx', 'root/step', 'root/method']
+ * ```
+ */
+export const newtonChannels: ChannelTable<NewtonChannels> = {
+  'root/x': stepChannels.real(rootContract['root/x'].description),
+  'root/fx': stepChannels.real(rootContract['root/fx'].description, 'lower'),
+  'root/step': stepChannels.real(rootContract['root/step'].description, 'lower'),
+  'root/method': stepChannel(rootContract['root/method'].description, valueTypes.record({ rule: valueTypes.text() })),
+}
+
 /**
  * Newton's method (scipy.optimize.newton) as a steppable algorithm: with `fprime`, Newton steps (with Halley's
  * correction when `fprime2` is also given); without it, the secant method from `x0` and `x1`. One step evaluates f at the
@@ -756,7 +818,7 @@ export function newtonAlgorithm(
   f: (x: number) => number,
   x0: number,
   options: NewtonOptions = {},
-): Algorithm<RootState, RootPath> {
+): Algorithm<RootState, keyof NewtonChannels> {
   const tol = options.tol ?? 1.48e-8
   const rtol = options.rtol ?? 0
   const max = options.maxIterations ?? 50
@@ -864,7 +926,7 @@ export function secantAlgorithm(
   x0: number,
   x1: number,
   options: Omit<NewtonOptions, 'fprime' | 'fprime2' | 'x1'> = {},
-): Algorithm<RootState, RootPath> {
+): Algorithm<RootState, keyof NewtonChannels> {
   return newtonAlgorithm(f, x0, { ...options, x1 })
 }
 
@@ -890,6 +952,6 @@ export function halleyAlgorithm(
   fprime: (x: number) => number,
   fprime2: (x: number) => number,
   options: Omit<NewtonOptions, 'fprime' | 'fprime2' | 'x1'> = {},
-): Algorithm<RootState, RootPath> {
+): Algorithm<RootState, keyof NewtonChannels> {
   return newtonAlgorithm(f, x0, { ...options, fprime, fprime2 })
 }

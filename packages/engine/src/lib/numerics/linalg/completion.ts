@@ -11,11 +11,17 @@ import { type Key, normal, permutation } from '../../random/index.ts'
 import { concreteOrThrow, fromStorage, promoteFloat, type Tensor, type TensorLike } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   type TraceSchema,
 } from '../../trace/index.ts'
 import { solveKernel, svdKernel } from './_kernels.ts'
@@ -126,15 +132,39 @@ function fit(
 
 const squares = (x: readonly number[]): number => x.reduce((t, v) => t + v * v, 0)
 
+/** What {@link alsCompletionAlgorithm}, {@link sgdCompletionAlgorithm} and {@link implicitAlsAlgorithm} write. */
+export interface FactorChannels {
+  readonly objective: RealSteps
+  readonly rmse: RealSteps
+  readonly userFactors: TensorSteps<'float64'>
+  readonly itemFactors: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link alsCompletionAlgorithm}, {@link sgdCompletionAlgorithm} and {@link implicitAlsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { factorChannels } from 'omai-engine/numerics/linalg'
+ * Object.keys(factorChannels) // => ['objective', 'rmse', 'userFactors', 'itemFactors']
+ * ```
+ */
+export const factorChannels: ChannelTable<FactorChannels> = {
+  objective: stepChannels.real('the regularised objective', 'lower'),
+  rmse: stepChannels.real('root mean squared error on the observed entries', 'lower'),
+  userFactors: stepChannels.float64('the row factors, m by rank', 'users', 'rank'),
+  itemFactors: stepChannels.float64('the column factors, n by rank', 'items', 'rank'),
+}
+
 const schemaOf = (rows: number, cols: number, r: number): TraceSchema =>
   channels({
     metrics: {
-      objective: { description: 'the regularised objective', quantity: 'objective', direction: 'lower' },
-      rmse: { description: 'root mean squared error on the observed entries', direction: 'lower' },
+      objective: { description: factorChannels.objective.description, quantity: 'objective', direction: 'lower' },
+      rmse: { description: factorChannels.rmse.description, direction: 'lower' },
     },
     tensors: {
-      userFactors: { role: 'state', description: 'the row factors, m by rank', shape: [rows, r] },
-      itemFactors: { role: 'state', description: 'the column factors, n by rank', shape: [cols, r] },
+      userFactors: { role: 'state', description: factorChannels.userFactors.description, shape: [rows, r] },
+      itemFactors: { role: 'state', description: factorChannels.itemFactors.description, shape: [cols, r] },
     },
   })
 
@@ -179,7 +209,10 @@ const deserialiseFactors = (j: Json): FactorState => j as unknown as FactorState
  * alsCompletionAlgorithm({ shape: [2, 2], rows: [0, 1], cols: [0, 1], values: [1, 2] }, { rank: 1 }).name // => 'als-completion'
  * ```
  */
-export function alsCompletionAlgorithm(obs: ObservedEntries, options: FactorOptions): Algorithm<FactorState> {
+export function alsCompletionAlgorithm(
+  obs: ObservedEntries,
+  options: FactorOptions,
+): Algorithm<FactorState, keyof FactorChannels> {
   checkRank(options.rank)
   const { m, n } = validate(obs)
   const r = options.rank
@@ -267,7 +300,10 @@ export interface SgdCompletionOptions extends FactorOptions {
  * sgdCompletionAlgorithm({ shape: [2, 2], rows: [0, 1], cols: [0, 1], values: [1, 2] }, { rank: 1 }).name // => 'sgd-completion'
  * ```
  */
-export function sgdCompletionAlgorithm(obs: ObservedEntries, options: SgdCompletionOptions): Algorithm<FactorState> {
+export function sgdCompletionAlgorithm(
+  obs: ObservedEntries,
+  options: SgdCompletionOptions,
+): Algorithm<FactorState, keyof FactorChannels> {
   checkRank(options.rank)
   const { m, n, count } = validate(obs)
   const r = options.rank
@@ -368,7 +404,10 @@ export interface ImplicitAlsOptions extends FactorOptions {
  * implicitAlsAlgorithm({ shape: [2, 2], rows: [0, 1], cols: [0, 1], values: [3, 1] }, { rank: 1 }).name // => 'implicit-als'
  * ```
  */
-export function implicitAlsAlgorithm(obs: ObservedEntries, options: ImplicitAlsOptions): Algorithm<FactorState> {
+export function implicitAlsAlgorithm(
+  obs: ObservedEntries,
+  options: ImplicitAlsOptions,
+): Algorithm<FactorState, keyof FactorChannels> {
   checkRank(options.rank)
   const { m, n, count } = validate(obs)
   for (let k = 0; k < count; k++)
@@ -530,6 +569,35 @@ export function softImputeLambdaMax(obs: ObservedEntries): number {
   return denseSvd(x, m, n).s[0] ?? 0
 }
 
+/** What {@link softImputeAlgorithm} writes. */
+export interface SoftImputeChannels {
+  readonly objective: RealSteps
+  readonly rmse: RealSteps
+  readonly rank: CountSteps
+  readonly relativeChange: RealSteps
+  readonly completed: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link softImputeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { softImputeChannels } from 'omai-engine/numerics/linalg'
+ * Object.keys(softImputeChannels) // => ['objective', 'rmse', 'rank', 'relativeChange', 'completed']
+ * ```
+ */
+export const softImputeChannels: ChannelTable<SoftImputeChannels> = {
+  objective: stepChannels.real(
+    'half the squared error on the observed entries plus lambda times the nuclear norm',
+    'lower',
+  ),
+  rmse: stepChannels.real('root mean squared error on the observed entries', 'lower'),
+  rank: stepChannels.integer('the number of singular values above the threshold'),
+  relativeChange: stepChannels.real('relative change of the completed matrix in the last step', 'lower'),
+  completed: stepChannels.float64('the completed matrix', 'users', 'items'),
+}
+
 /**
  * Soft-impute: starting from the zero matrix, repeatedly fill the unobserved cells with the current estimate, take the
  * SVD, and shrink the singular values by `lambda`. This is a proximal gradient method for the nuclear-norm
@@ -545,7 +613,10 @@ export function softImputeLambdaMax(obs: ObservedEntries): number {
  * softImputeAlgorithm({ shape: [2, 2], rows: [0, 1], cols: [0, 1], values: [3, 4] }).name // => 'soft-impute'
  * ```
  */
-export function softImputeAlgorithm(obs: ObservedEntries, options: SoftImputeOptions = {}): Algorithm<SoftImputeState> {
+export function softImputeAlgorithm(
+  obs: ObservedEntries,
+  options: SoftImputeOptions = {},
+): Algorithm<SoftImputeState, keyof SoftImputeChannels> {
   const { m, n, count } = validate(obs)
   const lambda = options.lambda ?? 0.1 * softImputeLambdaMax(obs)
   const tol = options.tol ?? 1e-9
@@ -564,19 +635,19 @@ export function softImputeAlgorithm(obs: ObservedEntries, options: SoftImputeOpt
     schema: channels({
       metrics: {
         objective: {
-          description: 'half the squared error on the observed entries plus lambda times the nuclear norm',
+          description: softImputeChannels.objective.description,
           quantity: 'objective',
           direction: 'lower',
         },
-        rmse: { description: 'root mean squared error on the observed entries', direction: 'lower' },
-        rank: { description: 'the number of singular values above the threshold' },
+        rmse: { description: softImputeChannels.rmse.description, direction: 'lower' },
+        rank: { description: softImputeChannels.rank.description },
         relativeChange: {
-          description: 'relative change of the completed matrix in the last step',
+          description: softImputeChannels.relativeChange.description,
           quantity: 'change',
           direction: 'lower',
         },
       },
-      tensors: { completed: { role: 'state', description: 'the completed matrix', shape: [m, n] } },
+      tensors: { completed: { role: 'state', description: softImputeChannels.completed.description, shape: [m, n] } },
     }),
     init: () => {
       const z = new Array<number>(m * n).fill(0)
@@ -613,7 +684,7 @@ export function softImputeAlgorithm(obs: ObservedEntries, options: SoftImputeOpt
     },
     done: (s) => divergedIfNotFinite(s.objective) ?? (s.relativeChange <= tol ? 'converged' : undefined),
     reason: lostReason,
-    observe: (s) => ({
+    observe: (s): ObservationOf<SoftImputeChannels> => ({
       metrics: {
         objective: s.objective,
         rmse: s.rmse,

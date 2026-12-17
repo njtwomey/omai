@@ -26,15 +26,20 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
   type StepContext,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../../trace/index.ts'
@@ -209,6 +214,34 @@ function lineSearch(
     backtracks += 1
   }
   return { next, fn, t, backtracks, calls }
+}
+
+/** What {@link fsolveAlgorithm} and {@link broydenAlgorithm} write. */
+export interface SystemChannels {
+  readonly 'system/residual': RealSteps
+  readonly 'system/step-length': RealSteps
+  readonly 'system/backtracks': RealSteps
+  readonly 'system/jacobian-age': CountSteps
+  readonly 'system/change': RealSteps
+  readonly 'system/x': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link fsolveAlgorithm} and {@link broydenAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { systemChannels } from 'omai-engine/numerics/roots'
+ * Object.keys(systemChannels).length // => 6
+ * ```
+ */
+export const systemChannels: ChannelTable<SystemChannels> = {
+  'system/residual': stepChannels.real(systemContract['system/residual'].description, 'lower'),
+  'system/step-length': stepChannels.real(systemContract['system/step-length'].description),
+  'system/backtracks': stepChannels.real(systemContract['system/backtracks'].description),
+  'system/jacobian-age': stepChannels.integer(systemContract['system/jacobian-age'].description),
+  'system/change': stepChannels.real(systemContract['system/change'].description, 'lower'),
+  'system/x': stepChannels.float64(systemContract['system/x'].description, 'n'),
 }
 
 /**
@@ -470,6 +503,28 @@ export const fixedPointContract: Contract<FixedPointState, FixedPointPath> = def
     direction: 'lower',
   }),
 })
+
+/** What {@link fixedPointAlgorithm} writes. */
+export interface FixedPointChannels {
+  readonly 'fixed-point/residual': RealSteps
+  readonly 'fixed-point/change': RealSteps
+  readonly 'fixed-point/x': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link fixedPointAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fixedPointChannels } from 'omai-engine/numerics/roots'
+ * Object.keys(fixedPointChannels) // => ['fixed-point/residual', 'fixed-point/change', 'fixed-point/x']
+ * ```
+ */
+export const fixedPointChannels: ChannelTable<FixedPointChannels> = {
+  'fixed-point/residual': stepChannels.real(fixedPointContract['fixed-point/residual'].description, 'lower'),
+  'fixed-point/change': stepChannels.real(fixedPointContract['fixed-point/change'].description, 'lower'),
+  'fixed-point/x': stepChannels.float64(fixedPointContract['fixed-point/x'].description, 'n'),
+}
 
 /**
  * Solve x = g(x) (scipy.optimize.fixed_point) as a steppable algorithm, plainly or with Steffensen's (`del2`) or

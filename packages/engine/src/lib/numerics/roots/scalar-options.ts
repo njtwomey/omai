@@ -21,6 +21,16 @@ import {
 } from '../../space/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import {
+  type ChannelTable,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../../trace/index.ts'
+import type { RootRule } from './scalar-algorithms.ts'
+import {
   bisectAlgorithm,
   brentqAlgorithm,
   newtonAlgorithm,
@@ -191,6 +201,37 @@ export const rootFinders: OptionTable<RootFinder, RootFinderProperties> = option
     description: 'How the root of a scalar function is found: by shrinking a bracket or by following the function.',
   },
 )
+
+/** What {@link rootAlgorithm} writes. */
+export interface RootRunChannels {
+  readonly 'root/x': RealSteps
+  readonly 'root/fx': RealSteps
+  readonly 'root/step': RealSteps
+  readonly 'root/bracket-width': RealSteps
+  readonly 'root/bracket': TensorSteps<'float64'>
+  readonly 'root/method': Stepped<readonly RootRule[]>
+}
+
+/**
+ * The channels of {@link rootAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { rootRunChannels } from 'omai-engine/numerics/roots'
+ * Object.keys(rootRunChannels).length // => 6
+ * ```
+ */
+export const rootRunChannels: ChannelTable<RootRunChannels> = {
+  'root/x': stepChannels.real('the current estimate of the root'),
+  'root/fx': stepChannels.real('f at the last point evaluated', 'lower'),
+  'root/step': stepChannels.real('how far the estimate moved in this step', 'lower'),
+  'root/bracket-width': stepChannels.real('the width of the bracket (bracketing methods)', 'lower'),
+  'root/bracket': stepChannel('the bracket [lo, hi] (bracketing methods)', valueTypes.float64([2])),
+  'root/method': stepChannel(
+    'the rule that made this step: bisection, interpolation, newton, secant, ...',
+    valueTypes.record({ rule: valueTypes.text() }),
+  ),
+}
 
 /**
  * The steppable algorithm a configuration of the `rootFinders` slot builds for a problem.

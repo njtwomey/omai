@@ -10,15 +10,19 @@ import { type Key, key as makeKey, normal } from '../../random/index.ts'
 import { concreteOrThrow, fromStorage, promoteFloat, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
   type StepContext,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../../trace/index.ts'
@@ -255,6 +259,32 @@ function iterationResult(s: EigenIterationState, converged: boolean, iterations:
   }
 }
 
+/** What {@link powerIterationAlgorithm} writes. */
+export interface PowerIterationChannels {
+  readonly 'eig/value': RealSteps
+  readonly 'eig/residual': RealSteps
+  readonly 'eig/angle': RealSteps
+  readonly 'eig/change': RealSteps
+  readonly 'eig/vector': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link powerIterationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { powerIterationChannels } from 'omai-engine/numerics/linalg'
+ * Object.keys(powerIterationChannels).length // => 5
+ * ```
+ */
+export const powerIterationChannels: ChannelTable<PowerIterationChannels> = {
+  'eig/value': stepChannels.real(eigenIterationContract['eig/value'].description),
+  'eig/residual': stepChannels.real(eigenIterationContract['eig/residual'].description, 'lower'),
+  'eig/angle': stepChannels.real(eigenIterationContract['eig/angle'].description, 'lower'),
+  'eig/change': stepChannels.real(eigenIterationContract['eig/change'].description, 'lower'),
+  'eig/vector': stepChannels.float64(eigenIterationContract['eig/vector'].description, 'n'),
+}
+
 /**
  * Power iteration as a steppable algorithm: each step applies A to the unit vector, takes the Rayleigh quotient of the
  * old vector against the product as the estimate and normalises the product. It converges to the eigenvector of the
@@ -278,7 +308,7 @@ function iterationResult(s: EigenIterationState, converged: boolean, iterations:
 export function powerIterationAlgorithm(
   a: TensorLike,
   options: EigenIterationOptions = {},
-): Algorithm<EigenIterationState, EigenIterationPath> {
+): Algorithm<EigenIterationState, keyof PowerIterationChannels> {
   const { data, n } = concreteSquare(a, 'powerIteration')
   const tol = options.tol ?? 1e-12
   const max = options.maxIterations ?? 1000
@@ -300,6 +330,34 @@ export function powerIterationAlgorithm(
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as EigenIterationState,
   }
+}
+
+/** What {@link inverseIterationAlgorithm} and {@link rayleighQuotientIterationAlgorithm} write. */
+export interface InverseIterationChannels {
+  readonly 'eig/value': RealSteps
+  readonly 'eig/residual': RealSteps
+  readonly 'eig/angle': RealSteps
+  readonly 'eig/shift': RealSteps
+  readonly 'eig/change': RealSteps
+  readonly 'eig/vector': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link inverseIterationAlgorithm} and {@link rayleighQuotientIterationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { inverseIterationChannels } from 'omai-engine/numerics/linalg'
+ * Object.keys(inverseIterationChannels).length // => 6
+ * ```
+ */
+export const inverseIterationChannels: ChannelTable<InverseIterationChannels> = {
+  'eig/value': stepChannels.real(eigenIterationContract['eig/value'].description),
+  'eig/residual': stepChannels.real(eigenIterationContract['eig/residual'].description, 'lower'),
+  'eig/angle': stepChannels.real(eigenIterationContract['eig/angle'].description, 'lower'),
+  'eig/shift': stepChannels.real(eigenIterationContract['eig/shift'].description),
+  'eig/change': stepChannels.real(eigenIterationContract['eig/change'].description, 'lower'),
+  'eig/vector': stepChannels.float64(eigenIterationContract['eig/vector'].description, 'n'),
 }
 
 /**

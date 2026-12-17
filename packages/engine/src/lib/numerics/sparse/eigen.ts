@@ -18,14 +18,19 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../../trace/index.ts'
@@ -206,6 +211,28 @@ export interface ArnoldiState {
   readonly breakdown: boolean
 }
 
+/** What {@link arnoldiAlgorithm} writes. */
+export interface ArnoldiChannels {
+  readonly 'krylov/basis': RealSteps
+  readonly 'krylov/ritz': TensorSteps<'float64'>
+  readonly 'krylov/residual': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link arnoldiAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { arnoldiChannels } from 'omai-engine/numerics/sparse'
+ * Object.keys(arnoldiChannels) // => ['krylov/basis', 'krylov/ritz', 'krylov/residual']
+ * ```
+ */
+export const arnoldiChannels: ChannelTable<ArnoldiChannels> = {
+  'krylov/basis': stepChannels.real(krylovContract['krylov/basis'].description),
+  'krylov/ritz': stepChannels.float64(krylovContract['krylov/ritz'].description, 'ritz'),
+  'krylov/residual': stepChannels.float64(krylovContract['krylov/residual'].description, 'ritz'),
+}
+
 /**
  * The Arnoldi process as a stepped algorithm, one Krylov vector per step: apply the operator, orthogonalise twice
  * against the basis (the entries are a column of the Hessenberg matrix), normalise. It logs the basis size, the norm of
@@ -232,7 +259,7 @@ export function arnoldiAlgorithm(
   a: CsrMatrix | TensorLike | LinearOperator,
   m: number,
   options: { readonly v0?: TensorLike; readonly key?: Key } = {},
-): Algorithm<ArnoldiState, KrylovPath> {
+): Algorithm<ArnoldiState, keyof ArnoldiChannels> {
   assertFiniteOperand('arnoldi', a)
   const op = asOperator(a)
   const apply = matvecKernel(op)
@@ -389,6 +416,32 @@ export interface EigshState {
   readonly basisSize: number
   /** True when the restart limit was passed. */
   readonly failed: boolean
+}
+
+/** What {@link eigshAlgorithm} and {@link svdsAlgorithm} write. */
+export interface EigshChannels {
+  readonly 'krylov/basis': RealSteps
+  readonly 'krylov/restart': CountSteps
+  readonly 'krylov/locked': RealSteps
+  readonly 'krylov/ritz': TensorSteps<'float64'>
+  readonly 'krylov/residual': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link eigshAlgorithm} and {@link svdsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { eigshChannels } from 'omai-engine/numerics/sparse'
+ * Object.keys(eigshChannels).length // => 5
+ * ```
+ */
+export const eigshChannels: ChannelTable<EigshChannels> = {
+  'krylov/basis': stepChannels.real(krylovContract['krylov/basis'].description),
+  'krylov/restart': stepChannels.integer(krylovContract['krylov/restart'].description),
+  'krylov/locked': stepChannels.real(krylovContract['krylov/locked'].description),
+  'krylov/ritz': stepChannels.float64(krylovContract['krylov/ritz'].description, 'ritz'),
+  'krylov/residual': stepChannels.float64(krylovContract['krylov/residual'].description, 'ritz'),
 }
 
 /**

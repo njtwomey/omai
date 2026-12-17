@@ -10,15 +10,21 @@ import { foldIn, type Key, uniform } from '../../random/index.ts'
 import { concreteOrThrow, fromStorage, promoteFloat, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   toleranceStop,
   withContract,
@@ -197,6 +203,32 @@ function hnswKernel(d: number, options: HnswOptions, s: HnswState) {
 
 const emptyHnsw = (): HnswState => ({ points: [], levels: [], links: [], entry: -1, inserted: 0, evaluations: 0 })
 
+/** What {@link hnswAlgorithm} writes. */
+export interface HnswChannels {
+  readonly 'hnsw/insert': CountSteps
+  readonly 'hnsw/layer': RealSteps
+  readonly 'hnsw/entry': RealSteps
+  readonly 'hnsw/evaluations': RealSteps
+  readonly 'hnsw/neighbours': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link hnswAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { hnswChannels } from 'omai-engine/numerics/spatial'
+ * Object.keys(hnswChannels).length // => 5
+ * ```
+ */
+export const hnswChannels: ChannelTable<HnswChannels> = {
+  'hnsw/insert': stepChannels.integer(hnswContract['hnsw/insert'].description),
+  'hnsw/layer': stepChannels.real(hnswContract['hnsw/layer'].description),
+  'hnsw/entry': stepChannels.real(hnswContract['hnsw/entry'].description),
+  'hnsw/evaluations': stepChannels.real(hnswContract['hnsw/evaluations'].description),
+  'hnsw/neighbours': stepChannels.int32(hnswContract['hnsw/neighbours'].description, 'links'),
+}
+
 /**
  * HNSW construction as a stepped algorithm, one insertion per step: draw the new node's top layer, descend greedily
  * from the entry point to that layer, then on each layer at or below it search for candidates with beam width
@@ -331,6 +363,24 @@ export interface NnDescentState {
   readonly recall: number
 }
 
+/** What {@link nnDescentAlgorithm} writes. */
+export interface NnDescentChannels {
+  readonly updates: RealSteps
+}
+
+/**
+ * The channels of {@link nnDescentAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { nnDescentChannels } from 'omai-engine/numerics/spatial'
+ * Object.keys(nnDescentChannels) // => ['updates']
+ * ```
+ */
+export const nnDescentChannels: ChannelTable<NnDescentChannels> = {
+  updates: stepChannels.real('neighbour-list updates this iteration', 'lower'),
+}
+
 /**
  * NN-descent (Dong, Moses and Li 2011): build an approximate k-nearest-neighbour graph by repeated local joins ("a
  * neighbour of a neighbour is likely a neighbour"), sampling rho K new and old neighbours and their reverses per point,
@@ -359,7 +409,7 @@ export function nnDescentAlgorithm(
     readonly key: Key
     readonly truth?: ArrayLike<number>
   },
-): Algorithm<NnDescentState> {
+): Algorithm<NnDescentState, keyof NnDescentChannels> {
   const t = concreteOrThrow(promoteFloat(data)[0] as Tensor, 'nnDescent')
   const flat = toFlat(t)
   const [n = 0, d = 0] = t.shape
@@ -404,7 +454,7 @@ export function nnDescentAlgorithm(
     config: { k, rho, delta } as Json,
     schema: channels({
       metrics: {
-        updates: { description: 'neighbour-list updates this iteration', quantity: 'change', direction: 'lower' },
+        updates: { description: nnDescentChannels.updates.description, quantity: 'change', direction: 'lower' },
         ...(options.truth === undefined
           ? {}
           : { recall: { description: 'recall against the true neighbours', direction: 'higher' as const } }),
@@ -488,7 +538,9 @@ export function nnDescentAlgorithm(
       if (status === 'diverged') return 'a neighbour distance is not finite'
       return status === 'converged' ? toleranceStop('updates below the threshold', s.updates, delta * n * k) : undefined
     },
-    observe: (s) => ({ metrics: { updates: s.updates, ...(Number.isNaN(s.recall) ? {} : { recall: s.recall }) } }),
+    observe: (s): ObservationOf<NnDescentChannels> => ({
+      metrics: { updates: s.updates, ...(Number.isNaN(s.recall) ? {} : { recall: s.recall }) },
+    }),
   }
 }
 

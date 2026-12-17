@@ -9,11 +9,16 @@ import { type Key, normal } from '../../random/index.ts'
 import { concreteOrThrow, fromStorage, promoteFloat, type Tensor, type TensorLike } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   type TraceSchema,
 } from '../../trace/index.ts'
 import { eighKernel, qrKernel } from './_kernels.ts'
@@ -101,16 +106,42 @@ function ritz(q: Float64Array, aq: Float64Array, n: number, k: number): { values
   return { values, residuals }
 }
 
+/** What {@link subspaceIterationAlgorithm} writes. */
+export interface SubspaceIterationChannels {
+  readonly maxResidual: RealSteps
+  readonly leadingRitzValue: RealSteps
+  readonly ritzValues: TensorSteps<'float64'>
+  readonly residuals: TensorSteps<'float64'>
+  readonly basis: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link subspaceIterationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { subspaceIterationChannels } from 'omai-engine/numerics/linalg'
+ * Object.keys(subspaceIterationChannels).length // => 5
+ * ```
+ */
+export const subspaceIterationChannels: ChannelTable<SubspaceIterationChannels> = {
+  maxResidual: stepChannels.real('largest residual norm of a Ritz pair', 'lower'),
+  leadingRitzValue: stepChannels.real('the Ritz value of largest magnitude'),
+  ritzValues: stepChannels.float64('the Ritz values, by decreasing magnitude', 'k'),
+  residuals: stepChannels.float64('the residual norm of each Ritz pair', 'k'),
+  basis: stepChannels.float64('the orthonormal block, n by k', 'n', 'k'),
+}
+
 const schemaOf = (n: number, k: number): TraceSchema =>
   channels({
     metrics: {
-      maxResidual: { description: 'largest residual norm of a Ritz pair', direction: 'lower' },
-      leadingRitzValue: { description: 'the Ritz value of largest magnitude' },
+      maxResidual: { description: subspaceIterationChannels.maxResidual.description, direction: 'lower' },
+      leadingRitzValue: { description: subspaceIterationChannels.leadingRitzValue.description },
     },
     tensors: {
-      ritzValues: { role: 'state', description: 'the Ritz values, by decreasing magnitude', shape: [k] },
-      residuals: { role: 'state', description: 'the residual norm of each Ritz pair', shape: [k] },
-      basis: { role: 'state', description: 'the orthonormal block, n by k', shape: [n, k] },
+      ritzValues: { role: 'state', description: subspaceIterationChannels.ritzValues.description, shape: [k] },
+      residuals: { role: 'state', description: subspaceIterationChannels.residuals.description, shape: [k] },
+      basis: { role: 'state', description: subspaceIterationChannels.basis.description, shape: [n, k] },
     },
   })
 
@@ -134,7 +165,7 @@ export function subspaceIterationAlgorithm(
   a: SymmetricOperator,
   k: number,
   options: SubspaceOptions = {},
-): Algorithm<SubspaceState> {
+): Algorithm<SubspaceState, keyof SubspaceIterationChannels> {
   const op = operatorOf(a)
   const n = op.n
   if (!Number.isInteger(k) || k < 1 || k > n)
@@ -168,7 +199,7 @@ export function subspaceIterationAlgorithm(
       return maxOf(s.residuals) <= tol * scale ? 'converged' : undefined
     },
     reason: (_s, _t, status) => (status === 'diverged' ? 'a Ritz value or residual is not finite' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<SubspaceIterationChannels> => ({
       metrics: { maxResidual: maxOf(s.residuals), leadingRitzValue: s.ritzValues[0] ?? Number.NaN },
       tensors: {
         ritzValues: { role: 'state' as const, value: s.ritzValues },
