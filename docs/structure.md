@@ -5519,7 +5519,7 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   confidence or random selection with annealed Gumbel noise, each round's tokens, positions fixed and confidences).
 - `quantise.ts`: quantisation (symmetric, affine, per-tensor and per-channel; round to nearest or stochastic rounding
   from a key), dequantisation, fake quantisation with a straight-through gradient, GPTQ, AWQ, error reports (MSE, max
-  error, SQNR, the clipped share given the parameters, output error), `quantiseModule`.
+  error, SQNR, the clipped share given the parameters, output error), `quantiseModule`, and a chosen or least-error clipping range (`range`, `restricted`, `mseRange`).
   `gptqAlgorithm` (one column per step, `quant/column`, `error`, `weights`) and `awqAlgorithm` (one exponent per step) are the
   algorithms `gptq` and `awq` run; `quantise-options.ts` has the `gptqOrders` table (natural, activation).
 - `pruning.ts`: magnitude (per tensor and global), structured (row and channel norms) and N:M pruning, masks,

@@ -3062,6 +3062,15 @@
       "cases": 11
     },
     {
+      "fixture": "nn/quantise_range.json",
+      "source": "oracle/cases/nn/quantise_range.py",
+      "reference": {
+        "torch": "2.14.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "nn/torch_reference.json",
       "source": "oracle/cases/nn/torch_reference.py",
       "reference": {
