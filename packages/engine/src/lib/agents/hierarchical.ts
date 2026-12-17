@@ -2,32 +2,39 @@
  * Hierarchical RL with options (Sutton, Precup and Singh 1999): temporally extended actions, each with an initiation
  * set, an internal policy and a termination condition. Option builders (primitive actions, subgoal options solved from
  * a model, the hallway options of the four-rooms domain), SMDP Q-learning and intra-option Q-learning over a set of
- * options, and the tabular option-critic, which learns the options' policies and terminations from reward alone.
+ * options, and the tabular option-critic, which learns the options' policies and terminations from reward alone. The
+ * three learners have typed, opt-in channels (`withObservables`): option values and terminations after a step, and the
+ * option and probabilities behind each action.
  */
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { expit } from '../numerics/special/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import {
-  type Agent,
   boltzmannProbabilities,
   type Env,
   type EnvModel,
   mdpFromModel,
+  type ObservableAgent,
   type Outcome,
+  observableAgent,
   valueIteration,
 } from '../rl/index.ts'
-import { item } from '../tensor/index.ts'
+import { fromVector, item, tensor } from '../tensor/index.ts'
+import { type ChannelTable, type CountSteps, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { FOUR_ROOMS } from '../worlds/index.ts'
 import {
+  countTensor,
   filled,
   nested,
   type Rate,
   rateAt,
+  row,
   type StepSize,
   stepSizeAt,
   type TabularCodingOptions,
   type TabularEnvLike,
+  tableTensor,
   tabularCoding,
   unit,
 } from './_tabular.ts'
@@ -302,6 +309,12 @@ export interface OptionAgentState {
   readonly lastOptionLength: number
 }
 
+/** An option taken, and whether it was drawn at random. */
+interface Chosen {
+  readonly option: number
+  readonly explored: boolean
+}
+
 /** Epsilon-greedy choice among the given indices of a value row (ties at random). */
 function chooseAmong(
   values: ArrayLike<number>,
@@ -309,9 +322,12 @@ function chooseAmong(
   allowed: readonly number[],
   eps: number,
   k: Key,
-): number {
+): Chosen {
   const u = uniform(k, [2 + allowed.length]).data
-  if ((u[0] ?? 0) < eps) return allowed[Math.min(allowed.length - 1, Math.floor((u[1] ?? 0) * allowed.length))] ?? 0
+  if ((u[0] ?? 0) < eps) {
+    const pick = Math.min(allowed.length - 1, Math.floor((u[1] ?? 0) * allowed.length))
+    return { option: allowed[pick] ?? 0, explored: true }
+  }
   let best = -Infinity
   let choice = allowed[0] ?? 0
   let ties = 0
@@ -326,7 +342,7 @@ function chooseAmong(
       if ((u[2 + j] ?? 0) * ties < 1) choice = o
     }
   }
-  return choice
+  return { option: choice, explored: false }
 }
 
 function sampleAction(probs: readonly number[], k: Key): number {
@@ -339,12 +355,48 @@ function sampleAction(probs: readonly number[], k: Key): number {
   return probs.length - 1
 }
 
+/** What a learning step of an agent learning values over options can report. */
+export interface OptionLearnChannels {
+  readonly 'learn/option-values': TensorSteps<'float64'>
+  readonly 'learn/visits': TensorSteps<'int32'>
+  readonly 'learn/td-error': RealSteps
+  readonly 'learn/option-length': CountSteps
+  readonly 'learn/epsilon': RealSteps
+}
+
+const optionLengthChannel = stepChannels.integer('steps of the last option to terminate')
+
+const optionLearnChannels: ChannelTable<OptionLearnChannels> = {
+  'learn/option-values': stepChannels.float64('the value of every option in every state', 'states', 'options'),
+  'learn/visits': stepChannels.int32('the updates of every state-option pair so far', 'states', 'options'),
+  'learn/td-error': stepChannels.real('TD error of the last update'),
+  'learn/option-length': optionLengthChannel,
+  'learn/epsilon': stepChannels.real('exploration rate of the policy over options'),
+}
+
+/** What lies behind a primitive action of an agent acting through options. */
+export interface OptionActChannels {
+  readonly 'act/option': CountSteps
+  readonly 'act/new-option': CountSteps
+  readonly 'act/option-values': TensorSteps<'float64'>
+  readonly 'act/probabilities': TensorSteps<'float64'>
+  readonly 'act/explored': CountSteps
+}
+
+const optionActChannels: ChannelTable<OptionActChannels> = {
+  'act/option': stepChannels.integer('the option followed'),
+  'act/new-option': stepChannels.integer('1 when the option was chosen at this step, 0 while it runs on'),
+  'act/option-values': stepChannels.float64('the value of each option in the state', 'options'),
+  'act/probabilities': stepChannels.float64('the probability of each action under the option followed', 'actions'),
+  'act/explored': stepChannels.integer('1 for an option drawn at random at this step, else 0'),
+}
+
 function optionAgent<O>(
   name: string,
   env: TabularEnvLike<O>,
   o: OptionAgentOptions<O>,
   intra: boolean,
-): Agent<OptionAgentState, O, number> {
+): ObservableAgent<OptionAgentState, O, number, OptionLearnChannels, OptionActChannels> {
   const coding = tabularCoding(env, o, name)
   const nS = coding.nStates
   const opts = o.options
@@ -367,10 +419,10 @@ function optionAgent<O>(
     for (const i of available(s)) m = Math.max(m, Q[s * nO + i] ?? 0)
     return m
   }
-  const choose = (st: OptionAgentState, s: number): number =>
+  const choose = (st: OptionAgentState, s: number): Chosen =>
     chooseAmong(st.Q, s * nO, available(s), rateAt(epsilon, st.decisions), foldIn(st.key, st.decisions))
-  const current = (st: OptionAgentState, s: number): number => st.running?.option ?? choose(st, s)
-  return {
+  const current = (st: OptionAgentState, s: number): number => st.running?.option ?? choose(st, s).option
+  return observableAgent<OptionAgentState, O, number, OptionLearnChannels, OptionActChannels>({
     name,
     config: {
       nStates: nS,
@@ -396,10 +448,31 @@ function optionAgent<O>(
       decisions: 0,
       lastOptionLength: 0,
     }),
-    act: (st, obs, k) => {
+    channels: { learn: optionLearnChannels, act: optionActChannels },
+    decide: (st, obs, k, step) => {
       const s = coding.encode(obs)
-      return sampleAction(opts[current(st, s)]?.policy(s) ?? [1], k)
+      const chosen = step('option', () =>
+        st.running === undefined ? choose(st, s) : { option: st.running.option, explored: false },
+      )
+      const probabilities = step('policy', () => opts[chosen().option]?.policy(s) ?? [1])
+      return {
+        action: step('action', () => sampleAction(probabilities(), k)),
+        channels: {
+          'act/option': step('act/option', () => chosen().option),
+          'act/new-option': step('act/new-option', () => Number(st.running === undefined)),
+          'act/option-values': step('act/option-values', () => fromVector(row(st.Q, s, nO))),
+          'act/probabilities': step('act/probabilities', () => fromVector(probabilities())),
+          'act/explored': step('act/explored', () => Number(chosen().explored)),
+        },
+      }
     },
+    report: (st) => ({
+      'learn/option-values': () => tableTensor(st.Q, nS, nO),
+      'learn/visits': () => countTensor(st.visits, nS, nO),
+      'learn/td-error': () => st.tdError,
+      'learn/option-length': () => st.lastOptionLength,
+      'learn/epsilon': () => rateAt(epsilon, st.decisions),
+    }),
     greedy: (st, obs) => {
       // Evaluation polls the best option at every step (interrupting options, Sutton et al. section 5).
       const s = coding.encode(obs)
@@ -470,7 +543,7 @@ function optionAgent<O>(
       optionLength: st.lastOptionLength,
       meanOptionLength: st.steps / Math.max(st.decisions, 1),
     }),
-  }
+  })
 }
 
 /**
@@ -497,7 +570,7 @@ function optionAgent<O>(
 export function smdpQLearning<O>(
   env: TabularEnvLike<O>,
   options: OptionAgentOptions<O>,
-): Agent<OptionAgentState, O, number> {
+): ObservableAgent<OptionAgentState, O, number, OptionLearnChannels, OptionActChannels> {
   return optionAgent('smdpQLearning', env, options, false)
 }
 
@@ -523,7 +596,7 @@ export function smdpQLearning<O>(
 export function intraOptionQLearning<O>(
   env: TabularEnvLike<O>,
   options: OptionAgentOptions<O>,
-): Agent<OptionAgentState, O, number> {
+): ObservableAgent<OptionAgentState, O, number, OptionLearnChannels, OptionActChannels> {
   return optionAgent('intraOptionQLearning', env, options, true)
 }
 
@@ -595,6 +668,39 @@ export interface OptionCriticState {
   readonly optionLength: number
 }
 
+/** What a learning step of {@link optionCritic} can report. */
+export interface OptionCriticLearnChannels {
+  readonly 'learn/option-values': TensorSteps<'float64'>
+  readonly 'learn/option-action-values': TensorSteps<'float64'>
+  readonly 'learn/policy-parameters': TensorSteps<'float64'>
+  readonly 'learn/terminations': TensorSteps<'float64'>
+  readonly 'learn/td-error': RealSteps
+  readonly 'learn/option-length': CountSteps
+}
+
+const optionCriticLearnChannels: ChannelTable<OptionCriticLearnChannels> = {
+  'learn/option-values': stepChannels.float64('the value of every option in every state', 'states', 'options'),
+  'learn/option-action-values': stepChannels.float64(
+    'the value of every action in the context of every option',
+    'states',
+    'options',
+    'actions',
+  ),
+  'learn/policy-parameters': stepChannels.float64(
+    'the parameters of the softmax policies of the options',
+    'options',
+    'states',
+    'actions',
+  ),
+  'learn/terminations': stepChannels.float64(
+    'the probability that each option stops in each state',
+    'options',
+    'states',
+  ),
+  'learn/td-error': stepChannels.real('TD error of the critic'),
+  'learn/option-length': optionLengthChannel,
+}
+
 /**
  * The option-critic architecture (Bacon, Harb and Precup 2017) in its tabular form: options with softmax intra-option
  * policies and sigmoid terminations, all learned from reward alone. Each step the critics move `Q_Omega(s, o)` and
@@ -620,7 +726,7 @@ export interface OptionCriticState {
 export function optionCritic<O>(
   env: TabularEnvLike<O>,
   options: OptionCriticOptions<O> = {},
-): Agent<OptionCriticState, O, number> {
+): ObservableAgent<OptionCriticState, O, number, OptionCriticLearnChannels, OptionActChannels> {
   const coding = tabularCoding(env, options, 'optionCritic')
   const { nStates: nS, nActions: nA } = coding
   const nO = options.nOptions ?? 4
@@ -641,10 +747,10 @@ export function optionCritic<O>(
     for (let o = 0; o < nO; o++) m = Math.max(m, Q[s * nO + o] ?? 0)
     return m
   }
-  const choose = (st: OptionCriticState, s: number): number =>
+  const choose = (st: OptionCriticState, s: number): Chosen =>
     chooseAmong(st.QOmega, s * nO, all, eps, foldIn(st.key, st.decisions))
-  const current = (st: OptionCriticState, s: number): number => st.running ?? choose(st, s)
-  return {
+  const current = (st: OptionCriticState, s: number): number => st.running ?? choose(st, s).option
+  return observableAgent<OptionCriticState, O, number, OptionCriticLearnChannels, OptionActChannels>({
     name: 'optionCritic',
     config: {
       nStates: nS,
@@ -680,10 +786,32 @@ export function optionCritic<O>(
       lastOptionLength: 0,
       optionLength: 0,
     }),
-    act: (st, obs, k) => {
+    channels: { learn: optionCriticLearnChannels, act: optionActChannels },
+    decide: (st, obs, k, step) => {
       const s = coding.encode(obs)
-      return sampleAction(pi(st, current(st, s), s), k)
+      const chosen = step('option', () =>
+        st.running === undefined ? choose(st, s) : { option: st.running, explored: false },
+      )
+      const probabilities = step('policy', () => pi(st, chosen().option, s))
+      return {
+        action: step('action', () => sampleAction(probabilities(), k)),
+        channels: {
+          'act/option': step('act/option', () => chosen().option),
+          'act/new-option': step('act/new-option', () => Number(st.running === undefined)),
+          'act/option-values': step('act/option-values', () => fromVector(row(st.QOmega, s, nO))),
+          'act/probabilities': step('act/probabilities', () => fromVector(probabilities())),
+          'act/explored': step('act/explored', () => Number(chosen().explored)),
+        },
+      }
     },
+    report: (st) => ({
+      'learn/option-values': () => tableTensor(st.QOmega, nS, nO),
+      'learn/option-action-values': () => tableTensor(st.QU, nS, nO, nA),
+      'learn/policy-parameters': () => tableTensor(st.theta, nO, nS, nA),
+      'learn/terminations': () => tensor(optionTerminations(st)),
+      'learn/td-error': () => st.tdError,
+      'learn/option-length': () => st.lastOptionLength,
+    }),
     greedy: (st, obs) => {
       const s = coding.encode(obs)
       const o = argmaxOf(st.QOmega.subarray(s * nO, (s + 1) * nO))
@@ -742,7 +870,7 @@ export function optionCritic<O>(
       optionLength: st.lastOptionLength,
       meanOptionLength: st.steps / Math.max(st.decisions, 1),
     }),
-  }
+  })
 }
 
 /**
