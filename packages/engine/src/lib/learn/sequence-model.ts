@@ -244,12 +244,12 @@ export function sequenceModelTrainer(changes: Partial<SequenceModelHyper> = {}):
  * @index function The network inside a fitted sequence-model trainer.
  * @example
  * ```ts
- * import { logitLens, residualModel } from 'omai-engine/explain'
  * import { sequenceModelOf, sequenceModelTrainer } from 'omai-engine/learn'
  * const est = sequenceModelTrainer({ dim: 8, steps: 2, batchSize: 2 })
  * const fitted = est.fit({ x: [[1, 2, 3], [3, 2, 1]], y: [[2, 3, 1], [2, 1, 3]] })
- * const opened = residualModel(sequenceModelOf(est.hyper, fitted.params))
- * logitLens(opened, [1, 2, 3]).logits.shape // => [2, 3, 4]
+ * // `residualModel` of omai-engine/explain opens this network.
+ * const net = sequenceModelOf(est.hyper, fitted.params)
+ * net.forward([[1, 2, 3]]).shape // => [1, 3, 4]
  * ```
  */
 export function sequenceModelOf(hyper: SequenceModelHyper, params: TrainerParams): SequenceModel {
