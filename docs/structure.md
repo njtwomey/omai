@@ -8109,6 +8109,7 @@ built from: `linear` (the GLM core), `stats/smoothing`, `optim`, `numerics/linal
   significant change.
 - `checks.ts`: basis-dimension checks (k-index), concurvity, residual diagnostics, posterior simulation of smooths.
 - `gamlss.ts`: distributional regression (location, scale and shape each with an additive predictor).
+- `expectile.ts`: additive models of a conditional expectile (`expectileGam`), by asymmetrically weighted least squares.
 - `bayesian.ts`: GAMs as probabilistic programs (smoothness priors from penalties), solved by NUTS or Laplace.
 
 `covariance/` (sklearn.covariance)
@@ -9011,6 +9012,7 @@ generators, which give exact `truth.logProb` and `truth.posterior` functions.
 built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`, `scene`
 - `regression.ts`: `makeRegression` (several targets, low-rank designs with an effective rank, column shuffling),
   Friedman 1 to 3, `sparseUncorrelated`, with regression functions and joint log densities.
+- `additive.ts`: `additiveData`, Gu and Wahba's known smooth components with a Gaussian, Poisson or Bernoulli response.
 - `regression-curves.ts`: `curve` (any function on a range, uniform, sorted, grid or gapped design, Gaussian noise; the
   named curves are presets of the same construction), one-dimensional functions (`sineCurve`, `stepCurve`, `sincCurve`, `dopplerCurve`,
   `heteroscedastic` noise), additive (GAM) data (`additiveModel`, with its components) and additive data with a pairwise interaction

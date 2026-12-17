@@ -53,6 +53,13 @@ const ROWS: readonly ChannelRow[] = [
     defaults: [...curves, 'eval/rmse'],
   },
   {
+    name: 'expectileGam',
+    make: () => additive.expectileGam.with({ terms, tau: 0.8 }),
+    data: { x, y },
+    queries,
+    sums: [],
+  },
+  {
     name: 'gam',
     make: () => additive.gam.with({ terms }),
     data: { x, y },

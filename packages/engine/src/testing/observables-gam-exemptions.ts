@@ -27,6 +27,7 @@ export const exemptions: ObservableExemptions = {
   ],
   floors: [
     ['gamAlgorithm', 3, 0, 2, 0],
+    ['expectileGamAlgorithm', 2, 0, 2, 0],
     ['gamOuterAlgorithm', 4, 0, 2, 0],
     ['gamOuterAlgorithm:gcv', 3, 0, 2, 0],
     ['backfittingAlgorithm', 2, 0, 1, 0],
@@ -34,6 +35,7 @@ export const exemptions: ObservableExemptions = {
     ['gamlssAlgorithm', 3, 0, 2, 0],
     ['gamlssAlgorithm:newton', 3, 0, 2, 0],
     ['posteriorSampler', 2, 0, 1, 0],
+    ['expectileGam', 2, 0, 2, 1],
     ['gam', 4, 0, 2, 1],
     ['gam:outer', 5, 0, 2, 1],
     ['gamClassifier', 4, 0, 2, 1],

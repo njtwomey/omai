@@ -7,6 +7,7 @@
 
 import { OmaiError, registry } from '../base/index.ts'
 import type { DatasetGenerator, DatasetRef } from '../data/index.ts'
+import { additiveData } from './additive.ts'
 import { spokenDigits } from './audio.ts'
 import { captionedShapes } from './captions.ts'
 import {
@@ -219,6 +220,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   driftingTopics,
   dyckTask,
   eloGames,
+  additiveData,
   friedman1,
   friedman2,
   friedman3,
@@ -383,6 +385,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['additiveInteraction', 'Additive model with an interaction (GA2M)'],
     ['additiveModel', 'Additive model (GAM)'],
     ['anisotropicBlobs', 'Anisotropic blobs'],
+    ['additiveData', 'Additive effects (known components)'],
     ['antiderivativeOperator', 'Antiderivative operator'],
     ['biasedCredit', 'Credit with a protected group'],
     ['blobs', 'Blobs'],
