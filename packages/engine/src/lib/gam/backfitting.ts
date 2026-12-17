@@ -7,7 +7,18 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { assemblePenalty, gram, solvePenalised } from './penalised.ts'
 import type { GamHyper, GamProblem } from './pirls.ts'
 import { penalisedDevianceAt, startingPredictor, workingResponse } from './pirls.ts'
@@ -25,6 +36,28 @@ export type BackfitState = {
   /** The deviance plus the wiggliness penalty after the last cycle. */
   readonly penalisedDeviance: number
   readonly converged: boolean
+}
+
+/** What {@link backfittingAlgorithm} writes. */
+export interface BackfittingChannels {
+  readonly change: RealSteps
+  readonly penalisedDeviance: RealSteps
+  readonly coef: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link backfittingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { backfittingChannels } from 'omai-engine/gam'
+ * Object.keys(backfittingChannels) // => ['change', 'penalisedDeviance', 'coef']
+ * ```
+ */
+export const backfittingChannels: ChannelTable<BackfittingChannels> = {
+  change: stepChannels.real('the largest change of the linear predictor in the cycle', 'lower'),
+  penalisedDeviance: stepChannels.real('the deviance plus the wiggliness penalty', 'lower'),
+  coef: stepChannels.float64('the coefficients', 'coefficients'),
 }
 
 /**
@@ -50,7 +83,10 @@ export type BackfitState = {
  * runAlgorithm(backfittingAlgorithm(problem, hyper), { maxSteps: 500 }).state.converged // => true
  * ```
  */
-export function backfittingAlgorithm(problem: GamProblem, hyper: GamHyper): Algorithm<BackfitState> {
+export function backfittingAlgorithm(
+  problem: GamProblem,
+  hyper: GamHyper,
+): Algorithm<BackfitState, keyof BackfittingChannels> {
   const { design, structure } = problem
   const { n, p } = design
   const nPen = structure.blocks.length
@@ -80,17 +116,17 @@ export function backfittingAlgorithm(problem: GamProblem, hyper: GamHyper): Algo
     schema: channels({
       metrics: {
         change: {
-          description: 'the largest change of the linear predictor in the cycle',
+          description: backfittingChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
         penalisedDeviance: {
-          description: 'the deviance plus the wiggliness penalty',
+          description: backfittingChannels.penalisedDeviance.description,
           direction: 'lower',
           quantity: 'objective',
         },
       },
-      tensors: { coef: { role: 'param', description: 'the coefficients', shape: [p] } },
+      tensors: { coef: { role: 'param', description: backfittingChannels.coef.description, shape: [p] } },
     }),
     init: () => ({
       cycle: 0,
@@ -142,7 +178,7 @@ export function backfittingAlgorithm(problem: GamProblem, hyper: GamHyper): Algo
       status === 'diverged'
         ? 'the linear predictor or its deviance is not finite'
         : `the largest change of the linear predictor, ${s.change}, is below tol ${hyper.tol} of its size`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<BackfittingChannels> => ({
       metrics: { change: s.change, penalisedDeviance: s.penalisedDeviance },
       tensors: { coef: { role: 'param', value: s.beta, shape: [p] } },
     }),

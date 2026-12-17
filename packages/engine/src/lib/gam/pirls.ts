@@ -16,11 +16,16 @@ import type { SpaceValue } from '../space/index.ts'
 import { fromStorage, item, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -352,6 +357,38 @@ export function pearsonScale(problem: GamProblem, mu: Float64Array, edf: number)
   return chi / Math.max(n - edf, 1)
 }
 
+/** What {@link gamAlgorithm} writes. */
+export interface GamChannels {
+  readonly deviance: RealSteps
+  readonly penalisedDeviance: RealSteps
+  readonly edf: RealSteps
+  readonly criterion: RealSteps
+  readonly scale: RealSteps
+  readonly change: RealSteps
+  readonly coef: TensorSteps<'float64'>
+  readonly logLambda: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link gamAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gamChannels } from 'omai-engine/gam'
+ * Object.keys(gamChannels).length // => 8
+ * ```
+ */
+export const gamChannels: ChannelTable<GamChannels> = {
+  deviance: stepChannels.real('the deviance of the model', 'lower'),
+  penalisedDeviance: stepChannels.real('the deviance plus the wiggliness penalty', 'lower'),
+  edf: stepChannels.real('the total effective degrees of freedom'),
+  criterion: stepChannels.real('the smoothing-parameter criterion at the chosen smoothing parameters'),
+  scale: stepChannels.real('the scale (dispersion) estimate'),
+  change: stepChannels.real('the relative change of the penalised deviance in the iteration', 'lower'),
+  coef: stepChannels.float64('the coefficients', 'coefficients'),
+  logLambda: stepChannels.float64('the log smoothing parameters', 'penalties'),
+}
+
 /**
  * Penalised IRLS for a generalised additive model as an algorithm, one iteration per step (see the file summary). It
  * logs `deviance`, `penalisedDeviance`, `edf`, `criterion` and `scale` as metrics and the coefficients and `logLambda`
@@ -374,7 +411,11 @@ export function pearsonScale(problem: GamProblem, mu: Float64Array, edf: number)
  * run.state.edf > 2 // => true
  * ```
  */
-export function gamAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key = makeKey(0)): Algorithm<GamState> {
+export function gamAlgorithm(
+  problem: GamProblem,
+  hyper: GamHyper,
+  key: Key = makeKey(0),
+): Algorithm<GamState, keyof GamChannels> {
   const { design, structure } = problem
   const n = design.n
   const nPen = structure.blocks.length
@@ -431,25 +472,25 @@ export function gamAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key = ma
     },
     schema: channels({
       metrics: {
-        deviance: { description: 'the deviance of the model', direction: 'lower' },
+        deviance: { description: gamChannels.deviance.description, direction: 'lower' },
         penalisedDeviance: {
-          description: 'the deviance plus the wiggliness penalty',
+          description: gamChannels.penalisedDeviance.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        edf: { description: 'the total effective degrees of freedom' },
-        criterion: { description: 'the smoothing-parameter criterion at the chosen smoothing parameters' },
-        scale: { description: 'the scale (dispersion) estimate' },
+        edf: { description: gamChannels.edf.description },
+        criterion: { description: gamChannels.criterion.description },
+        scale: { description: gamChannels.scale.description },
         change: {
-          description: 'the relative change of the penalised deviance in the iteration',
+          description: gamChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
       },
       tensors: {
-        coef: { role: 'param', description: 'the coefficients', shape: [design.p] },
+        coef: { role: 'param', description: gamChannels.coef.description, shape: [design.p] },
         ...(nPen > 0
-          ? { logLambda: { role: 'param' as const, description: 'the log smoothing parameters', shape: [nPen] } }
+          ? { logLambda: { role: 'param' as const, description: gamChannels.logLambda.description, shape: [nPen] } }
           : {}),
       },
     }),
@@ -526,7 +567,7 @@ export function gamAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key = ma
       status === 'diverged'
         ? 'the penalised deviance is not finite'
         : `the penalised deviance and the smoothing parameters stopped changing (tol ${hyper.tol})`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<GamChannels> => ({
       metrics: {
         deviance: s.deviance,
         penalisedDeviance: s.penalisedDeviance,
