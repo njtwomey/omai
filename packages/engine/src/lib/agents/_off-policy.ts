@@ -1,7 +1,7 @@
 /**
  * Plumbing shared by the off-policy actor-critic agents (actor-critic.ts: DDPG, TD3, SAC), private to the agents: their
- * options and state, replay batches, the agent that stores transitions, advances the exploration noise and updates, and
- * networks over box action spaces.
+ * options and state, replay batches, the agent that stores transitions, advances the exploration noise and updates, the
+ * learn channels of an update, and networks over box action spaces.
  */
 
 import type { Json } from '../base/index.ts'
@@ -9,17 +9,23 @@ import type { ActivationName, Params } from '../nn/index.ts'
 import { adam, type GradientTransformation } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, uniform } from '../random/index.ts'
 import {
-  type Agent,
+  type AgentChannels,
   bufferAdd,
   bufferSample,
+  type Decision,
+  type LearnReport,
   type NoiseProcess,
+  type ObservableAgent,
+  observableAgent,
+  type PerStep,
   type ReplayBuffer,
   type Transition,
 } from '../rl/index.ts'
 import { concat, item, mean, primalOf, square, sub, sum, type Tensor, type Value } from '../tensor/index.ts'
-import type { MetricChannel } from '../trace/index.ts'
+import { type ChannelTable, type MetricChannel, type Step, type Steps, stepChannels } from '../trace/index.ts'
 import { actionBox, observationSize, rowsTensor, type Spaces, vectorTensor } from './_common.ts'
 import { type Mlp, mlpNet } from './_networks.ts'
+import type { ActorCriticLearnChannels } from './actor-critic.ts'
 
 /** Options shared by the off-policy actor-critic agents (stable-baselines3's defaults, scaled down). */
 export interface OffPolicyOptions {
@@ -104,7 +110,31 @@ export function sampleBatch(s: ActorCriticAgentState, d: number, batchSize: numb
   }
 }
 
-export interface Machinery {
+/** The learn channels every off-policy actor-critic has: those of the last update, 0 before the first. */
+export const offPolicyLearnChannels: ChannelTable<ActorCriticLearnChannels> = {
+  'learn/actor-loss': stepChannels.real('actor loss of the last update', 'lower'),
+  'learn/critic-loss': stepChannels.real('critic (TD) loss of the last update', 'lower'),
+  'learn/q-value': stepChannels.real('mean Q value of the last batch'),
+}
+
+/** The values of {@link offPolicyLearnChannels} after a step. */
+export const offPolicyReport = (s: ActorCriticAgentState): LearnReport<ActorCriticLearnChannels> => ({
+  'learn/actor-loss': () => s.stats['actorLoss'] ?? 0,
+  'learn/critic-loss': () => s.stats['criticLoss'] ?? 0,
+  'learn/q-value': () => s.stats['qValue'] ?? 0,
+})
+
+export interface Machinery<L, Q> {
+  readonly channels: AgentChannels<L, Q>
+  /** The act channels of a decision: `action` is the one taken, `explored` 1 for a random one of the warm-up. */
+  readonly behind: (
+    s: ActorCriticAgentState,
+    obs: readonly number[],
+    action: Step<number | readonly number[]>,
+    explored: Step<number>,
+    step: Steps,
+  ) => Decision<number, Q>['channels']
+  readonly report: (s: ActorCriticAgentState) => LearnReport<L>
   readonly name: string
   readonly config: Json
   readonly metrics: Readonly<Record<string, MetricChannel>>
@@ -117,20 +147,35 @@ export interface Machinery {
   readonly noise?: NoiseProcess
 }
 
-export function offPolicyAgent<A>(
-  m: Machinery,
+export function offPolicyAgent<A, L extends PerStep<L>, Q extends PerStep<Q>>(
+  m: Machinery<L, Q>,
   options: OffPolicyOptions,
-): Agent<ActorCriticAgentState, readonly number[], A> {
+): ObservableAgent<ActorCriticAgentState, readonly number[], A, L, Q> {
   const learningStarts = options.learningStarts ?? 100
   const trainFrequency = options.trainFrequency ?? 1
   const gradientSteps = options.gradientSteps ?? 1
   const batchSize = options.batchSize ?? 64
-  return {
+  return observableAgent<ActorCriticAgentState, readonly number[], A, L, Q>({
     name: m.name,
     config: m.config,
     metrics: m.metrics,
+    channels: m.channels,
     init: m.init,
-    act: (s, obs, k) => (s.steps < learningStarts ? m.random(k) : m.act(s, obs, k)) as A,
+    decide: (s, obs, k, step) => {
+      const warming = s.steps < learningStarts
+      const chosen = step('chosen', () => (warming ? m.random(k) : m.act(s, obs, k)))
+      return {
+        action: step('action', () => chosen() as A),
+        channels: m.behind(
+          s,
+          obs,
+          chosen,
+          step('act/explored', () => Number(warming)),
+          step,
+        ),
+      }
+    },
+    report: m.report,
     greedy: (s, obs) => m.greedy(s, obs) as A,
     learn: (s, t, k) => {
       const done = t.terminated || t.truncated
@@ -147,7 +192,7 @@ export function offPolicyAgent<A>(
       return next
     },
     stats: (s) => s.stats,
-  }
+  })
 }
 
 /** Networks over a box action space: actions are normalised to [-1, 1] inside the critics, as stable-baselines3 does. */
@@ -203,6 +248,19 @@ export function boxNetworks(
 
 export const mse = (a: Value, b: Value): Value => mean(square(sub(a, b)))
 export const scalar = (v: Value): number => item(primalOf(v))
+
+/** A critic's value of one environment action in an observation; the smaller of the two for twin critics. */
+export function criticValue(
+  net: BoxNetworks,
+  critic: Params,
+  obs: readonly number[],
+  action: readonly number[],
+): number {
+  const x = rowsTensor([obs], net.d)
+  const u = rowsTensor([net.normalise(action)], net.k)
+  const q1 = scalar(net.q('q1', critic, x, u))
+  return critic['q2'] === undefined ? q1 : Math.min(q1, scalar(net.q('q2', critic, x, u)))
+}
 
 /** Discount, Polyak weight, batch and buffer sizes and the actor and critic optimisers of an agent. */
 export interface Common {

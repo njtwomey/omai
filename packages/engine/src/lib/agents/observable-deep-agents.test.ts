@@ -6,10 +6,11 @@
 
 import { describe, expect, it } from 'vitest'
 import { argmaxOf } from '../base/index.ts'
-import { cartPole, randomWalk } from '../environments/index.ts'
+import { cartPole, pendulum, randomWalk } from '../environments/index.ts'
 import { foldIn, key } from '../random/index.ts'
 import { type Agent, make, type ObservableAgent, type PerStep, trainAgent } from '../rl/index.ts'
 import { matmul, mean, sum, toArray, toFlat } from '../tensor/index.ts'
+import { ddpg, sac, sacDiscrete, td3 } from './actor-critic.ts'
 import { c51, iqn, qrDqn, rainbow } from './distributional.ts'
 import { categoricalTd, quantileTd } from './distributional-td.ts'
 
@@ -117,6 +118,50 @@ describe('the distributional agents with their channels on', () => {
     const means = toFlat(matmul(o['act/atom-probabilities'], o['act/atoms']))
     for (const [a, q] of toFlat(o['act/values']).entries()) expect(means[a]).toBeCloseTo(q, 12)
     for (const p of toFlat(sum(o['act/atom-probabilities'], 1))) expect(p).toBeCloseTo(1, 12)
+  })
+})
+
+describe('the off-policy actor-critics with their channels on', () => {
+  const swing = () => make(pendulum)
+  const small = { hidden: [8], learningStarts: 16, batchSize: 8 }
+  const up = [-0.5, 0.8, 1]
+
+  it('ddpg and td3: the action is the mean and the noise, and the value is the critic of it', () => {
+    for (const agent of [ddpg(pendulum.create(), small), td3(pendulum.create(), small)]) {
+      const run = unchanged(swing, agent, 28)
+      expect(toFlat(run.observed['act/explored'].values).slice(0, 16)).toEqual(Array(16).fill(1))
+      expect(toFlat(run.observed['learn/critic-loss'].values).at(-1)).toBe(run.agent.stats['criticLoss'])
+      const on = agent.withObservables({ act: 'all' })
+      agrees(on, run.agent, up)
+      const asked = on.query(run.agent, up, key(2))
+      const o = asked.observed
+      // The pendulum's torque lies in [-2, 2], so one unit of noise is 2.
+      const sum0 = (toFlat(o['act/mean'])[0] ?? 0) + 2 * (toFlat(o['act/noise'])[0] ?? 0)
+      expect(asked.action[0]).toBeCloseTo(Math.max(-2, Math.min(2, sum0)), 12)
+      expect(Number.isFinite(o['act/value'])).toBe(true)
+    }
+  })
+
+  it('sac: the mode is the greedy action and the spread is positive', () => {
+    const agent = sac(pendulum.create(), small)
+    const run = unchanged(swing, agent, 28)
+    const on = agent.withObservables({ act: 'all' })
+    agrees(on, run.agent, up)
+    const o = on.query(run.agent, up, key(2)).observed
+    expect(toFlat(o['act/mean'])).toEqual(agent.greedy(run.agent, up))
+    expect(toFlat(o['act/std'])[0]).toBeGreaterThan(0)
+    expect(toFlat(run.observed['learn/alpha'].values).at(-1)).toBe(run.agent.stats['alpha'])
+  })
+
+  it('sacDiscrete: the probabilities it samples from and the values it weighs them by', () => {
+    const agent = sacDiscrete(cartPole.create(), small)
+    const run = unchanged(cart, agent, 28)
+    const on = agent.withObservables({ act: 'all' })
+    agrees(on, run.agent, still)
+    const o = on.query(run.agent, still, key(2)).observed
+    expect(toFlat(sum(o['act/probabilities']))[0]).toBeCloseTo(1, 12)
+    expect(o['act/values'].shape).toEqual([2])
+    expect(o['act/explored']).toBe(0)
   })
 })
 
