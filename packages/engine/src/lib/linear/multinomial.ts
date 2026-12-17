@@ -94,6 +94,8 @@ export interface MultinomialOptions {
   readonly solver?: SpaceValue
   /** The run's key (for the stochastic solver's batches). */
   readonly key?: Key
+  /** Also observe the solver's own records of each step (`SlotSpec.records`), as the estimator does. */
+  readonly records?: boolean
 }
 
 /** The state of {@link multinomialAlgorithm}. */
@@ -337,6 +339,7 @@ export function multinomialAlgorithm(
     problem: multinomialSmoothProblem(problem, options),
     solver,
     ...(options.key === undefined ? {} : { key: options.key }),
+    ...(options.records === undefined ? {} : { records: options.records }),
     tol,
     view: (r, evaluations, stalled) => ({
       theta: Array.from(r.x),
@@ -565,7 +568,7 @@ export function multinomial(
       hyperSpace: (h) =>
         dict({ alpha: real(0, Math.max(10, h.alpha), { default: h.alpha }), solver: smoothSolvers.space }),
       algorithm: (data, h, key) =>
-        multinomialAlgorithm(multinomialProblemOf(data, 'multinomial').problem, { ...h, key }),
+        multinomialAlgorithm(multinomialProblemOf(data, 'multinomial').problem, { ...h, key, records: true }),
       maxSteps: (h) => h.maxIter,
       params: (s, data, h) => {
         const { problem, classes } = multinomialProblemOf(data, 'multinomial')

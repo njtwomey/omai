@@ -27,15 +27,22 @@ import type { Tensor } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
+  type ChannelWriter,
   type Contract,
+  type CountSteps,
   channels,
+  channelWriter,
   defineContract,
   Log,
   type LogSpec,
+  type MessageChannel,
+  type MetricChannel,
   type ModeSpec,
   type ModeTable,
   modes,
+  type Observation,
   onlyWhen,
+  type RealSteps,
   type StepContext,
   type Stepped,
   scalar,
@@ -52,7 +59,9 @@ import {
   coordinateDescentAlgorithm,
   type GradientDescentOptions,
   gradientDescentAlgorithm,
+  type LineSearchRecord,
 } from './minimize/gradient.ts'
+import type { CurvaturePair } from './minimize/lbfgsb.ts'
 import { newtonAlgorithm } from './minimize/newton.ts'
 import type { Parameters } from './minimize/objective.ts'
 import { type OwlqnState, owlqnAlgorithm } from './minimize/owlqn.ts'
@@ -393,6 +402,257 @@ export const solverChannels: ChannelTable<SolverChannels> = {
   ...solverStepChannels,
 }
 
+// ------------------------------------------------------------------------------------------- the minimiser's records
+
+/**
+ * What a minimiser records about one of its own steps, beside the objective, the gradient norm and the step length the
+ * slot always has. Which of them a step has depends on the minimiser.
+ */
+export interface SolverRecord {
+  /** Objective evaluations so far. */
+  readonly evaluations?: number
+  /** The multiple of the search direction the step took (the step size, for a fixed rule). */
+  readonly stepFraction?: number
+  /** The line search of the step: the step accepted and every trial point. */
+  readonly lineSearch?: LineSearchRecord
+  /** The curvature pair of the step, and whether the quasi-Newton update used it. */
+  readonly curvature?: CurvaturePair
+  /** Curvature pairs kept (L-BFGS). */
+  readonly pairs?: number
+  /** The coefficient of the previous direction in this one (conjugate gradient). */
+  readonly conjugacy?: number
+  /** The multiple of the identity added to the Hessian to make it positive definite (Newton). */
+  readonly hessianShift?: number
+  /** The largest change of a coordinate in the sweep (coordinate descent). */
+  readonly maxChange?: number
+  /** Times the step was halved before the objective stopped rising (IRLS). */
+  readonly halvings?: number
+  /** The largest coefficient change over the size of the coefficients (IRLS). */
+  readonly relativeChange?: number
+  /** The radius of the trust region (trust region). */
+  readonly trustRadius?: number
+  /** Actual over predicted reduction of the step (trust region). */
+  readonly reductionRatio?: number
+  /** Whether the step was taken, and its reduction ratio (trust region). */
+  readonly stepOutcome?: { readonly accepted: boolean; readonly rho: number | null }
+  /** Iterations of the trust-region subproblem (trust region). */
+  readonly subproblemIterations?: number
+  /** Conjugate gradient iterations of the step (Newton-CG). */
+  readonly cgIterations?: number
+}
+
+/**
+ * {@link SolverRecord} as channels of a fit: spread {@link solverRecordChannels} into a model's table of fit channels,
+ * and give the slot `records: true`.
+ */
+export interface SolverRecordChannels {
+  readonly 'solver/evaluations': CountSteps
+  readonly 'solver/stepFraction': RealSteps
+  readonly 'solver/lineSearch': Stepped<readonly LineSearchRecord[]>
+  readonly 'solver/curvature': Stepped<readonly CurvaturePair[]>
+  readonly 'solver/pairs': CountSteps
+  readonly 'solver/conjugacy': RealSteps
+  readonly 'solver/hessianShift': RealSteps
+  readonly 'solver/maxChange': RealSteps
+  readonly 'solver/halvings': CountSteps
+  readonly 'solver/relativeChange': RealSteps
+  readonly 'solver/trustRadius': RealSteps
+  readonly 'solver/reductionRatio': RealSteps
+  readonly 'solver/stepOutcome': Stepped<readonly NonNullable<SolverRecord['stepOutcome']>[]>
+  readonly 'solver/subproblemIterations': CountSteps
+  readonly 'solver/cgIterations': CountSteps
+}
+
+/**
+ * The declarations of {@link SolverRecordChannels}. Each says which solver writes it.
+ *
+ * @example
+ * ```ts
+ * import { solverRecordChannels } from 'omai-engine/optim'
+ * solverRecordChannels['solver/halvings'].when // => 'the irls solver'
+ * ```
+ */
+export const solverRecordChannels: ChannelTable<SolverRecordChannels> = {
+  'solver/evaluations': onlyWhen(
+    'a solver that counts its evaluations',
+    stepChannel('objective evaluations so far', valueTypes.integer()),
+  ),
+  'solver/stepFraction': onlyWhen(
+    'a solver that steps along a direction',
+    stepChannel('the multiple of the search direction the step took', valueTypes.real()),
+  ),
+  'solver/lineSearch': onlyWhen(
+    'a solver with a line search',
+    stepChannel(
+      'the line search of the step: accepted step, evaluations and trial points',
+      valueTypes.record({
+        alpha: valueTypes.nullable(valueTypes.real()),
+        success: valueTypes.flag(),
+        evaluations: valueTypes.integer(),
+        message: valueTypes.text(),
+        trials: valueTypes.list(valueTypes.list(valueTypes.nullable(valueTypes.real()))),
+      }),
+    ),
+  ),
+  'solver/curvature': onlyWhen(
+    'bfgs, lbfgs or owlqn',
+    stepChannel(
+      "the curvature pair of the step: s'y, |s| and |y|, and whether it was used",
+      valueTypes.record({
+        sy: valueTypes.real(),
+        s: valueTypes.real(),
+        y: valueTypes.real(),
+        used: valueTypes.flag(),
+        theta: valueTypes.real('the damping factor'),
+      }),
+    ),
+  ),
+  'solver/pairs': onlyWhen('the lbfgs solver', stepChannel('curvature pairs kept', valueTypes.integer())),
+  'solver/conjugacy': onlyWhen(
+    'the conjugateGradient solver',
+    stepChannel('the coefficient of the previous direction in this one', valueTypes.real()),
+  ),
+  'solver/hessianShift': onlyWhen(
+    'the newton solver',
+    stepChannel('the multiple of the identity added to the Hessian', valueTypes.real()),
+  ),
+  'solver/maxChange': onlyWhen(
+    'the coordinateDescent solver',
+    stepChannel('the largest change of a coordinate in the sweep', valueTypes.real()),
+  ),
+  'solver/halvings': onlyWhen(
+    'the irls solver',
+    stepChannel('times the step was halved before the objective stopped rising', valueTypes.integer()),
+  ),
+  'solver/relativeChange': onlyWhen(
+    'the irls solver',
+    stepChannel('the largest coefficient change over the size of the coefficients', valueTypes.real()),
+  ),
+  'solver/trustRadius': onlyWhen('a trust region', stepChannel('the radius of the trust region', valueTypes.real())),
+  'solver/reductionRatio': onlyWhen(
+    'a trust region',
+    stepChannel('actual over predicted reduction of the step', valueTypes.real()),
+  ),
+  'solver/stepOutcome': onlyWhen(
+    'a trust region',
+    stepChannel(
+      'whether the step was taken, and its reduction ratio',
+      valueTypes.record({ accepted: valueTypes.flag(), rho: valueTypes.nullable(valueTypes.real()) }),
+    ),
+  ),
+  'solver/subproblemIterations': onlyWhen(
+    'a trust region',
+    stepChannel('iterations of the subproblem of the step', valueTypes.integer()),
+  ),
+  'solver/cgIterations': onlyWhen(
+    'the Newton-CG solver',
+    stepChannel('conjugate gradient iterations of the step', valueTypes.integer()),
+  ),
+}
+
+/** The records a minimiser keeps: its metrics by their own names, and the messages that keep theirs. */
+interface Kept {
+  readonly metrics: Readonly<Record<string, keyof SolverRecord>>
+  readonly messages: readonly (keyof SolverRecord)[]
+}
+
+const counted = { nfev: 'evaluations' } as const
+
+/** By the minimiser's name, so that a mode of a model's own that happens to use one of these names is not read. */
+const KEPT: Readonly<Record<string, Kept>> = {
+  gradientDescent: { metrics: { ...counted, alpha: 'stepFraction' }, messages: ['lineSearch'] },
+  conjugateGradient: { metrics: { ...counted, beta: 'conjugacy' }, messages: ['lineSearch'] },
+  newton: { metrics: { ...counted, tau: 'hessianShift' }, messages: ['lineSearch'] },
+  newtonCg: { metrics: { ...counted, cgIterations: 'cgIterations' }, messages: ['lineSearch'] },
+  bfgs: { metrics: { ...counted, alpha: 'stepFraction' }, messages: ['lineSearch', 'curvature'] },
+  lbfgs: { metrics: { ...counted, alpha: 'stepFraction', pairs: 'pairs' }, messages: ['lineSearch', 'curvature'] },
+  owlqn: { metrics: { evaluations: 'evaluations', alpha: 'stepFraction' }, messages: ['curvature'] },
+  coordinateDescent: { metrics: { ...counted, maxChange: 'maxChange' }, messages: [] },
+  gradient: { metrics: counted, messages: [] },
+  trustRegion: {
+    metrics: {
+      ...counted,
+      radius: 'trustRadius',
+      rho: 'reductionRatio',
+      subproblemIterations: 'subproblemIterations',
+    },
+    messages: ['stepOutcome'],
+  },
+}
+
+/**
+ * A minimiser's own records of a step, read from what it observes. Numbers that are not finite are left out.
+ *
+ * @param minimiser - The minimiser's name (`Algorithm.name`): `newton`, `lbfgs`, `trustRegion` and the others. Any
+ * other name has no records.
+ * @param observation - What its `observe` reported of the state.
+ * @returns The records under the names of {@link SolverRecord}.
+ * @example
+ * ```ts
+ * import { solverRecordOf } from 'omai-engine/optim'
+ * solverRecordOf('newton', { metrics: { loss: 1, tau: 0, nfev: 3 } }) // => { evaluations: 3, hessianShift: 0 }
+ * solverRecordOf('em', { metrics: { nfev: 3 } }) // => {}
+ * ```
+ */
+export function solverRecordOf(minimiser: string, observation: Observation | undefined): SolverRecord {
+  const kept = KEPT[minimiser]
+  if (kept === undefined || observation === undefined) return {}
+  const out: Record<string, unknown> = {}
+  for (const [own, name] of Object.entries(kept.metrics)) {
+    const value = observation.metrics?.[own]
+    if (value !== undefined && Number.isFinite(value)) out[name] = value
+  }
+  for (const m of observation.messages ?? []) {
+    if ((kept.messages as readonly string[]).includes(m.kind)) out[m.kind] = m.payload
+  }
+  return out as SolverRecord
+}
+
+/**
+ * The records a minimiser can report, as the channels of a trace schema, under the names of {@link SolverRecord}.
+ *
+ * @param minimiser - The minimiser's name.
+ * @returns The metrics and messages to declare; none for a name that is not a minimiser's.
+ * @example
+ * ```ts
+ * import { solverRecordSchema } from 'omai-engine/optim'
+ * Object.keys(solverRecordSchema('lbfgs').messages) // => ['lineSearch', 'curvature']
+ * ```
+ */
+export function solverRecordSchema(minimiser: string): {
+  readonly metrics: Readonly<Record<string, MetricChannel>>
+  readonly messages: Readonly<Record<string, MessageChannel>>
+} {
+  const kept = KEPT[minimiser]
+  const declared = (name: keyof SolverRecord): { readonly description: string } => ({
+    description: (solverRecordChannels as unknown as Record<string, { readonly description: string }>)[`solver/${name}`]
+      ?.description as string,
+  })
+  const entries = (names: readonly (keyof SolverRecord)[]): Record<string, { readonly description: string }> =>
+    Object.fromEntries(names.map((name) => [name, declared(name)]))
+  return { metrics: entries(Object.values(kept?.metrics ?? {})), messages: entries(kept?.messages ?? []) }
+}
+
+/**
+ * Write a step's records through a fit's writer: each one the record has, and only those switched on.
+ *
+ * @param write - The writer of a table that has {@link solverRecordChannels}.
+ * @param record - The records of the step.
+ * @example
+ * ```ts
+ * import { solverRecordChannels, writeSolverRecord } from 'omai-engine/optim'
+ * import { channelWriter, defaultLogContext, recorder, startRun } from 'omai-engine/trace'
+ * const rec = recorder()
+ * const ctx = defaultLogContext(startRun(rec, { name: 'x', seed: 0, config: {} }), 0)
+ * writeSolverRecord(channelWriter(ctx, solverRecordChannels), { halvings: 2 })
+ * rec.events.flatMap((e) => (e.type === 'metric' ? [[e.name, e.value]] : [])) // => [['solver/halvings', 2]]
+ * ```
+ */
+export function writeSolverRecord<F extends SolverRecordChannels>(write: ChannelWriter<F>, record: SolverRecord): void {
+  const writer = write as unknown as (name: string, value: () => unknown) => void
+  for (const [name, value] of Object.entries(record)) writer(`solver/${name}`, () => value)
+}
+
 /** The paths `loggedSolver` logs on every step, whichever solver. */
 export type SolverPath = 'solver/objective' | 'solver/gradNorm' | 'solver/step'
 
@@ -442,6 +702,8 @@ export const gradientContract: Contract<unknown, GradientPath> = defineContract(
  * @param config - A value of the table's space.
  * @param key - The run's key.
  * @param extra - Called each step with the iterate and the state's channels, to log what the model adds.
+ * @param options - `records: true` logs the minimiser's own records of each step too ({@link solverRecordChannels},
+ * which the method's contract must have). Off by default, so that nothing new is written for a caller who did not ask.
  * @returns The algorithm.
  * @example
  * ```ts
@@ -461,8 +723,16 @@ export function loggedSolverOf<Problem, K extends string = never>(
   config: SpaceValue,
   key: Key,
   extra?: (x: Float64Array, ctx: StepContext<SolverPath | GradientPath | K>, reached: SolverReached) => void,
+  options: { readonly records?: boolean } = {},
 ): Algorithm<unknown, SolverPath | GradientPath | K> {
   const inner = table.make(problem, config, key)
+  const paths = Object.keys(solverRecordChannels)
+  // Observing costs a little, so it is done only when one of the records is asked for at this step.
+  const record = (state: unknown, ctx: StepContext<string>): void => {
+    if (!paths.some((path) => ctx.wants(path))) return
+    const write = channelWriter(ctx, solverRecordChannels)
+    writeSolverRecord(write, solverRecordOf(inner.name, inner.observe?.(state, ctx.t + 1)))
+  }
   return {
     name: inner.name,
     config: config as Json,
@@ -474,6 +744,7 @@ export function loggedSolverOf<Problem, K extends string = never>(
       ctx.log('solver/gradNorm', dnrm2(r.grad))
       ctx.log('solver/step', r.step)
       if (r.lr !== undefined) ctx.log('solver/lr', r.lr)
+      if (options.records === true) record(next, ctx as unknown as StepContext<string>)
       extra?.(r.x, ctx, r)
       return next
     },
@@ -493,6 +764,7 @@ export function loggedSolverOf<Problem, K extends string = never>(
  * @param config - A value of `smoothSolvers.space` (the tag and the chosen solver's knobs).
  * @param key - The run's key.
  * @param extra - Called each step with the iterate, to log what the method adds.
+ * @param options - As {@link loggedSolverOf}.
  * @returns The algorithm, typed by the solver's paths and the method's own (`K`, see {@link loggedSolverOf}).
  * @example
  * ```ts
@@ -511,8 +783,9 @@ export function loggedSolver<K extends string = never>(
   config: SpaceValue,
   key: Key,
   extra?: (x: Float64Array, ctx: StepContext<SolverPath | GradientPath | K>) => void,
+  options: { readonly records?: boolean } = {},
 ): Algorithm<unknown, SolverPath | GradientPath | K> {
-  return loggedSolverOf<SmoothProblem, K>(smoothSolvers, problem, config, key, extra)
+  return loggedSolverOf<SmoothProblem, K>(smoothSolvers, problem, config, key, extra, options)
 }
 
 /**

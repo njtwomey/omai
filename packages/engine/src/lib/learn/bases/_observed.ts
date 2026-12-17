@@ -162,7 +162,7 @@ export function fitTape<F>(
   const { timing } = chosen
   const asked: Subscription = typeof logs === 'string' ? (logs === 'all' ? 'all' : {}) : logs
   if (timing === undefined && asked !== 'all' && Object.keys(asked).length === 0) {
-    fit({ at: () => () => {}, span: untimed })
+    fit({ at: () => () => {}, wants: () => false, span: untimed })
     return EMPTY_RUN
   }
   const contract = channelSources(table)
@@ -187,6 +187,7 @@ export function fitTape<F>(
   context(0).span('fit', () =>
     fit({
       at: (t) => channelWriter(context(t), table as unknown as ChannelTable<F>),
+      wants: (name) => sched.entry(name) !== undefined,
       span: context(0).span,
     }),
   )

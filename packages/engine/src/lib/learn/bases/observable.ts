@@ -152,6 +152,8 @@ export type NoChannels = Record<never, never>
 export interface FitReport<F> {
   /** The writer of the fit channels at a step; a value is computed only when its channel is on. */
   at(step: number): ChannelWriter<F>
+  /** Whether a channel is switched on at all, so that what only it needs is gathered only then. */
+  wants(name: keyof F & string): boolean
   /** Time a part of the fit on the `timing` channel; it only runs when timing is off. */
   readonly span: Span
 }

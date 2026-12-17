@@ -10,15 +10,18 @@
 import { type Json, OmaiError, toRows } from '../base/index.ts'
 import type { DispersionFamily, Link } from '../dists/families/index.ts'
 import { collecting, type MatrixView } from '../learn/index.ts'
-import { cholesky, choSolve, ddot, dgemv, lstsq, pinv, svd, weightedGram } from '../numerics/linalg/index.ts'
+import { cholesky, choSolve, ddot, dgemv, dnrm2, lstsq, pinv, svd, weightedGram } from '../numerics/linalg/index.ts'
 import {
   type GlmProblem as FactoryProblem,
   fitGlm,
   type GlmState,
+  type GlmStep,
+  glmGradient,
   glmSolvers,
   lassoCoordinateDescentAlgorithm,
   lbfgs,
   owlqn,
+  type SolverRecord,
 } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
@@ -113,6 +116,35 @@ export interface SolveOptions extends Partial<Pick<RunOptions, 'key' | 'tracer' 
   readonly start?: { readonly coef: ArrayLike<number>; readonly intercept: number }
   /** Per-coefficient penalty factors of the coordinate descent (see {@link GlmDesignProblem.penaltyFactor}). */
   readonly penaltyFactor?: Float64Array
+  /**
+   * Called after every step with what the solver reached: how a caller records the fit. A direct solve and OWL-QN
+   * call it once, with the solution; the last call is always at the solution.
+   */
+  readonly onStep?: (t: number, step: GlmStepRecord) => void
+}
+
+/** One step of a solve, as {@link SolveOptions.onStep} is given it. */
+export interface GlmStepRecord {
+  /** The coefficients after the step, the intercept apart. The solver's own array: copy it to keep it. */
+  readonly coef: ArrayLike<number>
+  readonly intercept: number
+  /** The length of the step, where the solver takes steps. */
+  readonly length?: number
+  /** The learning rate of the step (the `gradient` mode only). */
+  readonly lr?: number
+  /** The Euclidean norm of the gradient, where the objective is smooth; computed when asked for. */
+  gradNorm?(): number
+  /** The solver's own records of the step, read when asked for. */
+  record?(): SolverRecord
+}
+
+/** The length of the step between two sets of coefficients and intercepts. */
+function stepLength(
+  from: { readonly coef: ArrayLike<number>; readonly intercept: number },
+  to: { readonly coef: ArrayLike<number>; readonly intercept: number },
+): number {
+  const moved = Float64Array.from(to.coef, (v, j) => v - (from.coef[j] ?? 0))
+  return Math.hypot(dnrm2(moved), to.intercept - from.intercept)
 }
 
 const sumOf = (v: ArrayLike<number>): number => {
@@ -218,12 +250,23 @@ function ridgeMatrix(problem: GlmDesignProblem): Tensor {
  */
 export function solveGlmWith(problem: GlmDesignProblem, config: SpaceValue, options: SolveOptions = {}): GlmSolution {
   const factory = factoryProblem(problem, options.start)
+  const d = problem.design.x.d
+  const { onStep } = options
+  const stepped = (t: number, s: GlmStep): void =>
+    onStep?.(t, {
+      coef: s.x.subarray(0, d),
+      intercept: problem.fitIntercept ? (s.x[d] ?? 0) : 0,
+      length: s.length,
+      ...(s.lr === undefined ? {} : { lr: s.lr }),
+      gradNorm: () => s.gradNorm(),
+      record: () => s.record(),
+    })
   const fit = fitGlm(factory, config, {
     ...(options.maxIter === undefined ? {} : { maxSteps: options.maxIter }),
     key: options.key ?? key(0),
     ...runOf(options),
+    ...(onStep === undefined ? {} : { onStep: stepped }),
   })
-  const d = problem.design.x.d
   const at = (x: ArrayLike<number>, objective: number): GlmIterate => ({
     coef: Array.from({ length: d }, (_, j) => x[j] ?? 0),
     intercept: problem.fitIntercept ? (x[d] ?? 0) : 0,
@@ -373,10 +416,16 @@ export function coordinateDescentSolve(
     // Unpenalised coefficients are projected out, the penalised problem solved on what is left, and they are recovered.
     const reduction = projectOutUnpenalised(design, factor, fitIntercept)
     const start = options.start === undefined ? undefined : reduction.penalised.map((j) => options.start?.coef[j] ?? 0)
+    const { onStep } = options
+    const recovered = (t: number, s: GlmStepRecord): void => {
+      const full = reduction.recover(Float64Array.from(s.coef))
+      onStep?.(t, { ...s, coef: full.coef, intercept: full.intercept })
+    }
     const inner = coordinateDescentSolve(reduction.design, alpha, l1Ratio, false, {
       ...options,
       penaltyFactor: reduction.factor,
       ...(start === undefined ? {} : { start: { coef: start, intercept: 0 } }),
+      ...(onStep === undefined ? {} : { onStep: recovered }),
     })
     const full = reduction.recover(inner.coef)
     return { ...inner, coef: full.coef, intercept: full.intercept }
@@ -390,7 +439,17 @@ export function coordinateDescentSolve(
     ...(options.start === undefined ? {} : { x0: Float64Array.from(options.start.coef) }),
     ...(factor === undefined ? {} : { penaltyFactor: factor }),
   })
-  const tracked = collecting(algorithm, (state) => state.objective / s)
+  const { onStep } = options
+  let previous: { readonly coef: Float64Array; readonly intercept: number } | undefined
+  const tracked = collecting(algorithm, (state, t) => {
+    if (onStep !== undefined) {
+      const coef = Float64Array.from(state.x)
+      const at = { coef, intercept: fitIntercept ? interceptFor(c, coef) : 0 }
+      if (t > 0 && previous !== undefined) onStep(t - 1, { ...at, length: stepLength(previous, at) })
+      previous = at
+    }
+    return state.objective / s
+  })
   const r = runAlgorithm(tracked.algorithm, { ...runOf(options), maxSteps: options.maxIter ?? 1000 })
   const coef = Float64Array.from(r.state.x)
   return {
@@ -676,6 +735,7 @@ export function quasiNewtonSolve(problem: GlmDesignProblem, options: SolveOption
   const coef = Float64Array.from(p.slice(0, d))
   const intercept = problem.fitIntercept ? (p[d] ?? 0) : 0
   history.push(r.fun)
+  options.onStep?.(0, { coef, intercept })
   return {
     coef,
     intercept,
@@ -706,6 +766,7 @@ export function solveGlm(problem: GlmDesignProblem, options: SolveOptions = {}):
     if (!isLeastSquares(problem) || l1)
       throw new OmaiError('value', `solveGlm: ${solver} solves least squares without an L1 penalty only`)
     const r = leastSquaresSolve(problem.design, problem.alpha * s, problem.fitIntercept, solver, problem.penaltyFactor)
+    options.onStep?.(0, r)
     const objective = glmObjective(problem, r.coef, r.intercept)
     return { ...r, solver, iterations: 1, converged: true, objective, history: [objective] }
   }
@@ -724,10 +785,26 @@ export function solveGlm(problem: GlmDesignProblem, options: SolveOptions = {}):
 }
 
 function irls(problem: GlmDesignProblem, options: SolveOptions): GlmSolution {
-  const tracked = collecting(
-    irlsAlgorithm(problem, options),
-    (state): GlmIterate => ({ coef: Array.from(state.coef), intercept: state.intercept, objective: state.objective }),
-  )
+  const { onStep } = options
+  // The elastic net's penalty is not smooth, so it has no gradient to report.
+  const smooth = onStep === undefined || problem.alpha * problem.l1Ratio > 0 ? undefined : factoryProblem(problem)
+  const stepOf = (before: IrlsState, state: IrlsState): GlmStepRecord => {
+    const { coef, intercept, halvings, change } = state
+    const at = problem.fitIntercept ? [...coef, intercept] : coef
+    return {
+      coef,
+      intercept,
+      length: stepLength(before, state),
+      ...(smooth === undefined ? {} : { gradNorm: () => dnrm2(toFlat(glmGradient(smooth, at))) }),
+      record: () => ({ halvings, ...(Number.isFinite(change) ? { relativeChange: change } : {}) }),
+    }
+  }
+  let previous: IrlsState | undefined
+  const tracked = collecting(irlsAlgorithm(problem, options), (state, t): GlmIterate => {
+    if (onStep !== undefined && t > 0 && previous !== undefined) onStep(t - 1, stepOf(previous, state))
+    previous = state
+    return { coef: Array.from(state.coef), intercept: state.intercept, objective: state.objective }
+  })
   const r = runAlgorithm(tracked.algorithm, { ...runOf(options), maxSteps: options.maxIter ?? 100 })
   return {
     coef: r.state.coef,

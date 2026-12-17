@@ -52,7 +52,7 @@ export const exemptions: ObservableExemptions = {
     ['mmEstimator', 3, 0, 2, 1],
     ['sEstimator', 1, 0, 2, 1],
     ['multiTaskRidge', 3, 0, 0, 1],
-    ['multinomial', 3, 0, 1, 1],
+    ['multinomial', 3, 0, 1, 3],
     ['kernelPerceptron', 1, 0, 1, 1],
     ['passiveAggressive', 2, 0, 1, 1],
     ['passiveAggressiveRegressor', 2, 0, 1, 1],
