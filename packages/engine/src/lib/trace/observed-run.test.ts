@@ -7,13 +7,14 @@ import { policies, tracePolicy } from './policy.ts'
 import {
   type ChannelTable,
   type CountSteps,
+  onceChannel,
   type Stepped,
   stepChannel,
   stepChannels,
   type TensorSteps,
   valueTypes,
 } from './shapes.ts'
-import { recorder } from './tracer.ts'
+import { type Recorder, recorder } from './tracer.ts'
 
 interface Count {
   readonly n: CountSteps
@@ -78,6 +79,48 @@ describe('observedRun', () => {
       { a: 0, b: -0 },
       { a: 1, b: -1 },
     ])
+  })
+
+  it('writes what is reported once at the end, only when it is chosen or asked for', () => {
+    type Total = { readonly n: CountSteps; readonly total: number; readonly other: number }
+    const channels: ChannelTable<Total> = {
+      n: stepChannels.integer('the count'),
+      total: onceChannel('the sum of the counts', valueTypes.integer()),
+      other: onceChannel('a second report', valueTypes.integer()),
+    }
+    let computed = 0
+    const summing: Algorithm<number, keyof Total> = {
+      name: 'summing',
+      config: {},
+      init: () => 0,
+      step: (s, ctx) => {
+        ctx.log('n', s)
+        return s + 1
+      },
+      conclude: (s, ctx) => {
+        if (ctx.wants('total')) computed++
+        ctx.log('total', (s * (s - 1)) / 2)
+        ctx.log('other', -1)
+      },
+    }
+    const names = (tape: Recorder) => tape.events.flatMap((e) => (e.type === 'metric' ? [e.name] : []))
+    const tape = recorder()
+    const out = observedRun(summing, channels, { total: true }, { maxSteps: 4, tracer: tape })
+    expect([out.observed.total, computed]).toEqual([6, 1])
+    expect(names(tape)).toContain('total')
+    expect(names(tape)).not.toContain('other')
+    expect(tape.events.at(-1)?.type).toBe('end')
+    // Not chosen: `conclude` is asked and finds nothing wanted.
+    expect(observedRun(summing, channels, { n: true }, { maxSteps: 4 }).observed.n.values.shape).toEqual([4])
+    expect(computed).toBe(1)
+    // Nothing chosen: it is not called, and a bare run calls it only when asked to.
+    const bare = recorder()
+    observedRun(summing, channels, {}, { maxSteps: 4, tracer: bare })
+    expect(names(bare)).not.toContain('total')
+    const asked = recorder()
+    runAlgorithm(summing, { maxSteps: 4, tracer: asked, conclude: (path) => path === 'other' })
+    expect(names(asked)).toContain('other')
+    expect(names(asked)).not.toContain('total')
   })
 
   it('ends and returns as runAlgorithm does', () => {

@@ -276,6 +276,12 @@ export interface RunOptions {
   readonly parent?: RunHandle
   /** Start from a stored state at a step instead of `init` (used by resume and seek). */
   readonly start?: { readonly state: unknown; readonly step: number; readonly serialised?: boolean }
+  /**
+   * Call the algorithm's `conclude` as the run ends, before its `end` event, as a session does, so what is reported once
+   * per run is on the tape. `true`: whatever the policy records. A function: only the paths it accepts. Default
+   * `false`. Read by {@link runAlgorithm} alone.
+   */
+  readonly conclude?: boolean | ((path: string) => boolean)
 }
 
 /** The outcome of {@link runAlgorithm}. */
@@ -405,6 +411,26 @@ function stepper<S>(
   }
 }
 
+/** What an algorithm reports once, for the paths accepted, into a run that is about to end. */
+function concludeRun<S>(
+  run: RunHandle,
+  algorithm: Algorithm<S>,
+  state: S,
+  t: number,
+  accepted: true | ((path: string) => boolean),
+): void {
+  if (!run.enabled || algorithm.conclude === undefined) return
+  const logs = defaultLogContext(run, t)
+  const accepts = accepted === true ? () => true : accepted
+  algorithm.conclude(state, {
+    t,
+    wants: (path) => accepts(path) && logs.wants(path),
+    log: (path, value) => {
+      if (accepts(path)) logs.log(path, value)
+    },
+  })
+}
+
 /**
  * Run an {@link Algorithm}, recording a traced run.
  *
@@ -477,7 +503,10 @@ export function runAlgorithm<S>(algorithm: Algorithm<S>, options: RunOptions): R
       t += 1
       status = steps.verdict(state, t)
     }
-    closeRun(run, algorithm, state, t, status, steps.close(state, t), t0 + options.maxSteps)
+    const summary = steps.close(state, t)
+    if (options.conclude !== undefined && options.conclude !== false)
+      concludeRun(run, algorithm, state, t, options.conclude)
+    closeRun(run, algorithm, state, t, status, summary, t0 + options.maxSteps)
   } catch (error) {
     failRun(run, t, error)
     throw error

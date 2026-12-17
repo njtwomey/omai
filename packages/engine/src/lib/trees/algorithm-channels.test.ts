@@ -1,7 +1,9 @@
+import { describe, expect, it } from 'vitest'
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
 import type { LearnData } from '../learn/index.ts'
 import { key, normal } from '../random/index.ts'
 import { arange, greater, mod, mul, reshape, stack, toArray, toFlat } from '../tensor/index.ts'
+import { observedRun, policies, readChannel, recorder, runAlgorithm } from '../trace/index.ts'
 import { bayesGrowChannels } from './bayesian/grow.ts'
 import { treeSamplerChannels } from './bayesian/sampler.ts'
 import { streamChannels } from './bayesian/stream.ts'
@@ -95,3 +97,13 @@ describeAlgorithmChannels([
   algorithmRow(() => trees.treeSampler(space), treeSamplerChannels, 30),
   algorithmRow(() => trees.streamAlgorithm(stream, { batch: 2 }), streamChannels, 30),
 ])
+
+describe('the split search of a grower', () => {
+  it('is given by observedRun, the same as by a run that concludes by hand', () => {
+    const algorithm = grower(true)
+    const out = observedRun(algorithm, TREE_GROW, { 'tree/search': true }, { maxSteps: 100 })
+    const tape = recorder()
+    runAlgorithm(grower(true), { maxSteps: 100, tracer: tape, policy: policies.debug, conclude: true })
+    expect(out.observed['tree/search']).toEqual(readChannel(tape.run(), TREE_GROW, 'tree/search'))
+  })
+})
