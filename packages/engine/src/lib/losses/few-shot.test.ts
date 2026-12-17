@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { grad } from '../autodiff/index.ts'
-import { item, sum, tensor, toArray, toFlat, type Value } from '../tensor/index.ts'
-import { classPrototypes, prototypeDistances, prototypeLogits, prototypicalLoss } from './few-shot.ts'
+import { checkPrimitive, grad } from '../autodiff/index.ts'
+import { item, sum, type Tensor, tensor, toArray, toFlat, type Value } from '../tensor/index.ts'
+import {
+  classPrototypes,
+  matchingLoss,
+  matchingPrediction,
+  prototypeDistances,
+  prototypeLogits,
+  prototypicalLoss,
+} from './few-shot.ts'
 
 const flat = (v: unknown): number[] => Array.from(toFlat(v as Value))
 const close = (actual: readonly number[], expected: readonly number[], digits = 10): void => {
@@ -169,5 +176,57 @@ describe('prototypeLogits and prototypicalLoss', () => {
     )
     expect(tight).toBeLessThan(0.01)
     expect(mixed).toBeGreaterThan(5)
+  })
+})
+
+describe('matching networks', () => {
+  const support = [
+    [1, 0],
+    [0.8, 0.6],
+    [0, 1],
+    [-1, 0.2],
+    [0.3, -1],
+  ]
+  const labels = [2, 0, 1, 0, 1]
+  const queries = [
+    [0.9, 0.1],
+    [-0.5, -0.5],
+  ]
+  const cos = (a: number[], b: number[]) =>
+    ((a[0] as number) * (b[0] as number) + (a[1] as number) * (b[1] as number)) / (Math.hypot(...a) * Math.hypot(...b))
+  const byHand = queries.map((q) => {
+    const weights = support.map((s) => Math.exp(4 * cos(q, s)))
+    const total = weights.reduce((t, w) => t + w, 0)
+    const attention = weights.map((w) => w / total)
+    const classes = [0, 1, 2].map((c) => attention.reduce((t, a, j) => t + (labels[j] === c ? a : 0), 0))
+    return { attention, classes }
+  })
+
+  it('attends to the support rows by scaled cosine and gathers the weight by class', () => {
+    const found = matchingPrediction(support, labels, 3, queries, { scale: 4 })
+    close(
+      flat(found.attention),
+      byHand.flatMap((r) => r.attention),
+    )
+    close(
+      flat(found.logProbabilities),
+      byHand.flatMap((r) => r.classes.map(Math.log)),
+    )
+  })
+
+  it('has the loss of the class probabilities, with the gradient finite differences give', () => {
+    const truth = [2, 1]
+    const loss = (q: Value) => matchingLoss(support, labels, 3, q, { scale: 4, labels: truth })
+    const expected = -(Math.log(byHand[0]?.classes[2] as number) + Math.log(byHand[1]?.classes[1] as number)) / 2
+    expect(item(loss(tensor(queries)) as Tensor)).toBeCloseTo(expected, 12)
+    expect(checkPrimitive(loss, [tensor(queries)]).failures).toEqual([])
+    expect(
+      checkPrimitive((s: Value) => matchingLoss(s, labels, 3, queries, { labels: truth }), [tensor(support)]).failures,
+    ).toEqual([])
+  })
+
+  it('asks for a label for each support row and for blocks of queries without labels', () => {
+    expect(() => matchingPrediction(support, [0, 1], 2, queries)).toThrow(/one label/)
+    expect(() => matchingLoss(support, labels, 3, queries)).toThrow(/class blocks/)
   })
 })

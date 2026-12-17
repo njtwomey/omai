@@ -585,6 +585,12 @@ export const cases: readonly ObservableCase[] = [
     { steps: 6, skip: noStop('a fixed number of steps: nothing is tested') },
   ),
   estimatorCase(
+    'fewShotNetwork',
+    () => Learn.fewShotNetwork({ code: 3, hidden: [4], steps: 6, shots: 2, queries: 2 }),
+    { x: xCls3, y: yCls3 },
+    { steps: 6, skip: noStop('a fixed number of episodes: nothing is tested') },
+  ),
+  estimatorCase(
     'dualEncoder',
     () => Learn.dualEncoder({ code: 3, steps: 6, batchSize: 8 }),
     { x: xReg, y: yMulti },

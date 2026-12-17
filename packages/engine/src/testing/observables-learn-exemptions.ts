@@ -257,6 +257,7 @@ export const exemptions: ObservableExemptions = {
     ['simclr', 2, 0, 18, 2],
     ['byol', 2, 0, 28, 2],
     ['metricEncoder', 4, 0, 2, 1],
+    ['fewShotNetwork', 2, 0, 6, 1],
     ['dualEncoder', 4, 0, 2, 1],
     ['semiSupervisedClassifier', 2, 0, 2, 1],
     ['gcnClassifier', 1, 0, 3, 1],

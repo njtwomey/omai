@@ -3738,7 +3738,8 @@ share a concept they share a definition but not a name.
   weighted risk, over the same `EnvironmentBatch`es).
 - `few-shot.ts`: the loss of prototypical networks (Snell et al.): `classPrototypes` (the class means of an embedded support
   set), `prototypeDistances` (squared Euclidean or cosine), `prototypeLogits` (minus the scaled distances) and
-  `prototypicalLoss` (their cross-entropy against the queries' classes, differentiable in both embeddings).
+  `prototypicalLoss` (their cross-entropy against the queries' classes, differentiable in both embeddings); for matching
+  networks (Vinyals et al.), `matchingPrediction` (attention over the support rows, gathered by class) and `matchingLoss`.
 - `metric-learning.ts`: `mineTriplets` (all, batch-hard, semi-hard), `tripletViolations`, `minedTripletLoss`, the
   proxy losses `proxyNca` and `proxyAnchor`, and `classBalancedBatch` (several rows of each of several classes).
 - `preference.ts`: preference objectives on response log-probabilities: `bradleyTerry` (reward-model pairwise loss with a
@@ -4853,6 +4854,10 @@ modAL for active learning, diffprivlib and opacus for privacy
 - `dual-encoder.ts`: `dualEncoder`, projection heads over the features of two frozen towers, with the table
   `dualLosses` (CLIP, SigLIP) and a learnt sharpness. Channels `dual/...` (loss, scale, recall both ways, cosines of
   pairs and non-pairs, codes).
+- `few-shot-network.ts`: `fewShotNetwork`, an embedding trained by episodes to tell new classes apart from a few
+  examples, with the table `fewShotMethods` (prototypical and matching networks) and the verbs `classify` and
+  `evaluate`. Channels `fewshot/...` (loss and accuracy of each episode, its classes, codes, probabilities, class
+  means or attention).
 - `views.ts`: `viewMakers`, the table of what two views of a row are: `tabular` (entries swapped for values the same
   column takes elsewhere, after SCARF) and `image` (small rotations, shifts and shears, noise and brightness).
 - `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix with a few nodes
