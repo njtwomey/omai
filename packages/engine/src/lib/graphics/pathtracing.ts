@@ -7,7 +7,21 @@
 
 import { type Json, OmaiError, type Vec3 } from '../base/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../trace/index.ts'
 import { basis3, check3, dot3, madd3, mul3, normalise3, reflect3, refract3, scale3 } from './_vec3.ts'
 import { pixelRay, type Ray, type RenderCamera } from './camera.ts'
 import { lightSamples } from './lights.ts'
@@ -186,6 +200,30 @@ export interface PathTracerState {
   readonly sumSquares: Float64Array
 }
 
+/** What {@link pathTracerAlgorithm} writes. */
+export interface PathTracerChannels {
+  readonly samples: CountSteps
+  readonly meanRadiance: RealSteps
+  readonly standardError: RealSteps
+  readonly image: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link pathTracerAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pathTracerChannels } from 'omai-engine/graphics'
+ * Object.keys(pathTracerChannels) // => ['samples', 'meanRadiance', 'standardError', 'image']
+ * ```
+ */
+export const pathTracerChannels: ChannelTable<PathTracerChannels> = {
+  samples: stepChannels.integer('samples per pixel so far'),
+  meanRadiance: stepChannels.real('mean radiance over pixels and channels'),
+  standardError: stepChannels.real('mean standard error of the pixel means (all channels)'),
+  image: stepChannel('the mean radiance per pixel', valueTypes.float64([4, 4, 3])),
+}
+
 /**
  * A small path tracer as a traced {@link Algorithm}, one step per sample of every pixel: each path starts at the camera
  * (jittered within its pixel), adds the emission of what it hits and next-event estimates of the scene's lights at
@@ -216,7 +254,7 @@ export function pathTracerAlgorithm(
   width: number,
   height: number,
   options: PathTraceOptions = {},
-): Algorithm<PathTracerState> {
+): Algorithm<PathTracerState, keyof PathTracerChannels> {
   const samples = options.samples ?? 16
   const maxBounces = options.maxBounces ?? 4
   if (!(Number.isInteger(samples) && samples >= 1 && Number.isInteger(maxBounces) && maxBounces >= 0)) {
@@ -232,11 +270,13 @@ export function pathTracerAlgorithm(
     config: { width, height, samples, maxBounces, jitter: options.jitter !== false } as Json,
     schema: channels({
       metrics: {
-        samples: { description: 'samples per pixel so far' },
-        meanRadiance: { description: 'mean radiance over pixels and channels' },
-        standardError: { description: 'mean standard error of the pixel means (all channels)' },
+        samples: { description: pathTracerChannels.samples.description },
+        meanRadiance: { description: pathTracerChannels.meanRadiance.description },
+        standardError: { description: pathTracerChannels.standardError.description },
       },
-      tensors: { image: { role: 'state', description: 'the mean radiance per pixel', shape: [height, width, 3] } },
+      tensors: {
+        image: { role: 'state', description: pathTracerChannels.image.description, shape: [height, width, 3] },
+      },
     }),
     init: () => ({ samples: 0, sum: new Float64Array(3 * n), sumSquares: new Float64Array(3 * n) }),
     step: (state, ctx) => {
@@ -274,7 +314,7 @@ export function pathTracerAlgorithm(
       if (status === 'diverged') return 'a pixel is not finite'
       return state.samples >= samples ? `took all ${samples} samples per pixel` : undefined
     },
-    observe: (state) => {
+    observe: (state): ObservationOf<PathTracerChannels> => {
       const m = Math.max(1, state.samples)
       let total = 0
       let se = 0

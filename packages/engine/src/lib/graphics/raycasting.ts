@@ -8,7 +8,21 @@
 import { type Json, OmaiError, type Vec3 } from '../base/index.ts'
 import { circle, line, palettes, parsePaint, polygon, rect, type Scene, type SceneNode, scene } from '../scene/index.ts'
 import { concreteOrThrow, fromStorage } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../trace/index.ts'
 import { cellIndex, hasWall, type Pose, terrainOf, toScene, type World } from '../worlds/index.ts'
 import { type FloatImage, floatImage, sampleNearest } from './textures.ts'
 import { srgbToLinear } from './tonemapping.ts'
@@ -246,6 +260,36 @@ function settings(w: World, options: RaycastOptions) {
   }
 }
 
+/** One record of the `hit` channel. */
+export type WallHit = { readonly column: number; readonly cell: number; readonly side: string }
+
+/** What {@link raycastAlgorithm} writes. */
+export interface RaycastChannels {
+  readonly distance: RealSteps
+  readonly perpendicular: RealSteps
+  readonly cells: CountSteps
+  readonly hit: Stepped<readonly WallHit[]>
+}
+
+/**
+ * The channels of {@link raycastAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { raycastChannels } from 'omai-engine/graphics'
+ * Object.keys(raycastChannels) // => ['distance', 'perpendicular', 'cells', 'hit']
+ * ```
+ */
+export const raycastChannels: ChannelTable<RaycastChannels> = {
+  distance: stepChannels.real('Euclidean distance to the wall hit by this column'),
+  perpendicular: stepChannels.real('fish-eye corrected distance'),
+  cells: stepChannels.integer('cells visited by the DDA'),
+  hit: stepChannel(
+    'the wall a column ray hit',
+    valueTypes.record({ column: valueTypes.integer(), cell: valueTypes.integer(), side: valueTypes.text() }),
+  ),
+}
+
 /**
  * Column ray casting as a traced {@link Algorithm}, one step per screen column: cast the column's ray with
  * {@link ddaCast}, correct the fish-eye, and project the wall slice (`top = h/2 - f (1 - eye) / d`,
@@ -267,7 +311,11 @@ function settings(w: World, options: RaycastOptions) {
  * runAlgorithm(a, { maxSteps: 100 }).steps // => 8
  * ```
  */
-export function raycastAlgorithm(w: World, pose: Pose, options: RaycastOptions = {}): Algorithm<RaycastState> {
+export function raycastAlgorithm(
+  w: World,
+  pose: Pose,
+  options: RaycastOptions = {},
+): Algorithm<RaycastState, keyof RaycastChannels> {
   const st = settings(w, options)
   const angles = columnAngles(pose.heading, st.width, st.fov)
   return {
@@ -275,13 +323,13 @@ export function raycastAlgorithm(w: World, pose: Pose, options: RaycastOptions =
     config: { width: st.width, height: st.height, fov: st.fov, x: pose.x, y: pose.y, heading: pose.heading } as Json,
     schema: channels({
       metrics: {
-        distance: { description: 'Euclidean distance to the wall hit by this column' },
-        perpendicular: { description: 'fish-eye corrected distance' },
-        cells: { description: 'cells visited by the DDA' },
+        distance: { description: raycastChannels.distance.description },
+        perpendicular: { description: raycastChannels.perpendicular.description },
+        cells: { description: raycastChannels.cells.description },
       },
       messages: {
         hit: {
-          description: 'the wall a column ray hit',
+          description: raycastChannels.hit.description,
           payload: { column: 'number', cell: 'number', side: 'string' },
         },
       },
@@ -307,7 +355,7 @@ export function raycastAlgorithm(w: World, pose: Pose, options: RaycastOptions =
       if (status === 'diverged') return 'the view direction is not finite, so no ray can hit'
       return s.columns.length >= st.width ? `cast all ${st.width} columns` : undefined
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<RaycastChannels> => {
       const c = s.columns[s.columns.length - 1]
       if (c === undefined) return {}
       return {
