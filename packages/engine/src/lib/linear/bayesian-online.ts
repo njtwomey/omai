@@ -24,17 +24,13 @@ import { bool, dict, real } from '../space/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   derived,
-  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
-  stepChannels,
-  type TensorSteps,
   tensor,
   withContract,
 } from '../trace/index.ts'
@@ -111,34 +107,6 @@ function rowsOf(data: LearnData, intercept: boolean, who: string): { phi: number
     return intercept ? [1, ...row] : row
   })
   return { phi, y }
-}
-
-/** What {@link bayesianOnlineAlgorithm} writes. */
-export interface BayesianOnlineChannels {
-  readonly 'blr/log-evidence': RealSteps
-  readonly 'blr/surprise': RealSteps
-  readonly 'blr/predictive-std': RealSteps
-  readonly 'blr/mean': TensorSteps<'float64'>
-  readonly 'blr/covariance': TensorSteps<'float64'>
-  readonly 'blr/observation': TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link bayesianOnlineAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { bayesianOnlineChannels } from 'omai-engine/linear'
- * Object.keys(bayesianOnlineChannels).length // => 6
- * ```
- */
-export const bayesianOnlineChannels: ChannelTable<BayesianOnlineChannels> = {
-  'blr/log-evidence': stepChannels.real(bayesianOnlineContract['blr/log-evidence'].description, 'higher'),
-  'blr/surprise': stepChannels.real(bayesianOnlineContract['blr/surprise'].description, 'lower'),
-  'blr/predictive-std': stepChannels.real(bayesianOnlineContract['blr/predictive-std'].description),
-  'blr/mean': stepChannels.float64(bayesianOnlineContract['blr/mean'].description, 'weights'),
-  'blr/covariance': stepChannels.float64(bayesianOnlineContract['blr/covariance'].description, 'weights', 'weights'),
-  'blr/observation': stepChannels.float64(bayesianOnlineContract['blr/observation'].description, 'basis functions + 1'),
 }
 
 /**

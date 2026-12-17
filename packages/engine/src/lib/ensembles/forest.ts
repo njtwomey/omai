@@ -26,9 +26,7 @@ import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, stack, type Tensor, type TensorLike, take, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
   type Contract,
-  type CountSteps,
   channelSources,
   channels,
   channelWriter,
@@ -36,7 +34,6 @@ import {
   derived,
   stateFromJson,
   stateToJson,
-  stepChannels,
   withContract,
 } from '../trace/index.ts'
 import type { Criterion, RegressionCriterion } from '../trees/criteria.ts'
@@ -626,26 +623,6 @@ export type EmbeddingEstimator = ObservableEstimator<
   EmbeddingFitChannels,
   LeavesChannels
 >
-
-/** What {@link randomTreesEmbeddingAlgorithm} writes. */
-export interface RandomTreesEmbeddingChannels {
-  readonly 'ensemble/member': CountSteps
-  readonly 'ensemble/leaves': CountSteps
-}
-
-/**
- * The channels of {@link randomTreesEmbeddingAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { randomTreesEmbeddingChannels } from 'omai-engine/ensembles'
- * Object.keys(randomTreesEmbeddingChannels) // => ['ensemble/member', 'ensemble/leaves']
- * ```
- */
-export const randomTreesEmbeddingChannels: ChannelTable<RandomTreesEmbeddingChannels> = {
-  'ensemble/member': stepChannels.integer('trees so far'),
-  'ensemble/leaves': stepChannels.integer('leaves in all the trees so far (the embedding’s width)'),
-}
 
 /**
  * The random trees embedding as an algorithm: one totally random tree per step, grown on uniformly random targets with

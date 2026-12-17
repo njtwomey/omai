@@ -24,7 +24,7 @@ import {
 } from '../tensor/index.ts'
 import { ardChannels } from './ard.ts'
 import { bayesianLinearChannels, maximiseEvidenceChannels } from './bayesian.ts'
-import { bayesianOnlineChannels } from './bayesian-online.ts'
+import { BAYESIAN_ONLINE_FIT } from './channels.ts'
 import { expectileChannels } from './expectile.ts'
 import { glsarChannels } from './gls.ts'
 import { groupLassoChannels, multiTaskLassoChannels } from './group-lasso.ts'
@@ -83,7 +83,7 @@ describeAlgorithmChannels([
   algorithmRow(() => Lin.ardAlgorithm(Lin.designOf(regression, 'ardAlgorithm')), ardChannels, 60),
   algorithmRow(
     () => Lin.bayesianOnlineAlgorithm(regressionOne, { alpha: 1, beta: 100, intercept: true }),
-    bayesianOnlineChannels,
+    BAYESIAN_ONLINE_FIT,
     40,
   ),
   algorithmRow(
