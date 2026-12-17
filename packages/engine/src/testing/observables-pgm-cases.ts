@@ -6,6 +6,7 @@
  * is not one. Not part of the public API: `lib/pgm/observables.test.ts` reads it, with the exemptions beside it.
  */
 
+import { parallel } from '../lib/data/index.ts'
 import { adam } from '../lib/optim/index.ts'
 import * as pgm from '../lib/pgm/index.ts'
 import { key, normal } from '../lib/random/index.ts'
@@ -416,6 +417,18 @@ export const cases: readonly ObservableCase[] = [
           'a count in one call: the one-call base writes its channels to fitted.run, nothing to the tracer (O-F04)',
       },
     },
+  ),
+
+  estimatorCase(
+    'wordAligner',
+    () => pgm.wordAligner({ iterations: 6, warmup: 3 }),
+    pgm.alignmentData(
+      parallel(
+        ['the cat sleeps', 'the dog sleeps', 'the dog sees the cat', 'a cat'],
+        ['le chat dort', 'le chien dort', 'le chien voit le chat', 'un chat'],
+      ),
+    ),
+    { steps: 9 },
   ),
 
   pathCase('eliminationOrder', (tracer, policy) =>

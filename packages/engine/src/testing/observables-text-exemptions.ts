@@ -13,6 +13,7 @@ export const exemptions: ObservableExemptions = {
     ['topKFuzzyAlgorithm', 0, 0, 0, 1],
     ['indexingAlgorithm', 0, 0, 0, 0],
     ['pcfgEmAlgorithm', 2, 0, 0, 0],
+    ['wordAlignmentAlgorithm', 3, 0, 4, 0],
     ['dpAlgorithm', 0, 0, 1, 0],
     ['dpAlgorithm:lcs', 0, 0, 2, 0],
     ['dpAlgorithm:sellers', 0, 0, 1, 0],

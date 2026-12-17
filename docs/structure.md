@@ -2627,6 +2627,9 @@ jellyfish, Biopython, pyphen
 - `alignment.ts`: Needleman-Wunsch and Smith-Waterman with linear or affine (Gotoh) gaps, alignment scoring and
   formatting.
 - `phonetic.ts`: Soundex and Metaphone (jellyfish's).
+- `word-alignment.ts`: IBM Models 1 and 2 (Brown et al. 1993) by EM: `wordAlignmentAlgorithm` (Model 2 starts from
+  `warmup` iterations of Model 1; alignments, link probabilities and tables on the tape at every step),
+  `fitWordAlignment`, `alignWords`, `translationsOf`, `bestLinks`. Oracle: nltk's `IBMModel1` and `IBMModel2`.
 - `approximate-search.ts`: approximate string search: q-gram indexes with count filtering, BK-trees, tries with fuzzy
   lookup, Sellers' approximate substring matching, top-k fuzzy matches with traced candidate pruning.
 - `fingerprinting.ts`: Rabin-Karp rolling hashes and search, winnowing (MOSS), SimHash, MinHash signatures (datasketch's
@@ -3470,6 +3473,10 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
   smoothing (nltk's trainer with a Lidstone estimator), unknown words read by their class or by the smoothing alone,
   Viterbi and marginals; `transitions: false` is the most-frequent-tag baseline. Channels: the initial and transition
   tables and tag counts at the fit; emissions, marginals, sentence log-likelihood and new words at a query.
+- `structured/word-aligner.ts`: `wordAligner`, IBM Model 1 or 2 of `text/word-alignment.ts` as an estimator over
+  parallel sentences (`alignmentData`): EM one iteration a step, so a session can be stopped anywhere; channels at
+  every iteration for the likelihood, the change, each target word's best link and link probabilities, and the
+  translation and position tables; the fitted value aligns new pairs and lists a word's likeliest translations.
 - `structured/decoding.ts`: `allowedTransitions(labels, scheme)` (BIO, IOB2, IOB1, BIOES, BILOU, BMES as AllenNLP),
   `crfDecodeConstrained`, `crfNBest`, `crfPosteriorDecode` (maximum expected accuracy under constraints) and `crfSample`.
 - `models/plates.ts`: plate notation and template models, grounding against plate elements and relations, grounded
@@ -3685,7 +3692,8 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
   ROUGE-L and ROUGE-Lsum (rouge-score; `stem: true` is rouge-score's `use_stemmer`, nltk's Porter from `text/stem.ts`,
   or a stemmer can be supplied); SQuAD exact match and token F1; BERTScore from embeddings (idf weights, baseline
   rescaling); perplexity; distinct-n. The edit alignment, LCS and n-gram counts come from `text/similarity.ts` and
-  `text/shingles.ts`; private `_ter.ts`.
+  `text/shingles.ts`; private `_ter.ts`. Also the alignment error rate of word alignments against known links
+  (`alignmentErrorRate`, `alignmentPairs`; nltk's `alignment_error_rate`).
 - `latent.ts`: latent-factor data with the factors as truth: `mixedSources` (non-Gaussian sources and their mixing
   matrix, for ICA), `twoViews` (shared latent signals in two views, plus private factors with loading directions of their own and a
   scale, `mixing: 'linear' | 'mlp'`; truth: shared and private factors, loadings, and for linear mixing the population
@@ -9097,6 +9105,8 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   and satisfaction and the continuation probability as truth.
 - `tagged-english.ts`: `taggedEnglish`, 210 short English sentences written and tagged by hand (universal parts of
   speech or BIO names, 170 to learn from and 40 held out; payload in `_data/tagged-english.data.ts`).
+- `translation.ts`: `translationPairs`, English and French sentences from a small grammar (adjectives after the noun,
+  two-word negation, an article before mass nouns), with the true word alignment of every pair.
 - `corpus.ts`: toy and topic corpora with true topics (`naiveBayesCorpus`, `topicCorpus` with Dirichlet or bars
   topics), drifting topics (`driftingTopics`), worked-example corpora (`workedExampleCorpus`: Deerwester's LSA
   titles, the IR book's Caesar passages), `nurseryRhymes`, Tiny Shakespeare (`tinyShakespeare`, remote), near-duplicate

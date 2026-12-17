@@ -159,6 +159,7 @@ import {
 } from './timeseries.ts'
 import { loggedBandit, offlineMdp } from './trajectories.ts'
 import { plantedTransactions } from './transactions.ts'
+import { translationPairs } from './translation.ts'
 import { uciEntries } from './uci.ts'
 import {
   clusterAssumption,
@@ -312,6 +313,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   taggedCorpus,
   topicCorpus,
   toeplitzCovarianceData,
+  translationPairs,
   torus,
   toySuperposition,
   treatmentEffects,
@@ -491,6 +493,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['topicCorpus', 'Topic corpus (LDA)'],
     ['taggedCorpus', 'Tagged corpus (tag HMM)'],
     ['typoPairs', 'Typos and intended words'],
+    ['translationPairs', 'English and French sentences (alignments known)'],
     ['plantedTransactions', 'Baskets with planted itemsets'],
   ]),
   ...g('sequence', [

@@ -2597,6 +2597,14 @@
       "cases": 4
     },
     {
+      "fixture": "metrics/alignment_error.json",
+      "source": "oracle/cases/metrics/alignment_error.py",
+      "reference": {
+        "nltk": "3.10.4"
+      },
+      "cases": 3
+    },
+    {
       "fixture": "metrics/audio.json",
       "source": "oracle/cases/metrics/audio.py",
       "reference": {
@@ -5622,6 +5630,14 @@
         "nltk": "3.10.4"
       },
       "cases": 70
+    },
+    {
+      "fixture": "text/word_alignment.json",
+      "source": "oracle/cases/text/word_alignment.py",
+      "reference": {
+        "nltk": "3.10.4"
+      },
+      "cases": 8
     },
     {
       "fixture": "timeseries/acf.json",
