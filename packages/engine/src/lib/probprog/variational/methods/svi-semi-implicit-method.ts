@@ -6,20 +6,15 @@
  * the landing, which drops a term of the gradient that the density of a mixture needs.
  */
 
-import type { Config } from '../../../trace/index.ts'
-import type { MethodModel, ModelAnalysis } from '../../inference/_support.ts'
-import type { InferenceMethod } from '../../inference/method.ts'
-import type { SviState } from '../engines/svi.ts'
+import type { MethodModel } from '../../inference/_support.ts'
 import { exposeKnobs } from '../registry/define.ts'
 import { estimators } from '../registry/estimators.ts'
 import {
+  type VariationalMethod,
   type VariationalOptions,
-  type VariationalPath,
   type VariationalSpec,
   variationalMethod,
 } from './variational-method.ts'
-
-type Made = InferenceMethod<SviState, Config, VariationalPath, ModelAnalysis>
 
 /**
  * The spec of `svi-semi-implicit`: the semi-implicit guide, the `trace` estimator and its particles (default 4).
@@ -59,6 +54,6 @@ export const semiImplicitSpec: VariationalSpec = {
  * session(semiImplicitSviMethod(model), { steps: 10, mode: 'eager' }).status // => 'completed'
  * ```
  */
-export function semiImplicitSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function semiImplicitSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, semiImplicitSpec, options)
 }

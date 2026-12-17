@@ -45,12 +45,12 @@ import {
 import {
   type Algorithm,
   type Contract,
-  contractSchema,
   defineContract,
   runAlgorithm,
   scalar,
   tensor as tensorSource,
 } from '../trace/index.ts'
+import { solverFitSchema } from './_schema.ts'
 
 /** An atom over variables: a predicate and its arguments. */
 export interface DilpAtom {
@@ -524,16 +524,17 @@ export function diffIlpAlgorithm(
   } = {},
 ): Algorithm<unknown, DilpPath> {
   const problem = ilp.problem(options.l2 === undefined ? {} : { l2: options.l2 })
+  const solver = options.solver ?? smoothSolverConfig({ kind: 'lbfgs', gradTol: 1e-7 })
   const inner = loggedSolver<'dilp/probabilities' | 'dilp/accuracy'>(
     options.start === undefined ? problem : { ...problem, x0: [...options.start] },
-    options.solver ?? smoothSolverConfig({ kind: 'lbfgs', gradTol: 1e-7 }),
+    solver,
     options.key ?? makeKey(0),
     (x, ctx) => {
       ctx.log('dilp/probabilities', x)
       if (ctx.wants('dilp/accuracy')) ctx.log('dilp/accuracy', ilp.accuracy(ilp.extract(Array.from(x)).clauses))
     },
   )
-  return { ...inner, schema: contractSchema(dilpContract) }
+  return { ...inner, schema: solverFitSchema(dilpContract, solver) }
 }
 
 /** A learned program. */

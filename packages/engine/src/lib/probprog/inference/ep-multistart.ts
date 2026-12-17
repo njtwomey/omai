@@ -22,13 +22,19 @@ import { bool, choice, type DictSpace, dict, int, real } from '../../space/index
 import { add, mul, oneHot, sliceAxis, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
+  channelSources,
   defineContract,
   derived,
   Log,
+  type ObservableMethod,
+  observableMethod,
+  type RealSteps,
   runAlgorithm,
-  scalar,
+  stepChannels,
 } from '../../trace/index.ts'
 import { factorGraphPosterior } from '../model/factor-graph/readback.ts'
 import { factorGraphVerdict } from '../model/factor-graph/verdict.ts'
@@ -322,6 +328,19 @@ function relabelMessages(
   })
 }
 
+/** What an EP multi-start can report, a value per EP run. */
+export interface EpMultiStartChannels {
+  readonly 'ep-multistart/starts': CountSteps
+  readonly 'ep-multistart/modes': CountSteps
+  readonly 'ep-multistart/logEvidence': RealSteps
+}
+
+const multiStartChannels: ChannelTable<EpMultiStartChannels> = {
+  'ep-multistart/starts': stepChannels.integer('EP runs made so far'),
+  'ep-multistart/modes': stepChannels.integer('the distinct fixed points found so far'),
+  'ep-multistart/logEvidence': stepChannels.real("the log sum of the modes' EP evidence"),
+}
+
 /**
  * Expectation propagation from many starts, the distinct fixed points weighted by their evidence: the answer for a model whose
  * posterior over discrete structure has several modes (a regime that is hardly visited, the labels of mixture components), where
@@ -367,7 +386,7 @@ function relabelMessages(
 export function epMultiStartMethod(
   model: MethodModel,
   options: EpMultiStartOptions = {},
-): InferenceMethod<EpMultiStartState, Config, EpMultiStartPath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<EpMultiStartState, Config, EpMultiStartPath, ModelAnalysis>, EpMultiStartChannels> {
   const name = options.name ?? 'ep-multistart'
   const prepared: Prepared | undefined =
     typeof model === 'function'
@@ -460,7 +479,7 @@ export function epMultiStartMethod(
     })
   }
 
-  return defineInferenceMethod<EpMultiStartState, Config, EpMultiStartPath, ModelAnalysis>({
+  const method = defineInferenceMethod<EpMultiStartState, Config, EpMultiStartPath, ModelAnalysis>({
     name,
     family: 'message-passing',
     description:
@@ -471,9 +490,7 @@ export function epMultiStartMethod(
     defaults: { 'ep-multistart/starts': Log(), 'ep-multistart/modes': Log(), 'ep-multistart/logEvidence': Log() },
     contract: (config): Contract<EpMultiStartState, EpMultiStartPath> =>
       defineContract({
-        'ep-multistart/starts': scalar({ description: 'EP runs made so far' }),
-        'ep-multistart/modes': scalar({ description: 'the distinct fixed points found so far' }),
-        'ep-multistart/logEvidence': scalar({ description: "the log sum of the modes' EP evidence" }),
+        ...channelSources(multiStartChannels, { 'ep-multistart/logEvidence': { quantity: 'evidence' } }),
         'ep-multistart/snapshot': derived<EpMultiStartState>({
           cost: 'dear',
           description: 'the evidence-weighted mixture of the modes found so far as JSON',
@@ -585,10 +602,18 @@ export function epMultiStartMethod(
             ctx.log('ep-multistart/logEvidence', logSumExp(modes.map((m) => m.logEvidence)))
           return state
         },
-        done: (s) => (s.runs.length >= starts ? 'completed' : undefined),
+        done: (s) => {
+          if (s.runs.length < starts) return undefined
+          return posteriorModes(s.runs, merge, canonicalOf(s.runs, labels)).length > 0 ? 'completed' : 'failed'
+        },
+        reason: (s, _t, status) =>
+          status === 'failed'
+            ? `none of the ${s.runs.length} starts reached a fixed point with an evidence`
+            : `all ${s.runs.length} starts were run, ${s.runs.filter((r) => r.converged).length} of them converged`,
         serialise: (s) => JSON.parse(JSON.stringify(s)),
         deserialise: (j) => j as unknown as EpMultiStartState,
       }
     },
   })
+  return observableMethod(method, multiStartChannels)
 }

@@ -12,7 +12,7 @@ import { valueAndGrad } from '../autodiff/index.ts'
 import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { concreteTree } from '../nn/index.ts'
-import { adam, applyUpdates, type LearningRate } from '../optim/index.ts'
+import { adam, applyUpdates, globalNorm, type LearningRate } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import {
   add,
@@ -21,6 +21,7 @@ import {
   div,
   exp,
   fromStorage,
+  item,
   logSoftmax,
   matmul,
   mul,
@@ -37,11 +38,14 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   scalar,
   stateFromJson,
   stateToJson,
   tensor as tensorSource,
+  withContract,
 } from '../trace/index.ts'
 import type { ResidualModel, TokenRows } from './residual.ts'
 
@@ -193,11 +197,20 @@ export interface TunedLensState {
 }
 
 /** The paths of {@link tunedLensAlgorithm}. */
-export type TunedLensPath = 'lens/loss' | 'lens/layerDivergence' | 'lens/translators'
+export type TunedLensPath = 'lens/loss' | 'lens/gradNorm' | 'lens/layerDivergence' | 'lens/translators'
 
 /** What a tuned-lens run logs. */
 export const tunedLensContract: Contract<TunedLensState, TunedLensPath> = defineContract({
-  'lens/loss': scalar({ description: 'the summed KL from the final distribution over the depths', direction: 'lower' }),
+  'lens/loss': scalar({
+    description: 'the summed KL from the final distribution over the depths',
+    direction: 'lower',
+    quantity: 'objective',
+  }),
+  'lens/gradNorm': scalar({
+    description: 'the L2 norm of the gradient of the objective',
+    direction: 'lower',
+    quantity: 'stationarity',
+  }),
   'lens/layerDivergence': tensorSource({
     role: 'state',
     shape: ['depth'],
@@ -275,6 +288,7 @@ export function tunedLensAlgorithm(
     },
     step: (s, ctx) => {
       const { value, grad, aux } = vg(s.lens)
+      if (ctx.wants('lens/gradNorm')) ctx.log('lens/gradNorm', item(globalNorm(grad)))
       const { updates, state } = optimiser.update(grad, s.optimiser as unknown[], s.lens)
       const lens = applyUpdates(s.lens, updates) as TunedLens
       const total = toFlat(asTensor(value))[0] as number
@@ -284,7 +298,22 @@ export function tunedLensAlgorithm(
       if (ctx.wants('lens/translators')) ctx.log('lens/translators', stack(lens.w, 0) as Tensor)
       return { lens, optimiser: state, loss: total, layerDivergence, step: s.step + 1 }
     },
-    done: (s) => (s.step >= steps ? 'completed' : undefined),
+    done: (s) => (s.step > 0 ? divergedIfNotFinite(s.loss) : undefined) ?? (s.step >= steps ? 'completed' : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the loss is not finite' : 'every training step has been taken',
+    schema: withContract(
+      channels({
+        metrics: { loss: { description: 'the summed KL over the depths', direction: 'lower', quantity: 'objective' } },
+        tensors: {
+          layerDivergence: {
+            role: 'state',
+            shape: ['depth'],
+            description: 'the KL from the final distribution at each depth',
+          },
+        },
+      }),
+      tunedLensContract,
+    ),
     observe: (s) => ({
       metrics: { loss: s.loss },
       tensors: { layerDivergence: { role: 'state', value: s.layerDivergence } },

@@ -11,6 +11,7 @@ import { concreteOrThrow, fromStorage, promoteFloat, type Tensor, type TensorLik
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   type RunStatus,
   runAlgorithm,
@@ -19,7 +20,9 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
+import { type TraceOptions, tracingOf } from '../_trace.ts'
 import { scaleByPow2, solveKernel } from './_kernels.ts'
 import { squareSize } from './_matrix.ts'
 import { hessenbergKernel, schurEigenvalues, schurEigenvectors, schurKernel, schurScaledKernel } from './_schur.ts'
@@ -183,7 +186,7 @@ export interface EigenIterationState {
 }
 
 /** The paths the eigenvalue iterations log, as a type. */
-export type EigenIterationPath = 'eig/vector' | 'eig/value' | 'eig/residual' | 'eig/angle' | 'eig/shift'
+export type EigenIterationPath = 'eig/vector' | 'eig/value' | 'eig/residual' | 'eig/angle' | 'eig/shift' | 'eig/change'
 
 /**
  * What the eigenvalue iterations log, by path: the unit vector, the eigenvalue estimate, the residual |A x - value x|, the
@@ -195,7 +198,15 @@ export const eigenIterationContract: Contract<EigenIterationState, EigenIteratio
   'eig/residual': scalar({ description: 'the norm of A x - value x', direction: 'lower' }),
   'eig/angle': scalar({ description: 'the angle between this iterate and the last, in radians', direction: 'lower' }),
   'eig/shift': scalar({ description: 'the shift of the shifted solve (inverse and Rayleigh quotient iteration)' }),
+  'eig/change': scalar({
+    description: 'the change of the eigenvalue estimate relative to max(1, |value|), which the stop test reads',
+    quantity: 'change',
+    direction: 'lower',
+  }),
 })
+
+// Power iteration has no shift, so its runs do not declare one.
+const { 'eig/shift': _shift, ...unshiftedContract } = eigenIterationContract
 
 function logIterate(
   ctx: StepContext<EigenIterationPath>,
@@ -205,7 +216,10 @@ function logIterate(
   after: readonly number[],
   value: number,
   shift: number | undefined,
+  previous: number | null,
 ): void {
+  if (previous !== null && ctx.wants('eig/change'))
+    ctx.log('eig/change', Math.abs(value - previous) / Math.max(1, Math.abs(value)))
   if (ctx.wants('eig/vector')) ctx.log('eig/vector', Float64Array.from(after))
   if (ctx.wants('eig/value')) ctx.log('eig/value', value)
   if (ctx.wants('eig/residual')) {
@@ -217,16 +231,26 @@ function logIterate(
   if (shift !== undefined && ctx.wants('eig/shift')) ctx.log('eig/shift', shift)
 }
 
-const statusOfIteration = (s: EigenIterationState, max: number): RunStatus | undefined =>
-  s.converged ? 'converged' : s.iteration >= max ? 'completed' : undefined
+/** Whether the estimate has left the finite numbers. */
+const lost = (s: EigenIterationState): boolean => s.value !== null && !Number.isFinite(s.value)
+
+const statusOfIteration = (s: EigenIterationState, max: number): RunStatus | undefined => {
+  if (lost(s)) return 'diverged'
+  return s.converged ? 'converged' : s.iteration >= max ? 'completed' : undefined
+}
+
+const iterationReason = (status: RunStatus, max: number): string | undefined => {
+  if (status === 'diverged') return 'the eigenvalue estimate is not finite'
+  return status === 'completed' ? `maximum number of iterations (${max}) reached` : undefined
+}
 
 function iterationResult(s: EigenIterationState, converged: boolean, iterations: number): EigenIterationResult {
   return {
     value: s.value ?? Number.NaN,
     vector: fromStorage(Float64Array.from(s.x), [s.x.length], 'float64'),
     iterations,
-    converged,
-    status: converged ? 'converged' : 'completed',
+    converged: converged && !lost(s),
+    status: lost(s) ? 'diverged' : converged ? 'converged' : 'completed',
     history: s.history,
   }
 }
@@ -261,16 +285,18 @@ export function powerIterationAlgorithm(
   return {
     name: 'power-iteration',
     config: { n, tol, maxIterations: max },
+    schema: withContract(channels({}), unshiftedContract),
     init: () => ({ x: Array.from(start(n, options)), value: null, iteration: 0, history: [], converged: false }),
     step: (s, ctx) => {
       const y = dgemv(data, n, n, Float64Array.from(s.x))
       const next = dot(Float64Array.from(s.x), y)
       const x = Array.from(normalise(y))
       const converged = s.value !== null && Math.abs(next - s.value) <= tol * Math.max(1, Math.abs(next))
-      logIterate(ctx, data, n, s.x, x, next, undefined)
+      logIterate(ctx, data, n, s.x, x, next, undefined, s.value)
       return { x, value: next, iteration: s.iteration + 1, history: [...s.history, next], converged }
     },
     done: (s) => statusOfIteration(s, max),
+    reason: (_s, _t, status) => iterationReason(status, max),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as EigenIterationState,
   }
@@ -308,15 +334,17 @@ export function inverseIterationAlgorithm(
   return {
     name: 'inverse-iteration',
     config: { n, shift, tol, maxIterations: max },
+    schema: withContract(channels({}), eigenIterationContract),
     init: () => ({ x: Array.from(start(n, options)), value: null, iteration: 0, history: [], converged: false }),
     step: (s, ctx) => {
       const x = Array.from(normalise(solveKernel(shifted, Float64Array.from(s.x), n, 1)))
       const next = dot(Float64Array.from(x), dgemv(data, n, n, Float64Array.from(x)))
       const converged = s.value !== null && Math.abs(next - s.value) <= tol * Math.max(1, Math.abs(next))
-      logIterate(ctx, data, n, s.x, x, next, shift)
+      logIterate(ctx, data, n, s.x, x, next, shift, s.value)
       return { x, value: next, iteration: s.iteration + 1, history: [...s.history, next], converged }
     },
     done: (s) => statusOfIteration(s, max),
+    reason: (_s, _t, status) => iterationReason(status, max),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as EigenIterationState,
   }
@@ -350,6 +378,7 @@ export function rayleighQuotientIterationAlgorithm(
   return {
     name: 'rayleigh-quotient-iteration',
     config: { n, tol, maxIterations: max },
+    schema: withContract(channels({}), eigenIterationContract),
     init: () => {
       const x = start(n, options)
       const value = dot(x, dgemv(data, n, n, x))
@@ -364,16 +393,17 @@ export function rayleighQuotientIterationAlgorithm(
         y = solveKernel(shifted, Float64Array.from(s.x), n, 1)
       } catch {
         // The shift is an eigenvalue to working precision.
-        logIterate(ctx, data, n, s.x, s.x, value, value)
+        logIterate(ctx, data, n, s.x, s.x, value, value, value)
         return { ...s, iteration: s.iteration + 1, converged: true }
       }
       const x = Array.from(normalise(y))
       const next = dot(Float64Array.from(x), dgemv(data, n, n, Float64Array.from(x)))
       const converged = Math.abs(next - value) <= tol * Math.max(1, Math.abs(next))
-      logIterate(ctx, data, n, s.x, x, next, value)
+      logIterate(ctx, data, n, s.x, x, next, value, value)
       return { x, value: next, iteration: s.iteration + 1, history: [...s.history, next], converged }
     },
     done: (s) => statusOfIteration(s, max),
+    reason: (_s, _t, status) => iterationReason(status, max),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as EigenIterationState,
   }
@@ -385,6 +415,7 @@ export function rayleighQuotientIterationAlgorithm(
  *
  * @param a - Square matrix.
  * @param options - Iterations, tolerance on the change of the estimate, start vector or key.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The dominant eigenvalue estimate, its vector, and the history.
  * @concept eigenvalues
  * @example
@@ -393,9 +424,12 @@ export function rayleighQuotientIterationAlgorithm(
  * Math.round(powerIteration([[2, 0], [0, 1]]).value * 1e8) / 1e8 // => 2
  * ```
  */
-export function powerIteration(a: TensorLike, options: EigenIterationOptions = {}): EigenIterationResult {
+export function powerIteration(
+  a: TensorLike,
+  options: EigenIterationOptions & TraceOptions = {},
+): EigenIterationResult {
   const max = options.maxIterations ?? 1000
-  const st = runAlgorithm(powerIterationAlgorithm(a, options), { maxSteps: max }).state
+  const st = runAlgorithm(powerIterationAlgorithm(a, options), { ...tracingOf(options), maxSteps: max }).state
   return iterationResult(st, st.converged, st.history.length)
 }
 
@@ -406,6 +440,7 @@ export function powerIteration(a: TensorLike, options: EigenIterationOptions = {
  * @param a - Square matrix.
  * @param shift - The shift.
  * @param options - Iterations, tolerance, start vector or key.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The eigenvalue nearest the shift, its vector and the history.
  * @example
  * ```ts
@@ -416,10 +451,11 @@ export function powerIteration(a: TensorLike, options: EigenIterationOptions = {
 export function inverseIteration(
   a: TensorLike,
   shift: number,
-  options: EigenIterationOptions = {},
+  options: EigenIterationOptions & TraceOptions = {},
 ): EigenIterationResult {
   const max = options.maxIterations ?? 200
-  const st = runAlgorithm(inverseIterationAlgorithm(a, shift, options), { maxSteps: max }).state
+  const run = { ...tracingOf(options), maxSteps: max }
+  const st = runAlgorithm(inverseIterationAlgorithm(a, shift, options), run).state
   return iterationResult(st, st.converged, st.history.length)
 }
 
@@ -429,6 +465,7 @@ export function inverseIteration(
  *
  * @param a - Square (ideally symmetric) matrix.
  * @param options - Iterations, tolerance, start vector or key.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns An eigenvalue, its vector and the history.
  * @example
  * ```ts
@@ -436,8 +473,12 @@ export function inverseIteration(
  * rayleighQuotientIteration([[2, 1], [1, 2]], { x0: [1, 0.9] }).converged // => true
  * ```
  */
-export function rayleighQuotientIteration(a: TensorLike, options: EigenIterationOptions = {}): EigenIterationResult {
+export function rayleighQuotientIteration(
+  a: TensorLike,
+  options: EigenIterationOptions & TraceOptions = {},
+): EigenIterationResult {
   const max = options.maxIterations ?? 50
-  const st = runAlgorithm(rayleighQuotientIterationAlgorithm(a, options), { maxSteps: max }).state
+  const run = { ...tracingOf(options), maxSteps: max }
+  const st = runAlgorithm(rayleighQuotientIterationAlgorithm(a, options), run).state
   return iterationResult(st, st.converged, st.converged ? st.iteration : st.history.length - 1)
 }

@@ -7,4 +7,4 @@ Numerical integration, scipy.integrate style: adaptive quadrature (Gauss-Kronrod
 Part of [numerics](../numerics.md).
 
 - function `nquad`: Iterated adaptive integration over several variables. `src/lib/numerics/quadrature/multidim.ts:44` `omai-engine/numerics/quadrature`
-- function `quad`: Adaptive Gauss-Kronrod integration, like scipy.integrate.quad. `src/lib/numerics/quadrature/adaptive.ts:300` `omai-engine/numerics/quadrature`
+- function `quad`: Adaptive Gauss-Kronrod integration, like scipy.integrate.quad. `src/lib/numerics/quadrature/adaptive.ts:315` `omai-engine/numerics/quadrature`

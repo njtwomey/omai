@@ -7,7 +7,17 @@
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
-import { type Algorithm, channels, runAlgorithm, toleranceStop } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+} from '../trace/index.ts'
 import { partitionFromLabels } from './_build.ts'
 import {
   aggregate,
@@ -430,6 +440,30 @@ export interface LabelPropagationState {
   readonly changed: number
 }
 
+/** What {@link labelPropagationAlgorithm} writes. */
+export interface LabelPropagationChannels {
+  /** Labels changed in the last sweep (the number of nodes before the first). */
+  readonly changed: CountSteps
+  readonly labels: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of label propagation, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { barbellGraph, labelPropagationAlgorithm, labelPropagationChannels } from 'omai-engine/graph'
+ * import { observedRun } from 'omai-engine/trace'
+ * const g = barbellGraph(5, 0)
+ * const out = observedRun(labelPropagationAlgorithm(g), labelPropagationChannels, { changed: true }, { maxSteps: 20 })
+ * Array.from(out.observed.changed.values.data).at(-1) // => 0
+ * ```
+ */
+export const labelPropagationChannels: ChannelTable<LabelPropagationChannels> = {
+  changed: stepChannels.integer('labels changed in the last sweep', 'lower'),
+  labels: stepChannels.int32('label of each node', 'nodes'),
+}
+
 /**
  * Asynchronous label propagation as a traced algorithm (NetworkX asyn_lpa_communities): every node starts with its own
  * label; each step sweeps the nodes in a random order, and a node whose label is not among the most frequent (by
@@ -450,15 +484,19 @@ export interface LabelPropagationState {
 export function labelPropagationAlgorithm(
   g: Graph,
   options: { readonly weighted?: boolean } = {},
-): Algorithm<LabelPropagationState> {
+): Algorithm<LabelPropagationState, keyof LabelPropagationChannels> {
   const weighted = options.weighted ?? false
   const a = g.out
   return {
     name: 'label-propagation',
     config: { weighted } as Json,
     schema: channels({
-      metrics: { changed: { description: 'labels changed in the last sweep', direction: 'lower', quantity: 'change' } },
-      tensors: { labels: { role: 'state', description: 'label of each node', shape: ['nodes'] } },
+      metrics: {
+        changed: { description: labelPropagationChannels.changed.description, direction: 'lower', quantity: 'change' },
+      },
+      tensors: {
+        labels: { role: 'state', description: labelPropagationChannels.labels.description, shape: ['nodes'] },
+      },
     }),
     init: () => ({ labels: Int32Array.from({ length: g.n }, (_, i) => i), changed: g.n }),
     step: (s, ctx) => {
@@ -484,7 +522,7 @@ export function labelPropagationAlgorithm(
       return { labels, changed }
     },
     done: (s) => (s.changed === 0 ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<LabelPropagationChannels> => ({
       metrics: { changed: s.changed },
       tensors: { labels: { role: 'state', value: Float64Array.from(s.labels) } },
     }),

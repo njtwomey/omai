@@ -38,15 +38,22 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
+  channelSources,
   defineContract,
   derived,
   Log,
-  scalar,
+  type ObservableMethod,
+  observableMethod,
+  type RealSteps,
+  type RunStatus,
   stateFromJson,
   stateToJson,
-  tensor,
+  stepChannels,
+  type TensorSteps,
 } from '../../trace/index.ts'
 import { definePosterior, type Posterior, samplePosterior } from '../posterior.ts'
 import { appended, no, num, pick, posteriorJson, yes } from './_support.ts'
@@ -114,6 +121,20 @@ export interface PgState {
   /** Parameter moves accepted and attempted. */
   readonly accepted: number
   readonly attempted: number
+}
+
+// How a chain stands: a log density that is not a number, or plus infinity, ends it at once, and one that is still minus
+// infinity at the end means the chain never found a point of positive density.
+const chainEnd = (logDensity: number, full: boolean): RunStatus | undefined => {
+  if (Number.isNaN(logDensity) || logDensity === Number.POSITIVE_INFINITY) return 'diverged'
+  if (!full) return undefined
+  return logDensity === Number.NEGATIVE_INFINITY ? 'failed' : 'completed'
+}
+
+const chainReason = (status: RunStatus, logDensity: number, iterations: number): string => {
+  if (status === 'completed') return `all ${iterations} iterations were run`
+  if (status === 'failed') return 'the chain found no point of positive density'
+  return `the log density of the chain is ${logDensity} at iteration ${iterations}`
 }
 
 const FILTERS = ['bootstrap', 'auxiliary'] as const
@@ -217,6 +238,24 @@ function chainPosterior(
 
 const accept = (state: { readonly accepted: number }, t: number): number => (t > 0 ? state.accepted / t : Number.NaN)
 
+/** What a PMMH chain can report, a value per iteration. */
+export interface PmmhChannels {
+  readonly 'pmcmc/accept': CountSteps
+  readonly 'pmcmc/acceptRate': RealSteps
+  readonly 'pmcmc/logLik': RealSteps
+  readonly 'pmcmc/theta': TensorSteps
+}
+
+const pmmhChannels: ChannelTable<PmmhChannels> = {
+  'pmcmc/accept': stepChannels.integer('1 when the proposed parameters were accepted, else 0'),
+  'pmcmc/acceptRate': stepChannels.real('the fraction of iterations accepted so far'),
+  'pmcmc/logLik': stepChannels.real(
+    "the log of the particle filter's likelihood estimate at the current parameters",
+    'higher',
+  ),
+  'pmcmc/theta': stepChannels.float64('the current parameters', 'param'),
+}
+
 /**
  * Particle marginal Metropolis-Hastings on a state-space model as a method with a fine step: one Metropolis iteration per
  * step, each with a fresh particle-filter likelihood estimate at the proposed parameters (the estimate at the current ones
@@ -251,7 +290,7 @@ export function pmmhMethod(
   family: StateSpaceFamily,
   observations: TensorLike,
   options: { readonly name?: string; readonly start?: readonly number[] } = {},
-): InferenceMethod<PmmhState, Config, PmmhPath, StateSpaceFamily> {
+): ObservableMethod<InferenceMethod<PmmhState, Config, PmmhPath, StateSpaceFamily>, PmmhChannels> {
   const name = options.name ?? 'pmmh'
   const dim = family.dim
   const check = (f: StateSpaceFamily): Verdict =>
@@ -296,7 +335,7 @@ export function pmmhMethod(
         acceptanceRate: accept(s, s.t),
       },
     )
-  return defineInferenceMethod<PmmhState, Config, PmmhPath, StateSpaceFamily>({
+  const method = defineInferenceMethod<PmmhState, Config, PmmhPath, StateSpaceFamily>({
     name,
     family: 'smc',
     description:
@@ -307,13 +346,7 @@ export function pmmhMethod(
     defaults: { 'pmcmc/accept': Log(), 'pmcmc/logLik': Log() },
     contract: (config): Contract<PmmhState, PmmhPath> =>
       defineContract({
-        'pmcmc/accept': scalar({ description: '1 when the proposed parameters were accepted, else 0' }),
-        'pmcmc/acceptRate': scalar({ description: 'the fraction of iterations accepted so far' }),
-        'pmcmc/logLik': scalar({
-          description: "the log of the particle filter's likelihood estimate at the current parameters",
-          direction: 'higher',
-        }),
-        'pmcmc/theta': tensor({ role: 'state', shape: ['param'], description: 'the current parameters' }),
+        ...channelSources(pmmhChannels, { 'pmcmc/theta': { role: 'state' } }),
         'pmcmc/snapshot': derived<PmmhState>({
           cost: 'dear',
           description: 'the chain so far after the burn-in as JSON: means, sds, quantiles, ESS',
@@ -368,12 +401,39 @@ export function pmmhMethod(
           if (ctx.wants('pmcmc/theta')) ctx.log('pmcmc/theta', r.state.position)
           return next
         },
-        done: (s) => (s.t >= total ? 'completed' : undefined),
+        done: (s) => chainEnd(s.logDensity, s.t >= total),
+        reason: (s, _t, status) => chainReason(status, s.logDensity, s.t),
         serialise: (s) => stateToJson(s),
         deserialise: (j: Json) => stateFromJson(j) as PmmhState,
       }
     },
   })
+  return observableMethod(method, pmmhChannels)
+}
+
+/** What a particle Gibbs chain can report, a value per sweep. The path (`[time, state]`) is read as the log holds it: flat. */
+export interface ParticleGibbsChannels {
+  readonly 'pmcmc/accept': RealSteps
+  readonly 'pmcmc/acceptRate': RealSteps
+  readonly 'pmcmc/logLik': RealSteps
+  readonly 'pmcmc/refresh': RealSteps
+  readonly 'pmcmc/theta': TensorSteps
+  readonly 'pmcmc/path': TensorSteps
+}
+
+const particleGibbsChannels: ChannelTable<ParticleGibbsChannels> = {
+  'pmcmc/accept': stepChannels.real("the fraction of this sweep's parameter moves accepted"),
+  'pmcmc/acceptRate': stepChannels.real('the fraction of parameter moves accepted so far'),
+  'pmcmc/logLik': stepChannels.real(
+    'log p(theta) + log p(path, data | theta), the complete-data log density at the current state',
+    'higher',
+  ),
+  'pmcmc/refresh': stepChannels.real('the fraction of times at which the sweep changed the path'),
+  'pmcmc/theta': stepChannels.float64('the current parameters', 'param'),
+  'pmcmc/path': stepChannels.float64(
+    'the current state path, the state before the first transition first',
+    'time * state',
+  ),
 }
 
 /**
@@ -411,7 +471,7 @@ export function particleGibbsMethod(
   family: StateSpaceFamily,
   observations: TensorLike,
   options: { readonly name?: string; readonly start?: readonly number[] } = {},
-): InferenceMethod<PgState, Config, PmcmcPath, StateSpaceFamily> {
+): ObservableMethod<InferenceMethod<PgState, Config, PmcmcPath, StateSpaceFamily>, ParticleGibbsChannels> {
   const name = options.name ?? 'particle-gibbs'
   const dim = family.dim
   const check = (f: StateSpaceFamily): Verdict => {
@@ -448,7 +508,7 @@ export function particleGibbsMethod(
         refresh: s.refresh,
       },
     )
-  return defineInferenceMethod<PgState, Config, PmcmcPath, StateSpaceFamily>({
+  const method = defineInferenceMethod<PgState, Config, PmcmcPath, StateSpaceFamily>({
     name,
     family: 'smc',
     description:
@@ -459,18 +519,9 @@ export function particleGibbsMethod(
     defaults: { 'pmcmc/accept': Log(), 'pmcmc/logLik': Log(), 'pmcmc/refresh': Log() },
     contract: (config): Contract<PgState, PmcmcPath> =>
       defineContract({
-        'pmcmc/accept': scalar({ description: "the fraction of this sweep's parameter moves accepted" }),
-        'pmcmc/acceptRate': scalar({ description: 'the fraction of parameter moves accepted so far' }),
-        'pmcmc/logLik': scalar({
-          description: 'log p(theta) + log p(path, data | theta), the complete-data log density at the current state',
-          direction: 'higher',
-        }),
-        'pmcmc/refresh': scalar({ description: 'the fraction of times at which the sweep changed the path' }),
-        'pmcmc/theta': tensor({ role: 'state', shape: ['param'], description: 'the current parameters' }),
-        'pmcmc/path': tensor({
-          role: 'state',
-          shape: ['time', 'state'],
-          description: 'the current state path, the state before the first transition first',
+        ...channelSources(particleGibbsChannels, {
+          'pmcmc/theta': { role: 'state' },
+          'pmcmc/path': { role: 'state' },
         }),
         'pmcmc/snapshot': derived<PgState>({
           cost: 'dear',
@@ -540,10 +591,12 @@ export function particleGibbsMethod(
           if (ctx.wants('pmcmc/path')) ctx.log('pmcmc/path', r.state.path)
           return next
         },
-        done: (s) => (s.t >= total ? 'completed' : undefined),
+        done: (s) => chainEnd(s.logDensity, s.t >= total),
+        reason: (s, _t, status) => chainReason(status, s.logDensity, s.t),
         serialise: (s) => stateToJson(s),
         deserialise: (j: Json) => stateFromJson(j) as PgState,
       }
     },
   })
+  return observableMethod(method, particleGibbsChannels)
 }

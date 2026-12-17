@@ -21,7 +21,16 @@ import { lassoCoordinateDescent } from '../optim/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { empiricalCovariance } from '../stats/index.ts'
 import { asTensor, item, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  toleranceStop,
+  traceTarget,
+} from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import {
   type CovarianceModel,
@@ -176,8 +185,12 @@ export function graphicalLassoAlgorithm(
     config: { alpha: typeof alpha === 'number' ? alpha : 'matrix', tol },
     schema: channels({
       metrics: {
-        gap: { description: 'the primal-dual gap', direction: 'lower' },
-        objective: { description: 'the L1-penalised negative log-likelihood objective', direction: 'lower' },
+        gap: { description: 'the primal-dual gap', direction: 'lower', quantity: 'stationarity' },
+        objective: {
+          description: 'the L1-penalised negative log-likelihood objective',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         edges: { description: 'the number of active off-diagonal edges in the precision matrix' },
       },
       tensors: {
@@ -253,7 +266,16 @@ export function graphicalLassoAlgorithm(
         objective: graphicalLassoObjective(s, prec, alpha),
       }
     },
-    done: (st) => (Math.abs(st.gap) < tol ? 'converged' : undefined),
+    done: (st, t) => {
+      if (t > 0 && !Number.isFinite(st.gap)) return 'diverged'
+      return Math.abs(st.gap) < tol ? 'converged' : undefined
+    },
+    reason: (st, _t, status) => {
+      if (status === 'diverged') return 'the duality gap is not finite'
+      return status === 'converged'
+        ? toleranceStop('the duality gap is below tolerance', Math.abs(st.gap), tol)
+        : undefined
+    },
     observe: (st) => ({
       metrics: Number.isFinite(st.gap)
         ? { gap: st.gap, objective: st.objective, edges: activeEdges(st.precision) }
@@ -284,11 +306,14 @@ export function graphicalLassoAlgorithm(
 export function graphicalLasso(
   s: TensorLike,
   alpha: GraphicalLassoPenalty,
-  options: GraphicalLassoAlgorithmOptions & { readonly maxIter?: number } = {},
+  options: GraphicalLassoAlgorithmOptions & { readonly maxIter?: number } & TraceTarget = {},
 ): GraphicalLassoState & { readonly nIter: number } {
   const rows = toArray(asTensor(s)) as number[][]
   checkPenalty(alpha, rows.length, 'graphicalLasso')
-  const out = runAlgorithm(graphicalLassoAlgorithm(rows, alpha, options), { maxSteps: options.maxIter ?? 100 })
+  const out = runAlgorithm(graphicalLassoAlgorithm(rows, alpha, options), {
+    maxSteps: options.maxIter ?? 100,
+    ...traceTarget(options),
+  })
   return { ...out.state, nIter: out.steps }
 }
 

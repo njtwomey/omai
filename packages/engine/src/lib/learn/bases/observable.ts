@@ -18,7 +18,6 @@ import {
   type Contract,
   channelLogs,
   channelSources,
-  type NoOtherNames,
   observedOn,
   type Run,
   type StandardChannels,
@@ -26,7 +25,11 @@ import {
   type Steps,
   type Subscription,
   steps,
+  type WrittenChoices,
 } from '../../trace/index.ts'
+
+export type { WrittenChoices }
+
 import type { FitOptions, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { answering, cached, EMPTY_RUN, fitChoice, listing, queries, withStandard } from './_observed.ts'
 import {
@@ -145,14 +148,6 @@ export type NoChannels = Record<never, never>
 
 /** The table of a model with nothing to report in a phase. */
 export const NO_CHANNELS: ChannelTable<NoChannels> = {}
-
-/**
- * A choice as `withObservables` takes it: what was written (`S`), with no name outside the table (`V`). The table's own
- * choices are intersected in so that an editor lists every name as it is typed; without them it offers nothing. They are
- * left out when `S` is `'all'`, or the editor would offer the methods of a string.
- */
-export type WrittenChoices<S, V> = S &
-  (S extends string ? unknown : Exclude<ChannelChoices<V>, string> & NoOtherNames<S, V>)
 
 /**
  * A fitted value `B` with observables: `FC` and `C` are the fit and predict channels switched on. `F` and `Q` are the

@@ -9,7 +9,17 @@
 import type { Json } from '../../base/index.ts'
 import { type Key, key as makeKey } from '../../random/index.ts'
 import { dict } from '../../space/index.ts'
-import { type Config, defineMethod, type Method, scalar } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type Config,
+  type CountSteps,
+  channelSources,
+  defineMethod,
+  type Method,
+  type ObservableMethod,
+  observableMethod,
+  stepChannels,
+} from '../../trace/index.ts'
 import { withAnytime } from '../inference/method.ts'
 import { type SbcOptions, type SbcResult, sbcReplication, sbcSummary } from './sbc.ts'
 
@@ -17,6 +27,8 @@ import { type SbcOptions, type SbcResult, sbcReplication, sbcSummary } from './s
 export interface SbcState {
   readonly ranks: Record<string, number[]>
   readonly done: number
+  /** True when a replication drew a true value or a posterior draw that is not a finite number: its rank means nothing. */
+  readonly lost?: boolean
 }
 
 /** What {@link sbcMethod} takes: the simulator and the fit of {@link sbc}, and how many replications it may take. */
@@ -33,11 +45,23 @@ export interface SbcMethodOptions<D>
 /** The paths an SBC run logs. */
 export type SbcPath = 'sbc/replications'
 
-/** A calibration method, with a reading of its state as the tests of the ranks so far. */
-export type SbcMethod = Method<SbcState, Config, SbcPath> & {
-  /** The tests of the ranks of a state (a snapshot's, say), or `undefined` before the tenth replication. */
-  result(state: SbcState): SbcResult | undefined
+/** What a calibration run can report. */
+export interface SbcChannels {
+  readonly 'sbc/replications': CountSteps
 }
+
+const sbcChannels: ChannelTable<SbcChannels> = {
+  'sbc/replications': stepChannels.integer('the replications done'),
+}
+
+/** A calibration method, with a reading of its state as the tests of the ranks so far. */
+export type SbcMethod = ObservableMethod<
+  Method<SbcState, Config, SbcPath> & {
+    /** The tests of the ranks of a state (a snapshot's, say), or `undefined` before the tenth replication. */
+    result(state: SbcState): SbcResult | undefined
+  },
+  SbcChannels
+>
 
 /**
  * Simulation-based calibration as a steppable method: a step is one replication, the tape carries the number done, the
@@ -87,21 +111,34 @@ export function sbcMethod<D>(options: SbcMethodOptions<D>): SbcMethod {
       init: () => ({ ranks: {}, done: 0 }),
       step: (state, ctx) => {
         const ranks: Record<string, number[]> = { ...state.ranks }
+        let lost = state.lost === true
+        const simulate: typeof options.simulate = (k) => {
+          const sim = options.simulate(k)
+          lost ||= !Object.values(sim.truth).every((v) => Number.isFinite(v))
+          return sim
+        }
+        const fit: typeof options.fit = (data, k) => {
+          const draws = options.fit(data, k)
+          lost ||= !Object.values(draws).every((d) => Array.prototype.every.call(d, Number.isFinite))
+          return draws
+        }
         for (const [q, rank] of Object.entries(
-          sbcReplication(
-            { simulate: options.simulate, fit: options.fit, numRanks: options.numRanks, key: root },
-            state.done,
-          ),
+          sbcReplication({ simulate, fit, numRanks: options.numRanks, key: root }, state.done),
         ))
           ranks[q] = [...(ranks[q] ?? []), rank]
         ctx.log('sbc/replications', state.done + 1)
-        return { ranks, done: state.done + 1 }
+        return { ranks, done: state.done + 1, ...(lost ? { lost } : {}) }
       },
-      done: (state) => (state.done >= total ? 'completed' : undefined),
-      serialise: (state) => ({ ranks: state.ranks, done: state.done }) as unknown as Json,
+      done: (state) => (state.lost === true ? 'diverged' : state.done >= total ? 'completed' : undefined),
+      reason: (state, _t, status) =>
+        status === 'diverged'
+          ? `replication ${state.done} has a true value or a posterior draw that is not a finite number`
+          : `the ${state.done} replications asked for were run`,
+      serialise: (state) =>
+        ({ ranks: state.ranks, done: state.done, ...(state.lost === true ? { lost: true } : {}) }) as unknown as Json,
       deserialise: (json) => json as unknown as SbcState,
     }),
-    contract: { 'sbc/replications': scalar({ description: 'the replications done' }) },
+    contract: channelSources(sbcChannels),
   })
-  return { ...method, result }
+  return observableMethod({ ...method, result }, sbcChannels)
 }

@@ -11,9 +11,20 @@
 import { maxOf, OmaiError, roundHalfEven } from '../base/index.ts'
 import { boxIou, boxIouAt } from '../metrics/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+  withContract,
+} from '../trace/index.ts'
 import { f32, valuesOf } from './_image.ts'
 import type { GreedyPath } from './greedy-contract.ts'
+import { greedyContract } from './greedy-contract.ts'
 
 /** A box as [a, b, c, d] in some {@link BoxFormat}. */
 export type BoxCoords = [a: number, b: number, c: number, d: number]
@@ -301,9 +312,16 @@ export function softNmsAlgorithm(
   const thr = f32(options.iouThreshold ?? 0.3)
   const scoreThr = f32(options.scoreThreshold ?? 0.001)
   const topK = options.topK === undefined || options.topK === 0 ? n : Math.min(options.topK, n)
+  // A score or a box that is not a number passes through the comparisons: the run says so when it ends.
+  const lost = divergedIfNotFinite(s0, packed) !== undefined
   return {
     name: 'vision/soft-nms',
     config: { method, sigma, iouThreshold: thr, scoreThreshold: scoreThr, topK },
+    schema: withContract(channels({}), {
+      'greedy/pick': greedyContract['greedy/pick'],
+      'greedy/score': greedyContract['greedy/score'],
+      'greedy/suppress': greedyContract['greedy/suppress'],
+    }),
     init: () => ({
       order: s0.map((v, i): [number, number] => [v, i]),
       start: 0,
@@ -349,8 +367,17 @@ export function softNmsAlgorithm(
       ctx.log('greedy/suppress', decayed)
       return st
     },
-    done: (st) =>
-      st.finished || st.start >= order0(st) ? 'converged' : st.indices.length >= topK ? 'completed' : undefined,
+    done: (st) => {
+      const end =
+        st.finished || st.start >= order0(st) ? 'converged' : st.indices.length >= topK ? 'completed' : undefined
+      return end !== undefined && lost ? 'diverged' : end
+    },
+    reason: (_st, _t, status) => {
+      if (status === 'diverged') return 'a score or a box is not finite'
+      return status === 'converged'
+        ? 'every box is kept or has fallen below the score threshold'
+        : 'the top boxes are kept'
+    },
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as SoftNmsState,
   }
@@ -378,10 +405,11 @@ const order0 = (st: SoftNmsState): number => st.order.length
 export function softNms(
   boxes: BoxesLike,
   scores: TensorLike,
-  options: SoftNmsOptions = {},
+  options: SoftNmsOptions & TraceTarget = {},
 ): { readonly indices: number[]; readonly scores: number[] } {
   const { indices, kept } = runAlgorithm(softNmsAlgorithm(boxes, scores, options), {
     maxSteps: Number.MAX_SAFE_INTEGER,
+    ...traceTarget(options),
   }).state
   return { indices, scores: kept }
 }

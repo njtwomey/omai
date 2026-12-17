@@ -16,13 +16,14 @@
  * (`ep-grid.ts`), or not at all.
  */
 
-import { OmaiError } from '../../base/index.ts'
+import { type Json, OmaiError } from '../../base/index.ts'
 import {
   bpMethod,
   type CompiledGraph,
   defaultsOf,
   type EpPath,
   epAlgorithm,
+  epContract,
   epDefaults,
   epMethod,
   type MpState,
@@ -31,10 +32,28 @@ import {
   projectionOf,
   type ScheduleKind,
   type VmpPath,
+  vmpContract,
   vmpMethod,
   warmupOf,
 } from '../../message-passing/index.ts'
-import { type Config, type Contract, defineContract, derived, Log, runAlgorithm } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type Config,
+  type Contract,
+  type CountSteps,
+  defineContract,
+  derived,
+  Log,
+  type ObservableMethod,
+  observableMethod,
+  onlyWhen,
+  type RealSteps,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../../trace/index.ts'
 import { factorGraphPosterior } from '../model/factor-graph/readback.ts'
 import { factorGraphVerdict, type MessageRule } from '../model/factor-graph/verdict.ts'
 import { definePosterior, type Posterior } from '../posterior.ts'
@@ -54,8 +73,97 @@ import { defineInferenceMethod, type InferenceMethod, type Verdict } from './met
 /** The paths an expectation propagation or belief propagation method logs: the engine's, and the posterior of a state as JSON. */
 export type EpSpecPath = EpPath | 'mp/posterior'
 
+/** A message from a factor to a variable, as the tape holds it. */
+export interface MpMessage {
+  readonly factor: number
+  readonly variable: string
+  readonly operator: string
+  /** The natural parameters sent. */
+  readonly eta: readonly number[]
+}
+
+/** Why a run that ended did not converge. */
+export interface MpStopped {
+  readonly status: string
+  readonly reason: string
+}
+
+/** What a run of message passing on a spec can report, whatever its rule. */
+export interface MpSpecChannels {
+  readonly 'mp/change': RealSteps
+  readonly 'mp/sweeps': CountSteps
+  readonly 'mp/updates': CountSteps
+  readonly 'mp/improper': CountSteps
+  readonly 'mp/skipped': CountSteps
+  readonly 'mp/damped': CountSteps
+  readonly 'mp/reset': CountSteps
+  readonly 'mp/unresolved': CountSteps
+  readonly 'mp/restarts': CountSteps
+  readonly 'mp/verdict': Stepped<readonly MpStopped[]>
+  readonly 'mp/message': Stepped<readonly MpMessage[]>
+  /** By variable: the marginal's family and its parameters. */
+  readonly 'mp/marginals': Stepped<readonly Readonly<Record<string, Json>>[]>
+  readonly 'mp/snapshot': Stepped<readonly Json[]>
+}
+
+/** What an expectation propagation or belief propagation method can report. */
+export interface EpSpecChannels extends MpSpecChannels {
+  readonly 'mp/evidence': RealSteps
+}
+
+/** What a variational message passing method can report. */
+export interface VmpSpecChannels extends MpSpecChannels {
+  readonly 'mp/elbo': RealSteps
+}
+
+// The descriptions are those of the engine's contracts, which the method's contract is made of.
+const said = (path: Exclude<keyof typeof epContract, 'mp/frame'>): string => epContract[path].description
+
+const commonChannels: ChannelTable<MpSpecChannels> = {
+  'mp/change': stepChannels.real(said('mp/change'), 'lower'),
+  'mp/sweeps': stepChannels.integer(said('mp/sweeps')),
+  'mp/updates': stepChannels.integer(said('mp/updates')),
+  'mp/improper': stepChannels.integer(said('mp/improper')),
+  'mp/skipped': stepChannels.integer(said('mp/skipped')),
+  'mp/damped': stepChannels.integer(said('mp/damped')),
+  'mp/reset': stepChannels.integer(said('mp/reset')),
+  'mp/unresolved': stepChannels.integer(said('mp/unresolved')),
+  'mp/restarts': stepChannels.integer(said('mp/restarts')),
+  'mp/verdict': onlyWhen(
+    'a run that ends without converging',
+    stepChannel(said('mp/verdict'), valueTypes.record({ status: valueTypes.text(), reason: valueTypes.text() })),
+  ),
+  'mp/message': stepChannel(
+    said('mp/message'),
+    valueTypes.record({
+      factor: valueTypes.integer(),
+      variable: valueTypes.text(),
+      operator: valueTypes.text(),
+      eta: valueTypes.list(valueTypes.real()),
+    }),
+  ),
+  'mp/marginals': stepChannel(said('mp/marginals'), valueTypes.map(valueTypes.json())),
+  'mp/snapshot': onlyWhen('a run driven by runAnytime', stepChannel(said('mp/snapshot'), valueTypes.json())),
+}
+
+const epChannels: ChannelTable<EpSpecChannels> = {
+  ...commonChannels,
+  'mp/evidence': stepChannels.real(said('mp/evidence'), 'higher'),
+}
+
+const vmpChannels: ChannelTable<VmpSpecChannels> = {
+  ...commonChannels,
+  'mp/elbo': stepChannels.real(vmpContract['mp/elbo'].description, 'higher'),
+}
+
 /** An expectation propagation method on a model spec. */
-export type EpSpecMethod = InferenceMethod<MpState, Config, EpSpecPath, ModelAnalysis>
+export type EpSpecMethod = ObservableMethod<InferenceMethod<MpState, Config, EpSpecPath, ModelAnalysis>, EpSpecChannels>
+
+/** A variational message passing method on a model spec. */
+export type VmpSpecMethod = ObservableMethod<
+  InferenceMethod<MpState, Config, VmpSpecPath, ModelAnalysis>,
+  VmpSpecChannels
+>
 
 /** The paths a variational message passing method logs: the engine's, and the posterior of a state as JSON. */
 export type VmpSpecPath = VmpPath | 'mp/posterior'
@@ -130,11 +238,12 @@ function staticVerdict(a: ModelAnalysis, rule: MessageRule, compiles: boolean): 
   return undefined
 }
 
-function specMethod<P extends string>(
+function specMethod<P extends string, V>(
   rule: MessageRule,
   model: MethodModel,
   options: MpSpecOptions,
-): InferenceMethod<MpState, Config, P, ModelAnalysis> {
+  channels: ChannelTable<V>,
+): ObservableMethod<InferenceMethod<MpState, Config, P, ModelAnalysis>, V> {
   const name = options.name ?? rule
   const title = TITLE[rule]
   const conjugatePairs = options.conjugatePairs ?? rule === 'ep'
@@ -273,9 +382,17 @@ function specMethod<P extends string>(
         })
   }
   const tape = knobs.contract as Contract<MpState, string>
+  // The typed channels say which of the engine's paths only some runs write.
+  const sometimes = Object.fromEntries(
+    (['mp/verdict', 'mp/snapshot'] as const).map((path) => [
+      path,
+      { ...tape[path], declared: (channels as ChannelTable<MpSpecChannels>)[path] },
+    ]),
+  )
   const contract = (config: Config): Contract<MpState, P> =>
     defineContract({
       ...tape,
+      ...sometimes,
       'mp/posterior': derived<MpState>({
         cost: 'dear',
         description:
@@ -283,7 +400,7 @@ function specMethod<P extends string>(
         compute: (s) => posteriorJson(posterior(s, config)),
       }),
     } as never) as Contract<MpState, P>
-  return defineInferenceMethod<MpState, Config, P, ModelAnalysis>({
+  const method = defineInferenceMethod<MpState, Config, P, ModelAnalysis>({
     name,
     family: 'message-passing',
     description: `${title} on the factor graph of a model spec: one sweep per step, marginals by site`,
@@ -302,6 +419,7 @@ function specMethod<P extends string>(
       return m.make(config, key) as never
     },
   })
+  return observableMethod(method, channels)
 }
 
 /**
@@ -327,7 +445,7 @@ function specMethod<P extends string>(
  * ```
  */
 export function epSpecMethod(model: MethodModel, options: MpSpecOptions = {}): EpSpecMethod {
-  return specMethod<EpSpecPath>('ep', model, options)
+  return specMethod<EpSpecPath, EpSpecChannels>('ep', model, options, epChannels)
 }
 
 /**
@@ -355,11 +473,8 @@ export function epSpecMethod(model: MethodModel, options: MpSpecOptions = {}): E
  * Number(m.posterior?.(s.state, s.config).mean('p').data[0]).toFixed(4) // => '0.6667'
  * ```
  */
-export function vmpSpecMethod(
-  model: MethodModel,
-  options: MpSpecOptions = {},
-): InferenceMethod<MpState, Config, VmpSpecPath, ModelAnalysis> {
-  return specMethod<VmpSpecPath>('vmp', model, options)
+export function vmpSpecMethod(model: MethodModel, options: MpSpecOptions = {}): VmpSpecMethod {
+  return specMethod<VmpSpecPath, VmpSpecChannels>('vmp', model, options, vmpChannels)
 }
 
 /**
@@ -387,9 +502,6 @@ export function vmpSpecMethod(
  * Number(m.posterior?.(s.state, s.config).mean('rain').data[0]).toFixed(4) // => '0.7941'
  * ```
  */
-export function bpSpecMethod(
-  model: MethodModel,
-  options: MpSpecOptions = {},
-): InferenceMethod<MpState, Config, EpSpecPath, ModelAnalysis> {
-  return specMethod<EpSpecPath>('bp', model, options)
+export function bpSpecMethod(model: MethodModel, options: MpSpecOptions = {}): EpSpecMethod {
+  return specMethod<EpSpecPath, EpSpecChannels>('bp', model, options, epChannels)
 }

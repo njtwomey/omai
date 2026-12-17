@@ -10,13 +10,20 @@ import type { Json } from '../../base/index.ts'
 import type { DictSpace } from '../../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  channelSources,
   derived,
+  type ObservableMethod,
+  observableMethod,
+  onceChannel,
+  onlyWhen,
   type RunStatus,
-  scalar,
+  type SourceOverride,
   stateFromJson,
   stateToJson,
+  valueTypes,
 } from '../../trace/index.ts'
 import type { Posterior } from '../posterior.ts'
 import { guard, type MethodModel, type ModelAnalysis, posteriorJson } from './_support.ts'
@@ -31,6 +38,15 @@ export interface OneShotState {
 
 /** The paths of a one-step method under a prefix. */
 export type OneShotPath<P extends string> = `${P}/logEvidence` | `${P}/snapshot`
+
+/** What a one-step method can report: the evidence, written once when the method finds it. */
+export type OneShotChannels<P extends string> = { readonly [K in `${P}/logEvidence`]: number }
+
+/** A one-step method: its paths are under its name, and it reports the evidence. */
+export type OneShotMethod<P extends string> = ObservableMethod<
+  InferenceMethod<OneShotState, Config, OneShotPath<P>, ModelAnalysis>,
+  OneShotChannels<P>
+>
 
 /** What defines a one-step method. */
 export interface OneShotDefinition<P extends string> {
@@ -53,9 +69,7 @@ export interface OneShotDefinition<P extends string> {
  * @returns The method.
  * @index function An inference method that finishes in one step.
  */
-export function oneShotMethod<P extends string>(
-  def: OneShotDefinition<P>,
-): InferenceMethod<OneShotState, Config, OneShotPath<P>, ModelAnalysis> {
+export function oneShotMethod<P extends string>(def: OneShotDefinition<P>): OneShotMethod<P> {
   const cache = new Map<string, Posterior>()
   const posterior = (_state: OneShotState, config: Config): Posterior => {
     const id = JSON.stringify(config)
@@ -69,7 +83,13 @@ export function oneShotMethod<P extends string>(
   const ensure = guard(def.name, def.model, def.check)
   const evidence = `${def.name}/logEvidence` as const
   const snapshot = `${def.name}/snapshot` as const
-  return defineInferenceMethod<OneShotState, Config, OneShotPath<P>, ModelAnalysis>({
+  const channels = {
+    [evidence]: onlyWhen(
+      'the method finds the evidence',
+      onceChannel('the log evidence log p(data), when the method finds it', valueTypes.real()),
+    ),
+  } as unknown as ChannelTable<OneShotChannels<P>>
+  const method = defineInferenceMethod<OneShotState, Config, OneShotPath<P>, ModelAnalysis>({
     name: def.name,
     family: def.family,
     description: def.description,
@@ -78,7 +98,9 @@ export function oneShotMethod<P extends string>(
     posterior,
     contract: (config) =>
       ({
-        [evidence]: scalar({ description: 'the log evidence log p(data), when the method finds it' }),
+        ...channelSources(channels, {
+          [evidence]: { quantity: 'evidence' },
+        } as { readonly [K in `${P}/logEvidence`]: SourceOverride }),
         [snapshot]: derived<OneShotState>({
           cost: 'dear',
           description: 'the posterior as JSON: means, sds, quantiles',
@@ -96,11 +118,21 @@ export function oneShotMethod<P extends string>(
         const p = posterior(s, config)
         const logEvidence = p.logEvidence?.value ?? null
         if (logEvidence !== null && Number.isFinite(logEvidence)) ctx.log(evidence as never, logEvidence)
-        return { done: true, status: p.status === 'failed' ? 'failed' : 'converged', logEvidence }
+        // An evidence of minus infinity is data of zero probability; one that is not a number, or plus infinity, is not.
+        const lost = logEvidence !== null && (Number.isNaN(logEvidence) || logEvidence === Number.POSITIVE_INFINITY)
+        const status = lost ? 'diverged' : p.status === 'failed' ? 'failed' : 'converged'
+        return { done: true, status, logEvidence }
       },
       done: (s) => (s.done ? s.status : undefined),
+      reason: (s, _t, status) => {
+        if (status === 'diverged') return 'the log evidence is not a finite number'
+        if (status !== 'failed') return 'the one computation of the method is done'
+        const why = posterior(s, config).diagnostics['reason']
+        return typeof why === 'string' ? why : 'the method gave no posterior'
+      },
       serialise: (s) => stateToJson(s),
       deserialise: (j: Json) => stateFromJson(j) as OneShotState,
     }),
   })
+  return observableMethod(method, channels)
 }

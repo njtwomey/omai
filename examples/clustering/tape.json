@@ -17,10 +17,13 @@
         "metrics": {
           "logLikelihood": {
             "description": "mean log likelihood per row under the parameters before this step",
-            "direction": "higher"
+            "direction": "higher",
+            "quantity": "objective"
           },
           "change": {
-            "description": "how much the mean log likelihood moved this step"
+            "description": "how much the mean log likelihood moved this step",
+            "direction": "lower",
+            "quantity": "change"
           }
         },
         "tensors": {
@@ -7384,7 +7387,8 @@
       "summary": {
         "logLikelihood": -4.112107312153436,
         "change": 0.000008472770211653824
-      }
+      },
+      "reason": "the mean log likelihood moved 0.000008472770211653824, below tol 0.00001"
     }
   ]
 }

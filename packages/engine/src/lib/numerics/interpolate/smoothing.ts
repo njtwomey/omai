@@ -22,6 +22,7 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   numberFromJson,
   numbersFromJson,
@@ -30,7 +31,9 @@ import {
   runAlgorithm,
   scalar,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
+import { type TraceOptions, tracingOf } from '../_trace.ts'
 import { assertPositiveWeights, reinschFitted, reinschQt, reinschScore, reinschSystem } from './_reinsch.ts'
 import type { PPoly } from './piecewise.ts'
 import { type BSpline, cubicSpline, makeLsqSpline } from './splines.ts'
@@ -161,7 +164,11 @@ export type SplinePath = 'spline/knots' | 'spline/residual' | 'spline/split'
 /** What the knot-insertion smoothing spline logs: the interior knots, the residual and the knot just inserted. */
 export const splineContract: Contract<unknown, SplinePath> = defineContract({
   'spline/knots': tensor({ role: 'state', shape: ['knots'], description: 'the interior knots, increasing' }),
-  'spline/residual': scalar({ description: 'the weighted residual sum of squares', direction: 'lower' }),
+  'spline/residual': scalar({
+    description: 'the weighted residual sum of squares',
+    quantity: 'objective',
+    direction: 'lower',
+  }),
   'spline/split': scalar({ description: 'the knot inserted at this step' }),
 })
 
@@ -235,6 +242,7 @@ export function univariateSplineAlgorithm(
   return {
     name: 'numerics/univariate-spline',
     config: { m, k, s },
+    schema: withContract(channels({}), splineContract),
     init: () => {
       const residuals = fit([]).residuals
       return { interior: [], residuals, total: sum(residuals), stalled: false, interpolated: false }
@@ -271,7 +279,16 @@ export function univariateSplineAlgorithm(
       ctx.log('spline/residual', sum(residuals))
       return { interior, residuals, total: sum(residuals), stalled: false, interpolated: false }
     },
-    done: (st) => (wantsMore(st) ? undefined : st.total <= s ? 'converged' : 'completed'),
+    done: (st) => {
+      if (!Number.isFinite(st.total)) return 'diverged'
+      return wantsMore(st) ? undefined : st.total <= s ? 'converged' : 'completed'
+    },
+    reason: (st, _t, status) => {
+      if (status === 'diverged') return 'the residual sum of squares is not finite'
+      return status === 'completed' && !wantsMore(st)
+        ? `no knot is left to insert with the residual above ${s}`
+        : undefined
+    },
     serialise: (st) => ({
       interior: st.interior,
       residuals: numbersToJson(st.residuals),
@@ -319,6 +336,7 @@ function fitSpline(
  * @param x - Points `[m]`, increasing.
  * @param y - Values `[m]`.
  * @param options - Degree k (default 3), smoothing factor s (default m, as FITPACK with unit weights), weights.
+ *   With `tracer` and `policy` (or a `parent` run) the run is recorded.
  * @returns The spline, its residual and knots.
  * @example
  * ```ts
@@ -330,13 +348,16 @@ function fitSpline(
 export function univariateSpline(
   x: TensorLike,
   y: TensorLike,
-  options: UnivariateSplineOptions = {},
+  options: UnivariateSplineOptions & TraceOptions = {},
 ): UnivariateSplineResult {
   const xs = toFlat(concreteOrThrow(promoteFloat(x)[0] as Tensor, 'univariateSpline'))
   const [yv] = promoteFloat(y) as [Value]
   const k = options.k ?? 3
   const w = options.w === undefined ? new Array<number>(xs.length).fill(1) : toVector(options.w, 'univariateSpline')
-  const run = runAlgorithm(univariateSplineAlgorithm(x, y, options), { maxSteps: Number.MAX_SAFE_INTEGER })
+  const run = runAlgorithm(univariateSplineAlgorithm(x, y, options), {
+    ...tracingOf(options),
+    maxSteps: Number.MAX_SAFE_INTEGER,
+  })
   const { spline } = fitSpline(xs, yv, toFlat(primalOf(yv)), w, k, run.state.interior)
   return { spline, residual: run.state.total, interiorKnots: run.state.interior }
 }

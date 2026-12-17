@@ -9,7 +9,16 @@
 
 import { OmaiError } from '../base/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  toleranceStop,
+  traceTarget,
+} from '../trace/index.ts'
 import {
   frobeniusDistance,
   fromCorrelation,
@@ -113,10 +122,18 @@ export function nearestCorrelationAlgorithm(
     config: { threshold, tol },
     schema: channels({
       metrics: {
-        distance: { description: 'Frobenius distance from the input to the iterate', direction: 'lower' },
+        distance: {
+          description: 'Frobenius distance from the input to the iterate',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         negativeEigenvalues: { description: 'the number of negative eigenvalues of the iterate', direction: 'lower' },
         minEigenvalue: { description: 'the smallest eigenvalue of the iterate' },
-        change: { description: 'the relative change of the iterates in the sweep', direction: 'lower' },
+        change: {
+          description: 'the relative change of the iterates in the sweep',
+          direction: 'lower',
+          quantity: 'change',
+        },
       },
       tensors: {
         matrix: { role: 'param', description: 'the unit-diagonal iterate', shape: ['p', 'p'] },
@@ -151,7 +168,14 @@ export function nearestCorrelationAlgorithm(
         ...summarise(y),
       }
     },
-    done: (s) => (s.change <= tol ? 'converged' : undefined),
+    done: (s) => {
+      if (s.sweeps > 0 && !Number.isFinite(s.change)) return 'diverged'
+      return s.change <= tol ? 'converged' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the iterate is not finite'
+      return status === 'converged' ? toleranceStop('the iterates stopped changing', s.change, tol) : undefined
+    },
     observe: (s) => ({
       metrics: {
         distance: s.distance,
@@ -206,11 +230,17 @@ export interface NearestCorrelationFitOptions extends NearestCorrelationOptions 
  * r.minEigenvalue > -1e-12 // => true
  * ```
  */
-export function nearestCorrelation(a: TensorLike, options: NearestCorrelationFitOptions = {}): NearestResult {
+export function nearestCorrelation(
+  a: TensorLike,
+  options: NearestCorrelationFitOptions & TraceTarget = {},
+): NearestResult {
   const input = symmetrise(squareRows(a, 'nearestCorrelation'))
   const p = input.length
   const threshold = options.threshold ?? 0
-  const out = runAlgorithm(nearestCorrelationAlgorithm(input, options), { maxSteps: options.maxIter ?? 100 * p })
+  const out = runAlgorithm(nearestCorrelationAlgorithm(input, options), {
+    maxSteps: options.maxIter ?? 100 * p,
+    ...traceTarget(options),
+  })
   let matrix = out.state.y
   const values = symmetricEigen(matrix).values
   if ((values[p - 1] ?? 0) < threshold - 1e-12) {
@@ -295,7 +325,10 @@ export interface NearestCovariance {
  * nearestCovariance([[4, 0], [0, 9]]).covariance // => [[4, 0], [0, 9]]
  * ```
  */
-export function nearestCovariance(a: TensorLike, options: NearestCovarianceOptions = {}): NearestCovariance {
+export function nearestCovariance(
+  a: TensorLike,
+  options: NearestCovarianceOptions & TraceTarget = {},
+): NearestCovariance {
   const input = symmetrise(squareRows(a, 'nearestCovariance'))
   for (const [i, row] of input.entries())
     if (!((row[i] ?? 0) > 0)) throw new OmaiError('value', `nearestCovariance: the diagonal entry ${i} is not positive`)
@@ -307,6 +340,7 @@ export function nearestCovariance(a: TensorLike, options: NearestCovarianceOptio
           threshold,
           maxIter: Math.trunc(input.length * (options.nFact ?? 100)),
           ...(options.tol === undefined ? {} : { tol: options.tol }),
+          ...traceTarget(options),
         })
       : clipCorrelation(correlation, threshold)
   return {

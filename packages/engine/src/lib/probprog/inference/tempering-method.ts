@@ -18,10 +18,20 @@ import {
 } from '../../sampling/index.ts'
 import { bool, choice, dict, int, real } from '../../space/index.ts'
 import { eye, ones, toFlat } from '../../tensor/index.ts'
-import { type Config, defineContract, scalar, stateFromJson, stateToJson, tensor } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type Config,
+  type CountSteps,
+  type ObservableMethod,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../../trace/index.ts'
 import { type McmcPath, type McmcPlan, type McmcRunState, mcmcMethodOf } from './_mcmc-driver.ts'
 import { hamiltonianFamilies, windowWarmer } from './_mcmc-families.ts'
 import { flag, type MethodModel, type ModelAnalysis, num, pick } from './_support.ts'
+import type { McmcChannels } from './mcmc-channels.ts'
 import type { InferenceMethod } from './method.ts'
 
 /** The paths parallel tempering adds to the shared ones. */
@@ -32,8 +42,42 @@ export type TemperingPath =
   | 'pt/replicaLogDensity'
   | 'pt/roundTrips'
 
+/**
+ * What parallel tempering can report beyond the shared channels. The swap statistics (`[chains, pairs]`) and the replicas'
+ * densities (`[chains, temperatures]`) are read as the log holds them: flat tensors, row-major.
+ */
+export interface TemperingChannels {
+  readonly 'pt/temperature': TensorSteps
+  readonly 'pt/swapRate': TensorSteps
+  readonly 'pt/swapAccepted': TensorSteps
+  readonly 'pt/replicaLogDensity': TensorSteps
+  readonly 'pt/roundTrips': CountSteps
+}
+
+const temperingChannels: ChannelTable<TemperingChannels> = {
+  'pt/temperature': stepChannels.float64('the inverse temperature of each replica', 'temperatures'),
+  'pt/swapRate': stepChannels.float64(
+    'the fraction of proposed swaps accepted so far, for each adjacent pair of replicas',
+    'chains * pairs',
+  ),
+  'pt/swapAccepted': stepChannels.float64(
+    'the last swap proposal of each adjacent pair: 1 accepted, 0 rejected, NaN not proposed this step',
+    'chains * pairs',
+  ),
+  'pt/replicaLogDensity': stepChannels.float64(
+    "the target's log density at each replica (not tempered)",
+    'chains * temperatures',
+  ),
+  'pt/roundTrips': stepChannels.integer(
+    'trips of a walker from the hottest to the coldest replica, all chains, so far',
+  ),
+}
+
 /** The type of the tempering method. */
-export type TemperingMethod = InferenceMethod<McmcRunState, Config, McmcPath | TemperingPath, ModelAnalysis>
+export type TemperingMethod = ObservableMethod<
+  InferenceMethod<McmcRunState, Config, McmcPath | TemperingPath, ModelAnalysis>,
+  McmcChannels & TemperingChannels
+>
 
 /**
  * Parallel tempering as a method: `numTemperatures` replicas at inverse temperatures from 1 down to `minBeta` (geometric or
@@ -62,36 +106,11 @@ export type TemperingMethod = InferenceMethod<McmcRunState, Config, McmcPath | T
  * ```
  */
 export function temperingMethod(model: MethodModel, options: { readonly name?: string } = {}): TemperingMethod {
-  return mcmcMethodOf<HamiltonianParameters, TemperingPath>(
+  return mcmcMethodOf<HamiltonianParameters, TemperingChannels>(
     {
       name: 'parallel-tempering',
       description: 'parallel tempering over a kernel, one transition of every replica and the swaps per step',
-      extraPaths: defineContract({
-        'pt/temperature': tensor({
-          role: 'output',
-          shape: ['temperatures'],
-          description: 'the inverse temperature of each replica',
-        }),
-        'pt/swapRate': tensor({
-          role: 'output',
-          shape: ['chains', 'pairs'],
-          description: 'the fraction of proposed swaps accepted so far, for each adjacent pair of replicas',
-        }),
-        'pt/swapAccepted': tensor({
-          role: 'output',
-          shape: ['chains', 'pairs'],
-          description:
-            'the last swap proposal of each adjacent pair: 1 accepted, 0 rejected, NaN not proposed this step',
-        }),
-        'pt/replicaLogDensity': tensor({
-          role: 'output',
-          shape: ['chains', 'temperatures'],
-          description: "the target's log density at each replica (not tempered)",
-        }),
-        'pt/roundTrips': scalar({
-          description: 'trips of a walker from the hottest to the coldest replica, all chains, so far',
-        }),
-      }) as never,
+      extra: temperingChannels,
       knobs: dict({
         targetAcceptance: real(0, 0.99, {
           default: 0,
@@ -165,5 +184,5 @@ export function temperingMethod(model: MethodModel, options: { readonly name?: s
     },
     model,
     options,
-  ) as unknown as TemperingMethod
+  )
 }

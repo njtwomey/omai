@@ -32,8 +32,10 @@ import {
 import {
   type Algorithm,
   type Contract,
+  contractSchema,
   defineContract,
   derived,
+  divergedIfNotFinite,
   type RunOptions,
   runAlgorithm,
   scalar,
@@ -122,11 +124,22 @@ export function fieldContract(
   const y = asColumns(asTensor(data.y) as Value)
   const dim = x.shape[1] ?? 1
   return defineContract({
-    'field/loss': scalar({ description: 'the minibatch loss (the data loss plus the weighted eikonal term)' }),
-    'field/mse': scalar({ description: 'the minibatch mean squared error against the signal' }),
-    'field/psnr': scalar({ description: 'the peak signal-to-noise ratio of the minibatch, in decibels' }),
+    'field/loss': scalar({
+      description: 'the minibatch loss (the data loss plus the weighted eikonal term)',
+      direction: 'lower',
+      quantity: 'objective',
+    }),
+    'field/mse': scalar({ description: 'the minibatch mean squared error against the signal', direction: 'lower' }),
+    'field/psnr': scalar({
+      description: 'the peak signal-to-noise ratio of the minibatch, in decibels',
+      direction: 'higher',
+    }),
     'field/eikonal': scalar({ description: 'the eikonal term E(|grad f| - 1)^2 of the minibatch (0 when it is off)' }),
-    'field/gradNorm': scalar({ description: 'the global norm of the gradient' }),
+    'field/gradNorm': scalar({
+      description: 'the global norm of the gradient',
+      direction: 'lower',
+      quantity: 'stationarity',
+    }),
     'field/fullMse': derived<FieldState>({
       description: 'the mean squared error on every row of the data',
       compute: (s) => item(mse(model.apply(s.params, x, { train: false }), y)),
@@ -188,6 +201,7 @@ export function fitFieldAlgorithm(
 
   return {
     name: 'fit-field',
+    schema: contractSchema(fieldContract(model, data, options)),
     config: {
       model: model.kind,
       optimizer: optimizer.name,
@@ -244,7 +258,7 @@ export function fitFieldAlgorithm(
         gradNorm,
       }
     },
-    done: (s) => (Number.isFinite(s.loss) ? undefined : 'diverged'),
+    done: (s) => divergedIfNotFinite(s.loss, s.gradNorm),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as FieldState,
   }

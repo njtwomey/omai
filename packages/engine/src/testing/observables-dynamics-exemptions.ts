@@ -17,7 +17,7 @@ export const exemptions: ObservableExemptions = {
     {
       rule: 'R3.stop',
       why: 'day one: no metric carries the quantity stationarity or change (O-F02)',
-      cases: ['singleShootingAlgorithm', 'multipleShootingAlgorithm', 'keplerAlgorithm', 'pontryaginAlgorithm'],
+      cases: ['keplerAlgorithm', 'pontryaginAlgorithm'],
     },
   ],
   floors: [
@@ -26,8 +26,8 @@ export const exemptions: ObservableExemptions = {
     ['solveIvpAlgorithm:rejects', 0, 0, 1, 2],
     ['solveIvpAlgorithm:events', 0, 0, 1, 2],
     ['solveBvpAlgorithm', 2, 0, 2, 0],
-    ['singleShootingAlgorithm', 2, 0, 2, 0],
-    ['multipleShootingAlgorithm', 2, 0, 2, 0],
+    ['singleShootingAlgorithm', 3, 0, 2, 0],
+    ['multipleShootingAlgorithm', 3, 0, 2, 0],
     ['heat1dAlgorithm', 0, 0, 2, 0],
     ['wave1dAlgorithm', 0, 0, 2, 0],
     ['advection1dAlgorithm', 0, 0, 2, 0],

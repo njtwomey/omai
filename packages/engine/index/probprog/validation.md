@@ -14,7 +14,7 @@ Part of [probprog](../probprog.md).
 - function `spikeSlabRegression`: Exact spike and slab regression posterior by enumerating the 2^p subsets of coefficients. `src/lib/probprog/validation/enumeration.ts:79` `omai-engine/probprog/validation`
 - function `zeroInflatedPoisson`: Exact zero-inflated Poisson regression posterior on a refined grid, structural zeros summed out. `src/lib/probprog/validation/enumeration.ts:251` `omai-engine/probprog/validation`
 
-- estimator `sbcMethod`: Simulation-based calibration, one replication per step, with the tests of the ranks so far. `src/lib/probprog/validation/sbc-method.ts:68` `omai-engine/probprog/validation`
+- estimator `sbcMethod`: Simulation-based calibration, one replication per step, with the tests of the ranks so far. `src/lib/probprog/validation/sbc-method.ts:92` `omai-engine/probprog/validation`
 
 ## probprog/validation/references
 

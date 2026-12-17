@@ -11,7 +11,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { image } from '../signal/index.ts'
 import { primalOf, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, channels, type RunOptions, runAlgorithm, toleranceStop } from '../trace/index.ts'
 import { greyOf, imageTensor, type Raster, rasterOf, rasterTensor } from './_image.ts'
 import { type WindowSums, windowSums } from './_window-sums.ts'
 
@@ -300,7 +300,9 @@ export function anisotropicDiffusionAlgorithm(
   return {
     name: 'perona-malik',
     config: { kappa, lambda, conduction: quad ? 'quadratic' : 'exponential' } as Json,
-    schema: channels({ metrics: { change: { description: 'largest pixel change of the step', direction: 'lower' } } }),
+    schema: channels({
+      metrics: { change: { description: 'largest pixel change of the step', direction: 'lower', quantity: 'change' } },
+    }),
     init: () => ({ image: Float64Array.from(r.data), change: Number.POSITIVE_INFINITY }),
     step: (s) => {
       const I = s.image
@@ -328,7 +330,10 @@ export function anisotropicDiffusionAlgorithm(
         }
       return { image: out, change }
     },
-    observe: (s) => ({ metrics: { change: Number.isFinite(s.change) ? s.change : -1 } }),
+    // The change before the first step is infinite; a step over a pixel that is not a number gives NaN.
+    done: (s) => (Number.isNaN(s.change) ? 'diverged' : undefined),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a pixel is not a number' : undefined),
+    observe: (s) => ({ metrics: { ...(Number.isFinite(s.change) ? { change: s.change } : {}) } }),
   }
 }
 
@@ -447,7 +452,9 @@ export function inpaintAlgorithm(x: TensorLike, mask: TensorLike): Algorithm<Inp
   return {
     name: 'diffusion-inpaint',
     config: { holes: holes.length } as Json,
-    schema: channels({ metrics: { change: { description: 'largest change of a filled pixel', direction: 'lower' } } }),
+    schema: channels({
+      metrics: { change: { description: 'largest change of a filled pixel', direction: 'lower', quantity: 'change' } },
+    }),
     init: () => {
       // Start the holes at the mean of the known pixels.
       const img = Float64Array.from(r.data)
@@ -489,8 +496,15 @@ export function inpaintAlgorithm(x: TensorLike, mask: TensorLike): Algorithm<Inp
       }
       return { image: img, change }
     },
-    done: (s) => (s.change < 1e-6 ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { change: Number.isFinite(s.change) ? s.change : -1 } }),
+    done: (s) => {
+      if (Number.isNaN(s.change)) return 'diverged'
+      return s.change < 1e-6 ? 'converged' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'a pixel is not a number'
+      return status === 'converged' ? toleranceStop('the filled pixels stopped changing', s.change, 1e-6) : undefined
+    },
+    observe: (s) => ({ metrics: { ...(Number.isFinite(s.change) ? { change: s.change } : {}) } }),
   }
 }
 

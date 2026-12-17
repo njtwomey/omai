@@ -12,14 +12,20 @@ import { bool, type DictSpace, dict, int } from '../../space/index.ts'
 import { asTensor, concat, type Tensor, tensor, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
+  channelSources,
   defineContract,
   derived,
   Log,
-  scalar,
+  type ObservableMethod,
+  observableMethod,
+  type RealSteps,
   stateFromJson,
   stateToJson,
+  stepChannels,
 } from '../../trace/index.ts'
 import { importanceDraw, importanceEngine, importancePosterior, stackSiteValues } from '../engines/importance.ts'
 import type { ProgramTrace } from '../handlers.ts'
@@ -69,6 +75,19 @@ const merge = (batches: readonly Readonly<Record<string, Tensor>>[]): Record<str
   return out
 }
 
+/** What an importance run can report, a value per batch. */
+export interface ImportanceChannels {
+  readonly 'importance/draws': CountSteps
+  readonly 'importance/ess': RealSteps
+  readonly 'importance/logEvidence': RealSteps
+}
+
+const importanceChannels: ChannelTable<ImportanceChannels> = {
+  'importance/draws': stepChannels.integer('draws taken so far'),
+  'importance/ess': stepChannels.real("Kish's effective sample size of the weights so far", 'higher'),
+  'importance/logEvidence': stepChannels.real('the running estimate of log p(data)'),
+}
+
 /**
  * Importance sampling on a model as a method with a fine step: one batch of draws per step, from the prior weighted by
  * the likelihood of the observed sites (or from a proposal program, given as an option: a program is not a knob). The state
@@ -96,7 +115,7 @@ const merge = (batches: readonly Readonly<Record<string, Tensor>>[]): Record<str
 export function importanceMethod(
   model: MethodModel,
   options: { readonly name?: string; readonly proposal?: Model } = {},
-): InferenceMethod<ImportanceRunState, Config, ImportancePath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<ImportanceRunState, Config, ImportancePath, ModelAnalysis>, ImportanceChannels> {
   const program = programOf(model)
   const posterior = (state: ImportanceRunState, config: Config): Posterior => {
     if (state.n < 2)
@@ -124,7 +143,7 @@ export function importanceMethod(
     )
   })
   const ensure = guard(options.name ?? 'importance', model, check)
-  return defineInferenceMethod<ImportanceRunState, Config, ImportancePath, ModelAnalysis>({
+  const method = defineInferenceMethod<ImportanceRunState, Config, ImportancePath, ModelAnalysis>({
     name: options.name ?? 'importance',
     family: 'smc',
     description: 'importance sampling in batches, with the evidence and the Pareto k-hat',
@@ -134,12 +153,7 @@ export function importanceMethod(
     defaults: { 'importance/draws': Log(), 'importance/ess': Log(), 'importance/logEvidence': Log() },
     contract: (config): Contract<ImportanceRunState, ImportancePath> =>
       defineContract({
-        'importance/draws': scalar({ description: 'draws taken so far' }),
-        'importance/ess': scalar({
-          description: "Kish's effective sample size of the weights so far",
-          direction: 'higher',
-        }),
-        'importance/logEvidence': scalar({ description: 'the running estimate of log p(data)' }),
+        ...channelSources(importanceChannels, { 'importance/logEvidence': { quantity: 'evidence' } }),
         'importance/snapshot': derived<ImportanceRunState>({
           cost: 'dear',
           description:
@@ -189,10 +203,23 @@ export function importanceMethod(
           }
           return next
         },
-        done: (s) => (s.n >= total ? 'completed' : undefined),
+        done: (s) => {
+          // A weight of minus infinity is a draw of zero likelihood; one that is not a number, or plus infinity, is not.
+          const last = s.logWeights[s.logWeights.length - 1]
+          if (last?.some((v) => Number.isNaN(v) || v === Number.POSITIVE_INFINITY) === true) return 'diverged'
+          if (s.n < total) return undefined
+          const none = s.logWeights.every((b) => b.every((v) => v === Number.NEGATIVE_INFINITY))
+          return none ? 'failed' : 'completed'
+        },
+        reason: (s, _t, status) => {
+          if (status === 'diverged') return 'a draw has a log weight that is not a number or is infinite'
+          if (status === 'failed') return `all ${s.n} draws have zero likelihood`
+          return `the ${s.n} draws asked for were taken`
+        },
         serialise: (s) => stateToJson(s),
         deserialise: (j: Json) => stateFromJson(j) as ImportanceRunState,
       }
     },
   })
+  return observableMethod(method, importanceChannels)
 }

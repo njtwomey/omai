@@ -241,6 +241,7 @@ export function simulateSchedule(
       return fill(next, ctx.key)
     },
     done: (s) => (s.finished ? 'completed' : undefined),
+    reason: (s) => `every assignment of the schedule has finished (${s.evaluations.length} evaluations)`,
     observe: (s) => ({
       metrics: {
         time: s.time,

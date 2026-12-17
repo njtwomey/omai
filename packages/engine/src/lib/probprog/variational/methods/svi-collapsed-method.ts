@@ -22,13 +22,18 @@ import { choice, dict, real } from '../../../space/index.ts'
 import { add, asTensor, log, matmul, maximum, oneHot, sub, toArray, transpose } from '../../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  channelSources,
   defineContract,
   derived,
   Log,
+  type ObservableMethod,
+  observableMethod,
+  type RealSteps,
   type StepContext,
-  scalar,
+  stepChannels,
 } from '../../../trace/index.ts'
 import {
   guard,
@@ -166,6 +171,22 @@ function verdictOf(prepared: Prepared | undefined): Verdict {
   )
 }
 
+/** What collapsed variational inference can report. */
+export interface CollapsedChannels {
+  readonly 'svi/elbo': RealSteps
+  readonly 'svi/loss': RealSteps
+  readonly 'svi/change': RealSteps
+}
+
+const collapsedChannels: ChannelTable<CollapsedChannels> = {
+  'svi/elbo': stepChannels.real(
+    'the exact collapsed lower bound over the labels (the weights-collapsed one with collapse: weights)',
+    'higher',
+  ),
+  'svi/loss': stepChannels.real('minus the bound', 'lower'),
+  'svi/change': stepChannels.real('the largest change of a label probability over the step', 'lower'),
+}
+
 /**
  * Collapsed variational inference on the factor graph of a model spec with a Dirichlet, categorical latent (a mixture of
  * categorical emissions, a topic model): the weights of each group are integrated out, and with `collapse: 'all'` (default) the word
@@ -194,7 +215,7 @@ function verdictOf(prepared: Prepared | undefined): Verdict {
 export function collapsedSviMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<MixtureState, Config, CollapsedPath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<MixtureState, Config, CollapsedPath, ModelAnalysis>, CollapsedChannels> {
   const name = options.name ?? 'svi-collapsed'
   const prepared = prepare(model, 'expand', false, false)
   const check = (): Verdict => verdictOf(prepared)
@@ -261,7 +282,7 @@ export function collapsedSviMethod(
       },
     })
   }
-  return defineInferenceMethod<MixtureState, Config, CollapsedPath, ModelAnalysis>({
+  const method = defineInferenceMethod<MixtureState, Config, CollapsedPath, ModelAnalysis>({
     name,
     family: 'variational',
     description:
@@ -295,16 +316,7 @@ export function collapsedSviMethod(
     defaults: { 'svi/elbo': Log(), 'svi/change': Log() },
     contract: (config): Contract<MixtureState, CollapsedPath> =>
       defineContract({
-        'svi/elbo': scalar({
-          description:
-            'the exact collapsed lower bound over the labels (the weights-collapsed one with collapse: weights)',
-          direction: 'higher',
-        }),
-        'svi/loss': scalar({ description: 'minus the bound', direction: 'lower' }),
-        'svi/change': scalar({
-          description: 'the largest change of a label probability over the step',
-          direction: 'lower',
-        }),
+        ...channelSources(collapsedChannels),
         'svi/snapshot': derived<MixtureState>({
           cost: 'dear',
           description: 'the variational posterior of the state as JSON',
@@ -336,4 +348,5 @@ export function collapsedSviMethod(
       return alg
     },
   })
+  return observableMethod(method, collapsedChannels)
 }

@@ -9,22 +9,18 @@
  */
 
 import { choice } from '../../../space/index.ts'
-import type { Config } from '../../../trace/index.ts'
-import { type MethodModel, type ModelAnalysis, yes } from '../../inference/_support.ts'
-import type { InferenceMethod, Verdict } from '../../inference/method.ts'
-import type { SviState } from '../engines/svi.ts'
+import { type MethodModel, yes } from '../../inference/_support.ts'
+import type { Verdict } from '../../inference/method.ts'
 import { discreteGuideVerdict, relaxableVerdict, relaxedProgramVerdict } from '../registry/checks-discrete.ts'
 import { exposeKnobs } from '../registry/define.ts'
 import { estimators } from '../registry/estimators.ts'
 import {
   type EstimatorSpec,
+  type VariationalMethod,
   type VariationalOptions,
-  type VariationalPath,
   type VariationalSpec,
   variationalMethod,
 } from './variational-method.ts'
-
-type Made = InferenceMethod<SviState, Config, VariationalPath, ModelAnalysis>
 
 /** The first verdict that refuses, else the last. */
 const firstRefusal = (verdicts: readonly Verdict[]): Verdict =>
@@ -159,7 +155,7 @@ export const straightThroughSpec: VariationalSpec = {
  * s.status // => 'completed'
  * ```
  */
-export function discreteSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function discreteSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, discreteSpec, options)
 }
 
@@ -187,7 +183,7 @@ export function discreteSviMethod(model: MethodModel, options: VariationalOption
  * s.status // => 'completed'
  * ```
  */
-export function vimcoSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function vimcoSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, vimcoSpec, options)
 }
 
@@ -217,7 +213,7 @@ export function vimcoSviMethod(model: MethodModel, options: VariationalOptions =
  * s.status // => 'completed'
  * ```
  */
-export function relaxedSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function relaxedSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, relaxedSpec, options)
 }
 
@@ -245,6 +241,6 @@ export function relaxedSviMethod(model: MethodModel, options: VariationalOptions
  * s.status // => 'completed'
  * ```
  */
-export function straightThroughSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+export function straightThroughSviMethod(model: MethodModel, options: VariationalOptions = {}): VariationalMethod {
   return variationalMethod(model, straightThroughSpec, options)
 }

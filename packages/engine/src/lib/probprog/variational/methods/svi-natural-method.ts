@@ -9,7 +9,22 @@
 import { foldIn, key as makeKey } from '../../../random/index.ts'
 import { choice, dict, int, real } from '../../../space/index.ts'
 import { primalOf, type Tensor, toFlat, type Value } from '../../../tensor/index.ts'
-import { type Config, type Contract, defineContract, derived, Log, scalar, tensor } from '../../../trace/index.ts'
+import {
+  type ChannelTable,
+  type Config,
+  type Contract,
+  channelSources,
+  defineContract,
+  derived,
+  Log,
+  type ObservableMethod,
+  observableMethod,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../../../trace/index.ts'
 import {
   flag,
   guard,
@@ -21,7 +36,7 @@ import {
   programOf,
   restorable,
 } from '../../inference/_support.ts'
-import { defineInferenceMethod, type InferenceMethod } from '../../inference/method.ts'
+import { defineInferenceMethod, type InferenceMethod, type SiteValues } from '../../inference/method.ts'
 import { definePosterior, type Posterior } from '../../posterior.ts'
 import type { Model } from '../../primitives.ts'
 import { sviFitSignals } from '../engines/svi.ts'
@@ -87,6 +102,33 @@ const rateKnobs = (delay: number) => ({
   }),
 })
 
+/** What natural-gradient SVI with a Gaussian guide can report. */
+export interface NaturalChannels {
+  readonly 'svi/elbo': RealSteps
+  readonly 'svi/loss': RealSteps
+  readonly 'svi/smoothed': RealSteps
+  readonly 'svi/naturalGradNorm': RealSteps
+  readonly 'svi/rate': RealSteps
+  readonly 'svi/params/*': Stepped<readonly SiteValues[]>
+}
+
+const naturalChannels: ChannelTable<NaturalChannels> = {
+  'svi/elbo': stepChannels.real('the estimated evidence lower bound', 'higher'),
+  'svi/loss': stepChannels.real('minus the ELBO', 'lower'),
+  'svi/smoothed': stepChannels.real('the ELBO as a moving average', 'higher'),
+  'svi/naturalGradNorm': stepChannels.real(
+    'the length of the natural gradient (the gradient in the mean parameters)',
+    'lower',
+  ),
+  'svi/rate': stepChannels.real(
+    'the step size the natural-gradient step was made with (0: the line search refused it)',
+  ),
+  'svi/params/*': stepChannel(
+    'a guide parameter (location and scale or Cholesky factor), constrained scale',
+    valueTypes.map(valueTypes.float64(['...'])),
+  ),
+}
+
 /**
  * Natural-gradient SVI with a mean-field or full-rank Gaussian guide on the unconstrained scale: the step is the ordinary
  * gradient in the guide's mean parameters, with a Robbins-Monro rate (`rate0 (t + delay)^-forgetting`). On a conjugate Gaussian
@@ -116,7 +158,7 @@ const rateKnobs = (delay: number) => ({
 export function naturalGradientSviMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<GaussianNaturalState, Config, NaturalPath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<GaussianNaturalState, Config, NaturalPath, ModelAnalysis>, NaturalChannels> {
   const program = programOf(model)
   const name = options.name ?? 'svi-natural'
   const built = Object.fromEntries(gaussians.map((g) => [g.naturalFamily, g.make(program, {}, { initScale: 0.5 })]))
@@ -135,7 +177,7 @@ export function naturalGradientSviMethod(
       tol: num(config, 'tol'),
       ...(flag(config, 'diagnose') ? { diagnose: num(config, 'diagnoseDraws') } : {}),
     })
-  return defineInferenceMethod<GaussianNaturalState, Config, NaturalPath, ModelAnalysis>({
+  const method = defineInferenceMethod<GaussianNaturalState, Config, NaturalPath, ModelAnalysis>({
     name,
     family: 'variational',
     description: 'natural-gradient SVI with a mean-field or full-rank Gaussian guide',
@@ -193,20 +235,7 @@ export function naturalGradientSviMethod(
     defaults: { 'svi/elbo': Log(), 'svi/naturalGradNorm': Log() },
     contract: (config): Contract<GaussianNaturalState, NaturalPath> =>
       defineContract({
-        'svi/elbo': scalar({ description: 'the estimated evidence lower bound', direction: 'higher' }),
-        'svi/loss': scalar({ description: 'minus the ELBO', direction: 'lower' }),
-        'svi/smoothed': scalar({ description: 'the ELBO as a moving average', direction: 'higher' }),
-        'svi/naturalGradNorm': scalar({
-          description: 'the length of the natural gradient (the gradient in the mean parameters)',
-          direction: 'lower',
-        }),
-        'svi/rate': scalar({
-          description: 'the step size the natural-gradient step was made with (0: the line search refused it)',
-        }),
-        'svi/params/*': tensor({
-          role: 'param',
-          description: 'a guide parameter (location and scale or Cholesky factor), constrained scale',
-        }),
+        ...channelSources(naturalChannels, { 'svi/params/*': { role: 'param' } }),
         'svi/snapshot': derived<GaussianNaturalState>({
           cost: 'dear',
           description: 'the variational posterior of the state as JSON',
@@ -254,10 +283,27 @@ export function naturalGradientSviMethod(
       }
     },
   })
+  return observableMethod(method, naturalChannels)
 }
 
 /** The paths the conjugate natural-gradient method logs. */
 export type ConjugateNaturalPath = 'svi/elbo' | 'svi/naturalGradNorm' | 'svi/rate' | 'svi/snapshot'
+
+/** What natural-gradient SVI on a conjugate model can report. */
+export interface ConjugateNaturalChannels {
+  readonly 'svi/elbo': RealSteps
+  readonly 'svi/naturalGradNorm': RealSteps
+  readonly 'svi/rate': RealSteps
+}
+
+const conjugateNaturalChannels: ChannelTable<ConjugateNaturalChannels> = {
+  'svi/elbo': stepChannels.real('a Monte Carlo estimate of the evidence lower bound', 'higher'),
+  'svi/naturalGradNorm': stepChannels.real(
+    'the length of the natural gradient: the gap to the minibatch target',
+    'lower',
+  ),
+  'svi/rate': stepChannels.real('the step size'),
+}
 
 /**
  * Natural-gradient SVI on a conjugate-exponential model: every latent node is a conjugate prior of its observations, the
@@ -286,7 +332,10 @@ export type ConjugateNaturalPath = 'svi/elbo' | 'svi/naturalGradNorm' | 'svi/rat
 export function conjugateNaturalSviMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<ConjugateNaturalState, Config, ConjugateNaturalPath, ModelAnalysis> {
+): ObservableMethod<
+  InferenceMethod<ConjugateNaturalState, Config, ConjugateNaturalPath, ModelAnalysis>,
+  ConjugateNaturalChannels
+> {
   const program = programOf(model)
   const name = options.name ?? 'svi-conjugate-natural'
   const check = conjugateNaturalVerdict
@@ -311,7 +360,7 @@ export function conjugateNaturalSviMethod(
         ),
     })
   }
-  return defineInferenceMethod<ConjugateNaturalState, Config, ConjugateNaturalPath, ModelAnalysis>({
+  const method = defineInferenceMethod<ConjugateNaturalState, Config, ConjugateNaturalPath, ModelAnalysis>({
     name,
     family: 'variational',
     description: 'natural-gradient SVI on a conjugate-exponential model: minibatch conjugate updates',
@@ -334,12 +383,7 @@ export function conjugateNaturalSviMethod(
     defaults: { 'svi/elbo': Log(), 'svi/naturalGradNorm': Log() },
     contract: (): Contract<ConjugateNaturalState, ConjugateNaturalPath> =>
       defineContract({
-        'svi/elbo': scalar({ description: 'a Monte Carlo estimate of the evidence lower bound', direction: 'higher' }),
-        'svi/naturalGradNorm': scalar({
-          description: 'the length of the natural gradient: the gap to the minibatch target',
-          direction: 'lower',
-        }),
-        'svi/rate': scalar({ description: 'the step size' }),
+        ...channelSources(conjugateNaturalChannels),
         'svi/snapshot': derived<ConjugateNaturalState>({
           cost: 'dear',
           description: 'the variational posterior of the state as JSON',
@@ -375,4 +419,5 @@ export function conjugateNaturalSviMethod(
       }
     },
   })
+  return observableMethod(method, conjugateNaturalChannels)
 }

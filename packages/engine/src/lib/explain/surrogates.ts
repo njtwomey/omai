@@ -15,11 +15,13 @@ import {
   type Contract,
   channels,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 import { growTree, treeData } from '../trees/grow.ts'
 import { treeModel } from '../trees/tree.ts'
@@ -467,12 +469,15 @@ function anchorsRun(
   const algorithm: Algorithm<AnchorState, AnchorPath> = {
     name: 'anchors',
     config: { features: d, threshold: tau, beamSize: beam },
-    schema: channels({
-      metrics: {
-        length: { description: 'the rule length being searched' },
-        precision: { description: 'the best candidate precision' },
-      },
-    }),
+    schema: withContract(
+      channels({
+        metrics: {
+          length: { description: 'the rule length being searched' },
+          precision: { description: 'the best candidate precision' },
+        },
+      }),
+      anchorContract,
+    ),
     init: () => ({ beam: [{ rule: [], hits: 0, pulls: 0 }], length: 0, samples: 0, done: maxLength === 0 }),
     step: (s, ctx) => {
       // Candidates: each beam rule extended by one new feature.
@@ -551,7 +556,11 @@ function anchorsRun(
         done: valid.length > 0 || length >= maxLength,
       }
     },
-    done: (s) => (s.done ? 'completed' : undefined),
+    done: (s) => (s.done ? (divergedIfNotFinite(target) ?? 'completed') : undefined),
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return "the model's output at the point is not finite"
+      return s.best === undefined ? 'no rule reached the precision threshold' : 'a rule reached the precision threshold'
+    },
     observe: (s) => ({
       metrics: {
         length: s.length,

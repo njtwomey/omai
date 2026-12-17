@@ -15,7 +15,16 @@ import { linalg } from '../numerics/index.ts'
 import { bool, choice, dict, real } from '../space/index.ts'
 import { ledoitWolf, oas } from '../stats/index.ts'
 import { type TensorLike, toArray } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import { conditionOf, gaussianLogLikelihood, moments, type Rows, symmetricEigen } from './_matrix.ts'
 import {
@@ -434,7 +443,12 @@ export function shrinkagePathAlgorithm(
       index: s.index + 1,
       points: [...s.points, pathPoint(ctx, ctx.grid[s.index] ?? 1)],
     }),
-    done: (s) => (s.index >= ctx.grid.length ? 'completed' : undefined),
+    done: (s) => {
+      if (s.index < ctx.grid.length) return undefined
+      return divergedIfNotFinite(s.points.flatMap((q) => q.eigenvalues)) ?? 'completed'
+    },
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a shrunk covariance is not finite' : 'every intensity of the grid has been fitted',
     observe: (s) => {
       const p = s.points[s.points.length - 1]
       if (p === undefined) return { metrics: {}, tensors: {} }
@@ -470,8 +484,11 @@ export function shrinkagePathAlgorithm(
  * shrinkagePath(x, { intensities: [0, 1], folds: 2 }).map((p) => p.intensity) // => [0, 1]
  * ```
  */
-export function shrinkagePath(x: TensorLike, options: ShrinkagePathOptions = {}): ShrinkagePathPoint[] {
-  const out = runAlgorithm(shrinkagePathAlgorithm(x, options), { maxSteps: (options.intensities?.length ?? 21) + 1 })
+export function shrinkagePath(x: TensorLike, options: ShrinkagePathOptions & TraceTarget = {}): ShrinkagePathPoint[] {
+  const out = runAlgorithm(shrinkagePathAlgorithm(x, options), {
+    maxSteps: (options.intensities?.length ?? 21) + 1,
+    ...traceTarget(options),
+  })
   return out.state.points
 }
 
@@ -563,7 +580,9 @@ export function targetShrinkageAlgorithm(
     }),
     init: () => shrinkageState(x, h, false),
     step: (s) => ({ ...s, done: true }),
-    done: (s) => (s.done ? 'completed' : undefined),
+    done: (s) => (s.done ? (divergedIfNotFinite(s.covariance.flat()) ?? 'completed') : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'the estimate is not finite' : 'a closed form: solved in one step',
     observe: (s) => ({
       metrics: { shrinkage: s.shrinkage, ...(Number.isFinite(s.logdet) ? { logdet: s.logdet } : {}) },
       tensors: {

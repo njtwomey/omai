@@ -1114,6 +1114,10 @@ oracle: jax and torch for derivative values; finite differences in property test
 - `channels.ts`: a channel table as contract sources (`channelSources`), listed by name (`channelInfo`), as a
   subscription from a choice (`channelLogs`), written (`channelWriter`, which builds a value only when it is wanted) and
   read back with its type (`readChannel`, `observedOn`). `docs/observability/channels.md`.
+- `observed-run.ts`: typed channels on a plain `Algorithm`, one with no estimator or method. `observedRun` runs it with
+  the chosen channels and returns them typed; `ObservationOf<V>` types its `observe`, and `SameChannels` holds a table
+  to the names the algorithm declares (`Algorithm<S, keyof V>`). The tables stand beside their algorithms in the
+  domains. `docs/observability/channels.md`, section 1.4.
 - `timing.ts`: the standard `timing` channel of every model (a label, a start and a duration in milliseconds), switched
   on with the caller's clock, and the recorder that measures spans (`ctx.span`); nothing is measured without a clock.
 - `query.ts`: `metricSeries`, `tensorSeries`, `messages`, `subSteps` (the message events of a step in order, numbered
@@ -3076,7 +3080,8 @@ size budgets and a clear status on unsatisfiable or infinite inputs.
   Learns the predecessor, graph reachability (recursive) and, with restarts, the even numbers with an invented auxiliary.
 - Internal: `_errors.ts` (ISO error terms), `_arith.ts` (arithmetic with SWI-Prolog's defaults), `_builtins.ts` (the
   built-in predicates), `_library.ts` (the standard library in Prolog), `_cdcl.ts` (the CDCL core shared by `sat` and
-  `maxsat`), `_relations.ts` (fact stores and joins shared by Datalog and answer-set grounding). Test generators of
+  `maxsat`), `_relations.ts` (fact stores and joins shared by Datalog and answer-set grounding), `_schema.ts` (the
+  declared channels of the weight learners over the solver slot). Test generators of
   terms, formulas and CNF are in `packages/engine/src/testing/logic.ts`.
 
 ### 4.26 `dynamics/`: differential equations, nonlinear dynamics, control and filtering (scipy.integrate, diffrax, python-control, filterpy)
@@ -5894,7 +5899,7 @@ Aequitas (group bias); goldens where cheap
   (one round of the game per step, `eg/*` paths) and `gridReductionAlgorithm` (one grid point per step, `grid/*`); the functions
   are those runs, and `reduction-options.ts` has the `reductionConstraints` table.
   `fair-classifiers.ts`: the prejudice remover (`prejudiceRemover`), adversarial debiasing (`adversarialDebiasing`,
-  Zhang et al.'s projected update), fairness-constrained logistic regression (`fairConstrainedLogistic`, Zafar et al.,
+  Zhang et al.'s projected update; stepped as `adversarialDebiasingAlgorithm`, as GerryFair is by `gerryFairAlgorithm`), fairness-constrained logistic regression (`fairConstrainedLogistic`, Zafar et al.,
   by SLSQP), the meta fair classifier for the statistical rate (`metaFairClassifier`, Celis et al.), GerryFair
   (`gerryFairClassifier`, fictitious play against `richSubgroupAudit`; AIF360's `update_costs` charges every row the
   first member's indicator, a bug this does not copy, so no golden). Built.
@@ -9937,6 +9942,9 @@ implicit, optuna).
 - `packages/engine/src/testing/channels.ts` (not published): `describeChannels`, the conformance tests of typed channels
   (listed, written with their types live and from a saved tape, timed with a counting clock, nothing when off, answers
   unchanged, contributions adding up to the score).
+- `packages/engine/src/testing/algorithm-channels.ts` (not published): `describeAlgorithmChannels` and `algorithmRow`,
+  the checks of a plain algorithm with a channel table (writes its names and no others, reads each back with its type,
+  records nothing when nothing is chosen, leaves a caller's tape as it was).
 - `packages/engine/src/testing/untyped-estimators.ts` (not published): the estimators of the index without typed
   channels; the list only shrinks.
 - `packages/engine/src/testing/editor.ts` (not published): `completionsAt`, the names the TypeScript language server offers at

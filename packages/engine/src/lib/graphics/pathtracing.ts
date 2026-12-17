@@ -7,7 +7,7 @@
 
 import { type Json, OmaiError, type Vec3 } from '../base/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../trace/index.ts'
 import { basis3, check3, dot3, madd3, mul3, normalise3, reflect3, refract3, scale3 } from './_vec3.ts'
 import { pixelRay, type Ray, type RenderCamera } from './camera.ts'
 import { lightSamples } from './lights.ts'
@@ -268,7 +268,12 @@ export function pathTracerAlgorithm(
       }
       return { samples: state.samples + 1, sum, sumSquares }
     },
-    done: (state) => (state.samples >= samples ? 'converged' : undefined),
+    // A pixel that is not a number is reported at the end, so a finite render is never cut short.
+    done: (state) => (state.samples >= samples ? (divergedIfNotFinite(state.sum) ?? 'converged') : undefined),
+    reason: (state, _t, status) => {
+      if (status === 'diverged') return 'a pixel is not finite'
+      return state.samples >= samples ? `took all ${samples} samples per pixel` : undefined
+    },
     observe: (state) => {
       const m = Math.max(1, state.samples)
       let total = 0

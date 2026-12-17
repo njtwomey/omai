@@ -8,8 +8,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { connectedComponents, graph } from '../graph/index.ts'
-import type { Algorithm } from '../trace/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, type TraceTarget, toleranceStop, traceTarget } from '../trace/index.ts'
 import { jaroWinkler } from './similarity.ts'
 
 /** A record: its fields as text. */
@@ -273,6 +272,17 @@ export function fellegiSunterAlgorithm(
   return {
     name: 'fellegiSunterEm',
     config: { pairs: N, patterns: patterns.length, levels: [...levels] } as Json,
+    schema: channels({
+      metrics: {
+        logLikelihood: {
+          description: 'log-likelihood of the comparison vectors',
+          direction: 'higher',
+          quantity: 'objective',
+        },
+        change: { description: 'largest change of a parameter in the step', direction: 'lower', quantity: 'change' },
+        lambda: { description: 'the share of pairs that are matches' },
+      },
+    }),
     init: () => {
       const model = { lambda: lambda0, m: start(true), u: start(false) }
       return { ...model, logLikelihood: logLik(model), change: Number.POSITIVE_INFINITY, iteration: 0 }
@@ -304,9 +314,21 @@ export function fellegiSunterAlgorithm(
       const model = { lambda, m: nm, u: nu }
       return { ...model, logLikelihood: logLik(model), change, iteration: s.iteration + 1 }
     },
-    done: (s) => (s.change < tol ? 'converged' : undefined),
+    done: (s) => {
+      if (!Number.isFinite(s.logLikelihood)) return 'diverged'
+      return s.change < tol ? 'converged' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'the log-likelihood is not finite'
+      return status === 'converged' ? toleranceStop('the parameters stopped moving', s.change, tol) : undefined
+    },
+    // Before the first step nothing has moved: the state holds an infinite change, serialised as 1e300.
     observe: (s) => ({
-      metrics: { logLikelihood: s.logLikelihood, change: Math.min(s.change, 1e300), lambda: s.lambda },
+      metrics: {
+        logLikelihood: s.logLikelihood,
+        ...(s.change < 1e300 ? { change: s.change } : {}),
+        lambda: s.lambda,
+      },
     }),
     serialise: (s) => ({ ...s, change: Math.min(s.change, 1e300) }) as unknown as Json,
     deserialise: (j) => j as unknown as FellegiSunterState,
@@ -332,11 +354,12 @@ export function fellegiSunterAlgorithm(
 export function fellegiSunter(
   vectors: readonly Int32Array[],
   levels: readonly number[],
-  options: { readonly lambda?: number; readonly tol?: number; readonly maxIter?: number } = {},
+  options: { readonly lambda?: number; readonly tol?: number; readonly maxIter?: number } & TraceTarget = {},
 ): { readonly model: FellegiSunterModel; readonly logLikelihood: number; readonly iterations: number } {
   const r = runAlgorithm(fellegiSunterAlgorithm(vectors, levels, options), {
     maxSteps: options.maxIter ?? 500,
     seed: 0,
+    ...traceTarget(options),
   })
   const { lambda, m, u } = r.state
   return { model: { lambda, m, u }, logLikelihood: r.state.logLikelihood, iterations: r.steps }

@@ -9,15 +9,23 @@ import { bool, choice, type DictSpace, dict, int, real } from '../../space/index
 import { primalOf, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
+  channelSources,
   defineContract,
   derived,
   Log,
+  type ObservableMethod,
+  observableMethod,
+  type RealSteps,
   type RunStatus,
   type StepContext,
-  scalar,
-  tensor,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
 } from '../../trace/index.ts'
 import { type EmState, emEngine, emWithPosterior } from '../engines/em.ts'
 import type { Posterior } from '../posterior.ts'
@@ -35,10 +43,11 @@ import {
   restorable,
   yes,
 } from './_support.ts'
+import type { SiteValues } from './method.ts'
 import { defineInferenceMethod, type InferenceMethod } from './method.ts'
 
 /** The paths the EM method logs. */
-export type EmPath = 'em/objective' | 'em/iteration' | `em/estimate/${string}` | 'em/snapshot'
+export type EmPath = 'em/objective' | 'em/change' | 'em/iteration' | `em/estimate/${string}` | 'em/snapshot'
 
 /** The state of {@link emMethod}: the algorithm's state and the iterations done. */
 export interface EmRunState {
@@ -71,6 +80,24 @@ export const emKnobs: DictSpace = dict({
   }),
 })
 
+/** What an EM run can report, a value per iteration. */
+export interface EmChannels {
+  readonly 'em/objective': RealSteps
+  readonly 'em/change': RealSteps
+  readonly 'em/iteration': CountSteps
+  readonly 'em/estimate/*': Stepped<readonly SiteValues[]>
+}
+
+const emChannels: ChannelTable<EmChannels> = {
+  'em/objective': stepChannels.real('log p(x, estimates) with the latent sites integrated out', 'higher'),
+  'em/change': stepChannels.real('how much the objective moved in the iteration, relative to its size', 'lower'),
+  'em/iteration': stepChannels.integer('iterations done'),
+  'em/estimate/*': stepChannel(
+    'the current estimate of a param or MAP site (one path per site)',
+    valueTypes.map(valueTypes.float64(['...'])),
+  ),
+}
+
 /**
  * EM on a model as a method with a fine step: one EM iteration per step. The state serialises, so the run resumes and
  * forks exactly; `posterior(state)` is the point estimates of the params and MAP sites with the exact marginals of the
@@ -101,7 +128,7 @@ export const emKnobs: DictSpace = dict({
 export function emMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<EmRunState, Config, EmPath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<EmRunState, Config, EmPath, ModelAnalysis>, EmChannels> {
   const program = programOf(model)
   const parts = new Map<string, ReturnType<typeof emWithPosterior<void>>>()
   const emOptions = (
@@ -156,7 +183,7 @@ export function emMethod(
     )
   })
   const ensure = guard(options.name ?? 'em', model, check)
-  return defineInferenceMethod<EmRunState, Config, EmPath, ModelAnalysis>({
+  const method = defineInferenceMethod<EmRunState, Config, EmPath, ModelAnalysis>({
     name: options.name ?? 'em',
     family: 'variational',
     description: 'expectation maximisation with exact E-steps, one iteration per step',
@@ -166,14 +193,10 @@ export function emMethod(
     defaults: { 'em/objective': Log() },
     contract: (config): Contract<EmRunState, EmPath> =>
       defineContract({
-        'em/objective': scalar({
-          description: 'log p(x, estimates) with the latent sites integrated out',
-          direction: 'higher',
-        }),
-        'em/iteration': scalar({ description: 'iterations done' }),
-        'em/estimate/*': tensor({
-          role: 'param',
-          description: 'the current estimate of a param or MAP site (one path per site)',
+        ...channelSources(emChannels, {
+          'em/objective': { quantity: 'objective' },
+          'em/change': { quantity: 'change' },
+          'em/estimate/*': { role: 'param' },
         }),
         'em/snapshot': derived<EmRunState>({
           cost: 'dear',
@@ -194,6 +217,8 @@ export function emMethod(
           const em = base.step(s.em, ctx as unknown as StepContext)
           const iteration = s.iteration + 1
           if (Number.isFinite(em.objective)) ctx.log('em/objective', em.objective)
+          const change = Math.abs(em.objective - em.previous) / Math.max(1, Math.abs(em.objective))
+          if (Number.isFinite(change)) ctx.log('em/change', change)
           ctx.log('em/iteration', iteration)
           for (const [name, value] of Object.entries(em.values)) {
             const path = `em/estimate/${name}` as const
@@ -202,6 +227,7 @@ export function emMethod(
           return { iteration, em }
         },
         done: (s, t) => base.done?.(s.em, t),
+        reason: (s, t, status) => base.reason?.(s.em, t, status),
         serialise: (s) => ({ iteration: s.iteration, em: base.serialise?.(s.em) ?? null }),
         deserialise: (j) => {
           const o = j as unknown as { iteration: number; em: never }
@@ -210,4 +236,5 @@ export function emMethod(
       }
     },
   })
+  return observableMethod(method, emChannels)
 }

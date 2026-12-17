@@ -11,16 +11,24 @@ import { bool, type DictSpace, dict, int, real } from '../../space/index.ts'
 import { primalOf, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
+  channelSources,
   defineContract,
   derived,
   Log,
+  type ObservableMethod,
+  observableMethod,
+  type RealSteps,
   type StepContext,
-  scalar,
+  type Stepped,
   stateFromJson,
   stateToJson,
-  tensor,
+  stepChannel,
+  stepChannels,
+  valueTypes,
 } from '../../trace/index.ts'
 import { type GibbsState, gibbsAlgorithm, gibbsEngine, gibbsPosterior } from '../engines/gibbs.ts'
 import { definePosterior, type Posterior } from '../posterior.ts'
@@ -38,6 +46,7 @@ import {
   restorable,
   yes,
 } from './_support.ts'
+import type { SiteValues } from './method.ts'
 import { defineInferenceMethod, type InferenceMethod } from './method.ts'
 
 /** The paths the Gibbs method logs. */
@@ -64,6 +73,24 @@ export const gibbsKnobs: DictSpace = dict({
   }),
 })
 
+/** What a Gibbs run can report, a value per sweep. */
+export interface GibbsChannels {
+  readonly 'gibbs/logJoint': RealSteps
+  readonly 'gibbs/sweep': CountSteps
+  readonly 'gibbs/kept': CountSteps
+  readonly 'gibbs/value/*': Stepped<readonly SiteValues[]>
+}
+
+const gibbsChannels: ChannelTable<GibbsChannels> = {
+  'gibbs/logJoint': stepChannels.real('the log density of the current state', 'higher'),
+  'gibbs/sweep': stepChannels.integer('sweeps done'),
+  'gibbs/kept': stepChannels.integer('draws kept so far'),
+  'gibbs/value/*': stepChannel(
+    'the current value of a latent site (one path per site)',
+    valueTypes.map(valueTypes.float64(['...'])),
+  ),
+}
+
 /**
  * Gibbs sampling on a model as a method with a fine step: one sweep per step. The state holds the draws kept after
  * warm-up and serialises, so the run resumes and forks exactly; `posterior` reads them (during warm-up, the current sweep as
@@ -89,7 +116,7 @@ export const gibbsKnobs: DictSpace = dict({
 export function gibbsMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<GibbsRunState, Config, GibbsPath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<GibbsRunState, Config, GibbsPath, ModelAnalysis>, GibbsChannels> {
   const program = programOf(model)
   const posterior = (state: GibbsRunState, config: Config): Posterior => {
     const warming = state.kept.length === 0
@@ -132,7 +159,7 @@ export function gibbsMethod(
     return yes(`discrete or conjugate conditionals${priorOnly(a)}`)
   })
   const ensure = guard(options.name ?? 'gibbs', model, check)
-  return defineInferenceMethod<GibbsRunState, Config, GibbsPath, ModelAnalysis>({
+  const method = defineInferenceMethod<GibbsRunState, Config, GibbsPath, ModelAnalysis>({
     name: options.name ?? 'gibbs',
     family: 'mcmc',
     description: 'Gibbs sampling with discrete, conjugate and collapsed conditionals, one sweep per step',
@@ -142,13 +169,7 @@ export function gibbsMethod(
     defaults: { 'gibbs/logJoint': Log(), 'gibbs/kept': Log() },
     contract: (config): Contract<GibbsRunState, GibbsPath> =>
       defineContract({
-        'gibbs/logJoint': scalar({ description: 'the log density of the current state', direction: 'higher' }),
-        'gibbs/sweep': scalar({ description: 'sweeps done' }),
-        'gibbs/kept': scalar({ description: 'draws kept so far' }),
-        'gibbs/value/*': tensor({
-          role: 'state',
-          description: 'the current value of a latent site (one path per site)',
-        }),
+        ...channelSources(gibbsChannels, { 'gibbs/value/*': { role: 'state' } }),
         'gibbs/snapshot': derived<GibbsRunState>({
           cost: 'dear',
           description: 'the posterior so far as JSON: means, sds, quantiles, ESS',
@@ -188,6 +209,10 @@ export function gibbsMethod(
           return { sweep, current: next, kept }
         },
         done: (s) => base.done?.(s.current, s.sweep) ?? (s.kept.length >= numDraws ? 'completed' : undefined),
+        reason: (s, _t, status) =>
+          status === 'completed'
+            ? `the ${numDraws} draws asked for were kept`
+            : base.reason?.(s.current, s.sweep, status),
         serialise: (s) => ({
           sweep: s.sweep,
           current: stateToJson(s.current),
@@ -205,4 +230,5 @@ export function gibbsMethod(
       }
     },
   })
+  return observableMethod(method, gibbsChannels)
 }

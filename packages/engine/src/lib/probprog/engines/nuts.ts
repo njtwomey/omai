@@ -30,6 +30,8 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
+  contractSchema,
   defineContract,
   runAlgorithm,
   scalar,
@@ -136,6 +138,9 @@ export function inferDiscreteAlgorithm<D = void>(
   return {
     name: 'probprog/infer-discrete',
     config: { sites: Object.keys(values).length },
+    schema: channels({
+      metrics: { 'mcmc/site': { description: 'the enumerated site just recovered, counted from 0' } },
+    }),
     init: () => ({ fixed: { ...values }, step: 0, finished: false }),
     step: (st, ctx) => {
       const fixed = st.fixed
@@ -174,6 +179,10 @@ export function inferDiscreteAlgorithm<D = void>(
       return { fixed, step: step + 1, finished: false }
     },
     done: (st) => (st.finished ? 'converged' : st.step >= 10000 ? 'failed' : undefined),
+    reason: (st, _t, status) =>
+      status === 'failed'
+        ? 'enumerated sites were left after 10000 of them'
+        : `all ${st.step} enumerated sites were recovered`,
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as InferDiscreteState,
   }
@@ -323,6 +332,7 @@ export function mcmcAlgorithm<D = void>(
   return {
     name: 'probprog/mcmc',
     config: { engine, numChains, numDraws, numWarmup },
+    schema: contractSchema(mcmcContract),
     init: () => {
       const empty = { starts: [] as Float64Array[], chains: null, discrete: {}, shapes: {}, drawIndex: 0 }
       try {
@@ -404,6 +414,7 @@ export function mcmcAlgorithm<D = void>(
       return base({ discrete, shapes, drawIndex: i + 1, stage: i + 1 >= total ? 'done' : 'discrete' }, s)
     },
     done: (s) => (s.stage !== 'done' ? undefined : s.failure === null ? 'converged' : 'failed'),
+    reason: (s) => s.failure?.reason ?? `${numChains} chains of ${numDraws} draws were sampled`,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as McmcState,
   }

@@ -9,10 +9,10 @@ import { argsortOf, meanOf, OmaiError, pairwiseSum, varianceOf } from '../base/i
 import { nextAfter } from '../numerics/approximation/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { add, div, fromStorage, log, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, contractSchema, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import { countsOf, entropyOfCounts, float, type Labels, labelCodes, logOfBase } from './_shared.ts'
 import { asBytes, type ByteInput, deflate, gzipCompress, zlibCompress } from './deflate.ts'
-import type { LzPath } from './dictionary-coding.ts'
+import { type LzPath, lzContract } from './dictionary-coding.ts'
 
 /** A compressor for the compression distance: a named format, or any function giving the compressed length. */
 export type Compressor = 'zlib' | 'gzip' | 'deflate' | ((bytes: Uint8Array) => number)
@@ -143,6 +143,7 @@ export function lempelZivComplexityAlgorithm(sequence: string | Labels): Algorit
   const n = codes.length
   return {
     name: 'information/lempel-ziv-complexity',
+    schema: contractSchema(lzContract),
     config: { n, alphabet: m },
     init: () => ({
       codes: Array.from(codes),

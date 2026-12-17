@@ -12,16 +12,22 @@ import { type DictSpace, dict, int, real } from '../../space/index.ts'
 import { asTensor, exp, item, mul, sum, type Tensor } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
+  channelSources,
   defineContract,
   derived,
   Log,
+  type ObservableMethod,
+  observableMethod,
+  type RealSteps,
   type StepContext,
-  scalar,
   stateFromJson,
   stateToJson,
-  tensor,
+  stepChannels,
+  type TensorSteps,
 } from '../../trace/index.ts'
 import {
   type AbcSmcState,
@@ -46,7 +52,7 @@ import {
   yes,
 } from './_support.ts'
 import { defineInferenceMethod, type InferenceMethod } from './method.ts'
-import { type OneShotPath, type OneShotState, oneShotMethod } from './one-step.ts'
+import { type OneShotMethod, oneShotMethod } from './one-step.ts'
 
 /** The paths the ABC-SMC method logs. */
 export type AbcSmcPath =
@@ -82,6 +88,23 @@ export const abcSmcKnobs: DictSpace = dict({
 
 const emptyTrace = { sites: new Map(), returnValue: undefined } as unknown as ProgramTrace
 
+/** What an ABC-SMC run can report, a value per generation. */
+export interface AbcSmcChannels {
+  readonly 'abc/generation': CountSteps
+  readonly 'abc/epsilon': RealSteps
+  readonly 'abc/acceptance': RealSteps
+  readonly 'abc/ess': RealSteps
+  readonly 'abc/particles': TensorSteps
+}
+
+const abcSmcChannels: ChannelTable<AbcSmcChannels> = {
+  'abc/generation': stepChannels.integer('generations done'),
+  'abc/epsilon': stepChannels.real('the tolerance of the generation', 'lower'),
+  'abc/acceptance': stepChannels.real('the fraction of simulations accepted', 'higher'),
+  'abc/ess': stepChannels.real('the effective sample size of the weighted population'),
+  'abc/particles': stepChannels.float64('the population, on the unconstrained scale', 'particles', 'dim'),
+}
+
 /**
  * ABC-SMC on a simulator model as a method with a fine step: one generation per step (perturb, simulate, accept within the
  * shrinking tolerance, weight). `posterior(state)` is the weighted population. The run ends `converged` at the minimum
@@ -109,7 +132,7 @@ const emptyTrace = { sites: new Map(), returnValue: undefined } as unknown as Pr
 export function abcSmcMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<AbcSmcRunState, Config, AbcSmcPath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<AbcSmcRunState, Config, AbcSmcPath, ModelAnalysis>, AbcSmcChannels> {
   const program = programOf(model)
   const posterior = (state: AbcSmcRunState): Posterior =>
     abcSmcPosterior(state.draws, state.smc, state.smc.generation === 0 ? 'stopped' : 'completed')
@@ -126,7 +149,7 @@ export function abcSmcMethod(
     )
   })
   const ensure = guard(options.name ?? 'abc-smc', model, check)
-  return defineInferenceMethod<AbcSmcRunState, Config, AbcSmcPath, ModelAnalysis>({
+  const method = defineInferenceMethod<AbcSmcRunState, Config, AbcSmcPath, ModelAnalysis>({
     name: options.name ?? 'abc-smc',
     family: 'likelihood-free',
     description: 'ABC-SMC: generations of weighted particles under a shrinking tolerance',
@@ -136,15 +159,7 @@ export function abcSmcMethod(
     defaults: { 'abc/epsilon': Log(), 'abc/acceptance': Log(), 'abc/ess': Log() },
     contract: (): Contract<AbcSmcRunState, AbcSmcPath> =>
       defineContract({
-        'abc/generation': scalar({ description: 'generations done' }),
-        'abc/epsilon': scalar({ description: 'the tolerance of the generation', direction: 'lower' }),
-        'abc/acceptance': scalar({ description: 'the fraction of simulations accepted', direction: 'higher' }),
-        'abc/ess': scalar({ description: 'the effective sample size of the weighted population' }),
-        'abc/particles': tensor({
-          role: 'state',
-          shape: ['particles', 'dim'],
-          description: 'the population, on the unconstrained scale',
-        }),
+        ...channelSources(abcSmcChannels, { 'abc/particles': { role: 'state' } }),
         'abc/snapshot': derived<AbcSmcRunState>({
           cost: 'dear',
           description: 'the weighted population as JSON: means, sds, quantiles',
@@ -182,6 +197,7 @@ export function abcSmcMethod(
           return { smc, draws }
         },
         done: (s, t) => base.done?.(s.smc, t),
+        reason: (s, t, status) => base.reason?.(s.smc, t, status),
         // The traces hold distributions and do not serialise; the population is kept as its draws, and the count stands in
         // for the traces (the algorithm reads only how many there are, before the next generation replaces them).
         serialise: (s) => stateToJson({ ...s.smc, traces: s.smc.traces.length, draws: s.draws }),
@@ -201,6 +217,7 @@ export function abcSmcMethod(
       }
     },
   })
+  return observableMethod(method, abcSmcChannels)
 }
 
 /** The knobs of {@link abcRejectionMethod}. */
@@ -239,9 +256,7 @@ export const abcRejectionKnobs: DictSpace = dict({
  * method.posterior?.(s.state, s.config).status // => 'completed'
  * ```
  */
-export function abcRejectionMethod(
-  model: MethodModel,
-): InferenceMethod<OneShotState, Config, OneShotPath<'abc-rejection'>, ModelAnalysis> {
+export function abcRejectionMethod(model: MethodModel): OneShotMethod<'abc-rejection'> {
   const program = programOf(model)
   return oneShotMethod({
     name: 'abc-rejection',

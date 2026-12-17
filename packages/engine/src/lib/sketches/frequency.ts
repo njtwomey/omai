@@ -261,6 +261,7 @@ export function countMinAlgorithm(options: CountMinAlgorithmOptions): Algorithm<
       return measure(table, s.seen + 1, { ...s.truth, [key]: (s.truth[key] ?? 0) + 1 })
     },
     done: (s) => (s.seen >= items.length ? 'completed' : undefined),
+    reason: () => `every item of the stream has been counted (${items.length})`,
     observe: (s) => ({
       metrics: { maxOverestimate: s.maxOverestimate, meanOverestimate: s.meanOverestimate, bound: s.bound },
     }),
@@ -558,6 +559,7 @@ export function spaceSavingAlgorithm(options: SpaceSavingAlgorithmOptions): Algo
       return measure(entries, s.seen + 1, { ...s.truth, [key]: (s.truth[key] ?? 0) + 1 })
     },
     done: (s) => (s.seen >= items.length ? 'completed' : undefined),
+    reason: () => `every item of the stream has been counted (${items.length})`,
     observe: (s) => ({ metrics: { maxError: s.maxError, bound: s.bound, monitored: s.entries.length } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as SpaceSavingState,

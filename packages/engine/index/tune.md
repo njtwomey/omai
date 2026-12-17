@@ -11,14 +11,14 @@ Parameter selection for anything, Optuna style: studies of trials over spaces, o
 
 - function `estimatorFor`: The estimator with one configuration's parameters applied. `src/lib/tune/estimators.ts:44` `omai-engine/tune`
 - function `parzenEstimator`: Parzen (TPE) density over leaves of a parameter space. `src/lib/tune/parzen.ts:199` `omai-engine/tune`
-- function `tune`: Run a study of an objective over a space with a sampler. `src/lib/tune/tuning.ts:386` `omai-engine/tune`
+- function `tune`: Run a study of an objective over a space with a sampler. `src/lib/tune/tuning.ts:398` `omai-engine/tune`
 
-- estimator `gridSearchCv`: Grid search over hyperparameters with cross-validation. `src/lib/tune/wrappers.ts:386` `omai-engine/tune`
-- estimator `halvingGridSearchCv`: Successive-halving grid search. `src/lib/tune/wrappers.ts:605` `omai-engine/tune`
-- estimator `halvingRandomSearchCv`: Successive-halving random search. `src/lib/tune/wrappers.ts:644` `omai-engine/tune`
-- estimator `randomizedSearchCv`: Random search with cross-validation. `src/lib/tune/wrappers.ts:436` `omai-engine/tune`
+- estimator `gridSearchCv`: Grid search over hyperparameters with cross-validation. `src/lib/tune/wrappers.ts:399` `omai-engine/tune`
+- estimator `halvingGridSearchCv`: Successive-halving grid search. `src/lib/tune/wrappers.ts:618` `omai-engine/tune`
+- estimator `halvingRandomSearchCv`: Successive-halving random search. `src/lib/tune/wrappers.ts:657` `omai-engine/tune`
+- estimator `randomizedSearchCv`: Random search with cross-validation. `src/lib/tune/wrappers.ts:449` `omai-engine/tune`
 
 - algorithm `bayesianOptimisationAlgorithm`: Bayesian optimisation over a box with the posterior and acquisition in every state. `src/lib/tune/bayesian-loop.ts:242` `omai-engine/tune`
 - algorithm `simulateSchedule`: Simulate successive halving, Hyperband or ASHA over learning curves with workers. `src/lib/tune/simulation.ts:127` `omai-engine/tune`
-- algorithm `studyAlgorithm`: A parameter search where each step is one trial. `src/lib/tune/tuning.ts:266` `omai-engine/tune`
+- algorithm `studyAlgorithm`: A parameter search where each step is one trial. `src/lib/tune/tuning.ts:277` `omai-engine/tune`
 - algorithm `tpeAlgorithm`: TPE minimisation with the good and bad densities in every state. `src/lib/tune/tpe-loop.ts:118` `omai-engine/tune`

@@ -22,6 +22,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { type DictSpace, dict, int, real } from '../../space/index.ts'
+import type { Tensor } from '../../tensor/index.ts'
 import { type Config, defineMethod, type Method, type RunStatus, type Session } from '../../trace/index.ts'
 import type { SpecAnalysis } from '../model/analysis.ts'
 import type { Posterior } from '../posterior.ts'
@@ -49,6 +50,9 @@ export interface Verdict {
   readonly missing: readonly string[]
   readonly hint?: string
 }
+
+/** The value of each latent site (or parameter) of a model at one step, by name. */
+export type SiteValues = Readonly<Record<string, Tensor<'float64'>>>
 
 /**
  * An inference method: a `Method` of the trace library plus the label, an optional capability check and an optional

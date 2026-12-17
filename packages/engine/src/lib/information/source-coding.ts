@@ -574,7 +574,7 @@ export const prefixEncoderContract: Contract<PrefixEncoderState, PrefixEncoderPa
     description: 'the information content so far, the sum of -log2 p of the symbols (0 without probabilities)',
   }),
   'code/output': tensor({ role: 'output', shape: ['digits'], description: 'the code so far' }),
-  'code/done': event({ context: { digits: 'the length of the finished code' } }),
+  'code/done': event({ description: 'the message is encoded', context: { digits: 'the length of the finished code' } }),
 })
 
 /**
@@ -624,6 +624,7 @@ export function prefixEncoderAlgorithm(
       return next
     },
     done: (s) => (s.index >= symbols.length ? 'completed' : undefined),
+    reason: () => `every symbol of the message is encoded (${symbols.length})`,
     observe: (s) => ({
       metrics: {
         'symbol/index': s.index,

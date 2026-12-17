@@ -19,13 +19,20 @@ import {
 import { choice, type DictSpace, dict, int, real } from '../../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
   defineContract,
   derived,
   Log,
+  type ObservableMethod,
+  observableMethod,
+  type RealSteps,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
 } from '../../trace/index.ts'
 import { constrainDraws } from '../density.ts'
 import { type TemperedProblem, temperedProblem } from '../engines/smc.ts'
@@ -67,6 +74,29 @@ export const nestedKnobs: DictSpace = dict({
   }),
 })
 
+/** What a nested sampling run can report, a value per replaced point. */
+export interface NestedSamplingChannels {
+  readonly 'ns/logZ': RealSteps
+  readonly 'ns/logZError': RealSteps
+  readonly 'ns/logVolume': RealSteps
+  readonly 'ns/logL': RealSteps
+  readonly 'ns/information': RealSteps
+  readonly 'ns/evaluations': CountSteps
+  readonly 'ns/live': TensorSteps
+}
+
+const said = (path: keyof NestedSamplingChannels): string => nestedContract[path].description
+
+const nestedChannels: ChannelTable<NestedSamplingChannels> = {
+  'ns/logZ': stepChannels.real(said('ns/logZ'), 'higher'),
+  'ns/logZError': stepChannels.real(said('ns/logZError'), 'lower'),
+  'ns/logVolume': stepChannels.real(said('ns/logVolume'), 'lower'),
+  'ns/logL': stepChannels.real(said('ns/logL'), 'higher'),
+  'ns/information': stepChannels.real(said('ns/information')),
+  'ns/evaluations': stepChannels.integer(said('ns/evaluations')),
+  'ns/live': stepChannels.float64(said('ns/live'), 'live', 'dim'),
+}
+
 /**
  * Nested sampling on a model as a method with a fine step: one live-point replacement per step. The tape has the log
  * evidence so far (live points included) with its error `sqrt(H / n)`, the log prior volume, the likelihood threshold, the
@@ -94,7 +124,7 @@ export const nestedKnobs: DictSpace = dict({
 export function nestedMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<NestedState, Config, NestedMethodPath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<NestedState, Config, NestedMethodPath, ModelAnalysis>, NestedSamplingChannels> {
   const program = programOf(model)
   let cached: TemperedProblem | undefined
   const problem = (): TemperedProblem => {
@@ -142,7 +172,7 @@ export function nestedMethod(
     return yes('continuous latents with a proper prior: the evidence is the likelihood integrated over prior volume')
   }
   const ensure = guard(options.name ?? 'nested', model, check)
-  return defineInferenceMethod<NestedState, Config, NestedMethodPath, ModelAnalysis>({
+  const method = defineInferenceMethod<NestedState, Config, NestedMethodPath, ModelAnalysis>({
     name: options.name ?? 'nested',
     family: 'nested',
     description: 'nested sampling with live points: the evidence with an error bar and the weighted posterior',
@@ -178,9 +208,11 @@ export function nestedMethod(
         },
         step: (s, ctx) => inner.step(s, ctx as never),
         done: (s, t) => inner.done?.(s, t),
+        reason: (s, t, status) => inner.reason?.(s, t, status),
         serialise: (s) => stateToJson(s),
         deserialise: (j: Json) => stateFromJson(j) as NestedState,
       }
     },
   })
+  return observableMethod(method, nestedChannels)
 }

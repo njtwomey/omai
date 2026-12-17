@@ -8,7 +8,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { image } from '../signal/index.ts'
 import { primalOf, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, channels, type RunOptions, runAlgorithm, toleranceStop } from '../trace/index.ts'
 import { greyOf, type PointsLike, pointsOf } from './_image.ts'
 import { invOf } from './_refine.ts'
 
@@ -115,7 +115,7 @@ export function activeContourAlgorithm(
     name: 'active-contour',
     config: { alpha, beta, gamma, closed, points: n } as Json,
     schema: channels({
-      metrics: { moved: { description: 'largest point move of the step', direction: 'lower' } },
+      metrics: { moved: { description: 'largest point move of the step', direction: 'lower', quantity: 'change' } },
       tensors: { points: { role: 'state', description: 'the contour (x, y)', shape: ['n', 2] } },
     }),
     init: () => ({ points: start.map(([a, b]) => [a, b] as [number, number]), moved: Number.POSITIVE_INFINITY }),
@@ -139,9 +139,17 @@ export function activeContourAlgorithm(
       })
       return { points: next, moved }
     },
-    done: (s) => (s.moved < 0.01 ? 'converged' : undefined),
+    done: (s) => {
+      // The move before the first step is infinite; a force from a pixel that is not a number gives NaN.
+      if (Number.isNaN(s.moved)) return 'diverged'
+      return s.moved < 0.01 ? 'converged' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'a point of the contour is not finite'
+      return status === 'converged' ? toleranceStop('the points stopped moving', s.moved, 0.01) : undefined
+    },
     observe: (s) => ({
-      metrics: { moved: Number.isFinite(s.moved) ? s.moved : -1 },
+      metrics: { ...(Number.isFinite(s.moved) ? { moved: s.moved } : {}) },
       tensors: { points: { role: 'state', value: s.points.flat(), shape: [n, 2] } },
     }),
   }

@@ -19,14 +19,40 @@ import {
   type TransitionInfo,
 } from '../../sampling/index.ts'
 import { bool, choice, dict, int, real } from '../../space/index.ts'
-import { type Config, defineContract, scalar, stateFromJson, stateToJson } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type Config,
+  type ObservableMethod,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../../trace/index.ts'
 import type { McmcRunState } from './_mcmc-driver.ts'
 import { type McmcPath, type McmcPlan, mcmcMethodOf, type Warmer } from './_mcmc-driver.ts'
 import { flag, type MethodModel, type ModelAnalysis, num, pick } from './_support.ts'
+import type { McmcChannels } from './mcmc-channels.ts'
 import type { InferenceMethod } from './method.ts'
 
+type EnsembleInference = InferenceMethod<McmcRunState, Config, McmcPath | 'ensemble/scale', ModelAnalysis>
+
+/** What ensemble slice sampling can report beyond the shared channels. */
+export interface EnsembleSliceChannels {
+  readonly 'ensemble/scale': TensorSteps
+}
+
+const sliceChannels: ChannelTable<EnsembleSliceChannels> = {
+  'ensemble/scale': stepChannels.float64(
+    'the scale mu of the slice directions of each ensemble (tuned in warm-up)',
+    'chains',
+  ),
+}
+
 /** The type of an ensemble method: the MCMC state, the shared paths and the scale of the slice directions. */
-export type EnsembleMethod = InferenceMethod<McmcRunState, Config, McmcPath | 'ensemble/scale', ModelAnalysis>
+export type EnsembleMethod = ObservableMethod<EnsembleInference, McmcChannels>
+
+/** The type of ensemble slice sampling, which also reports the scale of its directions. */
+export type EnsembleSliceMethod = ObservableMethod<EnsembleInference, McmcChannels & EnsembleSliceChannels>
 
 const walkerKnobs = (defaultWalkers: number) => ({
   numChains: int(1, 64, { default: 1, label: 'ensembles' }),
@@ -66,7 +92,7 @@ const walkerKnobs = (defaultWalkers: number) => ({
  */
 export function aiesMethod(model: MethodModel, options: { readonly name?: string } = {}): EnsembleMethod {
   type T = Record<string, never>
-  return mcmcMethodOf<T, 'ensemble/scale'>(
+  return mcmcMethodOf<T>(
     {
       name: 'aies',
       description: 'the affine-invariant ensemble sampler, one transition of every ensemble per step',
@@ -122,18 +148,14 @@ export function aiesMethod(model: MethodModel, options: { readonly name?: string
  * s.status // => 'converged'
  * ```
  */
-export function ensembleSliceMethod(model: MethodModel, options: { readonly name?: string } = {}): EnsembleMethod {
+export function ensembleSliceMethod(model: MethodModel, options: { readonly name?: string } = {}): EnsembleSliceMethod {
   type T = { readonly mu: number }
   type W = { readonly chain: EnsembleState; readonly info: TransitionInfo | undefined }
-  return mcmcMethodOf<T, 'ensemble/scale'>(
+  return mcmcMethodOf<T, EnsembleSliceChannels>(
     {
       name: 'ensemble-slice',
       description: 'ensemble slice sampling with a tuned direction scale, one transition of every ensemble per step',
-      extraPaths: defineContract({
-        'ensemble/scale': scalar({
-          description: 'the scale mu of the slice directions of each ensemble (tuned in warm-up)',
-        }),
-      }) as never,
+      extra: sliceChannels,
       knobs: dict({
         ...walkerKnobs(16),
         move: choice(['differential', 'gaussian'], { default: 'differential', label: 'direction' }),
@@ -184,5 +206,5 @@ export function ensembleSliceMethod(model: MethodModel, options: { readonly name
     },
     model,
     options,
-  ) as unknown as EnsembleMethod
+  ) as unknown as EnsembleSliceMethod
 }

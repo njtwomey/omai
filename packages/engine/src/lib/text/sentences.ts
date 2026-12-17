@@ -5,10 +5,19 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+  withContract,
+} from '../trace/index.ts'
 import { PY_SPACE, UNI_SPACE, UNI_WORD } from './_classes.ts'
 import type { Span } from './tokenise.ts'
-import type { TokenizerPath } from './tokenizer-contract.ts'
+import { type TokenizerPath, tokenizerContract } from './tokenizer-contract.ts'
 
 // Punkt (Kiss and Strunk 2006) as nltk implements it: an unsupervised sentence boundary detector that learns
 // abbreviations, collocations, sentence starters and orthographic context from raw text.
@@ -284,6 +293,10 @@ export function trainPunktAlgorithm(
   return {
     name: 'text/punkt-training',
     config: { candidates: candidates.length, abbrev: ABBREV },
+    schema: withContract(channels({}), {
+      'punkt/score': tokenizerContract['punkt/score'],
+      'punkt/abbrev': tokenizerContract['punkt/abbrev'],
+    }),
     init: () => ({ next: 0, abbrevTypes: {}, result: null }),
     step: (st, ctx) => {
       if (st.next < candidates.length) {
@@ -393,6 +406,7 @@ export function trainPunktAlgorithm(
       return st
     },
     done: (st) => (st.result === null ? undefined : 'converged'),
+    reason: () => 'the candidates are scored and the parameters collected',
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as PunktTrainingState,
   }
@@ -440,9 +454,12 @@ export function punktParametersOf(state: PunktTrainingState): PunktParameters {
  * trainPunkt(text).abbrevTypes.has('mr') // => true
  * ```
  */
-export function trainPunkt(text: string, options: PunktTrainingOptions = {}): PunktParameters {
+export function trainPunkt(text: string, options: PunktTrainingOptions & TraceTarget = {}): PunktParameters {
   return punktParametersOf(
-    runAlgorithm(trainPunktAlgorithm(text, options), { maxSteps: Number.MAX_SAFE_INTEGER }).state,
+    runAlgorithm(trainPunktAlgorithm(text, options), {
+      maxSteps: Number.MAX_SAFE_INTEGER,
+      ...traceTarget(options),
+    }).state,
   )
 }
 

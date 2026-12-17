@@ -11,6 +11,7 @@ import { type P2State, p2Estimate, p2Push, p2Quantile } from '../stats/index.ts'
 import {
   type Algorithm,
   type Contract,
+  contractSchema,
   defineContract,
   numberFromJson,
   numberToJson,
@@ -613,6 +614,7 @@ export function gkSummaryAlgorithm(
   const quantiles = options.quantiles ?? DEFAULT_QUANTILES
   return {
     name: 'sketches/greenwald-khanna',
+    schema: contractSchema(quantileSketchContract),
     config: { epsilon, items: items.length },
     init: () => ({ tuples: [], count: 0, min: Number.NaN, max: Number.NaN }),
     step: (s, ctx) => {
@@ -629,6 +631,7 @@ export function gkSummaryAlgorithm(
       return s
     },
     done: (s) => (s.count >= items.length ? 'completed' : undefined),
+    reason: () => `every value of the stream has been added (${items.length})`,
     serialise: (s) => ({
       tuples: s.tuples.map((t) => [t.value, t.g, t.delta]),
       count: s.count,
@@ -678,6 +681,7 @@ export function kllSketchAlgorithm(
   const quantiles = options.quantiles ?? DEFAULT_QUANTILES
   return {
     name: 'sketches/kll',
+    schema: contractSchema(quantileSketchContract),
     config: { k, items: items.length },
     init: () => ({ levels: [[]], count: 0, min: Number.NaN, max: Number.NaN, coins: 0, compactions: 0 }),
     step: (s, ctx) => {
@@ -694,6 +698,7 @@ export function kllSketchAlgorithm(
       return s
     },
     done: (s) => (s.count >= items.length ? 'completed' : undefined),
+    reason: () => `every value of the stream has been added (${items.length})`,
     serialise: (s) => ({
       levels: s.levels,
       count: s.count,
@@ -750,6 +755,7 @@ export function p2Algorithm(options: {
   p2Quantile(p)
   return {
     name: 'sketches/p2',
+    schema: contractSchema(quantileSketchContract),
     config: { p, items: items.length },
     init: () => p2Quantile(p),
     step: (s, ctx) => {
@@ -761,6 +767,7 @@ export function p2Algorithm(options: {
       return next
     },
     done: (s) => (s.n >= items.length ? 'completed' : undefined),
+    reason: () => `every value of the stream has been added (${items.length})`,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as P2State,
   }

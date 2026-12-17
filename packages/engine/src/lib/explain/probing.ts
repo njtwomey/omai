@@ -29,6 +29,7 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
+import { type TraceTarget, traceGrid, traceTarget } from '../trace/index.ts'
 
 /** Options of {@link probeAccuracy}. */
 export interface ProbeOptions {
@@ -225,7 +226,7 @@ export function probeLayers(
 }
 
 /** Options of {@link trainProbe} and {@link onlineCodelength}. */
-export interface TrainProbeOptions {
+export interface TrainProbeOptions extends TraceTarget {
   /** The number of classes (labels are 0 to classes - 1). */
   readonly classes: number
   /** The ridge weight on the probe's weights (default 0.01). */
@@ -255,7 +256,7 @@ export interface TrainedProbe {
  *
  * @param x - Features `[n, d]`.
  * @param labels - One label per row, 0 to classes - 1.
- * @param options - The classes, the ridge weight, the iteration cap and the key.
+ * @param options - The classes, the ridge weight, the iteration cap, the key and where to trace the fit.
  * @param rows - The rows to train on (default all).
  * @returns The probe.
  * @throws OmaiError with code `shape` if the labels do not match the rows.
@@ -292,6 +293,7 @@ export function trainProbe(
       loss: (logits, target) => crossEntropy(logits, target),
       penalty: (p) => mul(alpha / 2, sum(square(p['weight'] as Value))),
       phases: [{ lbfgs: {}, steps: options.maxIter ?? 100 }],
+      ...traceTarget(options),
     },
   )
   const scores = (rowsOf: TensorLike): Value => model.apply(params, asTensor(rowsOf))
@@ -338,20 +340,30 @@ export function onlineCodelength(
   if (labels.length !== m.n) throw new OmaiError('shape', 'onlineCodelength: one label per row')
   const features = asTensor(x)
   const order = Array.from(toFlat(permutation(options.key, m.n)))
+  // The probes of the blocks are not traced: the tape records the bits of each block.
+  const { tracer: _tracer, policy: _policy, parent: _parent, ...fitting } = options
   let step = 0
-  return prequentialCodelength(
-    m.n,
-    options.classes,
-    (past, end) => {
-      step++
-      const probe = trainProbe(features, labels, { ...options, key: foldIn(options.key, step) }, order.slice(0, past))
-      const block = order.slice(past, end)
-      const logp = toFlat(probe.logProbs(takeRows(features, block, 0)))
-      let bits = 0
-      for (const [i, row] of block.entries())
-        bits -= (logp[i * options.classes + (labels[row] as number)] ?? 0) / Math.LN2
-      return bits
-    },
-    options.blocks === undefined ? {} : { blocks: options.blocks },
+  const code = (): PrequentialCodelength =>
+    prequentialCodelength(
+      m.n,
+      options.classes,
+      (past, end) => {
+        step++
+        const probe = trainProbe(features, labels, { ...fitting, key: foldIn(options.key, step) }, order.slice(0, past))
+        const block = order.slice(past, end)
+        const logp = toFlat(probe.logProbs(takeRows(features, block, 0)))
+        let bits = 0
+        for (const [i, row] of block.entries())
+          bits -= (logp[i * options.classes + (labels[row] as number)] ?? 0) / Math.LN2
+        return bits
+      },
+      options.blocks === undefined ? {} : { blocks: options.blocks },
+    )
+  return traceGrid(
+    'onlineCodelength',
+    traceTarget(options),
+    { bits: { description: 'the bits that send the labels of the block' } },
+    code,
+    (result) => ({ bits: result.perBlock }),
   )
 }

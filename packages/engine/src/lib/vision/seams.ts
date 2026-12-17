@@ -9,12 +9,17 @@ import type { Tensor, TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   tensor,
+  traceTarget,
+  withContract,
 } from '../trace/index.ts'
 import { imageTensor, type Raster, rasterOf, rasterTensor } from './_image.ts'
 
@@ -229,9 +234,11 @@ export function seamCarveAlgorithm(
     }
     return s
   }
+  const lost = divergedIfNotFinite(r0.data) !== undefined
   return {
     name: 'vision/seam-carving',
     config: { target: [th, tw], height: r0.h, width: r0.w },
+    schema: withContract(channels({}), seamContract),
     init: () =>
       settle({
         h: r0.h,
@@ -257,7 +264,12 @@ export function seamCarveAlgorithm(
       ctx.log('seam/width', carved.w)
       return settle({ ...s, w: carved.w, data: carved.data, biasData: bias.data, seams: s.seams + 1 })
     },
-    done: (s) => (s.phase === 'done' ? 'converged' : undefined),
+    done: (s) => {
+      if (s.phase !== 'done') return undefined
+      return lost ? 'diverged' : 'converged'
+    },
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a pixel of the image is not finite' : 'the image has the size asked for',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SeamCarveState,
   }
@@ -302,7 +314,14 @@ export function seamCarveImage(state: SeamCarveState): Tensor {
  * seamCarve(Array.from({ length: 6 }, (_, i) => Array.from({ length: 8 }, (_, j) => (i * j) % 3)), [5, 6]).shape // => [5, 6]
  * ```
  */
-export function seamCarve(x: TensorLike, size: readonly [number, number], options: SeamCarveOptions = {}): Tensor {
-  const run = runAlgorithm(seamCarveAlgorithm(x, size, options), { maxSteps: Number.MAX_SAFE_INTEGER })
+export function seamCarve(
+  x: TensorLike,
+  size: readonly [number, number],
+  options: SeamCarveOptions & TraceTarget = {},
+): Tensor {
+  const run = runAlgorithm(seamCarveAlgorithm(x, size, options), {
+    maxSteps: Number.MAX_SAFE_INTEGER,
+    ...traceTarget(options),
+  })
   return seamCarveImage(run.state)
 }

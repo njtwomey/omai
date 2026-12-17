@@ -14,15 +14,22 @@ import { choice, type DictSpace, dict, int, real } from '../../space/index.ts'
 import { asTensor, primalOf, type Tensor } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
+  channelSources,
   defineContract,
   derived,
   Log,
-  scalar,
+  type ObservableMethod,
+  observableMethod,
+  onlyWhen,
+  type RealSteps,
   stateFromJson,
   stateToJson,
-  tensor,
+  stepChannels,
+  type TensorSteps,
 } from '../../trace/index.ts'
 import {
   filterBlocker,
@@ -75,6 +82,26 @@ export const temperedSmcKnobs: DictSpace = dict({
   resampling: choice([...SCHEMES], { default: 'systematic', label: 'resampling' }),
 })
 
+/** What a run of tempered SMC can report, a value per temperature. The particles are read as the log holds them: flat. */
+export interface TemperedSmcChannels {
+  readonly 'smc/temperature': RealSteps
+  readonly 'smc/ess': RealSteps
+  readonly 'smc/logEvidence': RealSteps
+  readonly 'smc/acceptance': RealSteps
+  readonly 'smc/particles': TensorSteps
+}
+
+const temperedSmcChannels: ChannelTable<TemperedSmcChannels> = {
+  'smc/temperature': stepChannels.real('the tempering parameter lambda, 0 at the prior and 1 at the posterior'),
+  'smc/ess': stepChannels.real('the ESS of the incremental weights before resampling'),
+  'smc/logEvidence': stepChannels.real('the running estimate of log p(data)'),
+  'smc/acceptance': onlyWhen(
+    'moves that accept or reject',
+    stepChannels.real('the mean acceptance rate of the MCMC moves', 'higher'),
+  ),
+  'smc/particles': stepChannels.float64('the particles, on the unconstrained scale', 'particles * dim'),
+}
+
 /**
  * Adaptive-tempering SMC on a model as a method with a fine step: one temperature per step (the next temperature picked by
  * bisection to hold the ESS, resample, rejuvenate by random-walk moves). `posterior(state)` is the particles at the current
@@ -101,7 +128,7 @@ export const temperedSmcKnobs: DictSpace = dict({
 export function temperedSmcMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<SMCState, Config, TemperedSmcPath, ModelAnalysis> {
+): ObservableMethod<InferenceMethod<SMCState, Config, TemperedSmcPath, ModelAnalysis>, TemperedSmcChannels> {
   const program = programOf(model)
   let cached: TemperedProblem | undefined
   const problem = (): TemperedProblem => {
@@ -131,7 +158,7 @@ export function temperedSmcMethod(
     return yes(`continuous latents: tempering from the prior to the posterior${priorOnly(a)}`)
   })
   const ensure = guard(options.name ?? 'tempered-smc', model, check)
-  return defineInferenceMethod<SMCState, Config, TemperedSmcPath, ModelAnalysis>({
+  const method = defineInferenceMethod<SMCState, Config, TemperedSmcPath, ModelAnalysis>({
     name: options.name ?? 'tempered-smc',
     family: 'smc',
     description: 'adaptive-tempering SMC with the evidence, one temperature per step',
@@ -141,16 +168,9 @@ export function temperedSmcMethod(
     defaults: { 'smc/temperature': Log(), 'smc/ess': Log(), 'smc/logEvidence': Log() },
     contract: (): Contract<SMCState, TemperedSmcPath> =>
       defineContract({
-        'smc/temperature': scalar({
-          description: 'the tempering parameter lambda, 0 at the prior and 1 at the posterior',
-        }),
-        'smc/ess': scalar({ description: 'the ESS of the incremental weights before resampling' }),
-        'smc/logEvidence': scalar({ description: 'the running estimate of log p(data)' }),
-        'smc/acceptance': scalar({ description: 'the mean acceptance rate of the MCMC moves', direction: 'higher' }),
-        'smc/particles': tensor({
-          role: 'state',
-          shape: ['particles', 'dim'],
-          description: 'the particles, on the unconstrained scale',
+        ...channelSources(temperedSmcChannels, {
+          'smc/logEvidence': { quantity: 'evidence' },
+          'smc/particles': { role: 'state' },
         }),
         'smc/snapshot': derived<SMCState>({
           cost: 'dear',
@@ -184,11 +204,13 @@ export function temperedSmcMethod(
           return next
         },
         done: (s, t) => inner.done?.(s, t),
+        reason: (s, t, status) => inner.reason?.(s, t, status),
         serialise: (s) => stateToJson(s),
         deserialise: (j: Json) => stateFromJson(j) as SMCState,
       }
     },
   })
+  return observableMethod(method, temperedSmcChannels)
 }
 
 /** The paths the particle filter method logs. */
@@ -229,6 +251,21 @@ const traceOfRecord = (r: PathRecord): ProgramTrace =>
     returnValue: undefined,
   }) as unknown as ProgramTrace
 
+/** What a run of the particle filter over a program can report, a value per observation. */
+export interface ParticleFilterChannels {
+  readonly 'filter/ess': RealSteps
+  readonly 'filter/logEvidence': RealSteps
+  readonly 'filter/resampled': CountSteps
+  readonly 'filter/step': CountSteps
+}
+
+const particleFilterChannels: ChannelTable<ParticleFilterChannels> = {
+  'filter/ess': stepChannels.real('the effective sample size after the step'),
+  'filter/logEvidence': stepChannels.real('the running estimate of log p(y_0..t)'),
+  'filter/resampled': stepChannels.integer('1 when the particles were resampled at the step'),
+  'filter/step': stepChannels.integer('the time step reached'),
+}
+
 /**
  * The bootstrap particle filter over a program's `markov` loop as a method with a fine step: one time step per step, with
  * the effective sample size and the running evidence on the tape and the filtering posterior (the weighted particle paths
@@ -256,7 +293,10 @@ const traceOfRecord = (r: PathRecord): ProgramTrace =>
 export function particleFilterMethod(
   model: MethodModel,
   options: { readonly name?: string } = {},
-): InferenceMethod<ParticleFilterState, Config, ParticleFilterPath, ModelAnalysis> {
+): ObservableMethod<
+  InferenceMethod<ParticleFilterState, Config, ParticleFilterPath, ModelAnalysis>,
+  ParticleFilterChannels
+> {
   const program = programOf(model)
   const posterior = (state: ParticleFilterState): Posterior =>
     particleFilterPosterior(state, state.ess === 0 && state.t > 0 ? 'failed' : 'completed')
@@ -292,7 +332,7 @@ export function particleFilterMethod(
       : no(blocker, ['markov loop'], 'give a program with one markov loop holding every latent site')
   }
   const ensure = guard(options.name ?? 'particle-filter', model, check)
-  return defineInferenceMethod<ParticleFilterState, Config, ParticleFilterPath, ModelAnalysis>({
+  const method = defineInferenceMethod<ParticleFilterState, Config, ParticleFilterPath, ModelAnalysis>({
     name: options.name ?? 'particle-filter',
     family: 'smc',
     description: 'bootstrap particle filter over a markov loop, one time step per step',
@@ -302,10 +342,7 @@ export function particleFilterMethod(
     defaults: { 'filter/ess': Log(), 'filter/logEvidence': Log() },
     contract: (): Contract<ParticleFilterState, ParticleFilterPath> =>
       defineContract({
-        'filter/ess': scalar({ description: 'the effective sample size after the step' }),
-        'filter/logEvidence': scalar({ description: 'the running estimate of log p(y_0..t)' }),
-        'filter/resampled': scalar({ description: '1 when the particles were resampled at the step' }),
-        'filter/step': scalar({ description: 'the time step reached' }),
+        ...channelSources(particleFilterChannels, { 'filter/logEvidence': { quantity: 'evidence' } }),
         'filter/snapshot': derived<ParticleFilterState>({
           cost: 'dear',
           description: 'the filtering posterior up to the step as JSON',
@@ -335,6 +372,7 @@ export function particleFilterMethod(
           return next
         },
         done: (s, t) => inner.done?.(s, t),
+        reason: (s, t, status) => inner.reason?.(s, t, status),
         serialise: (s) =>
           stateToJson({
             t: s.t,
@@ -358,4 +396,5 @@ export function particleFilterMethod(
       }
     },
   })
+  return observableMethod(method, particleFilterChannels)
 }

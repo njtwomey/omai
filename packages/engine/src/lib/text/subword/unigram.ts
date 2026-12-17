@@ -6,7 +6,7 @@
 
 import { type Json, OmaiError } from '../../base/index.ts'
 import { type Key, randomBits } from '../../random/index.ts'
-import { type Algorithm, runAlgorithm, type TracePolicy, type Tracer } from '../../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, type TracePolicy, type Tracer } from '../../trace/index.ts'
 import { utf8Bytes } from '../hashing.ts'
 import {
   insertNode,
@@ -625,6 +625,16 @@ export function unigramTrainingAlgorithm(
   return {
     name: 'unigramTraining',
     config: { vocabSize, subIterations, shrinking } as Json,
+    schema: channels({
+      metrics: {
+        pieces: { description: 'pieces in the vocabulary' },
+        objective: {
+          description: 'negative log-likelihood per word at the last EM pass',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+      },
+    }),
     init: () => ({
       pieces: [
         ['<UNK>', Number.NaN],
@@ -659,8 +669,23 @@ export function unigramTrainingAlgorithm(
       }
       return state
     },
-    done: (state) => (state.model === undefined ? undefined : 'converged'),
-    observe: (state) => ({ metrics: { pieces: state.pieces.length, objective: state.objective } }),
+    done: (state) => {
+      if (state.model === undefined) return undefined
+      return Number.isFinite(state.objective) ? 'converged' : 'diverged'
+    },
+    reason: (state, _t, status) => {
+      if (status === 'diverged') return 'the objective is not finite'
+      return state.pieces.length > desired
+        ? 'no further pruning round is made'
+        : 'the vocabulary is down to the size asked for'
+    },
+    // Before the first EM pass there is no objective.
+    observe: (state) => ({
+      metrics: {
+        pieces: state.pieces.length,
+        ...(Number.isFinite(state.objective) ? { objective: state.objective } : {}),
+      },
+    }),
   }
 }
 
