@@ -6,6 +6,9 @@
  * (L-BFGS, BFGS, conjugate gradient, the stochastic gradient mode) reaches the same optimum. `coxPh` adds the
  * covariance from the observed information, the Wald, likelihood-ratio and score tests, Breslow's baseline cumulative
  * hazard and predictions of survival.
+ *
+ * A row may be at risk over `(entry, time]` only, which covers late entry (left truncation) and covariates that change
+ * over time, one row per interval in which they are constant (`startStopRows` builds such rows).
  */
 
 import { hessian, valueAndGrad } from '../autodiff/index.ts'
@@ -30,11 +33,9 @@ import {
   type Value,
 } from '../tensor/index.ts'
 import { type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
-import { type BaselineHazard, type CoxTies, coxLogLikelihoodKernel, planOf } from './_cox-plan.ts'
-import { chiSquareTest, inverseSpd, normPpf, normSf, quadraticForm, rowsOfMatrix } from './_util.ts'
-import { concordanceIndex } from './concordance.ts'
-import { breslowBaseline } from './cox-loss.ts'
-import { type SurvivalSample, survivalSample } from './data.ts'
+import { type BaselineHazard, type CoxTies, coxLogLikelihoodKernel, planOf, riskSetMeans } from './_cox-plan.ts'
+import { summariseCox } from './_cox-summary.ts'
+import { entryTimes, type SurvivalSample, survivalSample } from './data.ts'
 
 export type { BaselineHazard, CoxTies } from './_cox-plan.ts'
 
@@ -47,28 +48,67 @@ export interface CoxData {
   /** The stratum of every subject (all 0 when there are none). */
   readonly strata: Float64Array
   readonly names: readonly string[]
+  /** When each row enters the risk set, at risk over `(entry, time]`; absent: every row from the start. */
+  readonly entry?: Float64Array
+  /** The subject of each row, when a subject has several (absent: one row each). */
+  readonly id?: Float64Array
+}
+
+/** Options of {@link coxData}. */
+export interface CoxDataOptions {
+  /** A baseline hazard for each value. */
+  readonly strata?: TensorLike
+  /** The covariate names. */
+  readonly names?: readonly string[]
+  /** When each row starts to be at risk (late entry, or the start of an interval): at risk over `(entry, time]`. */
+  readonly entry?: TensorLike
+  /** The subject of each row, for records split into intervals; a subject's intervals must not overlap. */
+  readonly id?: TensorLike
+}
+
+/** Throw when two rows of one subject cover the same time. */
+function checkIntervals(id: Float64Array, entry: Float64Array | undefined, time: Float64Array): void {
+  const start = (i: number): number => entry?.[i] ?? 0
+  const order = Array.from({ length: id.length }, (_, i) => i).sort(
+    (a, b) => (id[a] as number) - (id[b] as number) || start(a) - start(b),
+  )
+  for (let k = 1; k < order.length; k++) {
+    const previous = order[k - 1] as number
+    const next = order[k] as number
+    if (id[previous] === id[next] && start(next) < (time[previous] as number))
+      throw new OmaiError(
+        'value',
+        `coxData: subject ${id[next]} is in two rows at once: (${start(previous)}, ${time[previous]}] and (${start(next)}, ${time[next]}]`,
+      )
+  }
 }
 
 /**
- * Read the data of a Cox model.
+ * Read the data of a Cox model. A row is one subject followed from time 0 to `time`; with `entry` it is at risk over
+ * `(entry, time]` only, which is late entry (left truncation) with one row per subject, and covariates that change over
+ * time with one row per interval (`id` says whose, and `event` is 1 in the interval the event ends).
  *
- * @param time - Observed times.
+ * @param time - Observed times (the end of each row's interval).
  * @param event - Event indicators (omitted: all events).
  * @param x - Covariates `[n, p]` (a vector is one covariate).
- * @param options - `strata` (a baseline hazard for each value) and the covariate `names`.
+ * @param options - `strata`, the covariate `names`, `entry` times and the subject `id` of each row.
  * @returns The data.
- * @throws OmaiError with code `shape` when the lengths disagree.
+ * @throws OmaiError with code `shape` when the lengths disagree, and `value` for an entry that is not before its time or
+ *   two intervals of one subject that overlap.
  * @example
  * ```ts
  * import { coxData } from 'omai-engine/survival'
  * coxData([1, 2, 3], [1, 0, 1], [[0.5], [1], [2]]).p // => 1
+ * // Subject 0 is exposed from time 2 on; subject 1 enters late, at time 1.
+ * const d = coxData([2, 5, 4], [0, 1, 1], [0, 1, 0], { entry: [0, 2, 1], id: [0, 0, 1] })
+ * Array.from(d.entry ?? []) // => [0, 2, 1]
  * ```
  */
 export function coxData(
   time: TensorLike,
   event: TensorLike | undefined,
   x: TensorLike,
-  options: { readonly strata?: TensorLike; readonly names?: readonly string[] } = {},
+  options: CoxDataOptions = {},
 ): CoxData {
   const sample = survivalSample(time, event, 'coxData')
   const t = asTensor(x)
@@ -80,7 +120,21 @@ export function coxData(
   if (strata.length !== n) throw new OmaiError('shape', `coxData: ${strata.length} strata for ${n} subjects`)
   const names = options.names ?? Array.from({ length: p }, (_, j) => `x${j}`)
   if (names.length !== p) throw new OmaiError('shape', `coxData: ${names.length} names for ${p} covariates`)
-  return { sample, x: Float64Array.from(toFlat(t)), p, strata, names }
+  const entry = options.entry === undefined ? undefined : entryTimes(options.entry, sample, 'coxData')
+  const id = options.id === undefined ? undefined : Float64Array.from(toFlat(asTensor(options.id)))
+  if (id !== undefined) {
+    if (id.length !== n) throw new OmaiError('shape', `coxData: ${id.length} ids for ${n} rows`)
+    checkIntervals(id, entry, sample.time)
+  }
+  return {
+    sample,
+    x: Float64Array.from(toFlat(t)),
+    p,
+    strata,
+    names,
+    ...(entry === undefined ? {} : { entry }),
+    ...(id === undefined ? {} : { id }),
+  }
 }
 
 /** The Cox partial likelihood as a smooth problem, with the views the fit and its inference need. */
@@ -235,7 +289,10 @@ export interface CoxFit {
   readonly concordance: number
   readonly baseline: readonly BaselineHazard[]
   readonly ties: CoxTies
+  /** Rows of the data. */
   readonly n: number
+  /** Distinct subjects: the rows, unless the data give an `id` to each. */
+  readonly nSubjects: number
   readonly nEvents: number
   readonly iterations: number
   readonly converged: boolean
@@ -274,77 +331,12 @@ export function coxPh(
   const algorithm = declaredSolver(problem, h.solver, key)
   const result = runAlgorithm(algorithm, { ...run, key, maxSteps: h.maxIter })
   const beta = smoothSolvers.params(h.solver, result.state).x
-  const p = problem.p
-  const n = data.sample.n
-  const info = problem.information(beta)
-  const inv = inverseSpd(info, p)
-  const covariance = inv === undefined ? new Float64Array(p * p).fill(Number.NaN) : inv
-  const z = normPpf(0.5 + h.level / 2)
-  const coefficients: CoxCoefficient[] = beta.map((b, j) => {
-    const se = Math.sqrt(covariance[j * p + j] ?? Number.NaN)
-    const stat = b / se
-    return {
-      name: data.names[j] ?? `x${j}`,
-      coefficient: b,
-      standardError: se,
-      z: stat,
-      pValue: 2 * normSf(Math.abs(stat)),
-      hazardRatio: Math.exp(b),
-      lower: b - z * se,
-      upper: b + z * se,
-      hazardRatioLower: Math.exp(b - z * se),
-      hazardRatioUpper: Math.exp(b + z * se),
-    }
-  })
-  const logLikelihood = problem.logLikelihood(beta)
-  const zeros = new Array<number>(p).fill(0)
-  const nullLogLikelihood = problem.logLikelihood(zeros)
-  const infoNull = problem.information(zeros)
-  const invNull = inverseSpd(infoNull, p)
-  const scoreNull = problem.score(zeros)
-  const eta = new Float64Array(n)
-  for (let i = 0; i < n; i++) {
-    let s = 0
-    for (let j = 0; j < p; j++) s += (data.x[i * p + j] ?? 0) * (beta[j] ?? 0)
-    eta[i] = s
-  }
-  let concordance = Number.NaN
-  try {
-    concordance = concordanceIndex(data.sample.time, data.sample.event, eta).concordance
-  } catch {
-    concordance = Number.NaN
-  }
-  let nEvents = 0
-  for (let i = 0; i < n; i++) nEvents += data.sample.event[i] ?? 0
-  const steps = (result as { steps?: number }).steps ?? 0
   return {
-    coefficients,
-    beta,
-    covariance: rowsOfMatrix(covariance, p),
-    logLikelihood,
-    nullLogLikelihood,
-    likelihoodRatio: chiSquareTest(
-      'Likelihood-ratio test',
-      2 * (logLikelihood - nullLogLikelihood),
-      p,
-      'partial likelihood',
-    ),
-    wald: chiSquareTest('Wald test', quadraticForm(beta, info, p), p, 'observed information'),
-    score: chiSquareTest(
-      'Score (log-rank) test',
-      invNull === undefined ? Number.NaN : quadraticForm(scoreNull, invNull, p),
-      p,
-      'score at zero',
-    ),
-    concordance,
-    baseline: breslowBaseline(eta, data.sample.time, data.sample.event, { strata: data.strata }),
+    ...summariseCox(data, problem, beta, h.level),
     ties: h.ties,
-    n,
-    nEvents,
-    iterations: steps,
+    iterations: (result as { steps?: number }).steps ?? 0,
     converged: result.status === 'converged',
     status: result.status,
-    names: data.names,
   }
 }
 
@@ -427,38 +419,26 @@ export function schoenfeldResiduals(data: CoxData, beta: readonly number[]): Ten
     for (let j = 0; j < p; j++) eta += (plan.x[k * p + j] ?? 0) * (beta[j] ?? 0)
     e[k] = Math.exp(eta)
   }
-  const reverse = new Float64Array(n + 1)
-  const reverseX = new Float64Array((n + 1) * p)
-  for (let k = n - 1; k >= 0; k--) {
-    reverse[k] = (reverse[k + 1] ?? 0) + (e[k] ?? 0)
-    for (let j = 0; j < p; j++)
-      reverseX[k * p + j] = (reverseX[(k + 1) * p + j] ?? 0) + (e[k] ?? 0) * (plan.x[k * p + j] ?? 0)
-  }
+  const means = riskSetMeans(plan, e)
   const out = new Float64Array(n * p).fill(Number.NaN)
   for (let g = 0; g < plan.groupStart.length; g++) {
-    const start = plan.groupStart[g] ?? 0
-    const stop = plan.stratumEnd[g] ?? n
-    const risk = (reverse[start] ?? 0) - (reverse[stop] ?? 0)
-    for (let k = start; k < (plan.groupEnd[g] ?? start); k++) {
+    for (let k = plan.groupStart[g] ?? 0; k < (plan.groupEnd[g] ?? 0); k++) {
       if (plan.event[k] !== 1) continue
       const i = plan.order[k] ?? 0
-      for (let j = 0; j < p; j++) {
-        const mean = ((reverseX[start * p + j] ?? 0) - (reverseX[stop * p + j] ?? 0)) / risk
-        out[i * p + j] = (plan.x[k * p + j] ?? 0) - mean
-      }
+      for (let j = 0; j < p; j++) out[i * p + j] = (plan.x[k * p + j] ?? 0) - (means[g * p + j] ?? 0)
     }
   }
   return fromStorage(out, [n, p], 'float64')
 }
 
 /**
- * Martingale residuals of a fitted Cox model, `delta_i - H0(t_i) exp(x_i beta)`: the observed minus the expected number
- * of events of each subject (they sum to zero and lie in `(-Infinity, 1]`), the residuals to plot against a covariate
- * to see its functional form.
+ * Martingale residuals of a fitted Cox model, `delta_i - (H0(t_i) - H0(entry_i)) exp(x_i beta)`: the observed minus the
+ * expected number of events of each row (they sum to zero and lie in `(-Infinity, 1]`), the residuals to plot against
+ * a covariate to see its functional form. With several rows to a subject, a subject's residual is the sum of its rows'.
  *
  * @param data - The data the model was fitted to.
  * @param fit - The fit.
- * @returns One residual per subject, in the order of the data.
+ * @returns One residual per row, in the order of the data.
  * @example
  * ```ts
  * import { coxData, coxPh, martingaleResiduals } from 'omai-engine/survival'
@@ -471,6 +451,8 @@ export function martingaleResiduals(data: CoxData, fit: Pick<CoxFit, 'beta' | 'b
   return Array.from({ length: sample.n }, (_, i) => {
     let eta = 0
     for (let j = 0; j < p; j++) eta += (data.x[i * p + j] ?? 0) * (fit.beta[j] ?? 0)
-    return (sample.event[i] ?? 0) - baselineHazardAt(fit, sample.time[i] ?? 0, strata[i] ?? 0) * Math.exp(eta)
+    const stratum = strata[i] ?? 0
+    const before = data.entry === undefined ? 0 : baselineHazardAt(fit, data.entry[i] ?? 0, stratum)
+    return (sample.event[i] ?? 0) - (baselineHazardAt(fit, sample.time[i] ?? 0, stratum) - before) * Math.exp(eta)
   })
 }

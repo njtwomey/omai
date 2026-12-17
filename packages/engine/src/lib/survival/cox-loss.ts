@@ -17,7 +17,7 @@ import {
   coxWorking,
   planOf,
 } from './_cox-plan.ts'
-import { survivalSample } from './data.ts'
+import { entryTimes, survivalSample } from './data.ts'
 
 export type { CoxPlan } from './_cox-plan.ts'
 
@@ -47,9 +47,11 @@ const noCovariates = new Float64Array(0)
  *
  * @param time - Observed times.
  * @param event - Event indicators (omitted: all events).
- * @param options - `strata`: a baseline hazard for each value (default one stratum).
+ * @param options - `strata`: a baseline hazard for each value (default one stratum); `entry`: when each subject starts
+ *   to be at risk, at risk over `(entry, time]` (default from the start).
  * @returns The plan.
- * @throws OmaiError with code `value` when there is no event, and `shape` when the strata do not match the times.
+ * @throws OmaiError with code `value` when there is no event or an entry is not before its time, and `shape` when the
+ *   strata or entries do not match the times.
  * @index function Risk-set tables of a sample for the Cox loss.
  * @example
  * ```ts
@@ -62,14 +64,15 @@ const noCovariates = new Float64Array(0)
 export function coxLossPlan(
   time: TensorLike,
   event?: TensorLike,
-  options: { readonly strata?: TensorLike } = {},
+  options: { readonly strata?: TensorLike; readonly entry?: TensorLike } = {},
 ): CoxLossPlan {
   const sample = survivalSample(time, event, 'coxLossPlan')
   const strata =
     options.strata === undefined ? new Float64Array(sample.n) : Float64Array.from(toFlat(asTensor(options.strata)))
   if (strata.length !== sample.n)
     throw new OmaiError('shape', `coxLossPlan: ${strata.length} strata for ${sample.n} subjects`)
-  const tables = planOf({ sample, x: noCovariates, p: 0, strata })
+  const entry = options.entry === undefined ? undefined : entryTimes(options.entry, sample, 'coxLossPlan')
+  const tables = planOf({ sample, x: noCovariates, p: 0, strata, entry })
   if (tables.slotGroup.length === 0) throw new OmaiError('value', 'coxLossPlan: needs at least one event')
   return { n: sample.n, events: tables.slotGroup.length, order: Array.from(tables.order), tables }
 }
@@ -156,7 +159,8 @@ export function coxLossObjective(options: CoxLossOptions = {}): (prediction: Val
  * @param eta - One score per subject.
  * @param time - Observed times.
  * @param event - Event indicators (omitted: all events).
- * @param options - `strata` (default one stratum).
+ * @param options - `strata` (default one stratum) and `entry`, when each row starts to be at risk (default from the
+ *   start): the risk set at `t_j` is then the rows with `entry < t_j <= time`.
  * @returns The baseline of each stratum, in increasing order of stratum.
  * @throws OmaiError with code `shape` when the lengths disagree.
  * @index function Breslow estimate of the baseline cumulative hazard.
@@ -171,7 +175,7 @@ export function breslowBaseline(
   eta: TensorLike,
   time: TensorLike,
   event?: TensorLike,
-  options: { readonly strata?: TensorLike } = {},
+  options: { readonly strata?: TensorLike; readonly entry?: TensorLike } = {},
 ): BaselineHazard[] {
   const sample = survivalSample(time, event, 'breslowBaseline')
   const score = toFlat(asTensor(eta))
@@ -181,12 +185,18 @@ export function breslowBaseline(
     options.strata === undefined ? new Float64Array(sample.n) : Float64Array.from(toFlat(asTensor(options.strata)))
   if (strata.length !== sample.n)
     throw new OmaiError('shape', `breslowBaseline: ${strata.length} strata for ${sample.n} subjects`)
-  const plan = planOf({ sample, x: noCovariates, p: 0, strata })
+  const entry = options.entry === undefined ? undefined : entryTimes(options.entry, sample, 'breslowBaseline')
+  const plan = planOf({ sample, x: noCovariates, p: 0, strata, entry })
   const n = sample.n
   const shift = score.reduce((m, v) => Math.max(m, v), Number.NEGATIVE_INFINITY)
   const reverse = new Float64Array(n + 1)
   for (let k = n - 1; k >= 0; k--)
     reverse[k] = (reverse[k + 1] ?? 0) + Math.exp((score[plan.order[k] ?? 0] ?? 0) - shift)
+  const late = plan.late
+  const waiting = new Float64Array(late === undefined ? 0 : n + 1)
+  if (late !== undefined)
+    for (let q = n - 1; q >= 0; q--)
+      waiting[q] = (waiting[q + 1] ?? 0) + Math.exp((score[plan.order[late.order[q] as number] ?? 0] ?? 0) - shift)
   const out: BaselineHazard[] = []
   let current: { stratum: number; time: number[]; cum: number[] } | undefined
   let cumulative = 0
@@ -198,7 +208,9 @@ export function breslowBaseline(
       current = { stratum, time: [], cum: [] }
       cumulative = 0
     }
-    const risk = (reverse[plan.groupStart[g] ?? 0] ?? 0) - (reverse[plan.stratumEnd[g] ?? 0] ?? 0)
+    const end = plan.stratumEnd[g] ?? 0
+    const notEntered = late === undefined ? 0 : (waiting[late.groupFrom[g] as number] ?? 0) - (waiting[end] ?? 0)
+    const risk = (reverse[plan.groupStart[g] ?? 0] ?? 0) - (reverse[end] ?? 0) - notEntered
     cumulative += ((plan.groupEvents[g] ?? 0) / risk) * Math.exp(-shift)
     current.time.push(plan.groupTime[g] ?? 0)
     current.cum.push(cumulative)

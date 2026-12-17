@@ -7293,10 +7293,12 @@ algorithm form for the quantile sketches, sliding-window variants, serialisation
 states serialise).
 built from: `base`, `random`, `trace`, `numerics` (the quadrature rule of `lshOptimalParams`)
 
-### 4.55 `survival/`: survival analysis of right-censored data (lifelines, statsmodels duration, R survival)
+### 4.55 `survival/`: survival analysis of censored and truncated data (lifelines, statsmodels duration, R survival)
 
 `data.ts` reads right-censored data (`survivalSample`: times and 0/1 event indicators, validated once) and builds the
-table of distinct event times (`eventTable`: at risk, events, censored). `kaplan-meier.ts` is the product-limit
+table of distinct event times (`eventTable`: at risk, events, censored). Late entry (left truncation) is `entry`, when a
+row starts to be at risk: it is at risk over `(entry, time]` (`entryTimes`), in the Kaplan-Meier and Nelson-Aalen
+curves, the Cox model and its path, the AFT likelihood and the concordance index. `kaplan-meier.ts` is the product-limit
 estimator with Greenwood's variance and the log-log, plain and log intervals (`kaplanMeier`, `survivalAt`,
 `survivalQuantile`, `restrictedMeanSurvival`), the Nelson-Aalen cumulative hazard (`nelsonAalen`), and
 `kaplanMeierAlgorithm`, which takes one subject per step (events before censorings at a tied time) so the curve forms
@@ -7308,7 +7310,11 @@ partial likelihood (Breslow or Efron ties, strata, a ridge) as a `SmoothProblem`
 `smoothSolvers` (default Newton to a gradient tolerance of 1e-10, which reproduces the references; every other smooth
 solver reaches the same optimum), and the fit carries the covariance from the observed information, Wald,
 likelihood-ratio and score tests, the concordance, Breslow's baseline cumulative hazard per stratum and
-`coxPredictSurvival`. `aft.ts` is the accelerated failure time family (`aftProblem`, `aftAlgorithm`, `aft`: Weibull,
+`coxPredictSurvival`. Covariates that change over time are start-stop rows: `coxData` takes `entry` and the subject's
+`id`, `start-stop.ts` builds the rows from follow-up times and changes (`startStopRows`) and gives the survival curve of
+a subject whose covariates change (`coxPredictSurvivalChanging`), and `cox-regression.ts` is the same model as an
+estimator with typed observables (`coxRegression`: the coefficients, score, risk-set means, baseline hazard and
+martingale residuals at every solver step). `aft.ts` is the accelerated failure time family (`aftProblem`, `aftAlgorithm`, `aft`: Weibull,
 log-normal, log-logistic, exponential) on the same slot, with `aftPredictSurvival` and `aftPredictQuantile`.
 `cox.ts` also has the Schoenfeld and martingale residuals. `concordance.ts` is Harrell's C (`concordanceIndex`, with pair
 counts, taken in O(n log n) by a Fenwick tree over the ranks of the scores). `prediction.ts` scores predictions under censoring with inverse-probability-of-censoring weights: the
@@ -7339,9 +7345,10 @@ Tarone-Ware, Fleming-Harrington, two and three groups, with and without tied tim
 partial log-likelihood, baseline hazard and Schoenfeld residuals for both tie methods, and a stratified fit); the AFT fits are compared with
 a maximum-likelihood fit written from `scipy.stats` log densities (Gumbel, normal, logistic) polished by Newton steps
 on numerical derivatives, and the concordance index with a direct count of the pairs (neither statsmodels nor
-scikit-learn has an equivalent installed); the Brier score and AUC are tested on hand-computed values. TODO: left
-truncation (entry times), case weights, time-varying covariates, interval and left censoring for the AFT family, the
-Grambsch-Therneau proportional-hazards test.
+scikit-learn has an equivalent installed); the Brier score and AUC are tested on hand-computed values. Late entry and
+start-stop rows are compared with `PHReg` and `SurvfuncRight` given entry times, and with numbers recorded from
+lifelines' `CoxTimeVaryingFitter`. TODO: case weights, interval and left censoring for the AFT family, the
+Grambsch-Therneau proportional-hazards test, entry times for Fine-Gray, discrete hazards and the survival forest.
 built from: `optim` (`smoothSolvers`, `loggedSolver`), `autodiff`, `tensor`, `numerics` (special functions, LAPACK),
 `trace`, `space`, `random`
 
