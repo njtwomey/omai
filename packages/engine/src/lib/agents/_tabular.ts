@@ -3,6 +3,7 @@
 import { maxOf, OmaiError } from '../base/index.ts'
 import type { LearningRateSchedule } from '../optim/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
+import { nested, row } from '../rl/_tables.ts'
 import type { Space } from '../space/index.ts'
 
 /** What a tabular agent needs from an environment: its spaces (and, for type inference, its observations). */
@@ -122,11 +123,6 @@ export function argmaxRandom(values: ArrayLike<number>, offset: number, n: numbe
   return choice
 }
 
-/** Row `s` of a flat `[nStates * nActions]` table (a view). */
-export function row(table: Float64Array, s: number, nA: number): Float64Array {
-  return table.subarray(s * nA, (s + 1) * nA)
-}
-
 /**
  * The value of row `s` under an epsilon-greedy policy: `(1 - epsilon) max_a Q(s, a) + epsilon mean_a Q(s, a)` (the
  * expectation does not depend on how ties are broken).
@@ -225,7 +221,4 @@ export function filled(n: number, value: number): Float64Array {
   return new Float64Array(n).fill(value)
 }
 
-/** A flat `[rows * cols]` table as nested rows. */
-export function nested(table: ArrayLike<number>, rows: number, cols: number): number[][] {
-  return Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => table[i * cols + j] ?? 0))
-}
+export { nested, row }

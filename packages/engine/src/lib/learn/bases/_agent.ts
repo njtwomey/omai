@@ -3,10 +3,9 @@
  * laid out on a grid, and an episode (with the maps at the step it was played) as an `episodes` exposition record.
  */
 
-import { greedyTable, qTable, type TabularState, valueTable } from '../../agents/index.ts'
 import { type Json, OmaiError } from '../../base/index.ts'
 import { type Exposition, episodeRecord, type ValueGrid } from '../../exposition/index.ts'
-import type { Episode } from '../../rl/index.ts'
+import { type Episode, greedyTable, qTable, type TabularState, valueTable } from '../../rl/index.ts'
 
 /** How a tabular agent's states lay out for the maps: `[rows, columns]` (state = row times columns plus column). */
 export interface GridLayout {

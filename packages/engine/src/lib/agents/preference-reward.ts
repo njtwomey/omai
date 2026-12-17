@@ -7,28 +7,45 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type LearnData, type ObservableEstimator, observable } from '../learn/index.ts'
 import { cholesky, solve } from '../numerics/linalg/index.ts'
-import { analyticObjective, newtonAt, type SmoothProblem, type SolverReached, smoothSolvers } from '../optim/index.ts'
+import {
+  analyticObjective,
+  gradientContract,
+  loggedSolverOf,
+  newtonAt,
+  type SmoothProblem,
+  type SolverChannels,
+  type SolverReached,
+  smoothSolvers,
+  solverChannels,
+  solverConfigOf,
+  solverContract,
+} from '../optim/index.ts'
 import { type Key, key as makeKey, normal } from '../random/index.ts'
-import type { SpaceValue } from '../space/index.ts'
+import { dict, real, type SpaceValue } from '../space/index.ts'
 import {
   add,
+  asTensor,
   eye,
   matmul,
   mean,
   mul,
   neg,
+  reshape,
   sigmoid,
   softplus,
   sub,
   sum,
+  type Tensor,
   tensor,
+  toArray,
   toFlat,
   transpose,
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import { runAlgorithm, type TraceTarget } from '../trace/index.ts'
+import { type ChannelTable, onceChannel, stepChannels, type TensorSteps, valueTypes } from '../trace/index.ts'
 
 /** Options of {@link preferenceRewardModel}. */
 export interface PreferenceRewardOptions {
@@ -51,19 +68,66 @@ export interface PreferenceModel {
   reward(features: readonly number[]): number
 }
 
-/** The estimator returned by {@link preferenceRewardModel}. */
-export interface PreferenceRewardEstimator {
-  readonly alpha: number
-  /** The model before any answer: zero weights, which prefer neither segment. */
-  prior(dimension: number): PreferenceModel
-  /**
-   * Fit to answered comparisons.
-   *
-   * @param differences - One row per answered pair: the first segment's summed features minus the second's.
-   * @param preferred - 1 when the first segment was preferred, 0 when the second was.
-   */
-  fit(differences: readonly (readonly number[])[], preferred: readonly number[], options?: TraceTarget): PreferenceModel
+/** What a preference fit can report: the solver's channels and the weights at each step. */
+export interface PreferenceFitChannels extends SolverChannels {
+  /** The reward weights at the iterate. */
+  readonly 'solver/weights': TensorSteps
+  /** The gradient of the objective at the iterate. */
+  readonly 'solver/grad': TensorSteps
 }
+
+/** What lies behind a preference's probability. */
+export interface PreferencePredictChannels {
+  /** The difference of the two segments' rewards, `weights · difference`, per query. */
+  readonly 'query/margins': Tensor<'float64'>
+}
+
+const PREFERENCE_FIT: ChannelTable<PreferenceFitChannels> = {
+  ...solverChannels,
+  'solver/weights': stepChannels.float64('the reward weights', 'features'),
+  'solver/grad': stepChannels.float64('the gradient of the objective at the reward weights', 'features'),
+}
+
+const PREFERENCE_PREDICT: ChannelTable<PreferencePredictChannels> = {
+  'query/margins': onceChannel('the difference of the two rewards per query', valueTypes.float64(['queries'])),
+}
+
+/** The answers of a reward model's query. */
+export interface PreferenceAnswers {
+  /** P(the first segment is preferred) for each feature difference `[queries]`. */
+  readonly probability: Tensor
+}
+
+/** The parameters of a fitted reward model. */
+export type PreferenceParams = {
+  readonly weights: number[]
+  readonly alpha: number
+  /** The feature differences the model was fitted to. */
+  readonly differences: number[][]
+}
+
+/** The verbs of a fitted reward model: those of a {@link PreferenceModel}. */
+export interface PreferenceVerbs extends PreferenceModel {
+  readonly nFeaturesIn: number
+}
+
+/** The hyperparameters of {@link preferenceRewardModel}. */
+export interface PreferenceRewardHyper {
+  readonly alpha: number
+  readonly solver: SpaceValue
+}
+
+/** The estimator returned by {@link preferenceRewardModel}. */
+export type PreferenceRewardEstimator = ObservableEstimator<
+  PreferenceRewardHyper,
+  unknown,
+  PreferenceParams,
+  PreferenceVerbs,
+  never,
+  PreferenceAnswers,
+  PreferenceFitChannels,
+  PreferencePredictChannels
+>
 
 const modelOf = (
   weights: readonly number[],
@@ -127,15 +191,27 @@ export function preferenceProblem(
   }
 }
 
+// The rows of a fit: one feature difference and one answer each.
+function answersOf(data: LearnData): { differences: number[][]; preferred: number[] } {
+  const differences = data.x === undefined ? [] : (toArray(asTensor(data.x)) as number[][])
+  const preferred = data.y === undefined ? [] : (toArray(asTensor(data.y)) as number[])
+  if (differences.length === 0 || differences.length !== preferred.length) {
+    throw new OmaiError('value', 'preferenceRewardModel: need one preference per difference, and at least one')
+  }
+  return { differences, preferred }
+}
+
 /**
  * A linear reward model from pairwise preferences (Bradley-Terry; Christiano et al. 2017 with a linear reward): the
  * rater prefers the first of two segments with probability `sigmoid(w · (phi_1 - phi_2))`, where `phi` is a segment's
- * summed state features, and `w` is fitted by ridge-penalised logistic regression without an intercept (the
- * {@link linearModel} binomial family, so the solver is its automatic choice). `prior` gives the zero-weight model for
- * the first round, before any answer; the ridge makes a fit finite even when every answer so far agrees.
+ * summed state features, and `w` is fitted by ridge-penalised logistic regression without an intercept, with the solver
+ * as a slot (Newton by default). The data of a fit are one row per answered pair: `x` the first segment's summed
+ * features minus the second's, `y` 1 when the first segment was preferred and 0 when the second was. The ridge makes a
+ * fit finite even when every answer so far agrees. Before any answer, use {@link preferencePrior}.
  *
- * @param options - The penalty.
+ * @param options - The penalty and the solver.
  * @returns The estimator.
+ * @throws OmaiError with code `value` for a negative penalty, and at a fit without one preference per difference.
  * @concept reward-learning
  * @index estimator Linear Bradley-Terry reward model fitted to pairwise preferences.
  * @reference Bradley and Terry (1952); Christiano, Leike, Brown, Martic, Legg and Amodei (2017), Deep reinforcement
@@ -144,32 +220,92 @@ export function preferenceProblem(
  * ```ts
  * import { preferenceRewardModel } from 'omai-engine/agents'
  * // The first segment is preferred when its feature is larger.
- * const model = preferenceRewardModel({ alpha: 0.01 }).fit([[2], [1], [-1], [-2]], [1, 1, 0, 0])
+ * const model = preferenceRewardModel({ alpha: 0.01 }).fit({ x: [[2], [1], [-1], [-2]], y: [1, 1, 0, 0] })
  * model.weights[0] > 0 && model.probability([3]) > 0.5 // => true
  * ```
  */
 export function preferenceRewardModel(options: PreferenceRewardOptions = {}): PreferenceRewardEstimator {
-  const alpha = options.alpha ?? 0.01
-  const solver = options.solver ?? newtonAt(1e-10)
-  if (!(alpha >= 0)) throw new OmaiError('value', 'preferenceRewardModel: alpha must be non-negative')
-  return {
-    alpha,
-    prior: (dimension) => modelOf(toFlat(zeros([dimension])), alpha, []),
-    fit: (differences, preferred, target = {}) => {
-      if (differences.length === 0 || differences.length !== preferred.length) {
-        throw new OmaiError('value', 'preferenceRewardModel: need one preference per difference, and at least one')
-      }
-      const problem = preferenceProblem(differences, preferred, alpha)
-      const { tracer, policy, parent } = target
-      const run = runAlgorithm(smoothSolvers.make(problem, solver, makeKey(0)), {
-        maxSteps: 200,
-        ...(tracer === undefined ? {} : { tracer }),
-        ...(policy === undefined ? {} : { policy }),
-        ...(parent === undefined ? {} : { parent }),
-      })
-      return modelOf(Array.from((run.state as SolverReached).x), alpha, differences)
-    },
+  const defaults: PreferenceRewardHyper = {
+    alpha: options.alpha ?? 0.01,
+    solver: options.solver === undefined ? newtonAt(1e-10) : solverConfigOf(smoothSolvers, options.solver),
   }
+  if (!(defaults.alpha >= 0)) throw new OmaiError('value', 'preferenceRewardModel: alpha must be non-negative')
+  return observable<
+    PreferenceRewardHyper,
+    unknown,
+    PreferenceParams,
+    PreferenceVerbs,
+    never,
+    PreferenceAnswers,
+    PreferenceFitChannels,
+    PreferencePredictChannels
+  >(
+    {
+      name: 'agents/preference-reward',
+      kind: 'other',
+      defaults,
+      hyperSpace: (h) =>
+        dict({
+          alpha: real(0, Math.max(1, h.alpha), { default: h.alpha, description: 'the ridge penalty' }),
+          solver: smoothSolvers.space,
+        }),
+      algorithm: (data, h) => {
+        const { differences, preferred } = answersOf(data)
+        const problem = preferenceProblem(differences, preferred, h.alpha)
+        return loggedSolverOf<SmoothProblem, 'solver/weights' | 'solver/grad'>(
+          smoothSolvers,
+          problem,
+          h.solver,
+          makeKey(0),
+          (x, ctx, reached) => {
+            ctx.log('solver/weights', x)
+            ctx.log('solver/grad', reached.grad)
+          },
+        )
+      },
+      // The solver's own quantities: the objective and the stationarity it stops on.
+      contract: (_data, h) =>
+        (h.solver as { readonly kind: string }).kind === 'gradient'
+          ? { ...solverContract, ...gradientContract }
+          : solverContract,
+      maxSteps: () => 200,
+      params: (s, data, h) => ({
+        weights: Array.from((s as SolverReached).x),
+        alpha: h.alpha,
+        differences: answersOf(data).differences,
+      }),
+      channels: { fit: PREFERENCE_FIT, predict: PREFERENCE_PREDICT },
+      chain: (p) => (x, step) => {
+        const margins = step('query/margins', () => {
+          const rows = asTensor(x) as Value
+          return reshape(matmul(rows, tensor(p.weights.map((w) => [w]))), [rows.shape[0] ?? 0]) as Tensor<'float64'>
+        })
+        return {
+          answers: { probability: step('probability', () => sigmoid(margins()) as Tensor) },
+          channels: { 'query/margins': margins },
+        }
+      },
+      verbs: (p) => ({ ...modelOf(p.weights, p.alpha, p.differences), nFeaturesIn: p.weights.length }),
+    },
+    defaults,
+  )
+}
+
+/**
+ * The reward model before any answer: zero weights, which prefer neither segment.
+ *
+ * @param dimension - The number of features.
+ * @param options - The penalty the later fits use.
+ * @returns The model.
+ * @concept reward-learning
+ * @example
+ * ```ts
+ * import { preferencePrior } from 'omai-engine/agents'
+ * preferencePrior(3).probability([1, 2, 3]) // => 0.5
+ * ```
+ */
+export function preferencePrior(dimension: number, options: PreferenceRewardOptions = {}): PreferenceModel {
+  return modelOf(toFlat(zeros([dimension])), options.alpha ?? 0.01, [])
 }
 
 /** How the next pair is chosen. */
@@ -223,7 +359,7 @@ function information(model: PreferenceModel, answered: readonly (readonly number
  * @example
  * ```ts
  * import { preferenceRewardModel, selectQuery } from 'omai-engine/agents'
- * const model = preferenceRewardModel().fit([[3, 0], [-3, 0]], [1, 0])
+ * const model = preferenceRewardModel().fit({ x: [[3, 0], [-3, 0]], y: [1, 0] })
  * // The model is sure about the first feature and knows nothing of the second.
  * selectQuery(model, [[3, 0], [0, 3]], [[3, 0], [-3, 0]], 'information') // => 1
  * ```

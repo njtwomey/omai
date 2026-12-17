@@ -6,7 +6,13 @@ import { flatObjective, loggedSolver, newtonAt, type SolverReached } from '../op
 import { foldIn, key, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
-import { preferenceProblem, preferenceRewardModel, selectQuery } from './preference-reward.ts'
+import {
+  type PreferenceModel,
+  preferencePrior,
+  preferenceProblem,
+  preferenceRewardModel,
+  selectQuery,
+} from './preference-reward.ts'
 
 const sigmoid = (z: number): number => 1 / (1 + Math.exp(-z))
 const dot = (a: readonly number[], b: readonly number[]): number => a.reduce((acc, x, i) => acc + x * (b[i] ?? 0), 0)
@@ -23,14 +29,14 @@ function answers(theta: readonly number[], n: number, seed: number): { differenc
 describe('preferenceRewardModel', () => {
   it('has the log-odds of the answers as its weight when every pair has the same difference (alpha = 0)', () => {
     // Three of four answers prefer the first segment: sigmoid(w) = 3/4, so w = log 3.
-    const model = preferenceRewardModel({ alpha: 0 }).fit([[1], [1], [1], [1]], [1, 1, 1, 0])
+    const model = preferenceRewardModel({ alpha: 0 }).fit({ x: [[1], [1], [1], [1]], y: [1, 1, 1, 0] })
     expect(model.weights[0]).toBeCloseTo(Math.log(3), 8)
     expect(model.probability([1])).toBeCloseTo(0.75, 8)
   })
 
   it('solves the ridge condition sigmoid(w) - k/n + alpha w = 0 in one dimension', () => {
     const alpha = 0.3
-    const model = preferenceRewardModel({ alpha }).fit([[1], [1], [1], [1], [1]], [1, 1, 0, 0, 0])
+    const model = preferenceRewardModel({ alpha }).fit({ x: [[1], [1], [1], [1], [1]], y: [1, 1, 0, 0, 0] })
     const w = model.weights[0] ?? 0
     expect(sigmoid(w) - 2 / 5 + alpha * w).toBeCloseTo(0, 9)
   })
@@ -38,7 +44,7 @@ describe('preferenceRewardModel', () => {
   it('has zero gradient at the fit, and a larger objective at nearby weights', () => {
     const { differences, preferred } = answers([1.5, -1, 0.5], 400, 3)
     const alpha = 0.01
-    const model = preferenceRewardModel({ alpha }).fit(differences, preferred)
+    const model = preferenceRewardModel({ alpha }).fit({ x: differences, y: preferred })
     const flat = flatObjective(preferenceProblem(differences, preferred, alpha).objective, [0, 0, 0])
     const f = (w: readonly number[]): number => flat.value(w)
     const g = flat.valueAndGrad(model.weights).grad
@@ -73,8 +79,11 @@ describe('preferenceRewardModel', () => {
   it('agrees with the L-BFGS solver of the slot and with linearModel (binomial, no intercept)', () => {
     const { differences, preferred } = answers([1, -2], 300, 5)
     const alpha = 0.05
-    const newton = preferenceRewardModel({ alpha }).fit(differences, preferred)
-    const lbfgs = preferenceRewardModel({ alpha, solver: { kind: 'lbfgs' } as never }).fit(differences, preferred)
+    const newton = preferenceRewardModel({ alpha }).fit({ x: differences, y: preferred })
+    const lbfgs = preferenceRewardModel({ alpha, solver: { kind: 'lbfgs' } as never }).fit({
+      x: differences,
+      y: preferred,
+    })
     const glm = linearModel({ family: 'binomial', fitIntercept: false, alpha }).fit({ x: differences, y: preferred })
     for (const [i, w] of newton.weights.entries()) {
       expect(lbfgs.weights[i]).toBeCloseTo(w, 4)
@@ -85,33 +94,33 @@ describe('preferenceRewardModel', () => {
   it('recovers the weights of a simulated rater from enough answers', () => {
     const theta = [1.5, -1, 0.5]
     const { differences, preferred } = answers(theta, 4000, 7)
-    const model = preferenceRewardModel({ alpha: 1e-4 }).fit(differences, preferred)
+    const model = preferenceRewardModel({ alpha: 1e-4 }).fit({ x: differences, y: preferred })
     expect(Math.max(...theta.map((t, i) => Math.abs(t - (model.weights[i] ?? 0))))).toBeLessThan(0.2)
   })
 
   it('gives finite weights when every answer agrees (the ridge), and zero weights before any answer', () => {
-    const model = preferenceRewardModel().fit(
-      [
+    const model = preferenceRewardModel().fit({
+      x: [
         [1, 0],
         [2, 1],
       ],
-      [1, 1],
-    )
+      y: [1, 1],
+    })
     expect(model.weights.every(Number.isFinite)).toBe(true)
     expect(model.weights[0]).toBeGreaterThan(0)
-    expect(preferenceRewardModel().prior(3).weights).toEqual([0, 0, 0])
-    expect(preferenceRewardModel().prior(3).probability([1, 2, 3])).toBe(0.5)
+    expect(preferencePrior(3).weights).toEqual([0, 0, 0])
+    expect(preferencePrior(3).probability([1, 2, 3])).toBe(0.5)
   })
 
   it('is antisymmetric: the probabilities of the two orders of a pair add to 1 (property)', () => {
-    const model = preferenceRewardModel().fit(
-      [
+    const model = preferenceRewardModel().fit({
+      x: [
         [1, 2],
         [-1, 0.5],
         [0.3, -2],
       ],
-      [1, 0, 1],
-    )
+      y: [1, 0, 1],
+    })
     fc.assert(
       fc.property(fc.double({ min: -5, max: 5, noNaN: true }), fc.double({ min: -5, max: 5, noNaN: true }), (a, b) => {
         expect(model.probability([a, b]) + model.probability([-a, -b])).toBeCloseTo(1, 12)
@@ -121,8 +130,8 @@ describe('preferenceRewardModel', () => {
   })
 
   it('rejects empty or mismatched data and a negative penalty', () => {
-    expect(() => preferenceRewardModel().fit([], [])).toThrow(/at least one/)
-    expect(() => preferenceRewardModel().fit([[1]], [1, 0])).toThrow(/one preference per difference/)
+    expect(() => preferenceRewardModel().fit({ x: [], y: [] })).toThrow(/at least one/)
+    expect(() => preferenceRewardModel().fit({ x: [[1]], y: [1, 0] })).toThrow(/one preference per difference/)
     expect(() => preferenceRewardModel({ alpha: -1 })).toThrow(/non-negative/)
   })
 
@@ -130,7 +139,7 @@ describe('preferenceRewardModel', () => {
     const { differences, preferred } = answers([0.8, 0.4], 120, 11)
     const problem = preferenceProblem(differences, preferred, 0.02)
     const run = runAlgorithm(loggedSolver(problem, newtonAt(1e-11), key(0)), { maxSteps: 100 })
-    const model = preferenceRewardModel({ alpha: 0.02 }).fit(differences, preferred)
+    const model = preferenceRewardModel({ alpha: 0.02 }).fit({ x: differences, y: preferred })
     for (const [i, w] of model.weights.entries()) expect((run.state as SolverReached).x[i]).toBeCloseTo(w, 8)
   })
 })
@@ -142,7 +151,7 @@ describe('selectQuery', () => {
     [2, 0],
     [-2, 0],
   ]
-  const model = preferenceRewardModel().fit(answered, [1, 0, 1, 0])
+  const model = preferenceRewardModel().fit({ x: answered, y: [1, 0, 1, 0] })
 
   it('chooses the pair whose probability is nearest a half under uncertainty sampling', () => {
     // The model's weight on the first feature is positive, so a small first-feature difference is the toss-up.
@@ -176,7 +185,7 @@ describe('selectQuery', () => {
       [-0.5, 1],
       [0.3, -1],
     ]
-    const m = preferenceRewardModel().fit(done, [1, 0, 1])
+    const m = preferenceRewardModel().fit({ x: done, y: [1, 0, 1] })
     const A = [
       [1, 0],
       [0, 1],
@@ -228,7 +237,7 @@ describe('selectQuery', () => {
         const pool = answers(theta, 150, 100 + seed).differences
         const done: number[][] = []
         const labels: number[] = []
-        let current = preferenceRewardModel({ alpha: 0.05 }).prior(3)
+        let current: PreferenceModel = preferencePrior(3, { alpha: 0.05 })
         for (let q = 0; q < 14; q++) {
           const candidates = Array.from({ length: 20 }, (_, i) => pool[(q * 20 + i) % pool.length] as number[])
           const pick = rule === 'information' ? selectQuery(current, candidates, done, 'information') : 0
@@ -236,7 +245,7 @@ describe('selectQuery', () => {
           const u = toFlat(uniform(foldIn(key(seed), q), [1]))[0] ?? 1
           done.push(d)
           labels.push(u < sigmoid(dot(theta, d)) ? 1 : 0)
-          current = preferenceRewardModel({ alpha: 0.05 }).fit(done, labels)
+          current = preferenceRewardModel({ alpha: 0.05 }).fit({ x: done, y: labels })
         }
         const err = Math.hypot(...theta.map((t, i) => t - (current.weights[i] ?? 0)))
         if (rule === 'information') informativeError += err

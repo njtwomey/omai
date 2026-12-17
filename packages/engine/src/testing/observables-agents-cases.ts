@@ -19,6 +19,7 @@ import { key, normal } from '../lib/random/index.ts'
 import * as rl from '../lib/rl/index.ts'
 import { take, tensor } from '../lib/tensor/index.ts'
 import {
+  estimatorCase,
   failureFixture,
   type ObservableCase,
   onlineCase,
@@ -230,9 +231,10 @@ export const cases: readonly ObservableCase[] = [
     const options = { base, members: 2, hidden: [4], steps: 3, tracer, policy }
     return agents.fitDynamicsEnsemble({ states, actions, nextStates }, options)
   }),
-  pathCase('preferenceRewardModel', (tracer, policy) =>
-    agents.preferenceRewardModel({ alpha: 0.01 }).fit([[2], [1], [-1], [-2]], [1, 1, 0, 0], { tracer, policy }),
-  ),
+  estimatorCase('preferenceRewardModel', () => agents.preferenceRewardModel({ alpha: 0.01 }), {
+    x: [[2], [1], [-1], [-2]],
+    y: [1, 1, 0, 0],
+  }),
   pathCase('runBandit', (tracer, policy) => agents.runBandit(coin(), ucb1(coin()), { pulls: 5, tracer, policy })),
   pathCase('runBestArm', (tracer, policy) =>
     agents.runBestArm(coin(), agents.lucbAlgorithm(coin(), { sigma: 0.25, epsilon: 0.5 }), { tracer, policy }),
