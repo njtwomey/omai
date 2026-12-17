@@ -19,6 +19,7 @@ import {
   scalar,
   stepChannel,
   stepChannels,
+  type TensorSteps,
   tensor,
   valueTypes,
 } from '../trace/index.ts'
@@ -554,6 +555,28 @@ export interface TopologicalState {
   readonly order: readonly number[]
   /** How many nodes have become ready (the arrival stamp of the next one). */
   readonly arrivals: number
+}
+
+/** What {@link topologicalSortAlgorithm} writes. */
+export interface TopologicalSortChannels {
+  readonly 'order/node': CountSteps
+  readonly 'order/ready': TensorSteps<'int32'>
+  readonly 'order/indegree': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link topologicalSortAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { topologicalSortChannels } from 'omai-engine/graph'
+ * Object.keys(topologicalSortChannels) // => ['order/node', 'order/ready', 'order/indegree']
+ * ```
+ */
+export const topologicalSortChannels: ChannelTable<TopologicalSortChannels> = {
+  'order/node': stepChannels.integer(orderContract['order/node'].description),
+  'order/ready': stepChannels.int32(orderContract['order/ready'].description, 'ready'),
+  'order/indegree': stepChannels.int32(orderContract['order/indegree'].description, 'nodes'),
 }
 
 /**

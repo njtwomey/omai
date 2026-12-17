@@ -40,7 +40,17 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, toleranceStop } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+} from '../trace/index.ts'
 import { type Graph, type GraphRunOptions, isGraph } from './graph.ts'
 import { adjacencyMatrix, laplacian, laplacianCsr, normalisedAdjacency, normalisedLaplacian } from './matrices.ts'
 
@@ -579,6 +589,26 @@ export interface SubspaceState {
   readonly residual: number
 }
 
+/** What {@link spectralEmbeddingAlgorithm} writes. */
+export interface SpectralEmbeddingChannels {
+  readonly residual: RealSteps
+  readonly values: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link spectralEmbeddingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { spectralEmbeddingChannels } from 'omai-engine/graph'
+ * Object.keys(spectralEmbeddingChannels) // => ['residual', 'values']
+ * ```
+ */
+export const spectralEmbeddingChannels: ChannelTable<SpectralEmbeddingChannels> = {
+  residual: stepChannels.real('largest Ritz residual |L v - lambda v|', 'lower'),
+  values: stepChannels.float64('Ritz values of the normalised Laplacian', 'values'),
+}
+
 /**
  * The spectral embedding as a traced subspace iteration: repeatedly multiply a k-column basis by M = 2I - L (whose
  * largest eigenvalues are the smallest of the normalised Laplacian L, all in [0, 2]), orthonormalise by QR, and rotate
@@ -601,7 +631,7 @@ export function spectralEmbeddingAlgorithm(
   g: Graph,
   k: number,
   options: { readonly tol?: number; readonly weighted?: boolean } = {},
-): Algorithm<SubspaceState> {
+): Algorithm<SubspaceState, keyof SpectralEmbeddingChannels> {
   const n = g.n
   if (!(Number.isInteger(k) && k >= 1 && k <= n)) throw new OmaiError('value', `spectral iteration: k in [1, ${n}]`)
   const tol = options.tol ?? 1e-8
@@ -669,12 +699,12 @@ export function spectralEmbeddingAlgorithm(
     schema: channels({
       metrics: {
         residual: {
-          description: 'largest Ritz residual |L v - lambda v|',
+          description: spectralEmbeddingChannels.residual.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
       },
-      tensors: { values: { role: 'state', description: 'Ritz values of the normalised Laplacian', shape: [k] } },
+      tensors: { values: { role: 'state', description: spectralEmbeddingChannels.values.description, shape: [k] } },
     }),
     init: (key) => rayleighRitz(orthonormal(Float64Array.from(normal(foldIn(key, 0), [n * k]).data))),
     step: (s) => {
@@ -685,7 +715,10 @@ export function spectralEmbeddingAlgorithm(
     done: (s) => (s.residual <= tol ? 'converged' : Number.isNaN(s.residual) ? 'diverged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('the Ritz residual below tolerance', s.residual, tol) : undefined,
-    observe: (s) => ({ metrics: { residual: s.residual }, tensors: { values: { role: 'state', value: s.values } } }),
+    observe: (s): ObservationOf<SpectralEmbeddingChannels> => ({
+      metrics: { residual: s.residual },
+      tensors: { values: { role: 'state', value: s.values } },
+    }),
   }
 }
 

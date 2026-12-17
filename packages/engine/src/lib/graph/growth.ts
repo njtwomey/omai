@@ -11,10 +11,16 @@ import { maxOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation, subsample, uniformStream } from '../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   contractSchema,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   scalar,
+  stepChannels,
+  type TensorSteps,
   type TraceSchema,
   tensor,
 } from '../trace/index.ts'
@@ -140,6 +146,36 @@ export interface EdgeByEdgeState {
   readonly edges: Int32Array
 }
 
+/** What {@link edgeByEdgeAlgorithm} and {@link preferentialAttachmentAlgorithm} write. */
+export interface EdgeByEdgeChannels {
+  readonly 'graph/nodes': CountSteps
+  readonly 'graph/edges': CountSteps
+  readonly 'graph/giantShare': RealSteps
+  readonly 'graph/components': RealSteps
+  readonly 'graph/meanDegree': RealSteps
+  readonly 'graph/maxDegree': RealSteps
+  readonly 'graph/degrees': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link edgeByEdgeAlgorithm} and {@link preferentialAttachmentAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { edgeByEdgeChannels } from 'omai-engine/graph'
+ * Object.keys(edgeByEdgeChannels).length // => 7
+ * ```
+ */
+export const edgeByEdgeChannels: ChannelTable<EdgeByEdgeChannels> = {
+  'graph/nodes': stepChannels.integer(growthContract['graph/nodes'].description),
+  'graph/edges': stepChannels.integer(growthContract['graph/edges'].description),
+  'graph/giantShare': stepChannels.real(growthContract['graph/giantShare'].description),
+  'graph/components': stepChannels.real(growthContract['graph/components'].description),
+  'graph/meanDegree': stepChannels.real(growthContract['graph/meanDegree'].description),
+  'graph/maxDegree': stepChannels.real(growthContract['graph/maxDegree'].description),
+  'graph/degrees': stepChannels.int32(growthContract['graph/degrees'].description, 'nodes'),
+}
+
 /**
  * The Erdos-Renyi graph grown one edge per step: the next pair of nodes in a uniformly random order of all pairs is
  * joined, so after k steps the graph is uniform among those with k edges (G(n, k)). The giant component appears when the
@@ -182,7 +218,7 @@ export function edgeByEdgeAlgorithm(n: number, maxEdges?: number): Algorithm<Edg
     },
     done: (s) => (s.k >= limit ? 'completed' : undefined),
     reason: (s) => (s.k >= limit ? `all ${limit} edges added` : undefined),
-    observe: (s) => observeGrowth(n, s.edges),
+    observe: (s): ObservationOf<EdgeByEdgeChannels> => observeGrowth(n, s.edges),
     ...codec<EdgeByEdgeState>(),
   }
 }
@@ -276,7 +312,7 @@ export function preferentialAttachmentAlgorithm(
     },
     done: (s) => (s.nodes >= n ? 'completed' : undefined),
     reason: (s) => (s.nodes >= n ? `the graph has its ${n} nodes` : undefined),
-    observe: (s) => observeGrowth(s.nodes, s.edges),
+    observe: (s): ObservationOf<EdgeByEdgeChannels> => observeGrowth(s.nodes, s.edges),
     ...codec<AttachmentState>(),
   }
 }
@@ -325,6 +361,40 @@ export interface RewiringState {
   readonly considered: number
   /** Edges that were rewired. */
   readonly rewired: number
+}
+
+/** What {@link rewiringAlgorithm} writes. */
+export interface RewiringChannels {
+  readonly 'graph/nodes': CountSteps
+  readonly 'graph/edges': CountSteps
+  readonly 'graph/giantShare': RealSteps
+  readonly 'graph/components': RealSteps
+  readonly 'graph/meanDegree': RealSteps
+  readonly 'graph/maxDegree': RealSteps
+  readonly 'graph/clustering': RealSteps
+  readonly 'graph/pathLength': RealSteps
+  readonly 'graph/degrees': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link rewiringAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { rewiringChannels } from 'omai-engine/graph'
+ * Object.keys(rewiringChannels).length // => 9
+ * ```
+ */
+export const rewiringChannels: ChannelTable<RewiringChannels> = {
+  'graph/nodes': stepChannels.integer(growthContract['graph/nodes'].description),
+  'graph/edges': stepChannels.integer(growthContract['graph/edges'].description),
+  'graph/giantShare': stepChannels.real(growthContract['graph/giantShare'].description),
+  'graph/components': stepChannels.real(growthContract['graph/components'].description),
+  'graph/meanDegree': stepChannels.real(growthContract['graph/meanDegree'].description),
+  'graph/maxDegree': stepChannels.real(growthContract['graph/maxDegree'].description),
+  'graph/clustering': stepChannels.real(growthContract['graph/clustering'].description),
+  'graph/pathLength': stepChannels.real(growthContract['graph/pathLength'].description),
+  'graph/degrees': stepChannels.int32(growthContract['graph/degrees'].description, 'nodes'),
 }
 
 /**
@@ -388,7 +458,7 @@ export function rewiringAlgorithm(n: number, k: number, p: number): Algorithm<Re
     },
     done: (s) => (s.considered >= total ? 'completed' : undefined),
     reason: (s) => (s.considered >= total ? `all ${total} lattice edges considered` : undefined),
-    observe: (s) => observeGrowth(n, s.edges, { clustering: true, pathLength: true }),
+    observe: (s): ObservationOf<RewiringChannels> => observeGrowth(n, s.edges, { clustering: true, pathLength: true }),
     ...codec<RewiringState>(),
   }
 }
@@ -483,6 +553,38 @@ export interface BlockGrowthState {
   readonly edges: Int32Array
 }
 
+/** What {@link blockGrowthAlgorithm} writes. */
+export interface BlockGrowthChannels {
+  readonly 'graph/nodes': CountSteps
+  readonly 'graph/edges': CountSteps
+  readonly 'graph/giantShare': RealSteps
+  readonly 'graph/components': RealSteps
+  readonly 'graph/meanDegree': RealSteps
+  readonly 'graph/maxDegree': RealSteps
+  readonly 'graph/degrees': TensorSteps<'int32'>
+  readonly 'graph/blocks': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link blockGrowthAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { blockGrowthChannels } from 'omai-engine/graph'
+ * Object.keys(blockGrowthChannels).length // => 8
+ * ```
+ */
+export const blockGrowthChannels: ChannelTable<BlockGrowthChannels> = {
+  'graph/nodes': stepChannels.integer(growthContract['graph/nodes'].description),
+  'graph/edges': stepChannels.integer(growthContract['graph/edges'].description),
+  'graph/giantShare': stepChannels.real(growthContract['graph/giantShare'].description),
+  'graph/components': stepChannels.real(growthContract['graph/components'].description),
+  'graph/meanDegree': stepChannels.real(growthContract['graph/meanDegree'].description),
+  'graph/maxDegree': stepChannels.real(growthContract['graph/maxDegree'].description),
+  'graph/degrees': stepChannels.int32(growthContract['graph/degrees'].description, 'nodes'),
+  'graph/blocks': stepChannels.int32(growthContract['graph/blocks'].description, 'nodes'),
+}
+
 /**
  * A stochastic block model grown one node per step: each new node joins block b with probability `shares[b]` and is
  * linked to every earlier node in block c independently with probability `probs[b][c]`. The finished graph is a
@@ -542,7 +644,7 @@ export function blockGrowthAlgorithm(
     },
     done: (s) => (s.blocks.length >= n ? 'completed' : undefined),
     reason: (s) => (s.blocks.length >= n ? `all ${n} nodes placed` : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<BlockGrowthChannels> => {
       const o = observeGrowth(s.blocks.length, s.edges)
       return {
         metrics: o.metrics,

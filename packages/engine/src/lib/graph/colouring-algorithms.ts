@@ -10,7 +10,18 @@
 import { OmaiError } from '../base/index.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { dict, knobOption, type Option, type OptionTable, optionTable } from '../space/index.ts'
-import { type Algorithm, type Contract, defineContract, scalar, tensor } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type Contract,
+  type CountSteps,
+  defineContract,
+  type RealSteps,
+  scalar,
+  stepChannels,
+  type TensorSteps,
+  tensor,
+} from '../trace/index.ts'
 import { neighbourSets } from './_neighbours.ts'
 import { codec, loggedSchema } from './_run.ts'
 import { connectedComponents } from './components.ts'
@@ -289,6 +300,32 @@ export interface ColouringState {
   readonly colour: number
 }
 
+/** What {@link greedyColouringAlgorithm} writes. */
+export interface GreedyColouringChannels {
+  readonly 'colour/node': CountSteps
+  readonly 'colour/assign': RealSteps
+  readonly 'colour/count': CountSteps
+  readonly 'colour/colours': TensorSteps<'int32'>
+  readonly 'colour/saturation': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link greedyColouringAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { greedyColouringChannels } from 'omai-engine/graph'
+ * Object.keys(greedyColouringChannels).length // => 5
+ * ```
+ */
+export const greedyColouringChannels: ChannelTable<GreedyColouringChannels> = {
+  'colour/node': stepChannels.integer(colouringContract['colour/node'].description),
+  'colour/assign': stepChannels.real(colouringContract['colour/assign'].description),
+  'colour/count': stepChannels.integer(colouringContract['colour/count'].description),
+  'colour/colours': stepChannels.int32(colouringContract['colour/colours'].description, 'nodes'),
+  'colour/saturation': stepChannels.int32(colouringContract['colour/saturation'].description, 'nodes'),
+}
+
 /**
  * Greedy colouring as a steppable algorithm: each step colours one node with the smallest colour not used by a
  * neighbour, the node chosen by the strategy (a fixed order, or for DSATUR the most saturated node). Edge directions
@@ -424,6 +461,30 @@ export type IndependentSetBuilder = (
 export interface IndependentSetProperties {
   /** Whether it needs a key. */
   readonly needsKey: boolean
+}
+
+/** What {@link maximalIndependentSetAlgorithm} writes. */
+export interface MaximalIndependentSetChannels {
+  readonly 'mis/node': CountSteps
+  readonly 'mis/size': CountSteps
+  readonly 'mis/free': TensorSteps<'int32'>
+  readonly 'mis/chosen': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link maximalIndependentSetAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { maximalIndependentSetChannels } from 'omai-engine/graph'
+ * Object.keys(maximalIndependentSetChannels) // => ['mis/node', 'mis/size', 'mis/free', 'mis/chosen']
+ * ```
+ */
+export const maximalIndependentSetChannels: ChannelTable<MaximalIndependentSetChannels> = {
+  'mis/node': stepChannels.integer(independentSetContract['mis/node'].description),
+  'mis/size': stepChannels.integer(independentSetContract['mis/size'].description),
+  'mis/free': stepChannels.int32(independentSetContract['mis/free'].description, 'free'),
+  'mis/chosen': stepChannels.int32(independentSetContract['mis/chosen'].description, 'chosen'),
 }
 
 /**
@@ -679,6 +740,32 @@ export const pivotRules: OptionTable<PivotRule, PivotProperties> = optionTable(
     description: 'Which node prunes the branching of Bron-Kerbosch.',
   },
 )
+
+/** What {@link bronKerboschAlgorithm} writes. */
+export interface BronKerboschChannels {
+  readonly 'clique/pivot': RealSteps
+  readonly 'clique/found': CountSteps
+  readonly 'clique/R': TensorSteps<'int32'>
+  readonly 'clique/P': TensorSteps<'int32'>
+  readonly 'clique/X': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link bronKerboschAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bronKerboschChannels } from 'omai-engine/graph'
+ * Object.keys(bronKerboschChannels).length // => 5
+ * ```
+ */
+export const bronKerboschChannels: ChannelTable<BronKerboschChannels> = {
+  'clique/pivot': stepChannels.real(cliqueContract['clique/pivot'].description),
+  'clique/found': stepChannels.integer(cliqueContract['clique/found'].description),
+  'clique/R': stepChannels.int32(cliqueContract['clique/R'].description, 'r'),
+  'clique/P': stepChannels.int32(cliqueContract['clique/P'].description, 'p'),
+  'clique/X': stepChannels.int32(cliqueContract['clique/X'].description, 'x'),
+}
 
 /**
  * Bron-Kerbosch as a steppable algorithm: each step makes one recursive call, branching on the next candidate of the

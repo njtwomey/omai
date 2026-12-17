@@ -11,17 +11,26 @@ import { maxOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   contractSchema,
   defineContract,
   event,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor,
   traceTarget,
+  valueTypes,
 } from '../trace/index.ts'
 import { pathsOf } from './_run.ts'
 import { connectedComponents } from './components.ts'
@@ -103,6 +112,30 @@ export const percolationContract: Contract<PercolationState, PercolationPath> = 
     description: 'the cluster (its root node) of each node, -1 for a node that is off',
   }),
 })
+
+/** What {@link percolationAlgorithm} writes. */
+export interface PercolationChannels {
+  readonly 'lattice/p': RealSteps
+  readonly 'lattice/largestCluster': RealSteps
+  readonly 'lattice/clusters': CountSteps
+  readonly 'lattice/board': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link percolationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { percolationChannels } from 'omai-engine/graph'
+ * Object.keys(percolationChannels).length // => 4
+ * ```
+ */
+export const percolationChannels: ChannelTable<PercolationChannels> = {
+  'lattice/p': stepChannels.real(percolationContract['lattice/p'].description),
+  'lattice/largestCluster': stepChannels.real(percolationContract['lattice/largestCluster'].description),
+  'lattice/clusters': stepChannels.integer(percolationContract['lattice/clusters'].description),
+  'lattice/board': stepChannels.int32(percolationContract['lattice/board'].description, 'nodes'),
+}
 
 /**
  * Percolation on any graph as a traced algorithm, one site or bond switched on per step in a uniformly random order
@@ -247,7 +280,7 @@ export function percolationAlgorithm(
         : s.spans
           ? 'a cluster spans the two sides'
           : undefined,
-    observe: (s) => {
+    observe: (s): ObservationOf<PercolationChannels> => {
       const board = new Int32Array(g.n)
       for (let v = 0; v < g.n; v++) board[v] = s.occupied[v] === 1 ? s.uf.find(v) : -1
       return {
@@ -294,6 +327,38 @@ export function latticeSides(width: number, height: number): Lattice {
     top: Array.from({ length: width }, (_, j) => j),
     bottom: Array.from({ length: width }, (_, j) => (height - 1) * width + j),
   }
+}
+
+/** One record of the `lattice/spans` channel. */
+export type LatticeSpans = { readonly p: number }
+
+/** What {@link sitePercolationAlgorithm} and {@link bondPercolationAlgorithm} write. */
+export interface SitePercolationChannels {
+  readonly 'lattice/p': RealSteps
+  readonly 'lattice/largestCluster': RealSteps
+  readonly 'lattice/clusters': CountSteps
+  readonly 'lattice/board': TensorSteps<'int32'>
+  readonly 'lattice/spans': Stepped<readonly LatticeSpans[]>
+}
+
+/**
+ * The channels of {@link sitePercolationAlgorithm} and {@link bondPercolationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { sitePercolationChannels } from 'omai-engine/graph'
+ * Object.keys(sitePercolationChannels).length // => 5
+ * ```
+ */
+export const sitePercolationChannels: ChannelTable<SitePercolationChannels> = {
+  'lattice/p': stepChannels.real(percolationContract['lattice/p'].description),
+  'lattice/largestCluster': stepChannels.real(percolationContract['lattice/largestCluster'].description),
+  'lattice/clusters': stepChannels.integer(percolationContract['lattice/clusters'].description),
+  'lattice/board': stepChannels.int32(percolationContract['lattice/board'].description, 'nodes'),
+  'lattice/spans': stepChannel(
+    percolationContract['lattice/spans'].description,
+    valueTypes.record({ p: valueTypes.real() }),
+  ),
 }
 
 /**

@@ -6,7 +6,19 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Algorithm, type Contract, defineContract, runAlgorithm, scalar, tensor } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type Contract,
+  type CountSteps,
+  defineContract,
+  type RealSteps,
+  runAlgorithm,
+  scalar,
+  stepChannels,
+  type TensorSteps,
+  tensor,
+} from '../trace/index.ts'
 import { codec, loggedSchema, runFields, weightFunction } from './_run.ts'
 import { type Graph, type GraphRunOptions, type NodeId, nodeIndex } from './graph.ts'
 import { type PathOptions, reconstructPath, type WeightedPath } from './paths.ts'
@@ -55,6 +67,32 @@ function byCost(x: WeightedPath, y: WeightedPath): number {
     if (x.path[i] !== y.path[i]) return (x.path[i] ?? 0) - (y.path[i] ?? 0)
   }
   return x.path.length - y.path.length
+}
+
+/** What {@link yenAlgorithm} writes. */
+export interface YenChannels {
+  readonly 'yen/spur': CountSteps
+  readonly 'yen/candidates': RealSteps
+  readonly 'yen/found': RealSteps
+  readonly 'yen/cost': RealSteps
+  readonly 'yen/candidate': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link yenAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { yenChannels } from 'omai-engine/graph'
+ * Object.keys(yenChannels) // => ['yen/spur', 'yen/candidates', 'yen/found', 'yen/cost', 'yen/candidate']
+ * ```
+ */
+export const yenChannels: ChannelTable<YenChannels> = {
+  'yen/spur': stepChannels.integer(yenContract['yen/spur'].description),
+  'yen/candidates': stepChannels.real(yenContract['yen/candidates'].description),
+  'yen/found': stepChannels.real(yenContract['yen/found'].description),
+  'yen/cost': stepChannels.real(yenContract['yen/cost'].description),
+  'yen/candidate': stepChannels.int32(yenContract['yen/candidate'].description, 'path'),
 }
 
 /**

@@ -386,6 +386,28 @@ function brandes(
   }
 }
 
+/** What {@link betweennessAlgorithm} and {@link edgeBetweennessAlgorithm} write. */
+export interface BetweennessChannels {
+  readonly 'between/source': RealSteps
+  readonly 'between/score': TensorSteps<'float64'>
+  readonly 'between/delta': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link betweennessAlgorithm} and {@link edgeBetweennessAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { betweennessChannels } from 'omai-engine/graph'
+ * Object.keys(betweennessChannels) // => ['between/source', 'between/score', 'between/delta']
+ * ```
+ */
+export const betweennessChannels: ChannelTable<BetweennessChannels> = {
+  'between/source': stepChannels.real(betweennessContract['between/source'].description),
+  'between/score': stepChannels.float64(betweennessContract['between/score'].description, 'scores'),
+  'between/delta': stepChannels.float64(betweennessContract['between/delta'].description, 'nodes'),
+}
+
 /**
  * Brandes' betweenness centrality as a steppable algorithm: each step searches the shortest paths from one source
  * (breadth-first, or Dijkstra when weighted), sweeps back accumulating each node's dependency, and adds it to the

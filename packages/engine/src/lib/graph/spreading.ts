@@ -10,7 +10,24 @@
 import { OmaiError } from '../base/index.ts'
 import { eigsh } from '../numerics/sparse/index.ts'
 import { foldIn, type Key, subsample, uniform, uniformStream } from '../random/index.ts'
-import { type Algorithm, type Contract, contractSchema, defineContract, event, scalar, tensor } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type Contract,
+  type CountSteps,
+  contractSchema,
+  defineContract,
+  event,
+  type ObservationOf,
+  type RealSteps,
+  type Stepped,
+  scalar,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  tensor,
+  valueTypes,
+} from '../trace/index.ts'
 import { checkNumber, codec, resolveSeeds } from './_run.ts'
 import { type Graph, type NodeId, nodeIndex } from './graph.ts'
 import { adjacencyCsr } from './matrices.ts'
@@ -89,6 +106,42 @@ const SUSCEPTIBLE = 0
 const EXPOSED = 1
 const INFECTIOUS = 2
 const RECOVERED = 3
+
+/** One record of the `epidemic/over` channel. */
+export type EpidemicEnd = { readonly t: number }
+
+/** What {@link networkEpidemicAlgorithm} writes. */
+export interface NetworkEpidemicChannels {
+  readonly 'epidemic/t': RealSteps
+  readonly 'epidemic/infected': RealSteps
+  readonly 'epidemic/attackRate': RealSteps
+  readonly 'epidemic/peak': RealSteps
+  readonly 'epidemic/counts': TensorSteps<'int32'>
+  readonly 'epidemic/states': TensorSteps<'int32'>
+  readonly 'epidemic/over': Stepped<readonly EpidemicEnd[]>
+}
+
+/**
+ * The channels of {@link networkEpidemicAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { networkEpidemicChannels } from 'omai-engine/graph'
+ * Object.keys(networkEpidemicChannels).length // => 7
+ * ```
+ */
+export const networkEpidemicChannels: ChannelTable<NetworkEpidemicChannels> = {
+  'epidemic/t': stepChannels.real(networkEpidemicContract['epidemic/t'].description),
+  'epidemic/infected': stepChannels.real(networkEpidemicContract['epidemic/infected'].description),
+  'epidemic/attackRate': stepChannels.real(networkEpidemicContract['epidemic/attackRate'].description),
+  'epidemic/peak': stepChannels.real(networkEpidemicContract['epidemic/peak'].description),
+  'epidemic/counts': stepChannel(networkEpidemicContract['epidemic/counts'].description, valueTypes.int32([4])),
+  'epidemic/states': stepChannels.int32(networkEpidemicContract['epidemic/states'].description, 'nodes'),
+  'epidemic/over': stepChannel(
+    networkEpidemicContract['epidemic/over'].description,
+    valueTypes.record({ t: valueTypes.real() }),
+  ),
+}
 
 /**
  * An epidemic on a contact network by Gillespie's exact stochastic simulation, one event per step. Every susceptible
@@ -224,7 +277,7 @@ export function networkEpidemicAlgorithm(
       if (!s.finished) return undefined
       return s.t >= horizon ? `the horizon ${horizon} was reached` : 'no further event is possible'
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<NetworkEpidemicChannels> => ({
       metrics: {
         'epidemic/t': s.t,
         'epidemic/infected': (s.counts[INFECTIOUS] ?? 0) / Math.max(n, 1),
@@ -532,6 +585,38 @@ function cascadeObserve(s: CascadeState): {
     metrics: { 'cascade/wave': s.wave, 'cascade/adopted': s.adopted, 'cascade/new': s.fresh },
     tensors: { 'cascade/states': { role: 'state', value: s.status, shape: [s.status.length] } },
   }
+}
+
+/** One record of the `cascade/over` channel. */
+export type CascadeEnd = { readonly wave: number }
+
+/** What {@link independentCascadeAlgorithm} and {@link linearThresholdAlgorithm} write. */
+export interface CascadeChannels {
+  readonly 'cascade/wave': RealSteps
+  readonly 'cascade/adopted': CountSteps
+  readonly 'cascade/new': CountSteps
+  readonly 'cascade/states': TensorSteps<'int32'>
+  readonly 'cascade/over': Stepped<readonly CascadeEnd[]>
+}
+
+/**
+ * The channels of {@link independentCascadeAlgorithm} and {@link linearThresholdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cascadeChannels } from 'omai-engine/graph'
+ * Object.keys(cascadeChannels).length // => 5
+ * ```
+ */
+export const cascadeChannels: ChannelTable<CascadeChannels> = {
+  'cascade/wave': stepChannels.real(cascadeContract['cascade/wave'].description),
+  'cascade/adopted': stepChannels.integer(cascadeContract['cascade/adopted'].description),
+  'cascade/new': stepChannels.integer(cascadeContract['cascade/new'].description),
+  'cascade/states': stepChannels.int32(cascadeContract['cascade/states'].description, 'nodes'),
+  'cascade/over': stepChannel(
+    cascadeContract['cascade/over'].description,
+    valueTypes.record({ wave: valueTypes.integer() }),
+  ),
 }
 
 /**

@@ -11,13 +11,21 @@ import { permutation, uniformStream } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   contractSchema,
   defineContract,
   event,
+  type ObservationOf,
+  type RealSteps,
+  type Stepped,
   scalar,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
   toleranceStop,
+  valueTypes,
 } from '../trace/index.ts'
 import { checkNumber, codec } from './_run.ts'
 import type { Graph } from './graph.ts'
@@ -62,6 +70,38 @@ export interface VoterOptions {
   readonly initial?: number | ArrayLike<number>
   /** Single-node updates per step (default 1). */
   readonly updatesPerStep?: number
+}
+
+/** One record of the `voter/consensus` channel. */
+export type VoterConsensus = { readonly updates: number }
+
+/** What {@link voterModelAlgorithm} writes. */
+export interface VoterModelChannels {
+  readonly 'voter/share': RealSteps
+  readonly 'voter/interface': RealSteps
+  readonly 'voter/updates': RealSteps
+  readonly 'voter/opinions': TensorSteps<'int32'>
+  readonly 'voter/consensus': Stepped<readonly VoterConsensus[]>
+}
+
+/**
+ * The channels of {@link voterModelAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { voterModelChannels } from 'omai-engine/graph'
+ * Object.keys(voterModelChannels).length // => 5
+ * ```
+ */
+export const voterModelChannels: ChannelTable<VoterModelChannels> = {
+  'voter/share': stepChannels.real(voterContract['voter/share'].description),
+  'voter/interface': stepChannels.real(voterContract['voter/interface'].description, 'lower'),
+  'voter/updates': stepChannels.real(voterContract['voter/updates'].description),
+  'voter/opinions': stepChannels.int32(voterContract['voter/opinions'].description, 'nodes'),
+  'voter/consensus': stepChannel(
+    voterContract['voter/consensus'].description,
+    valueTypes.record({ updates: valueTypes.integer() }),
+  ),
 }
 
 /**
@@ -124,7 +164,7 @@ export function voterModelAlgorithm(g: Graph, options: VoterOptions = {}): Algor
       return { opinions, updates, consensus }
     },
     done: (s) => (s.consensus ? 'converged' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<VoterModelChannels> => {
       let ones = 0
       for (const x of s.opinions) if (x === 1) ones += 1
       let split = 0
@@ -272,6 +312,40 @@ function averagingWeights(g: Graph, weighted: boolean, selfWeight: number): (v: 
   }
 }
 
+/** One record of the `opinion/settled` channel. */
+export type OpinionSettled = { readonly round: number }
+
+/** What {@link degrootAlgorithm} and {@link boundedConfidenceAlgorithm} write. */
+export interface OpinionChannels {
+  readonly 'opinion/mean': RealSteps
+  readonly 'opinion/spread': RealSteps
+  readonly 'opinion/disagreement': RealSteps
+  readonly 'opinion/change': RealSteps
+  readonly 'opinion/values': TensorSteps<'float64'>
+  readonly 'opinion/settled': Stepped<readonly OpinionSettled[]>
+}
+
+/**
+ * The channels of {@link degrootAlgorithm} and {@link boundedConfidenceAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { opinionChannels } from 'omai-engine/graph'
+ * Object.keys(opinionChannels).length // => 6
+ * ```
+ */
+export const opinionChannels: ChannelTable<OpinionChannels> = {
+  'opinion/mean': stepChannels.real(opinionContract['opinion/mean'].description),
+  'opinion/spread': stepChannels.real(opinionContract['opinion/spread'].description, 'lower'),
+  'opinion/disagreement': stepChannels.real(opinionContract['opinion/disagreement'].description, 'lower'),
+  'opinion/change': stepChannels.real(opinionContract['opinion/change'].description, 'lower'),
+  'opinion/values': stepChannels.float64(opinionContract['opinion/values'].description, 'nodes'),
+  'opinion/settled': stepChannel(
+    opinionContract['opinion/settled'].description,
+    valueTypes.record({ round: valueTypes.integer() }),
+  ),
+}
+
 /**
  * DeGroot learning and its Friedkin-Johnsen extension, one synchronous round per step: every node replaces its opinion
  * by the average of its neighbours' (its trust matrix W is the row-normalised adjacency), and a stubborn node
@@ -331,7 +405,7 @@ export function degrootAlgorithm(
     done: (s) => opinionVerdict(s, tolerance),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('the largest change below tolerance', s.change, tolerance) : undefined,
-    observe: (s) => opinionObserve(g, s),
+    observe: (s): ObservationOf<OpinionChannels> => opinionObserve(g, s),
     ...codec<OpinionState>(),
   }
 }
@@ -483,7 +557,7 @@ export function boundedConfidenceAlgorithm(
     done: (s) => opinionVerdict(s, tolerance),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('the largest change below tolerance', s.change, tolerance) : undefined,
-    observe: (s) => opinionObserve(g, s),
+    observe: (s): ObservationOf<OpinionChannels> => opinionObserve(g, s),
     ...codec<OpinionState>(),
   }
 }

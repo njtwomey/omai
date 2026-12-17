@@ -13,10 +13,14 @@ import {
   type CountSteps,
   channels,
   type ObservationOf,
+  type RealSteps,
   runAlgorithm,
+  type Stepped,
+  stepChannel,
   stepChannels,
   type TensorSteps,
   toleranceStop,
+  valueTypes,
 } from '../trace/index.ts'
 import { partitionFromLabels } from './_build.ts'
 import {
@@ -161,17 +165,41 @@ export interface MultilevelOptions extends GraphRunOptions {
   readonly maxLevel?: number
 }
 
+/** What {@link louvainAlgorithm} and {@link leidenAlgorithm} write. */
+export interface MultilevelChannels {
+  readonly quality: RealSteps
+  readonly communities: CountSteps
+  readonly change: RealSteps
+  readonly labels: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link louvainAlgorithm} and {@link leidenAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { multilevelChannels } from 'omai-engine/graph'
+ * Object.keys(multilevelChannels) // => ['quality', 'communities', 'change', 'labels']
+ * ```
+ */
+export const multilevelChannels: ChannelTable<MultilevelChannels> = {
+  quality: stepChannels.real('modularity (or CPM quality) of the current partition', 'higher'),
+  communities: stepChannels.integer('number of communities'),
+  change: stepChannels.real('gain in quality at the last level', 'lower'),
+  labels: stepChannels.int32('community of each node', 'nodes'),
+}
+
 const MULTILEVEL_SCHEMA = channels({
   metrics: {
     quality: {
-      description: 'modularity (or CPM quality) of the current partition',
+      description: multilevelChannels.quality.description,
       direction: 'higher',
       quantity: 'objective',
     },
-    communities: { description: 'number of communities' },
-    change: { description: 'gain in quality at the last level', direction: 'lower', quantity: 'change' },
+    communities: { description: multilevelChannels.communities.description },
+    change: { description: multilevelChannels.change.description, direction: 'lower', quantity: 'change' },
   },
-  tensors: { labels: { role: 'state', description: 'community of each node', shape: ['nodes'] } },
+  tensors: { labels: { role: 'state', description: multilevelChannels.labels.description, shape: ['nodes'] } },
 })
 
 // The gain is reported once a level has run.
@@ -226,7 +254,7 @@ function qualityOf(
 export function louvainAlgorithm(
   input: Graph,
   options: Omit<MultilevelOptions, 'maxLevel' | keyof GraphRunOptions> = {},
-): Algorithm<MultilevelState> {
+): Algorithm<MultilevelState, keyof MultilevelChannels> {
   const g = toUndirected(input, { combine: 'sum' })
   const resolution = options.resolution ?? 1
   const weighted = options.weighted ?? true
@@ -271,7 +299,7 @@ export function louvainAlgorithm(
       s.gain === undefined
         ? 'the graph has no edges to group'
         : toleranceStop('the gain in quality of a level not above the threshold', s.gain, threshold),
-    observe: (s) => ({
+    observe: (s): ObservationOf<MultilevelChannels> => ({
       metrics: multilevelMetrics(s),
       tensors: { labels: { role: 'state', value: Float64Array.from(s.labels) } },
     }),
@@ -336,7 +364,7 @@ export interface LeidenOptions extends Omit<MultilevelOptions, 'threshold'> {
 export function leidenAlgorithm(
   input: Graph,
   options: Omit<LeidenOptions, 'maxLevel' | keyof GraphRunOptions> = {},
-): Algorithm<MultilevelState> {
+): Algorithm<MultilevelState, keyof MultilevelChannels> {
   const g = toUndirected(input, { combine: 'sum' })
   const kind = options.quality ?? 'modularity'
   const resolution = options.resolution ?? 1
@@ -398,7 +426,7 @@ export function leidenAlgorithm(
     },
     done: (s) => (s.converged ? 'converged' : undefined),
     reason: (s) => (s.levels === 0 ? 'the graph has no edges to group' : 'the communities stopped contracting'),
-    observe: (s) => ({
+    observe: (s): ObservationOf<MultilevelChannels> => ({
       metrics: multilevelMetrics(s),
       tensors: { labels: { role: 'state', value: Float64Array.from(mapThrough(s.labels, s.levelLabels)) } },
     }),
@@ -563,6 +591,34 @@ export interface GirvanNewmanState {
   readonly removed?: number
 }
 
+/** One record of the `removed` channel. */
+export type RemovedEdge = { readonly source: number; readonly target: number }
+
+/** What {@link girvanNewmanAlgorithm} writes. */
+export interface GirvanNewmanChannels {
+  readonly components: CountSteps
+  readonly edges: CountSteps
+  readonly removed: Stepped<readonly RemovedEdge[]>
+}
+
+/**
+ * The channels of {@link girvanNewmanAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { girvanNewmanChannels } from 'omai-engine/graph'
+ * Object.keys(girvanNewmanChannels) // => ['components', 'edges', 'removed']
+ * ```
+ */
+export const girvanNewmanChannels: ChannelTable<GirvanNewmanChannels> = {
+  components: stepChannels.integer('number of components'),
+  edges: stepChannels.integer('edges left'),
+  removed: stepChannel(
+    'the edge just removed',
+    valueTypes.record({ source: valueTypes.integer(), target: valueTypes.integer() }),
+  ),
+}
+
 /**
  * The Girvan-Newman method as a traced algorithm (NetworkX girvan_newman): each step removes the edge of highest edge
  * betweenness (recomputed every time; ties go to the first edge in edge order), and whenever the number of components
@@ -583,7 +639,7 @@ export interface GirvanNewmanState {
 export function girvanNewmanAlgorithm(
   g: Graph,
   options: { readonly weighted?: boolean } = {},
-): Algorithm<GirvanNewmanState> {
+): Algorithm<GirvanNewmanState, keyof GirvanNewmanChannels> {
   const weighted = options.weighted ?? false
   const rebuild = (remaining: readonly number[]): Graph =>
     graph(
@@ -597,8 +653,13 @@ export function girvanNewmanAlgorithm(
     name: 'girvan-newman',
     config: { weighted } as Json,
     schema: channels({
-      metrics: { components: { description: 'number of components' }, edges: { description: 'edges left' } },
-      messages: { removed: { description: 'the edge just removed', payload: { source: 'node', target: 'node' } } },
+      metrics: {
+        components: { description: girvanNewmanChannels.components.description },
+        edges: { description: girvanNewmanChannels.edges.description },
+      },
+      messages: {
+        removed: { description: girvanNewmanChannels.removed.description, payload: { source: 'node', target: 'node' } },
+      },
     }),
     init: () => ({
       remaining: g.edges.map((_, k) => k).filter((k) => g.edges[k]?.source !== g.edges[k]?.target),
@@ -618,7 +679,7 @@ export function girvanNewmanAlgorithm(
       return { remaining, components: parts.count, partitions, removed }
     },
     done: (s) => (s.remaining.length === 0 ? 'converged' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<GirvanNewmanChannels> => {
       const e = s.removed === undefined ? undefined : g.edges[s.removed]
       return {
         metrics: { components: s.components, edges: s.remaining.length },
