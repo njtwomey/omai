@@ -1999,6 +1999,9 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
 - `kde-bandwidth.ts`: the factor of a kernel estimate in any dimension by leave-one-out likelihood
   (`kdeBandwidthAlgorithm`, a scan then golden section; `kdeRows`, `kdeLogDensity`, `kdeLeaveOneOut`). oracle:
   `stats/kde_leave_one_out` against scipy.
+- `histogram-distribution.ts`: `histogramDistribution`, a one or two dimensional histogram as a `Distribution` (density,
+  cdf, quantiles, sampling, moments, pseudocounts), on tensor operations. oracle: `stats/histogram_distribution` against
+  scipy's `rv_histogram` and numpy.
 - `bandwidth-plugin.ts`: `bandwidthSheatherJones` (R's `bw.SJ`: solve-the-equation and direct plug-in, exact pair sums or
   binned), `densityFunctional` (psi_4 and psi_6), `bandwidthImprovedSheatherJones` (Botev's diffusion rule on the cosine
   transform). `bandwidth-matrix.ts`: `bandwidthMatrix` (scalar, diagonal and full classes by Scott, Silverman or
