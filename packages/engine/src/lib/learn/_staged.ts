@@ -3,7 +3,15 @@
 import type { Json } from '../base/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+} from '../trace/index.ts'
 import type { Estimator, Fitted, LearnData } from './estimator.ts'
 
 /** The state of a staged ensemble: the plan of the problems, and the fitted parameters of those solved so far. */
@@ -24,6 +32,16 @@ export interface StagedSpec<Plan extends Json> {
   estimator?(plan: Plan, index: number): Estimator
 }
 
+/** What {@link stagedAlgorithm} writes. An estimator built on it reports the same counter as `solver/problems`. */
+export interface ProblemCounterChannels {
+  readonly problems: CountSteps
+}
+
+/** The channel table of {@link stagedAlgorithm}, for a plain run of it (`observedRun`). */
+export const problemCounterChannels: ChannelTable<ProblemCounterChannels> = {
+  problems: stepChannels.integer('binary problems solved so far', 'higher'),
+}
+
 /**
  * A staged ensemble as an algorithm: the plan at the start with its first problem solved (so there is a model to
  * look at), then one problem fitted by the base estimator per step. It logs the metric `problems`.
@@ -31,7 +49,7 @@ export interface StagedSpec<Plan extends Json> {
 export function stagedAlgorithm<Plan extends Json>(
   estimator: Estimator,
   spec: StagedSpec<Plan>,
-): Algorithm<StagedState<Plan>> {
+): Algorithm<StagedState<Plan>, keyof ProblemCounterChannels> {
   const solve = (plan: Plan, index: number, key: Key): Json =>
     spec.fixed?.(plan, index) ??
     (spec.estimator?.(plan, index) ?? estimator).fit(spec.stage(plan, index), { key, explain: false }).params
