@@ -144,6 +144,20 @@ describe('randomWalkAdaptationAlgorithm', () => {
   })
 })
 
+describe('the target acceptance of the adapters', () => {
+  // Out of (0, 1) the search and the warm-up used to finish with a step size of 1e-130 or 1e130, as a success.
+  it('is refused outside (0, 1)', () => {
+    for (const targetAcceptance of [0, 1, 80, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN]) {
+      expect(() =>
+        findReasonableStepSizeAlgorithm(kernelFor, kernelFor(1).init([0.05]), { key: key(0), targetAcceptance }),
+      ).toThrow(/targetAcceptance/)
+      expect(() =>
+        windowAdaptationAlgorithm(1, hmcFor, Float64Array.of(0), { numWarmup: 20, targetAcceptance }),
+      ).toThrow(/targetAcceptance/)
+    }
+  })
+})
+
 describe('adaptation option tables', () => {
   it('names the forms and builds options', () => {
     expect(windowAdaptationForms.names).toEqual(['diagonal', 'dense'])
