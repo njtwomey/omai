@@ -21,7 +21,7 @@ import { foldIn } from '../../random/index.ts'
 import { choice, dict, int } from '../../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import type { Run } from '../../trace/index.ts'
-import { innerFitOptions, keyFor } from '../_shared.ts'
+import { innerFitOptions, keyFor, recordedFit } from '../_shared.ts'
 import { type Chain, NO_CHANNELS, type NoChannels, type PredictChain } from '../bases/observable.ts'
 import { type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
 import { THRESHOLD_PREDICT, type ThresholdPredictChannels } from '../channels.ts'
@@ -253,7 +253,7 @@ export function fixedThresholdClassifier<E extends Estimator>(
         kind: 'classifier',
         defaults: h as FixedThresholdHyper & Hyper,
         channels: { fit: NO_CHANNELS, predict: THRESHOLD_PREDICT },
-        fit: (data, hy, options) => {
+        fit: recordedFit('fixed-threshold-classifier', (data, hy, options) => {
           const { classes } = binaryClasses(data, 'fixedThresholdClassifier')
           const posLabel = hy.posLabel ?? (classes[1] as number)
           const inner = hy.estimator.fit(
@@ -263,7 +263,7 @@ export function fixedThresholdClassifier<E extends Estimator>(
           const response = positiveScores(inner, data.x, hy.responseMethod, posLabel).method
           const threshold = hy.threshold === 'auto' ? (response === 'predictProba' ? 0.5 : 0) : hy.threshold
           return { classes, posLabel, threshold, responseMethod: response, estimator: inner.params }
-        },
+        }),
         chain: thresholdChain,
         verbs: thresholdedVerbs,
         update: (hy, changes) => nestedWith(hy, changes),
@@ -358,7 +358,7 @@ export function tunedThresholdClassifierCV<E extends Estimator>(
               default: typeof current.scoring === 'string' ? current.scoring : 'balanced_accuracy',
             }),
           }),
-        fit: (data, hy, options) => {
+        fit: recordedFit('tuned-threshold-classifier-cv', (data, hy, options) => {
           const who = 'tunedThresholdClassifierCV'
           const { classes, codes } = binaryClasses(data, who)
           const posLabel = hy.posLabel ?? (classes[1] as number)
@@ -414,7 +414,7 @@ export function tunedThresholdClassifierCV<E extends Estimator>(
             curve: { thresholds: grid, scores: mean },
             bestScore: mean[best] ?? Number.NaN,
           }
-        },
+        }),
         chain: thresholdChain,
         verbs: thresholdedVerbs,
         update: (hy, changes) => nestedWith(hy, changes),

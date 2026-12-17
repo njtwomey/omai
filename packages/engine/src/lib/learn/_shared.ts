@@ -3,8 +3,8 @@ import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { dgemm } from '../numerics/linalg/index.ts'
 import type { Key } from '../random/index.ts'
-import type { RunOptions } from '../trace/index.ts'
-import type { FitOptions } from './estimator.ts'
+import { type RunOptions, traceFit } from '../trace/index.ts'
+import type { FitOptions, LearnData } from './estimator.ts'
 import { fitRunOptions } from './explained.ts'
 import type { MatrixView } from './validation.ts'
 
@@ -120,4 +120,16 @@ export function rbfGram(a: MatrixView, b: MatrixView, gamma: number): Float64Arr
   const sq = squaredDistances(a, b)
   for (let i = 0; i < sq.length; i++) sq[i] = Math.exp(-gamma * (sq[i] ?? 0))
   return sq
+}
+
+/**
+ * The fit of a one-call estimator that says on a caller's tracer that it ran and how it ended ({@link traceFit}): a fit
+ * that records nothing of its own gets the run `<name>/fit`, ended `completed`, or `failed` with the error. With no
+ * tracer, and as a child of a parent run, nothing is added.
+ */
+export function recordedFit<H, R extends unknown[], P>(
+  name: string,
+  fit: (data: LearnData, hyper: H, options: FitOptions, ...rest: R) => P,
+): (data: LearnData, hyper: H, options: FitOptions, ...rest: R) => P {
+  return (data, hyper, options, ...rest) => traceFit(name, options, (heard) => fit(data, hyper, heard, ...rest))
 }

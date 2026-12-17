@@ -27,7 +27,7 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { steps as querySteps, type Run, runAlgorithm } from '../trace/index.ts'
+import { steps as querySteps, type Run, runAlgorithm, traceFit } from '../trace/index.ts'
 import { innerFitOptions, keyFor } from './_shared.ts'
 import { type Chain, NO_CHANNELS, type NoChannels } from './bases/observable.ts'
 import {
@@ -894,50 +894,51 @@ function calibratedParts(
     channels: { fit: NO_CHANNELS, predict: CALIBRATED_PREDICT },
     chain: (built) => chains.get(built) as Chain<CalibratedAnswers, CalibratedPredictChannels>,
     verbs: () => ({}),
-    fit: (data: LearnData, options: FitOptions) => {
-      const y = requireTargets(data, 'calibratedClassifierCV')
-      const { classes, codes } = encodeLabels(y, 'calibratedClassifierCV')
-      const w =
-        data.weights === undefined ? undefined : sampleWeightsOf(data.weights, codes.length, 'calibratedClassifierCV')
-      const key = keyFor(options, 'calibratedClassifierCV')
-      const splitter = checkCv(h.cv, { kind: 'classifier' })
-      if (h.ensemble) {
-        const folds = splitIndices(splitter, splitInputOf(data), foldIn(key, 0))
-        const members = folds.map((fold, f) => {
-          const fitted = h.estimator.fit(
-            takeData(data, fold.train),
-            innerFitOptions(options, foldIn(key, 1 + f), options.parent),
-          )
-          const test = takeData(data, fold.test)
-          return calibrateMember(
-            fitted,
-            responseOf(fitted, test.x),
-            Int32Array.from(fold.test, (i) => codes[i] ?? 0),
-            classes,
-            h.method,
-            w === undefined ? undefined : Float64Array.from(fold.test, (i) => w[i] ?? 1),
-          )
+    fit: (data: LearnData, given: FitOptions) =>
+      traceFit('calibrated-classifier', given, (options) => {
+        const y = requireTargets(data, 'calibratedClassifierCV')
+        const { classes, codes } = encodeLabels(y, 'calibratedClassifierCV')
+        const w =
+          data.weights === undefined ? undefined : sampleWeightsOf(data.weights, codes.length, 'calibratedClassifierCV')
+        const key = keyFor(options, 'calibratedClassifierCV')
+        const splitter = checkCv(h.cv, { kind: 'classifier' })
+        if (h.ensemble) {
+          const folds = splitIndices(splitter, splitInputOf(data), foldIn(key, 0))
+          const members = folds.map((fold, f) => {
+            const fitted = h.estimator.fit(
+              takeData(data, fold.train),
+              innerFitOptions(options, foldIn(key, 1 + f), options.parent),
+            )
+            const test = takeData(data, fold.test)
+            return calibrateMember(
+              fitted,
+              responseOf(fitted, test.x),
+              Int32Array.from(fold.test, (i) => codes[i] ?? 0),
+              classes,
+              h.method,
+              w === undefined ? undefined : Float64Array.from(fold.test, (i) => w[i] ?? 1),
+            )
+          })
+          return build(classes, members)
+        }
+        const probe = h.estimator.fit(data, innerFitOptions(options, foldIn(key, 1), options.parent))
+        const method = probe.decisionFunction !== undefined ? 'decisionFunction' : 'predictProba'
+        const oof = crossValPredict(h.estimator, data, {
+          cv: splitter,
+          method,
+          key: foldIn(key, 2),
+          ...(options.parent === undefined ? {} : { parent: options.parent }),
         })
-        return build(classes, members)
-      }
-      const probe = h.estimator.fit(data, innerFitOptions(options, foldIn(key, 1), options.parent))
-      const method = probe.decisionFunction !== undefined ? 'decisionFunction' : 'predictProba'
-      const oof = crossValPredict(h.estimator, data, {
-        cv: splitter,
-        method,
-        key: foldIn(key, 2),
-        ...(options.parent === undefined ? {} : { parent: options.parent }),
-      })
-      const n = oof.shape[0] ?? 0
-      const kk = oof.shape.length === 2 ? (oof.shape[1] ?? 1) : 1
-      const scores = {
-        values: Float64Array.from(toFlat(oof)),
-        n,
-        k: kk,
-        kind: method === 'decisionFunction' ? ('decision' as const) : ('proba' as const),
-      }
-      return build(classes, [calibrateMember(probe, scores, codes, classes, h.method, w)])
-    },
+        const n = oof.shape[0] ?? 0
+        const kk = oof.shape.length === 2 ? (oof.shape[1] ?? 1) : 1
+        const scores = {
+          values: Float64Array.from(toFlat(oof)),
+          n,
+          k: kk,
+          kind: method === 'decisionFunction' ? ('decision' as const) : ('proba' as const),
+        }
+        return build(classes, [calibrateMember(probe, scores, codes, classes, h.method, w)])
+      }),
     revive: (params) => {
       const p = params as CalibratedParams
       return build(

@@ -11,7 +11,7 @@ import { choice, dict, int, type Space } from '../../space/index.ts'
 import { quantile } from '../../stats/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm } from '../../trace/index.ts'
-import { innerFitOptions, inputNames, keyFor, present, runOptionsFor } from '../_shared.ts'
+import { innerFitOptions, inputNames, keyFor, present, recordedFit, runOptionsFor } from '../_shared.ts'
 import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
@@ -143,12 +143,12 @@ export function missingIndicator(
       kind: 'transformer',
       defaults: chosen,
       channels: { fit: NO_CHANNELS, predict: MISSING_PREDICT },
-      fit: (data, h) => {
+      fit: recordedFit('missing-indicator', (data, h) => {
         const m = matrixView(data.x, 'missingIndicator', { allowNaN: true })
         const features =
           h.features === 'all' ? Array.from({ length: m.d }, (_, j) => j) : missingColumns(m, h.missingValues)
         return { features, nFeatures: m.d }
-      },
+      }),
       chain: (p, h) => (x, step) => {
         const rows = step('rows', () => matrixView(x, 'missingIndicator', { allowNaN: true, nFeatures: p.nFeatures }))
         const transformed = step('transformed', () => {
@@ -265,7 +265,7 @@ export function simpleImputer(
       defaults: chosen,
       channels: { fit: NO_CHANNELS, predict: MISSING_PREDICT },
       hyperSpace: (): Space => dict({ strategy: choice(['mean', 'median', 'most_frequent']) }),
-      fit: (data, h) => {
+      fit: recordedFit('simple-imputer', (data, h) => {
         const m = matrixView(data.x, 'simpleImputer', { allowNaN: true })
         const statistics: (number | null)[] = []
         for (let j = 0; j < m.d; j++) {
@@ -275,7 +275,7 @@ export function simpleImputer(
           statistics.push(Number.isNaN(s) ? (h.keepEmptyFeatures ? 0 : null) : s)
         }
         return { statistics, indicated: h.addIndicator ? missingColumns(m, h.missingValues) : [] }
-      },
+      }),
       chain: (p, h) => {
         const d = p.statistics.length
         const kept = p.statistics.flatMap((s, j) => (s === null ? [] : [j]))
@@ -400,13 +400,13 @@ export function knnImputer(
       defaults: chosen,
       channels: { fit: NO_CHANNELS, predict: KNN_IMPUTER_PREDICT },
       hyperSpace: (): Space => dict({ nNeighbors: int(1, 30), weights: choice(['uniform', 'distance']) }),
-      fit: (data, h) => {
+      fit: recordedFit('knn-imputer', (data, h) => {
         const m = matrixView(data.x, 'knnImputer', { allowNaN: true })
         const rows = Array.from({ length: m.n }, (_, i) =>
           Array.from(m.data.subarray(i * m.d, (i + 1) * m.d), (v) => (isMissing(v, h.missingValues) ? null : v)),
         )
         return { rows, indicated: h.addIndicator ? missingColumns(m, h.missingValues) : [] }
-      },
+      }),
       chain: (p, h) => {
         const d = p.rows[0]?.length ?? 0
         const fit = p.rows.map((r) => Float64Array.from(r, (v) => (v === null ? Number.NaN : v)))
@@ -649,7 +649,7 @@ export function iterativeImputer<E extends Estimator = Estimator>(
         channels: { fit: ITERATIVE_IMPUTER_FIT, predict: ITERATIVE_IMPUTER_PREDICT },
         hyperSpace: (): Space =>
           dict({ maxIter: int(1, 50), imputationOrder: choice(['ascending', 'descending', 'roman', 'arabic']) }),
-        fit: (data, h, options, report) => {
+        fit: recordedFit('iterative-imputer', (data, h, options, report) => {
           const raw = matrixView(data.x, 'iterativeImputer', { allowNaN: true })
           const initialEst = simpleImputer({ strategy: h.initialStrategy, missingValues: h.missingValues })
           const initial = initialEst.fit({ x: fromView(raw) })
@@ -752,7 +752,7 @@ export function iterativeImputer<E extends Estimator = Estimator>(
             nIter = r.state.round
           }
           return { initial: initial.params, steps, nIter, kept, indicated, nFeatures: raw.d }
-        },
+        }),
         chain: (p, h) => {
           const initial = simpleImputer({ strategy: h.initialStrategy, missingValues: h.missingValues }).revive(
             p.initial,
