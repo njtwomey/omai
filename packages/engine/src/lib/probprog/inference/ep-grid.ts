@@ -642,7 +642,7 @@ export function epGridMethod(model: MethodModel, options: EpGridOptions = {}): E
     defaults: { 'ep-grid/nodes': Log(), 'ep-grid/logEvidence': Log() },
     contract: (config): Contract<EpGridState, EpGridPath> =>
       defineContract({
-        ...channelSources(gridChannels),
+        ...channelSources(gridChannels, { 'ep-grid/logEvidence': { quantity: 'evidence' } }),
         'ep-grid/snapshot': derived<EpGridState>({
           cost: 'dear',
           description: 'the evidence-weighted posterior of the nodes run so far as JSON',
@@ -732,7 +732,14 @@ export function epGridMethod(model: MethodModel, options: EpGridOptions = {}): E
           if (Number.isFinite(logEvidence)) ctx.log('ep-grid/logEvidence', logEvidence)
           return next
         },
-        done: (s) => (s.pending.length === 0 ? 'completed' : undefined),
+        done: (s) => {
+          if (s.pending.length > 0) return undefined
+          return s.nodes.some((n) => Number.isFinite(n.logEvidence)) ? 'completed' : 'failed'
+        },
+        reason: (s, _t, status) =>
+          status === 'failed'
+            ? `none of the ${s.nodes.length} nodes of the grid has an EP evidence`
+            : `all ${s.nodes.length} nodes of the grid were run, ${s.nodes.filter((n) => n.converged).length} of them converged`,
         serialise: (s) => JSON.parse(JSON.stringify(s)),
         deserialise: (j) => j as unknown as EpGridState,
       }

@@ -45,6 +45,7 @@ it where a finding overlaps and does not repeat it). Started 2026-12-15 with a p
 | [graphics.md](graphics.md)               | the `graphics` round: the gaps (GR-F01 to GR-F04) and the open questions                                                                                                                                             |
 | [numerics.md](numerics.md)               | the `numerics` round: the gaps (NU-F01 to NU-F07) and the open questions                                                                                                                                             |
 | [worlds.md](worlds.md)                   | the `worlds` round: the gap (WO-F01) and one open question                                                                                                                                                           |
+| [probprog.md](probprog.md)               | the `probprog` round, first half (engines and inference): the gaps (PP-F01 to PP-F07) and the open questions                                                                                                         |
 
 ## 1. What an observable is here
 

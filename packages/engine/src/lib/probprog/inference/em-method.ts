@@ -47,7 +47,7 @@ import type { SiteValues } from './method.ts'
 import { defineInferenceMethod, type InferenceMethod } from './method.ts'
 
 /** The paths the EM method logs. */
-export type EmPath = 'em/objective' | 'em/iteration' | `em/estimate/${string}` | 'em/snapshot'
+export type EmPath = 'em/objective' | 'em/change' | 'em/iteration' | `em/estimate/${string}` | 'em/snapshot'
 
 /** The state of {@link emMethod}: the algorithm's state and the iterations done. */
 export interface EmRunState {
@@ -83,12 +83,14 @@ export const emKnobs: DictSpace = dict({
 /** What an EM run can report, a value per iteration. */
 export interface EmChannels {
   readonly 'em/objective': RealSteps
+  readonly 'em/change': RealSteps
   readonly 'em/iteration': CountSteps
   readonly 'em/estimate/*': Stepped<readonly SiteValues[]>
 }
 
 const emChannels: ChannelTable<EmChannels> = {
   'em/objective': stepChannels.real('log p(x, estimates) with the latent sites integrated out', 'higher'),
+  'em/change': stepChannels.real('how much the objective moved in the iteration, relative to its size', 'lower'),
   'em/iteration': stepChannels.integer('iterations done'),
   'em/estimate/*': stepChannel(
     'the current estimate of a param or MAP site (one path per site)',
@@ -191,7 +193,11 @@ export function emMethod(
     defaults: { 'em/objective': Log() },
     contract: (config): Contract<EmRunState, EmPath> =>
       defineContract({
-        ...channelSources(emChannels, { 'em/estimate/*': { role: 'param' } }),
+        ...channelSources(emChannels, {
+          'em/objective': { quantity: 'objective' },
+          'em/change': { quantity: 'change' },
+          'em/estimate/*': { role: 'param' },
+        }),
         'em/snapshot': derived<EmRunState>({
           cost: 'dear',
           description: 'the estimates and E-step marginals as JSON',
@@ -211,6 +217,8 @@ export function emMethod(
           const em = base.step(s.em, ctx as unknown as StepContext)
           const iteration = s.iteration + 1
           if (Number.isFinite(em.objective)) ctx.log('em/objective', em.objective)
+          const change = Math.abs(em.objective - em.previous) / Math.max(1, Math.abs(em.objective))
+          if (Number.isFinite(change)) ctx.log('em/change', change)
           ctx.log('em/iteration', iteration)
           for (const [name, value] of Object.entries(em.values)) {
             const path = `em/estimate/${name}` as const
@@ -219,6 +227,7 @@ export function emMethod(
           return { iteration, em }
         },
         done: (s, t) => base.done?.(s.em, t),
+        reason: (s, t, status) => base.reason?.(s.em, t, status),
         serialise: (s) => ({ iteration: s.iteration, em: base.serialise?.(s.em) ?? null }),
         deserialise: (j) => {
           const o = j as unknown as { iteration: number; em: never }

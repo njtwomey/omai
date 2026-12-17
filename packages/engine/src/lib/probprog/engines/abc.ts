@@ -44,7 +44,7 @@ import {
   where,
   zeros,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, toleranceStop } from '../../trace/index.ts'
 import { maskedLogProb } from '../_contract.ts'
 import type { ProgramAnalysis } from '../analysis.ts'
 import { type LatentLayout, latentLayout, packLatents } from '../density.ts'
@@ -459,9 +459,17 @@ export function abcSmcAlgorithm<D = void>(
     },
     done: (state) => {
       if (state.generation === 0) return undefined
+      if (Number.isNaN(state.epsilon)) return 'diverged'
       if (state.traces.length < P || state.acceptance === 0) return 'stopped'
       if (state.epsilon <= minEps || state.acceptance < minAcc) return 'converged'
       return undefined
+    },
+    reason: (state, _t, status) => {
+      if (status === 'diverged') return 'the distances of the simulations to the observed summaries are not numbers'
+      if (status === 'stopped') return `no particle was accepted in ${state.simulations} simulations`
+      return state.epsilon <= minEps
+        ? toleranceStop('the tolerance of the generation fell to its minimum', state.epsilon, minEps)
+        : toleranceStop('the acceptance rate fell below its minimum', state.acceptance, minAcc)
     },
     observe: (state) => ({
       metrics: {

@@ -20,6 +20,7 @@ import {
   onceChannel,
   onlyWhen,
   type RunStatus,
+  type SourceOverride,
   stateFromJson,
   stateToJson,
   valueTypes,
@@ -97,7 +98,9 @@ export function oneShotMethod<P extends string>(def: OneShotDefinition<P>): OneS
     posterior,
     contract: (config) =>
       ({
-        ...channelSources(channels),
+        ...channelSources(channels, {
+          [evidence]: { quantity: 'evidence' },
+        } as { readonly [K in `${P}/logEvidence`]: SourceOverride }),
         [snapshot]: derived<OneShotState>({
           cost: 'dear',
           description: 'the posterior as JSON: means, sds, quantiles',
@@ -115,9 +118,18 @@ export function oneShotMethod<P extends string>(def: OneShotDefinition<P>): OneS
         const p = posterior(s, config)
         const logEvidence = p.logEvidence?.value ?? null
         if (logEvidence !== null && Number.isFinite(logEvidence)) ctx.log(evidence as never, logEvidence)
-        return { done: true, status: p.status === 'failed' ? 'failed' : 'converged', logEvidence }
+        // An evidence of minus infinity is data of zero probability; one that is not a number, or plus infinity, is not.
+        const lost = logEvidence !== null && (Number.isNaN(logEvidence) || logEvidence === Number.POSITIVE_INFINITY)
+        const status = lost ? 'diverged' : p.status === 'failed' ? 'failed' : 'converged'
+        return { done: true, status, logEvidence }
       },
       done: (s) => (s.done ? s.status : undefined),
+      reason: (s, _t, status) => {
+        if (status === 'diverged') return 'the log evidence is not a finite number'
+        if (status !== 'failed') return 'the one computation of the method is done'
+        const why = posterior(s, config).diagnostics['reason']
+        return typeof why === 'string' ? why : 'the method gave no posterior'
+      },
       serialise: (s) => stateToJson(s),
       deserialise: (j: Json) => stateFromJson(j) as OneShotState,
     }),

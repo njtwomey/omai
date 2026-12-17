@@ -209,6 +209,10 @@ export function gibbsMethod(
           return { sweep, current: next, kept }
         },
         done: (s) => base.done?.(s.current, s.sweep) ?? (s.kept.length >= numDraws ? 'completed' : undefined),
+        reason: (s, _t, status) =>
+          status === 'completed'
+            ? `the ${numDraws} draws asked for were kept`
+            : base.reason?.(s.current, s.sweep, status),
         serialise: (s) => ({
           sweep: s.sweep,
           current: stateToJson(s.current),

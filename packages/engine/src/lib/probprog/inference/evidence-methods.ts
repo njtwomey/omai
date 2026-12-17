@@ -193,7 +193,7 @@ function ladderMethod(
     defaults: { 'evidence/estimate': Log(), 'evidence/se': Log(), 'evidence/temperature': Log() },
     contract: (): Contract<LadderState, LadderEvidencePath> =>
       defineContract({
-        ...channelSources(channels),
+        ...channelSources(channels, { 'evidence/estimate': { quantity: 'evidence' } }),
         'evidence/snapshot': derived<LadderState>({
           cost: 'dear',
           description: 'the particles at the current temperature as JSON with the evidence estimate and its error',
@@ -232,7 +232,8 @@ function ladderMethod(
           ctx.log('evidence/meanLogLik', next.logLikelihood.reduce((a, b) => a + b, 0) / next.logLikelihood.length)
           return state
         },
-        done: (s) => (s.smc.temperature >= 1 ? 'converged' : undefined),
+        done: (s, t) => inner.done?.(s.smc, t),
+        reason: (s, t, status) => inner.reason?.(s.smc, t, status),
         serialise: (s) => stateToJson(s),
         deserialise: (j: Json) => stateFromJson(j) as LadderState,
       }
@@ -459,7 +460,7 @@ export function bridgeSamplingMethod(
     defaults: { 'evidence/estimate': Log(), 'evidence/se': Log() },
     contract: (config): Contract<BridgeState, BridgePath> =>
       defineContract({
-        ...channelSources(bridgeChannels),
+        ...channelSources(bridgeChannels, { 'evidence/estimate': { quantity: 'evidence' } }),
         'evidence/snapshot': derived<BridgeState>({
           cost: 'dear',
           description: 'the chain so far as JSON with the evidence estimate and its error',
@@ -552,7 +553,18 @@ export function bridgeSamplingMethod(
           }
           return next
         },
-        done: (s) => (s.t >= total ? 'completed' : undefined),
+        done: (s) => {
+          if (Number.isNaN(s.logDensity)) return 'diverged'
+          if (s.t < total) return undefined
+          const r = result(s)
+          return r !== undefined && !Number.isFinite(r.logEvidence) ? 'diverged' : 'completed'
+        },
+        reason: (s, _t, status) => {
+          if (status === 'completed') return `all ${total} steps were taken`
+          return Number.isNaN(s.logDensity)
+            ? 'the log posterior density of the chain is not a number'
+            : 'the estimate of the log evidence is not finite'
+        },
         serialise: (s) => stateToJson(s),
         deserialise: (j: Json) => stateFromJson(j) as BridgeState,
       }
@@ -724,7 +736,7 @@ export function importanceEvidenceMethod(
     defaults: { 'evidence/estimate': Log(), 'evidence/se': Log(), 'evidence/paretoK': Log() },
     contract: (config): Contract<ImportanceEvidenceState, ImportanceEvidencePath> =>
       defineContract({
-        ...channelSources(importanceEvidenceChannels),
+        ...channelSources(importanceEvidenceChannels, { 'evidence/estimate': { quantity: 'evidence' } }),
         'evidence/snapshot': derived<ImportanceEvidenceState>({
           cost: 'dear',
           description: 'the weighted posterior of the draws so far as JSON with the evidence estimate and k-hat',
@@ -788,7 +800,16 @@ export function importanceEvidenceMethod(
           }
           return next
         },
-        done: (s) => (s.t >= total ? 'completed' : undefined),
+        done: (s) => {
+          if (s.logWeights.includes(Number.POSITIVE_INFINITY)) return 'diverged'
+          if (s.t < total) return undefined
+          return s.logWeights.every((v) => v === Number.NEGATIVE_INFINITY) ? 'failed' : 'completed'
+        },
+        reason: (s, _t, status) => {
+          if (status === 'diverged') return 'a draw has an infinite weight'
+          if (status === 'failed') return `all ${s.logWeights.length} draws have zero likelihood`
+          return `the ${s.logWeights.length} draws asked for were taken`
+        },
         serialise: (s) => stateToJson(s),
         deserialise: (j: Json) => stateFromJson(j) as ImportanceEvidenceState,
       }

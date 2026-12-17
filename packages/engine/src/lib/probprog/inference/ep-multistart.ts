@@ -490,7 +490,7 @@ export function epMultiStartMethod(
     defaults: { 'ep-multistart/starts': Log(), 'ep-multistart/modes': Log(), 'ep-multistart/logEvidence': Log() },
     contract: (config): Contract<EpMultiStartState, EpMultiStartPath> =>
       defineContract({
-        ...channelSources(multiStartChannels),
+        ...channelSources(multiStartChannels, { 'ep-multistart/logEvidence': { quantity: 'evidence' } }),
         'ep-multistart/snapshot': derived<EpMultiStartState>({
           cost: 'dear',
           description: 'the evidence-weighted mixture of the modes found so far as JSON',
@@ -602,7 +602,14 @@ export function epMultiStartMethod(
             ctx.log('ep-multistart/logEvidence', logSumExp(modes.map((m) => m.logEvidence)))
           return state
         },
-        done: (s) => (s.runs.length >= starts ? 'completed' : undefined),
+        done: (s) => {
+          if (s.runs.length < starts) return undefined
+          return posteriorModes(s.runs, merge, canonicalOf(s.runs, labels)).length > 0 ? 'completed' : 'failed'
+        },
+        reason: (s, _t, status) =>
+          status === 'failed'
+            ? `none of the ${s.runs.length} starts reached a fixed point with an evidence`
+            : `all ${s.runs.length} starts were run, ${s.runs.filter((r) => r.converged).length} of them converged`,
         serialise: (s) => JSON.parse(JSON.stringify(s)),
         deserialise: (j) => j as unknown as EpMultiStartState,
       }

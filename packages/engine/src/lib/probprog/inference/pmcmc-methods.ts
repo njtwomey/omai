@@ -49,6 +49,7 @@ import {
   type ObservableMethod,
   observableMethod,
   type RealSteps,
+  type RunStatus,
   stateFromJson,
   stateToJson,
   stepChannels,
@@ -120,6 +121,20 @@ export interface PgState {
   /** Parameter moves accepted and attempted. */
   readonly accepted: number
   readonly attempted: number
+}
+
+// How a chain stands: a log density that is not a number, or plus infinity, ends it at once, and one that is still minus
+// infinity at the end means the chain never found a point of positive density.
+const chainEnd = (logDensity: number, full: boolean): RunStatus | undefined => {
+  if (Number.isNaN(logDensity) || logDensity === Number.POSITIVE_INFINITY) return 'diverged'
+  if (!full) return undefined
+  return logDensity === Number.NEGATIVE_INFINITY ? 'failed' : 'completed'
+}
+
+const chainReason = (status: RunStatus, logDensity: number, iterations: number): string => {
+  if (status === 'completed') return `all ${iterations} iterations were run`
+  if (status === 'failed') return 'the chain found no point of positive density'
+  return `the log density of the chain is ${logDensity} at iteration ${iterations}`
 }
 
 const FILTERS = ['bootstrap', 'auxiliary'] as const
@@ -386,7 +401,8 @@ export function pmmhMethod(
           if (ctx.wants('pmcmc/theta')) ctx.log('pmcmc/theta', r.state.position)
           return next
         },
-        done: (s) => (s.t >= total ? 'completed' : undefined),
+        done: (s) => chainEnd(s.logDensity, s.t >= total),
+        reason: (s, _t, status) => chainReason(status, s.logDensity, s.t),
         serialise: (s) => stateToJson(s),
         deserialise: (j: Json) => stateFromJson(j) as PmmhState,
       }
@@ -505,7 +521,7 @@ export function particleGibbsMethod(
       defineContract({
         ...channelSources(particleGibbsChannels, {
           'pmcmc/theta': { role: 'state' },
-          'pmcmc/path': { role: 'state', shape: ['time', 'state'] },
+          'pmcmc/path': { role: 'state' },
         }),
         'pmcmc/snapshot': derived<PgState>({
           cost: 'dear',
@@ -575,7 +591,8 @@ export function particleGibbsMethod(
           if (ctx.wants('pmcmc/path')) ctx.log('pmcmc/path', r.state.path)
           return next
         },
-        done: (s) => (s.t >= total ? 'completed' : undefined),
+        done: (s) => chainEnd(s.logDensity, s.t >= total),
+        reason: (s, _t, status) => chainReason(status, s.logDensity, s.t),
         serialise: (s) => stateToJson(s),
         deserialise: (j: Json) => stateFromJson(j) as PgState,
       }
