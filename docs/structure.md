@@ -6376,6 +6376,8 @@ precisions for every covariance type and compares the parameters, responsibiliti
 AIC (`mixture/gaussian_estimator` fixture)
 (params), declared in the schema. The estimator factories, the Bayesian mixture, component selection and the density
 helpers stay parked. The golden keeps its fixture under `methods/mixture/gaussian`.
+- `semi-supervised.ts`: the Gaussian mixture with some rows labelled (`semiSupervisedEmAlgorithm`;
+  `semiSupervisedMixture`). oracle: `mixture/semi_supervised` against scipy's direct maximisation.
 - `discriminant.ts`: mixture discriminant analysis (Hastie and Tibshirani 1996): `mixtureDiscriminantAlgorithm` (one EM
   round per step) and the classifier `mixtureDiscriminant` (pooled, per-class or per-subclass covariance,
   `subclassProba`). oracle: `mixture/discriminant` against scikit-learn's tied `GaussianMixture` per class, scipy's

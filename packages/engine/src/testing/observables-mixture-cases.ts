@@ -7,7 +7,7 @@
 
 import * as M from '../lib/mixture/index.ts'
 import { key } from '../lib/random/index.ts'
-import { add, arange, cos, greater, mul, sin, stack, where } from '../lib/tensor/index.ts'
+import { add, arange, cos, equal, greater, mod, mul, sin, stack, where } from '../lib/tensor/index.ts'
 import { bayesianCase, estimatorCase, failureFixture, type ObservableCase, solverCase } from '../lib/trace/index.ts'
 
 const i = arange(24)
@@ -16,6 +16,8 @@ const group = where(greater(i, 11), 1, 0)
 const x = stack([add(mul(group, 5), sin(mul(i, 1.3))), add(mul(group, 5), cos(mul(i, 0.7)))], 1)
 const y = add(mul(sin(mul(i, 1.3)), 2), mul(group, 3))
 const huge = mul(x, 1e200)
+// Every fourth row labelled, the rest not.
+const partly = where(equal(mod(i, 4), 0), group, -1)
 
 // The first component takes the first group and the second the other.
 const start = {
@@ -64,6 +66,16 @@ export const cases: readonly ObservableCase[] = [
       steps: 100,
       failure: failureFixture(() => M.mixtureDiscriminantAlgorithm(huge, group, { subclasses: 2 })),
     },
+  ),
+  solverCase('semiSupervisedEmAlgorithm', () => M.semiSupervisedEmAlgorithm(x, partly), {
+    steps: 100,
+    failure: failureFixture(() => M.semiSupervisedEmAlgorithm(huge, partly)),
+  }),
+  estimatorCase(
+    'semiSupervisedMixture',
+    () => M.semiSupervisedMixture,
+    { x, y: partly },
+    { steps: 100, failure: failureFixture(() => M.semiSupervisedEmAlgorithm(huge, partly)) },
   ),
   estimatorCase('gaussianMixture', () => M.gaussianMixture.with({ nComponents: 2 }), { x }, { steps: 100 }),
   estimatorCase(

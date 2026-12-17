@@ -33,5 +33,6 @@ const variational = (data = x) => M.variationalMixtureAlgorithm(data, responsibi
 describeAlgorithmChannels([
   algorithmRow(() => M.mixtureOfExpertsAlgorithm(x, y, { nExperts: 2 }, key(0)), mixtureOfExpertsChannels, 60),
   algorithmRow(() => M.gaussianEmAlgorithm(x, start), gaussianEmChannels, 50),
+  algorithmRow(() => M.semiSupervisedEmAlgorithm(x, where(greater(i, 11), 1, 0)), gaussianEmChannels, 50),
   algorithmRow(() => variational(), variationalMixtureChannels, 60),
 ])

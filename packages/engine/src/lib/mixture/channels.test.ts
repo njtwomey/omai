@@ -31,6 +31,12 @@ const ROWS: readonly ChannelRow[] = [
     data: { x, y: x.map((_, i) => i % 2) },
     queries,
   },
+  {
+    name: 'semiSupervisedMixture',
+    make: () => mixture.semiSupervisedMixture,
+    data: { x, y: x.map((_, i) => (i < 30 ? i % 2 : -1)) },
+    queries,
+  },
 ]
 
 describeChannels(ROWS)

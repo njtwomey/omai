@@ -2863,6 +2863,14 @@
       "cases": 4
     },
     {
+      "fixture": "mixture/semi_supervised.json",
+      "source": "oracle/cases/mixture/semi_supervised.py",
+      "reference": {
+        "scipy": "1.18.1"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "mixture/variational.json",
       "source": "oracle/cases/mixture/variational.py",
       "reference": {

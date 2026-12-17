@@ -68,6 +68,17 @@ export const MIXTURE_DISCRIMINANT_FIT: ChannelTable<MixtureDiscriminantFitChanne
   ...components,
 }
 
+/** What a fit of `semiSupervisedMixture` can report, one value per EM step. */
+export interface SemiSupervisedFitChannels extends ComponentFitChannels {
+  readonly 'solver/logLikelihood': RealSteps
+}
+
+/** The fit channels of `semiSupervisedMixture`: one component per class. */
+export const SEMI_SUPERVISED_FIT: ChannelTable<SemiSupervisedFitChannels> = {
+  'solver/logLikelihood': real('the log likelihood per unit of row weight, labelled and unlabelled together', 'higher'),
+  ...components,
+}
+
 /** What lies behind an answer of `mixtureDiscriminant`. */
 export interface MixtureDiscriminantPredictChannels {
   readonly 'query/logJoint': Tensor<'float64'>
