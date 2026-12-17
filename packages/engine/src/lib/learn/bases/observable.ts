@@ -16,6 +16,7 @@ import {
   type ChannelTable,
   type ChannelWriter,
   type Chosen,
+  type Config,
   type Contract,
   channelLogs,
   channelSources,
@@ -32,14 +33,24 @@ import {
 
 export type { WrittenChoices }
 
-import type { FitOptions, FittedFacts, LearnData, Verbs } from '../estimator.ts'
+import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { iterative } from './_iterative.ts'
-import { answering, cached, EMPTY_RUN, fitChoice, listing, queries, withStandard } from './_observed.ts'
+import {
+  answering,
+  answeringSession,
+  cached,
+  EMPTY_RUN,
+  fitChoice,
+  listing,
+  queries,
+  withStandard,
+} from './_observed.ts'
 import type {
   IterativeEstimator,
   IterativeFitted,
   IterativeParticular,
   IterativePath,
+  IterativeSession,
   IterativeSessionOptions,
 } from './iterative.ts'
 import type { KindPath } from './kinds.ts'
@@ -187,6 +198,33 @@ export type ObservableFitted<P extends Json, V, A, F, Q, FC, C, O = never> = Obs
 >
 
 /**
+ * A session of an estimator on an observable base: the iterative base's, whose model at a step answers as a fitted one
+ * does. The last parameter is the type of the session's paths.
+ */
+export interface ObservableSession<
+  S,
+  P extends Json,
+  V extends Verbs & FittedFacts,
+  A,
+  F,
+  Q,
+  FC,
+  C,
+  O,
+  K extends string = string,
+> extends Omit<IterativeSession<S, P, V & Queryable<A, Q & StandardChannels, C, O>, K>, 'fittedAt' | 'fork'> {
+  /**
+   * The model at step `t`: its verbs, `query` and `withObservables` over the predict channels, and in `observed` the
+   * fit channels switched on, as the tape has them up to that step (a fork's tape begins where it forked).
+   */
+  fittedAt(t: number): ObservableValue<Fitted<P> & V, A, F, Q, FC, C, O>
+  fork(
+    t: number,
+    options?: { readonly seed?: number; readonly config?: Partial<Config> },
+  ): ObservableSession<S, P, V, A, F, Q, FC, C, O, K>
+}
+
+/**
  * An estimator on the observable base: the iterative estimator with its channels listed and `withObservables`.
  * `FC` and `C` are the fit and predict channels switched on (none by default).
  */
@@ -218,6 +256,11 @@ export interface ObservableEstimator<
     readonly predict?: WrittenChoices<W, Q & StandardChannels>
   }): ObservableEstimator<H, S, P, V, K, A, F, Q, U, W, O>
   fit(data: LearnData, options?: ObservableFitOptions<F, K>): ObservableFitted<P, V, A, F, Q, FC, C, O>
+  /** A session of the fit, whose model at a step answers as the fitted one does. */
+  session(
+    data: LearnData,
+    options?: IterativeSessionOptions<ObservableLogPath<F, K>>,
+  ): ObservableSession<S, P, V, A, F, Q, FC, C, O, IterativePath<K>>
   revive(params: Json): ObservableFitted<P, V, A, F, Q, FC, C, O>
   // Said again with this model's fitted value: inherited, it would be the plainer `IterativeFitted`, and a wrapper that
   // infers the fitted type from `Estimator<Hyper, F>` would then lose `observed`.
@@ -380,7 +423,12 @@ export function observable<
     },
     revive: (params: Json) => finish(base.revive(params), observedOn(EMPTY_RUN, tables.fit, chosen.names, 'off')),
     with: (changes: Partial<H>) => observable(p, p.update?.(hyper, changes) ?? { ...hyper, ...changes }, choices),
-    session: (data: LearnData, options: IterativeSessionOptions<IterativePath<K>> = {}) =>
-      base.session(data, withLogs(options)),
+    session: (data: LearnData, options: IterativeSessionOptions<IterativePath<K>> = {}) => {
+      const given = withLogs(options)
+      const logs = chosen.readUnder((given.logs ?? recorded) as Subscription)
+      return answeringSession(base.session(data, given), (fitted, tape) =>
+        finish(fitted as IterativeFitted<P, Verbs_>, observedOn(tape, tables.fit, chosen.names, logs)),
+      )
+    },
   } as unknown as ObservableEstimator<H, S, P, V, K, A, F, Q, FC, C, O>
 }

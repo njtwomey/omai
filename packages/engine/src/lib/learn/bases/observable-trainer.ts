@@ -41,13 +41,23 @@ import {
 } from '../../trace/index.ts'
 import type { FitOptions, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { defineTrainer } from './_define-trainer.ts'
-import { answering, cached, EMPTY_RUN, fitChoice, listing, queries, withStandard } from './_observed.ts'
+import {
+  answering,
+  answeringSession,
+  cached,
+  EMPTY_RUN,
+  fitChoice,
+  listing,
+  queries,
+  withStandard,
+} from './_observed.ts'
 import { curveLogs, networkVerbs } from './_trainer.ts'
-import type { IterativeSession, IterativeSessionOptions } from './iterative.ts'
+import type { IterativeSessionOptions } from './iterative.ts'
 import type {
   ChannelListing,
   ModelChannels,
   NoChannels,
+  ObservableSession,
   ObservableValue,
   PredictChain,
   WrittenChoices,
@@ -213,11 +223,11 @@ export interface ObservableTrainerEstimator<
   FC = NoChannels,
   C = NoChannels,
 > extends Omit<TrainerEstimator<H, K>, 'fit' | 'revive' | 'with' | 'session'> {
-  /** The training as a session, whose fitted values have the particular's verbs. */
+  /** The training as a session, whose model at a step has the particular's verbs and answers as the fitted one does. */
   session(
     data: LearnData,
     options?: IterativeSessionOptions<TrainerPath<K>>,
-  ): IterativeSession<TrainState, TrainerParams, Verbs & FittedFacts & B, TrainerPath<K>>
+  ): ObservableSession<TrainState, TrainerParams, Verbs & FittedFacts & B, A, F, Q, FC, C, never, TrainerPath<K>>
   /** What this model can report: name, phase, how often, description and type of each channel, by phase and name. */
   readonly channels: ChannelListing<F & StandardChannels, Q & StandardChannels>
   /** The same estimator with these channels switched on and every other off: a new model. */
@@ -371,7 +381,12 @@ export function observableTrainer<H extends object, K extends string, B, A, F, Q
     revive: (params: Json) => finish(base.revive(params), observedOn(EMPTY_RUN, tables.fit, chosen.names, 'off')),
     with: (changes: Partial<H>) =>
       observableTrainer(p, p.update?.(hyper, changes) ?? { ...hyper, ...changes }, choices),
-    session: (data: LearnData, options: IterativeSessionOptions<TrainerPath<K>> = {}) =>
-      base.session(data, withLogs(options)),
+    session: (data: LearnData, options: IterativeSessionOptions<TrainerPath<K>> = {}) => {
+      const given = withLogs(options)
+      const logs = chosen.readUnder((given.logs ?? 'defaults') as Subscription)
+      return answeringSession(base.session(data, given), (fitted, tape) =>
+        finish(fitted as TrainerFitted, observedOn(tape, tables.fit, chosen.names, logs)),
+      )
+    },
   } as unknown as ObservableTrainerEstimator<H, K, B, A, F, Q, FC, C>
 }

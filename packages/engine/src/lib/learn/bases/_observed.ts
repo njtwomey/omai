@@ -8,6 +8,7 @@ import {
   type ChannelChoices,
   type ChannelDecl,
   type ChannelTable,
+  type Config,
   type Contract,
   channelInfo,
   channelLogs,
@@ -22,6 +23,7 @@ import {
   readChannel,
   recorder,
   resolve,
+  type Session,
   type StandardChannels,
   type Steps,
   type Subscription,
@@ -35,6 +37,7 @@ import {
   timingOf,
   untimed,
 } from '../../trace/index.ts'
+import { extendSession } from './_session.ts'
 import type { ChannelListing, FitReport, ModelChannels, PredictChain, Query } from './observable.ts'
 
 export const EMPTY_RUN: Run = { schema: 'omai.run/1', events: [] }
@@ -193,6 +196,31 @@ export function fitTape<F>(
   )
   handle.end('completed', 1)
   return { schema: 'omai.run/1', events: rec.events }
+}
+
+/** The tape as it stood at step `t`: the records of the steps up to it, gathered when first read. */
+export function upTo(run: Run, t: number): Run {
+  let events: Run['events'] | undefined
+  return {
+    schema: run.schema,
+    get events() {
+      events ??= run.events.filter((e) => !('step' in e) || e.step <= t)
+      return events
+    },
+  }
+}
+
+/**
+ * A session whose model at a step answers as a fitted one does: `answer` makes it from the verbs there and the tape up
+ * to that step. Its forks answer the same way, from their own tapes.
+ */
+export function answeringSession<X extends { run(): Run; fittedAt(t: number): object }>(
+  s: X,
+  answer: (fitted: object, tape: Run) => unknown,
+): X {
+  return extendSession(s as unknown as Session<unknown, Config, string>, (inner) => ({
+    fittedAt: (t: number): unknown => answer((inner as unknown as X).fittedAt(t), upTo(inner.run(), t)),
+  })) as unknown as X
 }
 
 /** A fitted value with its observed fit channels, its queries, and `withObservables` over the predict ones. */
