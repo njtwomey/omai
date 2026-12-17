@@ -97,6 +97,10 @@ export const cases: readonly ObservableCase[] = [
       R7: 'it counts labels, which stay finite whatever the rows hold, so there is no run that fails',
     },
   }),
+  solverCase('sparseSubspaceAlgorithm', () => C.sparseSubspaceAlgorithm(mixed, { alpha: 20 }), {
+    steps: 30,
+    failure: failureFixture(() => C.sparseSubspaceAlgorithm(hugeBlobs, { lambda: 1e10, normalise: false })),
+  }),
   solverCase('agglomerativeAlgorithm', () => C.agglomerativeAlgorithm(blobs, { linkage: 'single' }), {
     steps: 20,
     skip: { R3: greedyHierarchy },
@@ -170,6 +174,10 @@ export const cases: readonly ObservableCase[] = [
       R3: 'resampling minimises nothing: it counts how often two rows share a cluster',
       R7: 'it counts labels, which stay finite whatever the rows hold, so there is no run that fails',
     },
+  }),
+  estimatorCase('sparseSubspaceClustering', () => C.sparseSubspaceClustering.with({ nClusters: 3 }), points, {
+    steps: 30,
+    failure: failureFixture(() => C.sparseSubspaceAlgorithm(hugeBlobs, { lambda: 1e10, normalise: false })),
   }),
   estimatorCase('kMedoids', () => C.kMedoids.with({ nClusters: 3 }), points, {
     steps: 20,

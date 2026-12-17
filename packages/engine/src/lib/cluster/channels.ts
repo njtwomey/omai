@@ -234,6 +234,24 @@ export const CONSENSUS_FIT: ChannelTable<ConsensusFitChannels> = {
   'solver/consensus': float64('the share of the runs drawing two rows that put them together', 'rows', 'rows'),
 }
 
+/** What sparse subspace clustering records at each ADMM iteration. */
+export interface SubspaceFitChannels {
+  readonly 'solver/objective': RealSteps
+  readonly 'solver/primalResidual': RealSteps
+  readonly 'solver/dualResidual': RealSteps
+  readonly 'solver/nonzeros': CountSteps
+  readonly 'solver/coefficients': TensorSteps
+}
+
+/** The fit channels of `sparseSubspaceClustering`. */
+export const SUBSPACE_FIT: ChannelTable<SubspaceFitChannels> = {
+  'solver/objective': real('the l1 norm of the coefficients plus the weighted squared reconstruction error', 'lower'),
+  'solver/primalResidual': real('how far the two copies of the coefficients are apart', 'lower'),
+  'solver/dualResidual': real('the largest change of a coefficient in this step', 'lower'),
+  'solver/nonzeros': integer('coefficients that are not zero', 'lower'),
+  'solver/coefficients': float64('the weight of each row (row) in representing each row (column)', 'rows', 'rows'),
+}
+
 /** What DBSCAN records. */
 export interface DbscanFitChannels {
   readonly 'solver/clusters': CountSteps

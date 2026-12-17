@@ -5973,6 +5973,9 @@ the distance-based ones take a `metric` from `distances` (or `'precomputed'`, th
 - `k-prototypes.ts`: `kPrototypesAlgorithm` (Huang 1998: assign and update as alternate steps, means and modes,
   `prototypeGamma`), `kPrototypes` and `kModes`. `consensus.ts`: consensus clustering (`consensusAlgorithm`, one
   resample per step; `coAssociation`, `consensusClustering`, `consensusSweep` with the ambiguity and the area).
+- `subspace.ts`: sparse subspace clustering (`sparseSubspaceAlgorithm`, one ADMM iteration of the joint sparse coding
+  per step, with the affine constraint; `sparseSubspaceClustering`, spectral clustering of the coefficient graph).
+  oracle: `cluster/subspace` against scikit-learn's `Lasso` and scipy's SLSQP.
 - `medoids.ts`: PAM (`pamAlgorithm`: the BUILD steps, then the best swap per step), CLARA (`claraAlgorithm`: PAM on a
   random sample per step), `kMedoids`. `fuzzy.ts`: `fuzzyCMeansAlgorithm`, `fuzzyMemberships`, `fuzzyCMeans`.
 - `spectral.ts`: the assembly over `graph/spectral.ts` (`affinityMatrix`, `spectralClusteringEmbedding`,

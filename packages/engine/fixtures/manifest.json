@@ -82,6 +82,15 @@
       "cases": 7
     },
     {
+      "fixture": "cluster/subspace.json",
+      "source": "oracle/cases/cluster/subspace.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "covariance/graph_selection.json",
       "source": "oracle/cases/covariance/graph_selection.py",
       "reference": {
