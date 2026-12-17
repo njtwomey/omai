@@ -29,7 +29,8 @@ const row = (name: string, make: () => unknown, data: LearnData, more: Partial<C
   ...more,
 })
 
-const leaf = { same: { apply: 'query/leaf' } }
+// The contributions add up to the answer from a baseline that is a channel, not a fitted parameter: `shap.test.ts`.
+const leaf = { same: { apply: 'query/leaf' }, sums: [] }
 const soft = { same: { gates: 'query/gates', reach: 'query/reach' } }
 
 const ROWS: readonly ChannelRow[] = [

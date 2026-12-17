@@ -26,12 +26,12 @@ import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { type ChannelTable, type Contract, derived, type Steps, steps } from '../trace/index.ts'
 import {
   TREE_CLASSIFIER_FIT,
-  TREE_PREDICT,
   TREE_REGRESSOR_FIT,
   type TreeClassifierFitChannels,
   type TreePathTests,
   type TreePredictChannels,
   type TreeRegressorFitChannels,
+  treePredictChannels,
 } from './channels.ts'
 import type { ClassificationCriterion, Criterion, RegressionCriterion } from './criteria.ts'
 import {
@@ -47,6 +47,7 @@ import {
   treeRecordOf,
 } from './grow.ts'
 import { costComplexityPath, pruneTree } from './prune.ts'
+import { treeContributions } from './shap.ts'
 import {
   applyTree,
   exportText,
@@ -168,6 +169,7 @@ export function treeChain(tree: FittedTree): (x: TensorLike, step?: Steps) => Tr
     })
     const label = step('predicted', () => leafLabels(tree, leaves()))
     const proba = step('proba', () => leafOutputs(tree, leaves()))
+    const account = step('account', () => treeContributions([tree], input()))
     return {
       answers: classifier ? { predicted: label, proba } : ({ predicted: label } as TreeSteps['answers']),
       channels: {
@@ -176,6 +178,8 @@ export function treeChain(tree: FittedTree): (x: TensorLike, step?: Steps) => Tr
           const found = leaves()
           return fromStorage(found.slice(), [found.length], 'int32')
         }),
+        'query/contributions': step('query/contributions', () => account().contributions),
+        'query/baseline': step('query/baseline', () => account().baseline),
       },
       paths: step('paths', () => {
         const { offsets, nodes } = walk()
@@ -280,7 +284,7 @@ function treeEstimator<A, F>(
     name,
     kind: classifier ? 'classifier' : 'regressor',
     defaults,
-    channels: { fit: fitChannels, predict: TREE_PREDICT },
+    channels: { fit: fitChannels, predict: treePredictChannels(classifier) },
     hyperSpace: (h) =>
       dict({
         criterion: choice(criteria, {
@@ -392,7 +396,8 @@ function growDefaults(hyper: Partial<DecisionTreeHyper>, criterion: Criterion): 
  * Nothing is logged unless switched on with `withObservables`. A fit can report `tree/split`, `tree/candidates` (the
  * node's candidate splits: the best five per feature, or every one with `record: 'all'`), `tree/leaves`,
  * `tree/depth`, `tree/impurity`, `eval/accuracy` and `tree/search` (every cut scored at every node, following the
- * tree as grown, before pruning). A query can report `query/path` and `query/leaf`. `catalogue` lists them with their
+ * tree as grown, before pruning). A query can report `query/path`, `query/leaf`, and what each feature adds to its answer
+ * (`query/contributions` with `query/baseline`, Tree SHAP). `catalogue` lists them with their
  * types.
  *
  * @param hyper - Criterion (default gini), splitter, growth order, depth and leaf limits, feature subsampling,
