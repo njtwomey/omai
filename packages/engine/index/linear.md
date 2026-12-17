@@ -41,7 +41,7 @@ Linear and generalised linear models as library pieces: the design matrix, the s
 - estimator `expectileRegressor`: Linear expectile regression. `src/lib/linear/expectile.ts:333` `omai-engine/linear`
 - estimator `gls`: Generalised least squares with a known error covariance. `src/lib/linear/gls.ts:245` `omai-engine/linear`
 - estimator `glsar`: Regression with autoregressive errors. `src/lib/linear/gls.ts:479` `omai-engine/linear`
-- estimator `groupLasso`: Group lasso over blocks of coefficients. `src/lib/linear/group-lasso.ts:536` `omai-engine/linear`
+- estimator `groupLasso`: Group lasso over blocks of coefficients. `src/lib/linear/group-lasso.ts:539` `omai-engine/linear`
 - estimator `heteroscedasticRegressor`: Regression that also models the noise variance. `src/lib/linear/gls.ts:835` `omai-engine/linear`
 - estimator `huber`: Huber regression, robust to outliers. `src/lib/linear/robust.ts:534` `omai-engine/linear`
 - estimator `hurdle`: Hurdle regression for counts with excess zeros. `src/lib/linear/zero-inflated.ts:898` `omai-engine/linear`
@@ -53,7 +53,7 @@ Linear and generalised linear models as library pieces: the design matrix, the s
 - estimator `linearModel`: One penalised GLM estimator; logistic, ridge and lasso are configurations of it. `src/lib/linear/model.ts:494` `omai-engine/linear`
 - estimator `mixedModel`: Linear mixed-effects model for grouped data. `src/lib/linear/mixed.ts:689` `omai-engine/linear`
 - estimator `mmEstimator`: MM estimator of regression: S start, 95% efficient biweight M-step, breakdown 0.5. `src/lib/linear/mm.ts:672` `omai-engine/linear`
-- estimator `multiTaskLasso`: Multi-task lasso across several responses. `src/lib/linear/group-lasso.ts:957` `omai-engine/linear`
+- estimator `multiTaskLasso`: Multi-task lasso across several responses. `src/lib/linear/group-lasso.ts:962` `omai-engine/linear`
 - estimator `multiTaskRidge`: Soft-sharing multi-task ridge: shared coefficients plus penalised per-task deviations. `src/lib/linear/multi-task-ridge.ts:389` `omai-engine/linear`
 - estimator `multinomial`: Multinomial logistic (softmax) regression. `src/lib/linear/multinomial.ts:505` `omai-engine/linear`
 - estimator `negativeBinomialRegression`: Negative binomial regression with estimated dispersion, offset and a Poisson likelihood-ratio test. `src/lib/linear/negative-binomial.ts:112` `omai-engine/linear`
