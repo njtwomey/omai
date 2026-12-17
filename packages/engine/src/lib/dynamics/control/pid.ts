@@ -10,15 +10,20 @@ import { c2dMatrices, isDiscrete, type Lti, toSs } from '../../systems/index.ts'
 import { primalOf, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../../trace/index.ts'
@@ -170,6 +175,42 @@ export interface PidLoopOptions {
   readonly disturbance?: (t: number) => number
 }
 
+/** What {@link pidLoopAlgorithm} and {@link relayAutotuneAlgorithm} write. */
+export interface PidLoopChannels {
+  readonly y: RealSteps
+  readonly u: RealSteps
+  readonly error: RealSteps
+  readonly 'pid/setpoint': RealSteps
+  readonly 'pid/error': RealSteps
+  readonly 'pid/u': RealSteps
+  readonly 'pid/integral': RealSteps
+  readonly 'pid/derivative': RealSteps
+  readonly 'plant/y': RealSteps
+  readonly 'plant/x': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link pidLoopAlgorithm} and {@link relayAutotuneAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pidLoopChannels } from 'omai-engine/dynamics/control'
+ * Object.keys(pidLoopChannels).length // => 10
+ * ```
+ */
+export const pidLoopChannels: ChannelTable<PidLoopChannels> = {
+  y: stepChannels.real('plant output'),
+  u: stepChannels.real('control input'),
+  error: stepChannels.real('setpoint minus output'),
+  'pid/setpoint': stepChannels.real(pidLoopContract['pid/setpoint'].description),
+  'pid/error': stepChannels.real(pidLoopContract['pid/error'].description),
+  'pid/u': stepChannels.real(pidLoopContract['pid/u'].description),
+  'pid/integral': stepChannels.real(pidLoopContract['pid/integral'].description),
+  'pid/derivative': stepChannels.real(pidLoopContract['pid/derivative'].description),
+  'plant/y': stepChannels.real(pidLoopContract['plant/y'].description),
+  'plant/x': stepChannels.float64(pidLoopContract['plant/x'].description, 'state'),
+}
+
 /**
  * A PID loop around a single-input single-output plant (exactly discretised with a zero-order hold at the controller's
  * sample time) as a steppable algorithm: each step is one control period, the controller reading the setpoint and the
@@ -220,9 +261,9 @@ export function pidLoopAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          y: { description: 'plant output' },
-          u: { description: 'control input' },
-          error: { description: 'setpoint minus output' },
+          y: { description: pidLoopChannels.y.description },
+          u: { description: pidLoopChannels.u.description },
+          error: { description: pidLoopChannels.error.description },
         },
       }),
       pidLoopContract,
@@ -250,7 +291,7 @@ export function pidLoopAlgorithm(
     done: (s) =>
       divergedIfNotFinite(s.x, s.ctrl.integral, s.ctrl.derivative) ?? (s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the end time ${options.duration} was reached` : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<PidLoopChannels> => {
       const last = s.samples.at(-1)
       return { metrics: { y: last?.y ?? 0, u: last?.u ?? 0, error: (last?.r ?? 0) - (last?.y ?? 0) } }
     },

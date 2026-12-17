@@ -30,13 +30,17 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
   withContract,
 } from '../trace/index.ts'
@@ -764,6 +768,30 @@ export interface RlsOptions {
   readonly initialVariance?: number
   /** The starting estimate (default zeros). */
   readonly theta0?: ArrayLike<number>
+}
+
+/** What {@link rlsAlgorithm} writes. */
+export interface RlsChannels {
+  readonly 'fit/error': RealSteps
+  readonly 'fit/covarianceTrace': RealSteps
+  readonly 'fit/parameters': TensorSteps<'float64'>
+  readonly 'fit/gain': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link rlsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { rlsChannels } from 'omai-engine/dynamics'
+ * Object.keys(rlsChannels) // => ['fit/error', 'fit/covarianceTrace', 'fit/parameters', 'fit/gain']
+ * ```
+ */
+export const rlsChannels: ChannelTable<RlsChannels> = {
+  'fit/error': stepChannels.real(rlsContract['fit/error'].description, 'lower'),
+  'fit/covarianceTrace': stepChannels.real(rlsContract['fit/covarianceTrace'].description, 'lower'),
+  'fit/parameters': stepChannels.float64(rlsContract['fit/parameters'].description, 'd'),
+  'fit/gain': stepChannels.float64(rlsContract['fit/gain'].description, 'd'),
 }
 
 /**

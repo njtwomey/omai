@@ -22,11 +22,14 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
   type Observation,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
+  stepChannels,
   toleranceStop,
 } from '../../trace/index.ts'
 import { numbersOf } from '../ode/_vec.ts'
@@ -117,6 +120,29 @@ function eStep(
   }
 }
 
+/** What {@link emAlgorithm} writes. */
+export interface EmChannels {
+  readonly logLikelihood: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link emAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { emChannels } from 'omai-engine/dynamics/filtering'
+ * Object.keys(emChannels) // => ['logLikelihood', 'change']
+ * ```
+ */
+export const emChannels: ChannelTable<EmChannels> = {
+  logLikelihood: stepChannels.real('log p(z_1..T) before the update', 'higher'),
+  change: stepChannels.real(
+    'relative change of the log likelihood between the last two passes: what the stop test reads',
+    'lower',
+  ),
+}
+
 /**
  * The EM algorithm for the parameters of a linear-Gaussian state-space model (Shumway and Stoffer 1982) as a traced
  * algorithm: the E-step runs the Kalman filter and RTS smoother (with lag-one covariances), the M-step updates
@@ -141,7 +167,7 @@ export function emAlgorithm(
   initial: LinearGaussianModel,
   observations: TensorLike,
   options: { readonly learn?: EmLearn; readonly tol?: number } = {},
-): Algorithm<EmState> {
+): Algorithm<EmState, keyof EmChannels> {
   const Z = asTensor(observations)
   if (numbersOf(Z).some((v) => !Number.isFinite(v)))
     throw new OmaiError('value', 'kalmanEm: missing observations are not supported')
@@ -160,9 +186,13 @@ export function emAlgorithm(
     config: { learn: { ...learn }, tol },
     schema: channels({
       metrics: {
-        logLikelihood: { description: 'log p(z_1..T) before the update', direction: 'higher', quantity: 'objective' },
+        logLikelihood: {
+          description: emChannels.logLikelihood.description,
+          direction: 'higher',
+          quantity: 'objective',
+        },
         change: {
-          description: 'relative change of the log likelihood between the last two passes: what the stop test reads',
+          description: emChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },

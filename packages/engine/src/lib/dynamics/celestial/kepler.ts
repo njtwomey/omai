@@ -12,15 +12,18 @@ import { choice, dict, real } from '../../space/index.ts'
 import { item } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   type ModeSpec,
   type ModeTable,
   modes,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   withContract,
 } from '../../trace/index.ts'
 
@@ -390,6 +393,30 @@ function iteration(problem: KeplerProblem, options: KeplerOptions): Iteration & 
     converged: (s) => Math.abs(s.residual) <= tol * Math.max(1, m),
     anomaly: (s) => sign * s.x + (e < 1 ? TWO_PI * turns : 0),
   }
+}
+
+/** What {@link keplerAlgorithm} writes. */
+export interface KeplerChannels {
+  readonly 'kepler/anomaly': RealSteps
+  readonly 'kepler/residual': RealSteps
+  readonly 'kepler/error': RealSteps
+  readonly 'kepler/digits': RealSteps
+}
+
+/**
+ * The channels of {@link keplerAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { keplerChannels } from 'omai-engine/dynamics/celestial'
+ * Object.keys(keplerChannels) // => ['kepler/anomaly', 'kepler/residual', 'kepler/error', 'kepler/digits']
+ * ```
+ */
+export const keplerChannels: ChannelTable<KeplerChannels> = {
+  'kepler/anomaly': stepChannels.real(keplerContract['kepler/anomaly'].description),
+  'kepler/residual': stepChannels.real(keplerContract['kepler/residual'].description, 'lower'),
+  'kepler/error': stepChannels.real(keplerContract['kepler/error'].description, 'lower'),
+  'kepler/digits': stepChannels.real(keplerContract['kepler/digits'].description),
 }
 
 /**

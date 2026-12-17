@@ -29,10 +29,14 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
+  stepChannels,
   toleranceStop,
 } from '../../trace/index.ts'
 import { f64, rollout, stepDerivatives, weightedDynamicsHessian } from './_model.ts'
@@ -255,6 +259,35 @@ function lineSearch(
 
 const DEFAULT_ALPHAS = Array.from({ length: 10 }, (_, i) => 2 ** -i)
 
+/** What {@link ilqrAlgorithm} writes. */
+export interface IlqrChannels {
+  readonly cost: RealSteps
+  readonly mu: RealSteps
+  readonly alpha: RealSteps
+  readonly expected: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link ilqrAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ilqrChannels } from 'omai-engine/dynamics/control'
+ * Object.keys(ilqrChannels) // => ['cost', 'mu', 'alpha', 'expected', 'change']
+ * ```
+ */
+export const ilqrChannels: ChannelTable<IlqrChannels> = {
+  cost: stepChannels.real('total cost of the current trajectory', 'lower'),
+  mu: stepChannels.real('regularisation of the backward pass'),
+  alpha: stepChannels.real('accepted line-search step (0 when rejected)'),
+  expected: stepChannels.real('cost reduction predicted for a full step'),
+  change: stepChannels.real(
+    'relative fall in cost of the step, predicted when it was rejected: what the stop test reads',
+    'lower',
+  ),
+}
+
 /**
  * Iterative LQR (Li and Todorov 2004) with the regularisation and line search of Tassa, Erez and Todorov (2012), or
  * full DDP with `secondOrder`, as a traced algorithm: each step linearises the dynamics and quadratises the cost along
@@ -281,7 +314,7 @@ export function ilqrAlgorithm(
   model: DiscreteModel,
   state: readonly number[],
   options: IlqrOptions = {},
-): Algorithm<IlqrState> {
+): Algorithm<IlqrState, keyof IlqrChannels> {
   const m = model.actionSize
   const withEnd = options.terminalCost === undefined ? model : { ...model, terminalCost: options.terminalCost }
   const sq = squashModel(withEnd, options.squash ?? true)
@@ -302,12 +335,12 @@ export function ilqrAlgorithm(
     config: { model: model.id ?? 'model', horizon, tolerance: tol, alphas: [...alphas], secondOrder } as Json,
     schema: channels({
       metrics: {
-        cost: { description: 'total cost of the current trajectory', direction: 'lower', quantity: 'objective' },
-        mu: { description: 'regularisation of the backward pass' },
-        alpha: { description: 'accepted line-search step (0 when rejected)', quantity: 'step' },
-        expected: { description: 'cost reduction predicted for a full step' },
+        cost: { description: ilqrChannels.cost.description, direction: 'lower', quantity: 'objective' },
+        mu: { description: ilqrChannels.mu.description },
+        alpha: { description: ilqrChannels.alpha.description, quantity: 'step' },
+        expected: { description: ilqrChannels.expected.description },
         change: {
-          description: 'relative fall in cost of the step, predicted when it was rejected: what the stop test reads',
+          description: ilqrChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
@@ -398,7 +431,7 @@ export function ilqrAlgorithm(
         ? toleranceStop('the relative fall in cost was below the tolerance', s.change ?? 0, tol)
         : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<IlqrChannels> => ({
       metrics: {
         cost: s.cost,
         mu: s.mu,

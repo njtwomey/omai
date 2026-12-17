@@ -7,7 +7,20 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { foldIn, key as makeKey, permutation } from '../../random/index.ts'
-import { type Algorithm, type Contract, contractSchema, defineContract, scalar, tensor } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type Contract,
+  type CountSteps,
+  contractSchema,
+  defineContract,
+  type ObservationOf,
+  type RealSteps,
+  scalar,
+  stepChannels,
+  type TensorSteps,
+  tensor,
+} from '../../trace/index.ts'
 import { codec, draws, positiveInt, unit } from './_core.ts'
 
 /** Options of {@link nagelSchreckenberg}. */
@@ -99,6 +112,30 @@ export function trafficStep(cells: Int8Array, maxSpeed: number, dawdle: number, 
   return out
 }
 
+/** What {@link nagelSchreckenberg} writes. */
+export interface NagelSchreckenbergChannels {
+  readonly 'road/flow': RealSteps
+  readonly 'road/meanSpeed': RealSteps
+  readonly 'road/jammed': CountSteps
+  readonly 'road/cells': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link nagelSchreckenberg}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { nagelSchreckenbergChannels } from 'omai-engine/dynamics/automata'
+ * Object.keys(nagelSchreckenbergChannels).length // => 4
+ * ```
+ */
+export const nagelSchreckenbergChannels: ChannelTable<NagelSchreckenbergChannels> = {
+  'road/flow': stepChannels.real(trafficContract['road/flow'].description),
+  'road/meanSpeed': stepChannels.real(trafficContract['road/meanSpeed'].description),
+  'road/jammed': stepChannels.integer(trafficContract['road/jammed'].description),
+  'road/cells': stepChannels.int32(trafficContract['road/cells'].description, 'length'),
+}
+
 /**
  * The Nagel-Schreckenberg ring road as a traced algorithm: one parallel update per step. The state is the road (and the
  * last step's flow, mean speed and jammed cars) and serialises; the dawdling draws come from the step's key.
@@ -153,7 +190,7 @@ export function nagelSchreckenberg(options: TrafficOptions = {}): Algorithm<Traf
       const cells = trafficStep(s.cells, maxSpeed, dawdle, draws(foldIn(ctx.key, 0), length))
       return { cells, ...measure(cells) }
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<NagelSchreckenbergChannels> => ({
       metrics: { 'road/flow': s.flow, 'road/meanSpeed': s.meanSpeed, 'road/jammed': s.jammed },
       tensors: { 'road/cells': { role: 'state', value: s.cells, shape: [length] } },
     }),

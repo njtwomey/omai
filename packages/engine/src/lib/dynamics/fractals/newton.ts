@@ -8,12 +8,17 @@
 import { OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   contractSchema,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
 } from '../../trace/index.ts'
 import { type ComplexViewport, pixelGrid } from './escape-time.ts'
@@ -113,6 +118,30 @@ export const newtonContract: Contract<NewtonState, NewtonPath> = defineContract(
   'basin/convergedShare': scalar({ description: 'the share of pixels within the tolerance of a root' }),
 })
 
+/** What {@link newtonFractal} writes. */
+export interface NewtonFractalChannels {
+  readonly 'basin/iteration': RealSteps
+  readonly 'basin/convergedShare': RealSteps
+  readonly 'basin/root': TensorSteps<'int32'>
+  readonly 'basin/steps': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link newtonFractal}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { newtonFractalChannels } from 'omai-engine/dynamics/fractals'
+ * Object.keys(newtonFractalChannels).length // => 4
+ * ```
+ */
+export const newtonFractalChannels: ChannelTable<NewtonFractalChannels> = {
+  'basin/iteration': stepChannels.real(newtonContract['basin/iteration'].description),
+  'basin/convergedShare': stepChannels.real(newtonContract['basin/convergedShare'].description),
+  'basin/root': stepChannels.int32(newtonContract['basin/root'].description, 'rows', 'columns'),
+  'basin/steps': stepChannels.int32(newtonContract['basin/steps'].description, 'rows', 'columns'),
+}
+
 /**
  * Newton's method over a whole window as a traced algorithm: each step applies one Newton step to every pixel that has
  * not yet reached a root, and marks the pixels that now lie within the tolerance of one. The state serialises.
@@ -180,7 +209,7 @@ export function newtonFractal(options: NewtonOptions = {}): Algorithm<NewtonStat
       }
       return { zr, zi, root, steps, iteration, converged }
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<NewtonFractalChannels> => ({
       metrics: { 'basin/iteration': s.iteration, 'basin/convergedShare': s.converged / n },
       tensors: {
         'basin/root': { role: 'state', value: s.root, shape: [grid.rows, grid.columns] },

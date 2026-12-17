@@ -30,16 +30,20 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   type Observation,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   type StepContext,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../../trace/index.ts'
@@ -205,11 +209,113 @@ function logFilter<K extends string>(ctx: StepContext<K>, s: NonlinearFilterStat
   if (c.wants('filter/log-likelihood')) c.log('filter/log-likelihood', numbersOf(s.logLik)[0] ?? 0)
 }
 
+/** What {@link extendedKalmanAlgorithm} writes. */
+export interface ExtendedKalmanChannels {
+  readonly logLikelihood: RealSteps
+  readonly 'filter/log-likelihood': RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly 'filter/mean': TensorSteps<'float64'>
+  readonly 'filter/cov': TensorSteps<'float64'>
+  readonly 'filter/predicted-mean': TensorSteps<'float64'>
+  readonly 'filter/innovation': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link extendedKalmanAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { extendedKalmanChannels } from 'omai-engine/dynamics/filtering'
+ * Object.keys(extendedKalmanChannels).length // => 7
+ * ```
+ */
+export const extendedKalmanChannels: ChannelTable<ExtendedKalmanChannels> = {
+  logLikelihood: stepChannels.real('log p(z_1..t) (Gaussian approximation)', 'higher'),
+  'filter/log-likelihood': stepChannels.real(nonlinearFilterContract['filter/log-likelihood'].description, 'higher'),
+  x: stepChannels.float64('the filtered mean', 'state'),
+  'filter/mean': stepChannels.float64(nonlinearFilterContract['filter/mean'].description, 'state'),
+  'filter/cov': stepChannels.float64(nonlinearFilterContract['filter/cov'].description, 'state', 'state'),
+  'filter/predicted-mean': stepChannels.float64(nonlinearFilterContract['filter/predicted-mean'].description, 'state'),
+  'filter/innovation': stepChannels.float64(nonlinearFilterContract['filter/innovation'].description, 'observation'),
+}
+
+/** What {@link unscentedKalmanAlgorithm} writes. */
+export interface UnscentedKalmanChannels {
+  readonly logLikelihood: RealSteps
+  readonly 'filter/log-likelihood': RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly 'filter/mean': TensorSteps<'float64'>
+  readonly 'filter/cov': TensorSteps<'float64'>
+  readonly 'filter/predicted-mean': TensorSteps<'float64'>
+  readonly 'filter/innovation': TensorSteps<'float64'>
+  readonly 'filter/sigma-points': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link unscentedKalmanAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { unscentedKalmanChannels } from 'omai-engine/dynamics/filtering'
+ * Object.keys(unscentedKalmanChannels).length // => 8
+ * ```
+ */
+export const unscentedKalmanChannels: ChannelTable<UnscentedKalmanChannels> = {
+  logLikelihood: stepChannels.real('log p(z_1..t) (Gaussian approximation)', 'higher'),
+  'filter/log-likelihood': stepChannels.real(nonlinearFilterContract['filter/log-likelihood'].description, 'higher'),
+  x: stepChannels.float64('the filtered mean', 'state'),
+  'filter/mean': stepChannels.float64(nonlinearFilterContract['filter/mean'].description, 'state'),
+  'filter/cov': stepChannels.float64(nonlinearFilterContract['filter/cov'].description, 'state', 'state'),
+  'filter/predicted-mean': stepChannels.float64(nonlinearFilterContract['filter/predicted-mean'].description, 'state'),
+  'filter/innovation': stepChannels.float64(nonlinearFilterContract['filter/innovation'].description, 'observation'),
+  'filter/sigma-points': stepChannels.float64(
+    unscentedFilterContract['filter/sigma-points'].description,
+    'point',
+    'state',
+  ),
+}
+
+/** What {@link ensembleKalmanAlgorithm} writes. */
+export interface EnsembleKalmanChannels {
+  readonly logLikelihood: RealSteps
+  readonly 'filter/log-likelihood': RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly 'filter/mean': TensorSteps<'float64'>
+  readonly 'filter/cov': TensorSteps<'float64'>
+  readonly 'filter/predicted-mean': TensorSteps<'float64'>
+  readonly 'filter/innovation': TensorSteps<'float64'>
+  readonly 'filter/ensemble': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link ensembleKalmanAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ensembleKalmanChannels } from 'omai-engine/dynamics/filtering'
+ * Object.keys(ensembleKalmanChannels).length // => 8
+ * ```
+ */
+export const ensembleKalmanChannels: ChannelTable<EnsembleKalmanChannels> = {
+  logLikelihood: stepChannels.real('log p(z_1..t) (Gaussian approximation)', 'higher'),
+  'filter/log-likelihood': stepChannels.real(nonlinearFilterContract['filter/log-likelihood'].description, 'higher'),
+  x: stepChannels.float64('the filtered mean', 'state'),
+  'filter/mean': stepChannels.float64(nonlinearFilterContract['filter/mean'].description, 'state'),
+  'filter/cov': stepChannels.float64(nonlinearFilterContract['filter/cov'].description, 'state', 'state'),
+  'filter/predicted-mean': stepChannels.float64(nonlinearFilterContract['filter/predicted-mean'].description, 'state'),
+  'filter/innovation': stepChannels.float64(nonlinearFilterContract['filter/innovation'].description, 'observation'),
+  'filter/ensemble': stepChannels.float64(ensembleFilterContract['filter/ensemble'].description, 'member', 'state'),
+}
+
 const filterSchema = channels({
   metrics: {
-    logLikelihood: { description: 'log p(z_1..t) (Gaussian approximation)', direction: 'higher', quantity: 'evidence' },
+    logLikelihood: {
+      description: extendedKalmanChannels.logLikelihood.description,
+      direction: 'higher',
+      quantity: 'evidence',
+    },
   },
-  tensors: { x: { role: 'state', description: 'the filtered mean', shape: ['state'] } },
+  tensors: { x: { role: 'state', description: extendedKalmanChannels.x.description, shape: ['state'] } },
 })
 
 function observeFilter(s: NonlinearFilterState): Observation {

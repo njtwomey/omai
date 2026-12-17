@@ -12,10 +12,14 @@ import { brentq } from '../../numerics/roots/index.ts'
 import { add, mul, pow, sliceAxis, stack, sub, sum, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type RealSteps,
   scalar,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../../trace/index.ts'
@@ -286,6 +290,32 @@ export interface ThreeBodyRunOptions {
   readonly dim?: 2 | 3
   /** The Runge-Kutta method (default RK4). */
   readonly method?: ButcherTableau
+}
+
+/** What {@link restrictedThreeBodyAlgorithm} writes. */
+export interface RestrictedThreeBodyChannels {
+  readonly 'mass/t': RealSteps
+  readonly 'mass/jacobi': RealSteps
+  readonly 'mass/jacobiDrift': RealSteps
+  readonly 'mass/position': TensorSteps<'float64'>
+  readonly 'mass/velocity': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link restrictedThreeBodyAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { restrictedThreeBodyChannels } from 'omai-engine/dynamics/celestial'
+ * Object.keys(restrictedThreeBodyChannels).length // => 5
+ * ```
+ */
+export const restrictedThreeBodyChannels: ChannelTable<RestrictedThreeBodyChannels> = {
+  'mass/t': stepChannels.real(threeBodyContract['mass/t'].description),
+  'mass/jacobi': stepChannels.real(threeBodyContract['mass/jacobi'].description),
+  'mass/jacobiDrift': stepChannels.real(threeBodyContract['mass/jacobiDrift'].description, 'lower'),
+  'mass/position': stepChannels.float64(threeBodyContract['mass/position'].description, 'dim'),
+  'mass/velocity': stepChannels.float64(threeBodyContract['mass/velocity'].description, 'dim'),
 }
 
 /**

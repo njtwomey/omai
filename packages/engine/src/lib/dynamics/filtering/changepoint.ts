@@ -25,6 +25,13 @@ import { costOf, type SegmentCost } from './offline-costs.ts'
 
 export type { SegmentCost } from './offline-costs.ts'
 
+import {
+  type ChannelTable,
+  type CountSteps,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+} from '../../trace/index.ts'
 import { type ConjugateModel, type RunStats, segmentOps } from './segment-models.ts'
 
 /**
@@ -168,6 +175,40 @@ const EMPTY_HISTORY: BocpdHistory = {
   mapRunLength: [],
   mapProbability: [],
   changeProbability: [],
+}
+
+/** What {@link bocpdAlgorithm} writes. */
+export interface BocpdChannels {
+  readonly 'bocpd/change-probability': RealSteps
+  readonly 'bocpd/map-run-length': RealSteps
+  readonly 'bocpd/map-probability': RealSteps
+  readonly 'bocpd/log-predictive': RealSteps
+  readonly 'bocpd/log-evidence': RealSteps
+  readonly 'bocpd/predictive-mean': RealSteps
+  readonly 'bocpd/predictive-std': RealSteps
+  readonly 'bocpd/hypotheses': RealSteps
+  readonly 'bocpd/run-length': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link bocpdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bocpdChannels } from 'omai-engine/dynamics/filtering'
+ * Object.keys(bocpdChannels).length // => 9
+ * ```
+ */
+export const bocpdChannels: ChannelTable<BocpdChannels> = {
+  'bocpd/change-probability': stepChannels.real(bocpdContract['bocpd/change-probability'].description),
+  'bocpd/map-run-length': stepChannels.real(bocpdContract['bocpd/map-run-length'].description),
+  'bocpd/map-probability': stepChannels.real(bocpdContract['bocpd/map-probability'].description),
+  'bocpd/log-predictive': stepChannels.real(bocpdContract['bocpd/log-predictive'].description),
+  'bocpd/log-evidence': stepChannels.real(bocpdContract['bocpd/log-evidence'].description, 'higher'),
+  'bocpd/predictive-mean': stepChannels.real(bocpdContract['bocpd/predictive-mean'].description),
+  'bocpd/predictive-std': stepChannels.real(bocpdContract['bocpd/predictive-std'].description),
+  'bocpd/hypotheses': stepChannels.real(bocpdContract['bocpd/hypotheses'].description),
+  'bocpd/run-length': stepChannels.float64(bocpdContract['bocpd/run-length'].description, 'run length'),
 }
 
 /**
@@ -417,6 +458,32 @@ export const peltContract: Contract<PeltState, PeltPath> = defineContract({
   'pelt/pruned': scalar({ description: 'candidates dropped at this step' }),
 })
 
+/** What {@link peltAlgorithm} writes. */
+export interface PeltChannels {
+  readonly 'pelt/end': RealSteps
+  readonly 'pelt/F': RealSteps
+  readonly 'pelt/last': RealSteps
+  readonly 'pelt/pruned': RealSteps
+  readonly 'pelt/admissible': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link peltAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { peltChannels } from 'omai-engine/dynamics/filtering'
+ * Object.keys(peltChannels) // => ['pelt/end', 'pelt/F', 'pelt/last', 'pelt/pruned', 'pelt/admissible']
+ * ```
+ */
+export const peltChannels: ChannelTable<PeltChannels> = {
+  'pelt/end': stepChannels.real(peltContract['pelt/end'].description),
+  'pelt/F': stepChannels.real(peltContract['pelt/F'].description, 'lower'),
+  'pelt/last': stepChannels.real(peltContract['pelt/last'].description),
+  'pelt/pruned': stepChannels.real(peltContract['pelt/pruned'].description),
+  'pelt/admissible': stepChannels.float64(peltContract['pelt/admissible'].description, 'candidate'),
+}
+
 /**
  * PELT as a steppable algorithm: each step solves the optimal penalised cost F(b) of one more prefix y[0..b) over the
  * admissible last-segment starts, then prunes the candidates that can never be optimal. The state is plain numbers, so
@@ -587,6 +654,30 @@ export const binsegContract: Contract<BinsegState, BinsegPath> = defineContract(
   'binseg/segments': scalar({ description: 'the number of segments after this step' }),
   'binseg/next-gain': scalar({ description: 'the gain of the best split still on offer', direction: 'higher' }),
 })
+
+/** What {@link binarySegmentationAlgorithm} writes. */
+export interface BinarySegmentationChannels {
+  readonly 'binseg/split': RealSteps
+  readonly 'binseg/gain': RealSteps
+  readonly 'binseg/segments': CountSteps
+  readonly 'binseg/next-gain': RealSteps
+}
+
+/**
+ * The channels of {@link binarySegmentationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { binarySegmentationChannels } from 'omai-engine/dynamics/filtering'
+ * Object.keys(binarySegmentationChannels).length // => 4
+ * ```
+ */
+export const binarySegmentationChannels: ChannelTable<BinarySegmentationChannels> = {
+  'binseg/split': stepChannels.real(binsegContract['binseg/split'].description),
+  'binseg/gain': stepChannels.real(binsegContract['binseg/gain'].description, 'higher'),
+  'binseg/segments': stepChannels.integer(binsegContract['binseg/segments'].description),
+  'binseg/next-gain': stepChannels.real(binsegContract['binseg/next-gain'].description, 'higher'),
+}
 
 /**
  * Binary segmentation as a steppable algorithm: each step adds the best single split over all segments, until a number

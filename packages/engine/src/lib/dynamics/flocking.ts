@@ -6,7 +6,14 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, normal, uniform } from '../random/index.ts'
-import { type Algorithm, channels } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stepChannels,
+} from '../trace/index.ts'
 
 /** Options of {@link boidsAlgorithm}. */
 export interface BoidsOptions {
@@ -64,6 +71,24 @@ export function polarisation(s: BoidsState): number {
   return n === 0 ? 0 : Math.hypot(ux, uy) / n
 }
 
+/** What {@link boidsAlgorithm} writes. */
+export interface BoidsChannels {
+  readonly polarisation: RealSteps
+}
+
+/**
+ * The channels of {@link boidsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { boidsChannels } from 'omai-engine/dynamics'
+ * Object.keys(boidsChannels) // => ['polarisation']
+ * ```
+ */
+export const boidsChannels: ChannelTable<BoidsChannels> = {
+  polarisation: stepChannels.real('length of the mean unit velocity: 1 when the flock is aligned'),
+}
+
 /**
  * Reynolds' boids on a torus as a traced algorithm. Each step, every boid looks at the boids within `radius` (distances
  * wrap round the torus) and adds to its velocity: separation (away from neighbours closer than `personalSpace`,
@@ -83,7 +108,7 @@ export function polarisation(s: BoidsState): number {
  * runAlgorithm(boidsAlgorithm({ count: 20 }), { seed: 0, maxSteps: 5 }).state.x.length // => 20
  * ```
  */
-export function boidsAlgorithm(options: BoidsOptions = {}): Algorithm<BoidsState> {
+export function boidsAlgorithm(options: BoidsOptions = {}): Algorithm<BoidsState, keyof BoidsChannels> {
   const n = options.count ?? 150
   const w = options.width ?? 100
   const h = options.height ?? 100
@@ -103,7 +128,7 @@ export function boidsAlgorithm(options: BoidsOptions = {}): Algorithm<BoidsState
     name: 'dynamics/boids',
     config: { count: n, width: w, height: h, radius, personal, ws, wa, wc, lo, hi, noise } as Json,
     schema: channels({
-      metrics: { polarisation: { description: 'length of the mean unit velocity: 1 when the flock is aligned' } },
+      metrics: { polarisation: { description: boidsChannels.polarisation.description } },
     }),
     init: (key) => {
       const u = uniform(key, [3 * n]).data
@@ -176,6 +201,6 @@ export function boidsAlgorithm(options: BoidsOptions = {}): Algorithm<BoidsState
       }
       return { x, y, vx, vy }
     },
-    observe: (s) => ({ metrics: { polarisation: polarisation(s) } }),
+    observe: (s): ObservationOf<BoidsChannels> => ({ metrics: { polarisation: polarisation(s) } }),
   }
 }

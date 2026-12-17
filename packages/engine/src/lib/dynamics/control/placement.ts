@@ -32,6 +32,7 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
@@ -39,10 +40,15 @@ import {
   numbersFromJson,
   numbersToJson,
   numberToJson,
+  type RealSteps,
   runAlgorithm,
   scalar,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
   toleranceStop,
+  valueTypes,
   withContract,
 } from '../../trace/index.ts'
 import { fromNumbers, numbersOf } from '../ode/_vec.ts'
@@ -453,6 +459,30 @@ function placementFinish(S: PlacementSetup, X: Float64Array, iterations: number,
   const cl = eigvals(sub(tensor2(A, n, n), matmul(Bt, gain)))
   const computed = orderPoles(Array.from(cl.re.data, (re, i) => ({ re, im: snap(cl.im.data[i] ?? 0) })))
   return { gain, requestedPoles: ps, computedPoles: computed, X: tensor2(X, n, n), iterations, rtol: curRtol }
+}
+
+/** What {@link placeAlgorithm} writes. */
+export interface PlaceChannels {
+  readonly 'place/conditioning': RealSteps
+  readonly 'place/sweep': RealSteps
+  readonly 'place/change': RealSteps
+  readonly 'place/poles': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link placeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { placeChannels } from 'omai-engine/dynamics/control'
+ * Object.keys(placeChannels) // => ['place/conditioning', 'place/sweep', 'place/change', 'place/poles']
+ * ```
+ */
+export const placeChannels: ChannelTable<PlaceChannels> = {
+  'place/conditioning': stepChannels.real(placeContract['place/conditioning'].description, 'lower'),
+  'place/sweep': stepChannels.real(placeContract['place/sweep'].description),
+  'place/change': stepChannels.real(placeContract['place/change'].description, 'lower'),
+  'place/poles': stepChannel(placeContract['place/poles'].description, valueTypes.float64(['poles', 2])),
 }
 
 /**

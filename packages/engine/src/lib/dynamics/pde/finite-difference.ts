@@ -11,15 +11,20 @@ import { type CsrMatrix, cg, fromCoo, gmres } from '../../numerics/sparse/index.
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   type StepContext,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   toleranceStop,
   withContract,
@@ -206,6 +211,40 @@ export interface HeatOptions extends PdeTraceOptions {
   readonly source?: (i: number, t: number) => number
   /** Keep every n-th step (default 1). */
   readonly every?: number
+}
+
+/** What {@link heatAlgorithm}, {@link heat1dAlgorithm}, {@link wave1dAlgorithm} and {@link advection1dAlgorithm} write. */
+export interface TimeStepChannels {
+  readonly t: RealSteps
+  readonly norm: RealSteps
+  readonly max: RealSteps
+  readonly 'pde/t': RealSteps
+  readonly 'pde/norm': RealSteps
+  readonly 'pde/max': RealSteps
+  readonly 'pde/failed': CountSteps
+  readonly u: TensorSteps<'float64'>
+  readonly 'pde/u': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link heatAlgorithm}, {@link heat1dAlgorithm}, {@link wave1dAlgorithm} and {@link advection1dAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { timeStepChannels } from 'omai-engine/dynamics/pde'
+ * Object.keys(timeStepChannels).length // => 9
+ * ```
+ */
+export const timeStepChannels: ChannelTable<TimeStepChannels> = {
+  t: stepChannels.real('time'),
+  norm: stepChannels.real('the l2 norm of the solution'),
+  max: stepChannels.real('the largest |u|'),
+  'pde/t': stepChannels.real(pdeContract['pde/t'].description),
+  'pde/norm': stepChannels.real(pdeContract['pde/norm'].description),
+  'pde/max': stepChannels.real(pdeContract['pde/max'].description),
+  'pde/failed': stepChannels.integer(pdeContract['pde/failed'].description),
+  u: stepChannels.float64('the nodal values', 'node'),
+  'pde/u': stepChannels.float64(pdeContract['pde/u'].description, 'node'),
 }
 
 /**
@@ -643,6 +682,30 @@ function poissonProblem(
   return { op, n, fv, rhs, u, fixed, method, tol, maxIterations, residualOf }
 }
 
+/** What {@link poissonAlgorithm} writes. */
+export interface PoissonChannels {
+  readonly residual: RealSteps
+  readonly 'poisson/residual': RealSteps
+  readonly 'poisson/change': RealSteps
+  readonly 'poisson/iterate': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link poissonAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { poissonChannels } from 'omai-engine/dynamics/pde'
+ * Object.keys(poissonChannels) // => ['residual', 'poisson/residual', 'poisson/change', 'poisson/iterate']
+ * ```
+ */
+export const poissonChannels: ChannelTable<PoissonChannels> = {
+  residual: stepChannels.real('relative residual', 'lower'),
+  'poisson/residual': stepChannels.real(poissonContract['poisson/residual'].description, 'lower'),
+  'poisson/change': stepChannels.real(poissonContract['poisson/change'].description, 'lower'),
+  'poisson/iterate': stepChannels.float64(poissonContract['poisson/iterate'].description, 'node'),
+}
+
 /**
  * The Poisson problem Delta u = f with boundary conditions on a 1-D or 2-D grid as a steppable algorithm: each step is
  * one Jacobi, Gauss-Seidel or SOR sweep, or one geometric multigrid V-cycle (Dirichlet conditions, 2^k + 1 nodes per
@@ -695,7 +758,7 @@ function sweepAlgorithm(
     name: `poisson-${method}`,
     config: { method, omega, tol },
     schema: withContract(
-      channels({ metrics: { residual: { description: 'relative residual', direction: 'lower' } } }),
+      channels({ metrics: { residual: { description: poissonChannels.residual.description, direction: 'lower' } } }),
       poissonContract,
     ),
     init: () => ({ u, residual: residualOf(u), history: [residualOf(u)] }),

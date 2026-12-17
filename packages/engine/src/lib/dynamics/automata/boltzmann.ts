@@ -10,12 +10,19 @@
 import { OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   contractSchema,
   defineContract,
   derived,
+  type ObservationOf,
+  type RealSteps,
   scalar,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
 } from '../../trace/index.ts'
 import { codec, mod, positiveInt } from './_core.ts'
 import { curl2d } from './lattice-gas.ts'
@@ -144,6 +151,38 @@ export function poiseuilleProfile(height: number, force: number, tau: number): n
   return Array.from({ length: height }, (_, j) => (force / (2 * nu)) * (j + 0.5) * (height - 0.5 - j))
 }
 
+/** What {@link latticeBoltzmann} writes. */
+export interface LatticeBoltzmannChannels {
+  readonly 'flow/mass': RealSteps
+  readonly 'flow/maxSpeed': RealSteps
+  readonly 'flow/kineticEnergy': RealSteps
+  readonly 'flow/reynolds': RealSteps
+  readonly 'lbm/density': TensorSteps<'float64'>
+  readonly 'lbm/velocity': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link latticeBoltzmann}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { latticeBoltzmannChannels } from 'omai-engine/dynamics/automata'
+ * Object.keys(latticeBoltzmannChannels).length // => 6
+ * ```
+ */
+export const latticeBoltzmannChannels: ChannelTable<LatticeBoltzmannChannels> = {
+  'flow/mass': stepChannels.real('total mass (conserved by periodic and bounce-back boundaries)'),
+  'flow/maxSpeed': stepChannels.real(
+    'the largest fluid speed (the method needs it far below 0.577, the lattice sound speed)',
+  ),
+  'flow/kineticEnergy': stepChannels.real('half the sum of density times speed squared'),
+  'flow/reynolds': stepChannels.real(
+    'speed times length over viscosity (inflow or max speed, obstacle diameter or channel height)',
+  ),
+  'lbm/density': stepChannels.float64('fluid density', 'height', 'width'),
+  'lbm/velocity': stepChannel('fluid velocity (ux, uy), y up', valueTypes.float64(['height', 'width', 2])),
+}
+
 /**
  * The log contract of {@link latticeBoltzmann}. `field/vorticity` is derived from the velocity on demand.
  *
@@ -163,19 +202,23 @@ export function latticeBoltzmannContract(
   force: readonly [number, number],
 ): Contract<LatticeBoltzmannState, LatticeBoltzmannPath> {
   return defineContract({
-    'lbm/density': tensor({ role: 'state', shape: ['height', 'width'], description: 'fluid density' }),
+    'lbm/density': tensor({
+      role: 'state',
+      shape: ['height', 'width'],
+      description: latticeBoltzmannChannels['lbm/density'].description,
+    }),
     'lbm/velocity': tensor({
       role: 'state',
       shape: ['height', 'width', 2],
-      description: 'fluid velocity (ux, uy), y up',
+      description: latticeBoltzmannChannels['lbm/velocity'].description,
     }),
-    'flow/mass': scalar({ description: 'total mass (conserved by periodic and bounce-back boundaries)' }),
+    'flow/mass': scalar({ description: latticeBoltzmannChannels['flow/mass'].description }),
     'flow/maxSpeed': scalar({
-      description: 'the largest fluid speed (the method needs it far below 0.577, the lattice sound speed)',
+      description: latticeBoltzmannChannels['flow/maxSpeed'].description,
     }),
-    'flow/kineticEnergy': scalar({ description: 'half the sum of density times speed squared' }),
+    'flow/kineticEnergy': scalar({ description: latticeBoltzmannChannels['flow/kineticEnergy'].description }),
     'flow/reynolds': scalar({
-      description: 'speed times length over viscosity (inflow or max speed, obstacle diameter or channel height)',
+      description: latticeBoltzmannChannels['flow/reynolds'].description,
     }),
     'field/vorticity': derived<LatticeBoltzmannState>({
       description: 'the curl of the velocity, central differences (periodic)',
@@ -310,7 +353,7 @@ export function latticeBoltzmann(
       }
       return { f: next, time: s.time + 1 }
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<LatticeBoltzmannChannels> => {
       const m = d2q9Moments(s.f, sites, force)
       const velocity = new Float64Array(2 * sites)
       let mass = 0

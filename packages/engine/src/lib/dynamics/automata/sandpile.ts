@@ -7,7 +7,20 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { type Algorithm, type Contract, contractSchema, defineContract, scalar, tensor } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type Contract,
+  type CountSteps,
+  contractSchema,
+  defineContract,
+  type ObservationOf,
+  type RealSteps,
+  scalar,
+  stepChannels,
+  type TensorSteps,
+  tensor,
+} from '../../trace/index.ts'
 import { codec, draws, positiveInt } from './_core.ts'
 
 /** What stabilising a pile did. */
@@ -185,6 +198,32 @@ export const sandpileContract: Contract<SandpileState, SandpilePath> = defineCon
   'pile/avalancheDuration': scalar({ description: 'parallel rounds of the last avalanche' }),
 })
 
+/** What {@link sandpileAlgorithm} writes. */
+export interface SandpileChannels {
+  readonly 'pile/grains': RealSteps
+  readonly 'pile/avalancheSize': CountSteps
+  readonly 'pile/avalancheDuration': CountSteps
+  readonly 'pile/board': TensorSteps<'int32'>
+  readonly 'pile/avalanche': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link sandpileAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { sandpileChannels } from 'omai-engine/dynamics/automata'
+ * Object.keys(sandpileChannels).length // => 5
+ * ```
+ */
+export const sandpileChannels: ChannelTable<SandpileChannels> = {
+  'pile/grains': stepChannels.real(sandpileContract['pile/grains'].description),
+  'pile/avalancheSize': stepChannels.integer(sandpileContract['pile/avalancheSize'].description),
+  'pile/avalancheDuration': stepChannels.integer(sandpileContract['pile/avalancheDuration'].description),
+  'pile/board': stepChannels.int32(sandpileContract['pile/board'].description, 'height', 'width'),
+  'pile/avalanche': stepChannels.int32(sandpileContract['pile/avalanche'].description, 'height', 'width'),
+}
+
 /**
  * The sandpile as a traced algorithm: one grain dropped per step, then stabilised; the avalanche's size (topplings),
  * duration (parallel rounds) and the sites it reached are on the tape. Grains are conserved: `grains` equals the sum of
@@ -248,7 +287,7 @@ export function sandpileAlgorithm(options: SandpileOptions = {}): Algorithm<Sand
         avalanche: Uint8Array.from(r.topplings, (t) => (t > 0 ? 1 : 0)),
       }
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<SandpileChannels> => ({
       metrics: {
         'pile/grains': s.grains,
         'pile/avalancheSize': s.size,

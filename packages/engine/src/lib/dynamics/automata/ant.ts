@@ -9,12 +9,21 @@
 import { OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   contractSchema,
   defineContract,
   event,
+  type ObservationOf,
+  type RealSteps,
+  type Stepped,
   scalar,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
 } from '../../trace/index.ts'
 import { codec, draws, mod, positiveInt } from './_core.ts'
 
@@ -93,6 +102,35 @@ export function highwayDetected(track: readonly number[], repeats = 3): [number,
     if (e[0] !== last[0] || e[1] !== last[1]) return undefined
   }
   return last
+}
+
+/** One record of the `ant/highway` channel. */
+export type HighwayFound = { readonly move: number }
+
+/** What {@link langtonsAnt} writes. */
+export interface LangtonsAntChannels {
+  readonly 'ant/heading': RealSteps
+  readonly 'ant/blackCells': CountSteps
+  readonly 'ant/board': TensorSteps<'int32'>
+  readonly 'ant/position': TensorSteps<'int32'>
+  readonly 'ant/highway': Stepped<readonly HighwayFound[]>
+}
+
+/**
+ * The channels of {@link langtonsAnt}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { langtonsAntChannels } from 'omai-engine/dynamics/automata'
+ * Object.keys(langtonsAntChannels).length // => 5
+ * ```
+ */
+export const langtonsAntChannels: ChannelTable<LangtonsAntChannels> = {
+  'ant/heading': stepChannels.real(antContract['ant/heading'].description),
+  'ant/blackCells': stepChannels.integer(antContract['ant/blackCells'].description),
+  'ant/board': stepChannels.int32(antContract['ant/board'].description, 'height', 'width'),
+  'ant/position': stepChannel(antContract['ant/position'].description, valueTypes.int32(['ants', 3])),
+  'ant/highway': stepChannel(antContract['ant/highway'].description, valueTypes.record({ move: valueTypes.integer() })),
 }
 
 /**
@@ -192,7 +230,7 @@ export function langtonsAnt(options: AntOptions = {}): Algorithm<AntState, AntPa
       }
       return { cells, ants, moves, unwrapped: [ux, uy], track, highwayAt }
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<LangtonsAntChannels> => {
       let black = 0
       for (const c of s.cells) if (c !== 0) black++
       return {

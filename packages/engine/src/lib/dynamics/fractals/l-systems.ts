@@ -10,14 +10,22 @@ import { type Json, OmaiError } from '../../base/index.ts'
 import { foldIn, key as keyOf } from '../../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   contractSchema,
   defineContract,
   derived,
+  type ObservationOf,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
 } from '../../trace/index.ts'
 import { draws } from '../automata/_core.ts'
 import { boxCountingDimension } from './box-counting.ts'
@@ -255,6 +263,30 @@ export const lSystemContract: Contract<LSystemState, LSystemPath> = defineContra
   }),
 })
 
+/** What {@link lSystemAlgorithm} writes. */
+export interface LSystemChannels {
+  readonly 'generation/n': CountSteps
+  readonly 'generation/length': CountSteps
+  readonly 'curve/dimension': RealSteps
+  readonly 'generation/curve': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link lSystemAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lSystemChannels } from 'omai-engine/dynamics/fractals'
+ * Object.keys(lSystemChannels).length // => 4
+ * ```
+ */
+export const lSystemChannels: ChannelTable<LSystemChannels> = {
+  'generation/n': stepChannels.integer(lSystemContract['generation/n'].description),
+  'generation/length': stepChannels.integer(lSystemContract['generation/length'].description),
+  'curve/dimension': stepChannels.real(lSystemContract['curve/dimension'].description),
+  'generation/curve': stepChannel(lSystemContract['generation/curve'].description, valueTypes.float64(['segments', 4])),
+}
+
 /**
  * An L-system as a traced algorithm: one generation of rewriting per step, the string's length and the turtle's curve
  * (unit steps) on the tape, and the box-counting dimension of the curve's vertices once there are enough. Stochastic
@@ -296,7 +328,7 @@ export function lSystemAlgorithm(options: LSystemOptions = {}): Algorithm<LSyste
         )
       return { text, generation: s.generation + 1 }
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<LSystemChannels> => {
       const t = turtle(s.text, system.angle, system.draw === undefined ? {} : { draw: system.draw })
       let dimension = Number.NaN
       if (t.segments.length >= 4 * 64) {

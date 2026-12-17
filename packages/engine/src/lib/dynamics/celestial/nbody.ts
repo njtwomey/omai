@@ -10,15 +10,22 @@ import { type Json, OmaiError } from '../../base/index.ts'
 import { add, expandDims, mul, pow, sub, sum, type TensorLike, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
   event,
+  type RealSteps,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
   withContract,
 } from '../../trace/index.ts'
 import { floatState, fromNumbers, numbersOf } from '../ode/_vec.ts'
@@ -309,6 +316,46 @@ export interface NBodyRunOptions {
 }
 
 const norm = (v: readonly number[]): number => Math.hypot(...v)
+
+/** One record of the `bodies/close` channel. */
+export type CloseEncounter = { readonly i: number; readonly j: number; readonly distance: number }
+
+/** What {@link nBodyAlgorithm} writes. */
+export interface NBodyChannels {
+  readonly 'bodies/t': RealSteps
+  readonly 'bodies/energy': RealSteps
+  readonly 'bodies/energyDrift': RealSteps
+  readonly 'bodies/angularMomentum': RealSteps
+  readonly 'bodies/momentum': RealSteps
+  readonly 'bodies/minSeparation': RealSteps
+  readonly 'bodies/positions': TensorSteps<'float64'>
+  readonly 'bodies/momenta': TensorSteps<'float64'>
+  readonly 'bodies/close': Stepped<readonly CloseEncounter[]>
+}
+
+/**
+ * The channels of {@link nBodyAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { nBodyChannels } from 'omai-engine/dynamics/celestial'
+ * Object.keys(nBodyChannels).length // => 9
+ * ```
+ */
+export const nBodyChannels: ChannelTable<NBodyChannels> = {
+  'bodies/t': stepChannels.real(nBodyContract['bodies/t'].description),
+  'bodies/energy': stepChannels.real(nBodyContract['bodies/energy'].description),
+  'bodies/energyDrift': stepChannels.real(nBodyContract['bodies/energyDrift'].description, 'lower'),
+  'bodies/angularMomentum': stepChannels.real(nBodyContract['bodies/angularMomentum'].description),
+  'bodies/momentum': stepChannels.real(nBodyContract['bodies/momentum'].description),
+  'bodies/minSeparation': stepChannels.real(nBodyContract['bodies/minSeparation'].description),
+  'bodies/positions': stepChannels.float64(nBodyContract['bodies/positions'].description, 'n', 'dim'),
+  'bodies/momenta': stepChannels.float64(nBodyContract['bodies/momenta'].description, 'n', 'dim'),
+  'bodies/close': stepChannel(
+    nBodyContract['bodies/close'].description,
+    valueTypes.record({ i: valueTypes.integer(), j: valueTypes.integer(), distance: valueTypes.real() }),
+  ),
+}
 
 /**
  * An n-body integration as a stepped algorithm: one step of the chosen integrator per algorithm step, logging time,

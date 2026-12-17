@@ -10,14 +10,19 @@ import { type CsrMatrix, fromCoo } from '../../numerics/sparse/index.ts'
 import { fromStorage, type Tensor } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../../trace/index.ts'
@@ -370,6 +375,32 @@ export const heatFemContract: Contract<HeatFemState, HeatFemPath> = defineContra
   'pde/norm': scalar({ description: 'the l2 norm of the nodal values' }),
 })
 
+/** What {@link heatFemAlgorithm} writes. */
+export interface HeatFemChannels {
+  readonly t: RealSteps
+  readonly 'pde/t': RealSteps
+  readonly 'pde/norm': RealSteps
+  readonly u: TensorSteps<'float64'>
+  readonly 'pde/u': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link heatFemAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { heatFemChannels } from 'omai-engine/dynamics/pde'
+ * Object.keys(heatFemChannels) // => ['t', 'pde/t', 'pde/norm', 'u', 'pde/u']
+ * ```
+ */
+export const heatFemChannels: ChannelTable<HeatFemChannels> = {
+  t: stepChannels.real('time'),
+  'pde/t': stepChannels.real(heatFemContract['pde/t'].description),
+  'pde/norm': stepChannels.real(heatFemContract['pde/norm'].description),
+  u: stepChannels.float64('nodal values', 'node'),
+  'pde/u': stepChannels.float64(heatFemContract['pde/u'].description, 'node'),
+}
+
 /**
  * The finite-element heat problem M u_t + K u = F as a steppable algorithm, by the theta method: (M + theta dt K) u^{n+1} =
  * (M - (1 - theta) dt K) u^n + dt F, with Dirichlet boundary values; the matrix is factorised once.
@@ -432,8 +463,8 @@ export function heatFemAlgorithm(
     config: { dt, theta, tEnd: options.tEnd, steps },
     schema: withContract(
       channels({
-        metrics: { t: { description: 'time' } },
-        tensors: { u: { role: 'state', description: 'nodal values', shape: ['node'] } },
+        metrics: { t: { description: heatFemChannels.t.description } },
+        tensors: { u: { role: 'state', description: heatFemChannels.u.description, shape: ['node'] } },
       }),
       heatFemContract,
     ),
@@ -458,7 +489,10 @@ export function heatFemAlgorithm(
     },
     done: (s) => divergedIfNotFinite(s.u) ?? (s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the end time ${options.tEnd} was reached` : undefined),
-    observe: (s) => ({ metrics: { t: s.t }, tensors: { u: { role: 'state', value: s.u } } }),
+    observe: (s): ObservationOf<HeatFemChannels> => ({
+      metrics: { t: s.t },
+      tensors: { u: { role: 'state', value: s.u } },
+    }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as HeatFemState,
   }

@@ -9,12 +9,21 @@
 import { maxOf, OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   contractSchema,
   defineContract,
   event,
+  type ObservationOf,
+  type RealSteps,
+  type Stepped,
   scalar,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
 } from '../../trace/index.ts'
 import { codec, draws, hashBoard, mod, positiveInt, unit } from './_core.ts'
 
@@ -303,6 +312,40 @@ function population(cells: Uint8Array): number {
   return n
 }
 
+/** One record of the `life/stabilised` channel. */
+export type LifeStabilised = { readonly period: number; readonly generation: number }
+
+/** What {@link lifeAutomaton} writes. */
+export interface LifeAutomatonChannels {
+  readonly 'life/population': RealSteps
+  readonly 'life/births': CountSteps
+  readonly 'life/deaths': CountSteps
+  readonly 'life/period': CountSteps
+  readonly 'life/board': TensorSteps<'int32'>
+  readonly 'life/stabilised': Stepped<readonly LifeStabilised[]>
+}
+
+/**
+ * The channels of {@link lifeAutomaton}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lifeAutomatonChannels } from 'omai-engine/dynamics/automata'
+ * Object.keys(lifeAutomatonChannels).length // => 6
+ * ```
+ */
+export const lifeAutomatonChannels: ChannelTable<LifeAutomatonChannels> = {
+  'life/population': stepChannels.real(lifeContract['life/population'].description),
+  'life/births': stepChannels.integer(lifeContract['life/births'].description),
+  'life/deaths': stepChannels.integer(lifeContract['life/deaths'].description),
+  'life/period': stepChannels.integer(lifeContract['life/period'].description),
+  'life/board': stepChannels.int32(lifeContract['life/board'].description, 'height', 'width'),
+  'life/stabilised': stepChannel(
+    lifeContract['life/stabilised'].description,
+    valueTypes.record({ period: valueTypes.integer(), generation: valueTypes.integer() }),
+  ),
+}
+
 /**
  * A life-like cellular automaton as a traced algorithm: one generation per step, the board, population, births and
  * deaths on the tape, and `life/stabilised` fired (with the period) the first time a board comes round again within the
@@ -379,7 +422,7 @@ export function lifeAutomaton(options: LifeOptions = {}): Algorithm<LifeState, L
         period: found,
       }
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<LifeAutomatonChannels> => ({
       metrics: {
         'life/population': population(s.cells),
         'life/births': s.births,

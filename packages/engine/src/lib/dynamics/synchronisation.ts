@@ -28,10 +28,14 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type RealSteps,
   scalar,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
   withContract,
 } from '../trace/index.ts'
@@ -273,6 +277,32 @@ export interface KuramotoRunOptions {
 }
 
 const wrap = (x: number): number => x - 2 * Math.PI * Math.round(x / (2 * Math.PI))
+
+/** What {@link kuramotoAlgorithm} writes. */
+export interface KuramotoChannels {
+  readonly 'oscillators/t': RealSteps
+  readonly 'oscillators/order': RealSteps
+  readonly 'oscillators/meanPhase': RealSteps
+  readonly 'oscillators/locked': RealSteps
+  readonly 'oscillators/phases': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link kuramotoAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { kuramotoChannels } from 'omai-engine/dynamics'
+ * Object.keys(kuramotoChannels).length // => 5
+ * ```
+ */
+export const kuramotoChannels: ChannelTable<KuramotoChannels> = {
+  'oscillators/t': stepChannels.real(kuramotoContract['oscillators/t'].description),
+  'oscillators/order': stepChannels.real(kuramotoContract['oscillators/order'].description),
+  'oscillators/meanPhase': stepChannels.real(kuramotoContract['oscillators/meanPhase'].description),
+  'oscillators/locked': stepChannels.real(kuramotoContract['oscillators/locked'].description),
+  'oscillators/phases': stepChannels.float64(kuramotoContract['oscillators/phases'].description, 'n'),
+}
 
 /**
  * Kuramoto oscillators as a stepped algorithm (fixed-step Runge-Kutta on plain numbers, so the state serialises),

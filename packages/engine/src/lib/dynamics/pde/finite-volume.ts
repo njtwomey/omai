@@ -8,13 +8,18 @@ import { OmaiError } from '../../base/index.ts'
 import { fromStorage, type Tensor } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../../trace/index.ts'
@@ -173,6 +178,38 @@ function totalVariation(u: Float64Array, periodic: boolean): number {
   return s
 }
 
+/** What {@link conservationLawAlgorithm} writes. */
+export interface ConservationLawChannels {
+  readonly t: RealSteps
+  readonly mass: RealSteps
+  readonly totalVariation: RealSteps
+  readonly 'pde/t': RealSteps
+  readonly 'pde/mass': RealSteps
+  readonly 'pde/total-variation': RealSteps
+  readonly u: TensorSteps<'float64'>
+  readonly 'pde/u': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link conservationLawAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { conservationLawChannels } from 'omai-engine/dynamics/pde'
+ * Object.keys(conservationLawChannels).length // => 8
+ * ```
+ */
+export const conservationLawChannels: ChannelTable<ConservationLawChannels> = {
+  t: stepChannels.real('time'),
+  mass: stepChannels.real('total mass'),
+  totalVariation: stepChannels.real('total variation', 'lower'),
+  'pde/t': stepChannels.real(fvContract['pde/t'].description),
+  'pde/mass': stepChannels.real(fvContract['pde/mass'].description),
+  'pde/total-variation': stepChannels.real(fvContract['pde/total-variation'].description, 'lower'),
+  u: stepChannels.float64('cell averages', 'cell'),
+  'pde/u': stepChannels.float64(fvContract['pde/u'].description, 'cell'),
+}
+
 /**
  * A scalar conservation law u_t + f(u)_x = 0 on [a, b] with N cells by finite volumes, as a steppable algorithm: Godunov's first-order scheme
  * or MUSCL-Hancock (limited linear reconstruction, half-step predictor, Riemann fluxes), periodic or outflow
@@ -261,11 +298,11 @@ export function conservationLawAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          t: { description: 'time' },
-          mass: { description: 'total mass' },
-          totalVariation: { description: 'total variation', direction: 'lower' },
+          t: { description: conservationLawChannels.t.description },
+          mass: { description: conservationLawChannels.mass.description },
+          totalVariation: { description: conservationLawChannels.totalVariation.description, direction: 'lower' },
         },
-        tensors: { u: { role: 'state', description: 'cell averages', shape: ['cell'] } },
+        tensors: { u: { role: 'state', description: conservationLawChannels.u.description, shape: ['cell'] } },
       }),
       fvContract,
     ),
@@ -290,7 +327,7 @@ export function conservationLawAlgorithm(
     },
     done: (s) => (s.failed ? 'diverged' : s.t >= options.tEnd ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the end time ${options.tEnd} was reached` : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<ConservationLawChannels> => ({
       metrics: { t: s.t, mass: s.u.reduce((acc, v) => acc + v * dx, 0), totalVariation: totalVariation(s.u, periodic) },
       tensors: { u: { role: 'state', value: s.u } },
     }),

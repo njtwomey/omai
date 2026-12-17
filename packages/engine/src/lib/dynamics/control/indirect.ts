@@ -12,15 +12,22 @@ import { solve } from '../../numerics/linalg/index.ts'
 import { add, concat, item, mul, neg, sliceAxis, sum, tanh, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   event,
+  type RealSteps,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
   toleranceStop,
+  valueTypes,
   withContract,
 } from '../../trace/index.ts'
 import { floatState, fromNumbers, numbersOf } from '../ode/_vec.ts'
@@ -186,6 +193,44 @@ interface Shot {
   readonly controls: Float64Array
   readonly cost: number
   readonly switches: number[]
+}
+
+/** One record of the `trajectory/switch` channel. */
+export type ControlSwitch = { readonly time: number }
+
+/** What {@link pontryaginAlgorithm} writes. */
+export interface PontryaginChannels {
+  readonly 'shot/horizon': RealSteps
+  readonly 'shot/miss': RealSteps
+  readonly 'shot/cost': RealSteps
+  readonly 'shot/initialCostate': TensorSteps<'float64'>
+  readonly 'trajectory/state': TensorSteps<'float64'>
+  readonly 'trajectory/costate': TensorSteps<'float64'>
+  readonly 'trajectory/control': TensorSteps<'float64'>
+  readonly 'trajectory/switch': Stepped<readonly ControlSwitch[]>
+}
+
+/**
+ * The channels of {@link pontryaginAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pontryaginChannels } from 'omai-engine/dynamics/control'
+ * Object.keys(pontryaginChannels).length // => 8
+ * ```
+ */
+export const pontryaginChannels: ChannelTable<PontryaginChannels> = {
+  'shot/horizon': stepChannels.real(shootingContract['shot/horizon'].description),
+  'shot/miss': stepChannels.real(shootingContract['shot/miss'].description, 'lower'),
+  'shot/cost': stepChannels.real(shootingContract['shot/cost'].description),
+  'shot/initialCostate': stepChannels.float64(shootingContract['shot/initialCostate'].description, 'n'),
+  'trajectory/state': stepChannels.float64(shootingContract['trajectory/state'].description, 'steps', 'n'),
+  'trajectory/costate': stepChannels.float64(shootingContract['trajectory/costate'].description, 'steps', 'n'),
+  'trajectory/control': stepChannels.float64(shootingContract['trajectory/control'].description, 'steps', 'm'),
+  'trajectory/switch': stepChannel(
+    shootingContract['trajectory/switch'].description,
+    valueTypes.record({ time: valueTypes.real() }),
+  ),
 }
 
 /**
