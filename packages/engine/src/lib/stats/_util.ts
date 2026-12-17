@@ -45,6 +45,21 @@ export interface Rows {
   readonly data: Float64Array
 }
 
+/**
+ * A count that a loop works up to (datasets to simulate, resamples per step): a whole number of at least one. A step
+ * of zero or NaN items never advances and a total of NaN or Infinity is never reached; a total of zero answers with a
+ * p-value of 1 or an interval of NaNs.
+ */
+export function checkCount(name: string, what: string, n: number): void {
+  if (!(Number.isInteger(n) && n >= 1))
+    throw new OmaiError('value', `${name}: ${what} must be a positive integer, got ${n}`)
+}
+
+/** As {@link checkCount} for the number of items of one step, where Infinity says all of them at once. */
+export function checkBatch(name: string, batch: number): void {
+  if (batch !== Number.POSITIVE_INFINITY) checkCount(name, 'batch', batch)
+}
+
 /** Read a 2-D input (a 1-D input is one column). */
 export function rowsOf(name: string, x: TensorLike): Rows {
   const t = asTensor(x)
