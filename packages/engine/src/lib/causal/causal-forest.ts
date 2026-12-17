@@ -14,10 +14,14 @@ import { foldIn, key as makeKey, permutation } from '../random/index.ts'
 import { fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
+  type ObservationOf,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -119,6 +123,24 @@ function forestEffect(trees: readonly CausalTreeRecord[], x: TensorLike, d: numb
   return Float64Array.from(num, (v, i) => ((den[i] ?? 0) > 1e-12 ? v / (den[i] ?? 1) : fallback))
 }
 
+/** What {@link causalForestAlgorithm} writes. */
+export interface CausalForestChannels {
+  readonly grown: CountSteps
+}
+
+/**
+ * The channels of {@link causalForestAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { causalForestChannels } from 'omai-engine/causal'
+ * Object.keys(causalForestChannels) // => ['grown']
+ * ```
+ */
+export const causalForestChannels: ChannelTable<CausalForestChannels> = {
+  grown: stepChannels.integer('trees grown so far'),
+}
+
 /**
  * The causal forest as an algorithm that grows one tree per step: the centred outcome and treatment are computed in
  * `init` (cross-fitted when `nuisanceFolds` is at least two), and each step draws a subsample, splits it into a
@@ -142,7 +164,7 @@ function forestEffect(trees: readonly CausalTreeRecord[], x: TensorLike, d: numb
 export function causalForestAlgorithm(
   data: CausalData,
   options: CausalForestOptions = {},
-): Algorithm<CausalForestState> {
+): Algorithm<CausalForestState, keyof CausalForestChannels> {
   const p = prepare(data.x, data.treatment, data.outcome, 'causalForest')
   const total = options.trees ?? 200
   const share = options.subsample ?? 0.5
@@ -164,7 +186,7 @@ export function causalForestAlgorithm(
   return {
     name: 'causal-forest',
     config: { trees: total, subsample: share, honest, minLeaf, maxDepth, n: p.n },
-    schema: channels({ metrics: { grown: { description: 'trees grown so far' } } }),
+    schema: channels({ metrics: { grown: { description: causalForestChannels.grown.description } } }),
     init: () => centre(),
     step: (s, ctx) => {
       if (s.grown >= total) return s
@@ -206,7 +228,7 @@ export function causalForestAlgorithm(
     },
     done: (s) => (s.grown >= total ? 'converged' : undefined),
     reason: () => `all ${total} trees grown`,
-    observe: (s) => ({ metrics: { grown: s.grown } }),
+    observe: (s): ObservationOf<CausalForestChannels> => ({ metrics: { grown: s.grown } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as CausalForestState,
   }

@@ -9,7 +9,15 @@ import { daxpy, ddot, dnrm2 } from '../numerics/linalg/index.ts'
 import { asOperator, type CsrMatrix, type LinearOperator } from '../numerics/sparse/index.ts'
 import { key, normal } from '../random/index.ts'
 import { asTensor, fromStorage, item, primalOf, type TensorLike, type Value } from '../tensor/index.ts'
-import { type Algorithm, divergedIfNotFinite, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  divergedIfNotFinite,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { flatOf } from './_vector.ts'
 import {
   configOf,
@@ -61,6 +69,40 @@ export interface ProximalGradientState extends VectorState {
   readonly trials: number
 }
 
+/** What {@link proximalGradientAlgorithm} writes. */
+export interface ProximalGradientChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly smooth: RealSteps
+  readonly momentum: RealSteps
+  readonly trials: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link proximalGradientAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { proximalGradientChannels } from 'omai-engine/optim'
+ * Object.keys(proximalGradientChannels).length // => 9
+ * ```
+ */
+export const proximalGradientChannels: ChannelTable<ProximalGradientChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  smooth: stepChannels.real('smooth part f(x)'),
+  momentum: stepChannels.real('momentum parameter t_k'),
+  trials: stepChannels.real('backtracking trials in the step'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+}
+
 /**
  * Proximal gradient descent for f(x) + g(x), f smooth (differentiated by autodiff) and g given by its proximal
  * operator: x+ = prox_{t g}(y - t grad f(y)), with backtracking on the quadratic upper bound (Beck and Teboulle 2009)
@@ -86,7 +128,7 @@ export function proximalGradientAlgorithm(
   prox: Prox,
   x0: TensorLike,
   options: ProximalGradientOptions = {},
-): Algorithm<ProximalGradientState> {
+): Algorithm<ProximalGradientState, keyof ProximalGradientChannels> {
   const obj = flatObjective(f, x0)
   const accelerate = options.accelerate ?? false
   const restart = options.restart ?? 'none'
@@ -102,9 +144,9 @@ export function proximalGradientAlgorithm(
     config: configOf({ ...options, accelerate, restart, g: undefined }),
     schema: vectorSchema({
       metrics: {
-        smooth: { description: 'smooth part f(x)' },
-        momentum: { description: 'momentum parameter t_k' },
-        trials: { description: 'backtracking trials in the step' },
+        smooth: { description: proximalGradientChannels.smooth.description },
+        momentum: { description: proximalGradientChannels.momentum.description },
+        trials: { description: proximalGradientChannels.trials.description },
       },
     }),
     init: () => {
@@ -315,6 +357,36 @@ function operatorNorm(op: LinearOperator, iterations = 50): number {
   return Math.sqrt(lambda)
 }
 
+/** What {@link chambollePockAlgorithm} writes. */
+export interface ChambollePockChannels {
+  readonly loss: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly primalResidual: RealSteps
+  readonly dualResidual: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly y: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link chambollePockAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { chambollePockChannels } from 'omai-engine/optim'
+ * Object.keys(chambollePockChannels).length // => 7
+ * ```
+ */
+export const chambollePockChannels: ChannelTable<ChambollePockChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  primalResidual: stepChannels.real('primal residual |(x - x+) / tau - K^T (y - y+)|'),
+  dualResidual: stepChannels.real('dual residual |(y - y+) / sigma - K (x - x+)|', 'lower'),
+  x: stepChannels.float64('current iterate', 'n'),
+  y: stepChannels.float64('dual variable', 'm'),
+}
+
 /**
  * The primal-dual hybrid gradient method of Chambolle and Pock (2011) for min_x F(K x) + G(x):
  * y+ = prox_{sigma F*}(y + sigma K xBar), x+ = prox_{tau G}(x - tau K^T y+), xBar = x+ + theta (x+ - x).
@@ -336,7 +408,7 @@ export function chambollePockAlgorithm(
   problem: PrimalDualProblem,
   x0: TensorLike,
   options: ChambollePockOptions = {},
-): Algorithm<ChambollePockState> {
+): Algorithm<ChambollePockState, keyof ChambollePockChannels> {
   const op = asOperator(problem.K)
   const [m, n] = op.shape
   const rmatvec = op.rmatvec
@@ -365,14 +437,14 @@ export function chambollePockAlgorithm(
     schema: vectorSchema({
       gradient: false,
       metrics: {
-        primalResidual: { description: 'primal residual |(x - x+) / tau - K^T (y - y+)|' },
+        primalResidual: { description: chambollePockChannels.primalResidual.description },
         dualResidual: {
-          description: 'dual residual |(y - y+) / sigma - K (x - x+)|',
+          description: chambollePockChannels.dualResidual.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
       },
-      tensors: { y: { role: 'state', description: 'dual variable', shape: ['m'] } },
+      tensors: { y: { role: 'state', description: chambollePockChannels.y.description, shape: ['m'] } },
     }),
     init: () => {
       const x = flatOf(asTensor(x0))

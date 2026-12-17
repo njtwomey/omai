@@ -34,10 +34,15 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 
@@ -262,6 +267,28 @@ export interface Tv2dState {
   readonly change: number
 }
 
+/** What {@link tv2dAlgorithm} writes. */
+export interface Tv2dChannels {
+  readonly objective: RealSteps
+  readonly change: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link tv2dAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { tv2dChannels } from 'omai-engine/optim'
+ * Object.keys(tv2dChannels) // => ['objective', 'change', 'x']
+ * ```
+ */
+export const tv2dChannels: ChannelTable<Tv2dChannels> = {
+  objective: stepChannels.real('|x - b|^2 / 2 + lambda TV(x) at the current image', 'lower'),
+  change: stepChannels.real('relative change of the image'),
+  x: stepChannels.float64('current image', 'm', 'n'),
+}
+
 /**
  * Two-dimensional total-variation denoising, argmin_X |X - B|_F^2 / 2 + lambda TV(X), by the fast gradient projection
  * method on the dual (Beck and Teboulle 2009), as a traced algorithm. TV uses forward differences with zero beyond the
@@ -278,7 +305,11 @@ export interface Tv2dState {
  * tv2dAlgorithm([[0, 1], [1, 0]], 0.1).name // => 'tv2d'
  * ```
  */
-export function tv2dAlgorithm(b: TensorLike, lambda: number, options: Tv2dOptions = {}): Algorithm<Tv2dState> {
+export function tv2dAlgorithm(
+  b: TensorLike,
+  lambda: number,
+  options: Tv2dOptions = {},
+): Algorithm<Tv2dState, keyof Tv2dChannels> {
   const image = concreteOrThrow(promoteFloat(b)[0] as Value, 'proxTv2d') as Tensor
   if (image.shape.length !== 2) throw new OmaiError('shape', 'proxTv2d: the image must be a matrix')
   const m = image.shape[0] ?? 0
@@ -341,13 +372,13 @@ export function tv2dAlgorithm(b: TensorLike, lambda: number, options: Tv2dOption
     schema: channels({
       metrics: {
         objective: {
-          description: '|x - b|^2 / 2 + lambda TV(x) at the current image',
+          description: tv2dChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        change: { description: 'relative change of the image', quantity: 'change' },
+        change: { description: tv2dChannels.change.description, quantity: 'change' },
       },
-      tensors: { x: { role: 'state', description: 'current image', shape: ['m', 'n'] } },
+      tensors: { x: { role: 'state', description: tv2dChannels.x.description, shape: ['m', 'n'] } },
     }),
     init: () => {
       const p = new Float64Array((m - 1) * n)
@@ -384,7 +415,7 @@ export function tv2dAlgorithm(b: TensorLike, lambda: number, options: Tv2dOption
       status === 'converged'
         ? toleranceStop('relative change of the image below tolerance', st.change, tol)
         : undefined,
-    observe: (st) => ({
+    observe: (st): ObservationOf<Tv2dChannels> => ({
       metrics: { objective: objective(st.x), change: st.change },
       tensors: { x: { role: 'state', value: st.x, shape: [m, n] } },
     }),

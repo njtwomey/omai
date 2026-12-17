@@ -6,7 +6,17 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import {
   baseWorld,
   draw,
@@ -91,6 +101,28 @@ export interface MazeState {
   readonly done: boolean
 }
 
+/** What {@link mazeAlgorithm} writes. */
+export interface MazeChannels {
+  readonly carved: RealSteps
+  readonly remaining: CountSteps
+  readonly walls: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link mazeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mazeChannels } from 'omai-engine/worlds'
+ * Object.keys(mazeChannels) // => ['carved', 'remaining', 'walls']
+ * ```
+ */
+export const mazeChannels: ChannelTable<MazeChannels> = {
+  carved: stepChannels.real('passages opened (walls added, for recursive division)'),
+  remaining: stepChannels.integer('cells not yet in the maze', 'lower'),
+  walls: stepChannels.int32('closed sides of each cell (bit masks)', 'n'),
+}
+
 /**
  * A maze generator as a traced {@link Algorithm}: each step is one move of the algorithm (a carve or backtrack, a
  * frontier pick, an edge considered, a random-walk step, a row, a cell or a chamber divided), so figures can animate
@@ -110,7 +142,7 @@ export interface MazeState {
  * [run.status, bridges(mazeOf(run.state)).length] // => ['converged', 8]
  * ```
  */
-export function mazeAlgorithm(options: MazeOptions = {}): Algorithm<MazeState> {
+export function mazeAlgorithm(options: MazeOptions = {}): Algorithm<MazeState, keyof MazeChannels> {
   const algorithm = options.algorithm ?? 'backtracker'
   const base = baseWorld(options)
   const t = base.topology
@@ -125,10 +157,10 @@ export function mazeAlgorithm(options: MazeOptions = {}): Algorithm<MazeState> {
     config: { algorithm, n: base.n, topology: t.kind, ...(algorithm === 'binaryTree' ? { bias } : {}) } as Json,
     schema: channels({
       metrics: {
-        carved: { description: 'passages opened (walls added, for recursive division)' },
-        remaining: { description: 'cells not yet in the maze', direction: 'lower' },
+        carved: { description: mazeChannels.carved.description },
+        remaining: { description: mazeChannels.remaining.description, direction: 'lower' },
       },
-      tensors: { walls: { role: 'state', description: 'closed sides of each cell (bit masks)', shape: ['n'] } },
+      tensors: { walls: { role: 'state', description: mazeChannels.walls.description, shape: ['n'] } },
       frames: true,
     }),
     init: (key) => initial(base, algorithm, key),

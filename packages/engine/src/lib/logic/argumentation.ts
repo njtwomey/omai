@@ -8,7 +8,17 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 
 /** An argumentation framework: arguments and attacks `[attacker, attacked]`. */
 export interface ArgumentationFramework {
@@ -255,14 +265,44 @@ export interface LabellingState {
   readonly changed: boolean
 }
 
+/** One record of the `round` channel. */
+export type LabellingRound = { readonly in: readonly string[]; readonly out: readonly string[] }
+
+/** What {@link groundedAlgorithm} writes. */
+export interface GroundedChannels {
+  readonly in: CountSteps
+  readonly out: CountSteps
+  readonly undecided: CountSteps
+  readonly round: Stepped<readonly LabellingRound[]>
+}
+
+/**
+ * The channels of {@link groundedAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { groundedChannels } from 'omai-engine/logic'
+ * Object.keys(groundedChannels) // => ['in', 'out', 'undecided', 'round']
+ * ```
+ */
+export const groundedChannels: ChannelTable<GroundedChannels> = {
+  in: stepChannels.integer('arguments labelled in'),
+  out: stepChannels.integer('arguments labelled out'),
+  undecided: stepChannels.integer('arguments still undecided'),
+  round: stepChannel(
+    'the arguments labelled in this round',
+    valueTypes.record({ in: valueTypes.list(valueTypes.text()), out: valueTypes.list(valueTypes.text()) }),
+  ),
+}
+
 const LABELLING_SCHEMA: TraceSchema = channels({
   metrics: {
-    in: { description: 'arguments labelled in' },
-    out: { description: 'arguments labelled out' },
-    undecided: { description: 'arguments still undecided' },
+    in: { description: groundedChannels.in.description },
+    out: { description: groundedChannels.out.description },
+    undecided: { description: groundedChannels.undecided.description },
   },
   messages: {
-    round: { description: 'the arguments labelled in this round', payload: { in: 'newly in', out: 'newly out' } },
+    round: { description: groundedChannels.round.description, payload: { in: 'newly in', out: 'newly out' } },
   },
 })
 
@@ -280,7 +320,7 @@ const LABELLING_SCHEMA: TraceSchema = channels({
  * groundedAlgorithm(framework(['a'], [])).name // => 'grounded-labelling'
  * ```
  */
-export function groundedAlgorithm(f: ArgumentationFramework): Algorithm<LabellingState> {
+export function groundedAlgorithm(f: ArgumentationFramework): Algorithm<LabellingState, keyof GroundedChannels> {
   const last: { in: string[]; out: string[] } = { in: [], out: [] }
   return {
     name: 'grounded-labelling',

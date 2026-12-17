@@ -11,7 +11,16 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { bestStump, sortedRows } from '../ensembles/index.ts'
 import { image } from '../signal/index.ts'
 import { type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+} from '../trace/index.ts'
 import { greyOf } from './_image.ts'
 import { nms } from './boxes.ts'
 
@@ -228,6 +237,28 @@ const voteOf = (weak: readonly WeakClassifier[], value: (f: HaarFeature) => numb
   return s
 }
 
+/** What {@link adaBoostAlgorithm} writes. */
+export interface AdaBoostChannels {
+  readonly error: RealSteps
+  readonly trainingError: RealSteps
+  readonly alpha: RealSteps
+}
+
+/**
+ * The channels of {@link adaBoostAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { adaBoostChannels } from 'omai-engine/vision'
+ * Object.keys(adaBoostChannels) // => ['error', 'trainingError', 'alpha']
+ * ```
+ */
+export const adaBoostChannels: ChannelTable<AdaBoostChannels> = {
+  error: stepChannels.real('weighted error of the chosen stump', 'lower'),
+  trainingError: stepChannels.real('training error of the strong classifier', 'lower'),
+  alpha: stepChannels.real('vote of the chosen stump'),
+}
+
 /**
  * Discrete AdaBoost over Haar-feature decision stumps (Viola and Jones 2001) as an algorithm: positive and negative
  * weights start at 1 / 2m and 1 / 2l; each step normalises them, picks the stump of least weighted error over the pool
@@ -253,7 +284,7 @@ export function adaBoostAlgorithm(
   positives: readonly TensorLike[],
   negatives: readonly TensorLike[],
   options: AdaBoostOptions = {},
-): Algorithm<AdaBoostState> {
+): Algorithm<AdaBoostState, keyof AdaBoostChannels> {
   if (positives.length === 0 || negatives.length === 0)
     throw new OmaiError('value', 'adaBoostAlgorithm: positives and negatives are needed')
   const windows = [...positives, ...negatives].map(windowOf)
@@ -283,9 +314,9 @@ export function adaBoostAlgorithm(
     config: { positives: m, negatives: n - m, features: pool.length } as Json,
     schema: channels({
       metrics: {
-        error: { description: 'weighted error of the chosen stump', direction: 'lower' },
-        trainingError: { description: 'training error of the strong classifier', direction: 'lower' },
-        alpha: { description: 'vote of the chosen stump' },
+        error: { description: adaBoostChannels.error.description, direction: 'lower' },
+        trainingError: { description: adaBoostChannels.trainingError.description, direction: 'lower' },
+        alpha: { description: adaBoostChannels.alpha.description },
       },
     }),
     init: () => ({
@@ -318,7 +349,7 @@ export function adaBoostAlgorithm(
     },
     done: (s) => (s.weak.length > 0 && s.error <= 1e-12 ? 'converged' : undefined),
     reason: (_s, _t, status) => (status === 'converged' ? 'the chosen stump has no weighted error' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<AdaBoostChannels> => {
       const stump = s.weak.at(-1)
       // Before the first round there is no stump, so no error of one and no vote.
       return {

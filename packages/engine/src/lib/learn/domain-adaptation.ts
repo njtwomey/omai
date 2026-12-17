@@ -39,13 +39,17 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   withContract,
 } from '../trace/index.ts'
 import { classifierDensityRatio } from './density-ratio.ts'
@@ -171,6 +175,34 @@ export function dannSchedule(progress: number, steepness = 10): number {
 
 const DEFAULT_BANDWIDTHS: readonly number[] = [0.5, 1, 2]
 
+/** What {@link domainAdaptationAlgorithm} writes. */
+export interface DomainAdaptationChannels {
+  readonly loss: RealSteps
+  readonly sourceLoss: RealSteps
+  readonly 'adapt/loss': RealSteps
+  readonly 'adapt/sourceLoss': RealSteps
+  readonly 'adapt/alignment': RealSteps
+  readonly 'adapt/lambda': RealSteps
+}
+
+/**
+ * The channels of {@link domainAdaptationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { domainAdaptationChannels } from 'omai-engine/learn'
+ * Object.keys(domainAdaptationChannels).length // => 6
+ * ```
+ */
+export const domainAdaptationChannels: ChannelTable<DomainAdaptationChannels> = {
+  loss: stepChannels.real('the objective: source cross-entropy plus the weighted alignment', 'lower'),
+  sourceLoss: stepChannels.real('the cross-entropy on the labelled source rows', 'lower'),
+  'adapt/loss': stepChannels.real(domainAdaptationContract['adapt/loss'].description, 'lower'),
+  'adapt/sourceLoss': stepChannels.real(domainAdaptationContract['adapt/sourceLoss'].description, 'lower'),
+  'adapt/alignment': stepChannels.real(domainAdaptationContract['adapt/alignment'].description),
+  'adapt/lambda': stepChannels.real(domainAdaptationContract['adapt/lambda'].description),
+}
+
 /**
  * Domain adaptation as an algorithm: one optimiser step on the source cross-entropy plus the method's alignment term per
  * step, with the source and target inputs full batch for the cross-entropy and minibatches of `batchSize` per domain for
@@ -201,7 +233,7 @@ const DEFAULT_BANDWIDTHS: readonly number[] = [0.5, 1, 2]
  */
 export function domainAdaptationAlgorithm(
   options: DomainAdaptationOptions,
-): Algorithm<DomainAdaptationState, DomainAdaptationPath> {
+): Algorithm<DomainAdaptationState, keyof DomainAdaptationChannels> {
   const who = 'domainAdaptationAlgorithm'
   const { extractor, head, method } = options
   if (!(options.steps >= 1)) throw new OmaiError('value', `${who}: needs at least one step`)
@@ -259,8 +291,8 @@ export function domainAdaptationAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          loss: { description: 'the objective: source cross-entropy plus the weighted alignment', direction: 'lower' },
-          sourceLoss: { description: 'the cross-entropy on the labelled source rows', direction: 'lower' },
+          loss: { description: domainAdaptationChannels.loss.description, direction: 'lower' },
+          sourceLoss: { description: domainAdaptationChannels.sourceLoss.description, direction: 'lower' },
         },
       }),
       domainAdaptationContract,
@@ -330,7 +362,7 @@ export function domainAdaptationAlgorithm(
     done: (s) => (s.step >= options.steps ? 'completed' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as DomainAdaptationState,
-    observe: (s) => {
+    observe: (s): ObservationOf<DomainAdaptationChannels> => {
       const last = s.history[s.history.length - 1]
       return { metrics: last === undefined ? {} : { loss: last.loss, sourceLoss: last.sourceLoss } }
     },

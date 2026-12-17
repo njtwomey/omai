@@ -8,7 +8,20 @@
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { Generator, type Key } from '../random/index.ts'
 import { type Space, type SpaceValue, sample, neighbours as spaceNeighbours } from '../space/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 import { type SearchRunOptions, type StateKey, stateKeyOf } from './problem.ts'
 
 /**
@@ -252,6 +265,33 @@ function hillConfig(options: HillClimbingOptions): {
   return { variant, sideways, tries }
 }
 
+/** One record of the `move` channel. */
+export type CandidateMove = { readonly value: number; readonly accepted: boolean }
+
+/** What {@link hillClimbingAlgorithm}, {@link tabuSearchAlgorithm} and {@link lateAcceptanceAlgorithm} write. */
+export interface LocalSearchChannels {
+  readonly value: RealSteps
+  readonly best: RealSteps
+  readonly evaluations: RealSteps
+  readonly move: Stepped<readonly CandidateMove[]>
+}
+
+/**
+ * The channels of {@link hillClimbingAlgorithm}, {@link tabuSearchAlgorithm} and {@link lateAcceptanceAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { localSearchChannels } from 'omai-engine/search'
+ * Object.keys(localSearchChannels) // => ['value', 'best', 'evaluations', 'move']
+ * ```
+ */
+export const localSearchChannels: ChannelTable<LocalSearchChannels> = {
+  value: stepChannels.real('value of the current state', 'higher'),
+  best: stepChannels.real('best value so far', 'higher'),
+  evaluations: stepChannels.real('value evaluations so far'),
+  move: stepChannel('a candidate move', valueTypes.record({ value: valueTypes.real(), accepted: valueTypes.flag() })),
+}
+
 /**
  * Hill climbing as a traced algorithm (AIMA figure 4.2, aima-python's `hill_climbing`): move to a better neighbour
  * until none is better, optionally taking a limited number of sideways moves across plateaus. Each step makes one move.
@@ -271,7 +311,7 @@ function hillConfig(options: HillClimbingOptions): {
 export function hillClimbingAlgorithm<S>(
   problem: LocalSearchProblem<S>,
   options: HillClimbingOptions = {},
-): Algorithm<LocalSearchState<S>> {
+): Algorithm<LocalSearchState<S>, keyof LocalSearchChannels> {
   const { variant, sideways, tries } = hillConfig(options)
   return localAlgorithm(
     'hill-climbing',
@@ -350,6 +390,26 @@ export interface RestartState<S> {
   readonly evaluations: number
 }
 
+/** What {@link randomRestartHillClimbingAlgorithm} writes. */
+export interface RandomRestartHillClimbingChannels {
+  readonly best: RealSteps
+  readonly restarts: CountSteps
+}
+
+/**
+ * The channels of {@link randomRestartHillClimbingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { randomRestartHillClimbingChannels } from 'omai-engine/search'
+ * Object.keys(randomRestartHillClimbingChannels) // => ['best', 'restarts']
+ * ```
+ */
+export const randomRestartHillClimbingChannels: ChannelTable<RandomRestartHillClimbingChannels> = {
+  best: stepChannels.real('best value over restarts', 'higher'),
+  restarts: stepChannels.integer('restarts so far'),
+}
+
 /**
  * Random-restart hill climbing as a traced algorithm (AIMA 4.1.1): each step runs a whole hill climb from a fresh
  * random state as a child run, keeping the best, until a climb reaches a goal.
@@ -370,7 +430,7 @@ export interface RestartState<S> {
 export function randomRestartHillClimbingAlgorithm<S>(
   problem: LocalSearchProblem<S>,
   options: HillClimbingOptions = {},
-): Algorithm<RestartState<S>> {
+): Algorithm<RestartState<S>, keyof RandomRestartHillClimbingChannels> {
   const random = problem.random
   if (random === undefined) throw new OmaiError('value', 'randomRestartHillClimbing: the problem needs random')
   const {
@@ -388,8 +448,8 @@ export function randomRestartHillClimbingAlgorithm<S>(
     config: { ...hillConfig(options), maxIterations },
     schema: channels({
       metrics: {
-        best: { description: 'best value over restarts', direction: 'higher' },
-        restarts: { description: 'restarts so far' },
+        best: { description: randomRestartHillClimbingChannels.best.description, direction: 'higher' },
+        restarts: { description: randomRestartHillClimbingChannels.restarts.description },
       },
     }),
     init: () => ({ restarts: 0, best: null, evaluations: 0 }),
@@ -417,7 +477,9 @@ export function randomRestartHillClimbingAlgorithm<S>(
       return s.best !== null && Number.isNaN(s.best.value) ? 'diverged' : undefined
     },
     reason: (_s, _t, status) => (status === 'diverged' ? UNDEFINED_VALUE : undefined),
-    observe: (s) => ({ metrics: { ...(s.best === null ? {} : { best: s.best.value }), restarts: s.restarts } }),
+    observe: (s): ObservationOf<RandomRestartHillClimbingChannels> => ({
+      metrics: { ...(s.best === null ? {} : { best: s.best.value }), restarts: s.restarts },
+    }),
   }
 }
 
@@ -520,6 +582,32 @@ export function logarithmicSchedule(c: number, limit = 10_000): CoolingSchedule 
   return (t) => (t < limit ? c / Math.log(t + 2) : 0)
 }
 
+/** What {@link simulatedAnnealingAlgorithm} writes. */
+export interface SimulatedAnnealingChannels {
+  readonly value: RealSteps
+  readonly best: RealSteps
+  readonly evaluations: RealSteps
+  readonly temperature: RealSteps
+  readonly move: Stepped<readonly CandidateMove[]>
+}
+
+/**
+ * The channels of {@link simulatedAnnealingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { simulatedAnnealingChannels } from 'omai-engine/search'
+ * Object.keys(simulatedAnnealingChannels) // => ['value', 'best', 'evaluations', 'temperature', 'move']
+ * ```
+ */
+export const simulatedAnnealingChannels: ChannelTable<SimulatedAnnealingChannels> = {
+  value: stepChannels.real('value of the current state', 'higher'),
+  best: stepChannels.real('best value so far', 'higher'),
+  evaluations: stepChannels.real('value evaluations so far'),
+  temperature: stepChannels.real('annealing temperature'),
+  move: stepChannel('a candidate move', valueTypes.record({ value: valueTypes.real(), accepted: valueTypes.flag() })),
+}
+
 /**
  * Simulated annealing as a traced algorithm (AIMA figure 4.5, aima-python's `simulated_annealing`): at temperature
  * T(t) pick a random neighbour, take it if it is better, else with probability exp(delta / T); stop when T reaches 0.
@@ -539,7 +627,7 @@ export function logarithmicSchedule(c: number, limit = 10_000): CoolingSchedule 
 export function simulatedAnnealingAlgorithm<S>(
   problem: LocalSearchProblem<S>,
   options: { readonly schedule?: CoolingSchedule } = {},
-): Algorithm<LocalSearchState<S>> {
+): Algorithm<LocalSearchState<S>, keyof SimulatedAnnealingChannels> {
   const schedule = options.schedule ?? exponentialSchedule()
   return localAlgorithm(
     'simulated-annealing',
@@ -610,7 +698,7 @@ export function simulatedAnnealing<S>(
 export function tabuSearchAlgorithm<S>(
   problem: LocalSearchProblem<S>,
   options: { readonly tenure?: number; readonly aspiration?: boolean } = {},
-): Algorithm<LocalSearchState<S>> {
+): Algorithm<LocalSearchState<S>, keyof LocalSearchChannels> {
   const tenure = options.tenure ?? 10
   const aspiration = options.aspiration ?? true
   const key = stateKeyOf(problem)
@@ -680,6 +768,26 @@ export interface BeamState<S> {
   readonly status: 'running' | LocalStatus
 }
 
+/** What {@link localBeamSearchAlgorithm} writes. */
+export interface LocalBeamSearchChannels {
+  readonly best: RealSteps
+  readonly evaluations: CountSteps
+}
+
+/**
+ * The channels of {@link localBeamSearchAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { localBeamSearchChannels } from 'omai-engine/search'
+ * Object.keys(localBeamSearchChannels) // => ['best', 'evaluations']
+ * ```
+ */
+export const localBeamSearchChannels: ChannelTable<LocalBeamSearchChannels> = {
+  best: stepChannels.real('best value so far', 'higher'),
+  evaluations: stepChannels.integer('evaluations'),
+}
+
 /**
  * Local beam search as a traced algorithm (AIMA 4.1.3): hold k states; each step pools all their neighbours and keeps
  * the k best (or, stochastically, k drawn with probability proportional to exp(value / temperature)). Stops at a goal
@@ -701,7 +809,7 @@ export interface BeamState<S> {
 export function localBeamSearchAlgorithm<S>(
   problem: LocalSearchProblem<S>,
   options: { readonly k?: number; readonly stochastic?: boolean; readonly temperature?: number } = {},
-): Algorithm<BeamState<S>> {
+): Algorithm<BeamState<S>, keyof LocalBeamSearchChannels> {
   const k = options.k ?? 4
   if (!(Number.isInteger(k) && k >= 1))
     throw new OmaiError('value', `localBeamSearch: k ${k} must be a positive integer`)
@@ -713,8 +821,8 @@ export function localBeamSearchAlgorithm<S>(
     config: { k, stochastic: options.stochastic ?? false },
     schema: channels({
       metrics: {
-        best: { description: 'best value so far', direction: 'higher' },
-        evaluations: { description: 'evaluations' },
+        best: { description: localBeamSearchChannels.best.description, direction: 'higher' },
+        evaluations: { description: localBeamSearchChannels.evaluations.description },
       },
     }),
     init: (rootKey) => {
@@ -801,7 +909,9 @@ export function localBeamSearchAlgorithm<S>(
       if (status === 'diverged') return UNDEFINED_VALUE
       return status === 'stopped' ? 'no neighbour of the beam is better than the best state found' : undefined
     },
-    observe: (s) => ({ metrics: { best: s.bestValue, evaluations: s.evaluations } }),
+    observe: (s): ObservationOf<LocalBeamSearchChannels> => ({
+      metrics: { best: s.bestValue, evaluations: s.evaluations },
+    }),
   }
 }
 
@@ -866,7 +976,7 @@ export function localBeamSearch<S>(
 export function lateAcceptanceAlgorithm<S>(
   problem: LocalSearchProblem<S>,
   options: { readonly length?: number } = {},
-): Algorithm<LocalSearchState<S>> {
+): Algorithm<LocalSearchState<S>, keyof LocalSearchChannels> {
   const length = options.length ?? 50
   if (!(Number.isInteger(length) && length >= 1)) {
     throw new OmaiError('value', `lateAcceptance: length ${length} must be a positive integer`)

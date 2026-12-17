@@ -18,6 +18,7 @@ import {
 } from '../../space/index.ts'
 import type { TensorLike } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
 import {
   type EigenIterationOptions,
   type EigenIterationPath,
@@ -111,6 +112,35 @@ export const eigenIterations: OptionTable<EigenIterationMethod, EigenIterationPr
   },
 )
 
+/** What {@link eigenIteration} writes. */
+export interface EigenIterationChannels {
+  readonly 'eig/value': RealSteps
+  readonly 'eig/residual': RealSteps
+  readonly 'eig/angle': RealSteps
+  readonly 'eig/change': RealSteps
+  readonly 'eig/vector': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link eigenIteration}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { eigenIterationChannels } from 'omai-engine/numerics/linalg'
+ * Object.keys(eigenIterationChannels).length // => 5
+ * ```
+ */
+export const eigenIterationChannels: ChannelTable<EigenIterationChannels> = {
+  'eig/value': stepChannels.real('the eigenvalue estimate (the Rayleigh quotient of the vector)'),
+  'eig/residual': stepChannels.real('the norm of A x - value x', 'lower'),
+  'eig/angle': stepChannels.real('the angle between this iterate and the last, in radians', 'lower'),
+  'eig/change': stepChannels.real(
+    'the change of the eigenvalue estimate relative to max(1, |value|), which the stop test reads',
+    'lower',
+  ),
+  'eig/vector': stepChannels.float64('the current unit vector', 'n'),
+}
+
 /**
  * The steppable algorithm a configuration of the `eigenIterations` slot builds for a matrix.
  *
@@ -129,6 +159,6 @@ export const eigenIterations: OptionTable<EigenIterationMethod, EigenIterationPr
 export function eigenIteration(
   config: SpaceValue,
   problem: EigenProblem,
-): Algorithm<EigenIterationState, EigenIterationPath> {
+): Algorithm<EigenIterationState, keyof EigenIterationChannels> {
   return eigenIterations.make(config)(problem)
 }

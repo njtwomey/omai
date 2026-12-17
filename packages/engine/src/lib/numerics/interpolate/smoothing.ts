@@ -21,6 +21,7 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
@@ -28,8 +29,11 @@ import {
   numbersFromJson,
   numbersToJson,
   numberToJson,
+  type RealSteps,
   runAlgorithm,
   scalar,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../../trace/index.ts'
@@ -195,6 +199,28 @@ export interface UnivariateSplineState {
   readonly stalled: boolean
   /** True once the knots were replaced by the interpolating (not-a-knot) knots. */
   readonly interpolated: boolean
+}
+
+/** What {@link univariateSplineAlgorithm} writes. */
+export interface UnivariateSplineChannels {
+  readonly 'spline/residual': RealSteps
+  readonly 'spline/split': RealSteps
+  readonly 'spline/knots': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link univariateSplineAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { univariateSplineChannels } from 'omai-engine/numerics/interpolate'
+ * Object.keys(univariateSplineChannels) // => ['spline/residual', 'spline/split', 'spline/knots']
+ * ```
+ */
+export const univariateSplineChannels: ChannelTable<UnivariateSplineChannels> = {
+  'spline/residual': stepChannels.real(splineContract['spline/residual'].description, 'lower'),
+  'spline/split': stepChannels.real(splineContract['spline/split'].description),
+  'spline/knots': stepChannels.float64(splineContract['spline/knots'].description, 'knots'),
 }
 
 /**

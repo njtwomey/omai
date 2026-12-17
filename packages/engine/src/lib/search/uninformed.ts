@@ -7,6 +7,14 @@
 import { OmaiError } from '../base/index.ts'
 import { BinaryHeap } from '../graph/index.ts'
 import type { Algorithm } from '../trace/index.ts'
+import {
+  type ChannelTable,
+  type CountSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../trace/index.ts'
 import { type BestFirstOptions, bestFirstEngine } from './_best-first.ts'
 import {
   BOUNDED_PATH_SCHEMA,
@@ -24,6 +32,7 @@ import {
   solved,
   stopper,
 } from './_engine.ts'
+import type { DeepeningBound, ExpandedNode, FoundSolution, GeneratedNodes } from './informed.ts'
 import {
   childNode,
   rootNode,
@@ -133,6 +142,61 @@ function queueSearch<S, A>(
   }
 }
 
+/** What {@link breadthFirstSearchAlgorithm}, {@link depthFirstSearchAlgorithm}, {@link uniformCostSearchAlgorithm} and {@link bidirectionalSearchAlgorithm} write. */
+export interface BreadthFirstSearchChannels {
+  readonly expanded: CountSteps
+  readonly generated: CountSteps
+  readonly frontier: CountSteps
+  readonly explored: CountSteps
+  readonly expand: Stepped<readonly ExpandedNode[]>
+  readonly generate: Stepped<readonly GeneratedNodes[]>
+  readonly solution: Stepped<readonly FoundSolution[]>
+}
+
+/**
+ * The channels of {@link breadthFirstSearchAlgorithm}, {@link depthFirstSearchAlgorithm}, {@link uniformCostSearchAlgorithm} and {@link bidirectionalSearchAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { breadthFirstSearchChannels } from 'omai-engine/search'
+ * Object.keys(breadthFirstSearchChannels).length // => 7
+ * ```
+ */
+export const breadthFirstSearchChannels: ChannelTable<BreadthFirstSearchChannels> = {
+  expanded: stepChannels.integer('nodes expanded so far'),
+  generated: stepChannels.integer('nodes generated so far'),
+  frontier: stepChannels.integer('nodes on the frontier'),
+  explored: stepChannels.integer('states in the explored set'),
+  expand: stepChannel(
+    'the node expanded in this step',
+    valueTypes.record({
+      node: valueTypes.text(),
+      parent: valueTypes.nullable(valueTypes.text()),
+      g: valueTypes.real(),
+      h: valueTypes.nullable(valueTypes.real()),
+      depth: valueTypes.integer(),
+    }),
+  ),
+  generate: stepChannel(
+    'the children generated',
+    valueTypes.record({
+      nodes: valueTypes.list(
+        valueTypes.record({
+          node: valueTypes.text(),
+          parent: valueTypes.text(),
+          g: valueTypes.real(),
+          h: valueTypes.nullable(valueTypes.real()),
+          added: valueTypes.flag(),
+        }),
+      ),
+    }),
+  ),
+  solution: stepChannel(
+    'the solution found',
+    valueTypes.record({ path: valueTypes.list(valueTypes.text()), cost: valueTypes.real() }),
+  ),
+}
+
 /**
  * Breadth-first search as a traced algorithm (aima-python's `breadth_first_graph_search`): a FIFO frontier, the goal
  * test applied when a node is generated, and (in graph search) children skipped when their state is explored or on the
@@ -153,7 +217,7 @@ function queueSearch<S, A>(
 export function breadthFirstSearchAlgorithm<S, A>(
   problem: SearchProblem<S, A>,
   options: GraphSearchOptions = {},
-): Algorithm<SearchState<S, A>> {
+): Algorithm<SearchState<S, A>, keyof BreadthFirstSearchChannels> {
   return queueSearch('breadth-first', problem, options)
 }
 
@@ -199,7 +263,7 @@ export function breadthFirstSearch<S, A>(
 export function depthFirstSearchAlgorithm<S, A>(
   problem: SearchProblem<S, A>,
   options: GraphSearchOptions = {},
-): Algorithm<SearchState<S, A>> {
+): Algorithm<SearchState<S, A>, keyof BreadthFirstSearchChannels> {
   return queueSearch('depth-first', problem, options)
 }
 
@@ -347,6 +411,66 @@ function checkLimit(limit: number, name: string): void {
   }
 }
 
+/** What {@link depthLimitedSearchAlgorithm} and {@link iterativeDeepeningSearchAlgorithm} write. */
+export interface DepthLimitedSearchChannels {
+  readonly expanded: CountSteps
+  readonly generated: CountSteps
+  readonly frontier: CountSteps
+  readonly explored: CountSteps
+  readonly expand: Stepped<readonly ExpandedNode[]>
+  readonly generate: Stepped<readonly GeneratedNodes[]>
+  readonly solution: Stepped<readonly FoundSolution[]>
+  readonly bound: Stepped<readonly DeepeningBound[]>
+}
+
+/**
+ * The channels of {@link depthLimitedSearchAlgorithm} and {@link iterativeDeepeningSearchAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { depthLimitedSearchChannels } from 'omai-engine/search'
+ * Object.keys(depthLimitedSearchChannels).length // => 8
+ * ```
+ */
+export const depthLimitedSearchChannels: ChannelTable<DepthLimitedSearchChannels> = {
+  expanded: stepChannels.integer('nodes expanded so far'),
+  generated: stepChannels.integer('nodes generated so far'),
+  frontier: stepChannels.integer('nodes on the frontier'),
+  explored: stepChannels.integer('states in the explored set'),
+  expand: stepChannel(
+    'the node expanded in this step',
+    valueTypes.record({
+      node: valueTypes.text(),
+      parent: valueTypes.nullable(valueTypes.text()),
+      g: valueTypes.real(),
+      h: valueTypes.nullable(valueTypes.real()),
+      depth: valueTypes.integer(),
+    }),
+  ),
+  generate: stepChannel(
+    'the children generated',
+    valueTypes.record({
+      nodes: valueTypes.list(
+        valueTypes.record({
+          node: valueTypes.text(),
+          parent: valueTypes.text(),
+          g: valueTypes.real(),
+          h: valueTypes.nullable(valueTypes.real()),
+          added: valueTypes.flag(),
+        }),
+      ),
+    }),
+  ),
+  solution: stepChannel(
+    'the solution found',
+    valueTypes.record({ path: valueTypes.list(valueTypes.text()), cost: valueTypes.real() }),
+  ),
+  bound: stepChannel(
+    'a new depth or cost bound of an iterative deepening search',
+    valueTypes.record({ bound: valueTypes.real() }),
+  ),
+}
+
 /**
  * Depth-limited search as a traced algorithm (aima-python's `depth_limited_search`, made iterative): depth-first tree
  * search that treats nodes at the limit as leaves and reports `cutoff` when the limit pruned some branch.
@@ -369,7 +493,7 @@ export function depthLimitedSearchAlgorithm<S, A>(
   problem: SearchProblem<S, A>,
   limit: number,
   options: DepthLimitedOptions = {},
-): Algorithm<SearchState<S, A>> {
+): Algorithm<SearchState<S, A>, keyof DepthLimitedSearchChannels> {
   checkLimit(limit, 'depthLimitedSearch')
   return depthSearch('depth-limited', problem, limit, limit, options)
 }
@@ -420,7 +544,7 @@ export function depthLimitedSearch<S, A>(
 export function iterativeDeepeningSearchAlgorithm<S, A>(
   problem: SearchProblem<S, A>,
   options: DepthLimitedOptions & { readonly maxDepth?: number } = {},
-): Algorithm<SearchState<S, A>> {
+): Algorithm<SearchState<S, A>, keyof DepthLimitedSearchChannels> {
   const maxDepth = options.maxDepth ?? 1000
   checkLimit(maxDepth, 'iterativeDeepeningSearch')
   return depthSearch('iterative-deepening', problem, 0, maxDepth, options)
@@ -467,7 +591,7 @@ export function iterativeDeepeningSearch<S, A>(
 export function uniformCostSearchAlgorithm<S, A>(
   problem: SearchProblem<S, A>,
   options: BestFirstOptions<S> = {},
-): Algorithm<SearchState<S, A>> {
+): Algorithm<SearchState<S, A>, keyof BreadthFirstSearchChannels> {
   return bestFirstEngine('uniform-cost', problem, (n) => n.pathCost, options, { graph: options.graph ?? true })
 }
 
@@ -648,7 +772,7 @@ function bidirectional<S, A>(
 export function bidirectionalSearchAlgorithm<S, A>(
   problem: BidirectionalProblem<S, A>,
   options: SearchOptions = {},
-): Algorithm<SearchState<S, A>> {
+): Algorithm<SearchState<S, A>, keyof BreadthFirstSearchChannels> {
   return bidirectional(problem, options)
 }
 

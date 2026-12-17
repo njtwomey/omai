@@ -13,7 +13,19 @@ import { ndtr } from '../numerics/special/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { median, medianAbsoluteDeviation } from '../stats/index.ts'
 import { item } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+} from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
 import {
@@ -211,6 +223,34 @@ function weightedFit(
   return { coef: Array.from(fit.coef), intercept: fit.intercept }
 }
 
+/** What {@link robustLinearAlgorithm} writes. */
+export interface RobustLinearChannels {
+  readonly objective: RealSteps
+  readonly scale: RealSteps
+  readonly change: RealSteps
+  readonly rejected: CountSteps
+  readonly coefficients: TensorSteps<'float64'>
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link robustLinearAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { robustLinearChannels } from 'omai-engine/linear'
+ * Object.keys(robustLinearChannels).length // => 6
+ * ```
+ */
+export const robustLinearChannels: ChannelTable<RobustLinearChannels> = {
+  objective: stepChannels.real('the mean loss of the residuals over the scale at this step', 'lower'),
+  scale: stepChannels.real('the estimated scale of the errors'),
+  change: stepChannels.real('the largest coefficient change', 'lower'),
+  rejected: stepChannels.integer('rows with weight zero'),
+  coefficients: stepChannels.float64('the slopes', 'coefficients'),
+  weights: stepChannels.float64('the robust weight of each row', 'weights'),
+}
+
 /**
  * M-estimation as a traced algorithm: each step solves the weighted least-squares problem whose weights the robust norm
  * gave the previous residuals, then re-estimates the scale and the weights at the new fit. It logs `scale`, `change`,
@@ -232,7 +272,10 @@ function weightedFit(
  * [Math.round(s.coef[0] ?? 0), Math.round(s.weights[6] ?? 1)] // => [2, 0]
  * ```
  */
-export function robustLinearAlgorithm(design: Design, options: RobustLinearOptions = {}): Algorithm<RobustLinearState> {
+export function robustLinearAlgorithm(
+  design: Design,
+  options: RobustLinearOptions = {},
+): Algorithm<RobustLinearState, keyof RobustLinearChannels> {
   const norm = options.norm ?? 'huber'
   const c = options.c ?? robustNormDefaults[norm]
   const scaleKind = options.scale ?? 'mad'
@@ -295,17 +338,17 @@ export function robustLinearAlgorithm(design: Design, options: RobustLinearOptio
     schema: channels({
       metrics: {
         objective: {
-          description: 'the mean loss of the residuals over the scale at this step',
+          description: robustLinearChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        scale: { description: 'the estimated scale of the errors' },
-        change: { description: 'the largest coefficient change', direction: 'lower', quantity: 'change' },
-        rejected: { description: 'rows with weight zero' },
+        scale: { description: robustLinearChannels.scale.description },
+        change: { description: robustLinearChannels.change.description, direction: 'lower', quantity: 'change' },
+        rejected: { description: robustLinearChannels.rejected.description },
       },
       tensors: {
-        coefficients: { role: 'param', description: 'the slopes', shape: [d] },
-        weights: { role: 'output', description: 'the robust weight of each row', shape: [n] },
+        coefficients: { role: 'param', description: robustLinearChannels.coefficients.description, shape: [d] },
+        weights: { role: 'output', description: robustLinearChannels.weights.description, shape: [n] },
       },
     }),
     init: () => {
@@ -330,7 +373,7 @@ export function robustLinearAlgorithm(design: Design, options: RobustLinearOptio
       const size = 1 + s.coef.reduce((a, v) => Math.max(a, Math.abs(v)), 0)
       return toleranceStop('largest coefficient change below tolerance', s.change, tol * size)
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<RobustLinearChannels> => ({
       metrics: {
         objective: meanLoss(s),
         scale: s.scale,

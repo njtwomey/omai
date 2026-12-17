@@ -27,13 +27,18 @@ import { bool, choice, dict, real, type SpaceValue } from '../../space/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   type MetricChannel,
   type ModeSpec,
   type ModeTable,
   modes,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../../trace/index.ts'
@@ -707,6 +712,51 @@ export interface StructuredSvmTrainState extends StructuredTrainView, SlotState 
   readonly constraints?: number
 }
 
+/** What {@link structuredSvmAlgorithm} writes. */
+export interface StructuredSvmChannels {
+  readonly objective: RealSteps
+  readonly gradient: RealSteps
+  readonly loss: RealSteps
+  readonly error: RealSteps
+  readonly nonzeros: RealSteps
+  readonly hinge: RealSteps
+  readonly violated: RealSteps
+  readonly dual: RealSteps
+  readonly gap: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly weights: TensorSteps<'float64'>
+  readonly constraints: CountSteps
+}
+
+/**
+ * The channels of {@link structuredSvmAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { structuredSvmChannels } from 'omai-engine/pgm/structured'
+ * Object.keys(structuredSvmChannels).length // => 13
+ * ```
+ */
+export const structuredSvmChannels: ChannelTable<StructuredSvmChannels> = {
+  objective: stepChannels.real('the penalised structured hinge loss (margin rescaling)', 'lower'),
+  gradient: stepChannels.real('the largest entry of a subgradient of the objective', 'lower'),
+  loss: stepChannels.real('the mean task loss of decoding the training examples', 'lower'),
+  error: stepChannels.real('the fraction of training examples not decoded exactly right', 'lower'),
+  nonzeros: stepChannels.real('the weights away from zero', 'lower'),
+  hinge: stepChannels.real('the summed hinge losses at the weights', 'lower'),
+  violated: stepChannels.real('the examples whose margin constraint is violated', 'lower'),
+  dual: stepChannels.real('the dual objective (a lower bound of the optimum; bcfw and the cutting planes)', 'higher'),
+  gap: stepChannels.real('the primal objective minus the dual objective', 'lower'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+  ),
+  step: stepChannels.real('the length of the last step'),
+  weights: stepChannels.float64('the model weights, in the oracle layout', 'weights'),
+  constraints: stepChannels.integer('the size of the working set of a cutting-plane method'),
+}
+
 /**
  * Structured-SVM training as a traced {@link Algorithm} over the slot `structuredSvmSolvers`: each step (an epoch of
  * `subgradient` or `bcfw`, a round of a cutting-plane method) puts the structured hinge objective, a subgradient norm,
@@ -732,7 +782,7 @@ export interface StructuredSvmTrainState extends StructuredTrainView, SlotState 
 export function structuredSvmAlgorithm<X, Y>(
   problem: StructuredProblem<X, Y>,
   options: StructuredSvmOptions = {},
-): Algorithm<StructuredSvmTrainState> {
+): Algorithm<StructuredSvmTrainState, keyof StructuredSvmChannels> {
   if (problem.data.length === 0) throw new OmaiError('value', 'structuredSvm: no training examples')
   const solver = options.solver ?? { kind: 'bcfw' }
   const P = problem.oracle.size
@@ -749,12 +799,12 @@ export function structuredSvmAlgorithm<X, Y>(
       ? {}
       : {
           dual: {
-            description: 'the dual objective (a lower bound of the optimum; bcfw and the cutting planes)',
+            description: structuredSvmChannels.dual.description,
             direction: 'higher' as const,
           },
-          gap: { description: 'the primal objective minus the dual objective', direction: 'lower' as const },
+          gap: { description: structuredSvmChannels.gap.description, direction: 'lower' as const },
         }),
-    ...(cuts ? { constraints: { description: 'the size of the working set of a cutting-plane method' } } : {}),
+    ...(cuts ? { constraints: { description: structuredSvmChannels.constraints.description } } : {}),
   }
   return slotAlgorithm<StructuredSvmTrainState, AnyStructuredProblem>({
     name: 'structured-svm-training',
@@ -763,16 +813,16 @@ export function structuredSvmAlgorithm<X, Y>(
       metrics: {
         ...metrics,
         objective: {
-          description: 'the penalised structured hinge loss (margin rescaling)',
+          description: structuredSvmChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        gradient: { description: 'the largest entry of a subgradient of the objective', direction: 'lower' },
-        hinge: { description: 'the summed hinge losses at the weights', direction: 'lower' },
-        violated: { description: 'the examples whose margin constraint is violated', direction: 'lower' },
+        gradient: { description: structuredSvmChannels.gradient.description, direction: 'lower' },
+        hinge: { description: structuredSvmChannels.hinge.description, direction: 'lower' },
+        violated: { description: structuredSvmChannels.violated.description, direction: 'lower' },
         ...dualMetrics,
       },
-      tensors: { weights: { role: 'param', description: 'the model weights, in the oracle layout', shape: [P] } },
+      tensors: { weights: { role: 'param', description: structuredSvmChannels.weights.description, shape: [P] } },
     },
     problem: erased,
     table: structuredSvmSolvers,

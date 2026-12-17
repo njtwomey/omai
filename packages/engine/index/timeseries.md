@@ -14,74 +14,74 @@ Time-series models and mining, statsmodels and stumpy style: differencing and sa
 - function `arimaForecast`: Forecast steps ahead on the original scale with normal prediction intervals. `src/lib/timeseries/arima.ts:341` `omai-engine/timeseries`
 - function `armaFilter`: The Kalman filter of the Harvey form of an ARMA. `src/lib/timeseries/state-space.ts:178` `omai-engine/timeseries`
 - function `asymmetricFit`: Fit an EGARCH or APARCH model by maximum likelihood. `src/lib/timeseries/asymmetric-volatility.ts:349` `omai-engine/timeseries`
-- function `cusum`: Run the two-sided CUSUM over a series. `src/lib/timeseries/online-detection.ts:153` `omai-engine/timeseries`
+- function `cusum`: Run the two-sided CUSUM over a series. `src/lib/timeseries/online-detection.ts:183` `omai-engine/timeseries`
 - function `difference`: Lagged differencing of a series. `src/lib/timeseries/differencing.ts:29` `omai-engine/timeseries`
 - function `discords`: Top discords from a matrix profile. `src/lib/timeseries/motifs.ts:207` `omai-engine/timeseries`
-- function `engleGranger`: The augmented Engle-Granger two-step test of no cointegration. `src/lib/timeseries/cointegration.ts:92` `omai-engine/timeseries`
-- function `etsFit`: Fit exponential smoothing (ETS) models. `src/lib/timeseries/smoothing.ts:540` `omai-engine/timeseries`
-- function `etsForecast`: Forecast steps ahead. `src/lib/timeseries/smoothing.ts:579` `omai-engine/timeseries`
-- function `etsSimulate`: Sample paths of an ETS model from its final state. `src/lib/timeseries/smoothing.ts:655` `omai-engine/timeseries`
+- function `engleGranger`: The augmented Engle-Granger two-step test of no cointegration. `src/lib/timeseries/cointegration.ts:95` `omai-engine/timeseries`
+- function `etsFit`: Fit exponential smoothing (ETS) models. `src/lib/timeseries/smoothing.ts:577` `omai-engine/timeseries`
+- function `etsForecast`: Forecast steps ahead. `src/lib/timeseries/smoothing.ts:616` `omai-engine/timeseries`
+- function `etsSimulate`: Sample paths of an ETS model from its final state. `src/lib/timeseries/smoothing.ts:692` `omai-engine/timeseries`
 - function `findShapelets`: Find the shapelets that best separate the classes. `src/lib/timeseries/shapelets.ts:304` `omai-engine/timeseries`
-- function `fitAr`: Fit an AR(p) by Yule-Walker, Burg's recursion or least squares. `src/lib/timeseries/arma-fit.ts:73` `omai-engine/timeseries`
-- function `fitArma`: Fit an ARMA model by maximum likelihood. `src/lib/timeseries/arma-fit.ts:480` `omai-engine/timeseries`
-- function `fitMa`: Fit an MA(q) by the innovations algorithm. `src/lib/timeseries/arma-fit.ts:271` `omai-engine/timeseries`
-- function `fluss`: Fast low-cost unipotent semantic segmentation. `src/lib/timeseries/segmentation.ts:164` `omai-engine/timeseries`
+- function `fitAr`: Fit an AR(p) by Yule-Walker, Burg's recursion or least squares. `src/lib/timeseries/arma-fit.ts:76` `omai-engine/timeseries`
+- function `fitArma`: Fit an ARMA model by maximum likelihood. `src/lib/timeseries/arma-fit.ts:507` `omai-engine/timeseries`
+- function `fitMa`: Fit an MA(q) by the innovations algorithm. `src/lib/timeseries/arma-fit.ts:298` `omai-engine/timeseries`
+- function `fluss`: Fast low-cost unipotent semantic segmentation. `src/lib/timeseries/segmentation.ts:175` `omai-engine/timeseries`
 - function `forecastStateSpace`: Forecast a linear Gaussian state-space form with one source of noise. `src/lib/timeseries/state-space.ts:304` `omai-engine/timeseries`
-- function `garchFit`: Fit a GARCH model by maximum likelihood. `src/lib/timeseries/volatility.ts:530` `omai-engine/timeseries`
-- function `garchForecast`: Forecast the conditional variance steps ahead. `src/lib/timeseries/volatility.ts:553` `omai-engine/timeseries`
-- function `garchSimulate`: Simulate a GARCH process with a burn-in. `src/lib/timeseries/volatility.ts:597` `omai-engine/timeseries`
+- function `garchFit`: Fit a GARCH model by maximum likelihood. `src/lib/timeseries/volatility.ts:556` `omai-engine/timeseries`
+- function `garchForecast`: Forecast the conditional variance steps ahead. `src/lib/timeseries/volatility.ts:579` `omai-engine/timeseries`
+- function `garchSimulate`: Simulate a GARCH process with a burn-in. `src/lib/timeseries/volatility.ts:623` `omai-engine/timeseries`
 - function `grangerCausality`: Test whether some variables do not Granger-cause others. `src/lib/timeseries/var.ts:409` `omai-engine/timeseries`
-- function `hannanRissanen`: The Hannan-Rissanen estimator of an ARMA(p, q). `src/lib/timeseries/arma-fit.ts:319` `omai-engine/timeseries`
-- function `holtWintersAdditive`: Holt-Winters with additive seasonality of the given period: ETS(A, A, A). `src/lib/timeseries/smoothing.ts:85` `omai-engine/timeseries`
-- function `holtWintersMultiplicative`: Holt-Winters with multiplicative seasonality of the given period: ETS(M, A, M). `src/lib/timeseries/smoothing.ts:101` `omai-engine/timeseries`
-- function `johansen`: Johansen's cointegration rank tests. `src/lib/timeseries/cointegration.ts:231` `omai-engine/timeseries`
-- function `learnedShapeletProblem`: The learned-shapelets objective as a smooth problem for the solver slot. `src/lib/timeseries/learned-shapelets.ts:244` `omai-engine/timeseries`
+- function `hannanRissanen`: The Hannan-Rissanen estimator of an ARMA(p, q). `src/lib/timeseries/arma-fit.ts:346` `omai-engine/timeseries`
+- function `holtWintersAdditive`: Holt-Winters with additive seasonality of the given period: ETS(A, A, A). `src/lib/timeseries/smoothing.ts:90` `omai-engine/timeseries`
+- function `holtWintersMultiplicative`: Holt-Winters with multiplicative seasonality of the given period: ETS(M, A, M). `src/lib/timeseries/smoothing.ts:106` `omai-engine/timeseries`
+- function `johansen`: Johansen's cointegration rank tests. `src/lib/timeseries/cointegration.ts:234` `omai-engine/timeseries`
+- function `learnedShapeletProblem`: The learned-shapelets objective as a smooth problem for the solver slot. `src/lib/timeseries/learned-shapelets.ts:253` `omai-engine/timeseries`
 - function `matchChangepoints`: A maximum one-to-one matching of detections to true changepoints within a margin. `src/lib/timeseries/changepoint-scoring.ts:39` `omai-engine/timeseries`
 - function `motifs`: Top motifs from a matrix profile. `src/lib/timeseries/motifs.ts:153` `omai-engine/timeseries`
 - function `mpdist`: The matrix-profile distance between two series. `src/lib/timeseries/snippets.ts:54` `omai-engine/timeseries`
 - function `mstl`: Multiple seasonal-trend decomposition by loess (statsmodels' MSTL). `src/lib/timeseries/stl.ts:551` `omai-engine/timeseries`
-- function `mstump`: The multidimensional matrix profile. `src/lib/timeseries/multidimensional-profile.ts:261` `omai-engine/timeseries`
+- function `mstump`: The multidimensional matrix profile. `src/lib/timeseries/multidimensional-profile.ts:292` `omai-engine/timeseries`
 - function `pacf`: The sample partial autocorrelation function. `src/lib/timeseries/acf.ts:117` `omai-engine/timeseries`
-- function `pageHinkley`: Run the Page-Hinkley test over a series. `src/lib/timeseries/online-detection.ts:291` `omai-engine/timeseries`
+- function `pageHinkley`: Run the Page-Hinkley test over a series. `src/lib/timeseries/online-detection.ts:343` `omai-engine/timeseries`
 - function `permutationEntropy`: The permutation entropy. `src/lib/timeseries/features.ts:52` `omai-engine/timeseries`
 - function `reconcile`: Reconcile base forecasts so that they add up along the hierarchy. `src/lib/timeseries/hierarchy.ts:191` `omai-engine/timeseries`
-- function `scrump`: An approximate matrix profile by SCRIMP++ (exact with percentage 1). `src/lib/timeseries/scrimp.ts:214` `omai-engine/timeseries`
+- function `scrump`: An approximate matrix profile by SCRIMP++ (exact with percentage 1). `src/lib/timeseries/scrimp.ts:255` `omai-engine/timeseries`
 - function `seasonalDecompose`: Decompose a series into trend, seasonal and residual by moving averages. `src/lib/timeseries/decomposition.ts:60` `omai-engine/timeseries`
-- function `selectArOrder`: Choose an AR order by an information criterion. `src/lib/timeseries/arma-fit.ts:242` `omai-engine/timeseries`
+- function `selectArOrder`: Choose an AR order by an information criterion. `src/lib/timeseries/arma-fit.ts:269` `omai-engine/timeseries`
 - function `shapeletTransform`: The shapelet transform. `src/lib/timeseries/shapelets.ts:328` `omai-engine/timeseries`
-- function `stamp`: The matrix profile by STAMP. `src/lib/timeseries/matrix-profile.ts:299` `omai-engine/timeseries`
-- function `stimp`: The pan matrix profile (stumpy.stimp, run to completion). `src/lib/timeseries/pan-profile.ts:245` `omai-engine/timeseries`
+- function `stamp`: The matrix profile by STAMP. `src/lib/timeseries/matrix-profile.ts:344` `omai-engine/timeseries`
+- function `stimp`: The pan matrix profile (stumpy.stimp, run to completion). `src/lib/timeseries/pan-profile.ts:278` `omai-engine/timeseries`
 - function `stl`: STL seasonal-trend decomposition; mstl handles several seasons. `src/lib/timeseries/stl.ts:397` `omai-engine/timeseries`
-- function `stomp`: The exact matrix profile by STOMP (row order); equal to stump's. `src/lib/timeseries/matrix-profile.ts:205` `omai-engine/timeseries`
-- function `stump`: The exact matrix profile by STUMP. `src/lib/timeseries/matrix-profile.ts:105` `omai-engine/timeseries`
+- function `stomp`: The exact matrix profile by STOMP (row order); equal to stump's. `src/lib/timeseries/matrix-profile.ts:246` `omai-engine/timeseries`
+- function `stump`: The exact matrix profile by STUMP. `src/lib/timeseries/matrix-profile.ts:146` `omai-engine/timeseries`
 - function `timeSeriesFeatures`: The features of one series as a labelled vector. `src/lib/timeseries/features.ts:99` `omai-engine/timeseries`
 - function `varFit`: Fit a vector autoregression by least squares. `src/lib/timeseries/var.ts:97` `omai-engine/timeseries`
 - function `varForecast`: Forecast steps ahead. `src/lib/timeseries/var.ts:316` `omai-engine/timeseries`
-- function `vecmFit`: Fit a vector error-correction model by maximum likelihood (statsmodels VECM(...).fit()). `src/lib/timeseries/vecm.ts:442` `omai-engine/timeseries`
-- function `vecmForecast`: Forecast steps ahead. `src/lib/timeseries/vecm.ts:492` `omai-engine/timeseries`
+- function `vecmFit`: Fit a vector error-correction model by maximum likelihood (statsmodels VECM(...).fit()). `src/lib/timeseries/vecm.ts:478` `omai-engine/timeseries`
+- function `vecmForecast`: Forecast steps ahead. `src/lib/timeseries/vecm.ts:528` `omai-engine/timeseries`
 - function `windowPairs`: Anchor and neighbouring windows of a series for temporal contrastive learning. `src/lib/timeseries/window-pairs.ts:82` `omai-engine/timeseries`
 
 - estimator `bocpdDetector`: Bayesian online changepoint detection. `src/lib/timeseries/bocpd-detector.ts:166` `omai-engine/timeseries`
 - estimator `nonlinearFilter`: Extended or unscented Kalman filter over a state-space model. `src/lib/timeseries/state-filters.ts:176` `omai-engine/timeseries`
 - estimator `particleFilter`: Particle filter over a state-space model. `src/lib/timeseries/state-filters.ts:281` `omai-engine/timeseries`
 
-- algorithm `arOrderAlgorithm`: Choose an autoregressive order. `src/lib/timeseries/arma-fit.ts:173` `omai-engine/timeseries`
-- algorithm `cointegrationRankAlgorithm`: Johansen tests for the cointegration rank. `src/lib/timeseries/cointegration.ts:325` `omai-engine/timeseries`
-- algorithm `cusumAlgorithm`: CUSUM change detection. `src/lib/timeseries/online-detection.ts:75` `omai-engine/timeseries`
-- algorithm `etsAlgorithm`: Exponential smoothing (ETS) filtering. `src/lib/timeseries/smoothing.ts:274` `omai-engine/timeseries`
-- algorithm `flossAlgorithm`: FLOSS streaming segmentation. `src/lib/timeseries/segmentation.ts:321` `omai-engine/timeseries`
-- algorithm `garchFilterAlgorithm`: GARCH variance recursion. `src/lib/timeseries/volatility.ts:196` `omai-engine/timeseries`
-- algorithm `innovationsAlgorithm`: Innovations algorithm. `src/lib/timeseries/arma.ts:277` `omai-engine/timeseries`
-- algorithm `learnedShapeletsAlgorithm`: Learned shapelets. `src/lib/timeseries/learned-shapelets.ts:317` `omai-engine/timeseries`
-- algorithm `mstumpAlgorithm`: Multidimensional matrix profile. `src/lib/timeseries/multidimensional-profile.ts:171` `omai-engine/timeseries`
-- algorithm `pageHinkleyAlgorithm`: Page-Hinkley change detection. `src/lib/timeseries/online-detection.ts:210` `omai-engine/timeseries`
-- algorithm `scrumpAlgorithm`: SCRIMP++ anytime matrix profile. `src/lib/timeseries/scrimp.ts:157` `omai-engine/timeseries`
-- algorithm `stampAlgorithm`: STAMP anytime matrix profile. `src/lib/timeseries/matrix-profile.ts:238` `omai-engine/timeseries`
-- algorithm `stimpAlgorithm`: Pan matrix profile. `src/lib/timeseries/pan-profile.ts:90` `omai-engine/timeseries`
+- algorithm `arOrderAlgorithm`: Choose an autoregressive order. `src/lib/timeseries/arma-fit.ts:200` `omai-engine/timeseries`
+- algorithm `cointegrationRankAlgorithm`: Johansen tests for the cointegration rank. `src/lib/timeseries/cointegration.ts:352` `omai-engine/timeseries`
+- algorithm `cusumAlgorithm`: CUSUM change detection. `src/lib/timeseries/online-detection.ts:102` `omai-engine/timeseries`
+- algorithm `etsAlgorithm`: Exponential smoothing (ETS) filtering. `src/lib/timeseries/smoothing.ts:307` `omai-engine/timeseries`
+- algorithm `flossAlgorithm`: FLOSS streaming segmentation. `src/lib/timeseries/segmentation.ts:354` `omai-engine/timeseries`
+- algorithm `garchFilterAlgorithm`: GARCH variance recursion. `src/lib/timeseries/volatility.ts:222` `omai-engine/timeseries`
+- algorithm `innovationsAlgorithm`: Innovations algorithm. `src/lib/timeseries/arma.ts:302` `omai-engine/timeseries`
+- algorithm `learnedShapeletsAlgorithm`: Learned shapelets. `src/lib/timeseries/learned-shapelets.ts:361` `omai-engine/timeseries`
+- algorithm `mstumpAlgorithm`: Multidimensional matrix profile. `src/lib/timeseries/multidimensional-profile.ts:202` `omai-engine/timeseries`
+- algorithm `pageHinkleyAlgorithm`: Page-Hinkley change detection. `src/lib/timeseries/online-detection.ts:262` `omai-engine/timeseries`
+- algorithm `scrumpAlgorithm`: SCRIMP++ anytime matrix profile. `src/lib/timeseries/scrimp.ts:194` `omai-engine/timeseries`
+- algorithm `stampAlgorithm`: STAMP anytime matrix profile. `src/lib/timeseries/matrix-profile.ts:279` `omai-engine/timeseries`
+- algorithm `stimpAlgorithm`: Pan matrix profile. `src/lib/timeseries/pan-profile.ts:123` `omai-engine/timeseries`
 - algorithm `stlAlgorithm`: STL as an algorithm, one inner loop per step. `src/lib/timeseries/stl.ts:322` `omai-engine/timeseries`
-- algorithm `stompAlgorithm`: STOMP exact matrix profile. `src/lib/timeseries/matrix-profile.ts:126` `omai-engine/timeseries`
-- algorithm `stumpAlgorithm`: STUMP exact matrix profile. `src/lib/timeseries/matrix-profile.ts:65` `omai-engine/timeseries`
-- algorithm `stumpiAlgorithm`: Streaming matrix profile. `src/lib/timeseries/stumpi.ts:229` `omai-engine/timeseries`
-- algorithm `vecmAlgorithm`: Fit a vector error correction model. `src/lib/timeseries/vecm.ts:391` `omai-engine/timeseries`
+- algorithm `stompAlgorithm`: STOMP exact matrix profile. `src/lib/timeseries/matrix-profile.ts:167` `omai-engine/timeseries`
+- algorithm `stumpAlgorithm`: STUMP exact matrix profile. `src/lib/timeseries/matrix-profile.ts:102` `omai-engine/timeseries`
+- algorithm `stumpiAlgorithm`: Streaming matrix profile. `src/lib/timeseries/stumpi.ts:265` `omai-engine/timeseries`
+- algorithm `vecmAlgorithm`: Fit a vector error correction model. `src/lib/timeseries/vecm.ts:424` `omai-engine/timeseries`
 
 - table `changepointDetectors`: Changepoint detectors as one slot. `src/lib/timeseries/changepoint-detectors.ts:75` `omai-engine/timeseries`

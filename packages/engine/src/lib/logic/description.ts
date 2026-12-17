@@ -8,7 +8,19 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 
 /** An ALC concept. */
 export type Concept =
@@ -185,16 +197,48 @@ export interface TableauState {
   readonly clashes: number
 }
 
+/** One record of the `rule` channel. */
+export type TableauStep = { readonly name: string; readonly node: number; readonly concept: string }
+
+/** What {@link alcTableauAlgorithm} writes. */
+export interface AlcTableauChannels {
+  readonly nodes: CountSteps
+  readonly branches: CountSteps
+  readonly clashes: CountSteps
+  readonly blocked: CountSteps
+  readonly rule: Stepped<readonly TableauStep[]>
+}
+
+/**
+ * The channels of {@link alcTableauAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { alcTableauChannels } from 'omai-engine/logic'
+ * Object.keys(alcTableauChannels) // => ['nodes', 'branches', 'clashes', 'blocked', 'rule']
+ * ```
+ */
+export const alcTableauChannels: ChannelTable<AlcTableauChannels> = {
+  nodes: stepChannels.integer('nodes in the completion graph'),
+  branches: stepChannels.integer('choice points still holding an untried disjunct'),
+  clashes: stepChannels.integer('branches closed by a clash so far'),
+  blocked: stepChannels.integer('nodes blocked by an ancestor'),
+  rule: stepChannel(
+    'the rule applied',
+    valueTypes.record({ name: valueTypes.text(), node: valueTypes.integer(), concept: valueTypes.text() }),
+  ),
+}
+
 const TABLEAU_SCHEMA: TraceSchema = channels({
   metrics: {
-    nodes: { description: 'nodes in the completion graph' },
-    branches: { description: 'choice points still holding an untried disjunct' },
-    clashes: { description: 'branches closed by a clash so far' },
-    blocked: { description: 'nodes blocked by an ancestor' },
+    nodes: { description: alcTableauChannels.nodes.description },
+    branches: { description: alcTableauChannels.branches.description },
+    clashes: { description: alcTableauChannels.clashes.description },
+    blocked: { description: alcTableauChannels.blocked.description },
   },
   messages: {
     rule: {
-      description: 'the rule applied',
+      description: alcTableauChannels.rule.description,
       payload: { name: 'and, or, all, some, clash or backtrack', node: 'node', concept: 'concept' },
     },
   },
@@ -219,7 +263,10 @@ const TABLEAU_SCHEMA: TraceSchema = channels({
  * alcTableauAlgorithm('some R A and all R not A').name // => 'alc-tableau'
  * ```
  */
-export function alcTableauAlgorithm(concept: string | Concept, tbox: TBox = []): Algorithm<TableauState> {
+export function alcTableauAlgorithm(
+  concept: string | Concept,
+  tbox: TBox = [],
+): Algorithm<TableauState, keyof AlcTableauChannels> {
   const root = nnf(typeof concept === 'string' ? parseConcept(concept) : concept)
   const axioms = tbox.map(([sub, sup]) =>
     conceptText(nnf({ k: 'or', a: { k: 'not', c: parseConcept(sub) }, b: parseConcept(sup) })),

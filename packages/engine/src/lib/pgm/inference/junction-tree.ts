@@ -6,7 +6,17 @@
 
 import type { Json } from '../../base/index.ts'
 import { OmaiError } from '../../base/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TracePolicy, type Tracer } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  type TracePolicy,
+  type Tracer,
+  valueTypes,
+} from '../../trace/index.ts'
 import {
   type Factor,
   factorArgmax,
@@ -134,6 +144,50 @@ function setup(model: DiscreteModel, options: JunctionTreeOptions): Setup {
 
 const project = (f: Factor, keep: readonly string[], mode: 'sum' | 'max'): Factor => factorMarginal(f, keep, mode)
 
+/** One record of the `collect` channel. */
+export type CliqueMessage = {
+  readonly from: number
+  readonly to: number
+  readonly separator: readonly string[]
+  readonly values: readonly number[]
+}
+
+/** What {@link junctionTreeAlgorithm} writes. */
+export interface JunctionTreeChannels {
+  readonly collect: Stepped<readonly CliqueMessage[]>
+  readonly distribute: Stepped<readonly CliqueMessage[]>
+}
+
+/**
+ * The channels of {@link junctionTreeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { junctionTreeChannels } from 'omai-engine/pgm/inference'
+ * Object.keys(junctionTreeChannels) // => ['collect', 'distribute']
+ * ```
+ */
+export const junctionTreeChannels: ChannelTable<JunctionTreeChannels> = {
+  collect: stepChannel(
+    'a message towards the root clique',
+    valueTypes.record({
+      from: valueTypes.integer(),
+      to: valueTypes.integer(),
+      separator: valueTypes.list(valueTypes.text()),
+      values: valueTypes.list(valueTypes.real()),
+    }),
+  ),
+  distribute: stepChannel(
+    'a message away from the root clique',
+    valueTypes.record({
+      from: valueTypes.integer(),
+      to: valueTypes.integer(),
+      separator: valueTypes.list(valueTypes.text()),
+      values: valueTypes.list(valueTypes.real()),
+    }),
+  ),
+}
+
 /**
  * Junction-tree propagation as an {@link Algorithm}: one step sends one message along the tree, first towards the root
  * (collect) and then back out (distribute), so after 2(n - 1) steps the tree is calibrated. Shafer-Shenoy keeps the
@@ -159,7 +213,7 @@ const project = (f: Factor, keep: readonly string[], mode: 'sum' | 'max'): Facto
 export function junctionTreeAlgorithm(
   model: DiscreteModel,
   options: JunctionTreeOptions = {},
-): Algorithm<JunctionTreeState> {
+): Algorithm<JunctionTreeState, keyof JunctionTreeChannels> {
   const s = setup(model, options)
   const mode = options.mode ?? 'sum'
   const hugin = options.method === 'hugin'
@@ -168,8 +222,8 @@ export function junctionTreeAlgorithm(
     config: { method: hugin ? 'hugin' : 'shaferShenoy', mode, cliques: s.tree.cliques.map((c) => [...c]) } as Json,
     schema: channels({
       messages: {
-        collect: { description: 'a message towards the root clique' },
-        distribute: { description: 'a message away from the root clique' },
+        collect: { description: junctionTreeChannels.collect.description },
+        distribute: { description: junctionTreeChannels.distribute.description },
       },
     }),
     init: () => ({

@@ -44,7 +44,7 @@ import {
 import { accuracyScore } from '../metrics/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Contract, defineContract, derived, message, scalar } from '../trace/index.ts'
+import { type Algorithm, type Contract, defineContract, derived, message, scalar } from '../trace/index.ts'
 import {
   BAYESIAN_RULE_LIST_FIT,
   type BayesianRuleListFitChannels,
@@ -247,7 +247,8 @@ function coveringEstimator(
           label: 'rule quality',
         }),
       }),
-    algorithm: (learn, h) => coveringAlgorithm(learn, h),
+    // Widened: the estimator's contract renames the paths the algorithm declares.
+    algorithm: (learn, h): Algorithm<CoveringState> => coveringAlgorithm(learn, h),
     params: (state, learn, h) => coveringModel(learn, state, h),
     channels: { fit: COVERING_FIT, predict: RULE_PREDICT },
     chain: (model) => ruleChain(model, name),
@@ -415,7 +416,8 @@ export function ripperClassifier(
         slack: real(0, 200, { default: h.slack, label: 'description-length slack (bits)' }),
         maxLength: int(1, 12, { default: h.maxLength, label: 'longest rule' }),
       }),
-    algorithm: (learn, h) => ripperAlgorithm(learn, h),
+    // Widened: the estimator's contract renames the paths the algorithm declares.
+    algorithm: (learn, h): Algorithm<RipperState> => ripperAlgorithm(learn, h),
     params: (state, learn, h) => ripperModel(learn, state, h),
     channels: { fit: RIPPER_FIT, predict: RULE_PREDICT },
     chain: (model) => ruleChain(model, name),
@@ -507,7 +509,8 @@ export function corelsClassifier(
         maxCardinality: int(1, 4, { default: h.maxCardinality, label: 'literals per antecedent' }),
         minSupport: real(0.001, 0.5, { default: h.minSupport, label: 'antecedent support' }),
       }),
-    algorithm: (learn, h) => corelsAlgorithm(learn, h),
+    // Widened: the estimator's contract renames the paths the algorithm declares.
+    algorithm: (learn, h): Algorithm<CorelsState> => corelsAlgorithm(learn, h),
     params: (state, learn, h) => corelsModel(learn, state, h),
     channels: { fit: CORELS_FIT, predict: RULE_PREDICT },
     chain: (model) => ruleChain(model, 'corels-classifier'),
@@ -600,7 +603,8 @@ export function bayesianRuleListClassifier(
         ruleSize: real(0.5, 4, { default: h.ruleSize, label: 'prior rule size' }),
         alpha: real(0.1, 5, { default: h.alpha, label: 'Dirichlet prior' }),
       }),
-    algorithm: (learn, h) => bayesianRuleListAlgorithm(learn, h),
+    // Widened: the estimator's contract renames the paths the algorithm declares.
+    algorithm: (learn, h): Algorithm<BayesianRuleListState> => bayesianRuleListAlgorithm(learn, h),
     params: (state, learn, h) => bayesianRuleListModel(learn, state, h),
     channels: { fit: BAYESIAN_RULE_LIST_FIT, predict: RULE_PREDICT },
     chain: (model) => ruleChain(model, 'bayesian-rule-list-classifier'),
@@ -679,7 +683,8 @@ export function oneRClassifier(
     kind: 'classifier',
     defaults,
     hyperSpace: (h) => dict({ minBucket: int(1, 30, { default: h.minBucket, label: 'minimum bucket' }) }),
-    algorithm: (learn, h) => oneRAlgorithm(learn, h),
+    // Widened: the estimator's contract renames the paths the algorithm declares.
+    algorithm: (learn, h): Algorithm<OneRState> => oneRAlgorithm(learn, h),
     params: (state, learn, h) => oneRModel(learn, state, h),
     channels: { fit: ONE_R_FIT, predict: RULE_PREDICT },
     chain: (model) => ruleChain(model, 'one-r-classifier'),
@@ -761,7 +766,8 @@ export function decisionTableClassifier(
     kind: 'classifier',
     defaults,
     hyperSpace: (h) => dict({ bins: int(2, 20, { default: h.bins, label: 'bins per numeric feature' }) }),
-    algorithm: (learn, h) => decisionTableAlgorithm(learn, h),
+    // Widened: the estimator's contract renames the paths the algorithm declares.
+    algorithm: (learn, h): Algorithm<DecisionTableState> => decisionTableAlgorithm(learn, h),
     params: (state, learn, h) => decisionTableModel(learn, state, h),
     channels: { fit: DECISION_TABLE_FIT, predict: RULE_PREDICT },
     chain: (model) => ruleChain(model, 'decision-table-classifier'),

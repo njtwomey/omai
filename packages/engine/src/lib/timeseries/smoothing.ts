@@ -14,11 +14,16 @@ import { type Key, normal } from '../random/index.ts'
 import { item, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -253,6 +258,34 @@ export interface EtsState {
   readonly residual: number
 }
 
+/** What {@link etsAlgorithm} writes. */
+export interface EtsChannels {
+  readonly logLikelihood: RealSteps
+  readonly fitted: RealSteps
+  readonly residual: RealSteps
+  readonly level: RealSteps
+  readonly trend: RealSteps
+  readonly seasonal: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link etsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { etsChannels } from 'omai-engine/timeseries'
+ * Object.keys(etsChannels) // => ['logLikelihood', 'fitted', 'residual', 'level', 'trend', 'seasonal']
+ * ```
+ */
+export const etsChannels: ChannelTable<EtsChannels> = {
+  logLikelihood: stepChannels.real('the concentrated log-likelihood of the observations so far', 'higher'),
+  fitted: stepChannels.real('the one-step forecast of this observation'),
+  residual: stepChannels.real('the one-step residual'),
+  level: stepChannels.real('the level after this observation'),
+  trend: stepChannels.real('the trend after this observation'),
+  seasonal: stepChannels.float64('the seasonal values, oldest first', 'period'),
+}
+
 /**
  * An ETS model as an algorithm, one observation per step: each step forecasts the next observation, scores it against
  * the truth and updates level, trend and seasonal values. It records the forecast, the residual, the states and the
@@ -271,7 +304,11 @@ export interface EtsState {
  * runAlgorithm(etsAlgorithm([12, 14, 13], spec, { alpha: 0.5, level0: 10 }), { maxSteps: 10 }).state.level // => 12.75
  * ```
  */
-export function etsAlgorithm(y: ArrayLike<number>, spec: EtsSpec, params: EtsParameters): Algorithm<EtsState> {
+export function etsAlgorithm(
+  y: ArrayLike<number>,
+  spec: EtsSpec,
+  params: EtsParameters,
+): Algorithm<EtsState, keyof EtsChannels> {
   const x = asSeries(Float64Array.from(y), 'etsAlgorithm')
   const r = resolve(spec)
   const n = x.length
@@ -281,15 +318,15 @@ export function etsAlgorithm(y: ArrayLike<number>, spec: EtsSpec, params: EtsPar
     schema: channels({
       metrics: {
         logLikelihood: {
-          description: 'the concentrated log-likelihood of the observations so far',
+          description: etsChannels.logLikelihood.description,
           direction: 'higher',
         },
-        fitted: { description: 'the one-step forecast of this observation' },
-        residual: { description: 'the one-step residual' },
-        level: { description: 'the level after this observation' },
-        trend: { description: 'the trend after this observation' },
+        fitted: { description: etsChannels.fitted.description },
+        residual: { description: etsChannels.residual.description },
+        level: { description: etsChannels.level.description },
+        trend: { description: etsChannels.trend.description },
       },
-      tensors: { seasonal: { role: 'state', description: 'the seasonal values, oldest first', shape: [r.m] } },
+      tensors: { seasonal: { role: 'state', description: etsChannels.seasonal.description, shape: [r.m] } },
     }),
     init: () => {
       const s = startRun(r, params)
@@ -328,7 +365,7 @@ export function etsAlgorithm(y: ArrayLike<number>, spec: EtsSpec, params: EtsPar
       return status === 'converged' ? `all ${n} observations are filtered` : undefined
     },
     // Before the first observation there is no forecast, no residual and no likelihood.
-    observe: (st) => ({
+    observe: (st): ObservationOf<EtsChannels> => ({
       metrics: {
         ...(st.t === 0
           ? {}

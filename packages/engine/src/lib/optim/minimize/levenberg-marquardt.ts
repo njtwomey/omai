@@ -6,6 +6,7 @@
 
 import { daxpy, ddot, dgesvd, dnrm2 } from '../../numerics/linalg/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
 import { jtv, jv, requireOverdetermined, runLeastSquares } from './_least-squares.ts'
 import { configOf, observeVector, vectorDone, vectorReason, vectorSchema } from './_shared.ts'
 import type { LeastSquaresOptions, LeastSquaresResult, LeastSquaresState } from './least-squares.ts'
@@ -116,6 +117,42 @@ const columnNorms = (J: Float64Array, m: number, n: number): Float64Array => {
   return out
 }
 
+/** What {@link levenbergMarquardtAlgorithm} writes. */
+export interface LevenbergMarquardtChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly cost: RealSteps
+  readonly delta: RealSteps
+  readonly par: RealSteps
+  readonly ratio: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link levenbergMarquardtAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { levenbergMarquardtChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(levenbergMarquardtChannels).length // => 10
+ * ```
+ */
+export const levenbergMarquardtChannels: ChannelTable<LevenbergMarquardtChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  cost: stepChannels.real('half the sum of squared residuals', 'lower'),
+  delta: stepChannels.real('trust radius on the scaled step'),
+  par: stepChannels.real('Levenberg-Marquardt parameter'),
+  ratio: stepChannels.real('actual over predicted reduction of the last trial'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+}
+
 /**
  * The Levenberg-Marquardt method as a traced algorithm, following MINPACK's lmder (scipy's least_squares with
  * method 'lm' and leastsq): a trust region on the scaled step |D p| whose Levenberg-Marquardt parameter is found by
@@ -141,7 +178,7 @@ export function levenbergMarquardtAlgorithm(
   r: ResidualFunction,
   x0: Parameters,
   options: LevenbergMarquardtOptions = {},
-): Algorithm<LevenbergMarquardtState> {
+): Algorithm<LevenbergMarquardtState, keyof LevenbergMarquardtChannels> {
   return lmOn(flatResiduals(r, x0), options)
 }
 
@@ -162,10 +199,10 @@ function lmOn(res: FlatResiduals, options: LevenbergMarquardtOptions): Algorithm
     config: configOf({ ...options, ftol, xtol, gradTol: gtol }),
     schema: vectorSchema({
       metrics: {
-        cost: { description: 'half the sum of squared residuals', direction: 'lower', quantity: 'objective' },
-        delta: { description: 'trust radius on the scaled step' },
-        par: { description: 'Levenberg-Marquardt parameter' },
-        ratio: { description: 'actual over predicted reduction of the last trial' },
+        cost: { description: levenbergMarquardtChannels.cost.description, direction: 'lower', quantity: 'objective' },
+        delta: { description: levenbergMarquardtChannels.delta.description },
+        par: { description: levenbergMarquardtChannels.par.description },
+        ratio: { description: levenbergMarquardtChannels.ratio.description },
       },
     }),
     init: () => {

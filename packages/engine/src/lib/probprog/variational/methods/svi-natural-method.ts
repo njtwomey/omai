@@ -9,6 +9,7 @@
 import { foldIn, key as makeKey } from '../../../random/index.ts'
 import { choice, dict, int, real } from '../../../space/index.ts'
 import { primalOf, type Tensor, toFlat, type Value } from '../../../tensor/index.ts'
+import type { Algorithm } from '../../../trace/index.ts'
 import {
   type ChannelTable,
   type Config,
@@ -401,7 +402,8 @@ export function conjugateNaturalSviMethod(
       }),
     make: (config) => {
       const batch = num(config, 'batchSize')
-      const alg = restorable(
+      // The engine writes its own names beside the method’s paths: the method takes it with its names left open.
+      const alg: Algorithm<ConjugateNaturalState> = restorable(
         conjugateNaturalGradientAlgorithm(program, undefined, {
           ...(batch > 0 ? { batchSize: batch } : {}),
           rate0: num(config, 'rate0'),

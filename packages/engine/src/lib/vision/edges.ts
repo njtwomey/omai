@@ -11,21 +11,27 @@ import { type CannyOptions, cannyStages } from '../signal/image/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor as tensorSource,
   traceTarget,
   withContract,
 } from '../trace/index.ts'
 import { greyOf } from './_image.ts'
-import { type GreedyPath, greedyContract } from './greedy-contract.ts'
+import { greedyContract } from './greedy-contract.ts'
 
 /** The stages of {@link cannyAlgorithm}, in order. */
 export const CANNY_STAGES = ['input', 'smoothed', 'gradient', 'suppressed', 'thresholded', 'hysteresis'] as const
@@ -57,6 +63,32 @@ export const cannyContract: Contract<CannyState, CannyPath> = defineContract({
   'canny/edgePixels': scalar({ description: 'the edge pixels accepted so far' }),
 })
 
+/** What {@link cannyAlgorithm} writes. */
+export interface CannyChannels {
+  readonly edgePixels: RealSteps
+  readonly 'canny/stage': CountSteps
+  readonly 'canny/edgePixels': RealSteps
+  readonly image: TensorSteps<'float64'>
+  readonly 'canny/image': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link cannyAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cannyChannels } from 'omai-engine/vision'
+ * Object.keys(cannyChannels).length // => 5
+ * ```
+ */
+export const cannyChannels: ChannelTable<CannyChannels> = {
+  edgePixels: stepChannels.real('the edge pixels accepted so far'),
+  'canny/stage': stepChannels.integer(cannyContract['canny/stage'].description),
+  'canny/edgePixels': stepChannels.real(cannyContract['canny/edgePixels'].description),
+  image: stepChannels.float64('the image of the stage', 'height', 'width'),
+  'canny/image': stepChannels.float64(cannyContract['canny/image'].description, 'height', 'width'),
+}
+
 /**
  * The Canny detector as an algorithm: one step per stage (smoothing, gradient magnitude, non-maximum suppression, the
  * double threshold), then one step per hysteresis round, each joining the weak candidates 8-adjacent to the edges so
@@ -75,7 +107,7 @@ export const cannyContract: Contract<CannyState, CannyPath> = defineContract({
  * runAlgorithm(cannyAlgorithm(x), { maxSteps: 50 }).state.stage // => 'hysteresis'
  * ```
  */
-export function cannyAlgorithm(x: TensorLike, options: CannyOptions = {}): Algorithm<CannyState, CannyPath> {
+export function cannyAlgorithm(x: TensorLike, options: CannyOptions = {}): Algorithm<CannyState, keyof CannyChannels> {
   const input = greyOf(x, 'cannyAlgorithm')
   const { h, w } = input
   const stages = cannyStages(x, options)
@@ -95,8 +127,8 @@ export function cannyAlgorithm(x: TensorLike, options: CannyOptions = {}): Algor
     config: { sigma: options.sigma ?? 1, low: stages.low, high: stages.high } as Json,
     schema: withContract(
       channels({
-        metrics: { edgePixels: { description: 'the edge pixels accepted so far' } },
-        tensors: { image: { role: 'state', shape: ['height', 'width'], description: 'the image of the stage' } },
+        metrics: { edgePixels: { description: cannyChannels.edgePixels.description } },
+        tensors: { image: { role: 'state', shape: ['height', 'width'], description: cannyChannels.image.description } },
       }),
       cannyContract,
     ),
@@ -145,7 +177,10 @@ export function cannyAlgorithm(x: TensorLike, options: CannyOptions = {}): Algor
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a pixel of the image is not finite' : 'hysteresis joins no more pixels',
-    observe: (s) => ({ metrics: { edgePixels: s.edgePixels }, tensors: { image: { role: 'state', value: s.image } } }),
+    observe: (s): ObservationOf<CannyChannels> => ({
+      metrics: { edgePixels: s.edgePixels },
+      tensors: { image: { role: 'state', value: s.image } },
+    }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as CannyState,
   }
@@ -298,6 +333,28 @@ export interface HoughPeaksState {
   finished: boolean
 }
 
+/** What {@link houghPeaksAlgorithm} writes. */
+export interface HoughPeaksChannels {
+  readonly 'greedy/pick': CountSteps
+  readonly 'greedy/score': RealSteps
+  readonly 'greedy/suppress': RealSteps
+}
+
+/**
+ * The channels of {@link houghPeaksAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { houghPeaksChannels } from 'omai-engine/vision'
+ * Object.keys(houghPeaksChannels) // => ['greedy/pick', 'greedy/score', 'greedy/suppress']
+ * ```
+ */
+export const houghPeaksChannels: ChannelTable<HoughPeaksChannels> = {
+  'greedy/pick': stepChannels.integer(greedyContract['greedy/pick'].description),
+  'greedy/score': stepChannels.real(greedyContract['greedy/score'].description, 'higher'),
+  'greedy/suppress': stepChannels.real(greedyContract['greedy/suppress'].description),
+}
+
 /**
  * The lines of a Hough accumulator as a stepped algorithm, one peak per step: the largest cell at or above the threshold,
  * then a window around it (`minDistance` cells in distance, `minAngle` in angle) suppressed, so one line is one peak. It
@@ -326,7 +383,7 @@ export function houghPeaksAlgorithm(
   accumulator: Tensor,
   geometry: HoughGeometry,
   options: HoughPeakOptions = {},
-): Algorithm<HoughPeaksState, GreedyPath> {
+): Algorithm<HoughPeaksState, keyof HoughPeaksChannels> {
   const [nd, nt] = geometry.shape
   if (accumulator.shape[0] !== nd || accumulator.shape[1] !== nt)
     throw new OmaiError('shape', 'houghLinePeaks: the accumulator does not match the geometry')

@@ -9,6 +9,13 @@ import { daxpy, ddot, dnrm2, svd } from '../../numerics/linalg/index.ts'
 import { fromStorage, primalOf, toFlat } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import {
+  type ChannelTable,
+  type CountSteps,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+} from '../../trace/index.ts'
+import {
   configOf,
   observeVector,
   runVector,
@@ -178,6 +185,40 @@ export interface FrankWolfeState extends VectorState {
   readonly kind: 'start' | 'frankWolfe' | 'away' | 'drop' | 'pairwise'
 }
 
+/** What {@link frankWolfeAlgorithm} writes. */
+export interface FrankWolfeChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly gap: RealSteps
+  readonly lipschitz: RealSteps
+  readonly activeAtoms: CountSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link frankWolfeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { frankWolfeChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(frankWolfeChannels).length // => 9
+ * ```
+ */
+export const frankWolfeChannels: ChannelTable<FrankWolfeChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  gap: stepChannels.real('Frank-Wolfe duality gap', 'lower'),
+  lipschitz: stepChannels.real('current Lipschitz estimate of the short step'),
+  activeAtoms: stepChannels.integer('size of the active set'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+}
+
 /**
  * The Frank-Wolfe (conditional gradient) method over a compact convex set given by its linear minimisation oracle, as
  * a traced algorithm: projection-free, each step moves towards the oracle's vertex (or away from an active vertex).
@@ -202,7 +243,7 @@ export function frankWolfeAlgorithm(
   x0: Parameters,
   lmo: Lmo,
   options: FrankWolfeOptions = {},
-): Algorithm<FrankWolfeState> {
+): Algorithm<FrankWolfeState, keyof FrankWolfeChannels> {
   const obj = flatObjective(f, x0)
   const variant = options.variant ?? 'lineSearch'
   const gapTol = options.gapTol ?? 1e-10
@@ -224,9 +265,9 @@ export function frankWolfeAlgorithm(
     config: configOf({ ...options, variant, gapTol }),
     schema: vectorSchema({
       metrics: {
-        gap: { description: 'Frank-Wolfe duality gap', direction: 'lower' },
-        lipschitz: { description: 'current Lipschitz estimate of the short step' },
-        activeAtoms: { description: 'size of the active set' },
+        gap: { description: frankWolfeChannels.gap.description, direction: 'lower' },
+        lipschitz: { description: frankWolfeChannels.lipschitz.description },
+        activeAtoms: { description: frankWolfeChannels.activeAtoms.description },
       },
       messages: { step: { description: 'the kind of step taken: frankWolfe, away, drop or pairwise' } },
     }),

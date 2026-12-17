@@ -27,12 +27,16 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   toleranceStop,
   withContract,
 } from '../../trace/index.ts'
@@ -309,6 +313,32 @@ export interface HinfSearchOptions {
   readonly upper?: number
   /** A level known not to be achievable (default 1e-3). */
   readonly lower?: number
+}
+
+/** What {@link hinfBisectionAlgorithm} writes. */
+export interface HinfBisectionChannels {
+  readonly 'hinf/gamma': RealSteps
+  readonly 'hinf/feasible': CountSteps
+  readonly 'hinf/coupling': RealSteps
+  readonly 'hinf/bracket': RealSteps
+  readonly 'hinf/achieved': RealSteps
+}
+
+/**
+ * The channels of {@link hinfBisectionAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { hinfBisectionChannels } from 'omai-engine/dynamics/control'
+ * Object.keys(hinfBisectionChannels).length // => 5
+ * ```
+ */
+export const hinfBisectionChannels: ChannelTable<HinfBisectionChannels> = {
+  'hinf/gamma': stepChannels.real(hinfSearchContract['hinf/gamma'].description),
+  'hinf/feasible': stepChannels.integer(hinfSearchContract['hinf/feasible'].description),
+  'hinf/coupling': stepChannels.real(hinfSearchContract['hinf/coupling'].description),
+  'hinf/bracket': stepChannels.real(hinfSearchContract['hinf/bracket'].description, 'lower'),
+  'hinf/achieved': stepChannels.real(hinfSearchContract['hinf/achieved'].description, 'lower'),
 }
 
 /**

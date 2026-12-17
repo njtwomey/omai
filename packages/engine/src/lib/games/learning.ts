@@ -8,11 +8,19 @@ import { maxOf, OmaiError } from '../base/index.ts'
 import { uniformStream } from '../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
   type TensorChannel,
+  type TensorSteps,
   type TraceSchema,
+  valueTypes,
 } from '../trace/index.ts'
 import { actionValues, type GameRunOptions, type NormalFormGame, nashConv } from './normal-form/index.ts'
 
@@ -76,6 +84,30 @@ function startCounts(game: NormalFormGame, initial: FictitiousPlayOptions['initi
   return game.shape.map((k, p) => (initial?.[p] === undefined ? new Array<number>(k).fill(0) : [...(initial[p] ?? [])]))
 }
 
+/** What {@link fictitiousPlayAlgorithm} and {@link stochasticFictitiousPlayAlgorithm} write. */
+export interface FictitiousPlayChannels {
+  readonly nashConv: RealSteps
+  readonly strategy0: TensorSteps<'float64'>
+  readonly strategy1: TensorSteps<'float64'>
+  readonly plays: Stepped<readonly (readonly number[])[]>
+}
+
+/**
+ * The channels of {@link fictitiousPlayAlgorithm} and {@link stochasticFictitiousPlayAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fictitiousPlayChannels } from 'omai-engine/games'
+ * Object.keys(fictitiousPlayChannels) // => ['nashConv', 'strategy0', 'strategy1', 'plays']
+ * ```
+ */
+export const fictitiousPlayChannels: ChannelTable<FictitiousPlayChannels> = {
+  nashConv: stepChannels.real('NashConv of the empirical strategies', 'lower'),
+  strategy0: stepChannels.float64('the empirical strategy of player 0', 'actions0'),
+  strategy1: stepChannels.float64('the empirical strategy of player 1', 'actions1'),
+  plays: stepChannel('the actions played this round', valueTypes.list(valueTypes.integer())),
+}
+
 /**
  * Fictitious play (Brown 1951) as a traced algorithm: every round each player best responds to the empirical play
  * counts of the others (simultaneously, as nashpy's `fictitious_play`, or in turn with `alternating`). The empirical
@@ -97,14 +129,14 @@ function startCounts(game: NormalFormGame, initial: FictitiousPlayOptions['initi
 export function fictitiousPlayAlgorithm(
   game: NormalFormGame,
   options: Omit<FictitiousPlayOptions, 'iterations'> = {},
-): Algorithm<FictitiousPlayState> {
+): Algorithm<FictitiousPlayState, keyof FictitiousPlayChannels> {
   const tieBreak = options.tieBreak ?? 'first'
   const alternating = options.alternating ?? false
   const counts0 = startCounts(game, options.initialCounts)
   const schema: TraceSchema = channels({
-    metrics: { nashConv: { description: 'NashConv of the empirical strategies', direction: 'lower' } },
+    metrics: { nashConv: { description: fictitiousPlayChannels.nashConv.description, direction: 'lower' } },
     tensors: playerTensors(game, 'strategy', 'the empirical strategy'),
-    messages: { plays: { description: 'the actions played this round' } },
+    messages: { plays: { description: fictitiousPlayChannels.plays.description } },
   })
   // A payoff that is not finite would not show in the counts, so it is looked for once, before the first round.
   const broken = divergedIfNotFinite(...game.payoffs)
@@ -128,7 +160,7 @@ export function fictitiousPlayAlgorithm(
         for (const [p, a] of play.entries()) counts[p] = (counts[p] ?? []).map((c, b) => c + (b === a ? 1 : 0))
       return { t: s.t + 1, counts, plays: [...s.plays, play] }
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<FictitiousPlayChannels> => {
       const strategies = s.counts.map(normalised)
       const tensors: Record<string, { role: 'state'; value: number[] }> = {}
       for (const [p, x] of strategies.entries()) tensors[`strategy${p}`] = { role: 'state', value: x }
@@ -195,7 +227,7 @@ export interface StochasticFictitiousPlayOptions extends Omit<FictitiousPlayOpti
 export function stochasticFictitiousPlayAlgorithm(
   game: NormalFormGame,
   options: Omit<StochasticFictitiousPlayOptions, 'iterations'> = {},
-): Algorithm<FictitiousPlayState> {
+): Algorithm<FictitiousPlayState, keyof FictitiousPlayChannels> {
   const eta = options.eta ?? 0.1
   const epsilonBar = options.epsilonBar ?? 0.01
   if (!(eta > 0)) throw new OmaiError('value', 'stochasticFictitiousPlay: eta must be positive')
@@ -268,6 +300,24 @@ export interface BestResponseDynamicsState {
   readonly status: 'running' | 'equilibrium' | 'cycle'
 }
 
+/** What {@link bestResponseDynamicsAlgorithm} writes. */
+export interface BestResponseDynamicsChannels {
+  readonly switch: Stepped<readonly (readonly number[])[]>
+}
+
+/**
+ * The channels of {@link bestResponseDynamicsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bestResponseDynamicsChannels } from 'omai-engine/games'
+ * Object.keys(bestResponseDynamicsChannels) // => ['switch']
+ * ```
+ */
+export const bestResponseDynamicsChannels: ChannelTable<BestResponseDynamicsChannels> = {
+  switch: stepChannel('the profile after a unilateral improvement', valueTypes.list(valueTypes.integer())),
+}
+
 /**
  * Best-response dynamics as a traced algorithm: in each step the first player (in order) that can improve switches to
  * its first best response. It reaches a pure Nash equilibrium in every finite potential game (congestion games, pure
@@ -288,7 +338,7 @@ export interface BestResponseDynamicsState {
 export function bestResponseDynamicsAlgorithm(
   game: NormalFormGame,
   options: Pick<BestResponseDynamicsOptions, 'start'> = {},
-): Algorithm<BestResponseDynamicsState> {
+): Algorithm<BestResponseDynamicsState, keyof BestResponseDynamicsChannels> {
   const start = [...(options.start ?? game.shape.map(() => 0))]
   if (start.length !== game.shape.length || start.some((a, p) => a < 0 || a >= (game.shape[p] ?? 0)))
     throw new OmaiError('value', `${game.name}: the start must be one valid action per player`)
@@ -315,7 +365,7 @@ export function bestResponseDynamicsAlgorithm(
       if (status === 'stopped') return 'the best responses cycle: a profile is visited twice'
       return status === 'converged' ? `no player can improve after ${s.path.length - 1} switches` : undefined
     },
-    schema: channels({ messages: { switch: { description: 'the profile after a unilateral improvement' } } }),
+    schema: channels({ messages: { switch: { description: bestResponseDynamicsChannels.switch.description } } }),
     init: () => ({ profile: start, path: [start], status: improve(start) === undefined ? 'equilibrium' : 'running' }),
     step: (s) => {
       const next = improve(s.profile)
@@ -326,7 +376,9 @@ export function bestResponseDynamicsAlgorithm(
       return { profile: next, path, status }
     },
     done: (s) => broken ?? (s.status === 'equilibrium' ? 'converged' : s.status === 'cycle' ? 'stopped' : undefined),
-    observe: (s) => ({ messages: [{ kind: 'switch', payload: [...s.profile] }] }),
+    observe: (s): ObservationOf<BestResponseDynamicsChannels> => ({
+      messages: [{ kind: 'switch', payload: [...s.profile] }],
+    }),
   }
 }
 

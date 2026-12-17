@@ -39,7 +39,16 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+} from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
 import { confidence } from './_staged.ts'
 import {
@@ -438,6 +447,26 @@ function maximisation(
   return { priors, confusions }
 }
 
+/** What {@link dawidSkeneAlgorithm} writes. */
+export interface DawidSkeneChannels {
+  readonly logLikelihood: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link dawidSkeneAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { dawidSkeneChannels } from 'omai-engine/learn'
+ * Object.keys(dawidSkeneChannels) // => ['logLikelihood', 'change']
+ * ```
+ */
+export const dawidSkeneChannels: ChannelTable<DawidSkeneChannels> = {
+  logLikelihood: stepChannels.real('marginal log-likelihood of the votes under the model', 'higher'),
+  change: stepChannels.real('gain in log-likelihood this step'),
+}
+
 /**
  * Dawid-Skene as an algorithm: EM over the true class of every item and the reliability of every source. `full` learns a
  * confusion matrix per source (Dawid and Skene 1979), `one-coin` one accuracy per source with errors uniform over the
@@ -458,7 +487,10 @@ function maximisation(
  * runAlgorithm(alg, { maxSteps: 50 }).state.logLikelihood < 0 // => true
  * ```
  */
-export function dawidSkeneAlgorithm(votes: TensorLike, hyper: DawidSkeneHyper): Algorithm<DawidSkeneState> {
+export function dawidSkeneAlgorithm(
+  votes: TensorLike,
+  hyper: DawidSkeneHyper,
+): Algorithm<DawidSkeneState, keyof DawidSkeneChannels> {
   const vt = readVotes(votes, 'dawidSkene', hyper.classes ?? undefined)
   const { n, m, v, classes } = vt
   const k = classes.length
@@ -570,11 +602,11 @@ export function dawidSkeneAlgorithm(votes: TensorLike, hyper: DawidSkeneHyper): 
     schema: channels({
       metrics: {
         logLikelihood: {
-          description: 'marginal log-likelihood of the votes under the model',
+          description: dawidSkeneChannels.logLikelihood.description,
           direction: 'higher',
           quantity: 'objective',
         },
-        change: { description: 'gain in log-likelihood this step', quantity: 'change' },
+        change: { description: dawidSkeneChannels.change.description, quantity: 'change' },
       },
     }),
     init: () => {
@@ -598,7 +630,7 @@ export function dawidSkeneAlgorithm(votes: TensorLike, hyper: DawidSkeneHyper): 
         : s.iter >= hyper.maxIter
           ? 'completed'
           : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<DawidSkeneChannels> => ({
       metrics: { logLikelihood: s.logLikelihood, ...(Number.isFinite(s.change) ? { change: s.change } : {}) },
     }),
     serialise: (s) => stateToJson({ ...s, change: Number.isFinite(s.change) ? s.change : 1e300 }),
@@ -880,6 +912,26 @@ function agreementMoments(
   return { moment, count }
 }
 
+/** What {@link labelModelAlgorithm} writes. */
+export interface LabelModelChannels {
+  readonly objective: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link labelModelAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { labelModelChannels } from 'omai-engine/learn'
+ * Object.keys(labelModelChannels) // => ['objective', 'change']
+ * ```
+ */
+export const labelModelChannels: ChannelTable<LabelModelChannels> = {
+  objective: stepChannels.real('weighted squared error of the pairwise agreement moments', 'lower'),
+  change: stepChannels.real('largest change of a source’s centred accuracy this step'),
+}
+
 /**
  * The agreement label model as an algorithm: under conditionally independent sources whose errors are uniform over the
  * wrong classes, the agreement rate of two sources is `1/K + (K-1)/K c_i c_j` with `c = (K a - 1)/(K - 1)` the centred
@@ -898,7 +950,10 @@ function agreementMoments(
  * labelModelAlgorithm(votes, { classes: null, ignore: [], classBalance: null, maxIter: 50, tol: 1e-12 }).name // => 'label-model'
  * ```
  */
-export function labelModelAlgorithm(votes: TensorLike, hyper: LabelModelHyper): Algorithm<LabelModelState> {
+export function labelModelAlgorithm(
+  votes: TensorLike,
+  hyper: LabelModelHyper,
+): Algorithm<LabelModelState, keyof LabelModelChannels> {
   const vt = readVotes(votes, 'labelModel', hyper.classes ?? undefined)
   const m = vt.m
   const { moment, count } = agreementMoments(vt, hyper.ignore)
@@ -945,11 +1000,11 @@ export function labelModelAlgorithm(votes: TensorLike, hyper: LabelModelHyper): 
     schema: channels({
       metrics: {
         objective: {
-          description: 'weighted squared error of the pairwise agreement moments',
+          description: labelModelChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        change: { description: 'largest change of a source’s centred accuracy this step', quantity: 'change' },
+        change: { description: labelModelChannels.change.description, quantity: 'change' },
       },
     }),
     init: () => {
@@ -975,7 +1030,7 @@ export function labelModelAlgorithm(votes: TensorLike, hyper: LabelModelHyper): 
       return { c, objective: objectiveOf(c), change, iter: s.iter + 1 }
     },
     done: (s) => (s.change < hyper.tol ? 'converged' : s.iter >= hyper.maxIter ? 'completed' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<LabelModelChannels> => ({
       metrics: { objective: s.objective, ...(Number.isFinite(s.change) ? { change: s.change } : {}) },
     }),
     serialise: (s) => stateToJson({ ...s, change: Number.isFinite(s.change) ? s.change : 1e300 }),
@@ -2113,6 +2168,26 @@ export interface MultipleInstanceVerbs {
   readonly nFeaturesIn: number
 }
 
+/** What {@link multipleInstanceAlgorithm} writes. */
+export interface MultipleInstanceChannels {
+  readonly changes: RealSteps
+  readonly positives: RealSteps
+}
+
+/**
+ * The channels of {@link multipleInstanceAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { multipleInstanceChannels } from 'omai-engine/learn'
+ * Object.keys(multipleInstanceChannels) // => ['changes', 'positives']
+ * ```
+ */
+export const multipleInstanceChannels: ChannelTable<MultipleInstanceChannels> = {
+  changes: stepChannels.real('instances that changed role this step', 'lower'),
+  positives: stepChannels.real('instances treated as positive'),
+}
+
 /**
  * Multiple-instance SVM as an algorithm (Andrews, Tsochantaridis and Hofmann 2002): a negative bag has only negative
  * instances, a positive bag at least one positive. `instance` (mi-SVM): fit the base with every instance of a positive bag
@@ -2134,7 +2209,7 @@ export interface MultipleInstanceVerbs {
 export function multipleInstanceAlgorithm(
   data: LearnData,
   hyper: MultipleInstanceHyper,
-): Algorithm<MultipleInstanceState> {
+): Algorithm<MultipleInstanceState, keyof MultipleInstanceChannels> {
   const who = 'multipleInstanceSvm'
   const m = matrixView(data.x, who)
   const bags = bagsOf(data, who)
@@ -2168,8 +2243,8 @@ export function multipleInstanceAlgorithm(
     config: { base: hyper.base.name, mode: hyper.mode, instances: m.n, bags: members.size },
     schema: channels({
       metrics: {
-        changes: { description: 'instances that changed role this step', direction: 'lower' },
-        positives: { description: 'instances treated as positive' },
+        changes: { description: multipleInstanceChannels.changes.description, direction: 'lower' },
+        positives: { description: multipleInstanceChannels.positives.description },
       },
     }),
     init: (key) => {
@@ -2213,7 +2288,9 @@ export function multipleInstanceAlgorithm(
       }
     },
     done: (s) => (s.iter > 0 && s.changes === 0 ? 'converged' : s.iter >= hyper.maxIter ? 'completed' : undefined),
-    observe: (s) => ({ metrics: { changes: s.changes, positives: s.selected.reduce((a, b) => a + b, 0) } }),
+    observe: (s): ObservationOf<MultipleInstanceChannels> => ({
+      metrics: { changes: s.changes, positives: s.selected.reduce((a, b) => a + b, 0) },
+    }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as MultipleInstanceState,
   }

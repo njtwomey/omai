@@ -5,7 +5,15 @@
  */
 
 import { ddot, dnrm2 } from '../numerics/linalg/index.ts'
-import { type Algorithm, runStatusOf } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type ObservationOf,
+  type RealSteps,
+  runStatusOf,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { LP_INTERIOR_SCHEMA, lpConfig } from './_lp.ts'
 import { type Dense, matVec, programmingReason, solveSpd } from './_programming.ts'
 import {
@@ -75,6 +83,32 @@ function independentRows(form: StandardForm, tol: number): { keep: number[]; inc
   return { keep, inconsistent }
 }
 
+/** What {@link lpInteriorPointAlgorithm} writes. */
+export interface LpInteriorPointChannels {
+  readonly objective: RealSteps
+  readonly primalResidual: RealSteps
+  readonly dualResidual: RealSteps
+  readonly gap: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link lpInteriorPointAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lpInteriorPointChannels } from 'omai-engine/optim'
+ * Object.keys(lpInteriorPointChannels) // => ['objective', 'primalResidual', 'dualResidual', 'gap', 'x']
+ * ```
+ */
+export const lpInteriorPointChannels: ChannelTable<LpInteriorPointChannels> = {
+  objective: stepChannels.real('objective value of the current point', 'lower'),
+  primalResidual: stepChannels.real('relative primal residual', 'lower'),
+  dualResidual: stepChannels.real('relative dual residual', 'lower'),
+  gap: stepChannels.real('relative duality gap', 'lower'),
+  x: stepChannels.float64('current point in the original variables', 'n'),
+}
+
 /**
  * A primal-dual interior-point method for linear programs: Mehrotra's predictor-corrector on the homogeneous
  * self-dual embedding of Andersen and Andersen (the algorithm of scipy's legacy `interior-point` method), as a traced
@@ -100,7 +134,7 @@ function independentRows(form: StandardForm, tol: number): { keep: number[]; inc
 export function lpInteriorPointAlgorithm(
   form: StandardForm,
   options: LinprogOptions = {},
-): Algorithm<LpInteriorPointState> {
+): Algorithm<LpInteriorPointState, keyof LpInteriorPointChannels> {
   const tol = options.tol ?? 1e-8
   const { keep, inconsistent } = independentRows(form, 1e-10)
   const N = form.a.cols
@@ -282,7 +316,7 @@ export function lpInteriorPointAlgorithm(
     },
     done: (s) => (s.finished ? runStatusOf(s.solution.status) : undefined),
     reason: (s) => (s.finished ? programmingReason(s.solution.status) : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<LpInteriorPointChannels> => {
       const last = s.path[s.path.length - 1]
       return {
         metrics: {

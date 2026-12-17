@@ -9,12 +9,20 @@ import { OmaiError } from '../../base/index.ts'
 import { foldIn, permutation } from '../../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   contractSchema,
   defineContract,
   event,
+  type ObservationOf,
+  type RealSteps,
+  type Stepped,
   scalar,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
 } from '../../trace/index.ts'
 import { codec, draws, mod, positiveInt, unit } from './_core.ts'
 
@@ -60,6 +68,36 @@ export const waTorContract: Contract<WaTorState, WaTorPath> = defineContract({
     context: { species: 'fish or sharks', step: 'when the last one died' },
   }),
 })
+
+/** One record of the `world/extinct` channel. */
+export type Extinction = { readonly species: string; readonly step: number }
+
+/** What {@link waTor} writes. */
+export interface WaTorChannels {
+  readonly 'world/fish': RealSteps
+  readonly 'world/sharks': RealSteps
+  readonly 'world/board': TensorSteps<'int32'>
+  readonly 'world/extinct': Stepped<readonly Extinction[]>
+}
+
+/**
+ * The channels of {@link waTor}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { waTorChannels } from 'omai-engine/dynamics/automata'
+ * Object.keys(waTorChannels) // => ['world/fish', 'world/sharks', 'world/board', 'world/extinct']
+ * ```
+ */
+export const waTorChannels: ChannelTable<WaTorChannels> = {
+  'world/fish': stepChannels.real(waTorContract['world/fish'].description),
+  'world/sharks': stepChannels.real(waTorContract['world/sharks'].description),
+  'world/board': stepChannels.int32(waTorContract['world/board'].description, 'height', 'width'),
+  'world/extinct': stepChannel(
+    waTorContract['world/extinct'].description,
+    valueTypes.record({ species: valueTypes.text(), step: valueTypes.integer() }),
+  ),
+}
 
 /**
  * Wa-Tor as a traced algorithm: one chronon per step. The animals act in a random order, each once: a fish moves to a
@@ -192,7 +230,7 @@ export function waTor(options: WaTorOptions = {}): Algorithm<WaTorState, WaTorPa
       if (s.sharks > 0 && sharks === 0) ctx.emit('world/extinct', { species: 'sharks', step: ctx.t + 1 })
       return { kind, age, energy, fish, sharks }
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<WaTorChannels> => ({
       metrics: { 'world/fish': s.fish, 'world/sharks': s.sharks },
       tensors: { 'world/board': { role: 'state', value: s.kind, shape: [height, width] } },
     }),

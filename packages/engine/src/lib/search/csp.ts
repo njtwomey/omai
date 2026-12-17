@@ -7,7 +7,19 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { Generator } from '../random/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 import { check, compile, conflictsOf, type Model } from './_csp-model.ts'
 import type { SearchProblem, SearchRunOptions } from './problem.ts'
 
@@ -395,16 +407,41 @@ interface Ac3Internal<D> extends Ac3State {
   readonly queue: ArcQueue
 }
 
+/** What {@link ac3Algorithm} writes. */
+export interface Ac3Channels {
+  readonly revisions: RealSteps
+  readonly queued: CountSteps
+  readonly revise: Stepped<readonly Json[]>
+}
+
+/**
+ * The channels of {@link ac3Algorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ac3Channels } from 'omai-engine/search'
+ * Object.keys(ac3Channels) // => ['revisions', 'queued', 'revise']
+ * ```
+ */
+export const ac3Channels: ChannelTable<Ac3Channels> = {
+  revisions: stepChannels.real('arc revisions so far'),
+  queued: stepChannels.integer('arcs in the queue'),
+  revise: stepChannel('an arc revised', valueTypes.json()),
+}
+
 function ac3Engine<D>(problem: Csp<D>, domains?: Readonly<Record<string, readonly D[]>>): Algorithm<Ac3Internal<D>> {
   const start = domains === undefined ? problem : { ...problem, domains: { ...problem.domains, ...domains } }
   return {
     name: 'ac3',
     config: {},
     schema: channels({
-      metrics: { revisions: { description: 'arc revisions so far' }, queued: { description: 'arcs in the queue' } },
+      metrics: {
+        revisions: { description: ac3Channels.revisions.description },
+        queued: { description: ac3Channels.queued.description },
+      },
       messages: {
         revise: {
-          description: 'an arc revised',
+          description: ac3Channels.revise.description,
           payload: { variable: 'name', constraint: 'constraint index', removed: 'values removed' },
         },
       },
@@ -474,7 +511,7 @@ function ac3Engine<D>(problem: Csp<D>, domains?: Readonly<Record<string, readonl
 export function ac3Algorithm<D>(
   problem: Csp<D>,
   options: { readonly domains?: Readonly<Record<string, readonly D[]>> } = {},
-): Algorithm<Ac3State> {
+): Algorithm<Ac3State, keyof Ac3Channels> {
   return ac3Engine(problem, options.domains)
 }
 
@@ -763,6 +800,41 @@ function backtracking<D>(problem: Csp<D>, options: BacktrackingOptions): Algorit
   }
 }
 
+/** One record of the `backtrack` channel. */
+export type ExhaustedVariable = { readonly variable: string }
+
+/** What {@link backtrackingAlgorithm} writes. */
+export interface BacktrackingChannels {
+  readonly assignments: CountSteps
+  readonly backtracks: CountSteps
+  readonly depth: CountSteps
+  readonly solutions: RealSteps
+  readonly assign: Stepped<readonly Json[]>
+  readonly conflict: Stepped<readonly Json[]>
+  readonly backtrack: Stepped<readonly ExhaustedVariable[]>
+  readonly solution: Stepped<readonly Json[]>
+}
+
+/**
+ * The channels of {@link backtrackingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { backtrackingChannels } from 'omai-engine/search'
+ * Object.keys(backtrackingChannels).length // => 8
+ * ```
+ */
+export const backtrackingChannels: ChannelTable<BacktrackingChannels> = {
+  assignments: stepChannels.integer('values assigned so far'),
+  backtracks: stepChannels.integer('backtracks so far'),
+  depth: stepChannels.integer('variables assigned'),
+  solutions: stepChannels.real('solutions found'),
+  assign: stepChannel('a value assigned', valueTypes.json()),
+  conflict: stepChannel('a value rejected by a constraint', valueTypes.json()),
+  backtrack: stepChannel('a variable ran out of values', valueTypes.record({ variable: valueTypes.text() })),
+  solution: stepChannel('a solution', valueTypes.json()),
+}
+
 /**
  * Backtracking search as a traced algorithm (AIMA figure 6.5, aima-python's `backtracking_search`): assign one
  * variable at a time, try its values in order, skip values that conflict with the assignment, infer, recurse, and
@@ -786,7 +858,7 @@ function backtracking<D>(problem: Csp<D>, options: BacktrackingOptions): Algorit
 export function backtrackingAlgorithm<D>(
   problem: Csp<D>,
   options: BacktrackingOptions = {},
-): Algorithm<BacktrackingState> {
+): Algorithm<BacktrackingState, keyof BacktrackingChannels> {
   return backtracking(problem, options)
 }
 
@@ -856,6 +928,26 @@ function totalConflicts<D>(m: Model<D>, values: Int32Array): number {
   return m.constraints.filter((c) => !check(m, c, (v) => values[v] ?? 0)).length
 }
 
+/** What {@link minConflictsAlgorithm} writes. */
+export interface MinConflictsChannels {
+  readonly conflicts: CountSteps
+  readonly change: Stepped<readonly Json[]>
+}
+
+/**
+ * The channels of {@link minConflictsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { minConflictsChannels } from 'omai-engine/search'
+ * Object.keys(minConflictsChannels) // => ['conflicts', 'change']
+ * ```
+ */
+export const minConflictsChannels: ChannelTable<MinConflictsChannels> = {
+  conflicts: stepChannels.integer('violated constraints', 'lower'),
+  change: stepChannel('a variable reassigned', valueTypes.json()),
+}
+
 function minConflictsEngine<D>(problem: Csp<D>, options: { readonly initial?: Assignment<D> }): Algorithm<McState<D>> {
   const toAssignment = (m: Model<D>, values: Int32Array): Assignment<D> =>
     Object.fromEntries(m.names.map((name, v) => [name, m.values[v]?.[values[v] ?? 0] as D]))
@@ -876,8 +968,16 @@ function minConflictsEngine<D>(problem: Csp<D>, options: { readonly initial?: As
     name: 'min-conflicts',
     config: {},
     schema: channels({
-      metrics: { conflicts: { description: 'violated constraints', quantity: 'objective', direction: 'lower' } },
-      messages: { change: { description: 'a variable reassigned', payload: { variable: 'name', value: 'value' } } },
+      metrics: {
+        conflicts: {
+          description: minConflictsChannels.conflicts.description,
+          quantity: 'objective',
+          direction: 'lower',
+        },
+      },
+      messages: {
+        change: { description: minConflictsChannels.change.description, payload: { variable: 'name', value: 'value' } },
+      },
     }),
     init: (key) => {
       const m = compile(problem, 'minConflicts')
@@ -943,7 +1043,7 @@ function minConflictsEngine<D>(problem: Csp<D>, options: { readonly initial?: As
 export function minConflictsAlgorithm<D>(
   problem: Csp<D>,
   options: { readonly initial?: Assignment<D> } = {},
-): Algorithm<MinConflictsState<D>> {
+): Algorithm<MinConflictsState<D>, keyof MinConflictsChannels> {
   return minConflictsEngine(problem, options)
 }
 

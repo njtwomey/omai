@@ -7,7 +7,18 @@
 
 import { type Json, OmaiError } from '../../base/index.ts'
 import { fromStorage, primalOf, promoteFloat, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+  type TraceSchema,
+} from '../../trace/index.ts'
 import { solveKernel } from '../linalg/_kernels.ts'
 import { dnrm2 as norm } from '../linalg/blas.ts'
 import { eigvals } from '../linalg/eig.ts'
@@ -41,10 +52,30 @@ export interface StationaryState {
   readonly history: readonly number[]
 }
 
+/** What {@link stationaryAlgorithm} writes. */
+export interface StationaryChannels {
+  readonly residualNorm: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link stationaryAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { stationaryChannels } from 'omai-engine/numerics/sparse'
+ * Object.keys(stationaryChannels) // => ['residualNorm', 'x']
+ * ```
+ */
+export const stationaryChannels: ChannelTable<StationaryChannels> = {
+  residualNorm: stepChannels.real('norm of the residual b - A x', 'lower'),
+  x: stepChannels.float64('current iterate', 'n'),
+}
+
 const schemaOf = (n: number): TraceSchema =>
   channels({
-    metrics: { residualNorm: { description: 'norm of the residual b - A x', direction: 'lower' } },
-    tensors: { x: { role: 'state', description: 'current iterate', shape: [n] } },
+    metrics: { residualNorm: { description: stationaryChannels.residualNorm.description, direction: 'lower' } },
+    tensors: { x: { role: 'state', description: stationaryChannels.x.description, shape: [n] } },
   })
 
 function checkOmega(method: StationaryMethod, omega: number): void {
@@ -72,7 +103,7 @@ export function stationaryAlgorithm(
   a: CsrMatrix | TensorLike,
   b: TensorLike,
   options: StationaryOptions = {},
-): Algorithm<StationaryState> {
+): Algorithm<StationaryState, keyof StationaryChannels> {
   const rows = rowsOf(a)
   const bv = Float64Array.from(toFlat(primalOf(promoteFloat(b)[0] as Tensor)))
   if (bv.length !== rows.n) throw new OmaiError('shape', 'stationary iterations need b with one entry per row')
@@ -99,7 +130,7 @@ export function stationaryAlgorithm(
     },
     done: (s) => (s.residualNorm <= tol ? 'converged' : Number.isFinite(s.residualNorm) ? undefined : 'diverged'),
     reason: (_s, _t, status) => (status === 'diverged' ? 'the residual is not finite' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<StationaryChannels> => ({
       metrics: { residualNorm: s.residualNorm },
       tensors: { x: { role: 'state' as const, value: s.x } },
     }),

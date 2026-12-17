@@ -1,0 +1,31 @@
+import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
+import { real } from '../space/index.ts'
+import { bayesianOptimisationChannels } from './bayesian-loop.ts'
+import * as tune from './index.ts'
+import { simulateScheduleChannels } from './simulation.ts'
+import { tpeChannels } from './tpe-loop.ts'
+import { studyChannels } from './tuning.ts'
+
+const square = (x: unknown): number => (x as number) ** 2
+const parabola = () => tune.functionObjective(square)
+const interval = () => real(-1, 1)
+const study = (options: tune.TuneOptions = {}) =>
+  tune.studyAlgorithm(parabola(), interval(), { sampler: tune.gridSampler({ points: 5 }), ...options })
+const box = { lo: [-1], hi: [1] }
+const height = (x: readonly number[]): number => (x[0] ?? 0) ** 2
+const loop = (options: tune.BayesianOptimisationOptions = {}) =>
+  tune.bayesianOptimisationAlgorithm(height, box, { grid: 9, maxIterations: 5, ...options })
+const halvings = () =>
+  tune.successiveHalvingSchedule({ nConfigs: 4, minResource: 1, maxResource: 4, reductionFactor: 2 })
+const curves = (config: number, budget: number): number => 1 / (budget * (config + 1))
+
+describeAlgorithmChannels([
+  algorithmRow(() => loop(), bayesianOptimisationChannels, 4, [() => loop({ acquisition: 'ucb' })]),
+  algorithmRow(
+    () => tune.simulateSchedule(curves, halvings(), { workers: 2, maxConfigs: 4 }),
+    simulateScheduleChannels,
+    40,
+  ),
+  algorithmRow(() => tune.tpeAlgorithm(square, interval(), { nStartupTrials: 3, resolution: 11 }), tpeChannels, 6),
+  algorithmRow(() => study(), studyChannels, 8),
+])

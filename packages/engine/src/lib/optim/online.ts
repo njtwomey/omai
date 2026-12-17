@@ -21,7 +21,17 @@ import {
   toVector,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { flatOf, vectorOf } from './_vector.ts'
 
 /** A step-size rule for online learners: a constant or a function of the round t (from 1). */
@@ -366,13 +376,37 @@ export interface OnlineOptions {
   readonly experts?: boolean
 }
 
+/** What {@link onlineAlgorithm} writes. */
+export interface OnlineChannels {
+  readonly loss: RealSteps
+  readonly cumulativeLoss: RealSteps
+  readonly regret: RealSteps
+  readonly play: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link onlineAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { onlineChannels } from 'omai-engine/optim'
+ * Object.keys(onlineChannels) // => ['loss', 'cumulativeLoss', 'regret', 'play']
+ * ```
+ */
+export const onlineChannels: ChannelTable<OnlineChannels> = {
+  loss: stepChannels.real('loss of the round', 'lower'),
+  cumulativeLoss: stepChannels.real('sum of the learner losses so far', 'lower'),
+  regret: stepChannels.real('cumulative loss minus the comparator loss', 'lower'),
+  play: stepChannels.float64('the point played', 'd'),
+}
+
 const SCHEMA = channels({
   metrics: {
-    loss: { description: 'loss of the round', direction: 'lower' },
-    cumulativeLoss: { description: 'sum of the learner losses so far', direction: 'lower' },
-    regret: { description: 'cumulative loss minus the comparator loss', direction: 'lower' },
+    loss: { description: onlineChannels.loss.description, direction: 'lower' },
+    cumulativeLoss: { description: onlineChannels.cumulativeLoss.description, direction: 'lower' },
+    regret: { description: onlineChannels.regret.description, direction: 'lower' },
   },
-  tensors: { play: { role: 'param', description: 'the point played', shape: ['d'] } },
+  tensors: { play: { role: 'param', description: onlineChannels.play.description, shape: ['d'] } },
 })
 
 /**
@@ -396,7 +430,7 @@ export function onlineAlgorithm<S>(
   learner: OnlineLearner<S>,
   losses: readonly OnlineLoss[],
   options: OnlineOptions,
-): Algorithm<OnlineState<S>> {
+): Algorithm<OnlineState<S>, keyof OnlineChannels> {
   const u =
     options.comparator === undefined
       ? undefined
@@ -456,7 +490,7 @@ export function onlineAlgorithm<S>(
     },
     done: (state) => (state.t >= losses.length ? 'completed' : undefined),
     reason: (state) => (state.t >= losses.length ? `all ${losses.length} rounds played` : undefined),
-    observe: (state) => ({
+    observe: (state): ObservationOf<OnlineChannels> => ({
       metrics: {
         loss: state.loss,
         cumulativeLoss: state.cumulativeLoss,

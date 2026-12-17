@@ -17,10 +17,15 @@ import { empiricalCovariance, ledoitWolf, oas } from '../stats/index.ts'
 import { type TensorLike, toArray } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -199,6 +204,28 @@ function scoreCandidate(
   return { name: c.name, folds: scores, mean, standardError: se }
 }
 
+/** What {@link selectCovarianceAlgorithm} writes. */
+export interface SelectCovarianceChannels {
+  readonly score: RealSteps
+  readonly best: RealSteps
+  readonly covariance: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link selectCovarianceAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { selectCovarianceChannels } from 'omai-engine/covariance'
+ * Object.keys(selectCovarianceChannels) // => ['score', 'best', 'covariance']
+ * ```
+ */
+export const selectCovarianceChannels: ChannelTable<SelectCovarianceChannels> = {
+  score: stepChannels.real('the mean held-out log likelihood of the candidate scored in this step', 'higher'),
+  best: stepChannels.real('the best mean held-out log likelihood so far', 'higher'),
+  covariance: stepChannels.float64('the selected covariance, refitted on all the data', 'd', 'd'),
+}
+
 /**
  * The selection of a covariance estimator as a stepped {@link Algorithm}: each step cross-validates one candidate (fits it
  * on the training folds, scores the held-out fold by Gaussian log likelihood), recording its mean score and the best so
@@ -220,7 +247,7 @@ export function selectCovarianceAlgorithm(
   x: TensorLike,
   candidates: readonly CovarianceCandidate[] = defaultCovarianceCandidates(),
   options: SelectCovarianceOptions = {},
-): Algorithm<SelectionState> {
+): Algorithm<SelectionState, keyof SelectCovarianceChannels> {
   const m = moments(x, 'selectCovariance', { minSamples: 4 })
   if (candidates.length === 0) throw new OmaiError('value', 'selectCovariance: needs at least one candidate')
   const folds = Math.min(options.folds ?? 5, m.n)
@@ -245,15 +272,15 @@ export function selectCovarianceAlgorithm(
     schema: channels({
       metrics: {
         score: {
-          description: 'the mean held-out log likelihood of the candidate scored in this step',
+          description: selectCovarianceChannels.score.description,
           direction: 'higher',
         },
-        best: { description: 'the best mean held-out log likelihood so far', direction: 'higher' },
+        best: { description: selectCovarianceChannels.best.description, direction: 'higher' },
       },
       tensors: {
         covariance: {
           role: 'param',
-          description: 'the selected covariance, refitted on all the data',
+          description: selectCovarianceChannels.covariance.description,
           shape: ['d', 'd'],
         },
       },
@@ -277,7 +304,7 @@ export function selectCovarianceAlgorithm(
       status === 'diverged'
         ? 'no candidate has a finite held-out log likelihood'
         : `every candidate has been scored; ${s.best} is refitted on all the data`,
-    observe: (s) => {
+    observe: (s): ObservationOf<SelectCovarianceChannels> => {
       const last = s.scores[s.scores.length - 1]
       const top = s.scores.find((c) => c.name === s.best)
       return {

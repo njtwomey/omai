@@ -18,15 +18,20 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../../trace/index.ts'
@@ -260,6 +265,40 @@ export interface ParticleAlgorithmOptions {
   readonly key?: Key
 }
 
+/** What {@link bootstrapParticleAlgorithm} and {@link auxiliaryParticleAlgorithm} write. */
+export interface PfChannels {
+  readonly ess: RealSteps
+  readonly logEvidence: RealSteps
+  readonly 'pf/ess': RealSteps
+  readonly 'pf/log-evidence': RealSteps
+  readonly 'pf/resampled': CountSteps
+  readonly 'pf/mean': TensorSteps<'float64'>
+  readonly 'pf/weights': TensorSteps<'float64'>
+  readonly 'pf/particles': TensorSteps<'float64'>
+  readonly 'pf/ancestors': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link bootstrapParticleAlgorithm} and {@link auxiliaryParticleAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pfChannels } from 'omai-engine/dynamics/filtering'
+ * Object.keys(pfChannels).length // => 9
+ * ```
+ */
+export const pfChannels: ChannelTable<PfChannels> = {
+  ess: stepChannels.real('effective sample size before resampling'),
+  logEvidence: stepChannels.real('running log p(z_1..t) estimate', 'higher'),
+  'pf/ess': stepChannels.real(pfContract['pf/ess'].description),
+  'pf/log-evidence': stepChannels.real(pfContract['pf/log-evidence'].description, 'higher'),
+  'pf/resampled': stepChannels.integer(pfContract['pf/resampled'].description),
+  'pf/mean': stepChannels.float64(pfContract['pf/mean'].description, 'state'),
+  'pf/weights': stepChannels.float64(pfContract['pf/weights'].description, 'particle'),
+  'pf/particles': stepChannels.float64(pfContract['pf/particles'].description, 'particle', 'state'),
+  'pf/ancestors': stepChannels.int32(pfContract['pf/ancestors'].description, 'particle'),
+}
+
 function pfAlgorithm(
   name: string,
   model: ParticleModel,
@@ -283,8 +322,8 @@ function pfAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          ess: { description: 'effective sample size before resampling' },
-          logEvidence: { description: 'running log p(z_1..t) estimate', direction: 'higher', quantity: 'evidence' },
+          ess: { description: pfChannels.ess.description },
+          logEvidence: { description: pfChannels.logEvidence.description, direction: 'higher', quantity: 'evidence' },
         },
       }),
       pfContract,

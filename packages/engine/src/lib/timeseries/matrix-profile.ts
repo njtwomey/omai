@@ -18,7 +18,16 @@ import {
   subsequenceStats,
 } from '../signal/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type RealSteps,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import type { MatrixProfileTrace } from './_matrix-profile.ts'
 import {
   cloneProfile,
@@ -46,6 +55,34 @@ export type {
 } from './_matrix-profile.ts'
 export type { MatrixProfile } from './_profile.ts'
 
+/** What {@link stumpAlgorithm}, {@link stompAlgorithm} and {@link stampAlgorithm} write. */
+export interface DiagonalChannels {
+  readonly fraction: RealSteps
+  readonly motif: RealSteps
+  readonly covered: RealSteps
+  readonly profile: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link stumpAlgorithm}, {@link stompAlgorithm} and {@link stampAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { diagonalChannels } from 'omai-engine/timeseries'
+ * Object.keys(diagonalChannels) // => ['fraction', 'motif', 'covered', 'profile']
+ * ```
+ */
+export const diagonalChannels: ChannelTable<DiagonalChannels> = {
+  fraction: stepChannels.real('the share of the work done'),
+  motif: stepChannels.real('the smallest distance of a window to its nearest neighbour so far', 'lower'),
+  covered: stepChannels.real('the share of windows with a neighbour found so far', 'higher'),
+  profile: stepChannels.float64(
+    'the distances of every window to its nearest neighbours so far',
+    'windows',
+    'neighbours',
+  ),
+}
+
 /**
  * STUMP as an algorithm: the exact matrix profile by traversing the diagonals of the distance matrix in batches, each
  * diagonal in O(l) by the covariance update (z-normalised) or the p-norm update (AAMP). Each step adds a batch.
@@ -62,7 +99,11 @@ export type { MatrixProfile } from './_profile.ts'
  * stumpAlgorithm([0, 1, 3, 2, 9, 1, 14, 15, 1, 2, 2, 10, 7], 4).name // => 'stump'
  * ```
  */
-export function stumpAlgorithm(tA: TensorLike, m: number, options: StumpOptions = {}): Algorithm<DiagonalState> {
+export function stumpAlgorithm(
+  tA: TensorLike,
+  m: number,
+  options: StumpOptions = {},
+): Algorithm<DiagonalState, keyof DiagonalChannels> {
   const s = setup(tA, m, options, 'stump')
   const order = diagonals(s.lA, s.lB, s.selfJoin, s.exclusion)
   const batch = options.batch ?? Math.max(1, Math.ceil(order.length / 10))
@@ -127,7 +168,7 @@ export function stompAlgorithm(
   tA: TensorLike,
   m: number,
   options: Omit<StumpOptions, 'normalize' | 'p'> = {},
-): Algorithm<RowState> {
+): Algorithm<RowState, keyof DiagonalChannels> {
   const s = setup(tA, m, options, 'stomp')
   const sa = subsequenceStats(s.a, m)
   const sb = s.selfJoin ? sa : subsequenceStats(s.b, m)
@@ -235,7 +276,11 @@ export interface StampOptions extends StumpOptions {
  * stampAlgorithm([0, 1, 3, 2, 9, 1, 14, 15, 1, 2, 2, 10, 7], 4).name // => 'stamp'
  * ```
  */
-export function stampAlgorithm(tA: TensorLike, m: number, options: StampOptions = {}): Algorithm<RowState> {
+export function stampAlgorithm(
+  tA: TensorLike,
+  m: number,
+  options: StampOptions = {},
+): Algorithm<RowState, keyof DiagonalChannels> {
   const s = setup(tA, m, { ...options, k: 1 }, 'stamp')
   const exclusion = s.selfJoin ? (options.exclusion ?? s.exclusion) : 0
   const rows = Math.max(1, Math.ceil(Math.min(1, Math.max(0, options.percentage ?? 1)) * s.lA))

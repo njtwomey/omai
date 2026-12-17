@@ -9,16 +9,19 @@ import { image } from '../signal/index.ts'
 import { type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
   type TraceTarget,
   traceTarget,
   withContract,
 } from '../trace/index.ts'
 import { f32, greyOf, imageTensor, rasterOf, rasterTensor } from './_image.ts'
-import type { GreedyPath } from './greedy-contract.ts'
 import { greedyContract } from './greedy-contract.ts'
 
 /** The output of {@link connectedComponentsWithStats}. */
@@ -146,6 +149,26 @@ export interface FloodFillState {
   yMax: number
 }
 
+/** What {@link floodFillAlgorithm} writes. */
+export interface FloodFillChannels {
+  readonly 'fill/span': CountSteps
+  readonly 'fill/area': RealSteps
+}
+
+/**
+ * The channels of {@link floodFillAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { floodFillChannels } from 'omai-engine/vision'
+ * Object.keys(floodFillChannels) // => ['fill/span', 'fill/area']
+ * ```
+ */
+export const floodFillChannels: ChannelTable<FloodFillChannels> = {
+  'fill/span': stepChannels.integer(greedyContract['fill/span'].description),
+  'fill/area': stepChannels.real(greedyContract['fill/area'].description),
+}
+
 /**
  * Flood fill from a seed (cv2.floodFill, Heckbert's scanline algorithm as OpenCV runs it) as a stepped algorithm, one span
  * per step: the span popped from the stack is scanned in the rows above and below, each pixel that matches (a pixel joins
@@ -176,7 +199,7 @@ export function floodFillAlgorithm(
   seed: readonly [number, number],
   newVal: number | readonly number[],
   options: FloodFillOptions = {},
-): Algorithm<FloodFillState, GreedyPath> {
+): Algorithm<FloodFillState, keyof FloodFillChannels> {
   const r = rasterOf(x, 'floodFill')
   const { h, w, c } = r
   const [sx, sy] = seed

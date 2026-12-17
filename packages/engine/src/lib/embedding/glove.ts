@@ -14,12 +14,16 @@ import { add, fromStorage, item, mul, reshape, sliceAxis, square, sub, sum, take
 import { cooccurrence, type WordMatrix } from '../text/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
   type ModeSpec,
   type ModeTable,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
+  stepChannels,
 } from '../trace/index.ts'
 import { solversWith } from './word2vec.ts'
 
@@ -156,6 +160,26 @@ export interface GloveAdaGradOptions {
   readonly batch?: number
 }
 
+/** What {@link gloveAdaGradAlgorithm} writes. */
+export interface GloveAdaGradChannels {
+  readonly loss: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link gloveAdaGradAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gloveAdaGradChannels } from 'omai-engine/embedding'
+ * Object.keys(gloveAdaGradChannels) // => ['loss', 'change']
+ * ```
+ */
+export const gloveAdaGradChannels: ChannelTable<GloveAdaGradChannels> = {
+  loss: stepChannels.real('the mean loss over the entries of the step', 'lower'),
+  change: stepChannels.real('the largest change of any parameter in the step', 'lower'),
+}
+
 /**
  * GloVe's own training as an {@link Algorithm}: AdaGrad, one co-occurrence at a time in a fresh random order each pass,
  * each parameter stepping by `lr * g / sqrt(accumulated g^2)` with the accumulators starting at 1. Each step takes
@@ -178,7 +202,7 @@ export interface GloveAdaGradOptions {
 export function gloveAdaGradAlgorithm(
   problem: GloveProblem,
   options: GloveAdaGradOptions = {},
-): Algorithm<GloveAdaGradState> {
+): Algorithm<GloveAdaGradState, keyof GloveAdaGradChannels> {
   const lr = options.learningRate ?? 0.05
   const epochs = options.epochs ?? 25
   const batch = options.batch ?? 1
@@ -197,12 +221,12 @@ export function gloveAdaGradAlgorithm(
     schema: channels({
       metrics: {
         loss: {
-          description: 'the mean loss over the entries of the step',
+          description: gloveAdaGradChannels.loss.description,
           direction: 'lower',
           quantity: 'objective',
         },
         change: {
-          description: 'the largest change of any parameter in the step',
+          description: gloveAdaGradChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
@@ -269,7 +293,9 @@ export function gloveAdaGradAlgorithm(
       (s.t > 0 ? divergedIfNotFinite(s.value) : undefined) ?? (s.t >= perEpoch * epochs ? 'converged' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss of the step is not finite' : `every epoch done (${epochs})`,
-    observe: (s) => ({ metrics: s.t > 0 ? { loss: s.value, change: s.step } : {} }),
+    observe: (s): ObservationOf<GloveAdaGradChannels> => ({
+      metrics: s.t > 0 ? { loss: s.value, change: s.step } : {},
+    }),
     serialise: (s) =>
       ({
         x: Array.from(s.x),

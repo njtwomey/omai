@@ -6,7 +6,16 @@
  */
 
 import { type Json, OmaiError, popcount } from '../base/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+} from '../trace/index.ts'
 import { doubleHashIndex, fmix32, hashPair, itemKey, type SketchItem, type SketchSeed, seedOf } from './hashing.ts'
 
 /** Bit count, hash count and expected false-positive rate of a Bloom filter. */
@@ -243,6 +252,28 @@ export interface BloomFilterAlgorithmOptions extends BloomFilterOptions {
   readonly queries?: readonly SketchItem[]
 }
 
+/** What {@link bloomFilterAlgorithm} writes. */
+export interface BloomFilterChannels {
+  readonly fillRatio: RealSteps
+  readonly theoreticalFpr: RealSteps
+  readonly empiricalFpr: RealSteps
+}
+
+/**
+ * The channels of {@link bloomFilterAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bloomFilterChannels } from 'omai-engine/sketches'
+ * Object.keys(bloomFilterChannels) // => ['fillRatio', 'theoreticalFpr', 'empiricalFpr']
+ * ```
+ */
+export const bloomFilterChannels: ChannelTable<BloomFilterChannels> = {
+  fillRatio: stepChannels.real('fraction of the bits that are set'),
+  theoreticalFpr: stepChannels.real('the false-positive rate (1 - exp(-k n / m))^k at n items'),
+  empiricalFpr: stepChannels.real('the false-positive rate measured on items never inserted'),
+}
+
 /**
  * Bloom filter insertion as an algorithm, one item per step, logging the fill ratio, the theoretical false-positive
  * rate and the rate measured on negative probes, so the measured curve can be watched following the theoretical one.
@@ -259,7 +290,9 @@ export interface BloomFilterAlgorithmOptions extends BloomFilterOptions {
  * [res.steps, res.state.inserted, res.state.fillRatio > 0.1] // => [30, 30, true]
  * ```
  */
-export function bloomFilterAlgorithm(options: BloomFilterAlgorithmOptions): Algorithm<BloomFilterStepState> {
+export function bloomFilterAlgorithm(
+  options: BloomFilterAlgorithmOptions,
+): Algorithm<BloomFilterStepState, keyof BloomFilterChannels> {
   const shape = resolveBloom(options, 'bloomFilterAlgorithm')
   const items = options.items
   const inStream = new Set(items.map(itemKey))
@@ -282,9 +315,9 @@ export function bloomFilterAlgorithm(options: BloomFilterAlgorithmOptions): Algo
     config: { bits: shape.bits, hashes: shape.hashes, seed: shape.seed, items: items.length, probes: probes.length },
     schema: channels({
       metrics: {
-        fillRatio: { description: 'fraction of the bits that are set' },
-        theoreticalFpr: { description: 'the false-positive rate (1 - exp(-k n / m))^k at n items' },
-        empiricalFpr: { description: 'the false-positive rate measured on items never inserted' },
+        fillRatio: { description: bloomFilterChannels.fillRatio.description },
+        theoreticalFpr: { description: bloomFilterChannels.theoreticalFpr.description },
+        empiricalFpr: { description: bloomFilterChannels.empiricalFpr.description },
       },
     }),
     init: () => measure(new Uint32Array(Math.ceil(shape.bits / 32)), 0),
@@ -297,7 +330,7 @@ export function bloomFilterAlgorithm(options: BloomFilterAlgorithmOptions): Algo
     },
     done: (s) => (s.inserted >= items.length ? 'completed' : undefined),
     reason: () => `every item of the stream has been inserted (${items.length})`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<BloomFilterChannels> => ({
       metrics: { fillRatio: s.fillRatio, theoreticalFpr: s.theoreticalFpr, empiricalFpr: s.empiricalFpr },
     }),
     serialise: (s) => stateToJson(s),
@@ -610,6 +643,28 @@ export interface CuckooFilterAlgorithmOptions extends CuckooFilterOptions {
   readonly items: readonly SketchItem[]
 }
 
+/** What {@link cuckooFilterAlgorithm} writes. */
+export interface CuckooFilterChannels {
+  readonly loadFactor: RealSteps
+  readonly kicks: RealSteps
+  readonly failures: RealSteps
+}
+
+/**
+ * The channels of {@link cuckooFilterAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cuckooFilterChannels } from 'omai-engine/sketches'
+ * Object.keys(cuckooFilterChannels) // => ['loadFactor', 'kicks', 'failures']
+ * ```
+ */
+export const cuckooFilterChannels: ChannelTable<CuckooFilterChannels> = {
+  loadFactor: stepChannels.real('fraction of the slots occupied'),
+  kicks: stepChannels.real('relocations the last insertion needed'),
+  failures: stepChannels.real('insertions refused so far'),
+}
+
 /**
  * Cuckoo filter insertion as an algorithm, one item per step, logging the load factor, the relocations the insertion
  * needed and the cumulative refusals: the kicks stay near zero until the table is nearly full and then climb.
@@ -627,7 +682,9 @@ export interface CuckooFilterAlgorithmOptions extends CuckooFilterOptions {
  * [res.state.size, res.state.failures] // => [40, 0]
  * ```
  */
-export function cuckooFilterAlgorithm(options: CuckooFilterAlgorithmOptions): Algorithm<CuckooStepState> {
+export function cuckooFilterAlgorithm(
+  options: CuckooFilterAlgorithmOptions,
+): Algorithm<CuckooStepState, keyof CuckooFilterChannels> {
   const g = resolveCuckoo(options)
   const items = options.items
   const total = g.numBuckets * g.bucketSize
@@ -636,9 +693,9 @@ export function cuckooFilterAlgorithm(options: CuckooFilterAlgorithmOptions): Al
     config: { ...g, items: items.length },
     schema: channels({
       metrics: {
-        loadFactor: { description: 'fraction of the slots occupied' },
-        kicks: { description: 'relocations the last insertion needed' },
-        failures: { description: 'insertions refused so far' },
+        loadFactor: { description: cuckooFilterChannels.loadFactor.description },
+        kicks: { description: cuckooFilterChannels.kicks.description },
+        failures: { description: cuckooFilterChannels.failures.description },
       },
     }),
     init: () => ({
@@ -668,7 +725,9 @@ export function cuckooFilterAlgorithm(options: CuckooFilterAlgorithmOptions): Al
       s.failures === 0
         ? `every item of the stream has been offered (${items.length})`
         : `every item of the stream has been offered (${items.length}): ${s.failures} found no slot`,
-    observe: (s) => ({ metrics: { loadFactor: s.size / total, kicks: s.kicks, failures: s.failures } }),
+    observe: (s): ObservationOf<CuckooFilterChannels> => ({
+      metrics: { loadFactor: s.size / total, kicks: s.kicks, failures: s.failures },
+    }),
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as CuckooStepState,
   }

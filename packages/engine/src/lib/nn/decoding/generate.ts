@@ -8,7 +8,19 @@
 import { argmaxOf, type Json, maxOf } from '../../base/index.ts'
 import { categorical, foldIn, type Key, key as makeKey } from '../../random/index.ts'
 import { exp, fromStorage, isfinite, type Tensor } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../../trace/index.ts'
 import type { LanguageModel } from '../language-model.ts'
 import { endOfDecoding } from './_end.ts'
 import { chain, eosOf, promptIds, scoreNext } from './_shared.ts'
@@ -86,6 +98,36 @@ export interface DecodeState {
   readonly finished?: 'eos' | 'length' | 'constraint'
 }
 
+/** One record of the `token` channel. */
+export type DecodedToken = { readonly id: number; readonly text: string }
+
+/** What {@link decodingAlgorithm} writes. */
+export interface DecodingChannels {
+  readonly logprob: RealSteps
+  readonly entropy: RealSteps
+  readonly totalLogprob: RealSteps
+  readonly token: Stepped<readonly DecodedToken[]>
+}
+
+/**
+ * The channels of {@link decodingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { decodingChannels } from 'omai-engine/nn/decoding'
+ * Object.keys(decodingChannels) // => ['logprob', 'entropy', 'totalLogprob', 'token']
+ * ```
+ */
+export const decodingChannels: ChannelTable<DecodingChannels> = {
+  logprob: stepChannels.real("the model's log-probability of the chosen token"),
+  entropy: stepChannels.real('entropy of the processed next-token distribution'),
+  totalLogprob: stepChannels.real('log-probability of the generated text so far'),
+  token: stepChannel(
+    'the chosen token (id and text)',
+    valueTypes.record({ id: valueTypes.integer(), text: valueTypes.text() }),
+  ),
+}
+
 /**
  * Autoregressive decoding as a traced {@link Algorithm}, one token per step: greedy or sampled with temperature,
  * top-k, top-p and min-p filtering, repetition, frequency and presence penalties, further logit processors and an
@@ -111,7 +153,7 @@ export function decodingAlgorithm(
   lm: LanguageModel,
   prompt: readonly number[] | string,
   options: GenerateOptions = {},
-): Algorithm<DecodeState> {
+): Algorithm<DecodeState, keyof DecodingChannels> {
   const start = promptIds(lm, prompt)
   const maxNew = options.maxNewTokens ?? 16
   const eos = eosOf(lm, options)
@@ -132,9 +174,9 @@ export function decodingAlgorithm(
     } as Json,
     schema: channels({
       metrics: {
-        logprob: { description: "the model's log-probability of the chosen token", unit: 'nats' },
-        entropy: { description: 'entropy of the processed next-token distribution', unit: 'nats' },
-        totalLogprob: { description: 'log-probability of the generated text so far', unit: 'nats' },
+        logprob: { description: decodingChannels.logprob.description, unit: 'nats' },
+        entropy: { description: decodingChannels.entropy.description, unit: 'nats' },
+        totalLogprob: { description: decodingChannels.totalLogprob.description, unit: 'nats' },
       },
       tensors: record
         ? {
@@ -143,7 +185,7 @@ export function decodingAlgorithm(
             kept: { role: 'state', description: 'the tokens the processing kept', shape: ['v'] },
           }
         : {},
-      messages: { token: { description: 'the chosen token (id and text)' } },
+      messages: { token: { description: decodingChannels.token.description } },
     }),
     init: () => ({ tokens: start, generated: [], logprob: 0, cache: undefined, fed: 0 }),
     step: (s, ctx) => {
@@ -183,7 +225,7 @@ export function decodingAlgorithm(
       if (status === 'diverged') return 'the log-probability of the chosen token is NaN'
       return status === 'completed' && s.finished !== undefined ? endOfDecoding(s.finished, maxNew) : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<DecodingChannels> => ({
       metrics:
         s.last === undefined ? {} : { logprob: s.last.logprob, entropy: s.last.entropy, totalLogprob: s.logprob },
     }),

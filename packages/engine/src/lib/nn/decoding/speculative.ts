@@ -8,7 +8,18 @@
 import { argmaxOf, type Json, OmaiError } from '../../base/index.ts'
 import { categorical, foldIn, type Key, key as makeKey, uniform } from '../../random/index.ts'
 import type { Tensor } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../../trace/index.ts'
 import type { LanguageModel } from '../language-model.ts'
 import { endOfDecoding } from './_end.ts'
 import { eosOf, promptIds, scoreNext } from './_shared.ts'
@@ -38,7 +49,7 @@ export interface SpeculativeOptions {
  * runAlgorithm(speculativeAlgorithm(lm, lm, [0], { gamma: 2, temperature: 0 }), { maxSteps: 1 }).state.round?.drafted // => [1, 0]
  * ```
  */
-export interface SpeculativeRound {
+export type SpeculativeRound = {
   /** The draft tokens proposed. */
   readonly drafted: readonly number[]
   /** The acceptance probability min(1, p(x) / q(x)) of each draft token that was checked, in order. */
@@ -77,6 +88,46 @@ function distribution(logits: readonly number[], temperature: number): number[] 
 
 const draw = (k: Key, p: readonly number[]): number => categorical(k, p, [1]).data[0] ?? 0
 
+/** One record of the `token` channel. */
+export type EmittedToken = { readonly id: number; readonly text: string; readonly drafted: boolean }
+
+/** What {@link speculativeAlgorithm} writes. */
+export interface SpeculativeChannels {
+  readonly accepted: RealSteps
+  readonly acceptanceRate: RealSteps
+  readonly token: Stepped<readonly EmittedToken[]>
+  readonly round: Stepped<readonly SpeculativeRound[]>
+}
+
+/**
+ * The channels of {@link speculativeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { speculativeChannels } from 'omai-engine/nn/decoding'
+ * Object.keys(speculativeChannels) // => ['accepted', 'acceptanceRate', 'token', 'round']
+ * ```
+ */
+export const speculativeChannels: ChannelTable<SpeculativeChannels> = {
+  accepted: stepChannels.real('draft tokens accepted this round'),
+  acceptanceRate: stepChannels.real('accepted / proposed draft tokens so far'),
+  token: stepChannel(
+    'an emitted token (id, text, and whether it was drafted)',
+    valueTypes.record({ id: valueTypes.integer(), text: valueTypes.text(), drafted: valueTypes.flag() }),
+  ),
+  round: stepChannel(
+    'the drafts, their acceptance probabilities, the rejection and the correction',
+    valueTypes.record({
+      drafted: valueTypes.list(valueTypes.integer()),
+      acceptance: valueTypes.list(valueTypes.real()),
+      accepted: valueTypes.integer(),
+      rejected: valueTypes.optional(valueTypes.integer()),
+      correction: valueTypes.optional(valueTypes.integer()),
+      bonus: valueTypes.flag(),
+    }),
+  ),
+}
+
 /**
  * Speculative decoding as a traced {@link Algorithm} (Leviathan, Kalman and Matias 2023; Chen et al. 2023): each
  * round the draft model proposes gamma tokens from q, the target model scores them all in one call, each draft token
@@ -108,7 +159,7 @@ export function speculativeAlgorithm(
   draft: LanguageModel,
   prompt: readonly number[] | string,
   options: SpeculativeOptions = {},
-): Algorithm<SpeculativeState> {
+): Algorithm<SpeculativeState, keyof SpeculativeChannels> {
   if (target.vocabSize !== draft.vocabSize) throw new OmaiError('value', 'speculativeDecode: vocabularies differ')
   const start = promptIds(target, prompt)
   const gamma = options.gamma ?? 4
@@ -120,12 +171,12 @@ export function speculativeAlgorithm(
     config: { gamma, maxNewTokens: maxNew, temperature } as Json,
     schema: channels({
       metrics: {
-        accepted: { description: 'draft tokens accepted this round' },
-        acceptanceRate: { description: 'accepted / proposed draft tokens so far' },
+        accepted: { description: speculativeChannels.accepted.description },
+        acceptanceRate: { description: speculativeChannels.acceptanceRate.description },
       },
       messages: {
-        token: { description: 'an emitted token (id, text, and whether it was drafted)' },
-        round: { description: 'the drafts, their acceptance probabilities, the rejection and the correction' },
+        token: { description: speculativeChannels.token.description },
+        round: { description: speculativeChannels.round.description },
       },
     }),
     init: () => ({ tokens: start, generated: [], proposed: 0, accepted: 0, targetCalls: 0 }),

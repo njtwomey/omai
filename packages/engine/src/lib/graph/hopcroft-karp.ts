@@ -8,11 +8,15 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   defineContract,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
 } from '../trace/index.ts'
 import { floatsFromJson, floatsToJson, loggedSchema } from './_run.ts'
@@ -57,6 +61,32 @@ export interface MatchingState {
 }
 
 const INF = Number.POSITIVE_INFINITY
+
+/** What {@link hopcroftKarpAlgorithm} writes. */
+export interface HopcroftKarpChannels {
+  readonly 'match/phase': CountSteps
+  readonly 'match/size': CountSteps
+  readonly 'match/augmenting': CountSteps
+  readonly 'match/layers': TensorSteps<'float64'>
+  readonly 'match/mate': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link hopcroftKarpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { hopcroftKarpChannels } from 'omai-engine/graph'
+ * Object.keys(hopcroftKarpChannels).length // => 5
+ * ```
+ */
+export const hopcroftKarpChannels: ChannelTable<HopcroftKarpChannels> = {
+  'match/phase': stepChannels.integer(matchingContract['match/phase'].description),
+  'match/size': stepChannels.integer(matchingContract['match/size'].description),
+  'match/augmenting': stepChannels.integer(matchingContract['match/augmenting'].description),
+  'match/layers': stepChannels.float64(matchingContract['match/layers'].description, 'nodes'),
+  'match/mate': stepChannels.int32(matchingContract['match/mate'].description, 'nodes'),
+}
 
 /**
  * Hopcroft-Karp as a steppable algorithm (one phase per step).

@@ -6,7 +6,18 @@
 
 import { OmaiError } from '../base/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  type RealSteps,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../trace/index.ts'
 import { matrixFrom, vectorFrom, vectorTensor } from './_programming.ts'
 import { nuSmoCore, type SmoNuSource, smoNuSourceOf } from './_smo-core.ts'
 import { nuSvcSource, nuSvrSource } from './_smo-problems.ts'
@@ -141,6 +152,34 @@ export function nuRho(
   return { rho: (r1 - r2) / 2, margin: (r1 + r2) / 2 }
 }
 
+/** What {@link nuSmoAlgorithm} writes. */
+export interface NuSmoChannels {
+  readonly objective: RealSteps
+  readonly violation: RealSteps
+  readonly activeSize: CountSteps
+  readonly support: CountSteps
+  readonly alpha: TensorSteps<'float64'>
+  readonly workingSet: Stepped<readonly (readonly number[])[]>
+}
+
+/**
+ * The channels of {@link nuSmoAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { nuSmoChannels } from 'omai-engine/optim'
+ * Object.keys(nuSmoChannels).length // => 6
+ * ```
+ */
+export const nuSmoChannels: ChannelTable<NuSmoChannels> = {
+  objective: stepChannels.real('dual objective 1/2 a^T Q a + p^T a', 'lower'),
+  violation: stepChannels.real('the larger violation of the two classes', 'lower'),
+  activeSize: stepChannels.integer('variables considered (all)'),
+  support: stepChannels.integer('variables with alpha > 0'),
+  alpha: stepChannels.float64('the dual variables', 'n'),
+  workingSet: stepChannel('the working pair (i, j) of a step, from one class', valueTypes.list(valueTypes.integer())),
+}
+
 /**
  * The nu solver (libsvm's Solver_NU) as a traced algorithm: each step picks the class whose maximal violator and the
  * second-order best partner give the largest decrease, and optimises that pair, which shares a class, so that both
@@ -165,7 +204,10 @@ export function nuRho(
  * runAlgorithm(alg, { maxSteps: 100 }).status // => 'converged'
  * ```
  */
-export function nuSmoAlgorithm(problem: SmoNuProblem, options: Pick<SmoOptions, 'tol'> = {}): Algorithm<SmoState> {
+export function nuSmoAlgorithm(
+  problem: SmoNuProblem,
+  options: Pick<SmoOptions, 'tol'> = {},
+): Algorithm<SmoState, keyof NuSmoChannels> {
   return nuSmoCore(smoNuSourceOf(problem), options)
 }
 

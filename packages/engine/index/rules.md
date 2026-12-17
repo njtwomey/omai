@@ -14,13 +14,13 @@ Rule learning on the `learn` contract: the rule, literal and coverage representa
 - function `subsetRules`: Minimal literal sets that guarantee a threshold unit fires (SUBSET). `src/lib/rules/threshold-units.ts:41` `omai-engine/rules`
 - function `substituteRules`: Compose two layers of rules. `src/lib/rules/threshold-units.ts:130` `omai-engine/rules`
 
-- estimator `bayesianRuleListClassifier`: Bayesian rule list classifier. `src/lib/rules/estimators.ts:571` `omai-engine/rules`
-- estimator `cn2Classifier`: CN2 ordered rule-list classifier. `src/lib/rules/estimators.ts:319` `omai-engine/rules`
-- estimator `corelsClassifier`: Certifiably optimal rule list classifier (CORELS). `src/lib/rules/estimators.ts:480` `omai-engine/rules`
-- estimator `decisionTableClassifier`: Decision table majority classifier. `src/lib/rules/estimators.ts:742` `omai-engine/rules`
-- estimator `oneRClassifier`: OneR: the best single-feature rule. `src/lib/rules/estimators.ts:664` `omai-engine/rules`
-- estimator `prismClassifier`: PRISM rule learner. `src/lib/rules/estimators.ts:341` `omai-engine/rules`
-- estimator `ripperClassifier`: RIPPER rule-list classifier. `src/lib/rules/estimators.ts:385` `omai-engine/rules`
+- estimator `bayesianRuleListClassifier`: Bayesian rule list classifier. `src/lib/rules/estimators.ts:574` `omai-engine/rules`
+- estimator `cn2Classifier`: CN2 ordered rule-list classifier. `src/lib/rules/estimators.ts:320` `omai-engine/rules`
+- estimator `corelsClassifier`: Certifiably optimal rule list classifier (CORELS). `src/lib/rules/estimators.ts:482` `omai-engine/rules`
+- estimator `decisionTableClassifier`: Decision table majority classifier. `src/lib/rules/estimators.ts:747` `omai-engine/rules`
+- estimator `oneRClassifier`: OneR: the best single-feature rule. `src/lib/rules/estimators.ts:668` `omai-engine/rules`
+- estimator `prismClassifier`: PRISM rule learner. `src/lib/rules/estimators.ts:342` `omai-engine/rules`
+- estimator `ripperClassifier`: RIPPER rule-list classifier. `src/lib/rules/estimators.ts:386` `omai-engine/rules`
 
-- algorithm `coveringAlgorithm`: Sequential covering rule learning (CN2, PRISM). `src/lib/rules/covering.ts:246` `omai-engine/rules`
-- algorithm `ripperAlgorithm`: RIPPER or IREP rule learning. `src/lib/rules/ripper.ts:328` `omai-engine/rules`
+- algorithm `coveringAlgorithm`: Sequential covering rule learning (CN2, PRISM). `src/lib/rules/covering.ts:287` `omai-engine/rules`
+- algorithm `ripperAlgorithm`: RIPPER or IREP rule learning. `src/lib/rules/ripper.ts:371` `omai-engine/rules`

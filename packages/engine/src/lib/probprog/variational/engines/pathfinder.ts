@@ -37,7 +37,14 @@ import {
   transpose,
   type Value,
 } from '../../../tensor/index.ts'
-import { type Algorithm, channels } from '../../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stepChannels,
+} from '../../../trace/index.ts'
 import { isolated } from '../../_stack.ts'
 import {
   constrainDraws,
@@ -157,6 +164,33 @@ interface Parts {
   readonly memory: number
 }
 
+/** What {@link pathfinderAlgorithm} writes. */
+export interface PathfinderRunChannels {
+  readonly elbo: RealSteps
+  readonly gradNorm: RealSteps
+  readonly paretoK: RealSteps
+  readonly ess: RealSteps
+}
+
+/**
+ * The channels of {@link pathfinderAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pathfinderRunChannels } from 'omai-engine/probprog/variational/engines'
+ * Object.keys(pathfinderRunChannels) // => ['elbo', 'gradNorm', 'paretoK', 'ess']
+ * ```
+ */
+export const pathfinderRunChannels: ChannelTable<PathfinderRunChannels> = {
+  elbo: stepChannels.real('the best ELBO over every path and iterate so far', 'higher'),
+  gradNorm: stepChannels.real(
+    'the largest gradient norm of the log density at the latest iterate of any path',
+    'lower',
+  ),
+  paretoK: stepChannels.real('the Pareto k-hat of the importance weights of the final approximation', 'lower'),
+  ess: stepChannels.real('effective sample size of the importance weights'),
+}
+
 /**
  * Pathfinder as a traced algorithm: every step is one L-BFGS iteration of each unfinished path with the ELBO of the
  * normal at the new iterate; when every path has ended, one step draws from the best normals (the mixture of them, for
@@ -183,7 +217,7 @@ export function pathfinderAlgorithm<D = void>(
   model: Model<D>,
   data: D,
   options: PathfinderOptions = {},
-): Algorithm<PathfinderState> {
+): Algorithm<PathfinderState, keyof PathfinderRunChannels> {
   const nPaths = options.paths ?? 1
   const maxIterations = options.maxIterations ?? 50
   const memoryGiven = options.memory ?? 0
@@ -241,20 +275,20 @@ export function pathfinderAlgorithm<D = void>(
     schema: channels({
       metrics: {
         elbo: {
-          description: 'the best ELBO over every path and iterate so far',
+          description: pathfinderRunChannels.elbo.description,
           direction: 'higher',
           quantity: 'objective',
         },
         gradNorm: {
-          description: 'the largest gradient norm of the log density at the latest iterate of any path',
+          description: pathfinderRunChannels.gradNorm.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
         paretoK: {
-          description: 'the Pareto k-hat of the importance weights of the final approximation',
+          description: pathfinderRunChannels.paretoK.description,
           direction: 'lower',
         },
-        ess: { description: 'effective sample size of the importance weights' },
+        ess: { description: pathfinderRunChannels.ess.description },
       },
     }),
     init: (key) => {
@@ -364,7 +398,7 @@ export function pathfinderAlgorithm<D = void>(
     },
     done: (s) => (s.stage === 'done' ? 'converged' : undefined),
     reason: (s) => `every path finished and ${s.logWeights?.length ?? 0} draws of the approximation were taken`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<PathfinderRunChannels> => ({
       metrics: {
         ...(Number.isFinite(s.elbo) ? { elbo: s.elbo } : {}),
         ...(Number.isFinite(gradientNorm(s)) ? { gradNorm: gradientNorm(s) } : {}),

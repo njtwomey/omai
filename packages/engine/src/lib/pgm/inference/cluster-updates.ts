@@ -11,7 +11,17 @@
 
 import { maxOf, OmaiError } from '../../base/index.ts'
 import { uniformStream } from '../../random/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+} from '../../trace/index.ts'
 
 /**
  * The critical coupling of the q-state Potts model on the square lattice (Potts 1952): ln(1 + sqrt q), so 0.8814 for
@@ -255,6 +265,28 @@ export interface PottsState {
   readonly work: number
 }
 
+/** What {@link pottsSamplerAlgorithm} writes. */
+export interface PottsSamplerChannels {
+  readonly energy: RealSteps
+  readonly magnetisation: RealSteps
+  readonly work: CountSteps
+}
+
+/**
+ * The channels of {@link pottsSamplerAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pottsSamplerChannels } from 'omai-engine/pgm/inference'
+ * Object.keys(pottsSamplerChannels) // => ['energy', 'magnetisation', 'work']
+ * ```
+ */
+export const pottsSamplerChannels: ChannelTable<PottsSamplerChannels> = {
+  energy: stepChannels.real('energy per site, -aligned bonds / N', 'lower'),
+  magnetisation: stepChannels.real('Potts magnetisation per site, 0 disordered to 1 ordered'),
+  work: stepChannels.integer('clusters (Swendsen-Wang), flipped sites (Wolff) or accepted flips (Metropolis)'),
+}
+
 /**
  * A Potts sampler as an algorithm, one update per step: a Metropolis sweep, a Swendsen-Wang update, or a fixed number
  * of Wolff cluster flips (about a sweep of work at criticality). It records the energy and magnetisation per site and its state serialises.
@@ -269,7 +301,10 @@ export interface PottsState {
  * pottsSamplerAlgorithm('swendsen-wang', { L: 8, beta: 0.4 }).name // => 'potts-swendsen-wang'
  * ```
  */
-export function pottsSamplerAlgorithm(update: PottsUpdate, options: PottsSamplerOptions): Algorithm<PottsState> {
+export function pottsSamplerAlgorithm(
+  update: PottsUpdate,
+  options: PottsSamplerOptions,
+): Algorithm<PottsState, keyof PottsSamplerChannels> {
   const L = options.L
   const q = options.q ?? 2
   if (!(Number.isInteger(L) && L >= 2) || !(Number.isInteger(q) && q >= 2))
@@ -283,9 +318,9 @@ export function pottsSamplerAlgorithm(update: PottsUpdate, options: PottsSampler
     config: { update, L, q, beta: options.beta, start: options.start ?? 'ordered' },
     schema: channels({
       metrics: {
-        energy: { description: 'energy per site, -aligned bonds / N', direction: 'lower' },
-        magnetisation: { description: 'Potts magnetisation per site, 0 disordered to 1 ordered' },
-        work: { description: 'clusters (Swendsen-Wang), flipped sites (Wolff) or accepted flips (Metropolis)' },
+        energy: { description: pottsSamplerChannels.energy.description, direction: 'lower' },
+        magnetisation: { description: pottsSamplerChannels.magnetisation.description },
+        work: { description: pottsSamplerChannels.work.description },
       },
       tensors: {},
     }),
@@ -307,7 +342,9 @@ export function pottsSamplerAlgorithm(update: PottsUpdate, options: PottsSampler
         for (let k = 0; k < (options.wolffFlips ?? Math.ceil(L ** 0.25)); k++) work += wolffUpdate(c, options.beta, u)
       return { t: s.t + 1, spins: Array.from(c.spins), ...view(c.spins), work }
     },
-    observe: (s) => ({ metrics: { energy: s.energy, magnetisation: s.magnetisation, work: s.work } }),
+    observe: (s): ObservationOf<PottsSamplerChannels> => ({
+      metrics: { energy: s.energy, magnetisation: s.magnetisation, work: s.work },
+    }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PottsState,
   }

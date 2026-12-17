@@ -12,7 +12,18 @@ import { r2Score } from '../metrics/index.ts'
 import { dgemm, dgemv, eigh, slogdet } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
 import { fromStorage, item, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+} from '../trace/index.ts'
 import { stdChain } from './_chains.ts'
 import { ARD_FIT, type ArdFitChannels, type LinearEstimator, STD_PREDICT, type StdPredictChannels } from './channels.ts'
 import { centre, type Design, designOf, interceptFor } from './design.ts'
@@ -134,21 +145,49 @@ function posteriorMean(
   return coef
 }
 
+/** What {@link ardAlgorithm} writes. */
+export interface ArdChannels {
+  readonly alpha: RealSteps
+  readonly change: RealSteps
+  readonly active: RealSteps
+  readonly logEvidence: RealSteps
+  readonly coefficients: TensorSteps<'float64'>
+  readonly precisions: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link ardAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ardChannels } from 'omai-engine/linear'
+ * Object.keys(ardChannels) // => ['alpha', 'change', 'active', 'logEvidence', 'coefficients', 'precisions']
+ * ```
+ */
+export const ardChannels: ChannelTable<ArdChannels> = {
+  alpha: stepChannels.real('the noise precision'),
+  change: stepChannels.real('the L1 distance the weights moved this step'),
+  active: stepChannels.real('the weights not yet pruned'),
+  logEvidence: stepChannels.real("scikit-learn's objective: the log evidence up to a constant", 'higher'),
+  coefficients: stepChannels.float64('the posterior mean of the weights', 'coefficients'),
+  precisions: stepChannels.float64('the precision of the prior of each weight', 'coefficients'),
+}
+
 const ardSchema = (d: number): ReturnType<typeof channels> =>
   channels({
     metrics: {
-      alpha: { description: 'the noise precision' },
-      change: { description: 'the L1 distance the weights moved this step', quantity: 'change' },
-      active: { description: 'the weights not yet pruned' },
+      alpha: { description: ardChannels.alpha.description },
+      change: { description: ardChannels.change.description, quantity: 'change' },
+      active: { description: ardChannels.active.description },
       logEvidence: {
-        description: "scikit-learn's objective: the log evidence up to a constant",
+        description: ardChannels.logEvidence.description,
         direction: 'higher',
         quantity: 'evidence',
       },
     },
     tensors: {
-      coefficients: { role: 'param', description: 'the posterior mean of the weights', shape: [d] },
-      precisions: { role: 'param', description: 'the precision of the prior of each weight', shape: [d] },
+      coefficients: { role: 'param', description: ardChannels.coefficients.description, shape: [d] },
+      precisions: { role: 'param', description: ardChannels.precisions.description, shape: [d] },
     },
   })
 
@@ -173,7 +212,7 @@ const ardSchema = (d: number): ReturnType<typeof channels> =>
  * end.keep // => [true, false, false]
  * ```
  */
-export function ardAlgorithm(design: Design, options: ArdOptions = {}): Algorithm<ArdState> {
+export function ardAlgorithm(design: Design, options: ArdOptions = {}): Algorithm<ArdState, keyof ArdChannels> {
   const { alpha1 = 1e-6, alpha2 = 1e-6, lambda1 = 1e-6, lambda2 = 1e-6, thresholdLambda = 1e4, tol = 1e-3 } = options
   const fitIntercept = options.fitIntercept ?? true
   const { n, d } = design.x
@@ -235,7 +274,7 @@ export function ardAlgorithm(design: Design, options: ArdOptions = {}): Algorith
         ? toleranceStop('L1 change of the weights below tolerance', s.change, tol)
         : 'every weight is pruned'
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<ArdChannels> => ({
       metrics:
         s.iteration === 0
           ? { alpha: s.alpha, active: d }

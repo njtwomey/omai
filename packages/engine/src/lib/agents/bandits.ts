@@ -22,13 +22,18 @@ import { dict, flatDim, type OptionTable, optionTable, real, type Space } from '
 import { fromStorage, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor,
   withContract,
@@ -831,6 +836,32 @@ export interface BanditAlgorithmOptions {
    * `fold(fold(root, 2), t)`); without it the keys derive from the run's own.
    */
   readonly key?: Key
+}
+
+/** What {@link banditAlgorithm} writes. */
+export interface BanditChannels {
+  readonly 'bandit/arm': CountSteps
+  readonly 'bandit/reward': RealSteps
+  readonly 'bandit/regret': RealSteps
+  readonly 'bandit/estimate': TensorSteps<'float64'>
+  readonly 'bandit/counts': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link banditAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { banditChannels } from 'omai-engine/agents'
+ * Object.keys(banditChannels).length // => 5
+ * ```
+ */
+export const banditChannels: ChannelTable<BanditChannels> = {
+  'bandit/arm': stepChannels.integer(banditContract['bandit/arm'].description),
+  'bandit/reward': stepChannels.real(banditContract['bandit/reward'].description),
+  'bandit/regret': stepChannels.real(banditContract['bandit/regret'].description),
+  'bandit/estimate': stepChannels.float64(banditContract['bandit/estimate'].description, 'arms'),
+  'bandit/counts': stepChannels.int32(banditContract['bandit/counts'].description, 'arms'),
 }
 
 /**

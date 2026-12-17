@@ -10,12 +10,16 @@ import { type Json, OmaiError } from '../../base/index.ts'
 import type { TensorLike } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type RealSteps,
   type RunStatus,
   type StepContext,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceSchema,
 } from '../../trace/index.ts'
 import { floatState, fromNumbers, numbersOf } from './_vec.ts'
@@ -53,6 +57,26 @@ export interface FlowOptions<K extends string> {
   readonly observe?: (t: number, y: Float64Array, ctx: StepContext<K>) => void
   /** A status to stop with (a capture, an escape), or undefined to continue. */
   readonly stop?: (t: number, y: Float64Array) => RunStatus | undefined
+}
+
+/** What {@link flowAlgorithm} writes. */
+export interface FlowChannels {
+  readonly t: RealSteps
+  readonly y: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link flowAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { flowChannels } from 'omai-engine/dynamics/ode'
+ * Object.keys(flowChannels) // => ['t', 'y']
+ * ```
+ */
+export const flowChannels: ChannelTable<FlowChannels> = {
+  t: stepChannels.real('the time reached'),
+  y: stepChannels.float64('the state at t', 'n'),
 }
 
 /**
@@ -94,8 +118,8 @@ export function flowAlgorithm<K extends string = string>(
     ...(options.observe === undefined
       ? {
           schema: channels({
-            metrics: { t: { description: 'the time reached' } },
-            tensors: { y: { role: 'state' as const, description: 'the state at t', shape: ['n'] } },
+            metrics: { t: { description: flowChannels.t.description } },
+            tensors: { y: { role: 'state' as const, description: flowChannels.y.description, shape: ['n'] } },
           }),
           observe: (s: FlowState) => ({
             metrics: { t: s.t },

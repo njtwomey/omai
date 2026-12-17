@@ -64,7 +64,15 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm, steps } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  steps,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { SOFT_TREE_FIT, SOFT_TREE_PREDICT, type SoftTreeFitChannels, type SoftTreePredictChannels } from './channels.ts'
 import { type TreeData, treeData } from './grow.ts'
 import { type ObliqueTree, obliqueTreeClassifier, obliqueTreeDefaults, obliqueTreeRegressor } from './oblique.ts'
@@ -491,6 +499,35 @@ function softTreeAlgorithmOf(p: Prepared, h: SoftTreeHyper, classifier: boolean,
   return stageAlgorithm(p, h, classifier, stages.at(-1) as number, start, key)
 }
 
+/** What {@link softTreeAlgorithm} writes. */
+export interface SoftTreeChannels {
+  readonly objective: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly gates: TensorSteps<'float64'>
+  readonly leaves: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link softTreeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { softTreeChannels } from 'omai-engine/trees'
+ * Object.keys(softTreeChannels) // => ['objective', 'gradNorm', 'step', 'gates', 'leaves']
+ * ```
+ */
+export const softTreeChannels: ChannelTable<SoftTreeChannels> = {
+  objective: stepChannels.real('the loss: mean log loss or half squared error, plus the leaf ridge', 'lower'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+  ),
+  step: stepChannels.real('the length of the last step'),
+  gates: stepChannels.float64('each gate: its unit direction then its threshold', 'gates', 'weights'),
+  leaves: stepChannels.float64('the value of each leaf', 'gates', 'values'),
+}
+
 /**
  * The soft tree fit as an algorithm over the solver slot: any solver of `smoothSolvers` (L-BFGS by default) minimises the loss
  * from the starting gates, one iteration per step, at the last temperature of the schedule (the earlier stages are run first
@@ -513,7 +550,11 @@ function softTreeAlgorithmOf(p: Prepared, h: SoftTreeHyper, classifier: boolean,
  * runAlgorithm(algorithm, { maxSteps: 50, key: key(0) }).state.value < 0.3 // => true
  * ```
  */
-export function softTreeAlgorithm(data: LearnData, options: SoftTreeOptions, key: Key): Algorithm<SoftTreeState> {
+export function softTreeAlgorithm(
+  data: LearnData,
+  options: SoftTreeOptions,
+  key: Key,
+): Algorithm<SoftTreeState, keyof SoftTreeChannels> {
   const h = soft(options)
   return softTreeAlgorithmOf(prepareData(data, options.classifier, 'softTree'), h, options.classifier, key)
 }

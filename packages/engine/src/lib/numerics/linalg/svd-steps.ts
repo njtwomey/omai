@@ -8,11 +8,16 @@ import { type Json, OmaiError } from '../../base/index.ts'
 import { concreteOrThrow, fromStorage, promoteFloat, type Tensor, type TensorLike } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   type TraceSchema,
 } from '../../trace/index.ts'
 
@@ -63,15 +68,39 @@ function maxCosineOf(u: ArrayLike<number>, m: number, n: number): number {
   return worst
 }
 
+/** What {@link jacobiSvdAlgorithm} writes. */
+export interface JacobiSvdChannels {
+  readonly maxCosine: RealSteps
+  readonly sweeps: RealSteps
+  readonly columns: TensorSteps<'float64'>
+  readonly singularValues: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link jacobiSvdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { jacobiSvdChannels } from 'omai-engine/numerics/linalg'
+ * Object.keys(jacobiSvdChannels) // => ['maxCosine', 'sweeps', 'columns', 'singularValues']
+ * ```
+ */
+export const jacobiSvdChannels: ChannelTable<JacobiSvdChannels> = {
+  maxCosine: stepChannels.real('largest cosine between two columns (the off-diagonal measure)', 'lower'),
+  sweeps: stepChannels.real('full cyclic sweeps made'),
+  columns: stepChannels.float64('the working matrix A V, whose columns become U S', 'm', 'n'),
+  singularValues: stepChannels.float64('the column norms', 'n'),
+}
+
 const schemaOf = (m: number, n: number): TraceSchema =>
   channels({
     metrics: {
-      maxCosine: { description: 'largest cosine between two columns (the off-diagonal measure)', direction: 'lower' },
-      sweeps: { description: 'full cyclic sweeps made' },
+      maxCosine: { description: jacobiSvdChannels.maxCosine.description, direction: 'lower' },
+      sweeps: { description: jacobiSvdChannels.sweeps.description },
     },
     tensors: {
-      columns: { role: 'state', description: 'the working matrix A V, whose columns become U S', shape: [m, n] },
-      singularValues: { role: 'state', description: 'the column norms', shape: [n] },
+      columns: { role: 'state', description: jacobiSvdChannels.columns.description, shape: [m, n] },
+      singularValues: { role: 'state', description: jacobiSvdChannels.singularValues.description, shape: [n] },
     },
   })
 
@@ -113,7 +142,10 @@ export function jacobiSingularValues(state: JacobiSvdState, m: number, n: number
  * jacobiSvdAlgorithm([[3, 0], [0, 1], [0, 0]]).name // => 'jacobi-svd'
  * ```
  */
-export function jacobiSvdAlgorithm(a: TensorLike, options: JacobiSvdOptions = {}): Algorithm<JacobiSvdState> {
+export function jacobiSvdAlgorithm(
+  a: TensorLike,
+  options: JacobiSvdOptions = {},
+): Algorithm<JacobiSvdState, keyof JacobiSvdChannels> {
   const t = concreteOrThrow(promoteFloat(a)[0] as Tensor, 'jacobiSvdAlgorithm')
   if (t.shape.length !== 2) throw new OmaiError('shape', 'jacobiSvdAlgorithm needs a matrix')
   const [m, n] = t.shape as [number, number]
@@ -184,7 +216,7 @@ export function jacobiSvdAlgorithm(a: TensorLike, options: JacobiSvdOptions = {}
     // A rotation is skipped where the columns are not numbers, so a lost matrix would otherwise pass as orthogonal.
     done: (s) => divergedIfNotFinite(s.u) ?? (s.finished ? 'converged' : undefined),
     reason: (_s, _t, status) => (status === 'diverged' ? 'the working matrix is not finite' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<JacobiSvdChannels> => ({
       metrics: { maxCosine: s.maxCosine, sweeps: s.sweeps },
       tensors: {
         columns: { role: 'state' as const, value: s.u, shape: [m, n] },

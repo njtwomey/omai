@@ -23,10 +23,15 @@ import { empiricalCovariance } from '../stats/index.ts'
 import { asTensor, item, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   toleranceStop,
   traceTarget,
@@ -147,6 +152,32 @@ export interface GraphicalLassoAlgorithmOptions {
   readonly start?: { readonly covariance: readonly (readonly number[])[] }
 }
 
+/** What {@link graphicalLassoAlgorithm} writes. */
+export interface GraphicalLassoChannels {
+  readonly gap: RealSteps
+  readonly objective: RealSteps
+  readonly edges: RealSteps
+  readonly precision: TensorSteps<'float64'>
+  readonly covariance: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link graphicalLassoAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { graphicalLassoChannels } from 'omai-engine/covariance'
+ * Object.keys(graphicalLassoChannels) // => ['gap', 'objective', 'edges', 'precision', 'covariance']
+ * ```
+ */
+export const graphicalLassoChannels: ChannelTable<GraphicalLassoChannels> = {
+  gap: stepChannels.real('the primal-dual gap', 'lower'),
+  objective: stepChannels.real('the L1-penalised negative log-likelihood objective', 'lower'),
+  edges: stepChannels.real('the number of active off-diagonal edges in the precision matrix'),
+  precision: stepChannels.float64('the sparse precision matrix', 'p', 'p'),
+  covariance: stepChannels.float64('the estimated covariance matrix', 'p', 'p'),
+}
+
 /**
  * The graphical lasso (Friedman, Hastie and Tibshirani 2008; sklearn's `graphical_lasso` with coordinate descent) as a
  * traced {@link Algorithm}: each step sweeps the columns, solving each column's lasso in the Gram form through
@@ -174,7 +205,7 @@ export function graphicalLassoAlgorithm(
   s: readonly (readonly number[])[],
   alpha: GraphicalLassoPenalty,
   options: GraphicalLassoAlgorithmOptions = {},
-): Algorithm<GraphicalLassoState> {
+): Algorithm<GraphicalLassoState, keyof GraphicalLassoChannels> {
   const p = s.length
   const tol = options.tol ?? 1e-4
   checkPenalty(alpha, p, 'graphicalLasso')
@@ -185,17 +216,17 @@ export function graphicalLassoAlgorithm(
     config: { alpha: typeof alpha === 'number' ? alpha : 'matrix', tol },
     schema: channels({
       metrics: {
-        gap: { description: 'the primal-dual gap', direction: 'lower', quantity: 'stationarity' },
+        gap: { description: graphicalLassoChannels.gap.description, direction: 'lower', quantity: 'stationarity' },
         objective: {
-          description: 'the L1-penalised negative log-likelihood objective',
+          description: graphicalLassoChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        edges: { description: 'the number of active off-diagonal edges in the precision matrix' },
+        edges: { description: graphicalLassoChannels.edges.description },
       },
       tensors: {
-        precision: { role: 'param', description: 'the sparse precision matrix', shape: ['p', 'p'] },
-        covariance: { role: 'state', description: 'the estimated covariance matrix', shape: ['p', 'p'] },
+        precision: { role: 'param', description: graphicalLassoChannels.precision.description, shape: ['p', 'p'] },
+        covariance: { role: 'state', description: graphicalLassoChannels.covariance.description, shape: ['p', 'p'] },
       },
     }),
     init: () => {
@@ -276,7 +307,7 @@ export function graphicalLassoAlgorithm(
         ? toleranceStop('the duality gap is below tolerance', Math.abs(st.gap), tol)
         : undefined
     },
-    observe: (st) => ({
+    observe: (st): ObservationOf<GraphicalLassoChannels> => ({
       metrics: Number.isFinite(st.gap)
         ? { gap: st.gap, objective: st.objective, edges: activeEdges(st.precision) }
         : { edges: activeEdges(st.precision) },

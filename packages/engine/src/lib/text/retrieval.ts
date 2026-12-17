@@ -6,7 +6,15 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stepChannels,
+} from '../trace/index.ts'
 
 /** One document's entry in a term's postings list. */
 export interface Posting {
@@ -99,6 +107,28 @@ export interface IndexingState {
   readonly next: number
 }
 
+/** What {@link indexingAlgorithm} writes. */
+export interface IndexingChannels {
+  readonly documents: CountSteps
+  readonly vocabulary: RealSteps
+  readonly tokens: RealSteps
+}
+
+/**
+ * The channels of {@link indexingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { indexingChannels } from 'omai-engine/text'
+ * Object.keys(indexingChannels) // => ['documents', 'vocabulary', 'tokens']
+ * ```
+ */
+export const indexingChannels: ChannelTable<IndexingChannels> = {
+  documents: stepChannels.integer('documents indexed so far'),
+  vocabulary: stepChannels.real('terms with a posting list'),
+  tokens: stepChannels.real('tokens indexed so far'),
+}
+
 /**
  * Index building as an {@link Algorithm}: one document per step, so the postings lists, the vocabulary and the
  * document frequencies can be watched as the corpus arrives.
@@ -114,15 +144,17 @@ export interface IndexingState {
  * runAlgorithm(indexingAlgorithm([['a'], ['a', 'b']]), { maxSteps: 5 }).state.index.postings.size // => 2
  * ```
  */
-export function indexingAlgorithm(corpus: readonly (readonly string[])[]): Algorithm<IndexingState> {
+export function indexingAlgorithm(
+  corpus: readonly (readonly string[])[],
+): Algorithm<IndexingState, keyof IndexingChannels> {
   return {
     name: 'invertedIndex',
     config: { documents: corpus.length },
     schema: channels({
       metrics: {
-        documents: { description: 'documents indexed so far' },
-        vocabulary: { description: 'terms with a posting list' },
-        tokens: { description: 'tokens indexed so far' },
+        documents: { description: indexingChannels.documents.description },
+        vocabulary: { description: indexingChannels.vocabulary.description },
+        tokens: { description: indexingChannels.tokens.description },
       },
     }),
     init: () => ({ index: invertedIndex(), next: 0 }),
@@ -132,7 +164,7 @@ export function indexingAlgorithm(corpus: readonly (readonly string[])[]): Algor
     },
     done: (s) => (s.next >= corpus.length ? 'converged' : undefined),
     reason: () => 'every document is indexed',
-    observe: (s) => ({
+    observe: (s): ObservationOf<IndexingChannels> => ({
       metrics: { documents: s.index.documents, vocabulary: s.index.postings.size, tokens: s.index.tokens },
     }),
     serialise: (s) => ({ next: s.next, corpus: corpus.slice(0, s.next).map((d) => [...d]) }) as unknown as Json,

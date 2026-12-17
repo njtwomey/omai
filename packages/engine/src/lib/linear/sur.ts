@@ -14,10 +14,15 @@ import { dict, int } from '../space/index.ts'
 import { asTensor, fromStorage, item, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { outputsChain } from './_chains.ts'
@@ -178,6 +183,30 @@ export type SurState = {
   readonly change: number
 }
 
+/** What {@link surAlgorithm} writes. */
+export interface SurChannels {
+  readonly objective: RealSteps
+  readonly change: RealSteps
+  readonly parameters: TensorSteps<'float64'>
+  readonly sigma: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link surAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { surChannels } from 'omai-engine/linear'
+ * Object.keys(surChannels) // => ['objective', 'change', 'parameters', 'sigma']
+ * ```
+ */
+export const surChannels: ChannelTable<SurChannels> = {
+  objective: stepChannels.real('the log determinant of the covariance of the residuals across equations', 'lower'),
+  change: stepChannels.real('the largest change of the coefficients', 'lower'),
+  parameters: stepChannels.float64('the stacked coefficients', 'parameters'),
+  sigma: stepChannels.float64('the cross-equation error covariance', 'equations', 'equations'),
+}
+
 /**
  * The SUR estimator as a traced algorithm: it starts at equation-by-equation least squares, and each step estimates the
  * cross-equation covariance from the current residuals and re-solves the stacked generalised least squares. It logs the
@@ -198,7 +227,7 @@ export type SurState = {
 export function surAlgorithm(
   data: LearnData,
   options: { readonly equations?: SurHyper['equations']; readonly fitIntercept?: boolean; readonly tol?: number } = {},
-): Algorithm<SurState> {
+): Algorithm<SurState, keyof SurChannels> {
   const sys = systemOf(data, { equations: options.equations ?? 'all', fitIntercept: options.fitIntercept ?? true })
   const tol = options.tol ?? 1e-10
   const { k } = sys
@@ -210,15 +239,15 @@ export function surAlgorithm(
     schema: channels({
       metrics: {
         objective: {
-          description: 'the log determinant of the covariance of the residuals across equations',
+          description: surChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        change: { description: 'the largest change of the coefficients', direction: 'lower', quantity: 'change' },
+        change: { description: surChannels.change.description, direction: 'lower', quantity: 'change' },
       },
       tensors: {
-        parameters: { role: 'param', description: 'the stacked coefficients', shape: [total] },
-        sigma: { role: 'state', description: 'the cross-equation error covariance', shape: [k, k] },
+        parameters: { role: 'param', description: surChannels.parameters.description, shape: [total] },
+        sigma: { role: 'state', description: surChannels.sigma.description, shape: [k, k] },
       },
     }),
     init: () => ({
@@ -242,7 +271,7 @@ export function surAlgorithm(
       status === 'converged'
         ? toleranceStop('largest change of the coefficients below tolerance', s.change, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<SurChannels> => ({
       metrics: {
         objective: item(slogdet(fromStorage(residualCovariance(sys, s.beta), [k, k], 'float64')).logabsdet as Tensor),
         change: Number.isFinite(s.change) ? s.change : 0,

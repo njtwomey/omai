@@ -25,10 +25,15 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { emd, sinkhorn } from './transport.ts'
@@ -127,6 +132,30 @@ function quadraticStep(a: number, b: number): number {
   return a + b < 0 ? 1 : 0
 }
 
+/** What {@link gromovWassersteinAlgorithm} writes. */
+export interface GromovWassersteinChannels {
+  readonly loss: RealSteps
+  readonly step: RealSteps
+  readonly change: RealSteps
+  readonly plan: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link gromovWassersteinAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gromovWassersteinChannels } from 'omai-engine/optim'
+ * Object.keys(gromovWassersteinChannels) // => ['loss', 'step', 'change', 'plan']
+ * ```
+ */
+export const gromovWassersteinChannels: ChannelTable<GromovWassersteinChannels> = {
+  loss: stepChannels.real('GW discrepancy of the plan', 'lower'),
+  step: stepChannels.real('line-search step'),
+  change: stepChannels.real('absolute change of the loss'),
+  plan: stepChannels.float64('transport plan', 'n', 'm'),
+}
+
 /**
  * Gromov-Wasserstein transport between two metric-measure spaces given by their structure matrices (Memoli 2011;
  * POT's ot.gromov.gromov_wasserstein) by the conditional gradient method, as a traced algorithm: the linearised
@@ -153,7 +182,7 @@ export function gromovWassersteinAlgorithm(
   p: TensorLike,
   q: TensorLike,
   options: GromovOptions = {},
-): Algorithm<GromovState> {
+): Algorithm<GromovState, keyof GromovWassersteinChannels> {
   const loss = options.loss ?? 'square'
   const s0 = setup(c1, c2, p, q, loss)
   const tolRel = options.tolRel ?? 1e-9
@@ -163,11 +192,11 @@ export function gromovWassersteinAlgorithm(
     config: { loss, tolRel, tolAbs, symmetric: s0.symmetric } as Json,
     schema: channels({
       metrics: {
-        loss: { description: 'GW discrepancy of the plan', direction: 'lower', quantity: 'objective' },
-        step: { description: 'line-search step', quantity: 'step' },
-        change: { description: 'absolute change of the loss', quantity: 'change' },
+        loss: { description: gromovWassersteinChannels.loss.description, direction: 'lower', quantity: 'objective' },
+        step: { description: gromovWassersteinChannels.step.description, quantity: 'step' },
+        change: { description: gromovWassersteinChannels.change.description, quantity: 'change' },
       },
-      tensors: { plan: { role: 'param', description: 'transport plan', shape: ['n', 'm'] } },
+      tensors: { plan: { role: 'param', description: gromovWassersteinChannels.plan.description, shape: ['n', 'm'] } },
     }),
     init: () => {
       const plan = s0.start(options.g0)
@@ -198,7 +227,7 @@ export function gromovWassersteinAlgorithm(
         ? toleranceStop('change of the loss below tolerance', s.change, tolAbs)
         : toleranceStop('relative change of the loss below tolerance', s.change / Math.abs(s.loss), tolRel)
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<GromovWassersteinChannels> => ({
       metrics: { loss: s.loss, step: s.step, change: s.change },
       tensors: { plan: { role: 'param', value: s.plan } },
     }),
@@ -256,6 +285,28 @@ export interface EntropicGromovOptions extends Partial<Omit<RunOptions, 'maxStep
   readonly g0?: TensorLike
 }
 
+/** What {@link entropicGromovWassersteinAlgorithm} writes. */
+export interface EntropicGromovWassersteinChannels {
+  readonly loss: RealSteps
+  readonly change: RealSteps
+  readonly plan: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link entropicGromovWassersteinAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { entropicGromovWassersteinChannels } from 'omai-engine/optim'
+ * Object.keys(entropicGromovWassersteinChannels) // => ['loss', 'change', 'plan']
+ * ```
+ */
+export const entropicGromovWassersteinChannels: ChannelTable<EntropicGromovWassersteinChannels> = {
+  loss: stepChannels.real('GW discrepancy of the plan', 'lower'),
+  change: stepChannels.real('Frobenius change of the plan'),
+  plan: stepChannels.float64('transport plan', 'n', 'm'),
+}
+
 /**
  * Entropic Gromov-Wasserstein (Peyre, Cuturi and Solomon 2016; POT's ot.gromov.entropic_gromov_wasserstein with the
  * projected gradient solver) as a traced algorithm: T+ = sinkhorn(p, q, 2 L(C1, C2) (x) T, epsilon) until the plan
@@ -283,7 +334,7 @@ export function entropicGromovWassersteinAlgorithm(
   q: TensorLike,
   epsilon: number,
   options: EntropicGromovOptions = {},
-): Algorithm<GromovState> {
+): Algorithm<GromovState, keyof EntropicGromovWassersteinChannels> {
   const loss = options.loss ?? 'square'
   const s0 = setup(c1, c2, p, q, loss)
   const tol = options.tol ?? 1e-9
@@ -293,10 +344,16 @@ export function entropicGromovWassersteinAlgorithm(
     config: { loss, epsilon, tol } as Json,
     schema: channels({
       metrics: {
-        loss: { description: 'GW discrepancy of the plan', direction: 'lower', quantity: 'objective' },
-        change: { description: 'Frobenius change of the plan', quantity: 'change' },
+        loss: {
+          description: entropicGromovWassersteinChannels.loss.description,
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        change: { description: entropicGromovWassersteinChannels.change.description, quantity: 'change' },
       },
-      tensors: { plan: { role: 'param', description: 'transport plan', shape: ['n', 'm'] } },
+      tensors: {
+        plan: { role: 'param', description: entropicGromovWassersteinChannels.plan.description, shape: ['n', 'm'] },
+      },
     }),
     init: () => {
       const plan = s0.start(options.g0)
@@ -313,7 +370,7 @@ export function entropicGromovWassersteinAlgorithm(
     done: (s) => (s.change <= tol ? 'converged' : Number.isNaN(s.change) ? 'diverged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('change of the plan below tolerance', s.change, tol) : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<EntropicGromovWassersteinChannels> => ({
       metrics: { loss: s.loss, change: s.change },
       tensors: { plan: { role: 'param', value: s.plan } },
     }),

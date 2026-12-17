@@ -12,12 +12,19 @@ import type { LearnData } from '../learn/estimator.ts'
 import { codesFor, matrixView, sampleWeightsOf, targetVector } from '../learn/validation.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
+  type RealSteps,
   runAlgorithm,
+  type Stepped,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
   type TraceTarget,
   traceTarget,
+  valueTypes,
 } from '../trace/index.ts'
 import { type FittedTree, isLeaf, routesLeft } from './tree.ts'
 
@@ -276,6 +283,36 @@ function prunedBy(tree: FittedTree, stopAlpha: number, options: TraceTarget): Pr
   }).state
 }
 
+/** One record of the `prune/pruned` channel. */
+export type PrunedNode = { readonly node: number; readonly alpha?: number }
+
+/** What {@link weakestLinkAlgorithm} writes. */
+export interface WeakestLinkChannels {
+  readonly 'prune/alpha': RealSteps
+  readonly 'prune/leaves': CountSteps
+  readonly 'prune/trainError': RealSteps
+  readonly 'prune/pruned': Stepped<readonly PrunedNode[]>
+}
+
+/**
+ * The channels of {@link weakestLinkAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { weakestLinkChannels } from 'omai-engine/trees'
+ * Object.keys(weakestLinkChannels).length // => 4
+ * ```
+ */
+export const weakestLinkChannels: ChannelTable<WeakestLinkChannels> = {
+  'prune/alpha': stepChannels.real('the effective alpha of the link cut at this step'),
+  'prune/leaves': stepChannels.integer('leaves of the pruned tree'),
+  'prune/trainError': stepChannels.real('total weighted impurity of the leaves', 'lower'),
+  'prune/pruned': stepChannel(
+    'the node turned into a leaf',
+    valueTypes.record({ node: valueTypes.integer(), alpha: valueTypes.optional(valueTypes.real()) }),
+  ),
+}
+
 /**
  * Minimal cost-complexity pruning (scikit-learn's `_cost_complexity_prune`) as an algorithm: each step cuts the weakest
  * link, the internal node with the smallest effective alpha (its risk minus its subtree's, per leaf removed), and
@@ -307,13 +344,13 @@ export function weakestLinkAlgorithm(
     config: { stopAlpha: Number.isFinite(stopAlpha) ? stopAlpha : null },
     schema: channels({
       metrics: {
-        'prune/alpha': { description: 'the effective alpha of the link cut at this step' },
-        'prune/leaves': { description: 'leaves of the pruned tree' },
-        'prune/trainError': { description: 'total weighted impurity of the leaves', direction: 'lower' },
+        'prune/alpha': { description: weakestLinkChannels['prune/alpha'].description },
+        'prune/leaves': { description: weakestLinkChannels['prune/leaves'].description },
+        'prune/trainError': { description: weakestLinkChannels['prune/trainError'].description, direction: 'lower' },
       },
       messages: {
         'prune/pruned': {
-          description: 'the node turned into a leaf',
+          description: weakestLinkChannels['prune/pruned'].description,
           payload: { node: 'number', alpha: 'number' },
         },
       },
@@ -441,6 +478,31 @@ export interface ReducedErrorState {
   readonly error: readonly number[]
 }
 
+/** What {@link reducedErrorAlgorithm} writes. */
+export interface ReducedErrorChannels {
+  readonly 'prune/leaves': CountSteps
+  readonly 'prune/trainError': RealSteps
+  readonly 'prune/pruned': Stepped<readonly PrunedNode[]>
+}
+
+/**
+ * The channels of {@link reducedErrorAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { reducedErrorChannels } from 'omai-engine/trees'
+ * Object.keys(reducedErrorChannels) // => ['prune/leaves', 'prune/trainError', 'prune/pruned']
+ * ```
+ */
+export const reducedErrorChannels: ChannelTable<ReducedErrorChannels> = {
+  'prune/leaves': stepChannels.integer('leaves of the tree pruned so far'),
+  'prune/trainError': stepChannels.real('held-out error of the pruned tree', 'lower'),
+  'prune/pruned': stepChannel(
+    'the node turned into a leaf',
+    valueTypes.record({ node: valueTypes.integer(), alpha: valueTypes.optional(valueTypes.real()) }),
+  ),
+}
+
 /**
  * Reduced-error pruning (Quinlan 1987) as an algorithm over a held-out set: nodes are visited bottom-up, one per step;
  * an internal node becomes a leaf (predicting its training majority or mean) when that makes the held-out error no
@@ -461,7 +523,10 @@ export interface ReducedErrorState {
  * runAlgorithm(reducedErrorAlgorithm(t, { x: [[0], [1]], y: [0.5, 0.5] }), { maxSteps: 5 }).state.pruned // => [1, 0, 0]
  * ```
  */
-export function reducedErrorAlgorithm(tree: FittedTree, held: LearnData): Algorithm<ReducedErrorState, PrunePath> {
+export function reducedErrorAlgorithm(
+  tree: FittedTree,
+  held: LearnData,
+): Algorithm<ReducedErrorState, keyof ReducedErrorChannels> {
   if (held.y === undefined) throw new OmaiError('value', 'reducedErrorAlgorithm: held-out targets are needed')
   const m = matrixView(held.x, 'reducedErrorAlgorithm', { nFeatures: tree.nFeatures, allowNaN: true })
   const w = sampleWeightsOf(held.weights, m.n, 'reducedErrorAlgorithm')
@@ -506,10 +571,12 @@ export function reducedErrorAlgorithm(tree: FittedTree, held: LearnData): Algori
     config: { nodes: n },
     schema: channels({
       metrics: {
-        'prune/leaves': { description: 'leaves of the tree pruned so far' },
-        'prune/trainError': { description: 'held-out error of the pruned tree', direction: 'lower' },
+        'prune/leaves': { description: reducedErrorChannels['prune/leaves'].description },
+        'prune/trainError': { description: reducedErrorChannels['prune/trainError'].description, direction: 'lower' },
       },
-      messages: { 'prune/pruned': { description: 'the node turned into a leaf', payload: { node: 'number' } } },
+      messages: {
+        'prune/pruned': { description: reducedErrorChannels['prune/pruned'].description, payload: { node: 'number' } },
+      },
     }),
     init: () => ({ at: 0, pruned: new Array<number>(n).fill(0), error: new Array<number>(n).fill(0) }),
     step: (s, ctx) => {

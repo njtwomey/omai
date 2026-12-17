@@ -9,13 +9,19 @@ import { digraph, minCut } from '../../graph/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
   withContract,
 } from '../../trace/index.ts'
@@ -326,6 +332,34 @@ export const watershedContract: Contract<WatershedState, WatershedPath> = define
   'flood/labelled': scalar({ description: 'the pixels labelled so far' }),
 })
 
+/** What {@link watershedAlgorithm} writes. */
+export interface WatershedChannels {
+  readonly level: RealSteps
+  readonly labelled: RealSteps
+  readonly 'flood/level': RealSteps
+  readonly 'flood/labelled': RealSteps
+  readonly labels: TensorSteps<'int32'>
+  readonly 'flood/labels': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link watershedAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { watershedChannels } from 'omai-engine/signal/image'
+ * Object.keys(watershedChannels).length // => 6
+ * ```
+ */
+export const watershedChannels: ChannelTable<WatershedChannels> = {
+  level: stepChannels.real('the image value the flood has reached'),
+  labelled: stepChannels.real('the pixels labelled so far'),
+  'flood/level': stepChannels.real(watershedContract['flood/level'].description),
+  'flood/labelled': stepChannels.real(watershedContract['flood/labelled'].description),
+  labels: stepChannels.int32('the basins so far', 'height', 'width'),
+  'flood/labels': stepChannels.int32(watershedContract['flood/labels'].description, 'height', 'width'),
+}
+
 /**
  * Marker-based watershed as an algorithm flooded by level: the range of the image is cut into `levels` equal steps and
  * each step processes every queued pixel whose value is at or below the next level (pixels reached on the way join the
@@ -350,7 +384,7 @@ export function watershedAlgorithm(
   x: TensorLike,
   markers: TensorLike,
   options: { readonly connectivity?: 1 | 2; readonly mask?: TensorLike; readonly levels?: number } = {},
-): Algorithm<WatershedState, WatershedPath> {
+): Algorithm<WatershedState, keyof WatershedChannels> {
   const img = valuesOf(x)
   if (img.shape.length !== 2) throw new OmaiError('shape', 'watershedAlgorithm: images are [H, W]')
   const [h = 0, w = 0] = img.shape
@@ -390,10 +424,12 @@ export function watershedAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          level: { description: 'the image value the flood has reached' },
-          labelled: { description: 'the pixels labelled so far' },
+          level: { description: watershedChannels.level.description },
+          labelled: { description: watershedChannels.labelled.description },
         },
-        tensors: { labels: { role: 'state', description: 'the basins so far', shape: ['height', 'width'] } },
+        tensors: {
+          labels: { role: 'state', description: watershedChannels.labels.description, shape: ['height', 'width'] },
+        },
       }),
       watershedContract,
     ),
@@ -431,7 +467,7 @@ export function watershedAlgorithm(
     },
     done: (s) => (s.queue.v.length === 0 ? 'completed' : undefined),
     reason: () => 'the queue is empty: every pixel the markers reach is labelled',
-    observe: (s) => ({
+    observe: (s): ObservationOf<WatershedChannels> => ({
       metrics: { ...(Number.isFinite(s.level) ? { level: s.level } : {}), labelled: labelled(s.labels) },
       tensors: { labels: { role: 'state', value: toFlat(fromStorage(s.labels, [h, w], 'float64')), shape: [h, w] } },
     }),
@@ -488,6 +524,30 @@ export interface FelzenszwalbState {
   /** The next edge, in weight order, of the current pass. */
   edge: number
   components: number
+}
+
+/** What {@link felzenszwalbAlgorithm} writes. */
+export interface FelzenszwalbChannels {
+  readonly 'seg/merge': CountSteps
+  readonly 'seg/components': CountSteps
+  readonly 'seg/threshold': RealSteps
+  readonly 'seg/labels': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link felzenszwalbAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { felzenszwalbChannels } from 'omai-engine/signal/image'
+ * Object.keys(felzenszwalbChannels) // => ['seg/merge', 'seg/components', 'seg/threshold', 'seg/labels']
+ * ```
+ */
+export const felzenszwalbChannels: ChannelTable<FelzenszwalbChannels> = {
+  'seg/merge': stepChannels.integer(felzenszwalbContract['seg/merge'].description),
+  'seg/components': stepChannels.integer(felzenszwalbContract['seg/components'].description),
+  'seg/threshold': stepChannels.real(felzenszwalbContract['seg/threshold'].description),
+  'seg/labels': stepChannels.int32(felzenszwalbContract['seg/labels'].description, 'H', 'W'),
 }
 
 /**

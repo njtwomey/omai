@@ -9,7 +9,21 @@
 
 import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
-import { type Algorithm, type Contract, contractSchema, defineContract, message, scalar } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type Contract,
+  contractSchema,
+  defineContract,
+  message,
+  type ObservationOf,
+  type RealSteps,
+  type Stepped,
+  scalar,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../trace/index.ts'
 import { checkNumber, codec } from './_run.ts'
 import { type Graph, type NodeId, nodeIndex } from './graph.ts'
 
@@ -263,6 +277,36 @@ export const influenceContract: Contract<InfluenceState, InfluencePath> = define
   }),
 })
 
+/** One record of the `seeding/seed` channel. */
+export type ChosenSeed = { readonly node: number; readonly gain: number }
+
+/** What {@link influenceMaximisationAlgorithm} writes. */
+export interface InfluenceMaximisationChannels {
+  readonly 'seeding/gain': RealSteps
+  readonly 'seeding/spread': RealSteps
+  readonly 'seeding/evaluations': RealSteps
+  readonly 'seeding/seed': Stepped<readonly ChosenSeed[]>
+}
+
+/**
+ * The channels of {@link influenceMaximisationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { influenceMaximisationChannels } from 'omai-engine/graph'
+ * Object.keys(influenceMaximisationChannels).length // => 4
+ * ```
+ */
+export const influenceMaximisationChannels: ChannelTable<InfluenceMaximisationChannels> = {
+  'seeding/gain': stepChannels.real(influenceContract['seeding/gain'].description, 'lower'),
+  'seeding/spread': stepChannels.real(influenceContract['seeding/spread'].description, 'higher'),
+  'seeding/evaluations': stepChannels.real(influenceContract['seeding/evaluations'].description),
+  'seeding/seed': stepChannel(
+    influenceContract['seeding/seed'].description,
+    valueTypes.record({ node: valueTypes.integer(), gain: valueTypes.real() }),
+  ),
+}
+
 /**
  * Influence maximisation, one seed per step. The spread of a set is estimated over a fixed collection of sampled
  * live-edge graphs ({@link liveEdgeSamples}), which makes it exactly monotone and submodular, so each seed's marginal
@@ -375,7 +419,7 @@ export function influenceMaximisationAlgorithm(
     },
     done: (s) => (s.seeds.length >= k ? 'completed' : undefined),
     reason: (s) => (s.seeds.length >= k ? `all ${k} seeds chosen` : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<InfluenceMaximisationChannels> => {
       const node = s.seeds[s.seeds.length - 1]
       return {
         metrics: {

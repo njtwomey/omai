@@ -9,13 +9,17 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor,
   traceTarget,
@@ -96,6 +100,28 @@ export interface DpState {
   /** The occurrences (`sellers`). */
   occurrences: ApproximateOccurrence[]
   finished: boolean
+}
+
+/** What {@link dpAlgorithm} writes. */
+export interface DpChannels {
+  readonly 'dp/cell': RealSteps
+  readonly 'dp/row': TensorSteps<'float64'>
+  readonly 'dp/path': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link dpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { dpChannels } from 'omai-engine/text'
+ * Object.keys(dpChannels) // => ['dp/cell', 'dp/row', 'dp/path']
+ * ```
+ */
+export const dpChannels: ChannelTable<DpChannels> = {
+  'dp/cell': stepChannels.real(dpContract['dp/cell'].description),
+  'dp/row': stepChannels.float64(dpContract['dp/row'].description, 'columns'),
+  'dp/path': stepChannels.int32(dpContract['dp/path'].description, 'pairs'),
 }
 
 /**

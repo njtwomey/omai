@@ -9,7 +9,17 @@
 import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { int } from '../space/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+} from '../trace/index.ts'
 import { type Assignment, type FidelitySchedule, nextParallelAssignment } from './schedules.ts'
 import { createStudy, type Trial } from './study.ts'
 
@@ -94,6 +104,30 @@ function lossAt(curves: LearningCurves, config: number, budget: number): number 
   return row.at(-1) as number
 }
 
+/** What {@link simulateSchedule} writes. */
+export interface SimulateScheduleChannels {
+  readonly time: RealSteps
+  readonly evaluations: RealSteps
+  readonly incumbent: RealSteps
+  readonly busy: CountSteps
+}
+
+/**
+ * The channels of {@link simulateSchedule}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { simulateScheduleChannels } from 'omai-engine/tune'
+ * Object.keys(simulateScheduleChannels) // => ['time', 'evaluations', 'incumbent', 'busy']
+ * ```
+ */
+export const simulateScheduleChannels: ChannelTable<SimulateScheduleChannels> = {
+  time: stepChannels.real('the simulated time'),
+  evaluations: stepChannels.real('finished evaluations'),
+  incumbent: stepChannels.real('the best loss at the largest budget reached', 'lower'),
+  busy: stepChannels.integer('workers running an evaluation'),
+}
+
 /**
  * Run a multi-fidelity schedule over learning curves in simulated time: each idle worker asks the schedule for an
  * assignment (`nextParallelAssignment`: a new configuration at the bottom rung or a promotion, a synchronous schedule
@@ -128,7 +162,7 @@ export function simulateSchedule(
   curves: CurveSource,
   schedule: FidelitySchedule,
   options: SimulationOptions = {},
-): Algorithm<SimulationState> {
+): Algorithm<SimulationState, keyof SimulateScheduleChannels> {
   const workers = options.workers ?? 1
   if (!(Number.isInteger(workers) && workers >= 1))
     throw new OmaiError('value', 'simulateSchedule: workers must be a positive integer')
@@ -207,10 +241,10 @@ export function simulateSchedule(
     config: { schedule: schedule.kind, workers, maxConfigs: Number.isFinite(maxConfigs) ? maxConfigs : null },
     schema: channels({
       metrics: {
-        time: { description: 'the simulated time' },
-        evaluations: { description: 'finished evaluations' },
-        incumbent: { description: 'the best loss at the largest budget reached', direction: 'lower' },
-        busy: { description: 'workers running an evaluation' },
+        time: { description: simulateScheduleChannels.time.description },
+        evaluations: { description: simulateScheduleChannels.evaluations.description },
+        incumbent: { description: simulateScheduleChannels.incumbent.description, direction: 'lower' },
+        busy: { description: simulateScheduleChannels.busy.description },
       },
     }),
     init: (key) =>
@@ -242,7 +276,7 @@ export function simulateSchedule(
     },
     done: (s) => (s.finished ? 'completed' : undefined),
     reason: (s) => `every assignment of the schedule has finished (${s.evaluations.length} evaluations)`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<SimulateScheduleChannels> => ({
       metrics: {
         time: s.time,
         evaluations: s.evaluations.length,

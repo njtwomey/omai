@@ -9,7 +9,19 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { dgemv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, withContract } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  withContract,
+} from '../trace/index.ts'
 import { lowerCholesky, squareMatrix, vectorOf } from './_linear.ts'
 import {
   acceptWith,
@@ -21,7 +33,7 @@ import {
   welfordInit,
   welfordUpdate,
 } from './_mcmc.ts'
-import { type AdaptPath, adaptContract, chainFromJson, chainToJson } from './adaptation-contract.ts'
+import { adaptContract, chainFromJson, chainToJson } from './adaptation-contract.ts'
 import type { Adaptation, ChainTransition, MCMCKernel, MCMCState, TransitionInfo, Warmup } from './chains.ts'
 import type { ChainProposal, LogDensity } from './target.ts'
 
@@ -357,6 +369,36 @@ export interface RandomWalkAdaptationRunOptions extends RandomWalkAdaptationOpti
   readonly onTransition?: (state: MCMCState, info: TransitionInfo) => void
 }
 
+/** What {@link randomWalkAdaptationAlgorithm} writes. */
+export interface RandomWalkAdaptationChannels {
+  readonly acceptanceRate: RealSteps
+  readonly scale: RealSteps
+  readonly logDensity: RealSteps
+  readonly 'adapt/stepSize': RealSteps
+  readonly 'adapt/accept': RealSteps
+  readonly 'adapt/window': CountSteps
+  readonly 'adapt/logDensity': RealSteps
+}
+
+/**
+ * The channels of {@link randomWalkAdaptationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { randomWalkAdaptationChannels } from 'omai-engine/sampling'
+ * Object.keys(randomWalkAdaptationChannels).length // => 7
+ * ```
+ */
+export const randomWalkAdaptationChannels: ChannelTable<RandomWalkAdaptationChannels> = {
+  acceptanceRate: stepChannels.real('acceptance probability of the transition', 'higher'),
+  scale: stepChannels.real('proposal scale'),
+  logDensity: stepChannels.real('log density at the current position'),
+  'adapt/stepSize': stepChannels.real(adaptContract['adapt/stepSize'].description),
+  'adapt/accept': stepChannels.real(adaptContract['adapt/accept'].description, 'higher'),
+  'adapt/window': stepChannels.integer(adaptContract['adapt/window'].description),
+  'adapt/logDensity': stepChannels.real(adaptContract['adapt/logDensity'].description),
+}
+
 /**
  * Random-walk Metropolis warm-up as a stepped algorithm with vanishing adaptation: each step is one transition, the log
  * proposal scale follows a Robbins-Monro recursion (gain t^-0.6) towards the target acceptance rate, and, in the second
@@ -386,7 +428,7 @@ export function randomWalkAdaptationAlgorithm(
   target: LogDensity,
   position: Float64Array,
   options: RandomWalkAdaptationRunOptions,
-): Algorithm<RwmWarmupState, AdaptPath> {
+): Algorithm<RwmWarmupState, keyof RandomWalkAdaptationChannels> {
   const dim = target.dim
   const goal = options.targetAcceptance ?? 0.234
   if (!(goal > 0 && goal < 1)) {
@@ -401,9 +443,9 @@ export function randomWalkAdaptationAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          acceptanceRate: { description: 'acceptance probability of the transition', direction: 'higher' },
-          scale: { description: 'proposal scale' },
-          logDensity: { description: 'log density at the current position' },
+          acceptanceRate: { description: randomWalkAdaptationChannels.acceptanceRate.description, direction: 'higher' },
+          scale: { description: randomWalkAdaptationChannels.scale.description },
+          logDensity: { description: randomWalkAdaptationChannels.logDensity.description },
         },
       }),
       {
@@ -439,7 +481,7 @@ export function randomWalkAdaptationAlgorithm(
       ctx.log('adapt/logDensity', tr.state.logDensity)
       return { chain: tr.state, logScale, history, shape, acceptance: tr.info.acceptanceRate }
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<RandomWalkAdaptationChannels> => ({
       metrics: {
         ...(s.acceptance === undefined ? {} : { acceptanceRate: s.acceptance }),
         scale: Math.exp(s.logScale),

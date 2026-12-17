@@ -9,7 +9,19 @@ import { OmaiError } from '../base/index.ts'
 import { ddot, dnrm2, svd } from '../numerics/linalg/index.ts'
 import { categorical, foldIn, type Key } from '../random/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { keyFor, rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
 import type { FitOptions } from './estimator.ts'
 import { fromView, integerOption, matrixView, takeRows } from './validation.ts'
@@ -44,6 +56,28 @@ export interface KCenterResult {
   readonly radii: readonly number[]
 }
 
+/** What {@link kCenterGreedyAlgorithm} writes. */
+export interface KCenterGreedyChannels {
+  readonly 'coreset/radius': RealSteps
+  readonly 'coreset/size': CountSteps
+  readonly 'coreset/selected': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link kCenterGreedyAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { kCenterGreedyChannels } from 'omai-engine/learn'
+ * Object.keys(kCenterGreedyChannels) // => ['coreset/radius', 'coreset/size', 'coreset/selected']
+ * ```
+ */
+export const kCenterGreedyChannels: ChannelTable<KCenterGreedyChannels> = {
+  'coreset/radius': stepChannels.real('covering radius of the selected centres', 'lower'),
+  'coreset/size': stepChannels.integer('number of centres selected'),
+  'coreset/selected': stepChannels.int32('indices of the selected coreset points', 'selected'),
+}
+
 /**
  * Gonzalez's farthest-first k-center traversal as a stepped {@link Algorithm} (Gonzalez 1985; Sener and Savarese 2018):
  * each step picks the point farthest from the current coreset and updates every point's distance to its nearest centre,
@@ -67,7 +101,7 @@ export function kCenterGreedyAlgorithm(
   x: TensorLike,
   size: number,
   options: KCenterOptions = {},
-): Algorithm<KCenterState> {
+): Algorithm<KCenterState, keyof KCenterGreedyChannels> {
   const m = matrixView(x, 'kCenterGreedy')
   const k = Math.min(integerOption(size, 'size', 'kCenterGreedy', 1), m.n)
   const seed = Math.min(Math.max(0, options.seedIndex ?? 0), m.n - 1)
@@ -98,11 +132,11 @@ export function kCenterGreedyAlgorithm(
     config: { n: m.n, d: m.d, size: k, seedIndex: seed, centres: fixed?.n ?? 0 },
     schema: channels({
       metrics: {
-        'coreset/radius': { description: 'covering radius of the selected centres', direction: 'lower' },
-        'coreset/size': { description: 'number of centres selected' },
+        'coreset/radius': { description: kCenterGreedyChannels['coreset/radius'].description, direction: 'lower' },
+        'coreset/size': { description: kCenterGreedyChannels['coreset/size'].description },
       },
       tensors: {
-        'coreset/selected': { role: 'state', description: 'indices of the selected coreset points' },
+        'coreset/selected': { role: 'state', description: kCenterGreedyChannels['coreset/selected'].description },
       },
     }),
     init: () => {
@@ -151,7 +185,7 @@ export function kCenterGreedyAlgorithm(
       }
     },
     done: (s) => (s.selected.length >= k ? 'completed' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<KCenterGreedyChannels> => ({
       metrics: {
         'coreset/radius': Number.isFinite(s.radius) ? s.radius : 0,
         'coreset/size': s.selected.length,
@@ -227,6 +261,28 @@ export interface KernelHerdingResult {
   readonly mmds: readonly number[]
 }
 
+/** What {@link herdingAlgorithm} writes. */
+export interface HerdingChannels {
+  readonly 'coreset/mmd': RealSteps
+  readonly 'coreset/size': CountSteps
+  readonly 'coreset/selected': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link herdingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { herdingChannels } from 'omai-engine/learn'
+ * Object.keys(herdingChannels) // => ['coreset/mmd', 'coreset/size', 'coreset/selected']
+ * ```
+ */
+export const herdingChannels: ChannelTable<HerdingChannels> = {
+  'coreset/mmd': stepChannels.real('RKHS maximum mean discrepancy to the full dataset', 'lower'),
+  'coreset/size': stepChannels.integer('number of herded points'),
+  'coreset/selected': stepChannels.int32('indices of the herded points', 'selected'),
+}
+
 /**
  * Welling's kernel herding in RKHS as a stepped {@link Algorithm} (Chen, Welling and Smola 2010): at each step `t`,
  * greedily choose the point `x_i` that maximises `E_{x}[k(x, x_i)] - (1 / (t + 1)) sum_{s in S} k(x_s, x_i)`, driving
@@ -250,7 +306,7 @@ export function herdingAlgorithm(
   x: TensorLike,
   size: number,
   options: KernelHerdingOptions = {},
-): Algorithm<HerdingState> {
+): Algorithm<HerdingState, keyof HerdingChannels> {
   const m = matrixView(x, 'kernelHerding')
   const replace = options.replace ?? false
   const k = replace
@@ -274,11 +330,11 @@ export function herdingAlgorithm(
     config: { n: m.n, d: m.d, size: k, gamma, replace },
     schema: channels({
       metrics: {
-        'coreset/mmd': { description: 'RKHS maximum mean discrepancy to the full dataset', direction: 'lower' },
-        'coreset/size': { description: 'number of herded points' },
+        'coreset/mmd': { description: herdingChannels['coreset/mmd'].description, direction: 'lower' },
+        'coreset/size': { description: herdingChannels['coreset/size'].description },
       },
       tensors: {
-        'coreset/selected': { role: 'state', description: 'indices of the herded points' },
+        'coreset/selected': { role: 'state', description: herdingChannels['coreset/selected'].description },
       },
     }),
     init: () => ({
@@ -320,7 +376,7 @@ export function herdingAlgorithm(
       }
     },
     done: (s) => (s.selected.length >= k ? 'completed' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<HerdingChannels> => ({
       metrics: { 'coreset/mmd': s.mmd, 'coreset/size': s.selected.length },
       tensors: {
         'coreset/selected': {
@@ -561,6 +617,28 @@ export interface BayesianCoresetResult {
   readonly relativeError: number
 }
 
+/** What {@link bayesianCoresetAlgorithm} writes. */
+export interface BayesianCoresetChannels {
+  readonly 'coreset/residual': RealSteps
+  readonly 'coreset/supportSize': CountSteps
+  readonly 'coreset/weights': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link bayesianCoresetAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bayesianCoresetChannels } from 'omai-engine/learn'
+ * Object.keys(bayesianCoresetChannels) // => ['coreset/residual', 'coreset/supportSize', 'coreset/weights']
+ * ```
+ */
+export const bayesianCoresetChannels: ChannelTable<BayesianCoresetChannels> = {
+  'coreset/residual': stepChannels.real('relative RKHS/L2 log-likelihood error', 'lower'),
+  'coreset/supportSize': stepChannels.integer('number of active positive weights'),
+  'coreset/weights': stepChannels.float64('sparse nonnegative coreset weights', 'n'),
+}
+
 /**
  * Campbell and Broderick's Frank-Wolfe Hilbert Bayesian coreset as a stepped {@link Algorithm} (Campbell and Broderick
  * 2018, 2019): find sparse nonnegative weights `w >= 0` with at most `size` non-zeros whose weighted sum of
@@ -586,7 +664,7 @@ export function bayesianCoresetAlgorithm(
   logLikelihoods: TensorLike,
   size: number,
   options: BayesianCoresetOptions = {},
-): Algorithm<BayesianCoresetState> {
+): Algorithm<BayesianCoresetState, keyof BayesianCoresetChannels> {
   const raw = matrixView(logLikelihoods, 'bayesianCoreset')
   const n = raw.n
   const d = raw.d
@@ -636,11 +714,18 @@ export function bayesianCoresetAlgorithm(
     config: { n, m: d, size: maxSteps, centre: options.centre ?? false },
     schema: channels({
       metrics: {
-        'coreset/residual': { description: 'relative RKHS/L2 log-likelihood error', direction: 'lower' },
-        'coreset/supportSize': { description: 'number of active positive weights' },
+        'coreset/residual': {
+          description: bayesianCoresetChannels['coreset/residual'].description,
+          direction: 'lower',
+        },
+        'coreset/supportSize': { description: bayesianCoresetChannels['coreset/supportSize'].description },
       },
       tensors: {
-        'coreset/weights': { role: 'state', description: 'sparse nonnegative coreset weights', shape: ['n'] },
+        'coreset/weights': {
+          role: 'state',
+          description: bayesianCoresetChannels['coreset/weights'].description,
+          shape: ['n'],
+        },
       },
     }),
     init: () => ({
@@ -695,7 +780,7 @@ export function bayesianCoresetAlgorithm(
       }
     },
     done: (s) => (s.step >= maxSteps || s.relativeError <= 1e-14 ? 'completed' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<BayesianCoresetChannels> => ({
       metrics: {
         'coreset/residual': s.relativeError,
         'coreset/supportSize': Array.from(s.weights).filter((w) => w > 1e-12).length,

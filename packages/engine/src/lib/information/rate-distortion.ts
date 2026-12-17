@@ -7,7 +7,16 @@
 
 import { type Json, logSumExpOf, OmaiError, pairwiseSum } from '../base/index.ts'
 import { type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { checkProbability, distribution, h2, matrixOf } from './_matrices.ts'
 import { logOfBase } from './_shared.ts'
 import type { BlahutOptions, WaterFillingResult } from './channels.ts'
@@ -23,6 +32,32 @@ export interface RateDistortionState {
   readonly distortion: number
   /** The largest change of q in the last step. */
   readonly change: number
+}
+
+/** What {@link rateDistortionAlgorithm} writes. */
+export interface RateDistortionChannels {
+  readonly rate: RealSteps
+  readonly distortion: RealSteps
+  readonly objective: RealSteps
+  readonly change: RealSteps
+  readonly output: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link rateDistortionAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { rateDistortionChannels } from 'omai-engine/information'
+ * Object.keys(rateDistortionChannels) // => ['rate', 'distortion', 'objective', 'change', 'output']
+ * ```
+ */
+export const rateDistortionChannels: ChannelTable<RateDistortionChannels> = {
+  rate: stepChannels.real('I(X; Xhat) of the current test channel'),
+  distortion: stepChannels.real('expected distortion of the current test channel'),
+  objective: stepChannels.real('rate + beta distortion, what the iteration minimises', 'lower'),
+  change: stepChannels.real('largest change of the reproduction distribution', 'lower'),
+  output: stepChannels.float64('the reproduction distribution q(xhat)', 'symbols'),
 }
 
 /**
@@ -51,7 +86,7 @@ export function rateDistortionAlgorithm(
   distortion: TensorLike,
   beta: number,
   options: { readonly tol?: number } = {},
-): Algorithm<RateDistortionState> {
+): Algorithm<RateDistortionState, keyof RateDistortionChannels> {
   const d = matrixOf(distortion, 'rateDistortionAlgorithm')
   const p = distribution(source, d.nx, 'rateDistortionAlgorithm')
   if (!(beta > 0)) throw new OmaiError('value', 'rateDistortionAlgorithm: beta must be positive')
@@ -84,21 +119,21 @@ export function rateDistortionAlgorithm(
     config: { symbols: nx, reproductions: ny, beta, tol } as Json,
     schema: channels({
       metrics: {
-        rate: { description: 'I(X; Xhat) of the current test channel', unit: 'nats' },
-        distortion: { description: 'expected distortion of the current test channel' },
+        rate: { description: rateDistortionChannels.rate.description, unit: 'nats' },
+        distortion: { description: rateDistortionChannels.distortion.description },
         objective: {
-          description: 'rate + beta distortion, what the iteration minimises',
+          description: rateDistortionChannels.objective.description,
           unit: 'nats',
           direction: 'lower',
           quantity: 'objective',
         },
         change: {
-          description: 'largest change of the reproduction distribution',
+          description: rateDistortionChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
       },
-      tensors: { output: { role: 'state', description: 'the reproduction distribution q(xhat)', shape: [ny] } },
+      tensors: { output: { role: 'state', description: rateDistortionChannels.output.description, shape: [ny] } },
     }),
     init: () => evaluate(new Float64Array(ny).fill(1 / ny), Number.POSITIVE_INFINITY),
     step: (s) => {
@@ -108,7 +143,7 @@ export function rateDistortionAlgorithm(
       return { ...next, change }
     },
     done: (s) => (Number.isNaN(s.change) ? 'diverged' : s.change < tol ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<RateDistortionChannels> => ({
       metrics: { rate: s.rate, distortion: s.distortion, objective: s.rate + beta * s.distortion, change: s.change },
       tensors: { output: { role: 'state', value: s.output } },
     }),

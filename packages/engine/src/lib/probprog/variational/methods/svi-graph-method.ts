@@ -334,7 +334,11 @@ export function graphSviMethod(
     make: (config, key) => {
       ensure()
       const s = structureFor(config)
-      const inner = stochasticVmpAlgorithm(prepared?.graph as CompiledGraph, optionsOf(config, s, key))
+      // Widened: the wrapper logs paths of its own beside the engine's.
+      const inner: Algorithm<StochasticVmpState> = stochasticVmpAlgorithm(
+        prepared?.graph as CompiledGraph,
+        optionsOf(config, s, key),
+      )
       const alg: Algorithm<StochasticVmpState, SviGraphPath> = {
         ...inner,
         init: () => inner.init(foldIn(key, 0)),

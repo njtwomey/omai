@@ -17,17 +17,18 @@ import {
   type SpaceValue,
 } from '../space/index.ts'
 import type { Algorithm } from '../trace/index.ts'
+import { type ChannelTable, type CountSteps, type RealSteps, stepChannels } from '../trace/index.ts'
 import {
   type EventState,
   hawkesProcessAlgorithm,
-  type PointProcessPath,
+  type PointProcessRunPath,
   poissonProcessAlgorithm,
   renewalProcessAlgorithm,
   thinningAlgorithm,
 } from './point-processes.ts'
 
 /** A simulator built from a configuration: the algorithm for a horizon. */
-export type PointProcessSimulator = (horizon: number) => Algorithm<EventState, PointProcessPath>
+export type PointProcessSimulator = (horizon: number) => Algorithm<EventState, PointProcessRunPath>
 
 /** What a point process is like, for validity rules and selectors. */
 export interface PointProcessProperties {
@@ -121,6 +122,34 @@ export const pointProcesses: OptionTable<PointProcessSimulator, PointProcessProp
   },
 )
 
+/** What {@link pointProcess} writes. */
+export interface PointProcessChannels {
+  readonly t: RealSteps
+  readonly count: CountSteps
+  readonly 'pp/time': RealSteps
+  readonly 'pp/intensity': RealSteps
+  readonly 'pp/accepted': CountSteps
+  readonly 'pp/count': CountSteps
+}
+
+/**
+ * The channels of {@link pointProcess}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pointProcessChannels } from 'omai-engine/stochastic'
+ * Object.keys(pointProcessChannels).length // => 6
+ * ```
+ */
+export const pointProcessChannels: ChannelTable<PointProcessChannels> = {
+  t: stepChannels.real('the clock'),
+  count: stepChannels.integer('events so far'),
+  'pp/time': stepChannels.real('the candidate event time'),
+  'pp/intensity': stepChannels.real('the intensity at the candidate (processes that have one)'),
+  'pp/accepted': stepChannels.integer('1 when the candidate was kept as an event, 0 when thinned away'),
+  'pp/count': stepChannels.integer('events so far', 'higher'),
+}
+
 /**
  * The steppable simulator a configuration of the `pointProcesses` slot builds for a horizon.
  *
@@ -136,6 +165,6 @@ export const pointProcesses: OptionTable<PointProcessSimulator, PointProcessProp
  * pointProcess({ kind: 'hawkes' }, 10).name // => 'hawkes-ogata'
  * ```
  */
-export function pointProcess(config: SpaceValue, horizon: number): Algorithm<EventState, PointProcessPath> {
+export function pointProcess(config: SpaceValue, horizon: number): Algorithm<EventState, PointProcessRunPath> {
   return pointProcesses.make(config)(horizon)
 }

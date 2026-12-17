@@ -7,7 +7,19 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+  type TraceSchema,
+} from '../trace/index.ts'
 import type { GameRunOptions, NormalFormGame } from './normal-form/index.ts'
 import { bestResponses, nashConv, solveZeroSum } from './normal-form/index.ts'
 
@@ -82,6 +94,28 @@ function check(game: NormalFormGame, options: PsroAlgorithmOptions): readonly nu
   return [...new Set(initial)]
 }
 
+/** What {@link psroAlgorithm} writes. */
+export interface PsroChannels {
+  readonly nashConv: RealSteps
+  readonly populationSize: CountSteps
+  readonly strategy: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link psroAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { psroChannels } from 'omai-engine/games'
+ * Object.keys(psroChannels) // => ['nashConv', 'populationSize', 'strategy']
+ * ```
+ */
+export const psroChannels: ChannelTable<PsroChannels> = {
+  nashConv: stepChannels.real('NashConv of the mixture played by both seats', 'lower'),
+  populationSize: stepChannels.integer('strategies in the population'),
+  strategy: stepChannels.float64("the mixture over the game's actions", 'actions'),
+}
+
 /**
  * PSRO as a traced algorithm (see the module's description): every round solves the meta-game over the current
  * population for a mixture, asks the oracle for a response to it, and adds the response to the population; the run stops
@@ -103,7 +137,10 @@ function check(game: NormalFormGame, options: PsroAlgorithmOptions): readonly nu
  * runAlgorithm(psroAlgorithm(rockPaperScissors()), { maxSteps: 2 }).state.population // => [0, 1, 2]
  * ```
  */
-export function psroAlgorithm(game: NormalFormGame, options: PsroAlgorithmOptions = {}): Algorithm<PsroState> {
+export function psroAlgorithm(
+  game: NormalFormGame,
+  options: PsroAlgorithmOptions = {},
+): Algorithm<PsroState, keyof PsroChannels> {
   const start = check(game, options)
   const size = game.shape[0] ?? 0
   const solver = options.metaSolver ?? 'nash'
@@ -129,10 +166,10 @@ export function psroAlgorithm(game: NormalFormGame, options: PsroAlgorithmOption
   }
   const schema: TraceSchema = channels({
     metrics: {
-      nashConv: { description: 'NashConv of the mixture played by both seats', direction: 'lower' },
-      populationSize: { description: 'strategies in the population' },
+      nashConv: { description: psroChannels.nashConv.description, direction: 'lower' },
+      populationSize: { description: psroChannels.populationSize.description },
     },
-    tensors: { strategy: { role: 'state', description: "the mixture over the game's actions", shape: [size] } },
+    tensors: { strategy: { role: 'state', description: psroChannels.strategy.description, shape: [size] } },
   })
   // A best response against a payoff that is not finite would read as "no new strategy", so it is looked for first.
   const broken = divergedIfNotFinite(...game.payoffs)
@@ -156,7 +193,7 @@ export function psroAlgorithm(game: NormalFormGame, options: PsroAlgorithmOption
         ? `the oracle finds no strategy outside the population of ${s.population.length}`
         : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<PsroChannels> => ({
       metrics: { nashConv: nashConv(game, [s.strategy, s.strategy]), populationSize: s.population.length },
       tensors: { strategy: { role: 'state', value: [...s.strategy] } },
     }),

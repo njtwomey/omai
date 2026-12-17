@@ -8,19 +8,23 @@ import { type Json, maxOf } from '../../base/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   numberFromJson,
   numbersFromJson,
   numbersToJson,
   numberToJson,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   withContract,
 } from '../../trace/index.ts'
 import { type TraceOptions, tracingOf } from '../_trace.ts'
 import { vectorOf } from '../_vector.ts'
 import { solve } from '../linalg/index.ts'
-import { type ApproximationPath, approximationContract } from './approximation-contract.ts'
+import { approximationContract } from './approximation-contract.ts'
 
 // A Remez run declares only its own half of the shared contract.
 const {
@@ -93,6 +97,30 @@ export interface RemezState {
   readonly failed?: boolean
 }
 
+/** What {@link remezAlgorithm} writes. */
+export interface RemezChannels {
+  readonly 'remez/error': RealSteps
+  readonly 'remez/maxError': RealSteps
+  readonly 'remez/alternation': RealSteps
+  readonly 'remez/reference': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link remezAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { remezChannels } from 'omai-engine/numerics/approximation'
+ * Object.keys(remezChannels).length // => 4
+ * ```
+ */
+export const remezChannels: ChannelTable<RemezChannels> = {
+  'remez/error': stepChannels.real(approximationContract['remez/error'].description),
+  'remez/maxError': stepChannels.real(approximationContract['remez/maxError'].description, 'lower'),
+  'remez/alternation': stepChannels.real(approximationContract['remez/alternation'].description),
+  'remez/reference': stepChannels.float64(approximationContract['remez/reference'].description, 'reference'),
+}
+
 /**
  * The Remez exchange as a stepped algorithm: each step solves for the approximation whose error alternates with equal
  * magnitude E on the reference (m + n + 2 points, iterating the linearisation for rational types), finds the
@@ -119,7 +147,7 @@ export function remezAlgorithm(
   f: (x: number) => number,
   m: number,
   options: RemezOptions = {},
-): Algorithm<RemezState, ApproximationPath> {
+): Algorithm<RemezState, keyof RemezChannels> {
   const n = options.n ?? 0
   const [a, b] = options.interval ?? [-1, 1]
   const size = m + n + 2

@@ -7,7 +7,16 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Key, uniform, uniformStream } from '../random/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+} from '../trace/index.ts'
 
 /** The rule a {@link ReservoirSampler} follows: unweighted `'R'` and `'L'`, weighted `'A-Res'` and `'A-ExpJ'`. */
 export type ReservoirMethod = 'R' | 'L' | 'A-Res' | 'A-ExpJ'
@@ -213,6 +222,26 @@ export interface ReservoirAlgorithmOptions {
   readonly weights?: readonly number[]
 }
 
+/** What {@link reservoirAlgorithm} writes. */
+export interface ReservoirChannels {
+  readonly replacements: CountSteps
+  readonly entered: CountSteps
+}
+
+/**
+ * The channels of {@link reservoirAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { reservoirChannels } from 'omai-engine/sketches'
+ * Object.keys(reservoirChannels) // => ['replacements', 'entered']
+ * ```
+ */
+export const reservoirChannels: ChannelTable<ReservoirChannels> = {
+  replacements: stepChannels.integer('replacements made after the reservoir filled'),
+  entered: stepChannels.integer('1 when the item just seen entered the reservoir'),
+}
+
 /**
  * Reservoir sampling as an algorithm, one stream position per step (the sample holds indices, so it applies to any
  * stream). Step `t` draws from the step's own key, so a paused or replayed run takes the same decisions. It logs the
@@ -231,7 +260,9 @@ export interface ReservoirAlgorithmOptions {
  * [res.state.indices.length, res.state.seen] // => [5, 100]
  * ```
  */
-export function reservoirAlgorithm(options: ReservoirAlgorithmOptions): Algorithm<ReservoirState> {
+export function reservoirAlgorithm(
+  options: ReservoirAlgorithmOptions,
+): Algorithm<ReservoirState, keyof ReservoirChannels> {
   const { length, k, weights } = options
   if (!(Number.isInteger(k) && k >= 1))
     throw new OmaiError('value', `reservoirAlgorithm: k must be a positive integer, got ${k}`)
@@ -243,8 +274,8 @@ export function reservoirAlgorithm(options: ReservoirAlgorithmOptions): Algorith
     config: { length, k, weighted: weights !== undefined },
     schema: channels({
       metrics: {
-        replacements: { description: 'replacements made after the reservoir filled' },
-        entered: { description: '1 when the item just seen entered the reservoir' },
+        replacements: { description: reservoirChannels.replacements.description },
+        entered: { description: reservoirChannels.entered.description },
       },
     }),
     init: () => ({ indices: [], priorities: [], seen: 0, replacements: 0, entered: false }),
@@ -290,7 +321,9 @@ export function reservoirAlgorithm(options: ReservoirAlgorithmOptions): Algorith
     },
     done: (s) => (s.seen >= length ? 'completed' : undefined),
     reason: () => `every position of the stream has been seen (${length})`,
-    observe: (s) => ({ metrics: { replacements: s.replacements, entered: s.entered ? 1 : 0 } }),
+    observe: (s): ObservationOf<ReservoirChannels> => ({
+      metrics: { replacements: s.replacements, entered: s.entered ? 1 : 0 },
+    }),
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as ReservoirState,
   }

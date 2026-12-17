@@ -6,7 +6,18 @@
 
 import { type Json, OmaiError } from '../../base/index.ts'
 import { type Key, randomBits } from '../../random/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TracePolicy, type Tracer } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TracePolicy,
+  type Tracer,
+} from '../../trace/index.ts'
 import { utf8Bytes } from '../hashing.ts'
 import {
   insertNode,
@@ -576,6 +587,26 @@ function finalize(
   return unigramModel([...head, ...out], unk === undefined ? {} : { unkId: addUnk ? 0 : unkIndex })
 }
 
+/** What {@link unigramTrainingAlgorithm} writes. */
+export interface UnigramTrainingChannels {
+  readonly pieces: CountSteps
+  readonly objective: RealSteps
+}
+
+/**
+ * The channels of {@link unigramTrainingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { unigramTrainingChannels } from 'omai-engine/text/subword'
+ * Object.keys(unigramTrainingChannels) // => ['pieces', 'objective']
+ * ```
+ */
+export const unigramTrainingChannels: ChannelTable<UnigramTrainingChannels> = {
+  pieces: stepChannels.integer('pieces in the vocabulary'),
+  objective: stepChannels.real('negative log-likelihood per word at the last EM pass', 'lower'),
+}
+
 /**
  * Unigram language-model training as an {@link Algorithm} (Kudo 2018), following HF tokenizers' UnigramTrainer:
  * seed pieces from a suffix array (every character, then the substrings occurring at least twice, by frequency times
@@ -600,7 +631,7 @@ function finalize(
 export function unigramTrainingAlgorithm(
   wordCounts: ReadonlyMap<string, number> | Iterable<readonly [string, number]>,
   options: UnigramTrainingOptions = {},
-): Algorithm<UnigramTrainingState> {
+): Algorithm<UnigramTrainingState, keyof UnigramTrainingChannels> {
   const sentences = [...wordCounts].map(([w, c]) => [w, c] as const)
   const vocabSize = options.vocabSize ?? 8000
   const desired = Math.floor((vocabSize * 11) / 10)
@@ -627,9 +658,9 @@ export function unigramTrainingAlgorithm(
     config: { vocabSize, subIterations, shrinking } as Json,
     schema: channels({
       metrics: {
-        pieces: { description: 'pieces in the vocabulary' },
+        pieces: { description: unigramTrainingChannels.pieces.description },
         objective: {
-          description: 'negative log-likelihood per word at the last EM pass',
+          description: unigramTrainingChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
@@ -680,7 +711,7 @@ export function unigramTrainingAlgorithm(
         : 'the vocabulary is down to the size asked for'
     },
     // Before the first EM pass there is no objective.
-    observe: (state) => ({
+    observe: (state): ObservationOf<UnigramTrainingChannels> => ({
       metrics: {
         pieces: state.pieces.length,
         ...(Number.isFinite(state.objective) ? { objective: state.objective } : {}),

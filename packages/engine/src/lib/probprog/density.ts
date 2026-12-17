@@ -34,14 +34,18 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   defineContract,
   numberFromJson,
   numberToJson,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
 } from '../trace/index.ts'
 import {
   contractFactors,
@@ -652,6 +656,28 @@ export const initContract: Contract<unknown, InitPath> = defineContract({
 export interface InitialParamsState {
   readonly tries: number
   readonly last: InitialParams | null
+}
+
+/** What {@link initialParamsAlgorithm} writes. */
+export interface InitialParamsChannels {
+  readonly 'init/tries': RealSteps
+  readonly 'init/potential': RealSteps
+  readonly 'init/valid': CountSteps
+}
+
+/**
+ * The channels of {@link initialParamsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { initialParamsChannels } from 'omai-engine/probprog'
+ * Object.keys(initialParamsChannels) // => ['init/tries', 'init/potential', 'init/valid']
+ * ```
+ */
+export const initialParamsChannels: ChannelTable<InitialParamsChannels> = {
+  'init/tries': stepChannels.real(initContract['init/tries'].description),
+  'init/potential': stepChannels.real(initContract['init/potential'].description, 'lower'),
+  'init/valid': stepChannels.integer(initContract['init/valid'].description),
 }
 
 /**

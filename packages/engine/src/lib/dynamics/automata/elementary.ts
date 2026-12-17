@@ -10,11 +10,16 @@ import { OmaiError } from '../../base/index.ts'
 import { foldIn, key as makeKey } from '../../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   contractSchema,
   defineContract,
   derived,
+  type ObservationOf,
+  type RealSteps,
   scalar,
+  stepChannels,
+  type TensorSteps,
   tensor,
 } from '../../trace/index.ts'
 import { codec, draws, mod, positiveInt, unit } from './_core.ts'
@@ -248,6 +253,28 @@ function ruleIcon(rule: number): { neighbourhood: number[]; becomes: number }[] 
   })
 }
 
+/** What {@link elementaryAutomaton} writes. */
+export interface ElementaryAutomatonChannels {
+  readonly 'automaton/density': RealSteps
+  readonly 'automaton/entropy': RealSteps
+  readonly 'automaton/row': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link elementaryAutomaton}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { elementaryAutomatonChannels } from 'omai-engine/dynamics/automata'
+ * Object.keys(elementaryAutomatonChannels).length // => 3
+ * ```
+ */
+export const elementaryAutomatonChannels: ChannelTable<ElementaryAutomatonChannels> = {
+  'automaton/density': stepChannels.real('the share of live cells in the row'),
+  'automaton/entropy': stepChannels.real("the binary entropy of the row's density"),
+  'automaton/row': stepChannels.int32('the cells of the current row', 'width'),
+}
+
 /**
  * The log contract of {@link elementaryAutomaton} for a rule: the row, its density and entropy, and the rule's icon.
  *
@@ -261,9 +288,16 @@ function ruleIcon(rule: number): { neighbourhood: number[]; becomes: number }[] 
  */
 export function elementaryContract(rule: number): Contract<ElementaryState, ElementaryPath> {
   return defineContract({
-    'automaton/row': tensor({ role: 'state', shape: ['width'], description: 'the cells of the current row' }),
-    'automaton/density': scalar({ description: 'the share of live cells in the row' }),
-    'automaton/entropy': scalar({ unit: 'bits', description: "the binary entropy of the row's density" }),
+    'automaton/row': tensor({
+      role: 'state',
+      shape: ['width'],
+      description: elementaryAutomatonChannels['automaton/row'].description,
+    }),
+    'automaton/density': scalar({ description: elementaryAutomatonChannels['automaton/density'].description }),
+    'automaton/entropy': scalar({
+      unit: 'bits',
+      description: elementaryAutomatonChannels['automaton/entropy'].description,
+    }),
     'rule/icon': derived<ElementaryState>({
       description: 'the rule as its eight neighbourhoods and what each becomes',
       compute: () => ruleIcon(rule),
@@ -337,7 +371,7 @@ export function elementaryAutomaton(options: ElementaryOptions = {}): Algorithm<
       return { row, generation: 0 }
     },
     step: (s) => ({ row: elementaryStep(s.row, rule, boundary), generation: s.generation + 1 }),
-    observe: (s) => ({
+    observe: (s): ObservationOf<ElementaryAutomatonChannels> => ({
       metrics: { 'automaton/density': density(s.row), 'automaton/entropy': bitEntropy(density(s.row)) },
       tensors: { 'automaton/row': { role: 'state', value: s.row, shape: [width] } },
     }),

@@ -11,13 +11,20 @@ import { type Space, type SpaceValue, sample } from '../../space/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type RealSteps,
   runAlgorithm,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  valueTypes,
   withContract,
 } from '../../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from '../_shared.ts'
@@ -178,6 +185,39 @@ export interface SearchState {
   readonly rows: readonly CandidateScores[]
 }
 
+/** One record of the `candidate` channel. */
+export type EvaluatedCandidate = { readonly index: number }
+
+/** What {@link evaluateCandidatesAlgorithm} writes. */
+export interface EvaluateCandidatesChannels {
+  readonly mean: RealSteps
+  readonly best: RealSteps
+  readonly 'search/candidate': CountSteps
+  readonly 'search/score': RealSteps
+  readonly 'search/best': RealSteps
+  readonly 'search/bestIndex': RealSteps
+  readonly candidate: Stepped<readonly EvaluatedCandidate[]>
+}
+
+/**
+ * The channels of {@link evaluateCandidatesAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { evaluateCandidatesChannels } from 'omai-engine/learn/model-selection'
+ * Object.keys(evaluateCandidatesChannels).length // => 7
+ * ```
+ */
+export const evaluateCandidatesChannels: ChannelTable<EvaluateCandidatesChannels> = {
+  mean: stepChannels.real('the mean test score of the candidate', 'higher'),
+  best: stepChannels.real('the best mean so far', 'higher'),
+  'search/candidate': stepChannels.integer(searchContract['search/candidate'].description),
+  'search/score': stepChannels.real(searchContract['search/score'].description, 'higher'),
+  'search/best': stepChannels.real(searchContract['search/best'].description, 'higher'),
+  'search/bestIndex': stepChannels.real(searchContract['search/bestIndex'].description),
+  candidate: stepChannel('a candidate was evaluated', valueTypes.record({ index: valueTypes.integer() })),
+}
+
 function evaluateRun(
   estimator: Estimator,
   candidates: readonly Candidate[],
@@ -213,9 +253,11 @@ function evaluateRun(
       channels({
         metrics: {
           mean: { description: `the mean test ${refitBy} of the candidate`, direction: 'higher' },
-          best: { description: 'the best mean so far', direction: 'higher' },
+          best: { description: evaluateCandidatesChannels.best.description, direction: 'higher' },
         },
-        messages: { candidate: { description: 'a candidate was evaluated', payload: { index: 'number' } } },
+        messages: {
+          candidate: { description: evaluateCandidatesChannels.candidate.description, payload: { index: 'number' } },
+        },
       }),
       searchContract,
     ),
@@ -301,7 +343,7 @@ export function evaluateCandidatesAlgorithm(
   candidates: readonly Candidate[],
   data: LearnData,
   options: SearchOptions = {},
-): Algorithm<SearchState, SearchPath> {
+): Algorithm<SearchState, keyof EvaluateCandidatesChannels> {
   return evaluateRun(estimator, candidates, data, options).algorithm
 }
 
@@ -538,6 +580,32 @@ export interface NestedState {
   readonly innerFolds: readonly (readonly FoldRows[])[]
 }
 
+/** What {@link nestedCrossValidationAlgorithm} writes. */
+export interface NestedCrossValidationChannels {
+  readonly score: RealSteps
+  readonly 'nested/outer': CountSteps
+  readonly 'nested/score': RealSteps
+  readonly 'nested/mean': RealSteps
+  readonly 'nested/chosen': CountSteps
+}
+
+/**
+ * The channels of {@link nestedCrossValidationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { nestedCrossValidationChannels } from 'omai-engine/learn/model-selection'
+ * Object.keys(nestedCrossValidationChannels).length // => 5
+ * ```
+ */
+export const nestedCrossValidationChannels: ChannelTable<NestedCrossValidationChannels> = {
+  score: stepChannels.real('the outer test score', 'higher'),
+  'nested/outer': stepChannels.integer(nestedContract['nested/outer'].description),
+  'nested/score': stepChannels.real(nestedContract['nested/score'].description, 'higher'),
+  'nested/mean': stepChannels.real(nestedContract['nested/mean'].description, 'higher'),
+  'nested/chosen': stepChannels.integer(nestedContract['nested/chosen'].description),
+}
+
 function nestedRun(
   estimator: Estimator,
   grid: ParamGrid,
@@ -553,7 +621,9 @@ function nestedRun(
     name: 'nested-cross-validation',
     config: { estimator: estimator.name, outer: outer.length, candidates: candidates.length },
     schema: withContract(
-      channels({ metrics: { score: { description: 'the outer test score', direction: 'higher' } } }),
+      channels({
+        metrics: { score: { description: nestedCrossValidationChannels.score.description, direction: 'higher' } },
+      }),
       nestedContract,
     ),
     init: () => ({ scores: [], chosen: [], innerBestScores: [], innerFolds: [] }),
@@ -638,7 +708,7 @@ export function nestedCrossValidationAlgorithm(
   grid: ParamGrid,
   data: LearnData,
   options: NestedOptions = {},
-): Algorithm<NestedState, NestedPath> {
+): Algorithm<NestedState, keyof NestedCrossValidationChannels> {
   return nestedRun(estimator, grid, data, options).algorithm
 }
 

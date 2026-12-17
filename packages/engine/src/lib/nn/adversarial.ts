@@ -45,17 +45,25 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   event,
   type MetricChannel,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   type TraceSchema,
   tensor as tensorSource,
+  valueTypes,
   withContract,
 } from '../trace/index.ts'
 import { concreteTree, type Module, type Params } from './module/module.ts'
@@ -327,6 +335,46 @@ function fooled(logits: Value, y: Value, targeted: boolean): boolean[] {
   return pred.map((p, i) => (targeted ? p === lab[i] : p !== lab[i]))
 }
 
+/** One record of the `attack/succeeded` channel. */
+export type AttackSuccess = { readonly example: number; readonly step: number }
+
+/** What {@link pgdAlgorithm} writes. */
+export interface PgdChannels {
+  readonly loss: RealSteps
+  readonly distance: RealSteps
+  readonly successRate: RealSteps
+  readonly 'attack/step': RealSteps
+  readonly 'attack/loss': RealSteps
+  readonly 'attack/distance': RealSteps
+  readonly 'attack/successRate': RealSteps
+  readonly 'attack/point': TensorSteps<'float64'>
+  readonly 'attack/succeeded': Stepped<readonly AttackSuccess[]>
+}
+
+/**
+ * The channels of {@link pgdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pgdChannels } from 'omai-engine/nn'
+ * Object.keys(pgdChannels).length // => 9
+ * ```
+ */
+export const pgdChannels: ChannelTable<PgdChannels> = {
+  loss: stepChannels.real('the mean loss of the attack'),
+  distance: stepChannels.real('the mean distance from the original inputs', 'lower'),
+  successRate: stepChannels.real('the share of inputs fooled', 'higher'),
+  'attack/step': stepChannels.real(pgdContract['attack/step'].description),
+  'attack/loss': stepChannels.real(pgdContract['attack/loss'].description, 'higher'),
+  'attack/distance': stepChannels.real(pgdContract['attack/distance'].description),
+  'attack/successRate': stepChannels.real(pgdContract['attack/successRate'].description),
+  'attack/point': stepChannels.float64(pgdContract['attack/point'].description, 'n', '...'),
+  'attack/succeeded': stepChannel(
+    pgdContract['attack/succeeded'].description,
+    valueTypes.record({ example: valueTypes.integer(), step: valueTypes.integer() }),
+  ),
+}
+
 /**
  * PGD as a stepped algorithm, one gradient step per step, for watching the point walk across the decision boundary:
  * it logs the adversarial inputs, the loss, the distance travelled, the share of inputs fooled, and an event the first
@@ -353,7 +401,7 @@ export function pgdAlgorithm(
   x: TensorLike,
   labels: TensorLike,
   options: Omit<PgdOptions, 'key'>,
-): Algorithm<PgdState, PgdPath> {
+): Algorithm<PgdState, keyof PgdChannels> {
   const x0 = asTensor(x)
   const y = asTensor(labels)
   const steps = options.steps ?? 10
@@ -403,7 +451,9 @@ export function pgdAlgorithm(
     schema: attackSchema(pgdContract, ['loss', 'distance', 'successRate']),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PgdState,
-    observe: (s) => ({ metrics: { loss: s.loss, distance: s.distance, successRate: s.successRate } }),
+    observe: (s): ObservationOf<PgdChannels> => ({
+      metrics: { loss: s.loss, distance: s.distance, successRate: s.successRate },
+    }),
   }
 }
 
@@ -479,6 +529,42 @@ export const carliniWagnerContract: Contract<CarliniWagnerState, CarliniWagnerPa
   'attack/success': scalar({ description: 'the share of inputs fooled after the step' }),
 })
 
+/** What {@link carliniWagnerAlgorithm} writes. */
+export interface CarliniWagnerChannels {
+  readonly loss: RealSteps
+  readonly margin: RealSteps
+  readonly norm: RealSteps
+  readonly successRate: RealSteps
+  readonly 'attack/step': RealSteps
+  readonly 'attack/loss': RealSteps
+  readonly 'attack/margin': RealSteps
+  readonly 'attack/norm': RealSteps
+  readonly 'attack/success': RealSteps
+  readonly 'attack/delta': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link carliniWagnerAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { carliniWagnerChannels } from 'omai-engine/nn'
+ * Object.keys(carliniWagnerChannels).length // => 10
+ * ```
+ */
+export const carliniWagnerChannels: ChannelTable<CarliniWagnerChannels> = {
+  loss: stepChannels.real('the mean loss of the attack'),
+  margin: stepChannels.real('the mean margin'),
+  norm: stepChannels.real('the mean size of the perturbation', 'lower'),
+  successRate: stepChannels.real('the share of inputs fooled', 'higher'),
+  'attack/step': stepChannels.real(carliniWagnerContract['attack/step'].description),
+  'attack/loss': stepChannels.real(carliniWagnerContract['attack/loss'].description, 'lower'),
+  'attack/margin': stepChannels.real(carliniWagnerContract['attack/margin'].description),
+  'attack/norm': stepChannels.real(carliniWagnerContract['attack/norm'].description),
+  'attack/success': stepChannels.real(carliniWagnerContract['attack/success'].description),
+  'attack/delta': stepChannels.float64(carliniWagnerContract['attack/delta'].description, 'n', '...'),
+}
+
 /**
  * The Carlini-Wagner l2 attack (2017) as a stepped algorithm, one optimiser step on the perturbation per step:
  * minimise ||delta||^2 + c max(z_y - max_{j != y} z_j, -kappa) over delta, with the box constraint enforced by
@@ -507,7 +593,7 @@ export function carliniWagnerAlgorithm(
   x: TensorLike,
   labels: TensorLike,
   options: CarliniWagnerOptions = {},
-): Algorithm<CarliniWagnerState, CarliniWagnerPath> {
+): Algorithm<CarliniWagnerState, keyof CarliniWagnerChannels> {
   const x0 = asTensor(x)
   const y = asTensor(labels)
   const targeted = options.targeted === true
@@ -592,7 +678,9 @@ export function carliniWagnerAlgorithm(
     schema: attackSchema(carliniWagnerContract, ['loss', 'margin', 'norm', 'successRate']),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as CarliniWagnerState,
-    observe: (s) => ({ metrics: { loss: s.loss, margin: s.margin, norm: s.norm, successRate: s.successRate } }),
+    observe: (s): ObservationOf<CarliniWagnerChannels> => ({
+      metrics: { loss: s.loss, margin: s.margin, norm: s.norm, successRate: s.successRate },
+    }),
   }
 }
 
@@ -691,6 +779,38 @@ export const deepFoolContract: Contract<DeepFoolState, DeepFoolPath> = defineCon
   'attack/success': scalar({ description: 'the share of inputs that left their original class' }),
 })
 
+/** What {@link deepFoolAlgorithm} writes. */
+export interface DeepFoolChannels {
+  readonly margin: RealSteps
+  readonly norm: RealSteps
+  readonly successRate: RealSteps
+  readonly 'attack/step': RealSteps
+  readonly 'attack/margin': RealSteps
+  readonly 'attack/norm': RealSteps
+  readonly 'attack/success': RealSteps
+  readonly 'attack/point': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link deepFoolAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { deepFoolChannels } from 'omai-engine/nn'
+ * Object.keys(deepFoolChannels).length // => 8
+ * ```
+ */
+export const deepFoolChannels: ChannelTable<DeepFoolChannels> = {
+  margin: stepChannels.real('the mean margin'),
+  norm: stepChannels.real('the mean size of the perturbation', 'lower'),
+  successRate: stepChannels.real('the share of inputs fooled', 'higher'),
+  'attack/step': stepChannels.real(deepFoolContract['attack/step'].description),
+  'attack/margin': stepChannels.real(deepFoolContract['attack/margin'].description),
+  'attack/norm': stepChannels.real(deepFoolContract['attack/norm'].description),
+  'attack/success': stepChannels.real(deepFoolContract['attack/success'].description),
+  'attack/point': stepChannels.float64(pgdContract['attack/point'].description, 'n', '...'),
+}
+
 /**
  * DeepFool (Moosavi-Dezfooli, Fawzi and Frossard 2016) as a stepped algorithm: each step linearises the logits at the
  * current point of every input still on its original class, moves it to the closest boundary of the linearised model
@@ -716,7 +836,7 @@ export function deepFoolAlgorithm(
   model: LogitsFunction,
   x: TensorLike,
   options: DeepFoolOptions = {},
-): Algorithm<DeepFoolState, DeepFoolPath> {
+): Algorithm<DeepFoolState, keyof DeepFoolChannels> {
   const x0 = toTensor(asTensor(x))
   const steps = options.steps ?? 50
   const overshoot = options.overshoot ?? 0.02
@@ -812,7 +932,9 @@ export function deepFoolAlgorithm(
     schema: attackSchema(deepFoolContract, ['margin', 'norm', 'successRate']),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as DeepFoolState,
-    observe: (s) => ({ metrics: { margin: s.margin, norm: s.norm, successRate: s.successRate } }),
+    observe: (s): ObservationOf<DeepFoolChannels> => ({
+      metrics: { margin: s.margin, norm: s.norm, successRate: s.successRate },
+    }),
   }
 }
 
@@ -961,6 +1083,38 @@ export const squareContract: Contract<SquareState, SquarePath> = defineContract(
   'attack/queries': scalar({ description: 'the queries used so far, summed over inputs' }),
 })
 
+/** What {@link squareAlgorithm} writes. */
+export interface SquareChannels {
+  readonly norm: RealSteps
+  readonly successRate: RealSteps
+  readonly 'attack/step': RealSteps
+  readonly 'attack/margin': RealSteps
+  readonly 'attack/norm': RealSteps
+  readonly 'attack/success': RealSteps
+  readonly 'attack/queries': RealSteps
+  readonly 'attack/point': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link squareAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { squareChannels } from 'omai-engine/nn'
+ * Object.keys(squareChannels).length // => 8
+ * ```
+ */
+export const squareChannels: ChannelTable<SquareChannels> = {
+  norm: stepChannels.real('the mean size of the perturbation', 'lower'),
+  successRate: stepChannels.real('the share of inputs fooled', 'higher'),
+  'attack/step': stepChannels.real(squareContract['attack/step'].description),
+  'attack/margin': stepChannels.real(squareContract['attack/margin'].description, 'higher'),
+  'attack/norm': stepChannels.real(squareContract['attack/norm'].description),
+  'attack/success': stepChannels.real(squareContract['attack/success'].description),
+  'attack/queries': stepChannels.real(squareContract['attack/queries'].description),
+  'attack/point': stepChannels.float64(squareContract['attack/point'].description, 'n', '...'),
+}
+
 /**
  * A Square-style black-box attack (Andriushchenko et al. 2020, l-infinity, untargeted) as a stepped algorithm: only the
  * model's logits are read. The input starts at a random corner of the ball (every coordinate moved by +-epsilon); each
@@ -990,7 +1144,7 @@ export function squareAlgorithm(
   x: TensorLike,
   labels: TensorLike,
   options: SquareOptions,
-): Algorithm<SquareState, SquarePath> {
+): Algorithm<SquareState, keyof SquareChannels> {
   const x0 = asTensor(x)
   const y = asTensor(labels)
   const n = x0.shape[0] ?? 0
@@ -1089,7 +1243,7 @@ export function squareAlgorithm(
     schema: attackSchema(squareContract, ['norm', 'successRate']),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SquareState,
-    observe: (s) => ({ metrics: { norm: s.norm, successRate: s.successRate } }),
+    observe: (s): ObservationOf<SquareChannels> => ({ metrics: { norm: s.norm, successRate: s.successRate } }),
   }
 }
 

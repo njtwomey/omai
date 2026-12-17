@@ -22,10 +22,14 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
+  type RealSteps,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   type TraceSchema,
 } from '../../trace/index.ts'
 import { assertFinite } from '../_vector.ts'
@@ -139,10 +143,30 @@ export interface KrylovResult {
   readonly history: readonly number[]
 }
 
+/** What {@link cgAlgorithm}, {@link bicgstabAlgorithm}, {@link gmresAlgorithm} and {@link minresAlgorithm} write. */
+export interface KrylovChannels {
+  readonly residualNorm: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link cgAlgorithm}, {@link bicgstabAlgorithm}, {@link gmresAlgorithm} and {@link minresAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { krylovChannels } from 'omai-engine/numerics/sparse'
+ * Object.keys(krylovChannels) // => ['residualNorm', 'x']
+ * ```
+ */
+export const krylovChannels: ChannelTable<KrylovChannels> = {
+  residualNorm: stepChannels.real('norm of the residual b - A x', 'lower'),
+  x: stepChannels.float64('current iterate', 'n'),
+}
+
 const schemaOf = (n: number): TraceSchema =>
   channels({
-    metrics: { residualNorm: { description: 'norm of the residual b - A x', direction: 'lower' } },
-    tensors: { x: { role: 'state', description: 'current iterate', shape: [n] } },
+    metrics: { residualNorm: { description: krylovChannels.residualNorm.description, direction: 'lower' } },
+    tensors: { x: { role: 'state', description: krylovChannels.x.description, shape: [n] } },
   })
 
 /** Why a solve ended short of its tolerance, where the run's own words for the budget do not apply. */
@@ -212,7 +236,7 @@ export function cgAlgorithm(
   a: CsrMatrix | TensorLike | LinearOperator,
   b: TensorLike,
   options: KrylovOptions = {},
-): Algorithm<KrylovState> {
+): Algorithm<KrylovState, keyof KrylovChannels> {
   const { apply, b: bv, x0, tol, precondition } = setup('cg', a, b, options)
   return {
     name: 'cg',
@@ -297,7 +321,7 @@ export function bicgstabAlgorithm(
   a: CsrMatrix | TensorLike | LinearOperator,
   b: TensorLike,
   options: KrylovOptions = {},
-): Algorithm<KrylovState> {
+): Algorithm<KrylovState, keyof KrylovChannels> {
   const { apply, b: bv, x0, tol, precondition } = setup('bicgstab', a, b, options)
   return {
     name: 'bicgstab',
@@ -407,7 +431,7 @@ export function gmresAlgorithm(
   a: CsrMatrix | TensorLike | LinearOperator,
   b: TensorLike,
   options: KrylovOptions & { readonly restart?: number } = {},
-): Algorithm<KrylovState> {
+): Algorithm<KrylovState, keyof KrylovChannels> {
   const { apply: rawApply, b: rawB, x0, tol: rawTol, precondition } = setup('gmres', a, b, options)
   const apply = (x: Float64Array): Float64Array => precondition(rawApply(x))
   const bv = precondition(rawB)
@@ -573,7 +597,7 @@ export function minresAlgorithm(
   a: CsrMatrix | TensorLike | LinearOperator,
   b: TensorLike,
   options: KrylovOptions = {},
-): Algorithm<KrylovState> {
+): Algorithm<KrylovState, keyof KrylovChannels> {
   const { apply, b: bv, x0, tol: rawTol } = setup('minres', a, b, options)
   const m = options.preconditioner
   // The M^-1 inner product: the squared length of the residual r in the norm the method minimises, and z = M^-1 r.

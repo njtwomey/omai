@@ -39,16 +39,19 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
   Log,
   type LogSpec,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   withContract,
 } from '../trace/index.ts'
 import { sampleColumn } from './_columns.ts'
@@ -272,6 +275,26 @@ export interface FlowTrainerOptions extends Omit<FlowMatchingOptions, 'x0'> {
   readonly batchSize?: number
   /** The number of steps. */
   readonly steps: number
+}
+
+/** What {@link flowMatchingTrainer} writes. */
+export interface FlowMatchingTrainerChannels {
+  readonly 'flow/loss': RealSteps
+  readonly 'flow/gradNorm': RealSteps
+}
+
+/**
+ * The channels of {@link flowMatchingTrainer}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { flowMatchingTrainerChannels } from 'omai-engine/stochastic'
+ * Object.keys(flowMatchingTrainerChannels) // => ['flow/loss', 'flow/gradNorm']
+ * ```
+ */
+export const flowMatchingTrainerChannels: ChannelTable<FlowMatchingTrainerChannels> = {
+  'flow/loss': stepChannels.real(flowTrainContract['flow/loss'].description, 'lower'),
+  'flow/gradNorm': stepChannels.real(flowTrainContract['flow/gradNorm'].description, 'lower'),
 }
 
 /**

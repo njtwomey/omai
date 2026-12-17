@@ -29,12 +29,15 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   defineContract,
   metricSeries,
+  type RealSteps,
   recorder,
   runAlgorithm,
   scalar,
+  stepChannels,
   type TraceSchema,
   withContract,
 } from '../../trace/index.ts'
@@ -85,6 +88,34 @@ const scores = (critic: Module<Value, Value>, state: AlternatingState, x: Value)
     [-1],
   )
 
+/** What {@link criticAlgorithm} writes. */
+export interface CriticChannels {
+  readonly 'player/critic/loss': RealSteps
+  readonly 'player/critic/gradNorm': RealSteps
+  readonly 'critic.loss': RealSteps
+  readonly 'schedule/round': RealSteps
+  readonly 'critic/estimate': RealSteps
+  readonly 'critic/slope': RealSteps
+}
+
+/**
+ * The channels of {@link criticAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { criticChannels } from 'omai-engine/nn/training'
+ * Object.keys(criticChannels).length // => 6
+ * ```
+ */
+export const criticChannels: ChannelTable<CriticChannels> = {
+  'player/critic/loss': stepChannels.real(criticContract['player/critic/loss'].description, 'lower'),
+  'player/critic/gradNorm': stepChannels.real(criticContract['player/critic/gradNorm'].description, 'lower'),
+  'critic.loss': stepChannels.real('the loss of player critic, as the run observes it', 'lower'),
+  'schedule/round': stepChannels.real(criticContract['schedule/round'].description),
+  'critic/estimate': stepChannels.real(criticContract['critic/estimate'].description),
+  'critic/slope': stepChannels.real(criticContract['critic/slope'].description),
+}
+
 /**
  * The critic fit as an alternating run with one player: each update draws `batchSize` real and `batchSize` generated
  * samples, takes the objective's discriminator loss and, if asked, the gradient penalty at their interpolates, and
@@ -112,7 +143,7 @@ export function criticAlgorithm(
   real: TensorLike,
   fake: TensorLike,
   options: CriticOptions,
-): Algorithm<AlternatingState, CriticPath> {
+): Algorithm<AlternatingState, keyof CriticChannels> {
   if (!Number.isInteger(options.steps) || options.steps < 1)
     throw new OmaiError('value', `criticAlgorithm: steps must be a positive integer, got ${options.steps}`)
   const realX = asTensor(real as never) as Tensor

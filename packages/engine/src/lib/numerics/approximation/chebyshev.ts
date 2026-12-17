@@ -19,12 +19,16 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   numberFromJson,
   numbersFromJson,
   numbersToJson,
   numberToJson,
+  type RealSteps,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   withContract,
 } from '../../trace/index.ts'
 import { type TraceOptions, tracingOf } from '../_trace.ts'
@@ -32,7 +36,7 @@ import { vectorOf } from '../_vector.ts'
 import { dct } from '../fourier/index.ts'
 import { eigvals } from '../linalg/index.ts'
 import { orthoval } from '../polynomial/index.ts'
-import { type ApproximationPath, approximationContract } from './approximation-contract.ts'
+import { approximationContract } from './approximation-contract.ts'
 
 // A chebfun run declares only its own half of the shared contract.
 const {
@@ -259,6 +263,28 @@ export interface ChebfunState {
   readonly converged: boolean
 }
 
+/** What {@link chebfunAlgorithm} writes. */
+export interface ChebfunChannels {
+  readonly 'chebfun/degree': RealSteps
+  readonly 'chebfun/tail': RealSteps
+  readonly 'chebfun/coefficients': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link chebfunAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { chebfunChannels } from 'omai-engine/numerics/approximation'
+ * Object.keys(chebfunChannels) // => ['chebfun/degree', 'chebfun/tail', 'chebfun/coefficients']
+ * ```
+ */
+export const chebfunChannels: ChannelTable<ChebfunChannels> = {
+  'chebfun/degree': stepChannels.real(approximationContract['chebfun/degree'].description),
+  'chebfun/tail': stepChannels.real(approximationContract['chebfun/tail'].description, 'lower'),
+  'chebfun/coefficients': stepChannels.float64(approximationContract['chebfun/coefficients'].description, 'degree'),
+}
+
 /**
  * Adaptive Chebyshev approximation (chebfun's constructor) as a stepped algorithm: each step samples the function at 17,
  * 33, 65, ... Chebyshev points (doubling), computes the coefficients and tests whether the last eighth of them (at
@@ -284,7 +310,7 @@ export function chebfunAlgorithm(
   f: (x: Value) => Value,
   domain: readonly [number, number] = [-1, 1],
   options: ChebfunOptions = {},
-): Algorithm<ChebfunState, ApproximationPath> {
+): Algorithm<ChebfunState, keyof ChebfunChannels> {
   const [a, b] = domain
   const tol = options.tol ?? 10 * 2.220446049250313e-16
   const maxPoints = options.maxPoints ?? 65537

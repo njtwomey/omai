@@ -11,13 +11,21 @@ import { OmaiError } from '../../base/index.ts'
 import { foldIn } from '../../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   contractSchema,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
 } from '../../trace/index.ts'
 import { draws, positiveInt } from '../automata/_core.ts'
 import { cloudView, roomBehind } from './_cloud.ts'
@@ -189,6 +197,30 @@ export const chaosGameContract: Contract<ChaosGameState, IfsPath> = defineContra
 
 const mapRows = (ifs: Ifs): number[] => ifs.maps.flatMap((m) => [m.a, m.b, m.c, m.d, m.e, m.f])
 
+/** What {@link chaosGame} writes. */
+export interface ChaosGameChannels {
+  readonly 'points/count': CountSteps
+  readonly 'ifs/dimension': RealSteps
+  readonly 'points/cloud': TensorSteps<'float64'>
+  readonly 'ifs/maps': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link chaosGame}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { chaosGameChannels } from 'omai-engine/dynamics/fractals'
+ * Object.keys(chaosGameChannels) // => ['points/count', 'ifs/dimension', 'points/cloud', 'ifs/maps']
+ * ```
+ */
+export const chaosGameChannels: ChannelTable<ChaosGameChannels> = {
+  'points/count': stepChannels.integer(chaosGameContract['points/count'].description),
+  'ifs/dimension': stepChannels.real(chaosGameContract['ifs/dimension'].description),
+  'points/cloud': stepChannel(chaosGameContract['points/cloud'].description, valueTypes.float64(['n', 2])),
+  'ifs/maps': stepChannel(chaosGameContract['ifs/maps'].description, valueTypes.float64(['maps', 6])),
+}
+
 /**
  * The chaos game as a traced algorithm: each step applies `batch` randomly chosen maps in turn (chosen with the
  * system's probabilities, from the step's key), keeping every image. The cloud accumulates and fills out the attractor.
@@ -248,7 +280,7 @@ export function chaosGame(options: ChaosGameOptions = {}): Algorithm<ChaosGameSt
       const cloud = room > 0 ? cloudView(behind, used + 2 * room) : s.cloud
       return { point: Float64Array.of(x, y), cloud, generated: s.generated + batch }
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<ChaosGameChannels> => ({
       metrics: {
         'points/count': s.generated,
         'ifs/dimension': safeDimension(ifs),
@@ -302,6 +334,30 @@ export const ifsDeterministicContract: Contract<IfsDeterministicState, IfsDeterm
   'set/changed': scalar({ description: 'pixels that changed in the step', quantity: 'change' }),
   'ifs/dimension': scalar({ description: 'the similarity dimension of the system' }),
 })
+
+/** What {@link ifsDeterministic} writes. */
+export interface IfsDeterministicChannels {
+  readonly 'set/pixels': RealSteps
+  readonly 'set/changed': CountSteps
+  readonly 'ifs/dimension': RealSteps
+  readonly 'set/mask': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link ifsDeterministic}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ifsDeterministicChannels } from 'omai-engine/dynamics/fractals'
+ * Object.keys(ifsDeterministicChannels) // => ['set/pixels', 'set/changed', 'ifs/dimension', 'set/mask']
+ * ```
+ */
+export const ifsDeterministicChannels: ChannelTable<IfsDeterministicChannels> = {
+  'set/pixels': stepChannels.real(ifsDeterministicContract['set/pixels'].description),
+  'set/changed': stepChannels.integer(ifsDeterministicContract['set/changed'].description),
+  'ifs/dimension': stepChannels.real(chaosGameContract['ifs/dimension'].description),
+  'set/mask': stepChannels.int32(ifsDeterministicContract['set/mask'].description, 'resolution', 'resolution'),
+}
 
 /**
  * The deterministic iteration of a system of maps on a pixel grid, as a traced algorithm: start with every pixel lit (a
@@ -360,7 +416,7 @@ export function ifsDeterministic(
     },
     done: (s) => (s.iteration > 0 && s.changed === 0 ? 'converged' : undefined),
     reason: (_s, _t, status) => (status === 'converged' ? 'no pixel changed in the last iteration' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<IfsDeterministicChannels> => ({
       metrics: { 'set/pixels': s.lit, 'set/changed': s.changed, 'ifs/dimension': safeDimension(ifs) },
       tensors: { 'set/mask': { role: 'state', value: s.mask, shape: [N, N] } },
     }),

@@ -6,7 +6,19 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 import { evaluationOrder, factKey, joinRule, Store } from './_relations.ts'
 import {
   checkSafety,
@@ -266,6 +278,42 @@ function stableMachine(p: NormalProgram, options: StableModelOptions): Algorithm
   }
 }
 
+/** One record of the `check` channel. */
+export type StableCheck = {
+  readonly guess: readonly string[]
+  readonly model: readonly string[]
+  readonly stable: boolean
+}
+
+/** What {@link stableModelsAlgorithm} writes. */
+export interface StableModelsChannels {
+  readonly candidate: RealSteps
+  readonly models: RealSteps
+  readonly check: Stepped<readonly StableCheck[]>
+}
+
+/**
+ * The channels of {@link stableModelsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { stableModelsChannels } from 'omai-engine/logic'
+ * Object.keys(stableModelsChannels) // => ['candidate', 'models', 'check']
+ * ```
+ */
+export const stableModelsChannels: ChannelTable<StableModelsChannels> = {
+  candidate: stepChannels.real('guesses checked'),
+  models: stepChannels.real('answer sets found'),
+  check: stepChannel(
+    'a guess for the negated atoms and the least model of the reduct it gives',
+    valueTypes.record({
+      guess: valueTypes.list(valueTypes.text()),
+      model: valueTypes.list(valueTypes.text()),
+      stable: valueTypes.flag(),
+    }),
+  ),
+}
+
 /**
  * Stable models by guess and check as a traced {@link Algorithm}: each step guesses which negated ground atoms are
  * true, computes the least model of the reduct, and keeps it when it agrees with the guess and satisfies the
@@ -284,7 +332,10 @@ function stableMachine(p: NormalProgram, options: StableModelOptions): Algorithm
  * stableModelsAlgorithm(normalProgram('a.')).name // => 'stable-models'
  * ```
  */
-export function stableModelsAlgorithm(p: NormalProgram, options: StableModelOptions = {}): Algorithm<StableModelState> {
+export function stableModelsAlgorithm(
+  p: NormalProgram,
+  options: StableModelOptions = {},
+): Algorithm<StableModelState, keyof StableModelsChannels> {
   return stableMachine(p, options)
 }
 

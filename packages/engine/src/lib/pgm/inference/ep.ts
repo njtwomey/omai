@@ -11,12 +11,19 @@ import { logNdtr } from '../../numerics/special/index.ts'
 import { item } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
+  type ObservationOf,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
   type TracePolicy,
   type Tracer,
   toleranceStop,
+  valueTypes,
 } from '../../trace/index.ts'
 import { dotVec, inverse, matVec, type Rows, symmetrise } from '../_dense.ts'
 import type { Factor } from '../factor.ts'
@@ -30,6 +37,7 @@ import {
   normaliseLog,
   observedMarginals,
 } from './_compiled.ts'
+import type { FactorMessage } from './belief-propagation.ts'
 
 /** Options of {@link expectationPropagation}. */
 export interface DiscreteEpOptions {
@@ -71,6 +79,33 @@ function qOf(c: Compiled, sites: readonly Float64Array[], i: number): Float64Arr
   return q
 }
 
+/** What {@link expectationPropagationAlgorithm} writes. */
+export interface ExpectationPropagationChannels {
+  readonly change: RealSteps
+  readonly site: Stepped<readonly FactorMessage[]>
+}
+
+/**
+ * The channels of {@link expectationPropagationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { expectationPropagationChannels } from 'omai-engine/pgm/inference'
+ * Object.keys(expectationPropagationChannels) // => ['change', 'site']
+ * ```
+ */
+export const expectationPropagationChannels: ChannelTable<ExpectationPropagationChannels> = {
+  change: stepChannels.real('largest change of a site (log)', 'lower'),
+  site: stepChannel(
+    'a factor site approximation on one variable (log values)',
+    valueTypes.record({
+      factor: valueTypes.integer(),
+      variable: valueTypes.text(),
+      values: valueTypes.list(valueTypes.real()),
+    }),
+  ),
+}
+
 /**
  * Expectation propagation on the factor graph of a discrete model with a fully factorised approximation, as an
  * {@link Algorithm}: each factor's site is refined in turn by removing (a power alpha of) it from the approximation to
@@ -94,7 +129,7 @@ function qOf(c: Compiled, sites: readonly Float64Array[], i: number): Float64Arr
 export function expectationPropagationAlgorithm(
   model: DiscreteModel,
   options: DiscreteEpOptions = {},
-): Algorithm<DiscreteEpState> {
+): Algorithm<DiscreteEpState, keyof ExpectationPropagationChannels> {
   const c = compile(model, options.evidence ?? {})
   const alpha = options.power ?? 1
   const damping = options.damping ?? 0
@@ -105,8 +140,14 @@ export function expectationPropagationAlgorithm(
     name: 'expectationPropagation',
     config: { power: alpha, damping, tol } as Json,
     schema: channels({
-      metrics: { change: { description: 'largest change of a site (log)', direction: 'lower', quantity: 'change' } },
-      messages: { site: { description: 'a factor site approximation on one variable (log values)' } },
+      metrics: {
+        change: {
+          description: expectationPropagationChannels.change.description,
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
+      messages: { site: { description: expectationPropagationChannels.site.description } },
     }),
     init: () => ({
       sites: c.edges.map((e) => new Float64Array(c.card[e.variable] ?? 1).fill(-Math.log(c.card[e.variable] ?? 1))),
@@ -375,6 +416,24 @@ function posterior(
   return { mean: matVec(covariance, h), covariance }
 }
 
+/** What {@link gaussianEpAlgorithm} writes. */
+export interface GaussianEpChannels {
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link gaussianEpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gaussianEpChannels } from 'omai-engine/pgm/inference'
+ * Object.keys(gaussianEpChannels) // => ['change']
+ * ```
+ */
+export const gaussianEpChannels: ChannelTable<GaussianEpChannels> = {
+  change: stepChannels.real('largest change of a site parameter', 'lower'),
+}
+
 /**
  * Expectation propagation for a latent-Gaussian model (Minka 2001): a Gaussian prior N(mean, covariance) on x and
  * sites t_i(w_i . x), each approximated by an unnormalised Gaussian in its projection. A sweep refines every site in
@@ -401,7 +460,7 @@ export function gaussianEpAlgorithm(
   prior: { readonly mean: readonly number[]; readonly covariance: Rows },
   sites: readonly EpSite[],
   options: GaussianEpOptions = {},
-): Algorithm<GaussianEpState> {
+): Algorithm<GaussianEpState, keyof GaussianEpChannels> {
   const d = prior.mean.length
   const alpha = options.power ?? 1
   const damping = options.damping ?? 0
@@ -419,7 +478,7 @@ export function gaussianEpAlgorithm(
     config: { power: alpha, damping, tol, sites: sites.length } as Json,
     schema: channels({
       metrics: {
-        change: { description: 'largest change of a site parameter', direction: 'lower', quantity: 'change' },
+        change: { description: gaussianEpChannels.change.description, direction: 'lower', quantity: 'change' },
       },
     }),
     init: () => {
@@ -474,7 +533,7 @@ export function gaussianEpAlgorithm(
     },
     reason: (state, _t, status) =>
       status === 'converged' ? toleranceStop('largest site change below tolerance', state.change, tol) : undefined,
-    observe: (state) => ({
+    observe: (state): ObservationOf<GaussianEpChannels> => ({
       metrics: Number.isFinite(state.change) ? { change: state.change } : ({} as Record<string, number>),
     }),
   }

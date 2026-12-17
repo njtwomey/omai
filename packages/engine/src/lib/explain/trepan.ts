@@ -29,13 +29,18 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   withContract,
 } from '../trace/index.ts'
 import { searchSplits, splitProblem, treeData } from '../trees/index.ts'
@@ -206,6 +211,34 @@ function oracleLabels(predict: PredictFunction, rows: Tensor): Tensor {
     labels[i] = best
   }
   return fromStorage(labels, [labels.length], 'float64')
+}
+
+/** What {@link trepanAlgorithm} writes. */
+export interface TrepanChannels {
+  readonly internalNodes: RealSteps
+  readonly queries: CountSteps
+  readonly 'trepan/internalNodes': RealSteps
+  readonly 'trepan/queries': CountSteps
+  readonly 'trepan/priority': RealSteps
+  readonly 'trepan/fidelity': RealSteps
+}
+
+/**
+ * The channels of {@link trepanAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { trepanChannels } from 'omai-engine/explain'
+ * Object.keys(trepanChannels).length // => 6
+ * ```
+ */
+export const trepanChannels: ChannelTable<TrepanChannels> = {
+  internalNodes: stepChannels.real('split nodes so far'),
+  queries: stepChannels.integer('queries put to the black box so far'),
+  'trepan/internalNodes': stepChannels.real(trepanContract['trepan/internalNodes'].description),
+  'trepan/queries': stepChannels.integer(trepanContract['trepan/queries'].description),
+  'trepan/priority': stepChannels.real(trepanContract['trepan/priority'].description),
+  'trepan/fidelity': stepChannels.real(trepanContract['trepan/fidelity'].description, 'higher'),
 }
 
 /**
@@ -398,15 +431,15 @@ export function trepanAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          internalNodes: { description: 'split nodes so far' },
-          queries: { description: 'queries put to the black box so far' },
+          internalNodes: { description: trepanChannels.internalNodes.description },
+          queries: { description: trepanChannels.queries.description },
         },
       }),
       trepanContract,
     ),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as TrepanState,
-    observe: (s) => ({ metrics: { internalNodes: s.internal, queries: s.queries } }),
+    observe: (s): ObservationOf<TrepanChannels> => ({ metrics: { internalNodes: s.internal, queries: s.queries } }),
   }
 }
 

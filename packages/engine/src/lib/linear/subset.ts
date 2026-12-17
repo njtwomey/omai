@@ -10,7 +10,18 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { type LearnData, modelSelection, observable, type RegressorAnswers } from '../learn/index.ts'
 import { ddot, dgemv, dpotrf, dpotrs, weightedGram } from '../numerics/linalg/index.ts'
 import { choice, dict } from '../space/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
 import {
@@ -173,6 +184,28 @@ export interface SubsetOptions {
   readonly fitIntercept?: boolean
 }
 
+/** What {@link subsetAlgorithm} writes. */
+export interface SubsetChannels {
+  readonly criterion: RealSteps
+  readonly size: CountSteps
+  readonly support: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link subsetAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { subsetChannels } from 'omai-engine/linear'
+ * Object.keys(subsetChannels) // => ['criterion', 'size', 'support']
+ * ```
+ */
+export const subsetChannels: ChannelTable<SubsetChannels> = {
+  criterion: stepChannels.real('the bic of the current subset', 'lower'),
+  size: stepChannels.integer('the number of features in the current subset'),
+  support: stepChannels.int32('whether each feature is in the current subset', 'features'),
+}
+
 /**
  * Subset selection as a traced algorithm. For `best` each step finds the best subset of the next size (so step `k` is
  * the best `k`-subset) and the answer is the best over the sizes; for `forward` each step adds the feature that most
@@ -193,7 +226,10 @@ export interface SubsetOptions {
  * runAlgorithm(subsetAlgorithm({ x, y }, { method: 'forward', criterion: 'bic' }), { maxSteps: 10 }).state.best // => [0]
  * ```
  */
-export function subsetAlgorithm(data: LearnData, options: SubsetOptions = {}): Algorithm<SubsetState> {
+export function subsetAlgorithm(
+  data: LearnData,
+  options: SubsetOptions = {},
+): Algorithm<SubsetState, keyof SubsetChannels> {
   const method = options.method ?? 'forward'
   const criterion = options.criterion ?? 'bic'
   const fitIntercept = options.fitIntercept ?? true
@@ -223,9 +259,9 @@ export function subsetAlgorithm(data: LearnData, options: SubsetOptions = {}): A
           direction: criterion === 'adjusted-r2' ? 'higher' : 'lower',
           quantity: 'objective',
         },
-        size: { description: 'the number of features in the current subset' },
+        size: { description: subsetChannels.size.description },
       },
-      tensors: { support: { role: 'state', description: 'whether each feature is in the current subset', shape: [d] } },
+      tensors: { support: { role: 'state', description: subsetChannels.support.description, shape: [d] } },
     }),
     init: () => {
       const e = evaluate(startSubset)
@@ -299,7 +335,7 @@ export function subsetAlgorithm(data: LearnData, options: SubsetOptions = {}): A
           ? 'every subset size is searched'
           : 'no single move improves the criterion'
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<SubsetChannels> => ({
       metrics: { criterion: s.path[s.path.length - 1]?.criterion ?? Number.NaN, size: s.subset.length },
       tensors: {
         support: {

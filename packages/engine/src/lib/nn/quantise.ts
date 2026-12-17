@@ -40,12 +40,16 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
   channels as traceChannels,
   withContract,
@@ -406,6 +410,32 @@ function requireFinite(who: string, what: string, t: Tensor): void {
   if (!allFinite(toFlat(t))) throw new OmaiError('value', `${who}: the ${what} has a NaN or an infinite entry`)
 }
 
+/** What {@link gptqAlgorithm} writes. */
+export interface GptqChannels {
+  readonly columns: RealSteps
+  readonly 'quant/column': RealSteps
+  readonly 'quant/error': RealSteps
+  readonly 'quant/loss': RealSteps
+  readonly 'quant/weights': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link gptqAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gptqChannels } from 'omai-engine/nn'
+ * Object.keys(gptqChannels) // => ['columns', 'quant/column', 'quant/error', 'quant/loss', 'quant/weights']
+ * ```
+ */
+export const gptqChannels: ChannelTable<GptqChannels> = {
+  columns: stepChannels.real('columns quantised so far'),
+  'quant/column': stepChannels.real(gptqContract['quant/column'].description),
+  'quant/error': stepChannels.real(gptqContract['quant/error'].description, 'lower'),
+  'quant/loss': stepChannels.real(gptqContract['quant/loss'].description, 'lower'),
+  'quant/weights': stepChannels.float64(gptqContract['quant/weights'].description, 'out', 'in'),
+}
+
 function gptqRun(
   weight: TensorLike,
   inputs: TensorLike,
@@ -511,7 +541,7 @@ function gptqRun(
     done: (s) => (s.j >= cols ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${cols} columns quantised` : undefined),
     schema: withContract(
-      traceChannels({ metrics: { columns: { description: 'columns quantised so far' } } }),
+      traceChannels({ metrics: { columns: { description: gptqChannels.columns.description } } }),
       gptqContract,
     ),
     observe: (s) => ({ metrics: { columns: s.j } }),
@@ -559,7 +589,7 @@ export function gptqAlgorithm(
   weight: TensorLike,
   inputs: TensorLike,
   options: GptqOptions = {},
-): Algorithm<GptqState, GptqPath> {
+): Algorithm<GptqState, keyof GptqChannels> {
   return gptqRun(weight, inputs, options).algorithm
 }
 
@@ -636,6 +666,30 @@ export interface AwqState {
   readonly bestError: number
 }
 
+/** What {@link awqAlgorithm} writes. */
+export interface AwqChannels {
+  readonly error: RealSteps
+  readonly 'quant/alpha': RealSteps
+  readonly 'quant/error': RealSteps
+  readonly 'quant/best': RealSteps
+}
+
+/**
+ * The channels of {@link awqAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { awqChannels } from 'omai-engine/nn'
+ * Object.keys(awqChannels) // => ['error', 'quant/alpha', 'quant/error', 'quant/best']
+ * ```
+ */
+export const awqChannels: ChannelTable<AwqChannels> = {
+  error: stepChannels.real('the least output error so far', 'lower'),
+  'quant/alpha': stepChannels.real(awqContract['quant/alpha'].description),
+  'quant/error': stepChannels.real(awqContract['quant/error'].description, 'lower'),
+  'quant/best': stepChannels.real(awqContract['quant/best'].description),
+}
+
 function awqRun(
   weight: TensorLike,
   inputs: TensorLike,
@@ -686,7 +740,7 @@ function awqRun(
     done: (s) => (s.g > grid ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${grid + 1} exponents of the grid tried` : undefined),
     schema: withContract(
-      traceChannels({ metrics: { error: { description: 'the least output error so far', direction: 'lower' } } }),
+      traceChannels({ metrics: { error: { description: awqChannels.error.description, direction: 'lower' } } }),
       awqContract,
     ),
     observe: (s) => (s.bestAlpha < 0 ? {} : { metrics: { error: s.bestError } }),
@@ -720,7 +774,7 @@ export function awqAlgorithm(
   weight: TensorLike,
   inputs: TensorLike,
   options: AwqOptions = {},
-): Algorithm<AwqState, AwqPath> {
+): Algorithm<AwqState, keyof AwqChannels> {
   return awqRun(weight, inputs, options).algorithm
 }
 

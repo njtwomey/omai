@@ -12,13 +12,18 @@ import { foldIn, type Key, normal, permutation, randint } from '../random/index.
 import { asTensor, fromStorage, matmul, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../trace/index.ts'
@@ -401,6 +406,38 @@ export interface AnchorState {
   readonly done: boolean
 }
 
+/** What {@link anchorsAlgorithm} writes. */
+export interface AnchorsChannels {
+  readonly length: RealSteps
+  readonly precision: RealSteps
+  readonly 'anchor/precision': RealSteps
+  readonly 'anchor/coverage': RealSteps
+  readonly 'anchor/samples': CountSteps
+  readonly 'anchor/beam': RealSteps
+  readonly 'anchor/length': RealSteps
+  readonly 'anchor/rule': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link anchorsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { anchorsChannels } from 'omai-engine/explain'
+ * Object.keys(anchorsChannels).length // => 8
+ * ```
+ */
+export const anchorsChannels: ChannelTable<AnchorsChannels> = {
+  length: stepChannels.real('the rule length being searched'),
+  precision: stepChannels.real('the best candidate precision'),
+  'anchor/precision': stepChannels.real(anchorContract['anchor/precision'].description, 'higher'),
+  'anchor/coverage': stepChannels.real(anchorContract['anchor/coverage'].description),
+  'anchor/samples': stepChannels.integer(anchorContract['anchor/samples'].description),
+  'anchor/beam': stepChannels.real(anchorContract['anchor/beam'].description),
+  'anchor/length': stepChannels.real(anchorContract['anchor/length'].description),
+  'anchor/rule': stepChannels.int32(anchorContract['anchor/rule'].description, 'length'),
+}
+
 function anchorsRun(
   predict: PredictFunction,
   x: TensorLike,
@@ -471,8 +508,8 @@ function anchorsRun(
     schema: withContract(
       channels({
         metrics: {
-          length: { description: 'the rule length being searched' },
-          precision: { description: 'the best candidate precision' },
+          length: { description: anchorsChannels.length.description },
+          precision: { description: anchorsChannels.precision.description },
         },
       }),
       anchorContract,

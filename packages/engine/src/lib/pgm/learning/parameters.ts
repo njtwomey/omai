@@ -10,9 +10,13 @@ import { dirichlet, foldIn, type Key } from '../../random/index.ts'
 import { toArray } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
+  type ObservationOf,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
   type TracePolicy,
   type Tracer,
   toleranceStop,
@@ -245,6 +249,26 @@ export interface EmState {
   readonly change: number
 }
 
+/** What {@link emAlgorithm} writes. */
+export interface EmChannels {
+  readonly logLikelihood: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link emAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { emChannels } from 'omai-engine/pgm/learning'
+ * Object.keys(emChannels) // => ['logLikelihood', 'change']
+ * ```
+ */
+export const emChannels: ChannelTable<EmChannels> = {
+  logLikelihood: stepChannels.real('log-likelihood of the observed data', 'higher'),
+  change: stepChannels.real('largest change of a CPT entry', 'lower'),
+}
+
 /**
  * Expectation maximisation for Bayes-network parameters with missing values and latent variables, as an
  * {@link Algorithm} (Dempster, Laird and Rubin 1977; Lauritzen 1995): the E-step calibrates a junction tree for each
@@ -273,7 +297,7 @@ export function emAlgorithm(
   structure: DirectedModel,
   data: readonly DataRow[],
   options: EmOptions = {},
-): Algorithm<EmState> {
+): Algorithm<EmState, keyof EmChannels> {
   const names = structure.nodes.map((n) => n.name)
   const latent = options.latent ?? {}
   const observedNames = names.filter((v) => !(v in latent))
@@ -342,11 +366,11 @@ export function emAlgorithm(
     schema: channels({
       metrics: {
         logLikelihood: {
-          description: 'log-likelihood of the observed data',
+          description: emChannels.logLikelihood.description,
           direction: 'higher',
           quantity: 'objective',
         },
-        change: { description: 'largest change of a CPT entry', direction: 'lower', quantity: 'change' },
+        change: { description: emChannels.change.description, direction: 'lower', quantity: 'change' },
       },
     }),
     init: (k) => ({
@@ -370,7 +394,7 @@ export function emAlgorithm(
       status === 'converged'
         ? toleranceStop('largest change of a CPT entry below tolerance', s.change, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<EmChannels> => ({
       metrics: {
         ...(Number.isFinite(s.logLikelihood) ? { logLikelihood: s.logLikelihood } : {}),
         ...(Number.isFinite(s.change) ? { change: s.change } : {}),

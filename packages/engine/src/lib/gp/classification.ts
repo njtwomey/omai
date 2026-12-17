@@ -484,9 +484,8 @@ export const gpClassifier: ObservableEstimator<
         return out
       },
     })
-    const posteriorAt = (
-      theta: readonly number[],
-    ): { lap?: ReturnType<typeof laplaceAlgorithm>; ep?: ReturnType<typeof epAlgorithm> } => {
+    // Each writes its own names, the classifier's steps others: they are taken with their names left open.
+    const posteriorAt = (theta: readonly number[]): { lap?: Algorithm<LaplaceState>; ep?: Algorithm<EpState> } => {
       const kernel = theta.length === 0 ? h.kernel : withTheta(h.kernel, theta)
       const K = kernel.k(p.xs)
       return h.method === 'laplace'

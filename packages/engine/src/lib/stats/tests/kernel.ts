@@ -10,14 +10,19 @@ import { foldIn, key as makeKey, permutation } from '../../random/index.ts'
 import { item, type TensorLike } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   withContract,
 } from '../../trace/index.ts'
 import { type Rows, rowsOf } from '../_util.ts'
@@ -175,6 +180,30 @@ export const nullContract: Contract<KernelTestState, NullPath> = defineContract(
   'null/count': scalar({ description: 'permutations drawn', direction: 'higher' }),
 })
 
+/** What {@link permutationNullAlgorithm} writes. */
+export interface PermutationNullChannels {
+  readonly resamples: CountSteps
+  readonly 'null/statistic': RealSteps
+  readonly 'null/count': CountSteps
+  readonly 'null/pvalue': RealSteps
+}
+
+/**
+ * The channels of {@link permutationNullAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { permutationNullChannels } from 'omai-engine/stats/tests'
+ * Object.keys(permutationNullChannels) // => ['resamples', 'null/statistic', 'null/count', 'null/pvalue']
+ * ```
+ */
+export const permutationNullChannels: ChannelTable<PermutationNullChannels> = {
+  resamples: stepChannels.integer('permutations drawn'),
+  'null/statistic': stepChannels.real(nullContract['null/statistic'].description),
+  'null/count': stepChannels.integer(nullContract['null/count'].description, 'higher'),
+  'null/pvalue': stepChannels.real(nullContract['null/pvalue'].description, 'lower'),
+}
+
 /**
  * A permutation null as a steppable algorithm: a step draws `batch` permutations of `N` items (each from a key derived
  * from the step's key and the permutation's index) and evaluates the statistic on each. The state holds the null drawn so
@@ -199,17 +228,20 @@ export function permutationNullAlgorithm(
   N: number,
   statistic: (perm: ArrayLike<number>) => number,
   options: { readonly observed?: number; readonly batch?: number } = {},
-): Algorithm<KernelTestState, NullPath> {
+): Algorithm<KernelTestState, keyof PermutationNullChannels> {
   const batch = options.batch ?? 100
   return {
     name,
     config: { nResamples: total, batch },
-    schema: withContract(channels({ metrics: { resamples: { description: 'permutations drawn' } } }), {
-      'null/statistic': nullContract['null/statistic'],
-      'null/count': nullContract['null/count'],
-      // The running p-value is only logged when the observed statistic is given.
-      ...(options.observed === undefined ? {} : { 'null/pvalue': nullContract['null/pvalue'] }),
-    }),
+    schema: withContract(
+      channels({ metrics: { resamples: { description: permutationNullChannels.resamples.description } } }),
+      {
+        'null/statistic': nullContract['null/statistic'],
+        'null/count': nullContract['null/count'],
+        // The running p-value is only logged when the observed statistic is given.
+        ...(options.observed === undefined ? {} : { 'null/pvalue': nullContract['null/pvalue'] }),
+      },
+    ),
     init: () => ({ done: 0, nullDistribution: [] }),
     step: (s, ctx) => {
       const next = [...s.nullDistribution]
@@ -227,7 +259,7 @@ export function permutationNullAlgorithm(
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a statistic is not a number' : `all ${total} permutations drawn`,
-    observe: (s) => ({ metrics: { resamples: s.done } }),
+    observe: (s): ObservationOf<PermutationNullChannels> => ({ metrics: { resamples: s.done } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as KernelTestState,
   }

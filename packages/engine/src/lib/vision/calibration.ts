@@ -13,11 +13,19 @@
 import { OmaiError } from '../base/index.ts'
 import { homography } from '../numerics/geometry/index.ts'
 import { concat, reshape, sliceAxis, sub, tensor, toArray, type Value } from '../tensor/index.ts'
-import { type Algorithm, type TraceTarget, traceTarget } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 import { type PointsLike, pointsOf } from './_image.ts'
 import { invOf, type MutableRows, matMul, nullVector, points3Of, refine, transposeOf } from './_refine.ts'
 import { type Distortion, type Pose, projectValue, reprojectionError, rodrigues, rodriguesVector } from './camera.ts'
-import { type RefinementPath, type RefinementState, steppedRefinement } from './refinement.ts'
+import { type RefinementState, steppedRefinement } from './refinement.ts'
 
 /** The output of {@link calibrateCamera}. */
 export interface Calibration {
@@ -213,6 +221,36 @@ function calibrationProblem(
 /** The state of {@link calibrationAlgorithm}: the refinement's state, whose decoded part is the calibration at the iterate. */
 export type CalibrationState = RefinementState<Calibration>
 
+/** What {@link calibrationAlgorithm} writes. */
+export interface CalibrationChannels {
+  readonly cost: RealSteps
+  readonly gradNorm: RealSteps
+  readonly reprojectionError: RealSteps
+  readonly 'refine/cost': RealSteps
+  readonly 'refine/reprojectionError': RealSteps
+  readonly parameters: TensorSteps<'float64'>
+  readonly 'refine/parameters': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link calibrationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { calibrationChannels } from 'omai-engine/vision'
+ * Object.keys(calibrationChannels).length // => 7
+ * ```
+ */
+export const calibrationChannels: ChannelTable<CalibrationChannels> = {
+  cost: stepChannels.real('half the sum of squared residuals', 'lower'),
+  gradNorm: stepChannels.real('the largest entry of the gradient of the cost', 'lower'),
+  reprojectionError: stepChannels.real('root-mean-square reprojection error in pixels', 'lower'),
+  'refine/cost': stepChannels.real('half the sum of squared residuals', 'lower'),
+  'refine/reprojectionError': stepChannels.real('root-mean-square reprojection error in pixels', 'lower'),
+  parameters: stepChannels.float64('the parameters of the geometry', 'parameters'),
+  'refine/parameters': stepChannels.float64('the parameters of the geometry', 'parameters'),
+}
+
 /**
  * Zhang's calibration with its Levenberg-Marquardt refinement one iteration per step: the first state is the closed-form
  * calibration (intrinsics from the homographies, zero distortion), and every step is one iteration of the joint
@@ -241,7 +279,7 @@ export function calibrationAlgorithm(
   objectPoints: readonly (readonly (readonly number[])[])[],
   imagePoints: readonly PointsLike[],
   options: { readonly iterations?: number; readonly fixK3?: boolean } = {},
-): Algorithm<CalibrationState, RefinementPath> {
+): Algorithm<CalibrationState, keyof CalibrationChannels> {
   const problem = calibrationProblem(objectPoints, imagePoints, options.fixK3 === true)
   return steppedRefinement(
     'cameraCalibration',

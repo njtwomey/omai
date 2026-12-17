@@ -13,7 +13,18 @@
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import { clip, div, maximum, sliceAxis, squeeze, sub, type TensorLike, tensor, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+  type TraceSchema,
+} from '../trace/index.ts'
 import { type Circuit, compileDdnnf } from './circuit.ts'
 import { parseTerm } from './parse.ts'
 import type { Formula } from './propositional.ts'
@@ -308,12 +319,38 @@ export interface ProbLogEmState {
   readonly change: number
 }
 
+/** What {@link probLogEmAlgorithm} writes. */
+export interface ProbLogEmChannels {
+  readonly logLikelihood: RealSteps
+  readonly change: RealSteps
+  readonly parameters: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link probLogEmAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { probLogEmChannels } from 'omai-engine/logic'
+ * Object.keys(probLogEmChannels) // => ['logLikelihood', 'change', 'parameters']
+ * ```
+ */
+export const probLogEmChannels: ChannelTable<ProbLogEmChannels> = {
+  logLikelihood: stepChannels.real('log likelihood of the observations', 'higher'),
+  change: stepChannels.real('largest change in a fact’s probability in this iteration'),
+  parameters: stepChannels.float64('the probabilistic facts’ probabilities', 'facts'),
+}
+
 const EM_SCHEMA: TraceSchema = channels({
   metrics: {
-    logLikelihood: { description: 'log likelihood of the observations', direction: 'higher', quantity: 'objective' },
-    change: { description: 'largest change in a fact’s probability in this iteration', quantity: 'change' },
+    logLikelihood: {
+      description: probLogEmChannels.logLikelihood.description,
+      direction: 'higher',
+      quantity: 'objective',
+    },
+    change: { description: probLogEmChannels.change.description, quantity: 'change' },
   },
-  tensors: { parameters: { role: 'param', description: 'the probabilistic facts’ probabilities', shape: ['facts'] } },
+  tensors: { parameters: { role: 'param', description: probLogEmChannels.parameters.description, shape: ['facts'] } },
 })
 
 /**
@@ -336,7 +373,7 @@ const EM_SCHEMA: TraceSchema = channels({
 export function probLogEmAlgorithm(
   program: ProbabilisticProgram,
   observations: readonly Observation[],
-): Algorithm<ProbLogEmState> {
+): Algorithm<ProbLogEmState, keyof ProbLogEmChannels> {
   const g = groundProbabilistic(program)
   const sets = proofSets(
     g,
@@ -385,7 +422,7 @@ export function probLogEmAlgorithm(
       }
     },
     done: (s) => (s.change < 1e-10 ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<ProbLogEmChannels> => ({
       metrics: { logLikelihood: s.logLikelihood, change: Number.isFinite(s.change) ? s.change : 0 },
       tensors: { parameters: { role: 'param', value: s.probabilities } },
     }),

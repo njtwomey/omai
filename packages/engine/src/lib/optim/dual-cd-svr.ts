@@ -12,10 +12,15 @@ import { type Key, key as makeKey, permutation } from '../random/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 
@@ -62,6 +67,32 @@ interface SerialisedState {
   readonly converged: boolean
 }
 
+/** What {@link linearSvrDualCdAlgorithm} writes. */
+export interface LinearSvrDualCdChannels {
+  readonly primal: RealSteps
+  readonly dual: RealSteps
+  readonly gap: RealSteps
+  readonly violation: RealSteps
+  readonly w: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link linearSvrDualCdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { linearSvrDualCdChannels } from 'omai-engine/optim'
+ * Object.keys(linearSvrDualCdChannels) // => ['primal', 'dual', 'gap', 'violation', 'w']
+ * ```
+ */
+export const linearSvrDualCdChannels: ChannelTable<LinearSvrDualCdChannels> = {
+  primal: stepChannels.real('primal objective at the current weights', 'lower'),
+  dual: stepChannels.real('dual objective', 'higher'),
+  gap: stepChannels.real('primal minus dual, at least zero', 'lower'),
+  violation: stepChannels.real('largest projected gradient of the sweep', 'lower'),
+  w: stepChannels.float64('the primal weights (then the scaled intercept)', 'd'),
+}
+
 /**
  * Dual coordinate descent for the linear SVR as a stepped algorithm, one sweep per step. With `lambda_i = 0`, `U_i = C_i`
  * (L1 loss) or `lambda_i = 1 / (2 C_i)`, `U_i = infinity` (L2 loss), a coordinate has gradient `G = w.x_i - y_i + lambda_i
@@ -91,7 +122,7 @@ export function linearSvrDualCdAlgorithm(
   y: TensorLike,
   C: number,
   options: DualCdSvrOptions = {},
-): Algorithm<DualCdSvrState> {
+): Algorithm<DualCdSvrState, keyof LinearSvrDualCdChannels> {
   if (!(C > 0)) throw new OmaiError('value', 'linearSvrDualCd: C must be positive')
   const epsilon = options.epsilon ?? 0
   if (!(epsilon >= 0)) throw new OmaiError('value', 'linearSvrDualCd: epsilon must be non-negative')
@@ -152,16 +183,16 @@ export function linearSvrDualCdAlgorithm(
     config: { n, d, C, loss, epsilon, tol, weighted: weights !== undefined } as Json,
     schema: channels({
       metrics: {
-        primal: { description: 'primal objective at the current weights', direction: 'lower', quantity: 'objective' },
-        dual: { description: 'dual objective', direction: 'higher' },
-        gap: { description: 'primal minus dual, at least zero', direction: 'lower' },
+        primal: { description: linearSvrDualCdChannels.primal.description, direction: 'lower', quantity: 'objective' },
+        dual: { description: linearSvrDualCdChannels.dual.description, direction: 'higher' },
+        gap: { description: linearSvrDualCdChannels.gap.description, direction: 'lower' },
         violation: {
-          description: 'largest projected gradient of the sweep',
+          description: linearSvrDualCdChannels.violation.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
       },
-      tensors: { w: { role: 'param', description: 'the primal weights (then the scaled intercept)', shape: ['d'] } },
+      tensors: { w: { role: 'param', description: linearSvrDualCdChannels.w.description, shape: ['d'] } },
     }),
     init: () => {
       const beta = new Float64Array(n)
@@ -203,7 +234,7 @@ export function linearSvrDualCdAlgorithm(
         ? toleranceStop('largest violation of the optimality conditions below tolerance', s.violation, tol)
         : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<LinearSvrDualCdChannels> => ({
       metrics: {
         primal: s.primal,
         dual: s.dual,

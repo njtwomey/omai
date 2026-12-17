@@ -11,7 +11,17 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { image } from '../signal/index.ts'
 import { primalOf, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, toleranceStop } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  toleranceStop,
+} from '../trace/index.ts'
 import { greyOf, imageTensor, type Raster, rasterOf, rasterTensor } from './_image.ts'
 import { type WindowSums, windowSums } from './_window-sums.ts'
 
@@ -270,6 +280,24 @@ export interface DiffusionState {
   readonly change: number
 }
 
+/** What {@link anisotropicDiffusionAlgorithm} writes. */
+export interface AnisotropicDiffusionChannels {
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link anisotropicDiffusionAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { anisotropicDiffusionChannels } from 'omai-engine/vision'
+ * Object.keys(anisotropicDiffusionChannels) // => ['change']
+ * ```
+ */
+export const anisotropicDiffusionChannels: ChannelTable<AnisotropicDiffusionChannels> = {
+  change: stepChannels.real('largest pixel change of the step', 'lower'),
+}
+
 /**
  * Perona-Malik anisotropic diffusion (Perona and Malik 1990) as a traced algorithm: each step moves every pixel by
  * lambda times the conduction-weighted differences to its four neighbours, the conduction small across strong edges so
@@ -289,7 +317,7 @@ export interface DiffusionState {
 export function anisotropicDiffusionAlgorithm(
   x: TensorLike,
   options: DiffusionOptions = {},
-): Algorithm<DiffusionState> {
+): Algorithm<DiffusionState, keyof AnisotropicDiffusionChannels> {
   const r = greyOf(x, 'anisotropicDiffusion')
   const { h, w } = r
   const kappa = options.kappa ?? 0.1
@@ -301,7 +329,13 @@ export function anisotropicDiffusionAlgorithm(
     name: 'perona-malik',
     config: { kappa, lambda, conduction: quad ? 'quadratic' : 'exponential' } as Json,
     schema: channels({
-      metrics: { change: { description: 'largest pixel change of the step', direction: 'lower', quantity: 'change' } },
+      metrics: {
+        change: {
+          description: anisotropicDiffusionChannels.change.description,
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
     }),
     init: () => ({ image: Float64Array.from(r.data), change: Number.POSITIVE_INFINITY }),
     step: (s) => {
@@ -333,7 +367,9 @@ export function anisotropicDiffusionAlgorithm(
     // The change before the first step is infinite; a step over a pixel that is not a number gives NaN.
     done: (s) => (Number.isNaN(s.change) ? 'diverged' : undefined),
     reason: (_s, _t, status) => (status === 'diverged' ? 'a pixel is not a number' : undefined),
-    observe: (s) => ({ metrics: { ...(Number.isFinite(s.change) ? { change: s.change } : {}) } }),
+    observe: (s): ObservationOf<AnisotropicDiffusionChannels> => ({
+      metrics: { ...(Number.isFinite(s.change) ? { change: s.change } : {}) },
+    }),
   }
 }
 
@@ -426,6 +462,24 @@ export interface InpaintState {
   readonly change: number
 }
 
+/** What {@link inpaintAlgorithm} writes. */
+export interface InpaintChannels {
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link inpaintAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { inpaintChannels } from 'omai-engine/vision'
+ * Object.keys(inpaintChannels) // => ['change']
+ * ```
+ */
+export const inpaintChannels: ChannelTable<InpaintChannels> = {
+  change: stepChannels.real('largest change of a filled pixel', 'lower'),
+}
+
 /**
  * Inpainting by harmonic diffusion as a traced algorithm: the masked pixels repeatedly take the mean of their four
  * neighbours (Jacobi iterations of Laplace's equation with the known pixels fixed), filling holes smoothly from their
@@ -442,7 +496,7 @@ export interface InpaintState {
  * inpaintAlgorithm([[0, 9, 2]], [[0, 1, 0]]).name // => 'diffusion-inpaint'
  * ```
  */
-export function inpaintAlgorithm(x: TensorLike, mask: TensorLike): Algorithm<InpaintState> {
+export function inpaintAlgorithm(x: TensorLike, mask: TensorLike): Algorithm<InpaintState, keyof InpaintChannels> {
   const r = rasterOf(x, 'inpaint')
   const m = greyOf(mask, 'inpaint')
   if (m.h !== r.h || m.w !== r.w) throw new OmaiError('shape', 'inpaint: the mask is [H, W]')
@@ -453,7 +507,7 @@ export function inpaintAlgorithm(x: TensorLike, mask: TensorLike): Algorithm<Inp
     name: 'diffusion-inpaint',
     config: { holes: holes.length } as Json,
     schema: channels({
-      metrics: { change: { description: 'largest change of a filled pixel', direction: 'lower', quantity: 'change' } },
+      metrics: { change: { description: inpaintChannels.change.description, direction: 'lower', quantity: 'change' } },
     }),
     init: () => {
       // Start the holes at the mean of the known pixels.
@@ -504,7 +558,9 @@ export function inpaintAlgorithm(x: TensorLike, mask: TensorLike): Algorithm<Inp
       if (status === 'diverged') return 'a pixel is not a number'
       return status === 'converged' ? toleranceStop('the filled pixels stopped changing', s.change, 1e-6) : undefined
     },
-    observe: (s) => ({ metrics: { ...(Number.isFinite(s.change) ? { change: s.change } : {}) } }),
+    observe: (s): ObservationOf<InpaintChannels> => ({
+      metrics: { ...(Number.isFinite(s.change) ? { change: s.change } : {}) },
+    }),
   }
 }
 

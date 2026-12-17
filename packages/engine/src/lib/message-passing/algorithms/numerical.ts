@@ -5,8 +5,21 @@
  * algorithm and method that run EP with it.
  */
 
+import type { Json } from '../../base/index.ts'
 import { dict, int, real, union } from '../../space/index.ts'
-import { type Algorithm, type Config, defineMethod, type Method } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type Config,
+  type CountSteps,
+  defineMethod,
+  type Method,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../../trace/index.ts'
 import { ParameterError } from '../core/errors.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import type { TiltedRule } from '../core/types.ts'
@@ -14,6 +27,7 @@ import type { Projection } from '../engine/projections.ts'
 import { messagePassingAlgorithm } from '../engine/run.ts'
 import type { MpState } from '../engine/state.ts'
 import { numericRules, quadratureRule } from '../numerics/numeric-rules.ts'
+import type { EdgeMessage, NonConvergence } from './alpha.ts'
 import {
   type EpPath,
   epContract,
@@ -55,6 +69,61 @@ export interface NumericEpOptions extends MessagePassingOptions {
   readonly rule?: TiltedRule
 }
 
+/** What {@link numericEpAlgorithm} writes. */
+export interface NumericEpChannels {
+  readonly change: RealSteps
+  readonly sweeps: RealSteps
+  readonly updates: CountSteps
+  readonly improper: CountSteps
+  readonly skipped: CountSteps
+  readonly damped: CountSteps
+  readonly reset: CountSteps
+  readonly unresolved: CountSteps
+  readonly restarts: RealSteps
+  readonly evidence: RealSteps
+  readonly message: Stepped<readonly EdgeMessage[]>
+  readonly marginals: Stepped<readonly Json[]>
+  readonly verdict: Stepped<readonly NonConvergence[]>
+}
+
+/**
+ * The channels of {@link numericEpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { numericEpChannels } from 'omai-engine/message-passing/algorithms'
+ * Object.keys(numericEpChannels).length // => 13
+ * ```
+ */
+export const numericEpChannels: ChannelTable<NumericEpChannels> = {
+  change: stepChannels.real('the largest change of a belief over the last completed sweep', 'lower'),
+  sweeps: stepChannels.real('completed sweeps'),
+  updates: stepChannels.integer('messages sent so far'),
+  improper: stepChannels.integer('updates that would have made a belief improper, or failed'),
+  skipped: stepChannels.integer('updates dropped by the improper policy'),
+  damped: stepChannels.integer('updates shortened until the belief stayed proper'),
+  reset: stepChannels.integer('messages reset to flat'),
+  unresolved: stepChannels.integer(
+    'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
+  ),
+  restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
+  evidence: stepChannels.real('the EP (or Bethe) estimate of the log evidence', 'higher'),
+  message: stepChannel(
+    'a message from a factor to a variable (ids: the factor id and the variable name)',
+    valueTypes.record({
+      factor: valueTypes.integer(),
+      variable: valueTypes.text(),
+      operator: valueTypes.text(),
+      eta: valueTypes.list(valueTypes.real()),
+    }),
+  ),
+  marginals: stepChannel('the current marginal of every variable, by variable id', valueTypes.json()),
+  verdict: stepChannel(
+    'why a run that has ended did not converge (stalled, degenerate, diverged, completed)',
+    valueTypes.record({ status: valueTypes.text(), reason: valueTypes.text() }),
+  ),
+}
+
 /**
  * Expectation propagation with numeric factors integrated by a rule of your choice (`quadratureRule`, `gaussHermiteRule`,
  * `laplaceRule`, `sampleRule`, `unscentedRule`): the factors of the graph that have closed forms keep them; the numeric
@@ -83,10 +152,13 @@ export interface NumericEpOptions extends MessagePassingOptions {
  * Number(marginalsOf(g, r.state).x?.variance).toFixed(4) // => '0.5000'
  * ```
  */
-export function numericEpAlgorithm(g: CompiledGraph, options: NumericEpOptions = {}): Algorithm<MpState, EpPath> {
+export function numericEpAlgorithm(
+  g: CompiledGraph,
+  options: NumericEpOptions = {},
+): Algorithm<MpState, keyof NumericEpChannels> {
   const rule = options.rule ?? quadratureRule
   const alg = messagePassingAlgorithm(g, messagePassingSettings(numericProjection(rule), epDefaults, options))
-  return { ...alg, name: 'numeric-ep' } as Algorithm<MpState, EpPath>
+  return { ...alg, name: 'numeric-ep' } as Algorithm<MpState, keyof NumericEpChannels>
 }
 
 /**
@@ -128,7 +200,8 @@ export function numericEpMethod(g: CompiledGraph): Method<MpState, Config, EpPat
         { default: 'quadrature', description: 'how numeric operators find their tilted moments' },
       ),
     }),
-    make: (c) => {
+    // Widened: the method's contract names the paths.
+    make: (c): Algorithm<MpState> => {
       const r = c['rule']
       const knobs: Record<string, number> = {}
       let kind = 'quadrature'

@@ -7,14 +7,20 @@
 import { type Json, OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   contractSchema,
   defineContract,
   message,
   runAlgorithm,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  valueTypes,
 } from '../../trace/index.ts'
 
 /**
@@ -183,6 +189,44 @@ function dedupe(hs: readonly Hypothesis[]): Hypothesis[] {
     seen.add(k)
     return true
   })
+}
+
+/** One record of the `vs/example` channel. */
+export type BoundaryExample = {
+  readonly example: readonly string[]
+  readonly positive: boolean
+  readonly S: readonly (readonly (string | null)[])[]
+  readonly G: readonly (readonly (string | null)[])[]
+}
+
+/** What {@link candidateEliminationAlgorithm} writes. */
+export interface CandidateEliminationChannels {
+  readonly 'vs/specific': CountSteps
+  readonly 'vs/general': CountSteps
+  readonly 'vs/example': Stepped<readonly BoundaryExample[]>
+}
+
+/**
+ * The channels of {@link candidateEliminationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { candidateEliminationChannels } from 'omai-engine/logic/ilp'
+ * Object.keys(candidateEliminationChannels) // => ['vs/specific', 'vs/general', 'vs/example']
+ * ```
+ */
+export const candidateEliminationChannels: ChannelTable<CandidateEliminationChannels> = {
+  'vs/specific': stepChannels.integer(versionSpaceContract['vs/specific'].description),
+  'vs/general': stepChannels.integer(versionSpaceContract['vs/general'].description),
+  'vs/example': stepChannel(
+    versionSpaceContract['vs/example'].description,
+    valueTypes.record({
+      example: valueTypes.list(valueTypes.text()),
+      positive: valueTypes.flag(),
+      S: valueTypes.list(valueTypes.list(valueTypes.nullable(valueTypes.text()))),
+      G: valueTypes.list(valueTypes.list(valueTypes.nullable(valueTypes.text()))),
+    }),
+  ),
 }
 
 /**

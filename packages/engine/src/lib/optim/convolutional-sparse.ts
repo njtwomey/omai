@@ -42,16 +42,21 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   derived,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { flatOf, matrixOf, vectorOf } from './_vector.ts'
@@ -188,6 +193,40 @@ export interface ConvolutionalCodeOptions {
   readonly gradTol?: number
 }
 
+/** What {@link convolutionalSparseCodeAlgorithm} writes. */
+export interface ConvolutionalSparseCodeChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly smooth: RealSteps
+  readonly momentum: RealSteps
+  readonly trials: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link convolutionalSparseCodeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { convolutionalSparseCodeChannels } from 'omai-engine/optim'
+ * Object.keys(convolutionalSparseCodeChannels).length // => 9
+ * ```
+ */
+export const convolutionalSparseCodeChannels: ChannelTable<ConvolutionalSparseCodeChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  smooth: stepChannels.real('smooth part f(x)'),
+  momentum: stepChannels.real('momentum parameter t_k'),
+  trials: stepChannels.real('backtracking trials in the step'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+}
+
 /**
  * Convolutional sparse coding as a traced algorithm: proximal gradient (FISTA, or ISTA) on
  * `1/2 |y - sum_k z_k * d_k|^2 + lambda sum_k |z_k|_1` over the maps, with step `1 / (1.1 L_hat)`, `L_hat` the
@@ -215,7 +254,7 @@ export function convolutionalSparseCodeAlgorithm(
   filters: TensorLike,
   signal: TensorLike,
   options: ConvolutionalCodeOptions,
-): Algorithm<ProximalGradientState> {
+): Algorithm<ProximalGradientState, keyof ConvolutionalSparseCodeChannels> {
   const where = 'convolutionalSparseCode'
   const { lambda, accelerate = true, gradTol = 1e-7 } = options
   if (!(lambda > 0)) throw new OmaiError('value', `${where}: lambda must be positive, got ${lambda}`)
@@ -421,25 +460,72 @@ export type ConvolutionalPath =
   | 'cdl/codes'
   | 'cdl/reconstruction'
 
+/** What {@link convolutionalDictionaryLearningAlgorithm} writes. */
+export interface ConvolutionalDictionaryLearningChannels {
+  readonly objective: RealSteps
+  readonly fit: RealSteps
+  readonly nonzeros: RealSteps
+  readonly change: RealSteps
+  readonly 'cdl/objective': RealSteps
+  readonly 'cdl/fit': RealSteps
+  readonly 'cdl/nonzeros': RealSteps
+  readonly 'cdl/change': RealSteps
+  readonly filters: TensorSteps<'float64'>
+  readonly codes: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link convolutionalDictionaryLearningAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { convolutionalDictionaryLearningChannels } from 'omai-engine/optim'
+ * Object.keys(convolutionalDictionaryLearningChannels).length // => 10
+ * ```
+ */
+export const convolutionalDictionaryLearningChannels: ChannelTable<ConvolutionalDictionaryLearningChannels> = {
+  objective: stepChannels.real('squared error plus lambda times the l1 norm of the maps', 'lower'),
+  fit: stepChannels.real('half the squared error of the reconstruction', 'lower'),
+  nonzeros: stepChannels.real('non-zero activations in all maps'),
+  change: stepChannels.real('relative change of the objective in the round'),
+  'cdl/objective': stepChannels.real('the objective, under its contract path', 'lower'),
+  'cdl/fit': stepChannels.real('the squared error, under its contract path', 'lower'),
+  'cdl/nonzeros': stepChannels.real('the non-zero activations, under their contract path'),
+  'cdl/change': stepChannels.real('the change of the objective, under its contract path'),
+  filters: stepChannels.float64('the filters, one per row', 'filters', 'length'),
+  codes: stepChannels.float64('the activation maps, one per row', 'filters', 'length'),
+}
+
 const CDL_SCHEMA = channels({
   metrics: {
     objective: {
-      description: 'squared error plus lambda times the l1 norm of the maps',
+      description: convolutionalDictionaryLearningChannels.objective.description,
       direction: 'lower',
       quantity: 'objective',
     },
-    fit: { description: 'half the squared error of the reconstruction', direction: 'lower' },
-    nonzeros: { description: 'non-zero activations in all maps' },
-    change: { description: 'relative change of the objective in the round', quantity: 'change' },
+    fit: { description: convolutionalDictionaryLearningChannels.fit.description, direction: 'lower' },
+    nonzeros: { description: convolutionalDictionaryLearningChannels.nonzeros.description },
+    change: { description: convolutionalDictionaryLearningChannels.change.description, quantity: 'change' },
     // The paths the step logs, the same four numbers under the contract's names.
-    'cdl/objective': { description: 'the objective, under its contract path', direction: 'lower' },
-    'cdl/fit': { description: 'the squared error, under its contract path', direction: 'lower' },
-    'cdl/nonzeros': { description: 'the non-zero activations, under their contract path' },
-    'cdl/change': { description: 'the change of the objective, under its contract path' },
+    'cdl/objective': {
+      description: convolutionalDictionaryLearningChannels['cdl/objective'].description,
+      direction: 'lower',
+    },
+    'cdl/fit': { description: convolutionalDictionaryLearningChannels['cdl/fit'].description, direction: 'lower' },
+    'cdl/nonzeros': { description: convolutionalDictionaryLearningChannels['cdl/nonzeros'].description },
+    'cdl/change': { description: convolutionalDictionaryLearningChannels['cdl/change'].description },
   },
   tensors: {
-    filters: { role: 'param', description: 'the filters, one per row', shape: ['filters', 'length'] },
-    codes: { role: 'state', description: 'the activation maps, one per row', shape: ['filters', 'length'] },
+    filters: {
+      role: 'param',
+      description: convolutionalDictionaryLearningChannels.filters.description,
+      shape: ['filters', 'length'],
+    },
+    codes: {
+      role: 'state',
+      description: convolutionalDictionaryLearningChannels.codes.description,
+      shape: ['filters', 'length'],
+    },
   },
 })
 
@@ -591,7 +677,7 @@ export function convolutionalDictionaryContract(
 export function convolutionalDictionaryLearningAlgorithm(
   signal: TensorLike,
   options: ConvolutionalDictionaryOptions,
-): Algorithm<ConvolutionalDictionaryState, ConvolutionalPath> {
+): Algorithm<ConvolutionalDictionaryState, keyof ConvolutionalDictionaryLearningChannels> {
   const where = 'convolutionalDictionaryLearning'
   const y = seriesOf(signal, where)
   const { K, L, M } = learnerShape(y, options)
@@ -691,7 +777,7 @@ export function convolutionalDictionaryLearningAlgorithm(
       status === 'converged'
         ? toleranceStop('the relative change of the objective fell below tol', s.change, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<ConvolutionalDictionaryLearningChannels> => ({
       metrics: {
         objective: s.objective,
         fit: s.fit,
@@ -761,7 +847,8 @@ export function convolutionalDictionaryLearning(
   options: ConvolutionalDictionaryRunOptions,
 ): ConvolutionalDictionaryResult {
   const { maxSteps, filters: K, length: L, lambda, codeSteps, filterSteps, init, initialisation, tol, ...run } = options
-  const algorithm = convolutionalDictionaryLearningAlgorithm(signal, {
+  // Widened: the wrapper below is typed by the method's paths.
+  const algorithm: Algorithm<ConvolutionalDictionaryState> = convolutionalDictionaryLearningAlgorithm(signal, {
     filters: K,
     length: L,
     lambda,

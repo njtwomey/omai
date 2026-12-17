@@ -14,7 +14,18 @@ import { analyticObjective, type OptimiserShape, optimisers, type SmoothProblem 
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { asTensor, primalOf, type TensorLike, toArray, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import {
   drawIndices,
@@ -255,6 +266,32 @@ export interface TrimapOptions {
   readonly switchIter?: number
 }
 
+/** What {@link trimapAlgorithm} writes. */
+export interface TrimapChannels {
+  readonly loss: RealSteps
+  readonly violations: RealSteps
+  readonly gradNorm: RealSteps
+  readonly lr: RealSteps
+  readonly embedding: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link trimapAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { trimapChannels } from 'omai-engine/manifold'
+ * Object.keys(trimapChannels) // => ['loss', 'violations', 'gradNorm', 'lr', 'embedding']
+ * ```
+ */
+export const trimapChannels: ChannelTable<TrimapChannels> = {
+  loss: stepChannels.real('the weighted triplet loss', 'lower'),
+  violations: stepChannels.real('triplets whose embedded order is wrong', 'lower'),
+  gradNorm: stepChannels.real('the norm of the gradient', 'lower'),
+  lr: stepChannels.real('the step size'),
+  embedding: stepChannels.float64('the embedding', 'n', 'k'),
+}
+
 /**
  * TriMap's descent as a traced {@link Algorithm}, one iteration per step. The default is the reference's: momentum 0.5
  * (0.8 after `switchIter`) with Jacobs' delta-bar-delta gains (a coordinate's gain grows by 0.2 while its gradient and
@@ -284,7 +321,7 @@ export function trimapAlgorithm(
   weights: readonly number[],
   init: readonly (readonly number[])[],
   options: TrimapOptions = {},
-): Algorithm<TrimapState> {
+): Algorithm<TrimapState, keyof TrimapChannels> {
   const n = init.length
   const k = init[0]?.length ?? 0
   const nIters = options.nIters ?? 400
@@ -310,12 +347,12 @@ export function trimapAlgorithm(
     },
     schema: channels({
       metrics: {
-        loss: { description: 'the weighted triplet loss', direction: 'lower', quantity: 'objective' },
-        violations: { description: 'triplets whose embedded order is wrong', direction: 'lower' },
-        gradNorm: { description: 'the norm of the gradient', direction: 'lower', quantity: 'stationarity' },
-        lr: { description: 'the step size' },
+        loss: { description: trimapChannels.loss.description, direction: 'lower', quantity: 'objective' },
+        violations: { description: trimapChannels.violations.description, direction: 'lower' },
+        gradNorm: { description: trimapChannels.gradNorm.description, direction: 'lower', quantity: 'stationarity' },
+        lr: { description: trimapChannels.lr.description },
       },
-      tensors: { embedding: { role: 'state', description: 'the embedding', shape: ['n', 'k'] } },
+      tensors: { embedding: { role: 'state', description: trimapChannels.embedding.description, shape: ['n', 'k'] } },
     }),
     init: () => {
       const y = init.map((r) => [...r])
@@ -356,7 +393,7 @@ export function trimapAlgorithm(
     done: (s, t) => divergedIfNotFinite(s.loss, s.gradNorm) ?? (t >= nIters ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss or its gradient is not finite' : `all ${nIters} iterations done`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<TrimapChannels> => ({
       metrics: { loss: s.loss, violations: s.violations, gradNorm: s.gradNorm, lr: s.lr },
       tensors: { embedding: { role: 'state', value: s.y.flat(), shape: [n, k] } },
     }),

@@ -9,12 +9,18 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { dict, knobOption, type OptionTable, optionTable } from '../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   iterate,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
+  stepChannels,
+  type TensorSteps,
   tensor,
 } from '../trace/index.ts'
 import { codec, loggedSchema, runFields } from './_run.ts'
@@ -53,6 +59,24 @@ export interface WlOptions {
   readonly edgeLabels?: ArrayLike<string | number>
 }
 
+/** What {@link weisfeilerLehmanAlgorithm} writes. */
+export interface WeisfeilerLehmanChannels {
+  readonly colours: CountSteps
+}
+
+/**
+ * The channels of {@link weisfeilerLehmanAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { weisfeilerLehmanChannels } from 'omai-engine/graph'
+ * Object.keys(weisfeilerLehmanChannels) // => ['colours']
+ * ```
+ */
+export const weisfeilerLehmanChannels: ChannelTable<WeisfeilerLehmanChannels> = {
+  colours: stepChannels.integer('number of distinct colours', 'higher'),
+}
+
 /**
  * Weisfeiler-Lehman colour refinement (1-WL) as a traced algorithm: each step replaces every node's colour by a hash
  * of its colour and the sorted multiset of its neighbours' colours (successors for a directed graph, as NetworkX),
@@ -72,13 +96,18 @@ export interface WlOptions {
  * weisfeilerLehmanAlgorithm(pathGraph(4)).name // => 'weisfeiler-lehman'
  * ```
  */
-export function weisfeilerLehmanAlgorithm(g: Graph, options: WlOptions = {}): Algorithm<WlState> {
+export function weisfeilerLehmanAlgorithm(
+  g: Graph,
+  options: WlOptions = {},
+): Algorithm<WlState, keyof WeisfeilerLehmanChannels> {
   const { initial, refine } = refiner(g, options)
   const distinct = (colours: readonly string[]): number => new Set(colours).size
   return {
     name: 'weisfeiler-lehman',
     config: { labelled: options.nodeLabels !== undefined, edgeLabelled: options.edgeLabels !== undefined } as Json,
-    schema: channels({ metrics: { colours: { description: 'number of distinct colours', direction: 'higher' } } }),
+    schema: channels({
+      metrics: { colours: { description: weisfeilerLehmanChannels.colours.description, direction: 'higher' } },
+    }),
     init: () => ({ colours: initial, count: distinct(initial), history: [initial], stable: false }),
     step: (s) => {
       const colours = refine(s.colours)
@@ -86,7 +115,7 @@ export function weisfeilerLehmanAlgorithm(g: Graph, options: WlOptions = {}): Al
       return { colours, count, history: [...s.history, colours], stable: count === s.count }
     },
     done: (s) => (s.stable ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { colours: s.count } }),
+    observe: (s): ObservationOf<WeisfeilerLehmanChannels> => ({ metrics: { colours: s.count } }),
   }
 }
 
@@ -340,6 +369,32 @@ export interface Vf2State {
   readonly tried: number
   /** Whether the last step backtracked. */
   readonly backtracked: boolean
+}
+
+/** What {@link vf2Algorithm} writes. */
+export interface Vf2Channels {
+  readonly 'vf2/depth': CountSteps
+  readonly 'vf2/backtrack': CountSteps
+  readonly 'vf2/matches': RealSteps
+  readonly 'vf2/tried': RealSteps
+  readonly 'vf2/mapping': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link vf2Algorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { vf2Channels } from 'omai-engine/graph'
+ * Object.keys(vf2Channels) // => ['vf2/depth', 'vf2/backtrack', 'vf2/matches', 'vf2/tried', 'vf2/mapping']
+ * ```
+ */
+export const vf2Channels: ChannelTable<Vf2Channels> = {
+  'vf2/depth': stepChannels.integer(vf2Contract['vf2/depth'].description),
+  'vf2/backtrack': stepChannels.integer(vf2Contract['vf2/backtrack'].description),
+  'vf2/matches': stepChannels.real(vf2Contract['vf2/matches'].description),
+  'vf2/tried': stepChannels.real(vf2Contract['vf2/tried'].description),
+  'vf2/mapping': stepChannels.int32(vf2Contract['vf2/mapping'].description, 'pattern'),
 }
 
 /**

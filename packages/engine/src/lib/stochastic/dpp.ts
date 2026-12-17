@@ -24,13 +24,17 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../trace/index.ts'
@@ -303,6 +307,30 @@ function dppSteps(
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as DppState,
   }
+}
+
+/** What {@link dppAlgorithm} writes. */
+export interface DppChannels {
+  readonly 'dpp/kept': RealSteps
+  readonly 'dpp/item': RealSteps
+  readonly 'dpp/probability': RealSteps
+  readonly 'dpp/basis': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link dppAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { dppChannels } from 'omai-engine/stochastic'
+ * Object.keys(dppChannels) // => ['dpp/kept', 'dpp/item', 'dpp/probability', 'dpp/basis']
+ * ```
+ */
+export const dppChannels: ChannelTable<DppChannels> = {
+  'dpp/kept': stepChannels.real(dppContract['dpp/kept'].description),
+  'dpp/item': stepChannels.real(dppContract['dpp/item'].description),
+  'dpp/probability': stepChannels.real(dppContract['dpp/probability'].description),
+  'dpp/basis': stepChannels.float64(dppContract['dpp/basis'].description, 'vectors', 'n'),
 }
 
 /**

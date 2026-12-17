@@ -9,11 +9,17 @@ import { bootstrapIndices, foldIn, type Key } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
 import { baldAcquisition, predictiveEntropy } from './active-learning.ts'
@@ -271,6 +277,26 @@ export interface DeepEnsembleState {
   readonly disagreement: number
 }
 
+/** What {@link deepEnsembleAlgorithm} writes. */
+export interface DeepEnsembleChannels {
+  readonly 'member/index': RealSteps
+  readonly 'ensemble/disagreement': RealSteps
+}
+
+/**
+ * The channels of {@link deepEnsembleAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { deepEnsembleChannels } from 'omai-engine/learn'
+ * Object.keys(deepEnsembleChannels) // => ['member/index', 'ensemble/disagreement']
+ * ```
+ */
+export const deepEnsembleChannels: ChannelTable<DeepEnsembleChannels> = {
+  'member/index': stepChannels.real('the members fitted so far'),
+  'ensemble/disagreement': stepChannels.real('mean spread of the members over the evaluation inputs'),
+}
+
 /**
  * Deep ensembles (Lakshminarayanan, Pritzel and Blundell 2017) as a stepped algorithm, one member per step: the same
  * estimator fitted again under its own key (`foldIn(key, m)`), so a stochastic initialisation or training order gives each
@@ -300,7 +326,7 @@ export function deepEnsembleAlgorithm(
   estimator: Estimator,
   data: LearnData,
   options: DeepEnsembleOptions = {},
-): Algorithm<DeepEnsembleState> {
+): Algorithm<DeepEnsembleState, keyof DeepEnsembleChannels> {
   const who = 'deepEnsemble'
   const count = integerOption(options.members ?? 5, 'members', who, 1)
   const baseKey = keyFor(options, who)
@@ -311,8 +337,8 @@ export function deepEnsembleAlgorithm(
     config: { estimator: estimator.name, members: count, bootstrap: options.bootstrap ?? false },
     schema: channels({
       metrics: {
-        'member/index': { description: 'the members fitted so far' },
-        'ensemble/disagreement': { description: 'mean spread of the members over the evaluation inputs' },
+        'member/index': { description: deepEnsembleChannels['member/index'].description },
+        'ensemble/disagreement': { description: deepEnsembleChannels['ensemble/disagreement'].description },
       },
     }),
     init: () => ({ members: [], disagreement: 0 }),
@@ -330,7 +356,9 @@ export function deepEnsembleAlgorithm(
       return { members, disagreement: spread }
     },
     done: (s) => (s.members.length >= count ? 'completed' : undefined),
-    observe: (s) => ({ metrics: { 'member/index': s.members.length, 'ensemble/disagreement': s.disagreement } }),
+    observe: (s): ObservationOf<DeepEnsembleChannels> => ({
+      metrics: { 'member/index': s.members.length, 'ensemble/disagreement': s.disagreement },
+    }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as DeepEnsembleState,
   }
@@ -434,6 +462,32 @@ function unpackPass(out: StochasticPassOutput): {
   return { mean: fromStorage(Float64Array.from(toFlat(t)), [...t.shape], 'float64') }
 }
 
+/** What {@link mcDropoutAlgorithm} writes. */
+export interface McDropoutChannels {
+  readonly 'pass/index': CountSteps
+  readonly 'predictive/convergence': RealSteps
+  readonly 'pass/prediction': TensorSteps<'float64'>
+  readonly 'predictive/mean': TensorSteps<'float64'>
+  readonly 'predictive/variance': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link mcDropoutAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mcDropoutChannels } from 'omai-engine/learn'
+ * Object.keys(mcDropoutChannels).length // => 5
+ * ```
+ */
+export const mcDropoutChannels: ChannelTable<McDropoutChannels> = {
+  'pass/index': stepChannels.integer('stochastic forward pass index'),
+  'predictive/convergence': stepChannels.real('max absolute change in predictive mean', 'lower'),
+  'pass/prediction': stepChannels.float64('prediction of the latest stochastic pass', '...'),
+  'predictive/mean': stepChannels.float64('running predictive mean', '...'),
+  'predictive/variance': stepChannels.float64('running total predictive variance', '...'),
+}
+
 /**
  * Stepped Monte Carlo dropout {@link Algorithm} (Gal and Ghahramani 2016): each step `t` executes one stochastic
  * forward pass with derived key `foldIn(baseKey, t)` and updates the running predictive mean and variance
@@ -456,7 +510,7 @@ function unpackPass(out: StochasticPassOutput): {
 export function mcDropoutAlgorithm(
   forward: (key: Key) => StochasticPassOutput,
   options: McDropoutOptions = {},
-): Algorithm<McDropoutState> {
+): Algorithm<McDropoutState, keyof McDropoutChannels> {
   const passes = integerOption(options.passes ?? 20, 'passes', 'mcDropoutPredict', 1)
   const baseKey = keyFor(options, 'mcDropoutPredict')
   return {
@@ -464,17 +518,17 @@ export function mcDropoutAlgorithm(
     config: { passes, kind: options.kind ?? 'auto' },
     schema: channels({
       metrics: {
-        'pass/index': { description: 'stochastic forward pass index' },
+        'pass/index': { description: mcDropoutChannels['pass/index'].description },
         'predictive/convergence': {
-          description: 'max absolute change in predictive mean',
+          description: mcDropoutChannels['predictive/convergence'].description,
           direction: 'lower',
           quantity: 'change',
         },
       },
       tensors: {
-        'pass/prediction': { role: 'state', description: 'prediction of the latest stochastic pass' },
-        'predictive/mean': { role: 'state', description: 'running predictive mean' },
-        'predictive/variance': { role: 'state', description: 'running total predictive variance' },
+        'pass/prediction': { role: 'state', description: mcDropoutChannels['pass/prediction'].description },
+        'predictive/mean': { role: 'state', description: mcDropoutChannels['predictive/mean'].description },
+        'predictive/variance': { role: 'state', description: mcDropoutChannels['predictive/variance'].description },
       },
     }),
     init: () => ({
@@ -518,7 +572,7 @@ export function mcDropoutAlgorithm(
     },
     // A pass that predicts NaN or an infinity stays in the running sums for good.
     done: (s) => divergedIfNotFinite(s.sum) ?? (s.t >= passes ? 'completed' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<McDropoutChannels> => {
       if (s.t === 0) return { metrics: { 'pass/index': 0, 'predictive/convergence': 0 } }
       const latest = s.samples[s.samples.length - 1] as Tensor<'float64'>
       const n = s.sum.length

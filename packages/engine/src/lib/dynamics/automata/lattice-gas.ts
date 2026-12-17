@@ -11,12 +11,19 @@ import { OmaiError } from '../../base/index.ts'
 import { foldIn } from '../../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   contractSchema,
   defineContract,
   derived,
+  type ObservationOf,
+  type RealSteps,
   scalar,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
 } from '../../trace/index.ts'
 import { codec, draws, mod, positiveInt, unit } from './_core.ts'
 
@@ -220,6 +227,35 @@ export function coarseGrainGas(
   return { density, vx, vy, columns, rows }
 }
 
+/** What {@link latticeGas} writes. */
+export interface LatticeGasChannels {
+  readonly 'lattice/mass': RealSteps
+  readonly 'lattice/occupancy': TensorSteps<'int32'>
+  readonly 'lattice/momentum': TensorSteps<'float64'>
+  readonly 'field/density': TensorSteps<'float64'>
+  readonly 'field/velocity': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link latticeGas}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { latticeGasChannels } from 'omai-engine/dynamics/automata'
+ * Object.keys(latticeGasChannels).length // => 5
+ * ```
+ */
+export const latticeGasChannels: ChannelTable<LatticeGasChannels> = {
+  'lattice/mass': stepChannels.real('particles (conserved)'),
+  'lattice/occupancy': stepChannels.int32('the direction bits of every site', 'height', 'width'),
+  'lattice/momentum': stepChannel('total momentum (conserved without solids)', valueTypes.float64([2])),
+  'field/density': stepChannels.float64('particles per site in each block', 'rows', 'columns'),
+  'field/velocity': stepChannel(
+    'mean velocity of the particles in each block',
+    valueTypes.float64(['rows', 'columns', 2]),
+  ),
+}
+
 /**
  * The log contract of {@link latticeGas}. `field/vorticity` is derived on demand from the coarse-grained velocity.
  *
@@ -244,19 +280,23 @@ export function latticeGasContract(
     'lattice/occupancy': tensor({
       role: 'state',
       shape: ['height', 'width'],
-      description: 'the direction bits of every site',
+      description: latticeGasChannels['lattice/occupancy'].description,
     }),
-    'lattice/mass': scalar({ description: 'particles (conserved)' }),
-    'lattice/momentum': tensor({ role: 'state', shape: [2], description: 'total momentum (conserved without solids)' }),
+    'lattice/mass': scalar({ description: latticeGasChannels['lattice/mass'].description }),
+    'lattice/momentum': tensor({
+      role: 'state',
+      shape: [2],
+      description: latticeGasChannels['lattice/momentum'].description,
+    }),
     'field/density': tensor({
       role: 'state',
       shape: ['rows', 'columns'],
-      description: 'particles per site in each block',
+      description: latticeGasChannels['field/density'].description,
     }),
     'field/velocity': tensor({
       role: 'state',
       shape: ['rows', 'columns', 2],
-      description: 'mean velocity of the particles in each block',
+      description: latticeGasChannels['field/velocity'].description,
     }),
     'field/vorticity': derived<LatticeGasState>({
       description: 'the curl of the coarse-grained velocity (central differences, blocks on a torus)',
@@ -395,7 +435,7 @@ export function latticeGas(options: LatticeGasOptions = {}): Algorithm<LatticeGa
       }
       return { cells: next, time: s.time + 1 }
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<LatticeGasChannels> => {
       const { mass, momentum } = gasMassMomentum(s.cells, model)
       const f = coarseGrainGas(s.cells, width, height, block, model)
       const velocity = new Float64Array(2 * f.vx.length)

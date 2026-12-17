@@ -5,7 +5,17 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TensorChannel, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorChannel,
+  type TensorSteps,
+  type TraceSchema,
+} from '../trace/index.ts'
 import { undefinedPayoffs } from './_payoffs.ts'
 import {
   actionValues,
@@ -45,6 +55,38 @@ export interface NoRegretResult {
   readonly externalRegret: readonly number[]
 }
 
+/** What {@link regretMatchingAlgorithm} and {@link multiplicativeWeightsAlgorithm} write. */
+export interface NoRegretChannels {
+  readonly nashConv: RealSteps
+  readonly externalRegret: RealSteps
+  readonly average0: TensorSteps<'float64'>
+  readonly strategy0: TensorSteps<'float64'>
+  readonly regret0: TensorSteps<'float64'>
+  readonly average1: TensorSteps<'float64'>
+  readonly strategy1: TensorSteps<'float64'>
+  readonly regret1: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link regretMatchingAlgorithm} and {@link multiplicativeWeightsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { noRegretChannels } from 'omai-engine/games'
+ * Object.keys(noRegretChannels).length // => 8
+ * ```
+ */
+export const noRegretChannels: ChannelTable<NoRegretChannels> = {
+  nashConv: stepChannels.real('NashConv of the average strategies', 'lower'),
+  externalRegret: stepChannels.real('largest average external regret of the joint play', 'lower'),
+  average0: stepChannels.float64('the average strategy of player 0', 'actions0'),
+  strategy0: stepChannels.float64('the current strategy of player 0', 'actions0'),
+  regret0: stepChannels.float64('the cumulative regrets of player 0', 'actions0'),
+  average1: stepChannels.float64('the average strategy of player 1', 'actions1'),
+  strategy1: stepChannels.float64('the current strategy of player 1', 'actions1'),
+  regret1: stepChannels.float64('the cumulative regrets of player 1', 'actions1'),
+}
+
 function schemaFor(game: NormalFormGame): TraceSchema {
   const tensors: Record<string, TensorChannel> = {}
   for (const [p, k] of game.shape.entries()) {
@@ -54,8 +96,8 @@ function schemaFor(game: NormalFormGame): TraceSchema {
   }
   return channels({
     metrics: {
-      nashConv: { description: 'NashConv of the average strategies', direction: 'lower' },
-      externalRegret: { description: 'largest average external regret of the joint play', direction: 'lower' },
+      nashConv: { description: noRegretChannels.nashConv.description, direction: 'lower' },
+      externalRegret: { description: noRegretChannels.externalRegret.description, direction: 'lower' },
     },
     tensors,
   })
@@ -187,7 +229,7 @@ export interface RegretMatchingOptions extends GameRunOptions {
 export function regretMatchingAlgorithm(
   game: NormalFormGame,
   options: Omit<RegretMatchingOptions, 'iterations'> = {},
-): Algorithm<NoRegretState> {
+): Algorithm<NoRegretState, keyof NoRegretChannels> {
   const gamma = options.gamma ?? 0
   const plus = options.plus ?? false
   const linear = options.linearAveraging ?? false
@@ -279,7 +321,7 @@ export interface MultiplicativeWeightsOptions extends GameRunOptions {
 export function multiplicativeWeightsAlgorithm(
   game: NormalFormGame,
   options: MultiplicativeWeightsOptions = {},
-): Algorithm<NoRegretState> {
+): Algorithm<NoRegretState, keyof NoRegretChannels> {
   const horizon = options.iterations ?? 1000
   const rates = game.shape.map((k) => options.learningRate ?? Math.sqrt((8 * Math.log(Math.max(2, k))) / horizon))
   const start = startStrategies(game, options.initialStrategies)

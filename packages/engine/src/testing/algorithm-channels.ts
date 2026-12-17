@@ -1,10 +1,13 @@
 /**
  * The checks every plain algorithm with a channel table is held to, one row per algorithm. Its run writes exactly the
  * names of the table, in both directions, and its schema declares the same ones. Every channel reads back with its type.
- * With nothing chosen nothing is recorded or observed, and a caller's tape holds what it held without the table.
+ * With nothing chosen nothing is recorded or observed, and a caller's tape holds what it held without the table. A row
+ * whose algorithm writes some names only on other inputs or configurations gives those runs too: the names are then held
+ * to all the runs together. A name its run event does not list is given by the row, and no other.
  */
 
 import { describe, expect, it } from 'vitest'
+import { OmaiError } from '../lib/base/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -23,22 +26,30 @@ export interface AlgorithmChannelsRow {
   readonly make: () => Algorithm<unknown>
   readonly table: ChannelTable<Record<string, unknown>>
   readonly names: readonly string[]
-  /** The most steps a run takes; the run must write every channel within them. */
+  /** The most steps a run takes; the runs must write every channel within them. */
   readonly maxSteps: number
+  /** The algorithm on other inputs, which write the names the first run does not. */
+  readonly also: readonly (() => Algorithm<unknown>)[]
+  /** Names it writes that its run event does not list: they are declared by the contract of its method alone. */
+  readonly unlisted: readonly string[]
 }
 
 /**
  * A row. The compiler holds the table to the names the algorithm declares.
  *
- * @param make - A fresh algorithm on a small input on which it writes every channel.
+ * @param make - A fresh algorithm on a small input on which it writes its channels.
  * @param table - Its channels.
  * @param maxSteps - The step budget.
+ * @param also - The algorithm on other inputs, for the channels the first does not write.
+ * @param unlisted - The names its run event does not list.
  * @returns The row.
  */
 export function algorithmRow<S, V>(
   make: () => Algorithm<S, keyof V & string>,
   table: ChannelTable<V>,
   maxSteps: number,
+  also: readonly (() => Algorithm<unknown, keyof V & string>)[] = [],
+  unlisted: readonly string[] = [],
 ): AlgorithmChannelsRow {
   return {
     name: make().name,
@@ -46,6 +57,8 @@ export function algorithmRow<S, V>(
     table: table as unknown as ChannelTable<Record<string, unknown>>,
     names: Object.keys(table).sort(),
     maxSteps,
+    also: also as unknown as readonly (() => Algorithm<unknown>)[],
+    unlisted,
   }
 }
 
@@ -59,9 +72,30 @@ function written(run: Run): string[] {
   return [...new Set(names)].sort()
 }
 
-/** A state as data, for comparing two runs: as the algorithm saves it when it does (a queue is not plain data). */
-const saved = (algorithm: Algorithm<unknown>, state: unknown): unknown =>
-  algorithm.serialise?.(state) ?? stateToJson(state)
+/**
+ * A value with its class instances as plain objects and its functions by no identity: two runs make their own closures.
+ */
+const fields = (x: unknown): unknown => {
+  if (typeof x === 'function') return 'a function'
+  if (x === null || typeof x !== 'object' || ArrayBuffer.isView(x)) return x
+  if (Array.isArray(x)) return x.map(fields)
+  if (x instanceof Map || x instanceof Set) return [...x].map(fields)
+  return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, fields(v)]))
+}
+
+/**
+ * A state as data, for comparing two runs: as the algorithm saves it when it does (a queue is not plain data). A state
+ * that holds class instances and is saved by nothing is compared field by field.
+ */
+const saved = (algorithm: Algorithm<unknown>, state: unknown): unknown => {
+  if (algorithm.serialise !== undefined) return algorithm.serialise(state)
+  try {
+    return stateToJson(state)
+  } catch (error) {
+    if (error instanceof OmaiError) return fields(state)
+    throw error
+  }
+}
 
 /**
  * Hold every row to the channels its table lists.
@@ -70,31 +104,39 @@ const saved = (algorithm: Algorithm<unknown>, state: unknown): unknown =>
  */
 export function describeAlgorithmChannels(rows: readonly AlgorithmChannelsRow[]): void {
   describe.each(rows.map((row) => [row.name, row] as const))('the channels of %s', (_name, row) => {
-    const { table, names, maxSteps, make } = row
+    const { table, names, maxSteps, make, also, unlisted } = row
+    /** A written path as the table names it: a name ending in `*` stands for every path under it. */
+    const named = (path: string): string =>
+      names.find((n) => n.endsWith('*') && path.startsWith(n.slice(0, -1))) ?? path
     /** The tape of a run without the table. */
-    const bare = (policy = policies.debug): Recorder => {
+    const bare = (policy = policies.debug, of = make): Recorder => {
       const tape = recorder()
-      runAlgorithm(make(), { maxSteps, tracer: tape, policy })
+      runAlgorithm(of(), { maxSteps, tracer: tape, policy })
       return tape
     }
 
     it('are what a run writes, no more and no fewer, and what its schema declares', () => {
-      const paths = written(bare().run())
+      const paths = [make, ...also].flatMap((of) => written(bare(policies.debug, of).run())).map(named)
       expect({
         'never written': names.filter((n) => !paths.includes(n)),
-        'written and not in the table': paths.filter((p) => !names.includes(p)),
+        'written and not in the table': [...new Set(paths.filter((p) => !names.includes(p)))],
       }).toEqual({ 'never written': [], 'written and not in the table': [] })
-      const { schema } = make()
-      const declared = [schema?.metrics, schema?.tensors, schema?.messages].flatMap((of) => Object.keys(of ?? {}))
-      expect(declared.sort()).toEqual(names)
+      const declared = [make, ...also].flatMap((of) => {
+        const { schema } = of()
+        return [schema?.metrics, schema?.tensors, schema?.messages].flatMap((part) => Object.keys(part ?? {}))
+      })
+      expect([...new Set([...declared, ...unlisted].map(named))].sort()).toEqual(names)
+      expect(unlisted.filter((n) => declared.includes(n))).toEqual([])
     })
 
     it('are all given back with their types', () => {
-      const out = observedRun(make(), table, 'all', { maxSteps })
-      const observed = out.observed as Readonly<Record<string, { readonly values: unknown } | undefined>>
-      expect(Object.keys(observed).sort()).toEqual(names)
-      // Reading checks every value against the declared type.
-      for (const name of names) expect(observed[name]?.values, name).toBeDefined()
+      for (const of of [make, ...also]) {
+        const out = observedRun(of(), table, 'all', { maxSteps })
+        const observed = out.observed as Readonly<Record<string, { readonly values: unknown } | undefined>>
+        expect(Object.keys(observed).sort()).toEqual(names)
+        // Reading checks every value against the declared type.
+        for (const name of names) expect(observed[name]?.values, name).toBeDefined()
+      }
     })
 
     it('leave a run with nothing chosen as it was, with nothing observed', () => {
@@ -134,12 +176,10 @@ export function describeAlgorithmChannels(rows: readonly AlgorithmChannelsRow[])
       const beside = recorder()
       observedRun(make(), table, 'all', { maxSteps, tracer: beside })
       const today = bare(policies.minimal)
-      const metrics = written(today.run())
-      expect(written(beside.run())).toEqual(names)
-      const kept = beside.events.filter(
-        (e) => e.type === 'run' || e.type === 'end' || (e.type === 'metric' && metrics.includes(e.name)),
-      )
-      expect(kept).toEqual(today.events)
+      expect(written(beside.run())).toEqual(written(bare().run()))
+      // The runs, their ends and every metric, those of nested runs included.
+      const kept = (tape: Recorder) => tape.events.filter((e) => ['run', 'end', 'metric'].includes(e.type))
+      expect(kept(beside)).toEqual(kept(today))
     })
   })
 }

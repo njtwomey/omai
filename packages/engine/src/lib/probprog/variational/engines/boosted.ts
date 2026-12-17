@@ -43,7 +43,15 @@ import {
   where,
   zeros,
 } from '../../../tensor/index.ts'
-import { type Algorithm, channels, type StepContext } from '../../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type StepContext,
+  stepChannels,
+} from '../../../trace/index.ts'
 import { potentialEnergy } from '../../density.ts'
 import type { Model } from '../../primitives.ts'
 import { guideRatios } from '../diagnostics/guide-ratios.ts'
@@ -125,6 +133,28 @@ function holding(base: GradientTransformation, masks: Readonly<Record<string, Va
   }
 }
 
+/** What {@link boostedAlgorithm} writes. */
+export interface BoostedRunChannels {
+  readonly elbo: RealSteps
+  readonly weight: RealSteps
+  readonly components: RealSteps
+}
+
+/**
+ * The channels of {@link boostedAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { boostedRunChannels } from 'omai-engine/probprog/variational/engines'
+ * Object.keys(boostedRunChannels) // => ['elbo', 'weight', 'components']
+ * ```
+ */
+export const boostedRunChannels: ChannelTable<BoostedRunChannels> = {
+  elbo: stepChannels.real('estimated ELBO of the mixture after each component', 'higher'),
+  weight: stepChannels.real('the weight of the newest component'),
+  components: stepChannels.real('the components so far'),
+}
+
 /**
  * Boosted variational inference as an algorithm: each step grows the mixture by one component (so a run of `components` steps
  * ends with that many) and reports the ELBO of the mixture so far. The mixture lives on the unconstrained scale of the program's
@@ -147,7 +177,10 @@ function holding(base: GradientTransformation, masks: Readonly<Record<string, Va
  * [r.steps, r.state.components] // => [2, 2]
  * ```
  */
-export function boostedAlgorithm(program: Model, options: BoostedOptions = {}): Algorithm<BoostedState> {
+export function boostedAlgorithm(
+  program: Model,
+  options: BoostedOptions = {},
+): Algorithm<BoostedState, keyof BoostedRunChannels> {
   const total = options.components ?? 3
   const inner = options.inner ?? 400
   const schedule = options.stepSchedule ?? 'learned'
@@ -271,12 +304,12 @@ export function boostedAlgorithm(program: Model, options: BoostedOptions = {}): 
     schema: channels({
       metrics: {
         elbo: {
-          description: 'estimated ELBO of the mixture after each component',
+          description: boostedRunChannels.elbo.description,
           direction: 'higher',
           quantity: 'objective',
         },
-        weight: { description: 'the weight of the newest component' },
-        components: { description: 'the components so far' },
+        weight: { description: boostedRunChannels.weight.description },
+        components: { description: boostedRunChannels.components.description },
       },
     }),
     init: () => ({
@@ -292,7 +325,7 @@ export function boostedAlgorithm(program: Model, options: BoostedOptions = {}): 
     step: (s: BoostedState, ctx: StepContext) => stage(s, ctx.key),
     done: (s) => (s.failure !== null ? 'diverged' : s.components >= total ? 'converged' : undefined),
     reason: (s) => s.failure ?? `all ${total} components were fitted`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<BoostedRunChannels> => ({
       metrics:
         s.elbos === null
           ? {}

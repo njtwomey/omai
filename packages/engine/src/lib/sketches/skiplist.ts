@@ -7,7 +7,17 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Key, uniformStream } from '../random/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+} from '../trace/index.ts'
 
 /** Configuration of {@link skipList}. */
 export interface SkipListOptions<K = number> {
@@ -277,6 +287,28 @@ function searchComparisons(keys: readonly number[], heights: readonly number[], 
   return comparisons
 }
 
+/** What {@link skipListAlgorithm} writes. */
+export interface SkipListChannels {
+  readonly size: RealSteps
+  readonly height: RealSteps
+  readonly comparisons: CountSteps
+}
+
+/**
+ * The channels of {@link skipListAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { skipListChannels } from 'omai-engine/sketches'
+ * Object.keys(skipListChannels) // => ['size', 'height', 'comparisons']
+ * ```
+ */
+export const skipListChannels: ChannelTable<SkipListChannels> = {
+  size: stepChannels.real('keys stored'),
+  height: stepChannels.real('the tallest tower'),
+  comparisons: stepChannels.integer('key comparisons the search for the inserted key took'),
+}
+
 /**
  * Skip list construction as an algorithm, one key per step: the step searches for the key (logging the comparisons),
  * draws its tower height from the step's key, and inserts it. The comparisons stay near `log_2(n) / p` however the keys
@@ -295,7 +327,7 @@ function searchComparisons(keys: readonly number[], heights: readonly number[], 
  * res.state.keys // => [10, 20, 30, 40]
  * ```
  */
-export function skipListAlgorithm(options: SkipListAlgorithmOptions): Algorithm<SkipListState> {
+export function skipListAlgorithm(options: SkipListAlgorithmOptions): Algorithm<SkipListState, keyof SkipListChannels> {
   const p = options.p ?? 0.5
   const maxLevel = options.maxLevel ?? 16
   if (!(p > 0 && p < 1)) throw new OmaiError('value', `skipListAlgorithm: p must lie in (0, 1), got ${p}`)
@@ -308,9 +340,9 @@ export function skipListAlgorithm(options: SkipListAlgorithmOptions): Algorithm<
     config: { p, maxLevel, keys: keys.length },
     schema: channels({
       metrics: {
-        size: { description: 'keys stored' },
-        height: { description: 'the tallest tower' },
-        comparisons: { description: 'key comparisons the search for the inserted key took' },
+        size: { description: skipListChannels.size.description },
+        height: { description: skipListChannels.height.description },
+        comparisons: { description: skipListChannels.comparisons.description },
       },
     }),
     init: () => ({ keys: [], heights: [], inserted: 0, comparisons: 0 }),
@@ -333,7 +365,7 @@ export function skipListAlgorithm(options: SkipListAlgorithmOptions): Algorithm<
     },
     done: (s) => (s.inserted >= keys.length ? 'completed' : undefined),
     reason: () => `every key has been inserted (${keys.length})`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<SkipListChannels> => ({
       metrics: {
         size: s.keys.length,
         height: s.heights.reduce((m, h) => Math.max(m, h), 0),

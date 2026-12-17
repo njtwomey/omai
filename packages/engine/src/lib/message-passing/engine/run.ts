@@ -11,12 +11,20 @@
 import type { Json } from '../../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
+  type RealSteps,
   type RunStatus,
+  type Stepped,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
   toleranceStop,
+  valueTypes,
 } from '../../trace/index.ts'
+import type { EdgeMessage, NonConvergence } from '../algorithms/alpha.ts'
 import { assertDamping } from '../core/_messages.ts'
 import { ParameterError } from '../core/errors.ts'
 import type { CompiledGraph } from '../core/graph.ts'
@@ -44,6 +52,61 @@ function configOf(s: EngineSettings): Json {
     restarts: s.restarts ?? 0,
     ...(s.warmup === undefined || s.warmup === 0 ? {} : { warmup: s.warmup }),
   }
+}
+
+/** What {@link messagePassingAlgorithm} writes. */
+export interface MessagePassingChannels {
+  readonly change: RealSteps
+  readonly sweeps: RealSteps
+  readonly updates: CountSteps
+  readonly improper: CountSteps
+  readonly skipped: CountSteps
+  readonly damped: CountSteps
+  readonly reset: CountSteps
+  readonly unresolved: CountSteps
+  readonly restarts: RealSteps
+  readonly evidence: RealSteps
+  readonly message: Stepped<readonly EdgeMessage[]>
+  readonly marginals: Stepped<readonly Json[]>
+  readonly verdict: Stepped<readonly NonConvergence[]>
+}
+
+/**
+ * The channels of {@link messagePassingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { messagePassingChannels } from 'omai-engine/message-passing/engine'
+ * Object.keys(messagePassingChannels).length // => 13
+ * ```
+ */
+export const messagePassingChannels: ChannelTable<MessagePassingChannels> = {
+  change: stepChannels.real('the largest change of a belief over the last completed sweep', 'lower'),
+  sweeps: stepChannels.real('completed sweeps'),
+  updates: stepChannels.integer('messages sent so far'),
+  improper: stepChannels.integer('updates that would have made a belief improper, or failed'),
+  skipped: stepChannels.integer('updates dropped by the improper policy'),
+  damped: stepChannels.integer('updates shortened until the belief stayed proper'),
+  reset: stepChannels.integer('messages reset to flat'),
+  unresolved: stepChannels.integer(
+    'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
+  ),
+  restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
+  evidence: stepChannels.real('the EP (or Bethe) estimate of the log evidence', 'higher'),
+  message: stepChannel(
+    'a message from a factor to a variable (ids: the factor id and the variable name)',
+    valueTypes.record({
+      factor: valueTypes.integer(),
+      variable: valueTypes.text(),
+      operator: valueTypes.text(),
+      eta: valueTypes.list(valueTypes.real()),
+    }),
+  ),
+  marginals: stepChannel('the current marginal of every variable, by variable id', valueTypes.json()),
+  verdict: stepChannel(
+    'why a run that has ended did not converge (stalled, degenerate, diverged, completed)',
+    valueTypes.record({ status: valueTypes.text(), reason: valueTypes.text() }),
+  ),
 }
 
 /**
@@ -77,7 +140,10 @@ function configOf(s: EngineSettings): Json {
  * runAlgorithm(alg, { maxSteps: 10 }).status // => 'converged'
  * ```
  */
-export function messagePassingAlgorithm(g: CompiledGraph, settings: EngineSettings): Algorithm<MpState> {
+export function messagePassingAlgorithm(
+  g: CompiledGraph,
+  settings: EngineSettings,
+): Algorithm<MpState, keyof MessagePassingChannels> {
   assertDamping(settings.damping, 'message passing')
   if (g.edges.length === 0) throw new ParameterError('message passing: the graph has no edge to send a message on')
   const plan: Plan = planOf(g, settings.schedule, settings.granularity, settings.order)
@@ -146,21 +212,20 @@ export function messagePassingAlgorithm(g: CompiledGraph, settings: EngineSettin
     schema: channels({
       metrics: {
         change: {
-          description: 'the largest change of a belief over the last completed sweep',
+          description: messagePassingChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
-        sweeps: { description: 'completed sweeps' },
-        updates: { description: 'messages sent so far' },
-        improper: { description: 'updates that would have made a belief improper, or failed' },
-        skipped: { description: 'updates dropped by the improper policy' },
-        damped: { description: 'updates shortened until the belief stayed proper' },
-        reset: { description: 'messages reset to flat' },
+        sweeps: { description: messagePassingChannels.sweeps.description },
+        updates: { description: messagePassingChannels.updates.description },
+        improper: { description: messagePassingChannels.improper.description },
+        skipped: { description: messagePassingChannels.skipped.description },
+        damped: { description: messagePassingChannels.damped.description },
+        reset: { description: messagePassingChannels.reset.description },
         unresolved: {
-          description:
-            'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
+          description: messagePassingChannels.unresolved.description,
         },
-        restarts: { description: 'automatic restarts from the start messages with a stronger damping' },
+        restarts: { description: messagePassingChannels.restarts.description },
         [evidenceName]: {
           description:
             evidenceName === 'elbo' ? 'the variational lower bound' : 'the EP (or Bethe) estimate of the log evidence',
@@ -170,10 +235,10 @@ export function messagePassingAlgorithm(g: CompiledGraph, settings: EngineSettin
         },
       },
       messages: {
-        message: { description: 'a message from a factor to a variable (ids: the factor id and the variable name)' },
-        marginals: { description: 'the current marginal of every variable, by variable id' },
+        message: { description: messagePassingChannels.message.description },
+        marginals: { description: messagePassingChannels.marginals.description },
         verdict: {
-          description: 'why a run that has ended did not converge (stalled, degenerate, diverged, completed)',
+          description: messagePassingChannels.verdict.description,
         },
       },
       frames: true,

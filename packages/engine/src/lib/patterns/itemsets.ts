@@ -7,7 +7,21 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 
 /** A basket: the integer ids of the items in it (order and repeats do not matter). */
 export type Transaction = readonly number[]
@@ -162,13 +176,39 @@ export interface AprioriState {
   readonly done: boolean
 }
 
+/** What {@link aprioriAlgorithm} writes. */
+export interface AprioriChannels {
+  readonly k: CountSteps
+  readonly candidates: CountSteps
+  readonly frequent: CountSteps
+  readonly pruned: CountSteps
+  readonly total: CountSteps
+}
+
+/**
+ * The channels of {@link aprioriAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { aprioriChannels } from 'omai-engine/patterns'
+ * Object.keys(aprioriChannels) // => ['k', 'candidates', 'frequent', 'pruned', 'total']
+ * ```
+ */
+export const aprioriChannels: ChannelTable<AprioriChannels> = {
+  k: stepChannels.integer('the size of the itemsets counted at this level'),
+  candidates: stepChannels.integer('candidates counted after joining and pruning'),
+  frequent: stepChannels.integer('frequent itemsets at this level'),
+  pruned: stepChannels.integer('candidates removed because a subset was infrequent'),
+  total: stepChannels.integer('frequent itemsets so far'),
+}
+
 const APRIORI_SCHEMA: TraceSchema = channels({
   metrics: {
-    k: { description: 'the size of the itemsets counted at this level' },
-    candidates: { description: 'candidates counted after joining and pruning' },
-    frequent: { description: 'frequent itemsets at this level' },
-    pruned: { description: 'candidates removed because a subset was infrequent' },
-    total: { description: 'frequent itemsets so far' },
+    k: { description: aprioriChannels.k.description },
+    candidates: { description: aprioriChannels.candidates.description },
+    frequent: { description: aprioriChannels.frequent.description },
+    pruned: { description: aprioriChannels.pruned.description },
+    total: { description: aprioriChannels.total.description },
   },
 })
 
@@ -235,7 +275,7 @@ function countCandidates(tx: readonly (readonly number[])[], candidates: readonl
 export function aprioriAlgorithm(
   transactions: readonly Transaction[],
   options: ItemsetOptions,
-): Algorithm<AprioriState> {
+): Algorithm<AprioriState, keyof AprioriChannels> {
   const tx = normaliseTransactions(transactions)
   const need = minCount(tx.length, options.minSupport)
   const maxLength = options.maxLength ?? Number.POSITIVE_INFINITY
@@ -278,7 +318,7 @@ export function aprioriAlgorithm(
     done: (s) => (s.done ? 'converged' : undefined),
     reason: (s) =>
       s.level.length === 0 ? `no itemset of size ${s.k} is frequent` : `the largest size asked for (${s.k}) is counted`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<AprioriChannels> => ({
       metrics: {
         k: s.k,
         candidates: s.candidates,
@@ -428,15 +468,50 @@ function mineTree(
   return { found, tasks }
 }
 
+/** One record of the `mine` channel. */
+export type MinedTree = { readonly suffix: readonly number[]; readonly nodes: number }
+
+/** What {@link fpGrowthAlgorithm} writes. */
+export interface FpGrowthChannels {
+  readonly nodes: CountSteps
+  readonly inserted: RealSteps
+  readonly frequent: CountSteps
+  readonly pending: RealSteps
+  readonly mine: Stepped<readonly MinedTree[]>
+}
+
+/**
+ * The channels of {@link fpGrowthAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fpGrowthChannels } from 'omai-engine/patterns'
+ * Object.keys(fpGrowthChannels) // => ['nodes', 'inserted', 'frequent', 'pending', 'mine']
+ * ```
+ */
+export const fpGrowthChannels: ChannelTable<FpGrowthChannels> = {
+  nodes: stepChannels.integer('nodes in the tree being built or the conditional tree being mined'),
+  inserted: stepChannels.real('transactions inserted into the full tree'),
+  frequent: stepChannels.integer('frequent itemsets found so far'),
+  pending: stepChannels.real('conditional pattern bases waiting to be mined'),
+  mine: stepChannel(
+    'a conditional tree mined',
+    valueTypes.record({ suffix: valueTypes.list(valueTypes.integer()), nodes: valueTypes.integer() }),
+  ),
+}
+
 const FP_SCHEMA: TraceSchema = channels({
   metrics: {
-    nodes: { description: 'nodes in the tree being built or the conditional tree being mined' },
-    inserted: { description: 'transactions inserted into the full tree' },
-    frequent: { description: 'frequent itemsets found so far' },
-    pending: { description: 'conditional pattern bases waiting to be mined' },
+    nodes: { description: fpGrowthChannels.nodes.description },
+    inserted: { description: fpGrowthChannels.inserted.description },
+    frequent: { description: fpGrowthChannels.frequent.description },
+    pending: { description: fpGrowthChannels.pending.description },
   },
   messages: {
-    mine: { description: 'a conditional tree mined', payload: { suffix: 'the suffix items', nodes: 'tree size' } },
+    mine: {
+      description: fpGrowthChannels.mine.description,
+      payload: { suffix: 'the suffix items', nodes: 'tree size' },
+    },
   },
 })
 
@@ -460,7 +535,7 @@ const FP_SCHEMA: TraceSchema = channels({
 export function fpGrowthAlgorithm(
   transactions: readonly Transaction[],
   options: ItemsetOptions,
-): Algorithm<FpGrowthState> {
+): Algorithm<FpGrowthState, keyof FpGrowthChannels> {
   const tx = normaliseTransactions(transactions)
   const need = minCount(tx.length, options.minSupport)
   const maxLength = options.maxLength ?? Number.POSITIVE_INFINITY
@@ -537,7 +612,7 @@ export function fpGrowthAlgorithm(
     },
     done: (s) => (s.phase === 'done' ? 'converged' : undefined),
     reason: () => 'every conditional tree is mined',
-    observe: (s) => ({
+    observe: (s): ObservationOf<FpGrowthChannels> => ({
       metrics: { nodes: s.treeSize, inserted: s.next, frequent: s.frequent.length, pending: s.tasks.length },
       messages:
         s.phase === 'mine' || (s.phase === 'done' && s.rootMined)
@@ -610,13 +685,40 @@ function intersectSorted(a: readonly number[], b: readonly number[]): number[] {
   return out
 }
 
+/** One record of the `expand` channel. */
+export type ExpandedClass = { readonly prefix: readonly number[] }
+
+/** What {@link eclatAlgorithm} writes. */
+export interface EclatChannels {
+  readonly pending: RealSteps
+  readonly frequent: CountSteps
+  readonly intersections: RealSteps
+  readonly expand: Stepped<readonly ExpandedClass[]>
+}
+
+/**
+ * The channels of {@link eclatAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { eclatChannels } from 'omai-engine/patterns'
+ * Object.keys(eclatChannels) // => ['pending', 'frequent', 'intersections', 'expand']
+ * ```
+ */
+export const eclatChannels: ChannelTable<EclatChannels> = {
+  pending: stepChannels.real('prefix classes waiting to be expanded'),
+  frequent: stepChannels.integer('frequent itemsets found so far'),
+  intersections: stepChannels.real('tid-list intersections in this step'),
+  expand: stepChannel('a prefix class expanded', valueTypes.record({ prefix: valueTypes.list(valueTypes.integer()) })),
+}
+
 const ECLAT_SCHEMA: TraceSchema = channels({
   metrics: {
-    pending: { description: 'prefix classes waiting to be expanded' },
-    frequent: { description: 'frequent itemsets found so far' },
-    intersections: { description: 'tid-list intersections in this step' },
+    pending: { description: eclatChannels.pending.description },
+    frequent: { description: eclatChannels.frequent.description },
+    intersections: { description: eclatChannels.intersections.description },
   },
-  messages: { expand: { description: 'a prefix class expanded', payload: { prefix: 'the prefix items' } } },
+  messages: { expand: { description: eclatChannels.expand.description, payload: { prefix: 'the prefix items' } } },
 })
 
 /**
@@ -635,7 +737,10 @@ const ECLAT_SCHEMA: TraceSchema = channels({
  * eclatAlgorithm([[0, 1], [0, 1]], { minSupport: 0.5 }).name // => 'eclat'
  * ```
  */
-export function eclatAlgorithm(transactions: readonly Transaction[], options: ItemsetOptions): Algorithm<EclatState> {
+export function eclatAlgorithm(
+  transactions: readonly Transaction[],
+  options: ItemsetOptions,
+): Algorithm<EclatState, keyof EclatChannels> {
   const tx = normaliseTransactions(transactions)
   const need = minCount(tx.length, options.minSupport)
   const maxLength = options.maxLength ?? Number.POSITIVE_INFINITY
@@ -694,7 +799,7 @@ export function eclatAlgorithm(transactions: readonly Transaction[], options: It
     },
     done: (s) => (s.started && s.stack.length === 0 ? 'converged' : undefined),
     reason: () => 'every prefix class is expanded',
-    observe: (s) => ({
+    observe: (s): ObservationOf<EclatChannels> => ({
       metrics: { pending: s.stack.length, frequent: s.frequent.length, intersections: s.intersections },
       messages: s.started ? [{ kind: 'expand', payload: { prefix: [...s.prefix] } }] : [],
     }),

@@ -20,6 +20,7 @@ import {
   type SpaceValue,
 } from '../space/index.ts'
 import type { Algorithm } from '../trace/index.ts'
+import { type ChannelTable, type CountSteps, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import {
   adaptiveRejectionAlgorithm,
   type RejectionBaseState,
@@ -154,6 +155,40 @@ export const rejectionSamplers: OptionTable<RejectionSampler, RejectionSamplerPr
   },
 )
 
+/** What {@link rejectionSampler} writes. */
+export interface RejectionSamplerChannels {
+  readonly 'reject/accepted': CountSteps
+  readonly 'reject/count': RealSteps
+  readonly 'reject/rate': RealSteps
+  readonly 'reject/log-ratio': RealSteps
+  readonly 'reject/threshold': RealSteps
+  readonly 'reject/squeezed': CountSteps
+  readonly 'reject/evaluations': RealSteps
+  readonly 'reject/proposal': TensorSteps<'float64'>
+  readonly 'reject/envelope': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link rejectionSampler}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { rejectionSamplerChannels } from 'omai-engine/sampling'
+ * Object.keys(rejectionSamplerChannels).length // => 9
+ * ```
+ */
+export const rejectionSamplerChannels: ChannelTable<RejectionSamplerChannels> = {
+  'reject/accepted': stepChannels.integer('1 when the proposal was accepted, 0 when rejected'),
+  'reject/count': stepChannels.real('draws accepted so far', 'higher'),
+  'reject/rate': stepChannels.real('accepted / proposed so far'),
+  'reject/log-ratio': stepChannels.real('log of the target over the envelope at the proposal'),
+  'reject/threshold': stepChannels.real('the log of the uniform the ratio is compared with'),
+  'reject/squeezed': stepChannels.integer('1 when the squeeze accepted without evaluating the target (adaptive)'),
+  'reject/evaluations': stepChannels.real('target evaluations so far (adaptive)'),
+  'reject/proposal': stepChannels.float64('the proposed point', 'dim'),
+  'reject/envelope': stepChannels.float64('the abscissae of the hull (adaptive)', 'abscissae'),
+}
+
 /**
  * The steppable algorithm a configuration of the `rejectionSamplers` slot builds for a problem.
  *
@@ -173,6 +208,6 @@ export const rejectionSamplers: OptionTable<RejectionSampler, RejectionSamplerPr
 export function rejectionSampler(
   config: SpaceValue,
   problem: RejectionProblem,
-): Algorithm<RejectionBaseState, RejectionPath> {
+): Algorithm<RejectionBaseState, keyof RejectionSamplerChannels> {
   return rejectionSamplers.make(config)(problem)
 }

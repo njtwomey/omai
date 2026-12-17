@@ -21,7 +21,17 @@ import {
   type TensorLike,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { asTimes, divergedState, observable, positiveInteger, stepsOf, type TimesLike } from './_shared.ts'
 
 export type { TimesLike } from './_shared.ts'
@@ -99,6 +109,28 @@ export function timeGrid(t1: number, steps: number, t0 = 0): Float64Array {
   return Float64Array.from({ length: steps + 1 }, (_, i) => (i === steps ? t1 : t0 + i * h))
 }
 
+/** What {@link pathAlgorithm} writes. */
+export interface PathChannels {
+  readonly t: RealSteps
+  readonly mean: RealSteps
+  readonly state: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link pathAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pathChannels } from 'omai-engine/stochastic'
+ * Object.keys(pathChannels) // => ['t', 'mean', 'state']
+ * ```
+ */
+export const pathChannels: ChannelTable<PathChannels> = {
+  t: stepChannels.real('the time reached'),
+  mean: stepChannels.real('the mean of the state over paths and coordinates'),
+  state: stepChannels.float64('the state of every path', 'paths'),
+}
+
 /**
  * A path simulation as a traced {@link Algorithm}: one step per grid interval, each drawing its noise from the step
  * key. Observations record the time, the mean of the state over paths and the state itself.
@@ -114,7 +146,7 @@ export function timeGrid(t1: number, steps: number, t0 = 0): Float64Array {
  * pathAlgorithm({ name: 'drift', times: [0, 1, 2], x0: [0], step: (x, c) => add(x, c.dt) }).name // => 'drift'
  * ```
  */
-export function pathAlgorithm(spec: PathSpec): Algorithm<PathState> {
+export function pathAlgorithm(spec: PathSpec): Algorithm<PathState, keyof PathChannels> {
   const times = asTimes(spec.times, spec.name)
   const dts = stepsOf(times)
   const x0 = asTensor(spec.x0)
@@ -123,10 +155,10 @@ export function pathAlgorithm(spec: PathSpec): Algorithm<PathState> {
     config: spec.config ?? { steps: dts.length },
     schema: channels({
       metrics: {
-        t: { description: 'the time reached' },
-        mean: { description: 'the mean of the state over paths and coordinates' },
+        t: { description: pathChannels.t.description },
+        mean: { description: pathChannels.mean.description },
       },
-      tensors: { state: { role: 'state', description: 'the state of every path', shape: [...x0.shape] } },
+      tensors: { state: { role: 'state', description: pathChannels.state.description, shape: [...x0.shape] } },
     }),
     init: () => ({ i: 0, x: x0, history: { item: x0, previous: undefined } }),
     step: (s, ctx) => {
@@ -137,7 +169,7 @@ export function pathAlgorithm(spec: PathSpec): Algorithm<PathState> {
     done: (s) => (s.i >= dts.length ? (divergedState(s.x) ?? 'completed') : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a path left the finite numbers' : 'the end of the time grid was reached',
-    observe: (s) => {
+    observe: (s): ObservationOf<PathChannels> => {
       const value = isTraced(s.x) ? primalOf(s.x) : s.x
       const shown = observable(s.x)
       return {

@@ -44,10 +44,14 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
 } from '../trace/index.ts'
 import { solverFitSchema } from './_schema.ts'
@@ -492,6 +496,32 @@ export const dilpContract: Contract<unknown, DilpPath> = defineContract({
   }),
 })
 
+/** What {@link diffIlpAlgorithm} writes. */
+export interface DiffIlpChannels {
+  readonly 'solver/objective': RealSteps
+  readonly 'solver/gradNorm': RealSteps
+  readonly 'solver/step': RealSteps
+  readonly 'dilp/accuracy': RealSteps
+  readonly 'dilp/probabilities': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link diffIlpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { diffIlpChannels } from 'omai-engine/logic'
+ * Object.keys(diffIlpChannels).length // => 5
+ * ```
+ */
+export const diffIlpChannels: ChannelTable<DiffIlpChannels> = {
+  'solver/objective': stepChannels.real(solverContract['solver/objective'].description, 'lower'),
+  'solver/gradNorm': stepChannels.real(solverContract['solver/gradNorm'].description, 'lower'),
+  'solver/step': stepChannels.real(solverContract['solver/step'].description),
+  'dilp/accuracy': stepChannels.real(dilpContract['dilp/accuracy'].description, 'higher'),
+  'dilp/probabilities': stepChannels.float64(dilpContract['dilp/probabilities'].description, 'weights'),
+}
+
 /**
  * Learn a program as a traced algorithm over the solver slot: the cross-entropy of the examples minimised by any solver
  * of `smoothSolvers` (L-BFGS by default), logging the clause weights and the accuracy of the program extracted at each
@@ -522,7 +552,7 @@ export function diffIlpAlgorithm(
     readonly key?: Key
     readonly start?: readonly number[]
   } = {},
-): Algorithm<unknown, DilpPath> {
+): Algorithm<unknown, keyof DiffIlpChannels> {
   const problem = ilp.problem(options.l2 === undefined ? {} : { l2: options.l2 })
   const solver = options.solver ?? smoothSolverConfig({ kind: 'lbfgs', gradTol: 1e-7 })
   const inner = loggedSolver<'dilp/probabilities' | 'dilp/accuracy'>(

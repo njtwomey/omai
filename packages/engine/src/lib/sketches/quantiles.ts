@@ -10,14 +10,18 @@ import { type Key, uniformStream } from '../random/index.ts'
 import { type P2State, p2Estimate, p2Push, p2Quantile } from '../stats/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   contractSchema,
   defineContract,
   numberFromJson,
   numberToJson,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
 } from '../trace/index.ts'
 
@@ -585,6 +589,30 @@ export interface QuantileStreamOptions {
 }
 
 const DEFAULT_QUANTILES: readonly number[] = [0.25, 0.5, 0.75]
+
+/** What {@link gkSummaryAlgorithm}, {@link kllSketchAlgorithm} and {@link p2Algorithm} write. */
+export interface GkChannels {
+  readonly 'sketch/size': RealSteps
+  readonly 'sketch/compress': RealSteps
+  readonly 'sketch/error': RealSteps
+  readonly 'sketch/quantile': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link gkSummaryAlgorithm}, {@link kllSketchAlgorithm} and {@link p2Algorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gkChannels } from 'omai-engine/sketches'
+ * Object.keys(gkChannels) // => ['sketch/size', 'sketch/compress', 'sketch/error', 'sketch/quantile']
+ * ```
+ */
+export const gkChannels: ChannelTable<GkChannels> = {
+  'sketch/size': stepChannels.real(quantileSketchContract['sketch/size'].description),
+  'sketch/compress': stepChannels.real(quantileSketchContract['sketch/compress'].description),
+  'sketch/error': stepChannels.real(quantileSketchContract['sketch/error'].description, 'lower'),
+  'sketch/quantile': stepChannels.float64(quantileSketchContract['sketch/quantile'].description, 'quantiles'),
+}
 
 /**
  * Greenwald-Khanna as a stepped algorithm, one value of the stream per step: insert it with its rank slack, and every

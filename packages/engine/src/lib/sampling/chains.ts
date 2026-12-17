@@ -11,12 +11,18 @@ import { foldIn, type Key, split as splitKey, uniform } from '../random/index.ts
 import { asTensor, fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   divergedIfNotFinite,
   nullTracer,
+  type ObservationOf,
+  type RealSteps,
   type RunHandle,
   runAlgorithm,
   startRun,
+  stepChannels,
+  type TensorSteps,
   type TracePolicy,
   type Tracer,
   type TraceSchema,
@@ -116,6 +122,40 @@ const STAT_NAMES = [
 /** The names of the per-draw sampler statistics a {@link Chains} value can hold. */
 export type SamplerStat = (typeof STAT_NAMES)[number]
 
+/** What {@link samplerAlgorithm} writes. */
+export interface SamplerChannels {
+  readonly logDensity: RealSteps
+  readonly acceptanceRate: RealSteps
+  readonly accepted: CountSteps
+  readonly divergent: CountSteps
+  readonly treeDepth: CountSteps
+  readonly numSteps: CountSteps
+  readonly energy: RealSteps
+  readonly stepSize: RealSteps
+  readonly position: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link samplerAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { samplerChannels } from 'omai-engine/sampling'
+ * Object.keys(samplerChannels).length // => 9
+ * ```
+ */
+export const samplerChannels: ChannelTable<SamplerChannels> = {
+  logDensity: stepChannels.real('log density at the current position'),
+  acceptanceRate: stepChannels.real('Metropolis acceptance probability of the transition', 'higher'),
+  accepted: stepChannels.integer('1 when the proposal was accepted'),
+  divergent: stepChannels.integer('1 when the trajectory diverged', 'lower'),
+  treeDepth: stepChannels.integer('depth of the NUTS tree'),
+  numSteps: stepChannels.integer('number of integrator steps in the transition'),
+  energy: stepChannels.real('Hamiltonian at the new state'),
+  stepSize: stepChannels.real('integrator or proposal step size'),
+  position: stepChannels.float64('the current position', 'dims'),
+}
+
 /**
  * The trace channels of a sampler with `dim` coordinates: per-iteration log density, acceptance, divergences, tree
  * depth, integration steps, energy and step size, and the position.
@@ -132,16 +172,16 @@ export type SamplerStat = (typeof STAT_NAMES)[number]
 export function samplerSchema(dim: number): TraceSchema {
   return channels({
     metrics: {
-      logDensity: { description: 'log density at the current position' },
-      acceptanceRate: { description: 'Metropolis acceptance probability of the transition', direction: 'higher' },
-      accepted: { description: '1 when the proposal was accepted' },
-      divergent: { description: '1 when the trajectory diverged', direction: 'lower' },
-      treeDepth: { description: 'depth of the NUTS tree' },
-      numSteps: { description: 'number of integrator steps in the transition' },
-      energy: { description: 'Hamiltonian at the new state' },
-      stepSize: { description: 'integrator or proposal step size', quantity: 'step' },
+      logDensity: { description: samplerChannels.logDensity.description },
+      acceptanceRate: { description: samplerChannels.acceptanceRate.description, direction: 'higher' },
+      accepted: { description: samplerChannels.accepted.description },
+      divergent: { description: samplerChannels.divergent.description, direction: 'lower' },
+      treeDepth: { description: samplerChannels.treeDepth.description },
+      numSteps: { description: samplerChannels.numSteps.description },
+      energy: { description: samplerChannels.energy.description },
+      stepSize: { description: samplerChannels.stepSize.description, quantity: 'step' },
     },
-    tensors: { position: { role: 'state', description: 'the current position', shape: [dim] } },
+    tensors: { position: { role: 'state', description: samplerChannels.position.description, shape: [dim] } },
   })
 }
 
@@ -183,7 +223,7 @@ export function samplerAlgorithm<S extends MCMCState>(
   kernel: MCMCKernel<S>,
   position: ArrayLike<number>,
   options: { readonly name?: string } = {},
-): Algorithm<SamplerStep<S>> {
+): Algorithm<SamplerStep<S>, keyof SamplerChannels> {
   return {
     name: options.name ?? kernel.name,
     config: kernel.config,
@@ -192,7 +232,7 @@ export function samplerAlgorithm<S extends MCMCState>(
     step: (s, ctx) => kernel.step(ctx.key, s.state),
     done: (s) => divergedIfNotFinite(s.state.position),
     reason: (_s, _t, status) => (status === 'diverged' ? 'the position is not finite' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<SamplerChannels> => {
       // A kernel with no target (stochastic gradients) has no log density to report.
       const { logDensity, ...rest } = infoMetrics(s.info, s.state.logDensity)
       return {

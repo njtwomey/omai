@@ -12,13 +12,20 @@ import { brentq } from '../../numerics/roots/index.ts'
 import { add, div, item, tensor as makeTensor, mul, sliceAxis, sqrt, stack, sub, sum } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
   event,
+  type RealSteps,
+  type Stepped,
   scalar,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
   withContract,
 } from '../../trace/index.ts'
 import { type FlowState, flowAlgorithm } from '../ode/flow.ts'
@@ -238,6 +245,39 @@ export interface RayOptions {
   readonly startRadius?: number
   /** The most steps to take (default 20000). */
   readonly maxSteps?: number
+}
+
+/** One record of the `ray/captured` channel. */
+export type RayCapture = { readonly phi: number }
+
+/** What {@link lightRayAlgorithm} writes. */
+export interface LightRayChannels {
+  readonly 'ray/impactParameter': RealSteps
+  readonly 'ray/phi': RealSteps
+  readonly 'ray/radius': RealSteps
+  readonly 'ray/deflection': RealSteps
+  readonly 'ray/weakField': RealSteps
+  readonly 'ray/position': TensorSteps<'float64'>
+  readonly 'ray/captured': Stepped<readonly RayCapture[]>
+}
+
+/**
+ * The channels of {@link lightRayAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lightRayChannels } from 'omai-engine/dynamics/celestial'
+ * Object.keys(lightRayChannels).length // => 7
+ * ```
+ */
+export const lightRayChannels: ChannelTable<LightRayChannels> = {
+  'ray/impactParameter': stepChannels.real(rayContract['ray/impactParameter'].description),
+  'ray/phi': stepChannels.real(rayContract['ray/phi'].description),
+  'ray/radius': stepChannels.real(rayContract['ray/radius'].description),
+  'ray/deflection': stepChannels.real(rayContract['ray/deflection'].description),
+  'ray/weakField': stepChannels.real(rayContract['ray/weakField'].description),
+  'ray/position': stepChannel(rayContract['ray/position'].description, valueTypes.float64([2])),
+  'ray/captured': stepChannel(rayContract['ray/captured'].description, valueTypes.record({ phi: valueTypes.real() })),
 }
 
 /**

@@ -10,12 +10,21 @@ import { OmaiError } from '../../base/index.ts'
 import { foldIn, permutation } from '../../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   contractSchema,
   defineContract,
   event,
+  type ObservationOf,
+  type RealSteps,
+  type Stepped,
   scalar,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
 } from '../../trace/index.ts'
 import { codec, draws, mod, positiveInt, unit } from './_core.ts'
 
@@ -131,6 +140,38 @@ function neighbourhood(
   return { same, occupied }
 }
 
+/** One record of the `city/settled` channel. */
+export type CitySettled = { readonly round: number }
+
+/** What {@link schelling} writes. */
+export interface SchellingChannels {
+  readonly 'city/unhappy': CountSteps
+  readonly 'city/moved': CountSteps
+  readonly 'city/segregation': RealSteps
+  readonly 'city/board': TensorSteps<'int32'>
+  readonly 'city/settled': Stepped<readonly CitySettled[]>
+}
+
+/**
+ * The channels of {@link schelling}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { schellingChannels } from 'omai-engine/dynamics/automata'
+ * Object.keys(schellingChannels).length // => 5
+ * ```
+ */
+export const schellingChannels: ChannelTable<SchellingChannels> = {
+  'city/unhappy': stepChannels.integer(schellingContract['city/unhappy'].description),
+  'city/moved': stepChannels.integer(schellingContract['city/moved'].description),
+  'city/segregation': stepChannels.real(schellingContract['city/segregation'].description),
+  'city/board': stepChannels.int32(schellingContract['city/board'].description, 'height', 'width'),
+  'city/settled': stepChannel(
+    schellingContract['city/settled'].description,
+    valueTypes.record({ round: valueTypes.integer() }),
+  ),
+}
+
 /**
  * Schelling's segregation model as a traced algorithm: one round per step. At the start of each round the discontented
  * agents (those with fewer than `tolerance` of their occupied neighbours of their own kind) are listed; in random order
@@ -225,7 +266,7 @@ export function schelling(options: SchellingOptions = {}): Algorithm<SchellingSt
       if (unhappy === 0 && s.unhappy > 0) ctx.emit('city/settled', { round: s.round + 1 })
       return { cells, unhappy, moved, round: s.round + 1 }
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<SchellingChannels> => ({
       metrics: {
         'city/unhappy': s.unhappy,
         'city/moved': s.moved,

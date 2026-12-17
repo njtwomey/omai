@@ -13,14 +13,17 @@ import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { asTensor, fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   type TraceTarget,
   toleranceStop,
   traceTarget,
@@ -323,6 +326,36 @@ interface ExponentiatedGradientRun {
   readonly finish: (s: ExponentiatedGradientState) => ExponentiatedGradientReduction
 }
 
+/** What {@link exponentiatedGradientAlgorithm} writes. */
+export interface ExponentiatedGradientChannels {
+  readonly gap: RealSteps
+  readonly 'eg/classifier': RealSteps
+  readonly 'eg/error': RealSteps
+  readonly 'eg/violation': RealSteps
+  readonly 'eg/lambda': RealSteps
+  readonly 'eg/gap': RealSteps
+  readonly 'eg/mixture': RealSteps
+}
+
+/**
+ * The channels of {@link exponentiatedGradientAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { exponentiatedGradientChannels } from 'omai-engine/fairness'
+ * Object.keys(exponentiatedGradientChannels).length // => 7
+ * ```
+ */
+export const exponentiatedGradientChannels: ChannelTable<ExponentiatedGradientChannels> = {
+  gap: stepChannels.real('the duality gap of the mixture', 'lower'),
+  'eg/classifier': stepChannels.real(exponentiatedGradientContract['eg/classifier'].description),
+  'eg/error': stepChannels.real(exponentiatedGradientContract['eg/error'].description, 'lower'),
+  'eg/violation': stepChannels.real(exponentiatedGradientContract['eg/violation'].description, 'lower'),
+  'eg/lambda': stepChannels.real(exponentiatedGradientContract['eg/lambda'].description),
+  'eg/gap': stepChannels.real(exponentiatedGradientContract['eg/gap'].description, 'lower'),
+  'eg/mixture': stepChannels.real(exponentiatedGradientContract['eg/mixture'].description),
+}
+
 function exponentiatedGradientRun(
   estimator: Estimator,
   data: ReductionData,
@@ -364,7 +397,9 @@ function exponentiatedGradientRun(
     name: 'exponentiated-gradient-reduction',
     config: { constraint, epsilon, iterations: maxIter, rows: n },
     schema: withContract(
-      channels({ metrics: { gap: { description: 'the duality gap of the mixture', direction: 'lower' } } }),
+      channels({
+        metrics: { gap: { description: exponentiatedGradientChannels.gap.description, direction: 'lower' } },
+      }),
       exponentiatedGradientContract,
     ),
     init: () => empty,
@@ -610,7 +645,7 @@ export function exponentiatedGradientAlgorithm(
   estimator: Estimator,
   data: ReductionData,
   options: ExponentiatedGradientReductionOptions = {},
-): Algorithm<ExponentiatedGradientState, ExponentiatedGradientPath> {
+): Algorithm<ExponentiatedGradientState, keyof ExponentiatedGradientChannels> {
   return exponentiatedGradientRun(estimator, data, options).algorithm
 }
 
@@ -726,6 +761,34 @@ export interface GridReductionState {
   readonly points: readonly GridPointScores[]
 }
 
+/** What {@link gridReductionAlgorithm} writes. */
+export interface GridReductionChannels {
+  readonly loss: RealSteps
+  readonly 'grid/point': RealSteps
+  readonly 'grid/error': RealSteps
+  readonly 'grid/violation': RealSteps
+  readonly 'grid/loss': RealSteps
+  readonly 'grid/best': RealSteps
+}
+
+/**
+ * The channels of {@link gridReductionAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gridReductionChannels } from 'omai-engine/fairness'
+ * Object.keys(gridReductionChannels).length // => 6
+ * ```
+ */
+export const gridReductionChannels: ChannelTable<GridReductionChannels> = {
+  loss: stepChannels.real('the trade-off loss of the point', 'lower'),
+  'grid/point': stepChannels.real(gridReductionContract['grid/point'].description),
+  'grid/error': stepChannels.real(gridReductionContract['grid/error'].description, 'lower'),
+  'grid/violation': stepChannels.real(gridReductionContract['grid/violation'].description, 'lower'),
+  'grid/loss': stepChannels.real(gridReductionContract['grid/loss'].description, 'lower'),
+  'grid/best': stepChannels.real(gridReductionContract['grid/best'].description),
+}
+
 function gridReductionRun(
   estimator: Estimator,
   data: ReductionData,
@@ -756,7 +819,7 @@ function gridReductionRun(
     schema: withContract(
       channels({
         metrics: {
-          loss: { description: 'the trade-off loss of the point', direction: 'lower', quantity: 'objective' },
+          loss: { description: gridReductionChannels.loss.description, direction: 'lower', quantity: 'objective' },
         },
       }),
       gridReductionContract,
@@ -854,7 +917,7 @@ export function gridReductionAlgorithm(
   estimator: Estimator,
   data: ReductionData,
   options: GridReductionOptions = {},
-): Algorithm<GridReductionState, GridReductionPath> {
+): Algorithm<GridReductionState, keyof GridReductionChannels> {
   return gridReductionRun(estimator, data, options).algorithm
 }
 

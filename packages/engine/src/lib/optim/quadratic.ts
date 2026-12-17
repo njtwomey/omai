@@ -9,11 +9,17 @@ import { ddot } from '../numerics/linalg/index.ts'
 import { type Tensor, type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
   runStatusOf,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { rethrowUnless } from './_catch.ts'
@@ -357,6 +363,32 @@ export interface BoxQpState {
 const project = (x: ArrayLike<number>, lb: Float64Array, ub: Float64Array): Float64Array =>
   Float64Array.from(x, (v, j) => Math.min(ub[j] ?? Infinity, Math.max(lb[j] ?? -Infinity, v)))
 
+/** What {@link boxQpAlgorithm} writes. */
+export interface BoxQpChannels {
+  readonly loss: RealSteps
+  readonly projectedGradient: RealSteps
+  readonly step: RealSteps
+  readonly active: CountSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link boxQpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { boxQpChannels } from 'omai-engine/optim'
+ * Object.keys(boxQpChannels) // => ['loss', 'projectedGradient', 'step', 'active', 'x']
+ * ```
+ */
+export const boxQpChannels: ChannelTable<BoxQpChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  projectedGradient: stepChannels.real('infinity norm of x - proj(x - grad)', 'lower'),
+  step: stepChannels.real('accepted step along the projection arc'),
+  active: stepChannels.integer('variables held at a bound'),
+  x: stepChannels.float64('current iterate', 'n'),
+}
+
 /**
  * Bertsekas' projected Newton method for box-constrained quadratic programs (min 1/2 x^T P x + q^T x subject to
  * lb <= x <= ub), as a traced algorithm: each step fixes the variables at a bound whose gradient pushes outward (the
@@ -390,7 +422,7 @@ export function boxQpAlgorithm(
   lb: TensorLike,
   ub: TensorLike,
   options: { readonly tol?: number; readonly x0?: TensorLike } = {},
-): Algorithm<BoxQpState> {
+): Algorithm<BoxQpState, keyof BoxQpChannels> {
   const x0 = options.x0 === undefined ? undefined : toVector(options.x0, 'boxQp')
   const qv = finiteVectorFrom(q, 'q')
   const n = qv.length
@@ -426,16 +458,16 @@ export function boxQpAlgorithm(
     config: { tol },
     schema: channels({
       metrics: {
-        loss: { description: 'objective value', direction: 'lower', quantity: 'objective' },
+        loss: { description: boxQpChannels.loss.description, direction: 'lower', quantity: 'objective' },
         projectedGradient: {
-          description: 'infinity norm of x - proj(x - grad)',
+          description: boxQpChannels.projectedGradient.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
-        step: { description: 'accepted step along the projection arc', quantity: 'step' },
-        active: { description: 'variables held at a bound' },
+        step: { description: boxQpChannels.step.description, quantity: 'step' },
+        active: { description: boxQpChannels.active.description },
       },
-      tensors: { x: { role: 'param', description: 'current iterate', shape: ['n'] } },
+      tensors: { x: { role: 'param', description: boxQpChannels.x.description, shape: ['n'] } },
     }),
     init: () => stateAt(project(x0 ?? new Float64Array(n), lo, hi), [], 0, 1),
     step: (s) => {
@@ -500,7 +532,7 @@ export function boxQpAlgorithm(
       status === 'converged'
         ? toleranceStop('projected gradient below tolerance', s.projectedGradient, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<BoxQpChannels> => ({
       metrics: { loss: s.value, projectedGradient: s.projectedGradient, step: s.step, active: s.active.length },
       tensors: { x: { role: 'param', value: s.x } },
     }),

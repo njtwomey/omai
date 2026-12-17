@@ -8,6 +8,15 @@ import { OmaiError } from '../../base/index.ts'
 import { daxpy, ddot, dnrm2, inv, solve } from '../../numerics/linalg/index.ts'
 import { fromStorage, toFlat, type Value } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../../trace/index.ts'
 import { rethrowUnless } from '../_catch.ts'
 import type { ParamTree } from '../transform.ts'
 import { boundArrays, constraintValues } from './_bounds.ts'
@@ -156,6 +165,46 @@ function shape(d: Float64Array, w: Float64Array, n: number): { veta: number[]; v
   return { veta, vsig }
 }
 
+/** One record of the `action` channel. */
+export type CobylaAction = { readonly action: string; readonly rho: number }
+
+/** What {@link cobylaAlgorithm} writes. */
+export interface CobylaChannels {
+  readonly loss: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly rho: RealSteps
+  readonly mu: RealSteps
+  readonly maxcv: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly simplex: TensorSteps<'float64'>
+  readonly action: Stepped<readonly CobylaAction[]>
+}
+
+/**
+ * The channels of {@link cobylaAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cobylaChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(cobylaChannels).length // => 9
+ * ```
+ */
+export const cobylaChannels: ChannelTable<CobylaChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  rho: stepChannels.real('trust radius'),
+  mu: stepChannels.real('penalty parameter of the merit function'),
+  maxcv: stepChannels.real('largest constraint violation at the best point', 'lower'),
+  x: stepChannels.float64('current iterate', 'n'),
+  simplex: stepChannels.float64('the interpolation simplex, best vertex first', 'vertices', 'n'),
+  action: stepChannel(
+    'what the step did: trust step, geometry step or radius reduction',
+    valueTypes.record({ action: valueTypes.text(), rho: valueTypes.real() }),
+  ),
+}
+
 /**
  * COBYLA (Powell 1994), constrained optimisation by linear approximations, as a traced algorithm: a simplex of n + 1
  * points interpolates the objective and the constraints linearly; each step solves the linearised problem in a trust
@@ -176,7 +225,11 @@ function shape(d: Float64Array, w: Float64Array, n: number): { veta: number[]; v
  * cobylaAlgorithm((x) => sum(square(x as Value)), [1, 2]).name // => 'cobyla'
  * ```
  */
-export function cobylaAlgorithm(f: Objective, x0: Parameters, options: CobylaOptions = {}): Algorithm<CobylaState> {
+export function cobylaAlgorithm(
+  f: Objective,
+  x0: Parameters,
+  options: CobylaOptions = {},
+): Algorithm<CobylaState, keyof CobylaChannels> {
   const obj = flatObjective(f, x0)
   const n = obj.n
   if (n === 0) throw new OmaiError('value', 'cobyla: no parameters')
@@ -298,18 +351,18 @@ export function cobylaAlgorithm(f: Objective, x0: Parameters, options: CobylaOpt
     schema: vectorSchema({
       gradient: false,
       metrics: {
-        rho: { description: 'trust radius' },
-        mu: { description: 'penalty parameter of the merit function' },
-        maxcv: { description: 'largest constraint violation at the best point', direction: 'lower' },
+        rho: { description: cobylaChannels.rho.description },
+        mu: { description: cobylaChannels.mu.description },
+        maxcv: { description: cobylaChannels.maxcv.description, direction: 'lower' },
       },
       tensors: {
         simplex: {
           role: 'state',
-          description: 'the interpolation simplex, best vertex first',
+          description: cobylaChannels.simplex.description,
           shape: ['vertices', 'n'],
         },
       },
-      messages: { action: { description: 'what the step did: trust step, geometry step or radius reduction' } },
+      messages: { action: { description: cobylaChannels.action.description } },
     }),
     init: () => {
       const start = point(Float64Array.from(obj.x0))

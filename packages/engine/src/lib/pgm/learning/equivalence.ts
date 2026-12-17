@@ -8,13 +8,18 @@
 import { OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor,
   traceTarget,
@@ -332,6 +337,28 @@ const meekSweeps: readonly MeekSweep[] = [
   },
 ]
 
+/** What {@link meekRulesAlgorithm} and {@link cpdagAlgorithm} write. */
+export interface MeekChannels {
+  readonly 'meek/rule': RealSteps
+  readonly 'meek/undirected': RealSteps
+  readonly 'meek/oriented': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link meekRulesAlgorithm} and {@link cpdagAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { meekChannels } from 'omai-engine/pgm/learning'
+ * Object.keys(meekChannels) // => ['meek/rule', 'meek/undirected', 'meek/oriented']
+ * ```
+ */
+export const meekChannels: ChannelTable<MeekChannels> = {
+  'meek/rule': stepChannels.real(meekContract['meek/rule'].description),
+  'meek/undirected': stepChannels.real(meekContract['meek/undirected'].description),
+  'meek/oriented': stepChannels.int32(meekContract['meek/oriented'].description, 'pairs'),
+}
+
 /**
  * Meek's orientation rules as a steppable algorithm: each step sweeps one rule (R1, R2, R3 and, with `r4`, R4, in
  * turn) over the whole graph, orienting every edge it can, and logs the rule, the edges it oriented and the undirected
@@ -350,7 +377,10 @@ const meekSweeps: readonly MeekSweep[] = [
  * [run.state.directed, run.state.finished] // => [[['a', 'b'], ['b', 'c']], true]
  * ```
  */
-export function meekRulesAlgorithm(p: Pdag, options: { readonly r4?: boolean } = {}): Algorithm<MeekState, MeekPath> {
+export function meekRulesAlgorithm(
+  p: Pdag,
+  options: { readonly r4?: boolean } = {},
+): Algorithm<MeekState, keyof MeekChannels> {
   const rules = options.r4 === true ? 4 : 3
   const index = new Map(p.nodes.map((v, i) => [v, i]))
   return {
@@ -458,7 +488,7 @@ function immoralityPdag(g: DirectedModel): Pdag {
  * runAlgorithm(cpdagAlgorithm(dag([['a', 'b'], ['b', 'c']])), { maxSteps: 20 }).state.undirected // => [['a', 'b'], ['b', 'c']]
  * ```
  */
-export function cpdagAlgorithm(g: DirectedModel): Algorithm<MeekState, MeekPath> {
+export function cpdagAlgorithm(g: DirectedModel): Algorithm<MeekState, keyof MeekChannels> {
   return meekRulesAlgorithm(immoralityPdag(g))
 }
 
@@ -495,6 +525,28 @@ export interface DagExtensionState {
   readonly node: string
 }
 
+/** What {@link pdagToDagAlgorithm} writes. */
+export interface PdagToDagChannels {
+  readonly 'meek/node': CountSteps
+  readonly 'meek/undirected': RealSteps
+  readonly 'meek/oriented': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link pdagToDagAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pdagToDagChannels } from 'omai-engine/pgm/learning'
+ * Object.keys(pdagToDagChannels) // => ['meek/node', 'meek/undirected', 'meek/oriented']
+ * ```
+ */
+export const pdagToDagChannels: ChannelTable<PdagToDagChannels> = {
+  'meek/node': stepChannels.integer(meekContract['meek/node'].description),
+  'meek/undirected': stepChannels.real(meekContract['meek/undirected'].description),
+  'meek/oriented': stepChannels.int32(meekContract['meek/oriented'].description, 'pairs'),
+}
+
 /**
  * The consistent DAG extension of a PDAG (Dor and Tarsi 1992) as a steppable algorithm: each step removes a node with
  * no outgoing directed edge whose undirected neighbours are adjacent to all its other neighbours, orienting its
@@ -511,7 +563,7 @@ export interface DagExtensionState {
  * runAlgorithm(pdagToDagAlgorithm(pdag([], [], [['a', 'b']])), { maxSteps: 5 }).state.directed // => [['b', 'a']]
  * ```
  */
-export function pdagToDagAlgorithm(p: Pdag): Algorithm<DagExtensionState, MeekPath> {
+export function pdagToDagAlgorithm(p: Pdag): Algorithm<DagExtensionState, keyof PdagToDagChannels> {
   const index = new Map(p.nodes.map((v, i) => [v, i]))
   return {
     name: 'pgm/pdag-to-dag',

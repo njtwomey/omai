@@ -10,7 +10,7 @@ import { OmaiError, toRows } from '../base/index.ts'
 import { type Chain, matrixView, NO_CHANNELS, type NoAnswers, type NoChannels, observable } from '../learn/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Contract, defineContract, derived } from '../trace/index.ts'
+import { type Algorithm, type Contract, defineContract, derived } from '../trace/index.ts'
 import {
   type BiclusteringNormalisation,
   type BiclusteringState,
@@ -179,7 +179,8 @@ export const spectralCoclustering: Biclusterer<
       svdMethod: choice(['exact', 'randomized'] as const, { default: h.svdMethod, label: 'SVD method' }),
       nInit: int(1, 50, { default: h.nInit, label: 'k-means starts' }),
     }),
-  algorithm: (data, h, key) =>
+  // Widened: the contract labels paths of its own.
+  algorithm: (data, h, key): Algorithm<LloydState> =>
     spectralCoclusteringAlgorithm(
       rowsOfMatrix(data.x, 'spectralCoclustering'),
       h.nClusters,
@@ -277,7 +278,8 @@ export const spectralBiclustering: Biclusterer<
       nBest: int(1, 50, { default: h.nBest, label: 'vectors kept' }),
       nInit: int(1, 50, { default: h.nInit, label: 'k-means starts' }),
     }),
-  algorithm: (data, h, key) =>
+  // Widened: the contract labels paths of its own.
+  algorithm: (data, h, key): Algorithm<BiclusteringState> =>
     spectralBiclusteringAlgorithm(
       rowsOfMatrix(data.x, 'spectralBiclustering'),
       h.nClusters,

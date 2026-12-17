@@ -19,6 +19,7 @@ import {
   type MCMCKernel,
   numericTarget,
   randomWalkMetropolis,
+  type SamplerChannels,
   sampleChain,
   samplerAlgorithm,
   target as tensorTarget,
@@ -210,7 +211,8 @@ export function samplePosterior(
 /**
  * The posterior chain as a traced algorithm: one transition per step (the log density, acceptance and the position on
  * the tape), with a state that serialises, so a chain pauses and resumes where it was. The paths are those of
- * `samplerAlgorithm` (the sampler is `sampling`'s; its contract is not typed here).
+ * `samplerAlgorithm`, read with `samplerChannels` of `sampling`; neither of its kernels builds a tree, so no
+ * `treeDepth` is written.
  *
  * @param target - The posterior log density.
  * @param start - The starting coefficients.
@@ -231,7 +233,7 @@ export function posteriorSampler(
   target: LogDensity,
   start: ArrayLike<number>,
   options: PosteriorKernelOptions,
-): Algorithm<ReturnType<ReturnType<typeof samplerAlgorithm>['init']>> {
+): Algorithm<ReturnType<ReturnType<typeof samplerAlgorithm>['init']>, keyof SamplerChannels> {
   const algorithm = samplerAlgorithm(posteriorKernel(target, options), start)
   return {
     ...algorithm,

@@ -14,7 +14,20 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
-import { type Algorithm, channels, type Observation, stateFromJson, stateToJson } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type Observation,
+  type RealSteps,
+  type Stepped,
+  stateFromJson,
+  stateToJson,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../../trace/index.ts'
 import { ParameterError } from '../core/errors.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import type { Arg, Eta } from '../core/types.ts'
@@ -26,6 +39,7 @@ import { klqpProjection } from '../engine/projections.ts'
 import { messagePassingAlgorithm } from '../engine/run.ts'
 import { zeroArray } from '../numerics/_arrays.ts'
 import { spd } from '../numerics/_dense.ts'
+import type { EdgeMessage, NonConvergence } from './alpha.ts'
 import { type MessagePassingOptions, messagePassingSettings, vmpDefaults } from './named.ts'
 
 /** The joint belief of one group: its variables and the information form `h`, `lambda` (row-major) of their joint Gaussian. */
@@ -275,6 +289,59 @@ function showMarginals(
   })
 }
 
+/** What {@link structuredVmpAlgorithm} writes. */
+export interface StructuredVmpChannels {
+  readonly change: RealSteps
+  readonly sweeps: RealSteps
+  readonly updates: CountSteps
+  readonly improper: CountSteps
+  readonly skipped: CountSteps
+  readonly damped: CountSteps
+  readonly reset: CountSteps
+  readonly unresolved: CountSteps
+  readonly restarts: RealSteps
+  readonly message: Stepped<readonly EdgeMessage[]>
+  readonly marginals: Stepped<readonly Json[]>
+  readonly verdict: Stepped<readonly NonConvergence[]>
+}
+
+/**
+ * The channels of {@link structuredVmpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { structuredVmpChannels } from 'omai-engine/message-passing/algorithms'
+ * Object.keys(structuredVmpChannels).length // => 12
+ * ```
+ */
+export const structuredVmpChannels: ChannelTable<StructuredVmpChannels> = {
+  change: stepChannels.real('the largest change of a belief over the last completed sweep', 'lower'),
+  sweeps: stepChannels.real('completed sweeps'),
+  updates: stepChannels.integer('messages sent so far'),
+  improper: stepChannels.integer('updates that would have made a belief improper, or failed'),
+  skipped: stepChannels.integer('updates dropped by the improper policy'),
+  damped: stepChannels.integer('updates shortened until the belief stayed proper'),
+  reset: stepChannels.integer('messages reset to flat'),
+  unresolved: stepChannels.integer(
+    'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
+  ),
+  restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
+  message: stepChannel(
+    'a message from a factor to a variable (ids: the factor id and the variable name)',
+    valueTypes.record({
+      factor: valueTypes.integer(),
+      variable: valueTypes.text(),
+      operator: valueTypes.text(),
+      eta: valueTypes.list(valueTypes.real()),
+    }),
+  ),
+  marginals: stepChannel('the current marginal of every variable, by variable id', valueTypes.json()),
+  verdict: stepChannel(
+    'why a run that has ended did not converge (stalled, degenerate, diverged, completed)',
+    valueTypes.record({ status: valueTypes.text(), reason: valueTypes.text() }),
+  ),
+}
+
 /**
  * Variational message passing with groups of Gaussian variables updated jointly (structured mean field): the correlation inside
  * a group is kept, and the groups stay independent of one another and of every variable outside them. With the groups
@@ -309,7 +376,7 @@ function showMarginals(
 export function structuredVmpAlgorithm(
   g: CompiledGraph,
   options: StructuredVmpOptions = {},
-): Algorithm<StructuredState> {
+): Algorithm<StructuredState, keyof StructuredVmpChannels> {
   const { groups = 'joint', ...rest } = options
   const found = groups === 'joint' ? gaussianBlocks(g) : groups
   const plans = planOf(g, found)

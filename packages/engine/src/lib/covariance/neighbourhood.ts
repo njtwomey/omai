@@ -14,11 +14,17 @@ import { lassoCoordinateDescent, linprog } from '../optim/index.ts'
 import { asTensor, item, type TensorLike, toArray } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -94,6 +100,26 @@ function standardised(x: TensorLike, standardise: boolean): { z: number[][]; n: 
   return { z: rows.map((r) => r.map((v, j) => (v - (mean[j] ?? 0)) / (sd[j] ?? 1))), n, p }
 }
 
+/** What {@link neighbourhoodSelectionAlgorithm} writes. */
+export interface NeighbourhoodSelectionChannels {
+  readonly neighbours: CountSteps
+  readonly coefficients: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link neighbourhoodSelectionAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { neighbourhoodSelectionChannels } from 'omai-engine/covariance'
+ * Object.keys(neighbourhoodSelectionChannels) // => ['neighbours', 'coefficients']
+ * ```
+ */
+export const neighbourhoodSelectionChannels: ChannelTable<NeighbourhoodSelectionChannels> = {
+  neighbours: stepChannels.integer('the number of non-zero coefficients over the nodes regressed so far'),
+  coefficients: stepChannels.float64('the lasso coefficients of each node on the others', 'p', 'p'),
+}
+
 /**
  * Neighbourhood selection (Meinshausen and Buhlmann 2006) as a traced {@link Algorithm}: each step regresses one
  * variable on all the others by the lasso (the library's coordinate descent) and records the coefficients, the
@@ -113,7 +139,7 @@ function standardised(x: TensorLike, standardise: boolean): { z: number[][]; n: 
 export function neighbourhoodSelectionAlgorithm(
   x: TensorLike,
   options: NeighbourhoodOptions = {},
-): Algorithm<NeighbourhoodState> {
+): Algorithm<NeighbourhoodState, keyof NeighbourhoodSelectionChannels> {
   const { z, n, p } = standardised(x, options.standardise ?? true)
   const penalty = options.penalty ?? meinshausenBuhlmannPenalty(n, p)
   if (!(penalty >= 0)) throw new OmaiError('value', 'neighbourhoodSelection: the penalty must be non-negative')
@@ -122,12 +148,12 @@ export function neighbourhoodSelectionAlgorithm(
     config: { penalty, standardise: options.standardise ?? true },
     schema: channels({
       metrics: {
-        neighbours: { description: 'the number of non-zero coefficients over the nodes regressed so far' },
+        neighbours: { description: neighbourhoodSelectionChannels.neighbours.description },
       },
       tensors: {
         coefficients: {
           role: 'param',
-          description: 'the lasso coefficients of each node on the others',
+          description: neighbourhoodSelectionChannels.coefficients.description,
           shape: ['p', 'p'],
         },
       },
@@ -155,7 +181,7 @@ export function neighbourhoodSelectionAlgorithm(
       if (status === 'diverged') return 'a coefficient is not finite'
       return status === 'converged' ? 'every variable has been regressed on the others' : undefined
     },
-    observe: (st) => ({
+    observe: (st): ObservationOf<NeighbourhoodSelectionChannels> => ({
       metrics: { neighbours: st.coefficients.reduce((s, r) => s + r.filter((v) => v !== 0).length, 0) },
       tensors: { coefficients: { role: 'param', value: st.coefficients.flat(), shape: [p, p] } },
     }),
@@ -209,6 +235,28 @@ export interface ClimeState {
   readonly columns: number[][]
 }
 
+/** What {@link climeAlgorithm} writes. */
+export interface ClimeChannels {
+  readonly nonzeros: CountSteps
+  readonly objective: RealSteps
+  readonly columns: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link climeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { climeChannels } from 'omai-engine/covariance'
+ * Object.keys(climeChannels) // => ['nonzeros', 'objective', 'columns']
+ * ```
+ */
+export const climeChannels: ChannelTable<ClimeChannels> = {
+  nonzeros: stepChannels.integer('the number of non-zero entries over the columns solved so far'),
+  objective: stepChannels.real('the l1 norm of the column just solved', 'lower'),
+  columns: stepChannels.float64('the columns of the CLIME estimate', 'p', 'p'),
+}
+
 /**
  * CLIME (Cai, Liu and Luo 2011) as a traced {@link Algorithm}: step `j` solves the linear programme
  * `min |b|_1 subject to |S b - e_j|_inf <= lambda` (with `b = u - v`, `u, v >= 0`) by the simplex method of `optim`.
@@ -223,7 +271,10 @@ export interface ClimeState {
  * climeAlgorithm([[1, 0.5], [0.5, 1]], { lambda: 0.1 }).name // => 'clime'
  * ```
  */
-export function climeAlgorithm(s: readonly (readonly number[])[], options: ClimeOptions = {}): Algorithm<ClimeState> {
+export function climeAlgorithm(
+  s: readonly (readonly number[])[],
+  options: ClimeOptions = {},
+): Algorithm<ClimeState, keyof ClimeChannels> {
   const p = s.length
   const lambda = options.lambda ?? 0.1
   if (!(lambda >= 0)) throw new OmaiError('value', 'clime: lambda must be non-negative')
@@ -234,10 +285,10 @@ export function climeAlgorithm(s: readonly (readonly number[])[], options: Clime
     config: { lambda },
     schema: channels({
       metrics: {
-        nonzeros: { description: 'the number of non-zero entries over the columns solved so far' },
-        objective: { description: 'the l1 norm of the column just solved', direction: 'lower' },
+        nonzeros: { description: climeChannels.nonzeros.description },
+        objective: { description: climeChannels.objective.description, direction: 'lower' },
       },
-      tensors: { columns: { role: 'param', description: 'the columns of the CLIME estimate', shape: ['p', 'p'] } },
+      tensors: { columns: { role: 'param', description: climeChannels.columns.description, shape: ['p', 'p'] } },
     }),
     init: () => ({ column: 0, columns: Array.from({ length: p }, () => new Array<number>(p).fill(0)) }),
     step: (st) => {
@@ -263,7 +314,7 @@ export function climeAlgorithm(s: readonly (readonly number[])[], options: Clime
       if (status === 'diverged') return 'a column of the estimate is not finite'
       return status === 'converged' ? 'every column has been solved' : undefined
     },
-    observe: (st) => ({
+    observe: (st): ObservationOf<ClimeChannels> => ({
       metrics: {
         nonzeros: st.columns.reduce((a, r) => a + r.filter((v) => Math.abs(v) > 1e-10).length, 0),
         ...(st.column > 0 ? { objective: (st.columns[st.column - 1] ?? []).reduce((a, v) => a + Math.abs(v), 0) } : {}),

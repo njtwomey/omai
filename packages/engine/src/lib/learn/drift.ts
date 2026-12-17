@@ -11,7 +11,21 @@ import { OmaiError } from '../base/index.ts'
 import { foldIn, permutation } from '../random/index.ts'
 import { ks2samp } from '../stats/tests/two-sample.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  type Stepped,
+  stateFromJson,
+  stateToJson,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../trace/index.ts'
 import { keyFor, runOptionsFor } from './_shared.ts'
 import type { FitOptions } from './estimator.ts'
 import { fractionOption, integerOption, targetVector } from './validation.ts'
@@ -35,15 +49,55 @@ export interface DriftResult {
   readonly windowSizes: readonly number[]
 }
 
+/** One record of the `detector/alarm` channel. */
+export type DetectorAlarm = {
+  readonly t: number
+  readonly status: string
+  readonly statistic: number
+  readonly threshold: number
+}
+
+/** What {@link ddmAlgorithm}, {@link eddmAlgorithm}, {@link adwinAlgorithm} and {@link kswinAlgorithm} write. */
+export interface DdmChannels {
+  readonly 'detector/statistic': RealSteps
+  readonly 'detector/threshold': RealSteps
+  readonly 'detector/window': CountSteps
+  readonly 'detector/alarm': Stepped<readonly DetectorAlarm[]>
+}
+
+/**
+ * The channels of {@link ddmAlgorithm}, {@link eddmAlgorithm}, {@link adwinAlgorithm} and {@link kswinAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ddmChannels } from 'omai-engine/learn'
+ * Object.keys(ddmChannels).length // => 4
+ * ```
+ */
+export const ddmChannels: ChannelTable<DdmChannels> = {
+  'detector/statistic': stepChannels.real('current drift test statistic'),
+  'detector/threshold': stepChannels.real('active drift alarm threshold'),
+  'detector/window': stepChannels.integer('active window size or sample count'),
+  'detector/alarm': stepChannel(
+    'warning or concept-drift alarm emitted on the stream',
+    valueTypes.record({
+      t: valueTypes.integer(),
+      status: valueTypes.text(),
+      statistic: valueTypes.real(),
+      threshold: valueTypes.real(),
+    }),
+  ),
+}
+
 const detectorSchema = channels({
   metrics: {
-    'detector/statistic': { description: 'current drift test statistic' },
-    'detector/threshold': { description: 'active drift alarm threshold' },
-    'detector/window': { description: 'active window size or sample count' },
+    'detector/statistic': { description: ddmChannels['detector/statistic'].description },
+    'detector/threshold': { description: ddmChannels['detector/threshold'].description },
+    'detector/window': { description: ddmChannels['detector/window'].description },
   },
   messages: {
     'detector/alarm': {
-      description: 'warning or concept-drift alarm emitted on the stream',
+      description: ddmChannels['detector/alarm'].description,
       payload: { t: 'number', status: 'string', statistic: 'number', threshold: 'number' },
     },
   },
@@ -99,7 +153,7 @@ export interface DdmState {
  * runAlgorithm(ddmAlgorithm(stream), { maxSteps: stream.length }).state.drifts.length > 0 // => true
  * ```
  */
-export function ddmAlgorithm(errors: TensorLike, options: DdmOptions = {}): Algorithm<DdmState> {
+export function ddmAlgorithm(errors: TensorLike, options: DdmOptions = {}): Algorithm<DdmState, keyof DdmChannels> {
   const vec = targetVector(errors, 'ddm')
   const minInstances = integerOption(options.minInstances ?? 30, 'minInstances', 'ddm', 1)
   const warningLevel = options.warningLevel ?? 2.0
@@ -176,7 +230,7 @@ export function ddmAlgorithm(errors: TensorLike, options: DdmOptions = {}): Algo
       }
     },
     done: (st) => (st.t >= vec.length ? 'completed' : undefined),
-    observe: (st) => ({
+    observe: (st): ObservationOf<DdmChannels> => ({
       metrics: {
         'detector/statistic': st.statistic,
         'detector/threshold': st.threshold,
@@ -276,7 +330,7 @@ export interface EddmState {
  * runAlgorithm(eddmAlgorithm(stream, { minErrors: 10 }), { maxSteps: stream.length }).state.drifts.length > 0 // => true
  * ```
  */
-export function eddmAlgorithm(errors: TensorLike, options: EddmOptions = {}): Algorithm<EddmState> {
+export function eddmAlgorithm(errors: TensorLike, options: EddmOptions = {}): Algorithm<EddmState, keyof DdmChannels> {
   const vec = targetVector(errors, 'eddm')
   const minErrors = integerOption(options.minErrors ?? 30, 'minErrors', 'eddm', 2)
   const warningLevel = fractionOption(options.warningLevel ?? 0.95, 'warningLevel', 'eddm')
@@ -357,7 +411,7 @@ export function eddmAlgorithm(errors: TensorLike, options: EddmOptions = {}): Al
       }
     },
     done: (st) => (st.t >= vec.length ? 'completed' : undefined),
-    observe: (st) => ({
+    observe: (st): ObservationOf<DdmChannels> => ({
       metrics: {
         'detector/statistic': st.statistic,
         'detector/threshold': driftLevel,
@@ -513,7 +567,10 @@ function summarizeBuckets(buckets: readonly AdwinBucket[]): {
  * st.drifts.length > 0 && st.totalCount < stream.length // => true
  * ```
  */
-export function adwinAlgorithm(stream: TensorLike, options: AdwinOptions = {}): Algorithm<AdwinState> {
+export function adwinAlgorithm(
+  stream: TensorLike,
+  options: AdwinOptions = {},
+): Algorithm<AdwinState, keyof DdmChannels> {
   const vec = targetVector(stream, 'adwin')
   const delta = fractionOption(options.delta ?? 0.002, 'delta', 'adwin')
   const minSubwindow = integerOption(options.minSubwindow ?? 5, 'minSubwindow', 'adwin', 1)
@@ -600,7 +657,7 @@ export function adwinAlgorithm(stream: TensorLike, options: AdwinOptions = {}): 
       }
     },
     done: (st) => (st.t >= vec.length ? 'completed' : undefined),
-    observe: (st) => ({
+    observe: (st): ObservationOf<DdmChannels> => ({
       metrics: {
         'detector/statistic': st.statistic,
         'detector/threshold': st.threshold,
@@ -697,7 +754,10 @@ export interface KswinState {
  * runAlgorithm(alg, { maxSteps: s.length }).state.drifts.length > 0 // => true
  * ```
  */
-export function kswinAlgorithm(stream: TensorLike, options: KswinOptions = {}): Algorithm<KswinState> {
+export function kswinAlgorithm(
+  stream: TensorLike,
+  options: KswinOptions = {},
+): Algorithm<KswinState, keyof DdmChannels> {
   const vec = targetVector(stream, 'kswin')
   const alpha = fractionOption(options.alpha ?? 0.005, 'alpha', 'kswin')
   const windowSize = integerOption(options.windowSize ?? 100, 'windowSize', 'kswin', 4)
@@ -770,7 +830,7 @@ export function kswinAlgorithm(stream: TensorLike, options: KswinOptions = {}): 
       }
     },
     done: (st) => (st.t >= vec.length ? 'completed' : undefined),
-    observe: (st) => ({
+    observe: (st): ObservationOf<DdmChannels> => ({
       metrics: {
         'detector/statistic': st.statistic,
         'detector/threshold': st.threshold,

@@ -25,13 +25,18 @@ import { type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   contractSchema,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
 } from '../trace/index.ts'
 import { solverFitSchema } from './_schema.ts'
@@ -466,6 +471,30 @@ export interface MlnLearnOptions extends MlnObjectiveOptions {
 /** The default solver of the weight learners: L-BFGS to a tight gradient tolerance. */
 export const mlnDefaultSolver: SpaceValue = smoothSolverConfig({ kind: 'lbfgs', gradTol: 1e-9 })
 
+/** What {@link mlnPseudoLikelihoodAlgorithm} writes. */
+export interface MlnPseudoLikelihoodChannels {
+  readonly 'solver/objective': RealSteps
+  readonly 'solver/gradNorm': RealSteps
+  readonly 'solver/step': RealSteps
+  readonly 'mln/weights': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link mlnPseudoLikelihoodAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mlnPseudoLikelihoodChannels } from 'omai-engine/logic'
+ * Object.keys(mlnPseudoLikelihoodChannels).length // => 4
+ * ```
+ */
+export const mlnPseudoLikelihoodChannels: ChannelTable<MlnPseudoLikelihoodChannels> = {
+  'solver/objective': stepChannels.real(solverContract['solver/objective'].description, 'lower'),
+  'solver/gradNorm': stepChannels.real(solverContract['solver/gradNorm'].description, 'lower'),
+  'solver/step': stepChannels.real(solverContract['solver/step'].description),
+  'mln/weights': stepChannels.float64(mlnLearningContract['mln/weights'].description, 'formulas'),
+}
+
 /**
  * Generative weight learning as a traced algorithm over the solver slot: the pseudo-log-likelihood of
  * {@link mlnPseudoLikelihoodProblem} minimised by any solver of `smoothSolvers`, logging the solver's objective,
@@ -488,7 +517,7 @@ export function mlnPseudoLikelihoodAlgorithm(
   ground: GroundMln,
   worlds: readonly World[],
   options: MlnLearnOptions = {},
-): Algorithm<unknown, MlnLearningPath> {
+): Algorithm<unknown, keyof MlnPseudoLikelihoodChannels> {
   const problem = mlnPseudoLikelihoodProblem(ground, worlds, options)
   const solver = options.solver ?? mlnDefaultSolver
   const inner = loggedSolver<'mln/weights'>(problem, solver, options.key ?? makeKey(0), (x, ctx) => {
@@ -622,6 +651,30 @@ export interface MlnPerceptronOptions {
   readonly initial?: readonly number[]
 }
 
+/** What {@link mlnPerceptronAlgorithm} writes. */
+export interface MlnPerceptronChannels {
+  readonly 'mln/error': RealSteps
+  readonly 'mln/update': RealSteps
+  readonly 'mln/weights': TensorSteps<'float64'>
+  readonly 'mln/voted': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link mlnPerceptronAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mlnPerceptronChannels } from 'omai-engine/logic'
+ * Object.keys(mlnPerceptronChannels) // => ['mln/error', 'mln/update', 'mln/weights', 'mln/voted']
+ * ```
+ */
+export const mlnPerceptronChannels: ChannelTable<MlnPerceptronChannels> = {
+  'mln/error': stepChannels.real(mlnPerceptronContract['mln/error'].description, 'lower'),
+  'mln/update': stepChannels.real(mlnPerceptronContract['mln/update'].description),
+  'mln/weights': stepChannels.float64(mlnPerceptronContract['mln/weights'].description, 'formulas'),
+  'mln/voted': stepChannels.float64(mlnPerceptronContract['mln/voted'].description, 'formulas'),
+}
+
 /**
  * The voted perceptron for discriminative Markov logic weight learning (Singla and Domingos 2005), one pass over the
  * examples per step. For each training world the evidence atoms are fixed and the query atoms inferred: the MAP world by
@@ -717,7 +770,7 @@ export function mlnPerceptronAlgorithm(
         update: Math.hypot(...step),
       }
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<MlnPerceptronChannels> => ({
       metrics: { 'mln/error': Number.isNaN(s.error) ? model.queryAtoms.length : s.error, 'mln/update': s.update },
       tensors: {
         'mln/weights': { role: 'param', value: s.weights },

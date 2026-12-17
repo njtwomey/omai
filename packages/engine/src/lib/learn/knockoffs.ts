@@ -13,7 +13,16 @@ import { lassoCoordinateDescent } from '../optim/sparse.ts'
 import { type Key, key as makeKey, normal } from '../random/index.ts'
 import { empiricalCovariance } from '../stats/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { matrixView, targetVector } from './validation.ts'
 
 const flat = (v: Parameters<typeof primalOf>[0]): Float64Array => Float64Array.from(toFlat(primalOf(v)))
@@ -61,6 +70,28 @@ export interface KnockoffScaleState {
   readonly change: number
 }
 
+/** What {@link knockoffScaleAlgorithm} writes. */
+export interface KnockoffScaleChannels {
+  readonly total: RealSteps
+  readonly change: RealSteps
+  readonly s: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link knockoffScaleAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { knockoffScaleChannels } from 'omai-engine/learn'
+ * Object.keys(knockoffScaleChannels) // => ['total', 'change', 's']
+ * ```
+ */
+export const knockoffScaleChannels: ChannelTable<KnockoffScaleChannels> = {
+  total: stepChannels.real('sum of the scales (to be maximised)'),
+  change: stepChannels.real('largest change in a scale during the sweep'),
+  s: stepChannels.float64('the knockoff scale', 'variables'),
+}
+
 /**
  * The coordinate-ascent knockoff scale as an algorithm with one sweep per step: an SDP-free approximation to the
  * semidefinite program that maximises sum_j s_j subject to 0 <= s_j <= sigma_j^2 and 2 Sigma - diag(s) positive
@@ -83,7 +114,7 @@ export interface KnockoffScaleState {
 export function knockoffScaleAlgorithm(
   sigma: TensorLike,
   options: { readonly maxSweeps?: number; readonly tol?: number; readonly shrink?: number } = {},
-): Algorithm<KnockoffScaleState> {
+): Algorithm<KnockoffScaleState, keyof KnockoffScaleChannels> {
   const m = matrixView(sigma, 'knockoffScale')
   const p = m.n
   const shrink = options.shrink ?? 0.999
@@ -94,10 +125,10 @@ export function knockoffScaleAlgorithm(
     config: { p, maxSweeps: options.maxSweeps ?? 20 } as Json,
     schema: channels({
       metrics: {
-        total: { description: 'sum of the scales (to be maximised)', quantity: 'objective' },
-        change: { description: 'largest change in a scale during the sweep', quantity: 'change' },
+        total: { description: knockoffScaleChannels.total.description, quantity: 'objective' },
+        change: { description: knockoffScaleChannels.change.description, quantity: 'change' },
       },
-      tensors: { s: { role: 'param', description: 'the knockoff scale' } },
+      tensors: { s: { role: 'param', description: knockoffScaleChannels.s.description } },
     }),
     init: () => ({ s: equicorrelatedScale(sigma, shrink), sweep: 0, change: Number.POSITIVE_INFINITY }),
     step: (st) => {
@@ -118,7 +149,7 @@ export function knockoffScaleAlgorithm(
       return { s, sweep: st.sweep + 1, change }
     },
     done: (st) => (st.change < tol ? 'converged' : undefined),
-    observe: (st) => ({
+    observe: (st): ObservationOf<KnockoffScaleChannels> => ({
       metrics: { total: st.s.reduce((a, b) => a + b, 0), change: Number.isFinite(st.change) ? st.change : 0 },
       tensors: { s: { role: 'param', value: st.s } },
     }),

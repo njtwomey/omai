@@ -29,11 +29,16 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   stateFromJson,
   stateToJson,
+  stepChannels,
   steps,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { centred, columnMeans, namingData, projectCentred, thinSvd } from './_linear.ts'
@@ -469,6 +474,28 @@ export interface FactorAnalysisState {
   readonly change: number
 }
 
+/** What {@link factorAnalysisAlgorithm} writes. */
+export interface FactorAnalysisChannels {
+  readonly logLikelihood: RealSteps
+  readonly change: RealSteps
+  readonly components: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link factorAnalysisAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { factorAnalysisChannels } from 'omai-engine/decomposition'
+ * Object.keys(factorAnalysisChannels) // => ['logLikelihood', 'change', 'components']
+ * ```
+ */
+export const factorAnalysisChannels: ChannelTable<FactorAnalysisChannels> = {
+  logLikelihood: stepChannels.real('the log likelihood of the data', 'higher'),
+  change: stepChannels.real('the gain in log likelihood of this step', 'lower'),
+  components: stepChannels.float64('the factor loadings', 'k', 'd'),
+}
+
 /**
  * Factor analysis by sklearn's SVD-based maximum likelihood iteration (Barber 2012, 21.2.2) as a traced {@link Algorithm}:
  * each step takes the SVD of the noise-scaled data, sets the loadings from its leading singular values and updates the
@@ -486,7 +513,11 @@ export interface FactorAnalysisState {
  * runAlgorithm(factorAnalysisAlgorithm(x, 1), { maxSteps: 50 }).state.components.length // => 1
  * ```
  */
-export function factorAnalysisAlgorithm(x: TensorLike, k: number, tol = 1e-2): Algorithm<FactorAnalysisState> {
+export function factorAnalysisAlgorithm(
+  x: TensorLike,
+  k: number,
+  tol = 1e-2,
+): Algorithm<FactorAnalysisState, keyof FactorAnalysisChannels> {
   const m = matrixView(x, 'factorAnalysis', { minSamples: 2 })
   const { n, d } = m
   if (!(Number.isInteger(k) && k >= 1 && k <= d))
@@ -504,10 +535,16 @@ export function factorAnalysisAlgorithm(x: TensorLike, k: number, tol = 1e-2): A
     config: { k, tol },
     schema: channels({
       metrics: {
-        logLikelihood: { description: 'the log likelihood of the data', direction: 'higher', quantity: 'objective' },
-        change: { description: 'the gain in log likelihood of this step', direction: 'lower', quantity: 'change' },
+        logLikelihood: {
+          description: factorAnalysisChannels.logLikelihood.description,
+          direction: 'higher',
+          quantity: 'objective',
+        },
+        change: { description: factorAnalysisChannels.change.description, direction: 'lower', quantity: 'change' },
       },
-      tensors: { components: { role: 'state', description: 'the factor loadings', shape: ['k', 'd'] } },
+      tensors: {
+        components: { role: 'state', description: factorAnalysisChannels.components.description, shape: ['k', 'd'] },
+      },
     }),
     init: () => ({
       psi: new Array<number>(d).fill(1),
@@ -542,7 +579,7 @@ export function factorAnalysisAlgorithm(x: TensorLike, k: number, tol = 1e-2): A
       status === 'converged'
         ? toleranceStop('the log likelihood gained less than the tolerance', s.change, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<FactorAnalysisChannels> => ({
       metrics: {
         ...(s.components.length === 0 ? {} : { logLikelihood: s.logLikelihood }),
         ...(s.change === Number.MAX_VALUE ? {} : { change: s.change }),

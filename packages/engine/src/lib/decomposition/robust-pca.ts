@@ -35,7 +35,18 @@ import {
   toFlat,
   zeros,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+} from '../trace/index.ts'
 import { contributionsOf } from './_chains.ts'
 import {
   CONTRIBUTION_PREDICT,
@@ -92,22 +103,54 @@ export interface RobustPcaState {
   readonly iteration: number
 }
 
+/** What {@link robustPcaAlgorithm} writes. */
+export interface RobustPcaChannels {
+  readonly residual: RealSteps
+  readonly change: RealSteps
+  readonly rank: RealSteps
+  readonly nonzero: RealSteps
+  readonly objective: RealSteps
+  readonly mu: RealSteps
+  readonly low: TensorSteps<'float64'>
+  readonly sparse: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link robustPcaAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { robustPcaChannels } from 'omai-engine/decomposition'
+ * Object.keys(robustPcaChannels).length // => 8
+ * ```
+ */
+export const robustPcaChannels: ChannelTable<RobustPcaChannels> = {
+  residual: stepChannels.real('the norm of M - L - S over the norm of M'),
+  change: stepChannels.real('the penalty times the norm of the change of S, over the norm of M'),
+  rank: stepChannels.real('the rank of the low-rank part'),
+  nonzero: stepChannels.real('the fraction of entries of the sparse part that are not zero'),
+  objective: stepChannels.real('the nuclear norm of L plus lambda times the one-norm of S', 'lower'),
+  mu: stepChannels.real('the penalty of the augmented Lagrangian'),
+  low: stepChannels.float64('the low-rank part', 'n', 'd'),
+  sparse: stepChannels.float64('the sparse part', 'n', 'd'),
+}
+
 const schema = channels({
   metrics: {
-    residual: { description: 'the norm of M - L - S over the norm of M' },
-    change: { description: 'the penalty times the norm of the change of S, over the norm of M', quantity: 'change' },
-    rank: { description: 'the rank of the low-rank part' },
-    nonzero: { description: 'the fraction of entries of the sparse part that are not zero' },
+    residual: { description: robustPcaChannels.residual.description },
+    change: { description: robustPcaChannels.change.description, quantity: 'change' },
+    rank: { description: robustPcaChannels.rank.description },
+    nonzero: { description: robustPcaChannels.nonzero.description },
     objective: {
-      description: 'the nuclear norm of L plus lambda times the one-norm of S',
+      description: robustPcaChannels.objective.description,
       direction: 'lower',
       quantity: 'objective',
     },
-    mu: { description: 'the penalty of the augmented Lagrangian' },
+    mu: { description: robustPcaChannels.mu.description },
   },
   tensors: {
-    low: { role: 'state', description: 'the low-rank part', shape: ['n', 'd'] },
-    sparse: { role: 'state', description: 'the sparse part', shape: ['n', 'd'] },
+    low: { role: 'state', description: robustPcaChannels.low.description, shape: ['n', 'd'] },
+    sparse: { role: 'state', description: robustPcaChannels.sparse.description, shape: ['n', 'd'] },
   },
 })
 
@@ -145,7 +188,10 @@ const frobenius = (t: Tensor): number => item(norm(t))
  * runAlgorithm(robustPcaAlgorithm(x), { maxSteps: 200 }).state.rank // => 1
  * ```
  */
-export function robustPcaAlgorithm(x: TensorLike, options: RobustPcaOptions = {}): Algorithm<RobustPcaState> {
+export function robustPcaAlgorithm(
+  x: TensorLike,
+  options: RobustPcaOptions = {},
+): Algorithm<RobustPcaState, keyof RobustPcaChannels> {
   const m = matrixOf(x, 'robustPca')
   const [rows, cols] = m.shape as [number, number]
   const lambda = options.lambda ?? 1 / Math.sqrt(Math.max(rows, cols))
@@ -216,7 +262,7 @@ export function robustPcaAlgorithm(x: TensorLike, options: RobustPcaOptions = {}
       status === 'converged'
         ? toleranceStop('the residual and the change of the sparse part are within tolerance', s.residual, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<RobustPcaChannels> => ({
       metrics: {
         residual: s.residual,
         change: s.change,

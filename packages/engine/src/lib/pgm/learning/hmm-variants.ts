@@ -8,7 +8,17 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../../trace/index.ts'
 import { viterbi } from '../inference/chain.ts'
 import { hmmChain } from '../models/state-space.ts'
 import { type HmmObservation, type HmmParameters, type HmmSequence, hmmFromParameters } from './baum-welch.ts'
@@ -63,6 +73,28 @@ export interface ViterbiTrainingOptions {
   readonly covariancePrior?: number
 }
 
+/** What {@link viterbiTrainingAlgorithm} writes. */
+export interface ViterbiTrainingChannels {
+  readonly score: RealSteps
+  readonly changed: RealSteps
+  readonly transition: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link viterbiTrainingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { viterbiTrainingChannels } from 'omai-engine/pgm/learning'
+ * Object.keys(viterbiTrainingChannels) // => ['score', 'changed', 'transition']
+ * ```
+ */
+export const viterbiTrainingChannels: ChannelTable<ViterbiTrainingChannels> = {
+  score: stepChannels.real('joint log probability of the data and the best paths', 'higher'),
+  changed: stepChannels.real('whether any path changed in the step (1) or not (0)', 'lower'),
+  transition: stepChannels.float64('the transition matrix', 'states', 'states'),
+}
+
 /**
  * Viterbi training as an algorithm: each step decodes every sequence by the Viterbi path under the current parameters
  * and re-estimates the start, transitions (zeros stay zero) and emissions (categorical frequencies, or the mean and
@@ -83,7 +115,7 @@ export function viterbiTrainingAlgorithm(
   sequences: readonly HmmSequence[],
   start: HmmParameters,
   options: ViterbiTrainingOptions = {},
-): Algorithm<ViterbiTrainingState> {
+): Algorithm<ViterbiTrainingState, keyof ViterbiTrainingChannels> {
   const K = start.start.length
   const smoothing = options.smoothing ?? 1e-3
   const prior = options.covariancePrior ?? 1e-2
@@ -153,17 +185,19 @@ export function viterbiTrainingAlgorithm(
     schema: channels({
       metrics: {
         score: {
-          description: 'joint log probability of the data and the best paths',
+          description: viterbiTrainingChannels.score.description,
           direction: 'higher',
           quantity: 'objective',
         },
         changed: {
-          description: 'whether any path changed in the step (1) or not (0)',
+          description: viterbiTrainingChannels.changed.description,
           direction: 'lower',
           quantity: 'change',
         },
       },
-      tensors: { transition: { role: 'param', description: 'the transition matrix', shape: [K, K] } },
+      tensors: {
+        transition: { role: 'param', description: viterbiTrainingChannels.transition.description, shape: [K, K] },
+      },
     }),
     init: () => ({ params: start, paths: [], score: null, changed: true }),
     step: (s) => {
@@ -175,7 +209,7 @@ export function viterbiTrainingAlgorithm(
       if (s.score !== null && Number.isNaN(s.score)) return 'diverged'
       return !s.changed ? 'converged' : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<ViterbiTrainingChannels> => ({
       metrics: s.score === null ? {} : { score: s.score, changed: s.changed ? 1 : 0 },
       tensors: { transition: { role: 'param', value: s.params.transition.flat(), shape: [K, K] } },
     }),

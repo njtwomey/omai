@@ -8,7 +8,18 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { ddot } from '../numerics/linalg/blas.ts'
 import { primalOf, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { constant, float, samples } from './_shared.ts'
 
 // Adaptive FIR filters as padasip: least mean squares, normalised LMS and recursive least squares, one sample per
@@ -53,6 +64,26 @@ function regressors(x: TensorLike, n: number | undefined): { rows: Float64Array;
   return { rows, count: s.length, width: n }
 }
 
+/** What {@link adaptiveFilterAlgorithm} writes. */
+export interface AdaptiveFilterChannels {
+  readonly error: RealSteps
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link adaptiveFilterAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { adaptiveFilterChannels } from 'omai-engine/signal'
+ * Object.keys(adaptiveFilterChannels) // => ['error', 'weights']
+ * ```
+ */
+export const adaptiveFilterChannels: ChannelTable<AdaptiveFilterChannels> = {
+  error: stepChannels.real('the desired value minus the output at the sample just taken'),
+  weights: stepChannels.float64('the filter weights, one per tap', 'taps'),
+}
+
 /**
  * An adaptive FIR filter as a traced algorithm (padasip FilterLMS, FilterNLMS, FilterRLS): at step k, y = w . x_k,
  * e = d_k - y, and the weights move by mu e x_k (LMS), mu e x_k / (eps + x_k . x_k) (NLMS), or by the RLS gain
@@ -76,7 +107,7 @@ export function adaptiveFilterAlgorithm(
   x: TensorLike,
   d: TensorLike,
   options: AdaptiveOptions = {},
-): Algorithm<AdaptiveState> {
+): Algorithm<AdaptiveState, keyof AdaptiveFilterChannels> {
   const { rows, count, width } = regressors(x, options.taps)
   const dv = samples(d, 'adaptive filter')
   if (dv.length !== count) throw new OmaiError('shape', 'adaptive filter: d must have one value per regressor')
@@ -88,8 +119,8 @@ export function adaptiveFilterAlgorithm(
     name: method,
     config: { method, mu, eps, taps: width } as Json,
     schema: channels({
-      metrics: { error: { description: 'the desired value minus the output at the sample just taken' } },
-      tensors: { weights: { role: 'param', description: 'the filter weights, one per tap', shape: ['taps'] } },
+      metrics: { error: { description: adaptiveFilterChannels.error.description } },
+      tensors: { weights: { role: 'param', description: adaptiveFilterChannels.weights.description, shape: ['taps'] } },
     }),
     init: () => {
       let p: Float64Array | null = null
@@ -139,7 +170,7 @@ export function adaptiveFilterAlgorithm(
     done: (st) => (st.k >= count ? (divergedIfNotFinite(st.e[st.k - 1] ?? 0, st.w) ?? 'converged') : undefined),
     reason: (_st, _t, status) =>
       status === 'diverged' ? 'the weights or the last error are not finite' : `all ${count} samples filtered`,
-    observe: (st) => ({
+    observe: (st): ObservationOf<AdaptiveFilterChannels> => ({
       metrics: st.k > 0 ? { error: st.e[st.k - 1] ?? 0 } : {},
       tensors: { weights: { role: 'param', value: st.w } },
     }),

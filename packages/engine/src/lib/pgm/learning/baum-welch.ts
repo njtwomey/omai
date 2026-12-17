@@ -12,8 +12,13 @@ import { initialCentres } from '../../cluster/index.ts'
 import { type Key, uniform } from '../../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   toleranceStop,
   traceTarget,
@@ -310,6 +315,35 @@ function emStep(
   return { params: { ...params, ...emission, start, transition } as HmmParameters, logLikelihood }
 }
 
+/** What {@link baumWelchAlgorithm} writes. */
+export interface BaumWelchChannels {
+  readonly logLikelihood: RealSteps
+  readonly change: RealSteps
+  readonly start: TensorSteps<'float64'>
+  readonly transition: TensorSteps<'float64'>
+  readonly emission: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link baumWelchAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { baumWelchChannels } from 'omai-engine/pgm/learning'
+ * Object.keys(baumWelchChannels) // => ['logLikelihood', 'change', 'start', 'transition', 'emission']
+ * ```
+ */
+export const baumWelchChannels: ChannelTable<BaumWelchChannels> = {
+  logLikelihood: stepChannels.real(
+    'log likelihood of the sequences under the parameters the step started from',
+    'higher',
+  ),
+  change: stepChannels.real('the gain over the previous step', 'lower'),
+  start: stepChannels.float64('the start distribution', 'states'),
+  transition: stepChannels.float64('the transition matrix, row i the distribution after state i', 'states', 'states'),
+  emission: stepChannels.float64('the emission table, row k the symbols of state k', 'states', 'outputs'),
+}
+
 /**
  * Baum-Welch as a traced {@link Algorithm}: one EM iteration per step, from the given parameters, converged when the
  * log likelihood gains less than `tol`. The state keeps no past (the tape does): `observe` gives the metric
@@ -336,7 +370,7 @@ export function baumWelchAlgorithm(
   sequences: readonly HmmSequence[],
   start: HmmParameters,
   options: BaumWelchOptions = {},
-): Algorithm<BaumWelchState> {
+): Algorithm<BaumWelchState, keyof BaumWelchChannels> {
   const opts: Required<BaumWelchOptions> = {
     covarianceType: options.covarianceType ?? 'diag',
     covariancePrior: options.covariancePrior ?? 1e-2,
@@ -351,17 +385,17 @@ export function baumWelchAlgorithm(
     schema: channels({
       metrics: {
         logLikelihood: {
-          description: 'log likelihood of the sequences under the parameters the step started from',
+          description: baumWelchChannels.logLikelihood.description,
           direction: 'higher',
           quantity: 'objective',
         },
-        change: { description: 'the gain over the previous step', direction: 'lower', quantity: 'change' },
+        change: { description: baumWelchChannels.change.description, direction: 'lower', quantity: 'change' },
       },
       tensors: {
-        start: { role: 'param', description: 'the start distribution', shape: [K] },
+        start: { role: 'param', description: baumWelchChannels.start.description, shape: [K] },
         transition: {
           role: 'param',
-          description: 'the transition matrix, row i the distribution after state i',
+          description: baumWelchChannels.transition.description,
           shape: [K, K],
         },
         emission: {
@@ -391,7 +425,7 @@ export function baumWelchAlgorithm(
       status === 'converged'
         ? toleranceStop('gain in log-likelihood below tolerance', s.gain ?? 0, opts.tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<BaumWelchChannels> => ({
       metrics: {
         ...(s.logLikelihood === null ? {} : { logLikelihood: s.logLikelihood }),
         ...(s.gain === null || !Number.isFinite(s.gain) ? {} : { change: s.gain }),

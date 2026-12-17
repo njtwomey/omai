@@ -9,14 +9,19 @@ import { qpInteriorPoint, quadprog } from '../../optim/index.ts'
 import { asTensor, matmul, primalOf, type TensorLike, toFlat, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../../trace/index.ts'
@@ -244,6 +249,38 @@ export const mpcContract: Contract<RecedingState, MpcPath> = defineContract({
   'plant/x': tensor({ role: 'state', shape: ['state'], description: 'the plant state after this step' }),
 })
 
+/** What {@link recedingHorizonAlgorithm} writes. */
+export interface RecedingHorizonChannels {
+  readonly cost: RealSteps
+  readonly u0: RealSteps
+  readonly 'mpc/cost': RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly 'mpc/u': TensorSteps<'float64'>
+  readonly 'mpc/plan': TensorSteps<'float64'>
+  readonly 'mpc/predicted': TensorSteps<'float64'>
+  readonly 'plant/x': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link recedingHorizonAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { recedingHorizonChannels } from 'omai-engine/dynamics/control'
+ * Object.keys(recedingHorizonChannels).length // => 8
+ * ```
+ */
+export const recedingHorizonChannels: ChannelTable<RecedingHorizonChannels> = {
+  cost: stepChannels.real('the cost of the current plan', 'lower'),
+  u0: stepChannels.real('the first input'),
+  'mpc/cost': stepChannels.real(mpcContract['mpc/cost'].description, 'lower'),
+  x: stepChannels.float64('the plant state', 'state'),
+  'mpc/u': stepChannels.float64(mpcContract['mpc/u'].description, 'input'),
+  'mpc/plan': stepChannels.float64(mpcContract['mpc/plan'].description, 'horizon', 'input'),
+  'mpc/predicted': stepChannels.float64(mpcContract['mpc/predicted'].description, 'horizon', 'state'),
+  'plant/x': stepChannels.float64(mpcContract['plant/x'].description, 'state'),
+}
+
 /**
  * Receding-horizon control as a steppable algorithm: at every step plan from the current state, apply the first input
  * to the plant, and move on. Works with any planner: a {@link linearMpc} controller or {@link nonlinearMpc}. The state
@@ -280,10 +317,10 @@ export function recedingHorizonAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          cost: { description: 'the cost of the current plan', direction: 'lower' },
-          u0: { description: 'the first input' },
+          cost: { description: recedingHorizonChannels.cost.description, direction: 'lower' },
+          u0: { description: recedingHorizonChannels.u0.description },
         },
-        tensors: { x: { role: 'state', description: 'the plant state', shape: ['state'] } },
+        tensors: { x: { role: 'state', description: recedingHorizonChannels.x.description, shape: ['state'] } },
       }),
       mpcContract,
     ),
@@ -312,7 +349,7 @@ export function recedingHorizonAlgorithm(
     },
     done: (s) => (s.step >= options.steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${options.steps} steps was taken` : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<RecedingHorizonChannels> => ({
       metrics: { cost: s.costs.at(-1) ?? 0, u0: s.inputs.at(-1)?.[0] ?? 0 },
       tensors: { x: { role: 'state', value: [...s.x] } },
     }),

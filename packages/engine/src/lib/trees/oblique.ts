@@ -29,7 +29,18 @@ import { linearModel } from '../linear/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson, steps } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  steps,
+} from '../trace/index.ts'
 import { OBLIQUE_FIT, OBLIQUE_PREDICT, type ObliqueFitChannels, type ObliquePredictChannels } from './channels.ts'
 import { type TreeData, treeData } from './grow.ts'
 
@@ -692,12 +703,36 @@ export interface ObliqueGrowState {
   readonly decrease: number
 }
 
+/** What {@link obliqueGrowAlgorithm} writes. */
+export interface ObliqueGrowChannels {
+  readonly leaves: CountSteps
+  readonly depth: CountSteps
+  readonly impurity: RealSteps
+  readonly decrease: RealSteps
+}
+
+/**
+ * The channels of {@link obliqueGrowAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { obliqueGrowChannels } from 'omai-engine/trees'
+ * Object.keys(obliqueGrowChannels) // => ['leaves', 'depth', 'impurity', 'decrease']
+ * ```
+ */
+export const obliqueGrowChannels: ChannelTable<ObliqueGrowChannels> = {
+  leaves: stepChannels.integer('leaves so far, counting the nodes not yet decided'),
+  depth: stepChannels.integer('the depth of the deepest node so far'),
+  impurity: stepChannels.real('the weighted impurity of the leaves so far', 'lower'),
+  decrease: stepChannels.real('the weighted impurity decrease of the node just split', 'higher'),
+}
+
 const growSchema = channels({
   metrics: {
-    leaves: { description: 'leaves so far, counting the nodes not yet decided' },
-    depth: { description: 'the depth of the deepest node so far' },
-    impurity: { description: 'the weighted impurity of the leaves so far', direction: 'lower' },
-    decrease: { description: 'the weighted impurity decrease of the node just split', direction: 'higher' },
+    leaves: { description: obliqueGrowChannels.leaves.description },
+    depth: { description: obliqueGrowChannels.depth.description },
+    impurity: { description: obliqueGrowChannels.impurity.description, direction: 'lower' },
+    decrease: { description: obliqueGrowChannels.decrease.description, direction: 'higher' },
   },
   tensors: {},
 })
@@ -783,7 +818,10 @@ function chooseHyperplane(
  * run.state.nodes.length // => 3
  * ```
  */
-export function obliqueGrowAlgorithm(data: TreeData, options: ObliqueTreeHyper): Algorithm<ObliqueGrowState> {
+export function obliqueGrowAlgorithm(
+  data: TreeData,
+  options: ObliqueTreeHyper,
+): Algorithm<ObliqueGrowState, keyof ObliqueGrowChannels> {
   const classifier = data.classes.length > 0
   if (options.maxDepth < 1)
     throw new OmaiError('value', `obliqueTree: maxDepth must be at least 1, got ${options.maxDepth}`)
@@ -856,7 +894,7 @@ export function obliqueGrowAlgorithm(data: TreeData, options: ObliqueTreeHyper):
     },
     done: (s) => (s.decided >= s.nodes.length ? 'converged' : undefined),
     reason: () => 'every node is decided',
-    observe: (s) => ({ metrics: { ...summary(s.nodes), decrease: s.decrease } }),
+    observe: (s): ObservationOf<ObliqueGrowChannels> => ({ metrics: { ...summary(s.nodes), decrease: s.decrease } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ObliqueGrowState,
   }

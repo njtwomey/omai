@@ -11,11 +11,16 @@ import { linalg } from '../numerics/index.ts'
 import { asTensor, type TensorLike, toArray } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -61,6 +66,34 @@ function weightsOf(precision: readonly (readonly number[])[], gamma: number, eps
   return precision.map((r, a) => r.map((v, b) => (a === b ? 0 : (Math.abs(v) + epsilon) ** -gamma)))
 }
 
+/** What {@link adaptiveGraphicalLassoAlgorithm} writes. */
+export interface AdaptiveGraphicalLassoChannels {
+  readonly gap: RealSteps
+  readonly objective: RealSteps
+  readonly edges: RealSteps
+  readonly change: RealSteps
+  readonly precision: TensorSteps<'float64'>
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link adaptiveGraphicalLassoAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { adaptiveGraphicalLassoChannels } from 'omai-engine/covariance'
+ * Object.keys(adaptiveGraphicalLassoChannels).length // => 6
+ * ```
+ */
+export const adaptiveGraphicalLassoChannels: ChannelTable<AdaptiveGraphicalLassoChannels> = {
+  gap: stepChannels.real('the primal-dual gap of the round', 'lower'),
+  objective: stepChannels.real('the weighted L1-penalised negative log-likelihood of the round', 'lower'),
+  edges: stepChannels.real('the number of active off-diagonal edges in the precision matrix'),
+  change: stepChannels.real('the largest change of a precision entry since the previous round'),
+  precision: stepChannels.float64('the sparse precision matrix', 'p', 'p'),
+  weights: stepChannels.float64('the penalty weights of the round', 'p', 'p'),
+}
+
 /**
  * The adaptive graphical lasso as a traced {@link Algorithm}: round 0 is the initial estimate, each later round a
  * graphical lasso with the penalties `alpha * w_ab`, `w_ab = (|theta_ab| + epsilon)^-gamma` from the previous round's
@@ -82,7 +115,7 @@ export function adaptiveGraphicalLassoAlgorithm(
   s: readonly (readonly number[])[],
   alpha: number,
   options: AdaptiveGraphicalLassoOptions = {},
-): Algorithm<AdaptiveGraphicalLassoState> {
+): Algorithm<AdaptiveGraphicalLassoState, keyof AdaptiveGraphicalLassoChannels> {
   const gamma = options.gamma ?? 0.5
   const epsilon = options.epsilon ?? 0.01
   const rounds = options.rounds ?? 1
@@ -108,18 +141,26 @@ export function adaptiveGraphicalLassoAlgorithm(
     config: { alpha, gamma, epsilon, rounds },
     schema: channels({
       metrics: {
-        gap: { description: 'the primal-dual gap of the round', direction: 'lower', quantity: 'stationarity' },
+        gap: {
+          description: adaptiveGraphicalLassoChannels.gap.description,
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
         objective: {
-          description: 'the weighted L1-penalised negative log-likelihood of the round',
+          description: adaptiveGraphicalLassoChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        edges: { description: 'the number of active off-diagonal edges in the precision matrix' },
-        change: { description: 'the largest change of a precision entry since the previous round', quantity: 'change' },
+        edges: { description: adaptiveGraphicalLassoChannels.edges.description },
+        change: { description: adaptiveGraphicalLassoChannels.change.description, quantity: 'change' },
       },
       tensors: {
-        precision: { role: 'param', description: 'the sparse precision matrix', shape: ['p', 'p'] },
-        weights: { role: 'state', description: 'the penalty weights of the round', shape: ['p', 'p'] },
+        precision: {
+          role: 'param',
+          description: adaptiveGraphicalLassoChannels.precision.description,
+          shape: ['p', 'p'],
+        },
+        weights: { role: 'state', description: adaptiveGraphicalLassoChannels.weights.description, shape: ['p', 'p'] },
       },
     }),
     init: () => {
@@ -174,7 +215,7 @@ export function adaptiveGraphicalLassoAlgorithm(
       if (status === 'diverged') return 'the precision matrix is not finite'
       return status === 'converged' ? 'every reweighting round has been run' : undefined
     },
-    observe: (st) => ({
+    observe: (st): ObservationOf<AdaptiveGraphicalLassoChannels> => ({
       metrics: {
         edges: edges(st.precision),
         ...(Number.isFinite(st.gap) ? { gap: st.gap } : {}),

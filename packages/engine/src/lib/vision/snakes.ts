@@ -8,7 +8,20 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { image } from '../signal/index.ts'
 import { primalOf, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, toleranceStop } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+  valueTypes,
+} from '../trace/index.ts'
 import { greyOf, type PointsLike, pointsOf } from './_image.ts'
 import { invOf } from './_refine.ts'
 
@@ -36,6 +49,26 @@ export interface ActiveContourState {
   readonly moved: number
 }
 
+/** What {@link activeContourAlgorithm} writes. */
+export interface ActiveContourChannels {
+  readonly moved: RealSteps
+  readonly points: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link activeContourAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { activeContourChannels } from 'omai-engine/vision'
+ * Object.keys(activeContourChannels) // => ['moved', 'points']
+ * ```
+ */
+export const activeContourChannels: ChannelTable<ActiveContourChannels> = {
+  moved: stepChannels.real('largest point move of the step', 'lower'),
+  points: stepChannel('the contour (x, y)', valueTypes.float64(['n', 2])),
+}
+
 /**
  * An active contour as an algorithm: the external energy E = wLine I + wEdge |grad I| of the smoothed image (the
  * snake is attracted to its minima, so for dark-on-light edges use a positive wEdge), the force -grad E sampled
@@ -57,7 +90,7 @@ export function activeContourAlgorithm(
   x: TensorLike,
   init: PointsLike,
   options: ActiveContourOptions = {},
-): Algorithm<ActiveContourState> {
+): Algorithm<ActiveContourState, keyof ActiveContourChannels> {
   const r = greyOf(x, 'activeContour')
   const start = pointsOf(init, 'activeContour')
   const n = start.length
@@ -115,8 +148,10 @@ export function activeContourAlgorithm(
     name: 'active-contour',
     config: { alpha, beta, gamma, closed, points: n } as Json,
     schema: channels({
-      metrics: { moved: { description: 'largest point move of the step', direction: 'lower', quantity: 'change' } },
-      tensors: { points: { role: 'state', description: 'the contour (x, y)', shape: ['n', 2] } },
+      metrics: {
+        moved: { description: activeContourChannels.moved.description, direction: 'lower', quantity: 'change' },
+      },
+      tensors: { points: { role: 'state', description: activeContourChannels.points.description, shape: ['n', 2] } },
     }),
     init: () => ({ points: start.map(([a, b]) => [a, b] as [number, number]), moved: Number.POSITIVE_INFINITY }),
     step: (s) => {
@@ -148,7 +183,7 @@ export function activeContourAlgorithm(
       if (status === 'diverged') return 'a point of the contour is not finite'
       return status === 'converged' ? toleranceStop('the points stopped moving', s.moved, 0.01) : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<ActiveContourChannels> => ({
       metrics: { ...(Number.isFinite(s.moved) ? { moved: s.moved } : {}) },
       tensors: { points: { role: 'state', value: s.points.flat(), shape: [n, 2] } },
     }),

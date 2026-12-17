@@ -7,7 +7,14 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, uniform } from '../random/index.ts'
 import { asTensor, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  stepChannels,
+} from '../trace/index.ts'
 import { solveIvp } from './ode/index.ts'
 
 /** The rates of the SEIR model, per day. */
@@ -128,6 +135,30 @@ export function seirCounts(s: EpidemicState): [number, number, number, number] {
   return c
 }
 
+/** What {@link epidemicAlgorithm} writes. */
+export interface EpidemicChannels {
+  readonly susceptible: CountSteps
+  readonly exposed: CountSteps
+  readonly infectious: CountSteps
+  readonly recovered: CountSteps
+}
+
+/**
+ * The channels of {@link epidemicAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { epidemicChannels } from 'omai-engine/dynamics'
+ * Object.keys(epidemicChannels) // => ['susceptible', 'exposed', 'infectious', 'recovered']
+ * ```
+ */
+export const epidemicChannels: ChannelTable<EpidemicChannels> = {
+  susceptible: stepChannels.integer('people susceptible'),
+  exposed: stepChannels.integer('people exposed (infected, not yet infectious)'),
+  infectious: stepChannels.integer('people infectious'),
+  recovered: stepChannels.integer('people recovered'),
+}
+
 /**
  * A disease spreading between people moving about a room, as a traced algorithm with one step per `1 / stepsPerDay`
  * days. Moving people go in straight lines and bounce off the walls; a share stays put (distancing). Each step every
@@ -148,7 +179,7 @@ export function seirCounts(s: EpidemicState): [number, number, number, number] {
  * seirCounts(s).reduce((a, b) => a + b, 0) // => 50
  * ```
  */
-export function epidemicAlgorithm(options: EpidemicOptions = {}): Algorithm<EpidemicState> {
+export function epidemicAlgorithm(options: EpidemicOptions = {}): Algorithm<EpidemicState, keyof EpidemicChannels> {
   const n = options.people ?? 300
   const infected0 = options.infected ?? 3
   const w = options.width ?? 100
@@ -173,10 +204,10 @@ export function epidemicAlgorithm(options: EpidemicOptions = {}): Algorithm<Epid
     config: { n, infected0, w, h, distancing, radius, p, incubation, infectious, perDay, speed } as Json,
     schema: channels({
       metrics: {
-        susceptible: { description: 'people susceptible' },
-        exposed: { description: 'people exposed (infected, not yet infectious)' },
-        infectious: { description: 'people infectious' },
-        recovered: { description: 'people recovered' },
+        susceptible: { description: epidemicChannels.susceptible.description },
+        exposed: { description: epidemicChannels.exposed.description },
+        infectious: { description: epidemicChannels.infectious.description },
+        recovered: { description: epidemicChannels.recovered.description },
       },
     }),
     init: (key) => {
@@ -243,7 +274,7 @@ export function epidemicAlgorithm(options: EpidemicOptions = {}): Algorithm<Epid
     done: (s) => (s.state.some((v) => v === 1 || v === 2) ? undefined : 'converged'),
     reason: (_s, t, status) =>
       status === 'converged' ? `nobody is exposed or infectious after ${t} steps` : undefined,
-    observe: (s) => {
+    observe: (s): ObservationOf<EpidemicChannels> => {
       const [sus, exp, inf, rec] = seirCounts(s)
       return { metrics: { susceptible: sus, exposed: exp, infectious: inf, recovered: rec } }
     },

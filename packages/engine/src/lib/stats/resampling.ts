@@ -16,7 +16,16 @@ import {
 } from '../base/index.ts'
 import { bootstrapIndices, foldIn, type Key, permutation, randint } from '../random/index.ts'
 import { type Tensor, type TensorLike, toVector } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+} from '../trace/index.ts'
 import { normCdf, normPpf, sample, vec } from './_util.ts'
 import { quantile } from './quantiles.ts'
 import { resolveAlternative, resolveTestOptions, type TestOptions, testResult } from './tests/result.ts'
@@ -204,10 +213,30 @@ function nullStatus(observed: number, distribution: readonly number[]): 'converg
   return Number.isNaN(observed) || distribution.some(Number.isNaN) ? 'diverged' : 'converged'
 }
 
+/** What {@link permutationTestAlgorithm} writes. */
+export interface PermutationTestChannels {
+  readonly resamples: RealSteps
+  readonly pValue: RealSteps
+}
+
+/**
+ * The channels of {@link permutationTestAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { permutationTestChannels } from 'omai-engine/stats'
+ * Object.keys(permutationTestChannels) // => ['resamples', 'pValue']
+ * ```
+ */
+export const permutationTestChannels: ChannelTable<PermutationTestChannels> = {
+  resamples: stepChannels.real('null statistics computed so far'),
+  pValue: stepChannels.real('the p-value of the null distribution so far'),
+}
+
 const RESAMPLING_SCHEMA = channels({
   metrics: {
-    resamples: { description: 'null statistics computed so far' },
-    pValue: { description: 'the p-value of the null distribution so far' },
+    resamples: { description: permutationTestChannels.resamples.description },
+    pValue: { description: permutationTestChannels.pValue.description },
   },
 })
 
@@ -233,7 +262,7 @@ export function permutationTestAlgorithm(
   samples: readonly TensorLike[],
   statistic: SampleStatistic,
   options: PermutationOptions = {},
-): Algorithm<ResamplingState> {
+): Algorithm<ResamplingState, keyof PermutationTestChannels> {
   const data = samples.map((s) => sample('permutationTest', s, 1))
   const type = options.permutationType ?? 'independent'
   if (type !== 'independent' && data.some((d) => d.length !== data[0]?.length))
@@ -262,7 +291,7 @@ export function permutationTestAlgorithm(
       status === 'diverged'
         ? 'a statistic is not a number'
         : `${exact ? 'every one of the' : 'all'} ${s.total} ${exact ? 'arrangements enumerated' : 'resamples computed'}`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<PermutationTestChannels> => ({
       metrics: {
         resamples: s.done,
         // There is no p-value before the first resample.
@@ -407,6 +436,24 @@ function jackknifeSe(values: readonly number[]): number {
   return Math.sqrt(((n - 1) / n) * s)
 }
 
+/** What {@link bootstrapAlgorithm} writes. */
+export interface BootstrapChannels {
+  readonly resamples: RealSteps
+}
+
+/**
+ * The channels of {@link bootstrapAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bootstrapChannels } from 'omai-engine/stats'
+ * Object.keys(bootstrapChannels) // => ['resamples']
+ * ```
+ */
+export const bootstrapChannels: ChannelTable<BootstrapChannels> = {
+  resamples: stepChannels.real('bootstrap resamples drawn'),
+}
+
 /**
  * The bootstrap as a traced algorithm: each step draws a batch of resamples with keyed indices and records the
  * statistic (and, for the studentised interval, its studentised value).
@@ -428,7 +475,7 @@ export function bootstrapAlgorithm(
   samples: readonly TensorLike[],
   statistic: SampleStatistic,
   options: BootstrapOptions = {},
-): Algorithm<BootstrapState> {
+): Algorithm<BootstrapState, keyof BootstrapChannels> {
   const data = samples.map((s) => sample('bootstrap', s, 2))
   const paired = options.paired ?? false
   if (paired && data.some((d) => d.length !== data[0]?.length))
@@ -443,7 +490,7 @@ export function bootstrapAlgorithm(
   return {
     name: 'bootstrap',
     config: { nResamples: total, paired, method: options.method ?? 'bca' },
-    schema: channels({ metrics: { resamples: { description: 'bootstrap resamples drawn' } } }),
+    schema: channels({ metrics: { resamples: { description: bootstrapChannels.resamples.description } } }),
     init: () => ({ done: 0, distribution: [], studentized: [] }),
     step: (s, ctx) => {
       const dist = [...s.distribution]
@@ -460,7 +507,7 @@ export function bootstrapAlgorithm(
     done: (s) => (s.done >= total ? nullStatus(theta, s.distribution) : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a statistic is not a number' : `all ${total} resamples drawn`,
-    observe: (s) => ({ metrics: { resamples: s.done } }),
+    observe: (s): ObservationOf<BootstrapChannels> => ({ metrics: { resamples: s.done } }),
   }
 }
 

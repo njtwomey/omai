@@ -6,7 +6,15 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { type Algorithm, divergedIfNotFinite, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  divergedIfNotFinite,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../../trace/index.ts'
 import type { GameRunOptions } from '../normal-form/index.ts'
 import { averageOf, CFR_SCHEMA, cfrObservation, regretMatch } from './_regrets.ts'
 import { CHANCE, TERMINAL, tablePolicy } from './_tree.ts'
@@ -51,6 +59,33 @@ export interface CfrResult {
   readonly exploitability: number
 }
 
+/** What {@link cfrAlgorithm} writes. */
+export interface CfrChannels {
+  readonly exploitability: RealSteps
+  readonly averageRegret: RealSteps
+  readonly regrets: TensorSteps<'float64'>
+  readonly average: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link cfrAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cfrChannels } from 'omai-engine/games/extensive-form'
+ * Object.keys(cfrChannels) // => ['exploitability', 'averageRegret', 'regrets', 'average']
+ * ```
+ */
+export const cfrChannels: ChannelTable<CfrChannels> = {
+  exploitability: stepChannels.real('exploitability of the average policy', 'lower'),
+  averageRegret: stepChannels.real(
+    'sum over information sets of the largest positive cumulative regret, over iterations',
+    'lower',
+  ),
+  regrets: stepChannels.float64('cumulative regrets, information sets in tree order', 'actions'),
+  average: stepChannels.float64('the average policy, information sets in tree order', 'actions'),
+}
+
 /**
  * Counterfactual regret minimisation as a traced algorithm, following OpenSpiel's `CFRSolver`, `CFRPlusSolver`,
  * `LCFRSolver` and `DCFRSolver` step for step: each iteration walks the whole tree once per player (alternating
@@ -74,7 +109,7 @@ export interface CfrResult {
 export function cfrAlgorithm<S>(
   game: ExtensiveGame<S> | GameTree,
   options: Omit<CfrOptions, 'iterations'> = {},
-): Algorithm<CfrState> {
+): Algorithm<CfrState, keyof CfrChannels> {
   const tree = treeOf(game)
   const variant = options.variant ?? 'cfr'
   if (!['cfr', 'cfr+', 'linear', 'discounted'].includes(variant))

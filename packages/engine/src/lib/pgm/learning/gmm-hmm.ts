@@ -11,7 +11,18 @@ import { maxOf, OmaiError } from '../../base/index.ts'
 import { initialCentres } from '../../cluster/index.ts'
 import { foldIn, type Key, normal } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+} from '../../trace/index.ts'
 import { choleskyLower } from '../_dense.ts'
 import { type ChainModel, forwardBackward } from '../inference/chain.ts'
 import type { HmmSequence } from './baum-welch.ts'
@@ -126,6 +137,31 @@ export type GmmHmmState = {
   gain: number | null
 }
 
+/** What {@link gmmHmmAlgorithm} writes. */
+export interface GmmHmmChannels {
+  readonly logLikelihood: RealSteps
+  readonly change: RealSteps
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link gmmHmmAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gmmHmmChannels } from 'omai-engine/pgm/learning'
+ * Object.keys(gmmHmmChannels) // => ['logLikelihood', 'change', 'weights']
+ * ```
+ */
+export const gmmHmmChannels: ChannelTable<GmmHmmChannels> = {
+  logLikelihood: stepChannels.real(
+    'log likelihood of the sequences under the parameters the step started from',
+    'higher',
+  ),
+  change: stepChannels.real('the gain over the previous step', 'lower'),
+  weights: stepChannels.float64('the mixture weights of each state', 'states', 'mix'),
+}
+
 /**
  * Expectation-maximisation for a Gaussian-mixture hidden Markov model as a traced {@link Algorithm}: each step runs
  * forward-backward on every sequence with the mixture densities as emissions, splits each state's posterior among its
@@ -149,7 +185,7 @@ export function gmmHmmAlgorithm(
   sequences: readonly HmmSequence[],
   start: GmmHmmParameters,
   options: GmmHmmOptions = {},
-): Algorithm<GmmHmmState> {
+): Algorithm<GmmHmmState, keyof GmmHmmChannels> {
   const K = start.start.length
   const M = start.weights[0]?.length ?? 1
   const D = start.means[0]?.[0]?.length ?? 1
@@ -168,13 +204,13 @@ export function gmmHmmAlgorithm(
     schema: channels({
       metrics: {
         logLikelihood: {
-          description: 'log likelihood of the sequences under the parameters the step started from',
+          description: gmmHmmChannels.logLikelihood.description,
           direction: 'higher',
           quantity: 'objective',
         },
-        change: { description: 'the gain over the previous step', direction: 'lower', quantity: 'change' },
+        change: { description: gmmHmmChannels.change.description, direction: 'lower', quantity: 'change' },
       },
-      tensors: { weights: { role: 'param', description: 'the mixture weights of each state', shape: [K, M] } },
+      tensors: { weights: { role: 'param', description: gmmHmmChannels.weights.description, shape: [K, M] } },
     }),
     init: () => ({ params: start, logLikelihood: null, gain: null }),
     step: (s) => {
@@ -237,7 +273,7 @@ export function gmmHmmAlgorithm(
     },
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('gain in log-likelihood below tolerance', s.gain ?? 0, tol) : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<GmmHmmChannels> => ({
       metrics: {
         ...(s.logLikelihood === null ? {} : { logLikelihood: s.logLikelihood }),
         ...(s.gain === null || !Number.isFinite(s.gain) ? {} : { change: s.gain }),

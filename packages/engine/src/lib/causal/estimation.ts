@@ -15,11 +15,15 @@ import type { SpaceValue } from '../space/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
   type TraceTarget,
   traceFit,
   traceTarget,
@@ -776,6 +780,28 @@ function dmlSummary(
   return { estimate: theta, standardError: Math.sqrt(mean(infl.map((v) => v * v)) / n), influence: infl }
 }
 
+/** What {@link doubleMachineLearningAlgorithm} writes. */
+export interface DoubleMachineLearningChannels {
+  readonly fold: RealSteps
+  readonly estimate: RealSteps
+  readonly standardError: RealSteps
+}
+
+/**
+ * The channels of {@link doubleMachineLearningAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { doubleMachineLearningChannels } from 'omai-engine/causal'
+ * Object.keys(doubleMachineLearningChannels) // => ['fold', 'estimate', 'standardError']
+ * ```
+ */
+export const doubleMachineLearningChannels: ChannelTable<DoubleMachineLearningChannels> = {
+  fold: stepChannels.real('cross-fitting folds done'),
+  estimate: stepChannels.real('the effect estimated from the folds done'),
+  standardError: stepChannels.real('its standard error', 'lower'),
+}
+
 /**
  * Double (debiased) machine learning as an algorithm with one cross-fitting fold per step: on each fold the nuisance
  * learners are fitted on the other folds and the held-out units get their orthogonal score (the residual-on-residual
@@ -796,7 +822,10 @@ function dmlSummary(
  * runAlgorithm(doubleMachineLearningAlgorithm({ x, treatment, outcome }, { folds: 4 }), { maxSteps: 10 }).steps // => 4
  * ```
  */
-export function doubleMachineLearningAlgorithm(data: CausalData, options: DmlOptions = {}): Algorithm<DmlState> {
+export function doubleMachineLearningAlgorithm(
+  data: CausalData,
+  options: DmlOptions = {},
+): Algorithm<DmlState, keyof DoubleMachineLearningChannels> {
   const p = prepare(data.x, data.treatment, data.outcome, 'doubleMachineLearning')
   const model = options.model ?? 'plr'
   const k = options.folds ?? 5
@@ -807,9 +836,9 @@ export function doubleMachineLearningAlgorithm(data: CausalData, options: DmlOpt
     config: { model, folds: k, n: p.n },
     schema: channels({
       metrics: {
-        fold: { description: 'cross-fitting folds done' },
-        estimate: { description: 'the effect estimated from the folds done' },
-        standardError: { description: 'its standard error', direction: 'lower' },
+        fold: { description: doubleMachineLearningChannels.fold.description },
+        estimate: { description: doubleMachineLearningChannels.estimate.description },
+        standardError: { description: doubleMachineLearningChannels.standardError.description, direction: 'lower' },
       },
     }),
     init: () => ({
@@ -857,7 +886,7 @@ export function doubleMachineLearningAlgorithm(data: CausalData, options: DmlOpt
         ? 'the effect or its standard error is not finite'
         : `all ${folds.length} folds cross-fitted`,
     // There is no effect before the first fold.
-    observe: (s) => ({
+    observe: (s): ObservationOf<DoubleMachineLearningChannels> => ({
       metrics: { fold: s.fold, ...(s.fold > 0 ? { estimate: s.estimate, standardError: s.standardError } : {}) },
     }),
     serialise: (s) => stateToJson(s),

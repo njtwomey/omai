@@ -13,8 +13,21 @@
  * @index module Alpha-divergence message passing: the alpha slot of the engine, as an algorithm and a method.
  */
 
+import type { Json } from '../../base/index.ts'
 import { dict, real } from '../../space/index.ts'
-import { type Algorithm, type Config, defineMethod, type Method } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type Config,
+  type CountSteps,
+  defineMethod,
+  type Method,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../../trace/index.ts'
 import { ParameterError } from '../core/errors.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import { takesPower } from '../core/types.ts'
@@ -72,6 +85,72 @@ export function alphaProjection(alpha: number): Projection {
   }
 }
 
+/** One record of the `message` channel. */
+export type EdgeMessage = {
+  readonly factor: number
+  readonly variable: string
+  readonly operator: string
+  readonly eta: readonly number[]
+}
+
+/** One record of the `verdict` channel. */
+export type NonConvergence = { readonly status: string; readonly reason: string }
+
+/** What {@link alphaEpAlgorithm} writes. */
+export interface AlphaEpChannels {
+  readonly change: RealSteps
+  readonly sweeps: RealSteps
+  readonly updates: CountSteps
+  readonly improper: CountSteps
+  readonly skipped: CountSteps
+  readonly damped: CountSteps
+  readonly reset: CountSteps
+  readonly unresolved: CountSteps
+  readonly restarts: RealSteps
+  readonly evidence: RealSteps
+  readonly message: Stepped<readonly EdgeMessage[]>
+  readonly marginals: Stepped<readonly Json[]>
+  readonly verdict: Stepped<readonly NonConvergence[]>
+}
+
+/**
+ * The channels of {@link alphaEpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { alphaEpChannels } from 'omai-engine/message-passing/algorithms'
+ * Object.keys(alphaEpChannels).length // => 13
+ * ```
+ */
+export const alphaEpChannels: ChannelTable<AlphaEpChannels> = {
+  change: stepChannels.real('the largest change of a belief over the last completed sweep', 'lower'),
+  sweeps: stepChannels.real('completed sweeps'),
+  updates: stepChannels.integer('messages sent so far'),
+  improper: stepChannels.integer('updates that would have made a belief improper, or failed'),
+  skipped: stepChannels.integer('updates dropped by the improper policy'),
+  damped: stepChannels.integer('updates shortened until the belief stayed proper'),
+  reset: stepChannels.integer('messages reset to flat'),
+  unresolved: stepChannels.integer(
+    'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
+  ),
+  restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
+  evidence: stepChannels.real('the EP (or Bethe) estimate of the log evidence', 'higher'),
+  message: stepChannel(
+    'a message from a factor to a variable (ids: the factor id and the variable name)',
+    valueTypes.record({
+      factor: valueTypes.integer(),
+      variable: valueTypes.text(),
+      operator: valueTypes.text(),
+      eta: valueTypes.list(valueTypes.real()),
+    }),
+  ),
+  marginals: stepChannel('the current marginal of every variable, by variable id', valueTypes.json()),
+  verdict: stepChannel(
+    'why a run that has ended did not converge (stalled, degenerate, diverged, completed)',
+    valueTypes.record({ status: valueTypes.text(), reason: valueTypes.text() }),
+  ),
+}
+
 /**
  * Alpha-divergence message passing (Minka 2005) on a factor graph: every factor whose operator supports a power
  * (`probit`, `logistic`, `numericOperator`) is projected by the alpha-divergence minimiser rather than by moment
@@ -108,7 +187,10 @@ export function alphaProjection(alpha: number): Projection {
  * [mean(1), mean(0.5)] // => ['0.5642', '0.5639']
  * ```
  */
-export function alphaEpAlgorithm(g: CompiledGraph, options: AlphaEpOptions = {}): Algorithm<MpState, EpPath> {
+export function alphaEpAlgorithm(
+  g: CompiledGraph,
+  options: AlphaEpOptions = {},
+): Algorithm<MpState, keyof AlphaEpChannels> {
   const alpha = options.alpha ?? alphaEpDefaults.alpha
   const projection = alphaProjection(alpha)
   for (const f of g.factors) {
@@ -120,7 +202,7 @@ export function alphaEpAlgorithm(g: CompiledGraph, options: AlphaEpOptions = {})
   if (alpha !== 1 && !g.factors.some((f) => takesPower(f.operator, f.params)))
     throw new ParameterError('alpha: no factor of the graph supports a power, so there is nothing to project by alpha')
   const alg = messagePassingAlgorithm(g, messagePassingSettings(projection, epDefaults, options))
-  return { ...alg, name: 'alpha-ep' } as Algorithm<MpState, EpPath>
+  return { ...alg, name: 'alpha-ep' } as Algorithm<MpState, keyof AlphaEpChannels>
 }
 
 /**
@@ -149,7 +231,8 @@ export function alphaEpMethod(g: CompiledGraph): Method<MpState, Config, EpPath>
         description: 'the alpha of the divergence: 1 is EP (mass-covering), toward 0 variational (mode-seeking)',
       }),
     }),
-    make: (c) => {
+    // Widened: the method's contract names the paths.
+    make: (c): Algorithm<MpState> => {
       const alpha = typeof c['alpha'] === 'number' ? c['alpha'] : undefined
       return alphaEpAlgorithm(g, { ...messagePassingOptions(c), ...(alpha === undefined ? {} : { alpha }) })
     },

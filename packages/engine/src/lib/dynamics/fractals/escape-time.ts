@@ -9,13 +9,19 @@
 import { type Json, OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   contractSchema,
   defineContract,
   derived,
+  type ObservationOf,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
 } from '../../trace/index.ts'
 import { positiveInt } from '../automata/_core.ts'
@@ -232,6 +238,30 @@ export interface EscapeTimeState {
 /** The paths of {@link escapeTimeAlgorithm}. */
 export type EscapeTimePath = 'image/escape' | 'image/smooth' | 'image/iteration' | 'image/escapedShare' | 'point/orbit'
 
+/** What {@link escapeTimeAlgorithm} writes. */
+export interface EscapeTimeChannels {
+  readonly 'image/iteration': CountSteps
+  readonly 'image/escapedShare': RealSteps
+  readonly 'image/escape': TensorSteps<'int32'>
+  readonly 'image/smooth': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link escapeTimeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { escapeTimeChannels } from 'omai-engine/dynamics/fractals'
+ * Object.keys(escapeTimeChannels).length // => 4
+ * ```
+ */
+export const escapeTimeChannels: ChannelTable<EscapeTimeChannels> = {
+  'image/iteration': stepChannels.integer('iterations done'),
+  'image/escapedShare': stepChannels.real('the share of pixels that have escaped'),
+  'image/escape': stepChannels.int32('iteration at which each pixel escaped, 0 if not yet', 'rows', 'columns'),
+  'image/smooth': stepChannels.float64('the fractional escape time for smooth colour', 'rows', 'columns'),
+}
+
 /**
  * The log contract of {@link escapeTimeAlgorithm}. `point/orbit` is derived on demand from `{ re, im, n }` arguments.
  *
@@ -248,15 +278,15 @@ export function escapeTimeContract(rule: EscapeRule): Contract<EscapeTimeState, 
     'image/escape': tensor({
       role: 'state',
       shape: ['rows', 'columns'],
-      description: 'iteration at which each pixel escaped, 0 if not yet',
+      description: escapeTimeChannels['image/escape'].description,
     }),
     'image/smooth': tensor({
       role: 'state',
       shape: ['rows', 'columns'],
-      description: 'the fractional escape time for smooth colour',
+      description: escapeTimeChannels['image/smooth'].description,
     }),
-    'image/iteration': scalar({ description: 'iterations done' }),
-    'image/escapedShare': scalar({ description: 'the share of pixels that have escaped' }),
+    'image/iteration': scalar({ description: escapeTimeChannels['image/iteration'].description }),
+    'image/escapedShare': scalar({ description: escapeTimeChannels['image/escapedShare'].description }),
     'point/orbit': derived<EscapeTimeState>({
       description: 'the orbit of a chosen point; arguments { re, im, n }',
       compute: (_s, args) => {
@@ -344,7 +374,7 @@ export function escapeTimeAlgorithm(options: EscapeTimeOptions = {}): Algorithm<
       }
       return { zr, zi, count, smooth, iteration, escaped }
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<EscapeTimeChannels> => ({
       metrics: { 'image/iteration': s.iteration, 'image/escapedShare': s.escaped / n },
       tensors: {
         'image/escape': { role: 'state', value: s.count, shape: [grid.rows, grid.columns] },

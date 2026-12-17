@@ -10,7 +10,19 @@ import { foldIn, type Key, normal } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { quantile } from '../stats/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { nearestChain, predictVerbs } from './_chains.ts'
 import { rowsAt } from './_support.ts'
 import {
@@ -91,6 +103,33 @@ export function affinitySimilarities(
   return { n, s, plain }
 }
 
+/** What {@link affinityPropagationAlgorithm} writes. */
+export interface AffinityPropagationChannels {
+  readonly netSimilarity: RealSteps
+  readonly change: RealSteps
+  readonly exemplars: CountSteps
+  readonly labels: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link affinityPropagationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { affinityPropagationChannels } from 'omai-engine/cluster'
+ * Object.keys(affinityPropagationChannels) // => ['netSimilarity', 'change', 'exemplars', 'labels']
+ * ```
+ */
+export const affinityPropagationChannels: ChannelTable<AffinityPropagationChannels> = {
+  netSimilarity: stepChannels.real(
+    'the summed similarity of every row to its exemplar, preferences included',
+    'higher',
+  ),
+  change: stepChannels.real('the largest change of a message in this step', 'lower'),
+  exemplars: stepChannels.integer('the number of rows that are exemplars now'),
+  labels: stepChannels.float64('the exemplar each row follows', 'n'),
+}
+
 /**
  * Affinity propagation's message passing (Frey and Dueck 2007; sklearn's loop) as a traced {@link Algorithm}: each step
  * is one damped round of responsibility and availability updates, and the algorithm has converged when the exemplar
@@ -112,7 +151,7 @@ export function affinityPropagationAlgorithm(
   s: ArrayLike<number>,
   n: number,
   options: Pick<AffinityPropagationOptions, 'damping' | 'convergenceIter'> = {},
-): Algorithm<AffinityPropagationState> {
+): Algorithm<AffinityPropagationState, keyof AffinityPropagationChannels> {
   const damping = options.damping ?? 0.5
   const window = options.convergenceIter ?? 15
   // Similarities that join no pair of rows at all are distances that overflowed, not pairs forbidden one by one.
@@ -124,14 +163,14 @@ export function affinityPropagationAlgorithm(
     schema: channels({
       metrics: {
         netSimilarity: {
-          description: 'the summed similarity of every row to its exemplar, preferences included',
+          description: affinityPropagationChannels.netSimilarity.description,
           direction: 'higher',
           quantity: 'objective',
         },
-        change: { description: 'the largest change of a message in this step', direction: 'lower', quantity: 'change' },
-        exemplars: { description: 'the number of rows that are exemplars now' },
+        change: { description: affinityPropagationChannels.change.description, direction: 'lower', quantity: 'change' },
+        exemplars: { description: affinityPropagationChannels.exemplars.description },
       },
-      tensors: { labels: { role: 'state', description: 'the exemplar each row follows', shape: ['n'] } },
+      tensors: { labels: { role: 'state', description: affinityPropagationChannels.labels.description, shape: ['n'] } },
     }),
     init: () => ({
       r: new Array<number>(n * n).fill(0),
@@ -196,7 +235,7 @@ export function affinityPropagationAlgorithm(
     done: (st) => (!joined || Number.isNaN(st.change) ? 'diverged' : st.stable ? 'converged' : undefined),
     reason: (_st, _t, status) =>
       status === 'converged' ? `the exemplars were stable for ${window} iterations` : undefined,
-    observe: (st) => ({
+    observe: (st): ObservationOf<AffinityPropagationChannels> => ({
       metrics: {
         ...(Number.isFinite(st.netSimilarity) ? { netSimilarity: st.netSimilarity as number } : {}),
         ...(Number.isFinite(st.change) ? { change: st.change as number } : {}),

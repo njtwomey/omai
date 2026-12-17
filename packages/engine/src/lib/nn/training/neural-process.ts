@@ -27,14 +27,19 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   withContract,
 } from '../../trace/index.ts'
 import type { Params } from '../module/module.ts'
@@ -166,6 +171,30 @@ export interface NeuralProcessTrainOptions {
   readonly key?: Key
 }
 
+/** What {@link neuralProcessAlgorithm} writes. */
+export interface NeuralProcessChannels {
+  readonly loss: RealSteps
+  readonly 'np/loss': RealSteps
+  readonly 'np/contextSize': CountSteps
+  readonly 'np/gradNorm': RealSteps
+}
+
+/**
+ * The channels of {@link neuralProcessAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { neuralProcessChannels } from 'omai-engine/nn/training'
+ * Object.keys(neuralProcessChannels) // => ['loss', 'np/loss', 'np/contextSize', 'np/gradNorm']
+ * ```
+ */
+export const neuralProcessChannels: ChannelTable<NeuralProcessChannels> = {
+  loss: stepChannels.real('the loss on the batch of tasks', 'lower'),
+  'np/loss': stepChannels.real(neuralProcessContract['np/loss'].description, 'lower'),
+  'np/contextSize': stepChannels.integer(neuralProcessContract['np/contextSize'].description),
+  'np/gradNorm': stepChannels.real(neuralProcessContract['np/gradNorm'].description, 'lower'),
+}
+
 /**
  * The training loop of a neural process as an algorithm: each iteration draws `batch` tasks, a context size, takes the
  * gradient of {@link neuralProcessLoss} and steps the optimiser. Logs the loss, the context size and the gradient norm.
@@ -185,7 +214,7 @@ export interface NeuralProcessTrainOptions {
  */
 export function neuralProcessAlgorithm(
   options: NeuralProcessTrainOptions,
-): Algorithm<NeuralProcessState, NeuralProcessPath> {
+): Algorithm<NeuralProcessState, keyof NeuralProcessChannels> {
   const batch = options.batch ?? 16
   if (batch < 1 || options.iterations < 1) {
     throw new OmaiError('value', 'neuralProcessAlgorithm: the batch and the iterations must be at least 1')
@@ -248,12 +277,12 @@ export function neuralProcessAlgorithm(
     },
     reason: (_s, _t, status) => (status === 'completed' ? `all ${options.iterations} iterations done` : undefined),
     schema: withContract(
-      channels({ metrics: { loss: { description: 'the loss on the batch of tasks', direction: 'lower' } } }),
+      channels({ metrics: { loss: { description: neuralProcessChannels.loss.description, direction: 'lower' } } }),
       neuralProcessContract,
     ),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as NeuralProcessState,
-    observe: (s) => {
+    observe: (s): ObservationOf<NeuralProcessChannels> => {
       const last = s.history[s.history.length - 1]
       return { metrics: last === undefined ? {} : { loss: last.loss } }
     },

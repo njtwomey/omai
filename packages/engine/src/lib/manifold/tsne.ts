@@ -11,7 +11,18 @@ import { matrixView, observable, type TransformerAnswers } from '../learn/index.
 import { normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { type TensorLike, toArray } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import { type EmbeddingParams, type EmbeddingVerbs, pcaStart, trainingRows } from './_support.ts'
 import {
@@ -463,6 +474,28 @@ export interface TsneOptions {
   readonly minGradNorm?: number
 }
 
+/** What {@link tsneAlgorithm} writes. */
+export interface TsneChannels {
+  readonly kl: RealSteps
+  readonly gradNorm: RealSteps
+  readonly embedding: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link tsneAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { tsneChannels } from 'omai-engine/manifold'
+ * Object.keys(tsneChannels) // => ['kl', 'gradNorm', 'embedding']
+ * ```
+ */
+export const tsneChannels: ChannelTable<TsneChannels> = {
+  kl: stepChannels.real('the KL divergence between the data and embedding affinities', 'lower'),
+  gradNorm: stepChannels.real('the norm of the gain-scaled gradient', 'lower'),
+  embedding: stepChannels.float64('the embedding', 'n', 'k'),
+}
+
 /**
  * t-SNE's gradient descent with momentum and per-coordinate gains (sklearn's `_gradient_descent`) as a traced
  * {@link Algorithm}: early exaggeration of P with momentum 0.5 for the first `exaggerationIter` steps, then, with the
@@ -493,7 +526,7 @@ export function tsneAlgorithm(
   p: readonly (readonly number[])[] | SparseRows,
   init: readonly (readonly number[])[],
   options: TsneOptions,
-): Algorithm<TsneState> {
+): Algorithm<TsneState, keyof TsneChannels> {
   const ex = options.earlyExaggeration ?? 12
   const exIter = options.exaggerationIter ?? 250
   const lr = options.learningRate
@@ -530,17 +563,17 @@ export function tsneAlgorithm(
     schema: channels({
       metrics: {
         kl: {
-          description: 'the KL divergence between the data and embedding affinities',
+          description: tsneChannels.kl.description,
           direction: 'lower',
           quantity: 'objective',
         },
         gradNorm: {
-          description: 'the norm of the gain-scaled gradient',
+          description: tsneChannels.gradNorm.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
       },
-      tensors: { embedding: { role: 'state', description: 'the embedding', shape: ['n', 'k'] } },
+      tensors: { embedding: { role: 'state', description: tsneChannels.embedding.description, shape: ['n', 'k'] } },
     }),
     init: () => {
       load(init)
@@ -591,7 +624,7 @@ export function tsneAlgorithm(
       status === 'diverged'
         ? 'the divergence or its gradient is not finite'
         : `the gradient norm, ${s.gradNorm}, is at most ${minGrad}`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<TsneChannels> => ({
       // There is no gradient before the first step.
       metrics: { kl: s.kl, ...(s.gradNorm === Number.MAX_VALUE ? {} : { gradNorm: s.gradNorm }) },
       tensors: { embedding: { role: 'state', value: s.y.flat(), shape: [n, k] } },

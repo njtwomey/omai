@@ -8,6 +8,15 @@ import { OmaiError } from '../../base/index.ts'
 import { daxpy, ddot, dnrm2, dscal } from '../../numerics/linalg/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import {
+  type ChannelTable,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../../trace/index.ts'
+import {
   CURVATURE_CHANNEL,
   configOf,
   curvatureMessage,
@@ -19,6 +28,7 @@ import {
   vectorReason,
   vectorSchema,
 } from './_shared.ts'
+import type { CurvaturePair } from './lbfgsb.ts'
 import {
   type FlatObjective,
   flatObjective,
@@ -106,6 +116,53 @@ export function pseudoGradient(
   return out
 }
 
+/** What {@link owlqnAlgorithm} writes. */
+export interface OwlqnChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly smoothLoss: RealSteps
+  readonly nonzeros: RealSteps
+  readonly alpha: RealSteps
+  readonly evaluations: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+  readonly curvature: Stepped<readonly CurvaturePair[]>
+}
+
+/**
+ * The channels of {@link owlqnAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { owlqnChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(owlqnChannels).length // => 11
+ * ```
+ */
+export const owlqnChannels: ChannelTable<OwlqnChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  smoothLoss: stepChannels.real('the smooth part f(x)'),
+  nonzeros: stepChannels.real('parameters away from zero'),
+  alpha: stepChannels.real('accepted step length'),
+  evaluations: stepChannels.real('line-search evaluations of the step'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+  curvature: stepChannel(
+    "the curvature pair of the step: s'y, |s| and |y|, and whether it was used",
+    valueTypes.record({
+      sy: valueTypes.real(),
+      s: valueTypes.real(),
+      y: valueTypes.real(),
+      used: valueTypes.flag(),
+      theta: valueTypes.real(),
+    }),
+  ),
+}
+
 /**
  * OWL-QN (orthant-wise limited-memory quasi-Newton, Andrew and Gao 2007) as a traced algorithm, for
  * f(x) + C |x|_1 with f smooth: L-BFGS on the pseudo-gradient, the direction projected onto the orthant of steepest
@@ -128,7 +185,11 @@ export function pseudoGradient(
  * owlqnAlgorithm((x: Value) => sum(square(x)), [1, 2], { l1: 0.1 }).name // => 'owlqn'
  * ```
  */
-export function owlqnAlgorithm(f: Objective, x0: Parameters, options: OwlqnOptions): Algorithm<OwlqnState> {
+export function owlqnAlgorithm(
+  f: Objective,
+  x0: Parameters,
+  options: OwlqnOptions,
+): Algorithm<OwlqnState, keyof OwlqnChannels> {
   return owlqnOn(flatObjective(f, x0), options)
 }
 
@@ -160,10 +221,10 @@ function owlqnOn(obj: FlatObjective, options: OwlqnOptions): Algorithm<OwlqnStat
     },
     schema: vectorSchema({
       metrics: {
-        smoothLoss: { description: 'the smooth part f(x)' },
-        nonzeros: { description: 'parameters away from zero' },
-        alpha: { description: 'accepted step length', quantity: 'step' },
-        evaluations: { description: 'line-search evaluations of the step' },
+        smoothLoss: { description: owlqnChannels.smoothLoss.description },
+        nonzeros: { description: owlqnChannels.nonzeros.description },
+        alpha: { description: owlqnChannels.alpha.description, quantity: 'step' },
+        evaluations: { description: owlqnChannels.evaluations.description },
       },
       messages: CURVATURE_CHANNEL,
     }),

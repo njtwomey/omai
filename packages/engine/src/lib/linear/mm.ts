@@ -15,7 +15,19 @@ import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
 import { asTensor, item, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { elementalRows, fitOnRows, residualsOf } from './_high-breakdown.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
@@ -259,6 +271,30 @@ function biweightWeights(r: Float64Array, scale: number, c: number): Float64Arra
   return Float64Array.from(r, (v) => (scale > 0 ? robustWeight('tukey', v / scale, c) : v === 0 ? 1 : 0))
 }
 
+/** What {@link sAlgorithm} writes. */
+export interface SChannels {
+  readonly scale: RealSteps
+  readonly active: CountSteps
+  readonly coefficients: TensorSteps<'float64'>
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link sAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { sChannels } from 'omai-engine/linear'
+ * Object.keys(sChannels) // => ['scale', 'active', 'coefficients', 'weights']
+ * ```
+ */
+export const sChannels: ChannelTable<SChannels> = {
+  scale: stepChannels.real('the M-scale of the residuals of the best fit', 'lower'),
+  active: stepChannels.integer('candidates still improving'),
+  coefficients: stepChannels.float64('the slopes of the best fit', 'coefficients'),
+  weights: stepChannels.float64('the biweight weight of each row at the best fit', 'weights'),
+}
+
 /**
  * The S estimator by the fast-S search of Salibian-Barrera and Yohai (2006) as a traced algorithm: the state starts with
  * elemental fits (a random subset of as many rows as there are coefficients each, fitted exactly, scored by the M-scale of
@@ -285,7 +321,11 @@ function biweightWeights(r: Float64Array, scale: number, c: number): Float64Arra
  * s.candidates[s.best]?.coef.map(Math.round) // => [2]
  * ```
  */
-export function sAlgorithm(design: Design, options: SOptions = {}, key: Key = makeKey(0)): Algorithm<SState> {
+export function sAlgorithm(
+  design: Design,
+  options: SOptions = {},
+  key: Key = makeKey(0),
+): Algorithm<SState, keyof SChannels> {
   const fitIntercept = options.fitIntercept ?? true
   const breakdown = options.breakdown ?? 0.5
   const starts = options.starts ?? 500
@@ -321,15 +361,15 @@ export function sAlgorithm(design: Design, options: SOptions = {}, key: Key = ma
     schema: channels({
       metrics: {
         scale: {
-          description: 'the M-scale of the residuals of the best fit',
+          description: sChannels.scale.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        active: { description: 'candidates still improving' },
+        active: { description: sChannels.active.description },
       },
       tensors: {
-        coefficients: { role: 'param', description: 'the slopes of the best fit', shape: [d] },
-        weights: { role: 'output', description: 'the biweight weight of each row at the best fit', shape: [n] },
+        coefficients: { role: 'param', description: sChannels.coefficients.description, shape: [d] },
+        weights: { role: 'output', description: sChannels.weights.description, shape: [n] },
       },
     }),
     init: () => {
@@ -357,7 +397,7 @@ export function sAlgorithm(design: Design, options: SOptions = {}, key: Key = ma
         ? 'every candidate kept is settled: a concentration step no longer lowers its scale'
         : `the ${cSteps} concentration steps are done`
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<SChannels> => {
       const best = s.candidates[s.best] as SCandidate
       const w = biweightWeights(residualsOf(design, best.coef, best.intercept), best.scale, c)
       return {
@@ -478,6 +518,39 @@ export type MmState = {
   readonly m?: RobustLinearState
 }
 
+/** What {@link mmAlgorithm} writes. */
+export interface MmChannels {
+  readonly scale: RealSteps
+  readonly objective: RealSteps
+  readonly active: RealSteps
+  readonly change: RealSteps
+  readonly rejected: CountSteps
+  readonly coefficients: TensorSteps<'float64'>
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link mmAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mmChannels } from 'omai-engine/linear'
+ * Object.keys(mmChannels).length // => 7
+ * ```
+ */
+export const mmChannels: ChannelTable<MmChannels> = {
+  scale: stepChannels.real('the S scale of the residuals, held fixed in the M-step', 'lower'),
+  objective: stepChannels.real(
+    'the mean biweight loss of the residuals at the S scale, which the M-step lowers',
+    'lower',
+  ),
+  active: stepChannels.real('S candidates still improving'),
+  change: stepChannels.real('the largest coefficient change of the last M-step', 'lower'),
+  rejected: stepChannels.integer('rows with weight zero in the M-step'),
+  coefficients: stepChannels.float64('the slopes of the current fit', 'coefficients'),
+  weights: stepChannels.float64('the weight of each row at the current fit', 'weights'),
+}
+
 /**
  * The MM estimator as a traced algorithm: the S search runs first (its steps are this algorithm's first steps), and when it
  * finishes the best S fit becomes the start of a reweighted-least-squares M-estimate with the biweight, its scale held at
@@ -505,7 +578,11 @@ export type MmState = {
  * s.m?.coef.map(Math.round) // => [2]
  * ```
  */
-export function mmAlgorithm(design: Design, options: MmOptions = {}, key: Key = makeKey(0)): Algorithm<MmState> {
+export function mmAlgorithm(
+  design: Design,
+  options: MmOptions = {},
+  key: Key = makeKey(0),
+): Algorithm<MmState, keyof MmChannels> {
   const fitIntercept = options.fitIntercept ?? true
   const c = options.c ?? biweightEfficiencyConstant(options.efficiency ?? 0.95)
   const mTol = options.mTol ?? 1e-8
@@ -547,23 +624,23 @@ export function mmAlgorithm(design: Design, options: MmOptions = {}, key: Key = 
     config: { breakdown: options.breakdown ?? 0.5, starts: options.starts ?? 500, c, mTol, fitIntercept },
     schema: channels({
       metrics: {
-        scale: { description: 'the S scale of the residuals, held fixed in the M-step', direction: 'lower' },
+        scale: { description: mmChannels.scale.description, direction: 'lower' },
         objective: {
-          description: 'the mean biweight loss of the residuals at the S scale, which the M-step lowers',
+          description: mmChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        active: { description: 'S candidates still improving' },
+        active: { description: mmChannels.active.description },
         change: {
-          description: 'the largest coefficient change of the last M-step',
+          description: mmChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
-        rejected: { description: 'rows with weight zero in the M-step' },
+        rejected: { description: mmChannels.rejected.description },
       },
       tensors: {
-        coefficients: { role: 'param', description: 'the slopes of the current fit', shape: [d] },
-        weights: { role: 'output', description: 'the weight of each row at the current fit', shape: [n] },
+        coefficients: { role: 'param', description: mmChannels.coefficients.description, shape: [d] },
+        weights: { role: 'output', description: mmChannels.weights.description, shape: [n] },
       },
     }),
     init: (k) => ({ s: sAlg.init(k) }),
@@ -585,7 +662,7 @@ export function mmAlgorithm(design: Design, options: MmOptions = {}, key: Key = 
         return status === 'converged' ? 'the S estimate has zero scale: it fits its rows exactly' : undefined
       return (mOf(state.s) as Algorithm<RobustLinearState>).reason?.(state.m, t, status)
     },
-    observe: (state, t) => {
+    observe: (state, t): ObservationOf<MmChannels> => {
       const best = bestOf(state.s)
       const sObserved = sAlg.observe?.(state.s, t)
       if (state.m === undefined)

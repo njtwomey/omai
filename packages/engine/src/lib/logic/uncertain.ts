@@ -7,7 +7,17 @@
  */
 
 import { type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 
 // ------------------------------------------------------------------------------------------------ certainty factors
 
@@ -269,14 +279,44 @@ export interface EvidenceState {
   readonly intervals: Readonly<Record<string, readonly [number, number]>>
 }
 
+/** One record of the `interval` channel. */
+export type BeliefIntervals = { readonly intervals: Readonly<Record<string, readonly number[]>> }
+
+/** What {@link evidenceAlgorithm} writes. */
+export interface EvidenceChannels {
+  readonly conflict: RealSteps
+  readonly totalConflict: RealSteps
+  readonly ignorance: RealSteps
+  readonly interval: Stepped<readonly BeliefIntervals[]>
+}
+
+/**
+ * The channels of {@link evidenceAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { evidenceChannels } from 'omai-engine/logic'
+ * Object.keys(evidenceChannels) // => ['conflict', 'totalConflict', 'ignorance', 'interval']
+ * ```
+ */
+export const evidenceChannels: ChannelTable<EvidenceChannels> = {
+  conflict: stepChannels.real('the conflict between the evidence just added and what was known'),
+  totalConflict: stepChannels.real('the conflict accumulated over all evidence, 1 - prod(1 - K)'),
+  ignorance: stepChannels.real('mass on the whole frame'),
+  interval: stepChannel(
+    'belief and plausibility of each hypothesis',
+    valueTypes.record({ intervals: valueTypes.map(valueTypes.list(valueTypes.real())) }),
+  ),
+}
+
 const EVIDENCE_SCHEMA: TraceSchema = channels({
   metrics: {
-    conflict: { description: 'the conflict between the evidence just added and what was known' },
-    totalConflict: { description: 'the conflict accumulated over all evidence, 1 - prod(1 - K)' },
-    ignorance: { description: 'mass on the whole frame' },
+    conflict: { description: evidenceChannels.conflict.description },
+    totalConflict: { description: evidenceChannels.totalConflict.description },
+    ignorance: { description: evidenceChannels.ignorance.description },
   },
   messages: {
-    interval: { description: 'belief and plausibility of each hypothesis', payload: { intervals: 'by hypothesis' } },
+    interval: { description: evidenceChannels.interval.description, payload: { intervals: 'by hypothesis' } },
   },
 })
 
@@ -300,7 +340,7 @@ export function evidenceAlgorithm(
   frame: readonly string[],
   evidence: readonly MassFunction[],
   rule: 'dempster' | 'yager' = 'dempster',
-): Algorithm<EvidenceState> {
+): Algorithm<EvidenceState, keyof EvidenceChannels> {
   const whole = subsetKey(frame)
   const intervalsOf = (m: MassFunction): Record<string, readonly [number, number]> =>
     Object.fromEntries(frame.map((h) => [h, [belief(m, [h]), plausibility(m, [h])] as const]))

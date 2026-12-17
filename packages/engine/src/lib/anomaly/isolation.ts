@@ -25,13 +25,19 @@ import { bool, dict, int, real } from '../space/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   derived,
+  type ObservationOf,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
 } from '../trace/index.ts'
 import { chainVerbs, matrix, outlierAnswers, plain, vector } from './_chains.ts'
 import {
@@ -284,6 +290,30 @@ export interface IsolationForestAlgorithmOptions {
   readonly extensionLevel?: number
 }
 
+/** What {@link isolationForestAlgorithm} and {@link extendedIsolationForestAlgorithm} write. */
+export interface ForestChannels {
+  readonly trees: CountSteps
+  readonly scoreChange: RealSteps
+  readonly scores: TensorSteps<'float64'>
+  readonly meanPaths: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link isolationForestAlgorithm} and {@link extendedIsolationForestAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { forestChannels } from 'omai-engine/anomaly'
+ * Object.keys(forestChannels) // => ['trees', 'scoreChange', 'scores', 'meanPaths']
+ * ```
+ */
+export const forestChannels: ChannelTable<ForestChannels> = {
+  trees: stepChannels.integer('the number of isolation trees grown so far'),
+  scoreChange: stepChannels.real('mean absolute change in anomaly scores this step', 'lower'),
+  scores: stepChannels.float64('anomaly score of each training row', 'n'),
+  meanPaths: stepChannels.float64('mean path length of each training row', 'n'),
+}
+
 /**
  * Growing an isolation forest as a traced {@link Algorithm}: one tree per step on its own subsample, updating the
  * running mean path lengths and anomaly scores of the training rows and observing the tree count and score change.
@@ -302,7 +332,7 @@ export interface IsolationForestAlgorithmOptions {
 export function isolationForestAlgorithm(
   x: TensorLike | MatrixView,
   opts: IsolationForestAlgorithmOptions = {},
-): Algorithm<ForestState> {
+): Algorithm<ForestState, keyof ForestChannels> {
   const m = toView(x, 'isolationForestAlgorithm')
   const nEstimators = Math.max(1, opts.nEstimators ?? 100)
   const maxSamples = Math.min(Math.max(2, opts.maxSamples ?? 256), m.n)
@@ -316,12 +346,12 @@ export function isolationForestAlgorithm(
     config: { nEstimators, maxSamples, extended, ...level },
     schema: channels({
       metrics: {
-        trees: { description: 'the number of isolation trees grown so far' },
-        scoreChange: { description: 'mean absolute change in anomaly scores this step', direction: 'lower' },
+        trees: { description: forestChannels.trees.description },
+        scoreChange: { description: forestChannels.scoreChange.description, direction: 'lower' },
       },
       tensors: {
-        scores: { role: 'state', description: 'anomaly score of each training row', shape: ['n'] },
-        meanPaths: { role: 'state', description: 'mean path length of each training row', shape: ['n'] },
+        scores: { role: 'state', description: forestChannels.scores.description, shape: ['n'] },
+        meanPaths: { role: 'state', description: forestChannels.meanPaths.description, shape: ['n'] },
       },
     }),
     init: () => ({
@@ -349,7 +379,7 @@ export function isolationForestAlgorithm(
     },
     done: (s) => (s.trees.length >= nEstimators ? 'completed' : undefined),
     reason: () => `all ${nEstimators} trees grown`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<ForestChannels> => ({
       metrics: { trees: s.trees.length, scoreChange: s.scoreChange },
       tensors: {
         scores: { role: 'state', value: s.scores, shape: [m.n] },
@@ -379,7 +409,7 @@ export function isolationForestAlgorithm(
 export function extendedIsolationForestAlgorithm(
   x: TensorLike | MatrixView,
   options: Omit<IsolationForestAlgorithmOptions, 'extended'> = {},
-): Algorithm<ForestState> {
+): Algorithm<ForestState, keyof ForestChannels> {
   return isolationForestAlgorithm(x, { ...options, extended: true })
 }
 
@@ -536,7 +566,8 @@ export function isolationForest(hyper: Partial<IsolationForestHyper> = {}): Isol
           ? { extensionLevel: int(0, 64, { default: h.extensionLevel, label: 'extension level' }) }
           : {}),
       }),
-    algorithm: (data, h) => {
+    // The forest writes more names than the estimator's paths: the estimator takes it with its names left open.
+    algorithm: (data, h): Algorithm<ForestState> => {
       const m = matrixView(data.x, 'isolationForest', { minSamples: 2 })
       return isolationForestAlgorithm(m, {
         nEstimators: h.nEstimators,

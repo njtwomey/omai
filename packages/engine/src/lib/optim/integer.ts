@@ -9,14 +9,22 @@ import { ddot } from '../numerics/linalg/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
   runStatusOf,
   type StepContext,
+  type Stepped,
+  stepChannel,
+  stepChannels,
   subRun,
   toleranceStop,
+  valueTypes,
 } from '../trace/index.ts'
 import { vectorFrom, vectorTensor } from './_programming.ts'
 import { lpInteriorPointAlgorithm } from './lp-interior-point.ts'
@@ -203,6 +211,54 @@ function gomoryCuts(
   return cuts
 }
 
+/** One record of the `node` channel. */
+export type MilpNodeRecord = {
+  readonly id: number
+  readonly parent: number
+  readonly depth: number
+  readonly value: number | null
+  readonly outcome: string
+  readonly branch?: { readonly variable: number; readonly side: string; readonly bound: number }
+}
+
+/** What {@link milpAlgorithm} writes. */
+export interface MilpChannels {
+  readonly incumbent: RealSteps
+  readonly bound: RealSteps
+  readonly gap: RealSteps
+  readonly open: CountSteps
+  readonly node: Stepped<readonly MilpNodeRecord[]>
+}
+
+/**
+ * The channels of {@link milpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { milpChannels } from 'omai-engine/optim'
+ * Object.keys(milpChannels) // => ['incumbent', 'bound', 'gap', 'open', 'node']
+ * ```
+ */
+export const milpChannels: ChannelTable<MilpChannels> = {
+  incumbent: stepChannels.real('best integer objective found', 'lower'),
+  bound: stepChannels.real('best bound on the optimum over open nodes'),
+  gap: stepChannels.real('relative gap between incumbent and bound', 'lower'),
+  open: stepChannels.integer('open nodes'),
+  node: stepChannel(
+    'a processed node of the branch-and-bound tree',
+    valueTypes.record({
+      id: valueTypes.integer(),
+      parent: valueTypes.integer(),
+      depth: valueTypes.integer(),
+      value: valueTypes.nullable(valueTypes.real()),
+      outcome: valueTypes.text(),
+      branch: valueTypes.optional(
+        valueTypes.record({ variable: valueTypes.integer(), side: valueTypes.text(), bound: valueTypes.real() }),
+      ),
+    }),
+  ),
+}
+
 /**
  * Branch and bound for mixed-integer linear programs on simplex relaxations, as a traced algorithm: each step takes one
  * open node (best bound first, or deepest first), solves its relaxation as a child run, and prunes it (infeasible, or
@@ -222,7 +278,10 @@ function gomoryCuts(
  * runAlgorithm(alg, { maxSteps: 100 }).state.incumbent?.value // => -1
  * ```
  */
-export function milpAlgorithm(problem: MixedIntegerProgram, options: MilpOptions = {}): Algorithm<MilpState> {
+export function milpAlgorithm(
+  problem: MixedIntegerProgram,
+  options: MilpOptions = {},
+): Algorithm<MilpState, keyof MilpChannels> {
   const root = standardForm(problem)
   const n = root.n
   const integer = integralityOf(problem.integrality, n)
@@ -315,12 +374,12 @@ export function milpAlgorithm(problem: MixedIntegerProgram, options: MilpOptions
     },
     schema: channels({
       metrics: {
-        incumbent: { description: 'best integer objective found', direction: 'lower', quantity: 'objective' },
-        bound: { description: 'best bound on the optimum over open nodes' },
-        gap: { description: 'relative gap between incumbent and bound', direction: 'lower', quantity: 'stationarity' },
-        open: { description: 'open nodes' },
+        incumbent: { description: milpChannels.incumbent.description, direction: 'lower', quantity: 'objective' },
+        bound: { description: milpChannels.bound.description },
+        gap: { description: milpChannels.gap.description, direction: 'lower', quantity: 'stationarity' },
+        open: { description: milpChannels.open.description },
       },
-      messages: { node: { description: 'a processed node of the branch-and-bound tree' } },
+      messages: { node: { description: milpChannels.node.description } },
     }),
     init: () => {
       let cuts: MilpState['cuts'] = []
@@ -422,7 +481,7 @@ export function milpAlgorithm(problem: MixedIntegerProgram, options: MilpOptions
         ? 'every node is explored or pruned: the incumbent is optimal'
         : toleranceStop('gap between the incumbent and the bound below tolerance', gapOf(s), gapTol)
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<MilpChannels> => {
       const last = s.tree[s.tree.length - 1]
       return {
         metrics: {
@@ -598,6 +657,46 @@ export interface KnapsackState {
   readonly last?: { readonly depth: number; readonly value: number; readonly bound: number; readonly pruned: boolean }
 }
 
+/** One record of the `node` channel. */
+export type KnapsackNodeRecord = {
+  readonly depth: number
+  readonly value: number
+  readonly bound: number
+  readonly pruned: boolean
+}
+
+/** What {@link knapsackAlgorithm} writes. */
+export interface KnapsackChannels {
+  readonly incumbent: RealSteps
+  readonly open: CountSteps
+  readonly bound: RealSteps
+  readonly node: Stepped<readonly KnapsackNodeRecord[]>
+}
+
+/**
+ * The channels of {@link knapsackAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { knapsackChannels } from 'omai-engine/optim'
+ * Object.keys(knapsackChannels) // => ['incumbent', 'open', 'bound', 'node']
+ * ```
+ */
+export const knapsackChannels: ChannelTable<KnapsackChannels> = {
+  incumbent: stepChannels.real('best value found', 'higher'),
+  open: stepChannels.integer('open nodes'),
+  bound: stepChannels.real('fractional (Dantzig) bound at the last node'),
+  node: stepChannel(
+    'a processed node: depth, value, bound and whether it was pruned',
+    valueTypes.record({
+      depth: valueTypes.integer(),
+      value: valueTypes.real(),
+      bound: valueTypes.real(),
+      pruned: valueTypes.flag(),
+    }),
+  ),
+}
+
 /**
  * Depth-first branch and bound for the 0-1 knapsack, as a traced algorithm: items in decreasing value density, each
  * step takes one node, updates the incumbent, prunes it when the fractional (Dantzig) bound cannot beat the incumbent,
@@ -620,7 +719,7 @@ export function knapsackAlgorithm(
   values: ArrayLike<number>,
   weights: ArrayLike<number>,
   capacity: number,
-): Algorithm<KnapsackState> {
+): Algorithm<KnapsackState, keyof KnapsackChannels> {
   const n = values.length
   const order = Array.from({ length: n }, (_, i) => i).sort(
     (a, b) => (values[b] ?? 0) / (weights[b] || 1e-300) - (values[a] ?? 0) / (weights[a] || 1e-300),
@@ -643,11 +742,11 @@ export function knapsackAlgorithm(
     config: { items: n, capacity },
     schema: channels({
       metrics: {
-        incumbent: { description: 'best value found', direction: 'higher', quantity: 'objective' },
-        open: { description: 'open nodes' },
-        bound: { description: 'fractional (Dantzig) bound at the last node' },
+        incumbent: { description: knapsackChannels.incumbent.description, direction: 'higher', quantity: 'objective' },
+        open: { description: knapsackChannels.open.description },
+        bound: { description: knapsackChannels.bound.description },
       },
-      messages: { node: { description: 'a processed node: depth, value, bound and whether it was pruned' } },
+      messages: { node: { description: knapsackChannels.node.description } },
     }),
     init: () => ({ stack: [{ k: 0, value: 0, room: capacity, items: [] }], bestValue: 0, bestItems: [], nodes: 0 }),
     step: (s) => {
@@ -680,7 +779,7 @@ export function knapsackAlgorithm(
     done: (s) => (s.stack.length === 0 ? 'converged' : undefined),
     reason: (_s, _t, status) =>
       status === 'converged' ? 'every node is explored or pruned: the best packing is optimal' : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<KnapsackChannels> => ({
       metrics: {
         incumbent: s.bestValue,
         open: s.stack.length,

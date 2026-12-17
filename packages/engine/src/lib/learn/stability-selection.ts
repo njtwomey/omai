@@ -11,7 +11,16 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { lassoCoordinateDescent } from '../optim/sparse.ts'
 import { type Key, key as makeKey, subsample } from '../random/index.ts'
 import { fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { matrixView, targetVector } from './validation.ts'
 
 /**
@@ -105,6 +114,26 @@ function firstQ(design: Float64Array, y: Float64Array, n: number, p: number, q: 
   return active
 }
 
+/** What {@link lassoStabilityAlgorithm} writes. */
+export interface LassoStabilityChannels {
+  readonly size: CountSteps
+  readonly frequencies: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link lassoStabilityAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lassoStabilityChannels } from 'omai-engine/learn'
+ * Object.keys(lassoStabilityChannels) // => ['size', 'frequencies']
+ * ```
+ */
+export const lassoStabilityChannels: ChannelTable<LassoStabilityChannels> = {
+  size: stepChannels.integer('variables selected in the subsample'),
+  frequencies: stepChannels.float64('selection frequency of each variable so far', 'variables'),
+}
+
 /**
  * Stability selection with the lasso as an algorithm, one random half-sample per step: standardise the half-sample, follow
  * the lasso path from the largest penalty down until q variables are active, and count them.
@@ -125,7 +154,7 @@ export function lassoStabilityAlgorithm(
   x: TensorLike,
   y: TensorLike,
   options: LassoStabilityOptions = {},
-): Algorithm<LassoStabilityState> {
+): Algorithm<LassoStabilityState, keyof LassoStabilityChannels> {
   const m = matrixView(x, 'lassoStabilitySelection')
   const yv = targetVector(y, 'lassoStabilitySelection', m.n)
   const { n, d: p } = m
@@ -137,8 +166,8 @@ export function lassoStabilityAlgorithm(
     name: 'lasso-stability-selection',
     config: { n, p, q, subsamples } as Json,
     schema: channels({
-      metrics: { size: { description: 'variables selected in the subsample' } },
-      tensors: { frequencies: { role: 'state', description: 'selection frequency of each variable so far' } },
+      metrics: { size: { description: lassoStabilityChannels.size.description } },
+      tensors: { frequencies: { role: 'state', description: lassoStabilityChannels.frequencies.description } },
     }),
     init: () => ({ t: 0, counts: new Array<number>(p).fill(0), sizes: [] }),
     step: (s, ctx) => {
@@ -166,7 +195,7 @@ export function lassoStabilityAlgorithm(
       return { t: s.t + 1, counts, sizes: [...s.sizes, chosen.length] }
     },
     done: (s) => (s.t >= subsamples ? 'completed' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<LassoStabilityChannels> => ({
       metrics: { size: s.sizes[s.sizes.length - 1] ?? 0 },
       tensors: { frequencies: { role: 'state', value: s.counts.map((c) => c / Math.max(1, s.t)) } },
     }),

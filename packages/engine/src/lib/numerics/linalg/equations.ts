@@ -30,15 +30,19 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   numberFromJson,
   numberToJson,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../../trace/index.ts'
@@ -278,6 +282,28 @@ export interface DareOptions {
   readonly tol?: number
   /** Most doubling steps (default 100). */
   readonly maxIterations?: number
+}
+
+/** What {@link solveDareAlgorithm} writes. */
+export interface SolveDareChannels {
+  readonly 'dare/residual': RealSteps
+  readonly 'dare/iterate': RealSteps
+  readonly 'dare/solution': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link solveDareAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { solveDareChannels } from 'omai-engine/numerics/linalg'
+ * Object.keys(solveDareChannels) // => ['dare/residual', 'dare/iterate', 'dare/solution']
+ * ```
+ */
+export const solveDareChannels: ChannelTable<SolveDareChannels> = {
+  'dare/residual': stepChannels.real(dareContract['dare/residual'].description, 'lower'),
+  'dare/iterate': stepChannels.real(dareContract['dare/iterate'].description),
+  'dare/solution': stepChannels.float64(dareContract['dare/solution'].description, 'entries'),
 }
 
 /**

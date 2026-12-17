@@ -14,7 +14,15 @@ import {
   subsequenceStats,
 } from '../signal/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { observeProfile, PROFILE_SCHEMA } from './_matrix-profile.ts'
 import { insertRight, type MatrixProfile } from './_profile.ts'
 import { stump } from './matrix-profile.ts'
@@ -209,6 +217,34 @@ export function stumpiUpdate(state: StumpiState, value: number): StumpiState {
   }
 }
 
+/** What {@link stumpiAlgorithm} writes. */
+export interface StumpiChannels {
+  readonly fraction: RealSteps
+  readonly motif: RealSteps
+  readonly covered: RealSteps
+  readonly profile: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link stumpiAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { stumpiChannels } from 'omai-engine/timeseries'
+ * Object.keys(stumpiChannels) // => ['fraction', 'motif', 'covered', 'profile']
+ * ```
+ */
+export const stumpiChannels: ChannelTable<StumpiChannels> = {
+  fraction: stepChannels.real('the share of the work done'),
+  motif: stepChannels.real('the smallest distance of a window to its nearest neighbour so far', 'lower'),
+  covered: stepChannels.real('the share of windows with a neighbour found so far', 'higher'),
+  profile: stepChannels.float64(
+    'the distances of every window to its nearest neighbours so far',
+    'windows',
+    'neighbours',
+  ),
+}
+
 /**
  * An incremental matrix profile over a stream as an algorithm: each step appends the next value by
  * {@link stumpiUpdate}, so the profile's evolution can be traced.
@@ -231,7 +267,7 @@ export function stumpiAlgorithm(
   m: number,
   stream: ArrayLike<number>,
   options: { readonly k?: number; readonly egress?: boolean } = {},
-): Algorithm<StumpiState & { readonly consumed: number }> {
+): Algorithm<StumpiState & { readonly consumed: number }, keyof StumpiChannels> {
   const init = stumpiInit(t, m, options)
   return {
     name: 'stumpi',

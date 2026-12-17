@@ -27,17 +27,24 @@ import { foldIn, randint } from '../random/index.ts'
 import { add, fromStorage, item, mul, norm, primalOf, type Tensor, toFlat, type Value, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   contractSchema,
   defineContract,
   derived,
   divergedIfNotFinite,
   event,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  valueTypes,
 } from '../trace/index.ts'
 import type { NerfData } from './fit-nerf.ts'
 import { concatGaussians, type GaussianSet, gaussianCount, sampleGaussians, selectGaussians } from './gaussians.ts'
@@ -310,6 +317,52 @@ export function splatEllipses(set: GaussianSet, camera: PinholeCamera, size: rea
   return { kind: 'splatEllipses', width, height, ellipses }
 }
 
+/** One record of the `splats/densify` channel. */
+export type Densification = {
+  readonly step: number
+  readonly cloned: number
+  readonly split: number
+  readonly pruned: number
+  readonly count: number
+}
+
+/** What {@link fitSplatsAlgorithm} writes. */
+export interface FitSplatsChannels {
+  readonly 'splats/loss': RealSteps
+  readonly 'splats/mse': RealSteps
+  readonly 'splats/psnr': RealSteps
+  readonly 'splats/count': CountSteps
+  readonly 'splats/gradNorm': RealSteps
+  readonly 'splats/densify': Stepped<readonly Densification[]>
+}
+
+/**
+ * The channels of {@link fitSplatsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fitSplatsChannels } from 'omai-engine/fields'
+ * Object.keys(fitSplatsChannels).length // => 6
+ * ```
+ */
+export const fitSplatsChannels: ChannelTable<FitSplatsChannels> = {
+  'splats/loss': stepChannels.real('the photometric loss of the step’s view (or pixels)', 'lower'),
+  'splats/mse': stepChannels.real('the mean squared error of the step’s render against its target', 'lower'),
+  'splats/psnr': stepChannels.real('the peak signal-to-noise ratio of the step’s render, in decibels', 'higher'),
+  'splats/count': stepChannels.integer('the number of Gaussians'),
+  'splats/gradNorm': stepChannels.real('the global norm of the gradient', 'lower'),
+  'splats/densify': stepChannel(
+    'the set was adapted: Gaussians cloned, split and pruned (counts in the context)',
+    valueTypes.record({
+      step: valueTypes.integer(),
+      cloned: valueTypes.integer(),
+      split: valueTypes.integer(),
+      pruned: valueTypes.integer(),
+      count: valueTypes.integer(),
+    }),
+  ),
+}
+
 /**
  * The contract of a splat fit: loss, error, peak signal-to-noise ratio, Gaussian count and gradient norm per step, the
  * densification event (with its counts as context), and the derived probes `splats/render` (a view, arguments `{ view }`
@@ -343,26 +396,26 @@ export function splatContract(data: NerfData): Contract<SplatState, SplatPath> {
   }
   return defineContract({
     'splats/loss': scalar({
-      description: 'the photometric loss of the step’s view (or pixels)',
+      description: fitSplatsChannels['splats/loss'].description,
       direction: 'lower',
       quantity: 'objective',
     }),
     'splats/mse': scalar({
-      description: 'the mean squared error of the step’s render against its target',
+      description: fitSplatsChannels['splats/mse'].description,
       direction: 'lower',
     }),
     'splats/psnr': scalar({
-      description: 'the peak signal-to-noise ratio of the step’s render, in decibels',
+      description: fitSplatsChannels['splats/psnr'].description,
       direction: 'higher',
     }),
-    'splats/count': scalar({ description: 'the number of Gaussians' }),
+    'splats/count': scalar({ description: fitSplatsChannels['splats/count'].description }),
     'splats/gradNorm': scalar({
-      description: 'the global norm of the gradient',
+      description: fitSplatsChannels['splats/gradNorm'].description,
       direction: 'lower',
       quantity: 'stationarity',
     }),
     'splats/densify': event({
-      description: 'the set was adapted: Gaussians cloned, split and pruned (counts in the context)',
+      description: fitSplatsChannels['splats/densify'].description,
     }),
     'splats/render': derived<SplatState>({
       description: 'a view rendered from the Gaussians: colour, depth and opacity per pixel (args: view or heldOut)',
@@ -499,7 +552,7 @@ export function fitSplatsAlgorithm(
   initial: GaussianSet,
   data: NerfData,
   options: FitSplatsOptions,
-): Algorithm<SplatState, SplatPath> {
+): Algorithm<SplatState, keyof FitSplatsChannels> {
   const [views = 0, height = 0, width = 0] = data.images.shape
   const pixels = width * height
   const batch = Math.min(options.batchPixels ?? pixels, pixels)

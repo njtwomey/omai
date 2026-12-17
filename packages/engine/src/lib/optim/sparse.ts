@@ -23,12 +23,21 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
+  valueTypes,
 } from '../trace/index.ts'
 import { rethrowUnless } from './_catch.ts'
 import { type DenseMatrix, flatOf } from './_vector.ts'
@@ -110,13 +119,37 @@ export interface PursuitState {
   readonly stop?: { readonly status: 'converged' | 'stopped' | 'failed'; readonly message: string }
 }
 
+/** What {@link matchingPursuitAlgorithm}, {@link orthogonalMatchingPursuitAlgorithm}, {@link cosampAlgorithm} and {@link iterativeHardThresholdingAlgorithm} write. */
+export interface PursuitChannels {
+  readonly residualNorm: RealSteps
+  readonly supportSize: CountSteps
+  readonly x: TensorSteps<'float64'>
+  readonly select: Stepped<readonly number[]>
+}
+
+/**
+ * The channels of {@link matchingPursuitAlgorithm}, {@link orthogonalMatchingPursuitAlgorithm}, {@link cosampAlgorithm} and {@link iterativeHardThresholdingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pursuitChannels } from 'omai-engine/optim'
+ * Object.keys(pursuitChannels) // => ['residualNorm', 'supportSize', 'x', 'select']
+ * ```
+ */
+export const pursuitChannels: ChannelTable<PursuitChannels> = {
+  residualNorm: stepChannels.real('norm of the residual y - D x', 'lower'),
+  supportSize: stepChannels.integer('number of selected atoms'),
+  x: stepChannels.float64('coefficients', 'k'),
+  select: stepChannel('the atom selected in this iteration', valueTypes.integer()),
+}
+
 const PURSUIT_SCHEMA = channels({
   metrics: {
-    residualNorm: { description: 'norm of the residual y - D x', direction: 'lower' },
-    supportSize: { description: 'number of selected atoms' },
+    residualNorm: { description: pursuitChannels.residualNorm.description, direction: 'lower' },
+    supportSize: { description: pursuitChannels.supportSize.description },
   },
-  tensors: { x: { role: 'param', description: 'coefficients', shape: ['k'] } },
-  messages: { select: { description: 'the atom selected in this iteration' } },
+  tensors: { x: { role: 'param', description: pursuitChannels.x.description, shape: ['k'] } },
+  messages: { select: { description: pursuitChannels.select.description } },
 })
 
 const observePursuit = (s: PursuitState) => ({
@@ -177,7 +210,7 @@ export function matchingPursuitAlgorithm(
   dictionary: TensorLike,
   y: TensorLike,
   options: PursuitOptions = {},
-): Algorithm<PursuitState> {
+): Algorithm<PursuitState, keyof PursuitChannels> {
   const d = matrix(dictionary, 'matchingPursuit')
   const yv = vector(y)
   const norms = Float64Array.from({ length: d.cols }, (_, j) => ddot(column(d, j), column(d, j)))
@@ -252,7 +285,7 @@ export function orthogonalMatchingPursuitAlgorithm(
   dictionary: TensorLike,
   y: TensorLike,
   options: PursuitOptions = {},
-): Algorithm<PursuitState> {
+): Algorithm<PursuitState, keyof PursuitChannels> {
   const d = matrix(dictionary, 'orthogonalMatchingPursuit')
   const yv = vector(y)
   const tol = options.tol
@@ -391,7 +424,7 @@ export function cosampAlgorithm(
   y: TensorLike,
   sparsity: number,
   options: SparseRecoveryOptions = {},
-): Algorithm<PursuitState> {
+): Algorithm<PursuitState, keyof PursuitChannels> {
   const d = matrix(dictionary, 'cosamp')
   const yv = vector(y)
   const tol = (options.tol ?? 1e-10) * Math.max(dnrm2(yv), 1e-300)
@@ -483,7 +516,7 @@ export function iterativeHardThresholdingAlgorithm(
   y: TensorLike,
   sparsity: number,
   options: IhtOptions = {},
-): Algorithm<PursuitState> {
+): Algorithm<PursuitState, keyof PursuitChannels> {
   const d = matrix(dictionary, 'iterativeHardThresholding')
   const yv = vector(y)
   const normalized = options.normalized ?? true
@@ -748,6 +781,30 @@ export interface LassoCoordinateDescentState {
   readonly objective: number
 }
 
+/** What {@link lassoCoordinateDescentAlgorithm} and {@link lassoCoordinateDescentGramAlgorithm} write. */
+export interface LassoCoordinateDescentChannels {
+  readonly objective: RealSteps
+  readonly gap: RealSteps
+  readonly maxUpdate: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link lassoCoordinateDescentAlgorithm} and {@link lassoCoordinateDescentGramAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lassoCoordinateDescentChannels } from 'omai-engine/optim'
+ * Object.keys(lassoCoordinateDescentChannels) // => ['objective', 'gap', 'maxUpdate', 'x']
+ * ```
+ */
+export const lassoCoordinateDescentChannels: ChannelTable<LassoCoordinateDescentChannels> = {
+  objective: stepChannels.real('lasso objective', 'lower'),
+  gap: stepChannels.real('duality gap'),
+  maxUpdate: stepChannels.real('largest coordinate change in the sweep'),
+  x: stepChannels.float64('coefficients', 'k'),
+}
+
 /**
  * Cyclic coordinate descent for the lasso (and elastic net) min |D x - y|^2 / 2 + lambda |x|_1 + (l2 / 2) |x|^2, as
  * sklearn's `enet_coordinate_descent`: exact coordinate minimisation by soft thresholding, the duality gap as the
@@ -771,7 +828,7 @@ export function lassoCoordinateDescentAlgorithm(
   y: TensorLike,
   lambda: number,
   options: LassoCoordinateDescentOptions = {},
-): Algorithm<LassoCoordinateDescentState> {
+): Algorithm<LassoCoordinateDescentState, keyof LassoCoordinateDescentChannels> {
   const d = matrix(dictionary, 'lassoCoordinateDescent')
   const yv = vector(y)
   const l2 = options.l2 ?? 0
@@ -814,11 +871,15 @@ export function lassoCoordinateDescentAlgorithm(
     config: { lambda, l2, tol, positive } as Json,
     schema: channels({
       metrics: {
-        objective: { description: 'lasso objective', direction: 'lower', quantity: 'objective' },
-        gap: { description: 'duality gap' },
-        maxUpdate: { description: 'largest coordinate change in the sweep', quantity: 'change' },
+        objective: {
+          description: lassoCoordinateDescentChannels.objective.description,
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        gap: { description: lassoCoordinateDescentChannels.gap.description },
+        maxUpdate: { description: lassoCoordinateDescentChannels.maxUpdate.description, quantity: 'change' },
       },
-      tensors: { x: { role: 'param', description: 'coefficients', shape: ['k'] } },
+      tensors: { x: { role: 'param', description: lassoCoordinateDescentChannels.x.description, shape: ['k'] } },
     }),
     init: () => {
       const x = Float64Array.from(options.x0 === undefined ? new Float64Array(d.cols) : toVector(options.x0, 'lasso'))
@@ -857,7 +918,7 @@ export function lassoCoordinateDescentAlgorithm(
     done: (s, t) => (t > 0 ? divergedIfNotFinite(s.objective) : undefined) ?? (s.gap <= tol ? 'converged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('duality gap below tolerance', s.gap, tol) : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<LassoCoordinateDescentChannels> => ({
       metrics: { objective: s.objective, gap: s.gap, maxUpdate: s.maxUpdate },
       tensors: { x: { role: 'param', value: s.x } },
     }),
@@ -903,7 +964,7 @@ export function lassoCoordinateDescentGramAlgorithm(
   yty: number,
   lambda: number,
   options: LassoCoordinateDescentOptions = {},
-): Algorithm<LassoCoordinateDescentGramState> {
+): Algorithm<LassoCoordinateDescentGramState, keyof LassoCoordinateDescentChannels> {
   const q = matrix(gram, 'lassoCoordinateDescentGram')
   const b = vector(xty)
   const k = q.rows
@@ -943,11 +1004,15 @@ export function lassoCoordinateDescentGramAlgorithm(
     config: { lambda, l2, tol, positive } as Json,
     schema: channels({
       metrics: {
-        objective: { description: 'lasso objective', direction: 'lower', quantity: 'objective' },
-        gap: { description: 'duality gap' },
-        maxUpdate: { description: 'largest coordinate change in the sweep', quantity: 'change' },
+        objective: {
+          description: lassoCoordinateDescentChannels.objective.description,
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        gap: { description: lassoCoordinateDescentChannels.gap.description },
+        maxUpdate: { description: lassoCoordinateDescentChannels.maxUpdate.description, quantity: 'change' },
       },
-      tensors: { x: { role: 'param', description: 'coefficients', shape: ['k'] } },
+      tensors: { x: { role: 'param', description: lassoCoordinateDescentChannels.x.description, shape: ['k'] } },
     }),
     init: () => {
       const x = Float64Array.from(options.x0 === undefined ? new Float64Array(k) : toVector(options.x0, 'lasso'))
@@ -984,7 +1049,7 @@ export function lassoCoordinateDescentGramAlgorithm(
     done: (s, t) => (t > 0 ? divergedIfNotFinite(s.objective) : undefined) ?? (s.gap <= tol ? 'converged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('duality gap below tolerance', s.gap, tol) : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<LassoCoordinateDescentChannels> => ({
       metrics: { objective: s.objective, gap: s.gap, maxUpdate: s.maxUpdate },
       tensors: { x: { role: 'param', value: s.x } },
     }),

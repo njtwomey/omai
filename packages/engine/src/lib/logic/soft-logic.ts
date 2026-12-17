@@ -8,7 +8,17 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { type HingeMrfOptions, type HingePotential, hingeMrfMap } from './hinge-mrf.ts'
 import { parseTerm } from './parse.ts'
 import { atom, type Term, termToString, termVariables } from './terms.ts'
@@ -218,6 +228,28 @@ const rulePowers = (potentials: readonly GroundPotential[], y: ArrayLike<number>
   return totals
 }
 
+/** What {@link softLogicWeightsAlgorithm} writes. */
+export interface SoftLogicWeightsChannels {
+  readonly energyGap: RealSteps
+  readonly change: RealSteps
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link softLogicWeightsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { softLogicWeightsChannels } from 'omai-engine/logic'
+ * Object.keys(softLogicWeightsChannels) // => ['energyGap', 'change', 'weights']
+ * ```
+ */
+export const softLogicWeightsChannels: ChannelTable<SoftLogicWeightsChannels> = {
+  energyGap: stepChannels.real('energy of the observed state minus that of the MAP state', 'lower'),
+  change: stepChannels.real('largest change in a weight in this step'),
+  weights: stepChannels.float64('the rule weights', 'rules'),
+}
+
 /**
  * Learn the weights of soft-logic rules from observed truth values, one step per iteration: with the current weights
  * find the MAP state, and move each rule's weight along the approximate gradient of the negative log likelihood, the rule's
@@ -243,7 +275,7 @@ export function softLogicWeightsAlgorithm(
   constants: readonly string[] | Readonly<Record<string, readonly string[]>>,
   evidence: Readonly<Record<string, number>>,
   options: SoftLogicLearningOptions,
-): Algorithm<SoftLogicLearningState> {
+): Algorithm<SoftLogicLearningState, keyof SoftLogicWeightsChannels> {
   const rate = options.rate ?? 0.1
   const l2 = options.l2 ?? 0
   const grounding = { closed: options.closed ?? [], keepConstant: true }
@@ -258,10 +290,12 @@ export function softLogicWeightsAlgorithm(
     config: { rules: rules.map((r) => r.rule), rate, l2 } as Json,
     schema: channels({
       metrics: {
-        energyGap: { description: 'energy of the observed state minus that of the MAP state', direction: 'lower' },
-        change: { description: 'largest change in a weight in this step', quantity: 'change' },
+        energyGap: { description: softLogicWeightsChannels.energyGap.description, direction: 'lower' },
+        change: { description: softLogicWeightsChannels.change.description, quantity: 'change' },
       },
-      tensors: { weights: { role: 'param', description: 'the rule weights', shape: ['rules'] } },
+      tensors: {
+        weights: { role: 'param', description: softLogicWeightsChannels.weights.description, shape: ['rules'] },
+      },
     }),
     init: () => ({
       weights: rules.map((r) => r.weight),
@@ -286,7 +320,7 @@ export function softLogicWeightsAlgorithm(
       }
     },
     done: (s) => (s.change < 1e-9 ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<SoftLogicWeightsChannels> => ({
       metrics: {
         energyGap: Number.isFinite(s.energyGap) ? s.energyGap : 0,
         change: Number.isFinite(s.change) ? s.change : 0,

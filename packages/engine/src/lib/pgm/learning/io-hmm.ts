@@ -14,7 +14,19 @@ import { analyticObjective, newtonAt, type SmoothProblem, smoothSolvers } from '
 import { foldIn, type Key, normal, uniform } from '../../random/index.ts'
 import type { SpaceValue } from '../../space/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, toleranceStop } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+} from '../../trace/index.ts'
 import { solveVector } from '../_dense.ts'
 import { type ChainModel, forwardBackward } from '../inference/chain.ts'
 import type { HmmObservation } from './baum-welch.ts'
@@ -265,6 +277,30 @@ const penalty = (p: IoHmmParameters, ridge: number): number => {
   return 0.5 * ridge * (sq(p.transition) + sq(p.kind === 'categorical' ? p.emission : p.coefficients))
 }
 
+/** What {@link ioHmmAlgorithm} writes. */
+export interface IoHmmChannels {
+  readonly objective: RealSteps
+  readonly change: RealSteps
+  readonly logLikelihood: RealSteps
+  readonly start: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link ioHmmAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ioHmmChannels } from 'omai-engine/pgm/learning'
+ * Object.keys(ioHmmChannels) // => ['objective', 'change', 'logLikelihood', 'start']
+ * ```
+ */
+export const ioHmmChannels: ChannelTable<IoHmmChannels> = {
+  objective: stepChannels.real('penalised log likelihood under the parameters the step started from', 'higher'),
+  change: stepChannels.real('the gain over the previous step', 'lower'),
+  logLikelihood: stepChannels.real('log likelihood under the parameters the step started from', 'higher'),
+  start: stepChannels.float64('the start distribution', 'states'),
+}
+
 /**
  * Expectation-maximisation for an input-output hidden Markov model as a traced {@link Algorithm}. Each step runs
  * forward-backward on every sequence with its per-step transitions (the E-step), then re-estimates the start
@@ -293,7 +329,7 @@ export function ioHmmAlgorithm(
   sequences: readonly IoHmmSequence[],
   start: IoHmmParameters,
   options: IoHmmOptions = {},
-): Algorithm<IoHmmState> {
+): Algorithm<IoHmmState, keyof IoHmmChannels> {
   const K = start.start.length
   const ridge = options.ridge ?? 1e-3
   const solver = options.solver ?? newtonAt(1e-10)
@@ -311,17 +347,17 @@ export function ioHmmAlgorithm(
     schema: channels({
       metrics: {
         objective: {
-          description: 'penalised log likelihood under the parameters the step started from',
+          description: ioHmmChannels.objective.description,
           direction: 'higher',
           quantity: 'objective',
         },
-        change: { description: 'the gain over the previous step', direction: 'lower', quantity: 'change' },
+        change: { description: ioHmmChannels.change.description, direction: 'lower', quantity: 'change' },
         logLikelihood: {
-          description: 'log likelihood under the parameters the step started from',
+          description: ioHmmChannels.logLikelihood.description,
           direction: 'higher',
         },
       },
-      tensors: { start: { role: 'param', description: 'the start distribution', shape: [K] } },
+      tensors: { start: { role: 'param', description: ioHmmChannels.start.description, shape: [K] } },
     }),
     init: () => ({ params: start, objective: null, logLikelihood: null, gain: null }),
     step: (s, ctx) => {
@@ -417,7 +453,7 @@ export function ioHmmAlgorithm(
     },
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('gain in the objective below tolerance', s.gain ?? 0, tol) : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<IoHmmChannels> => ({
       metrics: {
         ...(s.objective === null || s.logLikelihood === null
           ? {}

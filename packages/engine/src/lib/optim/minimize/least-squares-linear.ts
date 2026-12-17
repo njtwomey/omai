@@ -9,10 +9,14 @@ import { daxpy, ddot, dnrm2, dscal } from '../../numerics/linalg/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
+  type RealSteps,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../../trace/index.ts'
 import { flatOf } from '../_vector.ts'
@@ -140,6 +144,30 @@ const observe = (s: ActiveSetState) => ({
   tensors: { x: { role: 'param' as const, value: s.x } },
 })
 
+/** What {@link nnlsAlgorithm} and {@link bvlsAlgorithm} write. */
+export interface ActiveSetChannels {
+  readonly cost: RealSteps
+  readonly optimality: RealSteps
+  readonly free: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link nnlsAlgorithm} and {@link bvlsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { activeSetChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(activeSetChannels) // => ['cost', 'optimality', 'free', 'x']
+ * ```
+ */
+export const activeSetChannels: ChannelTable<ActiveSetChannels> = {
+  cost: stepChannels.real('half the sum of squared residuals', 'lower'),
+  optimality: stepChannels.real('KKT violation', 'lower'),
+  free: stepChannels.real('free (passive) variables'),
+  x: stepChannels.float64('current solution', 'n'),
+}
+
 /**
  * The Lawson-Hanson active-set method for non-negative least squares as a traced algorithm: each step frees the
  * variable with the largest positive dual (A'(b - Ax)), solves the least-squares problem on the free set, and backs
@@ -162,7 +190,7 @@ export function nnlsAlgorithm(
   a: TensorLike,
   b: TensorLike,
   options: LinearLeastSquaresOptions = {},
-): Algorithm<ActiveSetState> {
+): Algorithm<ActiveSetState, keyof ActiveSetChannels> {
   return nnlsOf(matrix(a, b), options)
 }
 
@@ -339,7 +367,7 @@ export function bvlsAlgorithm(
   b: TensorLike,
   bounds: Bounds,
   options: LinearLeastSquaresOptions = {},
-): Algorithm<ActiveSetState> {
+): Algorithm<ActiveSetState, keyof ActiveSetChannels> {
   return bvlsOf(matrix(a, b), bounds, options)
 }
 

@@ -11,15 +11,22 @@ import { foldIn, type Key, permutation } from '../../random/index.ts'
 import { fromStorage, type Tensor, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type RealSteps,
   type RunHandle,
   runAlgorithm,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
   subRun,
+  valueTypes,
   withContract,
 } from '../../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from '../_shared.ts'
@@ -221,6 +228,46 @@ function writtenBy(names: readonly string[], withTrain: boolean): Contract<unkno
   } as Contract<unknown>
 }
 
+/** One record of the `fold` channel. */
+export type FittedFold = { readonly fold: number; readonly train: number; readonly test: number }
+
+/** What {@link crossValidateAlgorithm} writes. */
+export interface CrossValidateChannels {
+  readonly neg_mean_squared_error: RealSteps
+  readonly 'cv/fold': RealSteps
+  readonly 'cv/trainSize': RealSteps
+  readonly 'cv/testSize': RealSteps
+  readonly 'cv/testScore': RealSteps
+  readonly fold: Stepped<readonly FittedFold[]>
+  readonly 'cv/trainScore': RealSteps
+  readonly 'cv/test/*': Stepped<readonly Readonly<Record<string, number>>[]>
+  readonly 'cv/train/*': Stepped<readonly Readonly<Record<string, number>>[]>
+}
+
+/**
+ * The channels of {@link crossValidateAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { crossValidateChannels } from 'omai-engine/learn/model-selection'
+ * Object.keys(crossValidateChannels).length // => 9
+ * ```
+ */
+export const crossValidateChannels: ChannelTable<CrossValidateChannels> = {
+  neg_mean_squared_error: stepChannels.real('the test neg_mean_squared_error of the fold', 'higher'),
+  'cv/fold': stepChannels.real(crossValidateContract['cv/fold'].description),
+  'cv/trainSize': stepChannels.real(crossValidateContract['cv/trainSize'].description),
+  'cv/testSize': stepChannels.real(crossValidateContract['cv/testSize'].description),
+  'cv/testScore': stepChannels.real(crossValidateContract['cv/testScore'].description, 'higher'),
+  fold: stepChannel(
+    'a fold was fitted and scored',
+    valueTypes.record({ fold: valueTypes.integer(), train: valueTypes.integer(), test: valueTypes.integer() }),
+  ),
+  'cv/trainScore': stepChannels.real(crossValidateContract['cv/trainScore'].description),
+  'cv/test/*': stepChannel(crossValidateContract['cv/test/*'].description, valueTypes.map(valueTypes.real())),
+  'cv/train/*': stepChannel(crossValidateContract['cv/train/*'].description, valueTypes.map(valueTypes.real())),
+}
+
 function crossValidateRun(estimator: Estimator, data: LearnData, options: CrossValidateOptions): CvRun {
   const splitter = checkCv(options.cv, estimator)
   const folds = splitIndices(splitter, splitInputOf(data, options.groups), foldIn(keyFor(options, 'crossValidate'), 0))
@@ -239,7 +286,7 @@ function crossValidateRun(estimator: Estimator, data: LearnData, options: CrossV
         ),
         messages: {
           fold: {
-            description: 'a fold was fitted and scored',
+            description: crossValidateChannels.fold.description,
             payload: { fold: 'number', train: 'number', test: 'number' },
           },
         },
@@ -315,7 +362,7 @@ export function crossValidateAlgorithm(
   estimator: Estimator,
   data: LearnData,
   options: CrossValidateOptions = {},
-): Algorithm<CvState, CrossValidatePath> {
+): Algorithm<CvState, keyof CrossValidateChannels> {
   return crossValidateRun(estimator, data, options).algorithm
 }
 
@@ -465,6 +512,28 @@ function crossValPredictRun(
   return { algorithm, folds, n }
 }
 
+/** What {@link crossValPredictAlgorithm} writes. */
+export interface CrossValPredictChannels {
+  readonly 'cv/fold': RealSteps
+  readonly 'cv/testSize': RealSteps
+  readonly 'cv/predicted': RealSteps
+}
+
+/**
+ * The channels of {@link crossValPredictAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { crossValPredictChannels } from 'omai-engine/learn/model-selection'
+ * Object.keys(crossValPredictChannels) // => ['cv/fold', 'cv/testSize', 'cv/predicted']
+ * ```
+ */
+export const crossValPredictChannels: ChannelTable<CrossValPredictChannels> = {
+  'cv/fold': stepChannels.real(crossValPredictContract['cv/fold'].description),
+  'cv/testSize': stepChannels.real(crossValPredictContract['cv/testSize'].description),
+  'cv/predicted': stepChannels.real(crossValPredictContract['cv/predicted'].description),
+}
+
 /**
  * Out-of-fold predictions as a stepped algorithm: each step fits the estimator on one fold's training rows and fills in
  * the predictions of that fold's test rows. The state serialises. Needs a partitioning splitter.
@@ -568,6 +637,36 @@ export interface LearningCurveState {
   readonly test: readonly number[]
 }
 
+/** What {@link learningCurveAlgorithm} writes. */
+export interface LearningCurveChannels {
+  readonly train: RealSteps
+  readonly test: RealSteps
+  readonly size: RealSteps
+  readonly 'curve/fold': CountSteps
+  readonly 'curve/size': CountSteps
+  readonly 'curve/trainScore': RealSteps
+  readonly 'curve/testScore': RealSteps
+}
+
+/**
+ * The channels of {@link learningCurveAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { learningCurveChannels } from 'omai-engine/learn/model-selection'
+ * Object.keys(learningCurveChannels).length // => 7
+ * ```
+ */
+export const learningCurveChannels: ChannelTable<LearningCurveChannels> = {
+  train: stepChannels.real('the training score'),
+  test: stepChannels.real('the test score'),
+  size: stepChannels.real('training rows'),
+  'curve/fold': stepChannels.integer(learningCurveContract['curve/fold'].description),
+  'curve/size': stepChannels.integer(learningCurveContract['curve/size'].description),
+  'curve/trainScore': stepChannels.real(learningCurveContract['curve/trainScore'].description, 'higher'),
+  'curve/testScore': stepChannels.real(learningCurveContract['curve/testScore'].description, 'higher'),
+}
+
 function learningCurveRun(
   estimator: Estimator,
   data: LearnData,
@@ -599,9 +698,9 @@ function learningCurveRun(
     schema: withContract(
       channels({
         metrics: {
-          train: { description: 'the training score' },
-          test: { description: 'the test score' },
-          size: { description: 'training rows' },
+          train: { description: learningCurveChannels.train.description },
+          test: { description: learningCurveChannels.test.description },
+          size: { description: learningCurveChannels.size.description },
         },
       }),
       learningCurveContract,
@@ -671,7 +770,7 @@ export function learningCurveAlgorithm(
   estimator: Estimator,
   data: LearnData,
   options: LearningCurveOptions = {},
-): Algorithm<LearningCurveState, LearningCurvePath> {
+): Algorithm<LearningCurveState, keyof LearningCurveChannels> {
   return learningCurveRun(estimator, data, options).algorithm
 }
 
@@ -818,6 +917,32 @@ export interface PermutationTestState {
   readonly scores: readonly number[]
 }
 
+/** What {@link permutationTestAlgorithm} writes. */
+export interface PermutationTestChannels {
+  readonly score: RealSteps
+  readonly 'perm/index': RealSteps
+  readonly 'perm/score': RealSteps
+  readonly 'perm/realScore': RealSteps
+  readonly 'perm/pValue': RealSteps
+}
+
+/**
+ * The channels of {@link permutationTestAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { permutationTestChannels } from 'omai-engine/learn/model-selection'
+ * Object.keys(permutationTestChannels).length // => 5
+ * ```
+ */
+export const permutationTestChannels: ChannelTable<PermutationTestChannels> = {
+  score: stepChannels.real('the mean CV score on permuted targets'),
+  'perm/index': stepChannels.real(permutationTestContract['perm/index'].description),
+  'perm/score': stepChannels.real(permutationTestContract['perm/score'].description),
+  'perm/realScore': stepChannels.real(permutationTestContract['perm/realScore'].description, 'higher'),
+  'perm/pValue': stepChannels.real(permutationTestContract['perm/pValue'].description, 'lower'),
+}
+
 function permutationTestRun(
   estimator: Estimator,
   data: LearnData,
@@ -855,7 +980,7 @@ function permutationTestRun(
     name: 'permutation-test-score',
     config: { estimator: estimator.name, nPermutations: nPerm },
     schema: withContract(
-      channels({ metrics: { score: { description: 'the mean CV score on permuted targets' } } }),
+      channels({ metrics: { score: { description: permutationTestChannels.score.description } } }),
       permutationTestContract,
     ),
     init: () => ({ real: null, scores: [] }),
@@ -914,7 +1039,7 @@ export function permutationTestAlgorithm(
   estimator: Estimator,
   data: LearnData,
   options: PermutationTestOptions = {},
-): Algorithm<PermutationTestState, PermutationTestPath> {
+): Algorithm<PermutationTestState, keyof PermutationTestChannels> {
   return permutationTestRun(estimator, data, options).algorithm
 }
 

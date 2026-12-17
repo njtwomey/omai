@@ -7,7 +7,19 @@
 
 import { OmaiError } from '../base/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, toleranceStop } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+} from '../trace/index.ts'
 
 type Rows = readonly (readonly number[])[]
 
@@ -81,6 +93,26 @@ export interface BistochasticOptions {
   readonly tol?: number
 }
 
+/** What {@link bistochasticNormalizeAlgorithm} writes. */
+export interface BistochasticNormalizeChannels {
+  readonly distance: RealSteps
+  readonly matrix: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link bistochasticNormalizeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bistochasticNormalizeChannels } from 'omai-engine/cluster'
+ * Object.keys(bistochasticNormalizeChannels) // => ['distance', 'matrix']
+ * ```
+ */
+export const bistochasticNormalizeChannels: ChannelTable<BistochasticNormalizeChannels> = {
+  distance: stepChannels.real('Frobenius norm of the change of the last scaling', 'lower'),
+  matrix: stepChannels.float64('the matrix being scaled', 'n', 'd'),
+}
+
 /**
  * The bistochastic normalisation as a traced {@link Algorithm} (scikit-learn's `_bistochastic_normalize`): each step
  * rescales rows and columns of the current matrix ({@link scaleNormalize}), until the change is below `tol`. The
@@ -102,7 +134,7 @@ export interface BistochasticOptions {
 export function bistochasticNormalizeAlgorithm(
   x: Rows,
   options: BistochasticOptions = {},
-): Algorithm<BistochasticState> {
+): Algorithm<BistochasticState, keyof BistochasticNormalizeChannels> {
   const tol = options.tol ?? 1e-5
   const start = makeNonnegative(x)
   const n = start.length
@@ -113,12 +145,14 @@ export function bistochasticNormalizeAlgorithm(
     schema: channels({
       metrics: {
         distance: {
-          description: 'Frobenius norm of the change of the last scaling',
+          description: bistochasticNormalizeChannels.distance.description,
           direction: 'lower',
           quantity: 'change',
         },
       },
-      tensors: { matrix: { role: 'state', description: 'the matrix being scaled', shape: ['n', 'd'] } },
+      tensors: {
+        matrix: { role: 'state', description: bistochasticNormalizeChannels.matrix.description, shape: ['n', 'd'] },
+      },
     }),
     init: () => ({ matrix: start.map((r) => [...r]), distance: Number.POSITIVE_INFINITY }),
     step: (s) => {
@@ -131,7 +165,7 @@ export function bistochasticNormalizeAlgorithm(
       status === 'converged'
         ? toleranceStop('the last scaling changed the matrix by less than the tolerance', s.distance, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<BistochasticNormalizeChannels> => ({
       metrics: Number.isFinite(s.distance) ? { distance: s.distance } : {},
       tensors: { matrix: { role: 'state', value: s.matrix.flat(), shape: [n, d] } },
     }),

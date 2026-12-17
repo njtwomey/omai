@@ -7,7 +7,20 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 
 /** A sequence of events, each event a set of item ids (sorted ascending). */
 export type Sequence = readonly (readonly number[])[]
@@ -230,14 +243,50 @@ export interface PrefixSpanState {
   readonly started: boolean
 }
 
+/** One record of the `extend` channel. */
+export type ExtendedPattern = { readonly pattern: readonly (readonly number[])[]; readonly projected: number }
+
+/** What {@link prefixSpanAlgorithm} writes. */
+export interface PrefixSpanChannels {
+  readonly projected: CountSteps
+  readonly found: CountSteps
+  readonly pending: CountSteps
+  readonly extend: Stepped<readonly ExtendedPattern[]>
+}
+
+/**
+ * The channels of {@link prefixSpanAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { prefixSpanChannels } from 'omai-engine/patterns'
+ * Object.keys(prefixSpanChannels) // => ['projected', 'found', 'pending', 'extend']
+ * ```
+ */
+export const prefixSpanChannels: ChannelTable<PrefixSpanChannels> = {
+  projected: stepChannels.integer('sequences in the projected database of the pattern just extended'),
+  found: stepChannels.integer('frequent patterns found so far'),
+  pending: stepChannels.integer('patterns waiting to be extended'),
+  extend: stepChannel(
+    'a pattern extended',
+    valueTypes.record({
+      pattern: valueTypes.list(valueTypes.list(valueTypes.integer())),
+      projected: valueTypes.integer(),
+    }),
+  ),
+}
+
 const PS_SCHEMA: TraceSchema = channels({
   metrics: {
-    projected: { description: 'sequences in the projected database of the pattern just extended' },
-    found: { description: 'frequent patterns found so far' },
-    pending: { description: 'patterns waiting to be extended' },
+    projected: { description: prefixSpanChannels.projected.description },
+    found: { description: prefixSpanChannels.found.description },
+    pending: { description: prefixSpanChannels.pending.description },
   },
   messages: {
-    extend: { description: 'a pattern extended', payload: { pattern: 'the pattern', projected: 'database size' } },
+    extend: {
+      description: prefixSpanChannels.extend.description,
+      payload: { pattern: 'the pattern', projected: 'database size' },
+    },
   },
 })
 
@@ -261,7 +310,7 @@ const PS_SCHEMA: TraceSchema = channels({
 export function prefixSpanAlgorithm(
   sequences: readonly Sequence[],
   options: SequenceOptions,
-): Algorithm<PrefixSpanState> {
+): Algorithm<PrefixSpanState, keyof PrefixSpanChannels> {
   const data = normalise(sequences)
   const need = neededCount(data.length, options.minSupport)
   const maxLength = options.maxLength ?? Number.POSITIVE_INFINITY
@@ -332,7 +381,7 @@ export function prefixSpanAlgorithm(
     },
     done: (s) => (s.started && s.stack.length === 0 ? 'converged' : undefined),
     reason: () => 'every frequent pattern has been extended',
-    observe: (s) => ({
+    observe: (s): ObservationOf<PrefixSpanChannels> => ({
       metrics: { projected: s.projectedSize, found: s.found.length, pending: s.stack.length },
       messages: s.started
         ? [{ kind: 'extend', payload: { pattern: s.current.map((e) => [...e]), projected: s.projectedSize } }]
@@ -377,13 +426,39 @@ export interface GspState {
   readonly done: boolean
 }
 
+/** What {@link gspAlgorithm} writes. */
+export interface GspChannels {
+  readonly k: CountSteps
+  readonly candidates: CountSteps
+  readonly frequent: CountSteps
+  readonly pruned: CountSteps
+  readonly total: CountSteps
+}
+
+/**
+ * The channels of {@link gspAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gspChannels } from 'omai-engine/patterns'
+ * Object.keys(gspChannels) // => ['k', 'candidates', 'frequent', 'pruned', 'total']
+ * ```
+ */
+export const gspChannels: ChannelTable<GspChannels> = {
+  k: stepChannels.integer('the number of items in the patterns counted at this level'),
+  candidates: stepChannels.integer('candidates counted after the join and the prune'),
+  frequent: stepChannels.integer('frequent patterns at this level'),
+  pruned: stepChannels.integer('candidates removed because a contiguous subsequence was infrequent'),
+  total: stepChannels.integer('frequent patterns so far'),
+}
+
 const GSP_SCHEMA: TraceSchema = channels({
   metrics: {
-    k: { description: 'the number of items in the patterns counted at this level' },
-    candidates: { description: 'candidates counted after the join and the prune' },
-    frequent: { description: 'frequent patterns at this level' },
-    pruned: { description: 'candidates removed because a contiguous subsequence was infrequent' },
-    total: { description: 'frequent patterns so far' },
+    k: { description: gspChannels.k.description },
+    candidates: { description: gspChannels.candidates.description },
+    frequent: { description: gspChannels.frequent.description },
+    pruned: { description: gspChannels.pruned.description },
+    total: { description: gspChannels.total.description },
   },
 })
 
@@ -462,7 +537,7 @@ export function gspAlgorithm(
   sequences: readonly Sequence[],
   options: SequenceOptions,
   constraints: GapConstraints = {},
-): Algorithm<GspState> {
+): Algorithm<GspState, keyof GspChannels> {
   const data = normalise(sequences)
   const need = neededCount(data.length, options.minSupport)
   const maxLength = options.maxLength ?? Number.POSITIVE_INFINITY
@@ -515,7 +590,7 @@ export function gspAlgorithm(
     done: (s) => (s.done ? 'converged' : undefined),
     reason: (s) =>
       s.level.length === 0 ? `no pattern of size ${s.k} is frequent` : `the largest size asked for (${s.k}) is counted`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<GspChannels> => ({
       metrics: { k: s.k, candidates: s.candidates, frequent: s.level.length, pruned: s.pruned, total: s.found.length },
     }),
     serialise: (s) => s as unknown as Json,

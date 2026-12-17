@@ -9,6 +9,7 @@ import { eigh } from '../../numerics/linalg/index.ts'
 import { Generator } from '../../random/index.ts'
 import { fromStorage, toFlat } from '../../tensor/index.ts'
 import type { Algorithm, StepContext } from '../../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
 import { boundArrays, clipInto } from './_bounds.ts'
 import {
   configOf,
@@ -73,6 +74,38 @@ export interface CmaesState extends VectorState {
   readonly populationValues: Float64Array
 }
 
+/** What {@link cmaesAlgorithm} writes. */
+export interface CmaesChannels {
+  readonly loss: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly sigma: RealSteps
+  readonly condition: RealSteps
+  readonly spread: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly mean: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link cmaesAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cmaesChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(cmaesChannels) // => ['loss', 'step', 'nfev', 'sigma', 'condition', 'spread', 'x', 'mean']
+ * ```
+ */
+export const cmaesChannels: ChannelTable<CmaesChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  sigma: stepChannels.real('global step size'),
+  condition: stepChannels.real('condition number of the covariance matrix'),
+  spread: stepChannels.real('range of the objective over the generation'),
+  x: stepChannels.float64('current iterate', 'n'),
+  mean: stepChannels.float64('mean of the search distribution', 'n'),
+}
+
 /**
  * The covariance matrix adaptation evolution strategy, (mu/mu_w, lambda)-CMA-ES (Hansen and Ostermeier 2001; Hansen's
  * tutorial 2016), as a traced algorithm: offspring sampled from N(m, sigma^2 C), weighted recombination of the best mu,
@@ -92,7 +125,11 @@ export interface CmaesState extends VectorState {
  * cmaesAlgorithm((x) => sum(square(x as Value)), [1, 2]).name // => 'cmaes'
  * ```
  */
-export function cmaesAlgorithm(f: Objective, x0: Parameters, options: CmaesOptions = {}): Algorithm<CmaesState> {
+export function cmaesAlgorithm(
+  f: Objective,
+  x0: Parameters,
+  options: CmaesOptions = {},
+): Algorithm<CmaesState, keyof CmaesChannels> {
   const obj = flatObjective(f, x0)
   const n = obj.n
   if (n === 0) throw new OmaiError('value', 'cmaes: no parameters')
@@ -135,11 +172,11 @@ export function cmaesAlgorithm(f: Objective, x0: Parameters, options: CmaesOptio
     schema: vectorSchema({
       gradient: false,
       metrics: {
-        sigma: { description: 'global step size' },
-        condition: { description: 'condition number of the covariance matrix' },
-        spread: { description: 'range of the objective over the generation' },
+        sigma: { description: cmaesChannels.sigma.description },
+        condition: { description: cmaesChannels.condition.description },
+        spread: { description: cmaesChannels.spread.description },
       },
-      tensors: { mean: { role: 'state', description: 'mean of the search distribution', shape: ['n'] } },
+      tensors: { mean: { role: 'state', description: cmaesChannels.mean.description, shape: ['n'] } },
     }),
     init: () => {
       const m = box === undefined ? Float64Array.from(obj.x0) : clipInto(obj.x0, box)

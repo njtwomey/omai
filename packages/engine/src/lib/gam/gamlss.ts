@@ -34,13 +34,17 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   traceTarget,
   withContract,
@@ -200,6 +204,38 @@ function chooseRho(evaluate: (rho: readonly number[]) => number, start: readonly
   return Array.from(toFlat(result.x as Value))
 }
 
+/** What {@link gamlssAlgorithm} writes. */
+export interface GamlssChannels {
+  readonly 'extended/logLik': RealSteps
+  readonly 'extended/penalisedLogLik': RealSteps
+  readonly 'extended/criterion': RealSteps
+  readonly 'extended/gradNorm': RealSteps
+  readonly 'extended/edf': RealSteps
+  readonly 'gamlss/globalDeviance': RealSteps
+  readonly 'extended/coef': TensorSteps<'float64'>
+  readonly 'extended/logLambda': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link gamlssAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gamlssChannels } from 'omai-engine/gam'
+ * Object.keys(gamlssChannels).length // => 8
+ * ```
+ */
+export const gamlssChannels: ChannelTable<GamlssChannels> = {
+  'extended/logLik': stepChannels.real(extendedContract['extended/logLik'].description),
+  'extended/penalisedLogLik': stepChannels.real(extendedContract['extended/penalisedLogLik'].description),
+  'extended/criterion': stepChannels.real(extendedContract['extended/criterion'].description, 'lower'),
+  'extended/gradNorm': stepChannels.real(extendedContract['extended/gradNorm'].description, 'lower'),
+  'extended/edf': stepChannels.real(extendedContract['extended/edf'].description),
+  'gamlss/globalDeviance': stepChannels.real(gamlssContract['gamlss/globalDeviance'].description, 'lower'),
+  'extended/coef': stepChannels.float64(extendedContract['extended/coef'].description, 'coefficients'),
+  'extended/logLambda': stepChannels.float64(extendedContract['extended/logLambda'].description, 'penalties'),
+}
+
 /**
  * The GAMLSS fit as an algorithm. `newton` is the extended iteration with the global deviance logged; `cg` and `rs` are
  * the two classical algorithms, one iteration per step (see the file summary), each step ending with a step-halving line
@@ -230,8 +266,9 @@ export function gamlssAlgorithm(
   model: ExtendedModel,
   hyper: GamlssHyper = GAMLSS_DEFAULTS,
   key: Key = makeKey(0),
-): Algorithm<ExtendedState, GamlssPath> {
-  const base = extendedAlgorithm(model, hyper, key)
+): Algorithm<ExtendedState, keyof GamlssChannels> {
+  // The extended iteration names paths this one never writes: it is taken with its names left open.
+  const base: Algorithm<ExtendedState> = extendedAlgorithm(model, hyper, key)
   // What a step logs: the extended iteration's paths, at the sizes of this model, and the global deviance.
   const schema = withContract(base.schema ?? channels({}), {
     'gamlss/globalDeviance': gamlssContract['gamlss/globalDeviance'],

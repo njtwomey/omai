@@ -13,13 +13,20 @@ import { lgamma } from '../numerics/special/index.ts'
 import { fromStorage, item, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   contractSchema,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
 } from '../trace/index.ts'
 
 const LN2 = Math.LN2
@@ -473,6 +480,34 @@ export const mdlContract: Contract<MdlSelectionState, MdlPath> = defineContract(
   }),
 })
 
+/** What {@link mdlSelectionAlgorithm} writes. */
+export interface MdlSelectionChannels {
+  readonly 'model/complexity': RealSteps
+  readonly 'code/modelBits': RealSteps
+  readonly 'code/dataBits': RealSteps
+  readonly 'code/total': RealSteps
+  readonly 'code/best': RealSteps
+  readonly 'study/curve': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link mdlSelectionAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mdlSelectionChannels } from 'omai-engine/information'
+ * Object.keys(mdlSelectionChannels).length // => 6
+ * ```
+ */
+export const mdlSelectionChannels: ChannelTable<MdlSelectionChannels> = {
+  'model/complexity': stepChannels.real(mdlContract['model/complexity'].description),
+  'code/modelBits': stepChannels.real(mdlContract['code/modelBits'].description),
+  'code/dataBits': stepChannels.real(mdlContract['code/dataBits'].description),
+  'code/total': stepChannels.real(mdlContract['code/total'].description, 'lower'),
+  'code/best': stepChannels.real(mdlContract['code/best'].description),
+  'study/curve': stepChannel(mdlContract['study/curve'].description, valueTypes.float64(['candidates', 4])),
+}
+
 /**
  * Model selection by description length as an algorithm: one candidate per step, in the order of the rows given (from the
  * simplest up), logging the bits that describe the model, the bits that describe the data given it, their sum, and the
@@ -518,7 +553,7 @@ export function mdlSelectionAlgorithm(rows: readonly MdlRow[]): Algorithm<MdlSel
     },
     done: (s) => (s.index >= rows.length ? 'completed' : undefined),
     reason: () => `every candidate is scored (${rows.length})`,
-    observe: (s) => {
+    observe: (s): ObservationOf<MdlSelectionChannels> => {
       const i = Math.max(s.table.length - 4, 0)
       return {
         metrics: {

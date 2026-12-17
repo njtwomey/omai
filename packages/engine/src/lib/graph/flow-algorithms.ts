@@ -10,11 +10,16 @@ import { type Json, kahanSum, OmaiError } from '../base/index.ts'
 import { dict, knobOption, type OptionTable, optionTable } from '../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   defineContract,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
 } from '../trace/index.ts'
 import { augment, EPS, type ResidualNetwork, residualNetwork, sourceSide } from './_residual.ts'
@@ -171,6 +176,34 @@ function blockingPath(r: ResidualNetwork, s: number, t: number, st: Mutable<MaxF
     if (u === t) return path
     st.leveled = false
   }
+}
+
+/** What {@link maxFlowAlgorithm} writes. */
+export interface MaxFlowChannels {
+  readonly 'flow/augment': RealSteps
+  readonly 'flow/value': RealSteps
+  readonly 'flow/phase': CountSteps
+  readonly 'flow/residual': TensorSteps<'float64'>
+  readonly 'flow/path': TensorSteps<'int32'>
+  readonly 'flow/cut': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link maxFlowAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { maxFlowChannels } from 'omai-engine/graph'
+ * Object.keys(maxFlowChannels).length // => 6
+ * ```
+ */
+export const maxFlowChannels: ChannelTable<MaxFlowChannels> = {
+  'flow/augment': stepChannels.real(flowContract['flow/augment'].description),
+  'flow/value': stepChannels.real(flowContract['flow/value'].description),
+  'flow/phase': stepChannels.integer(flowContract['flow/phase'].description),
+  'flow/residual': stepChannels.float64(flowContract['flow/residual'].description, 'arcs'),
+  'flow/path': stepChannels.int32(flowContract['flow/path'].description, 'path'),
+  'flow/cut': stepChannels.int32(flowContract['flow/cut'].description, 'nodes'),
 }
 
 /**
@@ -361,6 +394,34 @@ export interface MinCostFlowState {
   readonly last: readonly number[]
   /** The amount pushed at the last step. */
   readonly pushed: number
+}
+
+/** What {@link minCostFlowAlgorithm} writes. */
+export interface MinCostFlowChannels {
+  readonly 'flow/augment': RealSteps
+  readonly 'flow/value': RealSteps
+  readonly 'flow/cost': RealSteps
+  readonly 'flow/residual': TensorSteps<'float64'>
+  readonly 'flow/path': TensorSteps<'int32'>
+  readonly 'flow/potential': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link minCostFlowAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { minCostFlowChannels } from 'omai-engine/graph'
+ * Object.keys(minCostFlowChannels).length // => 6
+ * ```
+ */
+export const minCostFlowChannels: ChannelTable<MinCostFlowChannels> = {
+  'flow/augment': stepChannels.real(flowContract['flow/augment'].description),
+  'flow/value': stepChannels.real(flowContract['flow/value'].description),
+  'flow/cost': stepChannels.real(flowContract['flow/cost'].description),
+  'flow/residual': stepChannels.float64(flowContract['flow/residual'].description, 'arcs'),
+  'flow/path': stepChannels.int32(flowContract['flow/path'].description, 'path'),
+  'flow/potential': stepChannels.float64(flowContract['flow/potential'].description, 'nodes'),
 }
 
 /**

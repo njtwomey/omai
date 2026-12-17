@@ -28,16 +28,20 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   derived,
   Log,
   type LogSpec,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
   withContract,
 } from '../trace/index.ts'
@@ -157,6 +161,32 @@ export interface KnownValues {
 
 const sq = (x: number): number => x * x
 
+/** What {@link diffusionSampler}, {@link ddpmSampler} and {@link ddimSampler} write. */
+export interface SamplerChannels {
+  readonly 'sampler/noiseLevel': RealSteps
+  readonly 'sampler/time': RealSteps
+  readonly 'sampler/step': RealSteps
+  readonly 'sampler/xt': TensorSteps<'float64'>
+  readonly 'sampler/x0Hat': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link diffusionSampler}, {@link ddpmSampler} and {@link ddimSampler}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { samplerChannels } from 'omai-engine/stochastic'
+ * Object.keys(samplerChannels).length // => 5
+ * ```
+ */
+export const samplerChannels: ChannelTable<SamplerChannels> = {
+  'sampler/noiseLevel': stepChannels.real(diffusionSamplerContract['sampler/noiseLevel'].description, 'lower'),
+  'sampler/time': stepChannels.real(diffusionSamplerContract['sampler/time'].description, 'lower'),
+  'sampler/step': stepChannels.real(diffusionSamplerContract['sampler/step'].description),
+  'sampler/xt': stepChannels.float64(diffusionSamplerContract['sampler/xt'].description, 'points', 'dims'),
+  'sampler/x0Hat': stepChannels.float64(diffusionSamplerContract['sampler/x0Hat'].description, 'points', 'dims'),
+}
+
 /**
  * A reverse sampler as an {@link Algorithm}. All five start from x_T = sigma(tMax) epsilon and visit the times of
  * `samplerTimes` down to zero noise:
@@ -191,7 +221,7 @@ const sq = (x: number): number => x * x
  * runAlgorithm(sampler, { maxSteps: 20, seed: 1 }).state.step // => 20
  * ```
  */
-export function diffusionSampler(options: DiffusionSamplerOptions): Algorithm<SamplerState, DiffusionSamplerPath> {
+export function diffusionSampler(options: DiffusionSamplerOptions): Algorithm<SamplerState, keyof SamplerChannels> {
   const { schedule, model } = options
   const prediction = options.prediction ?? 'epsilon'
   const method = options.method ?? 'ddim'
@@ -369,7 +399,7 @@ export function diffusionSampler(options: DiffusionSamplerOptions): Algorithm<Sa
  */
 export function ddpmSampler(
   options: Omit<DiffusionSamplerOptions, 'method' | 'eta'>,
-): Algorithm<SamplerState, DiffusionSamplerPath> {
+): Algorithm<SamplerState, keyof SamplerChannels> {
   return diffusionSampler({ ...options, method: 'ddpm' })
 }
 
@@ -388,7 +418,7 @@ export function ddpmSampler(
  */
 export function ddimSampler(
   options: Omit<DiffusionSamplerOptions, 'method'>,
-): Algorithm<SamplerState, DiffusionSamplerPath> {
+): Algorithm<SamplerState, keyof SamplerChannels> {
   return diffusionSampler({ ...options, method: 'ddim' })
 }
 

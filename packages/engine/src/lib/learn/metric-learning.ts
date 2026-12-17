@@ -34,7 +34,17 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, type ModeSpec, type ModeTable, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type ModeSpec,
+  type ModeTable,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { type Chain, type ObservableEstimator, observable, type TransformerAnswers } from './bases/observable.ts'
 import {
   LINEAR_MAP_PREDICT,
@@ -319,6 +329,33 @@ export function ncaProblem(
   return { objective: (a) => loss(a as Value), x0: fromStorage(start, [dp, x.d], 'float64') }
 }
 
+/** What {@link ncaAlgorithm} writes. */
+export interface NcaChannels {
+  readonly objective: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly transform: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link ncaAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ncaChannels } from 'omai-engine/learn'
+ * Object.keys(ncaChannels) // => ['objective', 'gradNorm', 'step', 'transform']
+ * ```
+ */
+export const ncaChannels: ChannelTable<NcaChannels> = {
+  objective: stepChannels.real('expected number of points classified right by the soft neighbour rule', 'higher'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+  ),
+  step: stepChannels.real('the length of the last step'),
+  transform: stepChannels.float64('the linear map', 'components', 'features'),
+}
+
 /**
  * The NCA fit as an algorithm over the solver slot: any solver of `smoothSolvers` (L-BFGS at `gradTol` by default, as
  * scikit-learn's) minimises the negative objective, one iteration per step, from a starting map. It logs the metrics
@@ -339,7 +376,7 @@ export function ncaProblem(
  * runAlgorithm(alg, { maxSteps: 30 }).state.value < -4 // => true
  * ```
  */
-export function ncaAlgorithm(data: LearnData, hyper: NcaHyper, key: Key): Algorithm<NcaState> {
+export function ncaAlgorithm(data: LearnData, hyper: NcaHyper, key: Key): Algorithm<NcaState, keyof NcaChannels> {
   const problem = ncaProblem(data, hyper, key)
   const shape = problem.x0.shape
   const solver = hyper.solver ?? smoothSolverConfig({ kind: 'lbfgs', gradTol: hyper.gradTol })
@@ -349,12 +386,12 @@ export function ncaAlgorithm(data: LearnData, hyper: NcaHyper, key: Key): Algori
     schema: {
       metrics: {
         objective: {
-          description: 'expected number of points classified right by the soft neighbour rule',
+          description: ncaChannels.objective.description,
           direction: 'higher',
           quantity: 'objective',
         },
       },
-      tensors: { transform: { role: 'param', description: 'the linear map', shape: [...shape] } },
+      tensors: { transform: { role: 'param', description: ncaChannels.transform.description, shape: [...shape] } },
     },
     problem,
     solver,
@@ -661,6 +698,35 @@ export const lmnnSolvers: ModeTable<LmnnProblem, VectorParams> = familySolvers<L
 /** The default solver of LMNN: the adaptive descent at an initial step and a relative-change tolerance. */
 const lmnnDefaultSolver = (learningRate: number, tol: number): SpaceValue => ({ kind: 'adaptive', learningRate, tol })
 
+/** What {@link lmnnAlgorithm} writes. */
+export interface LmnnChannels {
+  readonly objective: RealSteps
+  readonly impostors: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly transform: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link lmnnAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lmnnChannels } from 'omai-engine/learn'
+ * Object.keys(lmnnChannels) // => ['objective', 'impostors', 'gradNorm', 'step', 'transform']
+ * ```
+ */
+export const lmnnChannels: ChannelTable<LmnnChannels> = {
+  objective: stepChannels.real('the LMNN loss: weighted pull of target neighbours plus hinge of impostors', 'lower'),
+  impostors: stepChannels.real('impostor triplets inside the margin', 'lower'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+  ),
+  step: stepChannels.real('the length of the last step'),
+  transform: stepChannels.float64('the linear map', 'components', 'features'),
+}
+
 /**
  * Large margin nearest neighbour as an algorithm over the solver slot (Weinberger and Saul): the loss of
  * {@link lmnnProblem}, minimised by the adaptive gradient descent of the published method by default (the step grown
@@ -684,7 +750,7 @@ const lmnnDefaultSolver = (learningRate: number, tol: number): SpaceValue => ({ 
  * end.value < alg.init(key(0)).value // => true
  * ```
  */
-export function lmnnAlgorithm(data: LearnData, hyper: LmnnHyper, key: Key): Algorithm<LmnnState> {
+export function lmnnAlgorithm(data: LearnData, hyper: LmnnHyper, key: Key): Algorithm<LmnnState, keyof LmnnChannels> {
   const problem = lmnnProblem(data, hyper, key)
   const shape = problem.x0.shape
   const solver = solverConfigOf(lmnnSolvers, hyper.solver ?? lmnnDefaultSolver(hyper.learningRate, hyper.tol))
@@ -700,13 +766,13 @@ export function lmnnAlgorithm(data: LearnData, hyper: LmnnHyper, key: Key): Algo
     schema: {
       metrics: {
         objective: {
-          description: 'the LMNN loss: weighted pull of target neighbours plus hinge of impostors',
+          description: lmnnChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        impostors: { description: 'impostor triplets inside the margin', direction: 'lower' },
+        impostors: { description: lmnnChannels.impostors.description, direction: 'lower' },
       },
-      tensors: { transform: { role: 'param', description: 'the linear map', shape: [...shape] } },
+      tensors: { transform: { role: 'param', description: lmnnChannels.transform.description, shape: [...shape] } },
     },
     problem,
     table: lmnnSolvers,

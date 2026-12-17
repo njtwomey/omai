@@ -17,16 +17,19 @@ import { foldIn, randint } from '../random/index.ts'
 import { add, fromStorage, item, primalOf, type Tensor, toFlat, type Value } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   contractSchema,
   defineContract,
   derived,
   divergedIfNotFinite,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
 } from '../trace/index.ts'
 import { type NerfModel, type NerfParams, nerfParams, renderRays } from './nerf.ts'
 import { psnrFromMse } from './quality.ts'
@@ -214,6 +217,36 @@ export function renderView(
   }
 }
 
+/** What {@link fitNerfAlgorithm} writes. */
+export interface FitNerfChannels {
+  readonly 'nerf/loss': RealSteps
+  readonly 'nerf/mse': RealSteps
+  readonly 'nerf/psnr': RealSteps
+  readonly 'nerf/gradNorm': RealSteps
+}
+
+/**
+ * The channels of {@link fitNerfAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fitNerfChannels } from 'omai-engine/fields'
+ * Object.keys(fitNerfChannels) // => ['nerf/loss', 'nerf/mse', 'nerf/psnr', 'nerf/gradNorm']
+ * ```
+ */
+export const fitNerfChannels: ChannelTable<FitNerfChannels> = {
+  'nerf/loss': stepChannels.real(
+    'the batch loss: squared error of the coarse render plus that of the fine one',
+    'lower',
+  ),
+  'nerf/mse': stepChannels.real(
+    'the batch’s mean squared error of the model’s answer (the fine render when there is one)',
+    'lower',
+  ),
+  'nerf/psnr': stepChannels.real('the peak signal-to-noise ratio of the batch, in decibels', 'higher'),
+  'nerf/gradNorm': stepChannels.real('the global norm of the gradient', 'lower'),
+}
+
 /**
  * The contract of a NeRF fit: the batch's loss, error, peak signal-to-noise ratio and gradient norm per step, and the
  * derived probes `nerf/render` (a view as a `NerfImage`; arguments `{ view }` for a training view, `{ heldOut }` for a
@@ -261,20 +294,20 @@ export function nerfContract(model: NerfModel, data: NerfData, options: FitNerfO
   }
   return defineContract({
     'nerf/loss': scalar({
-      description: 'the batch loss: squared error of the coarse render plus that of the fine one',
+      description: fitNerfChannels['nerf/loss'].description,
       direction: 'lower',
       quantity: 'objective',
     }),
     'nerf/mse': scalar({
-      description: 'the batch’s mean squared error of the model’s answer (the fine render when there is one)',
+      description: fitNerfChannels['nerf/mse'].description,
       direction: 'lower',
     }),
     'nerf/psnr': scalar({
-      description: 'the peak signal-to-noise ratio of the batch, in decibels',
+      description: fitNerfChannels['nerf/psnr'].description,
       direction: 'higher',
     }),
     'nerf/gradNorm': scalar({
-      description: 'the global norm of the gradient',
+      description: fitNerfChannels['nerf/gradNorm'].description,
       direction: 'lower',
       quantity: 'stationarity',
     }),
@@ -359,7 +392,7 @@ export function fitNerfAlgorithm(
   model: NerfModel,
   data: NerfData,
   options: FitNerfOptions,
-): Algorithm<NerfState, NerfPath> {
+): Algorithm<NerfState, keyof FitNerfChannels> {
   const [views = 0, height = 0, width = 0] = data.images.shape
   const total = views * width * height
   const batch = Math.min(options.batchRays ?? 128, total)

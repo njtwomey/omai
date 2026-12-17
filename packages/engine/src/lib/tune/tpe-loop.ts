@@ -10,7 +10,16 @@ import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { type Space, type SpaceValue, sample } from '../space/index.ts'
 import { exp, linspace, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+} from '../trace/index.ts'
 import { assemble, type Leaf, leavesOf } from './_leaves.ts'
 import { type ParzenEstimator, parzenLogPdf } from './parzen.ts'
 import { createStudy, type Trial } from './study.ts'
@@ -84,6 +93,28 @@ function marginalOf(pe: ParzenEstimator, column: number, at: readonly number[]):
   ).map(Math.exp)
 }
 
+/** What {@link tpeAlgorithm} writes. */
+export interface TpeChannels {
+  readonly best: RealSteps
+  readonly loss: RealSteps
+  readonly threshold: RealSteps
+}
+
+/**
+ * The channels of {@link tpeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { tpeChannels } from 'omai-engine/tune'
+ * Object.keys(tpeChannels) // => ['best', 'loss', 'threshold']
+ * ```
+ */
+export const tpeChannels: ChannelTable<TpeChannels> = {
+  best: stepChannels.real('the smallest loss so far', 'lower'),
+  loss: stepChannels.real('the loss of the last evaluation', 'lower'),
+  threshold: stepChannels.real('the largest loss in the good group'),
+}
+
 /**
  * The tree-structured Parzen estimator (Bergstra et al. 2011) as an `Algorithm` minimising a function over a space,
  * one evaluation per step, with Optuna's defaults (`nStartupTrials` 10 random draws, gamma(n) = min(ceil(0.1 n), 25)
@@ -119,7 +150,7 @@ export function tpeAlgorithm(
   objective: (params: SpaceValue, key: Key) => number,
   space: Space,
   options: TpeAlgorithmOptions = {},
-): Algorithm<TpeState> {
+): Algorithm<TpeState, keyof TpeChannels> {
   const resolution = options.resolution ?? 101
   const leaves = leavesOf(space)
   const points = leaves.map((l) => pointsOf(l, resolution))
@@ -207,9 +238,9 @@ export function tpeAlgorithm(
     },
     schema: channels({
       metrics: {
-        best: { description: 'the smallest loss so far', direction: 'lower' },
-        loss: { description: 'the loss of the last evaluation', direction: 'lower', quantity: 'objective' },
-        threshold: { description: 'the largest loss in the good group' },
+        best: { description: tpeChannels.best.description, direction: 'lower' },
+        loss: { description: tpeChannels.loss.description, direction: 'lower', quantity: 'objective' },
+        threshold: { description: tpeChannels.threshold.description },
       },
     }),
     init: (key) => propose(0, [], [], foldIn(key, 1)),
@@ -218,7 +249,7 @@ export function tpeAlgorithm(
       if (Number.isNaN(loss)) throw new OmaiError('value', 'tpeAlgorithm: the objective returned NaN')
       return propose(s.t + 1, [...s.observations, s.next], [...s.losses, loss], foldIn(ctx.key, 1))
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<TpeChannels> => ({
       metrics: {
         best: s.best,
         loss: s.losses.at(-1) ?? Number.NaN,

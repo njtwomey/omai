@@ -6,7 +6,20 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { type Algorithm, type Contract, contractSchema, defineContract, scalar, tensor } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type Contract,
+  type CountSteps,
+  contractSchema,
+  defineContract,
+  type ObservationOf,
+  type RealSteps,
+  scalar,
+  stepChannels,
+  type TensorSteps,
+  tensor,
+} from '../../trace/index.ts'
 import { codec, draws, mod, positiveInt, unit } from './_core.ts'
 
 /** Options of {@link forestFire}. */
@@ -63,6 +76,30 @@ export const forestFireContract: Contract<ForestFireState, ForestFirePath> = def
  */
 export function treeDensityWithoutFire(growth: number, t: number): number {
   return 1 - (1 - growth) ** t
+}
+
+/** What {@link forestFire} writes. */
+export interface ForestFireChannels {
+  readonly 'forest/density': RealSteps
+  readonly 'forest/fireSize': CountSteps
+  readonly 'forest/fires': RealSteps
+  readonly 'forest/board': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link forestFire}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { forestFireChannels } from 'omai-engine/dynamics/automata'
+ * Object.keys(forestFireChannels).length // => 4
+ * ```
+ */
+export const forestFireChannels: ChannelTable<ForestFireChannels> = {
+  'forest/density': stepChannels.real(forestFireContract['forest/density'].description),
+  'forest/fireSize': stepChannels.integer(forestFireContract['forest/fireSize'].description),
+  'forest/fires': stepChannels.real(forestFireContract['forest/fires'].description),
+  'forest/board': stepChannels.int32(forestFireContract['forest/board'].description, 'height', 'width'),
 }
 
 /**
@@ -156,7 +193,7 @@ export function forestFire(options: ForestFireOptions = {}): Algorithm<ForestFir
       }
       return { cells, fireSize, fires }
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<ForestFireChannels> => {
       let trees = 0
       for (const c of s.cells) trees += c
       return {

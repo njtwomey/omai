@@ -8,7 +8,15 @@ import { heap, OmaiError } from '../base/index.ts'
 import { type Distribution, exponential } from '../dists/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { item } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+} from '../trace/index.ts'
 import { positiveInteger, primalNumbers, traceOf } from './_shared.ts'
 import { type History, historyArray, type TraceOptions } from './paths.ts'
 
@@ -242,6 +250,26 @@ function lawOf(x: Distribution | number, where: string): Distribution {
   return exponential(x)
 }
 
+/** What {@link queueAlgorithm} writes. */
+export interface QueueChannels {
+  readonly wait: RealSteps
+  readonly sojourn: RealSteps
+}
+
+/**
+ * The channels of {@link queueAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { queueChannels } from 'omai-engine/stochastic'
+ * Object.keys(queueChannels) // => ['wait', 'sojourn']
+ * ```
+ */
+export const queueChannels: ChannelTable<QueueChannels> = {
+  wait: stepChannels.real('the waiting time of the latest customer', 'lower'),
+  sojourn: stepChannels.real('the time in system of the latest customer', 'lower'),
+}
+
 /**
  * A first-in first-out G/G/c queue as a traced {@link Algorithm}, one step per customer: the customer arrives an
  * interarrival time after the previous one and is served by the server that frees up first (Kiefer-Wolfowitz
@@ -257,7 +285,7 @@ function lawOf(x: Distribution | number, where: string): Distribution {
  * queueAlgorithm({ interarrival: 1, service: 2, servers: 2 }).name // => 'queue'
  * ```
  */
-export function queueAlgorithm(spec: QueueSpec): Algorithm<QueueState> {
+export function queueAlgorithm(spec: QueueSpec): Algorithm<QueueState, keyof QueueChannels> {
   const arrivalLaw = lawOf(spec.interarrival, 'queue')
   const serviceLaw = lawOf(spec.service, 'queue')
   const c = positiveInteger(spec.servers ?? 1, 'servers', 'queue')
@@ -266,8 +294,8 @@ export function queueAlgorithm(spec: QueueSpec): Algorithm<QueueState> {
     config: { servers: c },
     schema: channels({
       metrics: {
-        wait: { description: 'the waiting time of the latest customer', direction: 'lower' },
-        sojourn: { description: 'the time in system of the latest customer', direction: 'lower' },
+        wait: { description: queueChannels.wait.description, direction: 'lower' },
+        sojourn: { description: queueChannels.sojourn.description, direction: 'lower' },
       },
     }),
     init: () => ({ clock: 0, customers: undefined, free: new Array<number>(c).fill(0) }),
@@ -287,7 +315,7 @@ export function queueAlgorithm(spec: QueueSpec): Algorithm<QueueState> {
         free: servers.toArray(),
       }
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<QueueChannels> => {
       const last = s.customers?.item
       if (last === undefined) return { metrics: {} }
       return { metrics: { wait: last.start - last.arrival, sojourn: last.departure - last.arrival } }

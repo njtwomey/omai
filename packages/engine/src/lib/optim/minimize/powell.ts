@@ -7,6 +7,7 @@
 import { isOmaiError, OmaiError } from '../../base/index.ts'
 import { metricFunction } from '../../numerics/geometry/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
 import { brent, fminbound } from '../scalar.ts'
 import { type BoundArrays, boundArrays } from './_bounds.ts'
 import { counted, isBudget } from './_budget.ts'
@@ -140,6 +141,36 @@ export interface PowellState extends VectorState {
   readonly replaced: boolean
 }
 
+/** What {@link powellAlgorithm} writes. */
+export interface PowellChannels {
+  readonly loss: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly largestDecrease: RealSteps
+  readonly largestIndex: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly directions: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link powellAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { powellChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(powellChannels).length // => 7
+ * ```
+ */
+export const powellChannels: ChannelTable<PowellChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  largestDecrease: stepChannels.real('largest decrease of f along one direction in the iteration'),
+  largestIndex: stepChannels.real('index of the direction with the largest decrease'),
+  x: stepChannels.float64('current iterate', 'n'),
+  directions: stepChannels.float64('the direction set, one row per direction', 'n', 'n'),
+}
+
 /**
  * Powell's conjugate direction method as a traced algorithm, as scipy's `minimize(method='Powell')`: each step
  * minimises along every direction of the set by Brent's method (bounded minimisation inside box bounds), then tries
@@ -158,7 +189,11 @@ export interface PowellState extends VectorState {
  * powellAlgorithm((x) => sum(square(x as Value)), [1, 2]).name // => 'powell'
  * ```
  */
-export function powellAlgorithm(f: Objective, x0: Parameters, options: PowellOptions = {}): Algorithm<PowellState> {
+export function powellAlgorithm(
+  f: Objective,
+  x0: Parameters,
+  options: PowellOptions = {},
+): Algorithm<PowellState, keyof PowellChannels> {
   const obj = flatObjective(f, x0)
   const n = obj.n
   if (n === 0) throw new OmaiError('value', 'powell: no parameters')
@@ -181,11 +216,11 @@ export function powellAlgorithm(f: Objective, x0: Parameters, options: PowellOpt
     schema: vectorSchema({
       gradient: false,
       metrics: {
-        largestDecrease: { description: 'largest decrease of f along one direction in the iteration' },
-        largestIndex: { description: 'index of the direction with the largest decrease' },
+        largestDecrease: { description: powellChannels.largestDecrease.description },
+        largestIndex: { description: powellChannels.largestIndex.description },
       },
       tensors: {
-        directions: { role: 'state', description: 'the direction set, one row per direction', shape: ['n', 'n'] },
+        directions: { role: 'state', description: powellChannels.directions.description, shape: ['n', 'n'] },
       },
     }),
     init: () => {

@@ -39,14 +39,19 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
   withContract,
 } from '../trace/index.ts'
@@ -137,6 +142,32 @@ export function ringOwners(tokens: number, devices: number, layout: RingLayout =
   return toFlat(where(less(chunk, devices), chunk, sub(2 * devices - 1, chunk)))
 }
 
+/** What {@link ringAttentionAlgorithm} writes. */
+export interface RingAttentionChannels {
+  readonly pairs: RealSteps
+  readonly busiest: RealSteps
+  readonly 'ring/pairs': RealSteps
+  readonly 'ring/busiest': RealSteps
+  readonly 'ring/output': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link ringAttentionAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ringAttentionChannels } from 'omai-engine/nn'
+ * Object.keys(ringAttentionChannels).length // => 5
+ * ```
+ */
+export const ringAttentionChannels: ChannelTable<RingAttentionChannels> = {
+  pairs: stepChannels.real('query-key pairs computed at the step'),
+  busiest: stepChannels.real('the pairs of the busiest device at the step'),
+  'ring/pairs': stepChannels.real(ringAttentionContract['ring/pairs'].description),
+  'ring/busiest': stepChannels.real(ringAttentionContract['ring/busiest'].description),
+  'ring/output': stepChannels.float64(ringAttentionContract['ring/output'].description, 'n', 'dv'),
+}
+
 /**
  * Ring attention as an algorithm, one ring step per algorithm step: at step s every device folds the keys and values of
  * device (i - s) mod P into the online softmax of its own queries, so the run has P steps and the state after the last
@@ -165,7 +196,7 @@ export function ringAttentionAlgorithm(
   k: Value | number[][],
   v: Value | number[][],
   options: RingAttentionOptions,
-): Algorithm<RingState, RingPath> {
+): Algorithm<RingState, keyof RingAttentionChannels> {
   const [query, key, value] = promoteFloat(q, k, v) as [Value, Value, Value]
   const [n = 0, d = 0] = query.shape
   const dv = value.shape[1] ?? 0
@@ -236,13 +267,13 @@ export function ringAttentionAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          pairs: { description: 'query-key pairs computed at the step' },
-          busiest: { description: 'the pairs of the busiest device at the step' },
+          pairs: { description: ringAttentionChannels.pairs.description },
+          busiest: { description: ringAttentionChannels.busiest.description },
         },
       }),
       ringAttentionContract,
     ),
-    observe: (s) => {
+    observe: (s): ObservationOf<RingAttentionChannels> => {
       const last = s.work[s.work.length - 1] ?? []
       return { metrics: { pairs: last.reduce((a, b) => a + b, 0), busiest: Math.max(0, ...last) } }
     },

@@ -23,7 +23,19 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import { moments, type Rows } from './_matrix.ts'
 import {
@@ -241,6 +253,30 @@ function resolved(h: PoetHyper): Required<PoetHyper> {
   }
 }
 
+/** What {@link poetAlgorithm} writes. */
+export interface PoetChannels {
+  readonly factors: CountSteps
+  readonly threshold: RealSteps
+  readonly logdet: RealSteps
+  readonly covariance: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link poetAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { poetChannels } from 'omai-engine/covariance'
+ * Object.keys(poetChannels) // => ['factors', 'threshold', 'logdet', 'covariance']
+ * ```
+ */
+export const poetChannels: ChannelTable<PoetChannels> = {
+  factors: stepChannels.integer('the number of principal components kept as factors'),
+  threshold: stepChannels.real('the correlation-scale threshold of the residual covariance'),
+  logdet: stepChannels.real('log-determinant of the estimated covariance matrix'),
+  covariance: stepChannels.float64('the POET covariance matrix', 'd', 'd'),
+}
+
 /**
  * POET as a stepped {@link Algorithm}: one step computes the estimate and observes the number of factors, the threshold and
  * the log-determinant.
@@ -255,7 +291,7 @@ function resolved(h: PoetHyper): Required<PoetHyper> {
  * poetAlgorithm([[1, 0, 1], [0, 1, 1], [1, 1, 0], [2, 1, 2], [1, 2, 1]]).name // => 'poet'
  * ```
  */
-export function poetAlgorithm(x: TensorLike, options: PoetHyper = {}): Algorithm<PoetState> {
+export function poetAlgorithm(x: TensorLike, options: PoetHyper = {}): Algorithm<PoetState, keyof PoetChannels> {
   const h = resolved(options)
   const p = moments(x, 'poetAlgorithm', { minSamples: 3 }).d
   return {
@@ -263,18 +299,18 @@ export function poetAlgorithm(x: TensorLike, options: PoetHyper = {}): Algorithm
     config: { selection: h.selection, factors: h.factors, constant: h.constant, rule: h.rule },
     schema: channels({
       metrics: {
-        factors: { description: 'the number of principal components kept as factors' },
-        threshold: { description: 'the correlation-scale threshold of the residual covariance' },
-        logdet: { description: 'log-determinant of the estimated covariance matrix' },
+        factors: { description: poetChannels.factors.description },
+        threshold: { description: poetChannels.threshold.description },
+        logdet: { description: poetChannels.logdet.description },
       },
-      tensors: { covariance: { role: 'param', description: 'the POET covariance matrix', shape: ['d', 'd'] } },
+      tensors: { covariance: { role: 'param', description: poetChannels.covariance.description, shape: ['d', 'd'] } },
     }),
     init: () => poetState(x, h, false),
     step: (s) => ({ ...s, done: true }),
     done: (s) => (s.done ? (divergedIfNotFinite(s.covariance.flat()) ?? 'completed') : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the estimate is not finite' : 'a closed form: solved in one step',
-    observe: (s) => ({
+    observe: (s): ObservationOf<PoetChannels> => ({
       metrics: {
         factors: s.factors,
         threshold: s.threshold,

@@ -9,7 +9,22 @@
 import { type Json, OmaiError } from '../../base/index.ts'
 import { foldIn, permutation } from '../../random/index.ts'
 import { gini } from '../../stats/index.ts'
-import { type Algorithm, type Contract, contractSchema, defineContract, scalar, tensor } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type Contract,
+  type CountSteps,
+  contractSchema,
+  defineContract,
+  type ObservationOf,
+  type RealSteps,
+  scalar,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  tensor,
+  valueTypes,
+} from '../../trace/index.ts'
 import { codec, draws, positiveInt } from './_core.ts'
 
 /**
@@ -95,6 +110,32 @@ const V = 3
 const M = 4
 const A = 5
 const L = 6
+
+/** What {@link sugarscape} writes. */
+export interface SugarscapeChannels {
+  readonly 'scape/gini': RealSteps
+  readonly 'scape/population': CountSteps
+  readonly 'scape/positions': TensorSteps<'int32'>
+  readonly 'scape/wealth': TensorSteps<'float64'>
+  readonly 'scape/sugar': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link sugarscape}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { sugarscapeChannels } from 'omai-engine/dynamics/automata'
+ * Object.keys(sugarscapeChannels).length // => 5
+ * ```
+ */
+export const sugarscapeChannels: ChannelTable<SugarscapeChannels> = {
+  'scape/gini': stepChannels.real(sugarscapeContract['scape/gini'].description),
+  'scape/population': stepChannels.integer(sugarscapeContract['scape/population'].description),
+  'scape/positions': stepChannel(sugarscapeContract['scape/positions'].description, valueTypes.int32(['agents', 2])),
+  'scape/wealth': stepChannels.float64(sugarscapeContract['scape/wealth'].description, 'agents'),
+  'scape/sugar': stepChannels.float64(sugarscapeContract['scape/sugar'].description, 'size', 'size'),
+}
 
 /**
  * Sugarscape as a traced algorithm: one tick per step. In a random order each agent looks along the four directions as
@@ -237,7 +278,7 @@ export function sugarscape(options: SugarscapeOptions = {}): Algorithm<Sugarscap
       for (let i = 0; i < sites; i++) sugar[i] = Math.min(capacity[i] ?? 0, (sugar[i] ?? 0) + growth)
       return { sugar, agents: out, count, deaths: dead.length }
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<SugarscapeChannels> => {
       const pos = new Float64Array(2 * s.count)
       const wealth = new Float64Array(s.count)
       for (let a = 0; a < s.count; a++) {

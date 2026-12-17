@@ -8,6 +8,7 @@ import { OmaiError } from '../../base/index.ts'
 import { nextAfter } from '../../numerics/approximation/index.ts'
 import { daxpy, ddot, dgesvd, dnrm2, dscal } from '../../numerics/linalg/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
 import { jtv, jv, robustCost, runLeastSquares, scaleForLoss } from './_least-squares.ts'
 import { configOf, observeVector, vectorDone, vectorReason, vectorSchema } from './_shared.ts'
 import type { LeastSquaresResult, LeastSquaresState } from './least-squares.ts'
@@ -299,6 +300,42 @@ function selectStep(
   return { step: ags, stepH: agHs, predicted: -agValue }
 }
 
+/** What {@link trfAlgorithm} writes. */
+export interface TrfChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly cost: RealSteps
+  readonly delta: RealSteps
+  readonly ratio: RealSteps
+  readonly projectedGradNorm: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link trfAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { trfChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(trfChannels).length // => 10
+ * ```
+ */
+export const trfChannels: ChannelTable<TrfChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  cost: stepChannels.real('the (robust) cost', 'lower'),
+  delta: stepChannels.real('trust radius in the scaled variables'),
+  ratio: stepChannels.real('actual over predicted reduction'),
+  projectedGradNorm: stepChannels.real('infinity norm of the Coleman-Li scaled gradient', 'lower'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+}
+
 /**
  * The trust region reflective method for (bounded) nonlinear least squares as a traced algorithm, a port of
  * scipy's least_squares with method 'trf' (its default) and the exact (SVD) subproblem solver: Coleman-Li scaling of
@@ -321,7 +358,11 @@ function selectStep(
  * trfAlgorithm((p: Value) => sub(p, 3), [0], { bounds: [[null, 1]] }).name // => 'trf'
  * ```
  */
-export function trfAlgorithm(r: ResidualFunction, x0: Parameters, options: TrfOptions = {}): Algorithm<TrfState> {
+export function trfAlgorithm(
+  r: ResidualFunction,
+  x0: Parameters,
+  options: TrfOptions = {},
+): Algorithm<TrfState, keyof TrfChannels> {
   return trfOn(flatResiduals(r, x0), options)
 }
 
@@ -365,11 +406,11 @@ function trfOn(res: FlatResiduals, options: TrfOptions): Algorithm<TrfState> {
     config: configOf({ ...options, ftol, xtol, gradTol: gtol, maxEvaluations: maxfev }),
     schema: vectorSchema({
       metrics: {
-        cost: { description: 'the (robust) cost', direction: 'lower', quantity: 'objective' },
-        delta: { description: 'trust radius in the scaled variables' },
-        ratio: { description: 'actual over predicted reduction' },
+        cost: { description: trfChannels.cost.description, direction: 'lower', quantity: 'objective' },
+        delta: { description: trfChannels.delta.description },
+        ratio: { description: trfChannels.ratio.description },
         projectedGradNorm: {
-          description: 'infinity norm of the Coleman-Li scaled gradient',
+          description: trfChannels.projectedGradNorm.description,
           direction: 'lower',
           quantity: 'stationarity',
         },

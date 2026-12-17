@@ -15,7 +15,19 @@ import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import { medianAbsoluteDeviation } from '../stats/index.ts'
 import { item } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { elementalRows, fitOnRows, residualsOf, reweightedFit } from './_high-breakdown.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
@@ -87,6 +99,30 @@ function fitRows(
   return { coef, intercept, ...trim(sq, h) }
 }
 
+/** What {@link ltsAlgorithm} writes. */
+export interface LtsChannels {
+  readonly objective: RealSteps
+  readonly active: CountSteps
+  readonly coefficients: TensorSteps<'float64'>
+  readonly subset: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link ltsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ltsChannels } from 'omai-engine/linear'
+ * Object.keys(ltsChannels) // => ['objective', 'active', 'coefficients', 'subset']
+ * ```
+ */
+export const ltsChannels: ChannelTable<LtsChannels> = {
+  objective: stepChannels.real('the sum of the h smallest squared residuals of the best fit', 'lower'),
+  active: stepChannels.integer('candidates still improving'),
+  coefficients: stepChannels.float64('the slopes of the best fit', 'coefficients'),
+  subset: stepChannels.int32('1 for the rows the best fit explains', 'rows'),
+}
+
 /**
  * FAST-LTS as a traced algorithm. The state starts with the elemental fits (a random subset of as many rows as there are
  * coefficients each, fitted exactly); the first two steps apply one concentration step to every candidate, the third
@@ -113,7 +149,11 @@ function fitRows(
  * s.candidates[s.best]?.coef.map(Math.round) // => [2]
  * ```
  */
-export function ltsAlgorithm(design: Design, options: LtsOptions = {}, key: Key = makeKey(0)): Algorithm<LtsState> {
+export function ltsAlgorithm(
+  design: Design,
+  options: LtsOptions = {},
+  key: Key = makeKey(0),
+): Algorithm<LtsState, keyof LtsChannels> {
   const fitIntercept = options.fitIntercept ?? true
   const { n, d } = design.x
   const p = d + (fitIntercept ? 1 : 0)
@@ -139,15 +179,15 @@ export function ltsAlgorithm(design: Design, options: LtsOptions = {}, key: Key 
     schema: channels({
       metrics: {
         objective: {
-          description: 'the sum of the h smallest squared residuals of the best fit',
+          description: ltsChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        active: { description: 'candidates still improving' },
+        active: { description: ltsChannels.active.description },
       },
       tensors: {
-        coefficients: { role: 'param', description: 'the slopes of the best fit', shape: [d] },
-        subset: { role: 'output', description: '1 for the rows the best fit explains', shape: [n] },
+        coefficients: { role: 'param', description: ltsChannels.coefficients.description, shape: [d] },
+        subset: { role: 'output', description: ltsChannels.subset.description, shape: [n] },
       },
     }),
     init: () => {
@@ -174,7 +214,7 @@ export function ltsAlgorithm(design: Design, options: LtsOptions = {}, key: Key 
         ? 'every candidate kept is settled: a concentration step no longer lowers its objective'
         : `the ${cSteps} concentration steps are done`
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<LtsChannels> => {
       const best = s.candidates[s.best] as LtsCandidate
       const indicator = new Float64Array(n)
       for (const i of best.subset) indicator[i] = 1

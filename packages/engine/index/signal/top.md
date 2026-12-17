@@ -11,9 +11,9 @@ Part of [signal](../signal.md).
 - function `coherence`: Magnitude-squared coherence of two signals. `src/lib/signal/spectral.ts:387` `omai-engine/signal`
 - function `csd`: The cross power spectral density of two real signals by Welch's method. `src/lib/signal/spectral.ts:237` `omai-engine/signal`
 - function `decimate`: Downsample by an integer factor after an anti-aliasing lowpass. `src/lib/signal/multirate.ts:292` `omai-engine/signal`
-- function `dtw`: Dynamic time warping. `src/lib/signal/similarity.ts:391` `omai-engine/signal`
-- function `dtwDistance`: The DTW distance alone. `src/lib/signal/similarity.ts:414` `omai-engine/signal`
-- function `emd`: Empirical mode decomposition. `src/lib/signal/decompositions.ts:391` `omai-engine/signal`
+- function `dtw`: Dynamic time warping. `src/lib/signal/similarity.ts:417` `omai-engine/signal`
+- function `dtwDistance`: The DTW distance alone. `src/lib/signal/similarity.ts:440` `omai-engine/signal`
+- function `emd`: Empirical mode decomposition. `src/lib/signal/decompositions.ts:426` `omai-engine/signal`
 - function `envelope`: The amplitude envelope |x + i H[x]| of a real signal. `src/lib/signal/fourier.ts:295` `omai-engine/signal`
 - function `esprit`: The ESPRIT frequency estimator. `src/lib/signal/parametric.ts:341` `omai-engine/signal`
 - function `findPeaks`: Peaks of a signal with prominence and width filters. `src/lib/signal/peaks.ts:213` `omai-engine/signal`
@@ -28,17 +28,17 @@ Part of [signal](../signal.md).
 - function `prony`: Prony's method. `src/lib/signal/parametric.ts:390` `omai-engine/signal`
 - function `resample`: Fourier resampling to a given number of samples. `src/lib/signal/multirate.ts:238` `omai-engine/signal`
 - function `resamplePoly`: Polyphase resampling by a rational factor. `src/lib/signal/multirate.ts:169` `omai-engine/signal`
-- function `sax`: Symbolic aggregate approximation. `src/lib/signal/similarity.ts:566` `omai-engine/signal`
+- function `sax`: Symbolic aggregate approximation. `src/lib/signal/similarity.ts:592` `omai-engine/signal`
 - function `spectrogram`: Spectrogram of consecutive segments (scipy). `src/lib/signal/time-frequency.ts:318` `omai-engine/signal`
-- function `ssa`: Singular spectrum analysis. `src/lib/signal/decompositions.ts:955` `omai-engine/signal`
+- function `ssa`: Singular spectrum analysis. `src/lib/signal/decompositions.ts:1057` `omai-engine/signal`
 - function `stft`: Short-time Fourier transform; spectrogram sits beside it. `src/lib/signal/time-frequency.ts:164` `omai-engine/signal`
-- function `vmd`: Variational mode decomposition. `src/lib/signal/decompositions.ts:881` `omai-engine/signal`
+- function `vmd`: Variational mode decomposition. `src/lib/signal/decompositions.ts:983` `omai-engine/signal`
 - function `welch`: Welch power spectral density estimate. `src/lib/signal/spectral.ts:288` `omai-engine/signal`
 - function `yuleWalker`: Yule-Walker autoregressive estimation. `src/lib/signal/parametric.ts:99` `omai-engine/signal`
 
-- algorithm `adaptiveFilterAlgorithm`: Adaptive FIR filter (LMS, NLMS, RLS). `src/lib/signal/adaptive.ts:74` `omai-engine/signal`
-- algorithm `ceemdanAlgorithm`: Complete ensemble empirical mode decomposition. `src/lib/signal/decompositions.ts:538` `omai-engine/signal`
-- algorithm `dtwAlgorithm`: Dynamic time warping table. `src/lib/signal/similarity.ts:250` `omai-engine/signal`
-- algorithm `eemdAlgorithm`: Ensemble empirical mode decomposition. `src/lib/signal/decompositions.ts:443` `omai-engine/signal`
-- algorithm `emdAlgorithm`: Empirical mode decomposition, one sifting step at a time. `src/lib/signal/decompositions.ts:286` `omai-engine/signal`
-- algorithm `vmdAlgorithm`: Variational mode decomposition. `src/lib/signal/decompositions.ts:712` `omai-engine/signal`
+- algorithm `adaptiveFilterAlgorithm`: Adaptive FIR filter (LMS, NLMS, RLS). `src/lib/signal/adaptive.ts:105` `omai-engine/signal`
+- algorithm `ceemdanAlgorithm`: Complete ensemble empirical mode decomposition. `src/lib/signal/decompositions.ts:617` `omai-engine/signal`
+- algorithm `dtwAlgorithm`: Dynamic time warping table. `src/lib/signal/similarity.ts:276` `omai-engine/signal`
+- algorithm `eemdAlgorithm`: Ensemble empirical mode decomposition. `src/lib/signal/decompositions.ts:500` `omai-engine/signal`
+- algorithm `emdAlgorithm`: Empirical mode decomposition, one sifting step at a time. `src/lib/signal/decompositions.ts:321` `omai-engine/signal`
+- algorithm `vmdAlgorithm`: Variational mode decomposition. `src/lib/signal/decompositions.ts:814` `omai-engine/signal`

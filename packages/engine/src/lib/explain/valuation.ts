@@ -14,7 +14,19 @@ import { solve } from '../numerics/linalg/index.ts'
 import { lgamma as logGamma } from '../numerics/special/_kernels.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { add, asTensor, fromStorage, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, withContract } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+  withContract,
+} from '../trace/index.ts'
 import {
   logShapley,
   type ShapleyPath,
@@ -182,6 +194,32 @@ export interface DataShapleyResult {
   readonly fullUtility: number
 }
 
+/** What {@link dataShapleyAlgorithm} writes. */
+export interface DataShapleyChannels {
+  readonly permutations: CountSteps
+  readonly 'shapley/permutation': RealSteps
+  readonly 'shapley/phi': TensorSteps<'float64'>
+  readonly 'shapley/stderr': TensorSteps<'float64'>
+  readonly 'shapley/marginal': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link dataShapleyAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { dataShapleyChannels } from 'omai-engine/explain'
+ * Object.keys(dataShapleyChannels).length // => 5
+ * ```
+ */
+export const dataShapleyChannels: ChannelTable<DataShapleyChannels> = {
+  permutations: stepChannels.integer('orders sampled'),
+  'shapley/permutation': stepChannels.real(shapleyContract['shapley/permutation'].description),
+  'shapley/phi': stepChannels.float64(shapleyContract['shapley/phi'].description, 'players'),
+  'shapley/stderr': stepChannels.float64(shapleyContract['shapley/stderr'].description, 'players'),
+  'shapley/marginal': stepChannels.float64(shapleyContract['shapley/marginal'].description, 'players'),
+}
+
 function dataShapleyRun(
   estimator: Estimator,
   train: LearnData,
@@ -215,7 +253,10 @@ function dataShapleyRun(
   const algorithm: Algorithm<ShapleyState, ShapleyPath> = {
     name: 'data-shapley',
     config: { estimator: estimator.name, n, nPermutations: nPerm, truncationTolerance: tol },
-    schema: withContract(channels({ metrics: { permutations: { description: 'orders sampled' } } }), shapleyContract),
+    schema: withContract(
+      channels({ metrics: { permutations: { description: dataShapleyChannels.permutations.description } } }),
+      shapleyContract,
+    ),
     init: () => shapleyStart(n),
     step: (s, ctx) => {
       const order = toFlat(permutation(foldIn(key, 1 + s.count), n))

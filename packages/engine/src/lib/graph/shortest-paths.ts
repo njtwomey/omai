@@ -8,12 +8,17 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   defineContract,
   event,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
 } from '../trace/index.ts'
 import { floatsFromJson, floatsToJson, loggedSchema, weightFunction } from './_run.ts'
@@ -273,6 +278,34 @@ function pathSearch(spec: PathSearchSpec): Algorithm<PathSearchState, ShortestPa
   }
 }
 
+/** What {@link dijkstraAlgorithm} and {@link aStarAlgorithm} write. */
+export interface PathSearchChannels {
+  readonly 'sp/settled': CountSteps
+  readonly 'sp/priority': RealSteps
+  readonly 'sp/relaxed': CountSteps
+  readonly 'sp/frontier': TensorSteps<'int32'>
+  readonly 'sp/distance': TensorSteps<'float64'>
+  readonly 'sp/predecessor': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link dijkstraAlgorithm} and {@link aStarAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pathSearchChannels } from 'omai-engine/graph'
+ * Object.keys(pathSearchChannels).length // => 6
+ * ```
+ */
+export const pathSearchChannels: ChannelTable<PathSearchChannels> = {
+  'sp/settled': stepChannels.integer(shortestPathContract['sp/settled'].description),
+  'sp/priority': stepChannels.real(shortestPathContract['sp/priority'].description),
+  'sp/relaxed': stepChannels.integer(shortestPathContract['sp/relaxed'].description),
+  'sp/frontier': stepChannels.int32(shortestPathContract['sp/frontier'].description, 'frontier'),
+  'sp/distance': stepChannels.float64(shortestPathContract['sp/distance'].description, 'nodes'),
+  'sp/predecessor': stepChannels.int32(shortestPathContract['sp/predecessor'].description, 'nodes'),
+}
+
 /**
  * Dijkstra's algorithm as a steppable algorithm: each step settles the queued node of least distance (ties in node
  * order) and relaxes its out-edges, so the frontier, the distances found and the predecessors can be watched growing.
@@ -355,6 +388,30 @@ export function aStarAlgorithm(
     heuristicWeight: weight,
     negativeMessage: 'aStar: negative edge weights are not allowed',
   })
+}
+
+/** What {@link bellmanFordAlgorithm} writes. */
+export interface BellmanFordChannels {
+  readonly 'sp/round': CountSteps
+  readonly 'sp/relaxed': CountSteps
+  readonly 'sp/distance': TensorSteps<'float64'>
+  readonly 'sp/predecessor': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link bellmanFordAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bellmanFordChannels } from 'omai-engine/graph'
+ * Object.keys(bellmanFordChannels) // => ['sp/round', 'sp/relaxed', 'sp/distance', 'sp/predecessor']
+ * ```
+ */
+export const bellmanFordChannels: ChannelTable<BellmanFordChannels> = {
+  'sp/round': stepChannels.integer(shortestPathContract['sp/round'].description),
+  'sp/relaxed': stepChannels.integer(shortestPathContract['sp/relaxed'].description),
+  'sp/distance': stepChannels.float64(shortestPathContract['sp/distance'].description, 'nodes'),
+  'sp/predecessor': stepChannels.int32(shortestPathContract['sp/predecessor'].description, 'nodes'),
 }
 
 /**
@@ -454,6 +511,30 @@ export function bellmanFordAlgorithm(
       }
     },
   }
+}
+
+/** What {@link floydWarshallAlgorithm} writes. */
+export interface FloydWarshallChannels {
+  readonly 'sp/pivot': RealSteps
+  readonly 'sp/improved': CountSteps
+  readonly 'sp/distance': TensorSteps<'float64'>
+  readonly 'sp/predecessor': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link floydWarshallAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { floydWarshallChannels } from 'omai-engine/graph'
+ * Object.keys(floydWarshallChannels) // => ['sp/pivot', 'sp/improved', 'sp/distance', 'sp/predecessor']
+ * ```
+ */
+export const floydWarshallChannels: ChannelTable<FloydWarshallChannels> = {
+  'sp/pivot': stepChannels.real(shortestPathContract['sp/pivot'].description),
+  'sp/improved': stepChannels.integer(shortestPathContract['sp/improved'].description),
+  'sp/distance': stepChannels.float64(shortestPathContract['sp/distance'].description, 'nodes'),
+  'sp/predecessor': stepChannels.int32(shortestPathContract['sp/predecessor'].description, 'nodes'),
 }
 
 /**

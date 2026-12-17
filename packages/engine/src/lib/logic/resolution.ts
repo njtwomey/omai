@@ -9,7 +9,20 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Structure, type StructureNode, structure } from '../scene/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 import { addArgs, BUILTINS, copyTerm, type Engine, type MutableDb } from './_builtins.ts'
 import { existenceError, instantiationError, PrologThrow, typeError } from './_errors.ts'
 import { LIBRARY_SOURCE } from './_library.ts'
@@ -955,6 +968,87 @@ function finalise(s: Machine, ops: Operators, directives: readonly Term[]): Mach
   return s
 }
 
+/** One record of the `call` channel. */
+export type SldPort = { readonly goal: string | null; readonly depth: number; readonly via?: string }
+
+/** One record of the `solution` channel. */
+export type SldSolution = { readonly answer: string }
+
+/** One record of the `cut` channel. */
+export type SldCut = { readonly removed: number }
+
+/** One record of the `exception` channel. */
+export type SldException = { readonly ball: string | null; readonly caught: boolean }
+
+/** What {@link sldAlgorithm} writes. */
+export interface SldChannels {
+  readonly inferences: RealSteps
+  readonly choicepoints: CountSteps
+  readonly depth: CountSteps
+  readonly answers: CountSteps
+  readonly call: Stepped<readonly SldPort[]>
+  readonly exit: Stepped<readonly SldPort[]>
+  readonly redo: Stepped<readonly SldPort[]>
+  readonly fail: Stepped<readonly SldPort[]>
+  readonly solution: Stepped<readonly SldSolution[]>
+  readonly cut: Stepped<readonly SldCut[]>
+  readonly exception: Stepped<readonly SldException[]>
+}
+
+/**
+ * The channels of {@link sldAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { sldChannels } from 'omai-engine/logic'
+ * Object.keys(sldChannels).length // => 11
+ * ```
+ */
+export const sldChannels: ChannelTable<SldChannels> = {
+  inferences: stepChannels.real('calls resolved against clauses or built-ins'),
+  choicepoints: stepChannels.integer('open choice points (alternatives left to try)'),
+  depth: stepChannels.integer('depth of the current goal in the proof tree'),
+  answers: stepChannels.integer('answers found so far'),
+  call: stepChannel(
+    'a goal called (resolved against a clause or a built-in)',
+    valueTypes.record({
+      goal: valueTypes.nullable(valueTypes.text()),
+      depth: valueTypes.integer(),
+      via: valueTypes.optional(valueTypes.text()),
+    }),
+  ),
+  exit: stepChannel(
+    'a goal proved',
+    valueTypes.record({
+      goal: valueTypes.nullable(valueTypes.text()),
+      depth: valueTypes.integer(),
+      via: valueTypes.optional(valueTypes.text()),
+    }),
+  ),
+  redo: stepChannel(
+    'backtracking into a goal for another clause',
+    valueTypes.record({
+      goal: valueTypes.nullable(valueTypes.text()),
+      depth: valueTypes.integer(),
+      via: valueTypes.optional(valueTypes.text()),
+    }),
+  ),
+  fail: stepChannel(
+    'a goal with no (more) matching clauses',
+    valueTypes.record({
+      goal: valueTypes.nullable(valueTypes.text()),
+      depth: valueTypes.integer(),
+      via: valueTypes.optional(valueTypes.text()),
+    }),
+  ),
+  solution: stepChannel('an answer', valueTypes.record({ answer: valueTypes.text() })),
+  cut: stepChannel('a cut removed choice points', valueTypes.record({ removed: valueTypes.integer() })),
+  exception: stepChannel(
+    'an exception raised or caught',
+    valueTypes.record({ ball: valueTypes.nullable(valueTypes.text()), caught: valueTypes.flag() }),
+  ),
+}
+
 /**
  * SLD resolution as a traced {@link Algorithm}: Prolog's depth-first, left-to-right proof search with chronological
  * backtracking. Each step is one call (resolving the selected goal against the first matching clause or a built-in),
@@ -979,7 +1073,11 @@ function finalise(s: Machine, ops: Operators, directives: readonly Term[]): Mach
  * sldAlgorithm(consult('p(1).'), 'p(X)').name // => 'sld-resolution'
  * ```
  */
-export function sldAlgorithm(db: Database, query: string | Term, options: SolveOptions = {}): Algorithm<SldState> {
+export function sldAlgorithm(
+  db: Database,
+  query: string | Term,
+  options: SolveOptions = {},
+): Algorithm<SldState, keyof SldChannels> {
   return machine(db, query, options)
 }
 

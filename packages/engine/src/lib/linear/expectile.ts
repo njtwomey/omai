@@ -15,6 +15,7 @@ import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/i
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
 import type { Algorithm } from '../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { inverseOf, sandwich } from './_cov.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
@@ -177,6 +178,35 @@ export type ExpectileState = SlotState & {
   readonly stalled: boolean
 }
 
+/** What {@link expectileAlgorithm} writes. */
+export interface ExpectileChannels {
+  readonly objective: RealSteps
+  readonly gradient: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly parameters: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link expectileAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { expectileChannels } from 'omai-engine/linear'
+ * Object.keys(expectileChannels) // => ['objective', 'gradient', 'gradNorm', 'step', 'parameters']
+ * ```
+ */
+export const expectileChannels: ChannelTable<ExpectileChannels> = {
+  objective: stepChannels.real('the mean asymmetric squared loss', 'lower'),
+  gradient: stepChannels.real('the largest gradient entry', 'lower'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+  ),
+  step: stepChannels.real('the length of the last step'),
+  parameters: stepChannels.float64('the slopes, then the intercept', 'parameters'),
+}
+
 /**
  * Expectile regression as a traced algorithm over the solver slot: the objective of {@link expectileSmoothProblem}
  * minimised by Newton (iteratively reweighted least squares) or any other solver of `smoothSolvers`. It logs
@@ -196,7 +226,7 @@ export type ExpectileState = SlotState & {
 export function expectileAlgorithm(
   problem: ExpectileProblem,
   options: ExpectileOptions = {},
-): Algorithm<ExpectileState> {
+): Algorithm<ExpectileState, keyof ExpectileChannels> {
   const tol = options.tol ?? 1e-10
   const solver = options.solver ?? newtonAt(tol)
   return slotAlgorithm<ExpectileState>({
@@ -204,10 +234,12 @@ export function expectileAlgorithm(
     config: { tau: problem.tau, alpha: problem.alpha, fitIntercept: problem.fitIntercept, tol, solver } as Json,
     schema: {
       metrics: {
-        objective: { description: 'the mean asymmetric squared loss', direction: 'lower', quantity: 'objective' },
-        gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
+        objective: { description: expectileChannels.objective.description, direction: 'lower', quantity: 'objective' },
+        gradient: { description: expectileChannels.gradient.description, direction: 'lower', quantity: 'stationarity' },
       },
-      tensors: { parameters: { role: 'param', description: 'the slopes, then the intercept', shape: [problem.p] } },
+      tensors: {
+        parameters: { role: 'param', description: expectileChannels.parameters.description, shape: [problem.p] },
+      },
     },
     problem: expectileSmoothProblem(problem),
     solver,

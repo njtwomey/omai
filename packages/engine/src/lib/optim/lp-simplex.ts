@@ -5,7 +5,19 @@
 
 import { maxOf } from '../base/index.ts'
 import { ddot, dgesv } from '../numerics/linalg/index.ts'
-import { type Algorithm, runStatusOf } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  type ObservationOf,
+  type RealSteps,
+  runStatusOf,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../trace/index.ts'
 import { rethrowUnless } from './_catch.ts'
 import { basisDuals, lpConfig, SIMPLEX_SCHEMA } from './_lp.ts'
 import { programmingReason } from './_programming.ts'
@@ -67,6 +79,47 @@ function point(form: StandardForm, s: { tableau: Float64Array; rows: number; col
   return z
 }
 
+/** One record of the `pivot` channel. */
+export type SimplexPivot = { readonly entering: number; readonly leaving: number; readonly ratio: number | null }
+
+/** What {@link simplexAlgorithm} writes. */
+export interface SimplexChannels {
+  readonly objective: RealSteps
+  readonly phase: CountSteps
+  readonly infeasibility: RealSteps
+  readonly optimality: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly pivot: Stepped<readonly SimplexPivot[]>
+}
+
+/**
+ * The channels of {@link simplexAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { simplexChannels } from 'omai-engine/optim'
+ * Object.keys(simplexChannels) // => ['objective', 'phase', 'infeasibility', 'optimality', 'x', 'pivot']
+ * ```
+ */
+export const simplexChannels: ChannelTable<SimplexChannels> = {
+  objective: stepChannels.real('objective value of the current point', 'lower'),
+  phase: stepChannels.integer('simplex phase (1 finds a feasible vertex, 2 optimises)'),
+  infeasibility: stepChannels.real('phase-1 objective: total artificial infeasibility'),
+  optimality: stepChannels.real(
+    'the most negative reduced cost of the current phase, negated: zero at its optimum',
+    'lower',
+  ),
+  x: stepChannels.float64('current point in the original variables', 'n'),
+  pivot: stepChannel(
+    'a simplex pivot: entering and leaving columns, ratio',
+    valueTypes.record({
+      entering: valueTypes.integer(),
+      leaving: valueTypes.integer(),
+      ratio: valueTypes.nullable(valueTypes.real()),
+    }),
+  ),
+}
+
 /**
  * The two-phase simplex method on a dense tableau, as a traced algorithm: every step is one pivot (or the switch from
  * phase 1 to phase 2). Phase 1 minimises the sum of artificial variables from the slack-and-artificial basis to find a
@@ -98,7 +151,10 @@ function point(form: StandardForm, s: { tableau: Float64Array; rows: number; col
  * runAlgorithm(simplexAlgorithm(form), { maxSteps: 50 }).state.path.map((p) => p.x) // => [[0, 0], [0, 2], [3, 1]]
  * ```
  */
-export function simplexAlgorithm(form: StandardForm, options: LinprogOptions = {}): Algorithm<SimplexState> {
+export function simplexAlgorithm(
+  form: StandardForm,
+  options: LinprogOptions = {},
+): Algorithm<SimplexState, keyof SimplexChannels> {
   const tol = options.tol ?? 1e-9
   const rule = options.pivotRule ?? 'dantzig'
   const N = form.a.cols
@@ -411,7 +467,7 @@ export function simplexAlgorithm(form: StandardForm, options: LinprogOptions = {
     },
     done: (s) => (s.finished ? runStatusOf(s.solution.status) : undefined),
     reason: (s) => (s.finished ? programmingReason(s.solution.status) : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<SimplexChannels> => {
       const width = s.cols + 1
       const last = s.path[s.path.length - 1]
       const value = -(s.tableau[s.rows * width + s.cols] ?? 0)

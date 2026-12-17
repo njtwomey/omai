@@ -22,6 +22,7 @@ import {
   type Value,
 } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
 import { flatOf } from '../_vector.ts'
 import {
   configOf,
@@ -93,6 +94,36 @@ export interface SubgradientState extends VectorState {
   readonly bestValue: number
 }
 
+/** What {@link subgradientAlgorithm} and {@link mirrorDescentAlgorithm} write. */
+export interface SubgradientChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly best: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link subgradientAlgorithm} and {@link mirrorDescentAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { subgradientChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(subgradientChannels) // => ['loss', 'gradNorm', 'step', 'nfev', 'best', 'x', 'grad']
+ * ```
+ */
+export const subgradientChannels: ChannelTable<SubgradientChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  best: stepChannels.real('best objective so far', 'lower'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+}
+
 /**
  * The (projected) subgradient method for nonsmooth convex objectives, as a traced algorithm: x+ = P(x - a_k g) with g a
  * subgradient and a_k from a step rule. Not a descent method, so it tracks the best point.
@@ -114,7 +145,7 @@ export function subgradientAlgorithm(
   f: Objective,
   x0: Parameters,
   options: SubgradientOptions = {},
-): Algorithm<SubgradientState> {
+): Algorithm<SubgradientState, keyof SubgradientChannels> {
   const obj = flatObjective(f, x0)
   const rule = options.stepRule ?? 'diminishing'
   const a = options.stepSize ?? 1
@@ -130,7 +161,9 @@ export function subgradientAlgorithm(
   return {
     name: 'subgradient',
     config: configOf({ ...options, tol, stepRule: typeof rule === 'string' ? rule : 'custom' }),
-    schema: vectorSchema({ metrics: { best: { description: 'best objective so far', direction: 'lower' } } }),
+    schema: vectorSchema({
+      metrics: { best: { description: subgradientChannels.best.description, direction: 'lower' } },
+    }),
     init: () => {
       const x = projected(Float64Array.from(obj.x0))
       const { value, grad } = evaluate(x)
@@ -311,7 +344,7 @@ export function mirrorDescentAlgorithm(
   f: Objective,
   x0: Parameters,
   options: MirrorDescentOptions = {},
-): Algorithm<MirrorDescentState> {
+): Algorithm<MirrorDescentState, keyof SubgradientChannels> {
   const obj = flatObjective(f, x0)
   const mirror = options.mirror ?? entropicMirror()
   const rule = options.stepRule ?? 'diminishing'
@@ -320,7 +353,9 @@ export function mirrorDescentAlgorithm(
   return {
     name: 'mirrorDescent',
     config: configOf({ ...options, tol, mirror: mirror.name, stepRule: typeof rule === 'string' ? rule : 'custom' }),
-    schema: vectorSchema({ metrics: { best: { description: 'best objective so far', direction: 'lower' } } }),
+    schema: vectorSchema({
+      metrics: { best: { description: subgradientChannels.best.description, direction: 'lower' } },
+    }),
     init: () => {
       const x = Float64Array.from(obj.x0)
       const { value, grad } = obj.valueAndGrad(x)
@@ -453,6 +488,36 @@ function matrixOf(a: TensorLike): { data: Float64Array; rows: number; cols: numb
   return { data: Float64Array.from(t.data), rows: t.shape[0] ?? 0, cols: t.shape[1] ?? 0 }
 }
 
+/** What {@link dualAscentAlgorithm} writes. */
+export interface DualAscentChannels {
+  readonly loss: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly violation: RealSteps
+  readonly dual: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly y: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link dualAscentAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { dualAscentChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(dualAscentChannels) // => ['loss', 'step', 'nfev', 'violation', 'dual', 'x', 'y']
+ * ```
+ */
+export const dualAscentChannels: ChannelTable<DualAscentChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  violation: stepChannels.real('|A x - b|', 'lower'),
+  dual: stepChannels.real('Lagrangian at the inner minimiser (the dual function when not augmented)'),
+  x: stepChannels.float64('current iterate', 'n'),
+  y: stepChannels.float64('Lagrange multipliers', 'm'),
+}
+
 /**
  * Dual ascent (and with `augmented`, the method of multipliers) for min f(x) subject to A x = b, as a traced
  * algorithm: x+ = argmin_x f(x) + y . (A x - b) [+ (rho / 2) |A x - b|^2], then y+ = y + a (A x+ - b). Records the
@@ -479,7 +544,7 @@ export function dualAscentAlgorithm(
   b: TensorLike,
   x0: TensorLike,
   options: DualAscentOptions = {},
-): Algorithm<DualAscentState> {
+): Algorithm<DualAscentState, keyof DualAscentChannels> {
   const A = matrixOf(a)
   const bv = flatOf(asTensor(b))
   const obj = flatObjective(f, x0)
@@ -512,10 +577,14 @@ export function dualAscentAlgorithm(
     schema: vectorSchema({
       gradient: false,
       metrics: {
-        violation: { description: '|A x - b|', direction: 'lower', quantity: 'stationarity' },
-        dual: { description: 'Lagrangian at the inner minimiser (the dual function when not augmented)' },
+        violation: {
+          description: dualAscentChannels.violation.description,
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
+        dual: { description: dualAscentChannels.dual.description },
       },
-      tensors: { y: { role: 'state', description: 'Lagrange multipliers', shape: ['m'] } },
+      tensors: { y: { role: 'state', description: dualAscentChannels.y.description, shape: ['m'] } },
     }),
     init: () => {
       const x = Float64Array.from(obj.x0)

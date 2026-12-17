@@ -20,10 +20,14 @@ import { key as makeKey } from '../random/index.ts'
 import { dict, type SpaceValue } from '../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type ModeSpec,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -193,6 +197,35 @@ export interface ChoiceOptions extends TraceTarget {
   readonly maxSteps?: number
 }
 
+/** What {@link choiceAlgorithm} writes. */
+export interface ChoiceChannels {
+  readonly objective: RealSteps
+  readonly gradient: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly logStrength: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link choiceAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { choiceChannels } from 'omai-engine/pgm'
+ * Object.keys(choiceChannels) // => ['objective', 'gradient', 'gradNorm', 'step', 'logStrength']
+ * ```
+ */
+export const choiceChannels: ChannelTable<ChoiceChannels> = {
+  objective: stepChannels.real('the negative log-likelihood per ranking', 'lower'),
+  gradient: stepChannels.real('the largest gradient entry', 'lower'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+  ),
+  step: stepChannels.real('the length of the last step'),
+  logStrength: stepChannels.float64('the free log strengths', 'items'),
+}
+
 /**
  * The Plackett-Luce fit as a traced algorithm over the solver slot, logging `objective` (the negative log-likelihood
  * per ranking), `gradient`, `gradNorm`, `step` and the tensor `logStrength`.
@@ -206,7 +239,10 @@ export interface ChoiceOptions extends TraceTarget {
  * choiceAlgorithm(pairedComparisons(2, [[0, 1], [1, 0], [0, 1]])).name // => 'plackett-luce'
  * ```
  */
-export function choiceAlgorithm(problem: ChoiceProblem, options: ChoiceOptions = {}): Algorithm<ChoiceState> {
+export function choiceAlgorithm(
+  problem: ChoiceProblem,
+  options: ChoiceOptions = {},
+): Algorithm<ChoiceState, keyof ChoiceChannels> {
   const solver = options.solver ?? { kind: 'mm' }
   const tol = options.tol ?? 1e-9
   return slotAlgorithm<ChoiceState, ChoiceProblem>({
@@ -215,13 +251,19 @@ export function choiceAlgorithm(problem: ChoiceProblem, options: ChoiceOptions =
     schema: {
       metrics: {
         objective: {
-          description: 'the negative log-likelihood per ranking',
+          description: choiceChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
+        gradient: { description: choiceChannels.gradient.description, direction: 'lower', quantity: 'stationarity' },
       },
-      tensors: { logStrength: { role: 'param', description: 'the free log strengths', shape: [problem.nItems - 1] } },
+      tensors: {
+        logStrength: {
+          role: 'param',
+          description: choiceChannels.logStrength.description,
+          shape: [problem.nItems - 1],
+        },
+      },
     },
     problem,
     table: choiceSolvers,

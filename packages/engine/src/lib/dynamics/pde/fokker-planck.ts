@@ -8,13 +8,18 @@ import { OmaiError } from '../../base/index.ts'
 import { fromStorage, type Tensor } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../../trace/index.ts'
@@ -191,6 +196,44 @@ function entropy(p: Float64Array, dx: number): number {
   return h
 }
 
+/** What {@link fokkerPlanckAlgorithm} writes. */
+export interface FokkerPlanckChannels {
+  readonly t: RealSteps
+  readonly mean: RealSteps
+  readonly variance: RealSteps
+  readonly mass: RealSteps
+  readonly 'pde/t': RealSteps
+  readonly 'pde/mean': RealSteps
+  readonly 'pde/variance': RealSteps
+  readonly 'pde/mass': RealSteps
+  readonly 'pde/entropy': RealSteps
+  readonly p: TensorSteps<'float64'>
+  readonly 'pde/density': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link fokkerPlanckAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fokkerPlanckChannels } from 'omai-engine/dynamics/pde'
+ * Object.keys(fokkerPlanckChannels).length // => 11
+ * ```
+ */
+export const fokkerPlanckChannels: ChannelTable<FokkerPlanckChannels> = {
+  t: stepChannels.real('time'),
+  mean: stepChannels.real('mean'),
+  variance: stepChannels.real('variance'),
+  mass: stepChannels.real('total probability'),
+  'pde/t': stepChannels.real(fokkerPlanckContract['pde/t'].description),
+  'pde/mean': stepChannels.real(fokkerPlanckContract['pde/mean'].description),
+  'pde/variance': stepChannels.real(fokkerPlanckContract['pde/variance'].description),
+  'pde/mass': stepChannels.real(fokkerPlanckContract['pde/mass'].description),
+  'pde/entropy': stepChannels.real(fokkerPlanckContract['pde/entropy'].description),
+  p: stepChannels.float64('the density on the cells', 'cell'),
+  'pde/density': stepChannels.float64(fokkerPlanckContract['pde/density'].description, 'cell'),
+}
+
 /**
  * Evolve a probability density under the Fokker-Planck equation of a 1-D diffusion as a steppable algorithm, with the
  * Scharfetter-Gummel discretisation and the theta method (backward Euler by default: positive and mass conserving). A traced algorithm
@@ -239,12 +282,12 @@ export function fokkerPlanckAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          t: { description: 'time' },
-          mean: { description: 'mean' },
-          variance: { description: 'variance' },
-          mass: { description: 'total probability' },
+          t: { description: fokkerPlanckChannels.t.description },
+          mean: { description: fokkerPlanckChannels.mean.description },
+          variance: { description: fokkerPlanckChannels.variance.description },
+          mass: { description: fokkerPlanckChannels.mass.description },
         },
-        tensors: { p: { role: 'state', description: 'the density on the cells', shape: ['cell'] } },
+        tensors: { p: { role: 'state', description: fokkerPlanckChannels.p.description, shape: ['cell'] } },
       }),
       fokkerPlanckContract,
     ),
@@ -272,7 +315,7 @@ export function fokkerPlanckAlgorithm(
     },
     done: (s) => (s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the end time ${options.tEnd} was reached` : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<FokkerPlanckChannels> => {
       const m = moments(x, s.p, grid.dx)
       return {
         metrics: { t: s.t, mean: m.mean, variance: m.variance, mass: s.p.reduce((a, v) => a + v * grid.dx, 0) },

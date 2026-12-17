@@ -14,14 +14,28 @@
  * @index module Power and fractional EP: per-factor powers on the message-passing engine, as an algorithm and a method.
  */
 
+import type { Json } from '../../base/index.ts'
 import { dict, real } from '../../space/index.ts'
-import { type Algorithm, type Config, defineMethod, type Method } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type Config,
+  type CountSteps,
+  defineMethod,
+  type Method,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../../trace/index.ts'
 import { ParameterError } from '../core/errors.ts'
 import type { CompiledFactor, CompiledGraph } from '../core/graph.ts'
 import { takesPower } from '../core/types.ts'
 import { momentProjection } from '../engine/projections.ts'
 import { messagePassingAlgorithm } from '../engine/run.ts'
 import type { MpState } from '../engine/state.ts'
+import type { EdgeMessage, NonConvergence } from './alpha.ts'
 import {
   type EpPath,
   epContract,
@@ -83,6 +97,61 @@ export function withPowers(g: CompiledGraph, powerOf: (f: CompiledFactor) => num
   }
 }
 
+/** What {@link powerEpAlgorithm} writes. */
+export interface PowerEpChannels {
+  readonly change: RealSteps
+  readonly sweeps: RealSteps
+  readonly updates: CountSteps
+  readonly improper: CountSteps
+  readonly skipped: CountSteps
+  readonly damped: CountSteps
+  readonly reset: CountSteps
+  readonly unresolved: CountSteps
+  readonly restarts: RealSteps
+  readonly evidence: RealSteps
+  readonly message: Stepped<readonly EdgeMessage[]>
+  readonly marginals: Stepped<readonly Json[]>
+  readonly verdict: Stepped<readonly NonConvergence[]>
+}
+
+/**
+ * The channels of {@link powerEpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { powerEpChannels } from 'omai-engine/message-passing/algorithms'
+ * Object.keys(powerEpChannels).length // => 13
+ * ```
+ */
+export const powerEpChannels: ChannelTable<PowerEpChannels> = {
+  change: stepChannels.real('the largest change of a belief over the last completed sweep', 'lower'),
+  sweeps: stepChannels.real('completed sweeps'),
+  updates: stepChannels.integer('messages sent so far'),
+  improper: stepChannels.integer('updates that would have made a belief improper, or failed'),
+  skipped: stepChannels.integer('updates dropped by the improper policy'),
+  damped: stepChannels.integer('updates shortened until the belief stayed proper'),
+  reset: stepChannels.integer('messages reset to flat'),
+  unresolved: stepChannels.integer(
+    'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
+  ),
+  restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
+  evidence: stepChannels.real('the EP (or Bethe) estimate of the log evidence', 'higher'),
+  message: stepChannel(
+    'a message from a factor to a variable (ids: the factor id and the variable name)',
+    valueTypes.record({
+      factor: valueTypes.integer(),
+      variable: valueTypes.text(),
+      operator: valueTypes.text(),
+      eta: valueTypes.list(valueTypes.real()),
+    }),
+  ),
+  marginals: stepChannel('the current marginal of every variable, by variable id', valueTypes.json()),
+  verdict: stepChannel(
+    'why a run that has ended did not converge (stalled, degenerate, diverged, completed)',
+    valueTypes.record({ status: valueTypes.text(), reason: valueTypes.text() }),
+  ),
+}
+
 /**
  * Power expectation propagation (Minka 2004) on a factor graph, with fractional EP (every supporting factor at one
  * power below 1) as its default. The cavity of a factor with power p is the belief divided by the p-th power of the
@@ -117,7 +186,10 @@ export function withPowers(g: CompiledGraph, powerOf: (f: CompiledFactor) => num
  * Number(marginalsOf(g, r.state).x?.mean).toFixed(4) // => '0.5639'
  * ```
  */
-export function powerEpAlgorithm(g: CompiledGraph, options: PowerEpOptions = {}): Algorithm<MpState, EpPath> {
+export function powerEpAlgorithm(
+  g: CompiledGraph,
+  options: PowerEpOptions = {},
+): Algorithm<MpState, keyof PowerEpChannels> {
   const power = options.power ?? powerEpDefaults.power
   const named = options.powers ?? {}
   const ids = new Set(g.factors.map((f) => f.id))
@@ -126,7 +198,7 @@ export function powerEpAlgorithm(g: CompiledGraph, options: PowerEpOptions = {})
   }
   const powered = withPowers(g, (f) => named[f.id] ?? (takesPower(f.operator, f.params) ? power : 1))
   const alg = messagePassingAlgorithm(powered, messagePassingSettings(momentProjection, epDefaults, options))
-  return { ...alg, name: 'power-ep' } as Algorithm<MpState, EpPath>
+  return { ...alg, name: 'power-ep' } as Algorithm<MpState, keyof PowerEpChannels>
 }
 
 /**
@@ -156,7 +228,8 @@ export function powerEpMethod(g: CompiledGraph): Method<MpState, Config, EpPath>
         description: 'the power of every factor that supports one (1 is EP, below 1 is fractional EP)',
       }),
     }),
-    make: (c) => {
+    // Widened: the method's contract names the paths.
+    make: (c): Algorithm<MpState> => {
       const power = typeof c['power'] === 'number' ? c['power'] : undefined
       return powerEpAlgorithm(g, { ...messagePassingOptions(c), ...(power === undefined ? {} : { power }) })
     },

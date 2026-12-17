@@ -10,14 +10,23 @@ import { fenwick, OmaiError, pairwiseSum } from '../base/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   contractSchema,
   defineContract,
   event,
+  type ObservationOf,
+  type RealSteps,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
 } from '../trace/index.ts'
 import { float } from './_shared.ts'
 
@@ -571,6 +580,50 @@ function encoderStep(
   }
 }
 
+/** One record of the `code/done` channel. */
+export type EncodedBits = { readonly bits: number }
+
+/** What {@link arithmeticEncoderAlgorithm} writes. */
+export interface ArithmeticEncoderChannels {
+  readonly 'symbol/index': CountSteps
+  readonly 'interval/low': RealSteps
+  readonly 'interval/high': RealSteps
+  readonly 'interval/start': RealSteps
+  readonly 'code/bits': CountSteps
+  readonly 'code/ideal': RealSteps
+  readonly 'code/pending': RealSteps
+  readonly 'code/output': TensorSteps<'int32'>
+  readonly 'model/frequencies': TensorSteps<'float64'>
+  readonly 'code/done': Stepped<readonly EncodedBits[]>
+}
+
+/**
+ * The channels of {@link arithmeticEncoderAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { arithmeticEncoderChannels } from 'omai-engine/information'
+ * Object.keys(arithmeticEncoderChannels).length // => 10
+ * ```
+ */
+export const arithmeticEncoderChannels: ChannelTable<ArithmeticEncoderChannels> = {
+  'symbol/index': stepChannels.integer('symbols coded so far'),
+  'interval/low': stepChannels.real('the low end of the working interval, as a share of its 32-bit register'),
+  'interval/high': stepChannels.real('the high end of the working interval, as a share of its register'),
+  'interval/start': stepChannels.real(
+    'the start of the interval of the whole message in [0, 1) (a double: exact only while its width exceeds about 2^-50)',
+  ),
+  'code/bits': stepChannels.integer('bits written so far (including undecided ones)'),
+  'code/ideal': stepChannels.real('the information content so far, the sum of -log2 of the symbols probabilities'),
+  'code/pending': stepChannels.real(arithmeticEncoderContract['code/pending'].description),
+  'code/output': stepChannels.int32(
+    'the code so far (bits for the arithmetic coder, bytes for the range coder)',
+    'bits',
+  ),
+  'model/frequencies': stepChannels.float64('the frequency of each symbol now (adaptive models change)', 'symbols'),
+  'code/done': stepChannel('the message is encoded', valueTypes.record({ bits: valueTypes.integer() })),
+}
+
 /**
  * Arithmetic coding as a traced algorithm, one symbol per step: the interval narrows to the symbol's share, the bits
  * that settle are written (those that depend on a later carry are counted as pending), and one last step writes the
@@ -623,10 +676,49 @@ export function arithmeticEncoderAlgorithm(
     },
     done: (s) => (s.finished ? 'completed' : undefined),
     reason: (s) => `the message is encoded, in ${s.output.length} bits`,
-    observe: (s) => encoderObserve(s, 1, false),
+    observe: (s): ObservationOf<ArithmeticEncoderChannels> => encoderObserve(s, 1, false),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as StreamEncoderState,
   }
+}
+
+/** What {@link rangeEncoderAlgorithm} writes. */
+export interface RangeEncoderChannels {
+  readonly 'symbol/index': CountSteps
+  readonly 'interval/low': RealSteps
+  readonly 'interval/high': RealSteps
+  readonly 'interval/start': RealSteps
+  readonly 'code/bits': CountSteps
+  readonly 'code/ideal': RealSteps
+  readonly 'code/output': TensorSteps<'int32'>
+  readonly 'model/frequencies': TensorSteps<'float64'>
+  readonly 'code/done': Stepped<readonly EncodedBits[]>
+}
+
+/**
+ * The channels of {@link rangeEncoderAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { rangeEncoderChannels } from 'omai-engine/information'
+ * Object.keys(rangeEncoderChannels).length // => 9
+ * ```
+ */
+export const rangeEncoderChannels: ChannelTable<RangeEncoderChannels> = {
+  'symbol/index': stepChannels.integer('symbols coded so far'),
+  'interval/low': stepChannels.real('the low end of the working interval, as a share of its 32-bit register'),
+  'interval/high': stepChannels.real('the high end of the working interval, as a share of its register'),
+  'interval/start': stepChannels.real(
+    'the start of the interval of the whole message in [0, 1) (a double: exact only while its width exceeds about 2^-50)',
+  ),
+  'code/bits': stepChannels.integer('bits written so far (including undecided ones)'),
+  'code/ideal': stepChannels.real('the information content so far, the sum of -log2 of the symbols probabilities'),
+  'code/output': stepChannels.int32(
+    'the code so far (bits for the arithmetic coder, bytes for the range coder)',
+    'bits',
+  ),
+  'model/frequencies': stepChannels.float64('the frequency of each symbol now (adaptive models change)', 'symbols'),
+  'code/done': stepChannel('the message is encoded', valueTypes.record({ bits: valueTypes.integer() })),
 }
 
 /**
@@ -687,7 +779,7 @@ export function rangeEncoderAlgorithm(
     },
     done: (s) => (s.finished ? 'completed' : undefined),
     reason: (s) => `the message is encoded, in ${s.output.length} bytes`,
-    observe: (s) => encoderObserve(s, 8, true),
+    observe: (s): ObservationOf<RangeEncoderChannels> => encoderObserve(s, 8, true),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as StreamEncoderState,
   }
@@ -707,8 +799,8 @@ export type StreamDecoderPath =
 export const streamDecoderContract: Contract<StreamDecoderState, StreamDecoderPath> = defineContract({
   'symbol/index': scalar({ description: 'symbols decoded so far' }),
   'symbol/value': scalar({ description: 'the symbol decoded in the step' }),
-  'interval/low': scalar({ description: 'the low end of the working interval, as a share of its 32-bit register' }),
-  'interval/high': scalar({ description: 'the high end of the working interval, as a share of its register' }),
+  'interval/low': scalar({ description: arithmeticEncoderChannels['interval/low'].description }),
+  'interval/high': scalar({ description: arithmeticEncoderChannels['interval/high'].description }),
   'code/read': scalar({ description: 'bits (arithmetic) or bytes (range) of the code read so far' }),
   'symbol/output': tensor({ role: 'output', shape: ['symbols'], description: 'the symbols decoded so far' }),
   'model/frequencies': tensor({ role: 'state', shape: ['symbols'], description: 'the frequency of each symbol now' }),
@@ -743,6 +835,36 @@ function decoderObserve(s: StreamDecoderState, range: boolean) {
       'model/frequencies': { role: 'state' as const, value: s.counts, shape: [s.counts.length] },
     },
   }
+}
+
+/** What {@link arithmeticDecoderAlgorithm} and {@link rangeDecoderAlgorithm} write. */
+export interface StreamDecoderChannels {
+  readonly 'symbol/index': CountSteps
+  readonly 'symbol/value': CountSteps
+  readonly 'interval/low': RealSteps
+  readonly 'interval/high': RealSteps
+  readonly 'code/read': CountSteps
+  readonly 'symbol/output': TensorSteps<'int32'>
+  readonly 'model/frequencies': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link arithmeticDecoderAlgorithm} and {@link rangeDecoderAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { streamDecoderChannels } from 'omai-engine/information'
+ * Object.keys(streamDecoderChannels).length // => 7
+ * ```
+ */
+export const streamDecoderChannels: ChannelTable<StreamDecoderChannels> = {
+  'symbol/index': stepChannels.integer(streamDecoderContract['symbol/index'].description),
+  'symbol/value': stepChannels.integer(streamDecoderContract['symbol/value'].description),
+  'interval/low': stepChannels.real(streamDecoderContract['interval/low'].description),
+  'interval/high': stepChannels.real(streamDecoderContract['interval/high'].description),
+  'code/read': stepChannels.integer(streamDecoderContract['code/read'].description),
+  'symbol/output': stepChannels.int32(streamDecoderContract['symbol/output'].description, 'symbols'),
+  'model/frequencies': stepChannels.float64(streamDecoderContract['model/frequencies'].description, 'symbols'),
 }
 
 /**
@@ -816,7 +938,7 @@ export function arithmeticDecoderAlgorithm(
     },
     done: (s) => (s.index >= length ? 'completed' : undefined),
     reason: () => `every symbol is decoded (${length})`,
-    observe: (s) => decoderObserve(s, false),
+    observe: (s): ObservationOf<StreamDecoderChannels> => decoderObserve(s, false),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as StreamDecoderState,
   }
@@ -891,7 +1013,7 @@ export function rangeDecoderAlgorithm(
     },
     done: (s) => (s.index >= length ? 'completed' : undefined),
     reason: () => `every symbol is decoded (${length})`,
-    observe: (s) => decoderObserve(s, true),
+    observe: (s): ObservationOf<StreamDecoderChannels> => decoderObserve(s, true),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as StreamDecoderState,
   }

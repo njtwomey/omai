@@ -9,14 +9,19 @@ import type { SpaceValue } from '../space/index.ts'
 import { fromStorage, type Tensor, toFlat, treeMap, treePaths, type Value } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
   withContract,
 } from '../trace/index.ts'
@@ -88,6 +93,32 @@ export interface PruningState {
   readonly history: readonly { readonly sparsity: number; readonly trained: Params }[]
 }
 
+/** What {@link iterativeMagnitudePruningAlgorithm} writes. */
+export interface IterativeMagnitudePruningChannels {
+  readonly sparsity: RealSteps
+  readonly 'prune/round': RealSteps
+  readonly 'prune/sparsity': RealSteps
+  readonly 'prune/loss': RealSteps
+  readonly 'prune/mask': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link iterativeMagnitudePruningAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { iterativeMagnitudePruningChannels } from 'omai-engine/nn'
+ * Object.keys(iterativeMagnitudePruningChannels).length // => 5
+ * ```
+ */
+export const iterativeMagnitudePruningChannels: ChannelTable<IterativeMagnitudePruningChannels> = {
+  sparsity: stepChannels.real('the fraction of eligible weights pruned'),
+  'prune/round': stepChannels.real(pruneContract['prune/round'].description),
+  'prune/sparsity': stepChannels.real(pruneContract['prune/sparsity'].description),
+  'prune/loss': stepChannels.real(pruneContract['prune/loss'].description, 'lower'),
+  'prune/mask': stepChannels.float64(pruneContract['prune/mask'].description, 'weights'),
+}
+
 /**
  * Iterative magnitude pruning with rewinding (the lottery-ticket procedure) as a stepped algorithm: each step trains
  * from the current parameters under the current masks (the caller's `train`), prunes a further share of the survivors
@@ -114,7 +145,7 @@ export function iterativeMagnitudePruningAlgorithm(
   initial: Params,
   train: (params: Params, masks: Masks, round: number) => Params,
   options: IterativePruningOptions,
-): Algorithm<PruningState, PrunePath> {
+): Algorithm<PruningState, keyof IterativeMagnitudePruningChannels> {
   checkSparsity(options.finalSparsity, 'iterativeMagnitudePruning')
   const rounds = options.rounds ?? 3
   const target = options.rewindTo ?? initial
@@ -167,10 +198,10 @@ export function iterativeMagnitudePruningAlgorithm(
       return status === 'diverged' ? 'the trained parameters have a NaN or an infinite entry' : undefined
     },
     schema: withContract(
-      channels({ metrics: { sparsity: { description: 'the fraction of eligible weights pruned' } } }),
+      channels({ metrics: { sparsity: { description: iterativeMagnitudePruningChannels.sparsity.description } } }),
       pruneContract,
     ),
-    observe: (s) => ({
+    observe: (s): ObservationOf<IterativeMagnitudePruningChannels> => ({
       metrics: s.history.length === 0 ? {} : { sparsity: s.history[s.history.length - 1]?.sparsity ?? 0 },
     }),
     serialise: (s) => stateToJson(s),

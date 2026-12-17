@@ -9,13 +9,20 @@
 import type { Json } from '../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   numberFromJson,
   numberToJson,
+  type RealSteps,
   scalar,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
   withContract,
 } from '../trace/index.ts'
 import { checkConstants, firstStep } from './_line-search.ts'
@@ -337,6 +344,36 @@ function* backtrackingProcedure(start: LineStart, options: BacktrackingOptions):
     if (!Number.isFinite(a1)) break
   }
   return fail(f1, Number.NaN, 'step became too small')
+}
+
+/** What {@link backtrackingAlgorithm} and {@link hagerZhangAlgorithm} write. */
+export interface LineSearchChannels {
+  readonly 'ls/alpha': RealSteps
+  readonly 'ls/phi': RealSteps
+  readonly 'ls/slope': RealSteps
+  readonly 'ls/armijo': CountSteps
+  readonly 'ls/curvature': RealSteps
+  readonly 'ls/bracket': RealSteps
+  readonly 'ls/interval': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link backtrackingAlgorithm} and {@link hagerZhangAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lineSearchChannels } from 'omai-engine/optim'
+ * Object.keys(lineSearchChannels).length // => 7
+ * ```
+ */
+export const lineSearchChannels: ChannelTable<LineSearchChannels> = {
+  'ls/alpha': stepChannels.real(lineSearchContract['ls/alpha'].description),
+  'ls/phi': stepChannels.real(lineSearchContract['ls/phi'].description, 'lower'),
+  'ls/slope': stepChannels.real(lineSearchContract['ls/slope'].description),
+  'ls/armijo': stepChannels.integer(lineSearchContract['ls/armijo'].description),
+  'ls/curvature': stepChannels.real(lineSearchContract['ls/curvature'].description),
+  'ls/bracket': stepChannels.real(lineSearchContract['ls/bracket'].description),
+  'ls/interval': stepChannel(lineSearchContract['ls/interval'].description, valueTypes.float64([2])),
 }
 
 /**

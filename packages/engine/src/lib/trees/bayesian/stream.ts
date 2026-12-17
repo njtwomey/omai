@@ -21,7 +21,17 @@ import {
   type Value,
   zeros,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../../trace/index.ts'
 import { childRules, splitLogOdds } from './grow.ts'
 import type { LeafModel, LeafPosterior } from './leaf.ts'
 import type { TreePrior } from './prior.ts'
@@ -274,6 +284,52 @@ export function streamLeaves(state: StreamState, model: LeafModel): StreamLeafPo
 /** The paths the streaming algorithm logs. */
 export type StreamPath = 'stream/seen' | 'stream/leaves' | 'stream/split' | 'stream/stepSizes'
 
+/** One record of the `stream/split` channel. */
+export type StreamSplitMade = {
+  readonly seen: number
+  readonly feature: number
+  readonly threshold: number
+  readonly depth: number
+  readonly n: number
+  readonly gain: number
+  readonly logOdds: number
+}
+
+/** What {@link streamAlgorithm} writes. */
+export interface StreamChannels {
+  readonly 'stream/seen': CountSteps
+  readonly 'stream/leaves': CountSteps
+  readonly 'stream/stepSizes': TensorSteps<'float64'>
+  readonly 'stream/split': Stepped<readonly StreamSplitMade[]>
+}
+
+/**
+ * The channels of {@link streamAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { streamChannels } from 'omai-engine/trees/bayesian'
+ * Object.keys(streamChannels) // => ['stream/seen', 'stream/leaves', 'stream/stepSizes', 'stream/split']
+ * ```
+ */
+export const streamChannels: ChannelTable<StreamChannels> = {
+  'stream/seen': stepChannels.integer('rows seen so far'),
+  'stream/leaves': stepChannels.integer('leaves of the tree'),
+  'stream/stepSizes': stepChannels.float64('the step size of each leaf', 'leaves'),
+  'stream/split': stepChannel(
+    'a split the stream made',
+    valueTypes.record({
+      seen: valueTypes.integer(),
+      feature: valueTypes.integer(),
+      threshold: valueTypes.real(),
+      depth: valueTypes.integer(),
+      n: valueTypes.integer(),
+      gain: valueTypes.real(),
+      logOdds: valueTypes.real(),
+    }),
+  ),
+}
+
 /**
  * The streaming tree as a stepped algorithm: step `t` takes in the rows `t * batch .. (t + 1) * batch` of the data, in
  * order, as if they had arrived then. Logs `stream/seen`, `stream/leaves`, `stream/stepSizes` (every leaf's step size) and
@@ -304,13 +360,17 @@ export function streamAlgorithm(
     config: { batch, checkEvery: options.checkEvery ?? 10, ...(options.prior ?? treePrior()) },
     schema: channels({
       metrics: {
-        'stream/seen': { description: 'rows seen so far' },
-        'stream/leaves': { description: 'leaves of the tree' },
+        'stream/seen': { description: streamChannels['stream/seen'].description },
+        'stream/leaves': { description: streamChannels['stream/leaves'].description },
       },
       tensors: {
-        'stream/stepSizes': { role: 'output', shape: ['leaves'], description: 'the step size of each leaf' },
+        'stream/stepSizes': {
+          role: 'output',
+          shape: ['leaves'],
+          description: streamChannels['stream/stepSizes'].description,
+        },
       },
-      messages: { 'stream/split': { description: 'a split the stream made' } },
+      messages: { 'stream/split': { description: streamChannels['stream/split'].description } },
     }),
     init: () => streamInit(model, data.d),
     step: (state, ctx) => {

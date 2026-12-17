@@ -31,16 +31,19 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   contractSchema,
   defineContract,
   derived,
   divergedIfNotFinite,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
 } from '../trace/index.ts'
 import { type DecodeOptions, decodeField, psnrFromMse } from './quality.ts'
 
@@ -96,6 +99,32 @@ export interface FitFieldOptions {
 const rowsOf = (v: Value): number => v.shape[0] ?? 0
 const asColumns = (y: Value): Value => (y.shape.length === 1 ? reshape(y, [-1, 1]) : y)
 
+/** What {@link fitFieldAlgorithm} writes. */
+export interface FitFieldChannels {
+  readonly 'field/loss': RealSteps
+  readonly 'field/mse': RealSteps
+  readonly 'field/psnr': RealSteps
+  readonly 'field/eikonal': RealSteps
+  readonly 'field/gradNorm': RealSteps
+}
+
+/**
+ * The channels of {@link fitFieldAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fitFieldChannels } from 'omai-engine/fields'
+ * Object.keys(fitFieldChannels).length // => 5
+ * ```
+ */
+export const fitFieldChannels: ChannelTable<FitFieldChannels> = {
+  'field/loss': stepChannels.real('the minibatch loss (the data loss plus the weighted eikonal term)', 'lower'),
+  'field/mse': stepChannels.real('the minibatch mean squared error against the signal', 'lower'),
+  'field/psnr': stepChannels.real('the peak signal-to-noise ratio of the minibatch, in decibels', 'higher'),
+  'field/eikonal': stepChannels.real('the eikonal term E(|grad f| - 1)^2 of the minibatch (0 when it is off)'),
+  'field/gradNorm': stepChannels.real('the global norm of the gradient', 'lower'),
+}
+
 /**
  * The contract of a field fit: the minibatch's total loss, data error, eikonal term, peak signal-to-noise ratio and
  * gradient norm per step, and two derived probes, `field/fullMse` (the error on every row of the data) and
@@ -125,18 +154,18 @@ export function fieldContract(
   const dim = x.shape[1] ?? 1
   return defineContract({
     'field/loss': scalar({
-      description: 'the minibatch loss (the data loss plus the weighted eikonal term)',
+      description: fitFieldChannels['field/loss'].description,
       direction: 'lower',
       quantity: 'objective',
     }),
-    'field/mse': scalar({ description: 'the minibatch mean squared error against the signal', direction: 'lower' }),
+    'field/mse': scalar({ description: fitFieldChannels['field/mse'].description, direction: 'lower' }),
     'field/psnr': scalar({
-      description: 'the peak signal-to-noise ratio of the minibatch, in decibels',
+      description: fitFieldChannels['field/psnr'].description,
       direction: 'higher',
     }),
-    'field/eikonal': scalar({ description: 'the eikonal term E(|grad f| - 1)^2 of the minibatch (0 when it is off)' }),
+    'field/eikonal': scalar({ description: fitFieldChannels['field/eikonal'].description }),
     'field/gradNorm': scalar({
-      description: 'the global norm of the gradient',
+      description: fitFieldChannels['field/gradNorm'].description,
       direction: 'lower',
       quantity: 'stationarity',
     }),
@@ -185,7 +214,7 @@ export function fitFieldAlgorithm(
   model: Module,
   data: FieldData,
   options: FitFieldOptions,
-): Algorithm<FieldState, FieldPath> {
+): Algorithm<FieldState, keyof FitFieldChannels> {
   const x = asTensor(data.x) as Value
   const y = asColumns(asTensor(data.y) as Value)
   const n = rowsOf(x)

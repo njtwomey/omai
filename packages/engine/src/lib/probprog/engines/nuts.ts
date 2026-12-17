@@ -29,15 +29,20 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   contractSchema,
   defineContract,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
 } from '../../trace/index.ts'
 import { enumeratedMarginals, maxPlateNesting, traceFactors } from '../_contract.ts'
@@ -106,6 +111,24 @@ export interface InferDiscreteState {
   readonly finished: boolean
 }
 
+/** What {@link inferDiscreteAlgorithm} writes. */
+export interface InferDiscreteChannels {
+  readonly 'mcmc/site': RealSteps
+}
+
+/**
+ * The channels of {@link inferDiscreteAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { inferDiscreteChannels } from 'omai-engine/probprog/engines'
+ * Object.keys(inferDiscreteChannels) // => ['mcmc/site']
+ * ```
+ */
+export const inferDiscreteChannels: ChannelTable<InferDiscreteChannels> = {
+  'mcmc/site': stepChannels.real('the enumerated site just recovered, counted from 0'),
+}
+
 /**
  * Recovery of the enumerated discrete sites at a draw of the continuous sites, as a stepped algorithm, one site per step: run
  * the program with the values fixed so far, sum out the enumeration, and draw the first enumerated site from its marginal
@@ -134,13 +157,13 @@ export function inferDiscreteAlgorithm<D = void>(
   data: D,
   values: Readonly<Record<string, TensorLike>>,
   key: Key,
-): Algorithm<InferDiscreteState, McmcPath> {
+): Algorithm<InferDiscreteState, keyof InferDiscreteChannels> {
   const m = enumerate(model)
   return {
     name: 'probprog/infer-discrete',
     config: { sites: Object.keys(values).length },
     schema: channels({
-      metrics: { 'mcmc/site': { description: 'the enumerated site just recovered, counted from 0' } },
+      metrics: { 'mcmc/site': { description: inferDiscreteChannels['mcmc/site'].description } },
     }),
     init: () => ({ fixed: { ...values }, step: 0, finished: false }),
     step: (st, ctx) => {
@@ -283,6 +306,38 @@ const perChainMean = (t: Tensor | undefined, numChains: number): Value => {
   const n = Math.floor((flat.shape[0] ?? 0) / numChains)
   const perChain = reshape(slice(flat, [0], [numChains * n]), [numChains, n])
   return div(sum(perChain, 1), Math.max(1, n))
+}
+
+/** What {@link mcmcAlgorithm} writes. */
+export interface McmcRunChannels {
+  readonly 'mcmc/chain': CountSteps
+  readonly 'mcmc/site': RealSteps
+  readonly 'init/tries': RealSteps
+  readonly 'init/potential': RealSteps
+  readonly 'mcmc/stepSize': TensorSteps<'float64'>
+  readonly 'mcmc/accept': TensorSteps<'float64'>
+  readonly 'mcmc/divergent': TensorSteps<'int32'>
+  readonly 'mcmc/energy': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link mcmcAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mcmcRunChannels } from 'omai-engine/probprog/engines'
+ * Object.keys(mcmcRunChannels).length // => 8
+ * ```
+ */
+export const mcmcRunChannels: ChannelTable<McmcRunChannels> = {
+  'mcmc/chain': stepChannels.integer(mcmcContract['mcmc/chain'].description),
+  'mcmc/site': stepChannels.real(mcmcContract['mcmc/site'].description),
+  'init/tries': stepChannels.real(mcmcContract['init/tries'].description),
+  'init/potential': stepChannels.real(mcmcContract['init/potential'].description, 'lower'),
+  'mcmc/stepSize': stepChannels.float64(mcmcContract['mcmc/stepSize'].description, 'chains'),
+  'mcmc/accept': stepChannels.float64(mcmcContract['mcmc/accept'].description, 'chains'),
+  'mcmc/divergent': stepChannels.int32(mcmcContract['mcmc/divergent'].description, 'chains'),
+  'mcmc/energy': stepChannels.float64(mcmcContract['mcmc/energy'].description, 'chains'),
 }
 
 /**

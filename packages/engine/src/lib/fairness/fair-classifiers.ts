@@ -33,9 +33,14 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   traceGrid,
   traceTarget,
@@ -240,6 +245,35 @@ export interface AdversarialDebiasingState {
   readonly steps: readonly AdversarialStep[]
 }
 
+/** What {@link adversarialDebiasingAlgorithm} writes. */
+export interface AdversarialDebiasingChannels {
+  readonly predictorLoss: RealSteps
+  readonly adversaryLoss: RealSteps
+  readonly change: RealSteps
+  readonly weights: TensorSteps<'float64'>
+  readonly adversary: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link adversarialDebiasingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { adversarialDebiasingChannels } from 'omai-engine/fairness'
+ * Object.keys(adversarialDebiasingChannels).length // => 5
+ * ```
+ */
+export const adversarialDebiasingChannels: ChannelTable<AdversarialDebiasingChannels> = {
+  predictorLoss: stepChannels.real('the logistic loss of the predictor before its step', 'lower'),
+  adversaryLoss: stepChannels.real('the logistic loss of the adversary after its steps', 'lower'),
+  change: stepChannels.real('the largest change of a predictor weight in the step'),
+  weights: stepChannels.float64('the predictor: its intercept, then its weights', 'weights'),
+  adversary: stepChannels.float64(
+    'the adversary: its input weights, its intercept and the scale of the logit',
+    'weights',
+  ),
+}
+
 /**
  * {@link adversarialDebiasing} as a stepped algorithm: each step gives the adversary its descent steps and then moves the
  * predictor once. It records the two losses, the largest change of a predictor weight and both players' weights, and ends
@@ -267,7 +301,7 @@ export function adversarialDebiasingAlgorithm(
   labels: readonly number[],
   groups: readonly number[],
   options: AdversarialDebiasingOptions = {},
-): Algorithm<AdversarialDebiasingState> {
+): Algorithm<AdversarialDebiasingState, keyof AdversarialDebiasingChannels> {
   const { t: X, n, d } = design('adversarialDebiasing', x)
   if (labels.length !== n || groups.length !== n)
     throw new OmaiError('shape', 'adversarialDebiasing: one label and group per row')
@@ -307,15 +341,15 @@ export function adversarialDebiasingAlgorithm(
     } as Json,
     schema: channels({
       metrics: {
-        predictorLoss: { description: 'the logistic loss of the predictor before its step', direction: 'lower' },
-        adversaryLoss: { description: 'the logistic loss of the adversary after its steps', direction: 'lower' },
-        change: { description: 'the largest change of a predictor weight in the step', quantity: 'change' },
+        predictorLoss: { description: adversarialDebiasingChannels.predictorLoss.description, direction: 'lower' },
+        adversaryLoss: { description: adversarialDebiasingChannels.adversaryLoss.description, direction: 'lower' },
+        change: { description: adversarialDebiasingChannels.change.description, quantity: 'change' },
       },
       tensors: {
-        weights: { role: 'param', description: 'the predictor: its intercept, then its weights', shape: [d] },
+        weights: { role: 'param', description: adversarialDebiasingChannels.weights.description, shape: [d] },
         adversary: {
           role: 'param',
-          description: 'the adversary: its input weights, its intercept and the scale of the logit',
+          description: adversarialDebiasingChannels.adversary.description,
           shape: [m + 2],
         },
       },
@@ -376,7 +410,7 @@ export function adversarialDebiasingAlgorithm(
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a loss or a weight is not finite' : `${total} gradient steps done`,
-    observe: (s) => {
+    observe: (s): ObservationOf<AdversarialDebiasingChannels> => {
       const last = s.steps[s.steps.length - 1]
       return {
         metrics:
@@ -666,6 +700,32 @@ export interface GerryFairState {
   readonly steps: readonly GerryFairStep[]
 }
 
+/** What {@link gerryFairAlgorithm} writes. */
+export interface GerryFairChannels {
+  readonly error: RealSteps
+  readonly violation: RealSteps
+  readonly decisions: TensorSteps<'float64'>
+  readonly cost0: TensorSteps<'float64'>
+  readonly cost1: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link gerryFairAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gerryFairChannels } from 'omai-engine/fairness'
+ * Object.keys(gerryFairChannels) // => ['error', 'violation', 'decisions', 'cost0', 'cost1']
+ * ```
+ */
+export const gerryFairChannels: ChannelTable<GerryFairChannels> = {
+  error: stepChannels.real('the error of the average classifier', 'lower'),
+  violation: stepChannels.real('the weighted disparity of the worst rich subgroup', 'lower'),
+  decisions: stepChannels.float64('P(positive) of the average classifier, by row', 'rows'),
+  cost0: stepChannels.float64('the regression of the cost of deciding 0', 'weights'),
+  cost1: stepChannels.float64('the regression of the cost of deciding 1', 'weights'),
+}
+
 /**
  * {@link gerryFairClassifier} as a stepped algorithm: each step is one round of fictitious play, the learner's best
  * response to the costs and then the auditor's charge. It records the error of the average classifier, the weighted
@@ -694,7 +754,7 @@ export function gerryFairAlgorithm(
   protectedFeatures: readonly (readonly number[])[],
   labels: readonly number[],
   options: GerryFairOptions = {},
-): Algorithm<GerryFairState> {
+): Algorithm<GerryFairState, keyof GerryFairChannels> {
   const n = x.length
   if (protectedFeatures.length !== n || labels.length !== n)
     throw new OmaiError('shape', 'gerryFairClassifier: one protected row and label per row')
@@ -722,13 +782,13 @@ export function gerryFairAlgorithm(
     config: { rate, C, gamma, iterations },
     schema: channels({
       metrics: {
-        error: { description: 'the error of the average classifier', direction: 'lower', quantity: 'objective' },
-        violation: { description: 'the weighted disparity of the worst rich subgroup', direction: 'lower' },
+        error: { description: gerryFairChannels.error.description, direction: 'lower', quantity: 'objective' },
+        violation: { description: gerryFairChannels.violation.description, direction: 'lower' },
       },
       tensors: {
-        decisions: { role: 'output', description: 'P(positive) of the average classifier, by row', shape: [n] },
-        cost0: { role: 'param', description: 'the regression of the cost of deciding 0', shape: [width] },
-        cost1: { role: 'param', description: 'the regression of the cost of deciding 1', shape: [width] },
+        decisions: { role: 'output', description: gerryFairChannels.decisions.description, shape: [n] },
+        cost0: { role: 'param', description: gerryFairChannels.cost0.description, shape: [width] },
+        cost1: { role: 'param', description: gerryFairChannels.cost1.description, shape: [width] },
       },
     }),
     // AIF360's initial costs: predicting the wrong class costs 1/n.
@@ -779,7 +839,7 @@ export function gerryFairAlgorithm(
       status === 'diverged'
         ? 'the error or the violation is not finite'
         : `${s.steps.length} rounds of fictitious play done`,
-    observe: (s) => {
+    observe: (s): ObservationOf<GerryFairChannels> => {
       const last = s.steps[s.steps.length - 1]
       const latest = s.classifiers[s.classifiers.length - 1]
       if (last === undefined || latest === undefined) return {}

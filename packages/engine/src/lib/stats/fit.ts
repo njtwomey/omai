@@ -48,13 +48,16 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
   type ModeSpec,
   type ModeTable,
   type Observation,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
+  stepChannels,
 } from '../trace/index.ts'
 import { invSpd } from './_linear.ts'
 import { mat, sample, vec } from './_util.ts'
@@ -86,6 +89,26 @@ export interface NewtonMleOptions extends Partial<Omit<RunOptions, 'maxSteps' | 
   readonly solver?: SpaceValue
 }
 
+/** What {@link newtonMleAlgorithm} writes. */
+export interface NewtonMleChannels {
+  readonly logLikelihood: RealSteps
+  readonly gradientNorm: RealSteps
+}
+
+/**
+ * The channels of {@link newtonMleAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { newtonMleChannels } from 'omai-engine/stats'
+ * Object.keys(newtonMleChannels) // => ['logLikelihood', 'gradientNorm']
+ * ```
+ */
+export const newtonMleChannels: ChannelTable<NewtonMleChannels> = {
+  logLikelihood: stepChannels.real('log-likelihood', 'higher'),
+  gradientNorm: stepChannels.real('largest absolute score component', 'lower'),
+}
+
 /**
  * Maximum likelihood by Newton's method as a traced algorithm: the score and Hessian of the log-likelihood come from
  * reverse- and forward-mode differentiation; a Hessian that is not negative definite is regularised (Levenberg) and
@@ -111,7 +134,7 @@ export function newtonMleAlgorithm(
   logLikelihood: (eta: Value) => Value,
   eta0: TensorLike,
   options: { readonly tol?: number } = {},
-): Algorithm<NewtonMleState> {
+): Algorithm<NewtonMleState, keyof NewtonMleChannels> {
   const start = toVector(eta0, 'newtonMleAlgorithm')
   const p = start.length
   const tol = options.tol ?? 1e-10
@@ -127,9 +150,13 @@ export function newtonMleAlgorithm(
     config: { parameters: p, tol },
     schema: channels({
       metrics: {
-        logLikelihood: { description: 'log-likelihood', direction: 'higher', quantity: 'objective' },
+        logLikelihood: {
+          description: newtonMleChannels.logLikelihood.description,
+          direction: 'higher',
+          quantity: 'objective',
+        },
         gradientNorm: {
-          description: 'largest absolute score component',
+          description: newtonMleChannels.gradientNorm.description,
           direction: 'lower',
           quantity: 'stationarity',
         },

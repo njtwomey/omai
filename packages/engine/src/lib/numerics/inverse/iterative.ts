@@ -8,12 +8,16 @@ import { type Json, OmaiError } from '../../base/index.ts'
 import { primalOf, promoteFloat, type TensorLike, toFlat, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type RealSteps,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
   type StopReason,
+  stepChannels,
+  type TensorSteps,
   type TraceSchema,
   toleranceStop,
 } from '../../trace/index.ts'
@@ -69,18 +73,40 @@ export interface RegularisingOptions {
   readonly stopResidual?: number
 }
 
+/** What {@link landweberAlgorithm}, {@link cglsAlgorithm} and {@link lsqrAlgorithm} write. */
+export interface RegularisingChannels {
+  readonly residualNorm: RealSteps
+  readonly solutionNorm: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link landweberAlgorithm}, {@link cglsAlgorithm} and {@link lsqrAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { regularisingChannels } from 'omai-engine/numerics/inverse'
+ * Object.keys(regularisingChannels) // => ['residualNorm', 'solutionNorm', 'x']
+ * ```
+ */
+export const regularisingChannels: ChannelTable<RegularisingChannels> = {
+  residualNorm: stepChannels.real('|A x - b|, the least-squares objective', 'lower'),
+  solutionNorm: stepChannels.real('|x|'),
+  x: stepChannels.float64('current iterate', 'n'),
+}
+
 const schemaOf = (n: number, withError: boolean): TraceSchema =>
   channels({
     metrics: {
       residualNorm: {
-        description: '|A x - b|, the least-squares objective',
+        description: regularisingChannels.residualNorm.description,
         quantity: 'objective',
         direction: 'lower',
       },
-      solutionNorm: { description: '|x|' },
+      solutionNorm: { description: regularisingChannels.solutionNorm.description },
       ...(withError ? { error: { description: '|x - x_true|', direction: 'lower' as const } } : {}),
     },
-    tensors: { x: { role: 'state', description: 'current iterate', shape: [n] } },
+    tensors: { x: { role: 'state', description: regularisingChannels.x.description, shape: [n] } },
   })
 
 /** The verdict every regularising iteration shares: a lost residual first, then the stopping level. */
@@ -149,7 +175,7 @@ export function landweberAlgorithm(
   a: TensorLike,
   b: TensorLike,
   options: RegularisingOptions & { readonly omega?: number } = {},
-): Algorithm<RegularisingState> {
+): Algorithm<RegularisingState, keyof RegularisingChannels> {
   const op = operator(a)
   const bv = Float64Array.from(toFlat(primalOf(promoteFloat(b)[0] as Value)))
   const omega = options.omega ?? 1 / op.norm2
@@ -195,7 +221,7 @@ export function cglsAlgorithm(
   a: TensorLike,
   b: TensorLike,
   options: RegularisingOptions = {},
-): Algorithm<RegularisingState> {
+): Algorithm<RegularisingState, keyof RegularisingChannels> {
   const op = operator(a)
   const bv = Float64Array.from(toFlat(primalOf(promoteFloat(b)[0] as Value)))
   const xTrue = options.xTrue === undefined ? undefined : Float64Array.from(options.xTrue)
@@ -245,7 +271,7 @@ export function lsqrAlgorithm(
   a: TensorLike,
   b: TensorLike,
   options: RegularisingOptions = {},
-): Algorithm<RegularisingState> {
+): Algorithm<RegularisingState, keyof RegularisingChannels> {
   const op = operator(a)
   const bv = Float64Array.from(toFlat(primalOf(promoteFloat(b)[0] as Value)))
   const xTrue = options.xTrue === undefined ? undefined : Float64Array.from(options.xTrue)

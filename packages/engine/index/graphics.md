@@ -6,11 +6,11 @@ Rendering mathematics as data: pinhole and orthographic cameras, grid ray castin
 
 - function `intersect.ts` (file): Ray-shape intersections: spheres, planes, triangles, boxes. `src/lib/graphics/intersect.ts:1` `omai-engine/graphics`
 
-- function `pathTrace`: Monte Carlo path tracing. `src/lib/graphics/pathtracing.ts:316` `omai-engine/graphics`
+- function `pathTrace`: Monte Carlo path tracing. `src/lib/graphics/pathtracing.ts:356` `omai-engine/graphics`
 - function `pinholeCamera`: Pinhole camera with view and projection matrices. `src/lib/graphics/camera.ts:79` `omai-engine/graphics`
 - function `rasteriseMesh`: Triangle rasterisation with depth buffer. `src/lib/graphics/rasterise.ts:346` `omai-engine/graphics`
-- function `renderWhitted`: Whitted ray tracing with reflection, refraction and shadows. `src/lib/graphics/raytracing.ts:615` `omai-engine/graphics`
+- function `renderWhitted`: Whitted ray tracing with reflection, refraction and shadows. `src/lib/graphics/raytracing.ts:652` `omai-engine/graphics`
 
-- algorithm `pathTracerAlgorithm`: Path tracing accumulating one sample per pixel per step. `src/lib/graphics/pathtracing.ts:213` `omai-engine/graphics`
-- algorithm `raycastAlgorithm`: Column ray casting. `src/lib/graphics/raycasting.ts:270` `omai-engine/graphics`
-- algorithm `whittedAlgorithm`: Whitted ray tracing, a batch of rays per step. `src/lib/graphics/raytracing.ts:541` `omai-engine/graphics`
+- algorithm `pathTracerAlgorithm`: Path tracing accumulating one sample per pixel per step. `src/lib/graphics/pathtracing.ts:251` `omai-engine/graphics`
+- algorithm `raycastAlgorithm`: Column ray casting. `src/lib/graphics/raycasting.ts:314` `omai-engine/graphics`
+- algorithm `whittedAlgorithm`: Whitted ray tracing, a batch of rays per step. `src/lib/graphics/raytracing.ts:578` `omai-engine/graphics`

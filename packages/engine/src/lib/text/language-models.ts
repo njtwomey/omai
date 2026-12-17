@@ -8,7 +8,15 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { categorical, foldIn, type Key } from '../random/index.ts'
-import { type Algorithm, channels } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stepChannels,
+} from '../trace/index.ts'
 
 /** How the probabilities of unseen events are made. */
 export type NgramSmoothing =
@@ -468,6 +476,28 @@ export interface NgramTrainingState {
   readonly tokens: number
 }
 
+/** What {@link ngramTrainingAlgorithm} writes. */
+export interface NgramTrainingChannels {
+  readonly documents: CountSteps
+  readonly ngrams: CountSteps
+  readonly perplexity: RealSteps
+}
+
+/**
+ * The channels of {@link ngramTrainingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ngramTrainingChannels } from 'omai-engine/text'
+ * Object.keys(ngramTrainingChannels) // => ['documents', 'ngrams', 'perplexity']
+ * ```
+ */
+export const ngramTrainingChannels: ChannelTable<NgramTrainingChannels> = {
+  documents: stepChannels.integer('sentences counted so far'),
+  ngrams: stepChannels.integer('distinct n-grams counted, over the orders'),
+  perplexity: stepChannels.real('perplexity of the held-out sentences', 'lower'),
+}
+
 /**
  * N-gram counting as an {@link Algorithm}: one sentence per step, so the counts, the number of distinct n-grams and
  * (with held-out sentences) the perplexity of the model so far can be watched as the corpus arrives.
@@ -490,16 +520,16 @@ export function ngramTrainingAlgorithm(
   sentences: readonly (readonly string[])[],
   options: NgramOptions = {},
   heldOut: readonly (readonly string[])[] = [],
-): Algorithm<NgramTrainingState> {
+): Algorithm<NgramTrainingState, keyof NgramTrainingChannels> {
   return {
     name: 'ngramTraining',
     config: { order: options.order ?? 3, smoothing: options.smoothing ?? 'kneser-ney', sentences: sentences.length },
     schema: channels({
       metrics: {
-        documents: { description: 'sentences counted so far' },
-        ngrams: { description: 'distinct n-grams counted, over the orders' },
+        documents: { description: ngramTrainingChannels.documents.description },
+        ngrams: { description: ngramTrainingChannels.ngrams.description },
         ...(heldOut.length > 0
-          ? { perplexity: { description: 'perplexity of the held-out sentences', direction: 'lower' as const } }
+          ? { perplexity: { description: ngramTrainingChannels.perplexity.description, direction: 'lower' as const } }
           : {}),
       },
     }),
@@ -511,7 +541,7 @@ export function ngramTrainingAlgorithm(
     },
     done: (s) => (s.next >= sentences.length ? 'converged' : undefined),
     reason: () => 'every sentence is counted',
-    observe: (s) => {
+    observe: (s): ObservationOf<NgramTrainingChannels> => {
       const metrics: Record<string, number> = {
         documents: s.next,
         ngrams: s.counts.counts.reduce((a, t) => a + t.size, 0),

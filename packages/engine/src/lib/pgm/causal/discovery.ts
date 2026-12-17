@@ -12,18 +12,27 @@ import { dict, type OptionTable, optionTable } from '../../space/index.ts'
 import { fromStorage, toArray, toFlat, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
+  type Stepped,
   scalar,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   type TracePolicy,
   type Tracer,
   type TraceTarget,
   tensor,
   toleranceStop,
   traceTarget,
+  valueTypes,
   withContract,
 } from '../../trace/index.ts'
 import { type Dag, dag } from '../graphs.ts'
@@ -76,6 +85,44 @@ function* subsets(items: readonly string[]): Generator<string[]> {
   for (let mask = 0; mask < 1 << n; mask++) yield items.filter((_, i) => mask & (1 << i))
 }
 
+/** One record of the `move` channel. */
+export type EquivalenceMove = {
+  readonly operation: string
+  readonly x: string
+  readonly y: string
+  readonly t?: readonly string[]
+  readonly h?: readonly string[]
+}
+
+/** What {@link gesAlgorithm} writes. */
+export interface GesChannels {
+  readonly score: RealSteps
+  readonly move: Stepped<readonly EquivalenceMove[]>
+}
+
+/**
+ * The channels of {@link gesAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gesChannels } from 'omai-engine/pgm/causal'
+ * Object.keys(gesChannels) // => ['score', 'move']
+ * ```
+ */
+export const gesChannels: ChannelTable<GesChannels> = {
+  score: stepChannels.real('score of the current equivalence class', 'higher'),
+  move: stepChannel(
+    'an Insert or Delete operation',
+    valueTypes.record({
+      operation: valueTypes.text(),
+      x: valueTypes.text(),
+      y: valueTypes.text(),
+      t: valueTypes.optional(valueTypes.list(valueTypes.text())),
+      h: valueTypes.optional(valueTypes.list(valueTypes.text())),
+    }),
+  ),
+}
+
 /**
  * Greedy equivalence search (Chickering 2002) as an {@link Algorithm} over Markov equivalence classes: the forward
  * phase applies the valid Insert(X, Y, T) of largest score gain (T a set of neighbours of Y not adjacent to X, with
@@ -96,7 +143,10 @@ function* subsets(items: readonly string[]): Generator<string[]> {
  * runAlgorithm(gesAlgorithm(data), { maxSteps: 20 }).state.cpdag.undirected // => [['a', 'b']]
  * ```
  */
-export function gesAlgorithm(data: readonly DataRow[], options: GesOptions = {}): Algorithm<GesState> {
+export function gesAlgorithm(
+  data: readonly DataRow[],
+  options: GesOptions = {},
+): Algorithm<GesState, keyof GesChannels> {
   const names = dataVariables(data)
   const score = options.score ?? 'bicGauss'
   const local =
@@ -144,9 +194,9 @@ export function gesAlgorithm(data: readonly DataRow[], options: GesOptions = {})
     config: { score, maxParents: Number.isFinite(maxParents) ? maxParents : -1 } as Json,
     schema: channels({
       metrics: {
-        score: { description: 'score of the current equivalence class', direction: 'higher', quantity: 'objective' },
+        score: { description: gesChannels.score.description, direction: 'higher', quantity: 'objective' },
       },
-      messages: { move: { description: 'an Insert or Delete operation' } },
+      messages: { move: { description: gesChannels.move.description } },
     }),
     init: () => {
       const empty = pdag(names, [], [])
@@ -227,7 +277,7 @@ export function gesAlgorithm(data: readonly DataRow[], options: GesOptions = {})
       return { cpdag: next, score: total(next), phase: s.phase }
     },
     done: (s) => (s.phase === 'done' ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { score: s.score } }),
+    observe: (s): ObservationOf<GesChannels> => ({ metrics: { score: s.score } }),
   }
 }
 
@@ -445,6 +495,28 @@ export interface LingamState {
   readonly scores: readonly number[]
 }
 
+/** What {@link directLingamAlgorithm} writes. */
+export interface DirectLingamChannels {
+  readonly 'lingam/exogenous': CountSteps
+  readonly 'lingam/order': TensorSteps<'int32'>
+  readonly 'lingam/scores': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link directLingamAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { directLingamChannels } from 'omai-engine/pgm/causal'
+ * Object.keys(directLingamChannels) // => ['lingam/exogenous', 'lingam/order', 'lingam/scores']
+ * ```
+ */
+export const directLingamChannels: ChannelTable<DirectLingamChannels> = {
+  'lingam/exogenous': stepChannels.integer(lingamContract['lingam/exogenous'].description),
+  'lingam/order': stepChannels.int32(lingamContract['lingam/order'].description, 'placed'),
+  'lingam/scores': stepChannels.float64(lingamContract['lingam/scores'].description, 'variables'),
+}
+
 /**
  * The causal-ordering stage of DirectLiNGAM as a steppable algorithm: each step scores the variables still in play by
  * the exogeneity measure, places the best next in the causal order and regresses it out of the others. The direct
@@ -601,6 +673,28 @@ export interface NotearsState {
   readonly loss: number
 }
 
+/** What {@link notearsAlgorithm} writes. */
+export interface NotearsChannels {
+  readonly h: RealSteps
+  readonly loss: RealSteps
+  readonly rho: RealSteps
+}
+
+/**
+ * The channels of {@link notearsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { notearsChannels } from 'omai-engine/pgm/causal'
+ * Object.keys(notearsChannels) // => ['h', 'loss', 'rho']
+ * ```
+ */
+export const notearsChannels: ChannelTable<NotearsChannels> = {
+  h: stepChannels.real('acyclicity constraint tr(exp(W o W)) - d', 'lower'),
+  loss: stepChannels.real('least-squares loss', 'lower'),
+  rho: stepChannels.real('penalty coefficient'),
+}
+
 /**
  * NOTEARS (Zheng et al. 2018) as an {@link Algorithm}: continuous optimisation of a linear SEM's weighted adjacency W
  * under the smooth acyclicity constraint h(W) = tr(exp(W o W)) - d = 0, by the augmented Lagrangian
@@ -622,7 +716,10 @@ export interface NotearsState {
  * runAlgorithm(notearsAlgorithm(rows, { innerSteps: 50 }), { maxSteps: 3 }).steps // => 3
  * ```
  */
-export function notearsAlgorithm(data: readonly DataRow[], options: NotearsOptions = {}): Algorithm<NotearsState> {
+export function notearsAlgorithm(
+  data: readonly DataRow[],
+  options: NotearsOptions = {},
+): Algorithm<NotearsState, keyof NotearsChannels> {
   const names = dataVariables(data)
   const d = names.length
   const n = data.length
@@ -734,9 +831,9 @@ export function notearsAlgorithm(data: readonly DataRow[], options: NotearsOptio
     config: { lambda1, hTol, rhoMax, innerSteps: inner } as Json,
     schema: channels({
       metrics: {
-        h: { description: 'acyclicity constraint tr(exp(W o W)) - d', direction: 'lower' },
-        loss: { description: 'least-squares loss', direction: 'lower' },
-        rho: { description: 'penalty coefficient' },
+        h: { description: notearsChannels.h.description, direction: 'lower' },
+        loss: { description: notearsChannels.loss.description, direction: 'lower' },
+        rho: { description: notearsChannels.rho.description },
       },
     }),
     init: () => ({
@@ -769,7 +866,7 @@ export function notearsAlgorithm(data: readonly DataRow[], options: NotearsOptio
         ? toleranceStop('acyclicity constraint below tolerance', s.h, hTol)
         : toleranceStop('penalty coefficient at its cap, the constraint still above tolerance: h', s.h, hTol)
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<NotearsChannels> => ({
       metrics: { ...(Number.isFinite(s.h) ? { h: s.h } : {}), loss: s.loss, rho: s.rho } as Record<string, number>,
     }),
   }

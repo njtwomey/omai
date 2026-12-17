@@ -9,11 +9,16 @@ import { foldIn, type Key, uniform } from '../../random/index.ts'
 import { dict, type OptionTable, optionTable } from '../../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
+  stepChannels,
   type TracePolicy,
   type Tracer,
   type TraceTarget,
@@ -96,6 +101,30 @@ function logImportance(
   if (ctx.wants('is/ess')) ctx.log('is/ess', effectiveSampleSize(s.logWeights))
   if (ctx.wants('is/accepted')) ctx.log('is/accepted', accepted ? 1 : 0)
   if (ctx.wants('is/estimate')) ctx.log('is/estimate', estimate)
+}
+
+/** What {@link rejectionSampleAlgorithm} and {@link likelihoodWeightingAlgorithm} write. */
+export interface ImportanceChannels {
+  readonly 'is/weight': RealSteps
+  readonly 'is/ess': RealSteps
+  readonly 'is/accepted': CountSteps
+  readonly 'is/estimate': RealSteps
+}
+
+/**
+ * The channels of {@link rejectionSampleAlgorithm} and {@link likelihoodWeightingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { importanceChannels } from 'omai-engine/pgm/inference'
+ * Object.keys(importanceChannels) // => ['is/weight', 'is/ess', 'is/accepted', 'is/estimate']
+ * ```
+ */
+export const importanceChannels: ChannelTable<ImportanceChannels> = {
+  'is/weight': stepChannels.real(importanceContract['is/weight'].description),
+  'is/ess': stepChannels.real(importanceContract['is/ess'].description),
+  'is/accepted': stepChannels.integer(importanceContract['is/accepted'].description),
+  'is/estimate': stepChannels.real(importanceContract['is/estimate'].description),
 }
 
 /**
@@ -439,6 +468,24 @@ function logProbabilityOf(c: Compiled, x: Int32Array): number {
   return s
 }
 
+/** What {@link gibbsSamplingAlgorithm} writes. */
+export interface GibbsSamplingChannels {
+  readonly logProbability: RealSteps
+}
+
+/**
+ * The channels of {@link gibbsSamplingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gibbsSamplingChannels } from 'omai-engine/pgm/inference'
+ * Object.keys(gibbsSamplingChannels) // => ['logProbability']
+ * ```
+ */
+export const gibbsSamplingChannels: ChannelTable<GibbsSamplingChannels> = {
+  logProbability: stepChannels.real('unnormalised log probability of the state'),
+}
+
 /**
  * Gibbs sampling on the factor graph of any discrete model, as an {@link Algorithm}: each step is one systematic sweep
  * that resamples every unobserved variable from its conditional given its Markov blanket (the product of the factors it
@@ -457,7 +504,10 @@ function logProbabilityOf(c: Compiled, x: Int32Array): number {
  * runAlgorithm(gibbsSamplingAlgorithm(isingModel({ rows: 2, cols: 2 })), { maxSteps: 10, seed: 1 }).steps // => 10
  * ```
  */
-export function gibbsSamplingAlgorithm(model: DiscreteModel, options: GibbsOptions = {}): Algorithm<GibbsState> {
+export function gibbsSamplingAlgorithm(
+  model: DiscreteModel,
+  options: GibbsOptions = {},
+): Algorithm<GibbsState, keyof GibbsSamplingChannels> {
   const c = compile(model, options.evidence ?? {})
   const hood = neighbourhoods(c)
   const start = (): Int32Array => {
@@ -473,7 +523,9 @@ export function gibbsSamplingAlgorithm(model: DiscreteModel, options: GibbsOptio
   return {
     name: 'gibbsSampling',
     config: { variables: [...c.names] } as Json,
-    schema: channels({ metrics: { logProbability: { description: 'unnormalised log probability of the state' } } }),
+    schema: channels({
+      metrics: { logProbability: { description: gibbsSamplingChannels.logProbability.description } },
+    }),
     init: () => {
       const x = start()
       const lp = logProbabilityOf(c, x)
@@ -510,7 +562,7 @@ export function gibbsSamplingAlgorithm(model: DiscreteModel, options: GibbsOptio
       return { x, logProbability: logProbabilityOf(c, x) }
     },
     done: (state) => (Number.isNaN(state.logProbability) ? 'diverged' : undefined),
-    observe: (state) => ({
+    observe: (state): ObservationOf<GibbsSamplingChannels> => ({
       metrics: Number.isNaN(state.logProbability)
         ? ({} as Record<string, number>)
         : { logProbability: state.logProbability },

@@ -7,7 +7,19 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Structure, type StructureNode, structure } from '../scene/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 import { atom, compound, type Term, termSize, termToString, termVariables, variable } from './terms.ts'
 import { applySubstitution, matchTerm, mgu, renameTerm, type Substitution } from './unify.ts'
 
@@ -805,6 +817,64 @@ function proofOf(steps: readonly ProofStep[], empty: ProofStep): ProofStep[] {
   return steps.filter((s) => need.has(s.id))
 }
 
+/** One record of the `given` channel. */
+export type GivenClause = { readonly clause: string; readonly id: number }
+
+/** One record of the `kept` channel. */
+export type KeptClauses = {
+  readonly clauses: readonly { readonly id: number; readonly clause: string; readonly parents: readonly number[] }[]
+}
+
+/** One record of the `proof` channel. */
+export type FoundProof = { readonly id: number; readonly length: number }
+
+/** What {@link resolutionAlgorithm} writes. */
+export interface ResolutionChannels {
+  readonly processed: CountSteps
+  readonly unprocessed: CountSteps
+  readonly generated: CountSteps
+  readonly subsumed: CountSteps
+  readonly given: Stepped<readonly GivenClause[]>
+  readonly kept: Stepped<readonly KeptClauses[]>
+  readonly proof: Stepped<readonly FoundProof[]>
+}
+
+/**
+ * The channels of {@link resolutionAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { resolutionChannels } from 'omai-engine/logic'
+ * Object.keys(resolutionChannels).length // => 7
+ * ```
+ */
+export const resolutionChannels: ChannelTable<ResolutionChannels> = {
+  processed: stepChannels.integer('clauses given so far (the usable set)'),
+  unprocessed: stepChannels.integer('clauses waiting to be given (the set of support)'),
+  generated: stepChannels.integer('resolvents and factors generated'),
+  subsumed: stepChannels.integer('clauses deleted as tautologies or by subsumption'),
+  given: stepChannel(
+    'the clause selected for inference',
+    valueTypes.record({ clause: valueTypes.text(), id: valueTypes.integer() }),
+  ),
+  kept: stepChannel(
+    'new clauses kept',
+    valueTypes.record({
+      clauses: valueTypes.list(
+        valueTypes.record({
+          id: valueTypes.integer(),
+          clause: valueTypes.text(),
+          parents: valueTypes.list(valueTypes.integer()),
+        }),
+      ),
+    }),
+  ),
+  proof: stepChannel(
+    'the empty clause was derived',
+    valueTypes.record({ id: valueTypes.integer(), length: valueTypes.integer() }),
+  ),
+}
+
 /**
  * The given-clause resolution loop (Otter's) as a traced {@link Algorithm}: each step selects the lightest unprocessed
  * clause, moves it to the processed set, and adds its factors and its binary resolvents with every processed clause,
@@ -827,7 +897,7 @@ export function resolutionAlgorithm(
   axioms: readonly FolClause[],
   goals: readonly FolClause[] = [],
   options: ProverOptions = {},
-): Algorithm<ProverState> {
+): Algorithm<ProverState, keyof ResolutionChannels> {
   return proverMachine(axioms, goals, options)
 }
 

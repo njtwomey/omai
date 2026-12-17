@@ -35,14 +35,19 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   toleranceStop,
   withContract,
 } from '../trace/index.ts'
@@ -69,6 +74,9 @@ export interface EventState {
 /** The paths the point-process simulators log, as a type. */
 export type PointProcessPath = 'pp/time' | 'pp/intensity' | 'pp/accepted' | 'pp/count'
 
+/** What a run of an event process writes: the contract’s paths, the clock and the events so far. */
+export type PointProcessRunPath = PointProcessPath | 't' | 'count'
+
 /**
  * What the point-process simulators log, by path, one candidate event per step: the candidate time, the intensity
  * there (the thinning probability is that over the bound), whether it was kept and the events so far.
@@ -92,19 +100,78 @@ interface EventProposal {
   readonly intensity?: number
 }
 
+/** What {@link poissonProcessAlgorithm}, {@link thinningAlgorithm} and {@link hawkesProcessAlgorithm} write. */
+export interface EventChannels {
+  readonly t: RealSteps
+  readonly count: CountSteps
+  readonly 'pp/time': RealSteps
+  readonly 'pp/intensity': RealSteps
+  readonly 'pp/accepted': CountSteps
+  readonly 'pp/count': CountSteps
+}
+
+/**
+ * The channels of {@link poissonProcessAlgorithm}, {@link thinningAlgorithm} and {@link hawkesProcessAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { eventChannels } from 'omai-engine/stochastic'
+ * Object.keys(eventChannels) // => ['t', 'count', 'pp/time', 'pp/intensity', 'pp/accepted', 'pp/count']
+ * ```
+ */
+export const eventChannels: ChannelTable<EventChannels> = {
+  t: stepChannels.real('the clock'),
+  count: stepChannels.integer('events so far'),
+  'pp/time': stepChannels.real(pointProcessContract['pp/time'].description),
+  'pp/intensity': stepChannels.real(pointProcessContract['pp/intensity'].description),
+  'pp/accepted': stepChannels.integer(pointProcessContract['pp/accepted'].description),
+  'pp/count': stepChannels.integer(pointProcessContract['pp/count'].description, 'higher'),
+}
+
+/** What {@link renewalProcessAlgorithm} writes. */
+export interface RenewalProcessChannels {
+  readonly t: RealSteps
+  readonly count: CountSteps
+  readonly 'pp/time': RealSteps
+  readonly 'pp/accepted': CountSteps
+  readonly 'pp/count': CountSteps
+}
+
+/**
+ * The channels of {@link renewalProcessAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { renewalProcessChannels } from 'omai-engine/stochastic'
+ * Object.keys(renewalProcessChannels) // => ['t', 'count', 'pp/time', 'pp/accepted', 'pp/count']
+ * ```
+ */
+export const renewalProcessChannels: ChannelTable<RenewalProcessChannels> = {
+  t: stepChannels.real('the clock'),
+  count: stepChannels.integer('events so far'),
+  'pp/time': stepChannels.real(pointProcessContract['pp/time'].description),
+  'pp/accepted': stepChannels.integer(pointProcessContract['pp/accepted'].description),
+  'pp/count': stepChannels.integer(pointProcessContract['pp/count'].description, 'higher'),
+}
+
 function eventAlgorithm(
   name: string,
   config: Record<string, number>,
   horizon: number,
   propose: (s: EventState, key: Key) => EventProposal,
   { intensity: hasIntensity = true }: { readonly intensity?: boolean } = {},
-): Algorithm<EventState, PointProcessPath> {
+): Algorithm<EventState, PointProcessRunPath> {
   if (!(horizon > 0 && Number.isFinite(horizon))) throw new OmaiError('value', `${name}: the horizon must be > 0`)
   return {
     name,
     config: { ...config, horizon },
     schema: withContract(
-      channels({ metrics: { t: { description: 'the clock' }, count: { description: 'events so far' } } }),
+      channels({
+        metrics: {
+          t: { description: eventChannels.t.description },
+          count: { description: eventChannels.count.description },
+        },
+      }),
       hasIntensity ? pointProcessContract : unmarkedContract,
     ),
     init: () => ({
@@ -155,7 +222,7 @@ export interface EventOptions extends TraceOptions {
   readonly maxEvents?: number
 }
 
-function runEvents(key: Key, alg: Algorithm<EventState, PointProcessPath>, options: EventOptions): Float64Array {
+function runEvents(key: Key, alg: Algorithm<EventState, PointProcessRunPath>, options: EventOptions): Float64Array {
   const cap = options.maxEvents ?? 1e6
   const r = runAlgorithm(alg, { ...traceOf(options), key, maxSteps: cap + 1 })
   if (!r.state.finished) throw new OmaiError('convergence', `${alg.name}: more than ${cap} proposals`)
@@ -185,7 +252,7 @@ function draw(key: Key, rate: number): number {
  * runAlgorithm(poissonProcessAlgorithm(5, 2), { key: key(0), maxSteps: 1000 }).state.finished // => true
  * ```
  */
-export function poissonProcessAlgorithm(rate: number, horizon: number): Algorithm<EventState, PointProcessPath> {
+export function poissonProcessAlgorithm(rate: number, horizon: number): Algorithm<EventState, PointProcessRunPath> {
   if (!(rate > 0)) throw new OmaiError('value', 'poissonProcessAlgorithm: the rate must be positive')
   return eventAlgorithm('poisson-process', { rate }, horizon, (s, k) => ({
     t: s.t + draw(k, rate),
@@ -244,7 +311,7 @@ export function thinningAlgorithm(
   intensity: (t: number) => number,
   horizon: number,
   maxIntensity: number,
-): Algorithm<EventState, PointProcessPath> {
+): Algorithm<EventState, PointProcessRunPath> {
   if (!(maxIntensity > 0)) throw new OmaiError('value', 'inhomogeneousPoisson: the bound must be positive')
   return eventAlgorithm('thinning', { maxIntensity }, horizon, (s, k) => {
     const t = s.t + draw(foldIn(k, 0), maxIntensity)
@@ -342,7 +409,7 @@ export function countingProcess(events: ArrayLike<number>, times: ArrayLike<numb
 export function renewalProcessAlgorithm(
   interarrival: Distribution,
   horizon: number,
-): Algorithm<EventState, PointProcessPath> {
+): Algorithm<EventState, keyof RenewalProcessChannels> {
   return eventAlgorithm(
     'renewal-process',
     {},
@@ -465,7 +532,10 @@ function hawkesNumbers(p: HawkesParams): { mu: number; alpha: number; beta: numb
  * runAlgorithm(hawkesProcessAlgorithm({ mu: 1, alpha: 0.5, beta: 1 }, 10), { key: key(0), maxSteps: 1000 }).state.finished // => true
  * ```
  */
-export function hawkesProcessAlgorithm(params: HawkesParams, horizon: number): Algorithm<EventState, PointProcessPath> {
+export function hawkesProcessAlgorithm(
+  params: HawkesParams,
+  horizon: number,
+): Algorithm<EventState, PointProcessRunPath> {
   const { mu, alpha, beta } = hawkesNumbers(params)
   return eventAlgorithm('hawkes-ogata', { mu, alpha, beta }, horizon, (s, k) => {
     // memory holds the excitation sum at the clock (right limit)
@@ -581,6 +651,26 @@ export interface HawkesEmState {
   readonly change: number
 }
 
+/** What {@link hawkesEmAlgorithm} writes. */
+export interface HawkesEmChannels {
+  readonly logLikelihood: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link hawkesEmAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { hawkesEmChannels } from 'omai-engine/stochastic'
+ * Object.keys(hawkesEmChannels) // => ['logLikelihood', 'change']
+ * ```
+ */
+export const hawkesEmChannels: ChannelTable<HawkesEmChannels> = {
+  logLikelihood: stepChannels.real('log-likelihood', 'higher'),
+  change: stepChannels.real('the largest relative change of a parameter', 'lower'),
+}
+
 /**
  * The EM algorithm for an exponential Hawkes process (Veen and Schoenberg 2008) as a traced {@link Algorithm}: the
  * E-step assigns each event to the background or to an earlier event in proportion to their contributions to the
@@ -608,7 +698,7 @@ export function hawkesEmAlgorithm(
   horizon: number,
   init: { readonly mu: number; readonly alpha: number; readonly beta: number },
   options: { readonly tol?: number } = {},
-): Algorithm<HawkesEmState> {
+): Algorithm<HawkesEmState, keyof HawkesEmChannels> {
   const t = primalNumbers(events)
   const n = t.length
   hawkesNumbers(init)
@@ -628,8 +718,12 @@ export function hawkesEmAlgorithm(
     config: { events: n, horizon },
     schema: channels({
       metrics: {
-        logLikelihood: { description: 'log-likelihood', quantity: 'objective', direction: 'higher' },
-        change: { description: 'the largest relative change of a parameter', quantity: 'change', direction: 'lower' },
+        logLikelihood: {
+          description: hawkesEmChannels.logLikelihood.description,
+          quantity: 'objective',
+          direction: 'higher',
+        },
+        change: { description: hawkesEmChannels.change.description, quantity: 'change', direction: 'lower' },
       },
     }),
     init: () => ({ ...init, logLikelihood: ll(init.mu, init.alpha, init.beta), change: Number.POSITIVE_INFINITY }),
@@ -686,7 +780,7 @@ export function hawkesEmAlgorithm(
       return toleranceStop('relative parameter change below tolerance', s.change, tol)
     },
     // Before the first iteration nothing has changed yet, so there is no change to show.
-    observe: (s) => ({
+    observe: (s): ObservationOf<HawkesEmChannels> => ({
       metrics: {
         logLikelihood: s.logLikelihood,
         ...(s.change === Number.POSITIVE_INFINITY ? {} : { change: s.change }),
@@ -799,7 +893,7 @@ export function coxProcessAlgorithm(
   key: Key,
   randomIntensity: (key: Key) => { readonly intensity: (t: number) => number; readonly max: number },
   horizon: number,
-): { readonly algorithm: Algorithm<EventState, PointProcessPath>; readonly intensity: (t: number) => number } {
+): { readonly algorithm: Algorithm<EventState, PointProcessRunPath>; readonly intensity: (t: number) => number } {
   const drawn = randomIntensity(foldIn(key, 0))
   return { algorithm: thinningAlgorithm(drawn.intensity, horizon, drawn.max), intensity: drawn.intensity }
 }

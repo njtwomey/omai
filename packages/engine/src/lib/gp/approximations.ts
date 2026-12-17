@@ -13,14 +13,22 @@ import { expit, log1pexp, logNdtr, normalLogPdf } from '../numerics/special/inde
 import { asTensor, fromStorage, primalOf, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
+  type Stepped,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   toleranceStop,
   traceTarget,
+  valueTypes,
 } from '../trace/index.ts'
 
 /** The likelihoods of the classifier: the logistic sigmoid and the normal CDF (probit) of the latent function. */
@@ -138,6 +146,28 @@ export interface LaplaceOptions {
   readonly tol?: number
 }
 
+/** What {@link laplaceAlgorithm} writes. */
+export interface LaplaceChannels {
+  readonly logMarginalLikelihood: RealSteps
+  readonly change: RealSteps
+  readonly latent: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link laplaceAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { laplaceChannels } from 'omai-engine/gp'
+ * Object.keys(laplaceChannels) // => ['logMarginalLikelihood', 'change', 'latent']
+ * ```
+ */
+export const laplaceChannels: ChannelTable<LaplaceChannels> = {
+  logMarginalLikelihood: stepChannels.real('the Laplace approximation of the log marginal likelihood', 'higher'),
+  change: stepChannels.real('the improvement of the log marginal likelihood in the step', 'lower'),
+  latent: stepChannels.float64('the latent function at the training points', 'n'),
+}
+
 /**
  * The Laplace approximation of Gaussian-process classification as a stepped algorithm: each step is one Newton
  * iteration for the mode of p(f | y) in the stable form of Rasmussen and Williams' Algorithm 3.1, with
@@ -165,7 +195,7 @@ export function laplaceAlgorithm(
   gram: TensorLike,
   labels: TensorLike,
   options: LaplaceOptions = {},
-): Algorithm<LaplaceState> {
+): Algorithm<LaplaceState, keyof LaplaceChannels> {
   const { data: K, n } = gramOf(gram)
   const t = labelsOf(labels, n, 'laplaceAlgorithm')
   const likelihood = options.likelihood ?? 'logit'
@@ -176,17 +206,17 @@ export function laplaceAlgorithm(
     schema: channels({
       metrics: {
         logMarginalLikelihood: {
-          description: 'the Laplace approximation of the log marginal likelihood',
+          description: laplaceChannels.logMarginalLikelihood.description,
           direction: 'higher',
           quantity: 'evidence',
         },
         change: {
-          description: 'the improvement of the log marginal likelihood in the step',
+          description: laplaceChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
       },
-      tensors: { latent: { role: 'param', description: 'the latent function at the training points', shape: ['n'] } },
+      tensors: { latent: { role: 'param', description: laplaceChannels.latent.description, shape: ['n'] } },
     }),
     init: () => ({
       f: new Float64Array(n),
@@ -227,7 +257,7 @@ export function laplaceAlgorithm(
         ? toleranceStop('improvement of the log marginal likelihood below tolerance', s.change ?? 0, tol)
         : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<LaplaceChannels> => ({
       metrics: {
         ...(Number.isFinite(s.logMarginalLikelihood) ? { logMarginalLikelihood: s.logMarginalLikelihood } : {}),
         ...(Number.isFinite(s.change) ? { change: s.change as number } : {}),
@@ -400,6 +430,45 @@ function epMoments(
   return { sigma, mu: dgemv(sigma, n, n, state.nu) }
 }
 
+/** One record of the `site` channel. */
+export type SiteUpdate = { readonly site: number; readonly cavityMean: number; readonly cavityVariance: number }
+
+/** What {@link epAlgorithm} writes. */
+export interface EpChannels {
+  readonly logMarginalLikelihood: RealSteps
+  readonly change: RealSteps
+  readonly sweeps: RealSteps
+  readonly sitePrecision: TensorSteps<'float64'>
+  readonly siteMean: TensorSteps<'float64'>
+  readonly latentMean: TensorSteps<'float64'>
+  readonly site: Stepped<readonly SiteUpdate[]>
+}
+
+/**
+ * The channels of {@link epAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { epChannels } from 'omai-engine/gp'
+ * Object.keys(epChannels).length // => 7
+ * ```
+ */
+export const epChannels: ChannelTable<EpChannels> = {
+  logMarginalLikelihood: stepChannels.real(
+    'the EP approximation of the log marginal likelihood after a sweep',
+    'higher',
+  ),
+  change: stepChannels.real('the largest change of a site parameter in the sweep so far', 'lower'),
+  sweeps: stepChannels.real('completed sweeps over the sites'),
+  sitePrecision: stepChannels.float64('the site precisions tau~', 'n'),
+  siteMean: stepChannels.float64('the site precision-means nu~', 'n'),
+  latentMean: stepChannels.float64('the posterior mean of the latent function', 'n'),
+  site: stepChannel(
+    'the site updated, with its cavity mean and variance',
+    valueTypes.record({ site: valueTypes.integer(), cavityMean: valueTypes.real(), cavityVariance: valueTypes.real() }),
+  ),
+}
+
 /**
  * Expectation propagation for Gaussian-process classification with the probit likelihood, as a stepped algorithm: each
  * step updates one site (Rasmussen and Williams' Algorithm 3.5). The cavity distribution of the site is the posterior
@@ -424,7 +493,11 @@ function epMoments(
  * Math.exp(r.state.logMarginalLikelihood).toFixed(6) // => '0.500000'
  * ```
  */
-export function epAlgorithm(gram: TensorLike, labels: TensorLike, options: EpOptions = {}): Algorithm<EpState> {
+export function epAlgorithm(
+  gram: TensorLike,
+  labels: TensorLike,
+  options: EpOptions = {},
+): Algorithm<EpState, keyof EpChannels> {
   const { data: K, n } = gramOf(gram)
   const t = labelsOf(labels, n, 'epAlgorithm')
   const tol = options.tol ?? 1e-8
@@ -437,23 +510,23 @@ export function epAlgorithm(gram: TensorLike, labels: TensorLike, options: EpOpt
     schema: channels({
       metrics: {
         logMarginalLikelihood: {
-          description: 'the EP approximation of the log marginal likelihood after a sweep',
+          description: epChannels.logMarginalLikelihood.description,
           direction: 'higher',
           quantity: 'evidence',
         },
         change: {
-          description: 'the largest change of a site parameter in the sweep so far',
+          description: epChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
-        sweeps: { description: 'completed sweeps over the sites' },
+        sweeps: { description: epChannels.sweeps.description },
       },
       tensors: {
-        sitePrecision: { role: 'param', description: 'the site precisions tau~', shape: ['n'] },
-        siteMean: { role: 'param', description: 'the site precision-means nu~', shape: ['n'] },
-        latentMean: { role: 'state', description: 'the posterior mean of the latent function', shape: ['n'] },
+        sitePrecision: { role: 'param', description: epChannels.sitePrecision.description, shape: ['n'] },
+        siteMean: { role: 'param', description: epChannels.siteMean.description, shape: ['n'] },
+        latentMean: { role: 'state', description: epChannels.latentMean.description, shape: ['n'] },
       },
-      messages: { site: { description: 'the site updated, with its cavity mean and variance' } },
+      messages: { site: { description: epChannels.site.description } },
     }),
     init: () => ({
       tau: new Float64Array(n),
@@ -524,7 +597,7 @@ export function epAlgorithm(gram: TensorLike, labels: TensorLike, options: EpOpt
         ? toleranceStop('largest change of a site parameter in a sweep below tolerance', s.change, tol)
         : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<EpChannels> => ({
       metrics: {
         ...(Number.isFinite(s.logMarginalLikelihood) ? { logMarginalLikelihood: s.logMarginalLikelihood } : {}),
         change: s.change,

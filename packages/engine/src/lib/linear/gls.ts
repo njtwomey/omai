@@ -18,10 +18,15 @@ import type { Key } from '../random/index.ts'
 import { choice, dict, int, type SpaceValue } from '../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
   traceFit,
 } from '../trace/index.ts'
@@ -343,6 +348,33 @@ function glsarFitAt(
   return { fit, residuals }
 }
 
+/** What {@link glsarAlgorithm} writes. */
+export interface GlsarChannels {
+  readonly objective: RealSteps
+  readonly change: RealSteps
+  readonly rho: TensorSteps<'float64'>
+  readonly parameters: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link glsarAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { glsarChannels } from 'omai-engine/linear'
+ * Object.keys(glsarChannels) // => ['objective', 'change', 'rho', 'parameters']
+ * ```
+ */
+export const glsarChannels: ChannelTable<GlsarChannels> = {
+  objective: stepChannels.real(
+    'the sum of squared residuals of the whitened fit at the AR coefficients it started from',
+    'lower',
+  ),
+  change: stepChannels.real('the largest relative change of the coefficients', 'lower'),
+  rho: stepChannels.float64('the AR coefficients', 'lags'),
+  parameters: stepChannels.float64('the slopes then the intercept', 'parameters'),
+}
+
 /**
  * Regression with AR(p) errors as a traced algorithm: each step is one round of statsmodels'
  * `GLSAR.iterative_fit` (a whitened fit at the current AR coefficients, then new coefficients from the Yule-Walker
@@ -361,7 +393,10 @@ function glsarFitAt(
  * runAlgorithm(glsarAlgorithm({ x, y }), { maxSteps: 5 }).state.rho.length // => 1
  * ```
  */
-export function glsarAlgorithm(data: LearnData, options: GlsarOptions = {}): Algorithm<GlsarState> {
+export function glsarAlgorithm(
+  data: LearnData,
+  options: GlsarOptions = {},
+): Algorithm<GlsarState, keyof GlsarChannels> {
   const order = options.order ?? 1
   const rtol = options.rtol ?? 1e-4
   const fitIntercept = options.fitIntercept ?? true
@@ -381,19 +416,19 @@ export function glsarAlgorithm(data: LearnData, options: GlsarOptions = {}): Alg
     schema: channels({
       metrics: {
         objective: {
-          description: 'the sum of squared residuals of the whitened fit at the AR coefficients it started from',
+          description: glsarChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
         change: {
-          description: 'the largest relative change of the coefficients',
+          description: glsarChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
       },
       tensors: {
-        rho: { role: 'param', description: 'the AR coefficients', shape: [order] },
-        parameters: { role: 'param', description: 'the slopes then the intercept', shape: [p] },
+        rho: { role: 'param', description: glsarChannels.rho.description, shape: [order] },
+        parameters: { role: 'param', description: glsarChannels.parameters.description, shape: [p] },
       },
     }),
     init: () => ({ rho: start, coef: [], iteration: 0, change: Number.POSITIVE_INFINITY, converged: false }),
@@ -418,7 +453,7 @@ export function glsarAlgorithm(data: LearnData, options: GlsarOptions = {}): Alg
         return toleranceStop('largest relative change of the coefficients below tolerance', s.change, rtol)
       return status === 'completed' ? `the ${s.iteration} rounds that maxIter allows are done` : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<GlsarChannels> => ({
       metrics: {
         ...(s.ssr === undefined ? {} : { objective: s.ssr }),
         change: Number.isFinite(s.change) ? s.change : 0,

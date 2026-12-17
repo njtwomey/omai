@@ -25,7 +25,16 @@ import {
   tensor,
   toFlat,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+} from '../../trace/index.ts'
 import { maskedLogProb, observedLogProb } from '../_contract.ts'
 import type { ProgramAnalysis } from '../analysis.ts'
 import { constrainDraws, latentLayout, packLatents, potentialEnergy, type UnconstrainedModel } from '../density.ts'
@@ -91,6 +100,28 @@ function normalise(lw: Tensor): Tensor {
   return sub(lw, item(logsumexp(lw))) as Tensor
 }
 
+/** What {@link particleFilterAlgorithm} writes. */
+export interface ParticleFilterRunChannels {
+  readonly ess: RealSteps
+  readonly logEvidence: RealSteps
+  readonly resampled: CountSteps
+}
+
+/**
+ * The channels of {@link particleFilterAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { particleFilterRunChannels } from 'omai-engine/probprog/engines'
+ * Object.keys(particleFilterRunChannels) // => ['ess', 'logEvidence', 'resampled']
+ * ```
+ */
+export const particleFilterRunChannels: ChannelTable<ParticleFilterRunChannels> = {
+  ess: stepChannels.real('effective sample size after the step'),
+  logEvidence: stepChannels.real('running estimate of log p(y_0..t)'),
+  resampled: stepChannels.integer('1 when the particles were resampled'),
+}
+
 /**
  * A bootstrap particle filter over a program's markov loop, as a traced algorithm (one step per time step): each
  * particle runs the loop body from its own carry with prior draws, the observed sites of the step weight it, the
@@ -120,7 +151,7 @@ export function particleFilterAlgorithm<D = void>(
   model: Model<D>,
   data: D,
   options: ParticleFilterOptions = {},
-): Algorithm<ParticleFilterState> {
+): Algorithm<ParticleFilterState, keyof ParticleFilterRunChannels> {
   const P = options.numParticles ?? 500
   const threshold = options.resampleThreshold ?? 0.5
   if (!(Number.isInteger(P) && P >= 1)) throw new OmaiError('value', 'particleFilter: numParticles must be positive')
@@ -130,9 +161,9 @@ export function particleFilterAlgorithm<D = void>(
     config: { numParticles: P, resampleThreshold: threshold, scheme: options.scheme ?? 'systematic' } as Json,
     schema: channels({
       metrics: {
-        ess: { description: 'effective sample size after the step' },
-        logEvidence: { description: 'running estimate of log p(y_0..t)', quantity: 'evidence' },
-        resampled: { description: '1 when the particles were resampled' },
+        ess: { description: particleFilterRunChannels.ess.description },
+        logEvidence: { description: particleFilterRunChannels.logEvidence.description, quantity: 'evidence' },
+        resampled: { description: particleFilterRunChannels.resampled.description },
       },
     }),
     init: () => ({
@@ -196,7 +227,9 @@ export function particleFilterAlgorithm<D = void>(
         ? `the likelihood at step ${s.t - 1} of the loop is infinite`
         : `every particle has zero likelihood at step ${s.t - 1} of the loop`
     },
-    observe: (s) => ({ metrics: { ess: s.ess, logEvidence: s.logEvidence, resampled: s.resampled ? 1 : 0 } }),
+    observe: (s): ObservationOf<ParticleFilterRunChannels> => ({
+      metrics: { ess: s.ess, logEvidence: s.logEvidence, resampled: s.resampled ? 1 : 0 },
+    }),
   }
 }
 

@@ -11,13 +11,18 @@ import { solve } from '../../numerics/linalg/index.ts'
 import { asTensor, fromStorage, mul, primalOf, type Tensor, type TensorLike, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../../trace/index.ts'
@@ -354,6 +359,32 @@ export const spectralContract: Contract<SpectralState, SpectralPath> = defineCon
   'pde/norm': scalar({ description: 'the root-mean-square of the field' }),
 })
 
+/** What {@link spectralEtdrk4Algorithm} writes. */
+export interface SpectralEtdrk4Channels {
+  readonly t: RealSteps
+  readonly norm: RealSteps
+  readonly 'pde/t': RealSteps
+  readonly 'pde/norm': RealSteps
+  readonly 'pde/u': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link spectralEtdrk4Algorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { spectralEtdrk4Channels } from 'omai-engine/dynamics/pde'
+ * Object.keys(spectralEtdrk4Channels) // => ['t', 'norm', 'pde/t', 'pde/norm', 'pde/u']
+ * ```
+ */
+export const spectralEtdrk4Channels: ChannelTable<SpectralEtdrk4Channels> = {
+  t: stepChannels.real('time'),
+  norm: stepChannels.real('the L2 norm of u'),
+  'pde/t': stepChannels.real(spectralContract['pde/t'].description),
+  'pde/norm': stepChannels.real(spectralContract['pde/norm'].description),
+  'pde/u': stepChannels.float64(spectralContract['pde/u'].description, 'point'),
+}
+
 /**
  * ETDRK4 in Fourier space for a periodic problem with a diagonal (possibly complex) linear part (Cox and Matthews with
  * the Kassam-Trefethen contour coefficients), as a steppable algorithm: the state is the Fourier coefficients and the
@@ -417,7 +448,12 @@ export function spectralEtdrk4Algorithm(
     name: 'spectral-etdrk4',
     config: { dt: h, tEnd: options.tEnd, n, steps },
     schema: withContract(
-      channels({ metrics: { t: { description: 'time' }, norm: { description: 'the L2 norm of u' } } }),
+      channels({
+        metrics: {
+          t: { description: spectralEtdrk4Channels.t.description },
+          norm: { description: spectralEtdrk4Channels.norm.description },
+        },
+      }),
       spectralContract,
     ),
     init: () => ({ step: 0, v: v0, t: 0, ts: [0], us: [Float64Array.from(u0)], failed: false }),
@@ -458,7 +494,7 @@ export function spectralEtdrk4Algorithm(
     },
     done: (s) => (s.failed ? 'diverged' : s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the end time ${options.tEnd} was reached` : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<SpectralEtdrk4Channels> => {
       const u = physical(s.v)
       let q = 0
       for (const w of u) q += w * w

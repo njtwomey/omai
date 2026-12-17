@@ -6,7 +6,15 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { Generator, type Key } from '../../random/index.ts'
-import { type Algorithm, divergedIfNotFinite, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  divergedIfNotFinite,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../../trace/index.ts'
 import type { GameRunOptions } from '../normal-form/index.ts'
 import { averageOf, CFR_SCHEMA, cfrObservation, regretMatch } from './_regrets.ts'
 import { CHANCE, TERMINAL, tablePolicy } from './_tree.ts'
@@ -56,6 +64,33 @@ function sample(probs: ArrayLike<number>, u: number): number {
   return probs.length - 1
 }
 
+/** What {@link mccfrAlgorithm} writes. */
+export interface MccfrChannels {
+  readonly exploitability: RealSteps
+  readonly averageRegret: RealSteps
+  readonly regrets: TensorSteps<'float64'>
+  readonly average: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link mccfrAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mccfrChannels } from 'omai-engine/games/extensive-form'
+ * Object.keys(mccfrChannels) // => ['exploitability', 'averageRegret', 'regrets', 'average']
+ * ```
+ */
+export const mccfrChannels: ChannelTable<MccfrChannels> = {
+  exploitability: stepChannels.real('exploitability of the average policy', 'lower'),
+  averageRegret: stepChannels.real(
+    'sum over information sets of the largest positive cumulative regret, over iterations',
+    'lower',
+  ),
+  regrets: stepChannels.float64('cumulative regrets, information sets in tree order', 'actions'),
+  average: stepChannels.float64('the average policy, information sets in tree order', 'actions'),
+}
+
 /**
  * Monte Carlo counterfactual regret minimisation as a traced algorithm, following OpenSpiel's
  * `ExternalSamplingSolver` (simple averaging) and `OutcomeSamplingSolver`: every iteration samples, for each player in
@@ -80,7 +115,7 @@ function sample(probs: ArrayLike<number>, u: number): number {
 export function mccfrAlgorithm<S>(
   game: ExtensiveGame<S> | GameTree,
   options: Omit<MccfrOptions, 'iterations'> = {},
-): Algorithm<MccfrState> {
+): Algorithm<MccfrState, keyof MccfrChannels> {
   const tree = treeOf(game)
   const sampling = options.sampling ?? 'external'
   const eps = options.exploration ?? 0.6

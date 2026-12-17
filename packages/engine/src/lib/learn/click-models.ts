@@ -10,7 +10,15 @@
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import type { InteractionData } from '../data/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+} from '../trace/index.ts'
 
 /** One search session: the items shown from the top and whether each was clicked. */
 export interface ClickSession {
@@ -97,6 +105,26 @@ function pbmLogLikelihood(
   return ll
 }
 
+/** What {@link positionBasedAlgorithm} writes. */
+export interface PositionBasedChannels {
+  readonly logLikelihood: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link positionBasedAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { positionBasedChannels } from 'omai-engine/learn'
+ * Object.keys(positionBasedChannels) // => ['logLikelihood', 'change']
+ * ```
+ */
+export const positionBasedChannels: ChannelTable<PositionBasedChannels> = {
+  logLikelihood: stepChannels.real('log likelihood of the click log', 'higher'),
+  change: stepChannels.real('largest change of a parameter in the iteration, what the run stops on', 'lower'),
+}
+
 /**
  * EM for the position-based model as an {@link Algorithm}, one iteration per step. The E-step gives, for each shown
  * item, the probability its rank was examined and the item attractive given the click (both certain after a click) or
@@ -120,7 +148,7 @@ export function positionBasedAlgorithm(
   sessions: readonly ClickSession[],
   nItems: number,
   options: { readonly tol?: number } = {},
-): Algorithm<PositionBasedState> {
+): Algorithm<PositionBasedState, keyof PositionBasedChannels> {
   if (sessions.length === 0) throw new OmaiError('value', 'positionBasedModel: needs sessions')
   const depth = maxOf(sessions.map((s) => s.items.length))
   const tol = options.tol ?? 1e-8
@@ -129,9 +157,13 @@ export function positionBasedAlgorithm(
     config: { sessions: sessions.length, items: nItems, ranks: depth } as Json,
     schema: channels({
       metrics: {
-        logLikelihood: { description: 'log likelihood of the click log', direction: 'higher', quantity: 'objective' },
+        logLikelihood: {
+          description: positionBasedChannels.logLikelihood.description,
+          direction: 'higher',
+          quantity: 'objective',
+        },
         change: {
-          description: 'largest change of a parameter in the iteration, what the run stops on',
+          description: positionBasedChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
@@ -188,7 +220,9 @@ export function positionBasedAlgorithm(
       }
     },
     done: (s) => (s.change < tol ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { logLikelihood: s.logLikelihood, change: Math.min(s.change, 1e300) } }),
+    observe: (s): ObservationOf<PositionBasedChannels> => ({
+      metrics: { logLikelihood: s.logLikelihood, change: Math.min(s.change, 1e300) },
+    }),
     serialise: (s) => ({ ...s, change: Math.min(s.change, 1e300) }) as unknown as Json,
     deserialise: (j) => j as unknown as PositionBasedState,
   }
@@ -423,6 +457,28 @@ function dbnLogLikelihood(
   return sessions.reduce((acc, s) => acc + Math.log(Math.max(dbnPosteriors(s, a, sat, gamma).likelihood, 1e-300)), 0)
 }
 
+/** What {@link dbnAlgorithm} writes. */
+export interface DbnChannels {
+  readonly logLikelihood: RealSteps
+  readonly continuation: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link dbnAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { dbnChannels } from 'omai-engine/learn'
+ * Object.keys(dbnChannels) // => ['logLikelihood', 'continuation', 'change']
+ * ```
+ */
+export const dbnChannels: ChannelTable<DbnChannels> = {
+  logLikelihood: stepChannels.real('log likelihood of the click log', 'higher'),
+  continuation: stepChannels.real('probability of going on after a result that did not satisfy'),
+  change: stepChannels.real('largest change of a parameter in the iteration, what the run stops on', 'lower'),
+}
+
 /**
  * EM for the dynamic Bayesian network click model as an {@link Algorithm}, one iteration per step. The E-step runs a
  * forward-backward pass over each session's chain of examination states (an examined item is clicked with its
@@ -448,7 +504,7 @@ export function dbnAlgorithm(
   sessions: readonly ClickSession[],
   nItems: number,
   options: { readonly tol?: number; readonly prior?: number } = {},
-): Algorithm<DbnState> {
+): Algorithm<DbnState, keyof DbnChannels> {
   if (sessions.length === 0) throw new OmaiError('value', 'dbn: needs sessions')
   const tol = options.tol ?? 1e-8
   const prior = options.prior ?? 1
@@ -457,10 +513,14 @@ export function dbnAlgorithm(
     config: { sessions: sessions.length, items: nItems } as Json,
     schema: channels({
       metrics: {
-        logLikelihood: { description: 'log likelihood of the click log', direction: 'higher', quantity: 'objective' },
-        continuation: { description: 'probability of going on after a result that did not satisfy' },
+        logLikelihood: {
+          description: dbnChannels.logLikelihood.description,
+          direction: 'higher',
+          quantity: 'objective',
+        },
+        continuation: { description: dbnChannels.continuation.description },
         change: {
-          description: 'largest change of a parameter in the iteration, what the run stops on',
+          description: dbnChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
@@ -522,7 +582,7 @@ export function dbnAlgorithm(
       }
     },
     done: (s) => (s.change < tol ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<DbnChannels> => ({
       metrics: { logLikelihood: s.logLikelihood, continuation: s.continuation, change: Math.min(s.change, 1e300) },
     }),
     serialise: (s) => ({ ...s, change: Math.min(s.change, 1e300) }) as unknown as Json,

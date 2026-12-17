@@ -13,15 +13,24 @@ import { foldIn, uniform } from '../random/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   contractSchema,
   defineContract,
   event,
   message,
+  type ObservationOf,
+  type RealSteps,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
 } from '../trace/index.ts'
 import { float } from './_shared.ts'
 
@@ -219,6 +228,42 @@ export const bottleneckContract: Contract<BottleneckState, BottleneckPath> = def
   }),
 })
 
+/** One record of the `solver/converged` channel. */
+export type Converged = { readonly iteration: number }
+
+/** What {@link informationBottleneckAlgorithm} writes. */
+export interface InformationBottleneckChannels {
+  readonly 'solver/beta': RealSteps
+  readonly 'solver/compression': RealSteps
+  readonly 'solver/relevance': RealSteps
+  readonly 'solver/objective': RealSteps
+  readonly 'solver/change': RealSteps
+  readonly 'solver/encoder': TensorSteps<'float64'>
+  readonly 'solver/converged': Stepped<readonly Converged[]>
+}
+
+/**
+ * The channels of {@link informationBottleneckAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { informationBottleneckChannels } from 'omai-engine/information'
+ * Object.keys(informationBottleneckChannels).length // => 7
+ * ```
+ */
+export const informationBottleneckChannels: ChannelTable<InformationBottleneckChannels> = {
+  'solver/beta': stepChannels.real(bottleneckContract['solver/beta'].description),
+  'solver/compression': stepChannels.real(bottleneckContract['solver/compression'].description, 'lower'),
+  'solver/relevance': stepChannels.real(bottleneckContract['solver/relevance'].description, 'higher'),
+  'solver/objective': stepChannels.real(bottleneckContract['solver/objective'].description, 'lower'),
+  'solver/change': stepChannels.real(bottleneckContract['solver/change'].description, 'lower'),
+  'solver/encoder': stepChannels.float64(bottleneckContract['solver/encoder'].description, 'x', 't'),
+  'solver/converged': stepChannel(
+    bottleneckContract['solver/converged'].description,
+    valueTypes.record({ iteration: valueTypes.integer() }),
+  ),
+}
+
 /**
  * Tishby's iterative information bottleneck at one beta, one self-consistent update per step:
  * q(t | x) is proportional to q(t) exp(-beta KL(p(y | x) || q(y | t))), then q(t) and q(y | t) are recomputed from it.
@@ -271,7 +316,7 @@ export function informationBottleneckAlgorithm(
       return state(next, change, s.iteration + 1)
     },
     done: (s) => (s.change <= tolerance ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<InformationBottleneckChannels> => ({
       metrics: {
         'solver/beta': beta,
         'solver/compression': s.compression,
@@ -336,6 +381,36 @@ export const bottleneckCurveContract: Contract<BottleneckCurveState, BottleneckC
   }),
   'curve/clusters': scalar({ description: 'the effective number of clusters, 2^I(X; T): 1 when T ignores X' }),
 })
+
+/** What {@link bottleneckCurveAlgorithm} writes. */
+export interface BottleneckCurveChannels {
+  readonly 'solver/beta': RealSteps
+  readonly 'solver/compression': RealSteps
+  readonly 'solver/relevance': RealSteps
+  readonly 'solver/iterations': CountSteps
+  readonly 'curve/clusters': RealSteps
+  readonly 'solver/encoder': TensorSteps<'float64'>
+  readonly 'curve/points': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link bottleneckCurveAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bottleneckCurveChannels } from 'omai-engine/information'
+ * Object.keys(bottleneckCurveChannels).length // => 7
+ * ```
+ */
+export const bottleneckCurveChannels: ChannelTable<BottleneckCurveChannels> = {
+  'solver/beta': stepChannels.real(bottleneckCurveContract['solver/beta'].description),
+  'solver/compression': stepChannels.real(bottleneckCurveContract['solver/compression'].description),
+  'solver/relevance': stepChannels.real(bottleneckCurveContract['solver/relevance'].description),
+  'solver/iterations': stepChannels.integer(bottleneckCurveContract['solver/iterations'].description),
+  'curve/clusters': stepChannels.real(bottleneckCurveContract['curve/clusters'].description),
+  'solver/encoder': stepChannels.float64(bottleneckCurveContract['solver/encoder'].description, 'x', 't'),
+  'curve/points': stepChannel(bottleneckCurveContract['curve/points'].description, valueTypes.float64(['betas', 2])),
+}
 
 /**
  * The information curve, one beta per step: for each beta in turn the bottleneck iteration is run to convergence from
@@ -407,7 +482,7 @@ export function bottleneckCurveAlgorithm(
     },
     done: (s) => (s.index >= betas.length ? 'completed' : undefined),
     reason: () => `every beta of the curve is solved (${betas.length})`,
-    observe: (s) => {
+    observe: (s): ObservationOf<BottleneckCurveChannels> => {
       const k = s.points.length / 2
       return {
         metrics: {
@@ -532,6 +607,38 @@ function mergeCost(m1: number, c1: readonly number[], m2: number, c2: readonly n
   return cost
 }
 
+/** One record of the `merge/pair` channel. */
+export type MergedPair = { readonly a: number; readonly b: number; readonly cost: number }
+
+/** What {@link agglomerativeBottleneckAlgorithm} writes. */
+export interface AgglomerativeBottleneckChannels {
+  readonly 'merge/cost': RealSteps
+  readonly 'clusters/count': CountSteps
+  readonly 'solver/compression': RealSteps
+  readonly 'solver/relevance': RealSteps
+  readonly 'merge/pair': Stepped<readonly MergedPair[]>
+}
+
+/**
+ * The channels of {@link agglomerativeBottleneckAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { agglomerativeBottleneckChannels } from 'omai-engine/information'
+ * Object.keys(agglomerativeBottleneckChannels).length // => 5
+ * ```
+ */
+export const agglomerativeBottleneckChannels: ChannelTable<AgglomerativeBottleneckChannels> = {
+  'merge/cost': stepChannels.real(agglomerativeContract['merge/cost'].description, 'lower'),
+  'clusters/count': stepChannels.integer(agglomerativeContract['clusters/count'].description),
+  'solver/compression': stepChannels.real(agglomerativeContract['solver/compression'].description),
+  'solver/relevance': stepChannels.real(agglomerativeContract['solver/relevance'].description),
+  'merge/pair': stepChannel(
+    agglomerativeContract['merge/pair'].description,
+    valueTypes.record({ a: valueTypes.integer(), b: valueTypes.integer(), cost: valueTypes.real() }),
+  ),
+}
+
 /**
  * The agglomerative information bottleneck (Slonim and Tishby), one merge per step: start with every value of X its own
  * cluster and repeatedly merge the pair whose merge costs least relevance, (p1 + p2) times the weighted Jensen-Shannon
@@ -594,7 +701,7 @@ export function agglomerativeBottleneckAlgorithm(joint: TensorLike): Algorithm<A
     },
     done: (s) => (s.clusters.length <= 1 ? 'completed' : undefined),
     reason: (_, t) => `every value is merged into one cluster (${t} merges)`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<AgglomerativeBottleneckChannels> => ({
       metrics: {
         'merge/cost': s.last?.cost ?? 0,
         'clusters/count': s.clusters.length,

@@ -37,7 +37,17 @@ import {
   transpose,
   type Value,
 } from '../../../tensor/index.ts'
-import { type Algorithm, channels, type StepContext, toleranceStop } from '../../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type StepContext,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+} from '../../../trace/index.ts'
 import { potentialEnergy } from '../../density.ts'
 import { definePosterior, type Posterior } from '../../posterior.ts'
 import type { Model } from '../../primitives.ts'
@@ -118,6 +128,30 @@ export function svgdTensorDirection(kernel: Kernel, particles: TensorLike, grads
   return sub(attraction, div(repulsion, n))
 }
 
+/** What {@link svgdProgramAlgorithm} writes. */
+export interface SvgdProgramChannels {
+  readonly logDensity: RealSteps
+  readonly bandwidth: RealSteps
+  readonly change: RealSteps
+  readonly particles: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link svgdProgramAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { svgdProgramChannels } from 'omai-engine/probprog/variational/engines'
+ * Object.keys(svgdProgramChannels) // => ['logDensity', 'bandwidth', 'change', 'particles']
+ * ```
+ */
+export const svgdProgramChannels: ChannelTable<SvgdProgramChannels> = {
+  logDensity: stepChannels.real('the mean log density of the particles', 'higher'),
+  bandwidth: stepChannels.real('the squared length scale of the kernel'),
+  change: stepChannels.real('the largest move of a coordinate in the step', 'lower'),
+  particles: stepChannels.float64('the particles, unconstrained', 'particles', 'dims'),
+}
+
 /**
  * Stein variational gradient descent on a program as an algorithm: the particles of the program's unconstrained latent space move
  * along the Stein direction each step. The run stops `converged` when no coordinate moves more than `tol`, and `diverged` when a
@@ -139,7 +173,10 @@ export function svgdTensorDirection(kernel: Kernel, particles: TensorLike, grads
  * runAlgorithm(svgdProgramAlgorithm(model, { particles: 8 }), { seed: 0, maxSteps: 5 }).steps // => 5
  * ```
  */
-export function svgdProgramAlgorithm(program: Model, options: SvgdProgramOptions = {}): Algorithm<SvgdState> {
+export function svgdProgramAlgorithm(
+  program: Model,
+  options: SvgdProgramOptions = {},
+): Algorithm<SvgdState, keyof SvgdProgramChannels> {
   const n = options.particles ?? 50
   const kernelName = options.kernel ?? 'rbf'
   const bandwidth = options.bandwidth ?? 'median'
@@ -167,11 +204,11 @@ export function svgdProgramAlgorithm(program: Model, options: SvgdProgramOptions
     config: { particles: n, kernel: kernelName, bandwidth, learningRate: rate, optimiser: optimiser.name, tol } as Json,
     schema: channels({
       metrics: {
-        logDensity: { description: 'the mean log density of the particles', direction: 'higher' },
-        bandwidth: { description: 'the squared length scale of the kernel' },
-        change: { description: 'the largest move of a coordinate in the step', direction: 'lower', quantity: 'change' },
+        logDensity: { description: svgdProgramChannels.logDensity.description, direction: 'higher' },
+        bandwidth: { description: svgdProgramChannels.bandwidth.description },
+        change: { description: svgdProgramChannels.change.description, direction: 'lower', quantity: 'change' },
       },
-      tensors: { particles: { role: 'state', description: 'the particles, unconstrained', shape: [n, D] } },
+      tensors: { particles: { role: 'state', description: svgdProgramChannels.particles.description, shape: [n, D] } },
     }),
     init: (key: Key) => {
       const particles = primalOf(uniform(key, [n, D], { low: -spread, high: spread })) as Tensor
@@ -209,7 +246,7 @@ export function svgdProgramAlgorithm(program: Model, options: SvgdProgramOptions
       status === 'converged'
         ? toleranceStop('the largest move of a particle fell below the tolerance', s.change, tol)
         : 'a particle or its log density is not finite',
-    observe: (s) => ({
+    observe: (s): ObservationOf<SvgdProgramChannels> => ({
       metrics: s.steps === 0 ? {} : { logDensity: s.meanLogDensity, bandwidth: s.bandwidth, change: s.change },
       tensors: { particles: { role: 'state' as const, value: s.particles, shape: [n, D] } },
     }),

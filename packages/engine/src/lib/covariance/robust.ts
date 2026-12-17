@@ -25,12 +25,17 @@ import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, item, type Tensor, type TensorLike, toArray } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
 } from '../trace/index.ts'
 import { covarianceChain, mahalanobisSteps } from './_chains.ts'
 import {
@@ -130,6 +135,30 @@ function oneCStep(m: MatrixView, s: CStepState, h: number): CStepState {
   return { support: rows, location, covariance, logdet: logdetOf(covariance), previous: s.logdet }
 }
 
+/** What {@link cStepAlgorithm} and {@link fastMcdAlgorithm} write. */
+export interface CStepChannels {
+  readonly logdet: RealSteps
+  readonly determinant: RealSteps
+  readonly change: RealSteps
+  readonly subset: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link cStepAlgorithm} and {@link fastMcdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cStepChannels } from 'omai-engine/covariance'
+ * Object.keys(cStepChannels) // => ['logdet', 'determinant', 'change', 'subset']
+ * ```
+ */
+export const cStepChannels: ChannelTable<CStepChannels> = {
+  logdet: stepChannels.real('log-determinant of the current h-subset covariance', 'lower'),
+  determinant: stepChannels.real('determinant of the current h-subset covariance', 'lower'),
+  change: stepChannels.real('the fall of the log-determinant in the step'),
+  subset: stepChannels.int32('row indices in the current h-subset', 'h'),
+}
+
 /**
  * The concentration steps of FastMCD (Rousseeuw and Van Driessen 1999; sklearn's `_c_step`) as a traced
  * {@link Algorithm}: each step keeps the `h` rows nearest (in Mahalanobis distance) to the current mean and
@@ -147,7 +176,10 @@ function oneCStep(m: MatrixView, s: CStepState, h: number): CStepState {
  * runAlgorithm(cStepAlgorithm(x, [0, 1, 2, 4]), { maxSteps: 10 }).state.support // => [0, 1, 2, 3]
  * ```
  */
-export function cStepAlgorithm(x: TensorLike | MatrixView, support: readonly number[]): Algorithm<CStepState> {
+export function cStepAlgorithm(
+  x: TensorLike | MatrixView,
+  support: readonly number[],
+): Algorithm<CStepState, keyof CStepChannels> {
   const m = toView(x, 'cStepAlgorithm')
   const h = support.length
   return {
@@ -156,15 +188,15 @@ export function cStepAlgorithm(x: TensorLike | MatrixView, support: readonly num
     schema: channels({
       metrics: {
         logdet: {
-          description: 'log-determinant of the current h-subset covariance',
+          description: cStepChannels.logdet.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        determinant: { description: 'determinant of the current h-subset covariance', direction: 'lower' },
-        change: { description: 'the fall of the log-determinant in the step', quantity: 'change' },
+        determinant: { description: cStepChannels.determinant.description, direction: 'lower' },
+        change: { description: cStepChannels.change.description, quantity: 'change' },
       },
       tensors: {
-        subset: { role: 'state', description: 'row indices in the current h-subset', shape: ['h'] },
+        subset: { role: 'state', description: cStepChannels.subset.description, shape: ['h'] },
       },
     }),
     init: () => {
@@ -175,7 +207,7 @@ export function cStepAlgorithm(x: TensorLike | MatrixView, support: readonly num
     step: (s) => oneCStep(m, s, h),
     done: (s) => stepsEnd(s),
     reason: (s, _t, status) => stepsReason(s, status),
-    observe: (s) => ({
+    observe: (s): ObservationOf<CStepChannels> => ({
       metrics: Number.isFinite(s.logdet) ? { logdet: s.logdet, determinant: Math.exp(s.logdet), ...fallOf(s) } : {},
       tensors: { subset: { role: 'state', value: s.support, shape: [h] } },
     }),
@@ -263,7 +295,10 @@ function reweightMcd(m: MatrixView, raw: CStepState): FastMcdState {
  * runAlgorithm(fastMcdAlgorithm(x, { nTrials: 5 }), { maxSteps: 10 }).state.support[6] // => false
  * ```
  */
-export function fastMcdAlgorithm(x: TensorLike, options: FastMcdOptions = {}): Algorithm<FastMcdState> {
+export function fastMcdAlgorithm(
+  x: TensorLike,
+  options: FastMcdOptions = {},
+): Algorithm<FastMcdState, keyof CStepChannels> {
   const m = matrixView(x, 'minCovDet', { minSamples: 3 })
   // scikit-learn: ceil((n + d + 1) / 2) by default, otherwise int(support_fraction * n).
   const hSize =
@@ -278,16 +313,16 @@ export function fastMcdAlgorithm(x: TensorLike, options: FastMcdOptions = {}): A
     config: { h: hSize, nTrials },
     schema: channels({
       metrics: {
-        determinant: { description: 'determinant of the current h-subset covariance', direction: 'lower' },
+        determinant: { description: cStepChannels.determinant.description, direction: 'lower' },
         logdet: {
-          description: 'log-determinant of the current h-subset covariance',
+          description: cStepChannels.logdet.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        change: { description: 'the fall of the log-determinant in the step', quantity: 'change' },
+        change: { description: cStepChannels.change.description, quantity: 'change' },
       },
       tensors: {
-        subset: { role: 'state', description: 'row indices in the current h-subset', shape: ['h'] },
+        subset: { role: 'state', description: cStepChannels.subset.description, shape: ['h'] },
       },
     }),
     init: (key: Key) => {
@@ -327,7 +362,7 @@ export function fastMcdAlgorithm(x: TensorLike, options: FastMcdOptions = {}): A
     },
     done: (s) => stepsEnd(s),
     reason: (s, _t, status) => stepsReason(s, status),
-    observe: (s) => ({
+    observe: (s): ObservationOf<CStepChannels> => ({
       metrics: Number.isFinite(s.logdet) ? { determinant: s.determinant, logdet: s.logdet, ...fallOf(s) } : {},
       tensors: { subset: { role: 'state', value: s.subset, shape: [hSize] } },
     }),

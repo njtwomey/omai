@@ -12,14 +12,14 @@ Manifold learning and embeddings: classical and metric or non-metric MDS (SMACOF
 - estimator `diffusionMap`: Diffusion map embedding. `src/lib/manifold/spectral.ts:165` `omai-engine/manifold`
 - estimator `isomap`: Isomap embedding from geodesic distances. `src/lib/manifold/isomap.ts:105` `omai-engine/manifold`
 - estimator `locallyLinearEmbedding`: Locally linear embedding. `src/lib/manifold/lle.ts:82` `omai-engine/manifold`
-- estimator `mds`: Metric and non-metric multidimensional scaling (SMACOF). `src/lib/manifold/mds.ts:298` `omai-engine/manifold`
-- estimator `pacmap`: PaCMAP two-dimensional embedding. `src/lib/manifold/pacmap.ts:393` `omai-engine/manifold`
-- estimator `selfOrganisingMap`: Self-organising map. `src/lib/manifold/som.ts:249` `omai-engine/manifold`
+- estimator `mds`: Metric and non-metric multidimensional scaling (SMACOF). `src/lib/manifold/mds.ts:357` `omai-engine/manifold`
+- estimator `pacmap`: PaCMAP two-dimensional embedding. `src/lib/manifold/pacmap.ts:429` `omai-engine/manifold`
+- estimator `selfOrganisingMap`: Self-organising map. `src/lib/manifold/som.ts:284` `omai-engine/manifold`
 - estimator `spectralEmbedding`: Laplacian eigenmaps. `src/lib/manifold/spectral.ts:54` `omai-engine/manifold`
-- estimator `trimap`: TriMap embedding from triplets. `src/lib/manifold/trimap.ts:398` `omai-engine/manifold`
-- estimator `tsne`: t-SNE embedding, one gradient step at a time. `src/lib/manifold/tsne.ts:672` `omai-engine/manifold`
-- estimator `umap`: UMAP embedding. `src/lib/manifold/umap.ts:356` `omai-engine/manifold`
+- estimator `trimap`: TriMap embedding from triplets. `src/lib/manifold/trimap.ts:435` `omai-engine/manifold`
+- estimator `tsne`: t-SNE embedding, one gradient step at a time. `src/lib/manifold/tsne.ts:705` `omai-engine/manifold`
+- estimator `umap`: UMAP embedding. `src/lib/manifold/umap.ts:387` `omai-engine/manifold`
 
-- algorithm `classicalMdsAlgorithm`: Classical multidimensional scaling. `src/lib/manifold/mds.ts:242` `omai-engine/manifold`
-- algorithm `smacofAlgorithm`: Metric MDS by SMACOF. `src/lib/manifold/mds.ts:150` `omai-engine/manifold`
-- algorithm `somAlgorithm`: Self-organising map. `src/lib/manifold/som.ts:65` `omai-engine/manifold`
+- algorithm `classicalMdsAlgorithm`: Classical multidimensional scaling. `src/lib/manifold/mds.ts:295` `omai-engine/manifold`
+- algorithm `smacofAlgorithm`: Metric MDS by SMACOF. `src/lib/manifold/mds.ts:183` `omai-engine/manifold`
+- algorithm `somAlgorithm`: Self-organising map. `src/lib/manifold/som.ts:100` `omai-engine/manifold`

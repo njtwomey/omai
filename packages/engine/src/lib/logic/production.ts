@@ -10,7 +10,20 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 import { parseTerm } from './parse.ts'
 import { type Term, termEquals, termToString } from './terms.ts'
 import { applySubstitution, matchTerm, type Substitution } from './unify.ts'
@@ -262,15 +275,55 @@ export interface ProductionOptions {
   readonly maxFirings?: number
 }
 
+/** One record of the `fire` channel. */
+export type Firing = {
+  readonly rule: string
+  readonly bindings: Readonly<Record<string, string>>
+  readonly added: readonly string[]
+  readonly removed: readonly string[]
+}
+
+/** What {@link productionSystemAlgorithm} writes. */
+export interface ProductionSystemChannels {
+  readonly matched: RealSteps
+  readonly facts: CountSteps
+  readonly fired: CountSteps
+  readonly fire: Stepped<readonly Firing[]>
+}
+
+/**
+ * The channels of {@link productionSystemAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { productionSystemChannels } from 'omai-engine/logic'
+ * Object.keys(productionSystemChannels) // => ['matched', 'facts', 'fired', 'fire']
+ * ```
+ */
+export const productionSystemChannels: ChannelTable<ProductionSystemChannels> = {
+  matched: stepChannels.real('activations in the conflict set before firing'),
+  facts: stepChannels.integer('facts in working memory'),
+  fired: stepChannels.integer('rules fired so far'),
+  fire: stepChannel(
+    'the rule fired with its bindings',
+    valueTypes.record({
+      rule: valueTypes.text(),
+      bindings: valueTypes.map(valueTypes.text()),
+      added: valueTypes.list(valueTypes.text()),
+      removed: valueTypes.list(valueTypes.text()),
+    }),
+  ),
+}
+
 const PRODUCTION_SCHEMA: TraceSchema = channels({
   metrics: {
-    matched: { description: 'activations in the conflict set before firing' },
-    facts: { description: 'facts in working memory' },
-    fired: { description: 'rules fired so far' },
+    matched: { description: productionSystemChannels.matched.description },
+    facts: { description: productionSystemChannels.facts.description },
+    fired: { description: productionSystemChannels.fired.description },
   },
   messages: {
     fire: {
-      description: 'the rule fired with its bindings',
+      description: productionSystemChannels.fire.description,
       payload: { rule: 'name', bindings: 'variable bindings', added: 'facts added', removed: 'facts removed' },
     },
   },
@@ -342,7 +395,7 @@ export function productionSystemAlgorithm(
   rules: readonly ProductionRule[],
   facts: readonly string[],
   options: ProductionOptions = {},
-): Algorithm<ProductionState> {
+): Algorithm<ProductionState, keyof ProductionSystemChannels> {
   const strategy = options.strategy ?? 'recency'
   const maxFirings = options.maxFirings ?? 1000
   const matcher = options.matcher ?? 'rete'

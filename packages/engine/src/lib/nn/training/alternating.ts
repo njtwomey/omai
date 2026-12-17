@@ -48,18 +48,22 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
   type MetricChannel,
   onlyWhen,
+  type RealSteps,
   type ScalarSource,
   type StepContext,
   scalar,
   stateFromJson,
   stateToJson,
   stepChannel,
+  stepChannels,
+  type TensorSteps,
   type TraceSchema,
   tensor as tensorSource,
   valueTypes,
@@ -125,6 +129,54 @@ export interface AlternatingOptions<B, N extends string, K extends string> {
   readonly rounds: number
   /** Extra tracks computed from the state after each round. */
   readonly extra?: (state: AlternatingState, ctx: StepContext<AlternatingPath<N> | K>) => void
+}
+
+/** What {@link ganAlgorithm} writes. */
+export interface GanChannels {
+  readonly 'player/discriminator/loss': RealSteps
+  readonly 'player/discriminator/gradNorm': RealSteps
+  readonly 'discriminator.loss': RealSteps
+  readonly 'player/generator/loss': RealSteps
+  readonly 'player/generator/gradNorm': RealSteps
+  readonly 'generator.loss': RealSteps
+  readonly 'schedule/round': RealSteps
+  readonly 'gan/discriminatorAccuracy': RealSteps
+  readonly 'gan/wasserstein': RealSteps
+  readonly 'gan/penalty': RealSteps
+  readonly 'gan/r1': RealSteps
+  readonly 'gan/r2': RealSteps
+  readonly 'gan/samples': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link ganAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ganChannels } from 'omai-engine/nn/training'
+ * Object.keys(ganChannels).length // => 13
+ * ```
+ */
+export const ganChannels: ChannelTable<GanChannels> = {
+  'player/discriminator/loss': stepChannels.real(
+    'the discriminator’s (critic’s) loss at its last update, penalty included',
+  ),
+  'player/discriminator/gradNorm': stepChannels.real('the norm of the discriminator’s gradient'),
+  'discriminator.loss': stepChannels.real('the loss of player discriminator, as the run observes it', 'lower'),
+  'player/generator/loss': stepChannels.real('the generator’s loss at its last update'),
+  'player/generator/gradNorm': stepChannels.real('the norm of the generator’s gradient'),
+  'generator.loss': stepChannels.real('the loss of player generator, as the run observes it', 'lower'),
+  'schedule/round': stepChannels.real('rounds completed'),
+  'gan/discriminatorAccuracy': stepChannels.real('the discriminator’s accuracy on a fresh real and generated batch'),
+  'gan/wasserstein': stepChannels.real('the critic’s estimate of the Wasserstein distance, E D(real) - E D(fake)'),
+  'gan/penalty': stepChannels.real('the gradient penalty (weight included) on a fresh batch'),
+  'gan/r1': stepChannels.real('the R1 penalty (gamma / 2) E |grad D(x)|^2 on a fresh batch of real samples'),
+  'gan/r2': stepChannels.real('the R2 penalty (gamma / 2) E |grad D(x)|^2 on a fresh batch of generated samples'),
+  'gan/samples': stepChannels.float64(
+    'generated samples from a fixed noise batch (a conditional GAN: row i has class i mod classes)',
+    'n',
+    '...',
+  ),
 }
 
 /**
@@ -263,7 +315,7 @@ export function alternatingAlgorithm<B, N extends string, K extends string = nev
               [`${n}.loss`, { description: `the loss of player ${n}, as the run observes it`, direction: 'lower' }],
             ]),
         ),
-        'schedule/round': { description: 'rounds completed' },
+        'schedule/round': { description: ganChannels['schedule/round'].description },
       },
     }),
     serialise: (s) => stateToJson(s),
@@ -297,18 +349,18 @@ const penaltyTrack = (description: string, when: string): ScalarSource =>
 
 /** What a GAN run logs. */
 export const ganContract: Contract<AlternatingState, GanRunPath> = defineContract({
-  'player/generator/loss': scalar({ description: 'the generator’s loss at its last update' }),
-  'player/generator/gradNorm': scalar({ description: 'the norm of the generator’s gradient' }),
+  'player/generator/loss': scalar({ description: ganChannels['player/generator/loss'].description }),
+  'player/generator/gradNorm': scalar({ description: ganChannels['player/generator/gradNorm'].description }),
   'player/discriminator/loss': scalar({
-    description: 'the discriminator’s (critic’s) loss at its last update, penalty included',
+    description: ganChannels['player/discriminator/loss'].description,
   }),
-  'player/discriminator/gradNorm': scalar({ description: 'the norm of the discriminator’s gradient' }),
-  'schedule/round': scalar({ description: 'rounds completed' }),
+  'player/discriminator/gradNorm': scalar({ description: ganChannels['player/discriminator/gradNorm'].description }),
+  'schedule/round': scalar({ description: ganChannels['schedule/round'].description }),
   'gan/discriminatorAccuracy': scalar({
-    description: 'the discriminator’s accuracy on a fresh real and generated batch',
+    description: ganChannels['gan/discriminatorAccuracy'].description,
   }),
   'gan/wasserstein': scalar({
-    description: 'the critic’s estimate of the Wasserstein distance, E D(real) - E D(fake)',
+    description: ganChannels['gan/wasserstein'].description,
   }),
   'gan/penalty': penaltyTrack('the gradient penalty (weight included) on a fresh batch', 'the gradient penalty is on'),
   'gan/r1': penaltyTrack(
@@ -321,7 +373,7 @@ export const ganContract: Contract<AlternatingState, GanRunPath> = defineContrac
   ),
   'gan/samples': tensorSource({
     role: 'state',
-    description: 'generated samples from a fixed noise batch (a conditional GAN: row i has class i mod classes)',
+    description: ganChannels['gan/samples'].description,
     shape: ['n', '...'],
   }),
 })
@@ -436,7 +488,7 @@ const firstColumn = (out: Value): Value => reshape(sliceAxis(out, 1, 0, 1), [-1]
  * }).name // => 'gan'
  * ```
  */
-export function ganAlgorithm(options: GanOptions): Algorithm<AlternatingState, GanRunPath> {
+export function ganAlgorithm(options: GanOptions): Algorithm<AlternatingState, keyof GanChannels> {
   const objective = options.objective ?? 'wasserstein'
   const wasserstein = objective === 'wasserstein'
   const nCritic = options.nCritic ?? (wasserstein ? 5 : 1)

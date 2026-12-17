@@ -6,7 +6,17 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { hashPair, itemKey, type SketchItem, type SketchSeed, seedOf } from './hashing.ts'
 
 /** Configuration of {@link hyperLogLog}. */
@@ -227,6 +237,30 @@ export interface HyperLogLogAlgorithmOptions extends HyperLogLogOptions {
   readonly estimator?: HyperLogLogEstimator
 }
 
+/** What {@link hyperLogLogAlgorithm} writes. */
+export interface HyperLogLogChannels {
+  readonly estimate: RealSteps
+  readonly trueCardinality: RealSteps
+  readonly relativeError: RealSteps
+  readonly registers: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link hyperLogLogAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { hyperLogLogChannels } from 'omai-engine/sketches'
+ * Object.keys(hyperLogLogChannels) // => ['estimate', 'trueCardinality', 'relativeError', 'registers']
+ * ```
+ */
+export const hyperLogLogChannels: ChannelTable<HyperLogLogChannels> = {
+  estimate: stepChannels.real('the estimated number of distinct items'),
+  trueCardinality: stepChannels.real('the exact number of distinct items so far'),
+  relativeError: stepChannels.real('|estimate - true| / max(1, true)', 'lower'),
+  registers: stepChannels.int32('the 2^p registers', 'registers'),
+}
+
 /**
  * HyperLogLog over a stream as an algorithm, one item per step, logging the estimate, the exact distinct count kept
  * beside it and the relative error (which should stay within a few multiples of `1.04 / sqrt(m)`).
@@ -243,7 +277,9 @@ export interface HyperLogLogAlgorithmOptions extends HyperLogLogOptions {
  * res.state.trueCardinality // => 4
  * ```
  */
-export function hyperLogLogAlgorithm(options: HyperLogLogAlgorithmOptions): Algorithm<HyperLogLogState> {
+export function hyperLogLogAlgorithm(
+  options: HyperLogLogAlgorithmOptions,
+): Algorithm<HyperLogLogState, keyof HyperLogLogChannels> {
   const precision = resolvePrecision(options.precision, 'hyperLogLogAlgorithm')
   const seed = seedOf(options.seed)
   const estimator = options.estimator ?? 'improved'
@@ -270,11 +306,13 @@ export function hyperLogLogAlgorithm(options: HyperLogLogAlgorithmOptions): Algo
     config: { precision, seed, estimator, items: items.length },
     schema: channels({
       metrics: {
-        estimate: { description: 'the estimated number of distinct items' },
-        trueCardinality: { description: 'the exact number of distinct items so far' },
-        relativeError: { description: '|estimate - true| / max(1, true)', direction: 'lower' },
+        estimate: { description: hyperLogLogChannels.estimate.description },
+        trueCardinality: { description: hyperLogLogChannels.trueCardinality.description },
+        relativeError: { description: hyperLogLogChannels.relativeError.description, direction: 'lower' },
       },
-      tensors: { registers: { role: 'state', description: 'the 2^p registers', shape: [1 << precision] } },
+      tensors: {
+        registers: { role: 'state', description: hyperLogLogChannels.registers.description, shape: [1 << precision] },
+      },
     }),
     init: () => report(new Uint8Array(1 << precision), 0),
     step: (s) => {
@@ -287,7 +325,7 @@ export function hyperLogLogAlgorithm(options: HyperLogLogAlgorithmOptions): Algo
     },
     done: (s) => (s.seen >= items.length ? 'completed' : undefined),
     reason: () => `every item of the stream has been counted (${items.length})`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<HyperLogLogChannels> => ({
       metrics: { estimate: s.estimate, trueCardinality: s.trueCardinality, relativeError: s.relativeError },
       tensors: { registers: { role: 'state', value: s.registers } },
     }),

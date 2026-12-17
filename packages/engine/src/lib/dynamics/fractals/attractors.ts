@@ -10,12 +10,17 @@ import { OmaiError } from '../../base/index.ts'
 import { tensor, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   contractSchema,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
 } from '../../trace/index.ts'
 import { positiveInt } from '../automata/_core.ts'
@@ -58,6 +63,26 @@ export const mapCloudContract: Contract<MapCloudState, MapCloudPath> = defineCon
   'points/cloud': tensorSource({ role: 'state', shape: ['n', 'dimension'], description: 'the iterates so far' }),
   'points/count': scalar({ description: 'iterates generated' }),
 })
+
+/** What {@link mapCloud} writes. */
+export interface MapCloudChannels {
+  readonly 'points/count': RealSteps
+  readonly 'points/cloud': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link mapCloud}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mapCloudChannels } from 'omai-engine/dynamics/fractals'
+ * Object.keys(mapCloudChannels) // => ['points/count', 'points/cloud']
+ * ```
+ */
+export const mapCloudChannels: ChannelTable<MapCloudChannels> = {
+  'points/count': stepChannels.real(mapCloudContract['points/count'].description),
+  'points/cloud': stepChannels.float64(mapCloudContract['points/cloud'].description, 'n', 'dimension'),
+}
 
 /**
  * The orbit of a map as an accumulating cloud, as a traced algorithm: each step iterates the map `batch` times and
@@ -114,7 +139,7 @@ export function mapCloud(map: IteratedMap, options: MapCloudOptions = {}): Algor
       return { point: x, cloud, generated: s.generated + batch, diverged }
     },
     done: (s) => (s.diverged ? 'diverged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<MapCloudChannels> => ({
       metrics: { 'points/count': s.generated },
       tensors: { 'points/cloud': { role: 'state', value: s.cloud, shape: [s.cloud.length / d, d] } },
     }),

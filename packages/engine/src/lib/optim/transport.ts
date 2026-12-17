@@ -21,10 +21,15 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { flatOf } from './_vector.ts'
@@ -178,6 +183,31 @@ function emdCost(p: Problem, flow: Float64Array): number {
   return s
 }
 
+/** What {@link emdAlgorithm} writes. */
+export interface EmdChannels {
+  readonly cost: RealSteps
+  readonly reducedCost: RealSteps
+  readonly optimality: RealSteps
+}
+
+/**
+ * The channels of {@link emdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { emdChannels } from 'omai-engine/optim'
+ * Object.keys(emdChannels) // => ['cost', 'reducedCost', 'optimality']
+ * ```
+ */
+export const emdChannels: ChannelTable<EmdChannels> = {
+  cost: stepChannels.real('transport cost of the current basic solution', 'lower'),
+  reducedCost: stepChannels.real('reduced cost of the entering cell'),
+  optimality: stepChannels.real(
+    'how negative the most negative reduced cost is: zero when the plan is optimal',
+    'lower',
+  ),
+}
+
 /**
  * Exact optimal transport between histograms by the transportation simplex (the u-v method), as a traced algorithm:
  * a north-west-corner start, potentials on the basis tree, the most negative reduced cost entering (Bland's rule after
@@ -195,7 +225,7 @@ function emdCost(p: Problem, flow: Float64Array): number {
  * emdAlgorithm([0.5, 0.5], [0.5, 0.5], [[0, 1], [1, 0]]).name // => 'emd'
  * ```
  */
-export function emdAlgorithm(a: TensorLike, b: TensorLike, cost: TensorLike): Algorithm<EmdState> {
+export function emdAlgorithm(a: TensorLike, b: TensorLike, cost: TensorLike): Algorithm<EmdState, keyof EmdChannels> {
   const p = problem(a, b, cost, 'emd')
   // The potentials are found by walking the basis tree, which does not end over a cost that is not a number.
   if (!p.m.every(Number.isFinite)) throw new OmaiError('value', 'emd: the cost must be finite')
@@ -240,13 +270,13 @@ export function emdAlgorithm(a: TensorLike, b: TensorLike, cost: TensorLike): Al
     schema: channels({
       metrics: {
         cost: {
-          description: 'transport cost of the current basic solution',
+          description: emdChannels.cost.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        reducedCost: { description: 'reduced cost of the entering cell' },
+        reducedCost: { description: emdChannels.reducedCost.description },
         optimality: {
-          description: 'how negative the most negative reduced cost is: zero when the plan is optimal',
+          description: emdChannels.optimality.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
@@ -287,7 +317,7 @@ export function emdAlgorithm(a: TensorLike, b: TensorLike, cost: TensorLike): Al
     done: (s) => (s.optimal ? 'converged' : undefined),
     reason: (_s, _t, status) =>
       status === 'converged' ? 'no cell has a negative reduced cost: the plan is optimal' : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<EmdChannels> => ({
       metrics: { cost: s.cost, reducedCost: s.reducedCost, optimality: Math.max(0, -s.reducedCost) },
     }),
   }
@@ -406,6 +436,28 @@ function softUpdate(
   return out
 }
 
+/** What {@link sinkhornAlgorithm} writes. */
+export interface SinkhornChannels {
+  readonly marginalError: RealSteps
+  readonly f: TensorSteps<'float64'>
+  readonly g: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link sinkhornAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { sinkhornChannels } from 'omai-engine/optim'
+ * Object.keys(sinkhornChannels) // => ['marginalError', 'f', 'g']
+ * ```
+ */
+export const sinkhornChannels: ChannelTable<SinkhornChannels> = {
+  marginalError: stepChannels.real('|P^T 1 - b|_2', 'lower'),
+  f: stepChannels.float64('source potential', 'n'),
+  g: stepChannels.float64('target potential', 'k'),
+}
+
 /**
  * Entropic optimal transport by Sinkhorn's iterations (Cuturi 2013), in the log domain by default, as a traced
  * algorithm recording the marginal violation: g = reg (log b - LSE_i((f_i - M_ij) / reg)), then the same for f.
@@ -429,7 +481,7 @@ export function sinkhornAlgorithm(
   cost: TensorLike,
   reg: number,
   options: SinkhornOptions = {},
-): Algorithm<SinkhornState> {
+): Algorithm<SinkhornState, keyof SinkhornChannels> {
   if (!(reg > 0)) throw new OmaiError('value', `sinkhorn: reg must be positive, got ${reg}`)
   const p = problem(a, b, cost, 'sinkhorn')
   const method = options.method ?? 'log'
@@ -439,10 +491,16 @@ export function sinkhornAlgorithm(
     name: 'sinkhorn',
     config: { reg, method, tol } as Json,
     schema: channels({
-      metrics: { marginalError: { description: '|P^T 1 - b|_2', direction: 'lower', quantity: 'stationarity' } },
+      metrics: {
+        marginalError: {
+          description: sinkhornChannels.marginalError.description,
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
+      },
       tensors: {
-        f: { role: 'state', description: 'source potential', shape: ['n'] },
-        g: { role: 'state', description: 'target potential', shape: ['k'] },
+        f: { role: 'state', description: sinkhornChannels.f.description, shape: ['n'] },
+        g: { role: 'state', description: sinkhornChannels.g.description, shape: ['k'] },
       },
     }),
     init: () => ({ f: new Float64Array(p.n), g: new Float64Array(p.k), marginalError: Infinity }),
@@ -475,7 +533,7 @@ export function sinkhornAlgorithm(
     done: (s) => (s.marginalError <= tol ? 'converged' : Number.isNaN(s.marginalError) ? 'diverged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('marginal error below tolerance', s.marginalError, tol) : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<SinkhornChannels> => ({
       metrics: { marginalError: s.marginalError },
       tensors: { f: { role: 'state', value: s.f }, g: { role: 'state', value: s.g } },
     }),
@@ -598,6 +656,28 @@ export interface UnbalancedOptions extends SinkhornOptions {
   readonly reference?: 'product' | 'uniform'
 }
 
+/** What {@link sinkhornUnbalancedAlgorithm} writes. */
+export interface SinkhornUnbalancedChannels {
+  readonly marginalError: RealSteps
+  readonly f: TensorSteps<'float64'>
+  readonly g: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link sinkhornUnbalancedAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { sinkhornUnbalancedChannels } from 'omai-engine/optim'
+ * Object.keys(sinkhornUnbalancedChannels) // => ['marginalError', 'f', 'g']
+ * ```
+ */
+export const sinkhornUnbalancedChannels: ChannelTable<SinkhornUnbalancedChannels> = {
+  marginalError: stepChannels.real('relative change of the scalings', 'lower'),
+  f: stepChannels.float64('source potential', 'n'),
+  g: stepChannels.float64('target potential', 'k'),
+}
+
 /**
  * Unbalanced entropic optimal transport (Chizat et al. 2018; POT's ot.unbalanced.sinkhorn_unbalanced): the marginal
  * constraints are relaxed to KL penalties, min_P sum P M + reg KL(P | ref) + regM (KL(P 1 | a) + KL(P^T 1 | b)), by
@@ -626,7 +706,7 @@ export function sinkhornUnbalancedAlgorithm(
   reg: number,
   regM: number,
   options: UnbalancedOptions = {},
-): Algorithm<SinkhornState> {
+): Algorithm<SinkhornState, keyof SinkhornUnbalancedChannels> {
   const p = problem(a, b, cost, 'sinkhornUnbalanced', false)
   const fi = Number.isFinite(regM) ? regM / (regM + reg) : 1
   const tol = options.tol ?? 1e-9
@@ -654,11 +734,15 @@ export function sinkhornUnbalancedAlgorithm(
     config: { reg, regM, tol, reference: options.reference ?? 'product' } as Json,
     schema: channels({
       metrics: {
-        marginalError: { description: 'relative change of the scalings', direction: 'lower', quantity: 'change' },
+        marginalError: {
+          description: sinkhornUnbalancedChannels.marginalError.description,
+          direction: 'lower',
+          quantity: 'change',
+        },
       },
       tensors: {
-        f: { role: 'state', description: 'source potential', shape: ['n'] },
-        g: { role: 'state', description: 'target potential', shape: ['k'] },
+        f: { role: 'state', description: sinkhornUnbalancedChannels.f.description, shape: ['n'] },
+        g: { role: 'state', description: sinkhornUnbalancedChannels.g.description, shape: ['k'] },
       },
     }),
     init: () => ({ f: new Float64Array(p.n), g: new Float64Array(p.k), marginalError: Infinity }),
@@ -672,7 +756,7 @@ export function sinkhornUnbalancedAlgorithm(
       status === 'converged'
         ? toleranceStop('relative change of the scalings below tolerance', s.marginalError, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<SinkhornUnbalancedChannels> => ({
       metrics: { marginalError: s.marginalError },
       tensors: { f: { role: 'state', value: s.f }, g: { role: 'state', value: s.g } },
     }),

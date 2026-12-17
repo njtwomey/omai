@@ -8,7 +8,17 @@
 
 import { OmaiError } from '../base/index.ts'
 import { dict, knobOption, type OptionTable, optionTable } from '../space/index.ts'
-import { type Algorithm, type Contract, defineContract, scalar, tensor } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type Contract,
+  type CountSteps,
+  defineContract,
+  scalar,
+  stepChannels,
+  type TensorSteps,
+  tensor,
+} from '../trace/index.ts'
 import { codec, loggedSchema } from './_run.ts'
 import type { Graph } from './graph.ts'
 
@@ -131,6 +141,36 @@ function nextUnseen(s: ComponentSearchState, from: number, n: number): number {
   let r = from
   while (r < n && s.discovery[r] !== -1) r++
   return r
+}
+
+/** What {@link tarjanAlgorithm} and {@link kosarajuAlgorithm} write. */
+export interface ComponentSearchChannels {
+  readonly 'dfs/node': CountSteps
+  readonly 'dfs/phase': CountSteps
+  readonly 'dfs/count': CountSteps
+  readonly 'dfs/discover': TensorSteps<'int32'>
+  readonly 'dfs/low': TensorSteps<'int32'>
+  readonly 'dfs/component': TensorSteps<'int32'>
+  readonly 'dfs/stack': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link tarjanAlgorithm} and {@link kosarajuAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { componentSearchChannels } from 'omai-engine/graph'
+ * Object.keys(componentSearchChannels).length // => 7
+ * ```
+ */
+export const componentSearchChannels: ChannelTable<ComponentSearchChannels> = {
+  'dfs/node': stepChannels.integer(dfsContract['dfs/node'].description),
+  'dfs/phase': stepChannels.integer(dfsContract['dfs/phase'].description),
+  'dfs/count': stepChannels.integer(dfsContract['dfs/count'].description),
+  'dfs/discover': stepChannels.int32(dfsContract['dfs/discover'].description, 'nodes'),
+  'dfs/low': stepChannels.int32(dfsContract['dfs/low'].description, 'nodes'),
+  'dfs/component': stepChannels.int32(dfsContract['dfs/component'].description, 'nodes'),
+  'dfs/stack': stepChannels.int32(dfsContract['dfs/stack'].description, 'stack'),
 }
 
 /**
@@ -371,6 +411,36 @@ export interface BiconnectivityState {
   readonly root: number
   /** The node the last step acted on. */
   readonly node: number
+}
+
+/** What {@link biconnectivityAlgorithm} writes. */
+export interface BiconnectivityChannels {
+  readonly 'dfs/node': CountSteps
+  readonly 'dfs/count': CountSteps
+  readonly 'dfs/bridges': CountSteps
+  readonly 'dfs/discover': TensorSteps<'int32'>
+  readonly 'dfs/low': TensorSteps<'int32'>
+  readonly 'dfs/cut': TensorSteps<'int32'>
+  readonly 'dfs/stack': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link biconnectivityAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { biconnectivityChannels } from 'omai-engine/graph'
+ * Object.keys(biconnectivityChannels).length // => 7
+ * ```
+ */
+export const biconnectivityChannels: ChannelTable<BiconnectivityChannels> = {
+  'dfs/node': stepChannels.integer(dfsContract['dfs/node'].description),
+  'dfs/count': stepChannels.integer(dfsContract['dfs/count'].description),
+  'dfs/bridges': stepChannels.integer(dfsContract['dfs/bridges'].description),
+  'dfs/discover': stepChannels.int32(dfsContract['dfs/discover'].description, 'nodes'),
+  'dfs/low': stepChannels.int32(dfsContract['dfs/low'].description, 'nodes'),
+  'dfs/cut': stepChannels.int32(dfsContract['dfs/cut'].description, 'nodes'),
+  'dfs/stack': stepChannels.int32(dfsContract['dfs/stack'].description, 'stack'),
 }
 
 /**

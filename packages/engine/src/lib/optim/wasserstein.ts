@@ -32,10 +32,15 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { flatOf } from './_vector.ts'
@@ -204,6 +209,26 @@ export interface BarycenterState {
   readonly spread: number
 }
 
+/** What {@link sinkhornBarycenterAlgorithm} writes. */
+export interface SinkhornBarycenterChannels {
+  readonly spread: RealSteps
+  readonly barycenter: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link sinkhornBarycenterAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { sinkhornBarycenterChannels } from 'omai-engine/optim'
+ * Object.keys(sinkhornBarycenterChannels) // => ['spread', 'barycenter']
+ * ```
+ */
+export const sinkhornBarycenterChannels: ChannelTable<SinkhornBarycenterChannels> = {
+  spread: stepChannels.real('sum over the support of the std of the inputs’ marginals'),
+  barycenter: stepChannels.float64('current barycentre', 'n'),
+}
+
 /**
  * Fixed-support entropic Wasserstein barycentre by iterative Bregman projections (Benamou et al. 2015; POT's
  * ot.bregman.barycenter), in the log domain, as a traced algorithm recording the spread of the per-input marginals.
@@ -226,7 +251,7 @@ export function sinkhornBarycenterAlgorithm(
   cost: TensorLike,
   reg: number,
   options: BarycenterOptions = {},
-): Algorithm<BarycenterState> {
+): Algorithm<BarycenterState, keyof SinkhornBarycenterChannels> {
   const A = primalOf(promoteFloat(histograms)[0] as Value) as Tensor
   const M = primalOf(promoteFloat(cost)[0] as Value) as Tensor
   const n = A.shape[0] ?? 0
@@ -271,8 +296,10 @@ export function sinkhornBarycenterAlgorithm(
     name: 'sinkhornBarycenter',
     config: { reg, tol, weights: Array.from(w) } as Json,
     schema: channels({
-      metrics: { spread: { description: 'sum over the support of the std of the inputs’ marginals' } },
-      tensors: { barycenter: { role: 'output', description: 'current barycentre', shape: ['n'] } },
+      metrics: { spread: { description: sinkhornBarycenterChannels.spread.description } },
+      tensors: {
+        barycenter: { role: 'output', description: sinkhornBarycenterChannels.barycenter.description, shape: ['n'] },
+      },
     }),
     init: () => {
       const logU = new Float64Array(n * N)
@@ -292,7 +319,7 @@ export function sinkhornBarycenterAlgorithm(
     done: (s) => (s.spread <= tol ? 'converged' : Number.isNaN(s.spread) ? 'diverged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('spread of the marginals below tolerance', s.spread, tol) : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<SinkhornBarycenterChannels> => ({
       metrics: { spread: s.spread },
       tensors: { barycenter: { role: 'output', value: barycentreOf(s, w, n, N) } },
     }),
@@ -372,6 +399,26 @@ export interface FreeSupportState {
   readonly displacement: number
 }
 
+/** What {@link freeSupportBarycenterAlgorithm} writes. */
+export interface FreeSupportBarycenterChannels {
+  readonly displacement: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link freeSupportBarycenterAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { freeSupportBarycenterChannels } from 'omai-engine/optim'
+ * Object.keys(freeSupportBarycenterChannels) // => ['displacement', 'x']
+ * ```
+ */
+export const freeSupportBarycenterChannels: ChannelTable<FreeSupportBarycenterChannels> = {
+  displacement: stepChannels.real('squared displacement of the support', 'lower'),
+  x: stepChannels.float64('barycentre support', 'k', 'd'),
+}
+
 /**
  * The free-support Wasserstein barycentre (Cuturi and Doucet 2014; POT's ot.lp.free_support_barycenter) as a traced
  * algorithm: with the barycentre's weights fixed, alternately solve exact transport from the current support to each
@@ -395,7 +442,7 @@ export function freeSupportBarycenterAlgorithm(
   masses: readonly TensorLike[],
   init: TensorLike,
   options: FreeSupportOptions = {},
-): Algorithm<FreeSupportState> {
+): Algorithm<FreeSupportState, keyof FreeSupportBarycenterChannels> {
   const X0 = primalOf(promoteFloat(init)[0] as Value) as Tensor
   const k = X0.shape[0] ?? 0
   const d = X0.shape[1] ?? 0
@@ -415,8 +462,10 @@ export function freeSupportBarycenterAlgorithm(
     name: 'freeSupportBarycenter',
     config: { k, d, inputs: N, tol } as Json,
     schema: channels({
-      metrics: { displacement: { description: 'squared displacement of the support', direction: 'lower' } },
-      tensors: { x: { role: 'param', description: 'barycentre support', shape: ['k', 'd'] } },
+      metrics: {
+        displacement: { description: freeSupportBarycenterChannels.displacement.description, direction: 'lower' },
+      },
+      tensors: { x: { role: 'param', description: freeSupportBarycenterChannels.x.description, shape: ['k', 'd'] } },
     }),
     init: () => ({ x: Float64Array.from(X0.data), displacement: Infinity }),
     step: (s) => {
@@ -445,7 +494,7 @@ export function freeSupportBarycenterAlgorithm(
     done: (s) => (Number.isNaN(s.displacement) ? 'diverged' : s.displacement <= tol ? 'converged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('support displacement below tolerance', s.displacement, tol) : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<FreeSupportBarycenterChannels> => ({
       metrics: { displacement: s.displacement },
       tensors: { x: { role: 'param', value: s.x, shape: [k, d] } },
     }),

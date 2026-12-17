@@ -19,7 +19,15 @@ import {
 } from '../optim/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
-import { type Contract, defineContract, defineMethod, derived, Log, type Method } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  defineContract,
+  defineMethod,
+  derived,
+  Log,
+  type Method,
+} from '../trace/index.ts'
 
 /** The configuration of {@link convolutionalDictionaryMethod}. */
 export interface ConvolutionalDictionaryConfig {
@@ -180,7 +188,8 @@ export const convolutionalDictionaryMethod: Method<
     filterSteps: int(1, 400, { default: 60, label: 'filter steps per round' }),
     initialisation: choice(['energy', 'random'], { default: 'energy', label: 'initial filters' }),
   }),
-  make: (config, key) => {
+  // Widened: the contract adds paths of its own beside the algorithm's.
+  make: (config, key): Algorithm<ConvolutionalDictionaryState> => {
     const p = convolutionalDictionaryProblem(config, key)
     return convolutionalDictionaryLearningAlgorithm(p.signal, p.options)
   },

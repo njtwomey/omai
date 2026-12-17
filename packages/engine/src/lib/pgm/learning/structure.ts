@@ -8,17 +8,26 @@ import { type Json, OmaiError } from '../../base/index.ts'
 import { dict, type OptionTable, optionTable } from '../../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
+  type Stepped,
   scalar,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   type TracePolicy,
   type Tracer,
   type TraceTarget,
   tensor,
   traceTarget,
+  valueTypes,
   withContract,
 } from '../../trace/index.ts'
 import { type Dag, type DirectedModel, dag } from '../graphs.ts'
@@ -166,6 +175,30 @@ export interface ChowLiuState {
   readonly parent: Readonly<Record<string, string>>
   /** Pairs skipped for closing a cycle before the last edge. */
   readonly skipped: number
+}
+
+/** What {@link chowLiuAlgorithm} writes. */
+export interface ChowLiuChannels {
+  readonly 'cl/mi': RealSteps
+  readonly 'cl/skipped': RealSteps
+  readonly 'cl/components': CountSteps
+  readonly 'cl/edge': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link chowLiuAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { chowLiuChannels } from 'omai-engine/pgm/learning'
+ * Object.keys(chowLiuChannels) // => ['cl/mi', 'cl/skipped', 'cl/components', 'cl/edge']
+ * ```
+ */
+export const chowLiuChannels: ChannelTable<ChowLiuChannels> = {
+  'cl/mi': stepChannels.real(chowLiuContract['cl/mi'].description),
+  'cl/skipped': stepChannels.real(chowLiuContract['cl/skipped'].description),
+  'cl/components': stepChannels.integer(chowLiuContract['cl/components'].description),
+  'cl/edge': stepChannel(chowLiuContract['cl/edge'].description, valueTypes.int32([2])),
 }
 
 /**
@@ -400,6 +433,36 @@ function* subsets(items: readonly string[], k: number, start = 0, acc: string[] 
   }
 }
 
+/** One record of the `removeEdge` channel. */
+export type RemovedEdge = { readonly x: string; readonly y: string; readonly separatingSet: readonly string[] }
+
+/** What {@link pcAlgorithm} writes. */
+export interface PcChannels {
+  readonly edges: CountSteps
+  readonly removeEdge: Stepped<readonly RemovedEdge[]>
+}
+
+/**
+ * The channels of {@link pcAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pcChannels } from 'omai-engine/pgm/learning'
+ * Object.keys(pcChannels) // => ['edges', 'removeEdge']
+ * ```
+ */
+export const pcChannels: ChannelTable<PcChannels> = {
+  edges: stepChannels.integer('edges remaining in the skeleton'),
+  removeEdge: stepChannel(
+    'an edge removed with its separating set',
+    valueTypes.record({
+      x: valueTypes.text(),
+      y: valueTypes.text(),
+      separatingSet: valueTypes.list(valueTypes.text()),
+    }),
+  ),
+}
+
 /**
  * The skeleton phase of the PC algorithm (Spirtes, Glymour and Scheines 2000) as an {@link Algorithm}, in its
  * order-independent "stable" form: step l tests, for every remaining edge x - y, conditioning sets of size l drawn
@@ -418,7 +481,7 @@ function* subsets(items: readonly string[], k: number, start = 0, acc: string[] 
  * runAlgorithm(pcAlgorithm(data), { maxSteps: 10 }).state.removed.length // => 2
  * ```
  */
-export function pcAlgorithm(data: readonly DataRow[], options: PcOptions = {}): Algorithm<PcState> {
+export function pcAlgorithm(data: readonly DataRow[], options: PcOptions = {}): Algorithm<PcState, keyof PcChannels> {
   const names = dataVariables(data)
   const oracle = independenceOracle(data, options.test ?? 'chiSquare', options)
   const maxCond = options.maxConditioning ?? 5
@@ -431,8 +494,8 @@ export function pcAlgorithm(data: readonly DataRow[], options: PcOptions = {}): 
       significance: options.significance ?? 0.01,
     } as Json,
     schema: channels({
-      metrics: { edges: { description: 'edges remaining in the skeleton' } },
-      messages: { removeEdge: { description: 'an edge removed with its separating set' } },
+      metrics: { edges: { description: pcChannels.edges.description } },
+      messages: { removeEdge: { description: pcChannels.removeEdge.description } },
     }),
     init: () => ({
       adjacency: new Map(names.map((v) => [v, new Set(names.filter((w) => w !== v))])),
@@ -478,7 +541,9 @@ export function pcAlgorithm(data: readonly DataRow[], options: PcOptions = {}): 
       return { adjacency, sepsets, level: l + 1, removed: [...s.removed, ...removed], finished }
     },
     done: (s) => (s.finished ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { edges: [...s.adjacency.values()].reduce((a, ns) => a + ns.size, 0) / 2 } }),
+    observe: (s): ObservationOf<PcChannels> => ({
+      metrics: { edges: [...s.adjacency.values()].reduce((a, ns) => a + ns.size, 0) / 2 },
+    }),
   }
 }
 
@@ -590,6 +655,42 @@ function reaches(parents: ReadonlyMap<string, readonly string[]>, from: string, 
   return false
 }
 
+/** One record of the `move` channel. */
+export type EdgeMove = {
+  readonly operation: string
+  readonly from: string
+  readonly to: string
+  readonly delta: number
+}
+
+/** What {@link hillClimbAlgorithm} writes. */
+export interface HillClimbChannels {
+  readonly score: RealSteps
+  readonly move: Stepped<readonly EdgeMove[]>
+}
+
+/**
+ * The channels of {@link hillClimbAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { hillClimbChannels } from 'omai-engine/pgm/learning'
+ * Object.keys(hillClimbChannels) // => ['score', 'move']
+ * ```
+ */
+export const hillClimbChannels: ChannelTable<HillClimbChannels> = {
+  score: stepChannels.real('structure score', 'higher'),
+  move: stepChannel(
+    'the edge operation applied',
+    valueTypes.record({
+      operation: valueTypes.text(),
+      from: valueTypes.text(),
+      to: valueTypes.text(),
+      delta: valueTypes.real(),
+    }),
+  ),
+}
+
 /**
  * Greedy hill climbing over DAGs as an {@link Algorithm} (Koller and Friedman, section 18.4.3; pgmpy's
  * HillClimbSearch): each step applies the single edge addition, removal or reversal that most improves a decomposable
@@ -614,7 +715,7 @@ function reaches(parents: ReadonlyMap<string, readonly string[]>, from: string, 
 export function hillClimbAlgorithm(
   data: readonly DataRow[],
   options: HillClimbOptions = {},
-): Algorithm<HillClimbState> {
+): Algorithm<HillClimbState, keyof HillClimbChannels> {
   const names = dataVariables(data)
   const score = options.score ?? 'bic'
   const local =
@@ -637,8 +738,10 @@ export function hillClimbAlgorithm(
     name: 'hillClimb',
     config: { score, maxIndegree: Number.isFinite(maxIndegree) ? maxIndegree : -1, tabuLength, epsilon } as Json,
     schema: channels({
-      metrics: { score: { description: 'structure score', direction: 'higher', quantity: 'objective' } },
-      messages: { move: { description: 'the edge operation applied' } },
+      metrics: {
+        score: { description: hillClimbChannels.score.description, direction: 'higher', quantity: 'objective' },
+      },
+      messages: { move: { description: hillClimbChannels.move.description } },
     }),
     init: () => {
       const parents = new Map(names.map((v) => [v, [] as string[]]))
@@ -726,7 +829,7 @@ export function hillClimbAlgorithm(
       return { parents, score: s.score + chosen.delta, tabu: nextTabu, last: chosen, stuck: false }
     },
     done: (s) => (s.stuck ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { score: s.score } }),
+    observe: (s): ObservationOf<HillClimbChannels> => ({ metrics: { score: s.score } }),
   }
 }
 

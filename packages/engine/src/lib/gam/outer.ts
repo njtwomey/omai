@@ -18,11 +18,16 @@ import type { SpaceValue } from '../space/index.ts'
 import { asTensor, fromStorage, item, primalOf, type Tensor, toFlat, type Value } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -514,6 +519,38 @@ function startingLogLambda(problem: GamProblem, sp: readonly number[] | undefine
 /** The state of {@link gamOuterAlgorithm}: a {@link GamState} and the criterion's gradient. */
 export type OuterState = GamState & { readonly gradNorm: number; readonly stalled?: boolean }
 
+/** What {@link gamOuterAlgorithm} writes. */
+export interface GamOuterChannels {
+  readonly deviance: RealSteps
+  readonly penalisedDeviance: RealSteps
+  readonly edf: RealSteps
+  readonly criterion: RealSteps
+  readonly gradNorm: RealSteps
+  readonly scale: RealSteps
+  readonly coef: TensorSteps<'float64'>
+  readonly logLambda: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link gamOuterAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gamOuterChannels } from 'omai-engine/gam'
+ * Object.keys(gamOuterChannels).length // => 8
+ * ```
+ */
+export const gamOuterChannels: ChannelTable<GamOuterChannels> = {
+  deviance: stepChannels.real('the deviance of the model', 'lower'),
+  penalisedDeviance: stepChannels.real('the deviance plus the wiggliness penalty', 'lower'),
+  edf: stepChannels.real('the total effective degrees of freedom'),
+  criterion: stepChannels.real('the smoothing-parameter criterion of the converged fit', 'lower'),
+  gradNorm: stepChannels.real('the largest absolute gradient of the criterion in log lambda', 'lower'),
+  scale: stepChannels.real('the scale (dispersion) estimate'),
+  coef: stepChannels.float64('the coefficients', 'coefficients'),
+  logLambda: stepChannels.float64('the log smoothing parameters', 'penalties'),
+}
+
 /**
  * The outer iteration as an algorithm, one outer iteration per step. For REML and ML a step is one Newton step on
  * `log lambda`: the criterion, its analytic gradient and the finite-difference Hessian at the converged fit, the
@@ -544,7 +581,11 @@ export type OuterState = GamState & { readonly gradNorm: number; readonly stalle
  * runAlgorithm(gamOuterAlgorithm(problem, hyper), { maxSteps: 30 }).state.converged // => true
  * ```
  */
-export function gamOuterAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key = makeKey(0)): Algorithm<OuterState> {
+export function gamOuterAlgorithm(
+  problem: GamProblem,
+  hyper: GamHyper,
+  key: Key = makeKey(0),
+): Algorithm<OuterState, keyof GamOuterChannels> {
   const { design, structure } = problem
   const m = structure.blocks.length
   if (hyper.method === 'fixed') {
@@ -581,11 +622,11 @@ export function gamOuterAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key
     config: { method: hyper.method, family: problem.family.name, link: problem.link.name, gamma: hyper.gamma },
     schema: channels({
       metrics: {
-        deviance: { description: 'the deviance of the model', direction: 'lower' },
-        penalisedDeviance: { description: 'the deviance plus the wiggliness penalty', direction: 'lower' },
-        edf: { description: 'the total effective degrees of freedom' },
+        deviance: { description: gamOuterChannels.deviance.description, direction: 'lower' },
+        penalisedDeviance: { description: gamOuterChannels.penalisedDeviance.description, direction: 'lower' },
+        edf: { description: gamOuterChannels.edf.description },
         criterion: {
-          description: 'the smoothing-parameter criterion of the converged fit',
+          description: gamOuterChannels.criterion.description,
           direction: 'lower',
           quantity: 'objective',
         },
@@ -593,18 +634,18 @@ export function gamOuterAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key
         ...(derivative
           ? {
               gradNorm: {
-                description: 'the largest absolute gradient of the criterion in log lambda',
+                description: gamOuterChannels.gradNorm.description,
                 direction: 'lower' as const,
                 quantity: 'stationarity' as const,
               },
             }
           : {}),
-        scale: { description: 'the scale (dispersion) estimate' },
+        scale: { description: gamOuterChannels.scale.description },
       },
       tensors: {
-        coef: { role: 'param', description: 'the coefficients', shape: [design.p] },
+        coef: { role: 'param', description: gamOuterChannels.coef.description, shape: [design.p] },
         ...(m > 0
-          ? { logLambda: { role: 'param' as const, description: 'the log smoothing parameters', shape: [m] } }
+          ? { logLambda: { role: 'param' as const, description: gamOuterChannels.logLambda.description, shape: [m] } }
           : {}),
       },
     }),
@@ -687,7 +728,7 @@ export function gamOuterAlgorithm(problem: GamProblem, hyper: GamHyper, key: Key
       if (status === 'stopped') return `no step lowers the criterion, with a largest gradient of ${s.gradNorm}`
       return derivative ? 'the criterion is flat in the log smoothing parameters' : 'the simplex search returned'
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<GamOuterChannels> => ({
       metrics: {
         deviance: s.deviance,
         penalisedDeviance: s.penalisedDeviance,

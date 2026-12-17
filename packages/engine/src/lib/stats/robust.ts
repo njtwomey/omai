@@ -19,7 +19,17 @@ import {
   toFlat,
   zeros,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { normPpf, sample, sortedCopy, vec } from './_util.ts'
 import { median } from './quantiles.ts'
 
@@ -299,6 +309,32 @@ export interface RansacState<M> {
   readonly lastInliers: readonly number[]
 }
 
+/** What {@link ransacAlgorithm} writes. */
+export interface RansacChannels {
+  readonly inliers: RealSteps
+  readonly required: RealSteps
+  readonly trialInliers: RealSteps
+  readonly sample: TensorSteps<'int32'>
+  readonly consensus: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link ransacAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ransacChannels } from 'omai-engine/stats'
+ * Object.keys(ransacChannels) // => ['inliers', 'required', 'trialInliers', 'sample', 'consensus']
+ * ```
+ */
+export const ransacChannels: ChannelTable<RansacChannels> = {
+  inliers: stepChannels.real('inliers of the best model so far', 'higher'),
+  required: stepChannels.real('trials needed for the stop probability'),
+  trialInliers: stepChannels.real('inliers of the latest trial'),
+  sample: stepChannels.int32('1 for each row in the latest minimal sample', 'n'),
+  consensus: stepChannels.int32('1 for each row within the threshold of the latest trial', 'n'),
+}
+
 /**
  * RANSAC (Fischler and Bolles 1981) as a traced algorithm, generic in the points and the model: each step fits a
  * model to a keyed random minimal sample and keeps the model with the most inliers (ties to the smaller inlier
@@ -323,7 +359,7 @@ export function ransacAlgorithm<P, M>(
   points: readonly P[],
   model: RansacModel<P, M>,
   options: RansacOptions,
-): Algorithm<RansacState<M>> {
+): Algorithm<RansacState<M>, keyof RansacChannels> {
   const n = points.length
   const m = options.minSamples
   if (!(Number.isInteger(m) && m >= 1 && m <= n)) throw new OmaiError('value', 'ransac: minSamples must be in [1, n]')
@@ -335,15 +371,15 @@ export function ransacAlgorithm<P, M>(
     config: { minSamples: m, residualThreshold: thr, maxTrials, stopProbability: stopP },
     schema: channels({
       metrics: {
-        inliers: { description: 'inliers of the best model so far', direction: 'higher', quantity: 'objective' },
-        required: { description: 'trials needed for the stop probability' },
-        trialInliers: { description: 'inliers of the latest trial' },
+        inliers: { description: ransacChannels.inliers.description, direction: 'higher', quantity: 'objective' },
+        required: { description: ransacChannels.required.description },
+        trialInliers: { description: ransacChannels.trialInliers.description },
       },
       tensors: {
-        sample: { role: 'output', description: '1 for each row in the latest minimal sample', shape: ['n'] },
+        sample: { role: 'output', description: ransacChannels.sample.description, shape: ['n'] },
         consensus: {
           role: 'output',
-          description: '1 for each row within the threshold of the latest trial',
+          description: ransacChannels.consensus.description,
           shape: ['n'],
         },
       },
@@ -390,7 +426,7 @@ export function ransacAlgorithm<P, M>(
         ? `enough trials for the stop probability, given the ${s.bestInliers.length} inliers found (${s.required})`
         : `the ${maxTrials} trials that maxTrials allows are done`
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<RansacChannels> => ({
       metrics: { inliers: s.bestInliers.length, required: s.required, trialInliers: s.lastInliers.length },
       tensors: {
         sample: { role: 'output', value: indicator(n, s.lastSample), shape: [n] },

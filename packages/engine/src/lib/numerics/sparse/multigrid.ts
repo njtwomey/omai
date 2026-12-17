@@ -15,7 +15,18 @@ import {
   toFlat,
   toVector,
 } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+  type TraceSchema,
+} from '../../trace/index.ts'
 import { vectorOf } from '../_vector.ts'
 import { solveKernel } from '../linalg/_kernels.ts'
 import { dnrm2 as norm } from '../linalg/blas.ts'
@@ -362,15 +373,41 @@ function settingsOf(options: MultigridOptions): CycleSettings {
   return { smoother, omega, pre, post, corrections: options.cycle === 'w' ? 2 : 1 }
 }
 
+/** What {@link multigridAlgorithm} writes. */
+export interface MultigridChannels {
+  readonly residualNorm: RealSteps
+  readonly preSmooth: RealSteps
+  readonly coarseCorrection: RealSteps
+  readonly postSmooth: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link multigridAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { multigridChannels } from 'omai-engine/numerics/sparse'
+ * Object.keys(multigridChannels) // => ['residualNorm', 'preSmooth', 'coarseCorrection', 'postSmooth', 'x']
+ * ```
+ */
+export const multigridChannels: ChannelTable<MultigridChannels> = {
+  residualNorm: stepChannels.real('norm of the residual b - A x after the cycle', 'lower'),
+  preSmooth: stepChannels.real('residual norm after the pre-smoothing', 'lower'),
+  coarseCorrection: stepChannels.real('residual norm after the coarse-grid correction'),
+  postSmooth: stepChannels.real('residual norm after the post-smoothing', 'lower'),
+  x: stepChannels.float64('current iterate', 'n'),
+}
+
 const schemaOf = (n: number): TraceSchema =>
   channels({
     metrics: {
-      residualNorm: { description: 'norm of the residual b - A x after the cycle', direction: 'lower' },
-      preSmooth: { description: 'residual norm after the pre-smoothing', direction: 'lower' },
-      coarseCorrection: { description: 'residual norm after the coarse-grid correction' },
-      postSmooth: { description: 'residual norm after the post-smoothing', direction: 'lower' },
+      residualNorm: { description: multigridChannels.residualNorm.description, direction: 'lower' },
+      preSmooth: { description: multigridChannels.preSmooth.description, direction: 'lower' },
+      coarseCorrection: { description: multigridChannels.coarseCorrection.description },
+      postSmooth: { description: multigridChannels.postSmooth.description, direction: 'lower' },
     },
-    tensors: { x: { role: 'state', description: 'current iterate', shape: [n] } },
+    tensors: { x: { role: 'state', description: multigridChannels.x.description, shape: [n] } },
   })
 
 /**
@@ -396,7 +433,7 @@ export function multigridAlgorithm(
   a: CsrMatrix | TensorLike,
   b: TensorLike,
   options: MultigridOptions = {},
-): Algorithm<MultigridState> {
+): Algorithm<MultigridState, keyof MultigridChannels> {
   const levels = hierarchy(a, options)
   const top = levels[0] as Level
   const settings = settingsOf(options)
@@ -439,7 +476,7 @@ export function multigridAlgorithm(
     },
     done: (s) => (s.residualNorm <= tol ? 'converged' : Number.isFinite(s.residualNorm) ? undefined : 'diverged'),
     reason: (_s, _t, status) => (status === 'diverged' ? 'the residual is not finite' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<MultigridChannels> => ({
       metrics: {
         residualNorm: s.residualNorm,
         preSmooth: s.stages[0],

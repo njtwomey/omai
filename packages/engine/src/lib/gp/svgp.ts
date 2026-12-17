@@ -56,14 +56,18 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   derived,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   steps,
+  type TensorSteps,
   type TraceSchema,
   tensor as tensorSource,
   toleranceStop,
@@ -268,30 +272,67 @@ const likelihoodOf = (h: SvgpHyper): SvgpLikelihood =>
 const naturalHyper = (kernel: Kernel, theta: Tensor, p0: number): number[] =>
   hyperparameters(p0 === 0 ? kernel : withTheta(kernel, theta)).flatMap((hp) => [...hp.value])
 
+/** What {@link svgpAlgorithm} writes. */
+export interface SvgpChannels {
+  readonly gradNorm: RealSteps
+  readonly lengthScale: RealSteps
+  readonly noiseVariance: RealSteps
+  readonly 'svgp/elbo': RealSteps
+  readonly 'svgp/expectedLogLik': RealSteps
+  readonly 'svgp/kl': RealSteps
+  readonly 'svgp/hyper': TensorSteps<'float64'>
+  readonly 'svgp/likelihood': TensorSteps<'float64'>
+  readonly 'svgp/inducing': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link svgpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { svgpChannels } from 'omai-engine/gp'
+ * Object.keys(svgpChannels).length // => 9
+ * ```
+ */
+export const svgpChannels: ChannelTable<SvgpChannels> = {
+  gradNorm: stepChannels.real(
+    'the norm of the gradient of the minibatch bound in the parameters the optimiser moves',
+    'lower',
+  ),
+  lengthScale: stepChannels.real('the first length scale of the kernel, in natural units'),
+  noiseVariance: stepChannels.real('the noise variance of the Gaussian likelihood'),
+  'svgp/elbo': stepChannels.real("the bound on the step's batch (scaled to all the points)", 'higher'),
+  'svgp/expectedLogLik': stepChannels.real('the expected log likelihood part of the bound (scaled to all the points)'),
+  'svgp/kl': stepChannels.real('KL(q(u) || p(u))', 'lower'),
+  'svgp/hyper': stepChannels.float64('the kernel hyperparameters in natural units', 'hyperparameters'),
+  'svgp/likelihood': stepChannels.float64("the likelihood's parameters in natural units", 'parameters'),
+  'svgp/inducing': stepChannels.float64('the inducing inputs [m, d]', 'inducing', 'features'),
+}
+
 /** What a step of the variational GP logs: the bound of its batch and the two parts, and what is being fitted. */
 const SVGP_LOGS = {
   'svgp/elbo': scalar({
-    description: "the bound on the step's batch (scaled to all the points)",
+    description: svgpChannels['svgp/elbo'].description,
     direction: 'higher',
     quantity: 'evidence',
   }),
   'svgp/expectedLogLik': scalar({
-    description: 'the expected log likelihood part of the bound (scaled to all the points)',
+    description: svgpChannels['svgp/expectedLogLik'].description,
   }),
-  'svgp/kl': scalar({ description: 'KL(q(u) || p(u))', direction: 'lower' }),
+  'svgp/kl': scalar({ description: svgpChannels['svgp/kl'].description, direction: 'lower' }),
   'svgp/hyper': tensorSource({
     role: 'param',
-    description: 'the kernel hyperparameters in natural units',
+    description: svgpChannels['svgp/hyper'].description,
     shape: ['hyperparameters'],
   }),
   'svgp/likelihood': tensorSource({
     role: 'param',
-    description: "the likelihood's parameters in natural units",
+    description: svgpChannels['svgp/likelihood'].description,
     shape: ['parameters'],
   }),
   'svgp/inducing': tensorSource({
     role: 'param',
-    description: 'the inducing inputs [m, d]',
+    description: svgpChannels['svgp/inducing'].description,
     shape: ['inducing', 'features'],
   }),
 }
@@ -323,8 +364,12 @@ const SVGP_LOGS = {
  * runAlgorithm(alg, { seed: 0, maxSteps: 3 }).steps // => 3
  * ```
  */
-export function svgpAlgorithm(data: LearnData, options: Partial<SvgpHyper> = {}): Algorithm<SvgpState, SvgpPath> {
-  const run = svgpSteps(data, { ...svgpDefaults, ...options })
+export function svgpAlgorithm(
+  data: LearnData,
+  options: Partial<SvgpHyper> = {},
+): Algorithm<SvgpState, keyof SvgpChannels> {
+  // The steps name the estimator's paths, one of which only an estimator reads: here they are left open.
+  const run: Algorithm<SvgpState> & { readonly schema: TraceSchema } = svgpSteps(data, { ...svgpDefaults, ...options })
   // The estimator declares what a step logs by its contract; the algorithm run on its own declares it in its schema.
   return { ...run, schema: withContract(run.schema, defineContract(SVGP_LOGS)) }
 }
@@ -377,16 +422,16 @@ function svgpSteps(data: LearnData, h: SvgpHyper): Algorithm<SvgpState, SvgpPath
     schema: channels({
       metrics: {
         gradNorm: {
-          description: 'the norm of the gradient of the minibatch bound in the parameters the optimiser moves',
+          description: svgpChannels.gradNorm.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
         ...(hyperparameters(h.kernel).some((hp) => hp.name.endsWith('lengthScale'))
-          ? { lengthScale: { description: 'the first length scale of the kernel, in natural units' } }
+          ? { lengthScale: { description: svgpChannels.lengthScale.description } }
           : {}),
         ...(likelihood.natural(likelihood.initial())['variance'] === undefined
           ? {}
-          : { noiseVariance: { description: 'the noise variance of the Gaussian likelihood' } }),
+          : { noiseVariance: { description: svgpChannels.noiseVariance.description } }),
       },
     }),
     init: (key) => {

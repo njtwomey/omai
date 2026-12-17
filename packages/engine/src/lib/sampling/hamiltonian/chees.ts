@@ -12,15 +12,20 @@ import { type Json, OmaiError } from '../../base/index.ts'
 import { foldIn, normal, uniform } from '../../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   numberFromJson,
   numberToJson,
+  type ObservationOf,
+  type RealSteps,
   stateFromJson,
   stateToJson,
+  stepChannels,
   withContract,
 } from '../../trace/index.ts'
 import { warmupDone, warmupReason } from '../_mcmc.ts'
-import { type AdaptPath, adaptContract, chainFromJson, chainToJson } from '../adaptation-contract.ts'
+import { adaptContract, chainFromJson, chainToJson } from '../adaptation-contract.ts'
 import type { MCMCKernel, MCMCState } from '../chains.ts'
 import type { LogDensity } from '../target.ts'
 import { type DualAveragingState, dualAveragingInit, dualAveragingUpdate } from './adaptation.ts'
@@ -243,6 +248,38 @@ export interface CheesWarmupState {
 /** The clip of one update of the log trajectory length (TFP's and BlackJAX's). */
 const LOG_UPDATE_CLIP = 0.35
 
+/** What {@link cheesAdaptationAlgorithm} writes. */
+export interface CheesAdaptationChannels {
+  readonly stepSize: RealSteps
+  readonly trajectoryLength: RealSteps
+  readonly acceptanceRate: RealSteps
+  readonly logDensity: RealSteps
+  readonly 'adapt/stepSize': RealSteps
+  readonly 'adapt/accept': RealSteps
+  readonly 'adapt/logDensity': RealSteps
+  readonly 'adapt/window': CountSteps
+}
+
+/**
+ * The channels of {@link cheesAdaptationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cheesAdaptationChannels } from 'omai-engine/sampling/hamiltonian'
+ * Object.keys(cheesAdaptationChannels).length // => 8
+ * ```
+ */
+export const cheesAdaptationChannels: ChannelTable<CheesAdaptationChannels> = {
+  stepSize: stepChannels.real('step size in force'),
+  trajectoryLength: stepChannels.real('trajectory length in force'),
+  acceptanceRate: stepChannels.real('mean acceptance probability of the chains', 'higher'),
+  logDensity: stepChannels.real('summed log density of the chains'),
+  'adapt/stepSize': stepChannels.real(adaptContract['adapt/stepSize'].description),
+  'adapt/accept': stepChannels.real(adaptContract['adapt/accept'].description, 'higher'),
+  'adapt/logDensity': stepChannels.real(adaptContract['adapt/logDensity'].description),
+  'adapt/window': stepChannels.integer(adaptContract['adapt/window'].description),
+}
+
 /**
  * ChEES-HMC's warm-up as a stepped algorithm (BlackJAX `chees_adaptation`): each step is one jittered HMC transition of the whole
  * ensemble, then the step size follows dual averaging on the harmonic mean of the acceptance probabilities of the chains that did not
@@ -276,7 +313,7 @@ export function cheesAdaptationAlgorithm(
   target: LogDensity,
   positions: Float64Array,
   options: CheesAdaptationOptions,
-): Algorithm<CheesWarmupState, AdaptPath> {
+): Algorithm<CheesWarmupState, keyof CheesAdaptationChannels> {
   const c = options.numChains
   const dim = target.dim
   if (c < 2) throw new OmaiError('value', 'cheesAdaptationAlgorithm: the criterion needs at least two chains')
@@ -294,10 +331,10 @@ export function cheesAdaptationAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          stepSize: { description: 'step size in force', quantity: 'step' },
-          trajectoryLength: { description: 'trajectory length in force' },
-          acceptanceRate: { description: 'mean acceptance probability of the chains', direction: 'higher' },
-          logDensity: { description: 'summed log density of the chains' },
+          stepSize: { description: cheesAdaptationChannels.stepSize.description, quantity: 'step' },
+          trajectoryLength: { description: cheesAdaptationChannels.trajectoryLength.description },
+          acceptanceRate: { description: cheesAdaptationChannels.acceptanceRate.description, direction: 'higher' },
+          logDensity: { description: cheesAdaptationChannels.logDensity.description },
         },
       }),
       {
@@ -394,7 +431,7 @@ export function cheesAdaptationAlgorithm(
         adamStep: Number.isFinite(clipped) ? adamStep : s.adamStep,
       }
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<CheesAdaptationChannels> => ({
       metrics: {
         stepSize: s.stepSize,
         trajectoryLength: s.trajectoryLength,

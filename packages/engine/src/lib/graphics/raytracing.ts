@@ -24,7 +24,20 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../trace/index.ts'
 import { check3, dot3, madd3, mul3, normalise3, reflect3, refract3, scale3 } from './_vec3.ts'
 import { type Bvh, type BvhOptions, buildBvh, intersectBvh, occludedBvh } from './bvh.ts'
 import { cameraRays, type Ray, type RenderCamera } from './camera.ts'
@@ -515,6 +528,30 @@ function initialState(tasks: Task[], pixels: number): WhittedState {
   return { generation: 0, tasks, image: new Float64Array(3 * pixels), records: [], rays: 0, shadowRays: 0 }
 }
 
+/** What {@link whittedAlgorithm} writes. */
+export interface WhittedChannels {
+  readonly rays: RealSteps
+  readonly shadowRays: RealSteps
+  readonly meanRadiance: RealSteps
+  readonly image: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link whittedAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { whittedChannels } from 'omai-engine/graphics'
+ * Object.keys(whittedChannels) // => ['rays', 'shadowRays', 'meanRadiance', 'image']
+ * ```
+ */
+export const whittedChannels: ChannelTable<WhittedChannels> = {
+  rays: stepChannels.real('rays traced in this generation'),
+  shadowRays: stepChannels.real('shadow rays traced so far'),
+  meanRadiance: stepChannels.real('mean pixel radiance so far (all channels)'),
+  image: stepChannel('the radiance per pixel so far', valueTypes.float64([3, 4, 3])),
+}
+
 /**
  * Whitted ray tracing as a traced {@link Algorithm}, one step per generation of rays: every ray of the generation is
  * intersected with the scene, its hit shaded by the material's BRDF under every light sample whose shadow ray is
@@ -544,17 +581,17 @@ export function whittedAlgorithm(
   width: number,
   height: number,
   options: WhittedOptions = {},
-): Algorithm<WhittedState> {
+): Algorithm<WhittedState, keyof WhittedChannels> {
   return {
     name: 'graphics/whitted',
     config: { width, height, maxDepth: options.maxDepth ?? 5, minWeight: options.minWeight ?? 1e-4 } as Json,
     schema: channels({
       metrics: {
-        rays: { description: 'rays traced in this generation' },
-        shadowRays: { description: 'shadow rays traced so far' },
-        meanRadiance: { description: 'mean pixel radiance so far (all channels)' },
+        rays: { description: whittedChannels.rays.description },
+        shadowRays: { description: whittedChannels.shadowRays.description },
+        meanRadiance: { description: whittedChannels.meanRadiance.description },
       },
-      tensors: { image: { role: 'state', description: 'the radiance per pixel so far', shape: [height, width, 3] } },
+      tensors: { image: { role: 'state', description: whittedChannels.image.description, shape: [height, width, 3] } },
     }),
     init: () => {
       const bundle = cameraRays(cam, width, height)
@@ -582,7 +619,7 @@ export function whittedAlgorithm(
       if (status === 'diverged') return 'a pixel is not finite'
       return state.tasks.length === 0 ? 'no ray is left to trace' : undefined
     },
-    observe: (state) => {
+    observe: (state): ObservationOf<WhittedChannels> => {
       let total = 0
       for (const v of state.image) total += v
       return {

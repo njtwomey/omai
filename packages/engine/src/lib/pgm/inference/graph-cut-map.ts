@@ -9,9 +9,13 @@ import type { Json } from '../../base/index.ts'
 import { OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
   type TracePolicy,
   type Tracer,
 } from '../../trace/index.ts'
@@ -312,6 +316,26 @@ function swapMove(p: PairwiseEnergy, x: Int32Array, alpha: number, beta: number,
   return energyOf(p, next) < energy - gain(energy) ? next : null
 }
 
+/** What {@link alphaExpansionAlgorithm} and {@link alphaBetaSwapAlgorithm} write. */
+export interface MoveMakingChannels {
+  readonly energy: RealSteps
+  readonly moves: CountSteps
+}
+
+/**
+ * The channels of {@link alphaExpansionAlgorithm} and {@link alphaBetaSwapAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { moveMakingChannels } from 'omai-engine/pgm/inference'
+ * Object.keys(moveMakingChannels) // => ['energy', 'moves']
+ * ```
+ */
+export const moveMakingChannels: ChannelTable<MoveMakingChannels> = {
+  energy: stepChannels.real('energy (minus the log value) after the cycle', 'lower'),
+  moves: stepChannels.integer('moves accepted in the cycle'),
+}
+
 function moveMaking(
   name: string,
   model: DiscreteModel,
@@ -338,11 +362,11 @@ function moveMaking(
     schema: channels({
       metrics: {
         energy: {
-          description: 'energy (minus the log value) after the cycle',
+          description: moveMakingChannels.energy.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        moves: { description: 'moves accepted in the cycle', quantity: 'change' },
+        moves: { description: moveMakingChannels.moves.description, quantity: 'change' },
       },
     }),
     init: () => {
@@ -385,7 +409,7 @@ function moveMaking(
 export function alphaExpansionAlgorithm(
   model: DiscreteModel,
   options: MoveMakingOptions = {},
-): Algorithm<MoveMakingState> {
+): Algorithm<MoveMakingState, keyof MoveMakingChannels> {
   return moveMaking('alphaExpansion', model, options, 'expansion', (p, x0, e0, K) => {
     let x = x0
     let energy = e0
@@ -424,7 +448,7 @@ export function alphaExpansionAlgorithm(
 export function alphaBetaSwapAlgorithm(
   model: DiscreteModel,
   options: MoveMakingOptions = {},
-): Algorithm<MoveMakingState> {
+): Algorithm<MoveMakingState, keyof MoveMakingChannels> {
   return moveMaking('alphaBetaSwap', model, options, 'swap', (p, x0, e0, K) => {
     let x = x0
     let energy = e0

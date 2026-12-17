@@ -33,13 +33,19 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
   withContract,
 } from '../trace/index.ts'
@@ -199,6 +205,44 @@ function measure(
   return { reconstruction: err / n, l0: active / n, dead: fires.reduce((a, b) => a + (b === 0 ? 1 : 0), 0) }
 }
 
+/** What {@link saeAlgorithm} writes. */
+export interface SaeChannels {
+  readonly loss: RealSteps
+  readonly reconstruction: RealSteps
+  readonly l0: RealSteps
+  readonly dead: CountSteps
+  readonly 'sae/loss': RealSteps
+  readonly 'sae/gradNorm': RealSteps
+  readonly 'sae/reconstruction': RealSteps
+  readonly 'sae/l0': RealSteps
+  readonly 'sae/dead': CountSteps
+  readonly dictionary: TensorSteps<'float64'>
+  readonly 'sae/dictionary': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link saeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { saeChannels } from 'omai-engine/explain'
+ * Object.keys(saeChannels).length // => 11
+ * ```
+ */
+export const saeChannels: ChannelTable<SaeChannels> = {
+  loss: stepChannels.real('the objective on the batch', 'lower'),
+  reconstruction: stepChannels.real('the mean squared reconstruction error', 'lower'),
+  l0: stepChannels.real('the mean number of active features per vector'),
+  dead: stepChannels.integer('the number of features that fire on no input'),
+  'sae/loss': stepChannels.real(saeContract['sae/loss'].description, 'lower'),
+  'sae/gradNorm': stepChannels.real(saeContract['sae/gradNorm'].description, 'lower'),
+  'sae/reconstruction': stepChannels.real(saeContract['sae/reconstruction'].description, 'lower'),
+  'sae/l0': stepChannels.real(saeContract['sae/l0'].description, 'lower'),
+  'sae/dead': stepChannels.integer(saeContract['sae/dead'].description, 'lower'),
+  dictionary: stepChannels.float64('the dictionary directions, one per row', 'features', 'dim'),
+  'sae/dictionary': stepChannels.float64(saeContract['sae/dictionary'].description, 'features', 'dim'),
+}
+
 /**
  * Train a sparse autoencoder on activations as an algorithm. The dictionary starts as random unit directions with the
  * encoder as its transpose, the decoder bias at the data mean, and the dictionary's rows are renormalised to unit norm
@@ -344,22 +388,22 @@ export function saeAlgorithm(activations: TensorLike, options: SaeOptions): Algo
     schema: withContract(
       channels({
         metrics: {
-          loss: { description: 'the objective on the batch', direction: 'lower', quantity: 'objective' },
-          reconstruction: { description: 'the mean squared reconstruction error', direction: 'lower' },
-          l0: { description: 'the mean number of active features per vector' },
-          dead: { description: 'the number of features that fire on no input' },
+          loss: { description: saeChannels.loss.description, direction: 'lower', quantity: 'objective' },
+          reconstruction: { description: saeChannels.reconstruction.description, direction: 'lower' },
+          l0: { description: saeChannels.l0.description },
+          dead: { description: saeChannels.dead.description },
         },
         tensors: {
           dictionary: {
             role: 'param',
             shape: ['features', 'dim'],
-            description: 'the dictionary directions, one per row',
+            description: saeChannels.dictionary.description,
           },
         },
       }),
       saeContract,
     ),
-    observe: (s) => ({
+    observe: (s): ObservationOf<SaeChannels> => ({
       metrics: { loss: s.loss, reconstruction: s.reconstruction, l0: s.l0, dead: s.dead },
       tensors: { dictionary: { role: 'param', value: s.params.decoder } },
     }),

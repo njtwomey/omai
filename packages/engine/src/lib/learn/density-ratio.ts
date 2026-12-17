@@ -30,13 +30,17 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   type ModeSpec,
   type ModeTable,
   modes,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
 import { linearDiscriminant } from './discriminant.ts'
@@ -482,6 +486,30 @@ function kliepSetup(
   return { algorithm, problem, solver }
 }
 
+/** What {@link kliepAlgorithm} writes. */
+export interface KliepChannels {
+  readonly 'solver/objective': RealSteps
+  readonly 'solver/change': RealSteps
+  readonly 'weights/ess': RealSteps
+  readonly 'ratio/estimate': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link kliepAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { kliepChannels } from 'omai-engine/learn'
+ * Object.keys(kliepChannels) // => ['solver/objective', 'solver/change', 'weights/ess', 'ratio/estimate']
+ * ```
+ */
+export const kliepChannels: ChannelTable<KliepChannels> = {
+  'solver/objective': stepChannels.real('mean log ratio over the test sample (higher is better)', 'higher'),
+  'solver/change': stepChannels.real('largest change of a coefficient', 'lower'),
+  'weights/ess': stepChannels.real('effective sample size of the training weights'),
+  'ratio/estimate': stepChannels.float64('the ratio at the training points', 'n'),
+}
+
 /**
  * KLIEP as a stepped algorithm, one iteration of the chosen solver per step: the log-likelihood of the test sample,
  * the largest change of a coefficient and the effective sample size of the training weights (projected gradient), or the
@@ -498,7 +526,11 @@ function kliepSetup(
  * kliepAlgorithm([[0], [1], [2]], [[1], [2], [3]], { sigma: 1 }).name // => 'kliep'
  * ```
  */
-export function kliepAlgorithm(xTrain: TensorLike, xTest: TensorLike, options: KliepOptions = {}): Algorithm<unknown> {
+export function kliepAlgorithm(
+  xTrain: TensorLike,
+  xTest: TensorLike,
+  options: KliepOptions = {},
+): Algorithm<unknown, keyof KliepChannels> {
   return kliepSetup(xTrain, xTest, options).algorithm
 }
 

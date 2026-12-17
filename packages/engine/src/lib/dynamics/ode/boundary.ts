@@ -10,13 +10,18 @@ import { fsolveAlgorithm, type SystemPath, type SystemState, systemContract } fr
 import { concat, reshape, sliceAxis, sub, type Tensor, type TensorLike, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../../trace/index.ts'
@@ -113,6 +118,32 @@ export const bvpContract: Contract<BvpState, BvpPath> = defineContract({
   'bvp/mesh': tensor({ role: 'state', shape: ['node'], description: 'the mesh' }),
   'bvp/solution': tensor({ role: 'state', shape: ['component', 'node'], description: 'the solution on the mesh' }),
 })
+
+/** What {@link solveBvpAlgorithm} writes. */
+export interface SolveBvpChannels {
+  readonly 'bvp/residual': RealSteps
+  readonly 'bvp/mesh-size': CountSteps
+  readonly 'bvp/bc-residual': RealSteps
+  readonly 'bvp/mesh': TensorSteps<'float64'>
+  readonly 'bvp/solution': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link solveBvpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { solveBvpChannels } from 'omai-engine/dynamics/ode'
+ * Object.keys(solveBvpChannels).length // => 5
+ * ```
+ */
+export const solveBvpChannels: ChannelTable<SolveBvpChannels> = {
+  'bvp/residual': stepChannels.real(bvpContract['bvp/residual'].description, 'lower'),
+  'bvp/mesh-size': stepChannels.integer(bvpContract['bvp/mesh-size'].description),
+  'bvp/bc-residual': stepChannels.real(bvpContract['bvp/bc-residual'].description, 'lower'),
+  'bvp/mesh': stepChannels.float64(bvpContract['bvp/mesh'].description, 'node'),
+  'bvp/solution': stepChannels.float64(bvpContract['bvp/solution'].description, 'component', 'node'),
+}
 
 /**
  * Solve a boundary value problem y' = f(x, y, p), bc(y(a), y(b), p) = 0 by collocation as a steppable algorithm, one
@@ -482,6 +513,38 @@ function shootingResult(s: SystemState, maxIterations: number, n: number, segmen
     converged: s.converged,
     message: s.converged ? 'converged' : 'maximum iterations',
   }
+}
+
+/** What {@link singleShootingAlgorithm} and {@link multipleShootingAlgorithm} write. */
+export interface SystemChannels {
+  readonly 'system/residual': RealSteps
+  readonly 'system/step-length': RealSteps
+  readonly 'system/backtracks': RealSteps
+  readonly 'system/jacobian-age': CountSteps
+  readonly 'system/change': RealSteps
+  readonly 'shoot/miss': RealSteps
+  readonly 'system/x': TensorSteps<'float64'>
+  readonly 'shoot/slope': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link singleShootingAlgorithm} and {@link multipleShootingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { systemChannels } from 'omai-engine/dynamics/ode'
+ * Object.keys(systemChannels).length // => 8
+ * ```
+ */
+export const systemChannels: ChannelTable<SystemChannels> = {
+  'system/residual': stepChannels.real(systemContract['system/residual'].description, 'lower'),
+  'system/step-length': stepChannels.real(systemContract['system/step-length'].description),
+  'system/backtracks': stepChannels.real(systemContract['system/backtracks'].description),
+  'system/jacobian-age': stepChannels.integer(systemContract['system/jacobian-age'].description),
+  'system/change': stepChannels.real(systemContract['system/change'].description, 'lower'),
+  'shoot/miss': stepChannels.real(shootContract['shoot/miss'].description, 'lower'),
+  'system/x': stepChannels.float64(systemContract['system/x'].description, 'n'),
+  'shoot/slope': stepChannels.float64(shootContract['shoot/slope'].description, 'unknowns'),
 }
 
 /**

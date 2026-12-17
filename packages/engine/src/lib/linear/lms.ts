@@ -14,7 +14,18 @@ import { ndtri } from '../numerics/special/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import { asTensor, item, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { elementalRows, fitOnRows, residualsOf, reweightedFit } from './_high-breakdown.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
@@ -125,6 +136,30 @@ function candidateOf(
   return { ...fit, objective: sq[order[h - 1] as number] ?? Number.POSITIVE_INFINITY }
 }
 
+/** What {@link lmsAlgorithm} writes. */
+export interface LmsChannels {
+  readonly objective: RealSteps
+  readonly tried: RealSteps
+  readonly coefficients: TensorSteps<'float64'>
+  readonly subset: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link lmsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lmsChannels } from 'omai-engine/linear'
+ * Object.keys(lmsChannels) // => ['objective', 'tried', 'coefficients', 'subset']
+ * ```
+ */
+export const lmsChannels: ChannelTable<LmsChannels> = {
+  objective: stepChannels.real('the h-th smallest squared residual of the best fit', 'lower'),
+  tried: stepChannels.real('elemental starts tried'),
+  coefficients: stepChannels.float64('the slopes of the best fit', 'coefficients'),
+  subset: stepChannels.int32('1 for the h rows closest to the best fit', 'rows'),
+}
+
 /**
  * Least median of squares as a traced algorithm: the state starts at the least-squares line (so the answer is never
  * worse than it), and every step tries a batch of random elemental fits, each with its intercept moved to the centre of
@@ -151,7 +186,11 @@ function candidateOf(
  * s.best.coef.map(Math.round) // => [2]
  * ```
  */
-export function lmsAlgorithm(design: Design, options: LmsOptions = {}, key: Key = makeKey(0)): Algorithm<LmsState> {
+export function lmsAlgorithm(
+  design: Design,
+  options: LmsOptions = {},
+  key: Key = makeKey(0),
+): Algorithm<LmsState, keyof LmsChannels> {
   const fitIntercept = options.fitIntercept ?? true
   const { n, d } = design.x
   const p = d + (fitIntercept ? 1 : 0)
@@ -184,15 +223,15 @@ export function lmsAlgorithm(design: Design, options: LmsOptions = {}, key: Key 
     schema: channels({
       metrics: {
         objective: {
-          description: 'the h-th smallest squared residual of the best fit',
+          description: lmsChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        tried: { description: 'elemental starts tried' },
+        tried: { description: lmsChannels.tried.description },
       },
       tensors: {
-        coefficients: { role: 'param', description: 'the slopes of the best fit', shape: [d] },
-        subset: { role: 'output', description: '1 for the h rows closest to the best fit', shape: [n] },
+        coefficients: { role: 'param', description: lmsChannels.coefficients.description, shape: [d] },
+        subset: { role: 'output', description: lmsChannels.subset.description, shape: [n] },
       },
     }),
     init: () => {
@@ -203,7 +242,7 @@ export function lmsAlgorithm(design: Design, options: LmsOptions = {}, key: Key 
     step: advance,
     done: (s) => divergedIfNotFinite(s.best.objective) ?? (s.tried >= starts ? 'converged' : undefined),
     reason: (_s, _t, status) => (status === 'converged' ? `every elemental start is tried (${starts})` : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<LmsChannels> => {
       const r = residualsOf(design, s.best.coef, s.best.intercept)
       const reach = Math.sqrt(s.best.objective) * (1 + 1e-9)
       return {

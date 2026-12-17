@@ -12,13 +12,17 @@ import { categorical, foldIn, type Key, key as makeKey, permutation, split, unif
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   type Observation,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
   type StepContext,
   stateFromJson,
   stateToJson,
+  stepChannels,
 } from '../trace/index.ts'
 import { covarianceOfColumns, invSpdOrPinv, ols, orthonormalContrasts } from './_linear.ts'
 import { fSf, groupsOf, mat, rowsOf, sample, vec } from './_util.ts'
@@ -385,6 +389,26 @@ function candidateImbalanceForUnit(
   return score
 }
 
+/** What {@link minimizationAlgorithm} writes. */
+export interface MinimizationChannels {
+  readonly imbalance: RealSteps
+  readonly assignedArm: CountSteps
+}
+
+/**
+ * The channels of {@link minimizationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { minimizationChannels } from 'omai-engine/stats'
+ * Object.keys(minimizationChannels) // => ['imbalance', 'assignedArm']
+ * ```
+ */
+export const minimizationChannels: ChannelTable<MinimizationChannels> = {
+  imbalance: stepChannels.real('the weighted marginal imbalance over the units allocated so far', 'lower'),
+  assignedArm: stepChannels.integer('the arm of the unit just allocated'),
+}
+
 /**
  * Create a stepped {@link Algorithm} for Pocock-Simon (1975) covariate-adaptive minimization.
  *
@@ -408,7 +432,7 @@ function candidateImbalanceForUnit(
 export function minimizationAlgorithm(
   covariates: TensorLike,
   options: MinimizationOptions = {},
-): Algorithm<MinimizationState> {
+): Algorithm<MinimizationState, keyof MinimizationChannels> {
   const m = rowsOf('minimizationAlgorithm', covariates)
   const n = m.rows
   const p = m.cols
@@ -445,10 +469,10 @@ export function minimizationAlgorithm(
     schema: channels({
       metrics: {
         imbalance: {
-          description: 'the weighted marginal imbalance over the units allocated so far',
+          description: minimizationChannels.imbalance.description,
           direction: 'lower',
         },
-        assignedArm: { description: 'the arm of the unit just allocated' },
+        assignedArm: { description: minimizationChannels.assignedArm.description },
       },
     }),
     init(): MinimizationState {

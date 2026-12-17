@@ -14,12 +14,16 @@ import { choice, type DictSpace, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../trace/index.ts'
@@ -485,6 +489,32 @@ export const streamContract: Contract<StreamState, StreamPath> = defineContract(
   'stream/x': tensor({ role: 'output', shape: ['batch', 'dim'], description: 'the features of the step' }),
   'stream/y': tensor({ role: 'output', shape: ['batch'], description: 'the targets of the step' }),
 })
+
+/** What {@link streamAlgorithm} writes. */
+export interface StreamChannels {
+  readonly 'stream/concept': RealSteps
+  readonly 'stream/mix': RealSteps
+  readonly 'stream/drift': RealSteps
+  readonly 'stream/x': TensorSteps<'float64'>
+  readonly 'stream/y': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link streamAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { streamChannels } from 'omai-engine/data'
+ * Object.keys(streamChannels).length // => 5
+ * ```
+ */
+export const streamChannels: ChannelTable<StreamChannels> = {
+  'stream/concept': stepChannels.real(streamContract['stream/concept'].description),
+  'stream/mix': stepChannels.real(streamContract['stream/mix'].description),
+  'stream/drift': stepChannels.real(streamContract['stream/drift'].description),
+  'stream/x': stepChannels.float64(streamContract['stream/x'].description, 'batch', 'dim'),
+  'stream/y': stepChannels.float64(streamContract['stream/y'].description, 'batch'),
+}
 
 /**
  * A stream as an `Algorithm`: one step delivers one batch, so a learner or a detector can be driven by the stepping of

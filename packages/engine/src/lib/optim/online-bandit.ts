@@ -12,7 +12,17 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { daxpy, dnrm2, dscal } from '../numerics/linalg/index.ts'
 import { normal } from '../random/index.ts'
 import { fromStorage, item, type Tensor, type TensorLike, toFlat, toVector, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { vectorOf } from './_vector.ts'
 import { type OnlineLoss, type OnlineRate, onlineGradientDescent } from './online.ts'
 import { hindsightComparator } from './online-experts.ts'
@@ -53,16 +63,44 @@ export interface BanditState {
   readonly comparator?: Float64Array
 }
 
+/** What {@link banditGradientDescent} writes. */
+export interface BanditGradientDescentChannels {
+  readonly loss: RealSteps
+  readonly cumulativeLoss: RealSteps
+  readonly regret: RealSteps
+  readonly play: TensorSteps<'float64'>
+  readonly centre: TensorSteps<'float64'>
+  readonly estimate: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link banditGradientDescent}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { banditGradientDescentChannels } from 'omai-engine/optim'
+ * Object.keys(banditGradientDescentChannels).length // => 6
+ * ```
+ */
+export const banditGradientDescentChannels: ChannelTable<BanditGradientDescentChannels> = {
+  loss: stepChannels.real('loss paid in the round', 'lower'),
+  cumulativeLoss: stepChannels.real('sum of the losses paid so far', 'lower'),
+  regret: stepChannels.real('cumulative loss paid minus the comparator loss', 'lower'),
+  play: stepChannels.float64('the point played', 'd'),
+  centre: stepChannels.float64('the centre of the next round', 'd'),
+  estimate: stepChannels.float64('the gradient estimate of the round', 'd'),
+}
+
 const SCHEMA = channels({
   metrics: {
-    loss: { description: 'loss paid in the round', direction: 'lower' },
-    cumulativeLoss: { description: 'sum of the losses paid so far', direction: 'lower' },
-    regret: { description: 'cumulative loss paid minus the comparator loss', direction: 'lower' },
+    loss: { description: banditGradientDescentChannels.loss.description, direction: 'lower' },
+    cumulativeLoss: { description: banditGradientDescentChannels.cumulativeLoss.description, direction: 'lower' },
+    regret: { description: banditGradientDescentChannels.regret.description, direction: 'lower' },
   },
   tensors: {
-    play: { role: 'param', description: 'the point played', shape: ['d'] },
-    centre: { role: 'state', description: 'the centre of the next round', shape: ['d'] },
-    estimate: { role: 'grad', description: 'the gradient estimate of the round', shape: ['d'] },
+    play: { role: 'param', description: banditGradientDescentChannels.play.description, shape: ['d'] },
+    centre: { role: 'state', description: banditGradientDescentChannels.centre.description, shape: ['d'] },
+    estimate: { role: 'grad', description: banditGradientDescentChannels.estimate.description, shape: ['d'] },
   },
 })
 
@@ -96,7 +134,10 @@ const pointOf = (x: Float64Array): Value => fromStorage(Float64Array.from(x), [x
  * algorithm.name // => 'banditGradientDescent'
  * ```
  */
-export function banditGradientDescent(losses: readonly OnlineLoss[], options: BanditOptions): Algorithm<BanditState> {
+export function banditGradientDescent(
+  losses: readonly OnlineLoss[],
+  options: BanditOptions,
+): Algorithm<BanditState, keyof BanditGradientDescentChannels> {
   const { dim, delta, radius } = options
   const points = options.points ?? 1
   if (!Number.isInteger(dim) || dim < 1)
@@ -176,7 +217,7 @@ export function banditGradientDescent(losses: readonly OnlineLoss[], options: Ba
     },
     done: (state) => (state.t >= losses.length ? 'completed' : undefined),
     reason: (state) => (state.t >= losses.length ? `all ${losses.length} rounds played` : undefined),
-    observe: (state) => ({
+    observe: (state): ObservationOf<BanditGradientDescentChannels> => ({
       metrics: {
         loss: state.loss,
         cumulativeLoss: state.cumulativeLoss,

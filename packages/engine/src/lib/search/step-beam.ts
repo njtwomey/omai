@@ -9,11 +9,15 @@ import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
+  stepChannels,
   type TraceSchema,
   withContract,
 } from '../trace/index.ts'
@@ -91,12 +95,36 @@ export const stepBeamContract: Contract<StepBeamState<unknown>, StepBeamPath> = 
   'stepBeam/candidates': scalar({ description: 'the candidates written at the step' }),
 })
 
+/** What {@link stepBeamSearchAlgorithm} writes. */
+export interface StepBeamSearchChannels {
+  readonly score: RealSteps
+  readonly candidates: RealSteps
+  readonly 'stepBeam/score': RealSteps
+  readonly 'stepBeam/candidates': RealSteps
+}
+
+/**
+ * The channels of {@link stepBeamSearchAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { stepBeamSearchChannels } from 'omai-engine/search'
+ * Object.keys(stepBeamSearchChannels).length // => 4
+ * ```
+ */
+export const stepBeamSearchChannels: ChannelTable<StepBeamSearchChannels> = {
+  score: stepChannels.real('the best score on the frontier', 'higher'),
+  candidates: stepChannels.real('the candidates written at the step'),
+  'stepBeam/score': stepChannels.real(stepBeamContract['stepBeam/score'].description, 'higher'),
+  'stepBeam/candidates': stepChannels.real(stepBeamContract['stepBeam/candidates'].description),
+}
+
 /** The channels of a run: the observed score and count, and the same pair logged under the contract's paths. */
 const STEP_BEAM_SCHEMA: TraceSchema = withContract(
   channels({
     metrics: {
-      score: { description: 'the best score on the frontier', direction: 'higher' },
-      candidates: { description: 'the candidates written at the step' },
+      score: { description: stepBeamSearchChannels.score.description, direction: 'higher' },
+      candidates: { description: stepBeamSearchChannels.candidates.description },
     },
   }),
   stepBeamContract,
@@ -131,7 +159,7 @@ const STEP_BEAM_SCHEMA: TraceSchema = withContract(
 export function stepBeamSearchAlgorithm<S>(
   root: S,
   options: StepBeamOptions<S>,
-): Algorithm<StepBeamState<S>, StepBeamPath> {
+): Algorithm<StepBeamState<S>, keyof StepBeamSearchChannels> {
   const { width, branching, depth } = options
   if (!Number.isInteger(width) || width < 1)
     throw new OmaiError('value', `stepBeamSearch: width must be a positive integer, got ${width}`)
@@ -215,7 +243,7 @@ export function stepBeamSearchAlgorithm<S>(
       if (status === 'diverged') return 'no score on the frontier is a number'
       return s.step >= depth ? `the depth of ${depth} steps was reached` : 'every kept state is finished'
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<StepBeamSearchChannels> => {
       const { score } = s.frontier[0] as Live<S>
       // The root has no score: it holds -Infinity until a candidate takes its place.
       const unscored = s.step === 0 || (s.candidates === 0 && score === Number.NEGATIVE_INFINITY)

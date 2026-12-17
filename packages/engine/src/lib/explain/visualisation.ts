@@ -39,13 +39,18 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
   withContract,
 } from '../trace/index.ts'
@@ -185,6 +190,39 @@ function spectrumScale(c: number, h: number, w: number, decay: number): Tensor {
   return fromStorage(out, [c, h, w], 'float64')
 }
 
+/** What {@link featureVisualisation} writes. */
+export interface FeatureVisualisationChannels {
+  readonly activation: RealSteps
+  readonly 'vis/activation': RealSteps
+  readonly 'vis/loss': RealSteps
+  readonly 'vis/gradNorm': RealSteps
+  readonly image: TensorSteps<'float64'>
+  readonly 'vis/image': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link featureVisualisation}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { featureVisualisationChannels } from 'omai-engine/explain'
+ * Object.keys(featureVisualisationChannels).length // => 6
+ * ```
+ */
+export const featureVisualisationChannels: ChannelTable<FeatureVisualisationChannels> = {
+  activation: stepChannels.real('the objective on the current image', 'higher'),
+  'vis/activation': stepChannels.real(featureVisualisationContract['vis/activation'].description, 'higher'),
+  'vis/loss': stepChannels.real(featureVisualisationContract['vis/loss'].description, 'lower'),
+  'vis/gradNorm': stepChannels.real(featureVisualisationContract['vis/gradNorm'].description, 'lower'),
+  image: stepChannels.float64('the image so far, in [0, 1]', 'channels', 'height', 'width'),
+  'vis/image': stepChannels.float64(
+    featureVisualisationContract['vis/image'].description,
+    'channels',
+    'height',
+    'width',
+  ),
+}
+
 /**
  * Activation maximisation as an algorithm: each step is one gradient step on minus the objective of the transformed
  * image plus the penalties. The image is a sigmoid of either the pixels or the real part of the inverse Fourier
@@ -317,14 +355,20 @@ export function featureVisualisation(
       status === 'diverged' ? 'the objective of the image is not finite' : 'every ascent step has been taken',
     schema: withContract(
       channels({
-        metrics: { activation: { description: 'the objective on the current image', direction: 'higher' } },
+        metrics: {
+          activation: { description: featureVisualisationChannels.activation.description, direction: 'higher' },
+        },
         tensors: {
-          image: { role: 'state', shape: ['channels', 'height', 'width'], description: 'the image so far, in [0, 1]' },
+          image: {
+            role: 'state',
+            shape: ['channels', 'height', 'width'],
+            description: featureVisualisationChannels.image.description,
+          },
         },
       }),
       featureVisualisationContract,
     ),
-    observe: (s) => ({
+    observe: (s): ObservationOf<FeatureVisualisationChannels> => ({
       metrics: { activation: s.activation },
       tensors: { image: { role: 'state', value: s.image } },
     }),

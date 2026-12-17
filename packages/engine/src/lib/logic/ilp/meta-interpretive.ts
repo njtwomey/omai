@@ -6,7 +6,20 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../../trace/index.ts'
 import { parseTerm } from '../parse.ts'
 import { consult, type Database, solve } from '../resolution.ts'
 import { type Clause, clauseToString, compound, indicator, type Term, termVariables, variable } from '../terms.ts'
@@ -397,6 +410,34 @@ function metagolMachine(task: MilTask, options: MetagolOptions): Algorithm<Metag
   }
 }
 
+/** One record of the `candidate` channel. */
+export type MetagolCandidate = { readonly program: readonly string[]; readonly consistent: boolean }
+
+/** What {@link metagolAlgorithm} writes. */
+export interface MetagolChannels {
+  readonly bound: RealSteps
+  readonly candidates: CountSteps
+  readonly candidate: Stepped<readonly MetagolCandidate[]>
+}
+
+/**
+ * The channels of {@link metagolAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { metagolChannels } from 'omai-engine/logic/ilp'
+ * Object.keys(metagolChannels) // => ['bound', 'candidates', 'candidate']
+ * ```
+ */
+export const metagolChannels: ChannelTable<MetagolChannels> = {
+  bound: stepChannels.real('program size bound (clauses)'),
+  candidates: stepChannels.integer('programs proving every positive'),
+  candidate: stepChannel(
+    'a program proving every positive example',
+    valueTypes.record({ program: valueTypes.list(valueTypes.text()), consistent: valueTypes.flag() }),
+  ),
+}
+
 /**
  * Metagol's meta-interpretive learning as a traced {@link Algorithm}: a meta-interpreter proves every positive example,
  * resolving background atoms against the background knowledge and other atoms against the program's clauses or, while
@@ -416,7 +457,10 @@ function metagolMachine(task: MilTask, options: MetagolOptions): Algorithm<Metag
  * metagolAlgorithm({ background: 'q(a, b).', predicates: ['q/2'], positive: ['p(a, b)'], negative: [], metarules: ['ident'] }).name // => 'metagol'
  * ```
  */
-export function metagolAlgorithm(task: MilTask, options: MetagolOptions = {}): Algorithm<MetagolState> {
+export function metagolAlgorithm(
+  task: MilTask,
+  options: MetagolOptions = {},
+): Algorithm<MetagolState, keyof MetagolChannels> {
   return metagolMachine(task, options)
 }
 
@@ -704,6 +748,46 @@ function failureMachine(task: FailureTask, options: FailureOptions): Algorithm<F
   }
 }
 
+/** One record of the `test` channel. */
+export type TestedHypothesis = {
+  readonly program: readonly string[]
+  readonly truePositives: number
+  readonly falsePositives: number
+  readonly outcome: string
+}
+
+/** What {@link learnFromFailuresAlgorithm} writes. */
+export interface LearnFromFailuresChannels {
+  readonly tested: CountSteps
+  readonly pruned: CountSteps
+  readonly constraints: RealSteps
+  readonly test: Stepped<readonly TestedHypothesis[]>
+}
+
+/**
+ * The channels of {@link learnFromFailuresAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { learnFromFailuresChannels } from 'omai-engine/logic/ilp'
+ * Object.keys(learnFromFailuresChannels) // => ['tested', 'pruned', 'constraints', 'test']
+ * ```
+ */
+export const learnFromFailuresChannels: ChannelTable<LearnFromFailuresChannels> = {
+  tested: stepChannels.integer('hypotheses tested'),
+  pruned: stepChannels.integer('hypotheses skipped by constraints'),
+  constraints: stepChannels.real('constraints learned from failures'),
+  test: stepChannel(
+    'a hypothesis tested and what its failure teaches',
+    valueTypes.record({
+      program: valueTypes.list(valueTypes.text()),
+      truePositives: valueTypes.integer(),
+      falsePositives: valueTypes.integer(),
+      outcome: valueTypes.text(),
+    }),
+  ),
+}
+
 /**
  * Learning from failures (Popper's loop) as a traced {@link Algorithm}: hypotheses (sets of clauses over the given
  * predicates, without singleton variables) are generated smallest first and tested on the examples. A hypothesis that
@@ -723,7 +807,10 @@ function failureMachine(task: FailureTask, options: FailureOptions): Algorithm<F
  * learnFromFailuresAlgorithm({ background: 'q(a).', head: 'p/1', body: ['q/1'], positive: ['p(a)'], negative: [] }).name // => 'learning-from-failures'
  * ```
  */
-export function learnFromFailuresAlgorithm(task: FailureTask, options: FailureOptions = {}): Algorithm<FailureState> {
+export function learnFromFailuresAlgorithm(
+  task: FailureTask,
+  options: FailureOptions = {},
+): Algorithm<FailureState, keyof LearnFromFailuresChannels> {
   return failureMachine(task, options)
 }
 

@@ -9,11 +9,14 @@ import { type Json, OmaiError, resolveConfidenceLevel } from '../base/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   type Observation,
+  type RealSteps,
   type RunStatus,
   stateFromJson,
   stateToJson,
+  stepChannels,
 } from '../trace/index.ts'
 import { normPpf } from './_util.ts'
 import { eventTable, type SurvivalSample, survivalSample } from './data.ts'
@@ -307,6 +310,34 @@ export type KaplanMeierState = {
   readonly nCensored: number
 }
 
+/** What {@link kaplanMeierAlgorithm} writes. */
+export interface KaplanMeierChannels {
+  readonly time: RealSteps
+  readonly survival: RealSteps
+  readonly atRisk: RealSteps
+  readonly standardError: RealSteps
+  readonly events: RealSteps
+  readonly censored: RealSteps
+}
+
+/**
+ * The channels of {@link kaplanMeierAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { kaplanMeierChannels } from 'omai-engine/survival'
+ * Object.keys(kaplanMeierChannels).length // => 6
+ * ```
+ */
+export const kaplanMeierChannels: ChannelTable<KaplanMeierChannels> = {
+  time: stepChannels.real('the time of the subject just taken'),
+  survival: stepChannels.real('the estimated probability of surviving past that time'),
+  atRisk: stepChannels.real('the subjects still to be taken'),
+  standardError: stepChannels.real("Greenwood's standard error of the survival estimate, while it is defined"),
+  events: stepChannels.real('the events taken so far'),
+  censored: stepChannels.real('the censored subjects taken so far'),
+}
+
 /**
  * Kaplan-Meier as an algorithm that takes one subject per step, in time order (an event before a censoring at a tied
  * time): an event multiplies the curve by `1 - 1 / n` (the factors of tied events telescope to `1 - d / n`), a
@@ -325,7 +356,10 @@ export type KaplanMeierState = {
  * run.status // => 'completed'
  * ```
  */
-export function kaplanMeierAlgorithm(time: TensorLike, event?: TensorLike): Algorithm<KaplanMeierState> {
+export function kaplanMeierAlgorithm(
+  time: TensorLike,
+  event?: TensorLike,
+): Algorithm<KaplanMeierState, keyof KaplanMeierChannels> {
   const sample = survivalSample(time, event, 'kaplanMeierAlgorithm')
   const order = Array.from({ length: sample.n }, (_, i) => i).sort(
     (a, b) => (sample.time[a] ?? 0) - (sample.time[b] ?? 0) || (sample.event[b] ?? 0) - (sample.event[a] ?? 0),
@@ -337,12 +371,12 @@ export function kaplanMeierAlgorithm(time: TensorLike, event?: TensorLike): Algo
     config: { n: sample.n },
     schema: channels({
       metrics: {
-        time: { description: 'the time of the subject just taken' },
-        survival: { description: 'the estimated probability of surviving past that time' },
-        atRisk: { description: 'the subjects still to be taken' },
-        standardError: { description: "Greenwood's standard error of the survival estimate, while it is defined" },
-        events: { description: 'the events taken so far' },
-        censored: { description: 'the censored subjects taken so far' },
+        time: { description: kaplanMeierChannels.time.description },
+        survival: { description: kaplanMeierChannels.survival.description },
+        atRisk: { description: kaplanMeierChannels.atRisk.description },
+        standardError: { description: kaplanMeierChannels.standardError.description },
+        events: { description: kaplanMeierChannels.events.description },
+        censored: { description: kaplanMeierChannels.censored.description },
       },
     }),
     init: () => ({ i: 0, n: sample.n, time: t, event: e, survival: 1, greenwood: 0, now: 0, nEvents: 0, nCensored: 0 }),

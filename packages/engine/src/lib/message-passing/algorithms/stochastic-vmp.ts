@@ -15,7 +15,20 @@
 import type { Json } from '../../base/index.ts'
 import { foldIn, type Key, normal, permutation } from '../../random/index.ts'
 import { mul, toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  type Stepped,
+  stateFromJson,
+  stateToJson,
+  stepChannel,
+  stepChannels,
+  toleranceStop,
+  valueTypes,
+} from '../../trace/index.ts'
 import { ParameterError } from '../core/errors.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import type { Eta } from '../core/types.ts'
@@ -257,6 +270,36 @@ function carry(g: CompiledGraph, messages: number[][], variable: number, belief:
   })
 }
 
+/** What {@link stochasticVmpAlgorithm} writes. */
+export interface StochasticVmpChannels {
+  readonly rate: RealSteps
+  readonly change: RealSteps
+  readonly elbo: RealSteps
+  readonly rows: CountSteps
+  readonly skipped: RealSteps
+  readonly marginals: Stepped<readonly Json[]>
+}
+
+/**
+ * The channels of {@link stochasticVmpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { stochasticVmpChannels } from 'omai-engine/message-passing/algorithms'
+ * Object.keys(stochasticVmpChannels) // => ['rate', 'change', 'elbo', 'rows', 'skipped', 'marginals']
+ * ```
+ */
+export const stochasticVmpChannels: ChannelTable<StochasticVmpChannels> = {
+  rate: stepChannels.real('the rate of the natural-gradient step'),
+  change: stepChannels.real('the largest change of a global belief over the step', 'lower'),
+  elbo: stepChannels.real('the full-data bound, from a local pass over every row (every elboEvery steps)', 'higher'),
+  rows: stepChannels.integer('rows in the minibatch'),
+  skipped: stepChannels.real(
+    'global updates dropped because they could not be computed or would make a belief improper',
+  ),
+  marginals: stepChannel('the current marginal of every variable, by variable id', valueTypes.json()),
+}
+
 /**
  * Stochastic natural-gradient variational inference over a compiled factor graph: variational message passing in which the
  * rows of a minibatch update their local variables and the global variables take a natural-gradient step of rate
@@ -299,7 +342,10 @@ function carry(g: CompiledGraph, messages: number[][], variable: number, belief:
  * Math.abs(Number(marginalsOf(g, r.state).mu?.mean) - 0) < 0.15 // => true
  * ```
  */
-export function stochasticVmpAlgorithm(g: CompiledGraph, options: StochasticVmpOptions): Algorithm<StochasticVmpState> {
+export function stochasticVmpAlgorithm(
+  g: CompiledGraph,
+  options: StochasticVmpOptions,
+): Algorithm<StochasticVmpState, keyof StochasticVmpChannels> {
   const partition = partitionGraph(g, options.globals, { complete: options.complete === true })
   const N = partition.rows.length
   const batchOption = options.batch ?? 0
@@ -489,23 +535,23 @@ export function stochasticVmpAlgorithm(g: CompiledGraph, options: StochasticVmpO
     config: { batch: B, tau, kappa, schedule, localSweeps, rows: N, globals: partition.globals.length } as Json,
     schema: channels({
       metrics: {
-        rate: { description: 'the rate of the natural-gradient step' },
+        rate: { description: stochasticVmpChannels.rate.description },
         change: {
-          description: 'the largest change of a global belief over the step',
+          description: stochasticVmpChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
         elbo: {
-          description: 'the full-data bound, from a local pass over every row (every elboEvery steps)',
+          description: stochasticVmpChannels.elbo.description,
           direction: 'higher',
           quantity: 'objective',
         },
-        rows: { description: 'rows in the minibatch' },
+        rows: { description: stochasticVmpChannels.rows.description },
         skipped: {
-          description: 'global updates dropped because they could not be computed or would make a belief improper',
+          description: stochasticVmpChannels.skipped.description,
         },
       },
-      messages: { marginals: { description: 'the current marginal of every variable, by variable id' } },
+      messages: { marginals: { description: stochasticVmpChannels.marginals.description } },
     }),
     init,
     step: (s, ctx) => step(s, ctx),

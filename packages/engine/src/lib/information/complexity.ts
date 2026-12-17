@@ -9,7 +9,17 @@ import { argsortOf, meanOf, OmaiError, pairwiseSum, varianceOf } from '../base/i
 import { nextAfter } from '../numerics/approximation/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { add, div, fromStorage, log, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, contractSchema, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  contractSchema,
+  type RealSteps,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+} from '../trace/index.ts'
 import { countsOf, entropyOfCounts, float, type Labels, labelCodes, logOfBase } from './_shared.ts'
 import { asBytes, type ByteInput, deflate, gzipCompress, zlibCompress } from './deflate.ts'
 import { type LzPath, lzContract } from './dictionary-coding.ts'
@@ -116,6 +126,32 @@ export interface LzComplexityState {
   readonly phrases: number[]
   /** True once the scan has run out and the last, partial phrase was counted. */
   finished: boolean
+}
+
+/** What {@link lempelZivComplexityAlgorithm} writes. */
+export interface LempelZivComplexityChannels {
+  readonly 'lz/position': RealSteps
+  readonly 'lz/match': CountSteps
+  readonly 'lz/offset': RealSteps
+  readonly 'lz/phrase': CountSteps
+  readonly 'lz/ratio': RealSteps
+}
+
+/**
+ * The channels of {@link lempelZivComplexityAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lempelZivComplexityChannels } from 'omai-engine/information'
+ * Object.keys(lempelZivComplexityChannels).length // => 5
+ * ```
+ */
+export const lempelZivComplexityChannels: ChannelTable<LempelZivComplexityChannels> = {
+  'lz/position': stepChannels.real(lzContract['lz/position'].description),
+  'lz/match': stepChannels.integer(lzContract['lz/match'].description),
+  'lz/offset': stepChannels.real(lzContract['lz/offset'].description),
+  'lz/phrase': stepChannels.integer(lzContract['lz/phrase'].description),
+  'lz/ratio': stepChannels.real(lzContract['lz/ratio'].description, 'lower'),
 }
 
 /**

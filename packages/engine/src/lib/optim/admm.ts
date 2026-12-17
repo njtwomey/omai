@@ -23,10 +23,15 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { flatOf } from './_vector.ts'
@@ -121,17 +126,47 @@ const startOf = (v: TensorLike | undefined, fallback: ArrayLike<number>): Float6
 const apply = (m: Dense, x: Float64Array, transpose = false): Float64Array =>
   m.data === null ? dscal(m.scale, x) : dgemv(m.data, m.rows, m.cols, x, transpose)
 
+/** What {@link admmAlgorithm} writes. */
+export interface AdmmChannels {
+  readonly objective: RealSteps
+  readonly primalResidual: RealSteps
+  readonly dualResidual: RealSteps
+  readonly rho: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly z: TensorSteps<'float64'>
+  readonly u: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link admmAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { admmChannels } from 'omai-engine/optim'
+ * Object.keys(admmChannels) // => ['objective', 'primalResidual', 'dualResidual', 'rho', 'x', 'z', 'u']
+ * ```
+ */
+export const admmChannels: ChannelTable<AdmmChannels> = {
+  objective: stepChannels.real('f(x) + g(z)', 'lower'),
+  primalResidual: stepChannels.real('|A x + B z - c|'),
+  dualResidual: stepChannels.real('|rho A^T B (z - z_prev)|', 'lower'),
+  rho: stepChannels.real('penalty parameter'),
+  x: stepChannels.float64('x iterate', 'n'),
+  z: stepChannels.float64('z iterate', 'm'),
+  u: stepChannels.float64('scaled dual variable', 'm'),
+}
+
 const SCHEMA = channels({
   metrics: {
-    objective: { description: 'f(x) + g(z)', direction: 'lower', quantity: 'objective' },
-    primalResidual: { description: '|A x + B z - c|' },
-    dualResidual: { description: '|rho A^T B (z - z_prev)|', direction: 'lower', quantity: 'stationarity' },
-    rho: { description: 'penalty parameter' },
+    objective: { description: admmChannels.objective.description, direction: 'lower', quantity: 'objective' },
+    primalResidual: { description: admmChannels.primalResidual.description },
+    dualResidual: { description: admmChannels.dualResidual.description, direction: 'lower', quantity: 'stationarity' },
+    rho: { description: admmChannels.rho.description },
   },
   tensors: {
-    x: { role: 'param', description: 'x iterate', shape: ['n'] },
-    z: { role: 'state', description: 'z iterate', shape: ['m'] },
-    u: { role: 'state', description: 'scaled dual variable', shape: ['m'] },
+    x: { role: 'param', description: admmChannels.x.description, shape: ['n'] },
+    z: { role: 'state', description: admmChannels.z.description, shape: ['m'] },
+    u: { role: 'state', description: admmChannels.u.description, shape: ['m'] },
   },
 })
 
@@ -152,7 +187,10 @@ const SCHEMA = channels({
  * alg.name // => 'admm'
  * ```
  */
-export function admmAlgorithm(problem: AdmmProblem, options: AdmmOptions = {}): Algorithm<AdmmState> {
+export function admmAlgorithm(
+  problem: AdmmProblem,
+  options: AdmmOptions = {},
+): Algorithm<AdmmState, keyof AdmmChannels> {
   const x0 = startOf(options.x0 ?? options.z0, [])
   const z0 = startOf(options.z0, x0)
   const A = dense(problem.A, z0.length, x0.length, 1)
@@ -222,7 +260,7 @@ export function admmAlgorithm(problem: AdmmProblem, options: AdmmOptions = {}): 
       status === 'converged'
         ? toleranceStop('primal residual below tolerance, and the dual residual too', s.primalResidual, s.epsPrimal)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<AdmmChannels> => ({
       metrics: {
         objective: s.objective,
         primalResidual: s.primalResidual,
@@ -403,6 +441,28 @@ export interface ConsensusState {
   readonly dualResidual: number
 }
 
+/** What {@link consensusAdmmAlgorithm} writes. */
+export interface ConsensusAdmmChannels {
+  readonly primalResidual: RealSteps
+  readonly dualResidual: RealSteps
+  readonly z: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link consensusAdmmAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { consensusAdmmChannels } from 'omai-engine/optim'
+ * Object.keys(consensusAdmmChannels) // => ['primalResidual', 'dualResidual', 'z']
+ * ```
+ */
+export const consensusAdmmChannels: ChannelTable<ConsensusAdmmChannels> = {
+  primalResidual: stepChannels.real('sqrt(sum_i |x_i - z|^2)'),
+  dualResidual: stepChannels.real('sqrt(N) rho |z - z_prev|', 'lower'),
+  z: stepChannels.float64('consensus variable', 'm'),
+}
+
 /**
  * Global consensus ADMM (Boyd et al. 2011, section 7.1) for min sum_i f_i(x) + g(x): each term keeps its own copy,
  * x_i+ = prox_{f_i / rho}(z - u_i), z+ = prox_{g / (N rho)}(mean(x_i+ + u_i)), u_i+ = u_i + x_i+ - z+. The terms'
@@ -424,7 +484,7 @@ export function consensusAdmmAlgorithm(
   proxes: readonly Prox[],
   x0: TensorLike,
   options: { readonly proxG?: Prox; readonly rho?: number; readonly absTol?: number; readonly relTol?: number } = {},
-): Algorithm<ConsensusState> {
+): Algorithm<ConsensusState, keyof ConsensusAdmmChannels> {
   const start = primalOf(asTensor(x0))
   const shape = start.shape
   const n = start.data.length
@@ -450,10 +510,14 @@ export function consensusAdmmAlgorithm(
     config: { rho, terms: N, absTol, relTol } as Json,
     schema: channels({
       metrics: {
-        primalResidual: { description: 'sqrt(sum_i |x_i - z|^2)' },
-        dualResidual: { description: 'sqrt(N) rho |z - z_prev|', direction: 'lower', quantity: 'stationarity' },
+        primalResidual: { description: consensusAdmmChannels.primalResidual.description },
+        dualResidual: {
+          description: consensusAdmmChannels.dualResidual.description,
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
       },
-      tensors: { z: { role: 'param', description: 'consensus variable', shape: ['m'] } },
+      tensors: { z: { role: 'param', description: consensusAdmmChannels.z.description, shape: ['m'] } },
     }),
     init: () => {
       const z = Float64Array.from(start.data)
@@ -489,7 +553,7 @@ export function consensusAdmmAlgorithm(
             thresholds(s).primal,
           )
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<ConsensusAdmmChannels> => ({
       metrics: { primalResidual: s.primalResidual, dualResidual: s.dualResidual },
       tensors: { z: { role: 'param', value: s.z, shape } },
     }),

@@ -41,14 +41,19 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor as tensorSource,
   traceTarget,
@@ -121,6 +126,36 @@ function weightedLoss(p: SuperpositionParams, x: Value, importance: Value): Valu
   return mean(sum(mul(square(sub(x, xhat)), importance), -1))
 }
 
+/** What {@link superpositionAlgorithm} writes. */
+export interface SuperpositionChannels {
+  readonly loss: RealSteps
+  readonly 'superposition/loss': RealSteps
+  readonly 'superposition/gradNorm': RealSteps
+  readonly weights: TensorSteps<'float64'>
+  readonly 'superposition/weights': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link superpositionAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { superpositionChannels } from 'omai-engine/explain'
+ * Object.keys(superpositionChannels).length // => 5
+ * ```
+ */
+export const superpositionChannels: ChannelTable<SuperpositionChannels> = {
+  loss: stepChannels.real('the weighted reconstruction error', 'lower'),
+  'superposition/loss': stepChannels.real(superpositionContract['superposition/loss'].description, 'lower'),
+  'superposition/gradNorm': stepChannels.real(superpositionContract['superposition/gradNorm'].description, 'lower'),
+  weights: stepChannels.float64('the projection W', 'hidden', 'features'),
+  'superposition/weights': stepChannels.float64(
+    superpositionContract['superposition/weights'].description,
+    'hidden',
+    'features',
+  ),
+}
+
 /**
  * Train the toy model of superposition on feature vectors as an algorithm: Xavier-normal `W`, zero bias, one Adam step
  * on the importance-weighted squared error of `ReLU(W^T W x + b)` against `x` per step, over all the rows. The run
@@ -187,13 +222,19 @@ export function superpositionAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          loss: { description: 'the weighted reconstruction error', direction: 'lower', quantity: 'objective' },
+          loss: { description: superpositionChannels.loss.description, direction: 'lower', quantity: 'objective' },
         },
-        tensors: { weights: { role: 'param', shape: ['hidden', 'features'], description: 'the projection W' } },
+        tensors: {
+          weights: {
+            role: 'param',
+            shape: ['hidden', 'features'],
+            description: superpositionChannels.weights.description,
+          },
+        },
       }),
       superpositionContract,
     ),
-    observe: (s) => ({
+    observe: (s): ObservationOf<SuperpositionChannels> => ({
       metrics: { loss: s.loss },
       tensors: { weights: { role: 'param', value: s.params.weights } },
     }),

@@ -24,14 +24,18 @@ import type { SpaceValue } from '../space/index.ts'
 import { fromStorage, primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor as tensorSource,
   traceTarget,
@@ -866,6 +870,38 @@ export const extendedContract: Contract<ExtendedState, ExtendedPath> = defineCon
 })
 
 // {@link extendedContract} with the shapes of a model's tensors, and without the ones the model has none of.
+/** What {@link extendedAlgorithm} writes. */
+export interface ExtendedChannels {
+  readonly 'extended/logLik': RealSteps
+  readonly 'extended/penalisedLogLik': RealSteps
+  readonly 'extended/criterion': RealSteps
+  readonly 'extended/gradNorm': RealSteps
+  readonly 'extended/edf': RealSteps
+  readonly 'extended/coef': TensorSteps<'float64'>
+  readonly 'extended/logLambda': TensorSteps<'float64'>
+  readonly 'extended/aux': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link extendedAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { extendedChannels } from 'omai-engine/gam'
+ * Object.keys(extendedChannels).length // => 8
+ * ```
+ */
+export const extendedChannels: ChannelTable<ExtendedChannels> = {
+  'extended/logLik': stepChannels.real(extendedContract['extended/logLik'].description),
+  'extended/penalisedLogLik': stepChannels.real(extendedContract['extended/penalisedLogLik'].description),
+  'extended/criterion': stepChannels.real(extendedContract['extended/criterion'].description, 'lower'),
+  'extended/gradNorm': stepChannels.real(extendedContract['extended/gradNorm'].description, 'lower'),
+  'extended/edf': stepChannels.real(extendedContract['extended/edf'].description),
+  'extended/coef': stepChannels.float64(extendedContract['extended/coef'].description, 'coefficients'),
+  'extended/logLambda': stepChannels.float64(extendedContract['extended/logLambda'].description, 'penalties'),
+  'extended/aux': stepChannels.float64(extendedContract['extended/aux'].description, 'parameters'),
+}
+
 function shapedContract(model: ExtendedModel): Contract<ExtendedState, ExtendedPath> {
   const m = model.structure.blocks.length
   const q = model.aux.length

@@ -10,7 +10,16 @@
 import { OmaiError } from '../../base/index.ts'
 import { add, mul, sliceAxis, stack, sub, sum, type Value } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
-import { type Contract, channels, defineContract, scalar, withContract } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type Contract,
+  channels,
+  defineContract,
+  type RealSteps,
+  scalar,
+  stepChannels,
+  withContract,
+} from '../../trace/index.ts'
 import { type FlowState, flowAlgorithm } from '../ode/flow.ts'
 import type { OdeVectorField } from '../ode/problem.ts'
 
@@ -105,6 +114,34 @@ export const mracContract: Contract<FlowState, MracPath> = defineContract({
 })
 
 const at = (y: Value, i: number): Value => sum(sliceAxis(y, 0, i, i + 1))
+
+/** What {@link mracAlgorithm} writes. */
+export interface MracChannels {
+  readonly 'loop/output': RealSteps
+  readonly 'loop/reference': RealSteps
+  readonly 'adaptation/parameter': RealSteps
+  readonly 'adaptation/error': RealSteps
+  readonly 'adaptation/gain': RealSteps
+  readonly 'adaptation/parameterError': RealSteps
+}
+
+/**
+ * The channels of {@link mracAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mracChannels } from 'omai-engine/dynamics/control'
+ * Object.keys(mracChannels).length // => 6
+ * ```
+ */
+export const mracChannels: ChannelTable<MracChannels> = {
+  'loop/output': stepChannels.real(mracContract['loop/output'].description),
+  'loop/reference': stepChannels.real(mracContract['loop/reference'].description),
+  'adaptation/parameter': stepChannels.real(mracContract['adaptation/parameter'].description),
+  'adaptation/error': stepChannels.real(mracContract['adaptation/error'].description, 'lower'),
+  'adaptation/gain': stepChannels.real(mracContract['adaptation/gain'].description),
+  'adaptation/parameterError': stepChannels.real(mracContract['adaptation/parameterError'].description, 'lower'),
+}
 
 /**
  * The model-reference adaptive loop as a stepped algorithm. The plant y' = -a y + k u is driven by u = theta1 r - theta2 y,

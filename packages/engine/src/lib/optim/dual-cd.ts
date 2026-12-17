@@ -13,10 +13,15 @@ import { type Key, key as makeKey, permutation } from '../random/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 
@@ -127,6 +132,34 @@ function objectives(
   return { primal: 0.5 * ww + hinge, dual: a - 0.5 * ww - (loss === 'l2' ? aa / 4 : 0) }
 }
 
+/** What {@link linearSvmDualCdAlgorithm} writes. */
+export interface LinearSvmDualCdChannels {
+  readonly primal: RealSteps
+  readonly dual: RealSteps
+  readonly gap: RealSteps
+  readonly violation: RealSteps
+  readonly active: RealSteps
+  readonly w: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link linearSvmDualCdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { linearSvmDualCdChannels } from 'omai-engine/optim'
+ * Object.keys(linearSvmDualCdChannels) // => ['primal', 'dual', 'gap', 'violation', 'active', 'w']
+ * ```
+ */
+export const linearSvmDualCdChannels: ChannelTable<LinearSvmDualCdChannels> = {
+  primal: stepChannels.real('primal objective at the current weights', 'lower'),
+  dual: stepChannels.real('dual objective', 'higher'),
+  gap: stepChannels.real('primal minus dual, at least zero', 'lower'),
+  violation: stepChannels.real('largest minus smallest projected gradient of the sweep', 'lower'),
+  active: stepChannels.real('coordinates still in the sweep'),
+  w: stepChannels.float64('the primal weights (then the scaled intercept)', 'd'),
+}
+
 /**
  * Dual coordinate descent for the linear SVM as a stepped algorithm, one sweep over the active coordinates per step. The
  * dual variables live in [0, C] (L1 loss) or [0, infinity) with a diagonal term 1 / (2C) (L2 loss); a coordinate is updated by
@@ -157,7 +190,7 @@ export function linearSvmDualCdAlgorithm(
   y: TensorLike,
   C: number,
   options: DualCdOptions = {},
-): Algorithm<DualCdState> {
+): Algorithm<DualCdState, keyof LinearSvmDualCdChannels> {
   if (!(C > 0)) throw new OmaiError('value', 'linearSvmDualCd: C must be positive')
   const p = problemOf(x, y, options)
   const loss = options.loss ?? 'l1'
@@ -185,17 +218,17 @@ export function linearSvmDualCdAlgorithm(
     config: { n: p.n, d: p.d, C, loss, tol, shrinking, weighted: weights !== undefined } as Json,
     schema: channels({
       metrics: {
-        primal: { description: 'primal objective at the current weights', direction: 'lower', quantity: 'objective' },
-        dual: { description: 'dual objective', direction: 'higher' },
-        gap: { description: 'primal minus dual, at least zero', direction: 'lower' },
+        primal: { description: linearSvmDualCdChannels.primal.description, direction: 'lower', quantity: 'objective' },
+        dual: { description: linearSvmDualCdChannels.dual.description, direction: 'higher' },
+        gap: { description: linearSvmDualCdChannels.gap.description, direction: 'lower' },
         violation: {
-          description: 'largest minus smallest projected gradient of the sweep',
+          description: linearSvmDualCdChannels.violation.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
-        active: { description: 'coordinates still in the sweep' },
+        active: { description: linearSvmDualCdChannels.active.description },
       },
-      tensors: { w: { role: 'param', description: 'the primal weights (then the scaled intercept)', shape: ['d'] } },
+      tensors: { w: { role: 'param', description: linearSvmDualCdChannels.w.description, shape: ['d'] } },
     }),
     init: () => ({
       alpha: new Float64Array(p.n),
@@ -282,7 +315,7 @@ export function linearSvmDualCdAlgorithm(
         ? toleranceStop('spread of the projected gradient below tolerance', s.maxViolation - s.minViolation, tol)
         : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<LinearSvmDualCdChannels> => ({
       metrics: {
         primal: s.primal,
         dual: s.dual,

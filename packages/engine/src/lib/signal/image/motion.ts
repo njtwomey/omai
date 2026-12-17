@@ -9,11 +9,14 @@ import { fft2, ifft2 } from '../../numerics/fourier/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
   type Observation,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
+  stepChannels,
 } from '../../trace/index.ts'
 import { type Plane, planeOf } from './_plane.ts'
 import { gaussianFilter, uniformFilter } from './filters.ts'
@@ -292,6 +295,24 @@ export interface HornSchunckState {
   readonly change: number
 }
 
+/** What {@link hornSchunckAlgorithm} writes. */
+export interface HornSchunckChannels {
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link hornSchunckAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { hornSchunckChannels } from 'omai-engine/signal/image'
+ * Object.keys(hornSchunckChannels) // => ['change']
+ * ```
+ */
+export const hornSchunckChannels: ChannelTable<HornSchunckChannels> = {
+  change: stepChannels.real('the largest change of a flow component in the iteration', 'lower'),
+}
+
 /**
  * Horn-Schunck optical flow as an algorithm (Horn and Schunck 1981): Jacobi iterations of
  * u = u_avg - Ix (Ix u_avg + Iy v_avg + It) / (alpha^2 + Ix^2 + Iy^2) (and likewise v), where the averages are the
@@ -313,7 +334,7 @@ export function hornSchunckAlgorithm(
   frame0: TensorLike,
   frame1: TensorLike,
   options: { readonly alpha?: number; readonly tol?: number } = {},
-): Algorithm<HornSchunckState> {
+): Algorithm<HornSchunckState, keyof HornSchunckChannels> {
   const a = planeOf(frame0, 'hornSchunck')
   const b = planeOf(frame1, 'hornSchunck')
   const { h, w } = a
@@ -344,7 +365,7 @@ export function hornSchunckAlgorithm(
     schema: channels({
       metrics: {
         change: {
-          description: 'the largest change of a flow component in the iteration',
+          description: hornSchunckChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },

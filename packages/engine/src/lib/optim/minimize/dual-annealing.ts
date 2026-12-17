@@ -9,6 +9,7 @@ import { lgamma } from '../../numerics/special/index.ts'
 import { Generator } from '../../random/index.ts'
 import { item } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
 import { clipInto, finiteBounds } from './_bounds.ts'
 import { defaultLocal, localSearch } from './_local.ts'
 import {
@@ -77,6 +78,36 @@ export interface DualAnnealingState extends VectorState {
 const TAIL_LIMIT = 1e8
 const MIN_VISIT_BOUND = 1e-10
 
+/** What {@link dualAnnealingAlgorithm} writes. */
+export interface DualAnnealingChannels {
+  readonly loss: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly temperature: RealSteps
+  readonly current: TensorSteps<'float64'>
+  readonly restarts: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link dualAnnealingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { dualAnnealingChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(dualAnnealingChannels).length // => 7
+ * ```
+ */
+export const dualAnnealingChannels: ChannelTable<DualAnnealingChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  temperature: stepChannels.real('visiting temperature'),
+  current: stepChannels.float64('current point of the chain', 'n'),
+  restarts: stepChannels.real('reannealing restarts so far'),
+  x: stepChannels.float64('current iterate', 'n'),
+}
+
 /**
  * Dual annealing (Xiang et al. 1997; scipy.optimize.dual_annealing) as a traced algorithm: generalised simulated
  * annealing with a Tsallis-Stariolo visiting distribution (all coordinates, then one at a time, in each Markov chain),
@@ -100,7 +131,7 @@ export function dualAnnealingAlgorithm(
   f: Objective,
   x0: Parameters,
   options: DualAnnealingOptions,
-): Algorithm<DualAnnealingState> {
+): Algorithm<DualAnnealingState, keyof DualAnnealingChannels> {
   const obj = flatObjective(f, x0)
   const n = obj.n
   if (n === 0) throw new OmaiError('value', 'dualAnnealing: no parameters')
@@ -182,11 +213,11 @@ export function dualAnnealingAlgorithm(
     schema: vectorSchema({
       gradient: false,
       metrics: {
-        temperature: { description: 'visiting temperature' },
+        temperature: { description: dualAnnealingChannels.temperature.description },
         current: { description: 'objective at the current point' },
-        restarts: { description: 'reannealing restarts so far' },
+        restarts: { description: dualAnnealingChannels.restarts.description },
       },
-      tensors: { current: { role: 'state', description: 'current point of the chain', shape: ['n'] } },
+      tensors: { current: { role: 'state', description: dualAnnealingChannels.current.description, shape: ['n'] } },
     }),
     init: (key) => {
       const rng = new Generator(key)

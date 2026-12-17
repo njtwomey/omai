@@ -15,9 +15,22 @@
  * @index module Expectation consistent inference (adaptive TAP): a Gaussian times one-dimensional sites, as EP with parallel updates.
  */
 
+import type { Json } from '../../base/index.ts'
 import { OmaiError } from '../../base/index.ts'
 import { choice, dict, int, real } from '../../space/index.ts'
-import { type Algorithm, type Config, defineMethod, type Method } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type Config,
+  type CountSteps,
+  defineMethod,
+  type Method,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../../trace/index.ts'
 import { type CompiledGraph, compileGraph } from '../core/graph.ts'
 import type { FactorSpec, VariableSpec } from '../core/types.ts'
 import { momentProjection } from '../engine/projections.ts'
@@ -25,6 +38,7 @@ import { messagePassingAlgorithm } from '../engine/run.ts'
 import type { MpState } from '../engine/state.ts'
 import { unitArray, zeroArray } from '../numerics/_arrays.ts'
 import { defaultOperators } from '../operators/registry.ts'
+import type { EdgeMessage, NonConvergence } from './alpha.ts'
 import {
   type EpPath,
   epContract,
@@ -113,6 +127,61 @@ export const ecDefaults: Required<Omit<MessagePassingOptions, 'order' | 'initial
   maxSweeps: 500,
 }
 
+/** What {@link ecAlgorithm} writes. */
+export interface EcChannels {
+  readonly change: RealSteps
+  readonly sweeps: RealSteps
+  readonly updates: CountSteps
+  readonly improper: CountSteps
+  readonly skipped: CountSteps
+  readonly damped: CountSteps
+  readonly reset: CountSteps
+  readonly unresolved: CountSteps
+  readonly restarts: RealSteps
+  readonly evidence: RealSteps
+  readonly message: Stepped<readonly EdgeMessage[]>
+  readonly marginals: Stepped<readonly Json[]>
+  readonly verdict: Stepped<readonly NonConvergence[]>
+}
+
+/**
+ * The channels of {@link ecAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ecChannels } from 'omai-engine/message-passing/algorithms'
+ * Object.keys(ecChannels).length // => 13
+ * ```
+ */
+export const ecChannels: ChannelTable<EcChannels> = {
+  change: stepChannels.real('the largest change of a belief over the last completed sweep', 'lower'),
+  sweeps: stepChannels.real('completed sweeps'),
+  updates: stepChannels.integer('messages sent so far'),
+  improper: stepChannels.integer('updates that would have made a belief improper, or failed'),
+  skipped: stepChannels.integer('updates dropped by the improper policy'),
+  damped: stepChannels.integer('updates shortened until the belief stayed proper'),
+  reset: stepChannels.integer('messages reset to flat'),
+  unresolved: stepChannels.integer(
+    'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
+  ),
+  restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
+  evidence: stepChannels.real('the EP (or Bethe) estimate of the log evidence', 'higher'),
+  message: stepChannel(
+    'a message from a factor to a variable (ids: the factor id and the variable name)',
+    valueTypes.record({
+      factor: valueTypes.integer(),
+      variable: valueTypes.text(),
+      operator: valueTypes.text(),
+      eta: valueTypes.list(valueTypes.real()),
+    }),
+  ),
+  marginals: stepChannel('the current marginal of every variable, by variable id', valueTypes.json()),
+  verdict: stepChannel(
+    'why a run that has ended did not converge (stalled, degenerate, diverged, completed)',
+    valueTypes.record({ status: valueTypes.text(), reason: valueTypes.text() }),
+  ),
+}
+
 /**
  * Expectation consistent inference on a Gaussian-times-sites graph (see `expectationConsistentGraph`): the moment matching
  * of every site against its cavity, all sites at once from the current Gaussian, damped. The tape is EP's: the
@@ -138,9 +207,9 @@ export const ecDefaults: Required<Omit<MessagePassingOptions, 'order' | 'initial
  * (marginalsOf(g, r.state).x?.mean as number[])[0]?.toFixed(3) // => '0.664'
  * ```
  */
-export function ecAlgorithm(g: CompiledGraph, options: EcOptions = {}): Algorithm<MpState, EpPath> {
+export function ecAlgorithm(g: CompiledGraph, options: EcOptions = {}): Algorithm<MpState, keyof EcChannels> {
   const alg = messagePassingAlgorithm(g, messagePassingSettings(momentProjection, ecDefaults, options))
-  return { ...alg, name: 'ec' } as Algorithm<MpState, EpPath>
+  return { ...alg, name: 'ec' } as Algorithm<MpState, keyof EcChannels>
 }
 
 /**
@@ -170,7 +239,8 @@ export function ecMethod(g: CompiledGraph): Method<MpState, Config, EpPath> {
       maxSweeps: int(1, 10_000, { default: ecDefaults.maxSweeps, description: 'the sweep cap' }),
       damping: real(0, 0.95, { default: ecDefaults.damping, description: 'weight of the old site in the new' }),
     }),
-    make: (c) => ecAlgorithm(g, messagePassingOptions(c)),
+    // Widened: the method's contract names the paths.
+    make: (c): Algorithm<MpState> => ecAlgorithm(g, messagePassingOptions(c)),
     contract: epContract,
   })
 }

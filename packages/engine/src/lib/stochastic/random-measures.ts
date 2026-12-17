@@ -26,7 +26,16 @@ import {
   type TensorLike,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+} from '../trace/index.ts'
 import { positiveInteger, primalNumbers, traceOf } from './_shared.ts'
 import { type History, historyArray, type Paths, simulatePaths, type TraceOptions } from './paths.ts'
 
@@ -148,6 +157,24 @@ export interface RestaurantState {
   readonly customers: number
 }
 
+/** What {@link chineseRestaurantAlgorithm} writes. */
+export interface ChineseRestaurantChannels {
+  readonly tables: RealSteps
+}
+
+/**
+ * The channels of {@link chineseRestaurantAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { chineseRestaurantChannels } from 'omai-engine/stochastic'
+ * Object.keys(chineseRestaurantChannels) // => ['tables']
+ * ```
+ */
+export const chineseRestaurantChannels: ChannelTable<ChineseRestaurantChannels> = {
+  tables: stepChannels.real('occupied tables'),
+}
+
 /**
  * The Chinese restaurant process as a traced {@link Algorithm} (one customer per step): customer n + 1 joins table k
  * with probability (n_k - d) / (n + alpha) and opens a new table with probability (alpha + K d) / (n + alpha) (the
@@ -167,13 +194,13 @@ export interface RestaurantState {
 export function chineseRestaurantAlgorithm(
   alpha: number,
   options: { readonly discount?: number } = {},
-): Algorithm<RestaurantState> {
+): Algorithm<RestaurantState, keyof ChineseRestaurantChannels> {
   const d = options.discount ?? 0
   checkConcentration(alpha, d, 'chineseRestaurant')
   return {
     name: 'chinese-restaurant',
     config: { alpha, discount: d },
-    schema: channels({ metrics: { tables: { description: 'occupied tables' } } }),
+    schema: channels({ metrics: { tables: { description: chineseRestaurantChannels.tables.description } } }),
     init: () => ({ tables: [], seating: undefined, customers: 0 }),
     step: (s, ctx) => {
       const k = s.tables.length
@@ -182,7 +209,7 @@ export function chineseRestaurantAlgorithm(
       const tables = table === k ? [...s.tables, 1] : s.tables.map((c, i) => (i === table ? c + 1 : c))
       return { tables, seating: { item: table, previous: s.seating }, customers: s.customers + 1 }
     },
-    observe: (s) => ({ metrics: { tables: s.tables.length } }),
+    observe: (s): ObservationOf<ChineseRestaurantChannels> => ({ metrics: { tables: s.tables.length } }),
   }
 }
 
@@ -294,6 +321,24 @@ export interface UrnState {
   readonly count: number
 }
 
+/** What {@link polyaUrnAlgorithm} writes. */
+export interface PolyaUrnChannels {
+  readonly value: RealSteps
+}
+
+/**
+ * The channels of {@link polyaUrnAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { polyaUrnChannels } from 'omai-engine/stochastic'
+ * Object.keys(polyaUrnChannels) // => ['value']
+ * ```
+ */
+export const polyaUrnChannels: ChannelTable<PolyaUrnChannels> = {
+  value: stepChannels.real('the value drawn'),
+}
+
 /**
  * The Blackwell-MacQueen Polya urn as a traced {@link Algorithm}: draw n + 1 is a fresh draw from the base law with
  * probability alpha / (alpha + n) and otherwise repeats one of the previous draws chosen uniformly; the draws are
@@ -311,12 +356,12 @@ export interface UrnState {
  * polyaUrnAlgorithm(1, normal(0, 1)).name // => 'polya-urn'
  * ```
  */
-export function polyaUrnAlgorithm(alpha: number, base: Distribution): Algorithm<UrnState> {
+export function polyaUrnAlgorithm(alpha: number, base: Distribution): Algorithm<UrnState, keyof PolyaUrnChannels> {
   checkConcentration(alpha, 0, 'polyaUrn')
   return {
     name: 'polya-urn',
     config: { alpha },
-    schema: channels({ metrics: { value: { description: 'the value drawn' } } }),
+    schema: channels({ metrics: { value: { description: polyaUrnChannels.value.description } } }),
     init: () => ({ draws: undefined, count: 0 }),
     step: (s, ctx) => {
       const u = (uniform(foldIn(ctx.key, 0), [1]).data[0] ?? 0) * (alpha + s.count)
@@ -331,7 +376,9 @@ export function polyaUrnAlgorithm(alpha: number, base: Distribution): Algorithm<
       }
       return { draws: { item: value, previous: s.draws }, count: s.count + 1 }
     },
-    observe: (s) => ({ metrics: s.draws === undefined ? {} : { value: s.draws.item } }),
+    observe: (s): ObservationOf<PolyaUrnChannels> => ({
+      metrics: s.draws === undefined ? {} : { value: s.draws.item },
+    }),
   }
 }
 
@@ -372,6 +419,24 @@ export interface BuffetState {
   readonly customers: number
 }
 
+/** What {@link indianBuffetAlgorithm} writes. */
+export interface IndianBuffetChannels {
+  readonly dishes: CountSteps
+}
+
+/**
+ * The channels of {@link indianBuffetAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { indianBuffetChannels } from 'omai-engine/stochastic'
+ * Object.keys(indianBuffetChannels) // => ['dishes']
+ * ```
+ */
+export const indianBuffetChannels: ChannelTable<IndianBuffetChannels> = {
+  dishes: stepChannels.integer('dishes tried so far'),
+}
+
 /**
  * The Indian buffet process (Griffiths and Ghahramani) as a traced {@link Algorithm}: customer i takes each dish
  * already tried by m_k customers with probability m_k / i and then Poisson(alpha / i) new dishes; the binary matrix is
@@ -387,12 +452,12 @@ export interface BuffetState {
  * indianBuffetAlgorithm(2).name // => 'indian-buffet'
  * ```
  */
-export function indianBuffetAlgorithm(alpha: number): Algorithm<BuffetState> {
+export function indianBuffetAlgorithm(alpha: number): Algorithm<BuffetState, keyof IndianBuffetChannels> {
   if (!(alpha > 0)) throw new OmaiError('value', 'indianBuffet: alpha must be positive')
   return {
     name: 'indian-buffet',
     config: { alpha },
-    schema: channels({ metrics: { dishes: { description: 'dishes tried so far' } } }),
+    schema: channels({ metrics: { dishes: { description: indianBuffetChannels.dishes.description } } }),
     init: () => ({ counts: [], rows: undefined, customers: 0 }),
     step: (s, ctx) => {
       const i = s.customers + 1
@@ -403,7 +468,7 @@ export function indianBuffetAlgorithm(alpha: number): Algorithm<BuffetState> {
       const counts = [...s.counts.map((m, k) => m + (taken[k] ?? 0)), ...new Array<number>(fresh).fill(1)]
       return { counts, rows: { item: row, previous: s.rows }, customers: i }
     },
-    observe: (s) => ({ metrics: { dishes: s.counts.length } }),
+    observe: (s): ObservationOf<IndianBuffetChannels> => ({ metrics: { dishes: s.counts.length } }),
   }
 }
 

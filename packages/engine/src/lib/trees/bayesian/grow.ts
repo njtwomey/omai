@@ -8,7 +8,20 @@
  */
 
 import { arange, lessEqual, logicalNot, maskedSelect, sum, take, toFlat, type Value } from '../../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TraceTarget, traceTarget } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceTarget,
+  traceTarget,
+  valueTypes,
+} from '../../trace/index.ts'
 import { logLeaf, splitProbability, type TreePrior, treePrior } from './prior.ts'
 import { type BayesSplitSearch, searchBayesSplits } from './search.ts'
 import { type BayesData, type BayesTree, bayesLeaf, bayesSplit, column, type FittedLeaf, fittedLeaves } from './tree.ts'
@@ -176,6 +189,60 @@ function born(
 const openLeaves = (nodes: readonly BayesGrownNode[]): BayesGrownNode[] =>
   nodes.filter((n) => n.splitAt === undefined && (n.best?.logOdds ?? Number.NEGATIVE_INFINITY) > 0)
 
+/** One record of the `bayesTree/split` channel. */
+export type SplitMade = {
+  readonly step: number
+  readonly node: number
+  readonly depth: number
+  readonly feature: number
+  readonly threshold: number
+  readonly n: number
+  readonly nLeft: number
+  readonly nRight: number
+  readonly gain: number
+  readonly logOdds: number
+  readonly logEvidence: number
+  readonly leaves: number
+}
+
+/** What {@link bayesGrowAlgorithm} writes. */
+export interface BayesGrowChannels {
+  readonly 'bayesTree/leaves': CountSteps
+  readonly 'bayesTree/logEvidence': RealSteps
+  readonly 'bayesTree/split': Stepped<readonly SplitMade[]>
+}
+
+/**
+ * The channels of {@link bayesGrowAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bayesGrowChannels } from 'omai-engine/trees/bayesian'
+ * Object.keys(bayesGrowChannels) // => ['bayesTree/leaves', 'bayesTree/logEvidence', 'bayesTree/split']
+ * ```
+ */
+export const bayesGrowChannels: ChannelTable<BayesGrowChannels> = {
+  'bayesTree/leaves': stepChannels.integer('leaves of the tree'),
+  'bayesTree/logEvidence': stepChannels.real('log evidence of the leaves', 'higher'),
+  'bayesTree/split': stepChannel(
+    'the split just made and its posterior odds',
+    valueTypes.record({
+      step: valueTypes.integer(),
+      node: valueTypes.integer(),
+      depth: valueTypes.integer(),
+      feature: valueTypes.integer(),
+      threshold: valueTypes.real(),
+      n: valueTypes.integer(),
+      nLeft: valueTypes.integer(),
+      nRight: valueTypes.integer(),
+      gain: valueTypes.real(),
+      logOdds: valueTypes.real(),
+      logEvidence: valueTypes.real(),
+      leaves: valueTypes.integer(),
+    }),
+  ),
+}
+
 /**
  * The myopic grower as a stepped algorithm: each step splits the leaf whose best split has the largest posterior odds,
  * and the run ends when no leaf has odds above one (or the tree has `maxSplits` splits).
@@ -208,14 +275,14 @@ export function bayesGrowAlgorithm(
     config: { ...prior, maxSplits: Number.isFinite(maxSplits) ? maxSplits : -1 },
     schema: channels({
       metrics: {
-        'bayesTree/leaves': { description: 'leaves of the tree' },
+        'bayesTree/leaves': { description: bayesGrowChannels['bayesTree/leaves'].description },
         'bayesTree/logEvidence': {
-          description: 'log evidence of the leaves',
+          description: bayesGrowChannels['bayesTree/logEvidence'].description,
           direction: 'higher',
           quantity: 'evidence',
         },
       },
-      messages: { 'bayesTree/split': { description: 'the split just made and its posterior odds' } },
+      messages: { 'bayesTree/split': { description: bayesGrowChannels['bayesTree/split'].description } },
     }),
     init: () => ({ nodes: [born(data, prior, 0, -1, 0, undefined)], steps: [] }),
     step: (state, ctx) => {

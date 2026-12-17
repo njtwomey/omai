@@ -11,7 +11,18 @@
 import { OmaiError } from '../../base/index.ts'
 import { type Key, permutation } from '../../random/index.ts'
 import { arange, toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+} from '../../trace/index.ts'
 import type { LearnData } from '../estimator.ts'
 import { type Classes, classesOf, vote } from './_sampling.ts'
 
@@ -56,12 +67,38 @@ export interface HartState {
   readonly ended: 'consistent' | 'capped' | null
 }
 
+/** What {@link hartCondensingAlgorithm} writes. */
+export interface HartCondensingChannels {
+  readonly storeSize: RealSteps
+  readonly row: RealSteps
+  readonly added: CountSteps
+  readonly pass: RealSteps
+}
+
+/**
+ * The channels of {@link hartCondensingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { hartCondensingChannels } from 'omai-engine/learn/preprocessing'
+ * Object.keys(hartCondensingChannels) // => ['storeSize', 'row', 'added', 'pass']
+ * ```
+ */
+export const hartCondensingChannels: ChannelTable<HartCondensingChannels> = {
+  storeSize: stepChannels.real('the rows in the store', 'lower'),
+  row: stepChannels.real('the row examined by the last step'),
+  added: stepChannels.integer(
+    '1 when the last step added its row to the store, 0 when the store already classified it',
+  ),
+  pass: stepChannels.real('the pass over the rows, from 1'),
+}
+
 const schema = channels({
   metrics: {
-    storeSize: { description: 'the rows in the store', direction: 'lower' },
-    row: { description: 'the row examined by the last step' },
-    added: { description: '1 when the last step added its row to the store, 0 when the store already classified it' },
-    pass: { description: 'the pass over the rows, from 1' },
+    storeSize: { description: hartCondensingChannels.storeSize.description, direction: 'lower' },
+    row: { description: hartCondensingChannels.row.description },
+    added: { description: hartCondensingChannels.added.description },
+    pass: { description: hartCondensingChannels.pass.description },
   },
   tensors: {},
 })
@@ -97,7 +134,10 @@ function orderOf(n: number, options: HartOptions): number[] {
  * runAlgorithm(hartCondensingAlgorithm(data), { maxSteps: 100 }).state.store // => [0, 3, 2]
  * ```
  */
-export function hartCondensingAlgorithm(data: LearnData, options: HartOptions = {}): Algorithm<HartState> {
+export function hartCondensingAlgorithm(
+  data: LearnData,
+  options: HartOptions = {},
+): Algorithm<HartState, keyof HartCondensingChannels> {
   const k = options.nNeighbors ?? 1
   const maxPasses = options.maxPasses ?? 50
   if (!(Number.isInteger(k) && k >= 1))
@@ -138,7 +178,7 @@ export function hartCondensingAlgorithm(data: LearnData, options: HartOptions = 
       return { store, steps, pass: s.pass + 1, position: start, addedInPass: 0, ended: null }
     },
     done: (s) => (s.ended === 'consistent' ? 'converged' : s.ended === 'capped' ? 'stopped' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<HartCondensingChannels> => {
       const last = s.steps.at(-1)
       return {
         metrics: {

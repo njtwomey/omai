@@ -8,9 +8,14 @@ import { argmaxOf, type Json, maxOf } from '../../base/index.ts'
 import { foldIn, type Key, uniform } from '../../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
+  type ObservationOf,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
   type TracePolicy,
   type Tracer,
   toleranceStop,
@@ -91,6 +96,30 @@ export interface MplpState {
   readonly decrease: number
 }
 
+/** What {@link mplpAlgorithm} writes. */
+export interface MplpChannels {
+  readonly dual: RealSteps
+  readonly primal: RealSteps
+  readonly gap: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link mplpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mplpChannels } from 'omai-engine/pgm/inference'
+ * Object.keys(mplpChannels) // => ['dual', 'primal', 'gap', 'change']
+ * ```
+ */
+export const mplpChannels: ChannelTable<MplpChannels> = {
+  dual: stepChannels.real('dual objective (upper bound on the MAP log value)', 'lower'),
+  primal: stepChannels.real('log value of the best decoded assignment', 'higher'),
+  gap: stepChannels.real('integrality gap', 'lower'),
+  change: stepChannels.real('the fall of the dual objective in the pass', 'lower'),
+}
+
 /**
  * MAP by linear-programming relaxation, solved through its dual by MPLP (max-product linear programming; Globerson and
  * Jaakkola 2007, generalised to clusters as in Sontag, Globerson and Jaakkola 2011), as an {@link Algorithm}. Factors
@@ -112,7 +141,10 @@ export interface MplpState {
  * runAlgorithm(mplpAlgorithm(isingModel({ rows: 3, cols: 3, coupling: 0.5, field: 0.2 })), { maxSteps: 200 }).status // => 'converged'
  * ```
  */
-export function mplpAlgorithm(model: DiscreteModel, options: MplpOptions = {}): Algorithm<MplpState> {
+export function mplpAlgorithm(
+  model: DiscreteModel,
+  options: MplpOptions = {},
+): Algorithm<MplpState, keyof MplpChannels> {
   const c = compile(model, options.evidence ?? {})
   const tol = options.tol ?? 1e-10
   const gapTol = options.gapTol ?? 1e-10
@@ -166,10 +198,10 @@ export function mplpAlgorithm(model: DiscreteModel, options: MplpOptions = {}): 
     config: { tol, gapTol, clusters: clusters.length } as Json,
     schema: channels({
       metrics: {
-        dual: { description: 'dual objective (upper bound on the MAP log value)', direction: 'lower' },
-        primal: { description: 'log value of the best decoded assignment', direction: 'higher' },
-        gap: { description: 'integrality gap', direction: 'lower' },
-        change: { description: 'the fall of the dual objective in the pass', direction: 'lower', quantity: 'change' },
+        dual: { description: mplpChannels.dual.description, direction: 'lower' },
+        primal: { description: mplpChannels.primal.description, direction: 'higher' },
+        gap: { description: mplpChannels.gap.description, direction: 'lower' },
+        change: { description: mplpChannels.change.description, direction: 'lower', quantity: 'change' },
       },
     }),
     init: () => {
@@ -221,7 +253,7 @@ export function mplpAlgorithm(model: DiscreteModel, options: MplpOptions = {}): 
         ? toleranceStop('integrality gap below tolerance', s.dual - s.bestValue, gapTol)
         : toleranceStop('fall of the dual below tolerance', s.decrease, tol)
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<MplpChannels> => ({
       metrics: {
         ...(Number.isNaN(s.dual) ? {} : { dual: s.dual }),
         ...(Number.isNaN(s.bestValue) ? {} : { primal: s.bestValue }),
@@ -287,6 +319,26 @@ export interface IcmState {
   readonly changed: number
 }
 
+/** What {@link iteratedConditionalModes} writes. */
+export interface IteratedConditionalModesChannels {
+  readonly logValue: RealSteps
+  readonly changed: CountSteps
+}
+
+/**
+ * The channels of {@link iteratedConditionalModes}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { iteratedConditionalModesChannels } from 'omai-engine/pgm/inference'
+ * Object.keys(iteratedConditionalModesChannels) // => ['logValue', 'changed']
+ * ```
+ */
+export const iteratedConditionalModesChannels: ChannelTable<IteratedConditionalModesChannels> = {
+  logValue: stepChannels.real('unnormalised log probability', 'higher'),
+  changed: stepChannels.integer('variables changed in the sweep'),
+}
+
 /**
  * Iterated conditional modes (Besag 1986) as an {@link Algorithm}: each sweep sets every variable, in turn, to its most
  * probable state given all the others (coordinate ascent on the log probability), stopping at a local maximum where a
@@ -310,7 +362,7 @@ export function iteratedConditionalModes(
   model: DiscreteModel,
   init: Readonly<Record<string, number>> = {},
   options: Pick<LocalSearchOptions, 'evidence'> = {},
-): Algorithm<IcmState> {
+): Algorithm<IcmState, keyof IteratedConditionalModesChannels> {
   const c = compile(model, options.evidence ?? {})
   const start = Int32Array.from(c.names, (v) => init[v] ?? 0)
   return {
@@ -318,8 +370,12 @@ export function iteratedConditionalModes(
     config: { variables: [...c.names] } as Json,
     schema: channels({
       metrics: {
-        logValue: { description: 'unnormalised log probability', direction: 'higher', quantity: 'objective' },
-        changed: { description: 'variables changed in the sweep', quantity: 'change' },
+        logValue: {
+          description: iteratedConditionalModesChannels.logValue.description,
+          direction: 'higher',
+          quantity: 'objective',
+        },
+        changed: { description: iteratedConditionalModesChannels.changed.description, quantity: 'change' },
       },
     }),
     init: () => ({ x: start, logValue: logValueOf(c, start), changed: -1 }),
@@ -351,7 +407,7 @@ export function iteratedConditionalModes(
       if (Number.isNaN(s.logValue)) return 'diverged'
       return t > 0 && s.changed === 0 ? 'converged' : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<IteratedConditionalModesChannels> => ({
       metrics: {
         ...(Number.isNaN(s.logValue) ? {} : { logValue: s.logValue }),
         ...(s.changed < 0 ? {} : { changed: s.changed }),

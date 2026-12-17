@@ -17,11 +17,16 @@ import { ledoitWolf, oas } from '../stats/index.ts'
 import { type TensorLike, toArray } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -395,6 +400,34 @@ function pathPoint(ctx: PathContext, intensity: number): ShrinkagePathPoint {
   }
 }
 
+/** What {@link shrinkagePathAlgorithm} writes. */
+export interface ShrinkagePathChannels {
+  readonly intensity: RealSteps
+  readonly conditionNumber: RealSteps
+  readonly spread: RealSteps
+  readonly minEigenvalue: RealSteps
+  readonly heldOut: RealSteps
+  readonly eigenvalues: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link shrinkagePathAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { shrinkagePathChannels } from 'omai-engine/covariance'
+ * Object.keys(shrinkagePathChannels).length // => 6
+ * ```
+ */
+export const shrinkagePathChannels: ChannelTable<ShrinkagePathChannels> = {
+  intensity: stepChannels.real('the shrinkage intensity towards the target'),
+  conditionNumber: stepChannels.real('condition number of the shrunk covariance', 'lower'),
+  spread: stepChannels.real('largest minus smallest eigenvalue'),
+  minEigenvalue: stepChannels.real('the smallest eigenvalue'),
+  heldOut: stepChannels.real('mean held-out Gaussian log likelihood', 'higher'),
+  eigenvalues: stepChannels.float64('the eigenvalues of the shrunk covariance, descending', 'd'),
+}
+
 /**
  * The shrinkage path as a stepped {@link Algorithm}: each step moves the intensity along the grid from the sample
  * covariance (0) to the target (1) and records the condition number, the eigenvalue spread, the smallest eigenvalue and the
@@ -416,7 +449,7 @@ function pathPoint(ctx: PathContext, intensity: number): ShrinkagePathPoint {
 export function shrinkagePathAlgorithm(
   x: TensorLike,
   options: ShrinkagePathOptions = {},
-): Algorithm<ShrinkagePathState> {
+): Algorithm<ShrinkagePathState, keyof ShrinkagePathChannels> {
   const ctx = pathContext(x, options)
   const d = ctx.full.d
   return {
@@ -424,16 +457,16 @@ export function shrinkagePathAlgorithm(
     config: { target: options.target ?? 'constant-correlation', points: ctx.grid.length },
     schema: channels({
       metrics: {
-        intensity: { description: 'the shrinkage intensity towards the target' },
-        conditionNumber: { description: 'condition number of the shrunk covariance', direction: 'lower' },
-        spread: { description: 'largest minus smallest eigenvalue' },
-        minEigenvalue: { description: 'the smallest eigenvalue' },
-        heldOut: { description: 'mean held-out Gaussian log likelihood', direction: 'higher' },
+        intensity: { description: shrinkagePathChannels.intensity.description },
+        conditionNumber: { description: shrinkagePathChannels.conditionNumber.description, direction: 'lower' },
+        spread: { description: shrinkagePathChannels.spread.description },
+        minEigenvalue: { description: shrinkagePathChannels.minEigenvalue.description },
+        heldOut: { description: shrinkagePathChannels.heldOut.description, direction: 'higher' },
       },
       tensors: {
         eigenvalues: {
           role: 'state',
-          description: 'the eigenvalues of the shrunk covariance, descending',
+          description: shrinkagePathChannels.eigenvalues.description,
           shape: ['d'],
         },
       },
@@ -449,7 +482,7 @@ export function shrinkagePathAlgorithm(
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a shrunk covariance is not finite' : 'every intensity of the grid has been fitted',
-    observe: (s) => {
+    observe: (s): ObservationOf<ShrinkagePathChannels> => {
       const p = s.points[s.points.length - 1]
       if (p === undefined) return { metrics: {}, tensors: {} }
       return {
@@ -544,6 +577,30 @@ function resolveHyper(h: TargetShrinkageHyper): Required<TargetShrinkageHyper> {
   }
 }
 
+/** What {@link targetShrinkageAlgorithm} writes. */
+export interface TargetShrinkageChannels {
+  readonly shrinkage: RealSteps
+  readonly logdet: RealSteps
+  readonly covariance: TensorSteps<'float64'>
+  readonly precision: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link targetShrinkageAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { targetShrinkageChannels } from 'omai-engine/covariance'
+ * Object.keys(targetShrinkageChannels) // => ['shrinkage', 'logdet', 'covariance', 'precision']
+ * ```
+ */
+export const targetShrinkageChannels: ChannelTable<TargetShrinkageChannels> = {
+  shrinkage: stepChannels.real('the shrinkage intensity towards the target'),
+  logdet: stepChannels.real('log-determinant of the estimated covariance matrix'),
+  covariance: stepChannels.float64('the shrunk covariance matrix', 'd', 'd'),
+  precision: stepChannels.float64('the pseudo-inverse precision matrix', 'd', 'd'),
+}
+
 /**
  * Shrinkage towards a target as a one-step {@link Algorithm} (the intensity from its rule, the covariance, the precision
  * and the log-determinant on the tape); see {@link shrinkagePathAlgorithm} for the stepped path over intensities.
@@ -562,7 +619,7 @@ function resolveHyper(h: TargetShrinkageHyper): Required<TargetShrinkageHyper> {
 export function targetShrinkageAlgorithm(
   x: TensorLike,
   options: TargetShrinkageHyper = {},
-): Algorithm<TargetShrinkageState> {
+): Algorithm<TargetShrinkageState, keyof TargetShrinkageChannels> {
   const h = resolveHyper(options)
   const d = moments(x, 'targetShrinkageAlgorithm').d
   return {
@@ -570,12 +627,12 @@ export function targetShrinkageAlgorithm(
     config: { target: h.target, rule: h.rule, intensity: h.intensity },
     schema: channels({
       metrics: {
-        shrinkage: { description: 'the shrinkage intensity towards the target' },
-        logdet: { description: 'log-determinant of the estimated covariance matrix' },
+        shrinkage: { description: targetShrinkageChannels.shrinkage.description },
+        logdet: { description: targetShrinkageChannels.logdet.description },
       },
       tensors: {
-        covariance: { role: 'param', description: 'the shrunk covariance matrix', shape: ['d', 'd'] },
-        precision: { role: 'param', description: 'the pseudo-inverse precision matrix', shape: ['d', 'd'] },
+        covariance: { role: 'param', description: targetShrinkageChannels.covariance.description, shape: ['d', 'd'] },
+        precision: { role: 'param', description: targetShrinkageChannels.precision.description, shape: ['d', 'd'] },
       },
     }),
     init: () => shrinkageState(x, h, false),
@@ -583,7 +640,7 @@ export function targetShrinkageAlgorithm(
     done: (s) => (s.done ? (divergedIfNotFinite(s.covariance.flat()) ?? 'completed') : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the estimate is not finite' : 'a closed form: solved in one step',
-    observe: (s) => ({
+    observe: (s): ObservationOf<TargetShrinkageChannels> => ({
       metrics: { shrinkage: s.shrinkage, ...(Number.isFinite(s.logdet) ? { logdet: s.logdet } : {}) },
       tensors: {
         covariance: { role: 'param', value: s.covariance.flat(), shape: [d, d] },

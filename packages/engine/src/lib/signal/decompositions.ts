@@ -14,17 +14,24 @@ import { foldIn, type Key, normal } from '../random/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   type StepContext,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
   withContract,
 } from '../trace/index.ts'
 import { constant, samples } from './_shared.ts'
@@ -263,6 +270,34 @@ function logEmd(
     )
 }
 
+/** What {@link emdAlgorithm} writes. */
+export interface EmdChannels {
+  readonly 'emd/sift': RealSteps
+  readonly 'emd/sd': RealSteps
+  readonly 'emd/count': RealSteps
+  readonly 'emd/imf': TensorSteps<'float64'>
+  readonly 'emd/residue': TensorSteps<'float64'>
+  readonly 'emd/envelope': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link emdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { emdChannels } from 'omai-engine/signal'
+ * Object.keys(emdChannels).length // => 6
+ * ```
+ */
+export const emdChannels: ChannelTable<EmdChannels> = {
+  'emd/sift': stepChannels.real(emdContract['emd/sift'].description),
+  'emd/sd': stepChannels.real(emdContract['emd/sd'].description, 'lower'),
+  'emd/count': stepChannels.real(emdContract['emd/count'].description, 'higher'),
+  'emd/imf': stepChannels.float64(emdContract['emd/imf'].description, 'n'),
+  'emd/residue': stepChannels.float64(emdContract['emd/residue'].description, 'n'),
+  'emd/envelope': stepChannel(emdContract['emd/envelope'].description, valueTypes.float64([2, 'n'])),
+}
+
 /**
  * Empirical mode decomposition (Huang et al. 1998) as a steppable algorithm: one step is one sift, which subtracts the
  * mean of the cubic-spline envelopes through the maxima and minima (mirrored at the ends) from the candidate; when the
@@ -283,7 +318,7 @@ function logEmd(
  * runAlgorithm(emdAlgorithm(x), { maxSteps: 1000 }).state.imfs.length // => 3
  * ```
  */
-export function emdAlgorithm(x: TensorLike, options: EmdOptions = {}): Algorithm<EmdState, EmdPath> {
+export function emdAlgorithm(x: TensorLike, options: EmdOptions = {}): Algorithm<EmdState, keyof EmdChannels> {
   const signal = samples(x, 'emd')
   const rule = options.stopping ?? sdStop(options.sdThreshold ?? 0.2)
   const maxSifts = options.maxSifts ?? 50
@@ -421,6 +456,28 @@ export interface EemdState {
   readonly sum: readonly (readonly number[])[]
 }
 
+/** What {@link eemdAlgorithm} writes. */
+export interface EemdChannels {
+  readonly 'emd/trial': RealSteps
+  readonly 'emd/count': RealSteps
+  readonly 'emd/modes': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link eemdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { eemdChannels } from 'omai-engine/signal'
+ * Object.keys(eemdChannels) // => ['emd/trial', 'emd/count', 'emd/modes']
+ * ```
+ */
+export const eemdChannels: ChannelTable<EemdChannels> = {
+  'emd/trial': stepChannels.real(emdContract['emd/trial'].description, 'higher'),
+  'emd/count': stepChannels.real(emdContract['emd/count'].description, 'higher'),
+  'emd/modes': stepChannels.float64(emdContract['emd/modes'].description, 'modes', 'n'),
+}
+
 /**
  * Ensemble EMD (Wu and Huang 2009) as a steppable algorithm: one step is one ensemble member, the EMD of the signal plus
  * independent white noise; the state carries the running average of the modes, so the average after t members is the
@@ -440,7 +497,7 @@ export interface EemdState {
  * runAlgorithm(eemdAlgorithm(x, { key: key(1), trials: 4, maxImfs: 3 }), { maxSteps: 10 }).state.trial // => 4
  * ```
  */
-export function eemdAlgorithm(x: TensorLike, options: EnsembleEmdOptions): Algorithm<EemdState, EmdPath> {
+export function eemdAlgorithm(x: TensorLike, options: EnsembleEmdOptions): Algorithm<EemdState, keyof EemdChannels> {
   const s = samples(x, 'eemd')
   const n = s.length
   const trials = options.trials ?? 50
@@ -514,6 +571,28 @@ export interface CeemdanState {
   readonly finished: boolean
 }
 
+/** What {@link ceemdanAlgorithm} writes. */
+export interface CeemdanChannels {
+  readonly 'emd/count': RealSteps
+  readonly 'emd/imf': TensorSteps<'float64'>
+  readonly 'emd/residue': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link ceemdanAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ceemdanChannels } from 'omai-engine/signal'
+ * Object.keys(ceemdanChannels) // => ['emd/count', 'emd/imf', 'emd/residue']
+ * ```
+ */
+export const ceemdanChannels: ChannelTable<CeemdanChannels> = {
+  'emd/count': stepChannels.real(emdContract['emd/count'].description, 'higher'),
+  'emd/imf': stepChannels.float64(emdContract['emd/imf'].description, 'n'),
+  'emd/residue': stepChannels.float64(emdContract['emd/residue'].description, 'n'),
+}
+
 /**
  * Complete ensemble EMD with adaptive noise (CEEMDAN, Torres et al. 2011) as a steppable algorithm: one step finds one
  * mode, the ensemble average of the first EMD mode of the current residue plus the matching EMD mode of white noise
@@ -535,7 +614,10 @@ export interface CeemdanState {
  * runAlgorithm(ceemdanAlgorithm(x, { key: key(2), trials: 4, maxImfs: 2 }), { maxSteps: 10 }).state.imfs.length // => 2
  * ```
  */
-export function ceemdanAlgorithm(x: TensorLike, options: EnsembleEmdOptions): Algorithm<CeemdanState, EmdPath> {
+export function ceemdanAlgorithm(
+  x: TensorLike,
+  options: EnsembleEmdOptions,
+): Algorithm<CeemdanState, keyof CeemdanChannels> {
   const s = samples(x, 'ceemdan')
   const n = s.length
   const trials = options.trials ?? 50
@@ -693,6 +775,26 @@ function vmdSetup(x: Float64Array): VmdSetup {
   return { t, freqs, fRe, fIm, length: f.length }
 }
 
+/** What {@link vmdAlgorithm} writes. */
+export interface VmdChannels {
+  readonly update: RealSteps
+  readonly omega: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link vmdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { vmdChannels } from 'omai-engine/signal'
+ * Object.keys(vmdChannels) // => ['update', 'omega']
+ * ```
+ */
+export const vmdChannels: ChannelTable<VmdChannels> = {
+  update: stepChannels.real('the mean squared change of the mode spectra in the iteration', 'lower'),
+  omega: stepChannels.float64('the centre frequency of each mode', 'k'),
+}
+
 /**
  * Variational mode decomposition as a traced algorithm (Dragomiretskiy and Zosso 2014, step for step vmdpy): ADMM
  * updates of K mode spectra (Wiener filters around each centre frequency), their centre frequencies (power-weighted
@@ -709,7 +811,7 @@ function vmdSetup(x: Float64Array): VmdSetup {
  * vmdAlgorithm([1, 2, 3, 4], { k: 2 }).name // => 'vmd'
  * ```
  */
-export function vmdAlgorithm(x: TensorLike, options: VmdOptions): Algorithm<VmdState> {
+export function vmdAlgorithm(x: TensorLike, options: VmdOptions): Algorithm<VmdState, keyof VmdChannels> {
   const s = samples(x, 'vmd')
   const setup = vmdSetup(s)
   const { t, freqs, fRe, fIm } = setup
@@ -728,12 +830,12 @@ export function vmdAlgorithm(x: TensorLike, options: VmdOptions): Algorithm<VmdS
     schema: channels({
       metrics: {
         update: {
-          description: 'the mean squared change of the mode spectra in the iteration',
+          description: vmdChannels.update.description,
           direction: 'lower',
           quantity: 'change',
         },
       },
-      tensors: { omega: { role: 'state', description: 'the centre frequency of each mode', shape: ['k'] } },
+      tensors: { omega: { role: 'state', description: vmdChannels.omega.description, shape: ['k'] } },
     }),
     init: () => ({
       uRe: Array.from({ length: k }, () => new Float64Array(t)),
@@ -826,7 +928,7 @@ export function vmdAlgorithm(x: TensorLike, options: VmdOptions): Algorithm<VmdS
       status === 'diverged'
         ? 'the change of the modes is not finite'
         : `the change of the modes, ${st.diff}, is at most ${options.tol ?? 1e-7}`,
-    observe: (st) => ({
+    observe: (st): ObservationOf<VmdChannels> => ({
       metrics: Number.isFinite(st.diff) ? { update: st.diff } : {},
       tensors: { omega: { role: 'state', value: st.omega } },
     }),

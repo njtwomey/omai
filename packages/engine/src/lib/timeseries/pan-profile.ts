@@ -7,7 +7,18 @@
 import type { Json } from '../base/index.ts'
 import { seriesOf } from '../signal/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { type MatrixProfileTrace, stump } from './matrix-profile.ts'
 import { scrump } from './scrimp.ts'
 
@@ -72,6 +83,28 @@ export interface StimpState {
   readonly processed: number
 }
 
+/** What {@link stimpAlgorithm} writes. */
+export interface StimpChannels {
+  readonly processed: RealSteps
+  readonly fraction: RealSteps
+  readonly profile: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link stimpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { stimpChannels } from 'omai-engine/timeseries'
+ * Object.keys(stimpChannels) // => ['processed', 'fraction', 'profile']
+ * ```
+ */
+export const stimpChannels: ChannelTable<StimpChannels> = {
+  processed: stepChannels.real('the window lengths done so far'),
+  fraction: stepChannels.real('the share of the window lengths done'),
+  profile: stepChannels.float64('the profile of the window length just done', 'windows'),
+}
+
 /**
  * The pan matrix profile as an anytime algorithm (stumpy.stimp): each step computes the profile for the next window
  * length in breadth-first order (exactly with percentage 1, else by SCRIMP++ from the step's key).
@@ -87,7 +120,7 @@ export interface StimpState {
  * stimpAlgorithm(Array.from({ length: 40 }, (_, i) => Math.sin(i / 3)), { maxM: 8 }).name // => 'stimp'
  * ```
  */
-export function stimpAlgorithm(t: TensorLike, options: StimpOptions = {}): Algorithm<StimpState> {
+export function stimpAlgorithm(t: TensorLike, options: StimpOptions = {}): Algorithm<StimpState, keyof StimpChannels> {
   const ta = seriesOf(t, 'stimp')
   const n = ta.length
   const minM = options.minM ?? 3
@@ -111,10 +144,10 @@ export function stimpAlgorithm(t: TensorLike, options: StimpOptions = {}): Algor
     config: { n, windows: Array.from(windows), percentage } as Json,
     schema: channels({
       metrics: {
-        processed: { description: 'the window lengths done so far' },
-        fraction: { description: 'the share of the window lengths done' },
+        processed: { description: stimpChannels.processed.description },
+        fraction: { description: stimpChannels.fraction.description },
       },
-      tensors: { profile: { role: 'state', description: 'the profile of the window length just done', shape: [n] } },
+      tensors: { profile: { role: 'state', description: stimpChannels.profile.description, shape: [n] } },
     }),
     reason: (_s, _t, status) => (status === 'converged' ? `all ${ms.length} window lengths are done` : undefined),
     init: () => ({ windows, order, pan: new Float64Array(ms.length * n).fill(Number.POSITIVE_INFINITY), processed: 0 }),
@@ -129,7 +162,7 @@ export function stimpAlgorithm(t: TensorLike, options: StimpOptions = {}): Algor
       return { ...st, pan, processed: st.processed + 1 }
     },
     done: (st) => (st.processed >= ms.length ? 'converged' : undefined),
-    observe: (st) => {
+    observe: (st): ObservationOf<StimpChannels> => {
       const row = (order[st.processed - 1] ?? 0) * n
       return {
         metrics: { processed: st.processed, fraction: st.processed / ms.length },

@@ -26,9 +26,13 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  type ObservationOf,
+  type RealSteps,
   type Steps,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   traceFit,
 } from '../trace/index.ts'
 import { contributionsOf, matrixTensor } from './_chains.ts'
@@ -153,6 +157,26 @@ export interface PlsOptions {
   readonly tol?: number
 }
 
+/** What {@link plsAlgorithm} writes. */
+export interface PlsChannels {
+  readonly correlation: RealSteps
+  readonly xWeights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link plsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { plsChannels } from 'omai-engine/decomposition'
+ * Object.keys(plsChannels) // => ['correlation', 'xWeights']
+ * ```
+ */
+export const plsChannels: ChannelTable<PlsChannels> = {
+  correlation: stepChannels.real('the correlation between the x and y scores of the component just found'),
+  xWeights: stepChannels.float64('the x weights found so far', 'k', 'p'),
+}
+
 /**
  * NIPALS for PLS regression, PLS canonical and CCA (scikit-learn's `_PLS`) as a traced {@link Algorithm}, one component
  * per step: the first pair of singular vectors of the residual cross-covariance by the power method, the scores, the
@@ -181,7 +205,7 @@ export function plsAlgorithm(
   variant: 'regression' | 'canonical' | 'cca',
   k: number,
   options: PlsOptions = {},
-): Algorithm<PlsState> {
+): Algorithm<PlsState, keyof PlsChannels> {
   const q = y[0]?.length ?? 1
   const p = x[0]?.length ?? 0
   const mode = variant === 'cca' ? 'B' : 'A'
@@ -194,9 +218,9 @@ export function plsAlgorithm(
     config: { variant, k },
     schema: channels({
       metrics: {
-        correlation: { description: 'the correlation between the x and y scores of the component just found' },
+        correlation: { description: plsChannels.correlation.description },
       },
-      tensors: { xWeights: { role: 'state', description: 'the x weights found so far', shape: ['k', 'p'] } },
+      tensors: { xWeights: { role: 'state', description: plsChannels.xWeights.description, shape: ['k', 'p'] } },
     }),
     init: () => ({
       xResidual: x.map((r) => [...r]),
@@ -242,7 +266,7 @@ export function plsAlgorithm(
       status === 'completed'
         ? `${s.xWeights.length} ${s.xWeights.length === 1 ? 'component' : 'components'} found`
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<PlsChannels> => ({
       metrics: s.correlations.length === 0 ? {} : { correlation: s.correlations.at(-1) ?? 0 },
       tensors: { xWeights: { role: 'state', value: s.xWeights.flat(), shape: [s.xWeights.length, p] } },
     }),

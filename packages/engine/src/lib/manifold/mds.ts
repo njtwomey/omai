@@ -12,7 +12,18 @@ import { linalg } from '../numerics/index.ts'
 import { uniform } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import { type Embedding, type EmbeddingParams, type EmbeddingVerbs, trainingRows } from './_support.ts'
 import {
@@ -127,6 +138,28 @@ function disparitiesOf(d: ArrayLike<number>, dist: ArrayLike<number>, n: number,
   return out
 }
 
+/** What {@link smacofAlgorithm} writes. */
+export interface SmacofChannels {
+  readonly stress: RealSteps
+  readonly change: RealSteps
+  readonly embedding: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link smacofAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { smacofChannels } from 'omai-engine/manifold'
+ * Object.keys(smacofChannels) // => ['stress', 'change', 'embedding']
+ * ```
+ */
+export const smacofChannels: ChannelTable<SmacofChannels> = {
+  stress: stepChannels.real('raw stress, half the sum of squared differences of distances and disparities', 'lower'),
+  change: stepChannels.real('the fall of the stress in the step, as a fraction of its scale', 'lower'),
+  embedding: stepChannels.float64('the configuration', 'n', 'k'),
+}
+
 /**
  * SMACOF (de Leeuw 1977; sklearn's `_smacof_single`) as a traced {@link Algorithm}: each step applies the Guttman
  * transform X <- B(X) X / n and records the raw stress; it stops when the stress decrease relative to half the sum of
@@ -151,7 +184,7 @@ export function smacofAlgorithm(
   d: ArrayLike<number>,
   init: readonly (readonly number[])[],
   options: SmacofOptions = {},
-): Algorithm<SmacofState> {
+): Algorithm<SmacofState, keyof SmacofChannels> {
   const n = init.length
   const eps = options.eps ?? 1e-6
   const metric = options.metric ?? true
@@ -167,17 +200,17 @@ export function smacofAlgorithm(
     schema: channels({
       metrics: {
         stress: {
-          description: 'raw stress, half the sum of squared differences of distances and disparities',
+          description: smacofChannels.stress.description,
           direction: 'lower',
           quantity: 'objective',
         },
         change: {
-          description: 'the fall of the stress in the step, as a fraction of its scale',
+          description: smacofChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
       },
-      tensors: { embedding: { role: 'state', description: 'the configuration', shape: ['n', 'k'] } },
+      tensors: { embedding: { role: 'state', description: smacofChannels.embedding.description, shape: ['n', 'k'] } },
     }),
     init: () => {
       const x = init.map((r) => [...r])
@@ -215,13 +248,33 @@ export function smacofAlgorithm(
       status === 'diverged'
         ? 'the stress is not finite'
         : `the stress fell by ${s.change} of its scale, below eps ${eps}`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<SmacofChannels> => ({
       metrics: { stress: s.stress, ...(s.change === Number.MAX_VALUE ? {} : { change: s.change }) },
       tensors: { embedding: { role: 'state', value: s.x.flat(), shape: [n, k] } },
     }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SmacofState,
   }
+}
+
+/** What {@link classicalMdsAlgorithm} writes. */
+export interface ClassicalMdsChannels {
+  readonly stress: RealSteps
+  readonly embedding: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link classicalMdsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { classicalMdsChannels } from 'omai-engine/manifold'
+ * Object.keys(classicalMdsChannels) // => ['stress', 'embedding']
+ * ```
+ */
+export const classicalMdsChannels: ChannelTable<ClassicalMdsChannels> = {
+  stress: stepChannels.real('raw stress of the configuration'),
+  embedding: stepChannels.float64('the configuration', 'n', 'k'),
 }
 
 /**
@@ -239,14 +292,20 @@ export function smacofAlgorithm(
  * runAlgorithm(classicalMdsAlgorithm([0, 2, 2, 0], 2, 1), { maxSteps: 1 }).state.x.length // => 2
  * ```
  */
-export function classicalMdsAlgorithm(d: ArrayLike<number>, n: number, k: number): Algorithm<SmacofState> {
+export function classicalMdsAlgorithm(
+  d: ArrayLike<number>,
+  n: number,
+  k: number,
+): Algorithm<SmacofState, keyof ClassicalMdsChannels> {
   const rows = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => d[i * n + j] ?? 0))
   return {
     name: 'classical-mds',
     config: { n, k },
     schema: channels({
-      metrics: { stress: { description: 'raw stress of the configuration' } },
-      tensors: { embedding: { role: 'state', description: 'the configuration', shape: ['n', 'k'] } },
+      metrics: { stress: { description: classicalMdsChannels.stress.description } },
+      tensors: {
+        embedding: { role: 'state', description: classicalMdsChannels.embedding.description, shape: ['n', 'k'] },
+      },
     }),
     init: () => ({
       x: rows.map(() => new Array<number>(k).fill(0)),
@@ -262,7 +321,7 @@ export function classicalMdsAlgorithm(d: ArrayLike<number>, n: number, k: number
     },
     done: (s) => divergedIfNotFinite(s.stress) ?? (s.change === 0 ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'diverged' ? 'the stress is not finite' : 'the closed form was computed'),
-    observe: (s) => ({
+    observe: (s): ObservationOf<ClassicalMdsChannels> => ({
       metrics: s.stress === Number.MAX_VALUE ? {} : { stress: s.stress },
       tensors: { embedding: { role: 'state', value: s.x.flat(), shape: [n, k] } },
     }),

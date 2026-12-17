@@ -8,6 +8,7 @@
 import { dnrm2 } from '../../../numerics/linalg/index.ts'
 import { foldIn } from '../../../random/index.ts'
 import { choice, dict, int } from '../../../space/index.ts'
+import type { Algorithm } from '../../../trace/index.ts'
 import {
   type ChannelTable,
   type Config,
@@ -175,7 +176,8 @@ export function pathfinderMethod(
         }),
       }),
     make: (config, key) => {
-      const alg = restorable(
+      // The engine writes its own names beside the method’s paths: the method takes it with its names left open.
+      const alg: Algorithm<PathfinderState> = restorable(
         pathfinderAlgorithm(program, undefined, {
           paths: num(config, 'paths'),
           maxIterations: num(config, 'maxIterations'),

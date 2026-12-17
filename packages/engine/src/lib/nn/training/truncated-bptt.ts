@@ -44,14 +44,17 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
   metricSeries,
+  type RealSteps,
   recorder,
   runAlgorithm,
   scalar,
+  stepChannels,
   withContract,
 } from '../../trace/index.ts'
 import { concreteTree, type Module, type Params } from '../module/module.ts'
@@ -408,6 +411,30 @@ export interface TruncatedBpttTrainOptions<S> extends TruncatedBpttOptions<S> {
   readonly optimizer?: GradientTransformation
   /** Passes over the sequence; the state restarts from `state0` each pass (default 1). */
   readonly epochs?: number
+}
+
+/** What {@link truncatedBpttAlgorithm} writes. */
+export interface TruncatedBpttChannels {
+  readonly 'bptt/loss': RealSteps
+  readonly 'bptt/gradNorm': RealSteps
+  readonly 'bptt/windowStart': RealSteps
+  readonly 'bptt/windowEnd': RealSteps
+}
+
+/**
+ * The channels of {@link truncatedBpttAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { truncatedBpttChannels } from 'omai-engine/nn/training'
+ * Object.keys(truncatedBpttChannels).length // => 4
+ * ```
+ */
+export const truncatedBpttChannels: ChannelTable<TruncatedBpttChannels> = {
+  'bptt/loss': stepChannels.real(truncatedBpttContract['bptt/loss'].description, 'lower'),
+  'bptt/gradNorm': stepChannels.real(truncatedBpttContract['bptt/gradNorm'].description, 'lower'),
+  'bptt/windowStart': stepChannels.real(truncatedBpttContract['bptt/windowStart'].description),
+  'bptt/windowEnd': stepChannels.real(truncatedBpttContract['bptt/windowEnd'].description),
 }
 
 /**

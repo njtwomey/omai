@@ -18,14 +18,17 @@ import { add, expandDims, fromStorage, item, mul, reshape, sliceAxis, sum, take,
 import { fastTextBuckets, type WordMatrix } from '../text/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
   type ModeSpec,
   type ModeTable,
   modes,
   type Observation,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
+  stepChannels,
 } from '../trace/index.ts'
 
 /** A vocabulary for training: words by decreasing frequency (ties by code point), their counts and the index. */
@@ -349,6 +352,28 @@ export interface Word2vecSgdOptions {
   readonly shuffle?: boolean
 }
 
+/** What {@link word2vecSgdAlgorithm} writes. */
+export interface Word2vecSgdChannels {
+  readonly loss: RealSteps
+  readonly lr: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link word2vecSgdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { word2vecSgdChannels } from 'omai-engine/embedding'
+ * Object.keys(word2vecSgdChannels) // => ['loss', 'lr', 'change']
+ * ```
+ */
+export const word2vecSgdChannels: ChannelTable<Word2vecSgdChannels> = {
+  loss: stepChannels.real('the mean loss over the examples of the step', 'lower'),
+  lr: stepChannels.real('the learning rate of the next step'),
+  change: stepChannels.real('the largest change of any parameter in the step', 'lower'),
+}
+
 /**
  * Word2vec's training as an {@link Algorithm}: plain SGD one example at a time, the learning rate decaying linearly
  * from its start to a floor over all the passes, and only the rows an example touches updated (the input rows, the
@@ -373,7 +398,7 @@ export interface Word2vecSgdOptions {
 export function word2vecSgdAlgorithm(
   problem: Word2vecProblem,
   options: Word2vecSgdOptions = {},
-): Algorithm<Word2vecSgdState> {
+): Algorithm<Word2vecSgdState, keyof Word2vecSgdChannels> {
   const lr0 = options.learningRate ?? 0.025
   const floor = lr0 * (options.minLearningRate ?? 1e-4)
   const epochs = options.epochs ?? 5
@@ -399,13 +424,13 @@ export function word2vecSgdAlgorithm(
     schema: channels({
       metrics: {
         loss: {
-          description: 'the mean loss over the examples of the step',
+          description: word2vecSgdChannels.loss.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        lr: { description: 'the learning rate of the next step' },
+        lr: { description: word2vecSgdChannels.lr.description },
         change: {
-          description: 'the largest change of any parameter in the step',
+          description: word2vecSgdChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },

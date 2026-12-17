@@ -37,11 +37,17 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { centre, type Design, interceptFor, matrixTensor, vectorTensor } from './design.ts'
@@ -415,6 +421,30 @@ export interface IrlsState {
   readonly halvings: number
 }
 
+/** What {@link irlsAlgorithm} writes. */
+export interface IrlsChannels {
+  readonly objective: RealSteps
+  readonly change: RealSteps
+  readonly halvings: CountSteps
+  readonly coef: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link irlsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { irlsChannels } from 'omai-engine/linear'
+ * Object.keys(irlsChannels) // => ['objective', 'change', 'halvings', 'coef']
+ * ```
+ */
+export const irlsChannels: ChannelTable<IrlsChannels> = {
+  objective: stepChannels.real('penalised deviance / (2 sum w)', 'lower'),
+  change: stepChannels.real('largest coefficient change, relative'),
+  halvings: stepChannels.integer('step halvings'),
+  coef: stepChannels.float64('coefficients', 'coefficients'),
+}
+
 /**
  * Iteratively reweighted least squares (Fisher scoring) for a penalised GLM, as a traced algorithm: each step forms
  * the working weights w / (g'(mu)^2 V(mu)) and working response eta + (y - mu) g'(mu) from the family, solves the
@@ -430,7 +460,10 @@ export interface IrlsState {
  * @returns The algorithm.
  * @index algorithm Iteratively reweighted least squares for GLMs.
  */
-export function irlsAlgorithm(problem: GlmDesignProblem, options: SolveOptions = {}): Algorithm<IrlsState> {
+export function irlsAlgorithm(
+  problem: GlmDesignProblem,
+  options: SolveOptions = {},
+): Algorithm<IrlsState, keyof IrlsChannels> {
   if (problem.alpha * problem.l1Ratio > 0) return elasticNetIrlsAlgorithm(problem, options)
   const inner = glmSolvers
     .modeOf({ kind: 'irls' })
@@ -457,11 +490,11 @@ export function irlsAlgorithm(problem: GlmDesignProblem, options: SolveOptions =
     config: inner.config,
     schema: channels({
       metrics: {
-        objective: { description: 'penalised deviance / (2 sum w)', direction: 'lower', quantity: 'objective' },
-        change: { description: 'largest coefficient change, relative', quantity: 'change' },
-        halvings: { description: 'step halvings' },
+        objective: { description: irlsChannels.objective.description, direction: 'lower', quantity: 'objective' },
+        change: { description: irlsChannels.change.description, quantity: 'change' },
+        halvings: { description: irlsChannels.halvings.description },
       },
-      tensors: { coef: { role: 'param', description: 'coefficients', shape: [d] } },
+      tensors: { coef: { role: 'param', description: irlsChannels.coef.description, shape: [d] } },
     }),
     init: (k) => toState(inner.init(k)),
     step: (s, ctx) => toState(inner.step(fromState(s), ctx)),
@@ -475,7 +508,7 @@ export function irlsAlgorithm(problem: GlmDesignProblem, options: SolveOptions =
       status === 'converged'
         ? toleranceStop('relative change of the coefficients below tolerance', s.change, options.tol ?? 1e-10)
         : undefined,
-    observe: (state) => ({
+    observe: (state): ObservationOf<IrlsChannels> => ({
       metrics: { objective: state.objective, change: state.change, halvings: state.halvings },
       tensors: { coef: { role: 'param', value: state.coef } },
     }),
@@ -506,11 +539,11 @@ function elasticNetIrlsAlgorithm(problem: GlmDesignProblem, options: SolveOption
     } as Json,
     schema: channels({
       metrics: {
-        objective: { description: 'penalised deviance / (2 sum w)', direction: 'lower', quantity: 'objective' },
-        change: { description: 'largest coefficient change, relative', quantity: 'change' },
-        halvings: { description: 'step halvings' },
+        objective: { description: irlsChannels.objective.description, direction: 'lower', quantity: 'objective' },
+        change: { description: irlsChannels.change.description, quantity: 'change' },
+        halvings: { description: irlsChannels.halvings.description },
       },
-      tensors: { coef: { role: 'param', description: 'coefficients', shape: [x.d] } },
+      tensors: { coef: { role: 'param', description: irlsChannels.coef.description, shape: [x.d] } },
     }),
     init: () => {
       if (options.start !== undefined) {

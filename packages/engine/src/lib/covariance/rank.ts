@@ -15,6 +15,7 @@ import { ndtri } from '../numerics/special/index.ts'
 import { empiricalCovariance, ranksOf, standardise } from '../stats/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
 import type { Algorithm, TraceTarget } from '../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import {
   type GraphicalLassoAlgorithmOptions,
   type GraphicalLassoPenalty,
@@ -180,6 +181,32 @@ function pearson(x: Tensor): number[][] {
 export type GlassoNonparanormalOptions = NonparanormalCorrelationOptions &
   GraphicalLassoAlgorithmOptions & { readonly maxIter?: number }
 
+/** What {@link glassoNonparanormalAlgorithm} writes. */
+export interface GlassoNonparanormalChannels {
+  readonly gap: RealSteps
+  readonly objective: RealSteps
+  readonly edges: RealSteps
+  readonly precision: TensorSteps<'float64'>
+  readonly covariance: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link glassoNonparanormalAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { glassoNonparanormalChannels } from 'omai-engine/covariance'
+ * Object.keys(glassoNonparanormalChannels) // => ['gap', 'objective', 'edges', 'precision', 'covariance']
+ * ```
+ */
+export const glassoNonparanormalChannels: ChannelTable<GlassoNonparanormalChannels> = {
+  gap: stepChannels.real('the primal-dual gap', 'lower'),
+  objective: stepChannels.real('the L1-penalised negative log-likelihood objective', 'lower'),
+  edges: stepChannels.real('the number of active off-diagonal edges in the precision matrix'),
+  precision: stepChannels.float64('the sparse precision matrix', 'p', 'p'),
+  covariance: stepChannels.float64('the estimated covariance matrix', 'p', 'p'),
+}
+
 /**
  * The graphical lasso on the nonparanormal correlation matrix, as a traced {@link Algorithm} (the graphical lasso's
  * sweeps).
@@ -198,7 +225,7 @@ export function glassoNonparanormalAlgorithm(
   x: TensorLike,
   alpha: GraphicalLassoPenalty,
   options: GlassoNonparanormalOptions = {},
-): Algorithm<GraphicalLassoState> {
+): Algorithm<GraphicalLassoState, keyof GlassoNonparanormalChannels> {
   return graphicalLassoAlgorithm(nonparanormalCorrelation(x, options), alpha, options)
 }
 

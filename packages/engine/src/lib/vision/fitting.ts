@@ -12,17 +12,23 @@ import type { Point2 } from '../numerics/geometry/index.ts'
 import { dgesvd } from '../numerics/linalg/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   divergedIfNotFinite,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   traceTarget,
+  valueTypes,
   withContract,
 } from '../trace/index.ts'
 import { f32, type PointsLike, pointsOf } from './_image.ts'
-import { type GeomPath, geomContract } from './greedy-contract.ts'
+import { geomContract } from './greedy-contract.ts'
 import { convexHull } from './hull.ts'
 
 /** A rotated rectangle (cv::RotatedRect): centre, size [width, height] and angle in degrees. */
@@ -231,6 +237,26 @@ export interface EnclosingCircleState {
   readonly count: number
 }
 
+/** What {@link minEnclosingCircleAlgorithm} writes. */
+export interface MinEnclosingCircleChannels {
+  readonly 'geom/points': CountSteps
+  readonly 'geom/circle': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link minEnclosingCircleAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { minEnclosingCircleChannels } from 'omai-engine/vision'
+ * Object.keys(minEnclosingCircleChannels) // => ['geom/points', 'geom/circle']
+ * ```
+ */
+export const minEnclosingCircleChannels: ChannelTable<MinEnclosingCircleChannels> = {
+  'geom/points': stepChannels.integer(geomContract['geom/points'].description),
+  'geom/circle': stepChannel(geomContract['geom/circle'].description, valueTypes.float64([3])),
+}
+
 /**
  * The smallest enclosing circle (cv2.minEnclosingCircle) as a stepped algorithm, one point per step: Welzl's incremental
  * construction starts from the circle on the first two points and, for each further point outside the circle, rebuilds it
@@ -249,7 +275,9 @@ export interface EnclosingCircleState {
  * enclosingCircleOf(runAlgorithm(minEnclosingCircleAlgorithm([[0, 0], [4, 0], [2, 1]]), { maxSteps: 10 }).state).center // => [2, 0]
  * ```
  */
-export function minEnclosingCircleAlgorithm(points: PointsLike): Algorithm<EnclosingCircleState, GeomPath> {
+export function minEnclosingCircleAlgorithm(
+  points: PointsLike,
+): Algorithm<EnclosingCircleState, keyof MinEnclosingCircleChannels> {
   const pts = pointsOf(points, 'minEnclosingCircle')
   const n = pts.length
   const inside = (c: [number, number], r: number, p: Point2): boolean =>

@@ -10,13 +10,17 @@ import { dict, type Option, type OptionTable, optionTable } from '../../space/in
 import { stridesOf } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor,
   withContract,
@@ -279,6 +283,28 @@ export const dominanceRules: OptionTable<DominanceRule, DominanceRuleProperties>
     description: 'Which actions count as dominated and may be removed.',
   },
 )
+
+/** What {@link iteratedEliminationAlgorithm} writes. */
+export interface IteratedEliminationChannels {
+  readonly 'elim/round': CountSteps
+  readonly 'elim/removed': TensorSteps<'int32'>
+  readonly 'elim/remaining': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link iteratedEliminationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { iteratedEliminationChannels } from 'omai-engine/games/normal-form'
+ * Object.keys(iteratedEliminationChannels) // => ['elim/round', 'elim/removed', 'elim/remaining']
+ * ```
+ */
+export const iteratedEliminationChannels: ChannelTable<IteratedEliminationChannels> = {
+  'elim/round': stepChannels.integer(eliminationContract['elim/round'].description),
+  'elim/removed': stepChannels.int32(eliminationContract['elim/removed'].description, 'pairs'),
+  'elim/remaining': stepChannels.int32(eliminationContract['elim/remaining'].description, 'players'),
+}
 
 /**
  * Iterated elimination of dominated strategies as a steppable algorithm: each step is one round that removes every
