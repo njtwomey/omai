@@ -46,11 +46,23 @@ export interface TabularQState {
   readonly steps: number
 }
 
+/** The tabular Q-learner as an agent, with what it can say of a decision and of an update. */
+export interface TabularQ extends Agent<TabularQState, unknown, number> {
+  /** The action values of an observation, as the table holds them. */
+  values(state: TabularQState, observation: unknown): readonly number[]
+  /** Whether `act` draws its action at random under this key. */
+  explored(state: TabularQState, key: Key): boolean
+  /** The TD error of the update this transition makes. */
+  tdError(state: TabularQState, transition: Transition<unknown, number>): number
+  /** The exploration rate after `steps` updates. */
+  epsilon(steps: number): number
+}
+
 /**
  * Watkins' Q-learning on observations used as table keys, with epsilon-greedy exploration (pure updates).
  *
  */
-export function tabularQ(nActions: number, options: TabularQOptions = {}): Agent<TabularQState, unknown, number> {
+export function tabularQ(nActions: number, options: TabularQOptions = {}): TabularQ {
   const alpha = options.alpha ?? 0.1
   const gamma = options.gamma ?? 0.95
   const init = options.initialValue ?? 0
@@ -61,16 +73,23 @@ export function tabularQ(nActions: number, options: TabularQOptions = {}): Agent
   )
   const row = (s: TabularQState, o: unknown): readonly number[] =>
     s.q[observationKey(o)] ?? new Array<number>(nActions).fill(init)
+  const explored = (s: TabularQState, k: Key): boolean => u1(foldIn(k, 0)) < epsilon(s.steps)
+  const target = (s: TabularQState, t: Transition<unknown, number>): number =>
+    t.reward + (t.terminated ? 0 : gamma * maxOf(row(s, t.nextObservation)))
   return {
     name: 'tabularQ',
     config: { alpha, gamma, initialValue: init },
+    values: row,
+    explored,
+    epsilon,
+    tdError: (s, t) => target(s, t) - (row(s, t.observation)[t.action] ?? 0),
     init: () => ({ q: {}, steps: 0 }),
-    act: (s, o, k) => (u1(foldIn(k, 0)) < epsilon(s.steps) ? randomIndex(foldIn(k, 1), nActions) : argmaxOf(row(s, o))),
+    act: (s, o, k) => (explored(s, k) ? randomIndex(foldIn(k, 1), nActions) : argmaxOf(row(s, o))),
     greedy: (s, o) => argmaxOf(row(s, o)),
     learn: (s, t: Transition<unknown, number>) => {
       const q = row(s, t.observation)
-      const target = t.reward + (t.terminated ? 0 : gamma * maxOf(row(s, t.nextObservation)))
-      const updated = q.map((v, a) => (a === t.action ? v + alpha * (target - v) : v))
+      const y = target(s, t)
+      const updated = q.map((v, a) => (a === t.action ? v + alpha * (y - v) : v))
       return { q: { ...s.q, [observationKey(t.observation)]: updated }, steps: s.steps + 1 }
     },
   }

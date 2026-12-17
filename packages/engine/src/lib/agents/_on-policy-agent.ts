@@ -71,6 +71,30 @@ export const policyReport = (s: PolicyGradientState): LearnReport<PolicyGradient
   'learn/explained-variance': () => s.stats['explainedVariance'] ?? 0,
 })
 
+/** What a learning step of {@link ppo} can report: the policy-gradient channels and those of its minibatch epochs. */
+export interface PpoLearnChannels extends PolicyGradientLearnChannels {
+  readonly 'learn/approx-kl': RealSteps
+  readonly 'learn/clip-fraction': RealSteps
+  readonly 'learn/kl-coefficient': RealSteps
+}
+
+export const ppoLearnChannels: ChannelTable<PpoLearnChannels> = {
+  ...policyLearnChannels,
+  'learn/approx-kl': stepChannels.real('approximate KL divergence, the mean over the minibatches of the update'),
+  'learn/clip-fraction': stepChannels.real('fraction of probability ratios outside the clip range'),
+  'learn/kl-coefficient': stepChannels.real(
+    "the penalty coefficient of the 'kl' objective (the 'clip' objective does not use it)",
+  ),
+}
+
+/** The values of {@link ppoLearnChannels} after a step. */
+export const ppoReport = (s: PolicyGradientState): LearnReport<PpoLearnChannels> => ({
+  ...policyReport(s),
+  'learn/approx-kl': () => s.stats['approxKl'] ?? 0,
+  'learn/clip-fraction': () => s.stats['clipFraction'] ?? 0,
+  'learn/kl-coefficient': () => s.klCoef,
+})
+
 /** Options shared by the policy-gradient agents. */
 export interface PolicyGradientOptions extends ActorCriticOptions {
   readonly learningRate?: number

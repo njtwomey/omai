@@ -24,6 +24,7 @@ import {
   learnAndRecord,
   type NoAgentChannels,
   type ObservableAgent,
+  observableAgent,
   type ParallelEnv,
   type PerAgent,
   type Policy,
@@ -32,7 +33,7 @@ import {
   trainAgent,
 } from '../rl/index.ts'
 import type { Space } from '../space/index.ts'
-import { fromStorage, softmax, toFlat, type Value } from '../tensor/index.ts'
+import { fromStorage, fromVector, softmax, type Tensor, tensor, toFlat, type Value } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelChoices,
@@ -48,7 +49,10 @@ import {
   recordedRun,
   runAlgorithm,
   type StepContext,
+  type Stepped,
+  stepChannel,
   stepChannels,
+  valueTypes,
   type WrittenChoices,
   withContract,
 } from '../trace/index.ts'
@@ -63,7 +67,9 @@ import {
   reservoirAdd,
   reservoirSample,
   sampleIndex,
+  type TabularQ,
   type TabularQOptions,
+  type TabularQState,
   tabularQ,
 } from './_multi-agent.ts'
 import { type DqnActChannels, type DqnLearnChannels, type DqnOptions, type DqnState, dqn } from './value-based.ts'
@@ -111,11 +117,138 @@ export interface IndependentLearnersOptions<O, A> extends TabularQOptions {
   readonly learner?: (agent: string) => Agent<unknown, O, A>
 }
 
+/** A value per agent at each step. */
+type ByAgent<V> = Stepped<readonly Readonly<Record<string, V>>[]>
+
+/**
+ * What a learning step of {@link independentLearners} can report with its tabular learners: a family each, one path per
+ * agent (`learn/values/player_0`), since the agents are the environment's.
+ */
+export interface IndependentLearnChannels {
+  readonly 'learn/values/*': ByAgent<Tensor<'float64'>>
+  readonly 'learn/td-error/*': ByAgent<number>
+}
+
+/** What lies behind a joint action of {@link independentLearners} with its tabular learners, a path per agent. */
+export interface IndependentActChannels {
+  readonly 'act/values/*': ByAgent<Tensor<'float64'>>
+  readonly 'act/explored/*': ByAgent<number>
+}
+
+const independentLearnChannels: ChannelTable<IndependentLearnChannels> = {
+  'learn/values/*': stepChannel(
+    'the action values of the observation each agent left, after its update',
+    valueTypes.map(valueTypes.float64(['actions'])),
+  ),
+  'learn/td-error/*': stepChannel('the TD error of the update of each agent', valueTypes.map(valueTypes.real())),
+}
+
+const independentActChannels: ChannelTable<IndependentActChannels> = {
+  'act/values/*': stepChannel(
+    'the action values each agent chose from',
+    valueTypes.map(valueTypes.float64(['actions'])),
+  ),
+  'act/explored/*': stepChannel(
+    '1 for an agent whose action was drawn at random, 0 for the one of largest value',
+    valueTypes.map(valueTypes.integer()),
+  ),
+}
+
+/** `f` for every agent that has an observation and a learner, by agent. */
+function eachAgent<L, O, T>(
+  agents: readonly string[],
+  learners: Readonly<Record<string, L>>,
+  observations: PerAgent<O>,
+  f: (learner: L, agent: string, observation: O, i: number) => T,
+): Record<string, T> {
+  const out: Record<string, T> = {}
+  for (const [i, a] of agents.entries()) {
+    const o = observations[a]
+    const l = learners[a]
+    if (o !== undefined && l !== undefined) out[a] = f(l, a, o, i)
+  }
+  return out
+}
+
+/** The joint state after each agent that took part in the joint transition has learnt from its own part of it. */
+function learnEach<G, O, A>(
+  agents: readonly string[],
+  learners: Readonly<Record<string, Agent<G, O, A>>>,
+  s: PerAgent<G>,
+  t: Transition<PerAgent<O>, PerAgent<A>>,
+  k: Key,
+): PerAgent<G> {
+  const next: Record<string, G> = { ...s }
+  for (const [i, a] of agents.entries()) {
+    const own = agentTransition(t, a)
+    const l = learners[a]
+    if (own !== undefined && l !== undefined) next[a] = l.learn(s[a] as G, own, foldIn(k, i))
+  }
+  return next
+}
+
+function independentTabular<O>(
+  env: MultiAgentSpaces,
+  options: TabularQOptions,
+): ObservableAgent<PerAgent<unknown>, PerAgent<O>, PerAgent<number>, IndependentLearnChannels, IndependentActChannels> {
+  const agents = env.possibleAgents
+  const learners: Readonly<Record<string, TabularQ>> = Object.fromEntries(
+    agents.map((a) => [a, tabularQ(actionCount(env.actionSpaces[a] as Space, 'independentLearners'), options)]),
+  )
+  /** The values of a family, over the agents that took part in a joint transition. */
+  const updated = <T>(
+    t: Transition<PerAgent<O>, PerAgent<number>>,
+    f: (learner: TabularQ, agent: string, own: Transition<O, number>) => T,
+  ): Record<string, T> => {
+    const out: Record<string, T> = {}
+    for (const a of agents) {
+      const own = agentTransition(t, a)
+      const l = learners[a]
+      if (own !== undefined && l !== undefined) out[a] = f(l, a, own)
+    }
+    return out
+  }
+  return observableAgent<
+    PerAgent<TabularQState>,
+    PerAgent<O>,
+    PerAgent<number>,
+    IndependentLearnChannels,
+    IndependentActChannels
+  >({
+    name: 'independentLearners',
+    config: { agents: [...agents], learner: 'tabularQ' } as Json,
+    init: (k) => Object.fromEntries(agents.map((a, i) => [a, (learners[a] as TabularQ).init(foldIn(k, i))])),
+    channels: { learn: independentLearnChannels, act: independentActChannels },
+    decide: (s, obs, k, step) => ({
+      action: step('action', () =>
+        eachAgent(agents, learners, obs, (l, a, o, i) => l.act(s[a] as TabularQState, o, foldIn(k, i))),
+      ),
+      channels: {
+        'act/values/*': step('act/values/*', () =>
+          eachAgent(agents, learners, obs, (l, a, o) => fromVector(l.values(s[a] as TabularQState, o))),
+        ),
+        'act/explored/*': step('act/explored/*', () =>
+          eachAgent(agents, learners, obs, (l, a, _o, i) => Number(l.explored(s[a] as TabularQState, foldIn(k, i)))),
+        ),
+      },
+    }),
+    report: (s, t, previous) => ({
+      'learn/values/*': () => updated(t, (l, a, own) => fromVector(l.values(s[a] as TabularQState, own.observation))),
+      'learn/td-error/*': () => updated(t, (l, a, own) => l.tdError(previous[a] as TabularQState, own)),
+    }),
+    greedy: (s, obs) => eachAgent(agents, learners, obs, (l, a, o) => l.greedy(s[a] as TabularQState, o)),
+    learn: (s, t, k) => learnEach(agents, learners, s, t, k),
+  })
+}
+
 /**
  * Independent learners (Tan 1993): one single-agent learner per agent, each treating the others as part of the
  * environment and learning from its own reward. Runs on `jointEnv(parallelEnv)` with `trainAgent`; each agent's
  * transition comes from the joint one (its observation, action and the reward in `info.rewards`). The default
  * learner is tabular Q-learning on the observations used as table keys; pass `learner` for DQN or anything else.
+ *
+ * With the tabular learners it has typed channels, each a family with a path per agent (`learn/values/*`,
+ * `act/explored/*`). With a `learner` factory it is a plain agent: the learners' own channels are not carried.
  *
  * @param env - The parallel environment (its agents and spaces).
  * @param options - The learner factory, or the tabular Q-learning options.
@@ -129,51 +262,44 @@ export interface IndependentLearnersOptions<O, A> extends TabularQOptions {
  * import { key } from 'omai-engine/random'
  * const agent = independentLearners(matrixGame.create())
  * Object.keys(agent.init(key(0))) // => ['player_0', 'player_1']
+ * Object.keys(agent.channels.act) // => ['act/values/*', 'act/explored/*']
  * ```
  */
+export function independentLearners<O = unknown, A extends number = number>(
+  env: MultiAgentSpaces,
+  options?: TabularQOptions & { readonly learner?: never },
+): ObservableAgent<PerAgent<unknown>, PerAgent<O>, PerAgent<A>, IndependentLearnChannels, IndependentActChannels>
 export function independentLearners<O = unknown, A = number>(
   env: MultiAgentSpaces,
+  options: IndependentLearnersOptions<O, A>,
+): Agent<PerAgent<unknown>, PerAgent<O>, PerAgent<A>>
+export function independentLearners<O, A>(
+  env: MultiAgentSpaces,
   options: IndependentLearnersOptions<O, A> = {},
-): Agent<PerAgent<unknown>, PerAgent<O>, PerAgent<A>> {
+):
+  | Agent<PerAgent<unknown>, PerAgent<O>, PerAgent<A>>
+  | ObservableAgent<
+      PerAgent<unknown>,
+      PerAgent<O>,
+      PerAgent<number>,
+      IndependentLearnChannels,
+      IndependentActChannels
+    > {
   const { learner, ...tabular } = options
-  const learners: Record<string, Agent<unknown, O, A>> = {}
-  for (const a of env.possibleAgents) {
-    learners[a] =
-      learner?.(a) ??
-      (tabularQ(actionCount(env.actionSpaces[a] as Space, 'independentLearners'), tabular) as unknown as Agent<
-        unknown,
-        O,
-        A
-      >)
-  }
-  const each = <T>(
-    obs: PerAgent<O>,
-    f: (l: Agent<unknown, O, A>, a: string, o: O, i: number) => T,
-  ): Record<string, T> => {
-    const out: Record<string, T> = {}
-    for (const [i, a] of env.possibleAgents.entries()) {
-      const o = obs[a]
-      const l = learners[a]
-      if (o !== undefined && l !== undefined) out[a] = f(l, a, o, i)
-    }
-    return out
-  }
-  return {
+  if (learner === undefined) return independentTabular<O>(env, tabular)
+  const agents = env.possibleAgents
+  const learners: Readonly<Record<string, Agent<unknown, O, A>>> = Object.fromEntries(
+    agents.map((a) => [a, learner(a)]),
+  )
+  const own: Agent<PerAgent<unknown>, PerAgent<O>, PerAgent<A>> = {
     name: 'independentLearners',
-    config: { agents: [...env.possibleAgents], learner: learner === undefined ? 'tabularQ' : 'custom' } as Json,
-    init: (k) => Object.fromEntries(env.possibleAgents.map((a, i) => [a, learners[a]?.init(foldIn(k, i))])),
-    act: (s, obs, k) => each(obs, (l, a, o, i) => l.act(s[a], o, foldIn(k, i))),
-    greedy: (s, obs) => each(obs, (l, a, o) => l.greedy(s[a], o)),
-    learn: (s, t, k) => {
-      const next: Record<string, unknown> = { ...s }
-      for (const [i, a] of env.possibleAgents.entries()) {
-        const own = agentTransition(t, a)
-        const l = learners[a]
-        if (own !== undefined && l !== undefined) next[a] = l.learn(s[a], own, foldIn(k, i))
-      }
-      return next
-    },
+    config: { agents: [...agents], learner: 'custom' } as Json,
+    init: (k) => Object.fromEntries(agents.map((a, i) => [a, learners[a]?.init(foldIn(k, i))])),
+    act: (s, obs, k) => eachAgent(agents, learners, obs, (l, a, o, i) => l.act(s[a], o, foldIn(k, i))),
+    greedy: (s, obs) => eachAgent(agents, learners, obs, (l, a, o) => l.greedy(s[a], o)),
+    learn: (s, t, k) => learnEach(agents, learners, s, t, k),
   }
+  return own
 }
 
 // -------------------------------------------------------------------------------------------------- minimax-Q
@@ -205,13 +331,56 @@ export interface MinimaxQOptions {
 }
 
 /**
+ * What a learning step of {@link minimaxQ} can report: for each agent that moved, the tables of the state it left after
+ * the update, one path per agent (`learn/strategy/player_0`).
+ */
+export interface MinimaxQLearnChannels {
+  readonly 'learn/q/*': ByAgent<Tensor<'float64'>>
+  readonly 'learn/value/*': ByAgent<number>
+  readonly 'learn/strategy/*': ByAgent<Tensor<'float64'>>
+  readonly 'learn/td-error/*': ByAgent<number>
+  readonly 'learn/alpha/*': ByAgent<number>
+}
+
+/** What lies behind a joint action of {@link minimaxQ}, a path per agent. */
+export interface MinimaxQActChannels {
+  readonly 'act/strategy/*': ByAgent<Tensor<'float64'>>
+  readonly 'act/value/*': ByAgent<number>
+  readonly 'act/explored/*': ByAgent<number>
+}
+
+const minimaxQLearnChannels: ChannelTable<MinimaxQLearnChannels> = {
+  'learn/q/*': stepChannel(
+    "Q of the state the agent left, over its action and the opponent's",
+    valueTypes.map(valueTypes.float64(['actions', 'opponentActions'])),
+  ),
+  'learn/value/*': stepChannel('the value of the matrix game of that state', valueTypes.map(valueTypes.real())),
+  'learn/strategy/*': stepChannel(
+    'the mixed strategy that solves the matrix game of that state',
+    valueTypes.map(valueTypes.float64(['actions'])),
+  ),
+  'learn/td-error/*': stepChannel('target less Q before the update', valueTypes.map(valueTypes.real())),
+  'learn/alpha/*': stepChannel('the step size of the next update', valueTypes.map(valueTypes.real())),
+}
+
+const minimaxQActChannels: ChannelTable<MinimaxQActChannels> = {
+  'act/strategy/*': stepChannel(
+    'the mixed strategy the action is drawn from unless the agent explores',
+    valueTypes.map(valueTypes.float64(['actions'])),
+  ),
+  'act/value/*': stepChannel('the value of the state, 0 before it is first learnt', valueTypes.map(valueTypes.real())),
+  'act/explored/*': stepChannel('1 for a uniformly random action', valueTypes.map(valueTypes.integer())),
+}
+
+/**
  * Minimax-Q (Littman 1994) for two-player zero-sum Markov games: each agent learns `Q(s, a, o)` over its own action
  * `a` and the opponent's `o` from its own reward, `Q(s, a, o) <- (1 - alpha) Q + alpha (r + gamma V(s'))`, and at
  * every update solves the matrix game `max_pi min_o sum_a pi(a) Q(s, a, o)` for its strategy `pi(s)` and value
  * `V(s)`. It acts by `pi(s)`, with probability `explore` uniformly; `greedy` plays the most probable action of
  * `pi(s)` (read the mixed strategy with {@link minimaxQStrategy}). The matrix games are solved exactly by linear
  * programming (`games.solveZeroSum`). Runs on `jointEnv` of a two-agent
- * `ParallelEnv` with discrete actions; observations are table keys.
+ * `ParallelEnv` with discrete actions; observations are table keys. Its typed channels are families with a path per
+ * agent.
  *
  * @param env - The two-agent parallel environment.
  * @param options - Step sizes, discount and exploration.
@@ -229,7 +398,7 @@ export interface MinimaxQOptions {
 export function minimaxQ(
   env: MultiAgentSpaces,
   options: MinimaxQOptions = {},
-): Agent<MinimaxQState, PerAgent<unknown>, PerAgent<number>> {
+): ObservableAgent<MinimaxQState, PerAgent<unknown>, PerAgent<number>, MinimaxQLearnChannels, MinimaxQActChannels> {
   if (env.possibleAgents.length !== 2) throw new OmaiError('value', 'minimaxQ: needs exactly two agents')
   const [p0, p1] = env.possibleAgents as [string, string]
   const n: Record<string, number> = {
@@ -245,7 +414,32 @@ export function minimaxQ(
     const m = n[agent] ?? 1
     return t?.pi[observationKey(o)] ?? new Array<number>(m).fill(1 / m)
   }
-  return {
+  /** The values of a family, over the agents a joint transition updates. */
+  const updated = <T>(
+    t: Transition<PerAgent<unknown>, PerAgent<number>>,
+    f: (agent: string, key: string, own: Transition<unknown, number>, opponentAction: number) => T,
+  ): Record<string, T> => {
+    const out: Record<string, T> = {}
+    for (const a of env.possibleAgents) {
+      const own = agentTransition(t, a)
+      const o = t.action[opponent(a)]
+      if (own !== undefined && o !== undefined) out[a] = f(a, observationKey(own.observation), own, o)
+    }
+    return out
+  }
+  const byAgent = <T>(f: (agent: string, i: number) => T): Record<string, T> =>
+    Object.fromEntries(env.possibleAgents.map((a, i) => [a, f(a, i)]))
+  const target = (tab: MinimaxQTables, own: Transition<unknown, number>): number =>
+    own.reward + (own.terminated ? 0 : gamma * (tab.V[observationKey(own.nextObservation)] ?? 0))
+  const zeroTable = (agent: string): number[][] =>
+    Array.from({ length: n[agent] ?? 1 }, () => new Array<number>(n[opponent(agent)] ?? 1).fill(0))
+  return observableAgent<
+    MinimaxQState,
+    PerAgent<unknown>,
+    PerAgent<number>,
+    MinimaxQLearnChannels,
+    MinimaxQActChannels
+  >({
     name: 'minimaxQ',
     config: { gamma, explore, alphaDecay: decay } as Json,
     init: () => ({
@@ -254,17 +448,39 @@ export function minimaxQ(
       ),
       steps: 0,
     }),
-    act: (s, obs, k) => {
-      const out: Record<string, number> = {}
-      for (const [i, a] of env.possibleAgents.entries()) {
-        const ki = foldIn(k, i)
-        out[a] =
-          (uniform(foldIn(ki, 0), []).data[0] ?? 0) < explore
-            ? randomIndex(foldIn(ki, 1), n[a] ?? 1)
-            : sampleIndex(foldIn(ki, 2), strategy(s.tables[a], a, obs[a]))
+    channels: { learn: minimaxQLearnChannels, act: minimaxQActChannels },
+    decide: (s, obs, k, step) => {
+      const strategies = step('strategies', () => byAgent((a) => strategy(s.tables[a], a, obs[a])))
+      const explored = step('explored', () =>
+        byAgent((_a, i) => (uniform(foldIn(foldIn(k, i), 0), []).data[0] ?? 0) < explore),
+      )
+      return {
+        action: step('action', () =>
+          byAgent((a, i) => {
+            const ki = foldIn(k, i)
+            return explored()[a]
+              ? randomIndex(foldIn(ki, 1), n[a] ?? 1)
+              : sampleIndex(foldIn(ki, 2), strategies()[a] ?? [])
+          }),
+        ),
+        channels: {
+          'act/strategy/*': step('act/strategy/*', () => byAgent((a) => fromVector(strategies()[a] ?? []))),
+          'act/value/*': step('act/value/*', () => byAgent((a) => s.tables[a]?.V[observationKey(obs[a])] ?? 0)),
+          'act/explored/*': step('act/explored/*', () => byAgent((a) => Number(explored()[a]))),
+        },
       }
-      return out
     },
+    report: (s, t, previous) => ({
+      'learn/q/*': () => updated(t, (a, key) => tensor(s.tables[a]?.Q[key] ?? zeroTable(a))),
+      'learn/value/*': () => updated(t, (a, key) => s.tables[a]?.V[key] ?? 0),
+      'learn/strategy/*': () => updated(t, (a, key) => fromVector(s.tables[a]?.pi[key] ?? [])),
+      'learn/td-error/*': () =>
+        updated(t, (a, key, own, o) => {
+          const before = previous.tables[a] as MinimaxQTables
+          return target(before, own) - (before.Q[key]?.[own.action]?.[o] ?? 0)
+        }),
+      'learn/alpha/*': () => updated(t, (a) => s.tables[a]?.alpha ?? 0),
+    }),
     greedy: (s, obs) =>
       Object.fromEntries(env.possibleAgents.map((a) => [a, argmaxOf(strategy(s.tables[a], a, obs[a]))])),
     learn: (s, t) => {
@@ -278,16 +494,14 @@ export function minimaxQ(
           continue
         }
         const key = observationKey(own.observation)
-        const m = n[a] ?? 1
-        const k = n[opponent(a)] ?? 1
-        const q = tab.Q[key] ?? Array.from({ length: m }, () => new Array<number>(k).fill(0))
-        const target = own.reward + (own.terminated ? 0 : gamma * (tab.V[observationKey(own.nextObservation)] ?? 0))
-        const updated = q.map((row, i) =>
-          i === own.action ? row.map((v, j) => (j === o ? v + tab.alpha * (target - v) : v)) : row,
+        const q = tab.Q[key] ?? zeroTable(a)
+        const y = target(tab, own)
+        const after = q.map((row, i) =>
+          i === own.action ? row.map((v, j) => (j === o ? v + tab.alpha * (y - v) : v)) : row,
         )
-        const solution = solveZeroSum(updated)
+        const solution = solveZeroSum(after)
         tables[a] = {
-          Q: { ...tab.Q, [key]: updated },
+          Q: { ...tab.Q, [key]: after },
           V: { ...tab.V, [key]: solution.value },
           pi: { ...tab.pi, [key]: solution.row },
           alpha: Math.max(alphaMin, tab.alpha * decay),
@@ -295,7 +509,7 @@ export function minimaxQ(
       }
       return { tables, steps: s.steps + 1 }
     },
-  }
+  })
 }
 
 /**

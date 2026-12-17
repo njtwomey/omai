@@ -50,8 +50,11 @@ import {
   type PolicyGradientLearnChannels,
   type PolicyGradientOptions,
   type PolicyGradientState,
+  type PpoLearnChannels,
   policyLearnChannels,
   policyReport,
+  ppoLearnChannels,
+  ppoReport,
   valueLossOf,
   withClip,
 } from './_on-policy-agent.ts'
@@ -63,7 +66,12 @@ export type {
   PolicyActChannels,
   PolicyAction,
 } from './_on-policy.ts'
-export type { PolicyGradientLearnChannels, PolicyGradientOptions, PolicyGradientState } from './_on-policy-agent.ts'
+export type {
+  PolicyGradientLearnChannels,
+  PolicyGradientOptions,
+  PolicyGradientState,
+  PpoLearnChannels,
+} from './_on-policy-agent.ts'
 
 // ------------------------------------------------------------------------------------------------------ channels
 
@@ -73,26 +81,10 @@ export interface TrpoLearnChannels extends PolicyGradientLearnChannels {
   readonly 'learn/line-search-success': CountSteps
 }
 
-/** What a learning step of {@link ppo} can report: the policy-gradient channels and those of its minibatch epochs. */
-export interface PpoLearnChannels extends PolicyGradientLearnChannels {
-  readonly 'learn/approx-kl': RealSteps
-  readonly 'learn/clip-fraction': RealSteps
-  readonly 'learn/kl-coefficient': RealSteps
-}
-
 const trpoLearnChannels: ChannelTable<TrpoLearnChannels> = {
   ...policyLearnChannels,
   'learn/approx-kl': stepChannels.real('KL divergence of the accepted step from the old policy'),
   'learn/line-search-success': stepChannels.integer('1 when the line search accepted a step, 0 otherwise'),
-}
-
-const ppoLearnChannels: ChannelTable<PpoLearnChannels> = {
-  ...policyLearnChannels,
-  'learn/approx-kl': stepChannels.real('approximate KL divergence, the mean over the minibatches of the update'),
-  'learn/clip-fraction': stepChannels.real('fraction of probability ratios outside the clip range'),
-  'learn/kl-coefficient': stepChannels.real(
-    "the penalty coefficient of the 'kl' objective (the 'clip' objective does not use it)",
-  ),
 }
 
 // ------------------------------------------------------------------------------------------------- objectives
@@ -859,11 +851,6 @@ export function ppo<A extends PolicyAction = PolicyAction>(
     (s) => s.pending.length >= nSteps,
     update,
     ppoLearnChannels,
-    (s) => ({
-      ...policyReport(s),
-      'learn/approx-kl': () => s.stats['approxKl'] ?? 0,
-      'learn/clip-fraction': () => s.stats['clipFraction'] ?? 0,
-      'learn/kl-coefficient': () => s.klCoef,
-    }),
+    ppoReport,
   )
 }

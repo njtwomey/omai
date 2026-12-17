@@ -11,11 +11,20 @@ import { crossEntropy } from '../losses/index.ts'
 import { embedding, gelu } from '../nn/index.ts'
 import type { GradientTransformation, ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, normal, randint } from '../random/index.ts'
-import { type Agent, categoricalPolicy, type Env, type Transition, trainAgent } from '../rl/index.ts'
+import {
+  type Agent,
+  categoricalPolicy,
+  type Env,
+  type ObservableAgent,
+  observableAgent,
+  type Transition,
+  trainAgent,
+} from '../rl/index.ts'
 import {
   add,
   div,
   fromStorage,
+  fromVector,
   matmul,
   mean,
   mul,
@@ -34,12 +43,19 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import type { RunOptions } from '../trace/index.ts'
+import {
+  type ChannelTable,
+  type CountSteps,
+  type RealSteps,
+  type RunOptions,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { gradientNormMetric, gradientStepWithTerms, optimiserOf, type Spaces, vectorTensor } from './_common.ts'
 import { type Net, network, type OfflineSpaces, offlineSpaces, squashToBox } from './_offline.ts'
 import {
   datasetEpisodes,
-  type OfflineLearner,
+  type ObservableOfflineLearner,
   type OfflineOptions,
   type TransitionDataset,
   trainOffline,
@@ -74,6 +90,16 @@ export interface DecisionTransformerOptions {
   readonly lastBlockAtStatesOnly?: boolean
   readonly key?: Key
 }
+
+/** What lies behind an action of the learnt policy, which keeps no context: the current state alone. */
+export interface DecisionTransformerLearnerActChannels {
+  readonly 'act/outputs': TensorSteps
+}
+
+const outputsChannel = stepChannels.float64(
+  "the network's output at the current state: the logits of each action, or the continuous action before clipping",
+  'actions',
+)
 
 /** The dataset's episodes as the model reads them. */
 export interface DecisionTransformerData {
@@ -335,7 +361,7 @@ function locate(data: DecisionTransformerData, g: number): readonly [number, num
 export function decisionTransformerLearner<O, A>(
   env: Spaces,
   options: DecisionTransformerOptions = {},
-): OfflineLearner<DecisionTransformerState, O, A> {
+): ObservableOfflineLearner<DecisionTransformerState, O, A, DecisionTransformerLearnerActChannels> {
   const sp = offlineSpaces(env)
   const K = options.context ?? 8
   const h = options.embedding ?? 32
@@ -353,6 +379,12 @@ export function decisionTransformerLearner<O, A>(
   return {
     name: 'decisionTransformer',
     config: { context: K, embedding: h, heads, layers },
+    channels: { 'act/outputs': outputsChannel },
+    behind: (s, o, step) => ({
+      'act/outputs': step('act/outputs', () =>
+        fromVector(outputsOf(model(s.maxTimestep), sp, s, [], o, s.targetReturn, 0, K)),
+      ),
+    }),
     metrics: {
       loss: { description: 'action prediction loss of the last minibatch', direction: 'lower', quantity: 'objective' },
       gradientNorm: gradientNormMetric,
@@ -443,6 +475,20 @@ function predict<A>(
   K: number,
   key?: Key,
 ): A {
+  return actionFrom<A>(sp, outputsOf(model, sp, s, history, observation, rtg, t, K), key)
+}
+
+/** The network's output at the current state: the logits of each action, or the continuous action before clipping. */
+function outputsOf(
+  model: Model,
+  sp: OfflineSpaces,
+  s: DecisionTransformerState,
+  history: readonly ContextStep[],
+  observation: unknown,
+  rtg: number,
+  t: number,
+  K: number,
+): number[] {
   const current: ContextStep = {
     state: sp.features(observation),
     action: new Array<number>(sp.actionSize).fill(0),
@@ -451,7 +497,11 @@ function predict<A>(
   }
   const seq = [...history.slice(-(K - 1)), current]
   const out = model.apply(s.params, windows([seq], sp, K, s.returnScale, s.maxTimestep))
-  const last = toFlat(reshape(sliceAxis(out, 1, K - 1, K), [sp.actionSize]))
+  return toFlat(reshape(sliceAxis(out, 1, K - 1, K), [sp.actionSize]))
+}
+
+/** The action of an output: the most likely, or one sampled with `key`; a continuous one clipped to its box. */
+function actionFrom<A>(sp: OfflineSpaces, last: readonly number[], key?: Key): A {
   if (!sp.discrete) return last.map((v, i) => Math.min(sp.high[i] ?? v, Math.max(sp.low[i] ?? v, v))) as A
   if (key === undefined) return argmaxOf(last) as A
   return toFlat(categoricalPolicy(vectorTensor(last)).sample(key))[0] as A
@@ -465,6 +515,30 @@ export interface DecisionTransformerAgentState {
   readonly history: readonly ContextStep[]
   readonly returnToGo: number
   readonly t: number
+}
+
+/** What a step of {@link decisionTransformerAgent} can report: its context after it. Nothing is learnt. */
+export interface DecisionTransformerLearnChannels {
+  readonly 'learn/return-to-go': RealSteps
+  readonly 'learn/context-length': CountSteps
+}
+
+/** What lies behind an action of {@link decisionTransformerAgent}. */
+export interface DecisionTransformerActChannels {
+  readonly 'act/outputs': TensorSteps
+  readonly 'act/return-to-go': RealSteps
+  readonly 'act/context-length': CountSteps
+}
+
+const dtLearnChannels: ChannelTable<DecisionTransformerLearnChannels> = {
+  'learn/return-to-go': stepChannels.real('the return still asked for'),
+  'learn/context-length': stepChannels.integer('past steps kept in the context'),
+}
+
+const dtActChannels: ChannelTable<DecisionTransformerActChannels> = {
+  'act/outputs': outputsChannel,
+  'act/return-to-go': stepChannels.real('the return the model is conditioned on'),
+  'act/context-length': stepChannels.integer('past steps the model reads beside the current state'),
 }
 
 /**
@@ -495,7 +569,13 @@ export function decisionTransformerAgent<O, A>(
   env: Spaces,
   trained: DecisionTransformerState,
   options: DecisionTransformerOptions & { readonly sample?: boolean } = {},
-): Agent<DecisionTransformerAgentState, O, A> {
+): ObservableAgent<
+  DecisionTransformerAgentState,
+  O,
+  A,
+  DecisionTransformerLearnChannels,
+  DecisionTransformerActChannels
+> {
   const sp = offlineSpaces(env)
   const K = options.context ?? 8
   const model = buildModel(
@@ -510,14 +590,36 @@ export function decisionTransformerAgent<O, A>(
   )
   const target = options.targetReturn ?? trained.targetReturn
   const fresh = (): DecisionTransformerAgentState => ({ model: trained, history: [], returnToGo: target, t: 0 })
-  const run = (s: DecisionTransformerAgentState, o: O, k?: Key): A =>
-    predict<A>(model, sp, s.model, s.history, o, s.returnToGo, s.t, K, k)
-  return {
+  const outputs = (s: DecisionTransformerAgentState, o: O): number[] =>
+    outputsOf(model, sp, s.model, s.history, o, s.returnToGo, s.t, K)
+  return observableAgent<
+    DecisionTransformerAgentState,
+    O,
+    A,
+    DecisionTransformerLearnChannels,
+    DecisionTransformerActChannels
+  >({
     name: 'decisionTransformer',
     config: { context: K, targetReturn: target } as Json,
     init: fresh,
-    act: (s, o, k) => run(s, o, options.sample === true && sp.discrete ? k : undefined),
-    greedy: (s, o) => run(s, o),
+    channels: { learn: dtLearnChannels, act: dtActChannels },
+    decide: (s, o, k, step) => {
+      const out = step('out', () => outputs(s, o))
+      return {
+        action: step('action', () => actionFrom<A>(sp, out(), options.sample === true && sp.discrete ? k : undefined)),
+        channels: {
+          'act/outputs': step('act/outputs', () => fromVector(out())),
+          'act/return-to-go': step('act/return-to-go', () => s.returnToGo),
+          // The model reads at most K - 1 past steps.
+          'act/context-length': step('act/context-length', () => Math.min(s.history.length, K - 1)),
+        },
+      }
+    },
+    report: (s) => ({
+      'learn/return-to-go': () => s.returnToGo,
+      'learn/context-length': () => s.history.length,
+    }),
+    greedy: (s, o) => actionFrom<A>(sp, outputs(s, o)),
     learn: (s, t) => {
       if (t.terminated || t.truncated) return fresh()
       const encoded = sp.discrete
@@ -526,14 +628,20 @@ export function decisionTransformerAgent<O, A>(
       const step: ContextStep = { state: sp.features(t.observation), action: encoded, rtg: s.returnToGo, t: s.t }
       return { ...s, history: [...s.history, step].slice(-(K - 1)), returnToGo: s.returnToGo - t.reward, t: s.t + 1 }
     },
-  }
+  })
 }
 
 /** The outcome of {@link decisionTransformer}. */
 export interface DecisionTransformerResult<O, A> {
   readonly state: DecisionTransformerState
   /** The trained model acting in context. */
-  readonly agent: Agent<DecisionTransformerAgentState, O, A>
+  readonly agent: ObservableAgent<
+    DecisionTransformerAgentState,
+    O,
+    A,
+    DecisionTransformerLearnChannels,
+    DecisionTransformerActChannels
+  >
   readonly steps: number
 }
 

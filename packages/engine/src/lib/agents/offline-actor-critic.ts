@@ -2,7 +2,8 @@
  * Offline actor-critic methods for learning from a fixed dataset: implicit Q-learning (IQL, for discrete and continuous
  * actions), which fits its values with an expectile loss and so never queries the critic at actions outside the
  * dataset, and TD3+BC, TD3 with a behaviour-cloning term in the actor's objective that keeps the policy near the data.
- * Each is an offline learner with a function that trains it on a dataset.
+ * Each is an offline learner with a function that trains it on a dataset, and has typed act channels for
+ * `offlineAgent`.
  */
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
@@ -14,6 +15,7 @@ import {
   add,
   clip,
   concat,
+  fromVector,
   logSoftmax,
   mean,
   minimum,
@@ -26,7 +28,7 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import type { RunOptions } from '../trace/index.ts'
+import { type ChannelTable, type RealSteps, type RunOptions, stepChannels, type TensorSteps } from '../trace/index.ts'
 import {
   gradientNormMetric,
   gradientStepWithTerms,
@@ -40,16 +42,19 @@ import {
   type Net,
   network,
   type OfflineBatch,
+  type OfflinePolicyActChannels,
   type OfflineSpaces,
   offlineBatch,
+  offlinePolicyActChannels,
+  offlinePolicyBehind,
   offlineSpaces,
   squashToBox,
 } from './_offline.ts'
 import {
-  type OfflineLearner,
+  type ObservableOfflineLearner,
+  type ObservableOfflineResult,
   type OfflineNetOptions,
   type OfflineOptions,
-  type OfflineResult,
   type TransitionDataset,
   trainOffline,
 } from './offline.ts'
@@ -84,6 +89,27 @@ export interface IqlOptions extends OfflineNetOptions {
   readonly maxWeight?: number
   /** Polyak weight of the target critics (default 0.005). */
   readonly targetTau?: number
+}
+
+/** What lies behind an action of IQL: its policy, and its value of the observation. */
+export interface IqlActChannels extends OfflinePolicyActChannels {
+  readonly 'act/value': RealSteps
+}
+
+/** What lies behind an action of TD3+BC: the actor's action and the first critic's value of it. */
+export interface Td3BcActChannels {
+  readonly 'act/mean': TensorSteps
+  readonly 'act/value': RealSteps
+}
+
+const iqlActChannels: ChannelTable<IqlActChannels> = {
+  ...offlinePolicyActChannels,
+  'act/value': stepChannels.real("the value function's value of the observation"),
+}
+
+const td3BcActChannels: ChannelTable<Td3BcActChannels> = {
+  'act/mean': stepChannels.float64("the actor's action, in the environment's units, before clipping", 'actions'),
+  'act/value': stepChannels.real("the first critic's value of the action taken"),
 }
 
 /** The state of an IQL learner. */
@@ -139,7 +165,10 @@ export function expectileLoss(u: Value, tau: number): Value {
  * iqlLearner(pendulum.create()).config['expectile'] // => 0.7
  * ```
  */
-export function iqlLearner<O, A>(env: Spaces, options: IqlOptions = {}): OfflineLearner<IqlState, O, A> {
+export function iqlLearner<O, A>(
+  env: Spaces,
+  options: IqlOptions = {},
+): ObservableOfflineLearner<IqlState, O, A, IqlActChannels> {
   const sp = offlineSpaces(env)
   const hidden = options.hidden ?? [64, 64]
   const key = options.key ?? makeKey(0)
@@ -183,6 +212,11 @@ export function iqlLearner<O, A>(env: Spaces, options: IqlOptions = {}): Offline
   return {
     name: 'iql',
     config: { hidden: [...hidden], gamma, expectile: tauE, temperature: beta, maxWeight, targetTau: polyak } as Json,
+    channels: iqlActChannels,
+    behind: (s, o, step) => ({
+      ...offlinePolicyBehind(sp, step, () => forward(s, o), sp.discrete ? undefined : (s.params as P).logStd),
+      'act/value': step('act/value', () => toFlat(v(s.params, rowsTensor([sp.features(o)], sp.obsSize)))[0] ?? 0),
+    }),
     metrics: {
       loss: { description: 'sum of the three losses of the last minibatch', direction: 'lower', quantity: 'objective' },
       gradientNorm: gradientNormMetric,
@@ -279,7 +313,7 @@ export function iql<O, A>(
   env: Spaces,
   dataset: TransitionDataset<O, A>,
   options: IqlOptions & OfflineOptions & Partial<Omit<RunOptions, 'maxSteps'>> = {},
-): OfflineResult<IqlState, O, A> {
+): ObservableOfflineResult<IqlState, O, A, IqlActChannels> {
   return trainOffline(iqlLearner<O, A>(env, options), dataset, options)
 }
 
@@ -342,7 +376,7 @@ export interface Td3BcState {
 export function td3bcLearner<O>(
   env: Spaces,
   options: Td3BcOptions = {},
-): OfflineLearner<Td3BcState, O, readonly number[]> {
+): ObservableOfflineLearner<Td3BcState, O, readonly number[], Td3BcActChannels> {
   const sp = offlineSpaces(env)
   if (sp.discrete) throw new OmaiError('value', 'td3bc: needs a box action space')
   const hidden = options.hidden ?? [64, 64]
@@ -370,9 +404,21 @@ export function td3bcLearner<O>(
     (s: { readonly obsMean: readonly number[]; readonly obsStd: readonly number[] }) =>
     (x: number[]): number[] =>
       x.map((v, j) => (v - (s.obsMean[j] ?? 0)) / (s.obsStd[j] ?? 1))
+  const input = (s: Td3BcState, o: O): Value => rowsTensor([norm(s)(sp.features(o))], sp.obsSize)
   return {
     name: 'td3bc',
     config: { hidden: [...hidden], gamma, tau, policyNoise, noiseClip, policyFrequency: frequency, alpha, normalize },
+    channels: td3BcActChannels,
+    behind: (s, o, step) => {
+      const mean = step('mean', () => toFlat(pi(s.actor, input(s, o))))
+      return {
+        'act/mean': step('act/mean', () => fromVector(mean())),
+        'act/value': step('act/value', () => {
+          const action = rowsTensor([clipToBox(sp, mean())], m)
+          return toFlat(c1.q((s.critic as C).q1, input(s, o), action))[0] ?? 0
+        }),
+      }
+    },
     metrics: {
       criticLoss: { description: 'TD loss of the twin critics', direction: 'lower', quantity: 'objective' },
       gradientNorm: {
@@ -483,7 +529,7 @@ export function td3bcLearner<O>(
       lambda: s.lambda,
       qValue: s.qValue,
     }),
-    greedy: (s, o) => clipToBox(sp, toFlat(pi(s.actor, rowsTensor([norm(s)(sp.features(o))], sp.obsSize)))),
+    greedy: (s, o) => clipToBox(sp, toFlat(pi(s.actor, input(s, o)))),
   }
 }
 
@@ -507,6 +553,6 @@ export function td3bc<O>(
   env: Spaces,
   dataset: TransitionDataset<O, readonly number[]>,
   options: Td3BcOptions & OfflineOptions & Partial<Omit<RunOptions, 'maxSteps'>> = {},
-): OfflineResult<Td3BcState, O, readonly number[]> {
+): ObservableOfflineResult<Td3BcState, O, readonly number[], Td3BcActChannels> {
   return trainOffline(td3bcLearner<O>(env, options), dataset, options)
 }

@@ -6,7 +6,20 @@ import type { ParamTree } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import type { Transition } from '../rl/index.ts'
 import type { Space } from '../space/index.ts'
-import { add, mul, oneHot, type Tensor, tanh, type Value } from '../tensor/index.ts'
+import {
+  add,
+  exp,
+  fromVector,
+  mul,
+  oneHot,
+  softmax,
+  type Tensor,
+  tanh,
+  toFlat,
+  type Value,
+  zeros,
+} from '../tensor/index.ts'
+import { type ChannelTable, type Step, type Steps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { actionBox, rowsTensor, spaceFeatures, vectorTensor } from './_common.ts'
 
 /** A network as a pure function of a parameter tree. */
@@ -118,4 +131,50 @@ export function clipToBox(sp: OfflineSpaces, a: readonly number[]): number[] {
 /** Squash network outputs into the action box: `centre + scale tanh(u)`. */
 export function squashToBox(sp: OfflineSpaces, u: Value): Value {
   return add(mul(tanh(u), vectorTensor(sp.scale)), vectorTensor(sp.centre))
+}
+
+/**
+ * What lies behind an action of an offline policy network: the probabilities over discrete actions, or the mean and
+ * standard deviation over box actions. A channel that does not apply to the action space holds an empty tensor.
+ */
+export interface OfflinePolicyActChannels {
+  readonly 'act/probabilities': TensorSteps
+  readonly 'act/mean': TensorSteps
+  readonly 'act/std': TensorSteps
+}
+
+export const offlinePolicyActChannels: ChannelTable<OfflinePolicyActChannels> = {
+  'act/probabilities': stepChannels.float64(
+    "the policy's probability of each action (empty for box actions)",
+    'actions',
+  ),
+  'act/mean': stepChannels.float64(
+    "the policy's mean action in the environment's units (empty for discrete actions)",
+    'actions',
+  ),
+  'act/std': stepChannels.float64(
+    'the standard deviation of a Gaussian policy, in the units of its mean (empty for any other)',
+    'actions',
+  ),
+}
+
+/** The steps of {@link offlinePolicyActChannels}: `out` is the network's output, `logStd` that of a Gaussian policy. */
+export function offlinePolicyBehind(
+  sp: OfflineSpaces,
+  step: Steps,
+  out: () => Value,
+  logStd?: Value,
+): {
+  readonly 'act/probabilities': Step<Tensor<'float64'>>
+  readonly 'act/mean': Step<Tensor<'float64'>>
+  readonly 'act/std': Step<Tensor<'float64'>>
+} {
+  const none = (): Tensor<'float64'> => zeros([0])
+  return {
+    'act/probabilities': step('act/probabilities', () =>
+      sp.discrete ? fromVector(toFlat(softmax(out(), -1))) : none(),
+    ),
+    'act/mean': step('act/mean', () => (sp.discrete ? none() : fromVector(toFlat(out())))),
+    'act/std': step('act/std', () => (logStd === undefined ? none() : fromVector(toFlat(exp(logStd))))),
+  }
 }

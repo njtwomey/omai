@@ -2,11 +2,11 @@
 import { expect } from 'vitest'
 import { foldIn, key } from '../lib/random/index.ts'
 import { type Env, type ObservableAgent, trainAgent } from '../lib/rl/index.ts'
-import { policies, recorder } from '../lib/trace/index.ts'
+import { matchesPath, policies, recorder } from '../lib/trace/index.ts'
 
 /**
  * Trains with every channel on and with every channel off, and holds the two to the same actions, state and tape; the
- * channels to one value per step; and `query` to the action `act` gives.
+ * channels to one value per step (per path, for a family of paths); and `query` to the action `act` gives.
  */
 export function unchangedByChannels<G, S, O, A, L, Q>(
   env: () => Env<S, O, A>,
@@ -41,16 +41,25 @@ export function unchangedByChannels<G, S, O, A, L, Q>(
   expect(on.trained.agent).toEqual(off.trained.agent)
   expect([on.trained.returns, on.trained.lengths]).toEqual([off.trained.returns, off.trained.lengths])
   const names = [...Object.keys(on.agent.channels.learn), ...Object.keys(on.agent.channels.act)]
-  const written = (tape: typeof on.tape, name: string) =>
-    tape.events.filter((e) => (e.type === 'metric' || e.type === 'tensor') && e.name === name).length
-  expect(names.map((name) => written(on.tape, name))).toEqual(names.map(() => steps))
-  expect(names.map((name) => written(off.tape, name))).toEqual(names.map(() => 0))
-  const others = (tape: typeof on.tape) => tape.events.filter((e) => e.type === 'metric' && !names.includes(e.name))
+  // How many values each path under a channel holds: one path for a channel, one per name for a family.
+  const written = (tape: typeof on.tape, name: string): number[] => {
+    const counts = new Map<string, number>()
+    for (const e of tape.events) {
+      // A number or a tensor is written under its name; any other value is a message whose kind is its name.
+      const path = e.type === 'metric' || e.type === 'tensor' ? e.name : e.type === 'message' ? e.kind : undefined
+      if (path !== undefined && matchesPath(name, path)) counts.set(path, (counts.get(path) ?? 0) + 1)
+    }
+    return [...new Set(counts.values())]
+  }
+  expect(names.map((name) => [name, written(on.tape, name)])).toEqual(names.map((name) => [name, [steps]]))
+  expect(names.map((name) => written(off.tape, name))).toEqual(names.map(() => []))
+  const others = (tape: typeof on.tape) =>
+    tape.events.filter((e) => e.type === 'metric' && !names.some((name) => matchesPath(name, e.name)))
   expect(others(on.tape)).toEqual(others(off.tape))
   const observation = on.trained.state.observation
   for (let i = 0; i < 8; i++) {
     const k = foldIn(key(5), i)
-    expect(on.agent.query(on.trained.agent, observation, k).action).toBe(
+    expect(on.agent.query(on.trained.agent, observation, k).action).toEqual(
       off.agent.act(off.trained.agent, observation, k),
     )
   }

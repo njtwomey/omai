@@ -12,13 +12,15 @@ import type { ActivationName, Params } from '../nn/index.ts'
 import { adam, type ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, randint, uniform } from '../random/index.ts'
 import {
-  type Agent,
   type Env,
+  type NoAgentChannels,
+  type ObservableAgent,
   occupancyMeasure,
   type Policy,
   resetAfter,
   type TabularMdp,
   type Transition,
+  wrappedAgent,
 } from '../rl/index.ts'
 import {
   concat,
@@ -48,7 +50,14 @@ import { gradientNormMetric, gradientStep, observationSize, rowsTensor, type Spa
 import { type Demonstration, learner } from './_learner.ts'
 import { mlpNet } from './_networks.ts'
 import type { PolicyAction } from './_on-policy.ts'
-import { type PolicyGradientState, type PpoOptions, ppo } from './policy-gradient.ts'
+import { ppoLearnChannels, ppoReport } from './_on-policy-agent.ts'
+import {
+  type PolicyActChannels,
+  type PolicyGradientState,
+  type PpoLearnChannels,
+  type PpoOptions,
+  ppo,
+} from './policy-gradient.ts'
 
 export type { Demonstration } from './_learner.ts'
 
@@ -375,12 +384,32 @@ export interface GailState {
 }
 
 /**
+ * What a learning step of {@link gail} can report: PPO's channels, and what the discriminator did with the last
+ * rollout (0 before the first).
+ */
+export interface GailLearnChannels extends PpoLearnChannels {
+  readonly 'learn/discriminator-loss': RealSteps
+  readonly 'learn/expert-accuracy': RealSteps
+  readonly 'learn/policy-accuracy': RealSteps
+  readonly 'learn/imitation-reward': RealSteps
+}
+
+const gailLearnChannels: ChannelTable<GailLearnChannels> = {
+  ...ppoLearnChannels,
+  'learn/discriminator-loss': stepChannels.real('logistic loss of the discriminator', 'lower'),
+  'learn/expert-accuracy': stepChannels.real('fraction of expert pairs the discriminator labels as expert'),
+  'learn/policy-accuracy': stepChannels.real('fraction of policy pairs the discriminator labels as the policy'),
+  'learn/imitation-reward': stepChannels.real('mean discriminator reward of the last rollout', 'higher'),
+}
+
+/**
  * Generative adversarial imitation learning (Ho and Ermon 2016): a discriminator `D(s, a)` (an MLP on the observation
  * and the one-hot or continuous action) is trained by logistic regression to tell expert pairs (label 1) from the
  * policy's (label 0), and the policy is trained by {@link ppo} on the discriminator's reward `-log(1 - D(s, a))`
  * instead of the environment's. Every `nSteps` steps the discriminator takes its steps on the new rollout and minibatches
  * of demonstrations, the rollout is relabelled with the updated discriminator, and PPO updates on it. The environment's
- * reward is ignored (kept in `info.envReward` of the relabelled transitions).
+ * reward is ignored (kept in `info.envReward` of the relabelled transitions). Its typed channels are PPO's, with the
+ * discriminator's beside them.
  *
  * @param env - The environment's spaces.
  * @param demonstrations - Expert (observation, action) pairs.
@@ -400,7 +429,7 @@ export function gail<A extends PolicyAction = PolicyAction>(
   env: Spaces,
   demonstrations: readonly Demonstration<A>[],
   options: GailOptions = {},
-): Agent<GailState, readonly number[], A> {
+): ObservableAgent<GailState, readonly number[], A, GailLearnChannels, PolicyActChannels> {
   if (demonstrations.length === 0) throw new OmaiError('value', 'gail: needs demonstrations')
   const inner = ppo<A>(env, options)
   const nSteps = options.nSteps ?? 256
@@ -482,7 +511,17 @@ export function gail<A extends PolicyAction = PolicyAction>(
     }
   }
 
-  return {
+  return wrappedAgent<
+    GailState,
+    PolicyGradientState,
+    readonly number[],
+    A,
+    PpoLearnChannels,
+    PolicyActChannels,
+    NoAgentChannels,
+    NoAgentChannels,
+    GailLearnChannels
+  >(inner, {
     name: 'gail',
     config: { nSteps, discriminatorSteps: steps, rewardType, demonstrations: demonstrations.length } as Json,
     metrics: {
@@ -500,8 +539,17 @@ export function gail<A extends PolicyAction = PolicyAction>(
       steps: 0,
       stats: {},
     }),
-    act: (s, o, k2) => inner.act(s.policy, o, k2),
-    greedy: (s, o) => inner.greedy(s.policy, o),
+    inner: (s) => s.policy,
+    // Every learn channel of PPO is reported here, under its name: PPO learns only at the end of a rollout, from the
+    // relabelled transitions, and each channel has a value at every step.
+    channels: { learn: gailLearnChannels },
+    report: (s) => ({
+      ...ppoReport(s.policy),
+      'learn/discriminator-loss': () => s.stats['discriminatorLoss'] ?? 0,
+      'learn/expert-accuracy': () => s.stats['expertAccuracy'] ?? 0,
+      'learn/policy-accuracy': () => s.stats['policyAccuracy'] ?? 0,
+      'learn/imitation-reward': () => s.stats['imitationReward'] ?? 0,
+    }),
     learn: (s, t, k2) => {
       const next: GailState = {
         ...s,
@@ -511,7 +559,7 @@ export function gail<A extends PolicyAction = PolicyAction>(
       return next.pending.length >= nSteps ? relabel(next, k2) : next
     },
     stats: (s) => s.stats,
-  }
+  })
 }
 
 // ------------------------------------------------------------------------------------- maximum-entropy IRL (tabular)
