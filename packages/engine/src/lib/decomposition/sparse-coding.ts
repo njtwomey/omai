@@ -283,7 +283,11 @@ export function sparseCoder(
             label: 'coder',
           }),
           transformAlpha: real(0.001, 10, { log: true, default: h.transformAlpha ?? 1, label: 'penalty' }),
-          transformNonzeroCoefs: int(1, 50, { default: h.transformNonzeroCoefs ?? 1, label: 'atoms per signal' }),
+          // null is scikit-learn's number for the dictionary's shape, so that number is the default of the space.
+          transformNonzeroCoefs: int(1, 50, {
+            default: h.transformNonzeroCoefs ?? defaultNonzeroCoefs(h.dictionary[0]?.length ?? 0, h.dictionary.length),
+            label: 'atoms per signal',
+          }),
         }),
       fit: (_data, h, options) =>
         traceFit('decomposition/sparse-coder', options, () => ({

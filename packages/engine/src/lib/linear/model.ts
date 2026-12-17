@@ -515,9 +515,12 @@ export function linearModel(hyper: Partial<LinearModelHyper> = {}): LinearModelE
             },
           ),
           alpha: real(0, 10, { default: h.alpha, label: 'penalty strength' }),
-          l1Ratio: real(0, 1, { default: h.l1Ratio, label: 'L1 share' }),
           fitIntercept: bool({ default: h.fitIntercept }),
-          solver: glmSolvers.space,
+          // A configuration of `glmSolvers` solves smooth problems only, so it comes without an L1 share. 'auto' and the
+          // named solvers are not values of that space: there is no solver knob while one of them is chosen.
+          ...(typeof h.solver === 'string'
+            ? { l1Ratio: real(0, 1, { default: h.l1Ratio, label: 'L1 share' }) }
+            : { solver: { ...glmSolvers.space, default: glmSolvers.modeOf(h.solver).name } }),
         }),
       fit: (data, h, options, report) =>
         traceFit('linear-model', options, (options) => {
