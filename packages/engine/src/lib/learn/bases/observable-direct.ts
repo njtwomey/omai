@@ -45,10 +45,11 @@ import type {
   Verbs,
 } from '../estimator.ts'
 import { type ExplainedFit, withInputRows } from '../explained.ts'
-import { answering, cached, EMPTY_RUN, type FitChoice, fitChoice, listing, withStandard } from './_observed.ts'
+import { answering, cached, EMPTY_RUN, fitChoice, fitTape, listing, withStandard } from './_observed.ts'
 import type {
   Chain,
   ChannelListing,
+  FitReport,
   ModelChannels,
   NoChannels,
   ObservableFitOptions,
@@ -56,14 +57,6 @@ import type {
   PredictChain,
   WrittenChoices,
 } from './observable.ts'
-
-/** What a one-call fit reports through. */
-export interface FitReport<F> {
-  /** The writer of the fit channels at a step; a value is computed only when its channel is on. */
-  at(step: number): ChannelWriter<F>
-  /** Time a part of the fit on the `timing` channel; it only runs when timing is off. */
-  readonly span: Span
-}
 
 /** What a particular declares over the direct observable surface. */
 export interface DirectParticular<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, A, F, Q, O = never> {
@@ -133,49 +126,6 @@ export interface ObservableDirectEstimator<
   fit(data: LearnData, options?: ObservableFitOptions<F, never>): ObservableValue<B, A, F, Q, FC, C, O>
   revive(params: Json): ObservableValue<B, A, F, Q, FC, C, O>
   with(changes: Readonly<Record<string, unknown>>): ObservableDirectEstimator<H, B, A, F, Q, FC, C, O>
-}
-
-/** The tape of one fit: what to report through, and the run once the fit is done. */
-function fitTape<F>(
-  name: string,
-  table: ChannelTable<F & StandardChannels>,
-  logs: Subscription,
-  chosen: FitChoice,
-  fit: (report: FitReport<F>) => void,
-): Run {
-  const { timing } = chosen
-  const asked: Subscription = typeof logs === 'string' ? (logs === 'all' ? 'all' : {}) : logs
-  if (timing === undefined && asked !== 'all' && Object.keys(asked).length === 0) {
-    fit({ at: () => () => {}, span: untimed })
-    return EMPTY_RUN
-  }
-  const contract = channelSources(table)
-  let subscription: Subscription = asked
-  if (timing !== undefined) {
-    const { clock: _clock, ...thinned } = timing
-    const rest = asked === 'all' ? Object.fromEntries(Object.keys(contract).map((path) => [path, Log()])) : asked
-    subscription = { ...(rest as object), timing: Log({ ...thinned, detail: 'full' }) } as Subscription
-  }
-  const resolved = resolve(contract, subscription as never)
-  const sched = scheduler(resolved)
-  const rec = recorder()
-  const handle = startRun(gated(rec, resolved, sched), {
-    name: `${name}/fit`,
-    seed: null,
-    config: {},
-    schema: contractSchema(contract),
-    policy: resolved.policy,
-  })
-  const control = { stop: () => {}, ...(timing === undefined ? {} : { clock: timing.clock }) }
-  const context = (t: number) => logContext(handle, resolved, sched, t, control)
-  context(0).span('fit', () =>
-    fit({
-      at: (t) => channelWriter(context(t), table as unknown as ChannelTable<F>),
-      span: context(0).span,
-    }),
-  )
-  handle.end('completed', 1)
-  return { schema: 'omai.run/1', events: rec.events }
 }
 
 /** The parts both kinds of direct estimator share. */

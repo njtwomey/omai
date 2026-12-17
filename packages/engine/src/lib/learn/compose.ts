@@ -48,7 +48,7 @@ import {
   type Verbs,
 } from './estimator.ts'
 import { classNamesOf, featureNamesOf } from './explained.ts'
-import { isResampler, type Resampler } from './preprocessing/resampling.ts'
+import { isResampler, type Resampler } from './preprocessing/resampler.ts'
 import { fromView, hstackViews, type MatrixView, matrixView, takeColumns, targetVector } from './validation.ts'
 
 /** A pipeline step: an estimator, a resampler (applied only in fit), or `'passthrough'`. */

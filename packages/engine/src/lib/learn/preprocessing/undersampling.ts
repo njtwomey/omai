@@ -8,6 +8,19 @@
  * gives them (class by class).
  */
 
+import { fromStorage, tensor } from '../../tensor/index.ts'
+import { NOTHING_TO_OBSERVE } from '../bases/defined.ts'
+import type { NoChannels } from '../bases/observable.ts'
+import {
+  CONDENSING_FIT,
+  type CondensingChannels,
+  EDITING_PASS_FIT,
+  type EditingPassChannels,
+  INSTANCE_HARDNESS_FIT,
+  type InstanceHardnessChannels,
+  NEIGHBOURHOOD_CLEANING_FIT,
+  type NeighbourhoodCleaningChannels,
+} from './channels.ts'
 import { OmaiError, quantileOf } from '../../base/index.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
 import { choice as drawChoice, foldIn } from '../../random/index.ts'
@@ -30,7 +43,8 @@ import {
   tomekKeep,
   vote,
 } from './_sampling.ts'
-import { type Resampler, type SamplingStrategy, samplingTargets } from './resampling.ts'
+import { defineResampler, type ObservableResampler, observableResampler } from './resampler.ts'
+import { type SamplingStrategy, samplingTargets } from './resampling.ts'
 
 /**
  * Which classes a cleaning under-sampler edits: `'auto'` (every class but the minority), a named set of classes, or a
@@ -122,10 +136,10 @@ export interface EdgeEditingOptions extends CleaningOptions {
  * Array.from(r.indices) // => [0, 1, 2, 4, 6, 7]
  * ```
  */
-export function editedNearestNeighbours(options: EdgeEditingOptions = {}): Resampler {
-  return {
+export function editedNearestNeighbours(options: EdgeEditingOptions = {}): ObservableResampler<NoChannels> {
+  return defineResampler({
     name: 'edited-nearest-neighbours',
-    kind: 'resampler',
+    channels: NOTHING_TO_OBSERVE,
     fitResample: (data) => {
       const c = classesOf(data, 'editedNearestNeighbours')
       const counts = c.members.map((m) => m.length)
@@ -133,7 +147,7 @@ export function editedNearestNeighbours(options: EdgeEditingOptions = {}): Resam
       const all = Array.from({ length: c.m.n }, (_, i) => i)
       return assemble(c, editPass(c, all, clean, options.nNeighbors ?? 3, options.kindSel ?? 'all'), [], [])
     },
-  }
+  })
 }
 
 /** Whether an editing loop must stop after a pass: a class that is not the original minority has fallen below it, or a class vanished. */
@@ -166,11 +180,11 @@ export interface RepeatedEditingOptions extends EdgeEditingOptions {
  * Array.from(r.indices).length <= 7 // => true
  * ```
  */
-export function repeatedEditedNearestNeighbours(options: RepeatedEditingOptions = {}): Resampler {
-  return {
+export function repeatedEditedNearestNeighbours(options: RepeatedEditingOptions = {}): ObservableResampler<EditingPassChannels> {
+  return observableResampler<EditingPassChannels>({
     name: 'repeated-edited-nearest-neighbours',
-    kind: 'resampler',
-    fitResample: (data) => {
+    channels: EDITING_PASS_FIT,
+    fitResample: (data, _fit, report) => {
       const c = classesOf(data, 'repeatedEditedNearestNeighbours')
       const counts = c.members.map((m) => m.length)
       const minority = minorityOf(counts)
@@ -181,11 +195,12 @@ export function repeatedEditedNearestNeighbours(options: RepeatedEditingOptions 
         const next = editPass(c, rows, clean, options.nNeighbors ?? 3, options.kindSel ?? 'all')
         const converged = next.length === rows.length
         rows = next
+        report.at(pass)('pass/rows', () => tensor(rows, { dtype: 'int32' }))
         if (converged || loopStops(c, rows, minority, false)) break
       }
       return assemble(c, rows, [], [])
     },
-  }
+  })
 }
 
 /** Options of {@link allKnn}. */
@@ -210,11 +225,11 @@ export interface AllKnnOptions extends EdgeEditingOptions {
  * Array.from(r.indices).length <= 7 // => true
  * ```
  */
-export function allKnn(options: AllKnnOptions = {}): Resampler {
-  return {
+export function allKnn(options: AllKnnOptions = {}): ObservableResampler<EditingPassChannels> {
+  return observableResampler<EditingPassChannels>({
     name: 'all-knn',
-    kind: 'resampler',
-    fitResample: (data) => {
+    channels: EDITING_PASS_FIT,
+    fitResample: (data, _fit, report) => {
       const c = classesOf(data, 'allKnn')
       const counts = c.members.map((m) => m.length)
       const minority = minorityOf(counts)
@@ -222,11 +237,12 @@ export function allKnn(options: AllKnnOptions = {}): Resampler {
       for (let k = 1; k <= (options.nNeighbors ?? 3); k++) {
         const clean = cleanedLabels(countsAmong(c, rows), c.classes, options.samplingStrategy ?? 'auto')
         rows = editPass(c, rows, clean, k, options.kindSel ?? 'all')
+        report.at(k - 1)('pass/rows', () => tensor(rows, { dtype: 'int32' }))
         if (loopStops(c, rows, minority, options.allowMinority ?? false)) break
       }
       return assemble(c, rows, [], [])
     },
-  }
+  })
 }
 
 /** Options of {@link condensedNearestNeighbour} and {@link oneSidedSelection}. */
@@ -276,11 +292,11 @@ function seedPositions(
  * Array.from(r.indices).length < 7 // => true
  * ```
  */
-export function condensedNearestNeighbour(options: CondensingOptions = {}): Resampler {
+export function condensedNearestNeighbour(options: CondensingOptions = {}): ObservableResampler<NoChannels> {
   const k = options.nNeighbors ?? 1
-  return {
+  return defineResampler({
     name: 'condensed-nearest-neighbour',
-    kind: 'resampler',
+    channels: NOTHING_TO_OBSERVE,
     fitResample: (data, fit = {}) => {
       const c = classesOf(data, 'condensedNearestNeighbour')
       const counts = c.members.map((m) => m.length)
@@ -316,7 +332,7 @@ export function condensedNearestNeighbour(options: CondensingOptions = {}): Resa
       })
       return assemble(c, rows, [], [])
     },
-  }
+  })
 }
 
 /**
@@ -336,12 +352,12 @@ export function condensedNearestNeighbour(options: CondensingOptions = {}): Resa
  * Array.from(r.indices).length < 7 // => true
  * ```
  */
-export function oneSidedSelection(options: CondensingOptions = {}): Resampler {
+export function oneSidedSelection(options: CondensingOptions = {}): ObservableResampler<CondensingChannels> {
   const k = options.nNeighbors ?? 1
-  return {
+  return observableResampler<CondensingChannels>({
     name: 'one-sided-selection',
-    kind: 'resampler',
-    fitResample: (data, fit = {}) => {
+    channels: CONDENSING_FIT,
+    fitResample: (data, fit, report) => {
       const c = classesOf(data, 'oneSidedSelection')
       const counts = c.members.map((m) => m.length)
       const minority = c.members[minorityOf(counts)] ?? []
@@ -366,6 +382,7 @@ export function oneSidedSelection(options: CondensingOptions = {}): Resampler {
         const wrong = members.filter((row, p) => !chosen.has(p) && vote(c, store, row, k) !== label)
         rows.push(...seeds.map((p) => members[p] ?? 0), ...wrong)
       })
+      report.at(0)('cleaning/condensed', () => tensor(rows, { dtype: 'int32' }))
       return assemble(
         c,
         tomekKeep(c.m, rows, c.labels, (label) => clean.has(label)),
@@ -373,7 +390,7 @@ export function oneSidedSelection(options: CondensingOptions = {}): Resampler {
         [],
       )
     },
-  }
+  })
 }
 
 /** Options of {@link neighbourhoodCleaningRule}. */
@@ -400,12 +417,12 @@ export interface NeighbourhoodCleaningOptions extends CleaningOptions {
  * Array.from(r.indices).length <= 7 // => true
  * ```
  */
-export function neighbourhoodCleaningRule(options: NeighbourhoodCleaningOptions = {}): Resampler {
+export function neighbourhoodCleaningRule(options: NeighbourhoodCleaningOptions = {}): ObservableResampler<NeighbourhoodCleaningChannels> {
   const k = options.nNeighbors ?? 3
-  return {
+  return observableResampler<NeighbourhoodCleaningChannels>({
     name: 'neighbourhood-cleaning-rule',
-    kind: 'resampler',
-    fitResample: (data) => {
+    channels: NEIGHBOURHOOD_CLEANING_FIT,
+    fitResample: (data, _fit, report) => {
       const c = classesOf(data, 'neighbourhoodCleaningRule')
       const counts = c.members.map((m) => m.length)
       const minorityIndex = minorityOf(counts)
@@ -414,6 +431,7 @@ export function neighbourhoodCleaningRule(options: NeighbourhoodCleaningOptions 
       const all = Array.from({ length: c.m.n }, (_, i) => i)
       const edited = new Set(editPass(c, all, clean, k, 'mode'))
       const remove = new Set(all.filter((i) => !edited.has(i)))
+      report.at(0)('cleaning/edited', () => tensor([...remove], { dtype: 'int32' }))
       const large = c.classes.filter(
         (label, i) =>
           clean.has(label) && (counts[i] ?? 0) > (counts[minorityIndex] ?? 0) * (options.thresholdCleaning ?? 0.5),
@@ -423,6 +441,12 @@ export function neighbourhoodCleaningRule(options: NeighbourhoodCleaningOptions 
         if (vote(c, all, i, k) === c.labels[i]) continue
         for (const nb of nearest(c.m, i, c.m, k, i)) if (large.includes(c.labels[nb] ?? 0)) remove.add(nb)
       }
+      report.at(0)('cleaning/neighbours', () =>
+        tensor(
+          [...remove].filter((i) => edited.has(i)),
+          { dtype: 'int32' },
+        ),
+      )
       return assemble(
         c,
         all.filter((i) => !remove.has(i)),
@@ -430,7 +454,7 @@ export function neighbourhoodCleaningRule(options: NeighbourhoodCleaningOptions 
         [],
       )
     },
-  }
+  })
 }
 
 /** Options of {@link instanceHardnessThreshold}. */
@@ -462,11 +486,11 @@ export interface InstanceHardnessOptions {
  * r.y.shape // => [12]
  * ```
  */
-export function instanceHardnessThreshold(options: InstanceHardnessOptions = {}): Resampler {
-  return {
+export function instanceHardnessThreshold(options: InstanceHardnessOptions = {}): ObservableResampler<InstanceHardnessChannels> {
+  return observableResampler<InstanceHardnessChannels>({
     name: 'instance-hardness-threshold',
-    kind: 'resampler',
-    fitResample: (data, fit = {}) => {
+    channels: INSTANCE_HARDNESS_FIT,
+    fitResample: (data, fit, report) => {
       const c = classesOf(data, 'instanceHardnessThreshold')
       const counts = c.members.map((m) => m.length)
       const targets = samplingTargets(counts, c.classes, options.samplingStrategy ?? 'auto', 'under')
@@ -481,6 +505,13 @@ export function instanceHardnessThreshold(options: InstanceHardnessOptions = {})
       )
       const k = c.classes.length
       const own = (row: number): number => proba[row * k + c.classes.indexOf(c.labels[row] ?? 0)] ?? 0
+      report.at(0)('hardness/probability', () =>
+        fromStorage(
+          c.labels.map((_, row) => own(row)),
+          [c.m.n],
+          'float64',
+        ),
+      )
       const rows = c.members.flatMap((members, cls) => {
         const target = targets[cls]
         if (target === undefined) return members
@@ -489,7 +520,7 @@ export function instanceHardnessThreshold(options: InstanceHardnessOptions = {})
       })
       return assemble(c, rows, [], [])
     },
-  }
+  })
 }
 
 /** Options of {@link clusterCentroids}. */
@@ -517,10 +548,10 @@ export interface ClusterCentroidsOptions {
  * r.y.shape // => [2]
  * ```
  */
-export function clusterCentroids(options: ClusterCentroidsOptions = {}): Resampler {
-  return {
+export function clusterCentroids(options: ClusterCentroidsOptions = {}): ObservableResampler<NoChannels> {
+  return defineResampler({
     name: 'cluster-centroids',
-    kind: 'resampler',
+    channels: NOTHING_TO_OBSERVE,
     fitResample: (data, fit = {}) => {
       const c = classesOf(data, 'clusterCentroids')
       const counts = c.members.map((m) => m.length)
@@ -552,5 +583,5 @@ export function clusterCentroids(options: ClusterCentroidsOptions = {}): Resampl
       })
       return assemble(c, rows, synthetic, labels)
     },
-  }
+  })
 }

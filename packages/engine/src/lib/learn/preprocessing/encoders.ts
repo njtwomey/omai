@@ -9,7 +9,7 @@ import { foldIn } from '../../random/index.ts'
 import { choice, dict, real, type Space } from '../../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { inputNames, keyFor } from '../_shared.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
+import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
 import type { Estimator, Fitted } from '../estimator.ts'
@@ -469,7 +469,7 @@ export interface LabelVerbs {
  * toArray(e.inverseTransform([0])) // => [5]
  * ```
  */
-export function labelEncoder(): Estimator<Record<string, never>, Fitted<LabelParams> & LabelVerbs> {
+export function labelEncoder(): DefinedEstimator<Record<string, never>, LabelParams, LabelVerbs> {
   return defineEstimator(
     {
       name: 'label-encoder',

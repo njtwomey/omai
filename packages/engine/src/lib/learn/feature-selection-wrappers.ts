@@ -9,7 +9,7 @@
 import { type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { foldIn, type Key, subsample } from '../random/index.ts'
 import { dict, int, type SpaceValue } from '../space/index.ts'
-import { type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, tensor as tensorOf, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -46,6 +46,8 @@ import {
   SEQUENTIAL_FIT,
   type SelectedPredictChannels,
   type SequentialFitChannels,
+  STABILITY_FIT,
+  type StabilityFitChannels,
 } from './channels.ts'
 import type { Estimator, FitOptions, Fitted, LearnData, Verbs } from './estimator.ts'
 import { type SelectorVerbs, selectorVerbs } from './feature-selection.ts'
@@ -893,13 +895,28 @@ export type StabilityParams = { readonly support: boolean[]; readonly frequencie
  */
 export function stabilitySelection(
   options: StabilityOptions,
-): Estimator<StabilityOptions, Fitted<StabilityParams> & SelectorVerbs> {
-  return defineEstimator(
+): ObservableDirectEstimator<
+  StabilityOptions & Readonly<Record<string, unknown>>,
+  DirectValue<StabilityParams, SelectorVerbs>,
+  { readonly transformed: Tensor },
+  StabilityFitChannels,
+  NoChannels
+> {
+  const given = options as StabilityOptions & Readonly<Record<string, unknown>>
+  return observableEstimator<
+    StabilityOptions & Readonly<Record<string, unknown>>,
+    StabilityParams,
+    SelectorVerbs,
+    { readonly transformed: Tensor },
+    StabilityFitChannels,
+    NoChannels
+  >(
     {
       name: 'stability-selection',
       kind: 'transformer',
-      channels: NOTHING_TO_OBSERVE,
-      fit: (data, h, fitOptions) => {
+      defaults: given,
+      channels: { fit: STABILITY_FIT, predict: NO_CHANNELS },
+      fit: (data, h, fitOptions, report) => {
         const m = matrixView(data.x, 'stabilitySelection', { allowNaN: true })
         const b = h.nSubsamples ?? 100
         if (!(Number.isInteger(b) && b >= 1))
@@ -913,7 +930,8 @@ export function stabilitySelection(
           config: { selector: h.selector.name, nSubsamples: b },
           init: () => 0,
           step: (s, ctx) => {
-            const rows = toFlat(subsample(foldIn(key, 1 + s), m.n, half))
+            const drawn = subsample(foldIn(key, 1 + s), m.n, half)
+            const rows = toFlat(drawn)
             const fitted = h.selector.fit(
               takeData(data, rows),
               innerFitOptions(fitOptions, foldIn(ctx.key, 0), ctx.run),
@@ -924,6 +942,15 @@ export function stabilitySelection(
             chosen.forEach((on, j) => {
               if (on) counts[j] = (counts[j] ?? 0) + 1
             })
+            report.at(s)('stability/rows', () => drawn)
+            report.at(s)('stability/selected', () => tensorOf([...chosen], { dtype: 'bool' }))
+            report.at(s)('stability/frequencies', () =>
+              fromStorage(
+                counts.map((c) => c / (s + 1)),
+                [m.d],
+                'float64',
+              ),
+            )
             return s + 1
           },
           done: (s) => (s >= b ? 'completed' : undefined),
@@ -932,8 +959,18 @@ export function stabilitySelection(
         const frequencies = Array.from(counts, (c) => c / b)
         return { support: frequencies.map((f) => f >= (h.threshold ?? 0.6)), frequencies }
       },
-      methods: (p) => selectorVerbs(p.support, 'stabilitySelection'),
+      chain: (p) => {
+        const selection = selectorVerbs(p.support, 'stabilitySelection')
+        return (x, step) => ({
+          answers: { transformed: step('transformed', () => selection.transform(x)) },
+          channels: {},
+        })
+      },
+      verbs: (p, _h, chain) => ({
+        ...selectorVerbs(p.support, 'stabilitySelection'),
+        transform: (x) => chain(x).answers.transformed(),
+      }),
     },
-    options,
+    given,
   )
 }

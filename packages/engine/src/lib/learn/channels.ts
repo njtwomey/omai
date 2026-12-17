@@ -19,7 +19,7 @@ import {
   valueTypes,
 } from '../trace/index.ts'
 
-const { integer, real, int32 } = stepChannels
+const { integer, real, int32, float64 } = stepChannels
 
 /** What every recursive elimination reports. */
 export interface EliminationChannels {
@@ -950,3 +950,17 @@ export const MULTIPLE_INSTANCE_FIT: ChannelTable<MultipleInstanceFitChannels> = 
 export const MULTIPLE_INSTANCE_PREDICT: ChannelTable<BaseScorePredictChannels> = baseScore(
   "the base model's decision value of each instance",
 )
+
+/** What a fit of `stabilitySelection` can report, one value per subsample. */
+export interface StabilityFitChannels {
+  readonly 'stability/rows': TensorSteps<'int32'>
+  readonly 'stability/selected': TensorSteps<'bool'>
+  readonly 'stability/frequencies': TensorSteps<'float64'>
+}
+
+/** The fit channels of `stabilitySelection`. */
+export const STABILITY_FIT: ChannelTable<StabilityFitChannels> = {
+  'stability/rows': int32('the rows of the subsample', 'rows'),
+  'stability/selected': stepChannels.bool('the features the selector chose on the subsample', 'features'),
+  'stability/frequencies': float64('the share of subsamples so far that chose each feature', 'features'),
+}

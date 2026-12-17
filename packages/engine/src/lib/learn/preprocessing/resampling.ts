@@ -4,9 +4,19 @@
  * synthesise minority samples by interpolating between neighbours, Tomek link removal and NearMiss under-sampling.
  */
 
+import { NOTHING_TO_OBSERVE } from '../bases/defined.ts'
+import type { NoChannels } from '../bases/observable.ts'
+import {
+  ADASYN_FIT,
+  type AdasynChannels,
+  BORDERLINE_SMOTE_FIT,
+  type BorderlineSmoteChannels,
+  NEAR_MISS_FIT,
+  type NearMissChannels,
+} from './channels.ts'
 import { OmaiError } from '../../base/index.ts'
 import { beta, choice as drawChoice, foldIn, type Key, randint } from '../../random/index.ts'
-import { type Tensor, toFlat } from '../../tensor/index.ts'
+import { type Tensor, tensor, toFlat } from '../../tensor/index.ts'
 import { keyFor } from '../_shared.ts'
 import type { FitOptions, LearnData } from '../estimator.ts'
 import { type MatrixView, takeRows } from '../validation.ts'
@@ -20,28 +30,7 @@ import {
   syntheticRows,
   tomekKeep,
 } from './_sampling.ts'
-
-/** The result of resampling: new rows and labels, and for each row the original row it copies (-1 if synthetic). */
-export interface Resampled {
-  readonly x: Tensor
-  readonly y: Tensor
-  readonly indices: Int32Array
-  /**
-   * For the interpolating SMOTE family: where each synthetic row (in order, after the kept rows) came from, the base row
-   * and the neighbour it moved towards (rows of the input data) and the step, so `x = base + gap (neighbour - base)`.
-   */
-  readonly synthetic?: { readonly base: Int32Array; readonly neighbour: Int32Array; readonly gap: Float64Array }
-}
-
-/**
- * A resampler changes the rows of the training data (imbalanced-learn's samplers). It is applied only while fitting:
- * in a pipeline it resamples the data passed to the next steps and is skipped when predicting.
- */
-export interface Resampler {
-  readonly name: string
-  readonly kind: 'resampler'
-  fitResample(data: LearnData, options?: FitOptions): Resampled
-}
+import { defineResampler, type ObservableResampler, observableResampler, type Resampled } from './resampler.ts'
 
 /**
  * Which classes to resample and to how many samples: imbalanced-learn's `sampling_strategy` as `'auto'` (all but the
@@ -57,21 +46,6 @@ export type SamplingStrategy =
   | 'all'
   | number
   | Readonly<Record<number, number>>
-
-/**
- * Whether a value is a resampler.
- *
- * @param x - Any value.
- * @returns `true` for resamplers.
- * @example
- * ```ts
- * import { isResampler, randomUnderSampler } from 'omai-engine/learn/preprocessing'
- * isResampler(randomUnderSampler()) // => true
- * ```
- */
-export function isResampler(x: unknown): x is Resampler {
-  return typeof x === 'object' && x !== null && (x as Partial<Resampler>).kind === 'resampler'
-}
 
 /**
  * The target count of each class under a sampling strategy.
@@ -154,10 +128,10 @@ export interface RandomUnderSamplerOptions extends RandomSamplerOptions {
  * toFlat(r.y) // => [0, 0, 1, 1]
  * ```
  */
-export function randomUnderSampler(options: RandomUnderSamplerOptions = {}): Resampler {
-  return {
+export function randomUnderSampler(options: RandomUnderSamplerOptions = {}): ObservableResampler<NoChannels> {
+  return defineResampler({
     name: 'random-under-sampler',
-    kind: 'resampler',
+    channels: NOTHING_TO_OBSERVE,
     fitResample: (data, fit = {}) => {
       const c = classesOf(data, 'randomUnderSampler')
       const targets = samplingTargets(
@@ -176,7 +150,7 @@ export function randomUnderSampler(options: RandomUnderSamplerOptions = {}): Res
       })
       return assemble(c, rows, [], [])
     },
-  }
+  })
 }
 
 /** Options of {@link balancedBag}. */
@@ -249,10 +223,10 @@ export function balancedBag(
  * toFlat(r.y) // => [0, 0, 0, 1, 1, 1]
  * ```
  */
-export function randomOverSampler(options: RandomSamplerOptions = {}): Resampler {
-  return {
+export function randomOverSampler(options: RandomSamplerOptions = {}): ObservableResampler<NoChannels> {
+  return defineResampler({
     name: 'random-over-sampler',
-    kind: 'resampler',
+    channels: NOTHING_TO_OBSERVE,
     fitResample: (data, fit = {}) => {
       const c = classesOf(data, 'randomOverSampler')
       const targets = samplingTargets(
@@ -269,7 +243,7 @@ export function randomOverSampler(options: RandomSamplerOptions = {}): Resampler
       })
       return assemble(c, [...Array.from({ length: c.m.n }, (_, i) => i), ...extra], [], [])
     },
-  }
+  })
 }
 
 /** Options of {@link smote} and its variants. */
@@ -295,11 +269,11 @@ export interface SmoteOptions {
  * toFlat(r.y).filter((v) => v === 1).length // => 4
  * ```
  */
-export function smote(options: SmoteOptions = {}): Resampler {
+export function smote(options: SmoteOptions = {}): ObservableResampler<NoChannels> {
   const k = options.kNeighbors ?? 5
-  return {
+  return defineResampler({
     name: 'smote',
-    kind: 'resampler',
+    channels: NOTHING_TO_OBSERVE,
     fitResample: (data, fit = {}) => {
       const c = classesOf(data, 'smote')
       const targets = samplingTargets(
@@ -335,7 +309,7 @@ export function smote(options: SmoteOptions = {}): Resampler {
         provenance,
       )
     },
-  }
+  })
 }
 
 /**
@@ -388,14 +362,14 @@ export interface BorderlineSmoteOptions extends SmoteOptions {
  * toFlat(r.y).filter((v) => v === 1).length // => 7
  * ```
  */
-export function borderlineSmote(options: BorderlineSmoteOptions = {}): Resampler {
+export function borderlineSmote(options: BorderlineSmoteOptions = {}): ObservableResampler<BorderlineSmoteChannels> {
   const k = options.kNeighbors ?? 5
   const mn = options.mNeighbors ?? 10
   const kind = options.kind ?? 'borderline-1'
-  return {
+  return observableResampler<BorderlineSmoteChannels>({
     name: 'borderline-smote',
-    kind: 'resampler',
-    fitResample: (data, fit = {}) => {
+    channels: BORDERLINE_SMOTE_FIT,
+    fitResample: (data, fit, report) => {
       const c = classesOf(data, 'borderlineSmote')
       const targets = samplingTargets(
         c.members.map((m) => m.length),
@@ -412,6 +386,8 @@ export function borderlineSmote(options: BorderlineSmoteOptions = {}): Resampler
         const label = c.classes[cls] ?? 0
         if (t === undefined || t <= members.length) return
         const danger = borderlineSamples(fromRows(c.m), c.labels, label, mn)
+        report.at(cls)('neighbourhood/class', () => label)
+        report.at(cls)('neighbourhood/danger', () => tensor(danger, { dtype: 'int32' }))
         if (danger.length === 0) return
         const xc = takeRows(c.m, members)
         const dangerView = takeRows(c.m, danger)
@@ -454,7 +430,7 @@ export function borderlineSmote(options: BorderlineSmoteOptions = {}): Resampler
         provenance,
       )
     },
-  }
+  })
 }
 
 /**
@@ -503,12 +479,12 @@ export function adasynCounts(x: LearnData['x'], y: LearnData['y'] & {}, label: n
  * toFlat(r.y).length > 9 // => true
  * ```
  */
-export function adasyn(options: SmoteOptions = {}): Resampler {
+export function adasyn(options: SmoteOptions = {}): ObservableResampler<AdasynChannels> {
   const k = options.kNeighbors ?? 5
-  return {
+  return observableResampler<AdasynChannels>({
     name: 'adasyn',
-    kind: 'resampler',
-    fitResample: (data, fit = {}) => {
+    channels: ADASYN_FIT,
+    fitResample: (data, fit, report) => {
       const c = classesOf(data, 'adasyn')
       const targets = samplingTargets(
         c.members.map((m) => m.length),
@@ -525,6 +501,9 @@ export function adasyn(options: SmoteOptions = {}): Resampler {
         const label = c.classes[cls] ?? 0
         if (t === undefined || t <= members.length) return
         const counts = adasynCounts(fromRows(c.m), c.labels, label, t - members.length, k)
+        report.at(cls)('neighbourhood/class', () => label)
+        report.at(cls)('neighbourhood/rows', () => tensor([...members], { dtype: 'int32' }))
+        report.at(cls)('neighbourhood/synthetic', () => tensor(counts, { dtype: 'int32' }))
         const xc = takeRows(c.m, members)
         const kk = Math.min(k, members.length - 1)
         members.forEach((_, r) => {
@@ -550,7 +529,7 @@ export function adasyn(options: SmoteOptions = {}): Resampler {
         provenance,
       )
     },
-  }
+  })
 }
 
 /**
@@ -566,10 +545,10 @@ export function adasyn(options: SmoteOptions = {}): Resampler {
  * Array.from(r.indices) // => [0, 2, 3, 4]
  * ```
  */
-export function tomekLinks(options: RandomSamplerOptions = {}): Resampler {
-  return {
+export function tomekLinks(options: RandomSamplerOptions = {}): ObservableResampler<NoChannels> {
+  return defineResampler({
     name: 'tomek-links',
-    kind: 'resampler',
+    channels: NOTHING_TO_OBSERVE,
     fitResample: (data) => {
       const c = classesOf(data, 'tomekLinks')
       const targets = samplingTargets(
@@ -586,7 +565,7 @@ export function tomekLinks(options: RandomSamplerOptions = {}): Resampler {
       )
       return assemble(c, keep, [], [])
     },
-  }
+  })
 }
 
 /** Options of {@link nearMiss}. */
@@ -613,14 +592,14 @@ export interface NearMissOptions extends RandomSamplerOptions {
  * Array.from(r.indices) // => [0, 1, 3, 4]
  * ```
  */
-export function nearMiss(options: NearMissOptions = {}): Resampler {
+export function nearMiss(options: NearMissOptions = {}): ObservableResampler<NearMissChannels> {
   const version = options.version ?? 1
   const k = options.nNeighbors ?? 3
   const k3 = options.nNeighborsVer3 ?? 3
-  return {
+  return observableResampler<NearMissChannels>({
     name: 'near-miss',
-    kind: 'resampler',
-    fitResample: (data) => {
+    channels: NEAR_MISS_FIT,
+    fitResample: (data, _fit, report) => {
       const c = classesOf(data, 'nearMiss')
       const counts = c.members.map((m) => m.length)
       const targets = samplingTargets(counts, c.classes, options.samplingStrategy ?? 'auto', 'under')
@@ -650,6 +629,14 @@ export function nearMiss(options: NearMissOptions = {}): Resampler {
           s: version === 2 ? score(xc, r, minorityRows.length, true) : score(xc, r, k, false),
         }))
         scored.sort((a, b) => (version === 3 ? b.s - a.s : a.s - b.s))
+        report.at(cls)('distance/class', () => c.classes[cls] ?? 0)
+        report.at(cls)('distance/candidates', () =>
+          tensor(
+            scored.map((e) => members[e.r] ?? 0),
+            { dtype: 'int32' },
+          ),
+        )
+        report.at(cls)('distance/score', () => tensor(scored.map((e) => e.s)))
         return scored
           .slice(0, t)
           .map((e) => members[e.r] ?? 0)
@@ -662,5 +649,5 @@ export function nearMiss(options: NearMissOptions = {}): Resampler {
         [],
       )
     },
-  }
+  })
 }

@@ -12,7 +12,7 @@ import { dict, int, real, type Space } from '../space/index.ts'
 import { fOneway } from '../stats/tests/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { inputNames } from './_shared.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
+import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
 import type { Estimator, FitOptions, Fitted, LearnData } from './estimator.ts'
 import { columnOf, encodeLabels, fromView, matrixView, takeColumns, targetVector } from './validation.ts'
 
@@ -294,7 +294,7 @@ function selector<H extends object = Record<string, never>>(
   hyperSpace: (() => Space) | undefined,
   select: (data: LearnData, options: FitOptions, hyper: H) => SelectorParams,
   hyper: H = {} as H,
-): Estimator<H, FittedSelector> {
+): DefinedEstimator<H, SelectorParams, SelectorVerbs> {
   return defineEstimator(
     {
       name,
@@ -321,7 +321,7 @@ function selector<H extends object = Record<string, never>>(
  * varianceThreshold().fit({ x: [[1, 0], [1, 2], [1, 4]] }).support // => [false, true]
  * ```
  */
-export function varianceThreshold(threshold = 0): Estimator<Record<string, never>, FittedSelector> {
+export function varianceThreshold(threshold = 0): DefinedEstimator<Record<string, never>, SelectorParams, SelectorVerbs> {
   return selector('variance-threshold', undefined, (data) => {
     const m = matrixView(data.x, 'varianceThreshold', { allowNaN: true })
     const scores = Array.from({ length: m.d }, (_, j) => {
@@ -370,7 +370,7 @@ function univariate(
  */
 export function selectKBest(
   options: { readonly scoreFunc?: ScoreFunction; readonly k?: number | 'all' } = {},
-): Estimator<{ readonly k: number | 'all' }, FittedSelector> {
+): DefinedEstimator<{ readonly k: number | 'all' }, SelectorParams, SelectorVerbs> {
   const scoreFunc = options.scoreFunc ?? fClassif
   return selector(
     'select-k-best',
@@ -403,7 +403,7 @@ export function selectKBest(
  */
 export function selectPercentile(
   options: { readonly scoreFunc?: ScoreFunction; readonly percentile?: number } = {},
-): Estimator<{ readonly percentile: number }, FittedSelector> {
+): DefinedEstimator<{ readonly percentile: number }, SelectorParams, SelectorVerbs> {
   const scoreFunc = options.scoreFunc ?? fClassif
   const checked = (percentile: number): number => {
     if (!(percentile >= 0 && percentile <= 100))
@@ -452,7 +452,7 @@ export type PValueControl = 'fpr' | 'fdr' | 'fwe'
 export function selectByPValue(
   control: PValueControl,
   options: { readonly scoreFunc?: ScoreFunction; readonly alpha?: number } = {},
-): Estimator<{ readonly alpha: number }, FittedSelector> {
+): DefinedEstimator<{ readonly alpha: number }, SelectorParams, SelectorVerbs> {
   const scoreFunc = options.scoreFunc ?? fClassif
   return selector(
     `select-${control}`,
@@ -519,7 +519,7 @@ function resolveThreshold(threshold: number | string, importances: readonly numb
  */
 export function selectFromModel(
   options: SelectFromModelOptions,
-): Estimator<SelectFromModelOptions, Fitted<FromModelParams> & SelectorVerbs> {
+): DefinedEstimator<SelectFromModelOptions, FromModelParams, SelectorVerbs> {
   return defineEstimator(
     {
       name: 'select-from-model',

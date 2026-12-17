@@ -11,7 +11,7 @@ import { categorical, type Key, randint } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { keyFor } from './_shared.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
+import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
 import { type Estimator, type Fitted, requireTargets } from './estimator.ts'
 import { encodeLabels, rowsOf, sampleWeightsOf, targetVector } from './validation.ts'
 
@@ -129,7 +129,7 @@ function dummyClassifierVerbs(p: DummyClassifierParams): DummyClassifierVerbs {
  */
 export function dummyClassifier(
   hyper: Partial<DummyClassifierHyper> = {},
-): Estimator<DummyClassifierHyper, Fitted<DummyClassifierParams> & DummyClassifierVerbs> {
+): DefinedEstimator<DummyClassifierHyper, DummyClassifierParams, DummyClassifierVerbs> {
   const h: DummyClassifierHyper = {
     strategy: hyper.strategy ?? 'prior',
     ...(hyper.constant === undefined ? {} : { constant: hyper.constant }),
@@ -256,7 +256,7 @@ export function weightedQuantile(y: ArrayLike<number>, w: ArrayLike<number> | un
  */
 export function dummyRegressor(
   hyper: Partial<DummyRegressorHyper> = {},
-): Estimator<DummyRegressorHyper, Fitted<DummyRegressorParams> & DummyRegressorVerbs> {
+): DefinedEstimator<DummyRegressorHyper, DummyRegressorParams, DummyRegressorVerbs> {
   const h: DummyRegressorHyper = {
     strategy: hyper.strategy ?? 'mean',
     ...(hyper.constant === undefined ? {} : { constant: hyper.constant }),

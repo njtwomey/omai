@@ -8,7 +8,6 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { type ChannelRow, describeChannels, type Sum } from '../../../testing/channels.ts'
 import { leastSquares, logisticRegression } from '../../../testing/learn.ts'
-import { untyped } from '../../../testing/untyped-estimators.ts'
 import { key, normal } from '../../random/index.ts'
 import { type Tensor, toArray, toFlat } from '../../tensor/index.ts'
 import { recorder, type Stepped } from '../../trace/index.ts'
@@ -228,20 +227,43 @@ const ROWS: readonly ChannelRow[] = [
     wideValues,
     { queries: wideQueries, answers: {} },
   ),
+  row(
+    'stabilitySelection',
+    () => learn.stabilitySelection({ selector: learn.selectKBest({ scoreFunc: learn.fRegression, k: 1 }), nSubsamples: 6 }),
+    wideValues,
+    { queries: wideQueries, answers: {} },
+  ),
 ]
 
 describeChannels(ROWS)
 
-it('has a row for every indexed estimator that has observables', () => {
+/** The estimators of these folders with nothing between the input and the answer: empty channel sets. */
+const SILENT = {
+  columnTransformer: () => learn.columnTransformer([['all', learn.dummyRegressor(), [0]]]),
+  dummyClassifier: () => learn.dummyClassifier(),
+  dummyRegressor: () => learn.dummyRegressor(),
+  featureUnion: () => learn.featureUnion([['constant', learn.dummyRegressor()]]),
+  selectByPValue: () => learn.selectByPValue('fpr', { scoreFunc: learn.fRegression }),
+  selectFromModel: () => learn.selectFromModel({ estimator: leastSquares() }),
+  selectKBest: () => learn.selectKBest({ scoreFunc: learn.fRegression }),
+  selectPercentile: () => learn.selectPercentile({ scoreFunc: learn.fRegression }),
+  varianceThreshold: () => learn.varianceThreshold(),
+}
+
+it.each(Object.entries(SILENT))('%s lists no channel of its own', (_name, make) => {
+  const { fit, predict } = make().channels
+  expect([...Object.keys(fit), ...Object.keys(predict)].filter((name) => name !== 'timing')).toEqual([])
+})
+
+it('has a row for every indexed estimator, or lists it as silent', () => {
   const index = JSON.parse(readFileSync(new URL('../../../../index/index.json', import.meta.url), 'utf8')) as {
     readonly entries: readonly { readonly kind: string; readonly name: string; readonly folder: string }[]
   }
-  // The estimators of the root of learn and of model selection that are off the ratchet.
-  const converted = index.entries
+  // The estimators of the root of learn and of model selection.
+  const indexed = index.entries
     .filter((e) => e.kind === 'estimator' && ['learn', 'learn/model-selection'].includes(e.folder))
-    .filter((e) => !untyped.includes(`${e.folder}/${e.name}`))
     .map((e) => e.name)
-  expect(converted.sort()).toEqual(ROWS.map((r) => r.name).sort())
+  expect(indexed.sort()).toEqual([...ROWS.map((r) => r.name), ...Object.keys(SILENT)].sort())
 })
 
 describe('the composers', () => {

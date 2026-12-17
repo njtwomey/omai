@@ -11,7 +11,7 @@ import { bool, choice, dict, int, type Space } from '../../space/index.ts'
 import { quantile } from '../../stats/index.ts'
 import { fromStorage, linspace, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { inputNames, present } from '../_shared.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
+import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
 import type { Estimator, Fitted } from '../estimator.ts'
@@ -92,7 +92,7 @@ export const MAX_POLYNOMIAL_FEATURES = 100000
  */
 export function polynomialFeatures(
   hyper: Partial<PolynomialHyper> = {},
-): Estimator<PolynomialHyper, Fitted<PolynomialParams> & FeatureVerbs> {
+): DefinedEstimator<PolynomialHyper, PolynomialParams, FeatureVerbs> {
   return defineEstimator(
     {
       name: 'polynomial-features',
@@ -170,9 +170,10 @@ export function polynomialFeatures(
  */
 export function interactionFeatures(
   hyper: { readonly pairs?: readonly (readonly [number, number])[] } = {},
-): Estimator<
+): DefinedEstimator<
   { readonly pairs?: readonly (readonly [number, number])[] },
-  Fitted<{ readonly pairs: number[][]; readonly d: number }> & FeatureVerbs
+  { readonly pairs: number[][]; readonly d: number },
+  FeatureVerbs
 > {
   return defineEstimator(
     {
@@ -654,7 +655,7 @@ export function kBinsDiscretizer(
  */
 export function binarizer(
   hyper: { readonly threshold?: number } = {},
-): Estimator<{ readonly threshold: number }, Fitted<{ readonly d: number }> & FeatureVerbs> {
+): DefinedEstimator<{ readonly threshold: number }, { readonly d: number }, FeatureVerbs> {
   return defineEstimator(
     {
       name: 'binarizer',
@@ -729,9 +730,10 @@ export interface FunctionTransformerHyper {
  */
 export function functionTransformer(
   hyper: FunctionTransformerHyper = {},
-): Estimator<
+): DefinedEstimator<
   FunctionTransformerHyper,
-  Fitted<{ readonly d: number }> & FeatureVerbs & { readonly inverseTransform: (x: TensorLike) => Tensor }
+  { readonly d: number },
+  FeatureVerbs & { readonly inverseTransform: (x: TensorLike) => Tensor }
 > {
   const apply = (f: ((x: Tensor) => TensorLike) | undefined, x: TensorLike, who: string): Tensor => {
     const t = fromView(matrixView(x, who, { allowNaN: true, allowInfinite: true }))
