@@ -15,14 +15,19 @@ import type { SpaceValue } from '../space/index.ts'
 import { eye, fromStorage, item, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   withContract,
 } from '../trace/index.ts'
 import { evidenceUpdates } from './bayesian-options.ts'
@@ -240,6 +245,34 @@ export function posteriorPredictive(
 const isMatrixView = (x: TensorLike | MatrixView): x is MatrixView =>
   typeof x === 'object' && x !== null && !Array.isArray(x) && 'n' in x && 'd' in x && !('shape' in x)
 
+/** What {@link bayesianLinearAlgorithm} writes. */
+export interface BayesianLinearChannels {
+  readonly logEvidence: RealSteps
+  readonly meanPredictiveStd: RealSteps
+  readonly mean: TensorSteps<'float64'>
+  readonly covariance: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link bayesianLinearAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bayesianLinearChannels } from 'omai-engine/linear'
+ * Object.keys(bayesianLinearChannels) // => ['logEvidence', 'meanPredictiveStd', 'mean', 'covariance']
+ * ```
+ */
+export const bayesianLinearChannels: ChannelTable<BayesianLinearChannels> = {
+  logEvidence: stepChannels.real('the log marginal likelihood of the targets seen so far', 'higher'),
+  meanPredictiveStd: stepChannels.real('the mean predictive standard deviation over the training rows', 'lower'),
+  mean: stepChannels.float64('the posterior mean of the weights', 'coefficients'),
+  covariance: stepChannels.float64(
+    'the posterior covariance of the weights, row-major',
+    'coefficients',
+    'coefficients',
+  ),
+}
+
 /**
  * Bayesian linear regression as a traced algorithm that takes one observation per step, in the given order: each step
  * adds a rank-one term to the precision and the information vector, re-solves for the mean and covariance, and adds
@@ -265,7 +298,7 @@ export function bayesianLinearAlgorithm(
   design: BayesianDesign,
   prior: BayesianPrior,
   order: readonly number[],
-): Algorithm<BayesianPosterior> {
+): Algorithm<BayesianPosterior, keyof BayesianLinearChannels> {
   checkPrior(prior, 'bayesianLinearAlgorithm')
   const { x, y } = design
   const p = x.d
@@ -278,18 +311,18 @@ export function bayesianLinearAlgorithm(
     schema: channels({
       metrics: {
         logEvidence: {
-          description: 'the log marginal likelihood of the targets seen so far',
+          description: bayesianLinearChannels.logEvidence.description,
           direction: 'higher',
           quantity: 'evidence',
         },
         meanPredictiveStd: {
-          description: 'the mean predictive standard deviation over the training rows',
+          description: bayesianLinearChannels.meanPredictiveStd.description,
           direction: 'lower',
         },
       },
       tensors: {
-        mean: { role: 'param', description: 'the posterior mean of the weights', shape: [p] },
-        covariance: { role: 'param', description: 'the posterior covariance of the weights, row-major', shape: [p, p] },
+        mean: { role: 'param', description: bayesianLinearChannels.mean.description, shape: [p] },
+        covariance: { role: 'param', description: bayesianLinearChannels.covariance.description, shape: [p, p] },
       },
     }),
     init: () => priorPosterior(p, prior),
@@ -299,7 +332,7 @@ export function bayesianLinearAlgorithm(
     },
     done: (s) => (s.n >= order.length ? 'converged' : undefined),
     reason: (_s, _t, status) => (status === 'converged' ? `every row is conditioned on (${order.length})` : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<BayesianLinearChannels> => {
       const { variance } = predictiveRows(s, x, prior.beta)
       return {
         metrics: {
@@ -363,6 +396,34 @@ export interface EvidenceSettings {
   readonly update?: SpaceValue
 }
 
+/** What {@link maximiseEvidenceAlgorithm} writes. */
+export interface MaximiseEvidenceChannels {
+  readonly logEvidence: RealSteps
+  readonly 'evidence/alpha': RealSteps
+  readonly 'evidence/beta': RealSteps
+  readonly 'evidence/gamma': RealSteps
+  readonly 'evidence/change': RealSteps
+  readonly 'evidence/logEvidence': RealSteps
+}
+
+/**
+ * The channels of {@link maximiseEvidenceAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { maximiseEvidenceChannels } from 'omai-engine/linear'
+ * Object.keys(maximiseEvidenceChannels).length // => 6
+ * ```
+ */
+export const maximiseEvidenceChannels: ChannelTable<MaximiseEvidenceChannels> = {
+  logEvidence: stepChannels.real('the log marginal likelihood', 'higher'),
+  'evidence/alpha': stepChannels.real(evidenceContract['evidence/alpha'].description),
+  'evidence/beta': stepChannels.real(evidenceContract['evidence/beta'].description),
+  'evidence/gamma': stepChannels.real(evidenceContract['evidence/gamma'].description),
+  'evidence/change': stepChannels.real(evidenceContract['evidence/change'].description, 'lower'),
+  'evidence/logEvidence': stepChannels.real(evidenceContract['evidence/logEvidence'].description, 'higher'),
+}
+
 /**
  * Evidence maximisation as a stepped algorithm: each step fits the posterior at the current `alpha` and `beta`, finds
  * the effective number of parameters `gamma = sum lambda_i / (alpha + lambda_i)` (with `lambda_i = beta e_i`, `e_i` the
@@ -388,7 +449,7 @@ export function maximiseEvidenceAlgorithm(
   design: BayesianDesign,
   start: BayesianPrior,
   settings: EvidenceSettings = {},
-): Algorithm<EvidenceState, EvidencePath> {
+): Algorithm<EvidenceState, keyof MaximiseEvidenceChannels> {
   checkPrior(start, 'maximiseEvidence')
   const { x } = design
   const { n, d: p } = x
@@ -402,7 +463,11 @@ export function maximiseEvidenceAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          logEvidence: { description: 'the log marginal likelihood', direction: 'higher', quantity: 'evidence' },
+          logEvidence: {
+            description: maximiseEvidenceChannels.logEvidence.description,
+            direction: 'higher',
+            quantity: 'evidence',
+          },
         },
       }),
       evidenceContract,
@@ -449,7 +514,9 @@ export function maximiseEvidenceAlgorithm(
     done: (s) => divergedIfNotFinite(s.alpha, s.beta) ?? (s.converged ? 'converged' : undefined),
     reason: (_s, _t, status) =>
       status === 'converged' ? `alpha and beta stopped moving (relative changes within ${tol})` : undefined,
-    observe: (s) => ({ metrics: Number.isNaN(s.logEvidence) ? {} : { logEvidence: s.logEvidence } }),
+    observe: (s): ObservationOf<MaximiseEvidenceChannels> => ({
+      metrics: Number.isNaN(s.logEvidence) ? {} : { logEvidence: s.logEvidence },
+    }),
     serialise: (s) => stateToJson({ ...s, logEvidence: Number.isNaN(s.logEvidence) ? null : s.logEvidence }),
     deserialise: (j) => {
       const o = stateFromJson(j) as Omit<EvidenceState, 'logEvidence'> & { readonly logEvidence: number | null }

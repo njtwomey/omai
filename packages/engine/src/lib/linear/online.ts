@@ -30,7 +30,20 @@ import { ddot } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { dict, real } from '../space/index.ts'
 import { fromStorage, mul, primalOf, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
-import { type Algorithm, channels, type Step, type Steps, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type Step,
+  type Steps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { affineChain, affineSteps } from './_chains.ts'
 import {
   KERNEL_PERCEPTRON_FIT,
@@ -154,6 +167,28 @@ function trainingErrors(w: readonly number[], b: number, x: MatrixView, y: Int8A
   return errors
 }
 
+/** What {@link perceptronAlgorithm} writes. */
+export interface PerceptronChannels {
+  readonly mistakes: CountSteps
+  readonly epoch: CountSteps
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link perceptronAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { perceptronChannels } from 'omai-engine/linear'
+ * Object.keys(perceptronChannels) // => ['mistakes', 'epoch', 'weights']
+ * ```
+ */
+export const perceptronChannels: ChannelTable<PerceptronChannels> = {
+  mistakes: stepChannels.integer('examples classified wrongly so far (each moved the weights)', 'lower'),
+  epoch: stepChannels.integer('passes over the data completed'),
+  weights: stepChannels.float64('the weights shown by the model', 'weights'),
+}
+
 /**
  * The perceptron as an algorithm that looks at one example per step. On a mistake (`y (w.x + b) <= 0`) the weights move
  * by `y x`. The variants differ in the model they keep: `plain` the last weights; `averaged` the mean of the weights
@@ -180,7 +215,11 @@ function trainingErrors(w: readonly number[], b: number, x: MatrixView, y: Int8A
  * runAlgorithm(alg, { maxSteps: 40 }).state.mistakes // => 8
  * ```
  */
-export function perceptronAlgorithm(data: LearnData, hyper: PerceptronHyper, key: Key): Algorithm<PerceptronState> {
+export function perceptronAlgorithm(
+  data: LearnData,
+  hyper: PerceptronHyper,
+  key: Key,
+): Algorithm<PerceptronState, keyof PerceptronChannels> {
   const { x, y } = binaryProblem(data, 'perceptron')
   const { n, d } = x
   const at = scheduler(n, hyper.shuffle, key)
@@ -200,14 +239,14 @@ export function perceptronAlgorithm(data: LearnData, hyper: PerceptronHyper, key
   }
   const channelsOf = channels({
     metrics: {
-      mistakes: { description: 'examples classified wrongly so far (each moved the weights)', direction: 'lower' },
-      epoch: { description: 'passes over the data completed' },
+      mistakes: { description: perceptronChannels.mistakes.description, direction: 'lower' },
+      epoch: { description: perceptronChannels.epoch.description },
       ...(hyper.variant === 'voted' ? { votes: { description: 'weight vectors kept, one per mistake' } } : {}),
       ...(hyper.variant === 'pocket'
         ? { pocketErrors: { description: 'training errors of the pocket weights', direction: 'lower' as const } }
         : {}),
     },
-    tensors: { weights: { role: 'param', description: 'the weights shown by the model', shape: [d] } },
+    tensors: { weights: { role: 'param', description: perceptronChannels.weights.description, shape: [d] } },
   })
   return {
     name: `perceptron-${hyper.variant}`,
@@ -265,7 +304,7 @@ export function perceptronAlgorithm(data: LearnData, hyper: PerceptronHyper, key
       if (status !== 'converged') return undefined
       return s.lastEpochMistakes === 0 ? 'an epoch with no mistake' : 'the pocket weights make no error'
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<PerceptronChannels> => ({
       metrics: {
         mistakes: s.mistakes,
         epoch: Math.floor(s.t / n),
@@ -455,6 +494,30 @@ export type KernelPerceptronParams = {
   readonly nFeatures: number
 }
 
+/** What {@link kernelPerceptronAlgorithm} writes. */
+export interface KernelPerceptronChannels {
+  readonly mistakes: CountSteps
+  readonly epoch: CountSteps
+  readonly support: CountSteps
+  readonly alpha: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link kernelPerceptronAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { kernelPerceptronChannels } from 'omai-engine/linear'
+ * Object.keys(kernelPerceptronChannels) // => ['mistakes', 'epoch', 'support', 'alpha']
+ * ```
+ */
+export const kernelPerceptronChannels: ChannelTable<KernelPerceptronChannels> = {
+  mistakes: stepChannels.integer('examples classified wrongly so far', 'lower'),
+  epoch: stepChannels.integer('passes over the data completed'),
+  support: stepChannels.integer('examples with a nonzero mistake count'),
+  alpha: stepChannels.int32('the mistake count of every example', 'rows'),
+}
+
 /**
  * The kernel perceptron as an algorithm: the perceptron in the dual (Aizerman et al.; Freund and Schapire), the
  * weights being `sum_i alpha_i y_i phi(x_i)` and the score of an example `sum_j alpha_j y_j k(x_j, x_i) + b`; a mistake
@@ -481,7 +544,7 @@ export function kernelPerceptronAlgorithm(
   data: LearnData,
   hyper: KernelPerceptronHyper,
   key: Key,
-): Algorithm<KernelPerceptronState> {
+): Algorithm<KernelPerceptronState, keyof KernelPerceptronChannels> {
   const { x, y } = binaryProblem(data, 'kernelPerceptron')
   const { n } = x
   const gram = Float64Array.from(
@@ -495,11 +558,11 @@ export function kernelPerceptronAlgorithm(
     config: { maxEpochs: hyper.maxEpochs, shuffle: hyper.shuffle },
     schema: channels({
       metrics: {
-        mistakes: { description: 'examples classified wrongly so far', direction: 'lower' },
-        epoch: { description: 'passes over the data completed' },
-        support: { description: 'examples with a nonzero mistake count' },
+        mistakes: { description: kernelPerceptronChannels.mistakes.description, direction: 'lower' },
+        epoch: { description: kernelPerceptronChannels.epoch.description },
+        support: { description: kernelPerceptronChannels.support.description },
       },
-      tensors: { alpha: { role: 'param', description: 'the mistake count of every example', shape: [n] } },
+      tensors: { alpha: { role: 'param', description: kernelPerceptronChannels.alpha.description, shape: [n] } },
     }),
     init: () => ({
       alpha: new Array<number>(n).fill(0),
@@ -530,7 +593,7 @@ export function kernelPerceptronAlgorithm(
     },
     done: (s) => (s.lastEpochMistakes === 0 ? 'converged' : undefined),
     reason: (_s, _t, status) => (status === 'converged' ? 'an epoch with no mistake' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<KernelPerceptronChannels> => ({
       metrics: { mistakes: s.mistakes, epoch: Math.floor(s.t / n), support: s.alpha.filter((a) => a !== 0).length },
       tensors: { alpha: { role: 'param', value: s.alpha, shape: [n] } },
     }),
@@ -739,6 +802,32 @@ function passiveStep(
   }
 }
 
+/** What {@link passiveAggressiveAlgorithm} writes. */
+export interface PassiveAggressiveChannels {
+  readonly mistakes: CountSteps
+  readonly loss: RealSteps
+  readonly updates: RealSteps
+  readonly epoch: CountSteps
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link passiveAggressiveAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { passiveAggressiveChannels } from 'omai-engine/linear'
+ * Object.keys(passiveAggressiveChannels) // => ['mistakes', 'loss', 'updates', 'epoch', 'weights']
+ * ```
+ */
+export const passiveAggressiveChannels: ChannelTable<PassiveAggressiveChannels> = {
+  mistakes: stepChannels.integer('examples classified wrongly so far', 'lower'),
+  loss: stepChannels.real('cumulative hinge loss', 'lower'),
+  updates: stepChannels.real('updates made so far (examples with a loss)'),
+  epoch: stepChannels.integer('passes over the data completed'),
+  weights: stepChannels.float64('the weights', 'weights'),
+}
+
 function passiveAlgorithm(
   name: string,
   rows: MatrixView,
@@ -762,10 +851,12 @@ function passiveAlgorithm(
           description: regression ? 'cumulative epsilon-insensitive loss' : 'cumulative hinge loss',
           direction: 'lower',
         },
-        updates: { description: 'updates made so far (examples with a loss)' },
-        epoch: { description: 'passes over the data completed' },
+        updates: { description: passiveAggressiveChannels.updates.description },
+        epoch: { description: passiveAggressiveChannels.epoch.description },
       },
-      tensors: { weights: { role: 'param', description: 'the weights', shape: [rows.d] } },
+      tensors: {
+        weights: { role: 'param', description: passiveAggressiveChannels.weights.description, shape: [rows.d] },
+      },
     }),
     init: () => ({
       w: new Array<number>(rows.d).fill(0),
@@ -818,7 +909,7 @@ export function passiveAggressiveAlgorithm(
   data: LearnData,
   hyper: PassiveAggressiveHyper,
   key: Key,
-): Algorithm<PassiveAggressiveState> {
+): Algorithm<PassiveAggressiveState, keyof PassiveAggressiveChannels> {
   const { x, y } = binaryProblem(data, 'passiveAggressive')
   return passiveAlgorithm('passive-aggressive', x, y, hyper, key, false)
 }

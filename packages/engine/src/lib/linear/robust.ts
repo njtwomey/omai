@@ -17,10 +17,15 @@ import { median } from '../stats/index.ts'
 import { primalOf, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   toleranceStop,
   traceFit,
@@ -152,6 +157,26 @@ function weiszfeldStep(points: Float64Array, n: number, dim: number, old: readon
   return direction.map((v, j) => a * v + b * (old[j] ?? 0))
 }
 
+/** What {@link theilSenAlgorithm} writes. */
+export interface TheilSenChannels {
+  readonly change: RealSteps
+  readonly coefficients: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link theilSenAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { theilSenChannels } from 'omai-engine/linear'
+ * Object.keys(theilSenChannels) // => ['change', 'coefficients']
+ * ```
+ */
+export const theilSenChannels: ChannelTable<TheilSenChannels> = {
+  change: stepChannels.real('how far the spatial median moved', 'lower'),
+  coefficients: stepChannels.float64('the spatial median (intercept first)', 'coefficients'),
+}
+
 /**
  * Theil-Sen regression as a traced algorithm. The subsets' least-squares solutions are formed up front (every subset
  * when there are at most `maxSubpopulation` of them, otherwise that many random ones drawn with `key`); each step is one
@@ -177,7 +202,7 @@ export function theilSenAlgorithm(
   design: Design,
   options: TheilSenOptions = {},
   key: Key = makeKey(0),
-): Algorithm<TheilSenState> {
+): Algorithm<TheilSenState, keyof TheilSenChannels> {
   const fitIntercept = options.fitIntercept ?? true
   const { n, d } = design.x
   const p = d + (fitIntercept ? 1 : 0)
@@ -205,8 +230,8 @@ export function theilSenAlgorithm(
     name: 'theil-sen',
     config: { fitIntercept, nSubsamples: subsetSize, subsets: m, tol },
     schema: channels({
-      metrics: { change: { description: 'how far the spatial median moved', direction: 'lower', quantity: 'change' } },
-      tensors: { coefficients: { role: 'param', description: 'the spatial median (intercept first)', shape: [p] } },
+      metrics: { change: { description: theilSenChannels.change.description, direction: 'lower', quantity: 'change' } },
+      tensors: { coefficients: { role: 'param', description: theilSenChannels.coefficients.description, shape: [p] } },
     }),
     init: () => {
       const column = (j: number): Float64Array => Float64Array.from({ length: m }, (_, i) => points[i * p + j] ?? 0)
@@ -224,7 +249,7 @@ export function theilSenAlgorithm(
     done: (s) => divergedIfNotFinite(s.median) ?? (s.change < tol ? 'converged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('move of the spatial median below tolerance', s.change, tol) : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<TheilSenChannels> => ({
       metrics: { change: Number.isFinite(s.change) ? s.change : 0 },
       tensors: { coefficients: { role: 'param', value: s.median, shape: [p] } },
     }),
@@ -383,6 +408,30 @@ export function huberObjective(
   return total + alpha * ddot(coef, coef)
 }
 
+/** What {@link huberAlgorithm} writes. */
+export interface HuberChannels {
+  readonly objective: RealSteps
+  readonly scale: RealSteps
+  readonly change: RealSteps
+  readonly coefficients: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link huberAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { huberChannels } from 'omai-engine/linear'
+ * Object.keys(huberChannels) // => ['objective', 'scale', 'change', 'coefficients']
+ * ```
+ */
+export const huberChannels: ChannelTable<HuberChannels> = {
+  objective: stepChannels.real('the Huber objective with concomitant scale', 'lower'),
+  scale: stepChannels.real('the estimated scale sigma'),
+  change: stepChannels.real('the largest parameter change', 'lower'),
+  coefficients: stepChannels.float64('the coefficients', 'coefficients'),
+}
+
 /**
  * Huber regression as a traced algorithm: alternately a weighted ridge least-squares step with the Huber weights
  * (`1 / sigma` inside the threshold, `eps / |r|` outside, a majorisation of the loss) and the closed-form update of the
@@ -403,7 +452,7 @@ export function huberObjective(
  * Math.round(s.coef[0] ?? 0) // => 1
  * ```
  */
-export function huberAlgorithm(design: Design, options: HuberOptions = {}): Algorithm<HuberState> {
+export function huberAlgorithm(design: Design, options: HuberOptions = {}): Algorithm<HuberState, keyof HuberChannels> {
   const epsilon = options.epsilon ?? 1.35
   const alpha = options.alpha ?? 1e-4
   const fitIntercept = options.fitIntercept ?? true
@@ -421,14 +470,14 @@ export function huberAlgorithm(design: Design, options: HuberOptions = {}): Algo
     schema: channels({
       metrics: {
         objective: {
-          description: 'the Huber objective with concomitant scale',
+          description: huberChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        scale: { description: 'the estimated scale sigma' },
-        change: { description: 'the largest parameter change', direction: 'lower', quantity: 'change' },
+        scale: { description: huberChannels.scale.description },
+        change: { description: huberChannels.change.description, direction: 'lower', quantity: 'change' },
       },
-      tensors: { coefficients: { role: 'param', description: 'the coefficients', shape: [d] } },
+      tensors: { coefficients: { role: 'param', description: huberChannels.coefficients.description, shape: [d] } },
     }),
     init: () => {
       const coef = new Array<number>(d).fill(0)
@@ -479,7 +528,7 @@ export function huberAlgorithm(design: Design, options: HuberOptions = {}): Algo
     done: (s, t) => (t > 0 && !Number.isFinite(s.objective) ? 'diverged' : s.change <= tol ? 'converged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('largest parameter change below tolerance', s.change, tol) : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<HuberChannels> => ({
       metrics: { objective: s.objective, scale: s.scale, change: Number.isFinite(s.change) ? s.change : 0 },
       tensors: { coefficients: { role: 'param', value: s.coef, shape: [d] } },
     }),

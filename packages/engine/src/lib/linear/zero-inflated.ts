@@ -62,7 +62,17 @@ import {
   toFlat,
   where,
 } from '../tensor/index.ts'
-import { type Algorithm, type ModeSpec, type ModeTable, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type ModeSpec,
+  type ModeTable,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { contributionsOf, rowsTensor } from './_chains.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
 import {
@@ -492,6 +502,40 @@ function solverOf(solver: SpaceValue | undefined, tol: number): SpaceValue {
   return { kind: solver }
 }
 
+/** What {@link countModelAlgorithm} writes. */
+export interface CountModelChannels {
+  readonly objective: RealSteps
+  readonly gradient: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly parameters: TensorSteps<'float64'>
+  readonly structuralProbability: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link countModelAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { countModelChannels } from 'omai-engine/linear'
+ * Object.keys(countModelChannels).length // => 6
+ * ```
+ */
+export const countModelChannels: ChannelTable<CountModelChannels> = {
+  objective: stepChannels.real('the negative log-likelihood per unit weight', 'lower'),
+  gradient: stepChannels.real('the largest gradient entry', 'lower'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+  ),
+  step: stepChannels.real('the length of the last step'),
+  parameters: stepChannels.float64('count, zero-part and dispersion parameters', 'parameters'),
+  structuralProbability: stepChannels.float64(
+    'the posterior probability that each observation is a structural zero (1 at every zero of a hurdle)',
+    'rows',
+  ),
+}
+
 /**
  * Zero-inflated or hurdle count regression as a traced algorithm: damped Newton steps on the negative log-likelihood
  * (analytic gradient, Hessian by central differences of it). It logs `objective`, `gradient` and the tensor
@@ -514,7 +558,7 @@ function solverOf(solver: SpaceValue | undefined, tol: number): SpaceValue {
 export function countModelAlgorithm(
   problem: CountProblem,
   options: CountModelOptions = {},
-): Algorithm<CountModelState> {
+): Algorithm<CountModelState, keyof CountModelChannels> {
   const kind = options.kind ?? 'zero-inflated'
   const family = options.family ?? 'poisson'
   const tol = options.tol ?? 1e-8
@@ -526,18 +570,21 @@ export function countModelAlgorithm(
     schema: {
       metrics: {
         objective: {
-          description: 'the negative log-likelihood per unit weight',
+          description: countModelChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
+        gradient: {
+          description: countModelChannels.gradient.description,
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
       },
       tensors: {
-        parameters: { role: 'param', description: 'count, zero-part and dispersion parameters', shape: [m] },
+        parameters: { role: 'param', description: countModelChannels.parameters.description, shape: [m] },
         structuralProbability: {
           role: 'state',
-          description:
-            'the posterior probability that each observation is a structural zero (1 at every zero of a hurdle)',
+          description: countModelChannels.structuralProbability.description,
           shape: [problem.n],
         },
       },

@@ -29,6 +29,7 @@ import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
 import { fromStorage, item, type Tensor, type TensorLike } from '../tensor/index.ts'
 import type { Algorithm } from '../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { affineSteps } from './_chains.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
 import {
@@ -340,6 +341,35 @@ export function ordinalSmoothProblem(problem: OrdinalProblem, options: OrdinalOp
   }
 }
 
+/** What {@link ordinalAlgorithm} writes. */
+export interface OrdinalChannels {
+  readonly objective: RealSteps
+  readonly gradient: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly parameters: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link ordinalAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ordinalChannels } from 'omai-engine/linear'
+ * Object.keys(ordinalChannels) // => ['objective', 'gradient', 'gradNorm', 'step', 'parameters']
+ * ```
+ */
+export const ordinalChannels: ChannelTable<OrdinalChannels> = {
+  objective: stepChannels.real('the penalised negative log-likelihood per unit weight', 'lower'),
+  gradient: stepChannels.real('the largest gradient entry', 'lower'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+  ),
+  step: stepChannels.real('the length of the last step'),
+  parameters: stepChannels.float64('slopes then threshold parameters', 'parameters'),
+}
+
 /**
  * Maximum-likelihood ordinal regression as a traced algorithm over the solver slot: any solver of `smoothSolvers`
  * (Newton by default, with a Hessian from central differences of the analytic gradient) minimises the objective of
@@ -359,7 +389,10 @@ export function ordinalSmoothProblem(problem: OrdinalProblem, options: OrdinalOp
  * runAlgorithm(ordinalAlgorithm(problem), { maxSteps: 30 }).status // => 'converged'
  * ```
  */
-export function ordinalAlgorithm(problem: OrdinalProblem, options: OrdinalOptions = {}): Algorithm<OrdinalState> {
+export function ordinalAlgorithm(
+  problem: OrdinalProblem,
+  options: OrdinalOptions = {},
+): Algorithm<OrdinalState, keyof OrdinalChannels> {
   const link = options.link ?? 'logit'
   const mode = options.mode ?? 'cumulative'
   const alpha = options.alpha ?? 0
@@ -372,13 +405,13 @@ export function ordinalAlgorithm(problem: OrdinalProblem, options: OrdinalOption
     schema: {
       metrics: {
         objective: {
-          description: 'the penalised negative log-likelihood per unit weight',
+          description: ordinalChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
+        gradient: { description: ordinalChannels.gradient.description, direction: 'lower', quantity: 'stationarity' },
       },
-      tensors: { parameters: { role: 'param', description: 'slopes then threshold parameters', shape: [m] } },
+      tensors: { parameters: { role: 'param', description: ordinalChannels.parameters.description, shape: [m] } },
     },
     problem: ordinalSmoothProblem(problem, options),
     solver,

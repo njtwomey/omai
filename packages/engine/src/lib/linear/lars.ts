@@ -12,7 +12,23 @@ import { type LearnData, observable, type RegressorAnswers, takeColumns, targetV
 import { ddot, dgemm, dgemv, lstsq, solve } from '../numerics/linalg/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, ones, primalOf, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, type TraceTarget } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  type Stepped,
+  stateFromJson,
+  stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  type TraceTarget,
+  valueTypes,
+} from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import {
   LARS_FIT,
@@ -93,6 +109,36 @@ const TINY = 1e-30
 /** How close to the largest correlation counts as tied, relative to it, for a step that follows a variable leaving. */
 const TIE = 1e-10
 
+/** One record of the `event` channel. */
+export type ActiveSetChange = { readonly kind: string; readonly feature: number }
+
+/** What {@link larsAlgorithm} writes. */
+export interface LarsChannels {
+  readonly alpha: RealSteps
+  readonly active: CountSteps
+  readonly coefficients: TensorSteps<'float64'>
+  readonly event: Stepped<readonly ActiveSetChange[]>
+}
+
+/**
+ * The channels of {@link larsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { larsChannels } from 'omai-engine/linear'
+ * Object.keys(larsChannels) // => ['alpha', 'active', 'coefficients', 'event']
+ * ```
+ */
+export const larsChannels: ChannelTable<LarsChannels> = {
+  alpha: stepChannels.real('the penalty at the knot (largest absolute correlation over the sample count)', 'lower'),
+  active: stepChannels.integer('variables in the active set'),
+  coefficients: stepChannels.float64('the coefficients at the knot', 'coefficients'),
+  event: stepChannel(
+    'a variable entering or leaving the active set',
+    valueTypes.record({ kind: valueTypes.text(), feature: valueTypes.integer() }),
+  ),
+}
+
 /**
  * The LARS path as a traced algorithm, one knot per step. It logs the metrics `alpha` (the penalty at the knot),
  * `active` (variables in the active set) and `correlation` (the largest absolute correlation with the residual), the
@@ -113,7 +159,7 @@ const TIE = 1e-10
  * end.events.map((e) => e.feature) // => [0, 1]
  * ```
  */
-export function larsAlgorithm(design: Design, options: LarsOptions = {}): Algorithm<LarsState, never> {
+export function larsAlgorithm(design: Design, options: LarsOptions = {}): Algorithm<LarsState, keyof LarsChannels> {
   const method = options.method ?? 'lasso'
   const fitIntercept = options.fitIntercept ?? true
   const positive = options.positive ?? false
@@ -141,15 +187,15 @@ export function larsAlgorithm(design: Design, options: LarsOptions = {}): Algori
     schema: channels({
       metrics: {
         alpha: {
-          description: 'the penalty at the knot (largest absolute correlation over the sample count)',
+          description: larsChannels.alpha.description,
           direction: 'lower',
         },
-        active: { description: 'variables in the active set' },
+        active: { description: larsChannels.active.description },
       },
-      tensors: { coefficients: { role: 'param', description: 'the coefficients at the knot', shape: [d] } },
+      tensors: { coefficients: { role: 'param', description: larsChannels.coefficients.description, shape: [d] } },
       messages: {
         event: {
-          description: 'a variable entering or leaving the active set',
+          description: larsChannels.event.description,
           payload: { kind: 'enter or leave', feature: 'the variable' },
         },
       },
@@ -280,7 +326,7 @@ export function larsAlgorithm(design: Design, options: LarsOptions = {}): Algori
     },
     done: (s) => (s.finished ? 'converged' : undefined),
     reason: (_s, _t, status) => (status === 'converged' ? 'the path is complete' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<LarsChannels> => ({
       metrics: { alpha: s.alphas[s.alphas.length - 1] ?? 0, active: s.active.length },
       tensors: { coefficients: { role: 'param', value: s.coef, shape: [d] } },
       messages: s.lastEvents.map((e) => ({ kind: 'event', payload: { kind: e.kind, feature: e.feature } })),

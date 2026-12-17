@@ -10,7 +10,19 @@ import { type LearnData, matrixView, observable, type RegressorAnswers, targetVe
 import { foldIn, permutation } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { arange, toFlat, zeros } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
 import {
@@ -121,6 +133,30 @@ function lossValue(loss: SgdLoss, r: number, epsilon: number): number {
   return Math.max(0, a - epsilon)
 }
 
+/** What {@link sgdAlgorithm} writes. */
+export interface SgdChannels {
+  readonly loss: RealSteps
+  readonly change: RealSteps
+  readonly nonzero: CountSteps
+  readonly coefficients: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link sgdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { sgdChannels } from 'omai-engine/linear'
+ * Object.keys(sgdChannels) // => ['loss', 'change', 'nonzero', 'coefficients']
+ * ```
+ */
+export const sgdChannels: ChannelTable<SgdChannels> = {
+  loss: stepChannels.real('the mean loss over the epoch', 'lower'),
+  change: stepChannels.real('the largest change of a coefficient or the intercept over the epoch', 'lower'),
+  nonzero: stepChannels.integer('coefficients that are not zero'),
+  coefficients: stepChannels.float64('the slopes', 'coefficients'),
+}
+
 /**
  * Stochastic gradient descent for a linear model as a traced algorithm, one epoch per step: each example moves the
  * weights against the loss gradient at the schedule's learning rate, the L2 part of the penalty shrinks them
@@ -150,7 +186,7 @@ export function sgdAlgorithm(
   x: ReturnType<typeof matrixView>,
   y: ArrayLike<number>,
   options: SgdOptions = {},
-): Algorithm<SgdState> {
+): Algorithm<SgdState, keyof SgdChannels> {
   const loss = options.loss ?? 'squared'
   const penalty = options.penalty ?? 'l2'
   const alpha = options.alpha ?? 1e-4
@@ -191,15 +227,15 @@ export function sgdAlgorithm(
     },
     schema: channels({
       metrics: {
-        loss: { description: 'the mean loss over the epoch', direction: 'lower', quantity: 'objective' },
+        loss: { description: sgdChannels.loss.description, direction: 'lower', quantity: 'objective' },
         change: {
-          description: 'the largest change of a coefficient or the intercept over the epoch',
+          description: sgdChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
-        nonzero: { description: 'coefficients that are not zero' },
+        nonzero: { description: sgdChannels.nonzero.description },
       },
-      tensors: { coefficients: { role: 'param', description: 'the slopes', shape: [d] } },
+      tensors: { coefficients: { role: 'param', description: sgdChannels.coefficients.description, shape: [d] } },
     }),
     init: () => ({
       coef: Array.from(toFlat(zeros([d]))),
@@ -276,7 +312,7 @@ export function sgdAlgorithm(
       (tol > 0 && s.sinceBest >= patience ? 'converged' : undefined),
     reason: (_s, _t, status) =>
       status === 'converged' ? `the loss did not improve by tol in ${patience} epochs` : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<SgdChannels> => ({
       metrics: {
         ...(Number.isFinite(s.loss) ? { loss: s.loss } : {}),
         ...(s.change === undefined || !Number.isFinite(s.change) ? {} : { change: s.change }),

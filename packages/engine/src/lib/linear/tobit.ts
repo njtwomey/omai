@@ -18,6 +18,7 @@ import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
 import { primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import type { Algorithm } from '../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { affineSteps } from './_chains.ts'
 import { inverseOf, nested } from './_cov.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
@@ -231,6 +232,35 @@ export type TobitState = SlotState & {
   readonly stalled: boolean
 }
 
+/** What {@link tobitAlgorithm} writes. */
+export interface TobitChannels {
+  readonly objective: RealSteps
+  readonly gradient: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly parameters: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link tobitAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { tobitChannels } from 'omai-engine/linear'
+ * Object.keys(tobitChannels) // => ['objective', 'gradient', 'gradNorm', 'step', 'parameters']
+ * ```
+ */
+export const tobitChannels: ChannelTable<TobitChannels> = {
+  objective: stepChannels.real('the mean negative log-likelihood', 'lower'),
+  gradient: stepChannels.real('the largest gradient entry', 'lower'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+  ),
+  step: stepChannels.real('the length of the last step'),
+  parameters: stepChannels.float64('beta / sigma (intercept last), then 1 / sigma', 'parameters'),
+}
+
 /**
  * Censored regression as a traced algorithm over the solver slot. It logs `objective`, `gradient` and the tensor
  * `parameters` (Olsen's parameters).
@@ -247,7 +277,10 @@ export type TobitState = SlotState & {
  * runAlgorithm(tobitAlgorithm(problem), { maxSteps: 100 }).status // => 'converged'
  * ```
  */
-export function tobitAlgorithm(problem: TobitProblem, options: TobitOptions = {}): Algorithm<TobitState> {
+export function tobitAlgorithm(
+  problem: TobitProblem,
+  options: TobitOptions = {},
+): Algorithm<TobitState, keyof TobitChannels> {
   const tol = options.tol ?? 1e-8
   const solver = options.solver ?? newtonAt(tol)
   return slotAlgorithm<TobitState>({
@@ -260,13 +293,13 @@ export function tobitAlgorithm(problem: TobitProblem, options: TobitOptions = {}
     } as Json,
     schema: {
       metrics: {
-        objective: { description: 'the mean negative log-likelihood', direction: 'lower', quantity: 'objective' },
-        gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
+        objective: { description: tobitChannels.objective.description, direction: 'lower', quantity: 'objective' },
+        gradient: { description: tobitChannels.gradient.description, direction: 'lower', quantity: 'stationarity' },
       },
       tensors: {
         parameters: {
           role: 'param',
-          description: 'beta / sigma (intercept last), then 1 / sigma',
+          description: tobitChannels.parameters.description,
           shape: [problem.p + 1],
         },
       },

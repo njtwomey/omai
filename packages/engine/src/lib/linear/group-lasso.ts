@@ -22,11 +22,17 @@ import { dict, real } from '../space/index.ts'
 import { primalOf, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { affineChain, outputsChain } from './_chains.ts'
@@ -173,6 +179,30 @@ function subGram(x: Float64Array, n: number, d: number, cols: readonly number[],
   return g
 }
 
+/** What {@link groupLassoAlgorithm} writes. */
+export interface GroupLassoChannels {
+  readonly objective: RealSteps
+  readonly kkt: RealSteps
+  readonly active: CountSteps
+  readonly coefficients: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link groupLassoAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { groupLassoChannels } from 'omai-engine/linear'
+ * Object.keys(groupLassoChannels) // => ['objective', 'kkt', 'active', 'coefficients']
+ * ```
+ */
+export const groupLassoChannels: ChannelTable<GroupLassoChannels> = {
+  objective: stepChannels.real('the penalised objective', 'lower'),
+  kkt: stepChannels.real('the largest violation of the optimality conditions', 'lower'),
+  active: stepChannels.integer('groups with a non-zero block'),
+  coefficients: stepChannels.float64('the coefficients', 'coefficients'),
+}
+
 /**
  * The group lasso as a traced algorithm: minimise `|y - X b|^2 / (2 W) + alpha sum_g w_g |b_g| + ridge |b|^2 / 2` over
  * coefficients (intercept by centring; `W` is the sum of the sample weights, so singleton groups of weight one are the
@@ -194,7 +224,10 @@ function subGram(x: Float64Array, n: number, d: number, cols: readonly number[],
  * run.state.coef // => [0, 0, 0]
  * ```
  */
-export function groupLassoAlgorithm(design: Design, options: GroupLassoOptions = {}): Algorithm<GroupLassoState> {
+export function groupLassoAlgorithm(
+  design: Design,
+  options: GroupLassoOptions = {},
+): Algorithm<GroupLassoState, keyof GroupLassoChannels> {
   return groupLassoWith(groupLassoSetup(design, options), options)
 }
 
@@ -373,15 +406,17 @@ function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Alg
     config: { alpha, ridge, solver, tol, groups: structure.labels, positions: structure.positions },
     schema: channels({
       metrics: {
-        objective: { description: 'the penalised objective', direction: 'lower', quantity: 'objective' },
+        objective: { description: groupLassoChannels.objective.description, direction: 'lower', quantity: 'objective' },
         kkt: {
-          description: 'the largest violation of the optimality conditions',
+          description: groupLassoChannels.kkt.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
-        active: { description: 'groups with a non-zero block' },
+        active: { description: groupLassoChannels.active.description },
       },
-      tensors: { coefficients: { role: 'param', description: 'the coefficients', shape: [d] } },
+      tensors: {
+        coefficients: { role: 'param', description: groupLassoChannels.coefficients.description, shape: [d] },
+      },
     }),
     init: () => {
       if (gram !== undefined) {
@@ -753,6 +788,30 @@ export function multiTaskDesign(data: LearnData, who: string): MultiTaskDesign {
   return { design: { x, y: first, w: sampleWeightsOf(data.weights, x.n, who) }, y: y.data, k: y.d }
 }
 
+/** What {@link multiTaskLassoAlgorithm} writes. */
+export interface MultiTaskLassoChannels {
+  readonly objective: RealSteps
+  readonly kkt: RealSteps
+  readonly active: CountSteps
+  readonly coefficients: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link multiTaskLassoAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { multiTaskLassoChannels } from 'omai-engine/linear'
+ * Object.keys(multiTaskLassoChannels) // => ['objective', 'kkt', 'active', 'coefficients']
+ * ```
+ */
+export const multiTaskLassoChannels: ChannelTable<MultiTaskLassoChannels> = {
+  objective: stepChannels.real('the penalised objective', 'lower'),
+  kkt: stepChannels.real('the largest violation of the optimality conditions', 'lower'),
+  active: stepChannels.integer('features with a non-zero row'),
+  coefficients: stepChannels.float64('the coefficients, one row per feature', 'd', 't'),
+}
+
 /**
  * The multi-task lasso as a traced algorithm: minimise `|Y - X B|_F^2 / (2 W) + alpha l1Ratio sum_j |B_j|_2 +
  * alpha (1 - l1Ratio) |B|_F^2 / 2` over the coefficient matrix `B` `[d, k]`, whose row `B_j` holds feature `j`'s
@@ -774,7 +833,7 @@ export function multiTaskDesign(data: LearnData, who: string): MultiTaskDesign {
 export function multiTaskLassoAlgorithm(
   problem: MultiTaskDesign,
   options: MultiTaskOptions = {},
-): Algorithm<MultiTaskState> {
+): Algorithm<MultiTaskState, keyof MultiTaskLassoChannels> {
   const { design, k } = problem
   const { n, d } = design.x
   const alpha = options.alpha ?? 0.1
@@ -839,15 +898,21 @@ export function multiTaskLassoAlgorithm(
     config: { alpha, l1Ratio, tol, tasks: k },
     schema: channels({
       metrics: {
-        objective: { description: 'the penalised objective', direction: 'lower', quantity: 'objective' },
+        objective: {
+          description: multiTaskLassoChannels.objective.description,
+          direction: 'lower',
+          quantity: 'objective',
+        },
         kkt: {
-          description: 'the largest violation of the optimality conditions',
+          description: multiTaskLassoChannels.kkt.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
-        active: { description: 'features with a non-zero row' },
+        active: { description: multiTaskLassoChannels.active.description },
       },
-      tensors: { coefficients: { role: 'param', description: 'the coefficients, one row per feature', shape: [d, k] } },
+      tensors: {
+        coefficients: { role: 'param', description: multiTaskLassoChannels.coefficients.description, shape: [d, k] },
+      },
     }),
     init: () => {
       const residual = Array.from(y)
@@ -890,7 +955,7 @@ export function multiTaskLassoAlgorithm(
     done: (s) => divergedIfNotFinite(s.objective) ?? (s.kkt <= tol ? 'converged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('optimality violation below tolerance', s.kkt, tol) : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<MultiTaskLassoChannels> => ({
       metrics: { objective: s.objective, kkt: s.kkt, active: evaluate(s.coef, s.residual).active },
       tensors: { coefficients: { role: 'param', value: s.coef, shape: [d, k] } },
     }),

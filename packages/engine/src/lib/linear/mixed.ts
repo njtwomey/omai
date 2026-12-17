@@ -25,6 +25,7 @@ import type { Key } from '../random/index.ts'
 import { bool, dict, real, type SpaceValue } from '../space/index.ts'
 import { add, fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import type { Algorithm } from '../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { contributionsOf } from './_chains.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
 import {
@@ -389,6 +390,37 @@ export function mixedSmoothProblem(problem: MixedProblem, options: MixedOptions 
   }
 }
 
+/** What {@link mixedAlgorithm} writes. */
+export interface MixedChannels {
+  readonly deviance: RealSteps
+  readonly gradient: RealSteps
+  readonly sigma2: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly theta: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link mixedAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mixedChannels } from 'omai-engine/linear'
+ * Object.keys(mixedChannels) // => ['deviance', 'gradient', 'sigma2', 'gradNorm', 'step', 'theta']
+ * ```
+ */
+export const mixedChannels: ChannelTable<MixedChannels> = {
+  deviance: stepChannels.real('minus twice the (restricted) log-likelihood', 'lower'),
+  gradient: stepChannels.real('the largest gradient entry of the deviance per observation', 'lower'),
+  sigma2: stepChannels.real('the residual variance at the current covariance'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+  ),
+  step: stepChannels.real('the length of the last step'),
+  theta: stepChannels.float64('the relative covariance factor parameters', 'parameters'),
+}
+
 /**
  * Maximum (restricted) likelihood for a mixed model as a traced algorithm over the solver slot: any solver of
  * `smoothSolvers` (Newton by default) minimises the profiled deviance of {@link mixedSmoothProblem} over the relative
@@ -408,7 +440,10 @@ export function mixedSmoothProblem(problem: MixedProblem, options: MixedOptions 
  * runAlgorithm(mixedAlgorithm(p), { maxSteps: 50 }).status // => 'converged'
  * ```
  */
-export function mixedAlgorithm(problem: MixedProblem, options: MixedOptions = {}): Algorithm<MixedState> {
+export function mixedAlgorithm(
+  problem: MixedProblem,
+  options: MixedOptions = {},
+): Algorithm<MixedState, keyof MixedChannels> {
   const reml = options.reml ?? true
   const structure = options.covariance ?? 'unstructured'
   const tol = options.tol ?? 1e-8
@@ -421,18 +456,18 @@ export function mixedAlgorithm(problem: MixedProblem, options: MixedOptions = {}
     schema: {
       metrics: {
         deviance: {
-          description: 'minus twice the (restricted) log-likelihood',
+          description: mixedChannels.deviance.description,
           direction: 'lower',
           quantity: 'objective',
         },
         gradient: {
-          description: 'the largest gradient entry of the deviance per observation',
+          description: mixedChannels.gradient.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
-        sigma2: { description: 'the residual variance at the current covariance' },
+        sigma2: { description: mixedChannels.sigma2.description },
       },
-      tensors: { theta: { role: 'param', description: 'the relative covariance factor parameters', shape: [m] } },
+      tensors: { theta: { role: 'param', description: mixedChannels.theta.description, shape: [m] } },
     },
     problem: mixedSmoothProblem(problem, options),
     solver,
