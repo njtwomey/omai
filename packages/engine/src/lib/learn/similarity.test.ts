@@ -4,8 +4,15 @@ import { cca } from '../decomposition/index.ts'
 import { lstsq } from '../numerics/linalg/index.ts'
 import { key, normal } from '../random/index.ts'
 import { corrcoef } from '../stats/index.ts'
-import { matmul, toArray } from '../tensor/index.ts'
-import { canonicalCorrelations, meanCca, procrustesSimilarity, pwcca, svcca } from './similarity.ts'
+import { matmul, mean, square, sub, sum, toArray, toFlat } from '../tensor/index.ts'
+import {
+  canonicalCorrelations,
+  canonicalDirections,
+  meanCca,
+  procrustesSimilarity,
+  pwcca,
+  svcca,
+} from './similarity.ts'
 
 const gaussian = (seed: number, n: number, d: number): number[][] => toArray(normal(key(seed), [n, d])) as number[][]
 
@@ -222,5 +229,48 @@ describe('procrustesSimilarity', () => {
     expect(procrustesSimilarity([[0.1], [0.1], [0.1], [0.1], [0.1], [0.1], [0.1]], gaussian(3, 7, 1))).toBe(0)
     // Two representations that both lack variance.
     expect(procrustesSimilarity([[1], [1], [1]], [[4], [4], [4]])).toBe(0)
+  })
+})
+
+describe('canonical directions and the ridge', () => {
+  const x = gaussian(11, 30, 4)
+  const y = toArray(matmul(x, gaussian(12, 4, 3))) as number[][]
+  const noisy = toArray(sub(y, normal(key(13), [30, 3]))) as number[][]
+  const variance = (side: number[][], directions: unknown): number[] => {
+    const variates = matmul(side, directions as number[][])
+    return toFlat(sum(square(sub(variates, mean(variates, 0, true))), 0)).map((v) => v / (side.length - 1))
+  }
+
+  it('give unit-variance variates whose correlations are the canonical ones without a ridge', () => {
+    const found = canonicalDirections(x, noisy)
+    const rho = canonicalCorrelations(x, noisy)
+    expect(found.correlations).toEqual(rho)
+    for (const [k, r] of found.sampleCorrelations.entries()) expect(r).toBeCloseTo(rho[k] as number, 10)
+    for (const v of [...variance(x, found.a), ...variance(noisy, found.b)]) expect(v).toBeCloseTo(1, 10)
+    const reached = toArray(
+      corrcoef(
+        toFlat(matmul(x, found.a)).filter((_, i) => i % 3 === 0),
+        toFlat(matmul(noisy, found.b)).filter((_, i) => i % 3 === 0),
+      ),
+    ) as number[][]
+    expect(reached[0]?.[1]).toBeCloseTo(rho[0] as number, 10)
+  })
+
+  it('shrink with the ridge, and more columns than examples no longer correlate perfectly', () => {
+    const wide = gaussian(14, 10, 12)
+    const other = gaussian(15, 10, 3)
+    expect(canonicalCorrelations(wide, other)[0]).toBeCloseTo(1, 9)
+    const at = [0.01, 0.1, 1, 10].map((reg) => canonicalCorrelations(wide, other, { reg })[0] as number)
+    for (let i = 1; i < at.length; i++) expect(at[i]).toBeLessThan(at[i - 1] as number)
+    expect(at[at.length - 1]).toBeLessThan(0.6)
+    // The variates still correlate more than the penalised value says.
+    const found = canonicalDirections(wide, other, { reg: 1, nComponents: 2 })
+    expect(found.a.shape).toEqual([12, 2])
+    for (const [k, r] of found.sampleCorrelations.entries()) expect(r).toBeGreaterThan(found.correlations[k] as number)
+  })
+
+  it('refuse a negative ridge and too many components', () => {
+    expect(() => canonicalCorrelations(x, y, { reg: -1 })).toThrow(/reg/)
+    expect(() => canonicalDirections(x, noisy, { nComponents: 4 })).toThrow(/nComponents/)
   })
 })

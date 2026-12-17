@@ -81,6 +81,7 @@ const ROWS: readonly ChannelRow[] = [
   row('plsSvd', () => decomposition.plsSvd(), { data: two, ...scores }),
   row('probabilisticPca', () => decomposition.probabilisticPca.with({ nComponents: 2 })),
   row('randomProjection', () => decomposition.randomProjection(), scores),
+  row('regularisedCca', () => decomposition.regularisedCca(), { data: two, ...scores }),
   row('reducedRankRegression', () => decomposition.reducedRankRegression(), {
     data: two,
     ...regression((p) => p['intercept'] as number[]),

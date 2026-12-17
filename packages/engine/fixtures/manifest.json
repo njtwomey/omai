@@ -327,6 +327,15 @@
       "cases": 18
     },
     {
+      "fixture": "decomposition/regularised_cca.json",
+      "source": "oracle/cases/decomposition/regularised_cca.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
+    },
+    {
       "fixture": "decomposition/truncated_svd.json",
       "source": "oracle/cases/decomposition/truncated_svd.py",
       "reference": {
