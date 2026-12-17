@@ -25,6 +25,12 @@ const ROWS: readonly ChannelRow[] = [
     queries,
   },
   { name: 'gaussianMixture', make: () => mixture.gaussianMixture.with({ nComponents: 2 }), data: { x }, queries },
+  {
+    name: 'mixtureDiscriminant',
+    make: () => mixture.mixtureDiscriminant.with({ subclasses: 2 }),
+    data: { x, y: x.map((_, i) => i % 2) },
+    queries,
+  },
 ]
 
 describeChannels(ROWS)
