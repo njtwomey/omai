@@ -142,7 +142,7 @@ describe('the reason of a run that ends converged above the gradient tolerance',
   it('says that no step lowers the objective, not that the gradient test was met', () => {
     const method = deterministicSviMethod(sharp)
     const rec = recorder()
-    const alg = method.make(defaults(method.config), key(0))
+    const alg = method.make(defaults(method.config) as Config, key(0))
     expect(runAlgorithm(alg, { maxSteps: 400, seed: 0, tracer: rec }).status).toBe('converged')
     const end = rec.run().events.find((e) => e.type === 'end')
     expect(end?.type === 'end' && end.reason).toMatch(/^no step lowers the objective any further/)

@@ -23,7 +23,7 @@ describe('resample counts', () => {
   const calls: Readonly<Record<string, (n: number) => unknown>> = {
     'permutationTest nResamples': (n) => permutationTest([x, y], meanDifference, { nResamples: n }),
     'bootstrap nResamples': (n) => bootstrap([x], mean, { nResamples: n }),
-    'monteCarloTest nResamples': (n) => monteCarloTest([x], (_k, size) => arange(size), mean, { nResamples: n }),
+    'monteCarloTest nResamples': (n) => monteCarloTest([x], (_k, size) => arange(size).data, mean, { nResamples: n }),
     'mmdTest nResamples': (n) => mmdTest(x, y, { nResamples: n }),
     'lilliefors nResamples': (n) => lilliefors(x, { nResamples: n }),
     'simulatePower nSimulations': (n) =>
@@ -60,7 +60,7 @@ describe('resample counts', () => {
     const runs: readonly ((batch: number) => unknown)[] = [
       (batch) => permutationTest([x, y], meanDifference, { nResamples: 20, batch }),
       (batch) => bootstrap([x], mean, { nResamples: 20, batch }),
-      (batch) => monteCarloTest([x], (_k, size) => arange(size), mean, { nResamples: 20, batch }),
+      (batch) => monteCarloTest([x], (_k, size) => arange(size).data, mean, { nResamples: 20, batch }),
       (batch) => permutationNullAlgorithm('demo', 20, 4, () => 0, { batch }),
     ]
     for (const run of runs) {
@@ -72,7 +72,7 @@ describe('resample counts', () => {
 
 describe('ransac stopProbability', () => {
   const model = {
-    fit: (rows: number[]): number => rows.reduce((a, b) => a + b, 0) / rows.length,
+    fit: (rows: readonly number[]): number => rows.reduce((a, b) => a + b, 0) / rows.length,
     residual: (m: number, row: number): number => row - m,
   }
 
