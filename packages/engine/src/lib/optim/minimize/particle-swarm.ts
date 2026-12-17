@@ -8,6 +8,7 @@ import { OmaiError } from '../../base/index.ts'
 import { metricFunction } from '../../numerics/geometry/index.ts'
 import { Generator } from '../../random/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
 import { clipInto, finiteBounds } from './_bounds.ts'
 import {
   configOf,
@@ -65,6 +66,36 @@ export interface ParticleSwarmState extends VectorState {
   readonly iteration: number
 }
 
+/** What {@link particleSwarmAlgorithm} writes. */
+export interface ParticleSwarmChannels {
+  readonly loss: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly meanValue: RealSteps
+  readonly diversity: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly positions: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link particleSwarmAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { particleSwarmChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(particleSwarmChannels).length // => 7
+ * ```
+ */
+export const particleSwarmChannels: ChannelTable<ParticleSwarmChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  meanValue: stepChannels.real('mean objective over the particles'),
+  diversity: stepChannels.real('mean distance of the particles from their centroid'),
+  x: stepChannels.float64('current iterate', 'n'),
+  positions: stepChannels.float64('particle positions', 'particles', 'n'),
+}
+
 /**
  * Particle swarm optimisation (Kennedy and Eberhart 1995; Shi and Eberhart's inertia weight; Clerc's constriction
  * coefficients) as a traced algorithm: velocities pulled towards each particle's best and its neighbourhood's best,
@@ -87,7 +118,7 @@ export function particleSwarmAlgorithm(
   f: Objective,
   x0: Parameters,
   options: ParticleSwarmOptions,
-): Algorithm<ParticleSwarmState> {
+): Algorithm<ParticleSwarmState, keyof ParticleSwarmChannels> {
   const obj: FlatObjective = flatObjective(f, x0)
   const n = obj.n
   if (n === 0) throw new OmaiError('value', 'particleSwarm: no parameters')
@@ -128,10 +159,16 @@ export function particleSwarmAlgorithm(
     schema: vectorSchema({
       gradient: false,
       metrics: {
-        meanValue: { description: 'mean objective over the particles' },
-        diversity: { description: 'mean distance of the particles from their centroid' },
+        meanValue: { description: particleSwarmChannels.meanValue.description },
+        diversity: { description: particleSwarmChannels.diversity.description },
       },
-      tensors: { positions: { role: 'state', description: 'particle positions', shape: ['particles', 'n'] } },
+      tensors: {
+        positions: {
+          role: 'state',
+          description: particleSwarmChannels.positions.description,
+          shape: ['particles', 'n'],
+        },
+      },
     }),
     init: (key) => {
       const rng = new Generator(key)

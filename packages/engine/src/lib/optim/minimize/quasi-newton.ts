@@ -7,6 +7,16 @@
 import { daxpy, ddot, dgemv, dnrm2, dscal } from '../../numerics/linalg/index.ts'
 import { fromStorage, type Tensor } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type CountSteps,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../../trace/index.ts'
 import { defaultFtol, defaultGradTol } from '../_knobs.ts'
 import { type LineSearch, type LineSearchResult, lineFunction } from '../line-search.ts'
 import { moreThuente, wolfe12 } from '../line-search-interval.ts'
@@ -26,6 +36,8 @@ import {
   vectorReason,
   vectorSchema,
 } from './_shared.ts'
+import type { LineSearchRecord } from './gradient.ts'
+import type { CurvaturePair } from './lbfgsb.ts'
 import {
   type FlatObjective,
   flatObjective,
@@ -105,6 +117,58 @@ export function bfgsInverseUpdate(h: Float64Array, s: Float64Array, y: Float64Ar
   return out
 }
 
+/** What {@link bfgsAlgorithm} writes. */
+export interface BfgsChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly alpha: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+  readonly lineSearch: Stepped<readonly LineSearchRecord[]>
+  readonly curvature: Stepped<readonly CurvaturePair[]>
+}
+
+/**
+ * The channels of {@link bfgsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bfgsChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(bfgsChannels).length // => 9
+ * ```
+ */
+export const bfgsChannels: ChannelTable<BfgsChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  alpha: stepChannels.real('accepted step length along the direction'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+  lineSearch: stepChannel(
+    'the line search of the step: accepted step, evaluations and trial points',
+    valueTypes.record({
+      alpha: valueTypes.nullable(valueTypes.real()),
+      success: valueTypes.flag(),
+      evaluations: valueTypes.integer(),
+      message: valueTypes.text(),
+      trials: valueTypes.list(valueTypes.list(valueTypes.nullable(valueTypes.real()))),
+    }),
+  ),
+  curvature: stepChannel(
+    "the curvature pair of the step: s'y, |s| and |y|, and whether it was used",
+    valueTypes.record({
+      sy: valueTypes.real(),
+      s: valueTypes.real(),
+      y: valueTypes.real(),
+      used: valueTypes.flag(),
+      theta: valueTypes.real(),
+    }),
+  ),
+}
+
 /**
  * BFGS as a traced algorithm, a port of scipy's: the inverse Hessian approximation drives the direction p = -H g, the
  * Wolfe line search sets the step, and each curvature pair (s, y) updates H (optionally with Powell's damping).
@@ -123,7 +187,11 @@ export function bfgsInverseUpdate(h: Float64Array, s: Float64Array, y: Float64Ar
  * bfgsAlgorithm((x: Value) => sum(square(x)), [1, 2]).name // => 'bfgs'
  * ```
  */
-export function bfgsAlgorithm(f: Objective, x0: Parameters, options: BfgsOptions = {}): Algorithm<BfgsState> {
+export function bfgsAlgorithm(
+  f: Objective,
+  x0: Parameters,
+  options: BfgsOptions = {},
+): Algorithm<BfgsState, keyof BfgsChannels> {
   return bfgsOn(flatObjective(f, x0), options)
 }
 
@@ -143,7 +211,7 @@ function bfgsOn(obj: FlatObjective, options: BfgsOptions): Algorithm<BfgsState> 
     name: 'bfgs',
     config: configOf({ ...options, gradTol: gtol, xrtol }),
     schema: vectorSchema({
-      metrics: { alpha: { description: 'accepted step length along the direction', quantity: 'step' } },
+      metrics: { alpha: { description: bfgsChannels.alpha.description, quantity: 'step' } },
       messages: { ...LINE_SEARCH_CHANNEL, ...CURVATURE_CHANNEL },
     }),
     init: () => {
@@ -342,6 +410,60 @@ export interface LbfgsState extends VectorState {
   }
 }
 
+/** What {@link lbfgsAlgorithm} and {@link lbfgsFlatAlgorithm} write. */
+export interface LbfgsChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly alpha: RealSteps
+  readonly pairs: CountSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+  readonly lineSearch: Stepped<readonly LineSearchRecord[]>
+  readonly curvature: Stepped<readonly CurvaturePair[]>
+}
+
+/**
+ * The channels of {@link lbfgsAlgorithm} and {@link lbfgsFlatAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lbfgsChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(lbfgsChannels).length // => 10
+ * ```
+ */
+export const lbfgsChannels: ChannelTable<LbfgsChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  alpha: stepChannels.real('accepted step length along the direction'),
+  pairs: stepChannels.integer('curvature pairs held'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+  lineSearch: stepChannel(
+    'the line search of the step: accepted step, evaluations and trial points',
+    valueTypes.record({
+      alpha: valueTypes.nullable(valueTypes.real()),
+      success: valueTypes.flag(),
+      evaluations: valueTypes.integer(),
+      message: valueTypes.text(),
+      trials: valueTypes.list(valueTypes.list(valueTypes.nullable(valueTypes.real()))),
+    }),
+  ),
+  curvature: stepChannel(
+    "the curvature pair of the step: s'y, |s| and |y|, and whether it was used",
+    valueTypes.record({
+      sy: valueTypes.real(),
+      s: valueTypes.real(),
+      y: valueTypes.real(),
+      used: valueTypes.flag(),
+      theta: valueTypes.real(),
+    }),
+  ),
+}
+
 /**
  * L-BFGS as a traced algorithm: the two-loop recursion over the last `memory` curvature pairs gives the direction, a
  * More-Thuente line search the step (starting from 1 / |g| on the first iteration, as L-BFGS-B), and pairs with
@@ -359,7 +481,11 @@ export interface LbfgsState extends VectorState {
  * lbfgsAlgorithm((x: Value) => sum(square(x)), [1, 2]).name // => 'lbfgs'
  * ```
  */
-export function lbfgsAlgorithm(f: Objective, x0: Parameters, options: LbfgsOptions = {}): Algorithm<LbfgsState> {
+export function lbfgsAlgorithm(
+  f: Objective,
+  x0: Parameters,
+  options: LbfgsOptions = {},
+): Algorithm<LbfgsState, keyof LbfgsChannels> {
   return lbfgsOn(flatObjective(f, x0), options)
 }
 
@@ -382,7 +508,10 @@ export function lbfgsAlgorithm(f: Objective, x0: Parameters, options: LbfgsOptio
  * state.value < 1e-12 // => true
  * ```
  */
-export function lbfgsFlatAlgorithm(obj: FlatObjective, options: LbfgsOptions = {}): Algorithm<LbfgsState> {
+export function lbfgsFlatAlgorithm(
+  obj: FlatObjective,
+  options: LbfgsOptions = {},
+): Algorithm<LbfgsState, keyof LbfgsChannels> {
   return lbfgsOn(obj, options)
 }
 
@@ -396,8 +525,8 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
     config: configOf({ ...options, gradTol: gtol, ftol }),
     schema: vectorSchema({
       metrics: {
-        alpha: { description: 'accepted step length along the direction', quantity: 'step' },
-        pairs: { description: 'curvature pairs held' },
+        alpha: { description: lbfgsChannels.alpha.description, quantity: 'step' },
+        pairs: { description: lbfgsChannels.pairs.description },
       },
       messages: { ...LINE_SEARCH_CHANNEL, ...CURVATURE_CHANNEL },
     }),

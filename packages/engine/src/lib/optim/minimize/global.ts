@@ -8,6 +8,15 @@ import { OmaiError } from '../../base/index.ts'
 import { metricFunction } from '../../numerics/geometry/index.ts'
 import { Generator } from '../../random/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../../trace/index.ts'
 import { asPairs, type BoundArrays, boundArrays, clipInto } from './_bounds.ts'
 import { defaultLocal, localSearch } from './_local.ts'
 import {
@@ -91,6 +100,36 @@ function reflectInto(x: Float64Array, box: BoundArrays | undefined): Float64Arra
   return clipInto(out, box)
 }
 
+/** What {@link simulatedAnnealingAlgorithm} writes. */
+export interface SimulatedAnnealingChannels {
+  readonly loss: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly temperature: RealSteps
+  readonly acceptance: RealSteps
+  readonly current: TensorSteps<'float64'>
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link simulatedAnnealingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { simulatedAnnealingChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(simulatedAnnealingChannels).length // => 7
+ * ```
+ */
+export const simulatedAnnealingChannels: ChannelTable<SimulatedAnnealingChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  temperature: stepChannels.real('temperature of the level'),
+  acceptance: stepChannels.real('fraction of proposals accepted at the level'),
+  current: stepChannels.float64('current point of the chain', 'n'),
+  x: stepChannels.float64('current iterate', 'n'),
+}
+
 /**
  * Simulated annealing (Kirkpatrick, Gelatt and Vecchi 1983) as a traced algorithm: a Metropolis chain of Gaussian
  * proposals at a decreasing temperature, keeping the best point seen. Each step is one temperature level; the trace
@@ -112,7 +151,7 @@ export function simulatedAnnealingAlgorithm(
   f: Objective,
   x0: Parameters,
   options: SimulatedAnnealingOptions = {},
-): Algorithm<SimulatedAnnealingState> {
+): Algorithm<SimulatedAnnealingState, keyof SimulatedAnnealingChannels> {
   const obj = flatObjective(f, x0)
   const n = obj.n
   if (n === 0) throw new OmaiError('value', 'simulatedAnnealing: no parameters')
@@ -153,11 +192,13 @@ export function simulatedAnnealingAlgorithm(
     schema: vectorSchema({
       gradient: false,
       metrics: {
-        temperature: { description: 'temperature of the level' },
-        acceptance: { description: 'fraction of proposals accepted at the level' },
+        temperature: { description: simulatedAnnealingChannels.temperature.description },
+        acceptance: { description: simulatedAnnealingChannels.acceptance.description },
         current: { description: 'objective at the current point of the chain' },
       },
-      tensors: { current: { role: 'state', description: 'current point of the chain', shape: ['n'] } },
+      tensors: {
+        current: { role: 'state', description: simulatedAnnealingChannels.current.description, shape: ['n'] },
+      },
     }),
     init: () => {
       const x = reflectInto(Float64Array.from(obj.x0), box)
@@ -306,6 +347,44 @@ export interface BasinHoppingState extends VectorState {
   readonly started: boolean
 }
 
+/** One record of the `hop` channel. */
+export type BasinHop = { readonly accepted: boolean; readonly value: number }
+
+/** What {@link basinHoppingAlgorithm} writes. */
+export interface BasinHoppingChannels {
+  readonly loss: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly current: TensorSteps<'float64'>
+  readonly stepSize: RealSteps
+  readonly acceptRate: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly hop: Stepped<readonly BasinHop[]>
+}
+
+/**
+ * The channels of {@link basinHoppingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { basinHoppingChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(basinHoppingChannels).length // => 8
+ * ```
+ */
+export const basinHoppingChannels: ChannelTable<BasinHoppingChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  current: stepChannels.float64('current local minimum', 'n'),
+  stepSize: stepChannels.real('half-width of the random displacement'),
+  acceptRate: stepChannels.real('fraction of hops accepted so far'),
+  x: stepChannels.float64('current iterate', 'n'),
+  hop: stepChannel(
+    'whether the hop was accepted and its local minimum',
+    valueTypes.record({ accepted: valueTypes.flag(), value: valueTypes.real() }),
+  ),
+}
+
 /**
  * Basin hopping (Wales and Doye 1997) as a traced algorithm, as scipy.optimize.basinhopping: random displacement,
  * local minimisation, Metropolis acceptance of the new minimum, adaptive step size and the best minimum kept. The first
@@ -328,7 +407,7 @@ export function basinHoppingAlgorithm(
   f: Objective,
   x0: Parameters,
   options: BasinHoppingOptions = {},
-): Algorithm<BasinHoppingState> {
+): Algorithm<BasinHoppingState, keyof BasinHoppingChannels> {
   const obj = flatObjective(f, x0)
   const n = obj.n
   if (n === 0) throw new OmaiError('value', 'basinHopping: no parameters')
@@ -353,11 +432,11 @@ export function basinHoppingAlgorithm(
       gradient: false,
       metrics: {
         current: { description: 'objective at the current local minimum' },
-        stepSize: { description: 'half-width of the random displacement' },
-        acceptRate: { description: 'fraction of hops accepted so far' },
+        stepSize: { description: basinHoppingChannels.stepSize.description },
+        acceptRate: { description: basinHoppingChannels.acceptRate.description },
       },
-      tensors: { current: { role: 'state', description: 'current local minimum', shape: ['n'] } },
-      messages: { hop: { description: 'whether the hop was accepted and its local minimum' } },
+      tensors: { current: { role: 'state', description: basinHoppingChannels.current.description, shape: ['n'] } },
+      messages: { hop: { description: basinHoppingChannels.hop.description } },
     }),
     init: () => {
       const x = box === undefined ? Float64Array.from(obj.x0) : clipInto(obj.x0, box)

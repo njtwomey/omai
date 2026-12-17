@@ -7,15 +7,22 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   numberFromJson,
   numberToJson,
+  type RealSteps,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
   withContract,
 } from '../trace/index.ts'
-import { bracketContract, type LineSearchPath } from './line-search-algorithms.ts'
+import { bracketContract } from './line-search-algorithms.ts'
 
 /** A scalar function to minimise. */
 export type ScalarFunction = (x: number) => number
@@ -73,6 +80,30 @@ function validBracket(s: BracketState): boolean {
   )
 }
 
+/** What {@link bracketAlgorithm} writes. */
+export interface BracketChannels {
+  readonly 'ls/alpha': RealSteps
+  readonly 'ls/phi': RealSteps
+  readonly 'ls/bracket': RealSteps
+  readonly 'ls/interval': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link bracketAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bracketChannels } from 'omai-engine/optim'
+ * Object.keys(bracketChannels) // => ['ls/alpha', 'ls/phi', 'ls/bracket', 'ls/interval']
+ * ```
+ */
+export const bracketChannels: ChannelTable<BracketChannels> = {
+  'ls/alpha': stepChannels.real('the trial step'),
+  'ls/phi': stepChannels.real('the line function at the trial step', 'lower'),
+  'ls/bracket': stepChannels.real('the width of the interval the trial was drawn from'),
+  'ls/interval': stepChannel('the ends of the interval the trial was drawn from', valueTypes.float64([2])),
+}
+
 /**
  * Bracketing a minimum as a stepped algorithm (scipy.optimize.bracket, Numerical Recipes' mnbrak): start from two
  * points, order them downhill, take a golden-ratio step, then each step extrapolates by a parabola through the three
@@ -97,7 +128,7 @@ function validBracket(s: BracketState): boolean {
 export function bracketAlgorithm(
   f: ScalarFunction,
   options: BracketSearchOptions = {},
-): Algorithm<BracketState, LineSearchPath> {
+): Algorithm<BracketState, keyof BracketChannels> {
   const growLimit = options.growLimit ?? 110
   const maxiter = options.maxIterations ?? 1000
   const exhausted = (s: BracketState): boolean => !s.found && s.fc < s.fb && s.iterations > maxiter
@@ -293,13 +324,37 @@ export interface ScalarOptions extends Partial<Omit<RunOptions, 'maxSteps' | 'st
 /** A scalar minimisation method as a function value, for {@link minimizeScalar}. */
 export type ScalarMethod = (f: ScalarFunction, options?: ScalarOptions) => ScalarResult
 
+/** What {@link brentAlgorithm}, {@link goldenAlgorithm} and {@link fminboundAlgorithm} write. */
+export interface ScalarChannels {
+  readonly loss: RealSteps
+  readonly x: RealSteps
+  readonly width: RealSteps
+  readonly step: Stepped<readonly string[]>
+}
+
+/**
+ * The channels of {@link brentAlgorithm}, {@link goldenAlgorithm} and {@link fminboundAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { scalarChannels } from 'omai-engine/optim'
+ * Object.keys(scalarChannels) // => ['loss', 'x', 'width', 'step']
+ * ```
+ */
+export const scalarChannels: ChannelTable<ScalarChannels> = {
+  loss: stepChannels.real('f at the best point', 'lower'),
+  x: stepChannels.real('best point'),
+  width: stepChannels.real('width of the interval of uncertainty'),
+  step: stepChannel('kind of step: golden section or parabolic interpolation', valueTypes.text()),
+}
+
 const SCHEMA = channels({
   metrics: {
-    loss: { description: 'f at the best point', direction: 'lower', quantity: 'objective' },
-    x: { description: 'best point' },
-    width: { description: 'width of the interval of uncertainty' },
+    loss: { description: scalarChannels.loss.description, direction: 'lower', quantity: 'objective' },
+    x: { description: scalarChannels.x.description },
+    width: { description: scalarChannels.width.description },
   },
-  messages: { step: { description: 'kind of step: golden section or parabolic interpolation' } },
+  messages: { step: { description: scalarChannels.step.description } },
 })
 
 const observe = (s: ScalarState) => ({
@@ -351,7 +406,10 @@ function finish(alg: Algorithm<ScalarState>, options: ScalarOptions, steps: numb
  * brentAlgorithm((x) => x * x).name // => 'brent'
  * ```
  */
-export function brentAlgorithm(f: ScalarFunction, options: ScalarOptions = {}): Algorithm<ScalarState> {
+export function brentAlgorithm(
+  f: ScalarFunction,
+  options: ScalarOptions = {},
+): Algorithm<ScalarState, keyof ScalarChannels> {
   const tol = options.tol ?? 1.48e-8
   const mintol = 1e-11
   const cg = 0.381966
@@ -463,7 +521,10 @@ export function brentAlgorithm(f: ScalarFunction, options: ScalarOptions = {}): 
  * goldenAlgorithm((x) => x * x).name // => 'golden'
  * ```
  */
-export function goldenAlgorithm(f: ScalarFunction, options: ScalarOptions = {}): Algorithm<ScalarState> {
+export function goldenAlgorithm(
+  f: ScalarFunction,
+  options: ScalarOptions = {},
+): Algorithm<ScalarState, keyof ScalarChannels> {
   const tol = options.tol ?? Math.sqrt(Number.EPSILON)
   const gR = 0.61803399
   const gC = 1 - gR
@@ -527,7 +588,10 @@ export function goldenAlgorithm(f: ScalarFunction, options: ScalarOptions = {}):
  * fminboundAlgorithm((x) => x * x, { bounds: [-1, 2] }).name // => 'fminbound'
  * ```
  */
-export function fminboundAlgorithm(f: ScalarFunction, options: ScalarOptions = {}): Algorithm<ScalarState> {
+export function fminboundAlgorithm(
+  f: ScalarFunction,
+  options: ScalarOptions = {},
+): Algorithm<ScalarState, keyof ScalarChannels> {
   const bounds = options.bounds
   if (bounds === undefined || !Number.isFinite(bounds[0]) || !Number.isFinite(bounds[1]) || bounds[0] > bounds[1])
     throw new OmaiError('value', 'fminbound needs finite bounds [lo, hi] with lo <= hi')

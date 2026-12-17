@@ -7,7 +7,22 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { asTensor, primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, toleranceStop } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+  valueTypes,
+} from '../trace/index.ts'
 
 /** Result of {@link linearSumAssignment} and {@link auction}: matched rows and columns (scipy's row_ind, col_ind). */
 export interface AssignmentResult {
@@ -39,6 +54,30 @@ export interface HungarianState {
   readonly row: number
 }
 
+/** What {@link hungarianAlgorithm} writes. */
+export interface HungarianChannels {
+  readonly dual: RealSteps
+  readonly matched: CountSteps
+  readonly u: TensorSteps<'float64'>
+  readonly v: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link hungarianAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { hungarianChannels } from 'omai-engine/optim'
+ * Object.keys(hungarianChannels) // => ['dual', 'matched', 'u', 'v']
+ * ```
+ */
+export const hungarianChannels: ChannelTable<HungarianChannels> = {
+  dual: stepChannels.real('dual objective: sum of row and column potentials (a lower bound)'),
+  matched: stepChannels.integer('rows assigned so far'),
+  u: stepChannels.float64('row potentials', 'n'),
+  v: stepChannels.float64('column potentials', 'm'),
+}
+
 /**
  * The Hungarian algorithm (Kuhn-Munkres in the shortest-augmenting-path form with potentials, O(n^2 m)) as a traced
  * algorithm: each step adds one row of an n x m cost matrix (n <= m) by a Dijkstra-like search for the cheapest
@@ -57,7 +96,7 @@ export interface HungarianState {
  * Array.from(runAlgorithm(hungarianAlgorithm([[4, 1], [2, 3]]), { maxSteps: 10 }).state.p) // => [0, 2, 1]
  * ```
  */
-export function hungarianAlgorithm(cost: TensorLike): Algorithm<HungarianState> {
+export function hungarianAlgorithm(cost: TensorLike): Algorithm<HungarianState, keyof HungarianChannels> {
   const { a, n, m } = matrixOf(cost, 'hungarianAlgorithm')
   if (n > m) throw new OmaiError('shape', 'hungarianAlgorithm: needs at most as many rows as columns')
   const c = (i: number, j: number): number => a[(i - 1) * m + (j - 1)] ?? Infinity
@@ -66,12 +105,12 @@ export function hungarianAlgorithm(cost: TensorLike): Algorithm<HungarianState> 
     config: { rows: n, cols: m },
     schema: channels({
       metrics: {
-        dual: { description: 'dual objective: sum of row and column potentials (a lower bound)' },
-        matched: { description: 'rows assigned so far' },
+        dual: { description: hungarianChannels.dual.description },
+        matched: { description: hungarianChannels.matched.description },
       },
       tensors: {
-        u: { role: 'state', description: 'row potentials', shape: ['n'] },
-        v: { role: 'state', description: 'column potentials', shape: ['m'] },
+        u: { role: 'state', description: hungarianChannels.u.description, shape: ['n'] },
+        v: { role: 'state', description: hungarianChannels.v.description, shape: ['m'] },
       },
     }),
     init: () => ({ u: new Float64Array(n + 1), v: new Float64Array(m + 1), p: new Int32Array(m + 1), row: 0 }),
@@ -124,7 +163,7 @@ export function hungarianAlgorithm(cost: TensorLike): Algorithm<HungarianState> 
     done: (s) => (s.row >= n ? 'converged' : undefined),
     reason: (_s, _t, status) =>
       status === 'converged' ? 'every row is assigned: the assignment is optimal' : undefined,
-    observe: (s) => {
+    observe: (s): ObservationOf<HungarianChannels> => {
       let dual = 0
       for (let i = 1; i <= n; i++) dual += s.u[i] ?? 0
       for (let j = 1; j <= m; j++) dual += s.v[j] ?? 0
@@ -206,6 +245,38 @@ export interface AuctionState {
   readonly last?: { readonly person: number; readonly object: number; readonly increment: number }
 }
 
+/** One record of the `bid` channel. */
+export type AuctionBid = { readonly person: number; readonly object: number; readonly increment: number }
+
+/** What {@link auctionAlgorithm} writes. */
+export interface AuctionChannels {
+  readonly epsilon: RealSteps
+  readonly unassigned: RealSteps
+  readonly value: RealSteps
+  readonly prices: TensorSteps<'float64'>
+  readonly bid: Stepped<readonly AuctionBid[]>
+}
+
+/**
+ * The channels of {@link auctionAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { auctionChannels } from 'omai-engine/optim'
+ * Object.keys(auctionChannels) // => ['epsilon', 'unassigned', 'value', 'prices', 'bid']
+ * ```
+ */
+export const auctionChannels: ChannelTable<AuctionChannels> = {
+  epsilon: stepChannels.real('current epsilon of the scaling phase'),
+  unassigned: stepChannels.real('persons without an object'),
+  value: stepChannels.real('total of the current (partial) assignment in the original matrix', 'higher'),
+  prices: stepChannels.float64('object prices', 'objects'),
+  bid: stepChannel(
+    'a bid: person, object and price increment',
+    valueTypes.record({ person: valueTypes.integer(), object: valueTypes.integer(), increment: valueTypes.real() }),
+  ),
+}
+
 /**
  * Bertsekas' auction algorithm for the assignment problem with epsilon scaling, as a traced algorithm (Gauss-Seidel:
  * each step is one bid by an unassigned person for its best object, raising the price by the margin over the second
@@ -227,7 +298,10 @@ export interface AuctionState {
  * Array.from(runAlgorithm(auctionAlgorithm([[4, 1], [2, 3]]), { maxSteps: 1000 }).state.owner) // => [1, 0]
  * ```
  */
-export function auctionAlgorithm(cost: TensorLike, options: AuctionOptions = {}): Algorithm<AuctionState> {
+export function auctionAlgorithm(
+  cost: TensorLike,
+  options: AuctionOptions = {},
+): Algorithm<AuctionState, keyof AuctionChannels> {
   const { a, n, m } = matrixOf(cost, 'auctionAlgorithm')
   const k = Math.max(n, m)
   const sign = options.maximize === true ? 1 : -1
@@ -256,16 +330,16 @@ export function auctionAlgorithm(cost: TensorLike, options: AuctionOptions = {})
     config: { maximize: options.maximize ?? false, scaling, epsilonMin: epsMin } as Json,
     schema: channels({
       metrics: {
-        epsilon: { description: 'current epsilon of the scaling phase' },
-        unassigned: { description: 'persons without an object' },
+        epsilon: { description: auctionChannels.epsilon.description },
+        unassigned: { description: auctionChannels.unassigned.description },
         value: {
-          description: 'total of the current (partial) assignment in the original matrix',
+          description: auctionChannels.value.description,
           direction: 'higher',
           quantity: 'objective',
         },
       },
-      tensors: { prices: { role: 'state', description: 'object prices', shape: ['objects'] } },
-      messages: { bid: { description: 'a bid: person, object and price increment' } },
+      tensors: { prices: { role: 'state', description: auctionChannels.prices.description, shape: ['objects'] } },
+      messages: { bid: { description: auctionChannels.bid.description } },
     }),
     init: () => ({
       prices: new Float64Array(k),
@@ -313,7 +387,7 @@ export function auctionAlgorithm(cost: TensorLike, options: AuctionOptions = {})
       status === 'converged'
         ? toleranceStop('every object is owned and epsilon is at its minimum', s.epsilon, epsMin)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<AuctionChannels> => ({
       metrics: {
         epsilon: s.epsilon,
         unassigned: s.owner.reduce((c, j) => c + (j < 0 ? 1 : 0), 0),
@@ -385,6 +459,44 @@ export interface GaleShapleyState {
   readonly last?: { readonly from: number; readonly to: number; readonly accepted: boolean; readonly rejected: number }
 }
 
+/** One record of the `proposal` channel. */
+export type MatchProposal = {
+  readonly from: number
+  readonly to: number
+  readonly accepted: boolean
+  readonly rejected: number
+}
+
+/** What {@link galeShapleyAlgorithm} writes. */
+export interface GaleShapleyChannels {
+  readonly matched: CountSteps
+  readonly proposals: CountSteps
+  readonly proposal: Stepped<readonly MatchProposal[]>
+}
+
+/**
+ * The channels of {@link galeShapleyAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { galeShapleyChannels } from 'omai-engine/optim'
+ * Object.keys(galeShapleyChannels) // => ['matched', 'proposals', 'proposal']
+ * ```
+ */
+export const galeShapleyChannels: ChannelTable<GaleShapleyChannels> = {
+  matched: stepChannels.integer('matched pairs'),
+  proposals: stepChannels.integer('proposals made'),
+  proposal: stepChannel(
+    'a proposal: from, to, accepted, and the rejected proposer (-1 none)',
+    valueTypes.record({
+      from: valueTypes.integer(),
+      to: valueTypes.integer(),
+      accepted: valueTypes.flag(),
+      rejected: valueTypes.integer(),
+    }),
+  ),
+}
+
 /**
  * The Gale-Shapley deferred-acceptance algorithm as a traced algorithm: each step, a free proposer who still has
  * receivers to try proposes to the next one on its list, who holds the better of its current partner and the proposer
@@ -407,7 +519,7 @@ export interface GaleShapleyState {
 export function galeShapleyAlgorithm(
   proposerPrefs: readonly (readonly number[])[],
   receiverPrefs: readonly (readonly number[])[],
-): Algorithm<GaleShapleyState> {
+): Algorithm<GaleShapleyState, keyof GaleShapleyChannels> {
   const p = proposerPrefs.length
   const r = receiverPrefs.length
   // rank[receiver][proposer]: position in the receiver's list (Infinity when unacceptable).
@@ -425,8 +537,11 @@ export function galeShapleyAlgorithm(
     name: 'galeShapley',
     config: { proposers: p, receivers: r },
     schema: channels({
-      metrics: { matched: { description: 'matched pairs' }, proposals: { description: 'proposals made' } },
-      messages: { proposal: { description: 'a proposal: from, to, accepted, and the rejected proposer (-1 none)' } },
+      metrics: {
+        matched: { description: galeShapleyChannels.matched.description },
+        proposals: { description: galeShapleyChannels.proposals.description },
+      },
+      messages: { proposal: { description: galeShapleyChannels.proposal.description } },
     }),
     init: () => ({
       proposerMatch: new Int32Array(p).fill(-1),
@@ -468,7 +583,7 @@ export function galeShapleyAlgorithm(
     done: (s) => (free(s) < 0 ? 'converged' : undefined),
     reason: (_s, _t, status) =>
       status === 'converged' ? 'no proposer is left to propose: the matching is stable' : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<GaleShapleyChannels> => ({
       metrics: { matched: s.proposerMatch.reduce((c, j) => c + (j >= 0 ? 1 : 0), 0), proposals: s.proposals },
       ...(s.last === undefined ? {} : { messages: [{ kind: 'proposal', payload: { ...s.last } }] }),
     }),

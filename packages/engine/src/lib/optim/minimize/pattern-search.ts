@@ -7,6 +7,15 @@
 import { OmaiError } from '../../base/index.ts'
 import { metricFunction } from '../../numerics/geometry/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../../trace/index.ts'
 import { type BoundArrays, boundArrays } from './_bounds.ts'
 import {
   configOf,
@@ -60,6 +69,37 @@ export interface HookeJeevesState extends VectorState {
   readonly move: 'initial' | 'pattern' | 'explore' | 'shrink'
 }
 
+/** One record of the `move` channel. */
+export type PatternMove = { readonly move: string }
+
+/** What {@link hookeJeevesAlgorithm} writes. */
+export interface HookeJeevesChannels {
+  readonly loss: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly stepSize: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly move: Stepped<readonly PatternMove[]>
+}
+
+/**
+ * The channels of {@link hookeJeevesAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { hookeJeevesChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(hookeJeevesChannels) // => ['loss', 'step', 'nfev', 'stepSize', 'x', 'move']
+ * ```
+ */
+export const hookeJeevesChannels: ChannelTable<HookeJeevesChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  stepSize: stepChannels.real('largest coordinate step'),
+  x: stepChannels.float64('current iterate', 'n'),
+  move: stepChannel('pattern, explore or shrink', valueTypes.record({ move: valueTypes.text() })),
+}
+
 /**
  * The Hooke-Jeeves direct search (1961) as a traced algorithm: an exploratory move tries +-step along each coordinate,
  * keeping improvements; a pattern move then jumps from the new point along the direction of progress and explores
@@ -82,7 +122,7 @@ export function hookeJeevesAlgorithm(
   f: Objective,
   x0: Parameters,
   options: HookeJeevesOptions = {},
-): Algorithm<HookeJeevesState> {
+): Algorithm<HookeJeevesState, keyof HookeJeevesChannels> {
   const obj = flatObjective(f, x0)
   const n = obj.n
   if (n === 0) throw new OmaiError('value', 'hookeJeeves: no parameters')
@@ -132,8 +172,8 @@ export function hookeJeevesAlgorithm(
     config: configOf({ step: step0, stepTol, shrink, maxEvaluations: maxfun }),
     schema: vectorSchema({
       gradient: false,
-      metrics: { stepSize: { description: 'largest coordinate step', quantity: 'step' } },
-      messages: { move: { description: 'pattern, explore or shrink' } },
+      metrics: { stepSize: { description: hookeJeevesChannels.stepSize.description, quantity: 'step' } },
+      messages: { move: { description: hookeJeevesChannels.move.description } },
     }),
     init: () => {
       const x = Float64Array.from(obj.x0)
@@ -235,6 +275,32 @@ export interface CompassSearchState extends VectorState {
   readonly first: number
 }
 
+/** What {@link compassSearchAlgorithm} writes. */
+export interface CompassSearchChannels {
+  readonly loss: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly mesh: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link compassSearchAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { compassSearchChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(compassSearchChannels) // => ['loss', 'step', 'nfev', 'mesh', 'x']
+ * ```
+ */
+export const compassSearchChannels: ChannelTable<CompassSearchChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  mesh: stepChannels.real('mesh size'),
+  x: stepChannels.float64('current iterate', 'n'),
+}
+
 /**
  * Compass search, the simplest generalised pattern search (Kolda, Lewis and Torczon 2003), as a traced algorithm:
  * each step polls the mesh points x + mesh d over a positive spanning set of directions, moves to an improving point
@@ -258,7 +324,7 @@ export function compassSearchAlgorithm(
   f: Objective,
   x0: Parameters,
   options: CompassSearchOptions = {},
-): Algorithm<CompassSearchState> {
+): Algorithm<CompassSearchState, keyof CompassSearchChannels> {
   const obj = flatObjective(f, x0)
   const n = obj.n
   if (n === 0) throw new OmaiError('value', 'compassSearch: no parameters')
@@ -296,7 +362,7 @@ export function compassSearchAlgorithm(
     }),
     schema: vectorSchema({
       gradient: false,
-      metrics: { mesh: { description: 'mesh size' } },
+      metrics: { mesh: { description: compassSearchChannels.mesh.description } },
     }),
     init: () => {
       const x = Float64Array.from(obj.x0)

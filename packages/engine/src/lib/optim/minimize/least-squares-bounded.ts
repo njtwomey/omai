@@ -7,6 +7,7 @@
 import { OmaiError } from '../../base/index.ts'
 import { daxpy, ddot, dnrm2, dscal } from '../../numerics/linalg/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
 import { jtv, jv, lstsqSvd, robustCost, runLeastSquares, scaleForLoss } from './_least-squares.ts'
 import { configOf, observeVector, vectorDone, vectorReason, vectorSchema } from './_shared.ts'
 import type { LeastSquaresOptions, LeastSquaresResult, LeastSquaresState, RobustLoss } from './least-squares.ts'
@@ -143,6 +144,42 @@ const columnScaleInv = (J: Float64Array, m: number, n: number, old?: Float64Arra
   return out
 }
 
+/** What {@link dogboxAlgorithm} writes. */
+export interface DogboxChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly cost: RealSteps
+  readonly delta: RealSteps
+  readonly ratio: RealSteps
+  readonly projectedGradNorm: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link dogboxAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { dogboxChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(dogboxChannels).length // => 10
+ * ```
+ */
+export const dogboxChannels: ChannelTable<DogboxChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  cost: stepChannels.real('the (robust) cost', 'lower'),
+  delta: stepChannels.real('rectangular trust radius'),
+  ratio: stepChannels.real('actual over predicted reduction'),
+  projectedGradNorm: stepChannels.real('infinity norm of the gradient on the free variables', 'lower'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+}
+
 /**
  * The dogbox method for bounded nonlinear least squares as a traced algorithm, a port of scipy's least_squares with
  * method 'dogbox' (Voglis and Lagaris): variables at a bound whose gradient points out of the box are frozen, and a
@@ -169,7 +206,7 @@ export function dogboxAlgorithm(
   r: ResidualFunction,
   x0: Parameters,
   options: DogboxOptions = {},
-): Algorithm<DogboxState> {
+): Algorithm<DogboxState, keyof DogboxChannels> {
   return dogboxOn(flatResiduals(r, x0), options)
 }
 
@@ -205,11 +242,11 @@ function dogboxOn(res: FlatResiduals, options: DogboxOptions): Algorithm<DogboxS
     config: configOf({ ...options, ftol, xtol, gradTol: gtol, maxEvaluations: maxfev }),
     schema: vectorSchema({
       metrics: {
-        cost: { description: 'the (robust) cost', direction: 'lower', quantity: 'objective' },
-        delta: { description: 'rectangular trust radius' },
-        ratio: { description: 'actual over predicted reduction' },
+        cost: { description: dogboxChannels.cost.description, direction: 'lower', quantity: 'objective' },
+        delta: { description: dogboxChannels.delta.description },
+        ratio: { description: dogboxChannels.ratio.description },
         projectedGradNorm: {
-          description: 'infinity norm of the gradient on the free variables',
+          description: dogboxChannels.projectedGradNorm.description,
           direction: 'lower',
           quantity: 'stationarity',
         },

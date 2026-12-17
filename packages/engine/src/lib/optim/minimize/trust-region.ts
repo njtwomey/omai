@@ -8,6 +8,13 @@ import { type Json, OmaiError } from '../../base/index.ts'
 import { daxpy, dgemv, dnrm2 } from '../../numerics/linalg/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import {
+  type ChannelTable,
+  type CountSteps,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+} from '../../trace/index.ts'
+import {
   configOf,
   observeVector,
   runVector,
@@ -113,6 +120,40 @@ export interface TrustRegionState extends VectorState {
   readonly subproblemIterations: number
 }
 
+/** What {@link trustRegionAlgorithm} and {@link trustRegionOn} write. */
+export interface TrustRegionChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly radius: RealSteps
+  readonly rho: RealSteps
+  readonly subproblemIterations: CountSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link trustRegionAlgorithm} and {@link trustRegionOn}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { trustRegionChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(trustRegionChannels).length // => 9
+ * ```
+ */
+export const trustRegionChannels: ChannelTable<TrustRegionChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  radius: stepChannels.real('trust radius'),
+  rho: stepChannels.real('actual over predicted reduction of the last step'),
+  subproblemIterations: stepChannels.integer('iterations of the last subproblem solve'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+}
+
 /**
  * The trust-region method as a traced algorithm (scipy's _minimize_trust_region): solve the subproblem, compare the
  * actual and predicted reductions, shrink the radius by 4 when the ratio is below 1/4, double it (to the maximum) when
@@ -139,7 +180,7 @@ export function trustRegionAlgorithm<H>(
   x0: Parameters,
   model: HessianModel<H>,
   options: TrustRegionOptions = {},
-): Algorithm<TrustRegionState> {
+): Algorithm<TrustRegionState, keyof TrustRegionChannels> {
   const obj = flatObjective(f, x0)
   return trustRegionOn(obj, model, options)
 }
@@ -165,7 +206,7 @@ export function trustRegionOn<H>(
   obj: FlatObjective,
   model: HessianModel<H>,
   options: TrustRegionOptions = {},
-): Algorithm<TrustRegionState> {
+): Algorithm<TrustRegionState, keyof TrustRegionChannels> {
   const subproblem = options.subproblem ?? steihaugStep()
   const radius0 = options.initialRadius ?? 1
   const maxRadius = options.maxRadius ?? 1000
@@ -195,9 +236,9 @@ export function trustRegionOn<H>(
     },
     schema: vectorSchema({
       metrics: {
-        radius: { description: 'trust radius' },
-        rho: { description: 'actual over predicted reduction of the last step' },
-        subproblemIterations: { description: 'iterations of the last subproblem solve' },
+        radius: { description: trustRegionChannels.radius.description },
+        rho: { description: trustRegionChannels.rho.description },
+        subproblemIterations: { description: trustRegionChannels.subproblemIterations.description },
       },
       messages: { step: { description: 'whether the last step was accepted and hit the boundary' } },
     }),

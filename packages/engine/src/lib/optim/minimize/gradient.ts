@@ -9,6 +9,15 @@ import { daxpy, ddot, dnrm2, dscal, idamax } from '../../numerics/linalg/index.t
 import { permutation } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../../trace/index.ts'
 import { rethrowUnless } from '../_catch.ts'
 import { defaultGradTol } from '../_knobs.ts'
 import { backtracking, type LineSearch, type LineSearchResult, lineFunction } from '../line-search.ts'
@@ -56,6 +65,56 @@ export interface GradientDescentState extends VectorState {
   readonly lineSearch?: LineSearchResult
 }
 
+/** One record of the `lineSearch` channel. */
+export type LineSearchRecord = {
+  readonly alpha: number | null
+  readonly success: boolean
+  readonly evaluations: number
+  readonly message: string
+  readonly trials: readonly (readonly (number | null)[])[]
+}
+
+/** What {@link gradientDescentAlgorithm} writes. */
+export interface GradientDescentChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly alpha: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+  readonly lineSearch: Stepped<readonly LineSearchRecord[]>
+}
+
+/**
+ * The channels of {@link gradientDescentAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gradientDescentChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(gradientDescentChannels).length // => 8
+ * ```
+ */
+export const gradientDescentChannels: ChannelTable<GradientDescentChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  alpha: stepChannels.real('step size'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+  lineSearch: stepChannel(
+    'the line search of the step: accepted step, evaluations and trial points',
+    valueTypes.record({
+      alpha: valueTypes.nullable(valueTypes.real()),
+      success: valueTypes.flag(),
+      evaluations: valueTypes.integer(),
+      message: valueTypes.text(),
+      trials: valueTypes.list(valueTypes.list(valueTypes.nullable(valueTypes.real()))),
+    }),
+  ),
+}
+
 /**
  * Gradient descent as a traced algorithm: x <- x - alpha g with alpha from a line search, a fixed learning rate or the
  * Barzilai-Borwein rules. Records the objective, gradient norm, step and line-search trials.
@@ -77,7 +136,7 @@ export function gradientDescentAlgorithm(
   f: Objective,
   x0: Parameters,
   options: GradientDescentOptions = {},
-): Algorithm<GradientDescentState> {
+): Algorithm<GradientDescentState, keyof GradientDescentChannels> {
   return gradientDescentOn(flatObjective(f, x0), options)
 }
 
@@ -90,7 +149,7 @@ function gradientDescentOn(obj: FlatObjective, options: GradientDescentOptions):
     name: 'gradientDescent',
     config: configOf({ ...options, gradTol: gtol }),
     schema: vectorSchema({
-      metrics: { alpha: { description: 'step size', quantity: 'step' } },
+      metrics: { alpha: { description: gradientDescentChannels.alpha.description, quantity: 'step' } },
       messages: LINE_SEARCH_CHANNEL,
     }),
     init: () => {
@@ -241,6 +300,47 @@ function betaOf(kind: ConjugateGradientBeta, g: Float64Array, gNew: Float64Array
   }
 }
 
+/** What {@link conjugateGradientAlgorithm} writes. */
+export interface ConjugateGradientChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly beta: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+  readonly lineSearch: Stepped<readonly LineSearchRecord[]>
+}
+
+/**
+ * The channels of {@link conjugateGradientAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { conjugateGradientChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(conjugateGradientChannels).length // => 8
+ * ```
+ */
+export const conjugateGradientChannels: ChannelTable<ConjugateGradientChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  beta: stepChannels.real('conjugacy coefficient of the last direction'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+  lineSearch: stepChannel(
+    'the line search of the step: accepted step, evaluations and trial points',
+    valueTypes.record({
+      alpha: valueTypes.nullable(valueTypes.real()),
+      success: valueTypes.flag(),
+      evaluations: valueTypes.integer(),
+      message: valueTypes.text(),
+      trials: valueTypes.list(valueTypes.list(valueTypes.nullable(valueTypes.real()))),
+    }),
+  ),
+}
+
 /**
  * Nonlinear conjugate gradients as a traced algorithm, a port of scipy's CG (Polak-Ribiere+ with the Wolfe line search
  * and its descent condition) with the Fletcher-Reeves, Hestenes-Stiefel, Dai-Yuan and Hager-Zhang updates as options.
@@ -262,7 +362,7 @@ export function conjugateGradientAlgorithm(
   f: Objective,
   x0: Parameters,
   options: ConjugateGradientOptions = {},
-): Algorithm<ConjugateGradientState> {
+): Algorithm<ConjugateGradientState, keyof ConjugateGradientChannels> {
   return conjugateGradientOn(flatObjective(f, x0), options)
 }
 
@@ -276,7 +376,7 @@ function conjugateGradientOn(obj: FlatObjective, options: ConjugateGradientOptio
     name: 'conjugateGradient',
     config: configOf({ ...options, gradTol: gtol }),
     schema: vectorSchema({
-      metrics: { beta: { description: 'conjugacy coefficient of the last direction' } },
+      metrics: { beta: { description: conjugateGradientChannels.beta.description } },
       messages: LINE_SEARCH_CHANNEL,
     }),
     init: () => {
@@ -408,6 +508,36 @@ export interface CoordinateDescentState extends VectorState {
   readonly maxChange: number
 }
 
+/** What {@link coordinateDescentAlgorithm} writes. */
+export interface CoordinateDescentChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly maxChange: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link coordinateDescentAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { coordinateDescentChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(coordinateDescentChannels).length // => 7
+ * ```
+ */
+export const coordinateDescentChannels: ChannelTable<CoordinateDescentChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  maxChange: stepChannels.real('largest coordinate change in the sweep'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+}
+
 /**
  * Coordinate descent as a traced algorithm: each step is a sweep that updates the coordinates one at a time (cyclic,
  * random or greedy order) by exact one-dimensional minimisation, a coordinate Newton step or a gradient step. Random
@@ -430,7 +560,7 @@ export function coordinateDescentAlgorithm(
   f: Objective,
   x0: Parameters,
   options: CoordinateDescentOptions = {},
-): Algorithm<CoordinateDescentState> {
+): Algorithm<CoordinateDescentState, keyof CoordinateDescentChannels> {
   return coordinateDescentOn(flatObjective(f, x0), options)
 }
 
@@ -447,7 +577,7 @@ function coordinateDescentOn(obj: FlatObjective, options: CoordinateDescentOptio
     name: 'coordinateDescent',
     config: configOf({ ...options, gradTol: gtol, ftol }),
     schema: vectorSchema({
-      metrics: { maxChange: { description: 'largest coordinate change in the sweep', quantity: 'change' } },
+      metrics: { maxChange: { description: coordinateDescentChannels.maxChange.description, quantity: 'change' } },
     }),
     init: () => {
       const { value, grad } = obj.valueAndGrad(obj.x0)

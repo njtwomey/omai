@@ -13,7 +13,15 @@ import { OmaiError } from '../base/index.ts'
 import { daxpy, dnrm2 } from '../numerics/linalg/index.ts'
 import { type Key, subsample } from '../random/index.ts'
 import { asTensor, primalOf, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { sgd } from './first-order.ts'
 import { observeVector, type VectorState, vectorDone, vectorReason, vectorSchema } from './minimize/_shared.ts'
 import { flatObjective, infNorm, type Parameters } from './minimize/objective.ts'
@@ -61,6 +69,36 @@ export interface GradientState extends VectorState {
   readonly opt: unknown
 }
 
+/** What {@link gradientAlgorithm} writes. */
+export interface GradientChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly lr: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link gradientAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gradientChannels } from 'omai-engine/optim'
+ * Object.keys(gradientChannels) // => ['loss', 'gradNorm', 'step', 'nfev', 'lr', 'x', 'grad']
+ * ```
+ */
+export const gradientChannels: ChannelTable<GradientChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  lr: stepChannels.real('learning rate of the last step'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+}
+
 /**
  * Minimise an objective by an optimiser stepping at a scheduled rate, over the whole set or over a batch drawn afresh
  * at every step. The state is coherent at every step: `value` and `grad` are the objective and gradient at `x` over the
@@ -86,7 +124,7 @@ export function gradientAlgorithm(
   objective: BatchObjective,
   x0: Parameters,
   options: GradientOptions = {},
-): Algorithm<GradientState> {
+): Algorithm<GradientState, keyof GradientChannels> {
   const peak = options.learningRate ?? 1e-2
   const schedule: LearningRateSchedule = (options.schedule ?? constantSchedule)(peak)
   const make = options.optimiser ?? ((learningRate) => sgd({ learningRate }))
@@ -129,7 +167,7 @@ export function gradientAlgorithm(
       batch,
       gradTol: gtol,
     } as Json,
-    schema: vectorSchema({ metrics: { lr: { description: 'learning rate of the last step' } } }),
+    schema: vectorSchema({ metrics: { lr: { description: gradientChannels.lr.description } } }),
     init: (k) => {
       const { value, grad } = evaluate(full.x0, k)
       const { evals, ...stop } = stopped(full.x0, grad, 0)

@@ -9,6 +9,7 @@ import { metricFunction } from '../../numerics/geometry/index.ts'
 import { Generator, halton, latinHypercube } from '../../random/index.ts'
 import { fromStorage, toFlat, type Value } from '../../tensor/index.ts'
 import type { Algorithm, StepContext } from '../../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
 import { asPairs, clipInto, constraintValues, finiteBounds } from './_bounds.ts'
 import { defaultLocal } from './_local.ts'
 import {
@@ -132,6 +133,36 @@ function stats(energies: Float64Array): { mean: number; std: number } {
   return { mean, std: Math.sqrt(v / energies.length) }
 }
 
+/** What {@link differentialEvolutionAlgorithm} writes. */
+export interface DifferentialEvolutionChannels {
+  readonly loss: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly convergence: RealSteps
+  readonly meanEnergy: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly population: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link differentialEvolutionAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { differentialEvolutionChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(differentialEvolutionChannels).length // => 7
+ * ```
+ */
+export const differentialEvolutionChannels: ChannelTable<DifferentialEvolutionChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  convergence: stepChannels.real('std / |mean| of the population energies'),
+  meanEnergy: stepChannels.real('mean objective of the population'),
+  x: stepChannels.float64('current iterate', 'n'),
+  population: stepChannels.float64('the population, scaled to the bounds', 'members', 'n'),
+}
+
 /**
  * Differential evolution (Storn and Price 1997) as a traced algorithm, following scipy.optimize.differential_evolution:
  * a population in the unit cube scaled to the bounds, the twelve mutation strategies with binomial or exponential
@@ -154,7 +185,7 @@ export function differentialEvolutionAlgorithm(
   f: Objective,
   x0: Parameters,
   options: DifferentialEvolutionOptions,
-): Algorithm<DifferentialEvolutionState> {
+): Algorithm<DifferentialEvolutionState, keyof DifferentialEvolutionChannels> {
   const obj = flatObjective(f, x0)
   const n = obj.n
   if (n === 0) throw new OmaiError('value', 'differentialEvolution: no parameters')
@@ -323,11 +354,15 @@ export function differentialEvolutionAlgorithm(
     schema: vectorSchema({
       gradient: false,
       metrics: {
-        convergence: { description: 'std / |mean| of the population energies' },
-        meanEnergy: { description: 'mean objective of the population' },
+        convergence: { description: differentialEvolutionChannels.convergence.description },
+        meanEnergy: { description: differentialEvolutionChannels.meanEnergy.description },
       },
       tensors: {
-        population: { role: 'state', description: 'the population, scaled to the bounds', shape: ['members', 'n'] },
+        population: {
+          role: 'state',
+          description: differentialEvolutionChannels.population.description,
+          shape: ['members', 'n'],
+        },
       },
     }),
     init: (key) => {

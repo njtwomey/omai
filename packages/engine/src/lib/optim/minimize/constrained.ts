@@ -7,6 +7,7 @@
 import { daxpy, ddot, dnrm2 } from '../../numerics/linalg/index.ts'
 import { concat, reshape, type Value } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
 import {
   configOf,
   observeVector,
@@ -131,6 +132,38 @@ export interface ProjectedGradientState extends VectorState {
   readonly projectedGradNorm: number
 }
 
+/** What {@link projectedGradientAlgorithm} writes. */
+export interface ProjectedGradientChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly projectedGradNorm: RealSteps
+  readonly lambda: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link projectedGradientAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { projectedGradientChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(projectedGradientChannels).length // => 8
+ * ```
+ */
+export const projectedGradientChannels: ChannelTable<ProjectedGradientChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  projectedGradNorm: stepChannels.real('infinity norm of P(x - g) - x', 'lower'),
+  lambda: stepChannels.real('spectral step length'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+}
+
 /**
  * The projected gradient method as a traced algorithm: steps along P(x - lambda g) - x with the spectral
  * (Barzilai-Borwein) step and Grippo-Lampariello-Lucidi nonmonotone line search (SPG2), Armijo backtracking along the
@@ -155,7 +188,7 @@ export function projectedGradientAlgorithm(
   f: Objective,
   x0: Parameters,
   options: ProjectedGradientOptions = {},
-): Algorithm<ProjectedGradientState> {
+): Algorithm<ProjectedGradientState, keyof ProjectedGradientChannels> {
   return projectedGradientOn(flatObjective(f, x0), options)
 }
 
@@ -175,11 +208,11 @@ function projectedGradientOn(obj: FlatObjective, options: ProjectedGradientOptio
     schema: vectorSchema({
       metrics: {
         projectedGradNorm: {
-          description: 'infinity norm of P(x - g) - x',
+          description: projectedGradientChannels.projectedGradNorm.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
-        lambda: { description: 'spectral step length' },
+        lambda: { description: projectedGradientChannels.lambda.description },
       },
     }),
     init: () => {

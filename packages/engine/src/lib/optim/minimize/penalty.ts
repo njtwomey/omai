@@ -23,6 +23,13 @@ import {
 } from '../../tensor/index.ts'
 import type { Algorithm, StepContext } from '../../trace/index.ts'
 import {
+  type ChannelTable,
+  type CountSteps,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+} from '../../trace/index.ts'
+import {
   configOf,
   observeVector,
   runVector,
@@ -108,11 +115,45 @@ export interface PenaltyOptions extends VectorMethodOptions {
   readonly inner?: InnerMethod
 }
 
+/** What {@link penaltyMethodAlgorithm}, {@link barrierMethodAlgorithm} and {@link augmentedLagrangianAlgorithm} write. */
+export interface OuterChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly mu: RealSteps
+  readonly violation: RealSteps
+  readonly innerSteps: CountSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link penaltyMethodAlgorithm}, {@link barrierMethodAlgorithm} and {@link augmentedLagrangianAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { outerChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(outerChannels).length // => 9
+ * ```
+ */
+export const outerChannels: ChannelTable<OuterChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  mu: stepChannels.real('penalty or barrier parameter'),
+  violation: stepChannels.real('largest constraint violation (barrier: duality-gap bound)'),
+  innerSteps: stepChannels.integer('iterations of the inner solve'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+}
+
 const OUTER_SCHEMA = vectorSchema({
   metrics: {
-    mu: { description: 'penalty or barrier parameter' },
-    violation: { description: 'largest constraint violation (barrier: duality-gap bound)' },
-    innerSteps: { description: 'iterations of the inner solve' },
+    mu: { description: outerChannels.mu.description },
+    violation: { description: outerChannels.violation.description },
+    innerSteps: { description: outerChannels.innerSteps.description },
   },
 })
 
@@ -140,7 +181,7 @@ export function penaltyMethodAlgorithm(
   f: Objective,
   x0: Parameters,
   options: PenaltyOptions = {},
-): Algorithm<OuterState> {
+): Algorithm<OuterState, keyof OuterChannels> {
   const obj = flatObjective(f, x0)
   const cs = constraintSet(options.constraints ?? [], x0)
   const growth = options.growth ?? 10
@@ -275,7 +316,7 @@ export function barrierMethodAlgorithm(
   f: Objective,
   x0: Parameters,
   options: BarrierOptions = {},
-): Algorithm<OuterState> {
+): Algorithm<OuterState, keyof OuterChannels> {
   const obj = flatObjective(f, x0)
   const constraints = options.constraints ?? []
   if (constraints.some((c) => c.type !== 'ineq'))
@@ -396,7 +437,7 @@ export function augmentedLagrangianAlgorithm(
   f: Objective,
   x0: Parameters,
   options: PenaltyOptions = {},
-): Algorithm<OuterState> {
+): Algorithm<OuterState, keyof OuterChannels> {
   const obj = flatObjective(f, x0)
   const cs = constraintSet(options.constraints ?? [], x0)
   const growth = options.growth ?? 10

@@ -7,7 +7,19 @@
 import { OmaiError } from '../base/index.ts'
 import { cholesky, choSolve, ddot, dnrm2, eigvalsh } from '../numerics/linalg/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm, runStatusOf } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  type RunStatus,
+  runAlgorithm,
+  runStatusOf,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { rethrowUnless } from './_catch.ts'
 import {
   type Dense,
@@ -269,6 +281,34 @@ export interface ConicOptions extends Partial<Omit<RunOptions, 'maxSteps' | 'sta
   readonly maxIterations?: number
 }
 
+/** What {@link conicBarrierAlgorithm} writes. */
+export interface ConicBarrierChannels {
+  readonly phase: RealSteps
+  readonly objective: RealSteps
+  readonly gap: RealSteps
+  readonly t: RealSteps
+  readonly newtonSteps: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link conicBarrierAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { conicBarrierChannels } from 'omai-engine/optim'
+ * Object.keys(conicBarrierChannels) // => ['phase', 'objective', 'gap', 't', 'newtonSteps', 'x']
+ * ```
+ */
+export const conicBarrierChannels: ChannelTable<ConicBarrierChannels> = {
+  phase: stepChannels.real('1 while finding a strictly feasible point, 2 while minimising'),
+  objective: stepChannels.real('c^T x', 'lower'),
+  gap: stepChannels.real('duality gap bound: barrier parameter / t', 'lower'),
+  t: stepChannels.real('barrier weight'),
+  newtonSteps: stepChannels.real('Newton steps in the last centring'),
+  x: stepChannels.float64('current point', 'n'),
+}
+
 /**
  * The barrier method for conic programs (Boyd and Vandenberghe, chapter 11) as a traced algorithm: each step centres
  * (Newton's method with equality constraints and a backtracking line search that stays inside the cones) on
@@ -293,7 +333,10 @@ export interface ConicOptions extends Partial<Omit<RunOptions, 'maxSteps' | 'sta
  * Array.from(s.x, (v) => Math.round(v * 1e6) / 1e6) // => [-0.707107, -0.707107]
  * ```
  */
-export function conicBarrierAlgorithm(problem: ConicProgram, options: ConicOptions = {}): Algorithm<ConicState> {
+export function conicBarrierAlgorithm(
+  problem: ConicProgram,
+  options: ConicOptions = {},
+): Algorithm<ConicState, keyof ConicBarrierChannels> {
   const blocks = blocksOf(problem)
   const tol = options.tol ?? 1e-9
   const mu = options.mu ?? 10
@@ -375,13 +418,17 @@ export function conicBarrierAlgorithm(problem: ConicProgram, options: ConicOptio
     config: { tol, mu, t0 },
     schema: channels({
       metrics: {
-        phase: { description: '1 while finding a strictly feasible point, 2 while minimising' },
-        objective: { description: 'c^T x', direction: 'lower', quantity: 'objective' },
-        gap: { description: 'duality gap bound: barrier parameter / t', direction: 'lower', quantity: 'stationarity' },
-        t: { description: 'barrier weight' },
-        newtonSteps: { description: 'Newton steps in the last centring' },
+        phase: { description: conicBarrierChannels.phase.description },
+        objective: {
+          description: conicBarrierChannels.objective.description,
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        gap: { description: conicBarrierChannels.gap.description, direction: 'lower', quantity: 'stationarity' },
+        t: { description: conicBarrierChannels.t.description },
+        newtonSteps: { description: conicBarrierChannels.newtonSteps.description },
       },
-      tensors: { x: { role: 'param', description: 'current point', shape: ['n'] } },
+      tensors: { x: { role: 'param', description: conicBarrierChannels.x.description, shape: ['n'] } },
     }),
     init: () => {
       const x = x0
@@ -447,7 +494,7 @@ export function conicBarrierAlgorithm(problem: ConicProgram, options: ConicOptio
     },
     done: (s) => (s.status === 'running' ? undefined : runStatusOf(s.status)),
     reason: (s) => (s.status === 'running' ? undefined : programmingReason(s.status)),
-    observe: (s) => ({
+    observe: (s): ObservationOf<ConicBarrierChannels> => ({
       metrics: {
         phase: s.phase,
         objective: s.objective,

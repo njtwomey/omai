@@ -17,6 +17,15 @@ import {
   type Value,
 } from '../../tensor/index.ts'
 import type { Algorithm, MetricChannel } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../../trace/index.ts'
 import { backtracking, type LineSearch, type LineSearchResult } from '../line-search.ts'
 import { jtv, lstsqSvd, robustCost, runLeastSquares, scaleForLoss } from './_least-squares.ts'
 import type { VectorState } from './_shared.ts'
@@ -30,6 +39,7 @@ import {
   vectorReason,
   vectorSchema,
 } from './_shared.ts'
+import type { LineSearchRecord } from './gradient.ts'
 import type { DogboxOptions } from './least-squares-bounded.ts'
 import { trf } from './least-squares-trf.ts'
 import { type LevenbergMarquardtOptions, levenbergMarquardt } from './levenberg-marquardt.ts'
@@ -101,6 +111,47 @@ export interface GaussNewtonState extends LeastSquaresState {
   readonly lineSearch?: LineSearchResult
 }
 
+/** What {@link gaussNewtonAlgorithm} writes. */
+export interface GaussNewtonChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly cost: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+  readonly lineSearch: Stepped<readonly LineSearchRecord[]>
+}
+
+/**
+ * The channels of {@link gaussNewtonAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gaussNewtonChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(gaussNewtonChannels).length // => 8
+ * ```
+ */
+export const gaussNewtonChannels: ChannelTable<GaussNewtonChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  cost: stepChannels.real('half the sum of squared residuals', 'lower'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+  lineSearch: stepChannel(
+    'the line search of the step: accepted step, evaluations and trial points',
+    valueTypes.record({
+      alpha: valueTypes.nullable(valueTypes.real()),
+      success: valueTypes.flag(),
+      evaluations: valueTypes.integer(),
+      message: valueTypes.text(),
+      trials: valueTypes.list(valueTypes.list(valueTypes.nullable(valueTypes.real()))),
+    }),
+  ),
+}
+
 /**
  * The damped Gauss-Newton method as a traced algorithm: each step solves the linearised least-squares problem
  * J p = -f (minimum norm, by the SVD) and searches along p on the cost 0.5 |f|^2 (or a robust cost). Records the cost,
@@ -123,7 +174,7 @@ export function gaussNewtonAlgorithm(
   r: ResidualFunction,
   x0: Parameters,
   options: GaussNewtonOptions = {},
-): Algorithm<GaussNewtonState> {
+): Algorithm<GaussNewtonState, keyof GaussNewtonChannels> {
   return gaussNewtonOn(flatResiduals(r, x0), options)
 }
 

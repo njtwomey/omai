@@ -7,6 +7,15 @@
 import { OmaiError } from '../../base/index.ts'
 import { dasum, daxpy, ddot, dgemv, dnrm2, dpotrf, dpotrs, dscal, dsyev } from '../../numerics/linalg/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../../trace/index.ts'
 import { defaultGradTol } from '../_knobs.ts'
 import { backtracking, type LineSearch, type LineSearchResult, lineFunction } from '../line-search.ts'
 import { wolfe12 } from '../line-search-interval.ts'
@@ -23,6 +32,7 @@ import {
   vectorReason,
   vectorSchema,
 } from './_shared.ts'
+import type { LineSearchRecord } from './gradient.ts'
 import {
   type FlatObjective,
   flatObjective,
@@ -120,6 +130,47 @@ function newtonDirection(
   return { p: dscal(-1, dpotrs(factor, g, n)), tau }
 }
 
+/** What {@link newtonAlgorithm} writes. */
+export interface NewtonChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly tau: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+  readonly lineSearch: Stepped<readonly LineSearchRecord[]>
+}
+
+/**
+ * The channels of {@link newtonAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { newtonChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(newtonChannels) // => ['loss', 'gradNorm', 'step', 'nfev', 'tau', 'x', 'grad', 'lineSearch']
+ * ```
+ */
+export const newtonChannels: ChannelTable<NewtonChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  tau: stepChannels.real('multiple of the identity added to the Hessian'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+  lineSearch: stepChannel(
+    'the line search of the step: accepted step, evaluations and trial points',
+    valueTypes.record({
+      alpha: valueTypes.nullable(valueTypes.real()),
+      success: valueTypes.flag(),
+      evaluations: valueTypes.integer(),
+      message: valueTypes.text(),
+      trials: valueTypes.list(valueTypes.list(valueTypes.nullable(valueTypes.real()))),
+    }),
+  ),
+}
+
 /**
  * Newton's method with a modified Hessian and a line search, as a traced algorithm: each step solves
  * (H + tau I) p = -g with the smallest shift that makes the Cholesky factorisation succeed (or floors the eigenvalues),
@@ -138,7 +189,11 @@ function newtonDirection(
  * newtonAlgorithm((x: Value) => sum(square(x)), [1, 2]).name // => 'newton'
  * ```
  */
-export function newtonAlgorithm(f: Objective, x0: Parameters, options: NewtonOptions = {}): Algorithm<NewtonState> {
+export function newtonAlgorithm(
+  f: Objective,
+  x0: Parameters,
+  options: NewtonOptions = {},
+): Algorithm<NewtonState, keyof NewtonChannels> {
   return newtonOn(flatObjective(f, x0), options)
 }
 
@@ -150,7 +205,7 @@ function newtonOn(obj: FlatObjective, options: NewtonOptions): Algorithm<NewtonS
     name: 'newton',
     config: configOf({ ...options, gradTol: gtol }),
     schema: vectorSchema({
-      metrics: { tau: { description: 'multiple of the identity added to the Hessian' } },
+      metrics: { tau: { description: newtonChannels.tau.description } },
       messages: LINE_SEARCH_CHANNEL,
     }),
     init: () => {
@@ -276,6 +331,49 @@ export interface NewtonCgState extends VectorState {
   readonly lineSearch?: LineSearchResult
 }
 
+/** What {@link newtonCgAlgorithm} writes. */
+export interface NewtonCgChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly update: RealSteps
+  readonly cgIterations: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+  readonly lineSearch: Stepped<readonly LineSearchRecord[]>
+}
+
+/**
+ * The channels of {@link newtonCgAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { newtonCgChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(newtonCgChannels).length // => 9
+ * ```
+ */
+export const newtonCgChannels: ChannelTable<NewtonCgChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  update: stepChannels.real('L1 norm of the last update'),
+  cgIterations: stepChannels.real('conjugate gradient iterations of the last step'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+  lineSearch: stepChannel(
+    'the line search of the step: accepted step, evaluations and trial points',
+    valueTypes.record({
+      alpha: valueTypes.nullable(valueTypes.real()),
+      success: valueTypes.flag(),
+      evaluations: valueTypes.integer(),
+      message: valueTypes.text(),
+      trials: valueTypes.list(valueTypes.list(valueTypes.nullable(valueTypes.real()))),
+    }),
+  ),
+}
+
 /**
  * Newton-CG (truncated Newton) as a traced algorithm, a port of scipy's: each step solves H p = -g approximately by
  * conjugate gradients on Hessian-vector products (stopping at |r|_1 <= min(0.5, sqrt|g|_1) |g|_1, or at negative
@@ -298,7 +396,7 @@ export function newtonCgAlgorithm(
   f: Objective,
   x0: Parameters,
   options: NewtonCgOptions = {},
-): Algorithm<NewtonCgState> {
+): Algorithm<NewtonCgState, keyof NewtonCgChannels> {
   return newtonCgOn(flatObjective(f, x0), options)
 }
 
@@ -315,8 +413,8 @@ function newtonCgOn(obj: FlatObjective, options: NewtonCgOptions): Algorithm<New
     config: configOf({ ...options, xtol: xtolEach }),
     schema: vectorSchema({
       metrics: {
-        update: { description: 'L1 norm of the last update', quantity: 'change' },
-        cgIterations: { description: 'conjugate gradient iterations of the last step' },
+        update: { description: newtonCgChannels.update.description, quantity: 'change' },
+        cgIterations: { description: newtonCgChannels.cgIterations.description },
       },
       messages: LINE_SEARCH_CHANNEL,
     }),

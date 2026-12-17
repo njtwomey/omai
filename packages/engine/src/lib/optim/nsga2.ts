@@ -7,7 +7,19 @@
 import { OmaiError } from '../base/index.ts'
 import { Generator, type Key, latinHypercube } from '../random/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  type RunStatus,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { crowdingRows, dominatesRow, hv, sortRows } from './_pareto.ts'
 import { type BoundArrays, finiteBounds } from './minimize/_bounds.ts'
 import { configOf } from './minimize/_shared.ts'
@@ -257,6 +269,32 @@ function constrainedDominates(a: Individual, b: Individual): boolean {
   return dominatesRow(a.f, b.f)
 }
 
+/** What {@link nsga2Algorithm} writes. */
+export interface Nsga2Channels {
+  readonly frontSize: CountSteps
+  readonly hypervolume: RealSteps
+  readonly feasible: RealSteps
+  readonly objectives: TensorSteps<'float64'>
+  readonly population: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link nsga2Algorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { nsga2Channels } from 'omai-engine/optim'
+ * Object.keys(nsga2Channels) // => ['frontSize', 'hypervolume', 'feasible', 'objectives', 'population']
+ * ```
+ */
+export const nsga2Channels: ChannelTable<Nsga2Channels> = {
+  frontSize: stepChannels.integer('members of the first front'),
+  hypervolume: stepChannels.real('hypervolume of the first front from the reference point', 'higher'),
+  feasible: stepChannels.real('feasible members'),
+  objectives: stepChannels.float64('objective vectors of the population [N, m]', 'population', 'objectives'),
+  population: stepChannels.float64('variables of the population [N, n]', 'population', 'n'),
+}
+
 /**
  * NSGA-II (Deb, Pratap, Agarwal and Meyarivan 2002) as a traced algorithm: binary tournaments by rank and crowding
  * distance, simulated binary crossover and polynomial mutation, then elitist survival of the best N of parents and
@@ -278,7 +316,11 @@ function constrainedDominates(a: Individual, b: Individual): boolean {
  * nsga2Algorithm(f, [0], { bounds: [[-5, 5]] }).name // => 'nsga2'
  * ```
  */
-export function nsga2Algorithm(f: VectorObjective, x0: Parameters, options: Nsga2Options): Algorithm<Nsga2State> {
+export function nsga2Algorithm(
+  f: VectorObjective,
+  x0: Parameters,
+  options: Nsga2Options,
+): Algorithm<Nsga2State, keyof Nsga2Channels> {
   const shape = flatObjective(() => fromStorage(new Float64Array([0]), [], 'float64'), x0)
   const n = shape.n
   if (n === 0) throw new OmaiError('value', 'nsga2: no parameters')
@@ -305,17 +347,17 @@ export function nsga2Algorithm(f: VectorObjective, x0: Parameters, options: Nsga
     }),
     schema: channels({
       metrics: {
-        frontSize: { description: 'members of the first front' },
-        hypervolume: { description: 'hypervolume of the first front from the reference point', direction: 'higher' },
-        feasible: { description: 'feasible members' },
+        frontSize: { description: nsga2Channels.frontSize.description },
+        hypervolume: { description: nsga2Channels.hypervolume.description, direction: 'higher' },
+        feasible: { description: nsga2Channels.feasible.description },
       },
       tensors: {
         objectives: {
           role: 'state',
-          description: 'objective vectors of the population [N, m]',
+          description: nsga2Channels.objectives.description,
           shape: ['population', 'objectives'],
         },
-        population: { role: 'param', description: 'variables of the population [N, n]', shape: ['population', 'n'] },
+        population: { role: 'param', description: nsga2Channels.population.description, shape: ['population', 'n'] },
       },
     }),
     init: (key) => {
@@ -364,7 +406,7 @@ export function nsga2Algorithm(f: VectorObjective, x0: Parameters, options: Nsga
       const { rank, crowding } = rankAndCrowd(next)
       return { population: next, rank, crowding, nfev: s.nfev + size, generation: s.generation + 1 }
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<Nsga2Channels> => {
       const m = s.population[0]?.f.length ?? 0
       const front = frontRows(s)
       const objectives = new Float64Array(size * m)

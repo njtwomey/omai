@@ -8,7 +8,17 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { daxpy, idamax } from '../numerics/linalg/index.ts'
 import { randint } from '../random/index.ts'
 import type { Value } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, toleranceStop } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+  toleranceStop,
+} from '../trace/index.ts'
 import { flatOf, vectorOf } from './_vector.ts'
 import { type FlatObjective, flatObjective, type MinimizeResult, type Parameters } from './minimize/objective.ts'
 import type { Prox } from './proximal.ts'
@@ -190,6 +200,30 @@ function finish(
   }
 }
 
+/** What {@link sagAlgorithm}, {@link sagaAlgorithm} and {@link svrgAlgorithm} write. */
+export interface VarianceReducedChannels {
+  readonly loss: RealSteps
+  readonly change: RealSteps
+  readonly evaluations: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link sagAlgorithm}, {@link sagaAlgorithm} and {@link svrgAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { varianceReducedChannels } from 'omai-engine/optim'
+ * Object.keys(varianceReducedChannels) // => ['loss', 'change', 'evaluations', 'x']
+ * ```
+ */
+export const varianceReducedChannels: ChannelTable<VarianceReducedChannels> = {
+  loss: stepChannels.real('the finite-sum objective (smooth part)', 'lower'),
+  change: stepChannels.real('relative change of the iterate over the epoch'),
+  evaluations: stepChannels.real('term-gradient evaluations so far'),
+  x: stepChannels.float64('iterate', 'n'),
+}
+
 /**
  * Stochastic average gradient (Schmidt, Le Roux and Bach 2017) as a traced algorithm: each step is an epoch of n
  * updates x <- x - (eta / m) d, where d is the sum of the most recent gradient of every term seen so far (m of them)
@@ -212,7 +246,7 @@ export function sagAlgorithm(
   problem: FiniteSum,
   x0: Parameters,
   options: VarianceReducedOptions = {},
-): Algorithm<VarianceReducedState> {
+): Algorithm<VarianceReducedState, keyof VarianceReducedChannels> {
   const s = setup(problem, x0, options, 1, 'sag')
   const n = problem.n
   const d0 = s.objective.n
@@ -311,7 +345,7 @@ export function sagaAlgorithm(
   problem: FiniteSum,
   x0: Parameters,
   options: VarianceReducedOptions = {},
-): Algorithm<VarianceReducedState> {
+): Algorithm<VarianceReducedState, keyof VarianceReducedChannels> {
   const s = setup(problem, x0, options, 3, 'saga')
   const n = problem.n
   const d0 = s.objective.n
@@ -405,7 +439,7 @@ export function svrgAlgorithm(
   problem: FiniteSum,
   x0: Parameters,
   options: SvrgOptions = {},
-): Algorithm<VarianceReducedState> {
+): Algorithm<VarianceReducedState, keyof VarianceReducedChannels> {
   const s = setup(problem, x0, options, 10, 'svrg')
   const n = problem.n
   const d0 = s.objective.n

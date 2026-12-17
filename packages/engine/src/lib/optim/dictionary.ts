@@ -11,11 +11,16 @@ import { foldIn, type Key, key as makeKey, permutation } from '../random/index.t
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   type RunStatus,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import type { DenseMatrix } from './_vector.ts'
@@ -141,12 +146,34 @@ export interface DictionaryResult {
   readonly history: readonly number[]
 }
 
+/** What {@link ksvdAlgorithm}, {@link modAlgorithm} and {@link onlineDictionaryLearningAlgorithm} write. */
+export interface DictionaryChannels {
+  readonly error: RealSteps
+  readonly change: RealSteps
+  readonly dictionary: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link ksvdAlgorithm}, {@link modAlgorithm} and {@link onlineDictionaryLearningAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { dictionaryChannels } from 'omai-engine/optim'
+ * Object.keys(dictionaryChannels) // => ['error', 'change', 'dictionary']
+ * ```
+ */
+export const dictionaryChannels: ChannelTable<DictionaryChannels> = {
+  error: stepChannels.real('Frobenius norm of X - code @ dictionary', 'lower'),
+  change: stepChannels.real('relative change of the error'),
+  dictionary: stepChannels.float64('atoms as rows', 'k', 'm'),
+}
+
 const DICT_SCHEMA = channels({
   metrics: {
-    error: { description: 'Frobenius norm of X - code @ dictionary', direction: 'lower', quantity: 'objective' },
-    change: { description: 'relative change of the error', quantity: 'change' },
+    error: { description: dictionaryChannels.error.description, direction: 'lower', quantity: 'objective' },
+    change: { description: dictionaryChannels.change.description, quantity: 'change' },
   },
-  tensors: { dictionary: { role: 'param', description: 'atoms as rows', shape: ['k', 'm'] } },
+  tensors: { dictionary: { role: 'param', description: dictionaryChannels.dictionary.description, shape: ['k', 'm'] } },
 })
 
 function reconstructionError(X: DenseMatrix, dictionary: Float64Array, code: Float64Array, k: number): number {
@@ -242,7 +269,7 @@ export function ksvdAlgorithm(
   nComponents: number,
   sparsity: number,
   options: DictionaryLearningOptions = {},
-): Algorithm<DictionaryState> {
+): Algorithm<DictionaryState, keyof DictionaryChannels> {
   const X = matrix(x, 'ksvd')
   const k = nComponents
   const m = X.cols
@@ -290,7 +317,7 @@ export function ksvdAlgorithm(
       status === 'converged'
         ? toleranceStop('change of the reconstruction error below tolerance', s.change, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<DictionaryChannels> => ({
       metrics: { error: s.error, change: s.change },
       tensors: { dictionary: { role: 'param', value: s.dictionary, shape: [k, m] } },
     }),
@@ -383,7 +410,7 @@ export function modAlgorithm(
   nComponents: number,
   sparsity: number,
   options: DictionaryLearningOptions = {},
-): Algorithm<DictionaryState> {
+): Algorithm<DictionaryState, keyof DictionaryChannels> {
   const X = matrix(x, 'mod')
   const k = nComponents
   const m = X.cols
@@ -416,7 +443,7 @@ export function modAlgorithm(
       status === 'converged'
         ? toleranceStop('change of the reconstruction error below tolerance', s.change, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<DictionaryChannels> => ({
       metrics: { error: s.error, change: s.change },
       tensors: { dictionary: { role: 'param', value: s.dictionary, shape: [k, m] } },
     }),
@@ -479,7 +506,7 @@ export function onlineDictionaryLearningAlgorithm(
   x: TensorLike,
   nComponents: number,
   options: OnlineDictionaryOptions = {},
-): Algorithm<DictionaryState> {
+): Algorithm<DictionaryState, keyof DictionaryChannels> {
   const X = matrix(x, 'onlineDictionaryLearning')
   const k = nComponents
   const m = X.cols
@@ -545,7 +572,7 @@ export function onlineDictionaryLearningAlgorithm(
       status === 'converged'
         ? toleranceStop('change of the reconstruction error below tolerance', s.change, options.tol ?? 0)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<DictionaryChannels> => ({
       metrics: { error: s.error, change: s.change },
       tensors: { dictionary: { role: 'param', value: s.dictionary, shape: [k, m] } },
     }),

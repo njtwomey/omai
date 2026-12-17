@@ -12,7 +12,16 @@ import { type Json, minOf, OmaiError } from '../base/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { categorical, exponential, foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { add, asTensor, type Tensor, type TensorLike, toArray, toFlat, toVector, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { rowsOf, vectorOf } from './_vector.ts'
 import { lbfgsb } from './minimize/lbfgsb.ts'
 import type { OnlineLearner, OnlineLoss } from './online.ts'
@@ -409,6 +418,32 @@ export interface ExpertsRunOptions {
   readonly switches?: number
 }
 
+/** What {@link expertsAlgorithm} writes. */
+export interface ExpertsChannels {
+  readonly loss: RealSteps
+  readonly cumulativeLoss: RealSteps
+  readonly bestExpertLoss: RealSteps
+  readonly regret: RealSteps
+  readonly probabilities: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link expertsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { expertsChannels } from 'omai-engine/optim'
+ * Object.keys(expertsChannels).length // => 5
+ * ```
+ */
+export const expertsChannels: ChannelTable<ExpertsChannels> = {
+  loss: stepChannels.real('the learner loss in the round', 'lower'),
+  cumulativeLoss: stepChannels.real('the learner loss so far', 'lower'),
+  bestExpertLoss: stepChannels.real('the loss of the best single expert so far', 'lower'),
+  regret: stepChannels.real('cumulative loss minus the best single expert in hindsight', 'lower'),
+  probabilities: stepChannels.float64('the distribution over experts played in the round', 'experts'),
+}
+
 /**
  * A rule facing a problem, as a stepped algorithm, one round per step: the rule plays, suffers the loss, and updates.
  * Records the loss, the cumulative loss, the regret against the best single expert in hindsight (and, with `switches`,
@@ -432,7 +467,7 @@ export function expertsAlgorithm<S>(
   rule: ExpertsRule<S>,
   problem: ExpertsProblem,
   options: ExpertsRunOptions = {},
-): Algorithm<ExpertsRunState<S>> {
+): Algorithm<ExpertsRunState<S>, keyof ExpertsChannels> {
   const lossRows = rowsOf(problem.losses, 'expertsAlgorithm')
   const predictionRows = problem.predictions === undefined ? undefined : rowsOf(problem.predictions, 'expertsAlgorithm')
   const outcomes = problem.outcomes === undefined ? undefined : toVector(problem.outcomes, 'expertsAlgorithm')
@@ -451,10 +486,10 @@ export function expertsAlgorithm<S>(
     } as Json,
     schema: channels({
       metrics: {
-        loss: { description: 'the learner loss in the round', direction: 'lower' },
-        cumulativeLoss: { description: 'the learner loss so far', direction: 'lower' },
-        bestExpertLoss: { description: 'the loss of the best single expert so far', direction: 'lower' },
-        regret: { description: 'cumulative loss minus the best single expert in hindsight', direction: 'lower' },
+        loss: { description: expertsChannels.loss.description, direction: 'lower' },
+        cumulativeLoss: { description: expertsChannels.cumulativeLoss.description, direction: 'lower' },
+        bestExpertLoss: { description: expertsChannels.bestExpertLoss.description, direction: 'lower' },
+        regret: { description: expertsChannels.regret.description, direction: 'lower' },
         ...(comparator === undefined
           ? {}
           : {
@@ -467,7 +502,7 @@ export function expertsAlgorithm<S>(
       tensors: {
         probabilities: {
           role: 'state',
-          description: 'the distribution over experts played in the round',
+          description: expertsChannels.probabilities.description,
           shape: ['experts'],
         },
       },
@@ -503,7 +538,7 @@ export function expertsAlgorithm<S>(
     },
     done: (s) => (s.t >= rounds ? 'completed' : undefined),
     reason: (s) => (s.t >= rounds ? `all ${rounds} rounds played` : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<ExpertsChannels> => {
       const best = minOf(s.expertLosses)
       return {
         metrics: {
@@ -593,6 +628,28 @@ export interface Exp4Options {
   readonly gamma?: number
 }
 
+/** What {@link exp4Algorithm} writes. */
+export interface Exp4Channels {
+  readonly expectedLoss: RealSteps
+  readonly pseudoRegret: RealSteps
+  readonly armProbabilities: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link exp4Algorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { exp4Channels } from 'omai-engine/optim'
+ * Object.keys(exp4Channels) // => ['expectedLoss', 'pseudoRegret', 'armProbabilities']
+ * ```
+ */
+export const exp4Channels: ChannelTable<Exp4Channels> = {
+  expectedLoss: stepChannels.real('expected loss of the learner in the round, sum_k p_k l_k', 'lower'),
+  pseudoRegret: stepChannels.real("cumulative expected loss minus the best expert's cumulative expected loss", 'lower'),
+  armProbabilities: stepChannels.float64('the arm distribution of the round', 'arms'),
+}
+
 /**
  * Exp4 (Auer, Cesa-Bianchi, Freund and Schapire 2002) for K arms with N experts under bandit feedback: each round every
  * expert gives a distribution over arms, the learner plays arm k with probability p_k = (1 - gamma) sum_i q_i xi_i(k) + gamma / K
@@ -620,7 +677,7 @@ export function exp4Algorithm(
   adviceLike: TensorLike,
   lossesLike: TensorLike,
   options: Exp4Options = {},
-): Algorithm<Exp4State> {
+): Algorithm<Exp4State, keyof Exp4Channels> {
   const losses = rowsOf(lossesLike, 'exp4Algorithm')
   const advice = asTensor(adviceLike)
   if (advice.shape.length !== 2 && advice.shape.length !== 3 && !(advice.shape.length === 1 && advice.shape[0] === 0))
@@ -644,14 +701,14 @@ export function exp4Algorithm(
     config: { arms: k, experts: n, rounds, eta, gamma } as Json,
     schema: channels({
       metrics: {
-        expectedLoss: { description: 'expected loss of the learner in the round, sum_k p_k l_k', direction: 'lower' },
+        expectedLoss: { description: exp4Channels.expectedLoss.description, direction: 'lower' },
         pseudoRegret: {
-          description: "cumulative expected loss minus the best expert's cumulative expected loss",
+          description: exp4Channels.pseudoRegret.description,
           direction: 'lower',
         },
       },
       tensors: {
-        armProbabilities: { role: 'state', description: 'the arm distribution of the round', shape: ['arms'] },
+        armProbabilities: { role: 'state', description: exp4Channels.armProbabilities.description, shape: ['arms'] },
       },
     }),
     init: () => ({
@@ -684,7 +741,7 @@ export function exp4Algorithm(
     },
     done: (s) => (s.t >= rounds ? 'completed' : undefined),
     reason: (s) => (s.t >= rounds ? `all ${rounds} rounds played` : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<Exp4Channels> => {
       // The best expert's cumulative expected loss: sum_t sum_k xi_i(k) l_k(t).
       let best = Number.POSITIVE_INFINITY
       for (let i = 0; i < n; i++) {

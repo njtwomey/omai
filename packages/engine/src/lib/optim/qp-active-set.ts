@@ -6,7 +6,15 @@
 
 import { ddot, dnrm2 } from '../numerics/linalg/index.ts'
 import { toVector } from '../tensor/index.ts'
-import { type Algorithm, channels, runStatusOf } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type RealSteps,
+  runStatusOf,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { matVec, programmingReason, quadraticValue, solveDense } from './_programming.ts'
 import { linprogSimplex } from './linear-programming.ts'
 import type { QpArrays, QpOptions, QpSolution } from './quadratic.ts'
@@ -45,6 +53,32 @@ function independent(rows: readonly Float64Array[], basis: Float64Array[]): bool
   })
 }
 
+/** What {@link qpActiveSetAlgorithm} writes. */
+export interface QpActiveSetChannels {
+  readonly objective: RealSteps
+  readonly workingSet: RealSteps
+  readonly direction: RealSteps
+  readonly step: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link qpActiveSetAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { qpActiveSetChannels } from 'omai-engine/optim'
+ * Object.keys(qpActiveSetChannels) // => ['objective', 'workingSet', 'direction', 'step', 'x']
+ * ```
+ */
+export const qpActiveSetChannels: ChannelTable<QpActiveSetChannels> = {
+  objective: stepChannels.real('objective value', 'lower'),
+  workingSet: stepChannels.real('size of the working set'),
+  direction: stepChannels.real('the largest entry of the step the working set asks for: zero at its optimum', 'lower'),
+  step: stepChannels.real('step length along the subproblem direction'),
+  x: stepChannels.float64('current iterate', 'n'),
+}
+
 /**
  * The primal active-set method for convex quadratic programs (Nocedal and Wright, algorithm 16.3), as a traced
  * algorithm on number arrays. From a feasible point (given, or found by a phase-1 linear program) it keeps a working
@@ -66,7 +100,10 @@ function independent(rows: readonly Float64Array[], basis: Float64Array[]): bool
  * runAlgorithm(qpActiveSetAlgorithm(qp, { x0: [2, 0] }), { maxSteps: 50 }).state.working // => [1]
  * ```
  */
-export function qpActiveSetAlgorithm(qp: QpArrays, options: QpOptions = {}): Algorithm<QpActiveSetState> {
+export function qpActiveSetAlgorithm(
+  qp: QpArrays,
+  options: QpOptions = {},
+): Algorithm<QpActiveSetState, keyof QpActiveSetChannels> {
   const tol = options.tol ?? 1e-10
   const start = options.x0 === undefined ? undefined : toVector(options.x0, 'qpActiveSet')
   const { n, G, h, A, b } = qp
@@ -149,16 +186,20 @@ export function qpActiveSetAlgorithm(qp: QpArrays, options: QpOptions = {}): Alg
     config: { tol },
     schema: channels({
       metrics: {
-        objective: { description: 'objective value', direction: 'lower', quantity: 'objective' },
-        workingSet: { description: 'size of the working set' },
+        objective: {
+          description: qpActiveSetChannels.objective.description,
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        workingSet: { description: qpActiveSetChannels.workingSet.description },
         direction: {
-          description: 'the largest entry of the step the working set asks for: zero at its optimum',
+          description: qpActiveSetChannels.direction.description,
           direction: 'lower',
           quantity: 'change',
         },
-        step: { description: 'step length along the subproblem direction', quantity: 'step' },
+        step: { description: qpActiveSetChannels.step.description, quantity: 'step' },
       },
-      tensors: { x: { role: 'param', description: 'current iterate', shape: ['n'] } },
+      tensors: { x: { role: 'param', description: qpActiveSetChannels.x.description, shape: ['n'] } },
       messages: { workingSet: { description: 'a row added to (blocking) or removed from the working set' } },
     }),
     init: () => {

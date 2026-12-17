@@ -7,6 +7,16 @@
 import { daxpy, ddot, dgemv, dgesv, dnrm2 } from '../../numerics/linalg/index.ts'
 import { eye, type Tensor } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type CountSteps,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../../trace/index.ts'
 import { rethrowUnless } from '../_catch.ts'
 import { defaultFtol } from '../_knobs.ts'
 import { type LineSearchResult, lineFunction } from '../line-search.ts'
@@ -24,6 +34,7 @@ import {
   vectorReason,
   vectorSchema,
 } from './_shared.ts'
+import type { LineSearchRecord } from './gradient.ts'
 import {
   type Bounds,
   type BoundVectors,
@@ -351,6 +362,75 @@ function subspaceMin(
   return out
 }
 
+/** One record of the `curvature` channel. */
+export type CurvaturePair = {
+  readonly sy: number
+  readonly s: number
+  readonly y: number
+  readonly used: boolean
+  readonly theta: number
+}
+
+/** What {@link lbfgsbAlgorithm} writes. */
+export interface LbfgsbChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly projectedGradNorm: RealSteps
+  readonly free: CountSteps
+  readonly segments: RealSteps
+  readonly pairs: CountSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+  readonly cauchy: TensorSteps<'float64'>
+  readonly lineSearch: Stepped<readonly LineSearchRecord[]>
+  readonly curvature: Stepped<readonly CurvaturePair[]>
+}
+
+/**
+ * The channels of {@link lbfgsbAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lbfgsbChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(lbfgsbChannels).length // => 13
+ * ```
+ */
+export const lbfgsbChannels: ChannelTable<LbfgsbChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  projectedGradNorm: stepChannels.real('infinity norm of the projected gradient', 'lower'),
+  free: stepChannels.integer('variables free at the Cauchy point'),
+  segments: stepChannels.real('segments of the Cauchy search'),
+  pairs: stepChannels.integer('curvature pairs held'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+  cauchy: stepChannels.float64('the generalized Cauchy point', 'n'),
+  lineSearch: stepChannel(
+    'the line search of the step: accepted step, evaluations and trial points',
+    valueTypes.record({
+      alpha: valueTypes.nullable(valueTypes.real()),
+      success: valueTypes.flag(),
+      evaluations: valueTypes.integer(),
+      message: valueTypes.text(),
+      trials: valueTypes.list(valueTypes.list(valueTypes.nullable(valueTypes.real()))),
+    }),
+  ),
+  curvature: stepChannel(
+    "the curvature pair of the step: s'y, |s| and |y|, and whether it was used",
+    valueTypes.record({
+      sy: valueTypes.real(),
+      s: valueTypes.real(),
+      y: valueTypes.real(),
+      used: valueTypes.flag(),
+      theta: valueTypes.real(),
+    }),
+  ),
+}
+
 /**
  * L-BFGS-B (Byrd, Lu, Nocedal and Zhu 1995, with the subspace projection of Morales and Nocedal 2011) as a traced
  * algorithm: the generalized Cauchy point along the projected steepest-descent path of the limited-memory model, a
@@ -371,7 +451,11 @@ function subspaceMin(
  * lbfgsbAlgorithm((x: Value) => sum(square(x)), [1, 2], { bounds: { lower: 0.5 } }).name // => 'lbfgsb'
  * ```
  */
-export function lbfgsbAlgorithm(f: Objective, x0: Parameters, options: LbfgsbOptions = {}): Algorithm<LbfgsbState> {
+export function lbfgsbAlgorithm(
+  f: Objective,
+  x0: Parameters,
+  options: LbfgsbOptions = {},
+): Algorithm<LbfgsbState, keyof LbfgsbChannels> {
   return lbfgsbOn(flatObjective(f, x0), options)
 }
 
@@ -406,15 +490,15 @@ function lbfgsbOn(obj: FlatObjective, options: LbfgsbOptions): Algorithm<LbfgsbS
     schema: vectorSchema({
       metrics: {
         projectedGradNorm: {
-          description: 'infinity norm of the projected gradient',
+          description: lbfgsbChannels.projectedGradNorm.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
-        free: { description: 'variables free at the Cauchy point' },
-        segments: { description: 'segments of the Cauchy search' },
-        pairs: { description: 'curvature pairs held' },
+        free: { description: lbfgsbChannels.free.description },
+        segments: { description: lbfgsbChannels.segments.description },
+        pairs: { description: lbfgsbChannels.pairs.description },
       },
-      tensors: { cauchy: { role: 'state', description: 'the generalized Cauchy point', shape: ['n'] } },
+      tensors: { cauchy: { role: 'state', description: lbfgsbChannels.cauchy.description, shape: ['n'] } },
       messages: { ...LINE_SEARCH_CHANNEL, ...CURVATURE_CHANNEL },
     }),
     init: () => {

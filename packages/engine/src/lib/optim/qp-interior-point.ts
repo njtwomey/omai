@@ -4,7 +4,15 @@
  */
 
 import { ddot } from '../numerics/linalg/index.ts'
-import { type Algorithm, channels } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { matVec, quadraticValue, solveDense } from './_programming.ts'
 import { infNorm } from './minimize/objective.ts'
 import type { QpArrays, QpOptions, QpSolution } from './quadratic.ts'
@@ -27,6 +35,32 @@ export interface QpInteriorPointState {
   readonly finished: boolean
 }
 
+/** What {@link qpInteriorPointAlgorithm} writes. */
+export interface QpInteriorPointChannels {
+  readonly objective: RealSteps
+  readonly dualResidual: RealSteps
+  readonly primalResidual: RealSteps
+  readonly mu: RealSteps
+  readonly x: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link qpInteriorPointAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { qpInteriorPointChannels } from 'omai-engine/optim'
+ * Object.keys(qpInteriorPointChannels) // => ['objective', 'dualResidual', 'primalResidual', 'mu', 'x']
+ * ```
+ */
+export const qpInteriorPointChannels: ChannelTable<QpInteriorPointChannels> = {
+  objective: stepChannels.real('objective value', 'lower'),
+  dualResidual: stepChannels.real('infinity norm of P x + q + A^T y + G^T z', 'lower'),
+  primalResidual: stepChannels.real('infinity norm of the equality and inequality residuals'),
+  mu: stepChannels.real('complementarity s^T z / m'),
+  x: stepChannels.float64('current iterate', 'n'),
+}
+
 /**
  * A primal-dual interior-point method for convex quadratic programs, as a traced algorithm on number arrays. Each step
  * eliminates the slacks and inequality multipliers from the Newton system of the perturbed KKT conditions, solves the
@@ -46,7 +80,10 @@ export interface QpInteriorPointState {
  * Math.round(runAlgorithm(qpInteriorPointAlgorithm(qp), { maxSteps: 50 }).state.x[0] * 1e6) / 1e6 // => 1
  * ```
  */
-export function qpInteriorPointAlgorithm(qp: QpArrays, options: QpOptions = {}): Algorithm<QpInteriorPointState> {
+export function qpInteriorPointAlgorithm(
+  qp: QpArrays,
+  options: QpOptions = {},
+): Algorithm<QpInteriorPointState, keyof QpInteriorPointChannels> {
   const tol = options.tol ?? 1e-9
   const { n, G, h, A, b } = qp
   const mi = G.rows
@@ -128,16 +165,20 @@ export function qpInteriorPointAlgorithm(qp: QpArrays, options: QpOptions = {}):
     config: { tol },
     schema: channels({
       metrics: {
-        objective: { description: 'objective value', direction: 'lower', quantity: 'objective' },
+        objective: {
+          description: qpInteriorPointChannels.objective.description,
+          direction: 'lower',
+          quantity: 'objective',
+        },
         dualResidual: {
-          description: 'infinity norm of P x + q + A^T y + G^T z',
+          description: qpInteriorPointChannels.dualResidual.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
-        primalResidual: { description: 'infinity norm of the equality and inequality residuals' },
-        mu: { description: 'complementarity s^T z / m' },
+        primalResidual: { description: qpInteriorPointChannels.primalResidual.description },
+        mu: { description: qpInteriorPointChannels.mu.description },
       },
-      tensors: { x: { role: 'param', description: 'current iterate', shape: ['n'] } },
+      tensors: { x: { role: 'param', description: qpInteriorPointChannels.x.description, shape: ['n'] } },
     }),
     init: () => {
       // Start from the minimiser of 1/2 x^T P x + q^T x + 1/2 |G x - h|^2 subject to A x = b, then shift s and z inside.
@@ -203,7 +244,7 @@ export function qpInteriorPointAlgorithm(qp: QpArrays, options: QpOptions = {}):
         ? 'the KKT residuals and the complementarity are within the tolerance'
         : 'dual residual not finite'
     },
-    observe: (st) => ({
+    observe: (st): ObservationOf<QpInteriorPointChannels> => ({
       metrics: {
         objective: st.solution.fun,
         dualResidual: st.dualResidual,

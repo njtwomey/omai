@@ -7,6 +7,7 @@
 import { daxpy, ddot, dgemv, dnrm2, dscal } from '../../numerics/linalg/index.ts'
 import { fromStorage, type Tensor } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
 import { qpActiveSet, qpArrays } from '../quadratic.ts'
 import {
   configOf,
@@ -61,6 +62,42 @@ export interface SlsqpState extends VectorState {
   readonly relaxed: boolean
 }
 
+/** What {@link slsqpAlgorithm} writes. */
+export interface SlsqpChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly violation: RealSteps
+  readonly alpha: RealSteps
+  readonly merit: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly grad: TensorSteps<'float64'>
+  readonly multipliers: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link slsqpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { slsqpChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(slsqpChannels).length // => 10
+ * ```
+ */
+export const slsqpChannels: ChannelTable<SlsqpChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  gradNorm: stepChannels.real('infinity norm of the gradient', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  violation: stepChannels.real('largest constraint violation'),
+  alpha: stepChannels.real('step length along the QP direction'),
+  merit: stepChannels.real('L1 merit function'),
+  x: stepChannels.float64('current iterate', 'n'),
+  grad: stepChannels.float64('gradient at the iterate', 'n'),
+  multipliers: stepChannels.float64('Lagrange multipliers', 'm'),
+}
+
 /**
  * Sequential least-squares-style quadratic programming (SLSQP, after Kraft 1988) as a traced algorithm: each step solves
  * the QP min 1/2 d'Bd + g'd subject to the linearised constraints and the bounds (by the active-set QP solver), relaxing
@@ -82,7 +119,11 @@ export interface SlsqpState extends VectorState {
  * slsqpAlgorithm((x: Value) => sum(square(x)), [1, 2]).name // => 'slsqp'
  * ```
  */
-export function slsqpAlgorithm(f: Objective, x0: Parameters, options: SlsqpOptions = {}): Algorithm<SlsqpState> {
+export function slsqpAlgorithm(
+  f: Objective,
+  x0: Parameters,
+  options: SlsqpOptions = {},
+): Algorithm<SlsqpState, keyof SlsqpChannels> {
   const obj = flatObjective(f, x0)
   const n = obj.n
   const cs = constraintSet(options.constraints ?? [], x0)
@@ -178,11 +219,11 @@ export function slsqpAlgorithm(f: Objective, x0: Parameters, options: SlsqpOptio
     config: configOf({ ...options, ftol: acc }),
     schema: vectorSchema({
       metrics: {
-        violation: { description: 'largest constraint violation' },
-        alpha: { description: 'step length along the QP direction', quantity: 'step' },
-        merit: { description: 'L1 merit function' },
+        violation: { description: slsqpChannels.violation.description },
+        alpha: { description: slsqpChannels.alpha.description, quantity: 'step' },
+        merit: { description: slsqpChannels.merit.description },
       },
-      tensors: { multipliers: { role: 'state', description: 'Lagrange multipliers', shape: ['m'] } },
+      tensors: { multipliers: { role: 'state', description: slsqpChannels.multipliers.description, shape: ['m'] } },
     }),
     init: () => {
       const x = clipToBox(obj.x0, box)

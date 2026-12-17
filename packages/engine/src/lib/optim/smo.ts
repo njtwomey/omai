@@ -7,7 +7,20 @@
 
 import { OmaiError } from '../base/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
-import { type Algorithm, type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  type RealSteps,
+  type RunOptions,
+  type RunStatus,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../trace/index.ts'
 import { matrixFrom, vectorFrom, vectorTensor } from './_programming.ts'
 import { type SmoSource, smoCore, smoSourceOf } from './_smo-core.ts'
 import { oneClassSource, svcSource, svddSource, svrSource } from './_smo-problems.ts'
@@ -104,6 +117,34 @@ export interface SmoResult {
   readonly support: readonly number[]
 }
 
+/** What {@link smoAlgorithm} writes. */
+export interface SmoChannels {
+  readonly objective: RealSteps
+  readonly violation: RealSteps
+  readonly activeSize: CountSteps
+  readonly support: CountSteps
+  readonly alpha: TensorSteps<'float64'>
+  readonly workingSet: Stepped<readonly (readonly number[])[]>
+}
+
+/**
+ * The channels of {@link smoAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { smoChannels } from 'omai-engine/optim'
+ * Object.keys(smoChannels) // => ['objective', 'violation', 'activeSize', 'support', 'alpha', 'workingSet']
+ * ```
+ */
+export const smoChannels: ChannelTable<SmoChannels> = {
+  objective: stepChannels.real('dual objective 1/2 a^T Q a + p^T a', 'lower'),
+  violation: stepChannels.real('maximal KKT violation m(a) - M(a)', 'lower'),
+  activeSize: stepChannels.integer('variables not shrunk'),
+  support: stepChannels.integer('variables with alpha > 0'),
+  alpha: stepChannels.float64('the dual variables', 'n'),
+  workingSet: stepChannel('the working pair (i, j) of a step', valueTypes.list(valueTypes.integer())),
+}
+
 /**
  * Sequential minimal optimisation (Platt; libsvm's solver) as a traced algorithm: each step picks a working pair (i, j)
  * that violates the KKT conditions, by maximal violation for i and, for j, the largest second-order decrease of the
@@ -134,7 +175,7 @@ export interface SmoResult {
  * runAlgorithm(traced, { maxSteps: 10 }).state.plattBias // => 0
  * ```
  */
-export function smoAlgorithm(problem: SmoProblem, options: SmoOptions = {}): Algorithm<SmoState> {
+export function smoAlgorithm(problem: SmoProblem, options: SmoOptions = {}): Algorithm<SmoState, keyof SmoChannels> {
   return smoCore(smoSourceOf(problem), options)
 }
 

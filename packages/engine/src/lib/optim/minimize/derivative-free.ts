@@ -6,6 +6,15 @@
 
 import { OmaiError } from '../../base/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type RealSteps,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../../trace/index.ts'
 import { boundArrays, clipInto } from './_bounds.ts'
 import { counted, isBudget } from './_budget.ts'
 import {
@@ -82,6 +91,41 @@ function simplexSpread(sim: readonly Float64Array[], fsim: Float64Array): { dx: 
   return { dx, df }
 }
 
+/** One record of the `move` channel. */
+export type SimplexMove = { readonly operation: string }
+
+/** What {@link nelderMeadAlgorithm} writes. */
+export interface NelderMeadChannels {
+  readonly loss: RealSteps
+  readonly step: RealSteps
+  readonly nfev: RealSteps
+  readonly simplexSize: RealSteps
+  readonly valueSpread: RealSteps
+  readonly x: TensorSteps<'float64'>
+  readonly simplex: TensorSteps<'float64'>
+  readonly move: Stepped<readonly SimplexMove[]>
+}
+
+/**
+ * The channels of {@link nelderMeadAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { nelderMeadChannels } from 'omai-engine/optim/minimize'
+ * Object.keys(nelderMeadChannels).length // => 8
+ * ```
+ */
+export const nelderMeadChannels: ChannelTable<NelderMeadChannels> = {
+  loss: stepChannels.real('objective value', 'lower'),
+  step: stepChannels.real('length of the last accepted step'),
+  nfev: stepChannels.real('objective evaluations so far'),
+  simplexSize: stepChannels.real('largest coordinate distance from a vertex to the best vertex'),
+  valueSpread: stepChannels.real('largest value difference from a vertex to the best vertex'),
+  x: stepChannels.float64('current iterate', 'n'),
+  simplex: stepChannels.float64('the simplex vertices, best first', 'vertices', 'n'),
+  move: stepChannel('the simplex move of the step', valueTypes.record({ operation: valueTypes.text() })),
+}
+
 /**
  * The Nelder-Mead downhill simplex method as a traced algorithm, step for step as scipy's `minimize(method='Nelder-Mead')`:
  * reflection, expansion, outside and inside contraction and shrinking, with optional dimension-adapted coefficients and
@@ -104,7 +148,7 @@ export function nelderMeadAlgorithm(
   f: Objective,
   x0: Parameters,
   options: NelderMeadOptions = {},
-): Algorithm<NelderMeadState> {
+): Algorithm<NelderMeadState, keyof NelderMeadChannels> {
   const obj = flatObjective(f, x0)
   const n = obj.n
   if (n === 0) throw new OmaiError('value', 'nelderMead: no parameters')
@@ -137,13 +181,13 @@ export function nelderMeadAlgorithm(
     schema: vectorSchema({
       gradient: false,
       metrics: {
-        simplexSize: { description: 'largest coordinate distance from a vertex to the best vertex' },
-        valueSpread: { description: 'largest value difference from a vertex to the best vertex' },
+        simplexSize: { description: nelderMeadChannels.simplexSize.description },
+        valueSpread: { description: nelderMeadChannels.valueSpread.description },
       },
       tensors: {
-        simplex: { role: 'state', description: 'the simplex vertices, best first', shape: ['vertices', 'n'] },
+        simplex: { role: 'state', description: nelderMeadChannels.simplex.description, shape: ['vertices', 'n'] },
       },
-      messages: { move: { description: 'the simplex move of the step' } },
+      messages: { move: { description: nelderMeadChannels.move.description } },
     }),
     init: () => {
       let start: Float64Array[]
