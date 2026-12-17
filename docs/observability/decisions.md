@@ -203,7 +203,7 @@ A recommendation that ends in (Q1) to (Q5) follows from your answer to that ques
 
 ## Bugs found on the way, not fixed
 
-Fixed on `agent-o25-leftovers`:
+Fixed:
 - `trimap` never returned when `n - nInliers - 1 < nOutliers`; it throws.
 - `kanClassifier`, `kanRegressor` and `bayesianOnlineLinear` threw with `logs: 'all'`.
 - Numeric EP ended `converged` when a factor's density is NaN; it ends `diverged`.
@@ -218,6 +218,9 @@ Not fixed:
 - `abcRejection` takes a tracer and records nothing.
 - `targetEncoder`, `linearModel` and `sparseCoder` have a default (`'auto'`, or `null`) that their declared space
   cannot express.
+- Several `Math.max(...)` spreads in `probprog` (`engines/importance.ts`, `ep/_atoms`) may overflow the stack on very large
+  runs. Not reproduced.
+- The example page of `apps/pocs` shows every end status but `stopped` as "finished", `diverged` and `failed` among them.
 
 Dropped as settled or fixed: fixed-count status in `dynamics` and HDBSCAN; tag against rename; the end reason; the
 `logs: 'all'` throws in `kernelRidge`, bagging and `covarianceSelectionEstimator`; PAM picking row -1; where the case
