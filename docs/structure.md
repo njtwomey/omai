@@ -7316,6 +7316,8 @@ terms), Hotelling's T-squared on the kept scores, or the larger of the two over 
 `hotellingLimit`), thresholded by the contamination fraction or by the control limit at a confidence. `density-detector.ts` is
 `kernelDensityDetector`: minus the log density of a Gaussian kernel estimate, training rows scored without their own
 kernel, the bandwidth search watched step by step, and `query/shares` saying which rows a query's density comes from.
+`types.ts` is `anomalyTypes`: ADBench's local, global, dependency and clustered anomalies around a Gaussian mixture
+(given, or fitted to normal rows by BIC), with the exact log likelihood ratio and posterior as truth.
 
 oracle: scikit-learn `LocalOutlierFactor` (training factors and novelty scores at two `k` and two metrics, the decision
 function, labels and threshold at a contamination and at `'auto'`). The isolation forest is tested through statistical
