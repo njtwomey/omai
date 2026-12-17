@@ -18,6 +18,7 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from '../_shared.ts'
 import type { Estimator, FitOptions, Fitted, LearnData } from '../estimator.ts'
@@ -208,13 +209,16 @@ function evaluateRun(
   const algorithm: Algorithm<SearchState, SearchPath> = {
     name: 'search',
     config: { estimator: estimator.name, candidates: candidates.length, folds: folds.length },
-    schema: channels({
-      metrics: {
-        mean: { description: `the mean test ${refitBy} of the candidate`, direction: 'higher' },
-        best: { description: 'the best mean so far', direction: 'higher' },
-      },
-      messages: { candidate: { description: 'a candidate was evaluated', payload: { index: 'number' } } },
-    }),
+    schema: withContract(
+      channels({
+        metrics: {
+          mean: { description: `the mean test ${refitBy} of the candidate`, direction: 'higher' },
+          best: { description: 'the best mean so far', direction: 'higher' },
+        },
+        messages: { candidate: { description: 'a candidate was evaluated', payload: { index: 'number' } } },
+      }),
+      searchContract,
+    ),
     init: () => ({ rows: [] }),
     step: (s, ctx) => {
       const index = s.rows.length
@@ -548,7 +552,10 @@ function nestedRun(
   const algorithm: Algorithm<NestedState, NestedPath> = {
     name: 'nested-cross-validation',
     config: { estimator: estimator.name, outer: outer.length, candidates: candidates.length },
-    schema: channels({ metrics: { score: { description: 'the outer test score', direction: 'higher' } } }),
+    schema: withContract(
+      channels({ metrics: { score: { description: 'the outer test score', direction: 'higher' } } }),
+      nestedContract,
+    ),
     init: () => ({ scores: [], chosen: [], innerBestScores: [], innerFolds: [] }),
     step: (s, ctx) => {
       const fold = outer[s.scores.length] as Fold

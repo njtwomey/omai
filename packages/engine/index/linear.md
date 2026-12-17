@@ -75,12 +75,12 @@ Linear and generalised linear models as library pieces: the design matrix, the s
 - estimator `zeroInflated`: Zero-inflated count regression. `src/lib/linear/zero-inflated.ts:876` `omai-engine/linear`
 
 - algorithm `ardAlgorithm`: Automatic relevance determination by evidence maximisation, one iteration per step. `src/lib/linear/ard.ts:176` `omai-engine/linear`
-- algorithm `bayesianLinearAlgorithm`: Bayesian linear regression, one batch at a time. `src/lib/linear/bayesian.ts:263` `omai-engine/linear`
+- algorithm `bayesianLinearAlgorithm`: Bayesian linear regression, one batch at a time. `src/lib/linear/bayesian.ts:264` `omai-engine/linear`
 - algorithm `countModelAlgorithm`: Zero-inflated or hurdle count regression, stepped. `src/lib/linear/zero-inflated.ts:514` `omai-engine/linear`
 - algorithm `irlsAlgorithm`: Iteratively reweighted least squares for GLMs. `src/lib/linear/solvers.ts:433` `omai-engine/linear`
 - algorithm `lmsAlgorithm`: Least median of squares. `src/lib/linear/lms.ts:154` `omai-engine/linear`
 - algorithm `ltsAlgorithm`: FAST-LTS least trimmed squares. `src/lib/linear/lts.ts:116` `omai-engine/linear`
-- algorithm `maximiseEvidenceAlgorithm`: Evidence maximisation for Bayesian linear regression. `src/lib/linear/bayesian.ts:386` `omai-engine/linear`
+- algorithm `maximiseEvidenceAlgorithm`: Evidence maximisation for Bayesian linear regression. `src/lib/linear/bayesian.ts:387` `omai-engine/linear`
 - algorithm `mixedAlgorithm`: Mixed-effects model by (restricted) maximum likelihood. `src/lib/linear/mixed.ts:411` `omai-engine/linear`
 - algorithm `mmAlgorithm`: MM robust regression. `src/lib/linear/mm.ts:508` `omai-engine/linear`
 - algorithm `robustLinearAlgorithm`: M-estimation by reweighting. `src/lib/linear/robust-m.ts:235` `omai-engine/linear`

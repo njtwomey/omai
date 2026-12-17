@@ -101,12 +101,12 @@ Part of [learn](../learn.md).
 - estimator `triTraining`: Semi-supervised tri-training. `src/lib/learn/semi-supervised.ts:1102` `omai-engine/learn`
 - estimator `varianceThreshold`: Drop low-variance features. `src/lib/learn/feature-selection.ts:321` `omai-engine/learn`
 
-- algorithm `adaptiveConformalAlgorithm`: Adaptive conformal inference for drifting streams. `src/lib/learn/conformal.ts:809` `omai-engine/learn`
+- algorithm `adaptiveConformalAlgorithm`: Adaptive conformal inference for drifting streams. `src/lib/learn/conformal.ts:811` `omai-engine/learn`
 - algorithm `adwinAlgorithm`: ADWIN drift detection. `src/lib/learn/drift.ts:516` `omai-engine/learn`
 - algorithm `bayesianCoresetAlgorithm`: Bayesian coreset construction. `src/lib/learn/coresets.ts:585` `omai-engine/learn`
 - algorithm `biasVarianceAlgorithm`: Monte Carlo bias-variance study. `src/lib/learn/theory.ts:1308` `omai-engine/learn`
-- algorithm `crossConformalAlgorithm`: Jackknife+ and CV+ conformal folds. `src/lib/learn/conformal.ts:354` `omai-engine/learn`
-- algorithm `dbnAlgorithm`: DBN click model by EM. `src/lib/learn/click-models.ts:437` `omai-engine/learn`
+- algorithm `crossConformalAlgorithm`: Jackknife+ and CV+ conformal folds. `src/lib/learn/conformal.ts:356` `omai-engine/learn`
+- algorithm `dbnAlgorithm`: DBN click model by EM. `src/lib/learn/click-models.ts:447` `omai-engine/learn`
 - algorithm `ddmAlgorithm`: Drift detection method (DDM). `src/lib/learn/drift.ts:102` `omai-engine/learn`
 - algorithm `deepEnsembleAlgorithm`: Deep ensembles. `src/lib/learn/uncertainty.ts:299` `omai-engine/learn`
 - algorithm `degreesOfFreedomAlgorithm`: Effective degrees of freedom by simulation. `src/lib/learn/theory.ts:1399` `omai-engine/learn`
@@ -123,11 +123,11 @@ Part of [learn](../learn.md).
 - algorithm `mcDropoutAlgorithm`: Monte Carlo dropout predictions. `src/lib/learn/uncertainty.ts:456` `omai-engine/learn`
 - algorithm `modelInversionAlgorithm`: Model inversion attack. `src/lib/learn/privacy-attacks.ts:502` `omai-engine/learn`
 - algorithm `mrmrAlgorithm`: mRMR feature selection. `src/lib/learn/mrmr.ts:71` `omai-engine/learn`
-- algorithm `pavaAlgorithm`: Pool adjacent violators (isotonic regression). `src/lib/learn/pava.ts:137` `omai-engine/learn`
+- algorithm `pavaAlgorithm`: Pool adjacent violators (isotonic regression). `src/lib/learn/pava.ts:138` `omai-engine/learn`
 - algorithm `positionBasedAlgorithm`: Position-based click model by EM. `src/lib/learn/click-models.ts:119` `omai-engine/learn`
 - algorithm `rademacherAlgorithm`: Empirical Rademacher complexity by Monte Carlo. `src/lib/learn/theory.ts:512` `omai-engine/learn`
 - algorithm `reliefAlgorithm`: Relief and ReliefF feature weighting. `src/lib/learn/relief.ts:53` `omai-engine/learn`
-- algorithm `streamActiveLearningAlgorithm`: Stream-based active learning. `src/lib/learn/stream-active-learning.ts:167` `omai-engine/learn`
+- algorithm `streamActiveLearningAlgorithm`: Stream-based active learning. `src/lib/learn/stream-active-learning.ts:169` `omai-engine/learn`
 
 - table `kliepSolvers`: Solver slot for KLIEP density-ratio estimation. `src/lib/learn/density-ratio.ts:440` `omai-engine/learn`
 - table `lmnnSolvers`: Solvers for the LMNN loss. `src/lib/learn/metric-learning.ts:655` `omai-engine/learn`

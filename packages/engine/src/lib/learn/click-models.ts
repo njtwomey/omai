@@ -10,7 +10,7 @@
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import type { InteractionData } from '../data/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
 
 /** One search session: the items shown from the top and whether each was clicked. */
 export interface ClickSession {
@@ -127,6 +127,16 @@ export function positionBasedAlgorithm(
   return {
     name: 'positionBasedEm',
     config: { sessions: sessions.length, items: nItems, ranks: depth } as Json,
+    schema: channels({
+      metrics: {
+        logLikelihood: { description: 'log likelihood of the click log', direction: 'higher', quantity: 'objective' },
+        change: {
+          description: 'largest change of a parameter in the iteration, what the run stops on',
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
+    }),
     init: () => {
       const gamma = new Array<number>(depth).fill(0.5)
       const alpha = new Array<number>(nItems).fill(0.5)
@@ -445,6 +455,17 @@ export function dbnAlgorithm(
   return {
     name: 'dbnEm',
     config: { sessions: sessions.length, items: nItems } as Json,
+    schema: channels({
+      metrics: {
+        logLikelihood: { description: 'log likelihood of the click log', direction: 'higher', quantity: 'objective' },
+        continuation: { description: 'probability of going on after a result that did not satisfy' },
+        change: {
+          description: 'largest change of a parameter in the iteration, what the run stops on',
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
+    }),
     init: () => {
       const attractiveness = new Array<number>(nItems).fill(0.5)
       const satisfaction = new Array<number>(nItems).fill(0.5)

@@ -16,6 +16,7 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 import { isotonicDirections } from './pava-options.ts'
 
@@ -145,12 +146,15 @@ export function pavaAlgorithm(y: ArrayLike<number>, settings: PavaSettings = {})
   return {
     name: 'learn/pava',
     config: { n, direction: isotonicDirections.optionOf(settings.direction).name },
-    schema: channels({
-      metrics: {
-        blocks: { description: 'blocks on the stack' },
-        error: { description: 'weighted squared error of the fit so far', direction: 'lower' },
-      },
-    }),
+    schema: withContract(
+      channels({
+        metrics: {
+          blocks: { description: 'blocks on the stack' },
+          error: { description: 'weighted squared error of the fit so far', direction: 'lower' },
+        },
+      }),
+      pavaContract,
+    ),
     init: () => ({ pushed: 0, starts: [], weight: [], sum: [], sumSquares: [], merges: 0, merged: false, error: 0 }),
     step: (s, ctx) => {
       const k = s.starts.length

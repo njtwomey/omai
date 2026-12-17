@@ -23,6 +23,7 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../trace/index.ts'
 import { evidenceUpdates } from './bayesian-options.ts'
 import type { Design } from './design.ts'
@@ -398,11 +399,14 @@ export function maximiseEvidenceAlgorithm(
   return {
     name: 'linear/maximise-evidence',
     config: { alpha: start.alpha, beta: start.beta, tol, update: evidenceUpdates.optionOf(settings.update).name },
-    schema: channels({
-      metrics: {
-        logEvidence: { description: 'the log marginal likelihood', direction: 'higher', quantity: 'evidence' },
-      },
-    }),
+    schema: withContract(
+      channels({
+        metrics: {
+          logEvidence: { description: 'the log marginal likelihood', direction: 'higher', quantity: 'evidence' },
+        },
+      }),
+      evidenceContract,
+    ),
     init: () => ({
       alpha: start.alpha,
       beta: start.beta,

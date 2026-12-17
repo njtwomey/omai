@@ -8,16 +8,16 @@ Part of [learn](../learn.md).
 
 - function `criteria.ts` (file): AIC, BIC, GCV and other model-selection criteria. `src/lib/learn/model-selection/criteria.ts:1` `omai-engine/learn/model-selection`
 
-- function `crossValidate`: Cross-validate an estimator with several scorers. `src/lib/learn/model-selection/cross-validation.ts:322` `omai-engine/learn/model-selection`
+- function `crossValidate`: Cross-validate an estimator with several scorers. `src/lib/learn/model-selection/cross-validation.ts:341` `omai-engine/learn/model-selection`
 - function `kFold`: K-fold splitter; stratified, group and shuffle variants beside it. `src/lib/learn/model-selection/splitters.ts:130` `omai-engine/learn/model-selection`
 
 - estimator `fixedThresholdClassifier`: Cut a binary classifier's probabilities or scores at a fixed threshold. `src/lib/learn/model-selection/threshold.ts:224` `omai-engine/learn/model-selection`
 - estimator `tunedThresholdClassifierCV`: Choose a binary classifier's decision threshold by cross-validation to maximise a metric. `src/lib/learn/model-selection/threshold.ts:304` `omai-engine/learn/model-selection`
 
-- algorithm `bootstrap632Algorithm`: The .632 bootstrap error estimate. `src/lib/learn/model-selection/criteria.ts:366` `omai-engine/learn/model-selection`
-- algorithm `crossValPredictAlgorithm`: Out-of-fold predictions, one fold per step. `src/lib/learn/model-selection/cross-validation.ts:467` `omai-engine/learn/model-selection`
-- algorithm `evaluateCandidatesAlgorithm`: Evaluate candidate configurations one by one. `src/lib/learn/model-selection/search.ts:295` `omai-engine/learn/model-selection`
+- algorithm `bootstrap632Algorithm`: The .632 bootstrap error estimate. `src/lib/learn/model-selection/criteria.ts:370` `omai-engine/learn/model-selection`
+- algorithm `crossValPredictAlgorithm`: Out-of-fold predictions, one fold per step. `src/lib/learn/model-selection/cross-validation.ts:487` `omai-engine/learn/model-selection`
+- algorithm `evaluateCandidatesAlgorithm`: Evaluate candidate configurations one by one. `src/lib/learn/model-selection/search.ts:299` `omai-engine/learn/model-selection`
 - algorithm `ladderAlgorithm`: Ladder mechanism for leaderboard reporting. `src/lib/learn/model-selection/adaptive.ts:254` `omai-engine/learn/model-selection`
-- algorithm `learningCurveAlgorithm`: Learning curve, one training size per step. `src/lib/learn/model-selection/cross-validation.ts:642` `omai-engine/learn/model-selection`
-- algorithm `nestedCrossValidationAlgorithm`: Nested cross-validation. `src/lib/learn/model-selection/search.ts:629` `omai-engine/learn/model-selection`
+- algorithm `learningCurveAlgorithm`: Learning curve, one training size per step. `src/lib/learn/model-selection/cross-validation.ts:665` `omai-engine/learn/model-selection`
+- algorithm `nestedCrossValidationAlgorithm`: Nested cross-validation. `src/lib/learn/model-selection/search.ts:636` `omai-engine/learn/model-selection`
 - algorithm `thresholdoutAlgorithm`: Thresholdout reusable holdout. `src/lib/learn/model-selection/adaptive.ts:99` `omai-engine/learn/model-selection`
