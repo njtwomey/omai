@@ -398,7 +398,6 @@ export interface EvidenceSettings {
 
 /** What {@link maximiseEvidenceAlgorithm} writes. */
 export interface MaximiseEvidenceChannels {
-  readonly logEvidence: RealSteps
   readonly 'evidence/alpha': RealSteps
   readonly 'evidence/beta': RealSteps
   readonly 'evidence/gamma': RealSteps
@@ -412,11 +411,10 @@ export interface MaximiseEvidenceChannels {
  * @example
  * ```ts
  * import { maximiseEvidenceChannels } from 'omai-engine/linear'
- * Object.keys(maximiseEvidenceChannels).length // => 6
+ * Object.keys(maximiseEvidenceChannels).length // => 5
  * ```
  */
 export const maximiseEvidenceChannels: ChannelTable<MaximiseEvidenceChannels> = {
-  logEvidence: stepChannels.real('the log marginal likelihood', 'higher'),
   'evidence/alpha': stepChannels.real(evidenceContract['evidence/alpha'].description),
   'evidence/beta': stepChannels.real(evidenceContract['evidence/beta'].description),
   'evidence/gamma': stepChannels.real(evidenceContract['evidence/gamma'].description),
@@ -460,18 +458,7 @@ export function maximiseEvidenceAlgorithm(
   return {
     name: 'linear/maximise-evidence',
     config: { alpha: start.alpha, beta: start.beta, tol, update: evidenceUpdates.optionOf(settings.update).name },
-    schema: withContract(
-      channels({
-        metrics: {
-          logEvidence: {
-            description: maximiseEvidenceChannels.logEvidence.description,
-            direction: 'higher',
-            quantity: 'evidence',
-          },
-        },
-      }),
-      evidenceContract,
-    ),
+    schema: withContract(channels({}), evidenceContract),
     init: () => ({
       alpha: start.alpha,
       beta: start.beta,
@@ -514,9 +501,6 @@ export function maximiseEvidenceAlgorithm(
     done: (s) => divergedIfNotFinite(s.alpha, s.beta) ?? (s.converged ? 'converged' : undefined),
     reason: (_s, _t, status) =>
       status === 'converged' ? `alpha and beta stopped moving (relative changes within ${tol})` : undefined,
-    observe: (s): ObservationOf<MaximiseEvidenceChannels> => ({
-      metrics: Number.isNaN(s.logEvidence) ? {} : { logEvidence: s.logEvidence },
-    }),
     serialise: (s) => stateToJson({ ...s, logEvidence: Number.isNaN(s.logEvidence) ? null : s.logEvidence }),
     deserialise: (j) => {
       const o = stateFromJson(j) as Omit<EvidenceState, 'logEvidence'> & { readonly logEvidence: number | null }

@@ -140,7 +140,7 @@ Status: partly. Both name sets are now declared (`withContract`), so the tape ma
   `pde/failed` exists only in the contract. The harness runs the native side; the contract side of these rows is not checked for never-emitted paths (a session row per method would, 17 more rows).
 - **Fix.** One name set per method: derive the native metrics from the contract (the richer one), or drop the `observe` of a method that has a contract.
 - **Same as the pilot.** O-F12, L-F04 and N-F04.
-- **Status (2026-12-16, branch `agent-o17b-gaps`).** Open. Both name sets are declared; which to drop is a question for the owner.
+- **Status (2026-12-17).** Fixed (decision 10): the native `observe` names are gone and each value is under its contract path.
 
 ### D-F06. Events that say a run is over do not end it, and four events are undescribed (O-F09, O-F06; R2.description 5 rows, R1.never-emitted 1 row)
 

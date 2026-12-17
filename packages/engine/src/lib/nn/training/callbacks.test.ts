@@ -60,14 +60,14 @@ describe('training hooks', () => {
       policy: tracePolicy({ tensors: true, roles: ['grad', 'param'], detail: 'full' }),
     })
     const run = rec.run()
-    const total = metricSeries(run, 'grad_norm/total').values
+    const total = metricSeries(run, 'gradNorm').values
     expect(total).toHaveLength(3)
     // The total is the norm of the per-parameter norms.
     const parts = ['0.bias', '0.weight', '2.bias', '2.weight'].map(
-      (p) => metricSeries(run, `grad_norm/${p}`).values[0] ?? 0,
+      (p) => metricSeries(run, `gradNorm/${p}`).values[0] ?? 0,
     )
     expect(total[0]).toBeCloseTo(Math.sqrt(parts.reduce((s, v) => s + v * v, 0)), 12)
-    expect(metricSeries(run, 'param_norm/total').values).toHaveLength(3)
+    expect(metricSeries(run, 'paramNorm/total').values).toHaveLength(3)
     expect(metricSeries(run, 'lr').values).toEqual([0.01, 0.01, 0.01])
     expect(tensorSeries(run, 'grad/0.weight')[0]?.values).toHaveLength(3)
   })

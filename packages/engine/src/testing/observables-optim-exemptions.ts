@@ -74,7 +74,7 @@ export const exemptions: ObservableExemptions = {
     ['modAlgorithm', 1, 0, 1, 0],
     ['onlineDictionaryLearningAlgorithm', 1, 0, 1, 0],
     ['convolutionalSparseCodeAlgorithm', 2, 0, 2, 0],
-    ['convolutionalDictionaryLearningAlgorithm', 4, 0, 2, 0],
+    ['convolutionalDictionaryLearningAlgorithm', 2, 0, 2, 0],
     ['simplexAlgorithm', 2, 0, 1, 0],
     ['lpInteriorPointAlgorithm', 4, 0, 1, 0],
     ['qpActiveSetAlgorithm', 2, 0, 1, 0],

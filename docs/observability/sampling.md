@@ -44,7 +44,7 @@ Sampled values, states and step counts of healthy runs are unchanged (compared c
 - **SA-D1.** Ends on a count still say `converged`: the rejection samplers (draws asked for), annealed importance sampling (end of the ladder), SMC (temperature 1).
 - **SA-D2.** Nested sampling where every point has zero likelihood (or a NaN one, which reads as zero) never meets its stop test and runs to the cap, 1,000,000 removals in `nestedSampler`. Should it end `failed` once the live set has been replaced without finding one?
 - **SA-D3.** The step-size search says `converged` when it reaches the floating-point limit with no flip (documented). Should that be `failed`?
-- **SA-D4.** The warm-ups record the same numbers under two names (`stepSize` and `adapt/stepSize`): the question of the dynamics and nn rounds.
+- **SA-D4.** The warm-ups record the same numbers under two names (`stepSize` and `adapt/stepSize`): the question of the dynamics and nn rounds. Applied 2026-12-17 (decision 16): the `adapt/` paths are the only names.
 
 Not verified: a failing run of the window, random-walk and ChEES warm-ups (their accept step never lets a chain leave the finite numbers, so no fixture reaches it).
 

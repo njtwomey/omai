@@ -42,7 +42,7 @@ Results on finite inputs are unchanged (compared case by case before and after; 
 - **SR-D1.** A score that is not a number is never replaced once it is the best or the starting value, so the population methods and local searches return it. The run now ends `diverged`. Should such a score rank worst instead, so that the search goes on?
 - **SR-D2.** A heuristic that returns not-a-number goes unnoticed: the path search still finds a goal at its right cost, in a meaningless order. Reject it, as such a step cost is rejected?
 - **SR-D3.** The result types have no word for it: a local search that ends `diverged` returns `local-optimum` or `budget`, and a game search `solved`. Should they gain `diverged`?
-- **SR-D4.** The step beam records its score and candidate count twice, as observed metrics and under the paths of its contract. Keep one (as SA-D4)?
+- **SR-D4.** The step beam records its score and candidate count twice, as observed metrics and under the paths of its contract. Keep one (as SA-D4)? Applied 2026-12-17 (decision 32): `stepBeam/score` and `stepBeam/candidates` are the only names.
 - **SR-D5.** Reaching a target ends the genetic algorithm `converged` and NEAT `completed`. One word?
 
 ## 7. Reproduce

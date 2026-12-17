@@ -10,27 +10,25 @@ import type { Params } from '../module/module.ts'
 
 /**
  * The paths the logging callbacks write, which have a computed part (a parameter's path in the network, a tap's name),
- * hence template literals: the norms (`grad_norm/total`, `grad_norm/<parameter>`, `param_norm/...`), the size of the
+ * hence template literals: the norms (`gradNorm/<parameter>`, `paramNorm/<parameter>`, `paramNorm/total`; the global
+ * gradient norm is `fit`’s own `gradNorm`), the size of the
  * updates (`updateNorm/...`, `updateRatio/<parameter>`, `clipped`), the full tensors (`grad/<parameter>`,
- * `param/<parameter>`), the learning rate (`lr`, `lr_scale`) and the tapped activations (`activation/<name>`,
+ * `param/<parameter>`), the learning rate (`lr`) and the tapped activations (`activation/<name>`,
  * `activation_norm/<name>`, `activation_zeros/<name>`).
  *
  * @example
  * ```ts
  * import type { CallbackPath } from 'omai-engine/nn'
- * const path: CallbackPath = 'grad_norm/layers/0/weight'
- * path // => 'grad_norm/layers/0/weight'
+ * const path: CallbackPath = 'gradNorm/layers/0/weight'
+ * path // => 'gradNorm/layers/0/weight'
  * ```
  */
 export type CallbackPath =
-  | 'grad_norm/total'
-  | `grad_norm/${string}`
-  | 'param_norm/total'
-  | `param_norm/${string}`
+  | `gradNorm/${string}`
+  | `paramNorm/${string}`
   | `grad/${string}`
   | `param/${string}`
   | 'lr'
-  | 'lr_scale'
   | `activation/${string}`
   | `activation_norm/${string}`
   | `activation_zeros/${string}`
@@ -133,10 +131,11 @@ export interface LoggerOptions {
 }
 
 /**
- * Log gradient norms after each backward pass: `grad_norm/total` (the global L2 norm) and, per parameter,
- * `grad_norm/<path>` (as Lightning's `grad_norm` utility).
+ * Log the gradient norm of each parameter after each backward pass, `gradNorm/<path>` (as Lightning's `grad_norm`
+ * utility). The global norm is `fit`'s own `gradNorm`. When the run's policy records the `grad` role, `fit` writes
+ * the same paths itself and the callback adds nothing.
  *
- * @param options - Frequency and whether to log per parameter.
+ * @param options - How often to log.
  * @returns The callback.
  * @concept training-callbacks
  * @example
@@ -145,27 +144,27 @@ export interface LoggerOptions {
  * gradNormLogger().name // => 'gradNormLogger'
  * ```
  */
-export function gradNormLogger(options: LoggerOptions = {}): Callback<'grad_norm/total' | `grad_norm/${string}`> {
+export function gradNormLogger(options: { readonly every?: number } = {}): Callback<`gradNorm/${string}`> {
   const every = options.every ?? 1
   return {
     name: 'gradNormLogger',
-    declares: (m) =>
-      perName('grad_norm', Object.keys(treePaths(m.params)), 'gradient norm', options.perParameter ?? true),
+    declares: (m) => ({
+      metrics: Object.fromEntries(
+        Object.keys(treePaths(m.params)).map((n) => [
+          `gradNorm/${n}`,
+          { description: `gradient norm of the parameter ${n}`, direction: 'lower' },
+        ]),
+      ),
+    }),
     onAfterBackward: (ctx) => {
       if (ctx.step % every !== 0) return
-      let total = 0
-      for (const [path, g] of Object.entries(treePaths(ctx.grads))) {
-        const n = l2(g)
-        total += n * n
-        if (options.perParameter ?? true) ctx.log(`grad_norm/${path}`, n)
-      }
-      ctx.log('grad_norm/total', Math.sqrt(total))
+      for (const [path, g] of Object.entries(treePaths(ctx.grads))) ctx.log(`gradNorm/${path}`, l2(g))
     },
   }
 }
 
 /**
- * Log parameter norms after each step: `param_norm/total` and `param_norm/<path>`.
+ * Log parameter norms after each step: `paramNorm/total` and `paramNorm/<path>`.
  *
  * @param options - Frequency and whether to log per parameter.
  * @returns The callback.
@@ -175,21 +174,21 @@ export function gradNormLogger(options: LoggerOptions = {}): Callback<'grad_norm
  * paramNormLogger({ every: 10 }).name // => 'paramNormLogger'
  * ```
  */
-export function paramNormLogger(options: LoggerOptions = {}): Callback<'param_norm/total' | `param_norm/${string}`> {
+export function paramNormLogger(options: LoggerOptions = {}): Callback<`paramNorm/${string}`> {
   const every = options.every ?? 1
   return {
     name: 'paramNormLogger',
     declares: (m) =>
-      perName('param_norm', Object.keys(treePaths(m.params)), 'parameter norm', options.perParameter ?? true),
+      perName('paramNorm', Object.keys(treePaths(m.params)), 'parameter norm', options.perParameter ?? true),
     onBatchEnd: (ctx) => {
       if (ctx.step % every !== 0) return
       let total = 0
       for (const [path, p] of Object.entries(treePaths(ctx.params))) {
         const n = l2(p)
         total += n * n
-        if (options.perParameter ?? true) ctx.log(`param_norm/${path}`, n)
+        if (options.perParameter ?? true) ctx.log(`paramNorm/${path}`, n)
       }
-      ctx.log('param_norm/total', Math.sqrt(total))
+      ctx.log('paramNorm/total', Math.sqrt(total))
     },
   }
 }

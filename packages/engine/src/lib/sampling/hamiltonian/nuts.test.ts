@@ -183,6 +183,6 @@ describe('nuts (window adaptation and chains)', () => {
     expect(metricSeries(run, 'treeDepth', chain).values.length).toBe(20)
     expect(metricSeries(run, 'stepSize', chain).values.length).toBe(20)
     const warm = tree[0]?.children[0]?.run.runId ?? ''
-    expect(metricSeries(run, 'stepSize', warm).values.length).toBeGreaterThan(20)
+    expect(metricSeries(run, 'adapt/stepSize', warm).values.length).toBeGreaterThan(20)
   })
 })

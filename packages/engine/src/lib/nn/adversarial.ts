@@ -50,8 +50,6 @@ import {
   channels,
   defineContract,
   event,
-  type MetricChannel,
-  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   type Stepped,
@@ -61,7 +59,6 @@ import {
   stepChannel,
   stepChannels,
   type TensorSteps,
-  type TraceSchema,
   tensor as tensorSource,
   valueTypes,
   withContract,
@@ -165,19 +162,6 @@ function direction(g: Value, kind: AttackNorm): Value {
 }
 
 const toTensor = (v: Value): Tensor => asTensor(v) as Tensor
-
-// What the attacks' `observe` writes beside their contract's paths.
-const OBSERVED = {
-  loss: { description: 'the mean loss of the attack' },
-  distance: { description: 'the mean distance from the original inputs', direction: 'lower' },
-  margin: { description: 'the mean margin' },
-  norm: { description: 'the mean size of the perturbation', direction: 'lower' },
-  successRate: { description: 'the share of inputs fooled', direction: 'higher' },
-} as const satisfies Readonly<Record<string, MetricChannel>>
-
-// The channels of a run outside a session: what `observe` writes and the contract's paths.
-const attackSchema = <S>(contract: Contract<S>, observed: readonly (keyof typeof OBSERVED)[]): TraceSchema =>
-  withContract(channels({ metrics: Object.fromEntries(observed.map((n) => [n, OBSERVED[n]])) }), contract)
 
 /**
  * The fast gradient sign method (Goodfellow, Shlens and Szegedy 2015): one step of size epsilon along the sign of the
@@ -299,9 +283,13 @@ export const pgdContract: Contract<PgdState, PgdPath> = defineContract({
     direction: 'higher',
     quantity: 'objective',
   }),
-  'attack/distance': scalar({ description: 'the mean distance from the original inputs, in the attack norm' }),
+  'attack/distance': scalar({
+    description: 'the mean distance from the original inputs, in the attack norm',
+    direction: 'lower',
+  }),
   'attack/successRate': scalar({
     description: 'the share of inputs the model gets wrong (or, targeted, sends to the target)',
+    direction: 'higher',
   }),
   'attack/succeeded': event({ description: 'the first step at which the attack succeeds on an input' }),
 })
@@ -340,9 +328,6 @@ export type AttackSuccess = { readonly example: number; readonly step: number }
 
 /** What {@link pgdAlgorithm} writes. */
 export interface PgdChannels {
-  readonly loss: RealSteps
-  readonly distance: RealSteps
-  readonly successRate: RealSteps
   readonly 'attack/step': RealSteps
   readonly 'attack/loss': RealSteps
   readonly 'attack/distance': RealSteps
@@ -357,17 +342,14 @@ export interface PgdChannels {
  * @example
  * ```ts
  * import { pgdChannels } from 'omai-engine/nn'
- * Object.keys(pgdChannels).length // => 9
+ * Object.keys(pgdChannels).length // => 6
  * ```
  */
 export const pgdChannels: ChannelTable<PgdChannels> = {
-  loss: stepChannels.real('the mean loss of the attack'),
-  distance: stepChannels.real('the mean distance from the original inputs', 'lower'),
-  successRate: stepChannels.real('the share of inputs fooled', 'higher'),
   'attack/step': stepChannels.real(pgdContract['attack/step'].description),
   'attack/loss': stepChannels.real(pgdContract['attack/loss'].description, 'higher'),
-  'attack/distance': stepChannels.real(pgdContract['attack/distance'].description),
-  'attack/successRate': stepChannels.real(pgdContract['attack/successRate'].description),
+  'attack/distance': stepChannels.real(pgdContract['attack/distance'].description, 'lower'),
+  'attack/successRate': stepChannels.real(pgdContract['attack/successRate'].description, 'higher'),
   'attack/point': stepChannels.float64(pgdContract['attack/point'].description, 'n', '...'),
   'attack/succeeded': stepChannel(
     pgdContract['attack/succeeded'].description,
@@ -448,12 +430,9 @@ export function pgdAlgorithm(
     },
     done: (s) => verdictOf(s.lost, s.everFooled.length, s.step >= steps),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${steps} steps of the attack taken` : undefined),
-    schema: attackSchema(pgdContract, ['loss', 'distance', 'successRate']),
+    schema: withContract(channels({}), pgdContract),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PgdState,
-    observe: (s): ObservationOf<PgdChannels> => ({
-      metrics: { loss: s.loss, distance: s.distance, successRate: s.successRate },
-    }),
   }
 }
 
@@ -525,16 +504,12 @@ export const carliniWagnerContract: Contract<CarliniWagnerState, CarliniWagnerPa
   'attack/margin': scalar({
     description: 'the mean margin (largest wrong logit minus the label logit) after the step',
   }),
-  'attack/norm': scalar({ description: 'the mean l2 norm of the perturbation after the step' }),
-  'attack/success': scalar({ description: 'the share of inputs fooled after the step' }),
+  'attack/norm': scalar({ description: 'the mean l2 norm of the perturbation after the step', direction: 'lower' }),
+  'attack/success': scalar({ description: 'the share of inputs fooled after the step', direction: 'higher' }),
 })
 
 /** What {@link carliniWagnerAlgorithm} writes. */
 export interface CarliniWagnerChannels {
-  readonly loss: RealSteps
-  readonly margin: RealSteps
-  readonly norm: RealSteps
-  readonly successRate: RealSteps
   readonly 'attack/step': RealSteps
   readonly 'attack/loss': RealSteps
   readonly 'attack/margin': RealSteps
@@ -549,19 +524,15 @@ export interface CarliniWagnerChannels {
  * @example
  * ```ts
  * import { carliniWagnerChannels } from 'omai-engine/nn'
- * Object.keys(carliniWagnerChannels).length // => 10
+ * Object.keys(carliniWagnerChannels).length // => 6
  * ```
  */
 export const carliniWagnerChannels: ChannelTable<CarliniWagnerChannels> = {
-  loss: stepChannels.real('the mean loss of the attack'),
-  margin: stepChannels.real('the mean margin'),
-  norm: stepChannels.real('the mean size of the perturbation', 'lower'),
-  successRate: stepChannels.real('the share of inputs fooled', 'higher'),
   'attack/step': stepChannels.real(carliniWagnerContract['attack/step'].description),
   'attack/loss': stepChannels.real(carliniWagnerContract['attack/loss'].description, 'lower'),
   'attack/margin': stepChannels.real(carliniWagnerContract['attack/margin'].description),
-  'attack/norm': stepChannels.real(carliniWagnerContract['attack/norm'].description),
-  'attack/success': stepChannels.real(carliniWagnerContract['attack/success'].description),
+  'attack/norm': stepChannels.real(carliniWagnerContract['attack/norm'].description, 'lower'),
+  'attack/success': stepChannels.real(carliniWagnerContract['attack/success'].description, 'higher'),
   'attack/delta': stepChannels.float64(carliniWagnerContract['attack/delta'].description, 'n', '...'),
 }
 
@@ -675,12 +646,9 @@ export function carliniWagnerAlgorithm(
     },
     done: (s) => verdictOf(s.lost, n, s.step >= steps),
     reason: (_s, _t, status) => (status === 'completed' ? `all ${steps} steps of the attack taken` : undefined),
-    schema: attackSchema(carliniWagnerContract, ['loss', 'margin', 'norm', 'successRate']),
+    schema: withContract(channels({}), carliniWagnerContract),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as CarliniWagnerState,
-    observe: (s): ObservationOf<CarliniWagnerChannels> => ({
-      metrics: { loss: s.loss, margin: s.margin, norm: s.norm, successRate: s.successRate },
-    }),
   }
 }
 
@@ -775,15 +743,12 @@ export const deepFoolContract: Contract<DeepFoolState, DeepFoolPath> = defineCon
     shape: ['n', '...'],
   }),
   'attack/margin': scalar({ description: 'the mean margin (largest other logit minus the original class logit)' }),
-  'attack/norm': scalar({ description: 'the mean l2 distance from the original inputs' }),
-  'attack/success': scalar({ description: 'the share of inputs that left their original class' }),
+  'attack/norm': scalar({ description: 'the mean l2 distance from the original inputs', direction: 'lower' }),
+  'attack/success': scalar({ description: 'the share of inputs that left their original class', direction: 'higher' }),
 })
 
 /** What {@link deepFoolAlgorithm} writes. */
 export interface DeepFoolChannels {
-  readonly margin: RealSteps
-  readonly norm: RealSteps
-  readonly successRate: RealSteps
   readonly 'attack/step': RealSteps
   readonly 'attack/margin': RealSteps
   readonly 'attack/norm': RealSteps
@@ -797,17 +762,14 @@ export interface DeepFoolChannels {
  * @example
  * ```ts
  * import { deepFoolChannels } from 'omai-engine/nn'
- * Object.keys(deepFoolChannels).length // => 8
+ * Object.keys(deepFoolChannels).length // => 5
  * ```
  */
 export const deepFoolChannels: ChannelTable<DeepFoolChannels> = {
-  margin: stepChannels.real('the mean margin'),
-  norm: stepChannels.real('the mean size of the perturbation', 'lower'),
-  successRate: stepChannels.real('the share of inputs fooled', 'higher'),
   'attack/step': stepChannels.real(deepFoolContract['attack/step'].description),
   'attack/margin': stepChannels.real(deepFoolContract['attack/margin'].description),
-  'attack/norm': stepChannels.real(deepFoolContract['attack/norm'].description),
-  'attack/success': stepChannels.real(deepFoolContract['attack/success'].description),
+  'attack/norm': stepChannels.real(deepFoolContract['attack/norm'].description, 'lower'),
+  'attack/success': stepChannels.real(deepFoolContract['attack/success'].description, 'higher'),
   'attack/point': stepChannels.float64(pgdContract['attack/point'].description, 'n', '...'),
 }
 
@@ -929,12 +891,9 @@ export function deepFoolAlgorithm(
       if (status !== 'completed') return undefined
       return s.active.every((a) => !a) ? 'every input has left its class' : `all ${steps} linearisation steps taken`
     },
-    schema: attackSchema(deepFoolContract, ['margin', 'norm', 'successRate']),
+    schema: withContract(channels({}), deepFoolContract),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as DeepFoolState,
-    observe: (s): ObservationOf<DeepFoolChannels> => ({
-      metrics: { margin: s.margin, norm: s.norm, successRate: s.successRate },
-    }),
   }
 }
 
@@ -1078,15 +1037,13 @@ export const squareContract: Contract<SquareState, SquarePath> = defineContract(
     direction: 'higher',
     quantity: 'objective',
   }),
-  'attack/norm': scalar({ description: 'the mean l-infinity distance from the original inputs' }),
-  'attack/success': scalar({ description: 'the share of inputs fooled' }),
+  'attack/norm': scalar({ description: 'the mean l-infinity distance from the original inputs', direction: 'lower' }),
+  'attack/success': scalar({ description: 'the share of inputs fooled', direction: 'higher' }),
   'attack/queries': scalar({ description: 'the queries used so far, summed over inputs' }),
 })
 
 /** What {@link squareAlgorithm} writes. */
 export interface SquareChannels {
-  readonly norm: RealSteps
-  readonly successRate: RealSteps
   readonly 'attack/step': RealSteps
   readonly 'attack/margin': RealSteps
   readonly 'attack/norm': RealSteps
@@ -1101,16 +1058,14 @@ export interface SquareChannels {
  * @example
  * ```ts
  * import { squareChannels } from 'omai-engine/nn'
- * Object.keys(squareChannels).length // => 8
+ * Object.keys(squareChannels).length // => 6
  * ```
  */
 export const squareChannels: ChannelTable<SquareChannels> = {
-  norm: stepChannels.real('the mean size of the perturbation', 'lower'),
-  successRate: stepChannels.real('the share of inputs fooled', 'higher'),
   'attack/step': stepChannels.real(squareContract['attack/step'].description),
   'attack/margin': stepChannels.real(squareContract['attack/margin'].description, 'higher'),
-  'attack/norm': stepChannels.real(squareContract['attack/norm'].description),
-  'attack/success': stepChannels.real(squareContract['attack/success'].description),
+  'attack/norm': stepChannels.real(squareContract['attack/norm'].description, 'lower'),
+  'attack/success': stepChannels.real(squareContract['attack/success'].description, 'higher'),
   'attack/queries': stepChannels.real(squareContract['attack/queries'].description),
   'attack/point': stepChannels.float64(squareContract['attack/point'].description, 'n', '...'),
 }
@@ -1240,10 +1195,9 @@ export function squareAlgorithm(
       if (status !== 'completed') return undefined
       return s.done.every(Boolean) ? 'every input is fooled' : `the budget of ${budget} queries is spent`
     },
-    schema: attackSchema(squareContract, ['norm', 'successRate']),
+    schema: withContract(channels({}), squareContract),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SquareState,
-    observe: (s): ObservationOf<SquareChannels> => ({ metrics: { norm: s.norm, successRate: s.successRate } }),
   }
 }
 

@@ -44,7 +44,6 @@ import {
   channels,
   defineContract,
   divergedIfNotFinite,
-  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -144,8 +143,6 @@ export function ringOwners(tokens: number, devices: number, layout: RingLayout =
 
 /** What {@link ringAttentionAlgorithm} writes. */
 export interface RingAttentionChannels {
-  readonly pairs: RealSteps
-  readonly busiest: RealSteps
   readonly 'ring/pairs': RealSteps
   readonly 'ring/busiest': RealSteps
   readonly 'ring/output': TensorSteps<'float64'>
@@ -157,12 +154,10 @@ export interface RingAttentionChannels {
  * @example
  * ```ts
  * import { ringAttentionChannels } from 'omai-engine/nn'
- * Object.keys(ringAttentionChannels).length // => 5
+ * Object.keys(ringAttentionChannels).length // => 3
  * ```
  */
 export const ringAttentionChannels: ChannelTable<RingAttentionChannels> = {
-  pairs: stepChannels.real('query-key pairs computed at the step'),
-  busiest: stepChannels.real('the pairs of the busiest device at the step'),
   'ring/pairs': stepChannels.real(ringAttentionContract['ring/pairs'].description),
   'ring/busiest': stepChannels.real(ringAttentionContract['ring/busiest'].description),
   'ring/output': stepChannels.float64(ringAttentionContract['ring/output'].description, 'n', 'dv'),
@@ -264,19 +259,7 @@ export function ringAttentionAlgorithm(
       if (status === 'completed') return `every device has held every block (${P} hops)`
       return status === 'diverged' ? 'the query-key scores or the output are not finite' : undefined
     },
-    schema: withContract(
-      channels({
-        metrics: {
-          pairs: { description: ringAttentionChannels.pairs.description },
-          busiest: { description: ringAttentionChannels.busiest.description },
-        },
-      }),
-      ringAttentionContract,
-    ),
-    observe: (s): ObservationOf<RingAttentionChannels> => {
-      const last = s.work[s.work.length - 1] ?? []
-      return { metrics: { pairs: last.reduce((a, b) => a + b, 0), busiest: Math.max(0, ...last) } }
-    },
+    schema: withContract(channels({}), ringAttentionContract),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as RingState,
   }

@@ -250,10 +250,7 @@ const LOG_UPDATE_CLIP = 0.35
 
 /** What {@link cheesAdaptationAlgorithm} writes. */
 export interface CheesAdaptationChannels {
-  readonly stepSize: RealSteps
   readonly trajectoryLength: RealSteps
-  readonly acceptanceRate: RealSteps
-  readonly logDensity: RealSteps
   readonly 'adapt/stepSize': RealSteps
   readonly 'adapt/accept': RealSteps
   readonly 'adapt/logDensity': RealSteps
@@ -266,14 +263,11 @@ export interface CheesAdaptationChannels {
  * @example
  * ```ts
  * import { cheesAdaptationChannels } from 'omai-engine/sampling/hamiltonian'
- * Object.keys(cheesAdaptationChannels).length // => 8
+ * Object.keys(cheesAdaptationChannels).length // => 5
  * ```
  */
 export const cheesAdaptationChannels: ChannelTable<CheesAdaptationChannels> = {
-  stepSize: stepChannels.real('step size in force'),
   trajectoryLength: stepChannels.real('trajectory length in force'),
-  acceptanceRate: stepChannels.real('mean acceptance probability of the chains', 'higher'),
-  logDensity: stepChannels.real('summed log density of the chains'),
   'adapt/stepSize': stepChannels.real(adaptContract['adapt/stepSize'].description),
   'adapt/accept': stepChannels.real(adaptContract['adapt/accept'].description, 'higher'),
   'adapt/logDensity': stepChannels.real(adaptContract['adapt/logDensity'].description),
@@ -331,10 +325,7 @@ export function cheesAdaptationAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          stepSize: { description: cheesAdaptationChannels.stepSize.description, quantity: 'step' },
           trajectoryLength: { description: cheesAdaptationChannels.trajectoryLength.description },
-          acceptanceRate: { description: cheesAdaptationChannels.acceptanceRate.description, direction: 'higher' },
-          logDensity: { description: cheesAdaptationChannels.logDensity.description },
         },
       }),
       {
@@ -433,10 +424,7 @@ export function cheesAdaptationAlgorithm(
     },
     observe: (s): ObservationOf<CheesAdaptationChannels> => ({
       metrics: {
-        stepSize: s.stepSize,
         trajectoryLength: s.trajectoryLength,
-        acceptanceRate: s.chain.acceptProbs.reduce((a, v) => a + v, 0) / c,
-        logDensity: s.chain.logDensity,
       },
     }),
     done: (s, t) => warmupDone(t, options.numWarmup, s.chain.position, s.stepSize),

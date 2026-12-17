@@ -328,7 +328,6 @@ interface ExponentiatedGradientRun {
 
 /** What {@link exponentiatedGradientAlgorithm} writes. */
 export interface ExponentiatedGradientChannels {
-  readonly gap: RealSteps
   readonly 'eg/classifier': RealSteps
   readonly 'eg/error': RealSteps
   readonly 'eg/violation': RealSteps
@@ -343,11 +342,10 @@ export interface ExponentiatedGradientChannels {
  * @example
  * ```ts
  * import { exponentiatedGradientChannels } from 'omai-engine/fairness'
- * Object.keys(exponentiatedGradientChannels).length // => 7
+ * Object.keys(exponentiatedGradientChannels).length // => 6
  * ```
  */
 export const exponentiatedGradientChannels: ChannelTable<ExponentiatedGradientChannels> = {
-  gap: stepChannels.real('the duality gap of the mixture', 'lower'),
   'eg/classifier': stepChannels.real(exponentiatedGradientContract['eg/classifier'].description),
   'eg/error': stepChannels.real(exponentiatedGradientContract['eg/error'].description, 'lower'),
   'eg/violation': stepChannels.real(exponentiatedGradientContract['eg/violation'].description, 'lower'),
@@ -396,12 +394,7 @@ function exponentiatedGradientRun(
   const algorithm: Algorithm<ExponentiatedGradientState, ExponentiatedGradientPath> = {
     name: 'exponentiated-gradient-reduction',
     config: { constraint, epsilon, iterations: maxIter, rows: n },
-    schema: withContract(
-      channels({
-        metrics: { gap: { description: exponentiatedGradientChannels.gap.description, direction: 'lower' } },
-      }),
-      exponentiatedGradientContract,
-    ),
+    schema: withContract(channels({}), exponentiatedGradientContract),
     init: () => empty,
     step: (s, ctx) => {
       const t = s.t
@@ -575,7 +568,6 @@ function exponentiatedGradientRun(
       if (status === 'completed') return `${maxIter} iterations done`
       return toleranceStop('duality gap below nu', s.gaps[s.gaps.length - 1] ?? 0, s.nu ?? 0)
     },
-    observe: (s) => ({ metrics: s.gaps.length === 0 ? {} : { gap: s.gaps[s.gaps.length - 1] ?? 0 } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ExponentiatedGradientState,
   }
@@ -763,7 +755,6 @@ export interface GridReductionState {
 
 /** What {@link gridReductionAlgorithm} writes. */
 export interface GridReductionChannels {
-  readonly loss: RealSteps
   readonly 'grid/point': RealSteps
   readonly 'grid/error': RealSteps
   readonly 'grid/violation': RealSteps
@@ -777,11 +768,10 @@ export interface GridReductionChannels {
  * @example
  * ```ts
  * import { gridReductionChannels } from 'omai-engine/fairness'
- * Object.keys(gridReductionChannels).length // => 6
+ * Object.keys(gridReductionChannels).length // => 5
  * ```
  */
 export const gridReductionChannels: ChannelTable<GridReductionChannels> = {
-  loss: stepChannels.real('the trade-off loss of the point', 'lower'),
   'grid/point': stepChannels.real(gridReductionContract['grid/point'].description),
   'grid/error': stepChannels.real(gridReductionContract['grid/error'].description, 'lower'),
   'grid/violation': stepChannels.real(gridReductionContract['grid/violation'].description, 'lower'),
@@ -816,14 +806,7 @@ function gridReductionRun(
   const algorithm: Algorithm<GridReductionState, GridReductionPath> = {
     name: 'grid-reduction',
     config: { constraint: options.constraint ?? 'demographicParity', gridSize: size, bound: limit },
-    schema: withContract(
-      channels({
-        metrics: {
-          loss: { description: gridReductionChannels.loss.description, direction: 'lower', quantity: 'objective' },
-        },
-      }),
-      gridReductionContract,
-    ),
+    schema: withContract(channels({}), gridReductionContract),
     init: () => ({ points: [] }),
     step: (s, ctx) => {
       const index = s.points.length
@@ -869,10 +852,6 @@ function gridReductionRun(
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss of a grid point is not finite' : `every point of the grid is fitted (${size})`,
-    observe: (s) => {
-      const last = s.points[s.points.length - 1]
-      return { metrics: last === undefined ? {} : { loss: lossOf(last) } }
-    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as GridReductionState,
   }

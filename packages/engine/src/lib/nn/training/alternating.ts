@@ -119,7 +119,7 @@ export interface AlternatingState {
 export type AlternatingPath<N extends string> = `player/${N}/loss` | `player/${N}/gradNorm` | 'schedule/round'
 
 /** What an {@link alternatingAlgorithm} run writes for players `N`, a value per round. */
-export type AlternatingChannels<N extends string> = Readonly<Record<AlternatingPath<N> | `${N}.loss`, RealSteps>>
+export type AlternatingChannels<N extends string> = Readonly<Record<AlternatingPath<N>, RealSteps>>
 
 /**
  * The channels of an {@link alternatingAlgorithm} run over players of these names, for `observedRun`. A player with
@@ -130,7 +130,7 @@ export type AlternatingChannels<N extends string> = Readonly<Record<AlternatingP
  * @example
  * ```ts
  * import { alternatingChannels } from 'omai-engine/nn'
- * Object.keys(alternatingChannels(['a'])) // => ['player/a/loss', 'player/a/gradNorm', 'a.loss', 'schedule/round']
+ * Object.keys(alternatingChannels(['a'])) // => ['player/a/loss', 'player/a/gradNorm', 'schedule/round']
  * ```
  */
 export function alternatingChannels<const N extends string>(
@@ -139,7 +139,6 @@ export function alternatingChannels<const N extends string>(
   const own = players.flatMap((n) => [
     [`player/${n}/loss`, stepChannels.real(`the loss of player ${n} at its last update`, 'lower')] as const,
     [`player/${n}/gradNorm`, stepChannels.real(`the norm of the gradient of player ${n}`)] as const,
-    [`${n}.loss`, stepChannels.real(`the loss of player ${n}, as the run observes it`, 'lower')] as const,
   ])
   const round = ['schedule/round', stepChannels.real('rounds completed')] as const
   // The names are the players', which `fromEntries` forgets.
@@ -163,10 +162,8 @@ export interface AlternatingOptions<B, N extends string, K extends string> {
 export interface GanChannels {
   readonly 'player/discriminator/loss': RealSteps
   readonly 'player/discriminator/gradNorm': RealSteps
-  readonly 'discriminator.loss': RealSteps
   readonly 'player/generator/loss': RealSteps
   readonly 'player/generator/gradNorm': RealSteps
-  readonly 'generator.loss': RealSteps
   readonly 'schedule/round': RealSteps
   readonly 'gan/discriminatorAccuracy': RealSteps
   readonly 'gan/wasserstein': RealSteps
@@ -182,7 +179,7 @@ export interface GanChannels {
  * @example
  * ```ts
  * import { ganChannels } from 'omai-engine/nn/training'
- * Object.keys(ganChannels).length // => 13
+ * Object.keys(ganChannels).length // => 11
  * ```
  */
 export const ganChannels: ChannelTable<GanChannels> = {
@@ -190,10 +187,8 @@ export const ganChannels: ChannelTable<GanChannels> = {
     'the discriminator’s (critic’s) loss at its last update, penalty included',
   ),
   'player/discriminator/gradNorm': stepChannels.real('the norm of the discriminator’s gradient'),
-  'discriminator.loss': stepChannels.real('the loss of player discriminator, as the run observes it', 'lower'),
   'player/generator/loss': stepChannels.real('the generator’s loss at its last update'),
   'player/generator/gradNorm': stepChannels.real('the norm of the generator’s gradient'),
-  'generator.loss': stepChannels.real('the loss of player generator, as the run observes it', 'lower'),
   'schedule/round': stepChannels.real('rounds completed'),
   'gan/discriminatorAccuracy': stepChannels.real('the discriminator’s accuracy on a fresh real and generated batch'),
   'gan/wasserstein': stepChannels.real('the critic’s estimate of the Wasserstein distance, E D(real) - E D(fake)'),
@@ -340,7 +335,6 @@ export function alternatingAlgorithm<B, N extends string, K extends string = nev
             .flatMap((n): [string, MetricChannel][] => [
               [`player/${n}/loss`, { description: `the loss of player ${n} at its last update`, direction: 'lower' }],
               [`player/${n}/gradNorm`, { description: `the norm of the gradient of player ${n}`, direction: 'lower' }],
-              [`${n}.loss`, { description: `the loss of player ${n}, as the run observes it`, direction: 'lower' }],
             ]),
         ),
         'schedule/round': { description: ganChannels['schedule/round'].description },
@@ -348,11 +342,6 @@ export function alternatingAlgorithm<B, N extends string, K extends string = nev
     }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as AlternatingState,
-    observe: (s) => ({
-      metrics: Object.fromEntries(
-        names.flatMap((n) => (Number.isNaN(s.losses[n]) ? [] : [[`${n}.loss`, s.losses[n] as number]])),
-      ),
-    }),
   }
 }
 

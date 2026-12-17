@@ -132,12 +132,12 @@ A recommendation that ends in (Q1) to (Q5) follows from your answer to that ques
 
 ### Names
 
-| #   | Question                                                                | Recommendation                             | Areas                                                                  |
-| --- | ----------------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------- |
-| 10  | Where one value has two names (`grad_norm`, `gradNorm`), keep only one? | yes: the contract path, or `gradNorm` (Q4) | optim and linear O-F12, dynamics D-F05, nn N-F04 N-F08, fairness FA-D1 |
-| 16  | The warm-ups record the step size under two names                       | keep one (Q4)                              | sampling SA-D4                                                         |
-| 32  | The step beam records its score and candidate count twice               | keep one (Q4)                              | search SR-D4                                                           |
-| 47  | `prune/trainError` holds the held-out error in reduced-error pruning    | give it its own path                       | trees TR-D2                                                            |
+| #   | Question                                                                | Recommendation                                       | Areas                                                                  |
+| --- | ----------------------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------- |
+| 10  | Where one value has two names (`grad_norm`, `gradNorm`), keep only one? | yes: the contract path, or `gradNorm` (Q4). Applied. | optim and linear O-F12, dynamics D-F05, nn N-F04 N-F08, fairness FA-D1 |
+| 16  | The warm-ups record the step size under two names                       | keep one (Q4). Applied.                              | sampling SA-D4                                                         |
+| 32  | The step beam records its score and candidate count twice               | keep one (Q4). Applied.                              | search SR-D4                                                           |
+| 47  | `prune/trainError` holds the held-out error in reduced-error pruning    | give it its own path                                 | trees TR-D2                                                            |
 
 ### Quantities and objectives
 

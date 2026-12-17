@@ -8,26 +8,15 @@ import type { ObservableExemptions } from '../lib/trace/index.ts'
 
 /** A case is listed under a rule while it fails it; the test says to remove it once it passes. */
 export const exemptions: ObservableExemptions = {
-  rules: [
-    {
-      rule: 'R10.labels',
-      why: 'day one: a series recorded once per step is labelled with the steps of the objective moved by a constant (N-F01)',
-      cases: [
-        'exponentiatedGradientAlgorithm',
-        'gridReductionAlgorithm',
-        'exponentiatedGradientReduction',
-        'gridReduction',
-      ],
-    },
-  ],
+  rules: [],
   floors: [
-    ['exponentiatedGradientAlgorithm', 4, 0, 0, 0],
-    ['gridReductionAlgorithm', 4, 0, 0, 0],
+    ['exponentiatedGradientAlgorithm', 3, 0, 0, 0],
+    ['gridReductionAlgorithm', 3, 0, 0, 0],
     ['fairRepresentationAlgorithm', 3, 0, 1, 0],
     ['adversarialDebiasingAlgorithm', 2, 0, 2, 0],
     ['gerryFairAlgorithm', 2, 0, 3, 0],
-    ['exponentiatedGradientReduction', 4, 0, 0, 0],
-    ['gridReduction', 4, 0, 0, 0],
+    ['exponentiatedGradientReduction', 3, 0, 0, 0],
+    ['gridReduction', 3, 0, 0, 0],
     ['learnFairRepresentation', 3, 0, 1, 0],
     ['prejudiceRemover', 2, 0, 2, 0],
     ['adversarialDebiasing', 2, 0, 2, 0],

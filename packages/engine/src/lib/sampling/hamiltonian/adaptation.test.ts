@@ -117,7 +117,7 @@ describe('windowAdaptation', () => {
       policy: tracePolicy({ messages: true }),
     })
     // 150 iterations: buffers of 22 and 15 around one slow window, so one window end.
-    expect(messages(rec.run(), 'windowEnd').length).toBe(1)
+    expect(messages(rec.run(), 'adapt/windowEnd').length).toBe(1)
   })
 
   it('keeps warm-up draws when asked', () => {

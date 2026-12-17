@@ -35,7 +35,6 @@ import {
   type Contract,
   channels,
   defineContract,
-  type ObservationOf,
   type RealSteps,
   scalar,
   stateFromJson,
@@ -285,8 +284,14 @@ export type SmoothingPath = 'sample/n' | 'vote/counts' | 'vote/bound' | 'certify
 export const smoothingContract: Contract<SmoothingState, SmoothingPath> = defineContract({
   'sample/n': scalar({ description: 'noisy samples drawn so far' }),
   'vote/counts': tensorSource({ role: 'state', description: 'votes per class', shape: ['k'] }),
-  'vote/bound': scalar({ description: 'the Clopper-Pearson lower bound on the selected class’s probability' }),
-  'certify/radius': scalar({ description: 'the certified radius (0 while the bound is not above 1/2)' }),
+  'vote/bound': scalar({
+    description: 'the Clopper-Pearson lower bound on the selected class’s probability',
+    direction: 'higher',
+  }),
+  'certify/radius': scalar({
+    description: 'the certified radius (0 while the bound is not above 1/2)',
+    direction: 'higher',
+  }),
 })
 
 /** The state of a smoothing run: the selected class and the votes so far. */
@@ -300,8 +305,6 @@ export interface SmoothingState {
 
 /** What {@link smoothingAlgorithm} writes. */
 export interface SmoothingChannels {
-  readonly pLower: RealSteps
-  readonly radius: RealSteps
   readonly 'sample/n': RealSteps
   readonly 'vote/bound': RealSteps
   readonly 'certify/radius': RealSteps
@@ -314,15 +317,13 @@ export interface SmoothingChannels {
  * @example
  * ```ts
  * import { smoothingChannels } from 'omai-engine/nn'
- * Object.keys(smoothingChannels).length // => 6
+ * Object.keys(smoothingChannels).length // => 4
  * ```
  */
 export const smoothingChannels: ChannelTable<SmoothingChannels> = {
-  pLower: stepChannels.real('the lower bound on the selected class’s probability', 'higher'),
-  radius: stepChannels.real('the certified radius', 'higher'),
   'sample/n': stepChannels.real(smoothingContract['sample/n'].description),
-  'vote/bound': stepChannels.real(smoothingContract['vote/bound'].description),
-  'certify/radius': stepChannels.real(smoothingContract['certify/radius'].description),
+  'vote/bound': stepChannels.real(smoothingContract['vote/bound'].description, 'higher'),
+  'certify/radius': stepChannels.real(smoothingContract['certify/radius'].description, 'higher'),
   'vote/counts': stepChannels.float64(smoothingContract['vote/counts'].description, 'k'),
 }
 
@@ -389,18 +390,9 @@ export function smoothingAlgorithm(
     },
     done: (s) => (s.n >= steps * perStep ? 'completed' : undefined),
     reason: (s, _t, status) => (status === 'completed' ? `all ${s.n} noisy samples drawn` : undefined),
-    schema: withContract(
-      channels({
-        metrics: {
-          pLower: { description: smoothingChannels.pLower.description, direction: 'higher' },
-          radius: { description: smoothingChannels.radius.description, direction: 'higher' },
-        },
-      }),
-      smoothingContract,
-    ),
+    schema: withContract(channels({}), smoothingContract),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SmoothingState,
-    observe: (s): ObservationOf<SmoothingChannels> => ({ metrics: { pLower: s.pLower, radius: s.radius } }),
   }
 }
 

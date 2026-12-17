@@ -14,7 +14,6 @@ import {
   channels,
   defineContract,
   divergedIfNotFinite,
-  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -95,7 +94,6 @@ export interface PruningState {
 
 /** What {@link iterativeMagnitudePruningAlgorithm} writes. */
 export interface IterativeMagnitudePruningChannels {
-  readonly sparsity: RealSteps
   readonly 'prune/round': RealSteps
   readonly 'prune/sparsity': RealSteps
   readonly 'prune/loss': RealSteps
@@ -108,11 +106,10 @@ export interface IterativeMagnitudePruningChannels {
  * @example
  * ```ts
  * import { iterativeMagnitudePruningChannels } from 'omai-engine/nn'
- * Object.keys(iterativeMagnitudePruningChannels).length // => 5
+ * Object.keys(iterativeMagnitudePruningChannels).length // => 4
  * ```
  */
 export const iterativeMagnitudePruningChannels: ChannelTable<IterativeMagnitudePruningChannels> = {
-  sparsity: stepChannels.real('the fraction of eligible weights pruned'),
   'prune/round': stepChannels.real(pruneContract['prune/round'].description),
   'prune/sparsity': stepChannels.real(pruneContract['prune/sparsity'].description),
   'prune/loss': stepChannels.real(pruneContract['prune/loss'].description, 'lower'),
@@ -197,13 +194,7 @@ export function iterativeMagnitudePruningAlgorithm(
       if (status === 'completed') return `all ${rounds} rounds of pruning done`
       return status === 'diverged' ? 'the trained parameters have a NaN or an infinite entry' : undefined
     },
-    schema: withContract(
-      channels({ metrics: { sparsity: { description: iterativeMagnitudePruningChannels.sparsity.description } } }),
-      pruneContract,
-    ),
-    observe: (s): ObservationOf<IterativeMagnitudePruningChannels> => ({
-      metrics: s.history.length === 0 ? {} : { sparsity: s.history[s.history.length - 1]?.sparsity ?? 0 },
-    }),
+    schema: withContract(channels({}), pruneContract),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PruningState,
   }

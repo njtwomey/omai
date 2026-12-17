@@ -95,7 +95,7 @@ describe('fit', () => {
     expect(metricSeries(tape, 'clipped').values).toEqual([1, 1, 1, 1])
     expect(metricSeries(tape, 'updateRatio/0.weight').values.every((v) => v > 0)).toBe(true)
     expect(metricSeries(tape, 'updateNorm/total').steps).toEqual(metricSeries(tape, 'gradNorm').steps)
-    expect(metricSeries(tape, 'grad_norm/total').steps).toEqual(metricSeries(tape, 'gradNorm').steps)
+    expect(metricSeries(tape, 'gradNorm/0.weight').steps).toEqual(metricSeries(tape, 'gradNorm').steps)
   })
 
   it('ends a stop by callback with the callback’s words', () => {

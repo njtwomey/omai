@@ -462,10 +462,6 @@ export type ConvolutionalPath =
 
 /** What {@link convolutionalDictionaryLearningAlgorithm} writes. */
 export interface ConvolutionalDictionaryLearningChannels {
-  readonly objective: RealSteps
-  readonly fit: RealSteps
-  readonly nonzeros: RealSteps
-  readonly change: RealSteps
   readonly 'cdl/objective': RealSteps
   readonly 'cdl/fit': RealSteps
   readonly 'cdl/nonzeros': RealSteps
@@ -480,40 +476,31 @@ export interface ConvolutionalDictionaryLearningChannels {
  * @example
  * ```ts
  * import { convolutionalDictionaryLearningChannels } from 'omai-engine/optim'
- * Object.keys(convolutionalDictionaryLearningChannels).length // => 10
+ * Object.keys(convolutionalDictionaryLearningChannels).length // => 6
  * ```
  */
 export const convolutionalDictionaryLearningChannels: ChannelTable<ConvolutionalDictionaryLearningChannels> = {
-  objective: stepChannels.real('squared error plus lambda times the l1 norm of the maps', 'lower'),
-  fit: stepChannels.real('half the squared error of the reconstruction', 'lower'),
-  nonzeros: stepChannels.real('non-zero activations in all maps'),
-  change: stepChannels.real('relative change of the objective in the round'),
-  'cdl/objective': stepChannels.real('the objective, under its contract path', 'lower'),
-  'cdl/fit': stepChannels.real('the squared error, under its contract path', 'lower'),
-  'cdl/nonzeros': stepChannels.real('the non-zero activations, under their contract path'),
-  'cdl/change': stepChannels.real('the change of the objective, under its contract path'),
+  'cdl/objective': stepChannels.real('squared error plus lambda times the l1 norm of the maps', 'lower'),
+  'cdl/fit': stepChannels.real('half the squared error of the reconstruction', 'lower'),
+  'cdl/nonzeros': stepChannels.real('non-zero activations in all maps'),
+  'cdl/change': stepChannels.real('relative change of the objective in the round'),
   filters: stepChannels.float64('the filters, one per row', 'filters', 'length'),
   codes: stepChannels.float64('the activation maps, one per row', 'filters', 'length'),
 }
 
 const CDL_SCHEMA = channels({
   metrics: {
-    objective: {
-      description: convolutionalDictionaryLearningChannels.objective.description,
-      direction: 'lower',
-      quantity: 'objective',
-    },
-    fit: { description: convolutionalDictionaryLearningChannels.fit.description, direction: 'lower' },
-    nonzeros: { description: convolutionalDictionaryLearningChannels.nonzeros.description },
-    change: { description: convolutionalDictionaryLearningChannels.change.description, quantity: 'change' },
-    // The paths the step logs, the same four numbers under the contract's names.
     'cdl/objective': {
       description: convolutionalDictionaryLearningChannels['cdl/objective'].description,
       direction: 'lower',
+      quantity: 'objective',
     },
     'cdl/fit': { description: convolutionalDictionaryLearningChannels['cdl/fit'].description, direction: 'lower' },
     'cdl/nonzeros': { description: convolutionalDictionaryLearningChannels['cdl/nonzeros'].description },
-    'cdl/change': { description: convolutionalDictionaryLearningChannels['cdl/change'].description },
+    'cdl/change': {
+      description: convolutionalDictionaryLearningChannels['cdl/change'].description,
+      quantity: 'change',
+    },
   },
   tensors: {
     filters: {
@@ -778,12 +765,6 @@ export function convolutionalDictionaryLearningAlgorithm(
         ? toleranceStop('the relative change of the objective fell below tol', s.change, tol)
         : undefined,
     observe: (s): ObservationOf<ConvolutionalDictionaryLearningChannels> => ({
-      metrics: {
-        objective: s.objective,
-        fit: s.fit,
-        nonzeros: s.nonzeros,
-        change: Number.isFinite(s.change) ? s.change : 0,
-      },
       tensors: {
         filters: { role: 'param', value: s.filters, shape: [K, L] },
         codes: { role: 'state', value: s.codes, shape: [K, M] },

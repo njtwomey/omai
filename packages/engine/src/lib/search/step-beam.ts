@@ -13,7 +13,6 @@ import {
   type Contract,
   channels,
   defineContract,
-  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -97,8 +96,6 @@ export const stepBeamContract: Contract<StepBeamState<unknown>, StepBeamPath> = 
 
 /** What {@link stepBeamSearchAlgorithm} writes. */
 export interface StepBeamSearchChannels {
-  readonly score: RealSteps
-  readonly candidates: RealSteps
   readonly 'stepBeam/score': RealSteps
   readonly 'stepBeam/candidates': RealSteps
 }
@@ -109,26 +106,16 @@ export interface StepBeamSearchChannels {
  * @example
  * ```ts
  * import { stepBeamSearchChannels } from 'omai-engine/search'
- * Object.keys(stepBeamSearchChannels).length // => 4
+ * Object.keys(stepBeamSearchChannels).length // => 2
  * ```
  */
 export const stepBeamSearchChannels: ChannelTable<StepBeamSearchChannels> = {
-  score: stepChannels.real('the best score on the frontier', 'higher'),
-  candidates: stepChannels.real('the candidates written at the step'),
   'stepBeam/score': stepChannels.real(stepBeamContract['stepBeam/score'].description, 'higher'),
   'stepBeam/candidates': stepChannels.real(stepBeamContract['stepBeam/candidates'].description),
 }
 
 /** The channels of a run: the observed score and count, and the same pair logged under the contract's paths. */
-const STEP_BEAM_SCHEMA: TraceSchema = withContract(
-  channels({
-    metrics: {
-      score: { description: stepBeamSearchChannels.score.description, direction: 'higher' },
-      candidates: { description: stepBeamSearchChannels.candidates.description },
-    },
-  }),
-  stepBeamContract,
-)
+const STEP_BEAM_SCHEMA: TraceSchema = withContract(channels({}), stepBeamContract)
 
 /**
  * Step-level beam search as an algorithm: each step writes candidates from every unfinished kept prefix (the first
@@ -242,12 +229,6 @@ export function stepBeamSearchAlgorithm<S>(
     reason: (s, _t, status) => {
       if (status === 'diverged') return 'no score on the frontier is a number'
       return s.step >= depth ? `the depth of ${depth} steps was reached` : 'every kept state is finished'
-    },
-    observe: (s): ObservationOf<StepBeamSearchChannels> => {
-      const { score } = s.frontier[0] as Live<S>
-      // The root has no score: it holds -Infinity until a candidate takes its place.
-      const unscored = s.step === 0 || (s.candidates === 0 && score === Number.NEGATIVE_INFINITY)
-      return { metrics: { ...(unscored ? {} : { score }), candidates: s.candidates } }
     },
   }
 }

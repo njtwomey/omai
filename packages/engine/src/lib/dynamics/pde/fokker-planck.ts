@@ -12,7 +12,6 @@ import {
   type Contract,
   channels,
   defineContract,
-  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -198,16 +197,11 @@ function entropy(p: Float64Array, dx: number): number {
 
 /** What {@link fokkerPlanckAlgorithm} writes. */
 export interface FokkerPlanckChannels {
-  readonly t: RealSteps
-  readonly mean: RealSteps
-  readonly variance: RealSteps
-  readonly mass: RealSteps
   readonly 'pde/t': RealSteps
   readonly 'pde/mean': RealSteps
   readonly 'pde/variance': RealSteps
   readonly 'pde/mass': RealSteps
   readonly 'pde/entropy': RealSteps
-  readonly p: TensorSteps<'float64'>
   readonly 'pde/density': TensorSteps<'float64'>
 }
 
@@ -217,20 +211,15 @@ export interface FokkerPlanckChannels {
  * @example
  * ```ts
  * import { fokkerPlanckChannels } from 'omai-engine/dynamics/pde'
- * Object.keys(fokkerPlanckChannels).length // => 11
+ * Object.keys(fokkerPlanckChannels).length // => 6
  * ```
  */
 export const fokkerPlanckChannels: ChannelTable<FokkerPlanckChannels> = {
-  t: stepChannels.real('time'),
-  mean: stepChannels.real('mean'),
-  variance: stepChannels.real('variance'),
-  mass: stepChannels.real('total probability'),
   'pde/t': stepChannels.real(fokkerPlanckContract['pde/t'].description),
   'pde/mean': stepChannels.real(fokkerPlanckContract['pde/mean'].description),
   'pde/variance': stepChannels.real(fokkerPlanckContract['pde/variance'].description),
   'pde/mass': stepChannels.real(fokkerPlanckContract['pde/mass'].description),
   'pde/entropy': stepChannels.real(fokkerPlanckContract['pde/entropy'].description),
-  p: stepChannels.float64('the density on the cells', 'cell'),
   'pde/density': stepChannels.float64(fokkerPlanckContract['pde/density'].description, 'cell'),
 }
 
@@ -279,18 +268,7 @@ export function fokkerPlanckAlgorithm(
   return {
     name: 'fokker-planck',
     config: { cells, dt, theta, tEnd: options.tEnd, steps },
-    schema: withContract(
-      channels({
-        metrics: {
-          t: { description: fokkerPlanckChannels.t.description },
-          mean: { description: fokkerPlanckChannels.mean.description },
-          variance: { description: fokkerPlanckChannels.variance.description },
-          mass: { description: fokkerPlanckChannels.mass.description },
-        },
-        tensors: { p: { role: 'state', description: fokkerPlanckChannels.p.description, shape: ['cell'] } },
-      }),
-      fokkerPlanckContract,
-    ),
+    schema: withContract(channels({}), fokkerPlanckContract),
     init: () => ({ step: 0, p: start, t: 0, ts: [0], ps: [start] }),
     step: (s, ctx) => {
       const gp = applyGenerator(grid, s.p)
@@ -315,13 +293,6 @@ export function fokkerPlanckAlgorithm(
     },
     done: (s) => (s.step >= steps ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the end time ${options.tEnd} was reached` : undefined),
-    observe: (s): ObservationOf<FokkerPlanckChannels> => {
-      const m = moments(x, s.p, grid.dx)
-      return {
-        metrics: { t: s.t, mean: m.mean, variance: m.variance, mass: s.p.reduce((a, v) => a + v * grid.dx, 0) },
-        tensors: { p: { role: 'state', value: s.p } },
-      }
-    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as FokkerPlanckState,
   }
