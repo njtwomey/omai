@@ -4824,6 +4824,9 @@ modAL for active learning, diffprivlib and opacus for privacy
   base, trained on the mean squared error of rebuilding each row; `hidden: []` is the linear autoencoder, held to PCA's
   reconstruction error; `noise` (Gaussian) and `masking` make it a denoising autoencoder; `transform` and
   `inverseTransform`; derived paths `ae/error` and `ae/code` on up to 256 rows, channels `query/code` and `query/error`.
+- `federated.ts`: `federatedClassifier` over clients simulated in the tab (`splitClients`: uniform, label shards or
+  Dirichlet), each round a few local steps and a size-weighted average (`mergeModels`); `mu > 0` is FedProx. The
+  algorithm is `federatedAveragingAlgorithm`; `fed/drift` and `fed/localAccuracy` show client drift.
 - `vae.ts`: `variationalAutoencoder` (Gaussian encoder, `beta`-weighted negative ELBO) and
   `vectorQuantisedAutoencoder` (a codebook among the parameters, straight-through quantiser) on the trainer base;
   `anomalyScore` is the error of rebuilding a row. Collapse is watched through `vae/klPerUnit`, `vae/activeUnits`,
@@ -8286,7 +8289,8 @@ built from: `learn`, `nn`, `losses`, `kernels`
 
 `federated/` (Flower, FedML ideas)
 built from: `nn`, `optim`, `learn/privacy.ts`
-- `algorithms.ts`: FedAvg, FedProx, SCAFFOLD, FedAdam, personalised federated learning.
+- `algorithms.ts`: SCAFFOLD, FedAdam, personalised federated learning (FedAvg and FedProx are built as
+  `learn/federated.ts`).
 - `simulation.ts`: client heterogeneity (non-IID partitions), stragglers, secure aggregation simulation, differentially
   private federated training.
 

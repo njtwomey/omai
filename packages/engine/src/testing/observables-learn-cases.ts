@@ -535,6 +535,12 @@ export const cases: readonly ObservableCase[] = [
     regression,
     { steps: 6 },
   ),
+  estimatorCase(
+    'federatedClassifier',
+    () => Learn.federatedClassifier({ clients: 2, split: 'uniform', rounds: 4, localSteps: 2 }),
+    binary,
+    { steps: 4, skip: noStop('a fixed number of rounds: nothing is tested') },
+  ),
   // recommenders: the two that count are one call
   estimatorCase('popularityRecommender', () => Learn.popularityRecommender(), taken, {
     plain: plainFit,

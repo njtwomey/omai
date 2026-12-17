@@ -248,6 +248,14 @@ const ROWS: readonly ChannelRow[] = [
     values,
     { defaults: ['train/loss'], answers: { predicted: 'predict' }, same: { codes: 'query/codes' } },
   ),
+  row(
+    'federatedClassifier',
+    () => learn.federatedClassifier({ clients: 3, split: 'uniform', rounds: 2, localSteps: 2 }),
+    classes,
+    {
+      answers: { predicted: 'predict', proba: 'predictProba' },
+    },
+  ),
   row('kanClassifier', () => learn.kanClassifier.with({ hidden: [2], epochs: 2, batchSize: 10 }), classes, {
     defaults: ['train/loss'],
   }),
