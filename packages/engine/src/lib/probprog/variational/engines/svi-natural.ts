@@ -236,14 +236,15 @@ export function conjugateNaturalGradientAlgorithm<D = void>(
       return { natural: next, rate: rho, naturalGradNorm: norm, elbo: elboOf(next, foldIn(ctx.key, 98)) }
     },
     done: (s) => {
-      // Before the first step the rate is not a number, and there is nothing to judge.
-      if (!Number.isNaN(s.rate) && !Number.isFinite(s.elbo)) return 'diverged'
+      // Before the first step the rate is not a number, and there is nothing to judge. The state is judged by the natural
+      // gradient: the ELBO is only an estimate, not finite when a draw lands on a pole of a sparse prior's density.
+      if (!Number.isNaN(s.rate) && !Number.isFinite(s.naturalGradNorm)) return 'diverged'
       return tol > 0 && Number.isFinite(s.naturalGradNorm) && s.naturalGradNorm <= tol ? 'converged' : undefined
     },
     reason: (s, _t, status) =>
       status === 'converged'
         ? toleranceStop('the length of the natural gradient fell to the tolerance', s.naturalGradNorm, tol)
-        : 'the estimate of the ELBO is not finite',
+        : 'the natural gradient is not finite',
     observe: (s) => ({
       metrics: Number.isNaN(s.rate) ? {} : { elbo: s.elbo, naturalGradNorm: s.naturalGradNorm, rate: s.rate },
     }),
