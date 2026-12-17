@@ -17,7 +17,19 @@ import {
   refinementExhaustive,
   type Selector,
 } from '../search/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 
 /**
  * The (possibly weighted) counts a binary quality function sees: the subgroup's size and positives, and the whole
@@ -376,15 +388,47 @@ export interface CoveringSubgroupState {
   readonly exhausted?: boolean
 }
 
+/** One record of the `rule` channel. */
+export type ChosenRule = { readonly description: string; readonly quality: number }
+
+/** What {@link cn2SdAlgorithm} and {@link aprioriSdAlgorithm} write. */
+export interface CoveringSubgroupChannels {
+  readonly rules: RealSteps
+  readonly quality: RealSteps
+  readonly candidates: RealSteps
+  readonly coveredPositives: RealSteps
+  readonly rule: Stepped<readonly ChosenRule[]>
+}
+
+/**
+ * The channels of {@link cn2SdAlgorithm} and {@link aprioriSdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { coveringSubgroupChannels } from 'omai-engine/patterns'
+ * Object.keys(coveringSubgroupChannels).length // => 5
+ * ```
+ */
+export const coveringSubgroupChannels: ChannelTable<CoveringSubgroupChannels> = {
+  rules: stepChannels.real('subgroup rules chosen so far'),
+  quality: stepChannels.real('weighted relative accuracy of the last rule chosen'),
+  candidates: stepChannels.real('candidate conjunctions (Apriori-SD)'),
+  coveredPositives: stepChannels.real('positive examples covered by at least one rule'),
+  rule: stepChannel('a rule chosen', valueTypes.record({ description: valueTypes.text(), quality: valueTypes.real() })),
+}
+
 const COVERING_SCHEMA: TraceSchema = channels({
   metrics: {
-    rules: { description: 'subgroup rules chosen so far' },
-    quality: { description: 'weighted relative accuracy of the last rule chosen' },
-    candidates: { description: 'candidate conjunctions (Apriori-SD)' },
-    coveredPositives: { description: 'positive examples covered by at least one rule' },
+    rules: { description: coveringSubgroupChannels.rules.description },
+    quality: { description: coveringSubgroupChannels.quality.description },
+    candidates: { description: coveringSubgroupChannels.candidates.description },
+    coveredPositives: { description: coveringSubgroupChannels.coveredPositives.description },
   },
   messages: {
-    rule: { description: 'a rule chosen', payload: { description: 'the conjunction', quality: 'weighted quality' } },
+    rule: {
+      description: coveringSubgroupChannels.rule.description,
+      payload: { description: 'the conjunction', quality: 'weighted quality' },
+    },
   },
 })
 
@@ -493,7 +537,7 @@ export function cn2SdAlgorithm(
   selectors: readonly Selector[],
   positive: ArrayLike<number>,
   options: CoveringSubgroupOptions = {},
-): Algorithm<CoveringSubgroupState> {
+): Algorithm<CoveringSubgroupState, keyof CoveringSubgroupChannels> {
   const n = positive.length
   if (selectors.some((s) => s.covers.length !== n))
     throw new OmaiError('shape', 'cn2Sd: selector lengths differ from the target')
@@ -551,7 +595,7 @@ export function aprioriSdAlgorithm(
   selectors: readonly Selector[],
   positive: ArrayLike<number>,
   options: CoveringSubgroupOptions = {},
-): Algorithm<CoveringSubgroupState> {
+): Algorithm<CoveringSubgroupState, keyof CoveringSubgroupChannels> {
   const n = positive.length
   if (selectors.some((s) => s.covers.length !== n))
     throw new OmaiError('shape', 'aprioriSd: selector lengths differ from the target')
