@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { problem, rosen } from '../../../testing/optim-problems.ts'
+import type { Key } from '../../random/index.ts'
 import { add, mul, square, sub, sum, tensor, toFlat, type Value } from '../../tensor/index.ts'
-import { messages, metricSeries, recorder, tensorSeries, tracePolicy } from '../../trace/index.ts'
+import { messages, metricSeries, recorder, runAlgorithm, tensorSeries, tracePolicy } from '../../trace/index.ts'
 import * as O from '../index.ts'
 
 const round = (xs: readonly number[], d = 6): number[] => xs.map((v) => Math.round(v * 10 ** d) / 10 ** d)
@@ -78,6 +79,16 @@ describe('L-BFGS and L-BFGS-B', () => {
     const r = O.lbfgs((x: Value) => mul(5e9, sum(square(x))), [1e-3])
     expect(r.converged).toBe(true)
     expect(Math.abs(toFlat(r.x as Value)[0] ?? 1)).toBeLessThan(1e-9)
+  })
+
+  it('looks below the search floor for its first step only, not after a restart from an empty memory', () => {
+    // The same objective, in the state a failed search leaves once the run has moved: no pairs, and a step already taken.
+    const alg = O.lbfgsAlgorithm((x: Value) => mul(5e9, sum(square(x))), [1e-3])
+    const restarted = { ...alg, init: (k: Key) => ({ ...alg.init(k), step: 1 }) }
+    const { state } = runAlgorithm(restarted, { maxSteps: 5 })
+    expect(state.stop?.status).toBe('stopped')
+    expect(state.stop?.message).toMatch(/line search failed/)
+    expect(Array.from(state.x)).toEqual([1e-3])
   })
 
   it('two-loop recursion equals the BFGS inverse built from the same pairs', () => {

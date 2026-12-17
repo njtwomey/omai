@@ -532,7 +532,9 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
   const ftol = options.ftol ?? defaultFtol
   const search = options.lineSearch ?? moreThuente({ alphaMax: 1e10 })
   // On badly scaled parameters the step that lowers f can be shorter than the floor of the search (1e-8), and the run
-  // ended before its first step. Only then the search is made again with no floor, as L-BFGS-B's is.
+  // ended before its first step. Only then the search is made again with no floor, as L-BFGS-B's is. A search that fails
+  // after a step has been taken is left as it failed, the restart from an empty memory included: looking below the floor
+  // there let a fit run on down the neck of a funnel, to a point that is no start for a variational guide.
   const unfloored = options.lineSearch === undefined ? moreThuente({ alphaMin: 0, alphaMax: 1e10 }) : undefined
   return {
     name: 'lbfgs',
@@ -572,7 +574,8 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
           ? { ...r, success: true }
           : r
       let ls = taken(search(phi, start))
-      if (first && !ls.success && unfloored !== undefined && slope < 0) {
+      // st.step is 0 until a step is taken; `first` is also true after a restart from an empty memory.
+      if (st.step === 0 && !ls.success && unfloored !== undefined && slope < 0) {
         const again = taken(unfloored(phi, start))
         ls = {
           ...again,

@@ -10,7 +10,7 @@ Part of [optim](../optim.md).
 - function `cmaes`: Covariance matrix adaptation evolution strategy. `src/lib/optim/minimize/cmaes.ts:392` `omai-engine/optim`
 - function `curveFit`: Fit a parametric curve to data by nonlinear least squares. `src/lib/optim/minimize/least-squares.ts:381` `omai-engine/optim`
 - function `differentialEvolution`: Population-based global minimiser. `src/lib/optim/minimize/differential-evolution.ts:523` `omai-engine/optim`
-- function `lbfgs`: L-BFGS minimisation without bounds. `src/lib/optim/minimize/quasi-newton.ts:677` `omai-engine/optim`
+- function `lbfgs`: L-BFGS minimisation without bounds. `src/lib/optim/minimize/quasi-newton.ts:680` `omai-engine/optim`
 - function `lbfgsb`: L-BFGS-B minimisation under box bounds. `src/lib/optim/minimize/lbfgsb.ts:677` `omai-engine/optim`
 - function `leastSquares`: Nonlinear least squares, scipy style, with bounds and robust losses. `src/lib/optim/minimize/least-squares.ts:325` `omai-engine/optim`
 - function `minimize`: Minimise an objective scipy-style with a method chosen by value. `src/lib/optim/minimize/minimizer.ts:178` `omai-engine/optim`
