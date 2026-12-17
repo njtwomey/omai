@@ -621,10 +621,12 @@ export function pointBasedValueIterationAlgorithm(
   const lowest = p.gamma < 1 ? Math.min(...p.rewards.map((row) => Math.min(...row))) / (1 - p.gamma) : 0
   const start = options.init ?? [{ values: toFlat(full([p.nStates], lowest)), action: -1 }]
   const values = (alphas: readonly AlphaVector[]): number[] => beliefs.map((b) => beliefValue(alphas, b).value)
-  // A reward of -Infinity forbids an action: the floor the vectors start from and the changes against it are then
-  // infinite for a while, and settle. With finite rewards a change that is not finite means the vectors are lost.
-  const forbidding =
-    p.rewards.some((row) => row.includes(-Infinity)) && !p.rewards.some((row) => row.some(Number.isNaN))
+  // An infinite reward (an action that is forbidden, or one that wins outright) makes the changes between the vectors
+  // infinite or undefined, for a while or for good; that is the model speaking. With finite rewards a change that is
+  // not finite means the vectors are lost.
+  const unbounded =
+    p.rewards.some((row) => row.includes(-Infinity) || row.includes(Infinity)) &&
+    !p.rewards.some((row) => row.some(Number.isNaN))
   return {
     name: 'pointBasedValueIteration',
     config: { nStates: p.nStates, nActions: p.nActions, gamma: p.gamma, beliefs: beliefs.length, tol } as Json,
@@ -652,7 +654,7 @@ export function pointBasedValueIterationAlgorithm(
     },
     done: (s) => {
       if (s.iteration === 0) return undefined
-      if (!forbidding && !Number.isFinite(s.delta)) return 'diverged'
+      if (!unbounded && !Number.isFinite(s.delta)) return 'diverged'
       if (!(s.delta < tol)) return undefined
       // Vectors with no entries at all are no value function, however little they move.
       return s.alphas.every((a) => a.values.length === 0) ? 'diverged' : 'converged'

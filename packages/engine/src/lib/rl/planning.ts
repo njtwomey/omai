@@ -69,6 +69,8 @@ export interface MctsOptions<S, O, A> {
 export interface MctsState<S> {
   readonly root: Node<S>
   readonly simulations: number
+  /** A reward or a value estimate of some simulation was not a number. */
+  readonly lost?: boolean
 }
 
 /** The result of a search. */
@@ -119,8 +121,14 @@ export function mctsAlgorithm<S, O, A>(
     w: actions.map(() => 0),
     children: actions.map(() => new Map<string, Node<S>>()),
   })
+  // Set by a reward or a value estimate that is not a number, for the simulation in hand.
+  let nan = false
+  const seen = (x: number): number => {
+    nan ||= Number.isNaN(x)
+    return x
+  }
   const rollout = (s: S, k: Key, d: number): number => {
-    if (options.value !== undefined) return options.value(s)
+    if (options.value !== undefined) return seen(options.value(s))
     let total = 0
     let discount = 1
     let cur = s
@@ -130,7 +138,7 @@ export function mctsAlgorithm<S, O, A>(
           ? options.rolloutPolicy(observe(cur), foldIn(k, 2 * t))
           : (actions[Math.min(actions.length - 1, Math.floor(u1(foldIn(k, 2 * t)) * actions.length))] as A)
       const r = env.step(cur, a, foldIn(k, 2 * t + 1))
-      total += discount * r.reward
+      total += discount * seen(r.reward)
       discount *= gamma
       cur = r.state
       if (r.terminated || r.truncated) break
@@ -166,7 +174,7 @@ export function mctsAlgorithm<S, O, A>(
         child = sub.node
       }
     }
-    const g = r.reward + gamma * future
+    const g = seen(r.reward) + gamma * future
     const children = nd.children.map((m, j) => (j === i ? new Map(m).set(sk, child) : m))
     return {
       g,
@@ -190,11 +198,15 @@ export function mctsAlgorithm<S, O, A>(
       },
     }),
     init: () => ({ root: node(state, false), simulations: 0 }),
-    step: (s, ctx) => ({ root: simulate(s.root, ctx.key, depth).node, simulations: s.simulations + 1 }),
-    // A return of -Infinity (a forbidden move) or +Infinity is a verdict the search uses; only a mean that is not a
-    // number would be chosen at every visit from then on.
-    done: (s) => (s.root.w.some(Number.isNaN) ? 'diverged' : undefined),
-    reason: (_s, _t, status) => (status === 'diverged' ? 'a simulated return is not a number' : undefined),
+    step: (s, ctx) => {
+      nan = false
+      const root = simulate(s.root, ctx.key, depth).node
+      return { root, simulations: s.simulations + 1, ...(nan || s.lost === true ? { lost: true } : {}) }
+    },
+    // A reward of -Infinity (a forbidden move) or +Infinity is a verdict the search uses, and the mean of an action that
+    // has met both is not a number although nothing is wrong: only a reward or a value that is not a number ends it.
+    done: (s) => (s.lost === true ? 'diverged' : undefined),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a reward or a value is not a number' : undefined),
     observe: (s) => {
       const values = s.root.n.map((n, i) => (n > 0 ? (s.root.w[i] ?? 0) / n : 0))
       return {
@@ -438,6 +450,8 @@ export interface RolloutPlannerState {
   readonly batches: number
   /** The return of each action in the last batch. */
   readonly last: readonly number[]
+  /** A reward of some rollout was not a number. */
+  readonly lost?: boolean
 }
 
 /**
@@ -477,6 +491,7 @@ export function rolloutPlannerAlgorithm<S, O, A>(
     step: (s, ctx) => {
       // Common random numbers: rollout j uses the same keys for every first action.
       const kj = foldIn(k, s.batches)
+      let nan = false
       const last = actions.map((first) => {
         let cur = state
         let discount = 1
@@ -489,6 +504,7 @@ export function rolloutPlannerAlgorithm<S, O, A>(
                 ? options.policy(observe(cur), foldIn(kj, 2 * t))
                 : (actions[Math.min(actions.length - 1, Math.floor(u1(foldIn(kj, 2 * t)) * actions.length))] as A)
           const r = env.step(cur, a, foldIn(kj, 2 * t + 1))
+          nan ||= Number.isNaN(r.reward)
           ret += discount * r.reward
           discount *= gamma
           cur = r.state
@@ -505,18 +521,29 @@ export function rolloutPlannerAlgorithm<S, O, A>(
           Float64Array.from(totals, (x) => x / batches),
         )
       if (ctx.wants('plan/return')) ctx.log('plan/return', Float64Array.from(last))
-      return { totals, batches, last }
+      return { totals, batches, last, ...(nan || s.lost === true ? { lost: true } : {}) }
     },
-    // An infinite return ranks its action like any other, so the other actions still get all their rollouts.
-    done: (s) => (s.totals.some(Number.isNaN) ? 'diverged' : s.batches >= n ? 'converged' : undefined),
+    // An infinite return ranks its action like any other, and a total of returns of both signs is not a number although
+    // nothing is wrong: only a reward that is not a number ends the planning before every action has its rollouts.
+    done: (s) => (s.lost === true ? 'diverged' : s.batches >= n ? 'converged' : undefined),
     reason: (_s, _t, status) => {
-      if (status === 'diverged') return 'a simulated return is not a number'
+      if (status === 'diverged') return 'a reward is not a number'
       return status === 'converged' ? `all ${n} batches of rollouts are done` : undefined
     },
-    serialise: (s) => ({ totals: [...s.totals], batches: s.batches, last: [...s.last] }),
+    serialise: (s) => ({
+      totals: [...s.totals],
+      batches: s.batches,
+      last: [...s.last],
+      ...(s.lost === true ? { lost: true } : {}),
+    }),
     deserialise: (j) => {
-      const o = j as { readonly totals: readonly number[]; readonly batches: number; readonly last: readonly number[] }
-      return { totals: [...o.totals], batches: o.batches, last: [...o.last] }
+      const o = j as unknown as RolloutPlannerState
+      return {
+        totals: [...o.totals],
+        batches: o.batches,
+        last: [...o.last],
+        ...(o.lost === true ? { lost: true } : {}),
+      }
     },
   }
 }
@@ -614,6 +641,8 @@ export interface CemPlannerState {
   readonly std: readonly (readonly number[])[]
   readonly bestReturn: number
   readonly eliteReturn: number
+  /** The score of a sequence among the elites was not a number. */
+  readonly lost?: boolean
 }
 
 /**
@@ -698,14 +727,18 @@ export function cemPlannerAlgorithm<S, O>(
       )
       let eliteReturn = 0
       for (const i of order.slice(0, elites)) eliteReturn += scores[i] ?? 0
+      const nan = order.slice(0, elites).some((i) => Number.isNaN(scores[i] ?? 0))
       return {
         mean,
         std,
         eliteReturn: eliteReturn / elites,
         bestReturn: Math.max(s.bestReturn, scores[order[0] ?? 0] ?? -Infinity),
+        ...(nan || s.lost === true ? { lost: true } : {}),
       }
     },
-    done: (s) => (Number.isNaN(s.eliteReturn) || Number.isNaN(s.bestReturn) ? 'diverged' : undefined),
+    // Elites of +Infinity and -Infinity have no mean although each sequence was ranked; only a score that is not a
+    // number cannot be ranked.
+    done: (s) => (s.lost === true ? 'diverged' : undefined),
     reason: (_s, _t, status) => (status === 'diverged' ? 'a simulated return is not a number' : undefined),
     // Before the first iteration nothing has been simulated: both returns are still minus infinity.
     observe: (s) => ({

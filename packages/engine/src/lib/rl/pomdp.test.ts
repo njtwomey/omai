@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { recorder, runAlgorithm } from '../trace/index.ts'
 import {
   type AlphaVector,
   beliefRegions,
@@ -63,6 +63,40 @@ describe('point-based value iteration with a forbidden action', () => {
     expect(r.alphas).toHaveLength(1)
     expect(r.alphas[0]?.action).toBe(0)
     for (const v of r.alphas[0]?.values ?? []) expect(v).toBeCloseTo(-20, 5)
+  })
+
+  it('runs its iterations out when an action pays +Infinity, the value of taking it', () => {
+    const won = pomdp({
+      transitions: [
+        [
+          [1, 0],
+          [0, 1],
+        ],
+        [
+          [0.5, 0.5],
+          [0.5, 0.5],
+        ],
+      ],
+      observations: [
+        [
+          [0.85, 0.15],
+          [0.15, 0.85],
+        ],
+        [
+          [0.5, 0.5],
+          [0.5, 0.5],
+        ],
+      ],
+      rewards: [
+        [-1, Number.POSITIVE_INFINITY],
+        [-1, 5],
+      ],
+      gamma: 0.95,
+    })
+    const rec = recorder()
+    const r = pointBasedValueIteration(won, [[0.5, 0.5]], { iterations: 50, tracer: rec })
+    expect(r.alphas[0]).toMatchObject({ action: 1, values: [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY] })
+    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'completed', steps: 50 })
   })
 })
 

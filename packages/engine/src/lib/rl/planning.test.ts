@@ -23,10 +23,33 @@ describe('infinite rewards are verdicts, not a lost search', () => {
     expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'converged', steps: 30 })
   })
 
-  it('ends diverged on a reward that is not a number', () => {
+  it('goes on when an action has met both infinities, so that its mean is not a number', () => {
+    const both = corridor({ goal: Number.POSITIVE_INFINITY })
+    const r = mcts(both, 2, { simulations: 100, depth: 8 })
+    expect([r.simulations, r.action]).toEqual([100, 1])
     const rec = recorder()
-    mcts(corridor({ edge: Number.NaN }), 0, { simulations: 50, depth: 8, tracer: rec })
-    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'diverged' })
+    rolloutPlanner(both, 2, { rollouts: 30, horizon: 8, tracer: rec })
+    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'converged', steps: 30 })
+  })
+
+  it('refits to elites of both infinities, so that their mean is not a number', () => {
+    const rec = recorder()
+    const score = (plans: readonly (readonly (readonly number[])[])[]): number[] =>
+      plans.map((plan) => ((plan[0]?.[0] ?? 0) > 0.9 ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY))
+    const options = { horizon: 6, population: 32, iterations: 5, score, tracer: rec }
+    const r = cem(mountainCarContinuous.create(), [-0.5, 0], options)
+    expect(r.value).toBe(Number.POSITIVE_INFINITY)
+    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'completed', steps: 5 })
+  })
+
+  it('ends diverged on a reward that is not a number', () => {
+    const lost = corridor({ edge: Number.NaN })
+    const score = (plans: readonly unknown[]): number[] => plans.map(() => Number.NaN)
+    const runs = [recorder(), recorder(), recorder()] as const
+    mcts(lost, 0, { simulations: 50, depth: 8, tracer: runs[0] })
+    rolloutPlanner(lost, 0, { rollouts: 30, horizon: 8, tracer: runs[1] })
+    cem(mountainCarContinuous.create(), [-0.5, 0], { horizon: 4, population: 8, score, tracer: runs[2] })
+    for (const rec of runs) expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'diverged' })
   })
 })
 
