@@ -142,6 +142,11 @@ export const cases: readonly ObservableCase[] = [
     skip: { R3: greedy },
   }),
   solverCase(
+    'forwardStagewiseAlgorithm',
+    () => Lin.forwardStagewiseAlgorithm(Lin.designOf(regression, 'forwardStagewiseAlgorithm'), { epsilon: 0.1 }),
+    { steps: 200 },
+  ),
+  solverCase(
     'mixedAlgorithm',
     () =>
       Lin.mixedAlgorithm(
@@ -292,6 +297,7 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('groupLasso', () => Lin.groupLasso({ groups: [0, 0, 1, 1], alpha: 0.05 }), regression, { steps: 100 }),
   estimatorCase('multiTaskLasso', () => Lin.multiTaskLasso({ alpha: 0.05 }), { x: xs, y: yMulti }, { steps: 100 }),
   estimatorCase('lars', () => Lin.lars({ method: 'lasso' }), regression, { steps: 100, skip: { R3: greedy } }),
+  estimatorCase('forwardStagewise', () => Lin.forwardStagewise({ epsilon: 0.1 }), regression, { steps: 200 }),
   estimatorCase('lassoLarsIC', () => Lin.lassoLarsIC({ criterion: 'bic' }), regression, {
     steps: 100,
     skip: { R3: greedy },

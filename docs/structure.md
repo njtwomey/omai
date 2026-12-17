@@ -8019,6 +8019,9 @@ built from: `optim` (solvers), `losses`, `dists/families`, `numerics/linalg`, `s
 - `paths.ts`: the regularisation paths and cross-validation along them that `regression.ts` uses (`enetPath`,
   `lassoPath`, `ridgePath`, `ridgeLoo` (exact leave-one-out and GCV over a penalty grid from one SVD, scikit-learn's
   `RidgeCV`), `cvPath`, the one-standard-error rule).
+- `stagewise.ts`: forward stagewise regression (`forwardStagewiseAlgorithm`, one `epsilon` step of one coefficient per
+  step; `forwardStagewisePath`; the estimator `forwardStagewise`), checked against the lasso path on an orthonormal
+  design.
 - `lars.ts`: least angle regression and lasso-LARS (`larsPath`, `lars`, `lassoLars`), traced one knot per step.
 - `classification.ts`: `logisticRegression` (binary and multinomial, L1, L2 and elastic net), `probitRegression`,
   `ridgeClassifier`, `perceptron`.

@@ -80,6 +80,7 @@ const ROWS: readonly ChannelRow[] = [
     sums: [{ contributions: 'query/support', score: 'query/score', intercept: (p) => p['intercept'] as number }],
   }),
   row('lars', () => linear.lars(), values),
+  row('forwardStagewise', () => linear.forwardStagewise({ epsilon: 0.2 }), values),
   row('lassoLarsIC', () => linear.lassoLarsIC(), values),
   row('leastMedianOfSquares', () => linear.leastMedianOfSquares({ starts: 20 }), values),
   row('leastTrimmedSquares', () => linear.leastTrimmedSquares({ starts: 10 }), values),
