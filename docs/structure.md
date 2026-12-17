@@ -4527,7 +4527,9 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   and `numeric-rules.ts` (the `TiltedRule`s of the engine's `numeric` slot). `engine/`: `state.ts` (settings and
   state types), `cavity.ts` (beliefs, marginals, snapshot), `dispatch.ts` (`operatorMessage`, `ruleMessage`), `evidence.ts`, `verdict.ts`,
   `run.ts` (`messagePassingAlgorithm`), the slots `projections.ts` and `schedules.ts`, and the internal `_cavities.ts`,
-  `_arguments.ts`, `_update.ts` (the proposal, damping and `repairImproper`), `_restart.ts`, `_advance.ts` and `_sums.ts` (the belief of a variable with 64 edges or more kept as a running sum, `MpState.sums`). `algorithms/`: `named.ts`, `power.ts`, `alpha.ts`, `numerical.ts`, `stochastic.ts`, `regions.ts`,
+  `_arguments.ts`, `_update.ts` (the proposal, damping and `repairImproper`; the advancer counts each repair against its message,
+  `MpState.repairs`, which `repairsByFactor` in `verdict.ts` names by factor and variable, and `evidence.ts` also gives the part of
+  the evidence each factor has, `evidenceByFactor`), `_restart.ts`, `_advance.ts` and `_sums.ts` (the belief of a variable with 64 edges or more kept as a running sum, `MpState.sums`). `algorithms/`: `named.ts`, `power.ts`, `alpha.ts`, `numerical.ts`, `stochastic.ts`, `regions.ts`,
   `consistent.ts`, `amp.ts`, `anytime.ts`, `clutter.ts`, `skills.ts` (TrueSkill through time: `trueskillThroughTimeGraph`, the
   history of matches as one graph of drifting skills, performances, team sums, differences and comparisons with the draw margin;
   `trueskillThroughTimeAlgorithm`, expectation propagation one match or drift per step over forward and backward passes;
@@ -4587,11 +4589,11 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   for EP, `klqpProjection` for VMP, `sumProductProjection` for BP; `projections`, `projectionOf`), the schedule
   (`flooding`, `serial`, `tree`, `residual`, `custom`) and its granularity (`sweep`, `factor`, `message`, which is what
   makes a run steppable and cancellable), damping, the improper policy (`skip`, `damp`, `reset`, `error`, counted on the
-  tape) and the start messages; `compileGraph` validates a `FactorGraphSpec` against an operator registry; `graphStructure`
+  tape, with the factors it acted on in the `repairs` message, written once it has acted and with every verdict) and the start messages; `compileGraph` validates a `FactorGraphSpec` against an operator registry; `graphStructure`
   draws the graph in the form `pgm` draws factor graphs, so a diagram can be coloured by a run.
 - `named.ts`: `epAlgorithm`, `vmpAlgorithm`, `bpAlgorithm` with their own defaults (`epDefaults`, `vmpDefaults`,
   `bpDefaults`), tape contracts (`epContract`, `vmpContract`: `mp/change`, `mp/sweeps`, `mp/updates`, `mp/improper`,
-  `mp/skipped`, `mp/damped`, `mp/reset`, `mp/message`, `mp/marginals`, `mp/frame`, `mp/snapshot`, with `mp/evidence` for EP
+  `mp/skipped`, `mp/damped`, `mp/reset`, `mp/repairs`, `mp/message`, `mp/marginals`, `mp/frame`, `mp/snapshot`, with `mp/evidence` for EP
   and BP and `mp/elbo` for VMP) and the `Method`s `epMethod`, `vmpMethod`, `bpMethod` a session or worker drives by name.
   Nothing picks among the three.
 - Variations, each its own algorithm with its own knobs and a method (`...Method`): `power.ts` (power and fractional EP,

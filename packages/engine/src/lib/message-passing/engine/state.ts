@@ -86,6 +86,8 @@ export interface MpState {
   /** The largest change of a belief over the last completed sweep (Infinity before the first). */
   readonly change: number
   readonly improper: ImproperCounts
+  /** The same counts edge by edge, for the edges the improper policy has acted on; absent while it has acted on none. */
+  readonly repairs?: Readonly<Record<string, ImproperCounts>>
   /** The edges sent by the last step. */
   readonly sent: readonly number[]
   /** The residual schedule: the message each edge would send, and how far it is from the one it has. */

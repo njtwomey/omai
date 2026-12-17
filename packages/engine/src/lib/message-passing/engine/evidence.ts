@@ -49,6 +49,56 @@ function factorEvidence(g: CompiledGraph, s: Pick<EngineSettings, 'projection'>,
   )
 }
 
+/** The variational part of one factor, E_q[log f]: NaN with no rule, or while a belief it reads has no density. */
+function expectedLogOf(g: CompiledGraph, s: Pick<EngineSettings, 'projection'>, state: MpState, fi: number): number {
+  const f = g.factors[fi] as CompiledGraph['factors'][number]
+  if (f.operator.expectedLog === undefined) return Number.NaN
+  const args = argsOf(g, state.messages, fi, s.projection)
+  try {
+    return f.operator.expectedLog({ mode: 'vmp', to: 0, args, params: f.params, power: f.power })
+  } catch (err) {
+    // A belief with no density yet (flat messages at the start of a run) has no expectation: no bound, as for EP.
+    if (err instanceof ImproperMessageError) return Number.NaN
+    throw err
+  }
+}
+
+/**
+ * The part of the evidence each factor gives, to see which factor or which data point dominates it, or breaks it: under
+ * moment matching and sum-product `(1 / p_a) log Z_a`, the mass of the factor against its cavity; under the expected-log
+ * rule `E_q[log f_a]`. {@link evidenceOf} is their sum and the variables' terms. A factor with no part gives NaN (see
+ * {@link evidenceDefects} for why) or minus infinity.
+ *
+ * @param g - The compiled graph.
+ * @param s - The projection (the parts depend on nothing else).
+ * @param state - A state of a run.
+ * @returns One entry per factor, in the graph's order.
+ * @index function The part of a message-passing evidence each factor gives.
+ * @example
+ * ```ts
+ * import { compileGraph, defaultOperators, evidenceByFactor, gaussianPrior, momentProjection, epAlgorithm } from 'omai-engine/message-passing'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const g = compileGraph({ variables: [{ name: 'x', family: { kind: 'gaussian' } }], factors: [gaussianPrior('x', 0, 1)] }, defaultOperators())
+ * const state = runAlgorithm(epAlgorithm(g), { maxSteps: 20 }).state
+ * evidenceByFactor(g, { projection: momentProjection }, state).map((p) => p.value) // => [0]
+ * ```
+ */
+export function evidenceByFactor(
+  g: CompiledGraph,
+  s: Pick<EngineSettings, 'projection'>,
+  state: MpState,
+): readonly { readonly factor: string; readonly value: number }[] {
+  return g.factors.map((f, fi) => ({
+    factor: f.id,
+    value:
+      s.projection.evidence !== 'ep-energy'
+        ? expectedLogOf(g, s, state, fi)
+        : f.operator.logEvidence === undefined
+          ? Number.NaN
+          : factorEvidence(g, s, state, fi) / powerOfFactor(f, s.projection),
+  }))
+}
+
 /**
  * The evidence estimate or variational bound of a state: for moment matching and sum-product the EP free energy
  * (`sum_f log Z_f + sum_v (1 - degree_v) A(belief_v)`, which on a tree is the log evidence and for loopy BP the
@@ -91,16 +141,10 @@ export function evidenceOf(g: CompiledGraph, s: Pick<EngineSettings, 'projection
     }
     return total
   }
-  for (const [fi, f] of g.factors.entries()) {
-    if (f.operator.expectedLog === undefined) return Number.NaN
-    const args = argsOf(g, state.messages, fi, s.projection)
-    try {
-      total += f.operator.expectedLog({ mode: 'vmp', to: 0, args, params: f.params, power: f.power })
-    } catch (err) {
-      // A belief with no density yet (flat messages at the start of a run) has no expectation: no bound, as for EP.
-      if (err instanceof ImproperMessageError) return Number.NaN
-      throw err
-    }
+  for (let fi = 0; fi < g.factors.length; fi++) {
+    const part = expectedLogOf(g, s, state, fi)
+    if (Number.isNaN(part)) return Number.NaN
+    total += part
   }
   for (const [i, v] of g.variables.entries()) {
     // A defined variable is a function of the others under the mean field: its entropy is not a term of the bound.

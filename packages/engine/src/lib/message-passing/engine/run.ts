@@ -38,7 +38,7 @@ import { evidenceOf } from './evidence.ts'
 import type { EvidenceKind } from './projections.ts'
 import { type Plan, planOf } from './schedules.ts'
 import type { EngineSettings, ImproperCounts, MpState } from './state.ts'
-import { mpVerdict } from './verdict.ts'
+import { mpVerdict, repairsByFactor } from './verdict.ts'
 
 const NO_IMPROPER: ImproperCounts = { events: 0, skipped: 0, damped: 0, reset: 0 }
 
@@ -66,6 +66,7 @@ export interface MessagePassingChannels {
   readonly damped: CountSteps
   readonly reset: CountSteps
   readonly unresolved: CountSteps
+  readonly repairs: Stepped<readonly Json[]>
   readonly restarts: RealSteps
   readonly evidence: RealSteps
   readonly message: Stepped<readonly EdgeMessage[]>
@@ -79,7 +80,7 @@ export interface MessagePassingChannels {
  * @example
  * ```ts
  * import { messagePassingChannels } from 'omai-engine/message-passing/engine'
- * Object.keys(messagePassingChannels).length // => 13
+ * Object.keys(messagePassingChannels).length // => 14
  * ```
  */
 export const messagePassingChannels: ChannelTable<MessagePassingChannels> = {
@@ -92,6 +93,10 @@ export const messagePassingChannels: ChannelTable<MessagePassingChannels> = {
   reset: stepChannels.integer('messages reset to flat'),
   unresolved: stepChannels.integer(
     'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
+  ),
+  repairs: stepChannel(
+    'what the improper policy has done so far, message by message (once it has acted, and with the verdict)',
+    valueTypes.json(),
   ),
   restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
   evidence: stepChannels.real('the EP (or Bethe) estimate of the log evidence', 'higher'),
@@ -248,6 +253,7 @@ export function messagePassingAlgorithm<E extends EvidenceKind>(
         },
       },
       messages: {
+        repairs: { description: messagePassingChannels.repairs.description },
         message: { description: messagePassingChannels.message.description },
         marginals: { description: messagePassingChannels.marginals.description },
         verdict: {
@@ -285,6 +291,10 @@ export function messagePassingAlgorithm<E extends EvidenceKind>(
       return {
         metrics,
         messages: [
+          // Once the policy has acted, and with every verdict: an empty list says the cause lies elsewhere.
+          ...(state.repairs === undefined && verdict.reason === undefined
+            ? []
+            : [{ kind: 'repairs' as const, payload: repairsByFactor(g, state) as unknown as Json }]),
           ...(verdict.reason === undefined
             ? []
             : [{ kind: 'verdict' as const, payload: { status: verdict.status ?? 'running', reason: verdict.reason } }]),

@@ -32,7 +32,7 @@ import { ParameterError } from '../core/errors.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import { takesPower } from '../core/types.ts'
 import type { Projection } from '../engine/projections.ts'
-import { messagePassingAlgorithm } from '../engine/run.ts'
+import { messagePassingAlgorithm, messagePassingChannels } from '../engine/run.ts'
 import type { MpState } from '../engine/state.ts'
 import {
   type EpPath,
@@ -106,6 +106,7 @@ export interface AlphaEpChannels {
   readonly damped: CountSteps
   readonly reset: CountSteps
   readonly unresolved: CountSteps
+  readonly repairs: Stepped<readonly Json[]>
   readonly restarts: RealSteps
   readonly evidence: RealSteps
   readonly message: Stepped<readonly EdgeMessage[]>
@@ -119,7 +120,7 @@ export interface AlphaEpChannels {
  * @example
  * ```ts
  * import { alphaEpChannels } from 'omai-engine/message-passing/algorithms'
- * Object.keys(alphaEpChannels).length // => 13
+ * Object.keys(alphaEpChannels).length // => 14
  * ```
  */
 export const alphaEpChannels: ChannelTable<AlphaEpChannels> = {
@@ -133,6 +134,7 @@ export const alphaEpChannels: ChannelTable<AlphaEpChannels> = {
   unresolved: stepChannels.integer(
     'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
   ),
+  repairs: messagePassingChannels.repairs,
   restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
   evidence: stepChannels.real('the EP (or Bethe) estimate of the log evidence', 'higher'),
   message: stepChannel(

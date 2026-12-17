@@ -36,7 +36,7 @@ import { beliefOf } from '../engine/cavity.ts'
 import { operatorMessage } from '../engine/dispatch.ts'
 import type { CustomOrder, MpState } from '../engine/index.ts'
 import { klqpProjection } from '../engine/projections.ts'
-import { messagePassingAlgorithm } from '../engine/run.ts'
+import { messagePassingAlgorithm, messagePassingChannels } from '../engine/run.ts'
 import { zeroArray } from '../numerics/_arrays.ts'
 import { spd } from '../numerics/_dense.ts'
 import type { EdgeMessage, NonConvergence } from './alpha.ts'
@@ -299,6 +299,7 @@ export interface StructuredVmpChannels {
   readonly damped: CountSteps
   readonly reset: CountSteps
   readonly unresolved: CountSteps
+  readonly repairs: Stepped<readonly Json[]>
   readonly restarts: RealSteps
   readonly message: Stepped<readonly EdgeMessage[]>
   readonly marginals: Stepped<readonly Json[]>
@@ -311,7 +312,7 @@ export interface StructuredVmpChannels {
  * @example
  * ```ts
  * import { structuredVmpChannels } from 'omai-engine/message-passing/algorithms'
- * Object.keys(structuredVmpChannels).length // => 12
+ * Object.keys(structuredVmpChannels).length // => 13
  * ```
  */
 export const structuredVmpChannels: ChannelTable<StructuredVmpChannels> = {
@@ -325,6 +326,7 @@ export const structuredVmpChannels: ChannelTable<StructuredVmpChannels> = {
   unresolved: stepChannels.integer(
     'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
   ),
+  repairs: messagePassingChannels.repairs,
   restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
   message: stepChannel(
     'a message from a factor to a variable (ids: the factor id and the variable name)',
