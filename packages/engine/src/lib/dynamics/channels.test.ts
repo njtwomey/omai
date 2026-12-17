@@ -243,6 +243,16 @@ describeAlgorithmChannels([
   algorithmRow(() => filtering.peltAlgorithm(jump, 1), peltChannels, 30),
   algorithmRow(() => filtering.binarySegmentationAlgorithm(jump, { changepoints: 2 }), binarySegmentationChannels, 30),
   algorithmRow(() => filtering.emAlgorithm(linear, observations), emChannels, 30),
+  algorithmRow(
+    () => filtering.kalmanFilterAlgorithm(linear, observations).algorithm,
+    filtering.kalmanFilterChannels,
+    30,
+  ),
+  algorithmRow(
+    () => filtering.rtsSmootherAlgorithm(linear, filtering.kalmanFilter(linear, observations)).algorithm,
+    filtering.rtsSmootherChannels,
+    30,
+  ),
   algorithmRow(() => filtering.extendedKalmanAlgorithm(nonlinear, observations), extendedKalmanChannels, 30),
   algorithmRow(() => filtering.unscentedKalmanAlgorithm(nonlinear, observations), unscentedKalmanChannels, 30),
   algorithmRow(

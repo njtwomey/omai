@@ -3225,7 +3225,8 @@ by the adjoint method in `ode/adjoint.ts`. Neural ODEs and PINNs in `methods/sci
   disturbance as functions of time (`setpoints`: step, square, ramp, sine; `disturbances`: none, step, pulse, sine).
 - `control/trajectory.ts`: trajectory optimisation: single and multiple shooting, direct collocation, iLQR and DDP.
 - `filtering/kalman.ts`: Kalman filter (Joseph form, missing data), RTS smoother, steady-state filter, log-likelihood,
-  consistency checks.
+  consistency checks. The filter and the smoother are algorithms (`kalmanFilterAlgorithm`, `rtsSmootherAlgorithm`) with
+  channel tables: covariances, prediction, innovation and its covariance and gain; the smoothed moments and gain.
 - `filtering/nonlinear.ts`: extended, unscented and ensemble Kalman filters as steppable algorithms
   (`extendedKalmanAlgorithm`, `unscentedKalmanAlgorithm`, `ensembleKalmanAlgorithm`: tensor states that serialise and
   resume, one observation per step, logging `filter/mean`, `cov`, `predicted-mean`, `innovation`, `log-likelihood` and

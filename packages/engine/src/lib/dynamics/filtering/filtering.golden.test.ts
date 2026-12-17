@@ -1,8 +1,9 @@
 import { describe, it } from 'vitest'
 import { type GoldenFn, runFixture } from '../../../testing/systems.ts'
 import { add, mul, sin, sliceAxis, stack, sum, type Tensor, tensor, toFlat, type Value } from '../../tensor/index.ts'
+import { observedRun } from '../../trace/index.ts'
 import { binarySegmentation, pelt, type SegmentCost } from './changepoint.ts'
-import { kalmanFilter, rtsSmoother } from './kalman.ts'
+import { kalmanFilter, kalmanFilterAlgorithm, kalmanFilterChannels, rtsSmoother } from './kalman.ts'
 import { extendedKalmanFilter, merweSigmaPoints, unscentedKalmanFilter } from './nonlinear.ts'
 
 const dt = 0.5
@@ -24,7 +25,17 @@ const cv = {
   ],
 }
 
+/** The channels of a filter run over `z`, read back from its tape. */
+const observed = (z: Tensor) => {
+  const { algorithm, steps } = kalmanFilterAlgorithm(cv, z)
+  return observedRun(algorithm, kalmanFilterChannels, 'all', { maxSteps: steps }).observed
+}
+
 const KALMAN: Readonly<Record<string, GoldenFn>> = {
+  innovations: ([z]) => stack([...observed(z as Tensor)['filter/innovation'].values]),
+  innovation_covariances: ([z]) => stack([...observed(z as Tensor)['filter/innovation-cov'].values]),
+  gains: ([z]) => stack([...observed(z as Tensor)['filter/gain'].values]),
+  smoothed_gains: ([z]) => rtsSmoother(cv, kalmanFilter(cv, z as Tensor)).gains as Value,
   means: ([z]) => kalmanFilter(cv, z as Tensor).means,
   covariances: ([z]) => kalmanFilter(cv, z as Tensor).covariances,
   predicted: ([z]) => kalmanFilter(cv, z as Tensor).predictedMeans,

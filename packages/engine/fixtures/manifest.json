@@ -601,7 +601,7 @@
       "reference": {
         "filterpy": "1.4.5"
       },
-      "cases": 6
+      "cases": 10
     },
     {
       "fixture": "dynamics/filtering/nonlinear.json",
