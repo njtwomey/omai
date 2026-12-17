@@ -10,7 +10,15 @@
 import { minOf, OmaiError } from '../../base/index.ts'
 import { foldIn, type Key, laplace, key as makeKey, randint } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+} from '../../trace/index.ts'
 import type { LearnData } from '../estimator.ts'
 import { matrixView, targetVector } from '../validation.ts'
 
@@ -69,6 +77,28 @@ export interface ThresholdoutState {
 /** The analyst of an adaptive run: it sees the answers so far and returns the next query, or `undefined` to stop. */
 export type Analyst = (answers: readonly number[]) => HoldoutQuery | undefined
 
+/** What {@link thresholdoutAlgorithm} writes. */
+export interface ThresholdoutChannels {
+  readonly answer: RealSteps
+  readonly gap: RealSteps
+  readonly budget: RealSteps
+}
+
+/**
+ * The channels of {@link thresholdoutAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { thresholdoutChannels } from 'omai-engine/learn/model-selection'
+ * Object.keys(thresholdoutChannels) // => ['answer', 'gap', 'budget']
+ * ```
+ */
+export const thresholdoutChannels: ChannelTable<ThresholdoutChannels> = {
+  answer: stepChannels.real('the mechanism answer to the query'),
+  gap: stepChannels.real('holdout average minus training average of the query'),
+  budget: stepChannels.real('holdout releases left'),
+}
+
 /**
  * Thresholdout (Dwork, Feldman, Hardt, Pitassi, Reingold and Roth 2015), the reusable holdout, as an algorithm with one
  * step per query. Each query phi is answered by the training average unless |holdout - training| exceeds the noisy
@@ -101,7 +131,7 @@ export function thresholdoutAlgorithm(
   holdout: LearnData,
   analyst: readonly HoldoutQuery[] | Analyst,
   options: ThresholdoutOptions = {},
-): Algorithm<ThresholdoutState> {
+): Algorithm<ThresholdoutState, keyof ThresholdoutChannels> {
   const tr = sampleOf('thresholdout', train)
   const ho = sampleOf('thresholdout', holdout)
   if (tr.d !== ho.d) throw new OmaiError('shape', 'thresholdout: training and holdout widths differ')
@@ -118,9 +148,9 @@ export function thresholdoutAlgorithm(
     config: { threshold: T, sigma, budget: B, train: tr.n, holdout: ho.n },
     schema: channels({
       metrics: {
-        answer: { description: 'the mechanism answer to the query' },
-        gap: { description: 'holdout average minus training average of the query' },
-        budget: { description: 'holdout releases left' },
+        answer: { description: thresholdoutChannels.answer.description },
+        gap: { description: thresholdoutChannels.gap.description },
+        budget: { description: thresholdoutChannels.budget.description },
       },
     }),
     init: (key) => ({
@@ -161,7 +191,7 @@ export function thresholdoutAlgorithm(
       }
     },
     done: (s) => (next(s.answers) === undefined ? 'completed' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<ThresholdoutChannels> => ({
       metrics: {
         answer: s.answers[s.answers.length - 1] ?? Number.NaN,
         gap: (s.holdoutValues[s.holdoutValues.length - 1] ?? 0) - (s.trainValues[s.trainValues.length - 1] ?? 0),
@@ -231,6 +261,26 @@ export interface LadderState {
   readonly losses: readonly number[]
 }
 
+/** What {@link ladderAlgorithm} writes. */
+export interface LadderChannels {
+  readonly reported: RealSteps
+  readonly loss: RealSteps
+}
+
+/**
+ * The channels of {@link ladderAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ladderChannels } from 'omai-engine/learn/model-selection'
+ * Object.keys(ladderChannels) // => ['reported', 'loss']
+ * ```
+ */
+export const ladderChannels: ChannelTable<LadderChannels> = {
+  reported: stepChannels.real('the leaderboard score after the submission', 'lower'),
+  loss: stepChannels.real('the true holdout loss of the submission', 'lower'),
+}
+
 /**
  * The Ladder mechanism (Blum and Hardt 2015) for a leaderboard of lower-is-better scores: given the holdout loss R of a
  * new submission and the best reported score so far b, report b unchanged unless R < b - eta, in which case report R
@@ -251,7 +301,10 @@ export interface LadderState {
  * runAlgorithm(alg, { maxSteps: 4 }).state.reported // => [0.5, 0.5, 0.4, 0.4]
  * ```
  */
-export function ladderAlgorithm(losses: readonly number[], options: LadderOptions = {}): Algorithm<LadderState> {
+export function ladderAlgorithm(
+  losses: readonly number[],
+  options: LadderOptions = {},
+): Algorithm<LadderState, keyof LadderChannels> {
   const eta = options.step ?? 0.01
   const start = options.initial ?? 1
   if (!(eta > 0)) throw new OmaiError('value', 'ladder: step must be positive')
@@ -260,8 +313,8 @@ export function ladderAlgorithm(losses: readonly number[], options: LadderOption
     config: { step: eta, initial: start, submissions: losses.length },
     schema: channels({
       metrics: {
-        reported: { description: 'the leaderboard score after the submission', direction: 'lower' },
-        loss: { description: 'the true holdout loss of the submission', direction: 'lower' },
+        reported: { description: ladderChannels.reported.description, direction: 'lower' },
+        loss: { description: ladderChannels.loss.description, direction: 'lower' },
       },
     }),
     init: () => ({ t: 0, reported: [], losses: [] }),
@@ -273,7 +326,7 @@ export function ladderAlgorithm(losses: readonly number[], options: LadderOption
       return { t: s.t + 1, reported: [...s.reported, next], losses: [...s.losses, loss] }
     },
     done: (s) => (s.t >= losses.length ? 'completed' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<LadderChannels> => ({
       metrics: {
         reported: s.reported[s.reported.length - 1] ?? start,
         loss: s.losses[s.losses.length - 1] ?? Number.NaN,

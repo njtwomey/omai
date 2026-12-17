@@ -18,7 +18,20 @@ import {
   uniform,
 } from '../random/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  type Stepped,
+  stateFromJson,
+  stateToJson,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../trace/index.ts'
 import { innerFitOptions, keyFor, rbfGram, runOptionsFor } from './_shared.ts'
 import { kCenterGreedy } from './coresets.ts'
 import { type Estimator, type FitOptions, type Fitted, type LearnData, requireVerb } from './estimator.ts'
@@ -962,6 +975,34 @@ export interface ActiveLearningResult {
   readonly scores: readonly number[]
 }
 
+/** One record of the `query` channel. */
+export type OracleQuery = { readonly indices: readonly number[] }
+
+/** What {@link activeLearningAlgorithm} writes. */
+export interface ActiveLearningChannels {
+  readonly labeled: RealSteps
+  readonly score: RealSteps
+  readonly query: Stepped<readonly OracleQuery[]>
+}
+
+/**
+ * The channels of {@link activeLearningAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { activeLearningChannels } from 'omai-engine/learn'
+ * Object.keys(activeLearningChannels) // => ['labeled', 'score', 'query']
+ * ```
+ */
+export const activeLearningChannels: ChannelTable<ActiveLearningChannels> = {
+  labeled: stepChannels.real('labelled rows'),
+  score: stepChannels.real('the evaluation score', 'higher'),
+  query: stepChannel(
+    'pool rows sent to the oracle',
+    valueTypes.record({ indices: valueTypes.list(valueTypes.integer()) }),
+  ),
+}
+
 /**
  * Stepped pool-based active learning {@link Algorithm}: each step fits the estimator (and a bootstrap committee when
  * the strategy asks for one), selects a batch of unlabelled pool rows, queries the oracle, appends them to the
@@ -984,7 +1025,7 @@ export interface ActiveLearningResult {
 export function activeLearningAlgorithm(
   estimator: Estimator,
   options: ActiveLearningOptions,
-): Algorithm<ActiveLearningState> {
+): Algorithm<ActiveLearningState, keyof ActiveLearningChannels> {
   const pool = matrixView(options.pool, 'activeLearning')
   const labeled0 = matrixView(options.labeled.x, 'activeLearning', { nFeatures: pool.d })
   const y0 = targetVector(options.labeled.y ?? [], 'activeLearning', labeled0.n)
@@ -1000,10 +1041,10 @@ export function activeLearningAlgorithm(
     config: { estimator: estimator.name, strategy: options.strategy.name, batchSize: batch, budget },
     schema: channels({
       metrics: {
-        labeled: { description: 'labelled rows' },
-        score: { description: 'the evaluation score', direction: 'higher' },
+        labeled: { description: activeLearningChannels.labeled.description },
+        score: { description: activeLearningChannels.score.description, direction: 'higher' },
       },
-      messages: { query: { description: 'pool rows sent to the oracle', payload: { indices: 'number[]' } } },
+      messages: { query: { description: activeLearningChannels.query.description, payload: { indices: 'number[]' } } },
     }),
     init: () => ({
       x: labeled0,
@@ -1063,7 +1104,7 @@ export function activeLearningAlgorithm(
       return next
     },
     done: (s) => (s.queried.length >= budget || s.remaining.length === 0 ? 'completed' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<ActiveLearningChannels> => ({
       metrics: { labeled: s.x.n, ...(s.scores.length === 0 ? {} : { score: s.scores[s.scores.length - 1] ?? 0 }) },
       messages: s.queried.length === 0 ? [] : [{ kind: 'query', payload: { indices: [...s.queried] } }],
     }),

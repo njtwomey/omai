@@ -23,7 +23,16 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+} from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
 import {
@@ -175,6 +184,30 @@ function rowLosses(proba: Float64Array, k: number, classes: readonly number[], y
   })
 }
 
+/** What {@link coTeachingAlgorithm} writes. */
+export interface CoTeachingChannels {
+  readonly keep: RealSteps
+  readonly agreement: RealSteps
+  readonly lossA: RealSteps
+  readonly lossB: RealSteps
+}
+
+/**
+ * The channels of {@link coTeachingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { coTeachingChannels } from 'omai-engine/learn'
+ * Object.keys(coTeachingChannels) // => ['keep', 'agreement', 'lossA', 'lossB']
+ * ```
+ */
+export const coTeachingChannels: ChannelTable<CoTeachingChannels> = {
+  keep: stepChannels.real('the fraction of rows each model keeps for the other'),
+  agreement: stepChannels.real('the fraction of kept rows both models chose', 'higher'),
+  lossA: stepChannels.real('model A’s mean loss on the rows model B chose', 'lower'),
+  lossB: stepChannels.real('model B’s mean loss on the rows model A chose', 'lower'),
+}
+
 /**
  * Co-teaching as an algorithm (Han et al. 2018): two models, each round each ranks all rows by its own loss and keeps the
  * fraction `1 - forgetRate * min(round / rampRounds, 1)` with the smallest, and each is refitted on the rows the *other*
@@ -192,7 +225,10 @@ function rowLosses(proba: Float64Array, k: number, classes: readonly number[], y
  * alg.name // => 'co-teaching'
  * ```
  */
-export function coTeachingAlgorithm(data: LearnData, hyper: CoTeachingHyper): Algorithm<CoTeachingState> {
+export function coTeachingAlgorithm(
+  data: LearnData,
+  hyper: CoTeachingHyper,
+): Algorithm<CoTeachingState, keyof CoTeachingChannels> {
   const who = 'coTeaching'
   const m = matrixView(data.x, who)
   const y = Float64Array.from(toFlat(asTensor(requireTargets(data, who))))
@@ -221,10 +257,10 @@ export function coTeachingAlgorithm(data: LearnData, hyper: CoTeachingHyper): Al
     config: { base: hyper.base.name, forgetRate: hyper.forgetRate, rampRounds: hyper.rampRounds },
     schema: channels({
       metrics: {
-        keep: { description: 'the fraction of rows each model keeps for the other' },
-        agreement: { description: 'the fraction of kept rows both models chose', direction: 'higher' },
-        lossA: { description: 'model A’s mean loss on the rows model B chose', direction: 'lower' },
-        lossB: { description: 'model B’s mean loss on the rows model A chose', direction: 'lower' },
+        keep: { description: coTeachingChannels.keep.description },
+        agreement: { description: coTeachingChannels.agreement.description, direction: 'higher' },
+        lossA: { description: coTeachingChannels.lossA.description, direction: 'lower' },
+        lossB: { description: coTeachingChannels.lossB.description, direction: 'lower' },
       },
     }),
     init: (key) => {
@@ -257,7 +293,7 @@ export function coTeachingAlgorithm(data: LearnData, hyper: CoTeachingHyper): Al
       }
     },
     done: (s) => (s.round >= hyper.maxRounds ? 'completed' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<CoTeachingChannels> => {
       const la = lossesOf(s.modelA)
       const lb = lossesOf(s.modelB)
       const mean_ = (l: Float64Array, rows: readonly number[]): number =>

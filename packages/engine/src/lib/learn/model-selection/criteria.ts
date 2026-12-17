@@ -11,13 +11,17 @@ import { bootstrapIndices, foldIn } from '../../random/index.ts'
 import { asTensor, isTensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   withContract,
 } from '../../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from '../_shared.ts'
@@ -283,6 +287,32 @@ interface BootstrapRun {
   readonly trainingError: number
 }
 
+/** What {@link bootstrap632Algorithm} writes. */
+export interface Bootstrap632Channels {
+  readonly outOfBag: RealSteps
+  readonly 'bootstrap/replicate': RealSteps
+  readonly 'bootstrap/outOfBag': RealSteps
+  readonly 'bootstrap/seen': CountSteps
+  readonly 'bootstrap/inBag': CountSteps
+}
+
+/**
+ * The channels of {@link bootstrap632Algorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bootstrap632Channels } from 'omai-engine/learn/model-selection'
+ * Object.keys(bootstrap632Channels).length // => 5
+ * ```
+ */
+export const bootstrap632Channels: ChannelTable<Bootstrap632Channels> = {
+  outOfBag: stepChannels.real('the running leave-one-out bootstrap error', 'lower'),
+  'bootstrap/replicate': stepChannels.real(bootstrapContract['bootstrap/replicate'].description),
+  'bootstrap/outOfBag': stepChannels.real(bootstrapContract['bootstrap/outOfBag'].description, 'lower'),
+  'bootstrap/seen': stepChannels.integer(bootstrapContract['bootstrap/seen'].description),
+  'bootstrap/inBag': stepChannels.integer(bootstrapContract['bootstrap/inBag'].description),
+}
+
 function bootstrapRun(estimator: Estimator, data: LearnData, options: Bootstrap632Options): BootstrapRun {
   const n = rowsOf(data.x)
   const y = targetVector(data.y ?? [], 'bootstrap632', n)
@@ -302,7 +332,7 @@ function bootstrapRun(estimator: Estimator, data: LearnData, options: Bootstrap6
     config: { estimator: estimator.name, nBootstraps: nBoot, plus: options.plus === true },
     schema: withContract(
       channels({
-        metrics: { outOfBag: { description: 'the running leave-one-out bootstrap error', direction: 'lower' } },
+        metrics: { outOfBag: { description: bootstrap632Channels.outOfBag.description, direction: 'lower' } },
       }),
       bootstrapContract,
     ),
@@ -371,7 +401,7 @@ export function bootstrap632Algorithm(
   estimator: Estimator,
   data: LearnData,
   options: Bootstrap632Options = {},
-): Algorithm<BootstrapState, BootstrapPath> {
+): Algorithm<BootstrapState, keyof Bootstrap632Channels> {
   return bootstrapRun(estimator, data, options).algorithm
 }
 

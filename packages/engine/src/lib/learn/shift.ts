@@ -7,7 +7,19 @@
 import { argmaxOf, OmaiError } from '../base/index.ts'
 import { dgemm, dgemv, pinv, solve } from '../numerics/linalg/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { runOptionsFor } from './_shared.ts'
 import type { FitOptions } from './estimator.ts'
 import { encodeLabels, integerOption, matrixView, targetVector } from './validation.ts'
@@ -271,6 +283,30 @@ function resolveSourcePriors(sourceProbaOrPriors: TensorLike, k: number): Float6
   return out.map((p) => Math.max(p / Math.max(sum, 1e-12), 1e-12))
 }
 
+/** What {@link emPriorAdjustmentAlgorithm} writes. */
+export interface EmPriorAdjustmentChannels {
+  readonly 'em/iteration': CountSteps
+  readonly 'em/change': RealSteps
+  readonly 'em/logLikelihood': RealSteps
+  readonly 'estimate/priors': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link emPriorAdjustmentAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { emPriorAdjustmentChannels } from 'omai-engine/learn'
+ * Object.keys(emPriorAdjustmentChannels).length // => 4
+ * ```
+ */
+export const emPriorAdjustmentChannels: ChannelTable<EmPriorAdjustmentChannels> = {
+  'em/iteration': stepChannels.integer('EM iteration count'),
+  'em/change': stepChannels.real('max change in estimated target priors', 'lower'),
+  'em/logLikelihood': stepChannels.real('mean target log-likelihood', 'higher'),
+  'estimate/priors': stepChannels.float64('estimated target class priors', 'k'),
+}
+
 /**
  * Saerens-Latinne-Decaestecker EM algorithm (Saerens, Latinne and Decaestecker 2002; Alexandari, Kundaje and Shrikumar
  * 2020 MLLS) as a stepped {@link Algorithm}: iteratively alternate between recalibrating target posteriors
@@ -296,7 +332,7 @@ export function emPriorAdjustmentAlgorithm(
   sourceProbaOrPriors: TensorLike,
   targetProba: TensorLike,
   options: EmPriorAdjustmentOptions = {},
-): Algorithm<EmPriorAdjustmentState> {
+): Algorithm<EmPriorAdjustmentState, keyof EmPriorAdjustmentChannels> {
   const target = matrixView(targetProba, 'emPriorAdjustment')
   const nT = target.n
   const k = target.d
@@ -328,12 +364,24 @@ export function emPriorAdjustmentAlgorithm(
     config: { nTarget: nT, k, tol, maxIterations: options.maxIterations ?? 100 },
     schema: channels({
       metrics: {
-        'em/iteration': { description: 'EM iteration count' },
-        'em/change': { description: 'max change in estimated target priors', direction: 'lower', quantity: 'change' },
-        'em/logLikelihood': { description: 'mean target log-likelihood', direction: 'higher', quantity: 'objective' },
+        'em/iteration': { description: emPriorAdjustmentChannels['em/iteration'].description },
+        'em/change': {
+          description: emPriorAdjustmentChannels['em/change'].description,
+          direction: 'lower',
+          quantity: 'change',
+        },
+        'em/logLikelihood': {
+          description: emPriorAdjustmentChannels['em/logLikelihood'].description,
+          direction: 'higher',
+          quantity: 'objective',
+        },
       },
       tensors: {
-        'estimate/priors': { role: 'state', description: 'estimated target class priors', shape: ['k'] },
+        'estimate/priors': {
+          role: 'state',
+          description: emPriorAdjustmentChannels['estimate/priors'].description,
+          shape: ['k'],
+        },
       },
     }),
     init: () => {
@@ -364,7 +412,7 @@ export function emPriorAdjustmentAlgorithm(
       }
     },
     done: (s) => (s.iteration > 0 && s.change <= tol ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<EmPriorAdjustmentChannels> => ({
       metrics: {
         'em/iteration': s.iteration,
         'em/change': Number.isFinite(s.change) ? s.change : 1,

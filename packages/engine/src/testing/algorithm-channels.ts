@@ -3,7 +3,7 @@
  * names of the table, in both directions, and its schema declares the same ones. Every channel reads back with its type.
  * With nothing chosen nothing is recorded or observed, and a caller's tape holds what it held without the table. A row
  * whose algorithm writes some names only on other inputs or configurations gives those runs too: the names are then held
- * to all the runs together.
+ * to all the runs together. A name its run event does not list is given by the row, and no other.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -29,6 +29,8 @@ export interface AlgorithmChannelsRow {
   readonly maxSteps: number
   /** The algorithm on other inputs, which write the names the first run does not. */
   readonly also: readonly (() => Algorithm<unknown>)[]
+  /** Names it writes that its run event does not list: they are declared by the contract of its method alone. */
+  readonly unlisted: readonly string[]
 }
 
 /**
@@ -38,6 +40,7 @@ export interface AlgorithmChannelsRow {
  * @param table - Its channels.
  * @param maxSteps - The step budget.
  * @param also - The algorithm on other inputs, for the channels the first does not write.
+ * @param unlisted - The names its run event does not list.
  * @returns The row.
  */
 export function algorithmRow<S, V>(
@@ -45,6 +48,7 @@ export function algorithmRow<S, V>(
   table: ChannelTable<V>,
   maxSteps: number,
   also: readonly (() => Algorithm<S, keyof V & string>)[] = [],
+  unlisted: readonly string[] = [],
 ): AlgorithmChannelsRow {
   return {
     name: make().name,
@@ -53,6 +57,7 @@ export function algorithmRow<S, V>(
     names: Object.keys(table).sort(),
     maxSteps,
     also: also as unknown as readonly (() => Algorithm<unknown>)[],
+    unlisted,
   }
 }
 
@@ -77,7 +82,10 @@ const saved = (algorithm: Algorithm<unknown>, state: unknown): unknown =>
  */
 export function describeAlgorithmChannels(rows: readonly AlgorithmChannelsRow[]): void {
   describe.each(rows.map((row) => [row.name, row] as const))('the channels of %s', (_name, row) => {
-    const { table, names, maxSteps, make, also } = row
+    const { table, names, maxSteps, make, also, unlisted } = row
+    /** A written path as the table names it: a name ending in `*` stands for every path under it. */
+    const named = (path: string): string =>
+      names.find((n) => n.endsWith('*') && path.startsWith(n.slice(0, -1))) ?? path
     /** The tape of a run without the table. */
     const bare = (policy = policies.debug, of = make): Recorder => {
       const tape = recorder()
@@ -86,16 +94,17 @@ export function describeAlgorithmChannels(rows: readonly AlgorithmChannelsRow[])
     }
 
     it('are what a run writes, no more and no fewer, and what its schema declares', () => {
-      const paths = [make, ...also].flatMap((of) => written(bare(policies.debug, of).run()))
+      const paths = [make, ...also].flatMap((of) => written(bare(policies.debug, of).run())).map(named)
       expect({
         'never written': names.filter((n) => !paths.includes(n)),
-        'written and not in the table': paths.filter((p) => !names.includes(p)),
+        'written and not in the table': [...new Set(paths.filter((p) => !names.includes(p)))],
       }).toEqual({ 'never written': [], 'written and not in the table': [] })
       const declared = [make, ...also].flatMap((of) => {
         const { schema } = of()
         return [schema?.metrics, schema?.tensors, schema?.messages].flatMap((part) => Object.keys(part ?? {}))
       })
-      expect([...new Set(declared)].sort()).toEqual(names)
+      expect([...new Set([...declared, ...unlisted].map(named))].sort()).toEqual(names)
+      expect(unlisted.filter((n) => declared.includes(n))).toEqual([])
     })
 
     it('are all given back with their types', () => {
@@ -145,12 +154,10 @@ export function describeAlgorithmChannels(rows: readonly AlgorithmChannelsRow[])
       const beside = recorder()
       observedRun(make(), table, 'all', { maxSteps, tracer: beside })
       const today = bare(policies.minimal)
-      const metrics = written(today.run())
       expect(written(beside.run())).toEqual(written(bare().run()))
-      const kept = beside.events.filter(
-        (e) => e.type === 'run' || e.type === 'end' || (e.type === 'metric' && metrics.includes(e.name)),
-      )
-      expect(kept).toEqual(today.events)
+      // The runs, their ends and every metric, those of nested runs included.
+      const kept = (tape: Recorder) => tape.events.filter((e) => ['run', 'end', 'metric'].includes(e.type))
+      expect(kept(beside)).toEqual(kept(today))
     })
   })
 }

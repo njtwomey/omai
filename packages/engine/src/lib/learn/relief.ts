@@ -9,7 +9,16 @@
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import { type Key, key as makeKey, permutation, randint } from '../random/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { encodeLabels, matrixView } from './validation.ts'
 
 /** Options of {@link reliefAlgorithm} and {@link relief}. */
@@ -31,6 +40,26 @@ export interface ReliefState {
   readonly order: readonly number[]
 }
 
+/** What {@link reliefAlgorithm} writes. */
+export interface ReliefChannels {
+  readonly maxWeight: RealSteps
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link reliefAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { reliefChannels } from 'omai-engine/learn'
+ * Object.keys(reliefChannels) // => ['maxWeight', 'weights']
+ * ```
+ */
+export const reliefChannels: ChannelTable<ReliefChannels> = {
+  maxWeight: stepChannels.real('the largest feature weight so far'),
+  weights: stepChannels.float64('feature weights after the sampled instances so far', 'features'),
+}
+
 /**
  * Relief and ReliefF as a stepped algorithm, one sampled instance per step. For the sampled instance R, the weight of
  * feature f changes by - sum over its k nearest hits H of diff_f(R, H) / (m k) + sum over each other class C of
@@ -50,7 +79,11 @@ export interface ReliefState {
  * reliefAlgorithm([[0], [1], [10], [11]], [0, 0, 1, 1], { k: 1 }).name // => 'relief'
  * ```
  */
-export function reliefAlgorithm(x: TensorLike, y: TensorLike, options: ReliefOptions = {}): Algorithm<ReliefState> {
+export function reliefAlgorithm(
+  x: TensorLike,
+  y: TensorLike,
+  options: ReliefOptions = {},
+): Algorithm<ReliefState, keyof ReliefChannels> {
   const m = matrixView(x, 'relief')
   const { n, d } = m
   const labels = encodeLabels(y, 'relief', n)
@@ -82,8 +115,8 @@ export function reliefAlgorithm(x: TensorLike, y: TensorLike, options: ReliefOpt
     name: 'relief',
     config: { n, d, k, iterations } as Json,
     schema: channels({
-      metrics: { maxWeight: { description: 'the largest feature weight so far' } },
-      tensors: { weights: { role: 'param', description: 'feature weights after the sampled instances so far' } },
+      metrics: { maxWeight: { description: reliefChannels.maxWeight.description } },
+      tensors: { weights: { role: 'param', description: reliefChannels.weights.description } },
     }),
     init: (key) => ({
       t: 0,
@@ -119,7 +152,7 @@ export function reliefAlgorithm(x: TensorLike, y: TensorLike, options: ReliefOpt
       return { t: s.t + 1, weights: Array.from(w), order: s.order }
     },
     done: (s) => (s.t >= iterations ? 'completed' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<ReliefChannels> => ({
       metrics: { maxWeight: maxOf(s.weights) },
       tensors: { weights: { role: 'param', value: s.weights } },
     }),

@@ -12,13 +12,18 @@ import { dict, int, type SpaceValue } from '../space/index.ts'
 import { type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
@@ -215,6 +220,32 @@ function targetCount(n: number | undefined, d: number): number {
   return Math.min(n, d)
 }
 
+/** What {@link rfeAlgorithm} writes. */
+export interface RfeChannels {
+  readonly nFeatures: RealSteps
+  readonly 'rfe/remaining': RealSteps
+  readonly 'rfe/dropped': RealSteps
+  readonly 'rfe/ranking': TensorSteps<'float64'>
+  readonly 'rfe/score': RealSteps
+}
+
+/**
+ * The channels of {@link rfeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { rfeChannels } from 'omai-engine/learn'
+ * Object.keys(rfeChannels) // => ['nFeatures', 'rfe/remaining', 'rfe/dropped', 'rfe/ranking', 'rfe/score']
+ * ```
+ */
+export const rfeChannels: ChannelTable<RfeChannels> = {
+  nFeatures: stepChannels.real('features remaining'),
+  'rfe/remaining': stepChannels.real(rfeContract['rfe/remaining'].description),
+  'rfe/dropped': stepChannels.real(rfeContract['rfe/dropped'].description),
+  'rfe/ranking': stepChannels.float64(rfeContract['rfe/ranking'].description, 'features'),
+  'rfe/score': stepChannels.real(rfeContract['rfe/score'].description, 'higher'),
+}
+
 /**
  * Recursive feature elimination (Guyon et al. 2002) as a stepped algorithm: each round fits the estimator on the
  * features still in, optionally scores it on evaluation data, and drops the least important by the fitted
@@ -245,7 +276,7 @@ export function rfeAlgorithm(
   data: LearnData,
   settings: RfeSettings = {},
   who = 'rfe',
-): Algorithm<RfeState, RfePath> {
+): Algorithm<RfeState, keyof RfeChannels> {
   const d = matrixView(data.x, who, { allowNaN: true }).d
   const target = targetCount(settings.nFeaturesToSelect, d)
   const schedule =
@@ -264,7 +295,7 @@ export function rfeAlgorithm(
       target,
       schedule: eliminationSchedules.optionOf(settings.schedule).name,
     },
-    schema: channels({ metrics: { nFeatures: { description: 'features remaining' } } }),
+    schema: channels({ metrics: { nFeatures: { description: rfeChannels.nFeatures.description } } }),
     init: () => ({
       support: new Array<boolean>(d).fill(true),
       ranking: new Array<number>(d).fill(1),
@@ -303,7 +334,7 @@ export function rfeAlgorithm(
       return { support, ranking, counts, scores, finished: false, estimator: fitted.params, fittedOn: s.support }
     },
     done: (s) => (s.finished ? 'completed' : undefined),
-    observe: (s) => ({ metrics: { nFeatures: s.support.filter(Boolean).length } }),
+    observe: (s): ObservationOf<RfeChannels> => ({ metrics: { nFeatures: s.support.filter(Boolean).length } }),
     serialise: (s) => stateToJson({ ...s, scores: scoresToJson(s.scores) }),
     deserialise: (j) => {
       const o = stateFromJson(j) as Omit<RfeState, 'scores'> & { readonly scores: never }
@@ -466,6 +497,30 @@ export interface RfecvState {
   readonly final: RfeState | null
 }
 
+/** What {@link rfecvAlgorithm} writes. */
+export interface RfecvChannels {
+  readonly nFeatures: RealSteps
+  readonly 'rfecv/fold': RealSteps
+  readonly 'rfecv/best': RealSteps
+  readonly 'rfecv/remaining': RealSteps
+}
+
+/**
+ * The channels of {@link rfecvAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { rfecvChannels } from 'omai-engine/learn'
+ * Object.keys(rfecvChannels) // => ['nFeatures', 'rfecv/fold', 'rfecv/best', 'rfecv/remaining']
+ * ```
+ */
+export const rfecvChannels: ChannelTable<RfecvChannels> = {
+  nFeatures: stepChannels.real('the feature count chosen'),
+  'rfecv/fold': stepChannels.real(rfecvContract['rfecv/fold'].description),
+  'rfecv/best': stepChannels.real(rfecvContract['rfecv/best'].description),
+  'rfecv/remaining': stepChannels.real(rfecvContract['rfecv/remaining'].description),
+}
+
 /**
  * RFE with the number of features chosen by cross-validation (sklearn RFECV) as a stepped algorithm: each of the first
  * steps eliminates on one fold's training rows, scoring every round's model on the fold's test rows; the last step
@@ -495,7 +550,7 @@ export function rfecvAlgorithm(
   data: LearnData,
   options: Omit<RfecvOptions, 'estimator'> = {},
   key: Key = keyFor({}, 'rfecv'),
-): Algorithm<RfecvState, RfecvPath> {
+): Algorithm<RfecvState, keyof RfecvChannels> {
   const d = matrixView(data.x, 'rfecv', { allowNaN: true }).d
   const minFeatures = Math.min(options.minFeaturesToSelect ?? 1, d)
   const scorer = Object.values(scorersOf(options.scoring))[0]
@@ -520,7 +575,7 @@ export function rfecvAlgorithm(
   const algorithm: Algorithm<RfecvState, RfecvPath> = {
     name: 'rfecv',
     config: { estimator: estimator.name, folds: folds.length, minFeatures },
-    schema: channels({ metrics: { nFeatures: { description: 'the feature count chosen' } } }),
+    schema: channels({ metrics: { nFeatures: { description: rfecvChannels.nFeatures.description } } }),
     init: () => ({ done: 0, foldScores: [], foldCounts: [], final: null }),
     step: (s, ctx) => {
       const fold = folds[s.done]
@@ -551,7 +606,9 @@ export function rfecvAlgorithm(
       }
     },
     done: (s) => (s.final !== null ? 'completed' : undefined),
-    observe: (s) => ({ metrics: s.final === null ? {} : { nFeatures: s.final.support.filter(Boolean).length } }),
+    observe: (s): ObservationOf<RfecvChannels> => ({
+      metrics: s.final === null ? {} : { nFeatures: s.final.support.filter(Boolean).length },
+    }),
     serialise: (s) =>
       stateToJson({
         done: s.done,

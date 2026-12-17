@@ -14,13 +14,18 @@ import type { SpaceValue } from '../space/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   withContract,
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
@@ -325,6 +330,30 @@ const meanOfRows = (values: readonly number[], rows: ArrayLike<number>): number 
   let t = 0
   for (let i = 0; i < rows.length; i++) t += values[rows[i] ?? 0] ?? 0
   return rows.length === 0 ? 0 : t / rows.length
+}
+
+/** What {@link crossConformalAlgorithm} writes. */
+export interface CrossConformalChannels {
+  readonly 'cross/fold': RealSteps
+  readonly 'cross/trainSize': RealSteps
+  readonly 'cross/residual': RealSteps
+  readonly 'cross/maxResidual': RealSteps
+}
+
+/**
+ * The channels of {@link crossConformalAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { crossConformalChannels } from 'omai-engine/learn'
+ * Object.keys(crossConformalChannels).length // => 4
+ * ```
+ */
+export const crossConformalChannels: ChannelTable<CrossConformalChannels> = {
+  'cross/fold': stepChannels.real(crossConformalContract['cross/fold'].description),
+  'cross/trainSize': stepChannels.real(crossConformalContract['cross/trainSize'].description),
+  'cross/residual': stepChannels.real(crossConformalContract['cross/residual'].description),
+  'cross/maxResidual': stepChannels.real(crossConformalContract['cross/maxResidual'].description),
 }
 
 /**
@@ -787,6 +816,36 @@ const aciResult = (s: AciState): AciResult => ({
   coverage: s.errors.length === 0 ? Number.NaN : 1 - s.errors.reduce((a, b) => a + b, 0) / s.errors.length,
 })
 
+/** What {@link adaptiveConformalAlgorithm} writes. */
+export interface AdaptiveConformalChannels {
+  readonly alpha: RealSteps
+  readonly coverage: RealSteps
+  readonly 'aci/alpha': RealSteps
+  readonly 'aci/covered': CountSteps
+  readonly 'aci/width': RealSteps
+  readonly 'aci/quantile': RealSteps
+  readonly 'aci/coverage': RealSteps
+}
+
+/**
+ * The channels of {@link adaptiveConformalAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { adaptiveConformalChannels } from 'omai-engine/learn'
+ * Object.keys(adaptiveConformalChannels).length // => 7
+ * ```
+ */
+export const adaptiveConformalChannels: ChannelTable<AdaptiveConformalChannels> = {
+  alpha: stepChannels.real('the working level alpha_t'),
+  coverage: stepChannels.real('the running coverage', 'higher'),
+  'aci/alpha': stepChannels.real(aciContract['aci/alpha'].description),
+  'aci/covered': stepChannels.integer(aciContract['aci/covered'].description, 'higher'),
+  'aci/width': stepChannels.real(aciContract['aci/width'].description, 'lower'),
+  'aci/quantile': stepChannels.real(aciContract['aci/quantile'].description),
+  'aci/coverage': stepChannels.real(aciContract['aci/coverage'].description, 'higher'),
+}
+
 /**
  * Adaptive conformal inference as a stepped algorithm (Gibbs and Candes 2021): at each time, predict yhat_t -/+ the
  * (1 - alpha_t) quantile of past absolute residuals, observe y_t, and update alpha_{t+1} = alpha_t + gamma (alpha -
@@ -812,7 +871,7 @@ export function adaptiveConformalAlgorithm(
   predictions: ArrayLike<number>,
   targets: ArrayLike<number>,
   options: AciOptions = {},
-): Algorithm<AciState, AciPath> {
+): Algorithm<AciState, keyof AdaptiveConformalChannels> {
   const alpha = fractionOption(options.alpha ?? 0.1, 'alpha', 'adaptiveConformalInference')
   const gamma = options.gamma ?? 0.005
   if (!(gamma > 0)) throw new OmaiError('value', 'adaptiveConformalInference: gamma must be positive')
@@ -840,8 +899,8 @@ export function adaptiveConformalAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          alpha: { description: 'the working level alpha_t' },
-          coverage: { description: 'the running coverage', direction: 'higher' },
+          alpha: { description: adaptiveConformalChannels.alpha.description },
+          coverage: { description: adaptiveConformalChannels.coverage.description, direction: 'higher' },
         },
       }),
       aciContract,
@@ -878,7 +937,7 @@ export function adaptiveConformalAlgorithm(
       return next
     },
     done: (s) => (s.t >= T ? 'completed' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<AdaptiveConformalChannels> => {
       const { coverage } = aciResult(s)
       return { metrics: { alpha: s.alphaT, ...(Number.isNaN(coverage) ? {} : { coverage }) } }
     },

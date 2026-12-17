@@ -9,12 +9,18 @@ import { OmaiError } from '../base/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../trace/index.ts'
@@ -114,6 +120,36 @@ export function pavaFitted(state: PavaState, n: number, sign: 1 | -1 = 1): numbe
   return out
 }
 
+/** What {@link pavaAlgorithm} writes. */
+export interface PavaChannels {
+  readonly blocks: RealSteps
+  readonly error: RealSteps
+  readonly 'pava/blocks': RealSteps
+  readonly 'pava/merge': CountSteps
+  readonly 'pava/violations': RealSteps
+  readonly 'pava/error': RealSteps
+  readonly 'pava/means': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link pavaAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pavaChannels } from 'omai-engine/learn'
+ * Object.keys(pavaChannels).length // => 7
+ * ```
+ */
+export const pavaChannels: ChannelTable<PavaChannels> = {
+  blocks: stepChannels.real('blocks on the stack'),
+  error: stepChannels.real('weighted squared error of the fit so far', 'lower'),
+  'pava/blocks': stepChannels.real(pavaContract['pava/blocks'].description),
+  'pava/merge': stepChannels.integer(pavaContract['pava/merge'].description),
+  'pava/violations': stepChannels.real(pavaContract['pava/violations'].description),
+  'pava/error': stepChannels.real(pavaContract['pava/error'].description, 'lower'),
+  'pava/means': stepChannels.float64(pavaContract['pava/means'].description, 'blocks'),
+}
+
 /**
  * Pool adjacent violators (Ayer et al. 1955) as a stepped algorithm on a stack of blocks: when the top two blocks
  * violate the order (the lower block's mean is not below the upper's) a step pools them into their weighted mean;
@@ -135,7 +171,10 @@ export function pavaFitted(state: PavaState, n: number, sign: 1 | -1 = 1): numbe
  * [run.steps, run.state.merges, pavaFitted(run.state, 4)] // => [5, 1, [1, 2.5, 2.5, 4]]
  * ```
  */
-export function pavaAlgorithm(y: ArrayLike<number>, settings: PavaSettings = {}): Algorithm<PavaState, PavaPath> {
+export function pavaAlgorithm(
+  y: ArrayLike<number>,
+  settings: PavaSettings = {},
+): Algorithm<PavaState, keyof PavaChannels> {
   const n = y.length
   const sign = isotonicDirections.make(settings.direction)
   const v = Float64Array.from(y, (t) => sign * t)
@@ -149,8 +188,8 @@ export function pavaAlgorithm(y: ArrayLike<number>, settings: PavaSettings = {})
     schema: withContract(
       channels({
         metrics: {
-          blocks: { description: 'blocks on the stack' },
-          error: { description: 'weighted squared error of the fit so far', direction: 'lower' },
+          blocks: { description: pavaChannels.blocks.description },
+          error: { description: pavaChannels.error.description, direction: 'lower' },
         },
       }),
       pavaContract,
@@ -190,6 +229,8 @@ export function pavaAlgorithm(y: ArrayLike<number>, settings: PavaSettings = {})
     done: (s) => (s.pushed === n && !topViolates(s) ? 'converged' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PavaState,
-    observe: (s) => ({ metrics: { blocks: s.starts.length, error: Math.max(0, s.error) } }),
+    observe: (s): ObservationOf<PavaChannels> => ({
+      metrics: { blocks: s.starts.length, error: Math.max(0, s.error) },
+    }),
   }
 }

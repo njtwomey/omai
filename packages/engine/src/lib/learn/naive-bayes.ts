@@ -11,7 +11,21 @@
 import { logSumExpOf } from '../base/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, type Contract, channels, defineContract, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type Contract,
+  channels,
+  defineContract,
+  type ObservationOf,
+  type RealSteps,
+  type Stepped,
+  stateFromJson,
+  stateToJson,
+  stepChannel,
+  stepChannels,
+  valueTypes,
+} from '../trace/index.ts'
 import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from './_classify.ts'
 import { type Chain, type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
 import {
@@ -372,6 +386,28 @@ export type NaiveBayesState = {
   readonly logLoss: number
 }
 
+/** What {@link naiveBayesAlgorithm} writes. */
+export interface NaiveBayesChannels {
+  readonly rows: RealSteps
+  readonly accuracy: RealSteps
+  readonly logLoss: RealSteps
+}
+
+/**
+ * The channels of {@link naiveBayesAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { naiveBayesChannels } from 'omai-engine/learn'
+ * Object.keys(naiveBayesChannels) // => ['rows', 'accuracy', 'logLoss']
+ * ```
+ */
+export const naiveBayesChannels: ChannelTable<NaiveBayesChannels> = {
+  rows: stepChannels.real('training rows absorbed so far', 'higher'),
+  accuracy: stepChannels.real('prequential accuracy: rows predicted right before they were absorbed', 'higher'),
+  logLoss: stepChannels.real('mean log loss of each row’s class before it was absorbed', 'lower'),
+}
+
 /**
  * The naive Bayes fit as an algorithm: one row absorbed per step (the first at the start, so a model exists), each
  * after being predicted by the model so far. It logs the metrics `rows`, `accuracy` (the prequential accuracy, the
@@ -388,7 +424,10 @@ export type NaiveBayesState = {
  * runAlgorithm(alg, { maxSteps: 10 }).state.correct // => 2
  * ```
  */
-export function naiveBayesAlgorithm(data: LearnData, hyper: NaiveBayesHyper): Algorithm<NaiveBayesState> {
+export function naiveBayesAlgorithm(
+  data: LearnData,
+  hyper: NaiveBayesHyper,
+): Algorithm<NaiveBayesState, keyof NaiveBayesChannels> {
   const m = matrixView(data.x, 'naiveBayes')
   const { classes, codes } = encodeLabels(data.y ?? [], 'naiveBayes', m.n)
   const w = sampleWeightsOf(data.weights, m.n, 'naiveBayes')
@@ -426,18 +465,18 @@ export function naiveBayesAlgorithm(data: LearnData, hyper: NaiveBayesHyper): Al
     config: { family: hyper.family, alpha: hyper.alpha, rows: m.n },
     schema: channels({
       metrics: {
-        rows: { description: 'training rows absorbed so far', direction: 'higher' },
+        rows: { description: naiveBayesChannels.rows.description, direction: 'higher' },
         accuracy: {
-          description: 'prequential accuracy: rows predicted right before they were absorbed',
+          description: naiveBayesChannels.accuracy.description,
           direction: 'higher',
         },
-        logLoss: { description: 'mean log loss of each row’s class before it was absorbed', direction: 'lower' },
+        logLoss: { description: naiveBayesChannels.logLoss.description, direction: 'lower' },
       },
     }),
     init: () => absorb({ stats: empty, rows: 0, correct: 0, logLoss: 0 }, 0),
     step: (s) => absorb(s, s.rows),
     done: (s) => (s.rows >= m.n ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<NaiveBayesChannels> => ({
       metrics: {
         rows: s.rows,
         ...(s.rows > 1 ? { accuracy: s.correct / (s.rows - 1), logLoss: s.logLoss / (s.rows - 1) } : {}),
@@ -854,6 +893,34 @@ function countsOf(data: LearnData, minCategories: number): DiscreteCounts {
   return s
 }
 
+/** One record of the `edge` channel. */
+export type TanTreeEdge = { readonly parent: number; readonly child: number; readonly weight: number }
+
+/** What {@link tanAlgorithm} writes. */
+export interface TanChannels {
+  readonly edges: RealSteps
+  readonly weight: RealSteps
+  readonly edge: Stepped<readonly TanTreeEdge[]>
+}
+
+/**
+ * The channels of {@link tanAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { tanChannels } from 'omai-engine/learn'
+ * Object.keys(tanChannels) // => ['edges', 'weight', 'edge']
+ * ```
+ */
+export const tanChannels: ChannelTable<TanChannels> = {
+  edges: stepChannels.real('edges in the class-conditional tree so far', 'higher'),
+  weight: stepChannels.real('the conditional mutual information of the edge just added', 'lower'),
+  edge: stepChannel(
+    'the edge added to the tree',
+    valueTypes.record({ parent: valueTypes.integer(), child: valueTypes.integer(), weight: valueTypes.real() }),
+  ),
+}
+
 /**
  * The tree-augmented naive Bayes algorithm (Friedman, Geiger and Goldszmidt): Prim's algorithm on the conditional
  * mutual information between features given the class, from the root, one edge per step. Every feature has the class
@@ -876,7 +943,7 @@ function countsOf(data: LearnData, minCategories: number): DiscreteCounts {
 export function tanAlgorithm(
   data: LearnData,
   hyper: Partial<Pick<DiscreteBayesHyper, 'root' | 'minCategories'>>,
-): Algorithm<TanState> {
+): Algorithm<TanState, keyof TanChannels> {
   const counts = countsOf(data, hyper.minCategories ?? 0)
   const d = counts.nCategories.length
   const cmi = conditionalMutualInformation(counts)
@@ -887,12 +954,12 @@ export function tanAlgorithm(
     config: { features: d, root },
     schema: channels({
       metrics: {
-        edges: { description: 'edges in the class-conditional tree so far', direction: 'higher' },
-        weight: { description: 'the conditional mutual information of the edge just added', direction: 'lower' },
+        edges: { description: tanChannels.edges.description, direction: 'higher' },
+        weight: { description: tanChannels.weight.description, direction: 'lower' },
       },
       messages: {
         edge: {
-          description: 'the edge added to the tree',
+          description: tanChannels.edge.description,
           payload: {
             parent: 'the feature already in the tree',
             child: 'the feature joined to it',
@@ -915,7 +982,7 @@ export function tanAlgorithm(
       return best === undefined ? s : { edges: [...s.edges, best] }
     },
     done: (s) => (s.edges.length >= d - 1 ? 'converged' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<TanChannels> => {
       const last = s.edges[s.edges.length - 1]
       return {
         metrics: { edges: s.edges.length, ...(last === undefined ? {} : { weight: last.weight }) },

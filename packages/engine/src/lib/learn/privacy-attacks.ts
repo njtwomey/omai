@@ -35,12 +35,17 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
   withContract,
 } from '../trace/index.ts'
@@ -480,6 +485,30 @@ export interface InversionState {
   readonly confidence: number
 }
 
+/** What {@link modelInversionAlgorithm} writes. */
+export interface ModelInversionChannels {
+  readonly confidence: RealSteps
+  readonly 'inversion/step': RealSteps
+  readonly 'inversion/confidence': RealSteps
+  readonly 'inversion/input': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link modelInversionAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { modelInversionChannels } from 'omai-engine/learn'
+ * Object.keys(modelInversionChannels).length // => 4
+ * ```
+ */
+export const modelInversionChannels: ChannelTable<ModelInversionChannels> = {
+  confidence: stepChannels.real('the probability of the class on the reconstructed input'),
+  'inversion/step': stepChannels.real(inversionContract['inversion/step'].description),
+  'inversion/confidence': stepChannels.real(inversionContract['inversion/confidence'].description),
+  'inversion/input': stepChannels.float64(inversionContract['inversion/input'].description, '...'),
+}
+
 /**
  * Model inversion (Fredrikson, Jha and Ristenpart 2015): reconstruct a representative input of a class by gradient
  * ascent on the model's log probability of that class, from a blank start, optionally with an l2 penalty and a clip to
@@ -511,7 +540,7 @@ export function modelInversionAlgorithm(
     readonly l2?: number
     readonly range?: readonly [number, number]
   },
-): Algorithm<InversionState, InversionPath> {
+): Algorithm<InversionState, keyof ModelInversionChannels> {
   const lr = options.learningRate ?? 0.1
   const confidenceOf = (x: Value): number => {
     const lp = toFlat(primalOf(logSoftmax(model(reshape(x, [1, ...inputShape])), -1)))
@@ -520,7 +549,7 @@ export function modelInversionAlgorithm(
   return {
     name: 'modelInversion',
     schema: withContract(
-      channels({ metrics: { confidence: { description: 'the probability of the class on the reconstructed input' } } }),
+      channels({ metrics: { confidence: { description: modelInversionChannels.confidence.description } } }),
       inversionContract,
     ),
     config: { targetClass, steps: options.steps, learningRate: lr, l2: options.l2 ?? 0 },
@@ -545,7 +574,7 @@ export function modelInversionAlgorithm(
     done: (s) => (s.step >= options.steps ? 'completed' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as InversionState,
-    observe: (s) => ({ metrics: { confidence: s.confidence } }),
+    observe: (s): ObservationOf<ModelInversionChannels> => ({ metrics: { confidence: s.confidence } }),
   }
 }
 
@@ -609,6 +638,30 @@ export interface LeakageState {
   readonly match: number
 }
 
+/** What {@link gradientLeakageAlgorithm} writes. */
+export interface GradientLeakageChannels {
+  readonly match: RealSteps
+  readonly 'leak/step': RealSteps
+  readonly 'leak/match': RealSteps
+  readonly 'leak/input': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link gradientLeakageAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gradientLeakageChannels } from 'omai-engine/learn'
+ * Object.keys(gradientLeakageChannels) // => ['match', 'leak/step', 'leak/match', 'leak/input']
+ * ```
+ */
+export const gradientLeakageChannels: ChannelTable<GradientLeakageChannels> = {
+  match: stepChannels.real('how far the dummy input’s gradient is from the observed one'),
+  'leak/step': stepChannels.real(leakageContract['leak/step'].description),
+  'leak/match': stepChannels.real(leakageContract['leak/match'].description),
+  'leak/input': stepChannels.float64(leakageContract['leak/input'].description, '...'),
+}
+
 /**
  * Deep leakage from gradients (Zhu, Liu and Han 2019, with the label known as in iDLG): given the parameters of a
  * network and the gradient of the loss on one example, find the input whose gradient matches, by Adam on the squared
@@ -639,7 +692,7 @@ export function gradientLeakageAlgorithm(
   label: number,
   inputShape: readonly number[],
   options: { readonly steps: number; readonly learningRate?: number; readonly optimizer?: GradientTransformation },
-): Algorithm<LeakageState, LeakagePath> {
+): Algorithm<LeakageState, keyof GradientLeakageChannels> {
   const optimizer = options.optimizer ?? adam({ learningRate: options.learningRate ?? 0.1 })
   const target = treeFlatten(leaked).leaves
   const y = fromStorage(Float64Array.of(label), [1], 'float64')
@@ -653,7 +706,7 @@ export function gradientLeakageAlgorithm(
   return {
     name: 'gradientLeakage',
     schema: withContract(
-      channels({ metrics: { match: { description: 'how far the dummy input’s gradient is from the observed one' } } }),
+      channels({ metrics: { match: { description: gradientLeakageChannels.match.description } } }),
       leakageContract,
     ),
     config: { label, steps: options.steps, optimizer: optimizer.name },
@@ -674,7 +727,9 @@ export function gradientLeakageAlgorithm(
     done: (s) => (s.step >= options.steps ? 'completed' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as LeakageState,
-    observe: (s) => ({ metrics: Number.isNaN(s.match) ? {} : { match: s.match } }),
+    observe: (s): ObservationOf<GradientLeakageChannels> => ({
+      metrics: Number.isNaN(s.match) ? {} : { match: s.match },
+    }),
   }
 }
 

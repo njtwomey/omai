@@ -19,7 +19,16 @@ import { ndtr } from '../numerics/special/index.ts'
 import { linprog } from '../optim/linear-programming.ts'
 import { foldIn, type Key, key as makeKey, normal, randint } from '../random/index.ts'
 import { asTensor, item, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 
 const finite = (who: string, name: string, v: number, min = 0, open = false): void => {
   if (!Number.isFinite(v) || (open ? v <= min : v < min))
@@ -489,6 +498,26 @@ function runningValues(j: Json): { values: number[]; total: number } {
   return { values: [...o.values], total: o.total ?? o.values.reduce((a, b) => a + b, 0) }
 }
 
+/** What {@link rademacherAlgorithm} writes. */
+export interface RademacherChannels {
+  readonly supremum: RealSteps
+  readonly estimate: RealSteps
+}
+
+/**
+ * The channels of {@link rademacherAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { rademacherChannels } from 'omai-engine/learn'
+ * Object.keys(rademacherChannels) // => ['supremum', 'estimate']
+ * ```
+ */
+export const rademacherChannels: ChannelTable<RademacherChannels> = {
+  supremum: stepChannels.real('sup over the class of the correlation with the drawn signs'),
+  estimate: stepChannels.real('running mean of the suprema'),
+}
+
 /**
  * Empirical Rademacher complexity by Monte Carlo as an algorithm with one sign vector per step. For a class given by a
  * finite set of predictors, the matrix holds each predictor's outputs on the sample (rows are hypotheses, columns the n
@@ -512,7 +541,7 @@ function runningValues(j: Json): { values: number[]; total: number } {
 export function rademacherAlgorithm(
   predictions: TensorLike,
   options: MonteCarloOptions & { readonly norm?: number } = {},
-): Algorithm<RademacherState> {
+): Algorithm<RademacherState, keyof RademacherChannels> {
   const m = matrixOf('rademacher', predictions)
   const draws = options.draws ?? 200
   const linear = options.norm !== undefined
@@ -522,8 +551,8 @@ export function rademacherAlgorithm(
     config: { draws, n, hypotheses: linear ? null : m.rows, norm: options.norm ?? null } as Json,
     schema: channels({
       metrics: {
-        supremum: { description: 'sup over the class of the correlation with the drawn signs' },
-        estimate: { description: 'running mean of the suprema' },
+        supremum: { description: rademacherChannels.supremum.description },
+        estimate: { description: rademacherChannels.estimate.description },
       },
     }),
     init: () => ({ values: [], total: 0 }),
@@ -550,7 +579,7 @@ export function rademacherAlgorithm(
       return { values: s.values, total: s.total + sup }
     },
     done: (s) => (s.values.length >= draws ? 'completed' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<RademacherChannels> => ({
       metrics: {
         supremum: s.values[s.values.length - 1] ?? Number.NaN,
         estimate: s.total / Math.max(1, s.values.length),
@@ -1282,6 +1311,30 @@ export interface BiasVarianceState {
   readonly predictions: readonly (readonly number[])[]
 }
 
+/** What {@link biasVarianceAlgorithm} writes. */
+export interface BiasVarianceChannels {
+  readonly bias2: RealSteps
+  readonly variance: RealSteps
+  readonly expected: RealSteps
+  readonly fit: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link biasVarianceAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { biasVarianceChannels } from 'omai-engine/learn'
+ * Object.keys(biasVarianceChannels) // => ['bias2', 'variance', 'expected', 'fit']
+ * ```
+ */
+export const biasVarianceChannels: ChannelTable<BiasVarianceChannels> = {
+  bias2: stepChannels.real('average squared bias over the fits so far'),
+  variance: stepChannels.real('average variance over the fits so far'),
+  expected: stepChannels.real('bias^2 + variance + noise'),
+  fit: stepChannels.float64('the predictions of the latest fit at the test points', '...'),
+}
+
 /**
  * The Monte Carlo bias-variance study as an algorithm: each step draws a fresh training set, fits the learner and records
  * its predictions at the test points; the decomposition of the rows so far ({@link biasVariance}) is what a page plots as the
@@ -1305,18 +1358,20 @@ export interface BiasVarianceState {
  * runAlgorithm(alg, { maxSteps: 2 }).state.predictions // => [[1], [1]]
  * ```
  */
-export function biasVarianceAlgorithm(study: BiasVarianceStudy): Algorithm<BiasVarianceState> {
+export function biasVarianceAlgorithm(
+  study: BiasVarianceStudy,
+): Algorithm<BiasVarianceState, keyof BiasVarianceChannels> {
   const repeats = study.repeats ?? 100
   return {
     name: 'bias-variance',
     config: { repeats, testPoints: study.testX.length } as Json,
     schema: channels({
       metrics: {
-        bias2: { description: 'average squared bias over the fits so far' },
-        variance: { description: 'average variance over the fits so far' },
-        expected: { description: 'bias^2 + variance + noise' },
+        bias2: { description: biasVarianceChannels.bias2.description },
+        variance: { description: biasVarianceChannels.variance.description },
+        expected: { description: biasVarianceChannels.expected.description },
       },
-      tensors: { fit: { role: 'output', description: 'the predictions of the latest fit at the test points' } },
+      tensors: { fit: { role: 'output', description: biasVarianceChannels.fit.description } },
     }),
     init: () => ({ predictions: [] }),
     step: (s, ctx) => {
@@ -1325,7 +1380,7 @@ export function biasVarianceAlgorithm(study: BiasVarianceStudy): Algorithm<BiasV
       return { predictions: [...s.predictions, study.testX.map((x) => predict(x))] }
     },
     done: (s) => (s.predictions.length >= repeats ? 'completed' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<BiasVarianceChannels> => {
       // No fit yet (the initial state): nothing to decompose.
       if (s.predictions.length === 0) return {}
       const bv = biasVariance(s.predictions as number[][], study.truth, study.noiseVariance ?? 0)
@@ -1375,6 +1430,24 @@ export interface DegreesOfFreedomState {
   readonly total: number
 }
 
+/** What {@link degreesOfFreedomAlgorithm} writes. */
+export interface DegreesOfFreedomChannels {
+  readonly df: RealSteps
+}
+
+/**
+ * The channels of {@link degreesOfFreedomAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { degreesOfFreedomChannels } from 'omai-engine/learn'
+ * Object.keys(degreesOfFreedomChannels) // => ['df']
+ * ```
+ */
+export const degreesOfFreedomChannels: ChannelTable<DegreesOfFreedomChannels> = {
+  df: stepChannels.real('running estimate of the degrees of freedom'),
+}
+
 /**
  * Efron's covariance definition of the degrees of freedom, df = (1/sigma^2) sum_i Cov(yhat_i, y_i), by Monte Carlo as an
  * algorithm with one draw per step. With y = mu + sigma eps for a known mean mu, Cov(yhat_i, y_i) = sigma E[yhat_i eps_i], so a draw
@@ -1401,14 +1474,14 @@ export function degreesOfFreedomAlgorithm(
   mu: ArrayLike<number>,
   sigma: number,
   options: MonteCarloOptions = {},
-): Algorithm<DegreesOfFreedomState> {
+): Algorithm<DegreesOfFreedomState, keyof DegreesOfFreedomChannels> {
   finite('degreesOfFreedom', 'sigma', sigma, 0, true)
   const draws = options.draws ?? 500
   const n = mu.length
   return {
     name: 'degrees-of-freedom',
     config: { draws, n, sigma } as Json,
-    schema: channels({ metrics: { df: { description: 'running estimate of the degrees of freedom' } } }),
+    schema: channels({ metrics: { df: { description: degreesOfFreedomChannels.df.description } } }),
     init: () => ({ values: [], total: 0 }),
     step: (s, ctx) => {
       const eps = toFlat(normal(ctx.key, [n]))
@@ -1421,7 +1494,9 @@ export function degreesOfFreedomAlgorithm(
       return { values: s.values, total: s.total + value }
     },
     done: (s) => (s.values.length >= draws ? 'completed' : undefined),
-    observe: (s) => ({ metrics: { df: s.total / Math.max(1, s.values.length) } }),
+    observe: (s): ObservationOf<DegreesOfFreedomChannels> => ({
+      metrics: { df: s.total / Math.max(1, s.values.length) },
+    }),
     snapshot: (s) => ({ values: [...s.values], total: s.total }),
     serialise: (s) => ({ values: [...s.values], total: s.total }),
     deserialise: (j) => runningValues(j),

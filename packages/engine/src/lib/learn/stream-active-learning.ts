@@ -10,13 +10,17 @@ import type { SpaceValue } from '../space/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   withContract,
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
@@ -74,6 +78,34 @@ export interface StreamState {
   readonly scores: readonly number[]
 }
 
+/** What {@link streamActiveLearningAlgorithm} writes. */
+export interface StreamActiveLearningChannels {
+  readonly labeled: RealSteps
+  readonly 'stream/row': CountSteps
+  readonly 'stream/uncertainty': RealSteps
+  readonly 'stream/queried': CountSteps
+  readonly 'stream/labeled': RealSteps
+  readonly 'stream/score': RealSteps
+}
+
+/**
+ * The channels of {@link streamActiveLearningAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { streamActiveLearningChannels } from 'omai-engine/learn'
+ * Object.keys(streamActiveLearningChannels).length // => 6
+ * ```
+ */
+export const streamActiveLearningChannels: ChannelTable<StreamActiveLearningChannels> = {
+  labeled: stepChannels.real('labels bought'),
+  'stream/row': stepChannels.integer(streamContract['stream/row'].description),
+  'stream/uncertainty': stepChannels.real(streamContract['stream/uncertainty'].description, 'lower'),
+  'stream/queried': stepChannels.integer(streamContract['stream/queried'].description),
+  'stream/labeled': stepChannels.real(streamContract['stream/labeled'].description),
+  'stream/score': stepChannels.real(streamContract['stream/score'].description, 'higher'),
+}
+
 function streamRun(
   estimator: Estimator,
   options: StreamOptions,
@@ -108,7 +140,7 @@ function streamRun(
     name: 'stream-active-learning',
     config: { estimator: estimator.name, threshold, rows: stream.n },
     schema: withContract(
-      channels({ metrics: { labeled: { description: 'labels bought' } } }),
+      channels({ metrics: { labeled: { description: streamActiveLearningChannels.labeled.description } } }),
       paths as Contract<unknown>,
     ),
     init: () => ({ t: 0, x: x0, y: Array.from(y0), queried: [], scores: [] }),
@@ -169,7 +201,7 @@ function streamRun(
 export function streamActiveLearningAlgorithm(
   estimator: Estimator,
   options: StreamOptions,
-): Algorithm<StreamState, StreamPath> {
+): Algorithm<StreamState, keyof StreamActiveLearningChannels> {
   return streamRun(estimator, options).algorithm
 }
 

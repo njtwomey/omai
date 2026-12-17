@@ -34,13 +34,18 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
   withContract,
 } from '../trace/index.ts'
@@ -424,6 +429,40 @@ export interface DpSgdOptions extends DpOptions {
   readonly orders?: readonly number[]
 }
 
+/** What {@link dpSgdAlgorithm} writes. */
+export interface DpSgdChannels {
+  readonly epsilon: RealSteps
+  readonly clippedShare: RealSteps
+  readonly noiseNorm: RealSteps
+  readonly 'training/loss': RealSteps
+  readonly 'training/clippedShare': RealSteps
+  readonly 'training/noiseNorm': RealSteps
+  readonly 'training/batchSize': RealSteps
+  readonly 'budget/epsilon': RealSteps
+  readonly 'budget/rdp': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link dpSgdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { dpSgdChannels } from 'omai-engine/learn'
+ * Object.keys(dpSgdChannels).length // => 9
+ * ```
+ */
+export const dpSgdChannels: ChannelTable<DpSgdChannels> = {
+  epsilon: stepChannels.real('epsilon spent so far at the target delta'),
+  clippedShare: stepChannels.real('share of the batch whose gradient was clipped'),
+  noiseNorm: stepChannels.real('norm of the Gaussian noise added to the summed gradient'),
+  'training/loss': stepChannels.real(dpSgdContract['training/loss'].description),
+  'training/clippedShare': stepChannels.real(dpSgdContract['training/clippedShare'].description),
+  'training/noiseNorm': stepChannels.real(dpSgdContract['training/noiseNorm'].description),
+  'training/batchSize': stepChannels.real(dpSgdContract['training/batchSize'].description),
+  'budget/epsilon': stepChannels.real(dpSgdContract['budget/epsilon'].description),
+  'budget/rdp': stepChannels.float64(dpSgdContract['budget/rdp'].description, 'orders'),
+}
+
 /**
  * DP-SGD as a stepped algorithm: each step draws a Poisson batch of the rows (each included with probability q),
  * clips and noises the gradients, takes the optimiser step, and adds the step's Renyi DP to the account, so the
@@ -453,7 +492,7 @@ export function dpSgdAlgorithm(
   model: Module<Value, Value>,
   data: { readonly x: TensorLike; readonly y: TensorLike },
   options: DpSgdOptions,
-): Algorithm<DpSgdState, DpSgdPath> {
+): Algorithm<DpSgdState, keyof DpSgdChannels> {
   const x = asTensor(data.x) as Tensor
   const y = asTensor(data.y) as Tensor
   const n = x.shape[0] ?? 0
@@ -472,9 +511,9 @@ export function dpSgdAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          epsilon: { description: 'epsilon spent so far at the target delta' },
-          clippedShare: { description: 'share of the batch whose gradient was clipped' },
-          noiseNorm: { description: 'norm of the Gaussian noise added to the summed gradient' },
+          epsilon: { description: dpSgdChannels.epsilon.description },
+          clippedShare: { description: dpSgdChannels.clippedShare.description },
+          noiseNorm: { description: dpSgdChannels.noiseNorm.description },
         },
       }),
       dpSgdContract,
@@ -531,6 +570,8 @@ export function dpSgdAlgorithm(
       (s.step >= options.steps ? 'completed' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as DpSgdState,
-    observe: (s) => ({ metrics: { epsilon: s.epsilon, clippedShare: s.clippedShare, noiseNorm: s.noiseNorm } }),
+    observe: (s): ObservationOf<DpSgdChannels> => ({
+      metrics: { epsilon: s.epsilon, clippedShare: s.clippedShare, noiseNorm: s.noiseNorm },
+    }),
   }
 }

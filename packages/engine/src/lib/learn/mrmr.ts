@@ -10,7 +10,16 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { ksgMutualInformation, mixedMutualInformation, plugInMutualInformation } from '../information/index.ts'
 import { ranksOf } from '../stats/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { columnOf, matrixView, targetVector } from './validation.ts'
 
 /** How relevance and redundancy are combined: their difference (MID) or their quotient (MIQ). */
@@ -48,6 +57,26 @@ function binCodes(v: ArrayLike<number>, bins: number): number[] {
   return Array.from(r, (rank) => Math.min(bins - 1, Math.floor(((rank - 1) * bins) / v.length)))
 }
 
+/** What {@link mrmrAlgorithm} writes. */
+export interface MrmrChannels {
+  readonly score: RealSteps
+  readonly chosen: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link mrmrAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mrmrChannels } from 'omai-engine/learn'
+ * Object.keys(mrmrChannels) // => ['score', 'chosen']
+ * ```
+ */
+export const mrmrChannels: ChannelTable<MrmrChannels> = {
+  score: stepChannels.real('the criterion value of the chosen feature'),
+  chosen: stepChannels.int32('indices of the features chosen so far', 'chosen'),
+}
+
 /**
  * mRMR as a stepped algorithm, one chosen feature per step. The first step takes the feature of greatest relevance
  * I(f; y); each later step scores every unchosen feature by relevance - mean_s I(f; s) (`mid`) or relevance / mean_s I(f; s)
@@ -73,7 +102,7 @@ export function mrmrAlgorithm(
   y: TensorLike,
   k: number,
   options: MrmrOptions = {},
-): Algorithm<MrmrState> {
+): Algorithm<MrmrState, keyof MrmrChannels> {
   const m = matrixView(x, 'mrmr')
   const yv = targetVector(y, 'mrmr', m.n)
   const { n, d } = m
@@ -100,8 +129,8 @@ export function mrmrAlgorithm(
     name: 'mrmr',
     config: { n, d, k, criterion, estimator, bins, discreteTarget: discreteY } as Json,
     schema: channels({
-      metrics: { score: { description: 'the criterion value of the chosen feature' } },
-      tensors: { chosen: { role: 'state', description: 'indices of the features chosen so far' } },
+      metrics: { score: { description: mrmrChannels.score.description } },
+      tensors: { chosen: { role: 'state', description: mrmrChannels.chosen.description } },
     }),
     init: () => ({
       selected: [],
@@ -129,7 +158,7 @@ export function mrmrAlgorithm(
       return { selected: [...s.selected, best], scores: [...s.scores, bestScore], relevance: s.relevance, redundancy }
     },
     done: (s) => (s.selected.length >= k ? 'completed' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<MrmrChannels> => ({
       metrics: { score: s.scores[s.scores.length - 1] ?? 0 },
       tensors: { chosen: { role: 'state', value: s.selected } },
     }),
