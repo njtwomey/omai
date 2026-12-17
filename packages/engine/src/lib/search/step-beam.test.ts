@@ -158,14 +158,17 @@ describe('stepBeamSearch', () => {
         }),
         { maxSteps: 3, seed: 0 },
       )
-    // State 1 has no score; a tie by the sort, it leads the first frontier and its children overtake it.
+    // State 1 has no score: it is counted and never kept, so its children are never written.
     const one = run((s) => (s === 1 ? Number.NaN : s % 10))
     expect(one.status).toBe('completed')
     expect(one.state.step).toBe(3)
-    expect(one.state.frontier.map((l) => l.state)).toEqual([155, 955])
+    expect(one.state.frontier.map((l) => l.state)).toEqual([955, 855])
+    expect(one.state.tally).toEqual({ succeeded: 29, nan: 1 })
+    // With no score at all the root is kept and asked again, and the whole depth is spent.
     const none = run(() => Number.NaN)
     expect(none.status).toBe('diverged')
-    expect(none.state.step).toBe(1)
+    // Ten from the root at the first step, five at each later one, as for any kept prefix.
+    expect([none.state.step, none.state.tally]).toEqual([3, { succeeded: 0, nan: 20 }])
   })
 
   it('refuses a width, branching or depth that is not an integer in range', () => {

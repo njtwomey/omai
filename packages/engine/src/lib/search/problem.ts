@@ -10,7 +10,7 @@ import { OmaiError } from '../base/index.ts'
 import { type Graph, type NodeId, nodeIndex } from '../graph/index.ts'
 import { brentq } from '../numerics/roots/index.ts'
 import { type Structure, type StructureNode, structure } from '../scene/index.ts'
-import type { RunOptions } from '../trace/index.ts'
+import type { CandidateTally, RunOptions } from '../trace/index.ts'
 
 /** The identity of a state in explored sets and frontiers: equal keys mean the same state. */
 export type StateKey = string | number
@@ -73,6 +73,8 @@ export interface SearchResult<S, A> {
   readonly effectiveBranchingFactor: number
   /** Every generated node, root first, when the search was run with `recordTree`. */
   readonly tree?: readonly SearchNode<S, A>[]
+  /** Beam search only: the nodes it ranked, by whether the rank was a number (a NaN one is passed over). */
+  readonly tally?: CandidateTally
 }
 
 /** A child produced by an expansion, and whether it was added to the frontier (false for duplicates and pruning). */
@@ -96,6 +98,8 @@ export interface SearchState<S, A> {
   readonly current: SearchNode<S, A> | null
   readonly generated: readonly GeneratedNode<S, A>[]
   readonly bound?: number
+  /** Beam search only: the nodes ranked so far, by whether the rank was a number. */
+  readonly tally?: CandidateTally
 }
 
 /** Tracing options shared by every search (the tracer, policy, parent run, run id and seed or key). */

@@ -9,6 +9,7 @@ import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   type ChannelTable,
   type Contract,
   channels,
@@ -19,6 +20,7 @@ import {
   scalar,
   stepChannels,
   type TraceSchema,
+  tallyOf,
   withContract,
 } from '../trace/index.ts'
 import type { SearchRunOptions } from './problem.ts'
@@ -66,6 +68,8 @@ export interface StepBeamResult<S> {
   readonly frontier: readonly S[]
   /** The steps taken. */
   readonly steps: number
+  /** The candidates scored, by whether their score was a number: a NaN one is never kept. */
+  readonly tally: CandidateTally
   /** Every candidate in the order written, when recorded. */
   readonly tree?: readonly StepBeamNode<S>[]
 }
@@ -84,6 +88,7 @@ export interface StepBeamState<S> {
   readonly tree: readonly StepBeamNode<S>[]
   /** The candidates written at the last step. */
   readonly candidates: number
+  readonly tally: CandidateTally
 }
 
 /** The paths of {@link stepBeamSearchAlgorithm}. */
@@ -178,6 +183,7 @@ export function stepBeamSearchAlgorithm<S>(
       step: 0,
       tree: [],
       candidates: 0,
+      tally: tallyOf([]),
     }),
     step: (s, ctx) => {
       const count = s.step === 0 ? width * branching : branching
@@ -202,8 +208,14 @@ export function stepBeamSearchAlgorithm<S>(
         // Nothing could be written: every kept prefix is a dead end, so the frontier is final.
         return { ...s, frontier: s.frontier.map((l) => ({ ...l, finished: true })), step: s.step + 1, candidates: 0 }
       }
+      const tally = tallyOf(
+        written.filter((w) => w.carried === undefined).map((w) => w.score),
+        s.tally,
+      )
+      // A candidate whose score is not a number is never kept.
       const order = written
         .map((_, i) => i)
+        .filter((i) => !Number.isNaN(written[i]?.score))
         .sort((a, b) => (written[b] as { score: number }).score - (written[a] as { score: number }).score || a - b)
       const kept = new Set(order.slice(0, width))
       // Tree indices of the new candidates, in the order written.
@@ -228,25 +240,20 @@ export function stepBeamSearchAlgorithm<S>(
             finished: w.finished,
           }
         })
-      const best = (frontier[0] as Live<S>).score
-      ctx.log('stepBeam/score', best)
       ctx.log('stepBeam/candidates', fresh)
-      return { frontier, step: s.step + 1, tree, candidates: fresh }
+      // Nothing written had a score: the prefixes are kept as they were, and the writer is asked again.
+      if (frontier.length === 0) return { ...s, step: s.step + 1, tree, candidates: fresh, tally }
+      ctx.log('stepBeam/score', (frontier[0] as Live<S>).score)
+      return { frontier, step: s.step + 1, tree, candidates: fresh, tally }
     },
-    done: (s) => {
-      // A score that is not a number sorts as a tie, so one can lead the frontier while the rest are still good and go
-      // on to overtake it: the search is lost only when no kept state has a score.
-      if (s.step > 0 && s.frontier.every((l) => Number.isNaN(l.score))) return 'diverged'
-      return s.step >= depth || s.frontier.every((l) => l.finished) ? 'completed' : undefined
-    },
-    reason: (s, _t, status) => {
-      if (status === 'diverged') return 'no score on the frontier is a number'
-      return s.step >= depth ? `the depth of ${depth} steps was reached` : 'every kept state is finished'
-    },
+    done: (s) => (s.step >= depth || s.frontier.every((l) => l.finished) ? 'completed' : undefined),
+    tally: (s) => s.tally,
+    reason: (s) => (s.step >= depth ? `the depth of ${depth} steps was reached` : 'every kept state is finished'),
     observe: (s): ObservationOf<StepBeamSearchChannels> => {
       const { score } = s.frontier[0] as Live<S>
       // The root has no score: it holds -Infinity until a candidate takes its place.
-      const unscored = s.step === 0 || (s.candidates === 0 && score === Number.NEGATIVE_INFINITY)
+      const unscored =
+        s.step === 0 || (score === Number.NEGATIVE_INFINITY && (s.candidates === 0 || s.tally.succeeded === 0))
       return { metrics: { ...(unscored ? {} : { score }), candidates: s.candidates } }
     },
   }
@@ -295,6 +302,7 @@ export function stepBeamSearch<S>(root: S, options: StepBeamOptions<S>): StepBea
     best: (frontier[0] as Live<S>).state,
     frontier: frontier.map((l) => l.state),
     steps: run.state.step,
+    tally: run.state.tally,
   }
   return options.record === true ? { ...result, tree: run.state.tree } : result
 }

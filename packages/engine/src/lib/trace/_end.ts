@@ -6,7 +6,24 @@
 
 import type { Algorithm, StopReason } from './algorithm.ts'
 import type { RunStatus } from './events.ts'
+import type { CandidateTally } from './tally.ts'
 import type { RunHandle } from './tracer.ts'
+
+/**
+ * Whether a search has passed over candidates and none it evaluated gave a number: the one case in which skipping them
+ * leaves no answer.
+ */
+export function nothingScored(tally: CandidateTally | undefined): boolean {
+  return tally !== undefined && tally.nan > 0 && tally.succeeded === 0
+}
+
+/** The reason with what a search passed over added to it, or as it was when nothing was. */
+function withTally(why: StopReason | undefined, tally: CandidateTally | undefined): StopReason | undefined {
+  if (tally === undefined || tally.nan === 0) return why
+  const all = tally.succeeded + tally.nan
+  const note = `skipped ${tally.nan} of ${all} candidates, whose value was not a number`
+  return why === undefined ? { reason: note } : { ...why, reason: `${why.reason}; ${note}` }
+}
 
 /**
  * The reason of a run that ended in `state` at step `t` with `status`: the algorithm's own, else a default for the two
@@ -15,18 +32,23 @@ import type { RunHandle } from './tracer.ts'
  * algorithm has no verdict to explain.
  */
 function reasonOf<S>(
-  algorithm: Pick<Algorithm<S>, 'done' | 'reason'>,
+  algorithm: Pick<Algorithm<S>, 'done' | 'reason' | 'tally'>,
   state: S,
   t: number,
   status: RunStatus,
   limit: number,
 ): StopReason | undefined {
-  const outOfBudget = status === 'completed' && t >= limit && algorithm.done?.(state, t) === undefined
-  const own = outOfBudget ? undefined : algorithm.reason?.(state, t, status)
-  if (own !== undefined) return typeof own === 'string' ? { reason: own } : own
-  if (outOfBudget) return { reason: `maximum number of iterations (${limit}) reached` }
-  if (status === 'diverged') return { reason: 'objective or state not finite' }
-  return undefined
+  const tally = algorithm.tally?.(state)
+  if (status === 'diverged' && nothingScored(tally)) return { reason: `no candidate gave a number (${tally?.nan} tried)` }
+  return withTally(endReason(), tally)
+  function endReason(): StopReason | undefined {
+    const outOfBudget = status === 'completed' && t >= limit && algorithm.done?.(state, t) === undefined
+    const own = outOfBudget ? undefined : algorithm.reason?.(state, t, status)
+    if (own !== undefined) return typeof own === 'string' ? { reason: own } : own
+    if (outOfBudget) return { reason: `maximum number of iterations (${limit}) reached` }
+    if (status === 'diverged') return { reason: 'objective or state not finite' }
+    return undefined
+  }
 }
 
 /**
@@ -44,7 +66,7 @@ function reasonOf<S>(
  */
 export function closeRun<S>(
   run: RunHandle,
-  algorithm: Pick<Algorithm<S>, 'done' | 'reason'>,
+  algorithm: Pick<Algorithm<S>, 'done' | 'reason' | 'tally'>,
   state: S,
   t: number,
   status: RunStatus,

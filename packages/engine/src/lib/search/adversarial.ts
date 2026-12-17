@@ -9,6 +9,7 @@ import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { Generator, type Key } from '../random/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   type ChannelTable,
   type CountSteps,
   channels,
@@ -18,6 +19,7 @@ import {
   stepChannel,
   stepChannels,
   type TraceSchema,
+  tallyOf,
   valueTypes,
 } from '../trace/index.ts'
 import { type SearchRunOptions, type StateKey, stateKeyOf } from './problem.ts'
@@ -689,6 +691,8 @@ interface TreeNode<S, A> {
   visits: number
   /** The total return for the player who moved into this node. */
   total: number
+  /** Simulations through this node that were passed over because a return was not a number. */
+  skipped: number
 }
 
 /** The state of a Monte Carlo tree search: the tree's root statistics after each simulation. */
@@ -703,6 +707,8 @@ export interface MctsState<S, A> {
   }
   readonly actions: readonly A[]
   readonly simulations: number
+  /** The simulations, by whether every return was a number: one with a NaN return is not backed up. */
+  readonly tally: CandidateTally
   /** The states along the last simulation's tree path, as labels. */
   readonly path: readonly string[]
 }
@@ -716,6 +722,8 @@ export interface MctsResult<A> {
   /** Mean returns of the root actions for the player to move at the root. */
   readonly values: readonly number[]
   readonly simulations: number
+  /** The simulations, by whether every return was a number (one with a NaN return is passed over). */
+  readonly tally: CandidateTally
 }
 
 /** One record of the `simulation` channel. */
@@ -755,8 +763,7 @@ function mctsEngine<S, A>(
     readonly tree: TreeNode<S, A>
     path: string[]
     simulations: number
-    /** Whether a return was not a number, which the means it enters cannot recover from. */
-    undefinedReturn?: boolean
+    tally: CandidateTally
   }
 > {
   const key = stateKeyOf(game)
@@ -778,6 +785,7 @@ function mctsEngine<S, A>(
       prior: p,
       visits: 0,
       total: 0,
+      skipped: 0,
     }
   }
   const select = (n: TreeNode<S, A>): number => {
@@ -785,11 +793,14 @@ function mctsEngine<S, A>(
       const fresh = n.children.indexOf(undefined)
       if (fresh >= 0) return fresh
     }
+    // A skipped simulation says nothing of a move's value, yet counts as a try, so the search moves on.
+    const all = n.visits + n.skipped
     const scores = n.children.map((ch, i) => {
       const visits = ch?.visits ?? 0
+      const tries = visits + (ch?.skipped ?? 0)
       const q = visits === 0 ? 0 : (ch?.total ?? 0) / visits
-      if (puct) return q + c * (n.prior[i] ?? 1 / n.actions.length) * (Math.sqrt(n.visits) / (1 + visits))
-      return q + c * Math.sqrt(Math.log(n.visits) / visits)
+      if (puct) return q + c * (n.prior[i] ?? 1 / n.actions.length) * (Math.sqrt(all) / (1 + tries))
+      return q + c * Math.sqrt(Math.log(all) / tries)
     })
     return argmaxOf(scores)
   }
@@ -805,7 +816,7 @@ function mctsEngine<S, A>(
     }),
     init: () => {
       const tree = node(state)
-      return { root: tree, tree, actions: tree.actions, simulations: 0, path: [] }
+      return { root: tree, tree, actions: tree.actions, simulations: 0, tally: tallyOf([]), path: [] }
     },
     step: (s, ctx) => {
       const rng = new Generator(ctx.key)
@@ -850,22 +861,29 @@ function mctsEngine<S, A>(
         const known = memo.get(p)
         if (known !== undefined) return known
         const v = scored === undefined ? 0 : scored(p)
-        if (Number.isNaN(v)) s.undefinedReturn = true
         memo.set(p, v)
         return v
       }
+      // Every return is asked for before any is added, so a simulation with a NaN one leaves the statistics alone.
+      const returns = path.map((_, k) => {
+        const mover = path[k - 1]?.mover
+        return mover === undefined ? 0 : value(mover)
+      })
+      const lost = returns.some(Number.isNaN)
       for (let k = 0; k < path.length; k++) {
         const x = path[k] as TreeNode<S, A>
-        x.visits += 1
-        const mover = path[k - 1]?.mover
-        if (mover !== undefined) x.total += value(mover)
+        if (lost) x.skipped += 1
+        else {
+          x.visits += 1
+          x.total += returns[k] as number
+        }
       }
+      s.tally = tallyOf([lost ? Number.NaN : 0], s.tally)
       s.simulations += 1
       s.path = path.map((x) => label(x.state))
       return s
     },
-    done: (s) => (s.undefinedReturn === true ? 'diverged' : undefined),
-    reason: (_s, _t, status) => (status === 'diverged' ? 'a return was not a number' : undefined),
+    tally: (s) => s.tally,
     observe: (s) => ({
       metrics: {
         simulations: s.simulations,
@@ -937,5 +955,6 @@ export function mcts<S, A>(game: Game<S, A>, state: S, options: MctsOptions<S, A
     visits,
     values,
     simulations: s.simulations,
+    tally: s.tally,
   }
 }

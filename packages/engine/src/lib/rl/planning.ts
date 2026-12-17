@@ -5,11 +5,12 @@
  * path integral control (MPPI).
  */
 
-import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
+import { argmaxOf, type Json, maxOf, nanArgmaxOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey, normal, uniform } from '../random/index.ts'
 import type { Space } from '../space/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   type ChannelTable,
   type Contract,
   channels,
@@ -21,6 +22,7 @@ import {
   scalar,
   stepChannels,
   type TensorSteps,
+  tallyOf,
   type TraceTarget,
   tensor,
   withContract,
@@ -45,9 +47,13 @@ interface Node<S> {
   readonly state: S
   readonly terminal: boolean
   readonly visits: number
-  /** Per action: visits, total return, and children keyed by the sampled next state. */
+  /**
+   * Per action: the simulations backed up, their total return, those passed over because a reward or a value was not a
+   * number, and children keyed by the sampled next state.
+   */
   readonly n: readonly number[]
   readonly w: readonly number[]
+  readonly skipped: readonly number[]
   readonly children: readonly ReadonlyMap<string, Node<S>>[]
 }
 
@@ -74,8 +80,8 @@ export interface MctsOptions<S, O, A> {
 export interface MctsState<S> {
   readonly root: Node<S>
   readonly simulations: number
-  /** A reward or a value estimate of some simulation was not a number. */
-  readonly lost?: boolean
+  /** The simulations, by whether every reward and value was a number: one that met a NaN is not backed up there. */
+  readonly tally: CandidateTally
 }
 
 /** The result of a search. */
@@ -87,6 +93,8 @@ export interface MctsResult<A> {
   /** Mean returns of the root actions. */
   readonly values: readonly number[]
   readonly simulations: number
+  /** The simulations, by whether every reward and value was a number (one that met a NaN is passed over). */
+  readonly tally: CandidateTally
 }
 
 /** What {@link mctsAlgorithm} writes. */
@@ -146,6 +154,7 @@ export function mctsAlgorithm<S, O, A>(
     visits: 0,
     n: actions.map(() => 0),
     w: actions.map(() => 0),
+    skipped: actions.map(() => 0),
     children: actions.map(() => new Map<string, Node<S>>()),
   })
   // Set by a reward or a value estimate that is not a number, for the simulation in hand.
@@ -176,9 +185,11 @@ export function mctsAlgorithm<S, O, A>(
     const prior = options.prior?.(nd.state)
     const scores = actions.map((_, i) => {
       const n = nd.n[i] ?? 0
+      // A skipped simulation says nothing of an action's value, yet counts as a try, so the search moves on.
+      const tries = n + (nd.skipped[i] ?? 0)
       const q = n > 0 ? (nd.w[i] ?? 0) / n : 0
-      if (prior !== undefined) return q + c * (prior[i] ?? 0) * (Math.sqrt(nd.visits) / (1 + n))
-      return n === 0 ? Infinity : q + c * Math.sqrt(Math.log(Math.max(nd.visits, 1)) / n)
+      if (prior !== undefined) return q + c * (prior[i] ?? 0) * (Math.sqrt(nd.visits) / (1 + tries))
+      return tries === 0 ? Infinity : q + c * Math.sqrt(Math.log(Math.max(nd.visits, 1)) / tries)
     })
     return argmaxOf(scores)
   }
@@ -186,7 +197,7 @@ export function mctsAlgorithm<S, O, A>(
   const simulate = (nd: Node<S>, k: Key, d: number): { readonly g: number; readonly node: Node<S> } => {
     if (nd.terminal || d === 0) return { g: 0, node: nd }
     const i = select(nd)
-    const unvisited = (nd.n[i] ?? 0) === 0
+    const unvisited = (nd.n[i] ?? 0) + (nd.skipped[i] ?? 0) === 0
     const r = env.step(nd.state, actions[i] as A, foldIn(k, 0))
     const sk = stateKey(r.state)
     const existing = nd.children[i]?.get(sk)
@@ -208,8 +219,9 @@ export function mctsAlgorithm<S, O, A>(
       node: {
         ...nd,
         visits: nd.visits + 1,
-        n: nd.n.map((x, j) => (j === i ? x + 1 : x)),
-        w: nd.w.map((x, j) => (j === i ? x + g : x)),
+        n: nd.n.map((x, j) => (j === i && !nan ? x + 1 : x)),
+        w: nd.w.map((x, j) => (j === i && !nan ? x + g : x)),
+        skipped: nd.skipped.map((x, j) => (j === i && nan ? x + 1 : x)),
         children,
       },
     }
@@ -224,16 +236,15 @@ export function mctsAlgorithm<S, O, A>(
         values: { role: 'state', description: mctsChannels.values.description, shape: [actions.length] },
       },
     }),
-    init: () => ({ root: node(state, false), simulations: 0 }),
+    init: () => ({ root: node(state, false), simulations: 0, tally: tallyOf([]) }),
     step: (s, ctx) => {
       nan = false
       const root = simulate(s.root, ctx.key, depth).node
-      return { root, simulations: s.simulations + 1, ...(nan || s.lost === true ? { lost: true } : {}) }
+      return { root, simulations: s.simulations + 1, tally: tallyOf([nan ? Number.NaN : 0], s.tally) }
     },
     // A reward of -Infinity (a forbidden move) or +Infinity is a verdict the search uses, and the mean of an action that
-    // has met both is not a number although nothing is wrong: only a reward or a value that is not a number ends it.
-    done: (s) => (s.lost === true ? 'diverged' : undefined),
-    reason: (_s, _t, status) => (status === 'diverged' ? 'a reward or a value is not a number' : undefined),
+    // has met both is not a number although nothing is wrong: only a reward or a value that is not a number is skipped.
+    tally: (s) => s.tally,
     observe: (s): ObservationOf<MctsChannels> => {
       const values = s.root.n.map((n, i) => (n > 0 ? (s.root.w[i] ?? 0) / n : 0))
       return {
@@ -244,7 +255,12 @@ export function mctsAlgorithm<S, O, A>(
   }
 }
 
-function summarise<S, A>(root: Node<S>, actions: readonly A[], simulations: number): MctsResult<A> {
+function summarise<S, A>(
+  root: Node<S>,
+  actions: readonly A[],
+  simulations: number,
+  tally: CandidateTally,
+): MctsResult<A> {
   const best = argmaxOf(root.n)
   return {
     action: actions[best] as A,
@@ -252,6 +268,7 @@ function summarise<S, A>(root: Node<S>, actions: readonly A[], simulations: numb
     visits: [...root.n],
     values: root.n.map((n, i) => (n > 0 ? (root.w[i] ?? 0) / n : 0)),
     simulations,
+    tally,
   }
 }
 
@@ -288,7 +305,7 @@ export function mcts<S, O, A>(
   }
   const result = runAlgorithm(mctsAlgorithm(env, state, opts), { ...run, maxSteps: simulations ?? 200 })
   const acts = actions ?? (discreteActions(env.actionSpace, 'mcts') as unknown as A[])
-  return summarise(result.state.root, acts, result.state.simulations)
+  return summarise(result.state.root, acts, result.state.simulations, result.state.tally)
 }
 
 // ----------------------------------------------------------------------------------------------------- two players
@@ -301,6 +318,8 @@ interface GameNode<S> {
   visits: number
   readonly n: number[]
   readonly w: number[]
+  /** Simulations passed over, per move, because a reward or a value was not a number. */
+  readonly skipped: number[]
   readonly children: (GameNode<S> | undefined)[]
   readonly prior: readonly number[] | undefined
 }
@@ -360,6 +379,7 @@ export function gameMcts<S, O>(
       visits: 0,
       n: actions.map(() => 0),
       w: actions.map(() => 0),
+      skipped: actions.map(() => 0),
       children: actions.map(() => undefined),
       prior: options.prior === undefined || player === undefined ? undefined : options.prior(s, actions),
     }
@@ -391,9 +411,10 @@ export function gameMcts<S, O>(
     if (player === undefined) return 0
     const scores = nd.actions.map((_, i) => {
       const n = nd.n[i] ?? 0
+      const tries = n + (nd.skipped[i] ?? 0)
       const q = n > 0 ? (nd.w[i] ?? 0) / n : 0
-      if (nd.prior !== undefined) return q + c * (nd.prior[i] ?? 0) * (Math.sqrt(nd.visits) / (1 + n))
-      return n === 0 ? Infinity : q + c * Math.sqrt(Math.log(Math.max(nd.visits, 1)) / n)
+      if (nd.prior !== undefined) return q + c * (nd.prior[i] ?? 0) * (Math.sqrt(nd.visits) / (1 + tries))
+      return tries === 0 ? Infinity : q + c * Math.sqrt(Math.log(Math.max(nd.visits, 1)) / tries)
     })
     const i = argmaxOf(scores)
     const r = env.step(nd.state, nd.actions[i] as number, foldIn(k, 0))
@@ -411,15 +432,18 @@ export function gameMcts<S, O>(
       future = next === undefined ? 0 : next === player ? v : -v
     }
     const g = immediate + future
-    nd.n[i] = (nd.n[i] ?? 0) + 1
-    nd.w[i] = (nd.w[i] ?? 0) + g
+    if (Number.isNaN(g)) nd.skipped[i] = (nd.skipped[i] ?? 0) + 1
+    else {
+      nd.n[i] = (nd.n[i] ?? 0) + 1
+      nd.w[i] = (nd.w[i] ?? 0) + g
+    }
     nd.visits += 1
     return g
   }
   const root = make(state)
   if (root.player === undefined) throw new OmaiError('value', 'gameMcts: the game is over')
   const sims = options.simulations ?? 200
-  for (let i = 0; i < sims; i++) simulate(root, foldIn(k0, i))
+  const returns = Array.from({ length: sims }, (_, i) => simulate(root, foldIn(k0, i)))
   const best = argmaxOf(root.n)
   return {
     action: root.actions[best] as number,
@@ -427,6 +451,7 @@ export function gameMcts<S, O>(
     visits: [...root.n],
     values: root.n.map((n, i) => (n > 0 ? (root.w[i] ?? 0) / n : 0)),
     simulations: sims,
+    tally: tallyOf(returns),
   }
 }
 
@@ -477,8 +502,10 @@ export interface RolloutPlannerState {
   readonly batches: number
   /** The return of each action in the last batch. */
   readonly last: readonly number[]
-  /** A reward of some rollout was not a number. */
-  readonly lost?: boolean
+  /** The rollouts in each total: one that met a reward which is not a number is left out. */
+  readonly counts: readonly number[]
+  /** The rollouts, by whether every reward was a number. */
+  readonly tally: CandidateTally
 }
 
 /** What {@link rolloutPlannerAlgorithm} writes. */
@@ -536,12 +563,19 @@ export function rolloutPlannerAlgorithm<S, O, A>(
     name: 'rolloutPlanner',
     config: { actions: actions.length, rollouts: n, horizon, gamma } as Json,
     schema: withContract(channels({}), rolloutContract),
-    init: () => ({ totals: actions.map(() => 0), batches: 0, last: actions.map(() => 0) }),
+    init: () => ({
+      totals: actions.map(() => 0),
+      batches: 0,
+      last: actions.map(() => 0),
+      counts: actions.map(() => 0),
+      tally: tallyOf([]),
+    }),
     step: (s, ctx) => {
       // Common random numbers: rollout j uses the same keys for every first action.
       const kj = foldIn(k, s.batches)
-      let nan = false
-      const last = actions.map((first) => {
+      // The actions whose rollout in this batch met a reward that is not a number.
+      const lost = actions.map(() => false)
+      const last = actions.map((first, i) => {
         let cur = state
         let discount = 1
         let ret = 0
@@ -553,7 +587,7 @@ export function rolloutPlannerAlgorithm<S, O, A>(
                 ? options.policy(observe(cur), foldIn(kj, 2 * t))
                 : (actions[Math.min(actions.length - 1, Math.floor(u1(foldIn(kj, 2 * t)) * actions.length))] as A)
           const r = env.step(cur, a, foldIn(kj, 2 * t + 1))
-          nan ||= Number.isNaN(r.reward)
+          lost[i] ||= Number.isNaN(r.reward)
           ret += discount * r.reward
           discount *= gamma
           cur = r.state
@@ -561,29 +595,33 @@ export function rolloutPlannerAlgorithm<S, O, A>(
         }
         return ret
       })
-      const totals = s.totals.map((total, i) => total + (last[i] ?? 0))
+      const totals = s.totals.map((total, i) => total + (lost[i] ? 0 : (last[i] ?? 0)))
+      const counts = s.counts.map((count, i) => count + (lost[i] ? 0 : 1))
+      const tally = tallyOf(
+        lost.map((l) => (l ? Number.NaN : 0)),
+        s.tally,
+      )
       const batches = s.batches + 1
       if (ctx.wants('plan/rollout')) ctx.log('plan/rollout', batches)
       if (ctx.wants('plan/value'))
         ctx.log(
           'plan/value',
-          Float64Array.from(totals, (x) => x / batches),
+          Float64Array.from(totals, (x, i) => x / (counts[i] ?? 0)),
         )
       if (ctx.wants('plan/return')) ctx.log('plan/return', Float64Array.from(last))
-      return { totals, batches, last, ...(nan || s.lost === true ? { lost: true } : {}) }
+      return { totals, batches, last, counts, tally }
     },
     // An infinite return ranks its action like any other, and a total of returns of both signs is not a number although
-    // nothing is wrong: only a reward that is not a number ends the planning before every action has its rollouts.
-    done: (s) => (s.lost === true ? 'diverged' : s.batches >= n ? 'converged' : undefined),
-    reason: (_s, _t, status) => {
-      if (status === 'diverged') return 'a reward is not a number'
-      return status === 'converged' ? `all ${n} batches of rollouts are done` : undefined
-    },
+    // nothing is wrong: only a rollout that met a reward which is not a number is left out.
+    done: (s) => (s.batches >= n ? 'converged' : undefined),
+    tally: (s) => s.tally,
+    reason: (_s, _t, status) => (status === 'converged' ? `all ${n} batches of rollouts are done` : undefined),
     serialise: (s) => ({
       totals: [...s.totals],
       batches: s.batches,
       last: [...s.last],
-      ...(s.lost === true ? { lost: true } : {}),
+      counts: [...s.counts],
+      tally: { ...s.tally },
     }),
     deserialise: (j) => {
       const o = j as unknown as RolloutPlannerState
@@ -591,7 +629,8 @@ export function rolloutPlannerAlgorithm<S, O, A>(
         totals: [...o.totals],
         batches: o.batches,
         last: [...o.last],
-        ...(o.lost === true ? { lost: true } : {}),
+        counts: [...o.counts],
+        tally: { ...o.tally },
       }
     },
   }
@@ -619,18 +658,21 @@ export function rolloutPlanner<S, O, A>(
   env: Env<S, O, A>,
   state: S,
   options: RolloutPlannerOptions<O, A> & Pick<TraceTarget, 'tracer' | 'parent'> = {},
-): { readonly action: A; readonly values: readonly number[] } {
+): { readonly action: A; readonly values: readonly number[]; readonly tally: CandidateTally } {
   const actions = options.actions ?? (discreteActions(env.actionSpace, 'rolloutPlanner') as unknown as A[])
   const n = options.rollouts ?? 16
   // `options.policy` is the policy of the rollouts, so a run of this function records under the default trace policy.
   const { tracer, parent } = options
-  const { totals } = runAlgorithm(rolloutPlannerAlgorithm(env, state, options), {
+  const { totals, counts, tally } = runAlgorithm(rolloutPlannerAlgorithm(env, state, options), {
     maxSteps: n,
     ...(tracer === undefined ? {} : { tracer }),
     ...(parent === undefined ? {} : { parent }),
   }).state
-  const values = totals.map((total) => total / n)
-  return { action: actions[argmaxOf(values)] as A, values }
+  // An action with no rollout that gave a return has no value, and is not chosen.
+  const values = totals.map((total, i) => total / (counts[i] ?? 0))
+  const tried = values.map((_, i) => i).filter((i) => (counts[i] ?? 0) > 0)
+  const best = tried[argmaxOf(tried.map((i) => values[i] as number))] ?? 0
+  return { action: actions[best] as A, values, tally }
 }
 
 // ------------------------------------------------------------------------------------------------ action sequences
@@ -690,8 +732,8 @@ export interface CemPlannerState {
   readonly std: readonly (readonly number[])[]
   readonly bestReturn: number
   readonly eliteReturn: number
-  /** The score of a sequence among the elites was not a number. */
-  readonly lost?: boolean
+  /** The sequences scored, by whether their score was a number: a NaN one is never an elite. */
+  readonly tally: CandidateTally
 }
 
 /** What {@link cemPlannerAlgorithm} writes. */
@@ -766,6 +808,7 @@ export function cemPlannerAlgorithm<S, O>(
       ),
       bestReturn: -Infinity,
       eliteReturn: -Infinity,
+      tally: tallyOf([]),
     }),
     step: (s, ctx) => {
       const z = normal(foldIn(ctx.key, 0), [population, horizon, dim]).data
@@ -781,7 +824,13 @@ export function cemPlannerAlgorithm<S, O>(
         options.score !== undefined
           ? options.score(candidates, foldIn(ctx.key, 1))
           : candidates.map((plan) => evaluateSequence(env, state, plan, gamma, foldIn(ctx.key, 1)))
-      const order = scores.map((_, i) => i).sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0))
+      const tally = tallyOf(scores, s.tally)
+      const order = scores
+        .map((_, i) => i)
+        .filter((i) => !Number.isNaN(scores[i]))
+        .sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0))
+      // With no score that is a number there is nothing to refit to: the sampling distribution stays.
+      if (order.length === 0) return { ...s, tally }
       const elite = order.slice(0, elites).map((i) => candidates[i] as number[][])
       const mean = s.mean.map((row, t) =>
         row.map((m, d) => {
@@ -800,19 +849,15 @@ export function cemPlannerAlgorithm<S, O>(
       )
       let eliteReturn = 0
       for (const i of order.slice(0, elites)) eliteReturn += scores[i] ?? 0
-      const nan = order.slice(0, elites).some((i) => Number.isNaN(scores[i] ?? 0))
       return {
         mean,
         std,
-        eliteReturn: eliteReturn / elites,
+        eliteReturn: eliteReturn / elite.length,
         bestReturn: Math.max(s.bestReturn, scores[order[0] ?? 0] ?? -Infinity),
-        ...(nan || s.lost === true ? { lost: true } : {}),
+        tally,
       }
     },
-    // Elites of +Infinity and -Infinity have no mean although each sequence was ranked; only a score that is not a
-    // number cannot be ranked.
-    done: (s) => (s.lost === true ? 'diverged' : undefined),
-    reason: (_s, _t, status) => (status === 'diverged' ? 'a simulated return is not a number' : undefined),
+    tally: (s) => s.tally,
     // Before the first iteration nothing has been simulated: both returns are still minus infinity.
     observe: (s): ObservationOf<CemPlannerChannels> => ({
       metrics:
@@ -829,8 +874,10 @@ export interface PlanResult {
   readonly action: number[]
   /** The whole plan (one action per step of the horizon). */
   readonly plan: number[][]
-  /** The planner's estimate of the plan's return. */
+  /** The planner's estimate of the plan's return (NaN when no sequence had a score that is a number). */
   readonly value: number
+  /** The sequences scored, by whether their score was a number (a NaN one is passed over). */
+  readonly tally: CandidateTally
 }
 
 /**
@@ -870,7 +917,8 @@ export function cem<S, O>(
   }
   const result = runAlgorithm(cemPlannerAlgorithm(env, state, opts), { ...run, maxSteps: iterations ?? 5 })
   const plan = result.state.mean.map((r) => [...r])
-  return { action: [...(plan[0] ?? [])], plan, value: result.state.eliteReturn }
+  const { eliteReturn, tally } = result.state
+  return { action: [...(plan[0] ?? [])], plan, value: tally.succeeded === 0 ? Number.NaN : eliteReturn, tally }
 }
 
 /**
@@ -911,6 +959,7 @@ export function mppi<S, O>(
     Array.from({ length: dim }, (_, d) => options.initial?.[t]?.[d] ?? ((low[d] ?? -1) + (high[d] ?? 1)) / 2),
   )
   let value = -Infinity
+  let tally = tallyOf([])
   for (let it = 0; it < (options.iterations ?? 1); it++) {
     const z = normal(foldIn(k, 2 * it), [population, horizon, dim]).data
     const candidates = Array.from({ length: population }, (_, p) =>
@@ -924,9 +973,13 @@ export function mppi<S, O>(
       options.score !== undefined
         ? options.score(candidates, foldIn(k, 2 * it + 1))
         : candidates.map((c) => evaluateSequence(env, state, c, gamma, foldIn(k, 2 * it + 1)))
-    let best = -Infinity
-    for (const s of scores) best = Math.max(best, s)
-    const weights = scores.map((s) => Math.exp((s - best) / lambda))
+    tally = tallyOf(scores, tally)
+    const numbers = scores.filter((s) => !Number.isNaN(s))
+    // With no score that is a number there is nothing to average: the plan stays.
+    if (numbers.length === 0) continue
+    const best = maxOf(numbers)
+    // A sequence whose score is not a number has no weight.
+    const weights = scores.map((s) => (Number.isNaN(s) ? 0 : Math.exp((s - best) / lambda)))
     let total = 0
     for (const w of weights) total += w
     plan = plan.map((row, t) =>
@@ -937,8 +990,8 @@ export function mppi<S, O>(
       }),
     )
     let v = 0
-    for (const [p, s] of scores.entries()) v += ((weights[p] ?? 0) / total) * s
+    for (const [p, s] of scores.entries()) if ((weights[p] ?? 0) !== 0) v += ((weights[p] ?? 0) / total) * s
     value = v
   }
-  return { action: [...(plan[0] ?? [])], plan, value }
+  return { action: [...(plan[0] ?? [])], plan, value: tally.nan > 0 && tally.succeeded === 0 ? Number.NaN : value, tally }
 }

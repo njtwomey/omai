@@ -7,10 +7,11 @@
  * aligned genes. Networks are feedforward. XOR, which no network without a hidden unit solves, is the built-in truth.
  */
 
-import { maxOf, OmaiError } from '../../base/index.ts'
+import { beats, maxOf, meanOf, OmaiError } from '../../base/index.ts'
 import { type Key, uniformStream } from '../../random/index.ts'
 import {
   type Algorithm,
+  type CandidateTally,
   type ChannelTable,
   type Contract,
   channels,
@@ -22,6 +23,7 @@ import {
   stepChannel,
   stepChannels,
   type TensorSteps,
+  tallyOf,
   tensor,
   valueTypes,
   withContract,
@@ -88,6 +90,8 @@ export interface NeatState {
   readonly best: NeatGenome
   readonly bestFitness: number
   readonly solved: boolean
+  /** The genomes scored, by whether their fitness was a number: a NaN one breeds nothing and adds to no species' mean. */
+  readonly tally: CandidateTally
 }
 
 /** A feedforward network built from a genome: inputs in, outputs out. */
@@ -373,6 +377,7 @@ export function neatAlgorithm(options: NeatOptions = {}): Algorithm<NeatState, N
         best: population[0] as NeatGenome,
         bestFitness: Number.NEGATIVE_INFINITY,
         solved: false,
+        tally: tallyOf([]),
       }
     },
     step: (s, ctx) => {
@@ -380,7 +385,7 @@ export function neatAlgorithm(options: NeatOptions = {}): Algorithm<NeatState, N
       // 1. Score, and keep the best.
       const scored = s.population.map((g) => ({ ...g, fitness: fitnessOf(neatNetwork(g)) }))
       let best = scored[0] as NeatGenome
-      for (const g of scored) if (g.fitness > best.fitness) best = g
+      for (const g of scored) if (beats(g.fitness, best.fitness)) best = g
       // 2. Speciate against the representatives of the last generation, in order.
       const reps = s.representatives.map((r) => ({ ...r }))
       let nextSpecies = s.nextSpecies
@@ -397,9 +402,19 @@ export function neatAlgorithm(options: NeatOptions = {}): Algorithm<NeatState, N
       const alive = [...species.entries()]
       const representatives = alive.map(([id, gs]) => ({ id, genome: gs[rng.int(gs.length)] as NeatGenome }))
       // 3. Offspring per species in proportion to its mean shared fitness.
-      const shared = alive.map(([, gs]) => gs.reduce((a, g) => a + g.fitness, 0) / gs.length)
-      const total = shared.reduce((a, b) => a + b, 0)
-      const quotas = shared.map((f) => (total > 0 ? (f / total) * size : size / alive.length))
+      // A species' mean is over the members with a fitness that is a number; one with none gets no offspring.
+      const numbered = (gs: readonly NeatGenome[]): NeatGenome[] => gs.filter((g) => !Number.isNaN(g.fitness))
+      const shared = alive.map(([, gs]) => {
+        const n = numbered(gs)
+        return n.length === 0 ? Number.NaN : n.reduce((a, g) => a + g.fitness, 0) / n.length
+      })
+      const means = shared.filter((f) => !Number.isNaN(f))
+      const total = means.reduce((a, b) => a + b, 0)
+      const quotas = shared.map((f) => {
+        if (means.length === 0) return size / alive.length
+        if (Number.isNaN(f)) return 0
+        return total > 0 ? (f / total) * size : size / means.length
+      })
       const counts = quotas.map(Math.floor)
       let left = size - counts.reduce((a, b) => a + b, 0)
       const order = quotas.map((q, i) => [q - Math.floor(q), i] as const).sort((a, b) => b[0] - a[0])
@@ -466,7 +481,8 @@ export function neatAlgorithm(options: NeatOptions = {}): Algorithm<NeatState, N
       }
       const next: NeatGenome[] = []
       for (const [k, [, gs]] of alive.entries()) {
-        const ranked = [...gs].sort((x, y) => y.fitness - x.fitness)
+        const numbers = numbered(gs)
+        const ranked = [...(numbers.length > 0 ? numbers : gs)].sort((x, y) => y.fitness - x.fitness)
         const parents = ranked.slice(0, Math.max(1, Math.ceil(ranked.length * survival)))
         let quota = counts[k] ?? 0
         if (quota > 0 && ranked.length >= 5) {
@@ -486,7 +502,8 @@ export function neatAlgorithm(options: NeatOptions = {}): Algorithm<NeatState, N
       while (next.length < size) next.push({ ...mutate(best), fitness: 0, species: -1 })
       const sizes = alive.map(([, gs]) => gs.length)
       ctx.log('generation/best', best.fitness)
-      ctx.log('generation/mean', scored.reduce((a, g) => a + g.fitness, 0) / scored.length)
+      const fitnesses = numbered(scored).map((g) => g.fitness)
+      if (fitnesses.length > 0) ctx.log('generation/mean', meanOf(fitnesses))
       ctx.log('generation/species', sizes)
       ctx.log('generation/nodes', scored.reduce((a, g) => a + g.nodes.length, 0) / scored.length)
       ctx.log(
@@ -504,15 +521,16 @@ export function neatAlgorithm(options: NeatOptions = {}): Algorithm<NeatState, N
         representatives,
         nextSpecies,
         best: best.fitness >= s.bestFitness ? best : s.best,
-        bestFitness: Math.max(best.fitness, s.bestFitness),
+        bestFitness: best.fitness >= s.bestFitness ? best.fitness : s.bestFitness,
         solved: best.fitness >= target,
+        tally: tallyOf(
+          scored.map((g) => g.fitness),
+          s.tally,
+        ),
       }
     },
-    done: (s) => {
-      if (Number.isNaN(s.bestFitness)) return 'diverged'
-      return s.solved ? 'completed' : undefined
-    },
-    reason: (_s, _t, status) =>
-      status === 'diverged' ? 'the best fitness is not a number' : 'the target fitness was reached',
+    done: (s) => (s.solved ? 'completed' : undefined),
+    tally: (s) => s.tally,
+    reason: () => 'the target fitness was reached',
   }
 }

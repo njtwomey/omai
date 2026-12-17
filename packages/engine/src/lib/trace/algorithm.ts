@@ -17,12 +17,13 @@ import { allFinite, type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { Value } from '../tensor/index.ts'
 import { captureState } from './_capture.ts'
-import { closeRun, failRun } from './_end.ts'
+import { closeRun, failRun, nothingScored } from './_end.ts'
 import { keyTags } from './_keys.ts'
 import type { RunStatus, TensorRole } from './events.ts'
 import { defaultLogContext, type LogContext } from './logging.ts'
 import { type ChannelSelection, shouldRecord, type TracePolicy } from './policy.ts'
 import type { TraceSchema } from './schema.ts'
+import type { CandidateTally } from './tally.ts'
 import { nullTracer, type RunHandle, startRun, type Tracer } from './tracer.ts'
 
 /**
@@ -214,6 +215,12 @@ export interface Algorithm<S, K extends string = string> {
    * finite numbers.
    */
   reason?(state: S, t: number, status: RunStatus): string | StopReason | undefined
+  /**
+   * For a search that evaluates many candidates and passes over those whose value is NaN: how many gave a number and how
+   * many did not, so far. The runner ends the run `diverged` when it ends with none that gave a number, whatever `done`
+   * said, and adds the counts to the end reason when any were passed over.
+   */
+  tally?(state: S): CandidateTally
   observe?(state: S, t: number): Observation
   /**
    * Serialise a state for checkpoints (and restore it), enabling resume and seek. A checkpoint is taken when the step is
@@ -381,7 +388,10 @@ function stepper<S>(
   }
   return {
     init: () => algorithm.init(foldIn(root, keyTags.init)),
-    verdict: (state, t) => algorithm.done?.(state, t) ?? (t >= limit ? 'completed' : undefined),
+    verdict: (state, t) => {
+      const own = algorithm.done?.(state, t) ?? (t >= limit ? 'completed' : undefined)
+      return own !== undefined && nothingScored(algorithm.tally?.(state)) ? 'diverged' : own
+    },
     advance: (state, t) => {
       const next = algorithm.step(state, stepContext(t, foldIn(stepsKey, t), run))
       if (observing && due(t + 1)) observe(next, t + 1)
