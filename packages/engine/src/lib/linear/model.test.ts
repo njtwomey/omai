@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { diabetes } from '../datasets/index.ts'
 import { selfTraining } from '../learn/index.ts'
 import { standardScaler } from '../learn/preprocessing/index.ts'
+import { type DictSpace, defaults } from '../space/index.ts'
 import { type Tensor, toFlat } from '../tensor/index.ts'
 import { linearModel } from './model.ts'
 
@@ -75,5 +76,29 @@ describe('the binomial family as a classifier', () => {
     const x = [[0], [0.2], [0.4], [3], [3.2], [3.4]]
     const f = selfTraining(linearModel({ family: 'binomial', alpha: 0.1 })).fit({ x, y: [0, -1, -1, 1, -1, -1] })
     expect(f.transduction).toEqual([0, 0, 0, 1, 1, 1])
+  })
+
+  it('declares a space whose defaults keep the model: no solver knob for auto, no L1 share for a configuration', () => {
+    const data = {
+      x: [
+        [0, 1],
+        [1, 0],
+        [2, 1],
+        [3, 0],
+        [4, 1],
+        [5, 0],
+      ],
+      y: [1, 3, 5.2, 7, 9.1, 11],
+    }
+    const lasso = linearModel({ alpha: 0.1, l1Ratio: 1 })
+    const at = lasso.with(defaults(lasso.hyperSpace as DictSpace) as Record<string, unknown>)
+    expect(at.hyper.solver).toBe('auto')
+    expect(at.fit(data).params).toEqual(lasso.fit(data).params)
+
+    const configured = linearModel({ alpha: 0.1, solver: { kind: 'lbfgs' } })
+    const space = configured.hyperSpace as DictSpace
+    expect(Object.keys(space.spaces)).not.toContain('l1Ratio')
+    const again = configured.with(defaults(space) as Record<string, unknown>)
+    expect(again.fit(data).params.solver).toBe('lbfgs')
   })
 })

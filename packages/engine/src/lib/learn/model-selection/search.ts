@@ -7,7 +7,7 @@
 import { type Json, meanOf, OmaiError, varianceOf } from '../../base/index.ts'
 import { crossValidationCurve, type Explained, type Exposition, searchTrials } from '../../exposition/index.ts'
 import { foldIn, permutation } from '../../random/index.ts'
-import { type Space, type SpaceValue, sample } from '../../space/index.ts'
+import { type Space, sample } from '../../space/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
@@ -32,6 +32,7 @@ import { innerFitOptions, keyFor, runOptionsFor } from '../_shared.ts'
 import type { Estimator, FitOptions, Fitted, Hyper, LearnData } from '../estimator.ts'
 import { type Scoring, scorersOf } from '../scoring.ts'
 import { takeData } from '../validation.ts'
+import { candidateOf, withCandidate } from './_candidate.ts'
 import { scoreRecordFromJson, scoreRecordToJson, scoresFromJson, scoresToJson } from './_state.ts'
 import { type CvOption, checkCv, crossValidate, splitInputOf } from './cross-validation.ts'
 import { type Fold, type Splitter, splitIndices } from './splitters.ts'
@@ -83,18 +84,6 @@ export function parameterGrid(grid: ParamGrid): Candidate[] {
   return out
 }
 
-/** Flatten a nested space value (`{ step: { param } }`) to `step.param` keys. */
-function flattenValue(v: SpaceValue, prefix = ''): Record<string, unknown> {
-  if (typeof v === 'object' && v !== null && !Array.isArray(v) && !ArrayBuffer.isView(v)) {
-    return Object.fromEntries(
-      Object.entries(v as Readonly<Record<string, SpaceValue>>).flatMap(([k, x]) =>
-        Object.entries(flattenValue(x, prefix === '' ? k : `${prefix}.${k}`)),
-      ),
-    )
-  }
-  return { [prefix]: v }
-}
-
 /**
  * Random candidates (sklearn's ParameterSampler): draws from a `Space` (such as an estimator's `hyperSpace`), or, from
  * lists of values, distinct grid points without replacement (with replacement once the grid is exhausted is never
@@ -103,7 +92,7 @@ function flattenValue(v: SpaceValue, prefix = ''): Record<string, unknown> {
  * @param distributions - A space, or lists of values by name.
  * @param nIter - The number of candidates.
  * @param key - The key.
- * @returns The candidates (nested space values flattened to `step.param` names).
+ * @returns The candidates: the values inside a composite's dicts named `step.param`, a value with knobs (a union) whole.
  * @example
  * ```ts
  * import { parameterSampler } from 'omai-engine/learn/model-selection'
@@ -119,7 +108,7 @@ export function parameterSampler(
   if (!(Number.isInteger(nIter) && nIter >= 1)) throw new OmaiError('value', 'parameterSampler: nIter must be >= 1')
   if (typeof (distributions as Space).kind === 'string') {
     const space = distributions as Space
-    return Array.from({ length: nIter }, (_, i) => flattenValue(sample(space, foldIn(key, i))))
+    return Array.from({ length: nIter }, (_, i) => candidateOf(space, sample(space, foldIn(key, i))))
   }
   const grid = parameterGrid(distributions as Readonly<Record<string, readonly unknown[]>>)
   const perm = toFlat(permutation(key, grid.length))
@@ -266,7 +255,7 @@ function evaluateRun(
     step: (s, ctx) => {
       const index = s.rows.length
       const c = candidates[index] as Candidate
-      const r = crossValidate(estimator.with(c), data, {
+      const r = crossValidate(withCandidate(estimator, c), data, {
         ...innerFitOptions(options, foldIn(ctx.key, 0), ctx.run),
         cv,
         ...(options.scoring === undefined ? {} : { scoring: options.scoring }),
@@ -403,9 +392,10 @@ export function evaluateCandidates<F extends Fitted = Fitted>(
     bestScore: meanTestScore[refitBy]?.[bestIndex] ?? Number.NaN,
     ...(refit
       ? {
-          bestEstimator: estimator
-            .with(bestParams)
-            .fit(data, innerFitOptions(options, foldIn(key, 1), options.parent, true)),
+          bestEstimator: withCandidate(estimator, bestParams).fit(
+            data,
+            innerFitOptions(options, foldIn(key, 1), options.parent, true),
+          ),
         }
       : {}),
     folds,
@@ -442,6 +432,14 @@ export function gridSearchCV<F extends Fitted = Fitted>(
   return { ...result, exposition: searchExposition(result, 'grid') }
 }
 
+/** A candidate's value as columns of a table: one with knobs has a column for each (`solver.kind`). */
+function columns(v: unknown, name: string): [string, unknown][] {
+  const plainData =
+    typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every((x) => typeof x !== 'function')
+  if (!plainData) return [[name, v]]
+  return Object.entries(v as object).flatMap(([k, x]) => columns(x, `${name}.${k}`))
+}
+
 /**
  * The exposition of a search: every candidate as a trial (its mean score and per-fold scores, under the first
  * scorer), and, when one numeric parameter varies, the score against it with standard errors.
@@ -450,14 +448,17 @@ function searchExposition(result: SearchResult, method: string): Exposition[] {
   const scorer = Object.keys(result.meanTestScore)[0] ?? 'score'
   const means = result.meanTestScore[scorer] ?? []
   const folds = result.splitTestScores[scorer] ?? []
-  const names = [...new Set(result.params.flatMap((p) => Object.keys(p)))]
+  const rows: Record<string, unknown>[] = result.params.map((p) =>
+    Object.fromEntries(Object.entries(p).flatMap(([name, v]) => columns(v, name))),
+  )
+  const names = [...new Set(rows.flatMap((p) => Object.keys(p)))]
   const plain = (v: unknown): Json =>
     typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean' || v === null ? v : String(v)
   const out: Exposition[] = [
     searchTrials({
       method,
       parameters: names,
-      trials: result.params.map((p, i) => ({
+      trials: rows.map((p, i) => ({
         params: Object.fromEntries(Object.entries(p).map(([k, v]) => [k, plain(v)])),
         value: means[i] ?? Number.NaN,
         intermediate: [...(folds[i] ?? [])],
@@ -469,22 +470,20 @@ function searchExposition(result: SearchResult, method: string): Exposition[] {
     }),
   ]
   // One varying numeric parameter: the classic validation curve, in the parameter's order.
-  const varying = names.filter((n) => new Set(result.params.map((p) => p[n])).size > 1)
+  const varying = names.filter((n) => new Set(rows.map((p) => p[n])).size > 1)
   const only = varying[0]
-  if (varying.length === 1 && only !== undefined && result.params.every((p) => typeof p[only] === 'number')) {
-    const order = result.params
-      .map((_, i) => i)
-      .sort((a, b) => (result.params[a]?.[only] as number) - (result.params[b]?.[only] as number))
+  if (varying.length === 1 && only !== undefined && rows.every((p) => typeof p[only] === 'number')) {
+    const order = rows.map((_, i) => i).sort((a, b) => (rows[a]?.[only] as number) - (rows[b]?.[only] as number))
     const se = (f: readonly number[]): number => (f.length < 2 ? 0 : Math.sqrt(varianceOf(f, 1) / f.length))
     out.push(
       crossValidationCurve({
         parameter: only,
-        values: order.map((i) => result.params[i]?.[only] as number),
+        values: order.map((i) => rows[i]?.[only] as number),
         meanScores: order.map((i) => means[i] ?? Number.NaN),
         standardErrors: order.map((i) => se(folds[i] ?? [])),
         foldScores: order.map((i) => [...(folds[i] ?? [])]),
         higherIsBetter: true,
-        best: result.bestParams[only] as number,
+        best: rows[result.bestIndex]?.[only] as number,
         scoreName: scorer,
       }),
     )

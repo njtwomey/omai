@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { xy, xyClasses } from '../data/index.ts'
 import { defineEstimator, isEstimator, NOTHING_TO_OBSERVE } from '../learn/index.ts'
 import { crossValScore } from '../learn/model-selection/index.ts'
+import { linearModel } from '../linear/index.ts'
 import { accuracyScore, meanSquaredError } from '../metrics/index.ts'
 import { key } from '../random/index.ts'
-import { real } from '../space/index.ts'
+import { dict, real, union } from '../space/index.ts'
 import { asTensor, full, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
 import { recorder, runTree } from '../trace/index.ts'
 import {
@@ -141,5 +142,42 @@ describe('search wrappers', () => {
     expect(fitted.bestParams).toEqual({ t: 0.5 })
     expect(fitted.kind).toBe('classifier')
     expect(runTree(rec.run())[0]?.children[0]?.children.length).toBe(3)
+  })
+})
+
+describe('a search over a space with a solver choice', () => {
+  type Model = ReturnType<typeof linearModel>
+  // A ridge model that notes the solver each of its fits ran ('auto' would pick cholesky here).
+  const spied = (ran: string[], estimator: Model = linearModel({ alpha: 0.01 })): Model => ({
+    ...estimator,
+    with: (changes) => spied(ran, estimator.with(changes)),
+    fit: (rows, o) => {
+      const fitted = estimator.fit(rows, o)
+      ran.push((fitted.params as unknown as { solver: string }).solver)
+      return fitted
+    },
+  })
+  const space = dict({ solver: union({ irls: dict({}), newton: dict({}), lbfgs: dict({}) }) })
+  const x = Array.from({ length: 24 }, (_, i) => [i / 24, ((i * 7) % 24) / 24])
+  const data = { x, y: x.map(([a, b]) => 2 * (a ?? 0) - (b ?? 0) + 1) }
+  const options = { cv: 2, metric: meanSquaredError }
+
+  it.each([
+    ['grid', (e: Model) => gridSearchCv(e, space, options)],
+    ['randomised', (e: Model) => randomizedSearchCv(e, space, { ...options, nIter: 8 })],
+    ['halving grid', (e: Model) => halvingGridSearchCv(e, space, options)],
+    ['halving random', (e: Model) => halvingRandomSearchCv(e, space, { ...options, nCandidates: 8 })],
+  ])('%s search runs the solvers of its candidates', (_name, search) => {
+    const ran: string[] = []
+    const fitted = search(spied(ran)).fit(data, { key: key(3) })
+    const kinds = fitted.cvResults.params.map((p) => (p as { solver: { kind: string } }).solver.kind)
+    expect(new Set(kinds).size).toBeGreaterThan(1)
+    expect(new Set(ran)).toEqual(new Set(kinds))
+  })
+
+  it('refuses a dotted name that no step takes', () => {
+    expect(() => gridSearchCv(linearModel(), { 'solver.kind': ['newton'] }, options)).toThrow(
+      /nothing reads 'solver.kind'/,
+    )
   })
 })

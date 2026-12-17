@@ -17,6 +17,7 @@ import {
   scorerFor,
   takeData,
 } from '../learn/index.ts'
+import { withCandidate } from '../learn/model-selection/_candidate.ts'
 import { checkCv, type Fold, type Splitter, splitIndices, splitInputOf } from '../learn/model-selection/index.ts'
 import type { Metric } from '../metrics/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
@@ -36,7 +37,8 @@ export type EstimatorSource<F extends Fitted = Fitted> =
  * @param source - An estimator, or a factory from configurations to estimators.
  * @param params - The configuration (a record of hyperparameters for `with`).
  * @returns The estimator.
- * @throws OmaiError with code `value` when an estimator is given a configuration that is not a record.
+ * @throws OmaiError with code `value` when an estimator is given a configuration that is not a record, or a dotted
+ *   name that no composite routes to a step.
  * @index function The estimator with one configuration's parameters applied.
  * @example
  * ```ts
@@ -52,7 +54,7 @@ export function estimatorFor<F extends Fitted = Fitted>(
   if (typeof source === 'function') return source(params)
   if (typeof params !== 'object' || params === null || Array.isArray(params))
     throw new OmaiError('value', `${source.name}: a configuration of an estimator is a record of hyperparameters`)
-  return source.with(params as Readonly<Record<string, unknown>>)
+  return withCandidate(source, params as Readonly<Record<string, unknown>>)
 }
 
 /**

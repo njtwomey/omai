@@ -796,7 +796,8 @@ export function targetEncoder(
       kind: 'transformer',
       defaults: chosen,
       channels: { fit: NO_CHANNELS, predict: CATEGORY_CODE_PREDICT },
-      hyperSpace: (): Space => dict({ smooth: real(0, 100) }),
+      // 'auto' is each category's own weight, which no number of the space gives: there is no knob while it is chosen.
+      hyperSpace: (h): Space => dict(h.smooth === 'auto' ? {} : { smooth: real(0, 100, { default: h.smooth }) }),
       fit: (data, h, options) => {
         const m = matrixView(data.x, 'targetEncoder', { allowNaN: true })
         const yRaw = targetVector(data.y ?? [], 'targetEncoder', m.n)

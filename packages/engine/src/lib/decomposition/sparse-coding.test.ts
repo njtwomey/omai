@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { sparseCodedSignal } from '../datasets/index.ts'
-import { key } from '../random/index.ts'
+import { key, normal } from '../random/index.ts'
+import { defaults, type Space } from '../space/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
 import { type SparseCodeAlgorithm, sparseCode, sparseCoder, splitSign, synthesise } from './sparse-coding.ts'
 
@@ -145,5 +146,15 @@ describe('sparseCoder', () => {
     })
     const fitted = est.fit({ x: [[3, 0.5]] })
     expect(toArray(est.revive(fitted.params).transform([[3, 0.5]]))).toEqual([[2, 0]])
+  })
+
+  it('declares the automatic number of atoms as the default of its space', () => {
+    // 40 features and 60 atoms: scikit-learn's number is 4.
+    const dictionary = toArray(normal(key(3), [60, 40])) as number[][]
+    const x = toArray(normal(key(4), [3, 40])) as number[][]
+    const est = sparseCoder({ dictionary })
+    const at = est.with(defaults(est.hyperSpace as Space) as Record<string, unknown>)
+    expect(at.hyper.transformNonzeroCoefs).toBe(4)
+    expect(toArray(at.fit({ x }).transform(x))).toEqual(toArray(est.fit({ x }).transform(x)))
   })
 })

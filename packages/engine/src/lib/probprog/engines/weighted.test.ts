@@ -3,7 +3,7 @@ import { expectPosteriorMoments, MODELS } from '../../../testing/probprog.ts'
 import { normal } from '../../dists/index.ts'
 import { key, normal as normalDraws } from '../../random/index.ts'
 import { add, item, mul, type Value } from '../../tensor/index.ts'
-import { runAlgorithm } from '../../trace/index.ts'
+import { recorder, runAlgorithm } from '../../trace/index.ts'
 import { analyse } from '../analysis.ts'
 import { factor, type Model, markov, observe, plate, sample } from '../primitives.ts'
 import { abcEngine, abcRejection, abcSmc, abcSmcAlgorithm, simulator } from './abc.ts'
@@ -125,6 +125,21 @@ describe('approximate Bayesian computation', () => {
     const smc = abcSmc(simulated, undefined, { key: key(6), numParticles: 200, numGenerations: 5 })
     expect(Math.abs(item(smc.mean('m')) - m)).toBeLessThan(0.3)
     expect(Number(smc.diagnostics['epsilon'])).toBeLessThan(Number(rej.diagnostics['epsilon']) * 2)
+  })
+
+  it('records the rejection run: the tolerance, what it kept and how it ended', () => {
+    const rec = recorder()
+    const post = abcRejection(simulated, undefined, { key: key(5), numSamples: 200, tracer: rec })
+    const metrics = rec.events.flatMap((e) => (e.type === 'metric' ? [[e.name, e.value]] : []))
+    expect(metrics).toEqual([
+      ['epsilon', post.diagnostics['epsilon']],
+      ['acceptance', Number(post.diagnostics['accepted']) / 200],
+      ['ess', post.diagnostics['accepted']],
+    ])
+    expect(rec.events.at(-1)).toMatchObject({ type: 'end', status: 'completed' })
+    const none = recorder()
+    abcRejection(simulated, undefined, { key: key(5), numSamples: 20, epsilon: -1, tracer: none })
+    expect(none.events.at(-1)).toMatchObject({ type: 'end', status: 'failed', reason: 'no simulation within epsilon' })
   })
 
   it('ends stopped at the first generation that hits its simulation cap, with the population before it', () => {
