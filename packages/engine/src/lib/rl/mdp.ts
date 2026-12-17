@@ -13,13 +13,18 @@ import { dict, discrete, type OptionTable, optionTable } from '../space/index.ts
 import { fromStorage, toFlat, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   scalar,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor,
   toleranceStop,
@@ -239,6 +244,28 @@ export interface ValueIterationState {
   readonly iteration: number
 }
 
+/** What {@link valueIterationAlgorithm} writes. */
+export interface ValueIterationChannels {
+  readonly delta: RealSteps
+  readonly startValue: RealSteps
+  readonly V: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link valueIterationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { valueIterationChannels } from 'omai-engine/rl'
+ * Object.keys(valueIterationChannels) // => ['delta', 'startValue', 'V']
+ * ```
+ */
+export const valueIterationChannels: ChannelTable<ValueIterationChannels> = {
+  delta: stepChannels.real('largest change in the state values', 'lower'),
+  startValue: stepChannels.real('expected value of the initial state distribution', 'higher'),
+  V: stepChannels.float64('state values', 'states'),
+}
+
 /**
  * Value iteration as an {@link Algorithm}: each step applies the Bellman optimality operator
  * `V(s) <- max_a Q(s, a)` and records the largest change (the sup-norm residual) and the value of the start states.
@@ -258,7 +285,7 @@ export interface ValueIterationState {
 export function valueIterationAlgorithm(
   mdp: TabularMdp,
   options: MdpSolveOptions = {},
-): Algorithm<ValueIterationState> {
+): Algorithm<ValueIterationState, keyof ValueIterationChannels> {
   const tol = options.tol ?? 1e-12
   const gamma = options.gamma ?? mdp.gamma
   const { nStates: nS, nActions: nA } = mdp
@@ -267,10 +294,10 @@ export function valueIterationAlgorithm(
     config: { nStates: nS, nActions: nA, gamma, tol } as Json,
     schema: channels({
       metrics: {
-        delta: { description: 'largest change in the state values', direction: 'lower', quantity: 'change' },
-        startValue: { description: 'expected value of the initial state distribution', direction: 'higher' },
+        delta: { description: valueIterationChannels.delta.description, direction: 'lower', quantity: 'change' },
+        startValue: { description: valueIterationChannels.startValue.description, direction: 'higher' },
       },
-      tensors: { V: { role: 'state', description: 'state values', shape: [nS] } },
+      tensors: { V: { role: 'state', description: valueIterationChannels.V.description, shape: [nS] } },
     }),
     init: () => ({ V: new Float64Array(nS), delta: Infinity, iteration: 0 }),
     step: (s) => {
@@ -290,7 +317,7 @@ export function valueIterationAlgorithm(
       status === 'converged'
         ? toleranceStop('the largest change of a state value fell below the tolerance', s.delta, tol)
         : undefined,
-    observe: (s) => {
+    observe: (s): ObservationOf<ValueIterationChannels> => {
       let start = 0
       for (let i = 0; i < nS; i++) start += (mdp.initial[i] ?? 0) * (s.V[i] ?? 0)
       return {
@@ -424,6 +451,28 @@ export const sweepOrders: OptionTable<SweepOrder, SweepProperties> = optionTable
     description: 'Whether a sweep of policy evaluation reads the old values or the ones it has just written.',
   },
 )
+
+/** What {@link policyEvaluationAlgorithm} writes. */
+export interface PolicyEvaluationChannels {
+  readonly 'eval/sweep': RealSteps
+  readonly 'eval/delta': RealSteps
+  readonly 'eval/V': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link policyEvaluationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { policyEvaluationChannels } from 'omai-engine/rl'
+ * Object.keys(policyEvaluationChannels) // => ['eval/sweep', 'eval/delta', 'eval/V']
+ * ```
+ */
+export const policyEvaluationChannels: ChannelTable<PolicyEvaluationChannels> = {
+  'eval/sweep': stepChannels.real(policyEvaluationContract['eval/sweep'].description),
+  'eval/delta': stepChannels.real(policyEvaluationContract['eval/delta'].description, 'lower'),
+  'eval/V': stepChannels.float64(policyEvaluationContract['eval/V'].description, 'states'),
+}
 
 /**
  * Iterative policy evaluation as an {@link Algorithm}: each step is one sweep of Bellman expectation backups
@@ -566,6 +615,28 @@ export interface PolicyIterationState {
   readonly iteration: number
 }
 
+/** What {@link policyIterationAlgorithm} writes. */
+export interface PolicyIterationChannels {
+  readonly changed: RealSteps
+  readonly startValue: RealSteps
+  readonly V: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link policyIterationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { policyIterationChannels } from 'omai-engine/rl'
+ * Object.keys(policyIterationChannels) // => ['changed', 'startValue', 'V']
+ * ```
+ */
+export const policyIterationChannels: ChannelTable<PolicyIterationChannels> = {
+  changed: stepChannels.real('actions changed by the improvement step', 'lower'),
+  startValue: stepChannels.real('expected value of the current policy from the start', 'higher'),
+  V: stepChannels.float64('values of the current policy', 'states'),
+}
+
 /**
  * Policy iteration (Howard 1960) as an {@link Algorithm}: each step evaluates the current policy exactly and improves
  * it greedily, keeping the current action on ties so the iteration terminates; it converges when no action changes.
@@ -585,7 +656,7 @@ export interface PolicyIterationState {
 export function policyIterationAlgorithm(
   mdp: TabularMdp,
   options: { readonly policy?: readonly number[]; readonly gamma?: number } = {},
-): Algorithm<PolicyIterationState> {
+): Algorithm<PolicyIterationState, keyof PolicyIterationChannels> {
   const gamma = options.gamma ?? mdp.gamma
   const { nStates: nS, nActions: nA } = mdp
   const start = options.policy ?? new Array<number>(nS).fill(0)
@@ -594,14 +665,14 @@ export function policyIterationAlgorithm(
     config: { nStates: nS, nActions: nA, gamma } as Json,
     schema: channels({
       metrics: {
-        changed: { description: 'actions changed by the improvement step', direction: 'lower', quantity: 'change' },
+        changed: { description: policyIterationChannels.changed.description, direction: 'lower', quantity: 'change' },
         startValue: {
-          description: 'expected value of the current policy from the start',
+          description: policyIterationChannels.startValue.description,
           direction: 'higher',
           quantity: 'objective',
         },
       },
-      tensors: { V: { role: 'state', description: 'values of the current policy', shape: [nS] } },
+      tensors: { V: { role: 'state', description: policyIterationChannels.V.description, shape: [nS] } },
     }),
     init: () => ({ policy: start, V: policyEvaluation(mdp, start, { gamma }), changed: nS, iteration: 0 }),
     step: (s) => {
@@ -619,7 +690,7 @@ export function policyIterationAlgorithm(
     },
     done: (s) => divergedIfNotFinite(s.V) ?? (s.iteration > 0 && s.changed === 0 ? 'converged' : undefined),
     reason: (_s, _t, status) => (status === 'converged' ? 'the improvement step changed no action' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<PolicyIterationChannels> => {
       let v = 0
       for (let i = 0; i < nS; i++) v += (mdp.initial[i] ?? 0) * (s.V[i] ?? 0)
       return { metrics: { changed: s.changed, startValue: v }, tensors: { V: { role: 'state', value: s.V } } }
@@ -693,6 +764,30 @@ export interface ModifiedPolicyIterationState {
   readonly iteration: number
 }
 
+/** What {@link modifiedPolicyIterationAlgorithm} writes. */
+export interface ModifiedPolicyIterationChannels {
+  readonly changed: RealSteps
+  readonly delta: RealSteps
+  readonly startValue: RealSteps
+  readonly V: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link modifiedPolicyIterationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { modifiedPolicyIterationChannels } from 'omai-engine/rl'
+ * Object.keys(modifiedPolicyIterationChannels) // => ['changed', 'delta', 'startValue', 'V']
+ * ```
+ */
+export const modifiedPolicyIterationChannels: ChannelTable<ModifiedPolicyIterationChannels> = {
+  changed: stepChannels.real('actions changed by the last improvement', 'lower'),
+  delta: stepChannels.real('largest change of a value in the last sweep', 'lower'),
+  startValue: stepChannels.real('expected value of the current values from the start', 'higher'),
+  V: stepChannels.float64('the current values', 'states'),
+}
+
 /**
  * Modified policy iteration (Puterman and Shin 1978) as an {@link Algorithm}: a greedy improvement of the policy
  * (keeping the current action on ties), then `m` expectation sweeps of its values, each warm-started from the last. With
@@ -718,7 +813,7 @@ export interface ModifiedPolicyIterationState {
 export function modifiedPolicyIterationAlgorithm(
   mdp: TabularMdp,
   options: ModifiedPolicyIterationOptions,
-): Algorithm<ModifiedPolicyIterationState> {
+): Algorithm<ModifiedPolicyIterationState, keyof ModifiedPolicyIterationChannels> {
   const { m } = options
   if (!(Number.isInteger(m) && m >= 1))
     throw new OmaiError('value', `modifiedPolicyIterationAlgorithm: m must be a positive integer, got ${m}`)
@@ -734,11 +829,15 @@ export function modifiedPolicyIterationAlgorithm(
     config: { nStates: nS, nActions: nA, gamma, m, tol } as Json,
     schema: channels({
       metrics: {
-        changed: { description: 'actions changed by the last improvement', direction: 'lower' },
-        delta: { description: 'largest change of a value in the last sweep', direction: 'lower', quantity: 'change' },
-        startValue: { description: 'expected value of the current values from the start', direction: 'higher' },
+        changed: { description: modifiedPolicyIterationChannels.changed.description, direction: 'lower' },
+        delta: {
+          description: modifiedPolicyIterationChannels.delta.description,
+          direction: 'lower',
+          quantity: 'change',
+        },
+        startValue: { description: modifiedPolicyIterationChannels.startValue.description, direction: 'higher' },
       },
-      tensors: { V: { role: 'state', description: 'the current values', shape: [nS] } },
+      tensors: { V: { role: 'state', description: modifiedPolicyIterationChannels.V.description, shape: [nS] } },
     }),
     init: () => ({ V: V0, policy: start, phase: 'evaluate', sweeps: 0, changed: nS, delta: Infinity, iteration: 0 }),
     step: (s) => {
@@ -775,7 +874,7 @@ export function modifiedPolicyIterationAlgorithm(
             tol,
           )
         : undefined,
-    observe: (s) => {
+    observe: (s): ObservationOf<ModifiedPolicyIterationChannels> => {
       let v = 0
       for (let i = 0; i < nS; i++) v += (mdp.initial[i] ?? 0) * (s.V[i] ?? 0)
       return {

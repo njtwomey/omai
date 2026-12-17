@@ -27,7 +27,16 @@ import {
   toFlat,
   transpose,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { occupancyMeasure, policyEvaluation, qFromV, type TabularMdp } from './mdp.ts'
 
 /** A cost (or reward) table of a tabular MDP: another MDP, whose expected rewards are the costs, or `[s][a]` rows. */
@@ -248,6 +257,36 @@ export interface PrimalDualState {
 
 const uniformPolicy = (nS: number, nA: number): number[][] => toArray(mul(ones([nS, nA]), 1 / nA)) as number[][]
 
+/** What {@link primalDualPolicyGradientAlgorithm} writes. */
+export interface PrimalDualPolicyGradientChannels {
+  readonly reward: RealSteps
+  readonly cost: RealSteps
+  readonly lambda: RealSteps
+  readonly averageReward: RealSteps
+  readonly averageCost: RealSteps
+  readonly violation: RealSteps
+  readonly policy: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link primalDualPolicyGradientAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { primalDualPolicyGradientChannels } from 'omai-engine/rl'
+ * Object.keys(primalDualPolicyGradientChannels).length // => 7
+ * ```
+ */
+export const primalDualPolicyGradientChannels: ChannelTable<PrimalDualPolicyGradientChannels> = {
+  reward: stepChannels.real('expected discounted reward of the policy', 'higher'),
+  cost: stepChannels.real('expected discounted cost of the policy', 'lower'),
+  lambda: stepChannels.real('the Lagrange multiplier of the cost constraint'),
+  averageReward: stepChannels.real('mean reward over the iterates', 'higher'),
+  averageCost: stepChannels.real('mean cost over the iterates', 'lower'),
+  violation: stepChannels.real('cost minus the limit', 'lower'),
+  policy: stepChannels.float64('action probabilities per state', 'states', 'actions'),
+}
+
 /**
  * Primal-dual policy optimisation on a tabular constrained MDP with exact evaluation (Ding et al. 2020), the tabular
  * counterpart of `lagrangianPpo`: each step takes a natural-gradient (multiplicative weights, the default) or projected
@@ -284,7 +323,7 @@ export function primalDualPolicyGradientAlgorithm(
   mdp: TabularMdp,
   cost: TabularMdp,
   options: PrimalDualOptions,
-): Algorithm<PrimalDualState> {
+): Algorithm<PrimalDualState, keyof PrimalDualPolicyGradientChannels> {
   const { nStates: nS, nActions: nA, gamma } = mdp
   if (cost.nStates !== nS || cost.nActions !== nA)
     throw new OmaiError('shape', 'primalDualPolicyGradientAlgorithm: the cost MDP has other sizes than the MDP')
@@ -319,14 +358,20 @@ export function primalDualPolicyGradientAlgorithm(
     config: { nStates: nS, nActions: nA, gamma, limit, policyRate, dualRate, update } as Json,
     schema: channels({
       metrics: {
-        reward: { description: 'expected discounted reward of the policy', direction: 'higher', quantity: 'objective' },
-        cost: { description: 'expected discounted cost of the policy', direction: 'lower' },
-        lambda: { description: 'the Lagrange multiplier of the cost constraint' },
-        averageReward: { description: 'mean reward over the iterates', direction: 'higher' },
-        averageCost: { description: 'mean cost over the iterates', direction: 'lower' },
-        violation: { description: 'cost minus the limit', direction: 'lower' },
+        reward: {
+          description: primalDualPolicyGradientChannels.reward.description,
+          direction: 'higher',
+          quantity: 'objective',
+        },
+        cost: { description: primalDualPolicyGradientChannels.cost.description, direction: 'lower' },
+        lambda: { description: primalDualPolicyGradientChannels.lambda.description },
+        averageReward: { description: primalDualPolicyGradientChannels.averageReward.description, direction: 'higher' },
+        averageCost: { description: primalDualPolicyGradientChannels.averageCost.description, direction: 'lower' },
+        violation: { description: primalDualPolicyGradientChannels.violation.description, direction: 'lower' },
       },
-      tensors: { policy: { role: 'param', description: 'action probabilities per state', shape: [nS, nA] } },
+      tensors: {
+        policy: { role: 'param', description: primalDualPolicyGradientChannels.policy.description, shape: [nS, nA] },
+      },
     }),
     init: () =>
       evaluate(
@@ -360,7 +405,7 @@ export function primalDualPolicyGradientAlgorithm(
     done: (s) => divergedIfNotFinite(s.reward, s.cost, s.lambda),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the reward, the cost or the multiplier is not finite' : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<PrimalDualPolicyGradientChannels> => ({
       metrics: {
         reward: s.reward,
         cost: s.cost,

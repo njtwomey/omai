@@ -14,10 +14,14 @@ import { categorical, foldIn, type Key } from '../random/index.ts'
 import { add, concat, full, ones, reshape, sub, tensor, toArray, toFlat, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
+  stepChannels,
   toleranceStop,
 } from '../trace/index.ts'
 
@@ -469,6 +473,26 @@ export interface PomdpValueState {
   readonly horizon: number
 }
 
+/** What {@link pomdpValueIterationAlgorithm} writes. */
+export interface PomdpValueIterationChannels {
+  readonly vectors: RealSteps
+  readonly uniformValue: RealSteps
+}
+
+/**
+ * The channels of {@link pomdpValueIterationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pomdpValueIterationChannels } from 'omai-engine/rl'
+ * Object.keys(pomdpValueIterationChannels) // => ['vectors', 'uniformValue']
+ * ```
+ */
+export const pomdpValueIterationChannels: ChannelTable<PomdpValueIterationChannels> = {
+  vectors: stepChannels.real('alpha vectors in the current layer', 'lower'),
+  uniformValue: stepChannels.real('value of the uniform belief', 'higher'),
+}
+
 /**
  * Exact finite-horizon POMDP value iteration over alpha vectors (Smallwood and Sondik 1973) as an {@link Algorithm}, one
  * backup per step. The backup of the set of horizon t-1 picks, for each action a, one vector α_o of that set per
@@ -488,7 +512,10 @@ export interface PomdpValueState {
  * pomdpValueIterationAlgorithm(tigerPomdp()).name // => 'pomdpValueIteration'
  * ```
  */
-export function pomdpValueIterationAlgorithm(p: Pomdp, options: PomdpValueOptions = {}): Algorithm<PomdpValueState> {
+export function pomdpValueIterationAlgorithm(
+  p: Pomdp,
+  options: PomdpValueOptions = {},
+): Algorithm<PomdpValueState, keyof PomdpValueIterationChannels> {
   const resolved: Required<PomdpValueOptions> = {
     epsilon: options.epsilon ?? DEFAULT_EPSILON,
     prune: options.prune ?? 'incremental',
@@ -505,8 +532,8 @@ export function pomdpValueIterationAlgorithm(p: Pomdp, options: PomdpValueOption
     } as Json,
     schema: channels({
       metrics: {
-        vectors: { description: 'alpha vectors in the current layer', direction: 'lower' },
-        uniformValue: { description: 'value of the uniform belief', direction: 'higher' },
+        vectors: { description: pomdpValueIterationChannels.vectors.description, direction: 'lower' },
+        uniformValue: { description: pomdpValueIterationChannels.uniformValue.description, direction: 'higher' },
       },
     }),
     init: () => ({ layers: [[{ values: toFlat(zeros([p.nStates])), action: -1 }]], horizon: 0 }),
@@ -520,7 +547,7 @@ export function pomdpValueIterationAlgorithm(p: Pomdp, options: PomdpValueOption
       return layer.length === 0 ? 'diverged' : divergedIfNotFinite(layer.map((v) => v.values))
     },
     reason: (_s, _t, status) => (status === 'diverged' ? 'a value of the current layer is not finite' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<PomdpValueIterationChannels> => {
       const layer = s.layers[s.layers.length - 1] ?? []
       return { metrics: { vectors: layer.length, uniformValue: beliefValue(layer, uniform).value } }
     },
@@ -594,6 +621,26 @@ function backupAt(p: Pomdp, alphas: readonly AlphaVector[], b: readonly number[]
   return best
 }
 
+/** What {@link pointBasedValueIterationAlgorithm} writes. */
+export interface PointBasedValueIterationChannels {
+  readonly delta: RealSteps
+  readonly vectors: RealSteps
+}
+
+/**
+ * The channels of {@link pointBasedValueIterationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pointBasedValueIterationChannels } from 'omai-engine/rl'
+ * Object.keys(pointBasedValueIterationChannels) // => ['delta', 'vectors']
+ * ```
+ */
+export const pointBasedValueIterationChannels: ChannelTable<PointBasedValueIterationChannels> = {
+  delta: stepChannels.real('largest change of the value over the belief set', 'lower'),
+  vectors: stepChannels.real('alpha vectors', 'lower'),
+}
+
 /**
  * Point-based value iteration (Pineau, Gordon and Thrun 2003) as an {@link Algorithm}: each step backs up one alpha
  * vector at every belief of a fixed set, so the set of vectors never grows beyond the number of beliefs. The vectors
@@ -616,7 +663,7 @@ export function pointBasedValueIterationAlgorithm(
   p: Pomdp,
   beliefs: readonly (readonly number[])[],
   options: PointBasedOptions = {},
-): Algorithm<PointBasedState> {
+): Algorithm<PointBasedState, keyof PointBasedValueIterationChannels> {
   const tol = options.tol ?? 1e-8
   const lowest = p.gamma < 1 ? Math.min(...p.rewards.map((row) => Math.min(...row))) / (1 - p.gamma) : 0
   const start = options.init ?? [{ values: toFlat(full([p.nStates], lowest)), action: -1 }]
@@ -627,11 +674,11 @@ export function pointBasedValueIterationAlgorithm(
     schema: channels({
       metrics: {
         delta: {
-          description: 'largest change of the value over the belief set',
+          description: pointBasedValueIterationChannels.delta.description,
           direction: 'lower',
           quantity: 'change',
         },
-        vectors: { description: 'alpha vectors', direction: 'lower' },
+        vectors: { description: pointBasedValueIterationChannels.vectors.description, direction: 'lower' },
       },
     }),
     init: () => ({ alphas: start, iteration: 0, delta: Infinity }),
@@ -652,7 +699,9 @@ export function pointBasedValueIterationAlgorithm(
       status === 'converged'
         ? toleranceStop('the largest change of a value over the beliefs fell below the tolerance', s.delta, tol)
         : undefined,
-    observe: (s) => ({ metrics: { ...(s.iteration === 0 ? {} : { delta: s.delta }), vectors: s.alphas.length } }),
+    observe: (s): ObservationOf<PointBasedValueIterationChannels> => ({
+      metrics: { ...(s.iteration === 0 ? {} : { delta: s.delta }), vectors: s.alphas.length },
+    }),
   }
 }
 

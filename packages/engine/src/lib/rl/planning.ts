@@ -10,13 +10,18 @@ import { foldIn, type Key, key as makeKey, normal, uniform } from '../random/ind
 import type { Space } from '../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   scalar,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor,
   withContract,
@@ -83,6 +88,28 @@ export interface MctsResult<A> {
   readonly simulations: number
 }
 
+/** What {@link mctsAlgorithm} writes. */
+export interface MctsChannels {
+  readonly rootValue: RealSteps
+  readonly visits: TensorSteps<'float64'>
+  readonly values: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link mctsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mctsChannels } from 'omai-engine/rl'
+ * Object.keys(mctsChannels) // => ['rootValue', 'visits', 'values']
+ * ```
+ */
+export const mctsChannels: ChannelTable<MctsChannels> = {
+  rootValue: stepChannels.real('value estimate of the most visited root action', 'higher'),
+  visits: stepChannels.float64('visit counts of the root actions', 'actions'),
+  values: stepChannels.float64('mean returns of the root actions', 'actions'),
+}
+
 /**
  * Monte Carlo tree search over an environment used as its own model (UCT, Kocsis and Szepesvari 2006; PUCT with
  * priors and a value function as in AlphaZero), as an {@link Algorithm}: each step runs one simulation from the root
@@ -105,7 +132,7 @@ export function mctsAlgorithm<S, O, A>(
   env: Env<S, O, A>,
   state: S,
   options: MctsOptions<S, O, A> = {},
-): Algorithm<MctsState<S>> {
+): Algorithm<MctsState<S>, keyof MctsChannels> {
   const actions = options.actions ?? (discreteActions(env.actionSpace, 'mcts') as unknown as A[])
   const c = options.c ?? Math.SQRT2
   const gamma = options.gamma ?? 1
@@ -184,17 +211,17 @@ export function mctsAlgorithm<S, O, A>(
     name: 'mcts',
     config: { env: env.spec.id, actions: actions.length, c, gamma, depth } as Json,
     schema: channels({
-      metrics: { rootValue: { description: 'value estimate of the most visited root action', direction: 'higher' } },
+      metrics: { rootValue: { description: mctsChannels.rootValue.description, direction: 'higher' } },
       tensors: {
-        visits: { role: 'state', description: 'visit counts of the root actions', shape: [actions.length] },
-        values: { role: 'state', description: 'mean returns of the root actions', shape: [actions.length] },
+        visits: { role: 'state', description: mctsChannels.visits.description, shape: [actions.length] },
+        values: { role: 'state', description: mctsChannels.values.description, shape: [actions.length] },
       },
     }),
     init: () => ({ root: node(state, false), simulations: 0 }),
     step: (s, ctx) => ({ root: simulate(s.root, ctx.key, depth).node, simulations: s.simulations + 1 }),
     done: (s) => divergedIfNotFinite(s.root.w),
     reason: (_s, _t, status) => (status === 'diverged' ? 'a simulated return is not finite' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<MctsChannels> => {
       const values = s.root.n.map((n, i) => (n > 0 ? (s.root.w[i] ?? 0) / n : 0))
       return {
         metrics: { rootValue: values[argmaxOf(s.root.n)] ?? 0 },
@@ -439,6 +466,28 @@ export interface RolloutPlannerState {
   readonly last: readonly number[]
 }
 
+/** What {@link rolloutPlannerAlgorithm} writes. */
+export interface RolloutPlannerChannels {
+  readonly 'plan/rollout': RealSteps
+  readonly 'plan/value': TensorSteps<'float64'>
+  readonly 'plan/return': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link rolloutPlannerAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { rolloutPlannerChannels } from 'omai-engine/rl'
+ * Object.keys(rolloutPlannerChannels) // => ['plan/rollout', 'plan/value', 'plan/return']
+ * ```
+ */
+export const rolloutPlannerChannels: ChannelTable<RolloutPlannerChannels> = {
+  'plan/rollout': stepChannels.real(rolloutContract['plan/rollout'].description),
+  'plan/value': stepChannels.float64(rolloutContract['plan/value'].description, 'actions'),
+  'plan/return': stepChannels.float64(rolloutContract['plan/return'].description, 'actions'),
+}
+
 /**
  * Monte Carlo rollout planning as an Algorithm: each step is a batch with one rollout per first action, all of them
  * using the same random numbers (so differences between actions are not noise), after which the running means rank the
@@ -614,6 +663,26 @@ export interface CemPlannerState {
   readonly eliteReturn: number
 }
 
+/** What {@link cemPlannerAlgorithm} writes. */
+export interface CemPlannerChannels {
+  readonly eliteReturn: RealSteps
+  readonly bestReturn: RealSteps
+}
+
+/**
+ * The channels of {@link cemPlannerAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cemPlannerChannels } from 'omai-engine/rl'
+ * Object.keys(cemPlannerChannels) // => ['eliteReturn', 'bestReturn']
+ * ```
+ */
+export const cemPlannerChannels: ChannelTable<CemPlannerChannels> = {
+  eliteReturn: stepChannels.real('mean simulated return of the elite sequences', 'higher'),
+  bestReturn: stepChannels.real('best simulated return so far', 'higher'),
+}
+
 /**
  * The cross-entropy method over action sequences (Rubinstein 1999; the planner of PETS) as an {@link Algorithm}:
  * each iteration samples sequences from a Gaussian per step and dimension (clipped to the action box), scores them by
@@ -636,7 +705,7 @@ export function cemPlannerAlgorithm<S, O>(
   env: Env<S, O, readonly number[]>,
   state: S,
   options: SequencePlannerOptions & { readonly elites?: number; readonly alpha?: number } = {},
-): Algorithm<CemPlannerState> {
+): Algorithm<CemPlannerState, keyof CemPlannerChannels> {
   const { low, high, dim } = boxBounds(env.actionSpace)
   const horizon = options.horizon ?? 15
   const population = options.population ?? 64
@@ -649,8 +718,12 @@ export function cemPlannerAlgorithm<S, O>(
     config: { env: env.spec.id, horizon, population, elites, gamma, alpha } as Json,
     schema: channels({
       metrics: {
-        eliteReturn: { description: 'mean simulated return of the elite sequences', direction: 'higher' },
-        bestReturn: { description: 'best simulated return so far', direction: 'higher', quantity: 'objective' },
+        eliteReturn: { description: cemPlannerChannels.eliteReturn.description, direction: 'higher' },
+        bestReturn: {
+          description: cemPlannerChannels.bestReturn.description,
+          direction: 'higher',
+          quantity: 'objective',
+        },
       },
     }),
     init: () => ({
@@ -706,7 +779,7 @@ export function cemPlannerAlgorithm<S, O>(
     done: (s) => (Number.isNaN(s.eliteReturn) || Number.isNaN(s.bestReturn) ? 'diverged' : undefined),
     reason: (_s, _t, status) => (status === 'diverged' ? 'a simulated return is not a number' : undefined),
     // Before the first iteration nothing has been simulated: both returns are still minus infinity.
-    observe: (s) => ({
+    observe: (s): ObservationOf<CemPlannerChannels> => ({
       metrics:
         s.eliteReturn === -Infinity && s.bestReturn === -Infinity
           ? {}

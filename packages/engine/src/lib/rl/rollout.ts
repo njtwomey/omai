@@ -7,7 +7,15 @@
 import { type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { Scene } from '../scene/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+} from '../trace/index.ts'
 import { divergedReturn, emptyHead, headOf, pushHead, withHeads } from './_history.ts'
 import type { Policy } from './agent.ts'
 import { type Env, resetAfter } from './env.ts'
@@ -27,6 +35,26 @@ export interface RolloutState<S, O> {
 export interface RolloutOptions {
   /** Number of episodes (default 1). */
   readonly episodes?: number
+}
+
+/** What {@link rolloutAlgorithm} writes. */
+export interface RolloutChannels {
+  readonly reward: RealSteps
+  readonly return: RealSteps
+}
+
+/**
+ * The channels of {@link rolloutAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { rolloutChannels } from 'omai-engine/rl'
+ * Object.keys(rolloutChannels) // => ['reward', 'return']
+ * ```
+ */
+export const rolloutChannels: ChannelTable<RolloutChannels> = {
+  reward: stepChannels.real('reward of the step'),
+  return: stepChannels.real('return so far'),
 }
 
 /**
@@ -52,13 +80,16 @@ export function rolloutAlgorithm<S, O, A>(
   env: Env<S, O, A>,
   policy: Policy<O, A>,
   options: RolloutOptions = {},
-): Algorithm<RolloutState<S, O>> {
+): Algorithm<RolloutState<S, O>, keyof RolloutChannels> {
   const episodes = options.episodes ?? 1
   return {
     name: 'rollout',
     config: { env: env.spec.id, episodes } as Json,
     schema: channels({
-      metrics: { reward: { description: 'reward of the step' }, return: { description: 'return so far' } },
+      metrics: {
+        reward: { description: rolloutChannels.reward.description },
+        return: { description: rolloutChannels.return.description },
+      },
       episodes: true,
       frames: true,
     }),

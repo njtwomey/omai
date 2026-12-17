@@ -9,10 +9,15 @@ import { type Estimate, estimate, type Json, meanOf, OmaiError, varianceOf } fro
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import type { Transition } from './agent.ts'
@@ -278,6 +283,28 @@ function policyRows(policy: TabularPolicy, nS: number, nA: number): Float64Array
   return pi
 }
 
+/** What {@link tabularFqeAlgorithm} writes. */
+export interface TabularFqeChannels {
+  readonly delta: RealSteps
+  readonly startValue: RealSteps
+  readonly Q: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link tabularFqeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { tabularFqeChannels } from 'omai-engine/rl'
+ * Object.keys(tabularFqeChannels) // => ['delta', 'startValue', 'Q']
+ * ```
+ */
+export const tabularFqeChannels: ChannelTable<TabularFqeChannels> = {
+  delta: stepChannels.real('largest change of the action values', 'lower'),
+  startValue: stepChannels.real('value of the initial distribution under the target policy'),
+  Q: stepChannels.float64('action values of the target policy', 'states', 'actions'),
+}
+
 /**
  * Tabular fitted Q evaluation as an {@link Algorithm}: from logged transitions it forms the empirical model (counts,
  * mean rewards and continuation frequencies; terminal outcomes end the return) and iterates the evaluation operator
@@ -301,7 +328,7 @@ export function tabularFqeAlgorithm(
   transitions: readonly Transition<number, number>[],
   policy: TabularPolicy,
   options: TabularFqeOptions,
-): Algorithm<TabularFqeState> {
+): Algorithm<TabularFqeState, keyof TabularFqeChannels> {
   const { nStates: nS, nActions: nA } = options
   const gamma = options.gamma ?? 0.99
   const tol = options.tol ?? 1e-10
@@ -327,10 +354,10 @@ export function tabularFqeAlgorithm(
     config: { nStates: nS, nActions: nA, gamma, tol, transitions: transitions.length } as Json,
     schema: channels({
       metrics: {
-        delta: { description: 'largest change of the action values', direction: 'lower', quantity: 'change' },
-        startValue: { description: 'value of the initial distribution under the target policy' },
+        delta: { description: tabularFqeChannels.delta.description, direction: 'lower', quantity: 'change' },
+        startValue: { description: tabularFqeChannels.startValue.description },
       },
-      tensors: { Q: { role: 'state', description: 'action values of the target policy', shape: [nS, nA] } },
+      tensors: { Q: { role: 'state', description: tabularFqeChannels.Q.description, shape: [nS, nA] } },
     }),
     init: () => ({ Q: new Float64Array(nS * nA), delta: Infinity, iteration: 0 }),
     step: (s) => {
@@ -352,7 +379,7 @@ export function tabularFqeAlgorithm(
       status === 'converged'
         ? toleranceStop('the largest change of an action value fell below the tolerance', s.delta, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<TabularFqeChannels> => ({
       metrics: { ...(s.iteration === 0 ? {} : { delta: s.delta }), startValue: startValue(s.Q) },
       tensors: { Q: { role: 'state', value: s.Q, shape: [nS, nA] } },
     }),
@@ -463,6 +490,26 @@ export interface FqeState {
   readonly iteration: number
 }
 
+/** What {@link fittedQEvaluationAlgorithm} writes. */
+export interface FittedQEvaluationChannels {
+  readonly delta: RealSteps
+  readonly startValue: RealSteps
+}
+
+/**
+ * The channels of {@link fittedQEvaluationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fittedQEvaluationChannels } from 'omai-engine/rl'
+ * Object.keys(fittedQEvaluationChannels) // => ['delta', 'startValue']
+ * ```
+ */
+export const fittedQEvaluationChannels: ChannelTable<FittedQEvaluationChannels> = {
+  delta: stepChannels.real('largest change of the predicted values on the data', 'lower'),
+  startValue: stepChannels.real('mean value of the initial observations under the target policy'),
+}
+
 /**
  * Fitted Q evaluation (Ernst, Geurts and Wehenkel 2005; Le, Voloshin and Yue 2019) as an {@link Algorithm}: each step
  * regresses the targets `r + gamma (1 - terminated) sum_a' pi(a' | s') Q_k(s', a')` on the features of the logged
@@ -486,7 +533,7 @@ export function fittedQEvaluationAlgorithm<O>(
   transitions: readonly Transition<O, number>[],
   target: TargetPolicy<O>,
   options: FqeOptions<O>,
-): Algorithm<FqeState> {
+): Algorithm<FqeState, keyof FittedQEvaluationChannels> {
   const nA = options.nActions
   const gamma = options.gamma ?? 0.99
   const tol = options.tol ?? 1e-8
@@ -517,11 +564,11 @@ export function fittedQEvaluationAlgorithm<O>(
     schema: channels({
       metrics: {
         delta: {
-          description: 'largest change of the predicted values on the data',
+          description: fittedQEvaluationChannels.delta.description,
           direction: 'lower',
           quantity: 'change',
         },
-        startValue: { description: 'mean value of the initial observations under the target policy' },
+        startValue: { description: fittedQEvaluationChannels.startValue.description },
       },
     }),
     init: () => ({ current: new Array<number>(transitions.length).fill(0), delta: Infinity, iteration: 0 }),
@@ -540,7 +587,7 @@ export function fittedQEvaluationAlgorithm<O>(
       status === 'converged'
         ? toleranceStop('the largest change of a predicted value fell below the tolerance', s.delta, tol)
         : undefined,
-    observe: (s) => {
+    observe: (s): ObservationOf<FittedQEvaluationChannels> => {
       const v = policyValues(s.predict, startInputs, startProbs)
       return {
         metrics: { ...(s.iteration === 0 ? {} : { delta: s.delta }), startValue: v.length === 0 ? 0 : meanOf(v) },
@@ -551,6 +598,24 @@ export function fittedQEvaluationAlgorithm<O>(
 
 /** Options of {@link fittedQIterationAlgorithm}. */
 export type FqiOptions<O> = Omit<FqeOptions<O>, 'initialObservations'>
+
+/** What {@link fittedQIterationAlgorithm} writes. */
+export interface FittedQIterationChannels {
+  readonly delta: RealSteps
+}
+
+/**
+ * The channels of {@link fittedQIterationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fittedQIterationChannels } from 'omai-engine/rl'
+ * Object.keys(fittedQIterationChannels) // => ['delta']
+ * ```
+ */
+export const fittedQIterationChannels: ChannelTable<FittedQIterationChannels> = {
+  delta: stepChannels.real('largest change of the predicted values on the data', 'lower'),
+}
 
 /**
  * Fitted Q iteration (Ernst, Geurts and Wehenkel 2005) as an {@link Algorithm}: offline control from logged
@@ -571,7 +636,7 @@ export type FqiOptions<O> = Omit<FqeOptions<O>, 'initialObservations'>
 export function fittedQIterationAlgorithm<O>(
   transitions: readonly Transition<O, number>[],
   options: FqiOptions<O>,
-): Algorithm<FqeState> {
+): Algorithm<FqeState, keyof FittedQIterationChannels> {
   const nA = options.nActions
   const gamma = options.gamma ?? 0.99
   const tol = options.tol ?? 1e-8
@@ -586,7 +651,7 @@ export function fittedQIterationAlgorithm<O>(
     schema: channels({
       metrics: {
         delta: {
-          description: 'largest change of the predicted values on the data',
+          description: fittedQIterationChannels.delta.description,
           direction: 'lower',
           quantity: 'change',
         },
@@ -613,7 +678,7 @@ export function fittedQIterationAlgorithm<O>(
       status === 'converged'
         ? toleranceStop('the largest change of a predicted value fell below the tolerance', s.delta, tol)
         : undefined,
-    observe: (s) => ({ metrics: s.iteration === 0 ? {} : { delta: s.delta } }),
+    observe: (s): ObservationOf<FittedQIterationChannels> => ({ metrics: s.iteration === 0 ? {} : { delta: s.delta } }),
   }
 }
 

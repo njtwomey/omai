@@ -9,15 +9,21 @@ import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { Scene } from '../scene/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   nullTracer,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   type StepContext,
+  type Stepped,
   startRun,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
   stepContext,
+  valueTypes,
 } from '../trace/index.ts'
 import { divergedReturn, emptyHead, type Head, headOf, pushHead, withHeads } from './_history.ts'
 import { type Agent, greedyPolicyOf } from './agent.ts'
@@ -264,6 +270,46 @@ export function recentEpisodes<G, S, O>(
  */
 export type TrainingPath = 'rl/episode/end'
 
+/** One record of the `rl/episode/end` channel. */
+export type FinishedEpisode = {
+  readonly episode: number
+  readonly return: number
+  readonly length: number
+  readonly terminated: boolean
+}
+
+/** What {@link trainingAlgorithm} writes. */
+export interface TrainingChannels {
+  readonly reward: RealSteps
+  readonly return: RealSteps
+  readonly evalReturn: RealSteps
+  readonly 'rl/episode/end': Stepped<readonly FinishedEpisode[]>
+}
+
+/**
+ * The channels of {@link trainingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { trainingChannels } from 'omai-engine/rl'
+ * Object.keys(trainingChannels) // => ['reward', 'return', 'evalReturn', 'rl/episode/end']
+ * ```
+ */
+export const trainingChannels: ChannelTable<TrainingChannels> = {
+  reward: stepChannels.real('reward of the step'),
+  return: stepChannels.real('return of the current episode so far'),
+  evalReturn: stepChannels.real('mean return of the greedy policy', 'higher'),
+  'rl/episode/end': stepChannel(
+    'an episode ended',
+    valueTypes.record({
+      episode: valueTypes.integer(),
+      return: valueTypes.real(),
+      length: valueTypes.integer(),
+      terminated: valueTypes.flag(),
+    }),
+  ),
+}
+
 /**
  * Training an agent in an environment as an {@link Algorithm}: one environment step per algorithm step (act, step,
  * learn), resetting between episodes. Records the reward each step, the agent's own statistics (its `metrics`: epsilon,
@@ -288,7 +334,7 @@ export function trainingAlgorithm<G, S, O, A>(
   env: Env<S, O, A>,
   agent: Agent<G, O, A>,
   options: TrainOptions = {},
-): Algorithm<TrainState<G, S, O>, TrainingPath> {
+): Algorithm<TrainState<G, S, O>, keyof TrainingChannels> {
   return {
     name: `train:${agent.name}`,
     config: {
@@ -299,16 +345,16 @@ export function trainingAlgorithm<G, S, O, A>(
     } as Json,
     schema: channels({
       metrics: {
-        reward: { description: 'reward of the step' },
-        return: { description: 'return of the current episode so far' },
+        reward: { description: trainingChannels.reward.description },
+        return: { description: trainingChannels.return.description },
         ...(options.evalEvery === undefined
           ? {}
-          : { evalReturn: { description: 'mean return of the greedy policy', direction: 'higher' as const } }),
+          : { evalReturn: { description: trainingChannels.evalReturn.description, direction: 'higher' as const } }),
         ...(agent.metrics ?? {}),
       },
       messages: {
         'rl/episode/end': {
-          description: 'an episode ended',
+          description: trainingChannels['rl/episode/end'].description,
           payload: {
             episode: 'its index',
             return: 'its return',
