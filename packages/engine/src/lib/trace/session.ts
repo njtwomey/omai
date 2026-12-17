@@ -10,6 +10,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { contains, type DictSpace, defaults, type SpaceValue } from '../space/index.ts'
+import { asTensor, type TensorLike } from '../tensor/index.ts'
 import { captureState } from './_capture.ts'
 import { closeRun, failRun } from './_end.ts'
 import { keyTags } from './_keys.ts'
@@ -29,7 +30,7 @@ import {
   resolve,
   type Subscription,
 } from './contract.ts'
-import type { CheckpointEvent, Run, RunStatus } from './events.ts'
+import type { CheckpointEvent, DataCard, Run, RunStatus } from './events.ts'
 import { gated, logContext, type Scheduler, scheduler } from './logging.ts'
 import { policies, type TracePolicy } from './policy.ts'
 import { copyState } from './serialise.ts'
@@ -71,6 +72,8 @@ export interface Method<S, C extends Config = Config, K extends string = string>
   readonly hooks?: Readonly<Record<string, (options?: Json) => Hook>>
   /** Bespoke records from the tape, for views the generic ones cannot give. */
   readonly projections?: Readonly<Record<string, (run: Run, options?: Json) => Derived | undefined>>
+  /** The data the method was built over, for its sessions' run events (see {@link dataCard}). */
+  readonly data?: DataCard
 }
 
 /** The methods declared with a contract that is a function, whose first session checks it. */
@@ -152,6 +155,45 @@ export function contractOf<S, C extends Config, K extends string = string>(
   return typeof method.contract === 'function' ? method.contract(config, key) : method.contract
 }
 
+/**
+ * What to say of the data a run is given, for a saved run to be read without the code that made it: the shape of each of
+ * `x`, `y`, `weights` and `offset` that is there, and the names under `featureNames` and `targetNames`. An array that is
+ * not numbers in a box (documents, sequences of different lengths) is said by its length alone.
+ *
+ * @param data - A dataset, or any record with those fields.
+ * @returns The card: give it to a session or a method as `data`.
+ * @concept log-contract
+ * @index function Say the shape and column names of a run's data.
+ * @example
+ * ```ts
+ * import { dataCard } from 'omai-engine/trace'
+ * const card = dataCard({ x: [[1, 2], [3, 4], [5, 6]], y: [0, 1, 0], featureNames: ['width', 'height'] })
+ * card.shape // => { x: [3, 2], y: [3] }
+ * card.columns // => ['width', 'height']
+ * ```
+ */
+export function dataCard(data: object): DataCard {
+  const record = data as Readonly<Record<string, unknown>>
+  const shape: Record<string, readonly number[]> = {}
+  for (const name of ['x', 'y', 'weights', 'offset']) {
+    const value = record[name]
+    if (value === undefined) continue
+    try {
+      shape[name] = [...asTensor(value as TensorLike).shape]
+    } catch {
+      const length = (value as { readonly length?: unknown }).length
+      if (typeof length === 'number') shape[name] = [length]
+    }
+  }
+  const columns = record['featureNames'] as readonly string[] | undefined
+  const targets = record['targetNames'] as readonly string[] | undefined
+  return {
+    shape,
+    ...(columns === undefined ? {} : { columns: [...columns] }),
+    ...(targets === undefined ? {} : { targets: [...targets] }),
+  }
+}
+
 /** When a session computes: up front, when asked, or up front to a point and then when asked. */
 export type Mode = 'eager' | 'live' | { readonly eager: number | EventSchedule }
 
@@ -191,6 +233,8 @@ export interface SessionOptions<S, C extends Config, K extends string = string> 
    * caller's. Without this nothing is measured.
    */
   readonly timing?: TimingChoice
+  /** The data the run is given, for its run event (default the method's `data`; see {@link dataCard}). */
+  readonly data?: DataCard
 }
 
 /**
@@ -404,6 +448,7 @@ function openSession<S, C extends Config, K extends string>(
     : withRenamedPaths(resolved)
   const policy = inner === undefined ? own : { ...own, inner }
   const startAt = options.start?.t ?? 0
+  const card = options.data ?? method.data
   const run: RunHandle = startRun(
     rec === undefined ? nullTracer : resolved.off ? rec : gated(rec, resolved, sched, { inner: keepsInner }),
     {
@@ -411,6 +456,7 @@ function openSession<S, C extends Config, K extends string>(
       seed: drawn ?? null,
       ...(drawn === undefined ? { key: root.words } : {}),
       config: config as Json,
+      ...(card === undefined ? {} : { data: card }),
       runId: startAt === 0 ? `${method.name}:${given}` : `${method.name}:${given}@${startAt}`,
       ...(forked.edited ? { edited: true } : {}),
       schema: contractSchema(contract),

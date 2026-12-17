@@ -24,6 +24,7 @@ const samples: { readonly [E in TraceEvent as E['type']]: Required<E> } = {
     edited: true,
     version: 'v',
     config: { a: 1 },
+    data: { shape: { x: [2, 2] }, columns: ['a', 'b'], targets: ['t'] },
     parent: 'p',
     channels: { c: [] },
   },

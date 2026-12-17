@@ -7,7 +7,7 @@
 import { type Json, VERSION } from '../base/index.ts'
 import { isTensor, type NestedArray, tensor, type Value } from '../tensor/index.ts'
 import { EventTape } from './_tape.ts'
-import type { CheckpointEvent, RunStatus, TensorRole, TraceEvent } from './events.ts'
+import type { CheckpointEvent, DataCard, RunStatus, TensorRole, TraceEvent } from './events.ts'
 import { changed, channelSelected, childPolicy, onSchedule, policies, type TracePolicy } from './policy.ts'
 import { schemaToJson, type TraceSchema } from './schema.ts'
 import { subsample, summarise } from './summaries.ts'
@@ -178,6 +178,8 @@ export interface RunInfo {
   /** The run starts from a state changed by hand (a fork with an edit). */
   readonly edited?: boolean
   readonly config: Json
+  /** The shape and names of the data the run is given. */
+  readonly data?: DataCard
   readonly runId?: string
   readonly parent?: string
   readonly schema?: TraceSchema
@@ -279,6 +281,7 @@ export function startRun(tracer: Tracer, info: RunInfo): RunHandle {
         ...(info.edited === true ? { edited: true } : {}),
         version: VERSION,
         config: info.config,
+        ...(info.data === undefined ? {} : { data: info.data }),
         ...(info.parent === undefined ? {} : { parent: info.parent }),
         ...(info.schema === undefined ? {} : { channels: schemaToJson(info.schema) }),
       },

@@ -10,7 +10,7 @@ import { policies } from './policy.ts'
 import { firstDifference, messages, metricSeries } from './query.ts'
 import { exportRun, parseRun } from './replay.ts'
 import { channels } from './schema.ts'
-import { defineMethod, type SessionOptions, session, zoom } from './session.ts'
+import { dataCard, defineMethod, type SessionOptions, session, zoom } from './session.ts'
 
 /** Counts up by `by`, logging the count, firing `tick/end` every third step, with a native `twice` metric. */
 const counter = defineMethod<number, { readonly by: number }>({
@@ -673,5 +673,41 @@ describe('a fork with an edited state', () => {
       },
     })
     expect([cleared.state.open, s.state.open]).toEqual([[], [0, 1, 2, 3]])
+  })
+})
+
+describe('a saved run that describes itself', () => {
+  const data = {
+    x: [
+      [1, 2],
+      [3, 4],
+      [5, 6],
+    ],
+    y: [0, 1, 0],
+    featureNames: ['width', 'height'],
+    targetNames: ['tall'],
+  }
+
+  it('keeps its key, settings, data shape and column names through a save', () => {
+    const s = session({ ...counter, data: dataCard(data) }, { mode: 'eager', steps: 4, config: { by: 2 }, key: key(9) })
+    const opened = parseRun(exportRun(s.run())).events[0] as RunEvent
+    expect(opened.seed).toBe(9)
+    expect(opened.config).toEqual({ by: 2 })
+    expect(opened.data).toEqual({ shape: { x: [3, 2], y: [3] }, columns: ['width', 'height'], targets: ['tall'] })
+    expect((s.fork(2).run().events[0] as RunEvent).data).toEqual(opened.data)
+    const derivedKey: Key = foldIn(key(9), 1)
+    const keyed = session(counter, { mode: 'eager', steps: 2, key: derivedKey, data: { shape: { x: [1] } } })
+    const saved = parseRun(exportRun(keyed.run())).events[0] as RunEvent
+    expect([saved.seed, saved.key, saved.data]).toEqual([null, [...derivedKey.words], { shape: { x: [1] } }])
+  })
+
+  it('says nothing of data it was not told of', () => {
+    const s = session(counter, { mode: 'eager', steps: 2 })
+    expect((s.run().events[0] as RunEvent).data).toBeUndefined()
+  })
+
+  it('gives the length of what is not numbers in a box', () => {
+    expect(dataCard({ x: ['a', 'b'] }).shape).toEqual({ x: [2] })
+    expect(dataCard({ x: [[1], [1, 2], [3]] }).shape).toEqual({ x: [3] })
   })
 })

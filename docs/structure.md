@@ -1100,7 +1100,8 @@ oracle: jax and torch for derivative values; finite differences in property test
   the estimator bases build the algorithm of a fit once), `Session` (`advance`, `stateAt`, `fork`, `probe`, `project`, `run` (a
   view of the tape in constant time), `stepsOf`), `session` with its modes (eager, live, eager to a point) and `zoom` (a
   fork that re-runs a window of a session with every path recorded; `fork` takes its own `logs` and `inner`, and an `edit`
-  of the state it starts from). A session observes the state only at the
+  of the state it starts from); `dataCard` says the shape and column names of the data a run was given, which a method or
+  session passes as `data` and the `run` event records. A session observes the state only at the
   steps a subscribed path is due (none under `off`); with `past: false` (what `fit` passes) it keeps no checkpoints
   whatever it logs, and `stateAt`, `probe` and `fork` replay the run from its start.
 - `serialise.ts`: `stateToJson` and `stateFromJson`, generic checkpoint serialisation of states made of tensors, typed

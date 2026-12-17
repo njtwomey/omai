@@ -105,7 +105,17 @@ export interface TensorSummary {
   readonly histogram: { readonly edges: readonly number[]; readonly counts: readonly number[] }
 }
 
-/** The first event of every run: what ran, with which seed, version and configuration. */
+/** What a run was fed, so that a saved run can be read without the code that made it. */
+export interface DataCard {
+  /** The shape of each array by its name: `{ x: [150, 4], y: [150] }`. */
+  readonly shape: Readonly<Record<string, readonly number[]>>
+  /** The names of the columns of `x`. */
+  readonly columns?: readonly string[]
+  /** The names of the targets in `y`. */
+  readonly targets?: readonly string[]
+}
+
+/** The first event of every run: what ran, with which seed, version, configuration and data. */
 export interface RunEvent {
   readonly type: 'run'
   readonly runId: string
@@ -118,6 +128,8 @@ export interface RunEvent {
   readonly edited?: boolean
   readonly version: string
   readonly config: Json
+  /** The shape and names of the data the run was given, when it said them. */
+  readonly data?: DataCard
   readonly parent?: string
   /**
    * The channels the algorithm declared (its `TraceSchema` as JSON): each metric with its description, and where it has
@@ -284,6 +296,13 @@ export const TraceEventSchema: z.ZodType<TraceEvent> = z.discriminatedUnion('typ
     edited: z.boolean().optional(),
     version: z.string(),
     config: json,
+    data: z
+      .object({
+        shape: z.record(z.string(), z.array(z.number().int())),
+        columns: z.array(z.string()).optional(),
+        targets: z.array(z.string()).optional(),
+      })
+      .optional(),
     parent: id.optional(),
     channels: json.optional(),
   }),
