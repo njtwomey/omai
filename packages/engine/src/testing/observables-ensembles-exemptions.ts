@@ -38,7 +38,7 @@ export const exemptions: ObservableExemptions = {
     ['votingRegressor', 3, 0, 3, 1],
     ['stackingClassifier', 3, 0, 3, 1],
     ['stackingRegressor', 3, 0, 3, 1],
-    ['explainableBoosting', 0, 0, 0, 0],
+    ['explainableBoosting', 1, 0, 1, 0],
     ['trAdaBoostClassifier', 1, 0, 1, 1],
   ],
 }

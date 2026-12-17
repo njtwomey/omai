@@ -17,6 +17,8 @@ import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channelSources,
+  channels,
   channelWriter,
   defineContract,
   derived,
@@ -27,6 +29,7 @@ import {
   stateToJson,
   type TraceTarget,
   traceTarget,
+  withContract,
 } from '../trace/index.ts'
 import { EBM_FIT, EBM_PREDICT, type EbmFitChannels, type EbmPredictChannels, type EnsembleAnswers } from './channels.ts'
 import { binIndex, boostingBinnings, boostingLosses } from './cyclic-binning.ts'
@@ -187,6 +190,7 @@ export function cyclicBoosting(data: LearnData, options: ExplainableBoostingOpti
   }
   const algorithm: Algorithm<CyclicState, CyclicPath> = {
     name: 'cyclicBoosting',
+    schema: withContract(channels({}), channelSources(EBM_FIT)),
     config: { task, rounds, pairRounds, learningRate: lr },
     init: () => ({
       f: new Float64Array(m.n).fill(intercept0),

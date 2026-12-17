@@ -43,11 +43,11 @@ Part of [optim](../optim.md).
 - estimator `hutchinsonDiagonal`: Hutchinson estimate of a Hessian diagonal. `src/lib/optim/adaptive.ts:611` `omai-engine/optim`
 
 - algorithm `auctionAlgorithm`: Auction algorithm for the assignment problem. `src/lib/optim/assignment.ts:230` `omai-engine/optim`
-- algorithm `backtrackingAlgorithm`: Backtracking (Armijo) line search. `src/lib/optim/line-search-algorithms.ts:363` `omai-engine/optim`
+- algorithm `backtrackingAlgorithm`: Backtracking (Armijo) line search. `src/lib/optim/line-search-algorithms.ts:366` `omai-engine/optim`
 - algorithm `banditGradientDescent`: Bandit gradient descent: online learning from loss values alone. `src/lib/optim/online-bandit.ts:99` `omai-engine/optim`
 - algorithm `boxQpAlgorithm`: Box-constrained quadratic programming. `src/lib/optim/quadratic.ts:387` `omai-engine/optim`
-- algorithm `bracketAlgorithm`: Bracket a minimum. `src/lib/optim/scalar.ts:96` `omai-engine/optim`
-- algorithm `brentAlgorithm`: Brent one-dimensional minimisation. `src/lib/optim/scalar.ts:352` `omai-engine/optim`
+- algorithm `bracketAlgorithm`: Bracket a minimum. `src/lib/optim/scalar.ts:97` `omai-engine/optim`
+- algorithm `brentAlgorithm`: Brent one-dimensional minimisation. `src/lib/optim/scalar.ts:354` `omai-engine/optim`
 - algorithm `chambollePockAlgorithm`: Primal-dual hybrid gradient (Chambolle-Pock). `src/lib/optim/splitting.ts:335` `omai-engine/optim`
 - algorithm `coinBetting`: Parameter-free online learner by coin betting (KT bettor, no step size). `src/lib/optim/coin-betting.ts:61` `omai-engine/optim`
 - algorithm `conicBarrierAlgorithm`: Barrier method for conic programs. `src/lib/optim/conic.ts:296` `omai-engine/optim`
@@ -59,13 +59,13 @@ Part of [optim](../optim.md).
 - algorithm `entropicGromovWassersteinAlgorithm`: Entropic Gromov-Wasserstein transport. `src/lib/optim/gromov.ts:279` `omai-engine/optim`
 - algorithm `exp4Algorithm`: Exp4 bandit with expert advice. `src/lib/optim/online-experts.ts:619` `omai-engine/optim`
 - algorithm `expertsAlgorithm`: Prediction with expert advice. `src/lib/optim/online-experts.ts:431` `omai-engine/optim`
-- algorithm `fminboundAlgorithm`: Bounded scalar minimisation. `src/lib/optim/scalar.ts:528` `omai-engine/optim`
+- algorithm `fminboundAlgorithm`: Bounded scalar minimisation. `src/lib/optim/scalar.ts:530` `omai-engine/optim`
 - algorithm `freeSupportBarycenterAlgorithm`: Free-support Wasserstein barycentre. `src/lib/optim/wasserstein.ts:393` `omai-engine/optim`
 - algorithm `galeShapleyAlgorithm`: Gale-Shapley stable matching. `src/lib/optim/assignment.ts:407` `omai-engine/optim`
-- algorithm `goldenAlgorithm`: Golden-section search. `src/lib/optim/scalar.ts:464` `omai-engine/optim`
+- algorithm `goldenAlgorithm`: Golden-section search. `src/lib/optim/scalar.ts:466` `omai-engine/optim`
 - algorithm `gradientAlgorithm`: Minimise with a chosen optimiser and schedule (stochastic). `src/lib/optim/stochastic.ts:85` `omai-engine/optim`
 - algorithm `gromovWassersteinAlgorithm`: Gromov-Wasserstein transport. `src/lib/optim/gromov.ts:150` `omai-engine/optim`
-- algorithm `hagerZhangAlgorithm`: Hager-Zhang line search. `src/lib/optim/line-search-algorithms.ts:563` `omai-engine/optim`
+- algorithm `hagerZhangAlgorithm`: Hager-Zhang line search. `src/lib/optim/line-search-algorithms.ts:566` `omai-engine/optim`
 - algorithm `hungarianAlgorithm`: Hungarian assignment algorithm. `src/lib/optim/assignment.ts:60` `omai-engine/optim`
 - algorithm `iterativeHardThresholdingAlgorithm`: Iterative hard thresholding. `src/lib/optim/sparse.ts:481` `omai-engine/optim`
 - algorithm `knapsackAlgorithm`: Branch and bound for the knapsack. `src/lib/optim/integer.ts:619` `omai-engine/optim`

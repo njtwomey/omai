@@ -20,6 +20,7 @@ import {
   stateToJson,
   type TraceTarget,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 import { welfordCovariance, welfordInit, welfordUpdate } from './_mcmc.ts'
 import type { MCMCKernel, MCMCState } from './chains.ts'
@@ -692,6 +693,7 @@ export function aisAlgorithm(
   }
   return {
     name: 'annealed-importance-sampling',
+    schema: withContract(channels({}), aisContract),
     config: { particles: n, mcmcSteps: steps, rungs: ladder.length - 1, dim },
     init: () => ({
       rung: 0,

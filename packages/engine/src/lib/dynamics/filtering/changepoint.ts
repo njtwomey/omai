@@ -10,6 +10,7 @@ import { allFinite, logSumExpOf, OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   divergedIfNotFinite,
   type RunOptions,
@@ -18,6 +19,7 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
 import { costOf, type SegmentCost } from './offline-costs.ts'
 
@@ -207,6 +209,7 @@ export function bocpdAlgorithm(
   const ops = segmentOps(model)
   return {
     name: 'bocpd',
+    schema: withContract(channels({}), bocpdContract),
     config: { model: model.kind, steps: y.length, threshold: cut },
     init: () => ({
       t: 0,
@@ -451,6 +454,7 @@ export function peltAlgorithm(
   ends.push(n)
   return {
     name: 'pelt',
+    schema: withContract(channels({}), peltContract),
     config: { cost: options.cost ?? 'l2', penalty, minSize, jump, steps: ends.length },
     init: () => ({
       k: 0,
@@ -647,6 +651,7 @@ export function binarySegmentationAlgorithm(
       : s.next.gain > (stop.penalty ?? Number.POSITIVE_INFINITY))
   return {
     name: 'binary-segmentation',
+    schema: withContract(channels({}), binsegContract),
     config: {
       cost: options.cost ?? 'l2',
       minSize,

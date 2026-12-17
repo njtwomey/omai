@@ -13,11 +13,13 @@ import { add, div, item, tensor as makeTensor, mul, sliceAxis, sqrt, stack, sub,
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   divergedIfNotFinite,
   event,
   scalar,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
 import { type FlowState, flowAlgorithm } from '../ode/flow.ts'
 import type { OdeVectorField } from '../ode/problem.ts'
@@ -283,6 +285,7 @@ export function lightRayAlgorithm(M: number, b: number, options: RayOptions = {}
   return {
     name: 'lightRay',
     config: inner.config,
+    schema: withContract(channels({}), rayContract),
     init: (k) => {
       const s = inner.init(k)
       return { ...s, fate: 'travelling', closest: rStart, exitAngle: Number.NaN }

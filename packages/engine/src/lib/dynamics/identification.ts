@@ -31,12 +31,14 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   divergedIfNotFinite,
   scalar,
   stateFromJson,
   stateToJson,
   tensor as tensorSource,
+  withContract,
 } from '../trace/index.ts'
 import { fromNumbers, numbersOf } from './ode/_vec.ts'
 
@@ -797,6 +799,7 @@ export function rlsAlgorithm(regression: Regression, options: RlsOptions = {}): 
   const n = regression.phi.length
   return {
     name: 'recursiveLeastSquares',
+    schema: withContract(channels({}), rlsContract),
     config: { forgetting: lambda, initialVariance: delta, samples: n, size: d },
     init: () => {
       const covariance = new Float64Array(d * d)

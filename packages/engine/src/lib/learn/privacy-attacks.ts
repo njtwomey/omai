@@ -36,11 +36,13 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   scalar,
   stateFromJson,
   stateToJson,
   tensor as tensorSource,
+  withContract,
 } from '../trace/index.ts'
 
 /** Per-example cross-entropy of a classifier on labelled rows. */
@@ -517,6 +519,10 @@ export function modelInversionAlgorithm(
   }
   return {
     name: 'modelInversion',
+    schema: withContract(
+      channels({ metrics: { confidence: { description: 'the probability of the class on the reconstructed input' } } }),
+      inversionContract,
+    ),
     config: { targetClass, steps: options.steps, learningRate: lr, l2: options.l2 ?? 0 },
     init: () => {
       const x = fromStorage(new Float64Array(inputShape.reduce((a, b) => a * b, 1)), [...inputShape], 'float64')
@@ -646,6 +652,10 @@ export function gradientLeakageAlgorithm(
   }
   return {
     name: 'gradientLeakage',
+    schema: withContract(
+      channels({ metrics: { match: { description: 'how far the dummy input’s gradient is from the observed one' } } }),
+      leakageContract,
+    ),
     config: { label, steps: options.steps, optimizer: optimizer.name },
     init: (key) => {
       const x = normal(key, [...inputShape])

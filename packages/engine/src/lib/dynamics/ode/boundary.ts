@@ -11,12 +11,14 @@ import { concat, reshape, sliceAxis, sub, type Tensor, type TensorLike, type Val
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
 import {
   collocation,
@@ -288,6 +290,7 @@ export function solveBvpAlgorithm(
   }
   return {
     name: 'solve-bvp',
+    schema: withContract(channels({}), bvpContract),
     config: { tol, bcTol, maxNodes, n, parameters: k },
     init: () => ({
       iteration: 0,

@@ -189,6 +189,11 @@ export function findReasonableStepSizeAlgorithm<S extends MCMCState>(
   }
   return {
     name: 'sampling/step-size-search',
+    schema: withContract(channels({}), {
+      'adapt/stepSize': adaptContract['adapt/stepSize'],
+      'adapt/accept': adaptContract['adapt/accept'],
+      'adapt/direction': adaptContract['adapt/direction'],
+    }),
     config: { initialStepSize: initial, targetAcceptance: target, maxIter },
     init: () => ({ stepSize: initial, direction: 0, previous: 0, tries: 0, acceptanceRate: Number.NaN }),
     step: (s, ctx) => {

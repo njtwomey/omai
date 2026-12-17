@@ -20,6 +20,7 @@ import {
   type Concrete,
   type Config,
   type Contract,
+  channels,
   contractOf,
   defineMethod,
   derived,
@@ -40,6 +41,7 @@ import {
   session,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../../trace/index.ts'
 
 /** What of the inner tapes a sweep keeps: none (summaries only), the last trial's, or every trial's. */
@@ -440,6 +442,7 @@ export function sweep<S, C extends Config, K extends string = string>(
   const names = knobNames(spec)
   return {
     name: `sweep(${spec.method.name})`,
+    schema: withContract(channels({}), sweepContract(spec)),
     config: {
       method: spec.method.name,
       knobs: names,

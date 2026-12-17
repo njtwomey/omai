@@ -135,6 +135,11 @@ function runFold(
   const foldAlgorithm: Algorithm<FoldOutcome | undefined> = {
     name: 'fold',
     config: { fold: index, train: fold.train.length, test: fold.test.length },
+    schema: channels({
+      metrics: Object.fromEntries(
+        Object.keys(scorers).map((n) => [n, { description: `the score ${n} on the fold’s test rows` }]),
+      ),
+    }),
     init: () => undefined,
     step: (_, c) => {
       const train = takeData(data, fold.train)

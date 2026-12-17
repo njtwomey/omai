@@ -25,12 +25,14 @@ import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   derived,
   scalar,
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 import { contributionsOf } from './_chains.ts'
 import { type BayesianPosterior, bayesianUpdate, priorPosterior } from './bayesian.ts'
@@ -132,6 +134,7 @@ export function bayesianOnlineAlgorithm(
   const prior = { alpha: hyper.alpha, beta: hyper.beta }
   return {
     name: 'bayesian-online-linear',
+    schema: withContract(channels({}), bayesianOnlineContract),
     config: { alpha: hyper.alpha, beta: hyper.beta, intercept: hyper.intercept, rows: y.length },
     init: () => {
       const start = priorPosterior(p, prior)

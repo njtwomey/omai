@@ -13,6 +13,7 @@ import { fromStorage } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   type RunOptions,
   runAlgorithm,
@@ -21,6 +22,7 @@ import {
   stateToJson,
   tensor,
   toleranceStop,
+  withContract,
 } from '../trace/index.ts'
 import type { MCMCKernel } from './chains.ts'
 import { sliceSampler } from './gibbs.ts'
@@ -295,6 +297,7 @@ export function nestedAlgorithm(
   }
   return {
     name: 'nested-sampling',
+    schema: withContract(channels({}), nestedContract),
     config: { numLive: n, inner, innerSteps: steps, tolerance, dim },
     init: (key) => {
       const live = prior.sampleMany(foldIn(key, 0), n)

@@ -11,6 +11,7 @@ import { add, expandDims, mul, pow, sub, sum, type TensorLike, type Value } from
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   divergedIfNotFinite,
   event,
@@ -18,6 +19,7 @@ import {
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../../trace/index.ts'
 import { floatState, fromNumbers, numbersOf } from '../ode/_vec.ts'
 import type { ButcherTableau } from '../ode/explicit.ts'
@@ -353,6 +355,7 @@ export function nBodyAlgorithm(
   const drift = (e: number, e0: number): number => Math.abs(e - e0) / Math.max(Math.abs(e0), Number.MIN_VALUE)
   return {
     name: 'nBody',
+    schema: withContract(channels({}), nBodyContract),
     config: {
       masses: [...system.masses],
       dim: system.dim,

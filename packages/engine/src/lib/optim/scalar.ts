@@ -13,8 +13,9 @@ import {
   type RunOptions,
   type RunStatus,
   runAlgorithm,
+  withContract,
 } from '../trace/index.ts'
-import type { LineSearchPath } from './line-search-algorithms.ts'
+import { bracketContract, type LineSearchPath } from './line-search-algorithms.ts'
 
 /** A scalar function to minimise. */
 export type ScalarFunction = (x: number) => number
@@ -102,6 +103,7 @@ export function bracketAlgorithm(
   const exhausted = (s: BracketState): boolean => !s.found && s.fc < s.fb && s.iterations > maxiter
   return {
     name: 'optim/bracket',
+    schema: withContract(channels({}), bracketContract),
     config: { xa: options.xa ?? 0, xb: options.xb ?? 1, growLimit, maxIterations: maxiter },
     init: () => {
       let xa = options.xa ?? 0

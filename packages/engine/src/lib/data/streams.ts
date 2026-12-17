@@ -15,11 +15,13 @@ import { fromStorage, type Tensor } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   scalar,
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 
 /** Whether the stream's target is a class or a number. */
@@ -516,6 +518,7 @@ export function streamAlgorithm(options: StreamOptions = {}): Algorithm<StreamSt
   const length = positiveInt('length', options.length ?? 1000)
   return {
     name: 'stream',
+    schema: withContract(channels({}), streamContract),
     config: { ...options, points: options.points === undefined ? null : [...options.points] } as unknown as Json,
     init: (k) => {
       streamOf(k)

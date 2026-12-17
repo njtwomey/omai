@@ -28,11 +28,13 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   scalar,
   stateFromJson,
   stateToJson,
   toleranceStop,
+  withContract,
 } from '../../trace/index.ts'
 
 /** The part of a generalised plant that state feedback uses: the dynamics and the performance output. */
@@ -340,6 +342,7 @@ export function hinfBisectionAlgorithm(
   }
   return {
     name: 'hinfBisection',
+    schema: withContract(channels({}), hinfSearchContract),
     config: { upper, lower } as Json,
     init: () => {
       const top = hinfSynthesis(plant, upper)

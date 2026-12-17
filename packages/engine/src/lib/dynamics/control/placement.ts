@@ -33,6 +33,7 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   numberFromJson,
   numbersFromJson,
@@ -42,6 +43,7 @@ import {
   scalar,
   tensor,
   toleranceStop,
+  withContract,
 } from '../../trace/index.ts'
 import { fromNumbers, numbersOf } from '../ode/_vec.ts'
 
@@ -490,6 +492,7 @@ export function placeAlgorithm(
   const order = S.method === 'KNV0' ? Array.from({ length: n }, (_, j) => [j, j] as [number, number]) : ytOrder(ps)
   return {
     name: 'dynamics/place-poles',
+    schema: withContract(channels({}), placeContract),
     config: { n, rankB, method: S.method, rtol: S.rtol },
     init: () => ({ X: Float64Array.from(S.X), iterations: 0, rtol: Number.NaN, stop: !sweeps }),
     step: (st, ctx) => {
