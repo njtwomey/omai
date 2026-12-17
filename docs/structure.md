@@ -4840,7 +4840,7 @@ modAL for active learning, diffprivlib and opacus for privacy
   describe are in `_trainer-paths.ts`.
 - `graph-classification.ts`: `graphClassifier` and `graphRegressor`, message passing over the disjoint union of a batch
   of graphs, a pooling over each graph and a two-layer head, with the slots `graphLayers` (GIN, GCN, GraphSAGE, GATv2)
-  and `graphPoolings` and the node inputs (features, constant, degree, random-walk return probabilities).
+  and `graphPoolings` (sum, mean, max, attention, top-k and DiffPool) and the node inputs (features, constant, degree, random-walk return probabilities).
 - `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix with a few nodes
   labelled (`-1` unlabelled); `gnn/distance` (how far apart the nodes stay, layer by layer) shows over-smoothing, and
   `harmonicLabels` is the label-propagation baseline.
@@ -5128,7 +5128,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `functional/graph.ts`: `edgeList`, `aggregate` and `messagePassing` (sum, mean, max), edge softmax, `addSelfLoops`,
   `gcnNorm`, GCN, GAT (and GATv2, `variant: 'v2'`), GraphSAGE and GIN convolutions, `pairNorm` (PN and PN-SI, per graph
   of a batch), `dropEdge` (directed or undirected pairs) and `maskFeatures` (whole columns, GRACE, or nodes behind a token,
-  GraphMAE), graph pooling (`globalPool` by batch, `topKPool`) and `toDenseBatch` (node values laid out a row a graph).
+  GraphMAE), graph pooling (`globalPool` by batch, `topKPool`, `attentionPool`, `diffPool`) and `toDenseBatch` (node
+  values laid out a row a graph).
 - `functional/vision.ts`: `interpolate` (nearest, nearest-exact, linear, bilinear, bicubic, trilinear, area; size or
   scale factor, aligned corners), pixel shuffle and unshuffle, `pad` (PyTorch's F.pad modes), patch embedding.
 - `functional/sampling.ts`: spatial transformers (`affineGrid` 2-D and 3-D, `gridSample` bilinear, nearest and

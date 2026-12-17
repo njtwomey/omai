@@ -1,8 +1,8 @@
 /**
  * Graph neural network layers as functions, PyTorch Geometric style: edge lists and message passing (each node
  * aggregates messages from its neighbours), edge softmax, self loops and GCN normalisation, the GCN, graph attention
- * (GAT and GATv2), GraphSAGE and GIN convolutions, PairNorm and DropEdge against oversmoothing, and global and top-k
- * graph pooling.
+ * (GAT and GATv2), GraphSAGE and GIN convolutions, PairNorm and DropEdge against oversmoothing, and graph pooling:
+ * global, top-k, attention and DiffPool.
  */
 
 import { OmaiError } from '../../base/index.ts'
@@ -19,10 +19,12 @@ import {
   fromStorage,
   less,
   logicalNot,
+  logSoftmax,
   matmul,
   max,
   mean,
   mul,
+  ones,
   pow,
   primalOf,
   promoteFloat,
@@ -608,6 +610,139 @@ export function toDenseBatch(x: TensorLike, index: TensorLike, numGraphs: number
   const xv = fl(x)
   const flat = segmentSum(xv, asTensor(index, 'int32'), numGraphs * places)
   return reshape(flat, [numGraphs, places, ...xv.shape.slice(1)])
+}
+
+/**
+ * What {@link attentionPool} makes.
+ *
+ * @example
+ * ```ts
+ * import { attentionPool } from 'omai-engine/nn'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(attentionPool([[2], [4]], [0, 0], [0, 0]).weights) // => [0.5, 0.5]
+ * ```
+ */
+export interface AttentionPoolResult {
+  /** One vector a graph `[g, F]`. */
+  readonly x: Value
+  /** The attention of each node `[N]`, summing to one over each graph's nodes. */
+  readonly weights: Value
+}
+
+/**
+ * Attention pooling (Li et al. 2016; PyTorch Geometric's AttentionalAggregation): a score per node, made a weight by
+ * the softmax over the nodes of its graph, and the weighted sum of the node features. Unlike a mean it learns which
+ * nodes matter, and the weights say which; differentiable in the features and the scores.
+ *
+ * @param x - Node features `[N, F]`.
+ * @param scores - A score per node `[N]`.
+ * @param batch - The graph of each node `[N]`.
+ * @param numGraphs - The number of graphs (default: the largest index plus one).
+ * @returns The graphs' vectors and the nodes' weights.
+ * @concept graph-neural-networks
+ * @reference Li, Tarlow, Brockschmidt and Zemel (2016), Gated graph sequence neural networks.
+ * @index function Attention pooling of node vectors, with each node's weight.
+ * @example
+ * ```ts
+ * import { attentionPool } from 'omai-engine/nn'
+ * import { toArray } from 'omai-engine/tensor'
+ * // A node with a much higher score takes nearly all the weight of its graph.
+ * toArray(attentionPool([[1], [5], [7]], [0, 100, 0], [0, 0, 1]).x) // => [[5], [7]]
+ * ```
+ */
+export function attentionPool(
+  x: TensorLike,
+  scores: TensorLike,
+  batch: TensorLike,
+  numGraphs?: number,
+): AttentionPoolResult {
+  const xv = fl(x)
+  const b = toFlat(asTensor(batch, 'int32'))
+  const g = numGraphs ?? b.reduce((m, v) => Math.max(m, v + 1), 0)
+  const weights = edgeSoftmax(scores, b, g)
+  return { x: segmentSum(mul(xv, expandDims(weights, 1)), asTensor(batch, 'int32'), g), weights }
+}
+
+/**
+ * What {@link diffPool} makes.
+ *
+ * @example
+ * ```ts
+ * import { diffPool } from 'omai-engine/nn'
+ * diffPool([[[1], [2]]], [[[0, 1], [1, 0]]], [[[0], [0]]]).x.shape // => [1, 1, 1]
+ * ```
+ */
+export interface DiffPoolResult {
+  /** The clusters' features `[g, k, F]`: each the assignment-weighted sum of its nodes'. */
+  readonly x: Value
+  /** The coarse graphs' adjacency `S^T A S` `[g, k, k]`: how strongly the clusters are joined. */
+  readonly adjacency: Value
+  /** The soft assignment `S` of nodes to clusters `[g, n, k]`, rows summing to one (zero for padding). */
+  readonly assignment: Value
+  /** The root mean square of the entries of `A - S S^T`, over the graphs: small when joined nodes share a cluster. */
+  readonly linkLoss: Value
+  /** The mean entropy of a node's assignment: small when each node picks one cluster. */
+  readonly entropyLoss: Value
+}
+
+/**
+ * DiffPool (Ying et al. 2018; PyTorch Geometric's dense_diff_pool): pool a graph into a smaller graph. Each node is
+ * softly assigned to `k` clusters by the softmax of its scores (a second graph network gives them), the clusters'
+ * features are `S^T X` and their adjacency `S^T A S`. The link and entropy losses are added to the objective, so
+ * that the assignment follows the edges and is near a partition.
+ *
+ * The coarse features, adjacency, assignment and entropy loss are PyTorch Geometric's (the entropy averaged over the
+ * nodes there are, not over padded places). The link loss is not: PyTorch Geometric divides one norm over the whole
+ * padded batch by its number of entries, which shrinks as the batch grows until it no longer holds the clusters apart;
+ * here each graph's norm is divided by its number of nodes, and the graphs are averaged.
+ *
+ * @param x - Node features `[g, n, F]`, padded.
+ * @param adjacency - The adjacency matrices `[g, n, n]`.
+ * @param scores - Cluster scores of every node `[g, n, k]`.
+ * @param present - 1 where a place holds a node `[g, n]` (default: every place).
+ * @returns The coarse graphs, the assignment and the two losses.
+ * @concept graph-neural-networks
+ * @reference Ying et al. (2018), Hierarchical graph representation learning with differentiable pooling.
+ * @index function DiffPool: a learnt soft clustering of a graph into a smaller graph.
+ * @example
+ * ```ts
+ * import { diffPool } from 'omai-engine/nn'
+ * import { toArray } from 'omai-engine/tensor'
+ * // Two joined pairs, each pair scored into its own cluster.
+ * const a = [[[0, 1, 0, 0], [1, 0, 0, 0], [0, 0, 0, 1], [0, 0, 1, 0]]]
+ * const s = [[[50, 0], [50, 0], [0, 50], [0, 50]]]
+ * toArray(diffPool([[[1], [2], [3], [4]]], a, s).x) // => [[[3], [7]]]
+ * toArray(diffPool([[[1], [2], [3], [4]]], a, s).adjacency) // => [[[2, 0], [0, 2]]]
+ * ```
+ */
+export function diffPool(
+  x: TensorLike,
+  adjacency: TensorLike,
+  scores: TensorLike,
+  present?: TensorLike,
+): DiffPoolResult {
+  const xv = fl(x)
+  const a = fl(adjacency)
+  const s = fl(scores)
+  const [g = 0, n = 0] = s.shape
+  if (s.shape.length !== 3 || xv.shape[0] !== g || xv.shape[1] !== n || a.shape[1] !== n || a.shape[2] !== n)
+    throw new OmaiError('shape', 'diffPool: needs features [g, n, F], adjacency [g, n, n] and scores [g, n, k]')
+  const there = present === undefined ? ones([g, n]) : (fl(present) as Tensor)
+  const mask = expandDims(there, 2)
+  const logp = logSoftmax(s, -1)
+  const assignment = mul(exp(logp), mask)
+  const across = swapaxes(assignment, 1, 2)
+  const nodes = sum(there)
+  const sizes = sum(there, 1)
+  const link = sub(mul(a, mul(mask, swapaxes(mask, 1, 2))), matmul(assignment, across))
+  return {
+    x: matmul(across, mul(xv, mask)),
+    adjacency: matmul(matmul(across, a), assignment),
+    assignment,
+    // The 1e-24 keeps the gradient of the root finite when the clustering is exact.
+    linkLoss: mean(div(sqrt(add(sum(sum(mul(link, link), 2), 1), 1e-24)), sizes)),
+    entropyLoss: div(sum(mul(mul(assignment, logp), -1)), nodes),
+  }
 }
 
 /**

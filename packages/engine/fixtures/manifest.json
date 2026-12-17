@@ -1580,7 +1580,7 @@
       "reference": {
         "torch": "2.14.1"
       },
-      "cases": 6
+      "cases": 12
     },
     {
       "fixture": "learn/metric_learning.json",
@@ -2881,6 +2881,14 @@
         "torch": "2.14.1"
       },
       "cases": 20
+    },
+    {
+      "fixture": "nn/functional/graph_pooling.json",
+      "source": "oracle/cases/nn/functional/graph_pooling.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 2
     },
     {
       "fixture": "nn/functional/linear.json",

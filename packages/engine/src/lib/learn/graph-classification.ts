@@ -18,20 +18,24 @@ import { randomWalkPositionalEncoding } from '../graph/index.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import {
+  attentionPool,
+  diffPool,
   GATv2Conv,
   GCNConv,
   GINConv,
   type GraphInput,
   globalPool,
+  Linear,
   type Module,
   mlp,
   type Params,
   relu,
   SAGEConv,
   toDenseBatch,
+  topKPool,
 } from '../nn/index.ts'
 import { applyUpdates, type GradientTransformation, optimisers } from '../optim/index.ts'
-import { foldIn, type Key, permutation } from '../random/index.ts'
+import { foldIn, type Key, normal, permutation } from '../random/index.ts'
 import {
   choice,
   completeOption,
@@ -47,12 +51,16 @@ import {
   add,
   argmax,
   asTensor,
+  bincount,
   cast,
   div,
   equal,
+  expandDims,
+  eye,
   full,
   greater,
   item,
+  matmul,
   maximum,
   mean,
   minimum,
@@ -61,6 +69,7 @@ import {
   ones,
   reshape,
   searchsorted,
+  segmentSum,
   sliceAxis,
   softmax,
   sqrt,
@@ -150,6 +159,12 @@ export interface Pooled {
   readonly vector: Value
   /** The share of each node in its graph's vector `[N]`. */
   readonly weights: Value
+  /** The clusters a learnt pooling put the nodes in `[g, places, k]`, for one that does. */
+  readonly assignment?: Value
+  /** The adjacency of the clusters `[g, k, k]`, with the assignment. */
+  readonly coarse?: Value
+  /** Added to the loss: what keeps a learnt clustering sensible. */
+  readonly penalty?: Value
 }
 
 /** A pooling of node vectors into one vector a graph, with parameters of its own when it learns. */
@@ -177,15 +192,83 @@ function fixedPooling(reduce: 'sum' | 'mean' | 'max'): GraphPooling {
   }
 }
 
+/** A sum over the nodes weighted by a learnt attention. */
+const attentionPooling: GraphPooling = {
+  init: (width, key) => ({ gate: new Linear(width, 1, { key }).params }),
+  apply: (params, h, b) => {
+    const gate = new Linear(h.shape[1] ?? 0, 1).apply(params['gate'] as Params, h) as Value
+    const { x, weights } = attentionPool(h, reshape(gate, [-1]), b.batch, b.numGraphs)
+    return { vector: x, weights }
+  },
+}
+
+/** The mean of the best-scoring nodes of each graph, the scores learnt. */
+function topKPooling(ratio: number): GraphPooling {
+  return {
+    init: (width, key) => ({ score: normal(key, [width]) }),
+    apply: (params, h, b) => {
+      const kept = topKPool(h, b.edgeIndex, params['score'] as Value, { ratio, batch: toFlat(b.batch) })
+      const batch = asTensor([...kept.batch], 'int32') as Tensor<'int32'>
+      const perm = asTensor([...kept.perm], 'int32') as Tensor<'int32'>
+      const count = bincount(batch, b.numGraphs) as Tensor
+      // Every kept node has the same share, one over the number kept in its graph; a dropped node has none.
+      const share = div(1, take(count, batch, 0))
+      return {
+        vector: globalPool(kept.x, batch, 'mean', b.numGraphs),
+        weights: segmentSum(share, perm, h.shape[0] ?? 0),
+      }
+    },
+  }
+}
+
 /**
- * The poolings of a graph network as one slot: the sum (default), the mean and the maximum over a graph's nodes. A sum
- * can count, a mean cannot: it says what a graph is made of, not how much of it there is.
+ * DiffPool: a second graph convolution assigns every node softly to a few clusters, the clusters and the edges between
+ * them make a smaller graph, one more convolution runs on that graph and its clusters are summed.
+ */
+function diffPooling(clusters: number, linkWeight: number, entropyWeight: number): GraphPooling {
+  return {
+    init: (width, key) => ({
+      assign: new GCNConv(width, clusters, { key: foldIn(key, 0) }).params,
+      coarse: new Linear(width, width, { key: foldIn(key, 1) }).params,
+    }),
+    apply: (params, h, b) => {
+      const width = h.shape[1] ?? 0
+      const scores = new GCNConv(width, clusters).apply(params['assign'] as Params, {
+        x: h,
+        edgeIndex: b.edgeIndex,
+        edgeWeight: b.edgeWeight,
+      })
+      const dense = (v: Value): Value => toDenseBatch(v, b.index, b.numGraphs, b.places)
+      const pooled = diffPool(dense(h), b.adjacency, dense(scores), b.present)
+      // The graph convolution of the coarse graph, dense: D^-1/2 (A + I) D^-1/2 X.
+      const looped = add(pooled.adjacency, eye(clusters))
+      const scale = div(1, sqrt(maximum(sum(looped, 2), 1e-12)))
+      const normalised = mul(mul(expandDims(scale, 2), looped), expandDims(scale, 1))
+      const linear = new Linear(width, width)
+      const messages = reshape(matmul(normalised, pooled.x), [b.numGraphs * clusters, width])
+      const next = relu(linear.apply(params['coarse'] as Params, messages) as Value) as Value
+      return {
+        vector: sum(reshape(next, [b.numGraphs, clusters, width]), 1),
+        weights: ones([h.shape[0] ?? 0]),
+        assignment: pooled.assignment,
+        coarse: pooled.adjacency,
+        penalty: add(mul(pooled.linkLoss, linkWeight), mul(pooled.entropyLoss, entropyWeight)),
+      }
+    },
+  }
+}
+
+/**
+ * The poolings of a graph network as one slot. The sum (default), mean and maximum have nothing to learn: a sum can
+ * count, a mean says what a graph is made of and not how much of it there is, and a maximum says whether something is
+ * there. `attention` learns which nodes matter, `topk` which to keep, and `diffpool` groups the nodes into clusters
+ * and works on the smaller graph of the clusters.
  *
- * @index table Graph poolings, from node vectors to one vector a graph, as one slot.
+ * @index table Graph poolings: sum, mean, max, attention, top-k and DiffPool.
  * @example
  * ```ts
  * import { graphPoolings } from 'omai-engine/learn'
- * graphPoolings.names // => ['sum', 'mean', 'max']
+ * graphPoolings.names // => ['sum', 'mean', 'max', 'attention', 'topk', 'diffpool']
  * ```
  */
 export const graphPoolings: OptionTable<GraphPooling, null> = optionTable({
@@ -195,6 +278,23 @@ export const graphPoolings: OptionTable<GraphPooling, null> = optionTable({
   ),
   max: knobOption('the largest value of each unit over the nodes: whether something is there', null, dict({}), () =>
     fixedPooling('max'),
+  ),
+  attention: knobOption('a sum weighted by a learnt attention over the nodes', null, dict({}), () => attentionPooling),
+  topk: knobOption(
+    'the mean of the share of the nodes that score highest, the scores learnt',
+    null,
+    dict({ ratio: real(0.05, 1, { default: 0.5, label: 'share of nodes kept' }) }),
+    (k) => topKPooling(k('ratio')),
+  ),
+  diffpool: knobOption(
+    'a learnt soft clustering into a smaller graph, then a convolution on it (DiffPool)',
+    null,
+    dict({
+      clusters: int(2, 64, { default: 3, label: 'clusters' }),
+      linkWeight: real(0, 100, { default: 10, label: 'weight of the link loss' }),
+      entropyWeight: real(0, 100, { default: 0.1, label: 'weight of the entropy loss' }),
+    }),
+    (k) => diffPooling(k('clusters'), k('linkWeight'), k('entropyWeight')),
   ),
 })
 
@@ -240,6 +340,12 @@ interface GraphNetworkChannels {
   readonly 'graph/embedding': TensorSteps<'float64'>
   /** The share of every node in its graph's vector `[graphs, places]`. */
   readonly 'graph/weights': TensorSteps<'float64'>
+  /** How every node is assigned to clusters `[graphs, places, clusters]`; one cluster unless the pooling is DiffPool. */
+  readonly 'graph/assignment': TensorSteps<'float64'>
+  /** The adjacency of the clusters `[graphs, clusters, clusters]`. */
+  readonly 'graph/coarse': TensorSteps<'float64'>
+  /** The pooling's own penalty in the loss (DiffPool's link and entropy losses), 0 for the others. */
+  readonly 'graph/penalty': RealSteps
 }
 
 /** What a training of {@link graphClassifier} can report. */
@@ -266,6 +372,10 @@ export interface GraphLevelPredictChannels {
   readonly 'query/embedding': Tensor<'float64'>
   /** The share of every node in its graph's vector `[graphs, places]`. */
   readonly 'query/weights': Tensor<'float64'>
+  /** How every node is assigned to clusters `[graphs, places, clusters]`. */
+  readonly 'query/assignment': Tensor<'float64'>
+  /** The adjacency of the clusters `[graphs, clusters, clusters]`. */
+  readonly 'query/coarse': Tensor<'float64'>
   /** The output of the last layer `[graphs, outputs]`; a regressor's is in standard units. */
   readonly 'query/logits': Tensor<'float64'>
 }
@@ -274,6 +384,9 @@ const SHARED_FIT = {
   'graph/loss': stepChannels.real('loss of the batch, before its update', 'lower'),
   'graph/embedding': stepChannels.float64('the vector of every training graph', 'graphs', 'units'),
   'graph/weights': stepChannels.float64('share of every node in its graph’s vector', 'graphs', 'places'),
+  'graph/assignment': stepChannels.float64('assignment of every node to clusters', 'graphs', 'places', 'clusters'),
+  'graph/coarse': stepChannels.float64('adjacency of the clusters', 'graphs', 'clusters', 'clusters'),
+  'graph/penalty': stepChannels.real('the pooling’s own penalty in the loss', 'lower'),
 }
 
 /** The fit channels of {@link graphClassifier}. */
@@ -295,6 +408,11 @@ export const GRAPH_LEVEL_PREDICT: ChannelTable<GraphLevelPredictChannels> = {
   'query/nodes': onceChannel('vector of every node', valueTypes.float64(['graphs', 'places', 'units'])),
   'query/embedding': onceChannel('vector of each graph', valueTypes.float64(['graphs', 'units'])),
   'query/weights': onceChannel('share of every node in its graph’s vector', valueTypes.float64(['graphs', 'places'])),
+  'query/assignment': onceChannel(
+    'assignment of every node to clusters',
+    valueTypes.float64(['graphs', 'places', 'clusters']),
+  ),
+  'query/coarse': onceChannel('adjacency of the clusters', valueTypes.float64(['graphs', 'clusters', 'clusters'])),
   'query/logits': onceChannel('output of the last layer', valueTypes.float64(['graphs', 'outputs'])),
 }
 
@@ -479,9 +597,21 @@ function forward(net: Network, params: Params, b: GraphBatch, start: Value) {
     const z = layer.apply(conv[String(i)] as Params, { x: h, edgeIndex: b.edgeIndex, edgeWeight: b.edgeWeight })
     h = relu(z) as Value
   }
-  const pooled = net.pooling.apply(params['pool'] as Params, h, b)
-  const out = net.head.apply(params['head'] as Params, pooled.vector) as Value
-  return { nodes: h, pooled, out }
+  const made = net.pooling.apply(params['pool'] as Params, h, b)
+  const out = net.head.apply(params['head'] as Params, made.vector) as Value
+  return { nodes: h, pooled: clustered(made, b), out }
+}
+
+/** A pooling that keeps each graph together is one cluster holding every node, and costs nothing. */
+function clustered(p: Pooled, b: GraphBatch): Required<Pooled> {
+  const one = (): Value => expandDims(b.present, 2)
+  return {
+    vector: p.vector,
+    weights: p.weights,
+    assignment: p.assignment ?? one(),
+    coarse: p.coarse ?? sum(sum(b.adjacency, 2, true), 1, true),
+    penalty: p.penalty ?? asTensor(0),
+  }
 }
 
 /** The training graphs read once: their stack, the width of their features and the inputs their nodes start with. */
@@ -601,8 +731,10 @@ function estimator<V extends Verbs, A, F>(
             const { b, start } = batchOf(p, rows)
             const t = take(goal.t, rows, 0) as Tensor
             const w = take(rowWeights, rows, 0) as Tensor
-            const lossOf = (params: Params): Value =>
-              div(sum(mul(task.losses(forward(net, params, b, start).out, t), w)), sum(w))
+            const lossOf = (params: Params): Value => {
+              const pass = forward(net, params, b, start)
+              return add(div(sum(mul(task.losses(pass.out, t), w)), sum(w)), pass.pooled.penalty)
+            }
             const { value, grad } = valueAndGrad(lossOf)(s.params)
             const u = tx.update(grad, s.memory, s.params)
             const params = applyUpdates(s.params, u.updates) as Params
@@ -619,6 +751,9 @@ function estimator<V extends Verbs, A, F>(
                 'graph/weights',
                 toDenseBatch(every().pooled.weights, p.all.index, graphs, p.all.places) as Tensor,
               )
+            if (ctx.wants('graph/assignment')) ctx.log('graph/assignment', every().pooled.assignment as Tensor)
+            if (ctx.wants('graph/coarse')) ctx.log('graph/coarse', every().pooled.coarse as Tensor)
+            if (ctx.wants('graph/penalty')) ctx.log('graph/penalty', item(every().pooled.penalty as Tensor))
             logTask(ctx as never, () => every().out, goal, data)
             return { params, memory: u.state, steps: s.steps + 1, loss }
           },
@@ -676,6 +811,8 @@ function estimator<V extends Verbs, A, F>(
                 const { b, pooled } = run()
                 return toDenseBatch(pooled.weights, b.index, b.numGraphs, b.places) as Tensor<'float64'>
               }),
+              'query/assignment': step('query/assignment', () => run().pooled.assignment as Tensor<'float64'>),
+              'query/coarse': step('query/coarse', () => run().pooled.coarse as Tensor<'float64'>),
               'query/logits': logits,
             },
           }

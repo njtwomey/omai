@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { graphRecord, stackGraphs } from '../data/index.ts'
 import { familyGraph } from '../datasets/index.ts'
-import { key } from '../random/index.ts'
+import { key, normal, permutation, uniform } from '../random/index.ts'
 import { type Tensor, toArray, toFlat } from '../tensor/index.ts'
 import { graphClassifier, graphLayers, graphPoolings, graphRegressor } from './graph-classification.ts'
 import { crossValidate, stratifiedKFold } from './model-selection/index.ts'
@@ -18,6 +18,87 @@ const families = Array.from({ length: 24 }, (_, i) =>
   familyGraph(key(i), i % 2 === 0 ? 'barabasiAlbert' : 'wattsStrogatz', 8 + (i % 5)),
 )
 const mixed = { x: stackGraphs(families), y: families.map((_, i) => i % 2) }
+
+/**
+ * Graphs without edges in which one node is marked: features [marked, sign], a random sign on every node, and the class
+ * is the sign of the marked one.
+ */
+const needles = Array.from({ length: 48 }, (_, i) => {
+  const at = i % 10
+  const signs = toFlat(uniform(key(500 + i), [10])).map((u) => (u < 0.5 ? -1 : 1))
+  signs[at] = i % 2 === 0 ? -1 : 1
+  const features = signs.map((s, v) => [v === at ? 1 : 0, s])
+  return { graph: graphRecord([], { nNodes: 10, nodeFeatures: features }), at }
+})
+const marked = { x: stackGraphs(needles.map((n) => n.graph)), y: needles.map((_, i) => i % 2) }
+
+/** Two or three cliques joined by single edges, the features a noisy mark of each node's clique. */
+const communityGraphs = Array.from({ length: 24 }, (_, i) => {
+  const k = i % 2 === 0 ? 2 : 3
+  const size = 12 / k
+  const edges: number[][] = []
+  for (let c = 0; c < k; c++)
+    for (let a = 0; a < size; a++) for (let b = a + 1; b < size; b++) edges.push([c * size + a, c * size + b])
+  for (let c = 0; c + 1 < k; c++) edges.push([c * size + (i % size), (c + 1) * size])
+  const noise = toArray(normal(key(100 + i), [12, 4])) as number[][]
+  const order = toFlat(permutation(key(200 + i), 4))
+  const features = noise.map((r, v) => r.map((z, j) => 0.3 * z + (j === order[Math.floor(v / size)] ? 1 : 0)))
+  return { graph: graphRecord(edges, { nodeFeatures: features }), size }
+})
+const communities = { x: stackGraphs(communityGraphs.map((c) => c.graph)), y: communityGraphs.map((_, i) => i % 2) }
+
+describe('the learnt poolings', () => {
+  it('attention puts its weight on the node that decides the class, where a mean spreads it evenly', () => {
+    const onMarked = (kind: 'mean' | 'attention'): number => {
+      const fitted = graphClassifier({ pooling: { kind }, layers: 1, hidden: 8, batchSize: 16 })
+        .withObservables({ predict: 'all' })
+        .fit(marked)
+      expect(fitted.score(marked)).toBeGreaterThan(0.95)
+      const weights = toArray(fitted.query(marked.x).observed['query/weights']) as number[][]
+      return weights.reduce((a, row, i) => a + (row[needles[i]?.at as number] as number), 0) / weights.length
+    }
+    expect(onMarked('mean')).toBeCloseTo(0.1, 12)
+    expect(onMarked('attention')).toBeGreaterThan(0.4)
+  })
+
+  it('top-k keeps the share of the nodes it is told to and drops the rest', () => {
+    const fitted = graphClassifier({ pooling: { kind: 'topk', ratio: 0.3 }, hidden: 6, epochs: 3 })
+      .withObservables({ predict: 'all' })
+      .fit(mixed)
+    const weights = toArray(fitted.query(mixed.x).observed['query/weights']) as number[][]
+    for (const [i, g] of families.entries()) {
+      const kept = (weights[i] as number[]).filter((w) => w > 0)
+      expect(kept.length).toBe(Math.ceil(0.3 * g.nNodes))
+      for (const w of kept) expect(w).toBeCloseTo(1 / kept.length, 12)
+    }
+  })
+
+  it('DiffPool groups the nodes of planted communities together', () => {
+    const fitted = graphClassifier({
+      pooling: { kind: 'diffpool', clusters: 3, linkWeight: 30 },
+      hidden: 8,
+      epochs: 60,
+      batchSize: 8,
+    })
+      .withObservables({ fit: 'all', predict: 'all' })
+      .fit(communities)
+    const assignment = toArray(fitted.query(communities.x).observed['query/assignment']) as number[][][]
+    // The share of pairs of nodes that the clusters and the planted communities put the same way (the Rand index).
+    let same = 0
+    let pairs = 0
+    for (const [i, rows] of assignment.entries()) {
+      const size = communityGraphs[i]?.size as number
+      const cluster = rows.map((r) => r.indexOf(Math.max(...r)))
+      for (let a = 0; a < 12; a++)
+        for (let b = a + 1; b < 12; b++, pairs++)
+          if ((cluster[a] === cluster[b]) === (Math.floor(a / size) === Math.floor(b / size))) same++
+    }
+    // One cluster for everything would score 0.36.
+    expect(same / pairs).toBeGreaterThan(0.9)
+    const penalty = toFlat(fitted.observed['graph/penalty'].values)
+    expect(penalty.at(-1)).toBeLessThan(penalty[0] as number)
+  })
+})
 
 describe('graphClassifier', () => {
   it('cannot tell one cycle from two with the same input on every node, and can once nodes see walks', () => {
@@ -108,7 +189,7 @@ describe('graphRegressor', () => {
     expect(score('sum')).toBeGreaterThan(0.99)
     expect(score('mean')).toBeLessThan(0.01)
     expect(score('max')).toBeLessThan(0.01)
-    expect(graphPoolings.names.slice(0, 3)).toEqual(['sum', 'mean', 'max'])
+    expect(graphPoolings.names).toEqual(['sum', 'mean', 'max', 'attention', 'topk', 'diffpool'])
   })
 
   it('records the error in the units of the target', () => {
