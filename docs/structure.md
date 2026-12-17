@@ -5110,7 +5110,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   buffers in and updated buffers out, taps, path), `childScope` and `assemble` for composites, `tap`, `functional`
   (conversion to the functional form: `init`, `apply`, `applyWithState`), `Parameter`.
 - `module/containers.ts`: `Sequential`, `ModuleList`, `ModuleDict`, `Residual`, `Parallel`, `Lambda`, `Composite` (named
-  parts with routed contexts, the base of the blocks), `mlp`.
+  parts with routed contexts, the base of the blocks), `NamedSequential` (parts in order under their names, every part's
+  output tapped, `split` into head and tail), `mlp`.
 - `module/layers.ts`: `Linear`, `Bilinear`, `Embedding` (with `fromPretrained`), `EmbeddingBag`, `Flatten`,
   `Unflatten`, `Identity`.
 - `module/activations.ts`: a module per activation (`ReLU` to `Threshold`, `Softmax`, `LogSoftmax`, `Softmin`, `GLU`,
@@ -5180,6 +5181,10 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
     inversions of the coordinates, invariant to translations).
   - `vision.ts`: `BasicBlock` and `Bottleneck` (torchvision's names), `SqueezeExcitation`, `ConvNeXtBlock`, `MBConv`,
     `DoubleConv`, U-Net stages `UNetDown` and `UNetUp`, `FeaturePyramid`, `toTokens`.
+  - `image-networks.ts`: classifiers by name for small images, each a `NamedSequential`: `leNet`, `vgg`, `resNet`,
+    `visionTransformer`, `gMlp`, and their table `imageNetworks`; `uNet` (`UNet`); the pieces `PositionedTokens` and
+    `TokenPooling`.
+  - `gmlp.ts`: `SpatialGatingUnit` and `GatedMlpBlock`.
   - `sequence.ts`: `causalPad`, `TemporalBlock` and `TCN` (dilated causal, weight-normalised), `WaveNetBlock` and
     `WaveNet` (gated, residual and skip, conditioning), `StackedRecurrent` (residual LSTM or GRU layers).
   - `experts.ts`: routing (`softmaxRouting`, `topKRouting` with an optional `capacity` and `priority` (token order or router
@@ -5310,6 +5315,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
     `fixSymbolic`, `evaluateSymbolic` and `symbolicFormula` (the closed form of a fixed network as a `symbolic` expression).
   - `curves.ts`: `kanCurves` (every edge on a grid over its input range with its magnitude and whether it is on) and `kanGrids`
     (each layer's input ranges and interior knots, as trained), the plain data a view of the edges plays.
+- `named-layers.ts`: layers by name, `namedModules` (every module with its path) and `layerActivations` (what each layer
+  gives at an input).
 - `receptive-field.ts`: `receptiveField` (size, jump and start per level from kernels, strides, dilations and paddings),
   `receptiveFieldSize`, `layerSpecs` and `receptiveFieldOf` (read from convolution and pooling modules, through
   containers), `effectiveReceptiveField` (the normalised absolute gradient of one output unit).

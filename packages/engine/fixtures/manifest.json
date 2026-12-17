@@ -2835,6 +2835,14 @@
       "cases": 3
     },
     {
+      "fixture": "nn/blocks/image_networks.json",
+      "source": "oracle/cases/nn/blocks/image_networks.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 10
+    },
+    {
       "fixture": "nn/blocks/masked.json",
       "source": "oracle/cases/nn/blocks/masked.py",
       "reference": {
