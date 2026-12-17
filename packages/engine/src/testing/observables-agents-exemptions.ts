@@ -30,6 +30,7 @@ export const exemptions: ObservableExemptions = {
     ['offlineAlgorithm:td3bc', 3, 0, 0, 0],
     ['offlineAlgorithm:decisionTransformer', 2, 0, 0, 0],
     ['fitDynamicsEnsemble', 1, 0, 0, 0],
+    ['dynamicsEnsemble', 1, 0, 0, 0],
     ['preferenceRewardModel', 2, 0, 2, 1],
     ['runBandit', 0, 0, 2, 0],
     ['runBestArm', 0, 0, 4, 1],

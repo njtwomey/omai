@@ -5,9 +5,10 @@
  * network per member, each on the same data or on its own bootstrap resample).
  */
 
-import { OmaiError } from '../base/index.ts'
+import { type Json, OmaiError } from '../base/index.ts'
 import { xy } from '../data/index.ts'
 import type { ControlModel } from '../environments/index.ts'
+import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../learn/index.ts'
 import { mse } from '../losses/index.ts'
 import { fit, type Module, mlp, type Params, Tanh } from '../nn/index.ts'
 import { adam } from '../optim/index.ts'
@@ -23,16 +24,30 @@ import {
   oneHot,
   primalOf,
   reshape,
+  sliceAxis,
   stack,
   std,
   sub,
   sum,
+  type Tensor,
   type TensorLike,
   take,
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { channels, nullTracer, startRun, type TraceTarget } from '../trace/index.ts'
+import {
+  type ChannelTable,
+  channels,
+  nullTracer,
+  onceChannel,
+  type RealSteps,
+  startRun,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TraceTarget,
+  valueTypes,
+} from '../trace/index.ts'
 
 /** The input and target scaling a network was fitted with: inputs become `(x - inputMean) / inputScale`, outputs `y * outputScale + outputMean`. */
 export interface DynamicsNormaliser {
@@ -199,7 +214,7 @@ const columnScale = (x: Value): Value => maximum(std(x, 0), 1e-6)
  * @returns The model, the networks with their parameters, the scaling and each member's final loss.
  * @throws OmaiError with code `shape` for data of different lengths or of the wrong sizes for the base model, and with code `value` for fewer than two transitions or no members.
  * @concept model-based-rl
- * @index estimator Fit an ensemble of dynamics networks to transitions and return a control model.
+ * @index function Fit an ensemble of dynamics networks to transitions and return a control model.
  * @example
  * ```ts
  * import { fitDynamicsEnsemble } from 'omai-engine/agents'
@@ -216,6 +231,15 @@ const columnScale = (x: Value): Value => maximum(std(x, 0), 1e-6)
 export function fitDynamicsEnsemble(
   data: DynamicsTransitions,
   options: FitDynamicsOptions & TraceTarget,
+): DynamicsEnsemble {
+  return fitMembers(data, options)
+}
+
+// The work of `fitDynamicsEnsemble`; `onMember` hears each member's final loss as it is fitted.
+function fitMembers(
+  data: DynamicsTransitions,
+  options: FitDynamicsOptions & TraceTarget,
+  onMember?: (member: number, loss: number) => void,
 ): DynamicsEnsemble {
   const { base } = options
   const states = primalOf(asTensor(data.states))
@@ -295,6 +319,7 @@ export function fitDynamicsEnsemble(
     params.push(result.params)
     losses.push(result.losses[result.losses.length - 1] ?? Number.NaN)
     run.metric(m + 1, 'memberLoss', losses[m] as number)
+    onMember?.(m + 1, losses[m] as number)
   }
   const finite = losses.every((l) => Number.isFinite(l))
   run.end(
@@ -313,4 +338,190 @@ export function fitDynamicsEnsemble(
     ...(options.id === undefined ? {} : { id: options.id }),
   })
   return { model, nets, params, normaliser, losses }
+}
+
+/** What a fit of the dynamics ensemble reports. */
+export interface DynamicsEnsembleFitChannels {
+  /** Each member's last training loss, at the step of its number (from 1), in standardised units. */
+  readonly 'solver/memberLoss': RealSteps
+}
+
+/** What lies behind a predicted next state: the members' disagreement is the model's uncertainty. */
+export interface DynamicsEnsemblePredictChannels {
+  /** Each member's predicted next state `[members, queries, n]`. */
+  readonly 'query/members': Tensor<'float64'>
+}
+
+const ENSEMBLE_FIT: ChannelTable<DynamicsEnsembleFitChannels> = {
+  'solver/memberLoss': stepChannels.real('last training loss of the member', 'lower'),
+}
+
+const ENSEMBLE_PREDICT: ChannelTable<DynamicsEnsemblePredictChannels> = {
+  'query/members': onceChannel('the next state each member predicts', valueTypes.float64(['members', 'queries', 'n'])),
+}
+
+/** The answers of a fitted dynamics ensemble's query. */
+export interface DynamicsAnswers {
+  /** The next states `[queries, n]` of the combined model. */
+  readonly predicted: Tensor
+}
+
+/** The learnt parameters of a dynamics ensemble, as JSON: the networks' tensors and the scaling. */
+export type DynamicsEnsembleParams = {
+  /** The width of a network's input, the encoded state and action. */
+  readonly width: number
+  /** The parameters of each member (tensors in the encoding of `stateToJson`). */
+  readonly members: Json
+  /** The scaling (in the same encoding), or null. */
+  readonly normaliser: Json
+  /** The loss of each member's last minibatch. */
+  readonly losses: number[]
+}
+
+/** The verbs of a fitted dynamics ensemble. */
+export interface DynamicsEnsembleVerbs extends Omit<DynamicsEnsemble, 'params'> {
+  /** The parameters of each member's network (the fitted value's `params` are these as JSON). */
+  readonly networks: readonly Params[]
+  /** The next states of rows of `[state, action]`. */
+  readonly predict: (x: TensorLike) => Tensor
+}
+
+/** A dynamics ensemble with observables. */
+export type DynamicsEnsembleEstimator = ObservableDirectEstimator<
+  FitDynamicsOptions,
+  DirectValue<DynamicsEnsembleParams, DynamicsEnsembleVerbs>,
+  DynamicsAnswers,
+  DynamicsEnsembleFitChannels,
+  DynamicsEnsemblePredictChannels
+>
+
+// The networks and the control model of stored parameters.
+function ensembleOf(params: DynamicsEnsembleParams, options: FitDynamicsOptions): DynamicsEnsemble {
+  const { base } = options
+  const k0 = options.key ?? makeKey(0)
+  const trees = stateFromJson(params.members) as Params[]
+  const normaliser = params.normaliser === null ? undefined : (stateFromJson(params.normaliser) as DynamicsNormaliser)
+  const nets = trees.map((_, m) =>
+    mlp([params.width, ...(options.hidden ?? [64, 64]), base.stateSize], {
+      activation: options.activation ?? ((): Module => new Tanh()),
+      key: foldIn(k0, 10 + m),
+    }),
+  )
+  const model = controlModelFromNetworks(nets, trees, modelOptions(options, normaliser))
+  return { model, nets, params: trees, normaliser, losses: params.losses }
+}
+
+// How the fitted networks become a control model, from the options of a fit.
+function modelOptions(options: FitDynamicsOptions, normaliser: DynamicsNormaliser | undefined): NetworkDynamicsOptions {
+  return {
+    base: options.base,
+    encode: options.encode ?? ((s: Value, a: Value): Value => concat([s, a], -1)),
+    predictDelta: options.predictDelta ?? true,
+    ...(options.aggregate === undefined ? {} : { aggregate: options.aggregate }),
+    ...(options.key === undefined ? {} : { key: options.key }),
+    ...(normaliser === undefined ? {} : { normaliser }),
+    ...(options.id === undefined ? {} : { id: options.id }),
+  }
+}
+
+// The states and actions of rows `[state, action]`.
+function splitRows(x: TensorLike, base: ControlModel): { states: Value; actions: Value } {
+  const rows = asTensor(x) as Value
+  const width = base.stateSize + base.actionSize
+  if (rows.shape.length !== 2 || rows.shape[1] !== width)
+    throw new OmaiError('shape', `dynamicsEnsemble: rows must hold a state and an action, [n, ${width}]`)
+  return {
+    states: sliceAxis(rows, 1, 0, base.stateSize),
+    actions: sliceAxis(rows, 1, base.stateSize, width),
+  }
+}
+
+/**
+ * The dynamics ensemble of {@link fitDynamicsEnsemble} as an estimator: the rows of `x` are a state followed by the
+ * action taken in it, `y` the states that followed. It records each member's loss while fitting and, for a query, what
+ * each member predicts. The fitted value holds the control model to plan in.
+ *
+ * @param options - The base model, the ensemble size and architecture, the training schedule and the encoding.
+ * @returns The estimator.
+ * @throws OmaiError with code `value` without targets, and the errors of {@link fitDynamicsEnsemble}.
+ * @concept model-based-rl
+ * @index estimator Ensemble of dynamics networks fitted to transitions, giving a control model.
+ * @example
+ * ```ts
+ * import { dynamicsEnsemble } from 'omai-engine/agents'
+ * import { doubleIntegratorModel } from 'omai-engine/environments'
+ * import { key, normal } from 'omai-engine/random'
+ * import { concat } from 'omai-engine/tensor'
+ * const base = doubleIntegratorModel()
+ * const states = normal(key(0), [16, 2])
+ * const actions = normal(key(1), [16, 1])
+ * const x = concat([states, actions], 1)
+ * const fitted = dynamicsEnsemble({ base, members: 2, hidden: [], steps: 5 }).fit({ x, y: base.dynamics(states, actions) })
+ * fitted.predict(x).shape // => [16, 2]
+ * ```
+ */
+export function dynamicsEnsemble(options: FitDynamicsOptions): DynamicsEnsembleEstimator {
+  return observableEstimator<
+    FitDynamicsOptions,
+    DynamicsEnsembleParams,
+    DynamicsEnsembleVerbs,
+    DynamicsAnswers,
+    DynamicsEnsembleFitChannels,
+    DynamicsEnsemblePredictChannels
+  >(
+    {
+      name: 'agents/dynamics-ensemble',
+      kind: 'regressor',
+      defaults: options,
+      channels: { fit: ENSEMBLE_FIT, predict: ENSEMBLE_PREDICT },
+      fit: (data, h, fitOptions, report) => {
+        if (data.y === undefined) throw new OmaiError('value', 'dynamicsEnsemble: y must hold the next states')
+        const { states, actions } = splitRows(data.x, h.base)
+        const { tracer, policy, parent, key } = fitOptions
+        const fitted = fitMembers(
+          { states, actions, nextStates: data.y },
+          {
+            ...h,
+            ...(key === undefined ? {} : { key }),
+            ...(tracer === undefined ? {} : { tracer }),
+            ...(policy === undefined ? {} : { policy }),
+            ...(parent === undefined ? {} : { parent }),
+          },
+          (member, loss) => report.at(member)('solver/memberLoss', () => loss),
+        )
+        const encoded = (h.encode ?? ((s: Value, a: Value): Value => concat([s, a], -1)))(states, actions)
+        return {
+          width: encoded.shape[encoded.shape.length - 1] ?? 1,
+          members: stateToJson(fitted.params),
+          normaliser: fitted.normaliser === undefined ? null : stateToJson(fitted.normaliser),
+          losses: [...fitted.losses],
+        }
+      },
+      chain: (params, h) => {
+        const built = ensembleOf(params, h)
+        const each = built.params.map((p, m) =>
+          controlModelFromNetworks(built.nets[m] as Module, [p], modelOptions(h, built.normaliser)),
+        )
+        return (x, step) => {
+          const rows = step('rows', () => splitRows(x, h.base))
+          return {
+            answers: {
+              predicted: step('predicted', () => built.model.dynamics(rows().states, rows().actions) as Tensor),
+            },
+            channels: {
+              'query/members': step('query/members', () => {
+                const { states, actions } = rows()
+                return stack(each.map((m) => m.dynamics(states, actions) as Value)) as Tensor<'float64'>
+              }),
+            },
+          }
+        }
+      },
+      verbs: (params, h, chain) => {
+        const { params: networks, ...built } = ensembleOf(params, h)
+        return { ...built, networks, predict: (x) => chain(x).answers.predicted() }
+      },
+    },
+    options,
+  )
 }

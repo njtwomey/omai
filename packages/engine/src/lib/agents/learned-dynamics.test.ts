@@ -3,9 +3,9 @@ import { controlModelEnv, doubleIntegratorModel } from '../environments/index.ts
 import { Linear } from '../nn/index.ts'
 import { key, normal } from '../random/index.ts'
 import { timeLimit, trainAgent } from '../rl/index.ts'
-import { mul, stack, sub, tensor, toFlat, type Value } from '../tensor/index.ts'
+import { concat, mul, stack, sub, tensor, toFlat, type Value } from '../tensor/index.ts'
 import { mpcAgent } from './control.ts'
-import { controlModelFromNetworks, fitDynamicsEnsemble } from './learned-dynamics.ts'
+import { controlModelFromNetworks, dynamicsEnsemble, fitDynamicsEnsemble } from './learned-dynamics.ts'
 
 const base = doubleIntegratorModel()
 const flat = (v: Value): number[] => toFlat(v as never)
@@ -241,5 +241,37 @@ describe('fitDynamicsEnsemble', () => {
     // Returns are minus the summed cost: the learned model's run costs about what the exact one does.
     expect(-learned).toBeLessThan(-exact * 1.1)
     expect(-none).toBeGreaterThan(-exact * 1.1)
+  })
+})
+
+describe('dynamicsEnsemble', () => {
+  const s = normal(key(11), [32, 2])
+  const a = normal(key(12), [32, 1])
+  const x = concat([s, a], 1)
+  const y = base.dynamics(s, a)
+  const options = { base, members: 2, hidden: [4], steps: 20, key: key(5) }
+
+  it('predicts what the model of fitDynamicsEnsemble predicts, and again when revived from its parameters', () => {
+    const plain = fitDynamicsEnsemble({ states: s, actions: a, nextStates: y }, options)
+    const estimator = dynamicsEnsemble(options)
+    const fitted = estimator.fit({ x, y })
+    const expected = flat(plain.model.dynamics(s, a))
+    expect(flat(fitted.predict(x))).toEqual(expected)
+    expect(flat(estimator.revive(JSON.parse(JSON.stringify(fitted.params))).predict(x))).toEqual(expected)
+    expect(fitted.losses).toEqual([...plain.losses])
+  })
+
+  it('records each member’s loss and what each member predicts, when asked', () => {
+    const on = dynamicsEnsemble(options).withObservables({ fit: 'all', predict: 'all' })
+    const fitted = on.fit({ x, y })
+    const losses = fitted.observed['solver/memberLoss']
+    expect(flat(losses.steps)).toEqual([1, 2])
+    expect(flat(losses.values)).toEqual([...fitted.losses])
+    const q = fitted.query(x)
+    const members = q.observed['query/members']
+    expect(members.shape).toEqual([2, 32, 2])
+    const predicted = flat(q.predicted)
+    const sum = flat(members)
+    for (const [i, v] of predicted.entries()) expect(((sum[i] ?? 0) + (sum[i + 64] ?? 0)) / 2).toBeCloseTo(v, 10)
   })
 })

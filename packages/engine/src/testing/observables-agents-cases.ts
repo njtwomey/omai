@@ -231,6 +231,28 @@ export const cases: readonly ObservableCase[] = [
     const options = { base, members: 2, hidden: [4], steps: 3, tracer, policy }
     return agents.fitDynamicsEnsemble({ states, actions, nextStates }, options)
   }),
+  estimatorCase(
+    'dynamicsEnsemble',
+    () => agents.dynamicsEnsemble({ base: doubleIntegratorModel(), members: 2, hidden: [4], steps: 3 }),
+    {
+      x: [
+        [0, 0, 1],
+        [1, 0, 0],
+        [0, 1, -1],
+        [1, 1, 0.5],
+      ],
+      y: [
+        [0, 0.1],
+        [1, 0],
+        [0.1, 0.9],
+        [1.1, 1.05],
+      ],
+    },
+    {
+      plain: 'one call fits every member: no session',
+      skip: { 'R3.stop': 'each member runs a fixed number of steps' },
+    },
+  ),
   estimatorCase('preferenceRewardModel', () => agents.preferenceRewardModel({ alpha: 0.01 }), {
     x: [[2], [1], [-1], [-2]],
     y: [1, 1, 0, 0],
