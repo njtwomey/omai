@@ -26,11 +26,13 @@ import {
   curvatureMessage,
   gradientStop,
   gradientThreshold,
+  gradNormAtStart,
   LINE_SEARCH_CHANNEL,
   lineSearchMessage,
   observeVector,
   runVector,
   runVectorState,
+  stallStop,
   type VectorState,
   vectorDone,
   vectorReason,
@@ -244,7 +246,13 @@ function bfgsOn(obj: FlatObjective, options: BfgsOptions): Algorithm<BfgsState> 
           nfev,
           ngev,
           lineSearch: ls,
-          stop: { status: 'failed', message: 'desired error not necessarily achieved due to precision loss' },
+          stop: stallStop(
+            s,
+            infNorm(s.grad),
+            gtol,
+            () => gradNormAtStart(obj),
+            'desired error not necessarily achieved due to precision loss',
+          ),
         }
       }
       const step = dscal(ls.alpha, p)
@@ -566,7 +574,7 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
           nfev,
           ngev,
           lineSearch: ls,
-          stop: { status: 'failed', message: `line search failed: ${ls.message}` },
+          stop: stallStop(st, infNorm(st.grad), gtol, () => gradNormAtStart(obj), `line search failed: ${ls.message}`),
         }
       }
       const step = dscal(ls.alpha, p)

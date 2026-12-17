@@ -27,10 +27,12 @@ import {
   configOf,
   gradientStop,
   gradientThreshold,
+  gradNormAtStart,
   LINE_SEARCH_CHANNEL,
   lineSearchMessage,
   observeVector,
   runVector,
+  stallStop,
   type VectorState,
   vectorDone,
   vectorReason,
@@ -177,7 +179,7 @@ function gradientDescentOn(obj: FlatObjective, options: GradientDescentOptions):
             nfev: s.nfev + ls.evaluations,
             ngev: s.ngev + ls.gradEvaluations,
             lineSearch: ls,
-            stop: { status: 'failed', message: `line search failed: ${ls.message}` },
+            stop: stallStop(s, infNorm(s.grad), gtol, () => gradNormAtStart(obj), `line search failed: ${ls.message}`),
           }
         }
         const x = daxpy(ls.alpha, p, s.x)
@@ -428,7 +430,13 @@ function conjugateGradientOn(obj: FlatObjective, options: ConjugateGradientOptio
           nfev: s.nfev + ls.evaluations,
           ngev: s.ngev + ls.gradEvaluations,
           lineSearch: ls,
-          stop: { status: 'failed', message: 'desired error not necessarily achieved due to precision loss' },
+          stop: stallStop(
+            s,
+            infNorm(s.grad),
+            gtol,
+            () => gradNormAtStart(obj),
+            'desired error not necessarily achieved due to precision loss',
+          ),
         }
       }
       const x = daxpy(ls.alpha, pk, s.x)

@@ -30,6 +30,7 @@ import {
   divergedIfNotFinite,
   type ModeTable,
   metricsOfQuantity,
+  type RunStatus,
   type StopReason,
   stateFromJson,
   stateToJson,
@@ -86,7 +87,7 @@ export interface LinearSvmState {
    * The worst verdict of a problem so far (`diverged` over `failed`), which the run ends with once every problem has been
    * solved, and the words of the solver that gave it (or of the solver that stopped last).
    */
-  readonly lost?: 'diverged' | 'failed'
+  readonly lost?: 'diverged' | 'failed' | 'stopped'
   readonly why?: string | StopReason
 }
 
@@ -100,6 +101,10 @@ interface InTurn<P> {
   readonly width: number
   readonly primal: (problem: P, w: ArrayLike<number>) => number
 }
+
+/** How bad a problem's verdict is, to keep the worst of them. */
+const gravity = (status: RunStatus | undefined): number =>
+  status === 'diverged' ? 3 : status === 'failed' ? 2 : status === 'stopped' ? 1 : 0
 
 /** Whether the fitted weights are settled: every problem was solved, none at its cap and none lost to non-finite numbers. */
 const settled = (s: LinearSvmState): boolean => s.finished && !s.capped && s.lost !== 'diverged'
@@ -170,9 +175,10 @@ function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
       const steps = s.steps + 1
       const status = alg.done?.(inner, steps)
       const objective = spec.primal(problems[s.problem] as P, w)
-      // A solver that fails (a line search at the limit of precision) or a lost objective ends its own problem. The
+      // A solver that gives up (a line search at the limit of precision) or a lost objective ends its own problem. The
       // problems do not depend on one another, so the rest are still solved and the run says it at its end.
-      const bad = status === 'diverged' || status === 'failed' ? status : divergedIfNotFinite(objective)
+      const bad =
+        status === 'diverged' || status === 'failed' || status === 'stopped' ? status : divergedIfNotFinite(objective)
       const solved = bad !== undefined || status !== undefined
       const capped = !solved && steps >= spec.maxIter
       const stationarity = measureOf(alg, inner, steps)
@@ -180,7 +186,7 @@ function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
       const base = { inner, steps, weights, objective, ...at }
       if (!(solved || capped)) return { ...s, ...base }
       const why = status === undefined ? undefined : alg.reason?.(inner, steps, status)
-      const worse = bad === 'diverged' ? s.lost !== 'diverged' : bad === 'failed' && s.lost === undefined
+      const worse = gravity(bad) > gravity(s.lost)
       const lost = worse ? bad : s.lost
       const last = s.problem + 1 >= problems.length
       // The words kept are those of the worst problem, or, with none lost, of the last one.

@@ -26,5 +26,10 @@ export function localSearch(
     ...(ctx === undefined ? {} : { parent: ctx.run, key: ctx.key }),
   })
   const xs = Float64Array.from(toFlat(r.x as Value))
-  return { x: xs, fun: r.fun, nfev: r.nfev, ok: r.status !== 'failed' && r.status !== 'diverged' }
+  return {
+    x: xs,
+    fun: r.fun,
+    nfev: r.nfev,
+    ok: r.status !== 'failed' && r.status !== 'stopped' && r.status !== 'diverged',
+  }
 }
