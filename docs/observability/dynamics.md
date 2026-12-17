@@ -261,9 +261,9 @@ a literal start point is used where the API wants one. A row that needs more tha
 
 **Exemptions by rule** (65 cases, 1 rule part, since the gaps were filled; at the audit 76 entries over 9 rule parts and 45 cases exempt):
 
-| rule             | cases | what it is                                                                                                  | id    |
-| ---------------- | ----- | ----------------------------------------------------------------------------------------------------------- | ----- |
-| R1.never-emitted | 1     | `ant/highway`, which the case's board is too small to reach                                                 | D-F06 |
+| rule             | cases | what it is                                                  | id    |
+| ---------------- | ----- | ----------------------------------------------------------- | ----- |
+| R1.never-emitted | 1     | `ant/highway`, which the case's board is too small to reach | D-F06 |
 
 **Shared edits.** (1) The helper's `simulation` kind and `simulationCase` (section 8), with one more name in `docs/api-surface.txt`. (2) Quantity tags in nine source files (section 4), which touch no value and no name. The agent index is regenerated and checked and the `@example`s of the touched files pass.
 

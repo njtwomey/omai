@@ -307,12 +307,12 @@ Each call was run on release 0.1.17 and on the branch unless said otherwise.
 
 ### A (wrong, fixed)
 
-| area | entry | input | was | commit |
-| --- | --- | --- | --- | --- |
-| sampling, probprog | MCMC driver, NUTS, hybrid | one chain of several lost | every chain ended with it | 4b53a212b |
-| games | fictitious play, best responses, PSRO, CFR, MCCFR | a payoff of -Infinity | diverged | 253b2b46a |
-| decomposition | power and sparse PCA | constant data | diverged after one component | 544ea1b9e |
-| vision | slicAlgorithm | a NaN or infinite pixel | stopped early | 33e089dba |
+| area               | entry                                             | input                     | was                          | commit    |
+| ------------------ | ------------------------------------------------- | ------------------------- | ---------------------------- | --------- |
+| sampling, probprog | MCMC driver, NUTS, hybrid                         | one chain of several lost | every chain ended with it    | 4b53a212b |
+| games              | fictitious play, best responses, PSRO, CFR, MCCFR | a payoff of -Infinity     | diverged                     | 253b2b46a |
+| decomposition      | power and sparse PCA                              | constant data             | diverged after one component | 544ea1b9e |
+| vision             | slicAlgorithm                                     | a NaN or infinite pixel   | stopped early                | 33e089dba |
 
 The NUTS change is by reading: no input found reaches it.
 

@@ -244,9 +244,7 @@ export function gradNormLogger(
  * paramNormLogger({ every: 10 }).name // => 'paramNormLogger'
  * ```
  */
-export function paramNormLogger(
-  options: LoggerOptions = {},
-): Callback<`paramNorm/${string}`, ParamNormChannels> {
+export function paramNormLogger(options: LoggerOptions = {}): Callback<`paramNorm/${string}`, ParamNormChannels> {
   const every = options.every ?? 1
   return {
     name: 'paramNormLogger',
