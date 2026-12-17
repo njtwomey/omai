@@ -90,7 +90,7 @@ export const bayesianOnlineContract: Contract<BayesianOnlineState, BayesianOnlin
     description: '-log p(y_t | y_1..y_{t-1}): how unlikely the new target was under the belief before it',
     direction: 'lower',
   }),
-  'blr/predictive-std': scalar({ description: 'the standard deviation of the prediction of y_t, before seeing it' }),
+  'blr/predictive-std': scalar({ description: 'the standard deviation of y_t, noise included, before seeing it' }),
   'blr/observation': tensor({
     role: 'output',
     shape: ['basis functions + 1'],
@@ -230,7 +230,7 @@ const gaussianDensity = (
   return Math.exp(-0.5 * q) / (2 * Math.PI * Math.sqrt(det))
 }
 
-/** The query chain: the predictive mean at each row, what each feature adds to it and the spread around it. */
+/** The query chain: the predictive mean at each row, what each feature adds to it and the sd of a new target there. */
 function bayesianOnlineChain(p: BayesianOnlineParams): Chain<RegressorAnswers, StdPredictChannels> {
   const coef = p.intercept ? p.mean.slice(1) : p.mean
   return (x, step) => {

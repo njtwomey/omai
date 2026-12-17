@@ -34,7 +34,7 @@ Linear and generalised linear models as library pieces: the design matrix, the s
 - function `taskData`: Data of several tasks in one table. `src/lib/linear/multi-task-ridge.ts:86` `omai-engine/linear`
 
 - estimator `adaptiveLasso`: Adaptive lasso: lasso penalised by reciprocals of a first estimate. `src/lib/linear/adaptive-lasso.ts:134` `omai-engine/linear`
-- estimator `ardRegression`: Linear regression with a learnt precision per weight; irrelevant features are pruned. `src/lib/linear/ard.ts:430` `omai-engine/linear`
+- estimator `ardRegression`: Linear regression with a learnt precision per weight; irrelevant features are pruned. `src/lib/linear/ard.ts:431` `omai-engine/linear`
 - estimator `bayesianLogistic`: Logistic regression with a Gaussian prior, Laplace posterior and moderated predictive. `src/lib/linear/bayesian-logistic.ts:173` `omai-engine/linear`
 - estimator `bayesianOnlineLinear`: Online Bayesian linear regression. `src/lib/linear/bayesian-online.ts:273` `omai-engine/linear`
 - estimator `deming`: Deming regression with noise in both variables. `src/lib/linear/errors-in-variables.ts:152` `omai-engine/linear`
@@ -75,12 +75,12 @@ Linear and generalised linear models as library pieces: the design matrix, the s
 - estimator `zeroInflated`: Zero-inflated count regression. `src/lib/linear/zero-inflated.ts:924` `omai-engine/linear`
 
 - algorithm `ardAlgorithm`: Automatic relevance determination by evidence maximisation, one iteration per step. `src/lib/linear/ard.ts:215` `omai-engine/linear`
-- algorithm `bayesianLinearAlgorithm`: Bayesian linear regression, one batch at a time. `src/lib/linear/bayesian.ts:297` `omai-engine/linear`
+- algorithm `bayesianLinearAlgorithm`: Bayesian linear regression, one batch at a time. `src/lib/linear/bayesian.ts:301` `omai-engine/linear`
 - algorithm `countModelAlgorithm`: Zero-inflated or hurdle count regression, stepped. `src/lib/linear/zero-inflated.ts:559` `omai-engine/linear`
 - algorithm `irlsAlgorithm`: Iteratively reweighted least squares for GLMs. `src/lib/linear/solvers.ts:548` `omai-engine/linear`
 - algorithm `lmsAlgorithm`: Least median of squares. `src/lib/linear/lms.ts:189` `omai-engine/linear`
 - algorithm `ltsAlgorithm`: FAST-LTS least trimmed squares. `src/lib/linear/lts.ts:152` `omai-engine/linear`
-- algorithm `maximiseEvidenceAlgorithm`: Evidence maximisation for Bayesian linear regression. `src/lib/linear/bayesian.ts:446` `omai-engine/linear`
+- algorithm `maximiseEvidenceAlgorithm`: Evidence maximisation for Bayesian linear regression. `src/lib/linear/bayesian.ts:450` `omai-engine/linear`
 - algorithm `mixedAlgorithm`: Mixed-effects model by (restricted) maximum likelihood. `src/lib/linear/mixed.ts:447` `omai-engine/linear`
 - algorithm `mmAlgorithm`: MM robust regression. `src/lib/linear/mm.ts:581` `omai-engine/linear`
 - algorithm `robustLinearAlgorithm`: M-estimation by reweighting. `src/lib/linear/robust-m.ts:275` `omai-engine/linear`

@@ -518,7 +518,7 @@ export const BAYESIAN_ONLINE_FIT: ChannelTable<BayesianOnlineFitChannels> = {
   'blr/covariance': floats('the posterior covariance of the weights', 'weights', 'weights'),
   'blr/log-evidence': real('the log evidence of the targets so far', 'higher'),
   'blr/surprise': real('minus the log density of the new target under the belief before it', 'lower'),
-  'blr/predictive-std': real('the standard deviation of the prediction of the new target, before seeing it'),
+  'blr/predictive-std': real('the standard deviation of the new target, noise included, before seeing it'),
   'blr/observation': floats('the basis functions of the new point followed by its target', 'observation'),
 }
 
@@ -635,16 +635,19 @@ export const LINEAR_PREDICT: ChannelTable<LinearPredictChannels> = {
   'query/contributions': onceChannel(CONTRIBUTIONS, valueTypes.float64(['queries', 'features'])),
 }
 
-/** {@link LinearPredictChannels} with the spread of the prediction. */
+/** {@link LinearPredictChannels} with the spread of a new target. */
 export interface StdPredictChannels extends LinearPredictChannels {
-  /** The predictive standard deviation of each query `[queries]`, what `predictStd` returns. */
+  /**
+   * The standard deviation of a new target at each query `[queries]`, what `predictStd` returns: the noise of a new row
+   * and the uncertainty of the weights, so never below the noise. It is not the standard error of the mean alone.
+   */
   readonly 'query/std': Tensor<'float64'>
 }
 
 /** The predict channels of the Bayesian regressions. */
 export const STD_PREDICT: ChannelTable<StdPredictChannels> = {
   ...LINEAR_PREDICT,
-  'query/std': onceChannel('the predictive standard deviation', valueTypes.float64(['queries'])),
+  'query/std': onceChannel('the standard deviation of a new target, noise included', valueTypes.float64(['queries'])),
 }
 
 /** {@link LinearPredictChannels} of a censored regression. */

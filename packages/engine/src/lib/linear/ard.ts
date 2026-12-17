@@ -356,7 +356,7 @@ export function ardCoefficients(state: ArdState, design: Design, fitIntercept: b
   }
 }
 
-/** The predictive standard deviation of each row: the weights' uncertainty and the noise. */
+/** The standard deviation of a new target at each row: the weights' uncertainty and the noise. */
 function ardStd(p: ArdPosterior, m: MatrixView): Float64Array {
   const cols = p.keep.flatMap((k, j) => (k ? [j] : []))
   const out = new Float64Array(m.n)
@@ -390,7 +390,7 @@ export interface ArdHyper {
 export interface ArdVerbs {
   readonly nFeaturesIn: number
   readonly predict: (x: TensorLike) => Tensor
-  /** The standard deviation of the posterior predictive distribution of each row: `sqrt(1 / alpha + x S x^T)` over the kept weights. */
+  /** The standard deviation of a new target at each row, noise included: `sqrt(1 / alpha + x S x^T)` over the kept weights. */
   readonly predictStd: (x: TensorLike) => Tensor
   /** One importance per feature: the absolute weight. */
   readonly featureImportances: number[]
@@ -412,7 +412,8 @@ const ARD_DEFAULTS: ArdHyper = {
  * Bayesian linear regression with automatic relevance determination (`sklearn.linear_model.ARDRegression`) on the
  * iterative base: weights with a precision each, learnt by maximising the evidence, so features that do not help are
  * pruned (`params.keep`, `params.lambda`). It runs scikit-learn's updates, so the fit matches it; `predictStd` is the
- * posterior predictive standard deviation (`predict(X, return_std=True)`). A session adds one iteration per step.
+ * standard deviation of a new target, noise included (`predict(X, return_std=True)`). A session adds one iteration per
+ * step.
  *
  * @param hyper - The hyperpriors `alpha1`, `alpha2`, `lambda1`, `lambda2`, `thresholdLambda`, `tol`, `maxIter`, `fitIntercept`.
  * @returns The estimator.
