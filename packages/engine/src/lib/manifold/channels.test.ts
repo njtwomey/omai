@@ -6,7 +6,27 @@ import { describe, expect, it } from 'vitest'
 import { type ChannelRow, describeChannels } from '../../testing/channels.ts'
 import { indexedMethods } from '../../testing/observables.ts'
 import { key, normal } from '../random/index.ts'
-import { type Tensor, toArray, toFlat } from '../tensor/index.ts'
+import {
+  arange,
+  div,
+  equal,
+  exp,
+  expandDims,
+  greater,
+  log,
+  min,
+  mul,
+  neg,
+  softmax,
+  sqrt,
+  square,
+  sub,
+  sum,
+  type Tensor,
+  toArray,
+  toFlat,
+  where,
+} from '../tensor/index.ts'
 import * as manifold from './index.ts'
 
 const x = toArray(normal(key(1), [24, 3])) as number[][]
@@ -66,5 +86,35 @@ describe('what places a new row', () => {
     const distances = toArray(q.observed['query/distances'] as Tensor) as number[][]
     expect(toFlat(q.predicted)).toEqual(distances.map((r) => r.indexOf(Math.min(...r))))
     expect(toArray(q.transformed)).toEqual(toFlat(q.predicted).map((u) => [Math.floor(u / 3), u % 3]))
+  })
+})
+
+describe('the scales of a neighbour graph', () => {
+  // The squared distances between the rows, and each row's from itself set aside.
+  const squared = sum(square(sub(expandDims(x, 1), expandDims(x, 0))), 2)
+  const own = equal(expandDims(arange(x.length), 1), arange(x.length))
+
+  it('give every row of t-SNE the perplexity asked for', () => {
+    const fitted = manifold.tsne
+      .with({ perplexity: 5, maxIter: 50, exaggerationIter: 10 })
+      .withObservables({ fit: { 'solver/bandwidth': true } })
+      .fit({ x })
+    const sigma = fitted.observed['solver/bandwidth']
+    const logits = where(own, -1e30, neg(mul(squared, expandDims(div(1, mul(square(sigma), 2)), 1))))
+    const p = softmax(logits, 1)
+    const entropy = neg(sum(where(greater(p, 0), mul(p, log(p)), 0), 1))
+    for (const v of toFlat(exp(entropy)) as number[]) expect(v).toBeCloseTo(5, 3)
+  })
+
+  it('are those of the fuzzy simplicial set for UMAP, rho the nearest neighbour', () => {
+    const fitted = manifold.umap
+      .with({ nNeighbors: 6, nEpochs: 10 })
+      .withObservables({ fit: { 'solver/sigma': true, 'solver/rho': true } })
+      .fit({ x })
+    const set = manifold.fuzzySimplicialSet(x, 6)
+    expect(toFlat(fitted.observed['solver/sigma'])).toEqual(set.sigmas)
+    const nearest = toFlat(sqrt(min(where(own, 1e30, squared), 1))) as number[]
+    for (const [i, v] of (toFlat(fitted.observed['solver/rho']) as number[]).entries())
+      expect(v).toBeCloseTo(nearest[i] as number, 10)
   })
 })

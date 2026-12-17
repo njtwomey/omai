@@ -9,6 +9,7 @@ import { indexedMethods } from '../../testing/observables.ts'
 import type { LearnData } from '../learn/index.ts'
 import { key, normal } from '../random/index.ts'
 import { add, arange, mod, mul, stack, type Tensor, toArray, toFlat } from '../tensor/index.ts'
+import type { Stepped } from '../trace/index.ts'
 import * as cluster from './index.ts'
 
 // Twenty-four points in three blobs: row i lies near the blob i mod 3.
@@ -112,5 +113,43 @@ describe('what lies behind a label', () => {
     const q = fitted.query(queries)
     for (const r of toArray(q.proba) as number[][]) expect(r.reduce((a, v) => a + v, 0)).toBeCloseTo(1, 12)
     expect(best(q.proba, -1)).toEqual(toFlat(q.predicted))
+  })
+})
+
+describe('the states a clustering fit used to drop', () => {
+  const lastOf = (series: Stepped<readonly Tensor[]>): number[] => toFlat(series.values.at(-1) as Tensor) as number[]
+
+  it('says which rows of a line are core, border and neither', () => {
+    // Within 1.1 and counting themselves, the middle two of four points have three rows: the ends border them.
+    const line = { x: [[0], [1], [2], [3], [10]] }
+    const fitted = cluster.dbscan
+      .with({ eps: 1.1, minSamples: 3 })
+      .withObservables({ fit: { 'solver/roles': true } })
+      .fit(line)
+    expect(lastOf(fitted.observed['solver/roles'])).toEqual([1, 2, 2, 1, 0])
+    expect(fitted.params.roles).toEqual(['border', 'core', 'core', 'border', 'noise'])
+  })
+
+  it('writes the core distances of OPTICS once, those of the fit', () => {
+    const line = { x: [[0], [1], [3], [7]] }
+    const fitted = cluster.optics
+      .with({ minSamples: 2, maxEps: 3 })
+      .withObservables({ fit: { 'solver/coreDistances': true } })
+      .fit(line)
+    // The nearest other row, and none within 3 for the last one.
+    expect(toFlat(fitted.observed['solver/coreDistances'])).toEqual([1, 1, 2, -1])
+    expect(fitted.params.coreDistances).toEqual([1, 1, 2, -1])
+  })
+
+  it('gives the messages whose diagonals name the exemplars of affinity propagation', () => {
+    const fitted = cluster.affinityPropagation
+      .withObservables({ fit: { 'solver/responsibility': true, 'solver/availability': true } })
+      .fit(points)
+    const r = lastOf(fitted.observed['solver/responsibility'])
+    const a = lastOf(fitted.observed['solver/availability'])
+    const n = x.length
+    const chosen = x.flatMap((_, k) => ((r[k * n + k] as number) + (a[k * n + k] as number) > 0 ? [k] : []))
+    // The fit then takes the best member of each cluster: one of the chosen rows per cluster of the fit.
+    expect(chosen.map((k) => fitted.params.labels[k]).sort()).toEqual(fitted.params.exemplarIndices.map((_, j) => j))
   })
 })

@@ -25,7 +25,7 @@ export const exemptions: ObservableExemptions = {
     ['fuzzyCMeans', 1, 0, 2, 1],
     ['kMedoids', 2, 0, 2, 1],
     ['dbscan', 0, 0, 1, 1],
-    ['optics', 0, 0, 2, 1],
+    ['optics', 0, 0, 3, 1],
     ['hdbscanEstimator', 0, 0, 2, 1],
     ['hdbscanClustering', 0, 0, 2, 1],
     ['meanShift', 1, 0, 1, 1],

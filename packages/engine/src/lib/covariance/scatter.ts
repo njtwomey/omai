@@ -28,6 +28,7 @@ import {
   mul,
   norm,
   reshape,
+  segmentSum,
   sliceAxis,
   sort,
   sub,
@@ -150,8 +151,8 @@ interface Loop {
   readonly span?: Span
 }
 
-/** What an estimator hears of each iteration. */
-type OnStep = (iteration: number, change: number, scatter: Value) => void
+/** What an estimator hears of each iteration; the rows' weights are computed only when it asks. */
+type OnStep = (iteration: number, change: number, scatter: Value, weights: () => Value) => void
 
 /** The run that records the iterations, when a tracer or a parent run is given. */
 function scatterRun(o: Loop): RunHandle | undefined {
@@ -200,6 +201,8 @@ const sumOf = (v: Value): number => item(sum(v))
 type ScatterState = {
   readonly v: Value
   readonly mu: Value
+  /** The indices, among all the rows, of those the scatter is taken over. */
+  readonly kept: readonly number[]
   /** The rows the scatter is taken over (those away from the location) and the same about the location. */
   readonly rows: Value
   readonly z: Value
@@ -227,7 +230,24 @@ function startScatter(x: Value, n: number, p: number, o: Loop): ScatterState {
   }
   const v: Value = o.tracePinned ? eye(p) : div(matmul(transpose(z), z), away.length)
   const { inverse, logDet } = invert(o.who, v, p)
-  return { v, mu, rows, z, inverse, logDet, iterations: 0, change: Number.POSITIVE_INFINITY, converged: false }
+  return {
+    v,
+    mu,
+    kept: away,
+    rows,
+    z,
+    inverse,
+    logDet,
+    iterations: 0,
+    change: Number.POSITIVE_INFINITY,
+    converged: false,
+  }
+}
+
+// The weight of every row under the scatter of a state (0 for a row left out at the location).
+function rowWeights(s: ScatterState, n: number, o: Loop): Value {
+  const d2 = toFlat(sum(mul(matmul(s.z, s.inverse), s.z), 1))
+  return segmentSum(fromStorage(Float64Array.from(d2, o.weight), [s.kept.length], 'float64'), [...s.kept], n)
 }
 
 // One iteration of the fixed point.
@@ -246,7 +266,9 @@ function advanceScatter(s: ScatterState, p: number, o: Loop): ScatterState {
   }
   const change = item(max(abs(sub(next, s.v)))) / item(max(abs(next)))
   const { inverse, logDet } = invert(o.who, next, p)
-  return { v: next, mu, rows, z, inverse, logDet, iterations: s.iterations + 1, change, converged: change < o.tol }
+  const { kept } = s
+  const converged = change < o.tol
+  return { v: next, mu, kept, rows, z, inverse, logDet, iterations: s.iterations + 1, change, converged }
 }
 
 // The result of a state: the scatter there, with the squared distances under it.
@@ -269,7 +291,8 @@ function iterate(x: Value, n: number, p: number, o: Loop, run: RunHandle | undef
     s = span('step', () => advanceScatter(s, p, o))
     run?.metric(s.iterations, 'change', s.change)
     run?.tensor(s.iterations, 'scatter', 'param', s.v, [p, p])
-    o.onStep?.(s.iterations, s.change, s.v)
+    const reached = s
+    o.onStep?.(s.iterations, s.change, s.v, () => rowWeights(reached, n, o))
   }
   return scatterFit(s)
 }
@@ -496,10 +519,11 @@ function scatterEstimator<H extends object>(
           name,
           solvePrepared(
             prepare(data.x, h, traceTarget(options)),
-            (iteration, change, scatter) => {
+            (iteration, change, scatter, weights) => {
               const at = report.at(iteration)
               at('solver/change', () => change)
               at('solver/scatter', () => scatter as Tensor<'float64'>)
+              at('solver/weights', () => weights() as Tensor<'float64'>)
             },
             report.span,
           ),
@@ -526,7 +550,10 @@ function scatterEstimator<H extends object>(
                   : undefined,
           },
           params: (s) => scatterParams(name, result(scatterFit(s))),
-          observe: (s) => (s.iterations === 0 ? {} : { 'solver/change': s.change, 'solver/scatter': s.v }),
+          observe: (s) =>
+            s.iterations === 0
+              ? {}
+              : { 'solver/change': s.change, 'solver/scatter': s.v, 'solver/weights': rowWeights(s, n, o) },
           maxSteps: o.maxIter,
         }
       },

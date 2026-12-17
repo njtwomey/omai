@@ -17,14 +17,25 @@ import {
 } from '../distances/index.ts'
 import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  asTensor,
+  cast,
+  fromStorage,
+  greaterEqual,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  where,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
   type Contract,
   type CountSteps,
   channels,
+  channelWriter,
   defineContract,
+  derived,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
@@ -232,6 +243,14 @@ export const dbscan: ReferenceClusterer<DbscanHyper, DbscanState, DbscanParams, 
         minSamples: int(1, 50, { default: h.minSamples, label: 'core threshold' }),
       }),
     algorithm: (data, h) => dbscanAlgorithm(data.x, { eps: h.eps, minSamples: h.minSamples, metric: h.metric }),
+    // A reading of the state, so the algorithm's own tape is as it was.
+    contract: () =>
+      defineContract({
+        'solver/roles': derived<DbscanState>({
+          description: 'each row so far: 2 core, 1 border, 0 in no cluster and not core',
+          compute: (s) => cast(where(asTensor(s.core), 2, where(greaterEqual(asTensor(s.labels), 0), 1, 0)), 'int32'),
+        }),
+      }) as unknown as Contract<DbscanState, never>,
     maxSteps: (_, data) => matrixView(data.x, 'dbscan').n + 1,
     params: (s, data, h) => {
       const m = matrixView(data.x, 'dbscan')
@@ -544,12 +563,27 @@ export const optics: ReferenceClusterer<OpticsHyper, OpticsState, OpticsParams, 
         minSamples: int(2, 50, { default: h.minSamples, label: 'core threshold' }),
         eps: real(0.01, 5, { log: true, default: h.eps, label: 'extraction radius' }),
       }),
-    algorithm: (data, h) =>
-      opticsAlgorithm(data.x, {
+    algorithm: (data, h) => {
+      const algorithm = opticsAlgorithm(data.x, {
         minSamples: h.minSamples,
         metric: h.metric,
         ...(h.maxEps === null ? {} : { maxEps: h.maxEps }),
-      }),
+      })
+      const maxEps = h.maxEps ?? Number.POSITIVE_INFINITY
+      const distances = () => distanceMatrix(data.x, h.metric)
+      return {
+        ...algorithm,
+        // The core distances do not change as the ordering grows: written once, as the run ends.
+        conclude: (_s, ctx) =>
+          channelWriter(ctx, OPTICS_FIT)(
+            'solver/coreDistances',
+            () =>
+              asTensor(
+                coreDistancesFor(data.x, h.metric, undefined, h.minSamples, maxEps, distances).map(finiteOr),
+              ) as Tensor<'float64'>,
+          ),
+      }
+    },
     maxSteps: (_, data) => matrixView(data.x, 'optics').n,
     params: (s, data, h) => {
       const m = matrixView(data.x, 'optics')
