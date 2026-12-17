@@ -579,6 +579,13 @@ export const cases: readonly ObservableCase[] = [
   }),
   estimatorCase('byol', () => Learn.byol({ code: 3, hidden: [4], projection: 2, epochs: 6 }), binary, { steps: 6 }),
   estimatorCase(
+    'semiSupervisedClassifier',
+    () => Learn.semiSupervisedClassifier({ hidden: [4], steps: 6, batchSize: 8 }),
+    // Four labelled rows of each class, the rest without.
+    { x: xBin, y: where(greater(arange(N), 7), -1, yBin) },
+    { steps: 6, skip: noStop('a fixed number of steps: nothing is tested') },
+  ),
+  estimatorCase(
     'gcnClassifier',
     () => Learn.gcnClassifier({ hidden: 3, steps: 4 }),
     { x: joined, y: [0, -1, -1, -1, -1, -1, -1, 1] },

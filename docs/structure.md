@@ -4839,6 +4839,11 @@ modAL for active learning, diffprivlib and opacus for privacy
   (predictor, stopped gradient, a moving-average target in the buffers; `momentum: 0` is SimSiam), with `transform`,
   `project` and `views`. Collapse is watched through `ssl/spread`, `ssl/effectiveRank`, `ssl/alignment`,
   `ssl/uniformity`, `ssl/knnAccuracy` and `byol/targetGap`.
+- `semi-supervised-network.ts`: `semiSupervisedClassifier`, a network over rows whose targets are partly `-1`, on the
+  iterative base: cross-entropy on the labelled rows plus a ramped term on the unlabelled ones from the table
+  `semiSupervisedMethods` (supervised baseline, pseudo-labels, entropy minimisation, Pi-model, mean teacher, VAT,
+  FixMatch). Channels `semi/...` (losses, weight, share used, confidence, teacher agreement, class shares,
+  probabilities of unlabelled rows) show confirmation bias.
 - `views.ts`: `viewMakers`, the table of what two views of a row are: `tabular` (entries swapped for values the same
   column takes elsewhere, after SCARF) and `image` (small rotations, shifts and shears, noise and brightness).
 - `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix with a few nodes

@@ -271,6 +271,12 @@ const ROWS: readonly ChannelRow[] = [
     },
   ),
   row(
+    'semiSupervisedClassifier',
+    () => learn.semiSupervisedClassifier({ hidden: [3], steps: 3, batchSize: 4 }),
+    { x: classes.x, y: (classes.y as number[]).map((c, i) => (i % 2 === 0 ? c : -1)) },
+    { queries: classes.x as number[][], answers: { predicted: 'predict', proba: 'predictProba' } },
+  ),
+  row(
     'gcnClassifier',
     () => learn.gcnClassifier({ hidden: 3, steps: 3 }),
     { x: joined, y: [0, -1, -1, -1, -1, -1, -1, 1] },
