@@ -134,8 +134,9 @@ export interface KrylovResult {
   readonly converged: boolean
   /**
    * How the solve ended: `converged`, `completed` (the iteration cap), `diverged` (a non-finite residual) or `failed`
-   * (GMRES and MINRES: the Krylov space stopped growing before the tolerance was met, as for a singular system that
-   * has no solution; `x` is then the best iterate found and `residualNorm` its true residual).
+   * (the method cannot continue above the tolerance: the Krylov space of GMRES or MINRES stopped growing, as for a
+   * singular system that has no solution, or BiCGSTAB broke down; `x` is then the last or best iterate found and
+   * `residualNorm` its residual).
    */
   readonly status: RunStatus
   readonly residualNorm: number
@@ -171,11 +172,10 @@ const schemaOf = (n: number): TraceSchema =>
 
 /** Why a solve ended short of its tolerance, where the run's own words for the budget do not apply. */
 const reasonOf = (s: KrylovState, _t: number, status: RunStatus): string | undefined => {
-  if (status === 'diverged')
-    return (s.internal as { breakdown?: boolean }).breakdown === true
-      ? 'breakdown: the residual is orthogonal to the shadow residual'
-      : 'the residual is not finite'
-  return status === 'failed' ? 'the Krylov space stopped growing above the tolerance' : undefined
+  if (status === 'diverged') return 'the residual is not finite'
+  if (status !== 'failed') return undefined
+  const { breakdown } = s.internal as { breakdown?: string }
+  return breakdown === undefined ? 'the Krylov space stopped growing above the tolerance' : `breakdown: ${breakdown}`
 }
 
 function setup(name: string, a: CsrMatrix | TensorLike | LinearOperator, b: TensorLike, options: KrylovOptions) {
@@ -351,12 +351,16 @@ export function bicgstabAlgorithm(
         omega: number
       }
       const rho = dot(st.rhat, st.r)
-      if (rho === 0) return keepHistory(s, Number.NaN, { ...st, breakdown: true })
+      // A breakdown is a zero where the recurrence divides: there is no next direction. The iterate so far is kept.
+      const broken = (breakdown: string): KrylovState => keepHistory(s, s.residualNorm, { ...st, breakdown })
+      if (rho === 0) return broken('the residual is orthogonal to the shadow residual')
       const beta = (rho / st.rho) * (st.alpha / st.omega)
       const p = st.r.map((ri, i) => ri + beta * ((st.p[i] ?? 0) - st.omega * (st.v[i] ?? 0)))
       const phat = precondition(p)
       const v = apply(phat)
-      const alpha = rho / dot(st.rhat, v)
+      const along = dot(st.rhat, v)
+      if (along === 0) return broken('the search direction has no image along the shadow residual')
+      const alpha = rho / along
       const sv = daxpy(-alpha, v, st.r)
       let x = daxpy(alpha, phat, s.x)
       if (norm(sv) <= tol) {
@@ -365,13 +369,20 @@ export function bicgstabAlgorithm(
       }
       const shat = precondition(sv)
       const t = apply(shat)
-      const omega = dot(t, sv) / dot(t, t)
+      const ts = dot(t, sv)
+      // The second half of the step has nothing to add: the first half stands, and the next direction would divide by zero.
+      if (ts === 0) return stateOf(x, norm(sv), s, { ...st, r: sv, p, v, rho, alpha, breakdown: 'omega is zero' })
+      const omega = ts / dot(t, t)
       x = daxpy(omega, shat, x)
       const r = daxpy(-omega, t, sv)
       const rn = norm(r)
       return stateOf(x, rn, s, { r, rhat: st.rhat, p, v, rho, alpha, omega })
     },
-    done: (s) => (s.residualNorm <= tol ? 'converged' : Number.isFinite(s.residualNorm) ? undefined : 'diverged'),
+    done: (s) => {
+      if (s.residualNorm <= tol) return 'converged'
+      if (!Number.isFinite(s.residualNorm)) return 'diverged'
+      return (s.internal as { breakdown?: string }).breakdown === undefined ? undefined : 'failed'
+    },
     reason: reasonOf,
     observe,
   }
