@@ -3,9 +3,9 @@ omai-engine/anomaly	125	d15972b487da
 omai-engine/autodiff	62	03028cbffb14
 omai-engine/base	90	90f1463a1b18
 omai-engine/causal	153	6bcb71cf8550
-omai-engine/cluster	270	8a5556cd872f
+omai-engine/cluster	270	9f4f09452770
 omai-engine/context	11	172aca3d0e69
-omai-engine/covariance	235	671b4f50cefe
+omai-engine/covariance	235	82f9df9b7c1a
 omai-engine/data	255	4dcc46ba7b8b
 omai-engine/datasets	384	0fdfcb3508ce
 omai-engine/datasets/outlines	14	320562518bb3
@@ -21,10 +21,10 @@ omai-engine/dynamics/celestial	101	0c68905ed509
 omai-engine/dynamics/control	137	35454d085d1d
 omai-engine/dynamics/filtering	153	c65755933a37
 omai-engine/dynamics/fractals	72	15f17582065d
-omai-engine/dynamics/ode	202	a3869395787b
+omai-engine/dynamics/ode	202	eb2f4e17df1c
 omai-engine/dynamics/pde	154	24809d9cca04
 omai-engine/embedding	78	af4f243e7d4d
-omai-engine/ensembles	200	97aad5ced190
+omai-engine/ensembles	200	824614cec9e3
 omai-engine/environments	277	587078ebd86f
 omai-engine/explain	454	62766c3cf9bb
 omai-engine/exposition	318	b526e4d26117
@@ -44,10 +44,10 @@ omai-engine/learn/model-selection	186	73b4c217bc17
 omai-engine/learn/preprocessing	178	7a099ebea400
 omai-engine/linear	576	46a11c5b1938
 omai-engine/logic	504	21da2ca3641d
-omai-engine/logic/ilp	81	e1bae8a9ec52
+omai-engine/logic/ilp	81	8cf5d83350a3
 omai-engine/losses	220	5feb051d7a19
 omai-engine/manifold	119	51352d0522c1
-omai-engine/message-passing	443	51905ab3d7af
+omai-engine/message-passing	443	0df04e16723b
 omai-engine/metrics	351	6724ce0d0514
 omai-engine/mixture	57	18447f416f26
 omai-engine/nn	1135	3ab7ffd68bfe
@@ -63,7 +63,7 @@ omai-engine/numerics/linalg	186	697426470acc
 omai-engine/numerics/polynomial	31	6b24d8692a9b
 omai-engine/numerics/quadrature	40	62fd58cfcd3d
 omai-engine/numerics/roots	66	e37b200249c5
-omai-engine/numerics/sparse	95	ad9a50cee6da
+omai-engine/numerics/sparse	95	68f5a2015937
 omai-engine/numerics/spatial	63	caf4722678b4
 omai-engine/numerics/special	81	07a615ede25e
 omai-engine/optim	1050	10178c9f639b
@@ -72,7 +72,7 @@ omai-engine/pgm	679	2db3aede5e44
 omai-engine/pgm/causal	68	865bbaa7b9af
 omai-engine/pgm/learning	149	f3fe6ff424a0
 omai-engine/problems	55	af621d373b9a
-omai-engine/probprog	616	fc8ecd1de4d8
+omai-engine/probprog	616	332a9006ebbc
 omai-engine/probprog/ep	68	4583b6f84f42
 omai-engine/probprog/inference	213	962ceb7857a0
 omai-engine/probprog/methods	99	8fec94cf10a1
@@ -98,7 +98,7 @@ omai-engine/stats/smoothing	45	2f2ffeb56546
 omai-engine/stats/tests	179	3cbc953a3495
 omai-engine/stochastic	496	087b62a35939
 omai-engine/survival	125	e2d8cda8afe8
-omai-engine/svm	62	1d97f8af55d9
+omai-engine/svm	62	024e89e85fd0
 omai-engine/symbolic	171	ea1b7caa7ab7
 omai-engine/systems	127	9bc3b5832b7d
 omai-engine/tensor	263	cbfc4a8636d0
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	24909	c6cbe2dbd522
+total	24909	6ace48b1ada8

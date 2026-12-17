@@ -2,14 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { DISCRETE, MODELS } from '../../testing/probprog.ts'
 import { gamma, normal, poisson } from '../dists/index.ts'
 import { key, normal as normalDraws } from '../random/index.ts'
-import { add, exp, item, mul, take, tensor, toFlat, type Value } from '../tensor/index.ts'
+import { add, exp, full, item, mul, take, tensor, toFlat, type Value } from '../tensor/index.ts'
 import { policies, recorder } from '../trace/index.ts'
 import {
   conjugateInference,
   definePosterior,
+  deterministic,
   enumerationEngine,
   explainPlan,
   factor,
+  importanceInference,
   infer,
   logLikelihood,
   type Model,
@@ -179,5 +181,19 @@ describe('predictives and criticism', () => {
     })
     expect(post.summary().map((r) => [r.name, r.mean, r.sd])).toEqual([['x', 1, 2]])
     expect(() => post.mean('label')).toThrow(/no draws of label/)
+  })
+})
+
+describe('sites with more values than a call takes as arguments (about 120 000)', () => {
+  const n = 150_000
+  const long = (): void => {
+    const m = sample('m', normal(0, 1))
+    deterministic('d', mul(full([n], 1), m))
+  }
+
+  it('are stacked by priorPredictive and by importance sampling', () => {
+    expect(priorPredictive(long, undefined, { key: key(0), numSamples: 2 })['d']?.shape).toEqual([2, n])
+    const post = importanceInference(long, undefined, { key: key(0), numSamples: 2 })
+    expect(toFlat(post.mean('d'))).toHaveLength(n)
   })
 })

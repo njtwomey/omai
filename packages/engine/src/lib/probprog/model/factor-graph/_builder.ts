@@ -36,6 +36,15 @@ export function vagueMessage(size: number, index: number, variance?: number): nu
   )
 }
 
+/**
+ * Puts `items` in place of what `target` holds, keeping the array. One `push` at a time: a list spread into a call
+ * overflows the call stack at about 120 000 items.
+ */
+export function refill<T>(target: T[], items: readonly T[]): void {
+  target.length = 0
+  for (const item of items) target.push(item)
+}
+
 /** A factor the compiler adds: the engine's `FactorSpec` with the operator named by `OperatorName`, so a typo or a rename fails `tsc`. */
 export type CompilerFactor = Omit<FactorSpec, 'operator'> & { readonly operator: OperatorName }
 
@@ -228,9 +237,18 @@ export class GraphBuilder {
       const dead = this.factors.filter((f) => f.operator === 'apply' && !used.has(f.args[0] as string))
       if (dead.length === 0) return
       const gone = new Set(dead.map((f) => f.args[0] as string))
-      this.factors.splice(0, this.factors.length, ...this.factors.filter((f) => !dead.includes(f)))
-      this.variables.splice(0, this.variables.length, ...this.variables.filter((v) => !gone.has(v.name)))
-      this.auxiliary.splice(0, this.auxiliary.length, ...this.auxiliary.filter((n) => !gone.has(n)))
+      refill(
+        this.factors,
+        this.factors.filter((f) => !dead.includes(f)),
+      )
+      refill(
+        this.variables,
+        this.variables.filter((v) => !gone.has(v.name)),
+      )
+      refill(
+        this.auxiliary,
+        this.auxiliary.filter((n) => !gone.has(n)),
+      )
     }
   }
 

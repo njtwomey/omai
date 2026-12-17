@@ -770,7 +770,7 @@ function proverMachine(
         const keep = (o: ProofStep): boolean => o === given || subsumes(c, o.clause, { strict: true }) === null
         const usable = s.usable.filter(keep)
         s.usable.length = 0
-        s.usable.push(...usable)
+        for (const v of usable) s.usable.push(v)
         s.sos = s.sos.filter(keep)
         s.subsumed += before - (s.usable.length + s.sos.length)
         s.sos.push(step)

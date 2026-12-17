@@ -6,7 +6,7 @@
  * @index module The vector message families: multivariate Gaussian, discrete, Dirichlet.
  */
 
-import { type Json, logSumExpOf } from '../../base/index.ts'
+import { type Json, logSumExpOf, maxOf } from '../../base/index.ts'
 import { dgemv } from '../../numerics/linalg/index.ts'
 import { add, diagonal, outer, reshape, toArray, toFlat } from '../../tensor/index.ts'
 import { spd } from '../numerics/_dense.ts'
@@ -156,7 +156,7 @@ export function discrete(k: number): Family {
     size: k,
     normalise: normalised,
     isProper: (eta) =>
-      eta.every((v) => !Number.isNaN(v) && v < Number.POSITIVE_INFINITY) && Math.max(...eta) > Number.NEGATIVE_INFINITY,
+      eta.every((v) => !Number.isNaN(v) && v < Number.POSITIVE_INFINITY) && maxOf(eta) > Number.NEGATIVE_INFINITY,
     moments: discreteProbs,
     fromMoments: (m) => discreteEta(m),
     logPartition: (eta) => logSumExpOf(eta),
@@ -164,9 +164,9 @@ export function discrete(k: number): Family {
     change: (a, b) => {
       const pa = discreteProbs(a)
       const pb = discreteProbs(b)
-      return Math.max(...pa.map((v, i) => Math.abs((pb[i] ?? 0) - v)))
+      return maxOf(pa.map((v, i) => Math.abs((pb[i] ?? 0) - v)))
     },
-    summary: (eta) => (Math.max(...eta) > Number.NEGATIVE_INFINITY ? { probs: discreteProbs(eta) } : { probs: [] }),
+    summary: (eta) => (maxOf(eta) > Number.NEGATIVE_INFINITY ? { probs: discreteProbs(eta) } : { probs: [] }),
     logProbs: (eta) => normalised(eta),
     fromLogProbs: (lp) => normalised(lp),
   })
@@ -208,7 +208,7 @@ export function dirichlet(k: number): Family {
     change: (a, b) => {
       const pa = shapes(a)
       const pb = shapes(b)
-      return Math.max(...pa.map((v, i) => Math.abs(Math.log((pb[i] ?? 1) / v))))
+      return maxOf(pa.map((v, i) => Math.abs(Math.log((pb[i] ?? 1) / v))))
     },
     summary: (eta) => {
       const a = shapes(eta)

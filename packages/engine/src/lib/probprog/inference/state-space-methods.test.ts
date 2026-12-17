@@ -72,6 +72,16 @@ describe('the state-space filter method on a linear-Gaussian model', () => {
     expect(partial?.diagnostics['step']).toBe(4)
   })
 
+  it('gives the posterior the status of the session, also when no particle can explain an observation', () => {
+    const ended = (z: number[][]) => {
+      const m = stateSpaceFilterMethod(model, z)
+      const s = session(m, { steps: 20, mode: 'eager', config: { particles: 100 } })
+      return [s.status, m.posterior?.(s.state, s.config).status]
+    }
+    expect(ended(Z)).toEqual(['completed', 'completed'])
+    expect(ended([...Z.slice(0, 2), [1e200]])).toEqual(['diverged', 'diverged'])
+  })
+
   it('resumes from a serialised state, snapshots on the cadence of a clock and cancels between steps', () => {
     const config = { particles: 60, proposal: 'guided' as const }
     expectResumeEqual(method, { config, steps: 10, at: 4 })

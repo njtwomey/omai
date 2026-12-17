@@ -24,7 +24,7 @@ Part of [message-passing](../message-passing.md).
 - structure `FactorOperator`: A factor operator: the message to each argument of a factor. `src/lib/message-passing/core/types.ts:271` `omai-engine/message-passing`
 - structure `Family`: A message family: natural parameters, moments, quotient, KL. `src/lib/message-passing/core/types.ts:80` `omai-engine/message-passing`
 - structure `ImproperMessageError`: The error of a numerical failure the engine repairs (an improper message), not of a misconfiguration. `src/lib/message-passing/core/errors.ts:20` `omai-engine/message-passing`
-- structure `ParameterError`: The error of a misconfigured graph or setting, never swallowed by the engine. `src/lib/message-passing/core/errors.ts:38` `omai-engine/message-passing`
+- structure `ParameterError`: The error of a misconfigured graph or setting, never swallowed by the engine. `src/lib/message-passing/core/errors.ts:41` `omai-engine/message-passing`
 - structure `bernoulli`: The Bernoulli message family: the logit of the probability of true. `src/lib/message-passing/core/families.ts:369` `omai-engine/message-passing`
 - structure `beta`: The beta message family on (0, 1). `src/lib/message-passing/core/families.ts:303` `omai-engine/message-passing`
 - structure `gamma`: The gamma message family on a positive variable. `src/lib/message-passing/core/families.ts:211` `omai-engine/message-passing`

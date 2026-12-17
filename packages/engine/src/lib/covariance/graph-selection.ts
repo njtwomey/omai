@@ -119,6 +119,10 @@ export interface PenaltySelectionState {
   readonly cursor: number
   /** The penalties evaluated so far, in the order of evaluation. */
   readonly entries: PenaltyEntry[]
+  /** The penalties left out because the graphical lasso could not be fitted at them (or gave no finite criterion). */
+  readonly left: number[]
+  /** Whether the penalty of the last step was one of those, so the step has nothing to report. */
+  readonly missed: boolean
   /** The covariance each fit unit ended its last penalty with (the warm start of the next); unit 0 is the full data. */
   readonly warm: (number[][] | null)[]
   /** The training and test rows of each fold (`'cv'`). */
@@ -252,19 +256,24 @@ function pick(
   return { criterion, best }
 }
 
-/** The next grid of a refinement of `'cv'`, by scikit-learn's rules around the best penalty. */
-function refinedGrid(path: readonly PenaltyEntry[], best: number, count: number): number[] {
+/**
+ * The next grid of a refinement of `'cv'`, by scikit-learn's rules around the best penalty. `left` are the penalties that
+ * could not be fitted: beside the best one they bound the search, as scikit-learn's non-finite scores do.
+ */
+function refinedGrid(path: readonly PenaltyEntry[], best: number, count: number, left: readonly number[]): number[] {
   const alpha = (i: number): number => path[i]?.alpha ?? 0
   let finite = 0
-  for (const [i, e] of path.entries()) {
-    const c = e.criterion
-    if (Number.isFinite(c) && c < 0.1 / Number.EPSILON) finite = i
-  }
+  for (const [i, e] of path.entries()) if (e.criterion < 0.1 / Number.EPSILON) finite = i
+  // The largest penalty below the best one that could not be fitted, when no fitted penalty lies between them.
+  const unfit = left.reduce((top, a) => (a < alpha(best) && a > alpha(best + 1) ? Math.max(top, a) : top), 0)
   let high: number
   let low: number
-  if (best === 0) {
+  if (unfit > 0) {
+    high = best === 0 ? alpha(0) : alpha(best)
+    low = unfit
+  } else if (best === 0) {
     high = alpha(0)
-    low = alpha(1)
+    low = path.length > 1 ? alpha(1) : 0.01 * alpha(0)
   } else if (best === finite && best !== path.length - 1) {
     high = alpha(best)
     low = alpha(best + 1)
@@ -311,7 +320,8 @@ export const graphicalLassoSelectionChannels: ChannelTable<GraphicalLassoSelecti
  * (the full-data fit, warm-started from the previous penalty, and the rule's own fits: the held-out likelihood on each
  * fold, the EBIC of the full fit, the edge instability over subsamples), a `'cv'` grid is refined around its best penalty
  * as scikit-learn does, and the last step refits at the chosen penalty. It records the penalty, the criterion, the
- * number of edges and the duality gap of each step.
+ * number of edges and the duality gap of each step. A penalty at which the graphical lasso cannot be fitted is left out
+ * (its step records nothing), and the run ends `failed` when none is left.
  *
  * @param x - Observations `[n, p]`.
  * @param options - The rule, the grid and the rule's settings.
@@ -427,6 +437,8 @@ export function graphicalLassoSelectionAlgorithm(
         grid,
         cursor: 0,
         entries: [],
+        left: [],
+        missed: false,
         warm: new Array<number[][] | null>(units).fill(null),
         folds,
         subsamples,
@@ -441,10 +453,21 @@ export function graphicalLassoSelectionAlgorithm(
     },
     step: (st) => {
       if (st.stage === 'final') {
-        const path = sortedEntries(st.entries)
-        const { best } = pick(method, path, beta)
-        const chosen = path[best]?.alpha ?? 0
-        const out = graphicalLasso(full, chosen, { tol, enetTol, maxIter })
+        // The refit starts cold, unlike the path: a penalty it cannot be fitted at is left out and the next best taken.
+        let entries = st.entries
+        const left = [...st.left]
+        let chosen = Number.NaN
+        let out: ReturnType<typeof fit> = null
+        while (out === null && entries.length > 0) {
+          const path = sortedEntries(entries)
+          chosen = path[pick(method, path, beta).best]?.alpha ?? 0
+          out = fit(full, chosen, null, maxIter)
+          if (out === null) {
+            left.push(chosen)
+            entries = entries.filter((e) => e.alpha !== chosen)
+          }
+        }
+        if (out === null) return { ...st, stage: 'done', entries, left, missed: true, precision: [] }
         const unpenalised =
           method === 'cv'
             ? st.folds.map((f) => {
@@ -464,6 +487,9 @@ export function graphicalLassoSelectionAlgorithm(
         return {
           ...st,
           stage: 'done',
+          entries,
+          left,
+          missed: false,
           chosen,
           covariance: out.covariance,
           precision: out.precision,
@@ -477,75 +503,83 @@ export function graphicalLassoSelectionAlgorithm(
       const warm = [...st.warm]
       const base = fit(full, alpha, warm[0] ?? null, maxIter)
       if (base !== null) warm[0] = base.covariance
-      const precision = base?.precision ?? full.map((r, a) => r.map((_, b) => (a === b ? 1 : 0)))
-      let scores: number[] = []
-      let criterion: number
-      if (method === 'cv') {
-        scores = st.folds.map((f, k) => {
-          const train = covarianceOfRows(f.train.map((i) => rows[i] as number[]))
-          const test = covarianceOfRows(f.test.map((i) => rows[i] as number[]))
-          const r = fit(train, alpha, warm[k + 1] ?? null, pathIter)
-          if (r === null) return Number.NEGATIVE_INFINITY
-          warm[k + 1] = r.covariance
-          const score = gaussianLogLikelihood(test, r.precision)
-          return Number.isFinite(score) ? score : Number.NEGATIVE_INFINITY
-        })
-        criterion = scores.reduce((a, v) => a + v, 0) / scores.length
-      } else if (method === 'ebic') {
-        criterion = base === null ? Number.POSITIVE_INFINITY : graphicalLassoEbic(full, precision, n, gamma)
-      } else {
-        const frequency = Array.from({ length: p }, () => new Array<number>(p).fill(0))
-        for (const [b, idx] of st.subsamples.entries()) {
-          const r = fit(covarianceOfRows(idx.map((i) => rows[i] as number[])), alpha, warm[b + 1] ?? null, maxIter)
-          if (r === null) continue
-          warm[b + 1] = r.covariance
+      // The entry of this penalty, or null when the graphical lasso could not be fitted at it: such a penalty is left out.
+      const entry = ((): PenaltyEntry | null => {
+        if (base === null) return null
+        let scores: number[] = []
+        let criterion: number
+        if (method === 'cv') {
+          scores = st.folds.map((f, k) => {
+            const train = covarianceOfRows(f.train.map((i) => rows[i] as number[]))
+            const test = covarianceOfRows(f.test.map((i) => rows[i] as number[]))
+            const r = fit(train, alpha, warm[k + 1] ?? null, pathIter)
+            if (r === null) return Number.NEGATIVE_INFINITY
+            warm[k + 1] = r.covariance
+            return gaussianLogLikelihood(test, r.precision)
+          })
+          criterion = scores.reduce((a, v) => a + v, 0) / scores.length
+        } else if (method === 'ebic') {
+          criterion = graphicalLassoEbic(full, base.precision, n, gamma)
+        } else {
+          const count = Array.from({ length: p }, () => new Array<number>(p).fill(0))
+          let fitted = 0
+          for (const [b, idx] of st.subsamples.entries()) {
+            const r = fit(covarianceOfRows(idx.map((i) => rows[i] as number[])), alpha, warm[b + 1] ?? null, maxIter)
+            if (r === null) continue
+            warm[b + 1] = r.covariance
+            fitted++
+            for (let a = 0; a < p; a++)
+              for (let c = a + 1; c < p; c++)
+                if (Math.abs(r.precision[a]?.[c] ?? 0) > 1e-10) (count[a] as number[])[c] = (count[a]?.[c] ?? 0) + 1
+          }
+          let total = 0
           for (let a = 0; a < p; a++)
-            for (let c = a + 1; c < p; c++)
-              if (Math.abs(r.precision[a]?.[c] ?? 0) > 1e-10)
-                (frequency[a] as number[])[c] = (frequency[a]?.[c] ?? 0) + 1 / nSubsamples
+            for (let c = a + 1; c < p; c++) {
+              const frequency = (count[a]?.[c] ?? 0) / fitted
+              total += 2 * frequency * (1 - frequency)
+            }
+          criterion = total / ((p * (p - 1)) / 2)
         }
-        let total = 0
-        for (let a = 0; a < p; a++)
-          for (let c = a + 1; c < p; c++) total += 2 * (frequency[a]?.[c] ?? 0) * (1 - (frequency[a]?.[c] ?? 0))
-        criterion = total / ((p * (p - 1)) / 2)
-      }
-      const entry: PenaltyEntry = {
-        alpha,
-        scores,
-        criterion,
-        edges: edgeCount(precision),
-        gap: base?.gap ?? Number.NaN,
-        precision,
-      }
-      const entries = [...st.entries, entry]
+        if (!Number.isFinite(criterion)) return null
+        return { alpha, scores, criterion, edges: edgeCount(base.precision), gap: base.gap, precision: base.precision }
+      })()
+      const entries = entry === null ? st.entries : [...st.entries, entry]
+      const left = entry === null ? [...st.left, alpha] : st.left
+      const missed = entry === null
+      const precision = entry?.precision ?? st.precision
       const cursor = st.cursor + 1
-      if (cursor < st.grid.length) return { ...st, entries, warm, cursor, precision }
+      if (cursor < st.grid.length) return { ...st, entries, left, missed, warm, cursor, precision }
       const reset = new Array<number[][] | null>(warm.length).fill(null)
-      if (method === 'cv' && st.refinement + 1 < nRefinements) {
+      if (method === 'cv' && st.refinement + 1 < nRefinements && entries.length > 0) {
         const path = sortedEntries(entries)
         const { best } = pick(method, path, beta)
         return {
           ...st,
           entries,
+          left,
+          missed,
           warm: reset,
-          grid: refinedGrid(path, best, count),
+          grid: refinedGrid(path, best, count, left),
           cursor: 0,
           refinement: st.refinement + 1,
           precision,
         }
       }
-      return { ...st, entries, warm: reset, cursor, stage: 'final', precision }
+      return { ...st, entries, left, missed, warm: reset, cursor, stage: 'final', precision }
     },
     done: (st) => {
       if (st.stage !== 'done') return undefined
-      return st.entries.some((e) => Number.isFinite(e.criterion)) ? 'converged' : 'diverged'
+      return st.entries.length > 0 ? 'converged' : 'failed'
     },
     reason: (st, _t, status) => {
-      if (status === 'diverged') return 'the criterion is not finite at any penalty'
-      return status === 'converged' ? `the penalty ${st.chosen} is chosen by ${method}` : undefined
+      if (status === 'failed')
+        return `the graphical lasso could not be fitted at any of the ${st.left.length} penalties`
+      if (status !== 'converged') return undefined
+      const out = st.left.length === 0 ? '' : `, ${st.left.length} penalties left out for want of a fit`
+      return `the penalty ${st.chosen} is chosen by ${method}${out}`
     },
     observe: (st): ObservationOf<GraphicalLassoSelectionChannels> => {
-      const last = st.entries[st.entries.length - 1]
+      const last = st.missed ? undefined : st.entries[st.entries.length - 1]
       return {
         metrics:
           last === undefined
@@ -557,7 +591,9 @@ export function graphicalLassoSelectionAlgorithm(
                 ...(Number.isFinite(last.gap) ? { gap: last.gap } : {}),
               },
         tensors:
-          st.precision.length === 0 ? {} : { precision: { role: 'param', value: st.precision.flat(), shape: [p, p] } },
+          st.precision.length === 0 || st.missed
+            ? {}
+            : { precision: { role: 'param', value: st.precision.flat(), shape: [p, p] } },
       }
     },
     serialise: (st) => stateToJson(st),
@@ -597,6 +633,12 @@ export interface PenaltySelection {
   readonly objective: number
   /** The sweeps of the final fit. */
   readonly nIter: number
+}
+
+/** A finished selection with no penalty left has no answer to give. */
+function assertFitted(state: PenaltySelectionState, who: string): void {
+  if (state.stage === 'done' && state.entries.length === 0)
+    throw new OmaiError('convergence', `${who}: the graphical lasso could not be fitted at any penalty`)
 }
 
 /** The selection a finished state holds. */
@@ -697,7 +739,8 @@ export function selectionRecords(
  * @param x - Observations `[n, p]`.
  * @param options - The rule, the grid and the rule's settings.
  * @param key - The key of the random folds (`'cv'` with a shuffling splitter) and subsamples (`'stars'`; default key 0).
- * @returns The selection, with its exposition records.
+ * @returns The selection, with its exposition records. A penalty the graphical lasso cannot be fitted at is left out of them.
+ * @throws OmaiError with code `convergence` when it cannot be fitted at any penalty.
  * @index function Choose the graphical-lasso penalty by CV, EBIC or StARS; returns the path and the graph.
  * @example
  * ```ts
@@ -718,6 +761,7 @@ export function selectGraphicalLassoPenalty(
     ...(key === undefined ? {} : { key }),
     ...traceTarget(options),
   })
+  assertFitted(out.state, 'selectGraphicalLassoPenalty')
   const selection = penaltySelectionOf(out.state, options)
   return { ...selection, records: selectionRecords(selection) }
 }
@@ -826,6 +870,7 @@ export function graphicalLassoSelectionEstimator(
     algorithm: (data, h) => graphicalLassoSelectionAlgorithm(data.x, optionsOf(h)),
     maxSteps: () => 10_000,
     params: (st, data, h) => {
+      assertFitted(st, 'graphicalLassoSelection')
       const m = matrixView(data.x, 'graphicalLassoSelection', { minSamples: 4 })
       const location = Array.from({ length: m.d }, (_, j) => {
         let t = 0

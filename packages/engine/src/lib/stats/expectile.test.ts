@@ -80,6 +80,14 @@ describe('expectile known answers', () => {
 
   it('gives NaN for a NaN in the sample, for no weight and for no values', () => {
     expect(expectile([1, Number.NaN, 3], 0.5)).toBeNaN()
+    // An infinity with weight is the expectile, as the limit of a value that grows without bound.
+    expect(expectile([1, Number.NEGATIVE_INFINITY, 3], 0.9)).toBe(Number.NEGATIVE_INFINITY)
+    expect(expectile([1, Number.POSITIVE_INFINITY], 0.1)).toBe(Number.POSITIVE_INFINITY)
+    expect(expectile([Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY], 0.5)).toBeNaN()
+    expect(expectile([1, Number.NaN, Number.POSITIVE_INFINITY], 0.5)).toBeNaN()
+    // One of weight zero counts for nothing.
+    expect(expectile([1, Number.NEGATIVE_INFINITY, 3], 0.9, { weights: [1, 0, 1] })).toBeCloseTo(2.8, 14)
+    expect(expectile([Number.POSITIVE_INFINITY, 1, 3], 0.9, { weights: [0, 1, 1] })).toBeCloseTo(2.8, 14)
     expect(expectile([1, 2], 0.5, { weights: [0, 0] })).toBeNaN()
     expect(expectile([], 0.5)).toBeNaN()
     const rows = expectile(

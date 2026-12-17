@@ -34,6 +34,7 @@ import {
   stepChannels,
   type TensorSteps,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 import { nearestChain, predictVerbs } from './_chains.ts'
 import { concreteRows, divergedTree, kthInRow, matrixMemo, rowsAt } from './_support.ts'
@@ -835,7 +836,7 @@ function selectNode(
       while (stack.length > 0) {
         const k = stack.pop() as number
         chosen[k - n] = 0
-        stack.push(...(p.children[k - n] ?? []))
+        for (const v of p.children[k - n] ?? []) stack.push(v)
       }
     }
   }
@@ -1144,13 +1145,16 @@ export function hdbscanAlgorithm(
   return {
     name: 'cluster/hdbscan',
     config: { n, minClusterSize: mcs, minSamples: k, alpha, selection: rule, allowSingleCluster: single },
-    schema: channels({
-      metrics: {
-        merges: { description: hdbscanChannels.merges.description },
-        clusters: { description: hdbscanChannels.clusters.description },
-        selected: { description: hdbscanChannels.selected.description },
-      },
-    }),
+    schema: withContract(
+      channels({
+        metrics: {
+          merges: { description: hdbscanChannels.merges.description },
+          clusters: { description: hdbscanChannels.clusters.description },
+          selected: { description: hdbscanChannels.selected.description },
+        },
+      }),
+      hdbscanContract,
+    ),
     init: () => settle(base),
     step: (s, ctx) => {
       let t: HdbscanState = s

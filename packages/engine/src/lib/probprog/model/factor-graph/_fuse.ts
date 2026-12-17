@@ -13,6 +13,7 @@
 
 import type { FactorSpec, GateBranch, VariableSpec } from '../../../message-passing/index.ts'
 import { normalGammaEta } from '../../../message-passing/index.ts'
+import { refill } from './_builder.ts'
 import type { Context } from './_context.ts'
 import type { SiteLayout } from './types.ts'
 
@@ -165,14 +166,16 @@ export function fuseConjugatePairs(cx: Context): number {
     if (dropped.has(i)) continue
     out.push(f.operator === 'gate' ? rewriteGate(f, fused, meanOfPrecision) : f)
   }
-  factors.splice(0, factors.length, ...out)
+  refill(factors, out)
   const kept = variables.filter((v) => !meanOfPrecision.has(v.name))
-  variables.splice(
-    0,
-    variables.length,
-    ...kept.map((v): VariableSpec => (fused.has(v.name) ? { name: v.name, family: { kind: 'normal-gamma' } } : v)),
+  refill(
+    variables,
+    kept.map((v): VariableSpec => (fused.has(v.name) ? { name: v.name, family: { kind: 'normal-gamma' } } : v)),
   )
-  cx.sites.splice(0, cx.sites.length, ...cx.sites.map((s) => siteOf(s, fused, meanOfPrecision)))
+  refill(
+    cx.sites,
+    cx.sites.map((s) => siteOf(s, fused, meanOfPrecision)),
+  )
   return pairs.length
 }
 

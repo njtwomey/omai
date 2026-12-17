@@ -140,7 +140,8 @@ export function advancerOf(
         messages[best] = next
         sums?.moved(best, old, next)
         sent.push(best)
-        written.push(best, ...refreshDefined(g, settings.projection, messages, [best], sums))
+        written.push(best)
+        for (const v of refreshDefined(g, settings.projection, messages, [best], sums)) written.push(v)
         const edge = g.edges[best] as CompiledGraph['edges'][number]
         const touched = new Set<number>()
         for (const e2 of (g.variables[edge.variable] as CompiledGraph['variables'][number]).edges) {

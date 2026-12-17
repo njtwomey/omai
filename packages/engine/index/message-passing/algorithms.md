@@ -49,4 +49,4 @@ Part of [message-passing](../message-passing.md).
 - algorithm `vmpAlgorithm`: Variational message passing on a factor graph of exponential families. `src/lib/message-passing/algorithms/named.ts:423` `omai-engine/message-passing`
 
 - dataset `ampProblem`: A compressed-sensing problem (Gaussian matrix, sparse signal, noise) with its truth, for AMP. `src/lib/message-passing/algorithms/amp.ts:218` `omai-engine/message-passing`
-- dataset `clutterProblem`: Minka's clutter problem: a mean with outliers, whose posterior is lumpy; seeded, with its truth. `src/lib/message-passing/algorithms/clutter.ts:68` `omai-engine/message-passing`
+- dataset `clutterProblem`: Minka's clutter problem: a mean with outliers, whose posterior is lumpy; seeded, with its truth. `src/lib/message-passing/algorithms/clutter.ts:69` `omai-engine/message-passing`

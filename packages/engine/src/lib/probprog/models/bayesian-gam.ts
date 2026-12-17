@@ -13,7 +13,7 @@
  * of a kind that adds the fit to its tape (`bayesianGamMethod`).
  */
 
-import { type Json, OmaiError, quantilesOf } from '../../base/index.ts'
+import { type Json, maxOf, minOf, OmaiError, quantilesOf } from '../../base/index.ts'
 import { buildDesign, evaluateDesign, type GamTerm, type SmoothKind, s as smoothTerm } from '../../gam/index.ts'
 import { dpotrf, dpotrs, dsyev } from '../../numerics/linalg/index.ts'
 import { lgamma, ndtr } from '../../numerics/special/index.ts'
@@ -583,7 +583,7 @@ export function bayesianGamFit(
   const count = options.draws ?? 300
   const level = options.level ?? 0.9
   const xs = model.rows.x
-  const [lo, hi] = options.range ?? [Math.min(...xs), Math.max(...xs)]
+  const [lo, hi] = options.range ?? [minOf(xs), maxOf(xs)]
   const grid = linspace(lo, hi, options.gridSize ?? 100)
   const draws = posterior.sample(makeKey(0), count)
   const size = model.size
@@ -848,7 +848,7 @@ export function bayesianGamReference(
     const lls = knownLambda ? [Math.log(h.lambda)] : linspace(llRange[0], llRange[1], points)
     const lss = knownNoise ? [Math.log(h.noiseSd)] : linspace(lsRange[0], lsRange[1], points)
     for (const ll of lls) for (const ls of lss) cells.push(conditional(model, XtX, Xty, yty, n, ll, ls))
-    const top = Math.max(...cells.map((c) => c.logWeight))
+    const top = maxOf(cells.map((c) => c.logWeight))
     for (const c of cells) c.logWeight -= top
     return cells
   }
@@ -886,7 +886,7 @@ export function bayesianGamReference(
   const weights = kept.map((c) => Math.exp(c.logWeight) / keptMass)
   const level = options.level ?? 0.9
   const xs = model.rows.x
-  const [lo, hi] = options.range ?? [Math.min(...xs), Math.max(...xs)]
+  const [lo, hi] = options.range ?? [minOf(xs), maxOf(xs)]
   const grid = linspace(lo, hi, options.gridSize ?? 100)
   const rows = model.design(grid)
   const { mean: ym, sd: ys } = model.standardisation
@@ -907,8 +907,8 @@ export function bayesianGamReference(
   const quantileAt = (g: number, q: number): number => {
     const m = centre[g] as number[]
     const s = spread[g] as number[]
-    let a = Math.min(...m.map((v, i) => v - 8 * (s[i] ?? 0)))
-    let b = Math.max(...m.map((v, i) => v + 8 * (s[i] ?? 0)))
+    let a = minOf(m.map((v, i) => v - 8 * (s[i] ?? 0)))
+    let b = maxOf(m.map((v, i) => v + 8 * (s[i] ?? 0)))
     for (let it = 0; it < 36; it++) {
       const mid = 0.5 * (a + b)
       const z = Float64Array.from(m, (v, i) => (mid - v) / Math.max(s[i] ?? 0, 1e-12))

@@ -4,6 +4,7 @@
  * and the marginal of posterior draws.
  */
 
+import { maxOf, minOf } from '../../../base/index.ts'
 import { normalPdf } from './special.ts'
 
 /** The closed-form marginal of a quantity: its moments and its density. */
@@ -141,7 +142,7 @@ export function samplesMarginal(draws: readonly number[]): ExactMarginal {
     mean,
     sd,
     pdf: (x) => kept.reduce((a, c) => a + normalPdf(x, c, h), 0) / kept.length,
-    range: [Math.min(...draws) - 2 * h, Math.max(...draws) + 2 * h],
+    range: [minOf(draws) - 2 * h, maxOf(draws) + 2 * h],
   }
 }
 

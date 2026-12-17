@@ -110,14 +110,14 @@ describe('svc', () => {
     expect(svc.with({ decisionShape: 'ovo' }).revive(fitted.params).decisionFunction(three.x).shape).toEqual([30, 3])
   })
 
-  it('solves every pair when a line search stops at the limit of precision, and the run says failed', () => {
+  it('solves every pair when a line search stops at the limit of precision, and the run says it stopped', () => {
     const data = three
     const settings = { kernel: 'rbf', gamma: 0.5, loss: 'squaredHinge' } as const
     const smo = svc.with({ ...settings, tol: 1e-8 }).fit(data)
     const est = svc.with({ ...settings, solver: solverConfigOf(svcSolvers, { kind: 'bfgs', gradTol: 1e-12 }) as never })
     const s = est.session(data, { key: key(0), logs: 'all' })
     s.advance()
-    expect(s.status).toBe('failed')
+    expect(s.status).toBe('stopped')
     const fitted = est.fit(data)
     expect(fitted.params.pairs).toHaveLength(3)
     const [a, b] = [toFlat(fitted.decisionFunction(data.x)), toFlat(smo.decisionFunction(data.x))]

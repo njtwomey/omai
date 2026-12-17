@@ -138,7 +138,7 @@ export function nestedMethod(
     const w = nestedPosterior(state, p.prior.dim, n)
     return weightedPosterior(constrainDraws(p.um, w.points), w.logWeights, {
       engine: 'nested',
-      status: state.finished ? 'converged' : 'stopped',
+      status: state.finished ? 'converged' : e.logZ === Number.NEGATIVE_INFINITY ? 'failed' : 'stopped',
       logEvidence: { value: e.logZ, standardError: e.logZError, method: 'nested sampling' },
       diagnostics: {
         method: 'nested sampling',

@@ -9,9 +9,9 @@ import type { Json } from '../../base/index.ts'
 import { gamma, normal, poisson } from '../../dists/index.ts'
 import { normal as drawNormal, foldIn, key } from '../../random/index.ts'
 import { sliceSampler } from '../../sampling/index.ts'
-import { type Tensor, tensor, toFlat } from '../../tensor/index.ts'
+import { log, mul, sub, type Tensor, tensor, toFlat } from '../../tensor/index.ts'
 import { session, stateFromJson, stateToJson } from '../../trace/index.ts'
-import { type Model, observe, plate, sample } from '../primitives.ts'
+import { factor, type Model, observe, plate, sample } from '../primitives.ts'
 import { agree, agreementWithin, fromPosterior, gridPosterior } from '../validation/index.ts'
 import {
   blockKernels,
@@ -305,6 +305,34 @@ describe('the plan and the method convention', () => {
     const s = session(m, { config: { ...small, order: 'random' }, steps: 500, mode: 'eager', logs: 'all' })
     const orders = s.run().events.filter((e) => 'name' in e && e.name === 'hybrid/order')
     expect(orders.length).toBeGreaterThan(5)
+  })
+})
+
+describe('a chain where the log joint density is not a number', () => {
+  // The kernel sends a chain past 0.5 out to 100, where the factor is log(50 - x), not a number.
+  const edge: Model = () => {
+    const x = sample('x', normal(0, 1))
+    observe('y', normal(x, 1), 0.3)
+    factor('edge', mul(log(sub(50, x)), 0))
+  }
+  const away = blockKernels.custom('away', () => ({
+    name: 'away',
+    dim: 1,
+    config: {},
+    init: (position) => ({ position: Float64Array.from(position), logDensity: 0 }),
+    step: (_, s) => ({
+      state: { position: s.position.map((v) => (v > 0.5 ? 100 : v / 2)), logDensity: 0 },
+      info: { acceptanceRate: 1, accepted: true },
+    }),
+  }))
+
+  it('leaves the other chains their draws, and the run ends diverged', () => {
+    const m = hybridMethod(edge, { blocks: [{ sites: ['x'], kernel: away }] })
+    const s = session(m, { config: { numChains: 4, numWarmup: 0, numDraws: 5 }, steps: 500, mode: 'eager', seed: 1 })
+    const x = toFlat(m.posterior?.(s.state, s.config).draws?.['x'] as Tensor)
+    expect([s.status, s.t, x.length]).toEqual(['diverged', 6, 20])
+    expect(x.filter((v) => v === 100).length).toBeGreaterThan(0)
+    expect(x.filter((v) => v < 0.5).length).toBeGreaterThan(0)
   })
 })
 

@@ -288,6 +288,8 @@ export interface AbcSmcState {
   readonly simulations: number
   readonly acceptance: number
   readonly traces: readonly ProgramTrace[]
+  /** Set when the last generation hit its simulation cap: the population is the one before it, and the run is over. */
+  readonly capped?: boolean
 }
 
 /** Options of {@link abcSmcAlgorithm}. */
@@ -468,13 +470,15 @@ export function abcSmcAlgorithm<D = void>(
         traces.push(t)
         accepted += 1
       }
+      // The cap: the generation is not complete, so the population and the tolerance it meets are those before it.
       if (accepted < P)
         return {
           ...state,
           generation: state.generation + 1,
-          epsilon: eps,
+          epsilon: Number.isNaN(eps) ? eps : state.epsilon,
           simulations: sims,
           acceptance: accepted / sims,
+          capped: true,
         }
       const raw = tensor(logWeights)
       return {
@@ -491,13 +495,16 @@ export function abcSmcAlgorithm<D = void>(
     done: (state) => {
       if (state.generation === 0) return undefined
       if (Number.isNaN(state.epsilon)) return 'diverged'
-      if (state.traces.length < P || state.acceptance === 0) return 'stopped'
+      if (state.capped === true || state.traces.length < P || state.acceptance === 0) return 'stopped'
       if (state.epsilon <= minEps || state.acceptance < minAcc) return 'converged'
       return undefined
     },
     reason: (state, _t, status) => {
       if (status === 'diverged') return 'the distances of the simulations to the observed summaries are not numbers'
-      if (status === 'stopped') return `no particle was accepted in ${state.simulations} simulations`
+      if (status === 'stopped') {
+        const taken = Math.round(state.acceptance * state.simulations)
+        return `the generation hit its cap of ${state.simulations} simulations with ${taken} of ${P} particles accepted`
+      }
       return state.epsilon <= minEps
         ? toleranceStop('the tolerance of the generation fell to its minimum', state.epsilon, minEps)
         : toleranceStop('the acceptance rate fell below its minimum', state.acceptance, minAcc)

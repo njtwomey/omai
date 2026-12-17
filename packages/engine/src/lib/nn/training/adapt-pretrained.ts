@@ -148,7 +148,7 @@ export function adaptPretrained(
       key: foldIn(base, 10 + stage),
     })
     stages.push({ name, start: losses.length, steps: run.steps })
-    losses.push(...run.losses)
+    for (const v of run.losses) losses.push(v)
   }
   let probeHead: Params | undefined
   try {

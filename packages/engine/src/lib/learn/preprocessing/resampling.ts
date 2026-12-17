@@ -298,8 +298,8 @@ export function smote(options: SmoteOptions = {}): ObservableResampler<NoChannel
           baseRows: members,
           donorRows: members,
         })
-        synthetic.push(...made)
-        labels.push(...made.map(() => c.classes[cls] ?? 0))
+        for (const v of made) synthetic.push(v)
+        for (const v of made.map(() => c.classes[cls] ?? 0)) labels.push(v)
       })
       return assemble(
         c,
@@ -517,8 +517,8 @@ export function adasyn(options: SmoteOptions = {}): ObservableResampler<AdasynCh
             1,
             { into: provenance, baseRows: members, donorRows: members },
           )
-          synthetic.push(...made)
-          labels.push(...made.map(() => label))
+          for (const v of made) synthetic.push(v)
+          for (const v of made.map(() => label)) labels.push(v)
         })
       })
       return assemble(

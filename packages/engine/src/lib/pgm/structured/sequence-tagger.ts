@@ -9,7 +9,7 @@
  */
 
 import { valueAndGrad } from '../../autodiff/index.ts'
-import { type Json, OmaiError } from '../../base/index.ts'
+import { type Json, maxOf, OmaiError } from '../../base/index.ts'
 import { accuracyScore, bioViolations, entityScores, type TagScheme } from '../../metrics/index.ts'
 import {
   type ApplyContext,
@@ -90,7 +90,7 @@ export function padTagging(
   padId = 0,
 ): TagBatch {
   if (sequences.length === 0) throw new OmaiError('value', 'padTagging: no sequences')
-  const T = Math.max(...sequences.map((s) => s.tokens.length))
+  const T = maxOf(sequences.map((s) => s.tokens.length))
   if (sequences.some((s) => s.tokens.length === 0)) throw new OmaiError('value', 'padTagging: an empty sequence')
   if (sequences.some((s) => s.tags !== undefined && s.tags.length !== s.tokens.length))
     throw new OmaiError('shape', 'padTagging: tags and tokens must have the same length')

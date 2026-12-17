@@ -7,12 +7,19 @@
 import { describe, expect, it } from 'vitest'
 import { cases } from '../../testing/observables-decomposition-cases.ts'
 import { type EndEvent, recorder, runAlgorithm } from '../trace/index.ts'
-import { incrementalPca, latentDirichletAllocation, ldaAlgorithm, sparsePca } from './index.ts'
+import {
+  incrementalPca,
+  latentDirichletAllocation,
+  ldaAlgorithm,
+  powerPcaAlgorithm,
+  sparsePca,
+  sparsePcaAlgorithm,
+} from './index.ts'
 
 // The row and the step at which its run now ends.
 const rows = [
   ['pcaSvdAlgorithm', 1],
-  ['powerPcaAlgorithm', 1],
+  ['powerPcaAlgorithm', 2],
   ['truncatedSvdAlgorithm', 1],
   ['miniBatchNmfAlgorithm', 1],
   ['pca', 1],
@@ -47,6 +54,33 @@ describe('a decomposition whose state leaves the finite numbers ends diverged', 
     const incremental = incrementalPca.with({ nComponents: 1, batchSize: 4 }).fit({ x: constant }, { logs: 'all' })
     expect(ended(incremental)).toBe('diverged')
     expect(ended(sparsePca.with({ nComponents: 1 }).fit({ x: constant }, { logs: 'all' }))).toBe('diverged')
+  })
+
+  it('power and sparse PCA of a constant design find every component asked for before they end diverged', () => {
+    const x = Array.from({ length: 4 }, () => [1, 2, 3])
+    // The components release 0.1.17 returned, from the same seed.
+    const released = [
+      [
+        powerPcaAlgorithm(x, 2),
+        [
+          [0.954229, 0.143017, 0.262664],
+          [0.0510421, 0.787491, -0.61421],
+        ],
+      ],
+      [
+        sparsePcaAlgorithm(x, 2),
+        [
+          [0.954229, 0.143017, 0.262664],
+          [0.176718, 0.799485, -0.574104],
+        ],
+      ],
+    ] as const
+    for (const [alg, components] of released) {
+      const r = runAlgorithm(alg, { maxSteps: 10, seed: 0 })
+      expect([r.status, r.steps, r.state.components.length]).toEqual(['diverged', 2, 2])
+      for (const [c, row] of components.entries())
+        for (const [j, v] of row.entries()) expect(r.state.components[c]?.[j]).toBeCloseTo(v, 5)
+    }
   })
 
   it('incremental PCA whose first batch alone is constant ends completed, as before', () => {

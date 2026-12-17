@@ -6,7 +6,7 @@
  * onto a common grid and averaged, and the best point wins. The classifier is then refitted on all the rows.
  */
 
-import { type Json, OmaiError } from '../../base/index.ts'
+import { type Json, maxOf, minOf, OmaiError } from '../../base/index.ts'
 import {
   accuracyScore,
   balancedAccuracyScore,
@@ -364,7 +364,7 @@ export function tunedThresholdClassifierCV(
           const truth = Array.from(fold.test, (i) => y[i] ?? 0)
           const own =
             typeof hy.thresholds === 'number'
-              ? linspace(Math.min(...scores), Math.max(...scores), hy.thresholds)
+              ? linspace(minOf(scores), maxOf(scores), hy.thresholds)
               : [...hy.thresholds]
           return {
             thresholds: own,

@@ -9,7 +9,7 @@
  * instead, the first by learned log-variances and the second by steering the gradient norms.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { maxOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import {
   abs,
@@ -216,7 +216,7 @@ export function cagrad(grads: readonly TaskGradient[], options: CagradOptions = 
   }
   const gram = matmul(matrix, transpose(matrix))
   const linear = reshape(matmul(matrix, reshape(g0, [-1, 1])), [-1])
-  const floor = 1e-9 * (1 + Math.sqrt(Math.max(...rows.map((r) => dot(r, r)))))
+  const floor = 1e-9 * (1 + Math.sqrt(maxOf(rows.map((r) => dot(r, r)))))
   let w: Tensor = uniform as Tensor
   for (let it = 0; it < (options.maxIterations ?? 100); it++) {
     const gw = combineRows(w, rows)

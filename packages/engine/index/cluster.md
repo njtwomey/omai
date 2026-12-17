@@ -16,24 +16,24 @@ Clustering as traced `Algorithm`s with estimators on the iterative base: k-means
 - estimator `birch`: BIRCH clustering: a tree of clustering features, one row at a time. `src/lib/cluster/hierarchical.ts:882` `omai-engine/cluster`
 - estimator `bisectingKMeans`: Bisecting k-means; Elkan and kernel k-means beside it. `src/lib/cluster/kmeans-variants.ts:463` `omai-engine/cluster`
 - estimator `copKMeans`: k-means under must-link and cannot-link constraints. `src/lib/cluster/constrained.ts:290` `omai-engine/cluster`
-- estimator `dbscan`: DBSCAN density clustering. `src/lib/cluster/density.ts:214` `omai-engine/cluster`
+- estimator `dbscan`: DBSCAN density clustering. `src/lib/cluster/density.ts:215` `omai-engine/cluster`
 - estimator `elkanKMeans`: k-means with Elkan's triangle-inequality speed-up. `src/lib/cluster/kmeans-variants.ts:518` `omai-engine/cluster`
 - estimator `fuzzyCMeans`: Fuzzy c-means: soft memberships in each cluster. `src/lib/cluster/fuzzy.ts:258` `omai-engine/cluster`
-- estimator `hdbscanClustering`: HDBSCAN with its condensed tree. `src/lib/cluster/density.ts:1374` `omai-engine/cluster`
-- estimator `hdbscanEstimator`: HDBSCAN hierarchical density clustering with noise. `src/lib/cluster/density.ts:1289` `omai-engine/cluster`
+- estimator `hdbscanClustering`: HDBSCAN with its condensed tree. `src/lib/cluster/density.ts:1378` `omai-engine/cluster`
+- estimator `hdbscanEstimator`: HDBSCAN hierarchical density clustering with noise. `src/lib/cluster/density.ts:1293` `omai-engine/cluster`
 - estimator `kMeans`: k-means with restarts: predict, transform to centre distances, score as minus inertia. `src/lib/cluster/kmeans.ts:537` `omai-engine/cluster`
-- estimator `kMedoids`: k-medoids (PAM, CLARA). `src/lib/cluster/medoids.ts:417` `omai-engine/cluster`
+- estimator `kMedoids`: k-medoids (PAM, CLARA). `src/lib/cluster/medoids.ts:447` `omai-engine/cluster`
 - estimator `kernelKMeans`: k-means in a kernel's feature space. `src/lib/cluster/kmeans-variants.ts:810` `omai-engine/cluster`
-- estimator `meanShift`: Mean shift: every row climbs the kernel density. `src/lib/cluster/density.ts:1574` `omai-engine/cluster`
+- estimator `meanShift`: Mean shift: every row climbs the kernel density. `src/lib/cluster/density.ts:1578` `omai-engine/cluster`
 - estimator `miniBatchKMeans`: Mini-batch k-means with restarts; same verbs as kMeans. `src/lib/cluster/kmeans.ts:592` `omai-engine/cluster`
-- estimator `optics`: OPTICS density ordering with DBSCAN extraction. `src/lib/cluster/density.ts:525` `omai-engine/cluster`
+- estimator `optics`: OPTICS density ordering with DBSCAN extraction. `src/lib/cluster/density.ts:526` `omai-engine/cluster`
 - estimator `spectralBiclustering`: Spectral biclustering of a matrix into a checkerboard of biclusters. `src/lib/cluster/biclustering.ts:242` `omai-engine/cluster`
 - estimator `spectralClustering`: Spectral clustering on an affinity graph. `src/lib/cluster/spectral.ts:205` `omai-engine/cluster`
 - estimator `spectralCoclustering`: Spectral co-clustering of a matrix into diagonal biclusters. `src/lib/cluster/biclustering.ts:156` `omai-engine/cluster`
 
 - algorithm `agglomerativeAlgorithm`: Agglomerative clustering, one merge per step. `src/lib/cluster/hierarchical.ts:211` `omai-engine/cluster`
 - algorithm `bistochasticNormalizeAlgorithm`: Bistochastic normalisation for biclustering. `src/lib/cluster/bicluster-normalise.ts:134` `omai-engine/cluster`
-- algorithm `claraAlgorithm`: CLARA k-medoids on samples. `src/lib/cluster/medoids.ts:324` `omai-engine/cluster`
+- algorithm `claraAlgorithm`: CLARA k-medoids on samples. `src/lib/cluster/medoids.ts:353` `omai-engine/cluster`
 - algorithm `lloydAlgorithm`: Lloyd's k-means, one step at a time; the `kMeans` estimator wraps it. `src/lib/cluster/kmeans.ts:212` `omai-engine/cluster`
 - algorithm `miniBatchKMeansAlgorithm`: Mini-batch k-means, one batch at a time; the `miniBatchKMeans` estimator wraps it. `src/lib/cluster/kmeans.ts:313` `omai-engine/cluster`
-- algorithm `pamAlgorithm`: PAM k-medoids swaps. `src/lib/cluster/medoids.ts:257` `omai-engine/cluster`
+- algorithm `pamAlgorithm`: PAM k-medoids swaps. `src/lib/cluster/medoids.ts:280` `omai-engine/cluster`

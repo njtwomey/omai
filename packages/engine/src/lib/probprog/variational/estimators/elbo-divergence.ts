@@ -7,7 +7,7 @@
  * (wake-phi) estimator, which does not differentiate through the draws, is in `elbo-forward-kl.ts`.
  */
 
-import { OmaiError } from '../../../base/index.ts'
+import { maxOf, OmaiError } from '../../../base/index.ts'
 import { foldIn, type Key } from '../../../random/index.ts'
 import { importanceEss, paretoSmoothedWeights } from '../../../sampling/index.ts'
 import {
@@ -145,7 +145,7 @@ export function cuboElbo(options: CuboOptions = {}): ElboEstimator<null> {
         loss: cubo,
         elbo: -num(cubo),
         state: null,
-        diagnostics: { cubo: num(cubo), ess: importanceEss(primalOf(nw)), maxWeight: Math.max(...normalised) },
+        diagnostics: { cubo: num(cubo), ess: importanceEss(primalOf(nw)), maxWeight: maxOf(normalised) },
       }
     },
   }

@@ -264,7 +264,7 @@ export function toStructure(model: ModelLike | ModelSpec, options: StructureOpti
       edges.push({ from: factorId(n.name), to: id, directed: false, kind: 'other' })
     }
     nodes.length = 0
-    nodes.push(...kept)
+    for (const v of kept) nodes.push(v)
   }
   return structure(view === 'plate' ? 'graphical-model' : 'factor-graph', nodes, edges, {
     groups: [...groups.values()],

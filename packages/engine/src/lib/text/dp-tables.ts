@@ -187,7 +187,8 @@ export function dpAlgorithm<T>(a: Sequence<T>, b: Sequence<T>, options: DpOption
     ),
     init: () => {
       const table = new Float64Array((n + 1) * w)
-      for (let j = 0; j <= m; j++)
+      // The corner stays 0: no insertions cost nothing, also when one costs Infinity (0 * Infinity is not a number).
+      for (let j = 1; j <= m; j++)
         table[j] = kind === 'levenshtein' ? j * ins : kind === 'lcs' || kind === 'sellers' ? 0 : j
       for (let i = 1; i <= n; i++) table[i * w] = kind === 'levenshtein' ? i * del : kind === 'lcs' ? 0 : i
       return {

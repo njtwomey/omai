@@ -10,7 +10,7 @@ import {
 } from '../kernels/index.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { metricSeries } from '../trace/index.ts'
+import { type EndEvent, metricSeries } from '../trace/index.ts'
 import { gpRegression } from './regression.ts'
 
 // The factorisations of the training matrix (18 rows), counted through the barrel the estimator imports from.
@@ -122,6 +122,34 @@ describe('gpRegression', () => {
     expect(toFlat(again.predict([[1.3]]))).toEqual(toFlat(fitted.predict([[1.3]])))
     expect(Math.abs((toFlat(fitted.predict([[2]]))[0] as number) - (100 + 5 * Math.sin(2)))).toBeLessThan(1.5)
     expect(fitted.predictDistribution([[1]]).mean).toBeDefined()
+  })
+})
+
+describe('gpRegression when its line search can go no further', () => {
+  const sine = {
+    x: Array.from({ length: 16 }, (_, i) => [(i / 16) * 6]),
+    y: Array.from({ length: 16 }, (_, i) => Math.sin((i / 16) * 6)),
+  }
+  const endOf = (gradTol: number) => {
+    const s = gpRegression.with({ gradTol }).session(sine, { key: key(0), logs: 'all' })
+    s.advance()
+    return { status: s.status, end: s.run().events.find((e) => e.type === 'end') as EndEvent }
+  }
+
+  it('is converged on noise-free data when the gradient is small next to the starting one', () => {
+    const { status, end } = endOf(1e-5)
+    expect(status).toBe('converged')
+    expect(end.reason).toMatch(/within the tolerance relative to the start.*\(\S+ against \S+\)$/)
+    const theta = gpRegression.fit(sine).params.theta
+    expect(theta[0]).toBeCloseTo(1.107569, 5)
+    expect(theta[1]).toBeCloseTo(2.39742, 5)
+  })
+
+  it('has stopped when the gradient is outside the tolerance, at the same point', () => {
+    const { status, end } = endOf(1e-12)
+    expect(status).toBe('stopped')
+    expect(end.reason).toMatch(/^abnormal termination in line search/)
+    expect(gpRegression.with({ gradTol: 1e-12 }).fit(sine).params.theta).toEqual(gpRegression.fit(sine).params.theta)
   })
 })
 

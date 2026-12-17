@@ -512,7 +512,7 @@ export function toNnf(f: Formula): Formula {
 function flatten(kind: 'and' | 'or', args: readonly Formula[]): Formula {
   const out: Formula[] = []
   for (const a of args) {
-    if (a.kind === kind) out.push(...a.args)
+    if (a.kind === kind) for (const v of a.args) out.push(v)
     else out.push(a)
   }
   return kind === 'and' ? and(out) : or(out)
@@ -539,7 +539,7 @@ function clausesOf(f: Formula, outer: 'and' | 'or'): { name: string; positive: b
       for (const a of (x as { args: readonly Formula[] }).args) {
         const r = go(a)
         if (r === 'false') return 'false'
-        if (r !== 'true') parts.push(...r)
+        if (r !== 'true') for (const v of r) parts.push(v)
       }
       return parts.length === 0 ? 'true' : parts
     }
@@ -756,7 +756,7 @@ export function simplifyFormula(f: Formula): Formula {
         const flat: Formula[] = []
         for (const a0 of x.args) {
           const a = go(a0)
-          if (a.kind === x.kind) flat.push(...a.args)
+          if (a.kind === x.kind) for (const v of a.args) flat.push(v)
           else flat.push(a)
         }
         const kept: Formula[] = []

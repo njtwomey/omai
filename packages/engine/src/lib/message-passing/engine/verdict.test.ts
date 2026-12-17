@@ -193,8 +193,12 @@ describe('a factor whose density is not a number', () => {
       }
   })
 
-  it('leaves a factor of zero mass as it was: the run converges and counts the update', () => {
-    const r = runAlgorithm(M.numericEpAlgorithm(graph([1, Number.POSITIVE_INFINITY, 2])), { maxSteps: 400 })
-    expect(r.status).toBe('converged')
+  it('ends failed for a factor of zero mass, whose update can never be computed, under every rule and schedule', () => {
+    for (const rule of rules)
+      for (const schedule of ['serial', 'residual'] as const) {
+        const g = graph([1, Number.POSITIVE_INFINITY, 2])
+        const r = runAlgorithm(M.numericEpAlgorithm(g, { rule, schedule }), { maxSteps: 400 })
+        expect(r.status, `${rule.name}, ${schedule}`).toBe('failed')
+      }
   })
 })

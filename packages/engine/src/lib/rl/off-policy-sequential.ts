@@ -7,7 +7,7 @@
  * horizon is the running sum of `perStep`.
  */
 
-import { type Estimate, estimate, OmaiError } from '../base/index.ts'
+import { type Estimate, estimate, maxOf, OmaiError } from '../base/index.ts'
 import {
   add,
   arange,
@@ -101,7 +101,7 @@ function check<S>(trajectories: readonly LoggedTrajectory<S>[], options: Sequent
     for (const p of t.propensities)
       if (!(p > 0 && p <= 1)) throw new OmaiError('value', `${who}: propensities must be in (0, 1], got ${p}`)
   }
-  return Math.min(Math.max(...trajectories.map((t) => t.actions.length)), horizon ?? Infinity)
+  return Math.min(maxOf(trajectories.map((t) => t.actions.length)), horizon ?? Infinity)
 }
 
 function prepare<S>(

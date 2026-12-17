@@ -29,6 +29,7 @@ import {
   lineSearchMessage,
   observeVector,
   runVector,
+  stallStop,
   type VectorState,
   vectorDone,
   vectorReason,
@@ -582,7 +583,11 @@ function lbfgsbOn(obj: FlatObjective, options: LbfgsbOptions): Algorithm<LbfgsbS
         }
         // With corrections, restart from steepest descent; without, give up (L-BFGS-B's abnormal termination).
         if (col > 0) return { ...base, s: [], y: [], theta: 1 }
-        return { ...base, stop: { status: 'failed', message } }
+        const startNorm = (): number => {
+          const x0 = clipToBox(obj.x0, box)
+          return projectedGradientNorm(x0, obj.valueAndGrad(x0).grad, box)
+        }
+        return { ...base, stop: stallStop(st, st.projectedGradNorm, pgtol, startNorm, message) }
       }
       if (!(slope < 0) || !(stpmx > 0) || dnorm === 0) return fail(undefined, 'abnormal termination in line search')
       const ls = moreThuente({ c1: 1e-3, c2: 0.9, xtol: 0.1, alphaMin: 0, alphaMax: stpmx, maxEvaluations: maxls })(

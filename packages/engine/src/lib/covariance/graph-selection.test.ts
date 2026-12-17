@@ -182,6 +182,32 @@ describe('selecting the penalty', () => {
 describe('the selection as a traced run', () => {
   const { x } = model(120)
 
+  // Six observations of eight variables: the covariance is singular, and the graphical lasso cannot be fitted at a small penalty.
+  const wide = Array.from({ length: 6 }, (_, i) =>
+    Array.from({ length: 8 }, (_, j) => Math.sin(7 * i * i + 3 * j + i * j)),
+  )
+
+  it('leaves out the penalties at which the graphical lasso cannot be fitted', () => {
+    for (const method of ['cv', 'ebic', 'stars'] as PenaltySelector[]) {
+      const out = selectGraphicalLassoPenalty(wide, { method, alphas: [0.5, 1e-8], nSubsamples: 5 }, key(1))
+      expect(out.alphas, method).toEqual([0.5])
+      expect(out.alpha, method).toBe(0.5)
+    }
+  })
+
+  it('ends failed, and gives no model, when it cannot be fitted at any penalty', () => {
+    for (const method of ['cv', 'ebic', 'stars'] as PenaltySelector[]) {
+      const options = { method, alphas: [1e-4, 1e-8], nSubsamples: 5 }
+      const run = runAlgorithm(graphicalLassoSelectionAlgorithm(wide, options), { maxSteps: 20, key: key(1) })
+      expect(run.status, method).toBe('failed')
+      expect(run.state.left, method).toEqual([1e-4, 1e-8])
+      expect(() => selectGraphicalLassoPenalty(wide, options, key(1))).toThrow(
+        expect.objectContaining({ code: 'convergence' }),
+      )
+      expect(() => graphicalLassoSelectionEstimator(options).fit({ x: wide })).toThrow(/could not be fitted/)
+    }
+  })
+
   it('steps through the penalties and a final refit, recording the penalty, criterion, edges and gap', () => {
     const algorithm = graphicalLassoSelectionAlgorithm(x, { method: 'ebic', alphas: [0.4, 0.2, 0.1] })
     const run = runAlgorithm(algorithm, { maxSteps: 20 })

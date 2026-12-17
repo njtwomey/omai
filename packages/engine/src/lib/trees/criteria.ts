@@ -569,7 +569,7 @@ class NodeSearch {
   endFeature(): void {
     if (this.legacy !== undefined)
       this.candidates.push(...[...this.kept].sort((a, b) => b.decrease - a.decrease).slice(0, this.legacy))
-    else if (this.limit !== 0) this.candidates.push(...this.kept)
+    else if (this.limit !== 0) for (const v of this.kept) this.candidates.push(v)
   }
 
   /**

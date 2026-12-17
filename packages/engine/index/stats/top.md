@@ -27,7 +27,7 @@ Part of [stats](../stats.md).
 - function `distanceCorrelation`: The distance correlation of Szekely. `src/lib/stats/correlation.ts:570` `omai-engine/stats`
 - function `ecdf`: The empirical cumulative distribution function, with Greenwood pointwise intervals. `src/lib/stats/quantiles.ts:301` `omai-engine/stats`
 - function `effectiveTokens`: Effective number of tokens when data repeats. `src/lib/stats/scaling-laws.ts:311` `omai-engine/stats`
-- function `expectile`: The tau-expectile of a weighted sample, exact, along an axis. `src/lib/stats/expectile.ts:53` `omai-engine/stats`
+- function `expectile`: The tau-expectile of a weighted sample, exact, along an axis. `src/lib/stats/expectile.ts:54` `omai-engine/stats`
 - function `fitDistribution`: Fit a distribution family by maximum likelihood. `src/lib/stats/fit.ts:624` `omai-engine/stats`
 - function `fitGev`: Fit the generalised extreme value distribution to block maxima by maximum likelihood. `src/lib/stats/extremes.ts:81` `omai-engine/stats`
 - function `fitGpd`: Fit the generalised Pareto distribution to exceedances by maximum likelihood. `src/lib/stats/extremes.ts:107` `omai-engine/stats`

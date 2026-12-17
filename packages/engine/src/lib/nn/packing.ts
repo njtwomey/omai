@@ -88,7 +88,7 @@ export function packSequences(lengths: readonly number[], seqLen: number, method
       if (room >= size && (target < 0 || room < seqLen - (rows[target] as PackedCell[]).length)) target = r
     }
     if (target < 0) rows.push(span(doc, start, end))
-    else (rows[target] as PackedCell[]).push(...span(doc, start, end))
+    else for (const v of span(doc, start, end)) (rows[target] as PackedCell[]).push(v)
   }
   return rows.map((row) => padded(row, seqLen))
 }

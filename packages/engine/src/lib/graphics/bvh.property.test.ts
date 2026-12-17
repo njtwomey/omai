@@ -130,3 +130,11 @@ describe('bounding-volume hierarchies', () => {
     expect(() => buildBvh(same, { maxLeaf: 0 })).toThrow()
   })
 })
+
+describe('a hierarchy over more shapes than a call takes as arguments', () => {
+  it('builds, and finds the sphere a ray meets', () => {
+    const shapes = Array.from({ length: 150_000 }, (_, i) => sphere([i, 0, 0], 0.1))
+    const bvh = buildBvh(shapes)
+    expect(intersectBvh(bvh, { origin: [123_456, 0, 5], direction: [0, 0, -1] }).hit?.index).toBe(123_456)
+  })
+})

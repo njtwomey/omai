@@ -142,6 +142,33 @@ describe('contours against skimage.measure.find_contours', () => {
   }
 })
 
+describe('contour assembly', () => {
+  it('joins every piece of a closed contour into one path', () => {
+    // Bumps well inside the grid, so every iso-line closes on itself.
+    const bump = (r: number, c: number, at: number): number => Math.exp(-((r - at) ** 2 + (c - at) ** 2) / 18)
+    const field = (f: (r: number, c: number) => number): Tensor =>
+      tensor(Array.from({ length: 31 }, (_, r) => Array.from({ length: 31 }, (_, c) => f(r, c))))
+    const one = G.contourLines(
+      field((r, c) => bump(r, c, 15)),
+      0.5,
+    )
+    const two = G.contourLines(
+      field((r, c) => bump(r, c, 9) + bump(r, c, 21)),
+      0.5,
+    )
+    expect([one.length, two.length]).toEqual([1, 2])
+    for (const path of [...one, ...two]) {
+      expect(path.at(-1)).toEqual(path[0])
+      // Neighbouring points lie in one grid cell, so no piece is missing.
+      for (let i = 1; i < path.length; i++) {
+        const [r0, c0] = path[i - 1] as [number, number]
+        const [r1, c1] = path[i] as [number, number]
+        expect(Math.hypot(r1 - r0, c1 - c0)).toBeLessThanOrEqual(Math.SQRT2)
+      }
+    }
+  })
+})
+
 describe('geometry properties', () => {
   it('area and centroid are differentiable in the vertices', () => {
     const square = [

@@ -8,24 +8,13 @@
  * gives them (class by class).
  */
 
-import { fromStorage, tensor } from '../../tensor/index.ts'
-import { NOTHING_TO_OBSERVE } from '../bases/defined.ts'
-import type { NoChannels } from '../bases/observable.ts'
-import {
-  CONDENSING_FIT,
-  type CondensingChannels,
-  EDITING_PASS_FIT,
-  type EditingPassChannels,
-  INSTANCE_HARDNESS_FIT,
-  type InstanceHardnessChannels,
-  NEIGHBOURHOOD_CLEANING_FIT,
-  type NeighbourhoodCleaningChannels,
-} from './channels.ts'
-import { OmaiError, quantileOf } from '../../base/index.ts'
+import { minOf, OmaiError, quantileOf } from '../../base/index.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
 import { choice as drawChoice, foldIn } from '../../random/index.ts'
-import { toFlat } from '../../tensor/index.ts'
+import { fromStorage, tensor, toFlat } from '../../tensor/index.ts'
 import { keyFor } from '../_shared.ts'
+import { NOTHING_TO_OBSERVE } from '../bases/defined.ts'
+import type { NoChannels } from '../bases/observable.ts'
 import type { Estimator } from '../estimator.ts'
 import { type CvOption, crossValPredict } from '../model-selection/cross-validation.ts'
 import { stratifiedKFold } from '../model-selection/splitters.ts'
@@ -43,6 +32,16 @@ import {
   tomekKeep,
   vote,
 } from './_sampling.ts'
+import {
+  CONDENSING_FIT,
+  type CondensingChannels,
+  EDITING_PASS_FIT,
+  type EditingPassChannels,
+  INSTANCE_HARDNESS_FIT,
+  type InstanceHardnessChannels,
+  NEIGHBOURHOOD_CLEANING_FIT,
+  type NeighbourhoodCleaningChannels,
+} from './channels.ts'
 import { defineResampler, type ObservableResampler, observableResampler } from './resampler.ts'
 import { type SamplingStrategy, samplingTargets } from './resampling.ts'
 
@@ -180,7 +179,9 @@ export interface RepeatedEditingOptions extends EdgeEditingOptions {
  * Array.from(r.indices).length <= 7 // => true
  * ```
  */
-export function repeatedEditedNearestNeighbours(options: RepeatedEditingOptions = {}): ObservableResampler<EditingPassChannels> {
+export function repeatedEditedNearestNeighbours(
+  options: RepeatedEditingOptions = {},
+): ObservableResampler<EditingPassChannels> {
   return observableResampler<EditingPassChannels>({
     name: 'repeated-edited-nearest-neighbours',
     channels: EDITING_PASS_FIT,
@@ -307,7 +308,7 @@ export function condensedNearestNeighbour(options: CondensingOptions = {}): Obse
       c.members.forEach((members, cls) => {
         const label = c.classes[cls] ?? 0
         if (!clean.has(label)) {
-          rows.push(...members)
+          for (const v of members) rows.push(v)
           return
         }
         const seeds = seedPositions(
@@ -328,7 +329,7 @@ export function condensedNearestNeighbour(options: CondensingOptions = {}): Obse
           const right = members.flatMap((r, p) => (vote(c, store, r, k) === label ? [p] : []))
           good = new Set([...kept, ...right])
         })
-        rows.push(...kept)
+        for (const v of kept) rows.push(v)
       })
       return assemble(c, rows, [], [])
     },
@@ -367,7 +368,7 @@ export function oneSidedSelection(options: CondensingOptions = {}): ObservableRe
       c.members.forEach((members, cls) => {
         const label = c.classes[cls] ?? 0
         if (!clean.has(label)) {
-          rows.push(...members)
+          for (const v of members) rows.push(v)
           return
         }
         const seeds = seedPositions(
@@ -380,7 +381,8 @@ export function oneSidedSelection(options: CondensingOptions = {}): ObservableRe
         const chosen = new Set(seeds)
         const store = [...minority, ...seeds.map((p) => members[p] ?? 0)]
         const wrong = members.filter((row, p) => !chosen.has(p) && vote(c, store, row, k) !== label)
-        rows.push(...seeds.map((p) => members[p] ?? 0), ...wrong)
+        for (const v of seeds.map((p) => members[p] ?? 0)) rows.push(v)
+        for (const v of wrong) rows.push(v)
       })
       report.at(0)('cleaning/condensed', () => tensor(rows, { dtype: 'int32' }))
       return assemble(
@@ -417,7 +419,9 @@ export interface NeighbourhoodCleaningOptions extends CleaningOptions {
  * Array.from(r.indices).length <= 7 // => true
  * ```
  */
-export function neighbourhoodCleaningRule(options: NeighbourhoodCleaningOptions = {}): ObservableResampler<NeighbourhoodCleaningChannels> {
+export function neighbourhoodCleaningRule(
+  options: NeighbourhoodCleaningOptions = {},
+): ObservableResampler<NeighbourhoodCleaningChannels> {
   const k = options.nNeighbors ?? 3
   return observableResampler<NeighbourhoodCleaningChannels>({
     name: 'neighbourhood-cleaning-rule',
@@ -486,7 +490,9 @@ export interface InstanceHardnessOptions {
  * r.y.shape // => [12]
  * ```
  */
-export function instanceHardnessThreshold(options: InstanceHardnessOptions = {}): ObservableResampler<InstanceHardnessChannels> {
+export function instanceHardnessThreshold(
+  options: InstanceHardnessOptions = {},
+): ObservableResampler<InstanceHardnessChannels> {
   return observableResampler<InstanceHardnessChannels>({
     name: 'instance-hardness-threshold',
     channels: INSTANCE_HARDNESS_FIT,
@@ -564,7 +570,7 @@ export function clusterCentroids(options: ClusterCentroidsOptions = {}): Observa
         const label = c.classes[cls] ?? 0
         const target = targets[cls]
         if (target === undefined) {
-          rows.push(...members)
+          for (const v of members) rows.push(v)
           return
         }
         const xc: MatrixView = takeRows(c.m, members)
@@ -574,7 +580,7 @@ export function clusterCentroids(options: ClusterCentroidsOptions = {}): Observa
           const centre = flat.slice(t * xc.d, (t + 1) * xc.d)
           if (options.voting === 'hard') {
             const d = distancesFrom({ n: 1, d: xc.d, data: Float64Array.from(centre) }, 0, xc)
-            rows.push(members[d.indexOf(Math.min(...d))] ?? 0)
+            rows.push(members[d.indexOf(minOf(d))] ?? 0)
           } else {
             synthetic.push(centre)
             labels.push(label)

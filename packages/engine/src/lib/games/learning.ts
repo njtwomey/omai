@@ -10,7 +10,6 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
-  divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
@@ -22,6 +21,7 @@ import {
   type TraceSchema,
   valueTypes,
 } from '../trace/index.ts'
+import { undefinedPayoffs } from './_payoffs.ts'
 import { actionValues, type GameRunOptions, type NormalFormGame, nashConv } from './normal-form/index.ts'
 
 /** Options shared by the fictitious-play variants. */
@@ -138,14 +138,14 @@ export function fictitiousPlayAlgorithm(
     tensors: playerTensors(game, 'strategy', 'the empirical strategy'),
     messages: { plays: { description: fictitiousPlayChannels.plays.description } },
   })
-  // A payoff that is not finite would not show in the counts, so it is looked for once, before the first round.
-  const broken = divergedIfNotFinite(...game.payoffs)
+  // A payoff that is not a number would not show in the counts, so it is looked for once, before the first round.
+  const broken = undefinedPayoffs(game)
   return {
     name: 'fictitious-play',
     config: { alternating, tieBreak },
     schema,
     done: () => broken,
-    reason: (_s, _t, status) => (status === 'diverged' ? 'a payoff is not finite' : undefined),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a payoff is not a number' : undefined),
     init: () => ({ t: 0, counts: counts0, plays: [] }),
     step: (s, ctx) => {
       const next = uniformStream(ctx.key)
@@ -245,7 +245,8 @@ export function stochasticFictitiousPlayAlgorithm(
       const play = game.shape.map((_, p) => {
         const noisy = actionValues(game, p, strategies).map((u) => (u + next() * epsilonBar) / eta)
         const top = maxOf(noisy)
-        const w = noisy.map((v) => Math.exp(v - top))
+        // The best actions weigh 1 also when their value is infinite, where the difference is not a number.
+        const w = noisy.map((v) => (v === top ? 1 : Math.exp(v - top)))
         let total = 0
         for (const v of w) total += v
         let u = next() * total
@@ -356,12 +357,12 @@ export function bestResponseDynamicsAlgorithm(
     }
     return undefined
   }
-  const broken = divergedIfNotFinite(...game.payoffs)
+  const broken = undefinedPayoffs(game)
   return {
     name: 'best-response-dynamics',
     config: { start },
     reason: (s, _t, status) => {
-      if (status === 'diverged') return 'a payoff is not finite'
+      if (status === 'diverged') return 'a payoff is not a number'
       if (status === 'stopped') return 'the best responses cycle: a profile is visited twice'
       return status === 'converged' ? `no player can improve after ${s.path.length - 1} switches` : undefined
     },

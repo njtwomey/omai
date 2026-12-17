@@ -76,7 +76,7 @@ export interface LinearSvcProblem extends SmoothProblem {
   readonly weights: Float64Array
   readonly loss: LinearSvcLoss
   readonly penalty: LinearPenalty
-  /** The solvers' tolerance. */
+  /** The tolerance of `dcd` and `owlqn`; the smooth solvers have their own `gradTol`. */
   readonly tol: number
   readonly maxIter: number
 }

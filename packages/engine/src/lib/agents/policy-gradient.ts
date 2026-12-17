@@ -293,7 +293,7 @@ export function reinforce<A extends PolicyAction = PolicyAction>(
         gamma,
         { bootstrap },
       )
-      returns.push(...(rewardToGo ? g : g.map(() => g[0] ?? 0)))
+      for (const v of rewardToGo ? g : g.map(() => g[0] ?? 0)) returns.push(v)
       start = i + 1
     }
     const b =

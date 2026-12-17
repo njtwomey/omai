@@ -25,6 +25,7 @@ import {
   stepChannels,
   type TensorSteps,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
 import { defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
@@ -291,7 +292,17 @@ export function rfeAlgorithm(
       target,
       schedule: eliminationSchedules.optionOf(settings.schedule).name,
     },
-    schema: channels({ metrics: { nFeatures: { description: rfeChannels.nFeatures.description } } }),
+    // The score is declared only where there is evaluation data to score on.
+    schema: withContract(
+      channels({ metrics: { nFeatures: { description: rfeChannels.nFeatures.description } } }),
+      scorer === undefined
+        ? {
+            'rfe/remaining': rfeContract['rfe/remaining'],
+            'rfe/dropped': rfeContract['rfe/dropped'],
+            'rfe/ranking': rfeContract['rfe/ranking'],
+          }
+        : rfeContract,
+    ),
     init: () => ({
       support: new Array<boolean>(d).fill(true),
       ranking: new Array<number>(d).fill(1),
@@ -571,7 +582,10 @@ export function rfecvAlgorithm(
   const algorithm: Algorithm<RfecvState, RfecvPath> = {
     name: 'rfecv',
     config: { estimator: estimator.name, folds: folds.length, minFeatures },
-    schema: channels({ metrics: { nFeatures: { description: rfecvChannels.nFeatures.description } } }),
+    schema: withContract(
+      channels({ metrics: { nFeatures: { description: rfecvChannels.nFeatures.description } } }),
+      rfecvContract,
+    ),
     init: () => ({ done: 0, foldScores: [], foldCounts: [], final: null }),
     step: (s, ctx) => {
       const fold = folds[s.done]

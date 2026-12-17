@@ -834,7 +834,7 @@ export function topKPool(
   const perm: number[] = []
   for (const g of [...graphs.keys()].sort((a, b) => a - b)) {
     const nodes = [...(graphs.get(g) ?? [])].sort((a, b) => (s[b] ?? 0) - (s[a] ?? 0) || a - b)
-    perm.push(...nodes.slice(0, Math.ceil(ratio * nodes.length)))
+    for (const v of nodes.slice(0, Math.ceil(ratio * nodes.length))) perm.push(v)
   }
   const index = new Map(perm.map((v, i) => [v, i]))
   const { source, target } = edgeList(edgeIndex)

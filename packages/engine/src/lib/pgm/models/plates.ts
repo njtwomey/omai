@@ -356,7 +356,7 @@ export function groundPlateModel(
           const firing = tensor(joint.map((row) => row.filter((s) => s === active).length))
           const off = mul(1 - (a.leak ?? 0), pow(1 - a.strength, firing))
           cpt = toFlat(stack([off, sub(1, off)], 1))
-          parents.push(...members)
+          for (const v of members) parents.push(v)
           continue
         }
         const name = groundName({ ...v, name: aggregateKey(a) }, index)

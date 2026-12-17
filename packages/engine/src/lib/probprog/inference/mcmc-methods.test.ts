@@ -3,10 +3,13 @@
 import { describe, expect, it } from 'vitest'
 import { expectCancelAndContinue, expectResumeEqual, expectSnapshotCadence } from '../../../testing/methods.ts'
 import { MODELS, Y4 } from '../../../testing/probprog.ts'
+import { normal } from '../../dists/index.ts'
+import { mul, relu, sub, type Tensor, toFlat } from '../../tensor/index.ts'
 import { type Config, session } from '../../trace/index.ts'
 import { analyse } from '../analysis.ts'
 import * as d from '../model/dists/index.ts'
 import { analyseSpec, defineModel } from '../model/index.ts'
+import { factor, sample } from '../primitives.ts'
 import {
   barkerMethod,
   ellipticalSliceMethod,
@@ -258,6 +261,37 @@ describe('the method convention', () => {
     expect([r.reason, r.t, seen]).toEqual(['budget', 12, [5, 10, 12]])
     const noLatent = defineModel('none', (b) => void b.observe('y', d.normal(0, 1), b.data('y', { dims: ['n'] })))
     expect(m.check?.(analyseSpec(noLatent))).toMatchObject({ applies: false, missing: ['continuous latents'] })
+  })
+})
+
+describe('a chain that leaves the finite numbers', () => {
+  // A wall of slope -1.7e308 past x = 1: an unadjusted step from there overflows, so a chain that starts past it is lost,
+  // while one that starts below it stays near 0 and never gets there.
+  const wall = (): void => {
+    const x = sample('x', normal(0, 1))
+    factor('wall', mul(relu(sub(x, 1)), -1.7e308))
+  }
+  const run = (numChains: number) => {
+    const m = sgldMethod(wall)
+    const config = { numChains, numWarmup: 0, numDraws: 30, stepSize: 1.2, temperature: 0.01 }
+    const s = session(m, { config, steps: 500, mode: 'eager', seed: 2 })
+    const x = toFlat(m.posterior?.(s.state, s.config).draws?.['x'] as Tensor)
+    const chains = Array.from({ length: numChains }, (_, k) => x.slice(k * 30, (k + 1) * 30))
+    return { s, chains }
+  }
+
+  it('leaves the other chains their draws, and the run ends diverged', () => {
+    const { s, chains } = run(4)
+    expect([s.status, s.t]).toEqual(['diverged', 31])
+    expect(chains.map((c) => c.filter(Number.isFinite).length)).toEqual([0, 30, 0, 30])
+    // The means of the two chains that stayed, as release 0.1.17 drew them.
+    expect(chains[1]?.reduce((a, b) => a + b, 0)).toBeCloseTo(30 * -0.000302295, 6)
+    expect(chains[3]?.reduce((a, b) => a + b, 0)).toBeCloseTo(30 * -0.0173689, 5)
+  })
+
+  it('ends at once when no chain is left', () => {
+    const { s } = run(1)
+    expect([s.status, s.t]).toEqual(['diverged', 2])
   })
 })
 
