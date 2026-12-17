@@ -8,7 +8,21 @@
 
 import { type Json, OmaiError } from '../../base/index.ts'
 import { type Key, normal, permutation } from '../../random/index.ts'
-import { concreteOrThrow, fromStorage, promoteFloat, type Tensor, type TensorLike } from '../../tensor/index.ts'
+import {
+  asTensor,
+  concreteOrThrow,
+  fromStorage,
+  item,
+  matmul,
+  mul,
+  promoteFloat,
+  reshape,
+  sum,
+  type Tensor,
+  type TensorLike,
+  transpose,
+  type Value,
+} from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -418,19 +432,26 @@ export function implicitAlsAlgorithm(
   const rowsOf = byRow(obs, m)
   const colsOf = byCol(obs, n)
   const zeros = (len: number): number[] => new Array<number>(len).fill(0)
-  /** The objective over every cell: unobserved cells have preference 0 and confidence 1. */
+  const observed = new Map<number, number>()
+  for (let k = 0; k < count; k++)
+    observed.set((obs.rows[k] ?? 0) * n + (obs.cols[k] ?? 0), 1 + alpha * (obs.values[k] ?? 0))
+  const gramOf = (a: readonly number[], rows: number): Value => {
+    const t = reshape(asTensor(a as number[], 'float64'), [rows, r])
+    return matmul(transpose(t), t)
+  }
+  /**
+   * The objective over every cell, unobserved cells having preference 0 and confidence 1: the squares of all the
+   * predictions are tr(U'U V'V), corrected on the observed cells, so no pass over the m by n cells is made.
+   */
   const objectiveOf = (u: readonly number[], v: readonly number[]): { objective: number; rmse: number } => {
-    const observed = new Map<number, number>()
-    for (let k = 0; k < count; k++)
-      observed.set((obs.rows[k] ?? 0) * n + (obs.cols[k] ?? 0), 1 + alpha * (obs.values[k] ?? 0))
-    let total = 0
-    for (let i = 0; i < m; i++)
-      for (let j = 0; j < n; j++) {
-        let p = 0
-        for (let c = 0; c < r; c++) p += (u[i * r + c] ?? 0) * (v[j * r + c] ?? 0)
-        const conf = observed.get(i * n + j)
-        total += conf === undefined ? p * p : conf * (1 - p) ** 2
-      }
+    let total = item(sum(mul(gramOf(u, m), gramOf(v, n))))
+    for (const [cell, conf] of observed) {
+      const i = Math.floor(cell / n)
+      const j = cell % n
+      let p = 0
+      for (let c = 0; c < r; c++) p += (u[i * r + c] ?? 0) * (v[j * r + c] ?? 0)
+      total += conf * (1 - p) ** 2 - p * p
+    }
     const { rmse } = fit(
       { ...obs, values: Array.from({ length: count }, () => 1) },
       { u, v, rowBias: zeros(m), colBias: zeros(n), mean: 0 },

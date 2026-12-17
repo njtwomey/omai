@@ -41,6 +41,9 @@ const row = (name: string, make: () => unknown, data: learn.LearnData, rest: Par
   ...rest,
 })
 
+/** Who took what: eight users and five items. */
+const taken: learn.LearnData = { x: Array.from({ length: 24 }, (_, i) => [i % 8, (i * 3) % 5]) }
+
 /** A label matrix of two labels, and two targets. */
 const labelled: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => [a > 0 ? 1 : 0, b > 0 ? 1 : 0]) }
 const targets: learn.LearnData = { x, y: x.map(([a = 0, b = 0]) => [a - 2 * b, a * b]) }
@@ -276,6 +279,10 @@ const ROWS: readonly ChannelRow[] = [
     sums: [scoreSum((p) => (p['weights'] as number[]).slice((p['d'] as number) * 2))],
   }),
   row('multipleInstanceSvm', () => learn.multipleInstanceSvm(learn.gaussianNaiveBayes()), instances),
+  // A recommender answers about a user of its fit, so nothing lies behind a query of rows.
+  row('popularityRecommender', () => learn.popularityRecommender(), taken),
+  row('itemKnnRecommender', () => learn.itemKnnRecommender({ neighbours: 2 }), taken),
+  row('implicitAlsRecommender', () => learn.implicitAlsRecommender({ rank: 2, sweeps: 2 }), taken),
   // A selector's query only keeps columns, so it has an answer and no channel behind it.
   row(
     'sequentialFeatureSelector',

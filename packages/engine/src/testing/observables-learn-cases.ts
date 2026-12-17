@@ -112,12 +112,16 @@ const voteData = { x: votes }
 const positiveUnlabelled = { x: xBin, y: yPositiveUnlabelled }
 const tokens = reshape(add(mod(arange(48), 5), 1), [8, 6])
 const sequences = { x: tokens, y: tokens }
+// Who took what: eight users and five items, as rows [user, item].
+const taken = { x: stack([mod(i, 8), mod(mul(i, 3), 5)], 1) }
 
 // Why a method has no stop-test or objective metric: the judgement of the audit, by group of methods.
 const lazyLearner =
   'a learner whose model is a function of the rows seen: the rows arrive one per step, no objective is minimised and nothing converges'
 const noStop = (why: string): Record<string, string> => ({ 'R3.stop': why })
 const plainFit = 'the fit is one call that has no session: the tape is what the tracer it is given receives'
+const countedOnce =
+  'a count in one call: the one-call base writes its channel to fitted.run, nothing to the tracer (O-F04)'
 
 const gnb = Learn.gaussianNaiveBayes()
 const ols = Lin.linearModel({ family: 'gaussian' })
@@ -519,6 +523,19 @@ export const cases: readonly ObservableCase[] = [
     steps: 6,
   }),
   estimatorCase('autoencoder', () => Learn.autoencoder({ code: 1, hidden: [4], epochs: 6 }), regression, { steps: 6 }),
+  // recommenders: the two that count are one call
+  estimatorCase('popularityRecommender', () => Learn.popularityRecommender(), taken, {
+    plain: plainFit,
+    skip: { 'R4.end': countedOnce },
+  }),
+  estimatorCase('itemKnnRecommender', () => Learn.itemKnnRecommender({ neighbours: 2 }), taken, {
+    plain: plainFit,
+    skip: { 'R4.end': countedOnce },
+  }),
+  estimatorCase('implicitAlsRecommender', () => Learn.implicitAlsRecommender({ rank: 2, sweeps: 2 }), taken, {
+    steps: 4,
+    skip: noStop('the sweeps are a knob: alternating least squares here has no stop test'),
+  }),
   estimatorCase('kanClassifier', () => Learn.kanClassifier.with({ hidden: [], epochs: 6 }), binary, { steps: 6 }),
   estimatorCase('kanRegressor', () => Learn.kanRegressor.with({ hidden: [], epochs: 6 }), regressionOne, { steps: 6 }),
   estimatorCase('progressiveKan', () => Learn.progressiveKan.with({ stepsPerStage: 3 }), regressionOne, { steps: 12 }),
