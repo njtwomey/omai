@@ -136,7 +136,28 @@ describe('readTable on the mixed tables of the library written as CSV', () => {
     const model = pipeline([
       ['impute', simpleImputer()],
       ['model', linearModel()],
-    ]).fit(data, { explain: false })
+    ]).fit(data)
     expect(model.score?.(data)).toBeCloseTo(0.8209, 3)
+  })
+
+  it('takes a file with blank cells through an imputer to a fit, the record showing the blanks', () => {
+    const rows = [
+      'age,city,score,y',
+      '30,Cork,1.5,1',
+      ',Bray,2.5,2',
+      '52,,3.5,3',
+      '41,Cork,,4',
+      '38,Bray,5.5,5',
+      '47,Cork,6,6',
+    ]
+    const data = tableToXy(readTable(`${rows.join('\n')}\n`, { target: 'y' }))
+    const model = pipeline([
+      ['impute', simpleImputer()],
+      ['model', linearModel()],
+    ]).fit(data)
+    const record = model.exposition[0]
+    if (record?.kind !== 'pipelineStages') throw new Error('no pipelineStages')
+    expect(record.input?.rows[1]?.[0]).toBeNaN()
+    expect(toFlat(model.predict?.(data.x) ?? data.x).every((v) => Number.isFinite(v))).toBe(true)
   })
 })
