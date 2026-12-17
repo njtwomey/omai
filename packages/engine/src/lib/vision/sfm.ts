@@ -14,11 +14,12 @@ import type { Key } from '../random/index.ts'
 import { type RansacState, ransacAlgorithm } from '../stats/index.ts'
 import { concat, reshape, sliceAxis, sub, type TensorLike, take, tensor, type Value } from '../tensor/index.ts'
 import type { Algorithm } from '../trace/index.ts'
+import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { type PointsLike, pointsOf } from './_image.ts'
 import type { MutableRows } from './_refine.ts'
 import { type Pose, projectPoints, projectValue, solvePnP } from './camera.ts'
 import { findEssentialMat, recoverPose, triangulatePoints } from './epipolar.ts'
-import { type RefinementPath, type RefinementState, steppedRefinement } from './refinement.ts'
+import { type RefinementState, steppedRefinement } from './refinement.ts'
 
 /** Pixels to normalised camera coordinates. */
 function normalise(points: readonly Point2[], k: readonly (readonly number[])[]): Point2[] {
@@ -47,6 +48,32 @@ export interface EssentialRansacOptions {
   /** The probability of an outlier-free sample at which to stop early (default 0.999). */
   readonly confidence?: number
   readonly key?: Key
+}
+
+/** What {@link essentialRansacAlgorithm} writes. */
+export interface EssentialRansacChannels {
+  readonly inliers: RealSteps
+  readonly required: RealSteps
+  readonly trialInliers: RealSteps
+  readonly sample: TensorSteps<'int32'>
+  readonly consensus: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link essentialRansacAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { essentialRansacChannels } from 'omai-engine/vision'
+ * Object.keys(essentialRansacChannels) // => ['inliers', 'required', 'trialInliers', 'sample', 'consensus']
+ * ```
+ */
+export const essentialRansacChannels: ChannelTable<EssentialRansacChannels> = {
+  inliers: stepChannels.real('inliers of the best model so far', 'higher'),
+  required: stepChannels.real('trials needed for the stop probability'),
+  trialInliers: stepChannels.real('inliers of the latest trial'),
+  sample: stepChannels.int32('1 for each row in the latest minimal sample', 'n'),
+  consensus: stepChannels.int32('1 for each row within the threshold of the latest trial', 'n'),
 }
 
 /**
@@ -78,7 +105,7 @@ export function essentialRansacAlgorithm(
   points2: PointsLike,
   cameraMatrix: readonly (readonly number[])[],
   options: EssentialRansacOptions = {},
-): Algorithm<RansacState<MutableRows>> {
+): Algorithm<RansacState<MutableRows>, keyof EssentialRansacChannels> {
   const p1 = pointsOf(points1, 'essentialRansacAlgorithm')
   const p2 = pointsOf(points2, 'essentialRansacAlgorithm')
   if (p1.length !== p2.length) throw new OmaiError('shape', 'essentialRansacAlgorithm: the point sets differ in size')
@@ -204,6 +231,36 @@ export interface BundleGeometry {
 /** The state of {@link bundleAdjustmentAlgorithm}. */
 export type BundleState = RefinementState<BundleGeometry>
 
+/** What {@link bundleAdjustmentAlgorithm} writes. */
+export interface BundleAdjustmentChannels {
+  readonly cost: RealSteps
+  readonly gradNorm: RealSteps
+  readonly reprojectionError: RealSteps
+  readonly 'refine/cost': RealSteps
+  readonly 'refine/reprojectionError': RealSteps
+  readonly parameters: TensorSteps<'float64'>
+  readonly 'refine/parameters': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link bundleAdjustmentAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { bundleAdjustmentChannels } from 'omai-engine/vision'
+ * Object.keys(bundleAdjustmentChannels).length // => 7
+ * ```
+ */
+export const bundleAdjustmentChannels: ChannelTable<BundleAdjustmentChannels> = {
+  cost: stepChannels.real('half the sum of squared residuals', 'lower'),
+  gradNorm: stepChannels.real('the largest entry of the gradient of the cost', 'lower'),
+  reprojectionError: stepChannels.real('root-mean-square reprojection error in pixels', 'lower'),
+  'refine/cost': stepChannels.real('half the sum of squared residuals', 'lower'),
+  'refine/reprojectionError': stepChannels.real('root-mean-square reprojection error in pixels', 'lower'),
+  parameters: stepChannels.float64('the parameters of the geometry', 'parameters'),
+  'refine/parameters': stepChannels.float64('the parameters of the geometry', 'parameters'),
+}
+
 /**
  * Bundle adjustment as an algorithm: the poses of every camera but the first and all the 3-D points refined together
  * by Levenberg-Marquardt on the reprojection error of every observation, one iteration per step. The first camera is
@@ -234,7 +291,7 @@ export function bundleAdjustmentAlgorithm(
   scene: BundleScene,
   cameraMatrix: readonly (readonly number[])[],
   options: { readonly iterations?: number } = {},
-): Algorithm<BundleState, RefinementPath> {
+): Algorithm<BundleState, keyof BundleAdjustmentChannels> {
   const V = scene.poses.length
   const N = scene.points.length
   if (V < 2 || scene.observations.length !== V)

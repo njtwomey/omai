@@ -9,13 +9,18 @@ import type { Key } from '../random/index.ts'
 import type { Value } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   type StepContext,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../trace/index.ts'
@@ -41,6 +46,36 @@ export interface RefinementState<D> {
   readonly rms: number
   /** Levenberg-Marquardt iterations taken. */
   readonly iteration: number
+}
+
+/** What {@link steppedRefinement} writes. */
+export interface SteppedRefinementChannels {
+  readonly cost: RealSteps
+  readonly gradNorm: RealSteps
+  readonly reprojectionError: RealSteps
+  readonly 'refine/cost': RealSteps
+  readonly 'refine/reprojectionError': RealSteps
+  readonly parameters: TensorSteps<'float64'>
+  readonly 'refine/parameters': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link steppedRefinement}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { steppedRefinementChannels } from 'omai-engine/vision'
+ * Object.keys(steppedRefinementChannels).length // => 7
+ * ```
+ */
+export const steppedRefinementChannels: ChannelTable<SteppedRefinementChannels> = {
+  cost: stepChannels.real('half the sum of squared residuals', 'lower'),
+  gradNorm: stepChannels.real('the largest entry of the gradient of the cost', 'lower'),
+  reprojectionError: stepChannels.real('root-mean-square reprojection error in pixels', 'lower'),
+  'refine/cost': stepChannels.real(refinementContract['refine/cost'].description, 'lower'),
+  'refine/reprojectionError': stepChannels.real(refinementContract['refine/reprojectionError'].description, 'lower'),
+  parameters: stepChannels.float64('the parameters of the geometry', 'parameters'),
+  'refine/parameters': stepChannels.float64(refinementContract['refine/parameters'].description, 'parameters'),
 }
 
 /**
@@ -72,7 +107,7 @@ export function steppedRefinement<D>(
   start: readonly number[],
   decode: (x: Float64Array) => D,
   maxIterations: number,
-): Algorithm<RefinementState<D>, RefinementPath> {
+): Algorithm<RefinementState<D>, keyof SteppedRefinementChannels> {
   const inner = levenbergMarquardtAlgorithm(residuals, [...start], { ftol: 1e-15, xtol: 1e-15, gradTol: 1e-15 })
   const view = (solver: LevenbergMarquardtState, iteration: number): RefinementState<D> => ({
     solver,
@@ -87,16 +122,23 @@ export function steppedRefinement<D>(
     schema: withContract(
       channels({
         metrics: {
-          cost: { description: 'half the sum of squared residuals', direction: 'lower', quantity: 'objective' },
+          cost: { description: steppedRefinementChannels.cost.description, direction: 'lower', quantity: 'objective' },
           gradNorm: {
-            description: 'the largest entry of the gradient of the cost',
+            description: steppedRefinementChannels.gradNorm.description,
             direction: 'lower',
             quantity: 'stationarity',
           },
-          reprojectionError: { description: 'root-mean-square reprojection error in pixels', direction: 'lower' },
+          reprojectionError: {
+            description: steppedRefinementChannels.reprojectionError.description,
+            direction: 'lower',
+          },
         },
         tensors: {
-          parameters: { role: 'param', shape: ['parameters'], description: 'the parameters of the geometry' },
+          parameters: {
+            role: 'param',
+            shape: ['parameters'],
+            description: steppedRefinementChannels.parameters.description,
+          },
         },
       }),
       refinementContract,
@@ -112,7 +154,7 @@ export function steppedRefinement<D>(
     },
     done: (s, t) => (s.iteration >= maxIterations ? 'completed' : inner.done?.(s.solver, t)),
     reason: (s, t, status) => (s.iteration >= maxIterations ? limit : inner.reason?.(s.solver, t, status)),
-    observe: (s) => ({
+    observe: (s): ObservationOf<SteppedRefinementChannels> => ({
       metrics: {
         cost: s.solver.value,
         gradNorm: infNorm(s.solver.grad),

@@ -6,7 +6,17 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+} from '../trace/index.ts'
 import { greyOf, rasterOf, rasterTensor } from './_image.ts'
 
 /**
@@ -51,6 +61,24 @@ export interface RunningAverageOptions {
 
 const fraction = (m: Float64Array): number => m.reduce((a, b) => a + b, 0) / Math.max(1, m.length)
 
+/** What {@link runningAverageAlgorithm} and {@link mixtureBackgroundAlgorithm} write. */
+export interface BackgroundChannels {
+  readonly foreground: RealSteps
+}
+
+/**
+ * The channels of {@link runningAverageAlgorithm} and {@link mixtureBackgroundAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { backgroundChannels } from 'omai-engine/vision'
+ * Object.keys(backgroundChannels) // => ['foreground']
+ * ```
+ */
+export const backgroundChannels: ChannelTable<BackgroundChannels> = {
+  foreground: stepChannels.real('fraction of pixels in the foreground'),
+}
+
 /**
  * Background subtraction by a running average, as an algorithm whose steps are frames: a pixel is foreground when it
  * differs from the background by more than the threshold, and the background follows each frame at rate alpha.
@@ -72,14 +100,14 @@ const fraction = (m: Float64Array): number => m.reduce((a, b) => a + b, 0) / Mat
 export function runningAverageAlgorithm(
   frames: readonly TensorLike[],
   options: RunningAverageOptions = {},
-): Algorithm<BackgroundState> {
+): Algorithm<BackgroundState, keyof BackgroundChannels> {
   const planes = frames.map((f) => greyOf(f, 'runningAverageAlgorithm').data)
   const alpha = options.alpha ?? 0.05
   const thr = options.threshold ?? 0.1
   return {
     name: 'running-average-background',
     config: { alpha, threshold: thr } as Json,
-    schema: channels({ metrics: { foreground: { description: 'fraction of pixels in the foreground' } } }),
+    schema: channels({ metrics: { foreground: { description: backgroundChannels.foreground.description } } }),
     init: () => ({ frame: 0, model: new Float64Array(0), foreground: new Float64Array(planes[0]?.length ?? 0) }),
     step: (s) => {
       const x = planes[s.frame] as Float64Array
@@ -97,7 +125,7 @@ export function runningAverageAlgorithm(
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the background model is not finite' : 'every frame has been processed',
-    observe: (s) => ({ metrics: { foreground: fraction(s.foreground) } }),
+    observe: (s): ObservationOf<BackgroundChannels> => ({ metrics: { foreground: fraction(s.foreground) } }),
   }
 }
 
@@ -140,7 +168,7 @@ export interface MixtureBackgroundOptions {
 export function mixtureBackgroundAlgorithm(
   frames: readonly TensorLike[],
   options: MixtureBackgroundOptions = {},
-): Algorithm<BackgroundState> {
+): Algorithm<BackgroundState, keyof BackgroundChannels> {
   const planes = frames.map((f) => greyOf(f, 'mixtureBackgroundAlgorithm').data)
   const K = options.components ?? 3
   const alpha = options.alpha ?? 0.01
@@ -152,7 +180,7 @@ export function mixtureBackgroundAlgorithm(
   return {
     name: 'mixture-background',
     config: { components: K, alpha, backgroundRatio: T } as Json,
-    schema: channels({ metrics: { foreground: { description: 'fraction of pixels in the foreground' } } }),
+    schema: channels({ metrics: { foreground: { description: backgroundChannels.foreground.description } } }),
     // Per pixel, K triples (weight, mean, variance).
     init: () => ({ frame: 0, model: new Float64Array(n * K * 3), foreground: new Float64Array(n) }),
     step: (s) => {
@@ -214,7 +242,7 @@ export function mixtureBackgroundAlgorithm(
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the background model is not finite' : 'every frame has been processed',
-    observe: (s) => ({ metrics: { foreground: fraction(s.foreground) } }),
+    observe: (s): ObservationOf<BackgroundChannels> => ({ metrics: { foreground: fraction(s.foreground) } }),
   }
 }
 

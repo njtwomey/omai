@@ -15,18 +15,26 @@ import { image } from '../signal/index.ts'
 import { asTensor, primalOf, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor,
   traceTarget,
+  valueTypes,
   withContract,
 } from '../trace/index.ts'
 import { greyOf } from './_image.ts'
@@ -91,6 +99,26 @@ const rowsOfValue = (v: Value, r: number, c: number): number[][] => {
   return Array.from({ length: r }, (_, i) => f.slice(i * c, (i + 1) * c))
 }
 
+/** What {@link sortAlgorithm} writes. */
+export interface SortChannels {
+  readonly tracks: RealSteps
+  readonly reported: RealSteps
+}
+
+/**
+ * The channels of {@link sortAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { sortChannels } from 'omai-engine/vision'
+ * Object.keys(sortChannels) // => ['tracks', 'reported']
+ * ```
+ */
+export const sortChannels: ChannelTable<SortChannels> = {
+  tracks: stepChannels.real('live tracks after the frame'),
+  reported: stepChannels.real('confirmed tracks output for the frame'),
+}
+
 /**
  * SORT, Simple Online and Realtime Tracking (Bewley et al. 2016), as an algorithm whose steps are frames: every track's
  * Kalman filter predicts, detections are assigned to predictions by the Hungarian algorithm on the IoU (pairs below
@@ -111,7 +139,10 @@ const rowsOfValue = (v: Value, r: number, c: number): number[][] => {
  * runAlgorithm(sortAlgorithm(frames), { maxSteps: 4 }).state.output.map((o) => o.id) // => [1]
  * ```
  */
-export function sortAlgorithm(frames: readonly BoxesLike[], options: SortOptions = {}): Algorithm<SortState> {
+export function sortAlgorithm(
+  frames: readonly BoxesLike[],
+  options: SortOptions = {},
+): Algorithm<SortState, keyof SortChannels> {
   const dets = frames.map((f) => boxesOf(f, 'sortAlgorithm'))
   const thr = options.iouThreshold ?? 0.3
   const maxAge = options.maxAge ?? 1
@@ -121,8 +152,8 @@ export function sortAlgorithm(frames: readonly BoxesLike[], options: SortOptions
     config: { iouThreshold: thr, maxAge, minHits, frames: dets.length } as Json,
     schema: channels({
       metrics: {
-        tracks: { description: 'live tracks after the frame' },
-        reported: { description: 'confirmed tracks output for the frame' },
+        tracks: { description: sortChannels.tracks.description },
+        reported: { description: sortChannels.reported.description },
       },
     }),
     init: () => ({ frame: 0, nextId: 0, tracks: [], output: [] }),
@@ -189,7 +220,7 @@ export function sortAlgorithm(frames: readonly BoxesLike[], options: SortOptions
     },
     done: (s) => (s.frame >= dets.length ? 'converged' : undefined),
     reason: () => 'every frame has been processed',
-    observe: (s) => ({ metrics: { tracks: s.tracks.length, reported: s.output.length } }),
+    observe: (s): ObservationOf<SortChannels> => ({ metrics: { tracks: s.tracks.length, reported: s.output.length } }),
   }
 }
 
@@ -300,6 +331,28 @@ export interface MeanShiftState {
   readonly box: RotatedRect | null
 }
 
+/** What {@link meanShiftAlgorithm} writes. */
+export interface MeanShiftChannels {
+  readonly 'track/moment': RealSteps
+  readonly 'track/shift': RealSteps
+  readonly 'track/window': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link meanShiftAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { meanShiftChannels } from 'omai-engine/vision'
+ * Object.keys(meanShiftChannels) // => ['track/moment', 'track/shift', 'track/window']
+ * ```
+ */
+export const meanShiftChannels: ChannelTable<MeanShiftChannels> = {
+  'track/moment': stepChannels.real(trackContract['track/moment'].description, 'higher'),
+  'track/shift': stepChannels.real(trackContract['track/shift'].description, 'lower'),
+  'track/window': stepChannel(trackContract['track/window'].description, valueTypes.float64([4])),
+}
+
 /**
  * Mean shift on a probability image (cv2.meanShift) as a stepped algorithm, one window update per step: the integer
  * window moves to the centroid of the probability mass under it until it moves less than eps or `maxIter` updates pass; the
@@ -325,7 +378,7 @@ export function meanShiftAlgorithm(
   prob: TensorLike,
   window: Rect,
   options: MeanShiftOptions = {},
-): Algorithm<MeanShiftState, TrackPath> {
+): Algorithm<MeanShiftState, keyof MeanShiftChannels> {
   const p = greyOf(prob, 'meanShift')
   if (window[2] <= 0 || window[3] <= 0) throw new OmaiError('value', 'meanShift: the window has non-positive sizes')
   const eps = roundHalfEven((options.eps ?? 1) ** 2)
@@ -404,6 +457,30 @@ export function meanShift(
     ...traceTarget(options),
   })
   return { window: run.state.window, iterations: run.state.iterations }
+}
+
+/** What {@link camShiftAlgorithm} writes. */
+export interface CamShiftChannels {
+  readonly 'track/moment': RealSteps
+  readonly 'track/shift': RealSteps
+  readonly 'track/window': TensorSteps<'float64'>
+  readonly 'track/box': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link camShiftAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { camShiftChannels } from 'omai-engine/vision'
+ * Object.keys(camShiftChannels) // => ['track/moment', 'track/shift', 'track/window', 'track/box']
+ * ```
+ */
+export const camShiftChannels: ChannelTable<CamShiftChannels> = {
+  'track/moment': stepChannels.real(trackContract['track/moment'].description, 'higher'),
+  'track/shift': stepChannels.real(trackContract['track/shift'].description, 'lower'),
+  'track/window': stepChannel(trackContract['track/window'].description, valueTypes.float64([4])),
+  'track/box': stepChannel(trackContract['track/box'].description, valueTypes.float64([5])),
 }
 
 /**
@@ -689,6 +766,26 @@ export interface KltState {
   readonly status: readonly number[]
 }
 
+/** What {@link kltAlgorithm} writes. */
+export interface KltChannels {
+  readonly alive: CountSteps
+  readonly points: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link kltAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { kltChannels } from 'omai-engine/vision'
+ * Object.keys(kltChannels) // => ['alive', 'points']
+ * ```
+ */
+export const kltChannels: ChannelTable<KltChannels> = {
+  alive: stepChannels.integer('points still tracked'),
+  points: stepChannel('tracked points (x, y)', valueTypes.float64(['n', 2])),
+}
+
 /**
  * KLT point tracking through a frame sequence as an algorithm: each step tracks the live points from one frame to the
  * next by {@link calcOpticalFlowPyrLK}; lost points stay lost.
@@ -712,14 +809,14 @@ export function kltAlgorithm(
   frames: readonly TensorLike[],
   points: readonly (readonly [number, number])[],
   options: PyrLKOptions = {},
-): Algorithm<KltState> {
+): Algorithm<KltState, keyof KltChannels> {
   const lost = frames.some((f) => divergedIfNotFinite(toFlat(asTensor(f))) !== undefined)
   return {
     name: 'klt',
     config: { frames: frames.length, points: points.length } as Json,
     schema: channels({
-      metrics: { alive: { description: 'points still tracked' } },
-      tensors: { points: { role: 'state', description: 'tracked points (x, y)', shape: ['n', 2] } },
+      metrics: { alive: { description: kltChannels.alive.description } },
+      tensors: { points: { role: 'state', description: kltChannels.points.description, shape: ['n', 2] } },
     }),
     init: () => ({ frame: 0, points: points.map((p) => [p[0], p[1]] as const), status: points.map(() => 1) }),
     step: (s) => {
@@ -741,7 +838,7 @@ export function kltAlgorithm(
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a pixel of a frame is not finite' : 'every pair of frames has been tracked',
-    observe: (s) => ({
+    observe: (s): ObservationOf<KltChannels> => ({
       metrics: { alive: s.status.reduce((a, b) => a + b, 0) },
       tensors: { points: { role: 'state', value: s.points.flat(), shape: [s.points.length, 2] } },
     }),

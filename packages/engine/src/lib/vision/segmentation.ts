@@ -12,15 +12,21 @@ import { type Key, key as makeKey } from '../random/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor as tensorSource,
   toleranceStop,
@@ -29,7 +35,7 @@ import {
 } from '../trace/index.ts'
 import { imageTensor, type Raster, rasterOf, rasterTensor } from './_image.ts'
 import { rgbToLab } from './colour.ts'
-import { type GreedyPath, greedyContract } from './greedy-contract.ts'
+import { greedyContract } from './greedy-contract.ts'
 
 /** The state of {@link slicAlgorithm}: cluster centres (features then row, column) and pixel labels. */
 export interface SlicState {
@@ -57,6 +63,26 @@ function featuresOf(x: TensorLike, convert: boolean): Raster {
   return r
 }
 
+/** What {@link slicAlgorithm} writes. */
+export interface SlicChannels {
+  readonly moved: RealSteps
+  readonly labels: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link slicAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { slicChannels } from 'omai-engine/vision'
+ * Object.keys(slicChannels) // => ['moved', 'labels']
+ * ```
+ */
+export const slicChannels: ChannelTable<SlicChannels> = {
+  moved: stepChannels.real('largest centre movement of the update', 'lower'),
+  labels: stepChannels.int32('the superpixel of each pixel', 'h', 'w'),
+}
+
 /**
  * SLIC superpixels as an algorithm (Achanta et al. 2012): centres start on a regular grid of step S = sqrt(N / k)
  * (moved to the lowest-gradient pixel of their 3 x 3 neighbourhood); each step assigns every pixel within 2S of a
@@ -75,7 +101,7 @@ function featuresOf(x: TensorLike, convert: boolean): Raster {
  * runAlgorithm(slicAlgorithm(img, { nSegments: 4 }), { maxSteps: 5 }).state.centres.length // => 4
  * ```
  */
-export function slicAlgorithm(x: TensorLike, options: SlicOptions = {}): Algorithm<SlicState> {
+export function slicAlgorithm(x: TensorLike, options: SlicOptions = {}): Algorithm<SlicState, keyof SlicChannels> {
   const f = featuresOf(x, options.convertToLab ?? true)
   const { h, w, c } = f
   const k = Math.max(1, options.nSegments ?? 100)
@@ -100,9 +126,9 @@ export function slicAlgorithm(x: TensorLike, options: SlicOptions = {}): Algorit
     config: { nSegments: k, compactness: m } as Json,
     schema: channels({
       metrics: {
-        moved: { description: 'largest centre movement of the update', direction: 'lower', quantity: 'change' },
+        moved: { description: slicChannels.moved.description, direction: 'lower', quantity: 'change' },
       },
-      tensors: { labels: { role: 'state', description: 'the superpixel of each pixel', shape: ['h', 'w'] } },
+      tensors: { labels: { role: 'state', description: slicChannels.labels.description, shape: ['h', 'w'] } },
     }),
     init: () => {
       const centres: number[][] = []
@@ -176,7 +202,7 @@ export function slicAlgorithm(x: TensorLike, options: SlicOptions = {}): Algorit
       if (status === 'diverged') return 'a pixel of the image is not finite'
       return status === 'converged' ? toleranceStop('the centres stopped moving', s.moved, 1e-3) : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<SlicChannels> => ({
       metrics: { ...(Number.isFinite(s.moved) ? { moved: s.moved } : {}) },
       tensors: { labels: { role: 'state', value: Array.from(s.labels), shape: [h, w] } },
     }),
@@ -281,6 +307,26 @@ export interface RegionGrowingState {
   readonly frontier: [number, number, number][]
 }
 
+/** What {@link regionGrowingAlgorithm} writes. */
+export interface RegionGrowingChannels {
+  readonly 'region/pixel': CountSteps
+  readonly 'region/mean': RealSteps
+}
+
+/**
+ * The channels of {@link regionGrowingAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { regionGrowingChannels } from 'omai-engine/vision'
+ * Object.keys(regionGrowingChannels) // => ['region/pixel', 'region/mean']
+ * ```
+ */
+export const regionGrowingChannels: ChannelTable<RegionGrowingChannels> = {
+  'region/pixel': stepChannels.integer(greedyContract['region/pixel'].description),
+  'region/mean': stepChannels.real(greedyContract['region/mean'].description, 'lower'),
+}
+
 /**
  * Seeded region growing (Adams and Bischof 1994) as a stepped algorithm, one candidate pixel per step: the frontier is
  * kept sorted by distance to the mean of the region that queued the pixel, and the closest candidate is absorbed if it is
@@ -308,7 +354,7 @@ export function regionGrowingAlgorithm(
   x: TensorLike,
   seeds: readonly (readonly [number, number])[],
   options: { readonly threshold?: number } = {},
-): Algorithm<RegionGrowingState, GreedyPath> {
+): Algorithm<RegionGrowingState, keyof RegionGrowingChannels> {
   const r = rasterOf(x, 'regionGrowing')
   const { h, w, c } = r
   const thr = options.threshold ?? 0.1
@@ -597,6 +643,40 @@ export const meanShiftSegmentationContract: Contract<MeanShiftSegmentationState,
     'shift/labels': tensorSource({ role: 'output', shape: ['height', 'width'], description: 'the regions now' }),
   })
 
+/** What {@link meanShiftSegmentationAlgorithm} writes. */
+export interface MeanShiftSegmentationChannels {
+  readonly moving: CountSteps
+  readonly regions: RealSteps
+  readonly 'shift/moving': RealSteps
+  readonly 'shift/regions': RealSteps
+  readonly labels: TensorSteps<'int32'>
+  readonly 'shift/positions': TensorSteps<'float64'>
+  readonly 'shift/labels': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link meanShiftSegmentationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { meanShiftSegmentationChannels } from 'omai-engine/vision'
+ * Object.keys(meanShiftSegmentationChannels).length // => 7
+ * ```
+ */
+export const meanShiftSegmentationChannels: ChannelTable<MeanShiftSegmentationChannels> = {
+  moving: stepChannels.integer('pixels whose mode is still moving', 'lower'),
+  regions: stepChannels.real('regions of the grouped modes'),
+  'shift/moving': stepChannels.real(meanShiftSegmentationContract['shift/moving'].description, 'lower'),
+  'shift/regions': stepChannels.real(meanShiftSegmentationContract['shift/regions'].description, 'lower'),
+  labels: stepChannels.int32('the region of each pixel', 'h', 'w'),
+  'shift/positions': stepChannels.float64(
+    meanShiftSegmentationContract['shift/positions'].description,
+    'pixels',
+    'dims',
+  ),
+  'shift/labels': stepChannels.int32(meanShiftSegmentationContract['shift/labels'].description, 'height', 'width'),
+}
+
 /**
  * Mean-shift segmentation as an algorithm: each step moves every pixel's window one iteration up the joint
  * space-colour density, and groups the modes reached so far into regions, so the modes can be watched merging. Each
@@ -618,7 +698,7 @@ export const meanShiftSegmentationContract: Contract<MeanShiftSegmentationState,
 export function meanShiftSegmentationAlgorithm(
   x: TensorLike,
   options: { readonly spatialRadius?: number; readonly colourRadius?: number; readonly maxIter?: number } = {},
-): Algorithm<MeanShiftSegmentationState, MeanShiftSegmentationPath> {
+): Algorithm<MeanShiftSegmentationState, keyof MeanShiftSegmentationChannels> {
   const r = rasterOf(x, 'meanShiftSegmentationAlgorithm')
   const { h, w, c } = r
   const sp = options.spatialRadius ?? 5
@@ -633,10 +713,16 @@ export function meanShiftSegmentationAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          moving: { description: 'pixels whose mode is still moving', direction: 'lower', quantity: 'change' },
-          regions: { description: 'regions of the grouped modes' },
+          moving: {
+            description: meanShiftSegmentationChannels.moving.description,
+            direction: 'lower',
+            quantity: 'change',
+          },
+          regions: { description: meanShiftSegmentationChannels.regions.description },
         },
-        tensors: { labels: { role: 'output', shape: ['h', 'w'], description: 'the region of each pixel' } },
+        tensors: {
+          labels: { role: 'output', shape: ['h', 'w'], description: meanShiftSegmentationChannels.labels.description },
+        },
       }),
       meanShiftSegmentationContract,
     ),
@@ -674,7 +760,7 @@ export function meanShiftSegmentationAlgorithm(
       if (status === 'diverged') return 'a pixel of the image is not finite'
       return status === 'converged' ? 'every mode has settled' : `every mean-shift iteration has been run (${iters})`
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<MeanShiftSegmentationChannels> => ({
       metrics: { moving: s.moving, regions: s.regions },
       tensors: { labels: { role: 'output', value: s.labels, shape: [h, w] } },
     }),

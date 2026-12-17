@@ -13,17 +13,20 @@ import { boxIou, boxIouAt } from '../metrics/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   divergedIfNotFinite,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
   type TraceTarget,
   traceTarget,
   withContract,
 } from '../trace/index.ts'
 import { f32, valuesOf } from './_image.ts'
-import type { GreedyPath } from './greedy-contract.ts'
 import { greedyContract } from './greedy-contract.ts'
 
 /** A box as [a, b, c, d] in some {@link BoxFormat}. */
@@ -277,6 +280,28 @@ export interface SoftNmsState {
   finished: boolean
 }
 
+/** What {@link softNmsAlgorithm} writes. */
+export interface SoftNmsChannels {
+  readonly 'greedy/pick': CountSteps
+  readonly 'greedy/score': RealSteps
+  readonly 'greedy/suppress': RealSteps
+}
+
+/**
+ * The channels of {@link softNmsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { softNmsChannels } from 'omai-engine/vision'
+ * Object.keys(softNmsChannels) // => ['greedy/pick', 'greedy/score', 'greedy/suppress']
+ * ```
+ */
+export const softNmsChannels: ChannelTable<SoftNmsChannels> = {
+  'greedy/pick': stepChannels.integer(greedyContract['greedy/pick'].description),
+  'greedy/score': stepChannels.real(greedyContract['greedy/score'].description, 'higher'),
+  'greedy/suppress': stepChannels.real(greedyContract['greedy/suppress'].description),
+}
+
 /**
  * Soft non-maximum suppression (Bodla et al. 2017; cv2.dnn.softNMSBoxes) as a stepped algorithm, one box kept per step:
  * keep the highest-scoring remaining box and decay the scores of the others by their overlap with it (a Gaussian, or
@@ -303,7 +328,7 @@ export function softNmsAlgorithm(
   boxes: BoxesLike,
   scores: TensorLike,
   options: SoftNmsOptions = {},
-): Algorithm<SoftNmsState, GreedyPath> {
+): Algorithm<SoftNmsState, keyof SoftNmsChannels> {
   const { data: packed, n } = packedBoxesOf(boxes, 'softNms')
   const s0 = Array.from(valuesOf(scores).data, f32)
   if (s0.length !== n) throw new OmaiError('shape', 'softNms: one score per box')

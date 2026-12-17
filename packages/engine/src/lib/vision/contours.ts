@@ -11,17 +11,20 @@ import { OmaiError } from '../base/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   divergedIfNotFinite,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
   type TraceTarget,
   traceTarget,
   withContract,
 } from '../trace/index.ts'
 import { f32, greyOf, type PointsLike, pointsOf } from './_image.ts'
-import { type GeomPath, geomContract } from './greedy-contract.ts'
+import { geomContract } from './greedy-contract.ts'
 
 /** A contour or polygon: its vertices as (x, y) pairs. */
 export type Contour = [number, number][]
@@ -383,6 +386,26 @@ export interface PolyDpState {
   result: [number, number][] | null
 }
 
+/** What {@link approxPolyDPAlgorithm} writes. */
+export interface ApproxPolyDPChannels {
+  readonly 'geom/split': CountSteps
+  readonly 'geom/points': CountSteps
+}
+
+/**
+ * The channels of {@link approxPolyDPAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { approxPolyDPChannels } from 'omai-engine/vision'
+ * Object.keys(approxPolyDPChannels) // => ['geom/split', 'geom/points']
+ * ```
+ */
+export const approxPolyDPChannels: ChannelTable<ApproxPolyDPChannels> = {
+  'geom/split': stepChannels.integer(geomContract['geom/split'].description),
+  'geom/points': stepChannels.integer(geomContract['geom/points'].description),
+}
+
 /**
  * Polygon simplification by the Ramer-Douglas-Peucker algorithm as OpenCV runs it (cv2.approxPolyDP), one segment per
  * step: for a closed curve the recursion starts from two roughly farthest points; each step pops a segment and either
@@ -407,7 +430,7 @@ export function approxPolyDPAlgorithm(
   curve: PointsLike,
   epsilon: number,
   closed: boolean,
-): Algorithm<PolyDpState, GeomPath> {
+): Algorithm<PolyDpState, keyof ApproxPolyDPChannels> {
   const src = pointsOf(curve, 'approxPolyDP')
   const count0 = src.length
   const eps2 = epsilon * epsilon

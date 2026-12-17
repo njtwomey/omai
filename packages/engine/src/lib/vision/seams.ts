@@ -8,14 +8,18 @@ import { OmaiError } from '../base/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor,
   traceTarget,
@@ -179,6 +183,30 @@ export interface SeamCarveState {
   /** `width` while removing columns, `height` while removing rows (the image is then transposed), `done` after. */
   readonly phase: 'width' | 'height' | 'done'
   readonly seams: number
+}
+
+/** What {@link seamCarveAlgorithm} writes. */
+export interface SeamCarveChannels {
+  readonly 'seam/energy': RealSteps
+  readonly 'seam/cost': RealSteps
+  readonly 'seam/width': RealSteps
+  readonly 'seam/path': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link seamCarveAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { seamCarveChannels } from 'omai-engine/vision'
+ * Object.keys(seamCarveChannels) // => ['seam/energy', 'seam/cost', 'seam/width', 'seam/path']
+ * ```
+ */
+export const seamCarveChannels: ChannelTable<SeamCarveChannels> = {
+  'seam/energy': stepChannels.real(seamContract['seam/energy'].description, 'lower'),
+  'seam/cost': stepChannels.real(seamContract['seam/cost'].description, 'lower'),
+  'seam/width': stepChannels.real(seamContract['seam/width'].description),
+  'seam/path': stepChannels.int32(seamContract['seam/path'].description, 'rows'),
 }
 
 /**

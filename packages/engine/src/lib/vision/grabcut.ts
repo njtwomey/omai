@@ -10,7 +10,18 @@ import { digraph, minCut } from '../graph/index.ts'
 import { gaussianEmAlgorithm, initialMixture, type MixtureParameters, mixturePosterior } from '../mixture/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { imageTensor, rasterOf } from './_image.ts'
 
 /** Options of {@link grabCutAlgorithm}. */
@@ -30,6 +41,30 @@ export interface GrabCutState {
   readonly iteration: number
   /** Pixels whose label the last cut changed. */
   readonly changed: number
+}
+
+/** What {@link grabCutAlgorithm} writes. */
+export interface GrabCutChannels {
+  readonly energy: RealSteps
+  readonly foreground: RealSteps
+  readonly changed: CountSteps
+  readonly mask: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link grabCutAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { grabCutChannels } from 'omai-engine/vision'
+ * Object.keys(grabCutChannels) // => ['energy', 'foreground', 'changed', 'mask']
+ * ```
+ */
+export const grabCutChannels: ChannelTable<GrabCutChannels> = {
+  energy: stepChannels.real('the energy of the minimum cut', 'lower'),
+  foreground: stepChannels.real('foreground pixels'),
+  changed: stepChannels.integer('pixels that changed side in the cut', 'lower'),
+  mask: stepChannels.int32('the foreground mask', 'h', 'w'),
 }
 
 /**
@@ -54,7 +89,7 @@ export function grabCutAlgorithm(
   x: TensorLike,
   rect: readonly [number, number, number, number],
   options: GrabCutOptions = {},
-): Algorithm<GrabCutState> {
+): Algorithm<GrabCutState, keyof GrabCutChannels> {
   const r = rasterOf(x, 'grabCut')
   const { h, w, c } = r
   const n = h * w
@@ -115,11 +150,11 @@ export function grabCutAlgorithm(
     config: { components: K, gamma, rect: [...rect] } as Json,
     schema: channels({
       metrics: {
-        energy: { description: 'the energy of the minimum cut', direction: 'lower', quantity: 'objective' },
-        foreground: { description: 'foreground pixels' },
-        changed: { description: 'pixels that changed side in the cut', direction: 'lower', quantity: 'change' },
+        energy: { description: grabCutChannels.energy.description, direction: 'lower', quantity: 'objective' },
+        foreground: { description: grabCutChannels.foreground.description },
+        changed: { description: grabCutChannels.changed.description, direction: 'lower', quantity: 'change' },
       },
-      tensors: { mask: { role: 'state', description: 'the foreground mask', shape: ['h', 'w'] } },
+      tensors: { mask: { role: 'state', description: grabCutChannels.mask.description, shape: ['h', 'w'] } },
     }),
     init: () => {
       const mask = new Uint8Array(n)
@@ -165,7 +200,7 @@ export function grabCutAlgorithm(
       if (status === 'diverged') return 'the energy of the cut is not finite'
       return status === 'converged' ? 'no pixel changes side' : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<GrabCutChannels> => ({
       // Before the first cut there is no energy and nothing has changed side.
       metrics: {
         ...(s.iteration > 0 ? { energy: s.energy, changed: s.changed } : {}),
