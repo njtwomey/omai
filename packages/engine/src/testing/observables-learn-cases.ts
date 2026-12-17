@@ -6,11 +6,12 @@
  * `lib/learn/observables.test.ts` reads it, with the exemptions beside it.
  */
 
+import { normal as gaussian } from '../lib/dists/index.ts'
 import * as Learn from '../lib/learn/index.ts'
 import * as Sel from '../lib/learn/model-selection/index.ts'
 import * as Pre from '../lib/learn/preprocessing/index.ts'
 import * as Lin from '../lib/linear/index.ts'
-import { Linear } from '../lib/nn/index.ts'
+import { gaussianLikelihood, Linear, mlp, reservoir } from '../lib/nn/index.ts'
 import { sgd } from '../lib/optim/index.ts'
 import { key, normal } from '../lib/random/index.ts'
 import { dict, real } from '../lib/space/index.ts'
@@ -35,6 +36,7 @@ import {
   stack,
   sub,
   sum,
+  type TensorLike,
   tensor,
   toFlat,
   type Value,
@@ -193,8 +195,34 @@ const bowl = defineMethod({
   contract: { loss: scalar() },
 })
 
+// The logs of an unnormalised normal density with its precision to be found, for noise-contrastive estimation.
+const nceSpec = {
+  logModel: (theta: Value, at: TensorLike): Value => mul(mul(square(at as Value), theta), -0.5),
+  theta0: [2],
+  noise: gaussian(0, 2),
+}
+
 /** The cases of learn. */
 export const cases: readonly ObservableCase[] = [
+  // estimators of one call over the tensor library: reservoirs, a Laplace readout, noise contrast
+  estimatorCase(
+    'echoStateNetwork',
+    () => Learn.echoStateNetwork({ reservoir: reservoir({ units: 6, spectralRadius: 0.9 }, key(0)) }),
+    regressionOne,
+    { plain: plainFit },
+  ),
+  estimatorCase(
+    'lastLayerLaplaceEstimator',
+    () => {
+      const network = mlp([4, 3, 1], { key: key(0) })
+      const likelihood = gaussianLikelihood({ noise: 0.5 })
+      return Learn.lastLayerLaplaceEstimator({ network, params: network.params, likelihood })
+    },
+    regression,
+    { plain: plainFit },
+  ),
+  estimatorCase('nceEstimator', () => Learn.nceEstimator(nceSpec), { x: c0 }, { plain: plainFit }),
+  estimatorCase('rankingNceEstimator', () => Learn.rankingNceEstimator(nceSpec), { x: c0 }, { plain: plainFit }),
   // estimators that reveal their rows one per step: nearest neighbours, discriminants, naive Bayes
   estimatorCase('kNeighboursClassifier', () => Learn.kNeighboursClassifier({ nNeighbors: 3 }), binary, {
     skip: { R3: lazyLearner },

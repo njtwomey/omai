@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { gaussianNB, leastSquares, ridge } from '../../../testing/learn.ts'
 import { key } from '../../random/index.ts'
 import { recorder, runTree } from '../../trace/index.ts'
-import { defineEstimator } from '../estimator.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { bootstrap632, mallowsCp, oneStandardErrorRule } from './criteria.ts'
 import { crossValidate, crossValPredict, permutationTestScore } from './cross-validation.ts'
 import { gridSearchCV, nestedCrossValidation, parameterGrid, parameterSampler, randomizedSearchCV } from './search.ts'
@@ -26,6 +26,7 @@ describe('cross-validation', () => {
       {
         name: 'failing',
         kind: 'regressor',
+        channels: NOTHING_TO_OBSERVE,
         fit: () => {
           throw new Error('no')
         },

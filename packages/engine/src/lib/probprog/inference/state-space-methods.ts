@@ -32,7 +32,6 @@ import {
   divergedIfNotFinite,
   Log,
   type ObservableMethod,
-  observableMethod,
   stateFromJson,
   stateToJson,
 } from '../../trace/index.ts'
@@ -122,51 +121,54 @@ export function stateSpaceFilterMethod(
       },
     })
   }
-  const method = defineInferenceMethod<PfState, Config, StateSpaceFilterPath, ParticleModel>({
-    name,
-    family: 'smc',
-    description:
-      'particle filter of a state-space model with a bootstrap, auxiliary or guided proposal, one observation per step',
-    config: stateSpaceFilterKnobs,
-    check,
-    posterior,
-    defaults: { 'pf/ess': Log(), 'pf/log-evidence': Log(), 'pf/resampled': Log() },
-    contract: (): Contract<PfState, StateSpaceFilterPath> =>
-      defineContract({
-        ...pfContract,
-        'pf/snapshot': derived<PfState>({
-          cost: 'dear',
-          description: 'the weighted filtering posterior at the current step as JSON',
-          compute: (s) => posteriorJson(posterior(s)),
+  const method = defineInferenceMethod<PfState, Config, ParticleFilterFitChannels, StateSpaceFilterPath, ParticleModel>(
+    {
+      name,
+      family: 'smc',
+      description:
+        'particle filter of a state-space model with a bootstrap, auxiliary or guided proposal, one observation per step',
+      config: stateSpaceFilterKnobs,
+      check,
+      posterior,
+      defaults: { 'pf/ess': Log(), 'pf/log-evidence': Log(), 'pf/resampled': Log() },
+      contract: (): Contract<PfState, StateSpaceFilterPath> =>
+        defineContract({
+          ...pfContract,
+          'pf/snapshot': derived<PfState>({
+            cost: 'dear',
+            description: 'the weighted filtering posterior at the current step as JSON',
+            compute: (s) => posteriorJson(posterior(s)),
+          }),
         }),
-      }),
-    make: (config, key: Key): Algorithm<PfState, StateSpaceFilterPath> => {
-      const proposal = pick(config, 'proposal')
-      if (proposal === 'guided' && model.guide === undefined)
-        throw new OmaiError('value', `${name}: the guided proposal needs the model's guide (see gaussianGuidedModel)`)
-      if (proposal === 'auxiliary' && model.predict === undefined)
-        throw new OmaiError('value', `${name}: the auxiliary proposal needs the model's predict`)
-      // The bootstrap and auxiliary proposals move by the transition, whatever guide the model carries.
-      const { guide: _guide, ...unguided } = model
-      const options = {
-        particles: num(config, 'particles'),
-        resampling: pick(config, 'resampling') as Resampling,
-        key,
-      }
-      const inner =
-        proposal === 'auxiliary'
-          ? auxiliaryParticleAlgorithm(unguided, observations, options)
-          : bootstrapParticleAlgorithm(proposal === 'guided' ? model : unguided, observations, {
-              ...options,
-              essThreshold: num(config, 'essThreshold'),
-            })
-      return {
-        ...inner,
-        step: (s, ctx) => inner.step(s, ctx as never),
-        serialise: (s) => stateToJson(s),
-        deserialise: (j: Json) => stateFromJson(j) as PfState,
-      } as Algorithm<PfState, StateSpaceFilterPath>
+      make: (config, key: Key): Algorithm<PfState, StateSpaceFilterPath> => {
+        const proposal = pick(config, 'proposal')
+        if (proposal === 'guided' && model.guide === undefined)
+          throw new OmaiError('value', `${name}: the guided proposal needs the model's guide (see gaussianGuidedModel)`)
+        if (proposal === 'auxiliary' && model.predict === undefined)
+          throw new OmaiError('value', `${name}: the auxiliary proposal needs the model's predict`)
+        // The bootstrap and auxiliary proposals move by the transition, whatever guide the model carries.
+        const { guide: _guide, ...unguided } = model
+        const options = {
+          particles: num(config, 'particles'),
+          resampling: pick(config, 'resampling') as Resampling,
+          key,
+        }
+        const inner =
+          proposal === 'auxiliary'
+            ? auxiliaryParticleAlgorithm(unguided, observations, options)
+            : bootstrapParticleAlgorithm(proposal === 'guided' ? model : unguided, observations, {
+                ...options,
+                essThreshold: num(config, 'essThreshold'),
+              })
+        return {
+          ...inner,
+          step: (s, ctx) => inner.step(s, ctx as never),
+          serialise: (s) => stateToJson(s),
+          deserialise: (j: Json) => stateFromJson(j) as PfState,
+        } as Algorithm<PfState, StateSpaceFilterPath>
+      },
     },
-  })
-  return observableMethod(method, PARTICLE_FILTER_FIT)
+    PARTICLE_FILTER_FIT,
+  )
+  return method
 }

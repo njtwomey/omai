@@ -7,12 +7,13 @@
 import { generate } from 'omai-engine/data'
 import { moons } from 'omai-engine/datasets'
 import type { DecisionSurface, Exposition } from 'omai-engine/exposition'
-import { defineTrainer } from 'omai-engine/learn'
+import { CLASSIFIER_TRAINER_FIT, observableTrainer } from 'omai-engine/learn'
 import { crossEntropy } from 'omai-engine/losses'
 import { mlp } from 'omai-engine/nn'
 import { adam } from 'omai-engine/optim'
 import { key } from 'omai-engine/random'
-import { metricSeries, type Run } from 'omai-engine/trace'
+import type { Tensor } from 'omai-engine/tensor'
+import { type ChannelTable, metricSeries, onceChannel, type Run, valueTypes } from 'omai-engine/trace'
 import { metricChart } from 'omai-render/trace'
 import type { Mode } from '../_shared/colours.ts'
 import type { ExampleModule, Live, Outcome } from '../_shared/contract.ts'
@@ -28,11 +29,23 @@ export const meta: ExampleModule['meta'] = {
   home: { label: 'Neural network', seconds: 18 },
 }
 
+interface Logits {
+  readonly 'query/logits': Tensor
+}
+
+// Written with its type, so that the model knows what each channel reads as.
+const QUERY_CHANNELS: ChannelTable<Logits> = {
+  'query/logits': onceChannel('the output of the network', valueTypes.float64(['queries', 'classes'])),
+}
+
 /** A classifier: a 2-16-16-2 network, cross-entropy, Adam, minibatches of 20 rows for 150 epochs (one session step is one epoch). */
-const network = defineTrainer({
+const network = observableTrainer({
   name: 'moons-mlp',
   kind: 'classifier',
   defaults: {},
+  // What a training and a query can report. Nothing is recorded unless it is switched on, apart from the loss curve.
+  channels: { fit: CLASSIFIER_TRAINER_FIT, predict: QUERY_CHANNELS },
+  query: () => (_x, _step, forward) => ({ 'query/logits': forward }),
   model: (_data, _hyper, k) => mlp([2, 16, 16, 2], { key: k }),
   objective: () => (prediction, target) => crossEntropy(prediction, target),
   optimiser: (rate) => adam({ learningRate: rate }),

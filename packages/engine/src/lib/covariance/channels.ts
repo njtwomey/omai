@@ -221,3 +221,17 @@ export const ENVELOPE_FIT: ChannelTable<McdFitChannels> = {
   'solver/change': onlyWhen('the minimum covariance determinant', MCD_FIT['solver/change']),
   'solver/subset': onlyWhen('the minimum covariance determinant', MCD_FIT['solver/subset']),
 }
+
+/** What a fit of a robust scatter by fixed-point iteration can report. */
+export interface ScatterFitChannels {
+  /** The largest change of the scatter, relative to its largest entry. */
+  readonly 'solver/change': RealSteps
+  /** The scatter at every iteration (for Tyler's, at trace equal to the number of features). */
+  readonly 'solver/scatter': TensorSteps
+}
+
+/** The fit channels of `tylerScatterEstimator` and `mEstimatorScatterEstimator`. */
+export const SCATTER_FIT: ChannelTable<ScatterFitChannels> = {
+  'solver/change': real('the largest change of the scatter, relative to its largest entry', 'lower'),
+  'solver/scatter': float64('the scatter matrix at the iteration', 'features', 'features'),
+}

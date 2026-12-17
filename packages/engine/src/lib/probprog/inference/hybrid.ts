@@ -44,7 +44,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   onceChannel,
   type StepContext,
   stateFromJson,
@@ -480,318 +479,327 @@ export function hybridMethod(
     })
   }
 
-  const method = defineInferenceMethod<HybridRunState, Config, HybridPath, ModelAnalysis>({
-    name,
-    family: 'composite',
-    description: 'the plan of blocks the user wrote, each with its own kernel, one sweep of every block per step',
-    config: hybridKnobs,
-    check,
-    posterior: (s) => posterior(s),
-    defaults: {
-      'hybrid/stage': Log(),
-      'hybrid/logJoint': Log(),
-      'hybrid/accept': Log(),
-      'hybrid/stepSize': Log(),
-      'hybrid/kept': Log(),
-    },
-    contract: (): Contract<HybridRunState, HybridPath> =>
-      defineContract({
-        ...channelSources(hybridChannels),
-        'hybrid/snapshot': derived<HybridRunState>({
-          cost: 'dear',
-          description: 'the posterior so far as JSON: means, sds, R-hat and ESS of every latent site',
-          compute: (s) => posteriorJson(posterior(s)),
-        }),
-      }) as unknown as Contract<HybridRunState, HybridPath>,
-    make: (config) => {
-      ensure()
-      const c = {
-        numChains: num(config, 'numChains'),
-        numWarmup: num(config, 'numWarmup'),
-        numDraws: num(config, 'numDraws'),
-        thin: num(config, 'thin'),
-        random: config['order'] === 'random',
-      }
-      const blocks = runtimes()
-      const recover = siteNames.filter(
-        (n) =>
-          plan.blocks.some((b) => b.marginalise?.includes(n) === true) && !plan.blocks.some((b) => b.sites.includes(n)),
-      )
-      const warmers: (Warmer<HamiltonianParameters> | undefined)[] = blocks.map((r) =>
-        r.um === undefined || r.adapt === undefined || r.kernelFor === undefined
-          ? undefined
-          : windowWarmer(r.um.dim, r.kernelFor, {
-              numWarmup: c.numWarmup,
-              dense: r.adapt.dense,
-              targetAcceptance: r.adapt.targetAcceptance,
-            }),
-      )
-      const inner = (ctx: StepContext<HybridPath>, t: number, key: Key): StepContext => ({
-        t,
-        key,
-        run: ctx.run,
-        log: () => undefined,
-        wants: () => false,
-        emit: () => undefined,
-        taps: ctx.taps,
-        span: ctx.span,
-      })
-      const stepBlock = (
-        r: Runtime,
-        slot: HybridBlockSlot,
-        values: Readonly<Record<string, Value>>,
-        ctx: StepContext<HybridPath>,
-        iteration: number,
-        key: Key,
-        warming: boolean,
-      ): { readonly values: Readonly<Record<string, Value>>; readonly slot: HybridBlockSlot } => {
-        if (r.gibbs !== undefined) {
-          r.gibbs.prime()
-          const next = r.gibbs.step({ values, logJoint: 0 }, inner(ctx, iteration, key) as never)
-          return { values: { ...values, ...next.values }, slot: { ...slot, accept: 1, stepSize: Number.NaN } }
+  const method = defineInferenceMethod<HybridRunState, Config, HybridChannels, HybridPath, ModelAnalysis>(
+    {
+      name,
+      family: 'composite',
+      description: 'the plan of blocks the user wrote, each with its own kernel, one sweep of every block per step',
+      config: hybridKnobs,
+      check,
+      posterior: (s) => posterior(s),
+      defaults: {
+        'hybrid/stage': Log(),
+        'hybrid/logJoint': Log(),
+        'hybrid/accept': Log(),
+        'hybrid/stepSize': Log(),
+        'hybrid/kept': Log(),
+      },
+      contract: (): Contract<HybridRunState, HybridPath> =>
+        defineContract({
+          ...channelSources(hybridChannels),
+          'hybrid/snapshot': derived<HybridRunState>({
+            cost: 'dear',
+            description: 'the posterior so far as JSON: means, sds, R-hat and ESS of every latent site',
+            compute: (s) => posteriorJson(posterior(s)),
+          }),
+        }) as unknown as Contract<HybridRunState, HybridPath>,
+      make: (config) => {
+        ensure()
+        const c = {
+          numChains: num(config, 'numChains'),
+          numWarmup: num(config, 'numWarmup'),
+          numDraws: num(config, 'numDraws'),
+          thin: num(config, 'thin'),
+          random: config['order'] === 'random',
         }
-        const um = r.um as UnconstrainedModel
-        const sites = new Set(r.block.sites)
-        r.cell.rest = Object.fromEntries(Object.entries(values).filter(([n]) => !sites.has(n)))
-        const picked = Object.fromEntries(r.block.sites.map((s) => [s, values[s] as Value]))
-        const u0 = um.unconstrain(picked)
-        let position: Float64Array
-        let accept: number
-        let stepSize: number
-        let next: HybridBlockSlot
-        const warmer = warmers[r.index]
-        if (warming && warmer !== undefined && slot.warm !== null) {
-          const w = warmer.step(warmer.restart?.(slot.warm, u0) ?? slot.warm, inner(ctx, iteration, key))
-          position = warmer.chain(w).position
-          ;[accept, stepSize] = blockStats(warmer.info(w))
-          next = { ...slot, warm: w, accept, stepSize }
-        } else {
-          const tuned = slot.tuned ?? (r.tuned0 as HamiltonianParameters)
-          const kernel = (r.kernelFor as (p: HamiltonianParameters) => MCMCKernel)(tuned)
-          const out = kernel.step(key, kernel.init(u0))
-          position = out.state.position
-          ;[accept, stepSize] = blockStats(out.info)
-          next = { ...slot, accept, stepSize }
-        }
-        const constrained = um.constrain(position)
-        const updated: Record<string, Value> = { ...values }
-        for (const s of r.block.sites) updated[s] = primalOf(constrained[s] as Value)
-        return { values: updated, slot: next }
-      }
-      const orderOf = (key: Key): number[] => {
-        const order = blocks.map((_, i) => i)
-        if (!c.random) return order
-        // Fisher-Yates from the sweep's key.
-        for (let i = order.length - 1; i > 0; i--) {
-          const j = Math.min(i, Math.floor((uniform(foldIn(foldIn(key, 77), i), [1]).data[0] ?? 0) * (i + 1)))
-          ;[order[i], order[j]] = [order[j] as number, order[i] as number]
-        }
-        return order
-      }
-      const recoverDiscrete = (values: Readonly<Record<string, Value>>, key: Key): Readonly<Record<string, Value>> => {
-        if (recover.length === 0) return values
-        const given = Object.fromEntries(Object.entries(values).filter(([n]) => !recover.includes(n)))
-        const drawn = inferDiscrete(program, undefined, given, key)
-        const out: Record<string, Value> = { ...values }
-        for (const n of recover) if (drawn[n] !== undefined) out[n] = primalOf(drawn[n] as Tensor)
-        return out
-      }
-      const sweep = (
-        chain: HybridChainState,
-        ctx: StepContext<HybridPath>,
-        iteration: number,
-        ci: number,
-        warming: boolean,
-        keep: boolean,
-      ): HybridChainState => {
-        const key = foldIn(ctx.key, ci)
-        let values = chain.values
-        const slots = [...chain.blocks]
-        for (const bi of orderOf(key)) {
-          const r = blocks[bi] as Runtime
-          const out = stepBlock(
-            r,
-            slots[bi] as HybridBlockSlot,
-            values,
-            ctx,
-            iteration,
-            foldIn(foldIn(key, 1), bi),
-            warming,
-          )
-          values = out.values
-          slots[bi] = out.slot
-        }
-        const kept = keep ? [...chain.kept, rowOf(recoverDiscrete(values, foldIn(key, 2)))] : chain.kept
-        return { values, blocks: slots, logJoint: assess(program, undefined, values), kept }
-      }
-      /** How many chains stand where the log joint density is not a number. */
-      const lostChains = (s: HybridRunState): number => s.chains.filter((ch) => Number.isNaN(ch.logJoint)).length
-      const logTape = (
-        ctx: StepContext<HybridPath>,
-        stage: number,
-        chains: readonly HybridChainState[],
-        order: readonly number[],
-      ): void => {
-        ctx.log('hybrid/stage', stage)
-        ctx.log(
-          'hybrid/logJoint',
-          chains.map((ch) => ch.logJoint),
+        const blocks = runtimes()
+        const recover = siteNames.filter(
+          (n) =>
+            plan.blocks.some((b) => b.marginalise?.includes(n) === true) &&
+            !plan.blocks.some((b) => b.sites.includes(n)),
         )
-        ctx.log(
-          'hybrid/accept',
-          chains.flatMap((ch) => ch.blocks.map((b) => b.accept)),
-        )
-        ctx.log(
-          'hybrid/stepSize',
-          chains.flatMap((ch) => ch.blocks.map((b) => b.stepSize)),
-        )
-        ctx.log('hybrid/order', [...order])
-        ctx.log('hybrid/kept', chains[0]?.kept.length ?? 0)
-      }
-      const algorithm: Algorithm<HybridRunState, HybridPath> = {
-        name: `probprog/${name}`,
-        config: { numChains: c.numChains, numWarmup: c.numWarmup, numDraws: c.numDraws },
-        init: () => {
-          ensure()
-          return { stage: 'init', iteration: 0, chains: [], failure: null }
-        },
-        step: (s, ctx) => {
-          if (s.stage === 'init') {
-            const full = potentialEnergy(program, undefined)
-            const chains: HybridChainState[] = []
-            const tries: number[] = []
-            for (let i = 0; i < c.numChains; i++) {
-              const start = findInitialParams(full, program, undefined, {
-                key: foldIn(foldIn(ctx.key, 1), i),
-                strategy: initToUniform(),
-              })
-              tries.push(start.tries)
-              if (!start.valid) {
-                ctx.log('init/tries', tries)
-                return { ...s, stage: 'done', failure: 'no starting point with a finite log density and gradient' }
-              }
-              // The continuous sites at the start; the discrete sites from their conditional given them (a valid state, not a posterior draw).
-              const continuous = Object.fromEntries(
-                siteNames.flatMap((n) =>
-                  start.constrained[n] === undefined ? [] : [[n, primalOf(start.constrained[n] as Value)] as const],
-                ),
-              )
-              const t = traceOf(seed(condition(program, continuous), foldIn(foldIn(ctx.key, 2), i)), undefined)
-              const values: Record<string, Value> = {}
-              for (const n of siteNames) {
-                const site = t.sites.get(n)
-                values[n] = primalOf((continuous[n] ?? (site?.type === 'sample' ? site.value : undefined)) as Value)
-              }
-              const slots: HybridBlockSlot[] = blocks.map((r, bi) => {
-                const warmer = warmers[bi]
-                if (warmer === undefined || c.numWarmup === 0 || r.um === undefined)
-                  return { warm: null, tuned: r.tuned0 ?? null, accept: Number.NaN, stepSize: Number.NaN }
-                // The first position of the block's chain is set when its target is built at the first sweep.
-                const sites = new Set(r.block.sites)
-                r.cell.rest = Object.fromEntries(Object.entries(values).filter(([n]) => !sites.has(n)))
-                const u0 = r.um.unconstrain(Object.fromEntries(r.block.sites.map((n) => [n, values[n] as Value])))
-                return {
-                  warm: warmer.init(u0, foldIn(foldIn(ctx.key, 3), bi * 1000 + i)),
-                  tuned: null,
-                  accept: Number.NaN,
-                  stepSize: Number.NaN,
-                }
-              })
-              chains.push({ values, blocks: slots, logJoint: assess(program, undefined, values), kept: [] })
-            }
-            ctx.log('init/tries', tries)
-            return { ...s, chains, stage: c.numWarmup > 0 ? 'warmup' : 'sample', iteration: 0 }
-          }
-          if (s.stage === 'warmup') {
-            const i = s.iteration
-            const chains = s.chains.map((ch, ci) => sweep(ch, ctx, i, ci, true, false))
-            logTape(ctx, 1, chains, orderOf(foldIn(ctx.key, 0)))
-            if (i + 1 < c.numWarmup) return { ...s, chains, iteration: i + 1 }
-            const sampling = chains.map(
-              (ch): HybridChainState => ({
-                ...ch,
-                blocks: ch.blocks.map((b, bi) => {
-                  const warmer = warmers[bi]
-                  return warmer === undefined || b.warm === null
-                    ? b
-                    : { ...b, warm: null, tuned: warmer.result(b.warm) }
-                }),
+        const warmers: (Warmer<HamiltonianParameters> | undefined)[] = blocks.map((r) =>
+          r.um === undefined || r.adapt === undefined || r.kernelFor === undefined
+            ? undefined
+            : windowWarmer(r.um.dim, r.kernelFor, {
+                numWarmup: c.numWarmup,
+                dense: r.adapt.dense,
+                targetAcceptance: r.adapt.targetAcceptance,
               }),
+        )
+        const inner = (ctx: StepContext<HybridPath>, t: number, key: Key): StepContext => ({
+          t,
+          key,
+          run: ctx.run,
+          log: () => undefined,
+          wants: () => false,
+          emit: () => undefined,
+          taps: ctx.taps,
+          span: ctx.span,
+        })
+        const stepBlock = (
+          r: Runtime,
+          slot: HybridBlockSlot,
+          values: Readonly<Record<string, Value>>,
+          ctx: StepContext<HybridPath>,
+          iteration: number,
+          key: Key,
+          warming: boolean,
+        ): { readonly values: Readonly<Record<string, Value>>; readonly slot: HybridBlockSlot } => {
+          if (r.gibbs !== undefined) {
+            r.gibbs.prime()
+            const next = r.gibbs.step({ values, logJoint: 0 }, inner(ctx, iteration, key) as never)
+            return { values: { ...values, ...next.values }, slot: { ...slot, accept: 1, stepSize: Number.NaN } }
+          }
+          const um = r.um as UnconstrainedModel
+          const sites = new Set(r.block.sites)
+          r.cell.rest = Object.fromEntries(Object.entries(values).filter(([n]) => !sites.has(n)))
+          const picked = Object.fromEntries(r.block.sites.map((s) => [s, values[s] as Value]))
+          const u0 = um.unconstrain(picked)
+          let position: Float64Array
+          let accept: number
+          let stepSize: number
+          let next: HybridBlockSlot
+          const warmer = warmers[r.index]
+          if (warming && warmer !== undefined && slot.warm !== null) {
+            const w = warmer.step(warmer.restart?.(slot.warm, u0) ?? slot.warm, inner(ctx, iteration, key))
+            position = warmer.chain(w).position
+            ;[accept, stepSize] = blockStats(warmer.info(w))
+            next = { ...slot, warm: w, accept, stepSize }
+          } else {
+            const tuned = slot.tuned ?? (r.tuned0 as HamiltonianParameters)
+            const kernel = (r.kernelFor as (p: HamiltonianParameters) => MCMCKernel)(tuned)
+            const out = kernel.step(key, kernel.init(u0))
+            position = out.state.position
+            ;[accept, stepSize] = blockStats(out.info)
+            next = { ...slot, accept, stepSize }
+          }
+          const constrained = um.constrain(position)
+          const updated: Record<string, Value> = { ...values }
+          for (const s of r.block.sites) updated[s] = primalOf(constrained[s] as Value)
+          return { values: updated, slot: next }
+        }
+        const orderOf = (key: Key): number[] => {
+          const order = blocks.map((_, i) => i)
+          if (!c.random) return order
+          // Fisher-Yates from the sweep's key.
+          for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.min(i, Math.floor((uniform(foldIn(foldIn(key, 77), i), [1]).data[0] ?? 0) * (i + 1)))
+            ;[order[i], order[j]] = [order[j] as number, order[i] as number]
+          }
+          return order
+        }
+        const recoverDiscrete = (
+          values: Readonly<Record<string, Value>>,
+          key: Key,
+        ): Readonly<Record<string, Value>> => {
+          if (recover.length === 0) return values
+          const given = Object.fromEntries(Object.entries(values).filter(([n]) => !recover.includes(n)))
+          const drawn = inferDiscrete(program, undefined, given, key)
+          const out: Record<string, Value> = { ...values }
+          for (const n of recover) if (drawn[n] !== undefined) out[n] = primalOf(drawn[n] as Tensor)
+          return out
+        }
+        const sweep = (
+          chain: HybridChainState,
+          ctx: StepContext<HybridPath>,
+          iteration: number,
+          ci: number,
+          warming: boolean,
+          keep: boolean,
+        ): HybridChainState => {
+          const key = foldIn(ctx.key, ci)
+          let values = chain.values
+          const slots = [...chain.blocks]
+          for (const bi of orderOf(key)) {
+            const r = blocks[bi] as Runtime
+            const out = stepBlock(
+              r,
+              slots[bi] as HybridBlockSlot,
+              values,
+              ctx,
+              iteration,
+              foldIn(foldIn(key, 1), bi),
+              warming,
             )
-            return { ...s, chains: sampling, stage: 'sample', iteration: 0 }
+            values = out.values
+            slots[bi] = out.slot
           }
-          const j = s.iteration
-          const keep = (j + 1) % c.thin === 0
-          const chains = s.chains.map((ch, ci) => sweep(ch, ctx, j, ci, false, keep))
-          logTape(ctx, 2, chains, orderOf(foldIn(ctx.key, 0)))
-          const full = (chains[0]?.kept.length ?? 0) >= c.numDraws
-          return { ...s, chains, iteration: j + 1, stage: full ? 'done' : 'sample' }
-        },
-        done: (s) => {
-          // A chain whose log joint density is not a number says nothing of the others: they draw their budget, and the
-          // run ends `diverged` if one is still so at the end. With no chain left it ends at once. +Infinity is left
-          // alone, as a draw can sit on a pole of the density and move off it in the next sweep.
-          const lost = lostChains(s)
-          if (lost > 0 && (lost === s.chains.length || s.stage === 'done')) return 'diverged'
-          return s.stage !== 'done' ? undefined : s.failure === null ? 'converged' : 'failed'
-        },
-        reason: (s, _t, status) => {
-          if (status === 'diverged')
-            return `the log joint density of ${lostChains(s)} of ${c.numChains} chains is not a number`
-          return s.failure ?? `${c.numChains} chains of ${c.numDraws} draws were made`
-        },
-        serialise: (s) => ({
-          stage: s.stage,
-          iteration: s.iteration,
-          failure: s.failure,
-          chains: s.chains.map((ch) => ({
-            values: stateToJson(ch.values),
-            logJoint: stateToJson(ch.logJoint),
-            blocks: ch.blocks.map((b, bi) => ({
-              warm: b.warm === null ? null : (warmers[bi]?.toJson(b.warm) ?? null),
-              tuned: b.tuned === null ? null : stateToJson(b.tuned),
-              accept: stateToJson(b.accept),
-              stepSize: stateToJson(b.stepSize),
-            })),
-            kept: stateToJson(ch.kept.length === 0 ? zeros([0]) : concat(ch.kept)),
-            rows: ch.kept.length,
-          })),
-        }),
-        deserialise: (j) => {
-          const o = j as unknown as {
-            stage: HybridRunState['stage']
-            iteration: number
-            failure: string | null
-            chains: Record<string, Json>[]
-          }
-          return {
-            stage: o.stage,
-            iteration: o.iteration,
-            failure: o.failure,
-            chains: o.chains.map((ch): HybridChainState => {
-              // A state saved before the draws were tensors has a typed array here.
-              const flat = asTensor(stateFromJson(ch['kept'] as Json) as TensorLike)
-              const rows = ch['rows'] as number
-              return {
-                values: stateFromJson(ch['values'] as Json) as Record<string, Value>,
-                logJoint: stateFromJson(ch['logJoint'] as Json) as number,
-                blocks: (ch['blocks'] as Record<string, Json>[]).map(
-                  (b, bi): HybridBlockSlot => ({
-                    warm: b['warm'] === null ? null : (warmers[bi]?.fromJson(b['warm'] as Json) ?? null),
-                    tuned: b['tuned'] === null ? null : (stateFromJson(b['tuned'] as Json) as HamiltonianParameters),
-                    accept: stateFromJson(b['accept'] as Json) as number,
-                    stepSize: stateFromJson(b['stepSize'] as Json) as number,
-                  }),
-                ),
-                kept:
-                  rows === 0 ? [] : split(reshape(flat, [rows, total]), rows).map((r) => reshape(r, [total]) as Tensor),
+          const kept = keep ? [...chain.kept, rowOf(recoverDiscrete(values, foldIn(key, 2)))] : chain.kept
+          return { values, blocks: slots, logJoint: assess(program, undefined, values), kept }
+        }
+        /** How many chains stand where the log joint density is not a number. */
+        const lostChains = (s: HybridRunState): number => s.chains.filter((ch) => Number.isNaN(ch.logJoint)).length
+        const logTape = (
+          ctx: StepContext<HybridPath>,
+          stage: number,
+          chains: readonly HybridChainState[],
+          order: readonly number[],
+        ): void => {
+          ctx.log('hybrid/stage', stage)
+          ctx.log(
+            'hybrid/logJoint',
+            chains.map((ch) => ch.logJoint),
+          )
+          ctx.log(
+            'hybrid/accept',
+            chains.flatMap((ch) => ch.blocks.map((b) => b.accept)),
+          )
+          ctx.log(
+            'hybrid/stepSize',
+            chains.flatMap((ch) => ch.blocks.map((b) => b.stepSize)),
+          )
+          ctx.log('hybrid/order', [...order])
+          ctx.log('hybrid/kept', chains[0]?.kept.length ?? 0)
+        }
+        const algorithm: Algorithm<HybridRunState, HybridPath> = {
+          name: `probprog/${name}`,
+          config: { numChains: c.numChains, numWarmup: c.numWarmup, numDraws: c.numDraws },
+          init: () => {
+            ensure()
+            return { stage: 'init', iteration: 0, chains: [], failure: null }
+          },
+          step: (s, ctx) => {
+            if (s.stage === 'init') {
+              const full = potentialEnergy(program, undefined)
+              const chains: HybridChainState[] = []
+              const tries: number[] = []
+              for (let i = 0; i < c.numChains; i++) {
+                const start = findInitialParams(full, program, undefined, {
+                  key: foldIn(foldIn(ctx.key, 1), i),
+                  strategy: initToUniform(),
+                })
+                tries.push(start.tries)
+                if (!start.valid) {
+                  ctx.log('init/tries', tries)
+                  return { ...s, stage: 'done', failure: 'no starting point with a finite log density and gradient' }
+                }
+                // The continuous sites at the start; the discrete sites from their conditional given them (a valid state, not a posterior draw).
+                const continuous = Object.fromEntries(
+                  siteNames.flatMap((n) =>
+                    start.constrained[n] === undefined ? [] : [[n, primalOf(start.constrained[n] as Value)] as const],
+                  ),
+                )
+                const t = traceOf(seed(condition(program, continuous), foldIn(foldIn(ctx.key, 2), i)), undefined)
+                const values: Record<string, Value> = {}
+                for (const n of siteNames) {
+                  const site = t.sites.get(n)
+                  values[n] = primalOf((continuous[n] ?? (site?.type === 'sample' ? site.value : undefined)) as Value)
+                }
+                const slots: HybridBlockSlot[] = blocks.map((r, bi) => {
+                  const warmer = warmers[bi]
+                  if (warmer === undefined || c.numWarmup === 0 || r.um === undefined)
+                    return { warm: null, tuned: r.tuned0 ?? null, accept: Number.NaN, stepSize: Number.NaN }
+                  // The first position of the block's chain is set when its target is built at the first sweep.
+                  const sites = new Set(r.block.sites)
+                  r.cell.rest = Object.fromEntries(Object.entries(values).filter(([n]) => !sites.has(n)))
+                  const u0 = r.um.unconstrain(Object.fromEntries(r.block.sites.map((n) => [n, values[n] as Value])))
+                  return {
+                    warm: warmer.init(u0, foldIn(foldIn(ctx.key, 3), bi * 1000 + i)),
+                    tuned: null,
+                    accept: Number.NaN,
+                    stepSize: Number.NaN,
+                  }
+                })
+                chains.push({ values, blocks: slots, logJoint: assess(program, undefined, values), kept: [] })
               }
-            }),
-          }
-        },
-      }
-      return algorithm
+              ctx.log('init/tries', tries)
+              return { ...s, chains, stage: c.numWarmup > 0 ? 'warmup' : 'sample', iteration: 0 }
+            }
+            if (s.stage === 'warmup') {
+              const i = s.iteration
+              const chains = s.chains.map((ch, ci) => sweep(ch, ctx, i, ci, true, false))
+              logTape(ctx, 1, chains, orderOf(foldIn(ctx.key, 0)))
+              if (i + 1 < c.numWarmup) return { ...s, chains, iteration: i + 1 }
+              const sampling = chains.map(
+                (ch): HybridChainState => ({
+                  ...ch,
+                  blocks: ch.blocks.map((b, bi) => {
+                    const warmer = warmers[bi]
+                    return warmer === undefined || b.warm === null
+                      ? b
+                      : { ...b, warm: null, tuned: warmer.result(b.warm) }
+                  }),
+                }),
+              )
+              return { ...s, chains: sampling, stage: 'sample', iteration: 0 }
+            }
+            const j = s.iteration
+            const keep = (j + 1) % c.thin === 0
+            const chains = s.chains.map((ch, ci) => sweep(ch, ctx, j, ci, false, keep))
+            logTape(ctx, 2, chains, orderOf(foldIn(ctx.key, 0)))
+            const full = (chains[0]?.kept.length ?? 0) >= c.numDraws
+            return { ...s, chains, iteration: j + 1, stage: full ? 'done' : 'sample' }
+          },
+          done: (s) => {
+            // A chain whose log joint density is not a number says nothing of the others: they draw their budget, and the
+            // run ends `diverged` if one is still so at the end. With no chain left it ends at once. +Infinity is left
+            // alone, as a draw can sit on a pole of the density and move off it in the next sweep.
+            const lost = lostChains(s)
+            if (lost > 0 && (lost === s.chains.length || s.stage === 'done')) return 'diverged'
+            return s.stage !== 'done' ? undefined : s.failure === null ? 'converged' : 'failed'
+          },
+          reason: (s, _t, status) => {
+            if (status === 'diverged')
+              return `the log joint density of ${lostChains(s)} of ${c.numChains} chains is not a number`
+            return s.failure ?? `${c.numChains} chains of ${c.numDraws} draws were made`
+          },
+          serialise: (s) => ({
+            stage: s.stage,
+            iteration: s.iteration,
+            failure: s.failure,
+            chains: s.chains.map((ch) => ({
+              values: stateToJson(ch.values),
+              logJoint: stateToJson(ch.logJoint),
+              blocks: ch.blocks.map((b, bi) => ({
+                warm: b.warm === null ? null : (warmers[bi]?.toJson(b.warm) ?? null),
+                tuned: b.tuned === null ? null : stateToJson(b.tuned),
+                accept: stateToJson(b.accept),
+                stepSize: stateToJson(b.stepSize),
+              })),
+              kept: stateToJson(ch.kept.length === 0 ? zeros([0]) : concat(ch.kept)),
+              rows: ch.kept.length,
+            })),
+          }),
+          deserialise: (j) => {
+            const o = j as unknown as {
+              stage: HybridRunState['stage']
+              iteration: number
+              failure: string | null
+              chains: Record<string, Json>[]
+            }
+            return {
+              stage: o.stage,
+              iteration: o.iteration,
+              failure: o.failure,
+              chains: o.chains.map((ch): HybridChainState => {
+                // A state saved before the draws were tensors has a typed array here.
+                const flat = asTensor(stateFromJson(ch['kept'] as Json) as TensorLike)
+                const rows = ch['rows'] as number
+                return {
+                  values: stateFromJson(ch['values'] as Json) as Record<string, Value>,
+                  logJoint: stateFromJson(ch['logJoint'] as Json) as number,
+                  blocks: (ch['blocks'] as Record<string, Json>[]).map(
+                    (b, bi): HybridBlockSlot => ({
+                      warm: b['warm'] === null ? null : (warmers[bi]?.fromJson(b['warm'] as Json) ?? null),
+                      tuned: b['tuned'] === null ? null : (stateFromJson(b['tuned'] as Json) as HamiltonianParameters),
+                      accept: stateFromJson(b['accept'] as Json) as number,
+                      stepSize: stateFromJson(b['stepSize'] as Json) as number,
+                    }),
+                  ),
+                  kept:
+                    rows === 0
+                      ? []
+                      : split(reshape(flat, [rows, total]), rows).map((r) => reshape(r, [total]) as Tensor),
+                }
+              }),
+            }
+          },
+        }
+        return algorithm
+      },
     },
-  })
-  return observableMethod(method, hybridChannels)
+    hybridChannels,
+  )
+  return method
 }

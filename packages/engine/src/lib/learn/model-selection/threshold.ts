@@ -208,12 +208,12 @@ function nestedWith<H extends { readonly estimator: Estimator }>(
  * @index estimator Cut a binary classifier's probabilities or scores at a fixed threshold.
  * @example
  * ```ts
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { fixedThresholdClassifier } from 'omai-engine/learn/model-selection'
  * import { fromStorage, toFlat } from 'omai-engine/tensor'
  * // A classifier whose probability of class 1 is the feature itself.
  * const identity = defineEstimator(
- *   { name: 'p', kind: 'classifier', fit: () => ({}),
+ *   { name: 'p', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}),
  *     methods: () => ({ classes: [0, 1], predict: (x) => x, predictProba: (x) => fromStorage(Float64Array.from(x.flatMap((r) => [1 - r[0], r[0]])), [x.length, 2], 'float64') }) },
  *   {},
  * )

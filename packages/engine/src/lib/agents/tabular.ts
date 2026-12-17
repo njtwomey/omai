@@ -8,13 +8,12 @@
 
 import { argmaxOf, heap, type Json, maxOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey, uniform } from '../random/index.ts'
-import type { Agent, Policy, Transition } from '../rl/index.ts'
+import type { Agent, Policy, TabularState, Transition } from '../rl/index.ts'
 import {
   epsilonGreedyRow,
   epsilonGreedyValue,
   filled,
   maxAmong,
-  nested,
   type Rate,
   randomIndex,
   rateAt,
@@ -31,6 +30,9 @@ import {
   workingTables,
   writeTables,
 } from './_tabular.ts'
+
+// The state and the readers of its tables live in `rl`, below `learn`; they are part of this domain's surface too.
+export { greedyTable, qTable, type TabularState, valueTable } from '../rl/index.ts'
 
 // ------------------------------------------------------------------------------------------------ shared machinery
 
@@ -53,21 +55,6 @@ export interface TabularOptions<O> extends TabularCodingOptions<O> {
    * environment.
    */
   readonly legalActions?: (state: number) => readonly number[]
-}
-
-/** The state of a tabular control agent: the action-value table `Q[s * nActions + a]`, visit counts and counters. */
-export interface TabularState {
-  readonly nStates: number
-  readonly nActions: number
-  readonly Q: Float64Array
-  /** Updates of each state-action pair from real experience. */
-  readonly visits: Float64Array
-  /** Transitions learned from. */
-  readonly steps: number
-  /** Episodes finished. */
-  readonly episodes: number
-  /** The last TD error (or Monte Carlo error). */
-  readonly tdError: number
 }
 
 /** A transition with its observations replaced by state indices. */
@@ -1225,59 +1212,3 @@ export function nStepTd<O>(env: TabularEnvLike<O>, options: NStepTdOptions<O>): 
 }
 
 // ------------------------------------------------------------------------------------------------- inspection
-
-/**
- * The action-value table of a tabular agent state as rows `Q[s][a]` (for heat maps and arrows in figures).
- *
- * @param state - A tabular control agent's state.
- * @returns `Q[s][a]`.
- * @concept q-learning
- * @example
- * ```ts
- * import { qLearning, qTable } from 'omai-engine/agents'
- * import { cliffWalking } from 'omai-engine/environments'
- * import { key } from 'omai-engine/random'
- * qTable(qLearning(cliffWalking.create()).init(key(0)))[0] // => [0, 0, 0, 0]
- * ```
- */
-export function qTable(state: TabularState): number[][] {
-  return nested(state.Q, state.nStates, state.nActions)
-}
-
-/**
- * The state values of a tabular agent state: `V` for prediction agents, `max_a Q(s, a)` for control agents.
- *
- * @param state - A tabular agent's state.
- * @returns One value per state.
- * @concept temporal-difference-learning
- * @example
- * ```ts
- * import { td0, valueTable } from 'omai-engine/agents'
- * import { riverSwim } from 'omai-engine/environments'
- * import { key } from 'omai-engine/random'
- * valueTable(td0(riverSwim.create(), { initialValue: 1 }).init(key(0))) // => [1, 1, 1, 1, 1, 1]
- * ```
- */
-export function valueTable(state: TabularState | TdState): number[] {
-  if ('V' in state) return Array.from(state.V)
-  return Array.from({ length: state.nStates }, (_, s) => maxOf(row(state.Q, s, state.nActions)))
-}
-
-/**
- * The greedy policy of a tabular control agent state: the first maximising action of every state (the policy
- * `greedy` follows, as a table for figures and for `policyEvaluation`).
- *
- * @param state - A tabular control agent's state.
- * @returns One action per state.
- * @concept q-learning
- * @example
- * ```ts
- * import { greedyTable, qLearning } from 'omai-engine/agents'
- * import { cliffWalking } from 'omai-engine/environments'
- * import { key } from 'omai-engine/random'
- * greedyTable(qLearning(cliffWalking.create()).init(key(0))).length // => 48
- * ```
- */
-export function greedyTable(state: TabularState): number[] {
-  return Array.from({ length: state.nStates }, (_, s) => argmaxOf(row(state.Q, s, state.nActions)))
-}

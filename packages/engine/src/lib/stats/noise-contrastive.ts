@@ -72,7 +72,7 @@ export interface NceFit {
  * @param options - `data`, `logModel`, `theta0`, `noise`, `nu`, `key`, `normaliser`, `solver`.
  * @returns The parameters, the log normaliser, the objective's value and whether the solver converged.
  * @throws OmaiError with code `value` when `nu` is not positive.
- * @index estimator Noise-contrastive estimation of an unnormalised density by logistic regression against noise.
+ * @index function Noise-contrastive estimation of an unnormalised density by logistic regression against noise.
  * @example
  * ```ts
  * import { noiseContrastiveEstimation } from 'omai-engine/stats'
@@ -149,7 +149,7 @@ export interface RankingNceOptions extends TraceTarget {
  * @param options - `data`, `context`, `logModel`, `theta0`, `noise`, `k`, `key`, `solver`.
  * @returns The parameters and the value of the objective.
  * @throws OmaiError with code `value` when k is not a positive integer, and `shape` when the context has a different number of rows.
- * @index estimator Ranking noise-contrastive estimation of a conditional model against K noise draws.
+ * @index function Ranking noise-contrastive estimation of a conditional model against K noise draws.
  * @example
  * ```ts
  * import { rankingNce } from 'omai-engine/stats'

@@ -76,6 +76,7 @@ const exByColumnSum = Learn.defineEstimator(
   {
     name: 'sums',
     kind: 'regressor',
+    channels: Learn.NOTHING_TO_OBSERVE,
     fit: (d) => ({ imp: tf.toFlat(tf.sum(d.x, 0)) }),
     methods: (p) => ({
       featureImportances: p.imp,
@@ -88,6 +89,7 @@ const exZero = Learn.defineEstimator(
   {
     name: 'exZero',
     kind: 'regressor',
+    channels: Learn.NOTHING_TO_OBSERVE,
     fit: () => ({}),
     methods: () => ({ predict: (x) => tf.full([tf.asTensor(x).shape[0] as number], 0) }),
   },
@@ -97,6 +99,7 @@ const exCoin = Learn.defineEstimator(
   {
     name: 'coin',
     kind: 'classifier',
+    channels: Learn.NOTHING_TO_OBSERVE,
     fit: () => ({}),
     methods: () => ({
       classes: [0, 1],

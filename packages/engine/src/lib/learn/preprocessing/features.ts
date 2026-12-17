@@ -11,9 +11,9 @@ import { bool, choice, dict, int, type Space } from '../../space/index.ts'
 import { quantile } from '../../stats/index.ts'
 import { fromStorage, linspace, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { inputNames, present } from '../_shared.ts'
+import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
-import { defineEstimator, type Estimator, type Fitted } from '../estimator.ts'
 import { columnOf, fromView, type MatrixView, matrixView } from '../validation.ts'
 import { BIN_PREDICT, type BinPredictChannels, SPLINE_PREDICT, type SplinePredictChannels } from './channels.ts'
 
@@ -91,11 +91,12 @@ export const MAX_POLYNOMIAL_FEATURES = 100000
  */
 export function polynomialFeatures(
   hyper: Partial<PolynomialHyper> = {},
-): Estimator<PolynomialHyper, Fitted<PolynomialParams> & FeatureVerbs> {
+): DefinedEstimator<PolynomialHyper, PolynomialParams, FeatureVerbs> {
   return defineEstimator(
     {
       name: 'polynomial-features',
       kind: 'transformer',
+      channels: NOTHING_TO_OBSERVE,
       hyperSpace: (): Space => dict({ degree: int(1, 4), interactionOnly: bool(), includeBias: bool() }),
       fit: (data, h) => {
         const d = matrixView(data.x, 'polynomialFeatures').d
@@ -168,14 +169,16 @@ export function polynomialFeatures(
  */
 export function interactionFeatures(
   hyper: { readonly pairs?: readonly (readonly [number, number])[] } = {},
-): Estimator<
+): DefinedEstimator<
   { readonly pairs?: readonly (readonly [number, number])[] },
-  Fitted<{ readonly pairs: number[][]; readonly d: number }> & FeatureVerbs
+  { readonly pairs: number[][]; readonly d: number },
+  FeatureVerbs
 > {
   return defineEstimator(
     {
       name: 'interaction-features',
       kind: 'transformer',
+      channels: NOTHING_TO_OBSERVE,
       fit: (data, h) => {
         const d = matrixView(data.x, 'interactionFeatures').d
         const pairs = h.pairs?.map(([a, b]) => [a, b]) ?? combos(d, 2, false)
@@ -651,11 +654,12 @@ export function kBinsDiscretizer(
  */
 export function binarizer(
   hyper: { readonly threshold?: number } = {},
-): Estimator<{ readonly threshold: number }, Fitted<{ readonly d: number }> & FeatureVerbs> {
+): DefinedEstimator<{ readonly threshold: number }, { readonly d: number }, FeatureVerbs> {
   return defineEstimator(
     {
       name: 'binarizer',
       kind: 'transformer',
+      channels: NOTHING_TO_OBSERVE,
       fit: (data) => ({ d: matrixView(data.x, 'binarizer').d }),
       methods: (p, h) => ({
         nFeaturesIn: p.d,
@@ -725,9 +729,10 @@ export interface FunctionTransformerHyper {
  */
 export function functionTransformer(
   hyper: FunctionTransformerHyper = {},
-): Estimator<
+): DefinedEstimator<
   FunctionTransformerHyper,
-  Fitted<{ readonly d: number }> & FeatureVerbs & { readonly inverseTransform: (x: TensorLike) => Tensor }
+  { readonly d: number },
+  FeatureVerbs & { readonly inverseTransform: (x: TensorLike) => Tensor }
 > {
   const apply = (f: ((x: Tensor) => TensorLike) | undefined, x: TensorLike, who: string): Tensor => {
     const t = fromView(matrixView(x, who, { allowNaN: true, allowInfinite: true }))
@@ -737,6 +742,7 @@ export function functionTransformer(
     {
       name: 'function-transformer',
       kind: 'transformer',
+      channels: NOTHING_TO_OBSERVE,
       fit: (data, h) => {
         const m = matrixView(data.x, 'functionTransformer', { allowNaN: true, allowInfinite: true })
         if (h.func !== undefined && h.inverseFunc !== undefined && h.checkInverse !== false) {

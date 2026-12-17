@@ -1,4 +1,5 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
+import { key } from '../random/index.ts'
 import { abs, add, mul, outer, square, stack, sub, sum, tensor, toFlat, type Value } from '../tensor/index.ts'
 import { admmChannels, consensusAdmmChannels } from './admm.ts'
 import { auctionChannels, galeShapleyChannels, hungarianChannels } from './assignment.ts'
@@ -29,6 +30,7 @@ import { dogboxChannels } from './minimize/least-squares-bounded.ts'
 import { activeSetChannels } from './minimize/least-squares-linear.ts'
 import { trfChannels } from './minimize/least-squares-trf.ts'
 import { levenbergMarquardtChannels } from './minimize/levenberg-marquardt.ts'
+import { minimizerChannels } from './minimize/minimizer.ts'
 import { newtonCgChannels, newtonChannels } from './minimize/newton.ts'
 import { owlqnChannels } from './minimize/owlqn.ts'
 import { particleSwarmChannels } from './minimize/particle-swarm.ts'
@@ -48,6 +50,7 @@ import { boxQpChannels } from './quadratic.ts'
 import { bracketChannels, scalarChannels } from './scalar.ts'
 import { smoChannels } from './smo.ts'
 import { nuSmoChannels } from './smo-nu.ts'
+import { solverChannels } from './solvers.ts'
 import { lassoCoordinateDescentChannels, pursuitChannels } from './sparse.ts'
 import { chambollePockChannels, proximalGradientChannels } from './splitting.ts'
 import { gradientChannels } from './stochastic.ts'
@@ -487,4 +490,11 @@ describeAlgorithmChannels([
   algorithmRow(() => O.slsqpAlgorithm(bowlOne, x0), slsqpChannels, 40),
   algorithmRow(() => O.trustRegionAlgorithm(bowl, x0, O.exactHessian()), trustRegionChannels, 60),
   algorithmRow(() => O.trustRegionOn(O.flatObjective(bowl, x0), O.exactHessian()), trustRegionChannels, 60),
+  algorithmRow(() => O.minimizer((x) => bowl(x as Value), x0, O.sgd({ learningRate: 0.25 })), minimizerChannels, 10),
+  algorithmRow(
+    () => O.declaredSolver({ objective: bowl, x0: [3, -3] }, { kind: 'lbfgs' }, key(0)),
+    solverChannels,
+    20,
+    [() => O.declaredSolver({ objective: bowl, x0: [3, -3] }, { kind: 'gradient' }, key(0))],
+  ),
 ])

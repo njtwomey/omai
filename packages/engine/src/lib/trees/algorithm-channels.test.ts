@@ -5,7 +5,7 @@ import { arange, greater, mod, mul, reshape, stack, toArray, toFlat } from '../t
 import { bayesGrowChannels } from './bayesian/grow.ts'
 import { treeSamplerChannels } from './bayesian/sampler.ts'
 import { streamChannels } from './bayesian/stream.ts'
-import { CLASSIC_FIT, HOEFFDING_FIT } from './channels.ts'
+import { CLASSIC_FIT, HOEFFDING_FIT, TREE_GROW } from './channels.ts'
 import * as trees from './index.ts'
 import { obliqueGrowChannels } from './oblique.ts'
 import { reducedErrorChannels, weakestLinkChannels } from './prune.ts'
@@ -67,8 +67,20 @@ const chaid = {
   prune: false,
 }
 
+const grower = (classifier: boolean) => {
+  const options = classifier ? gini : { ...limits, criterion: 'squared_error' as const }
+  const data = trees.treeData(two, classifier, 'case')
+  const info = {
+    task: classifier ? ('classification' as const) : ('regression' as const),
+    classes: data.classes,
+    nFeatures: 3,
+  }
+  return trees.growTreeAlgorithm(trees.splitProblem(data, options), options, info)
+}
+
 describeAlgorithmChannels([
   // The growers already write through the tables their estimators have. Multiway merges are written in chaid mode only.
+  algorithmRow(() => grower(true), TREE_GROW, 100, [() => grower(false)]),
   algorithmRow(() => trees.classicTreeAlgorithm(categories, chaid), CLASSIC_FIT, 100),
   algorithmRow(() => trees.hoeffdingTreeAlgorithm(two, hoeffding), HOEFFDING_FIT, 200),
   algorithmRow(

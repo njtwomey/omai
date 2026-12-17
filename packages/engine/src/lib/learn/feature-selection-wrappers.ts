@@ -9,7 +9,7 @@
 import { type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { foldIn, type Key, subsample } from '../random/index.ts'
 import { dict, int, type SpaceValue } from '../space/index.ts'
-import { type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, tensor as tensorOf, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -46,15 +46,10 @@ import {
   SEQUENTIAL_FIT,
   type SelectedPredictChannels,
   type SequentialFitChannels,
+  STABILITY_FIT,
+  type StabilityFitChannels,
 } from './channels.ts'
-import {
-  defineEstimator,
-  type Estimator,
-  type FitOptions,
-  type Fitted,
-  type LearnData,
-  type Verbs,
-} from './estimator.ts'
+import type { Estimator, FitOptions, Fitted, LearnData, Verbs } from './estimator.ts'
 import { type SelectorVerbs, selectorVerbs } from './feature-selection.ts'
 import { eliminationSchedules } from './feature-selection-options.ts'
 import { scoresFromJson, scoresToJson } from './model-selection/_state.ts'
@@ -261,11 +256,11 @@ export const rfeChannels: ChannelTable<RfeChannels> = {
  * @concept feature-selection
  * @example
  * ```ts
- * import { defineEstimator, rfeAlgorithm } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rfeAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { sum, toFlat } from 'omai-engine/tensor'
  * const byColumnSum = defineEstimator(
- *   { name: 'sums', kind: 'regressor', fit: (d) => ({ imp: toFlat(sum(d.x, 0)) }), methods: (p) => ({ featureImportances: p.imp }) },
+ *   { name: 'sums', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ imp: toFlat(sum(d.x, 0)) }), methods: (p) => ({ featureImportances: p.imp }) },
  *   {},
  * )
  * const alg = rfeAlgorithm(byColumnSum, { x: [[1, 5, 2], [1, 5, 2]], y: [0, 0] }, { nFeaturesToSelect: 1 })
@@ -386,10 +381,10 @@ const rfeVerbs = (p: RfeParams, h: { readonly estimator: Estimator }, who: strin
  * @index estimator Recursive feature elimination.
  * @example
  * ```ts
- * import { defineEstimator, rfe } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rfe } from 'omai-engine/learn'
  * import { sum, toFlat } from 'omai-engine/tensor'
  * const byColumnSum = defineEstimator(
- *   { name: 'sums', kind: 'regressor', fit: (d) => ({ imp: toFlat(sum(d.x, 0)) }), methods: (p) => ({ featureImportances: p.imp }) },
+ *   { name: 'sums', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ imp: toFlat(sum(d.x, 0)) }), methods: (p) => ({ featureImportances: p.imp }) },
  *   {},
  * )
  * rfe({ estimator: byColumnSum, nFeaturesToSelect: 1 }).fit({ x: [[1, 5, 2], [1, 5, 2]], y: [0, 0] }).params.ranking // => [3, 1, 2]
@@ -545,11 +540,11 @@ export const rfecvChannels: ChannelTable<RfecvChannels> = {
  * @concept feature-selection
  * @example
  * ```ts
- * import { defineEstimator, rfecvAlgorithm } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rfecvAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
- *   { name: 'c', kind: 'regressor', fit: (d) => ({ d: d.x.shape[1] }), methods: (p) => ({ featureImportances: Array.from({ length: p.d }, (_, j) => j), predict: (x) => full([x.shape[0]], 0) }) },
+ *   { name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ d: d.x.shape[1] }), methods: (p) => ({ featureImportances: Array.from({ length: p.d }, (_, j) => j), predict: (x) => full([x.shape[0]], 0) }) },
  *   {},
  * )
  * const data = { x: [[1, 2], [3, 4], [5, 6], [7, 8]], y: [0, 0, 0, 0] }
@@ -660,10 +655,10 @@ export function rfecvAlgorithm(
  * @example
  * ```ts
  * import { rfecv } from 'omai-engine/learn'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
- *   { name: 'c', kind: 'regressor', fit: (d) => ({ d: d.x.shape[1] }), methods: (p) => ({ featureImportances: Array.from({ length: p.d }, (_, j) => j), predict: (x) => full([x.shape[0]], 0) }) },
+ *   { name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ d: d.x.shape[1] }), methods: (p) => ({ featureImportances: Array.from({ length: p.d }, (_, j) => j), predict: (x) => full([x.shape[0]], 0) }) },
  *   {},
  * )
  * rfecv({ estimator: constant, cv: 2, scoring: 'neg_mean_squared_error' }).fit({ x: [[1, 2], [3, 4], [5, 6], [7, 8]], y: [0, 0, 0, 0] }).params.nFeatures // => [1, 2]
@@ -763,10 +758,10 @@ export type SequentialParams = { readonly support: boolean[]; readonly order: nu
  * @example
  * ```ts
  * import { sequentialFeatureSelector } from 'omai-engine/learn'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { tensor } from 'omai-engine/tensor'
  * const firstColumn = defineEstimator(
- *   { name: 'first', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => x.data[i * x.shape[1]])) }) },
+ *   { name: 'first', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => x.data[i * x.shape[1]])) }) },
  *   {},
  * )
  * const x = [[0, 5], [1, 4], [2, 9], [3, 1]]
@@ -913,12 +908,28 @@ export type StabilityParams = { readonly support: boolean[]; readonly frequencie
  */
 export function stabilitySelection(
   options: StabilityOptions,
-): Estimator<StabilityOptions, Fitted<StabilityParams> & SelectorVerbs> {
-  return defineEstimator(
+): ObservableDirectEstimator<
+  StabilityOptions & Readonly<Record<string, unknown>>,
+  DirectValue<StabilityParams, SelectorVerbs>,
+  { readonly transformed: Tensor },
+  StabilityFitChannels,
+  NoChannels
+> {
+  const given = options as StabilityOptions & Readonly<Record<string, unknown>>
+  return observableEstimator<
+    StabilityOptions & Readonly<Record<string, unknown>>,
+    StabilityParams,
+    SelectorVerbs,
+    { readonly transformed: Tensor },
+    StabilityFitChannels,
+    NoChannels
+  >(
     {
       name: 'stability-selection',
       kind: 'transformer',
-      fit: (data, h, fitOptions) => {
+      defaults: given,
+      channels: { fit: STABILITY_FIT, predict: NO_CHANNELS },
+      fit: (data, h, fitOptions, report) => {
         const m = matrixView(data.x, 'stabilitySelection', { allowNaN: true })
         const b = h.nSubsamples ?? 100
         if (!(Number.isInteger(b) && b >= 1))
@@ -932,7 +943,8 @@ export function stabilitySelection(
           config: { selector: h.selector.name, nSubsamples: b },
           init: () => 0,
           step: (s, ctx) => {
-            const rows = toFlat(subsample(foldIn(key, 1 + s), m.n, half))
+            const drawn = subsample(foldIn(key, 1 + s), m.n, half)
+            const rows = toFlat(drawn)
             const fitted = h.selector.fit(
               takeData(data, rows),
               innerFitOptions(fitOptions, foldIn(ctx.key, 0), ctx.run),
@@ -943,6 +955,15 @@ export function stabilitySelection(
             chosen.forEach((on, j) => {
               if (on) counts[j] = (counts[j] ?? 0) + 1
             })
+            report.at(s)('stability/rows', () => drawn)
+            report.at(s)('stability/selected', () => tensorOf([...chosen], { dtype: 'bool' }))
+            report.at(s)('stability/frequencies', () =>
+              fromStorage(
+                counts.map((c) => c / (s + 1)),
+                [m.d],
+                'float64',
+              ),
+            )
             return s + 1
           },
           done: (s) => (s >= b ? 'completed' : undefined),
@@ -951,8 +972,18 @@ export function stabilitySelection(
         const frequencies = Array.from(counts, (c) => c / b)
         return { support: frequencies.map((f) => f >= (h.threshold ?? 0.6)), frequencies }
       },
-      methods: (p) => selectorVerbs(p.support, 'stabilitySelection'),
+      chain: (p) => {
+        const selection = selectorVerbs(p.support, 'stabilitySelection')
+        return (x, step) => ({
+          answers: { transformed: step('transformed', () => selection.transform(x)) },
+          channels: {},
+        })
+      },
+      verbs: (p, _h, chain) => ({
+        ...selectorVerbs(p.support, 'stabilitySelection'),
+        transform: (x) => chain(x).answers.transformed(),
+      }),
     },
-    options,
+    given,
   )
 }

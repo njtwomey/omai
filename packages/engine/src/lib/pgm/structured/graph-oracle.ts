@@ -272,7 +272,7 @@ const probabilities = (f: Factor): Float64Array => Float64Array.from(softmaxOf(f
  * @param options - Inference, MAP method and their options.
  * @returns The oracle.
  * @concept conditional-random-fields
- * @index estimator The structured-model oracle of a CRF on trees, grids and arbitrary graphs.
+ * @index function The structured-model oracle of a CRF on trees, grids and arbitrary graphs.
  * @example
  * ```ts
  * import { graphCrf, graphOracle } from 'omai-engine/pgm'

@@ -23,7 +23,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   onlyWhen,
   type RealSteps,
   stateFromJson,
@@ -158,59 +157,62 @@ export function temperedSmcMethod(
     return yes(`continuous latents: tempering from the prior to the posterior${priorOnly(a)}`)
   })
   const ensure = guard(options.name ?? 'tempered-smc', model, check)
-  const method = defineInferenceMethod<SMCState, Config, TemperedSmcPath, ModelAnalysis>({
-    name: options.name ?? 'tempered-smc',
-    family: 'smc',
-    description: 'adaptive-tempering SMC with the evidence, one temperature per step',
-    config: temperedSmcKnobs,
-    check,
-    posterior,
-    defaults: { 'smc/temperature': Log(), 'smc/ess': Log(), 'smc/logEvidence': Log() },
-    contract: (): Contract<SMCState, TemperedSmcPath> =>
-      defineContract({
-        ...channelSources(temperedSmcChannels, {
-          'smc/logEvidence': { quantity: 'evidence' },
-          'smc/particles': { role: 'state' },
+  const method = defineInferenceMethod<SMCState, Config, TemperedSmcChannels, TemperedSmcPath, ModelAnalysis>(
+    {
+      name: options.name ?? 'tempered-smc',
+      family: 'smc',
+      description: 'adaptive-tempering SMC with the evidence, one temperature per step',
+      config: temperedSmcKnobs,
+      check,
+      posterior,
+      defaults: { 'smc/temperature': Log(), 'smc/ess': Log(), 'smc/logEvidence': Log() },
+      contract: (): Contract<SMCState, TemperedSmcPath> =>
+        defineContract({
+          ...channelSources(temperedSmcChannels, {
+            'smc/logEvidence': { quantity: 'evidence' },
+            'smc/particles': { role: 'state' },
+          }),
+          'smc/snapshot': derived<SMCState>({
+            cost: 'dear',
+            description: 'the particles at the current temperature as JSON: means, sds, quantiles',
+            compute: (s) => posteriorJson(posterior(s)),
+          }),
         }),
-        'smc/snapshot': derived<SMCState>({
-          cost: 'dear',
-          description: 'the particles at the current temperature as JSON: means, sds, quantiles',
-          compute: (s) => posteriorJson(posterior(s)),
-        }),
-      }),
-    make: (config): Algorithm<SMCState, TemperedSmcPath> => {
-      ensure()
-      const p = problem()
-      const inner = smcAlgorithm(p.prior, p.logLikelihood, {
-        numParticles: num(config, 'numParticles'),
-        mcmcSteps: num(config, 'mcmcSteps'),
-        targetEss: num(config, 'targetEss'),
-        resampling: pick(config, 'resampling') as (typeof SCHEMES)[number],
-      })
-      return {
-        name: inner.name,
-        config: inner.config,
-        init: (key: Key) => {
-          ensure()
-          return inner.init(key)
-        },
-        step: (s, ctx) => {
-          const next = inner.step(s, ctx as never)
-          ctx.log('smc/temperature', next.temperature)
-          ctx.log('smc/ess', next.ess)
-          ctx.log('smc/logEvidence', next.logEvidence)
-          if (!Number.isNaN(next.acceptanceRate)) ctx.log('smc/acceptance', next.acceptanceRate)
-          if (ctx.wants('smc/particles')) ctx.log('smc/particles', next.particles)
-          return next
-        },
-        done: (s, t) => inner.done?.(s, t),
-        reason: (s, t, status) => inner.reason?.(s, t, status),
-        serialise: (s) => stateToJson(s),
-        deserialise: (j: Json) => stateFromJson(j) as SMCState,
-      }
+      make: (config): Algorithm<SMCState, TemperedSmcPath> => {
+        ensure()
+        const p = problem()
+        const inner = smcAlgorithm(p.prior, p.logLikelihood, {
+          numParticles: num(config, 'numParticles'),
+          mcmcSteps: num(config, 'mcmcSteps'),
+          targetEss: num(config, 'targetEss'),
+          resampling: pick(config, 'resampling') as (typeof SCHEMES)[number],
+        })
+        return {
+          name: inner.name,
+          config: inner.config,
+          init: (key: Key) => {
+            ensure()
+            return inner.init(key)
+          },
+          step: (s, ctx) => {
+            const next = inner.step(s, ctx as never)
+            ctx.log('smc/temperature', next.temperature)
+            ctx.log('smc/ess', next.ess)
+            ctx.log('smc/logEvidence', next.logEvidence)
+            if (!Number.isNaN(next.acceptanceRate)) ctx.log('smc/acceptance', next.acceptanceRate)
+            if (ctx.wants('smc/particles')) ctx.log('smc/particles', next.particles)
+            return next
+          },
+          done: (s, t) => inner.done?.(s, t),
+          reason: (s, t, status) => inner.reason?.(s, t, status),
+          serialise: (s) => stateToJson(s),
+          deserialise: (j: Json) => stateFromJson(j) as SMCState,
+        }
+      },
     },
-  })
-  return observableMethod(method, temperedSmcChannels)
+    temperedSmcChannels,
+  )
+  return method
 }
 
 /** The paths the particle filter method logs. */
@@ -332,69 +334,78 @@ export function particleFilterMethod(
       : no(blocker, ['markov loop'], 'give a program with one markov loop holding every latent site')
   }
   const ensure = guard(options.name ?? 'particle-filter', model, check)
-  const method = defineInferenceMethod<ParticleFilterState, Config, ParticleFilterPath, ModelAnalysis>({
-    name: options.name ?? 'particle-filter',
-    family: 'smc',
-    description: 'bootstrap particle filter over a markov loop, one time step per step',
-    config: particleFilterKnobs,
-    check,
-    posterior,
-    defaults: { 'filter/ess': Log(), 'filter/logEvidence': Log() },
-    contract: (): Contract<ParticleFilterState, ParticleFilterPath> =>
-      defineContract({
-        ...channelSources(particleFilterChannels, { 'filter/logEvidence': { quantity: 'evidence' } }),
-        'filter/snapshot': derived<ParticleFilterState>({
-          cost: 'dear',
-          description: 'the filtering posterior up to the step as JSON',
-          compute: (s) => posteriorJson(posterior(s)),
-        }),
-      }),
-    make: (config): Algorithm<ParticleFilterState, ParticleFilterPath> => {
-      ensure()
-      const inner = particleFilterAlgorithm(program, undefined, {
-        numParticles: num(config, 'numParticles'),
-        resampleThreshold: num(config, 'resampleThreshold'),
-        scheme: pick(config, 'scheme') as (typeof SCHEMES)[number],
-      })
-      return {
-        name: inner.name,
-        config: inner.config,
-        init: (key: Key) => {
-          ensure()
-          return inner.init(key)
-        },
-        step: (s, ctx) => {
-          const next = inner.step(s, ctx as never)
-          ctx.log('filter/step', next.t)
-          ctx.log('filter/ess', next.ess)
-          ctx.log('filter/logEvidence', next.logEvidence)
-          ctx.log('filter/resampled', next.resampled ? 1 : 0)
-          return next
-        },
-        done: (s, t) => inner.done?.(s, t),
-        reason: (s, t, status) => inner.reason?.(s, t, status),
-        serialise: (s) =>
-          stateToJson({
-            t: s.t,
-            carries: s.carries,
-            logWeights: s.logWeights,
-            logEvidence: s.logEvidence,
-            ess: s.ess,
-            resampled: s.resampled,
-            resamplings: s.resamplings,
-            paths: s.paths.map((path) => path.map(recordOf)),
+  const method = defineInferenceMethod<
+    ParticleFilterState,
+    Config,
+    ParticleFilterChannels,
+    ParticleFilterPath,
+    ModelAnalysis
+  >(
+    {
+      name: options.name ?? 'particle-filter',
+      family: 'smc',
+      description: 'bootstrap particle filter over a markov loop, one time step per step',
+      config: particleFilterKnobs,
+      check,
+      posterior,
+      defaults: { 'filter/ess': Log(), 'filter/logEvidence': Log() },
+      contract: (): Contract<ParticleFilterState, ParticleFilterPath> =>
+        defineContract({
+          ...channelSources(particleFilterChannels, { 'filter/logEvidence': { quantity: 'evidence' } }),
+          'filter/snapshot': derived<ParticleFilterState>({
+            cost: 'dear',
+            description: 'the filtering posterior up to the step as JSON',
+            compute: (s) => posteriorJson(posterior(s)),
           }),
-        deserialise: (j: Json) => {
-          const o = stateFromJson(j) as Omit<ParticleFilterState, 'paths'> & { paths: PathRecord[][] }
-          // A state saved before the weights were a tensor has a typed array here.
-          return {
-            ...o,
-            logWeights: asTensor(o.logWeights) as Tensor,
-            paths: o.paths.map((path) => path.map(traceOfRecord)),
-          }
-        },
-      }
+        }),
+      make: (config): Algorithm<ParticleFilterState, ParticleFilterPath> => {
+        ensure()
+        const inner = particleFilterAlgorithm(program, undefined, {
+          numParticles: num(config, 'numParticles'),
+          resampleThreshold: num(config, 'resampleThreshold'),
+          scheme: pick(config, 'scheme') as (typeof SCHEMES)[number],
+        })
+        return {
+          name: inner.name,
+          config: inner.config,
+          init: (key: Key) => {
+            ensure()
+            return inner.init(key)
+          },
+          step: (s, ctx) => {
+            const next = inner.step(s, ctx as never)
+            ctx.log('filter/step', next.t)
+            ctx.log('filter/ess', next.ess)
+            ctx.log('filter/logEvidence', next.logEvidence)
+            ctx.log('filter/resampled', next.resampled ? 1 : 0)
+            return next
+          },
+          done: (s, t) => inner.done?.(s, t),
+          reason: (s, t, status) => inner.reason?.(s, t, status),
+          serialise: (s) =>
+            stateToJson({
+              t: s.t,
+              carries: s.carries,
+              logWeights: s.logWeights,
+              logEvidence: s.logEvidence,
+              ess: s.ess,
+              resampled: s.resampled,
+              resamplings: s.resamplings,
+              paths: s.paths.map((path) => path.map(recordOf)),
+            }),
+          deserialise: (j: Json) => {
+            const o = stateFromJson(j) as Omit<ParticleFilterState, 'paths'> & { paths: PathRecord[][] }
+            // A state saved before the weights were a tensor has a typed array here.
+            return {
+              ...o,
+              logWeights: asTensor(o.logWeights) as Tensor,
+              paths: o.paths.map((path) => path.map(traceOfRecord)),
+            }
+          },
+        }
+      },
     },
-  })
-  return observableMethod(method, particleFilterChannels)
+    particleFilterChannels,
+  )
+  return method
 }

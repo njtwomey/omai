@@ -277,7 +277,7 @@ function inNodeOrder(rows: readonly Float64Array[], words: readonly string[], n:
  * @returns The node and context vectors, rows in node order, and the final loss.
  * @throws OmaiError with code `value` for a non-positive p or q, or a dimension, window or walk count below 1.
  * @concept node-embeddings
- * @index estimator node2vec and DeepWalk node embeddings from biased walks and skip-gram.
+ * @index function node2vec and DeepWalk node embeddings from biased walks and skip-gram.
  * @example
  * ```ts
  * import { node2vecEmbedding } from 'omai-engine/embedding'

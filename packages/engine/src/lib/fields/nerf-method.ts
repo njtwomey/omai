@@ -111,7 +111,7 @@ export function nerfProblem(config: NerfMethodConfig, key: Key): NerfProblem {
  * a ray (`nerf/rayWeights`) and the peak signal-to-noise ratio on the held-out views (`nerf/heldOutPsnr`).
  *
  * @concept neural-radiance-fields
- * @index estimator Fit a NeRF to multi-view images as a session.
+ * @index algorithm Fit a NeRF to multi-view images as a session.
  * @example
  * ```ts
  * import { fitNerfMethod } from 'omai-engine/fields'

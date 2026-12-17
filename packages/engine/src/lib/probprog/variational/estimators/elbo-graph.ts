@@ -245,7 +245,7 @@ function draw<D>(
  * @returns The estimator; its state is the dependency graph and the baselines.
  * @throws OmaiError with code `value` for `leaveOneOut` with fewer than two particles.
  * @concept variational-inference
- * @index estimator Rao-Blackwellised score-function ELBO with baselines for non-reparameterised sites.
+ * @index function Rao-Blackwellised score-function ELBO with baselines for non-reparameterised sites.
  * @example
  * ```ts
  * import { traceGraphElbo } from 'omai-engine/probprog'

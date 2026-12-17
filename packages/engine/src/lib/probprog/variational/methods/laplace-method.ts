@@ -23,7 +23,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   onlyWhen,
   type RealSteps,
   stateFromJson,
@@ -211,138 +210,141 @@ export function laplaceMethod(
     )
   })
   const ensure = guard(options.name ?? 'laplace', model, check)
-  const method = defineInferenceMethod<LaplaceRunState, Config, LaplacePath, ModelAnalysis>({
-    name: options.name ?? 'laplace',
-    family: 'variational',
-    description: 'the Laplace approximation: L-BFGS to the mode, one iteration per step, then the Hessian',
-    config: laplaceKnobs,
-    check,
-    posterior,
-    defaults: { 'laplace/logDensity': Log(), 'laplace/gradNorm': Log() },
-    contract: (): Contract<LaplaceRunState, LaplacePath> =>
-      defineContract({
-        ...channelSources(laplaceChannels, {
-          'laplace/logDensity': { quantity: 'objective' },
-          'laplace/gradNorm': { quantity: 'stationarity' },
-          'laplace/logEvidence': { quantity: 'evidence' },
-          'laplace/mode': { role: 'param' },
+  const method = defineInferenceMethod<LaplaceRunState, Config, LaplaceChannels, LaplacePath, ModelAnalysis>(
+    {
+      name: options.name ?? 'laplace',
+      family: 'variational',
+      description: 'the Laplace approximation: L-BFGS to the mode, one iteration per step, then the Hessian',
+      config: laplaceKnobs,
+      check,
+      posterior,
+      defaults: { 'laplace/logDensity': Log(), 'laplace/gradNorm': Log() },
+      contract: (): Contract<LaplaceRunState, LaplacePath> =>
+        defineContract({
+          ...channelSources(laplaceChannels, {
+            'laplace/logDensity': { quantity: 'objective' },
+            'laplace/gradNorm': { quantity: 'stationarity' },
+            'laplace/logEvidence': { quantity: 'evidence' },
+            'laplace/mode': { role: 'param' },
+          }),
+          'laplace/snapshot': derived<LaplaceRunState>({
+            cost: 'dear',
+            description:
+              'the posterior of the state as JSON: the point estimate, or the normal approximation after the Hessian',
+            compute: (s) => posteriorJson(posterior(s)),
+          }),
         }),
-        'laplace/snapshot': derived<LaplaceRunState>({
-          cost: 'dear',
-          description:
-            'the posterior of the state as JSON: the point estimate, or the normal approximation after the Hessian',
-          compute: (s) => posteriorJson(posterior(s)),
-        }),
-      }),
-    make: (config): Algorithm<LaplaceRunState, LaplacePath> => {
-      ensure()
-      const um = unconstrained()
-      const maxIterations = num(config, 'maxIterations')
-      const gradTol = num(config, 'gradTol')
-      const f = (u: Value): Value => neg(um.fn(u))
-      const lbfgsOf = (start: Float64Array): ReturnType<typeof lbfgsAlgorithm> =>
-        lbfgsAlgorithm(f, fromStorage(start, [um.dim], 'float64'), { gradTol, ftol: 0 })
-      // Stepping and serialising an L-BFGS state do not depend on the start, so one algorithm serves the run.
-      const shared = lbfgsOf(Float64Array.from(toFlat(zeros([um.dim]))))
-      return {
-        name: 'probprog/laplace-method',
-        config: { maxIterations, gradTol },
-        init: () => {
-          ensure()
-          return { stage: 'init', opt: null, iteration: 0, fit: null, failure: null, degenerate: false }
-        },
-        step: (s, ctx) => {
-          if (s.stage === 'init') {
-            const init = findInitialParams(um, program, undefined, {
-              key: foldIn(ctx.key, 1),
-              strategy: initFor(pick(config, 'init')),
-            })
-            if (!init.valid)
-              return { ...s, stage: 'done', failure: 'no starting point with a finite log density and gradient' }
-            return { ...s, stage: 'optimise', opt: lbfgsOf(init.unconstrained).init(foldIn(ctx.key, 2)) }
-          }
-          if (s.stage === 'optimise') {
-            const opt = shared.step(
-              s.opt as LbfgsState,
-              { ...ctx, log: () => undefined, wants: () => false, emit: () => undefined } as never,
-            )
-            const iteration = s.iteration + 1
-            ctx.log('laplace/stage', 1)
-            ctx.log('laplace/logDensity', -opt.value)
-            ctx.log('laplace/gradNorm', infNorm(opt.grad))
-            ctx.log('laplace/iteration', iteration)
-            if (ctx.wants('laplace/mode')) ctx.log('laplace/mode', opt.x)
-            if (!Number.isFinite(opt.value))
-              return { ...s, opt, iteration, stage: 'done', failure: 'the log density is not finite' }
-            const finished = opt.stop !== undefined || iteration >= maxIterations
-            return { ...s, opt, iteration, stage: finished ? 'curvature' : 'optimise' }
-          }
-          // The Hessian at the point the optimiser reached.
-          const opt = s.opt as LbfgsState
-          ctx.log('laplace/stage', 2)
-          try {
-            const fit = laplaceAt(um, opt.x, {
-              logDensity: -opt.value,
-              gradNorm: infNorm(opt.grad),
-              iterations: s.iteration,
-              converged: opt.stop?.status === 'converged',
-            })
-            // A mode that is not a point of the posterior (the density unbounded towards a scale of 0) has no Gaussian: the run says so.
-            const diagnosis = diagnoseMode(um, fit)
-            if (diagnosis.degenerate)
-              return { ...s, stage: 'done', fit, degenerate: true, failure: degenerateReason(diagnosis) }
-            const evidence = laplacePosterior(um, fit).logEvidence?.value
-            if (evidence !== undefined && Number.isFinite(evidence)) ctx.log('laplace/logEvidence', evidence)
-            return { ...s, stage: 'done', fit }
-          } catch (e) {
-            return { ...s, stage: 'done', failure: e instanceof Error ? e.message : String(e) }
-          }
-        },
-        done: (s) => {
-          if (s.stage !== 'done') return undefined
-          // An iterate whose log density is not finite is a run gone bad, as is a mode on the boundary.
-          if (s.degenerate || (s.opt !== null && !Number.isFinite(s.opt.value))) return 'diverged'
-          if (s.failure !== null) return 'failed'
-          return s.fit?.converged === true ? 'converged' : 'completed'
-        },
-        reason: (s, _t, status) => {
-          if (s.failure !== null) return s.failure
-          if (status === 'converged' && s.opt !== null)
-            return toleranceStop(
-              'the largest component of the gradient fell below the tolerance',
-              infNorm(s.opt.grad),
-              gradTol,
-            )
-          return `the optimiser stopped after ${s.iteration} iterations without meeting the gradient tolerance`
-        },
-        serialise: (s) => ({
-          stage: s.stage,
-          iteration: s.iteration,
-          failure: s.failure,
-          degenerate: s.degenerate,
-          opt: s.opt === null ? null : stateToJson({ ...s.opt, lineSearch: undefined, curvature: undefined }),
-          fit: s.fit === null ? null : stateToJson(s.fit),
-        }),
-        deserialise: (j: Json) => {
-          const o = j as unknown as {
-            stage: LaplaceRunState['stage']
-            iteration: number
-            failure: string | null
-            degenerate?: boolean
-            opt: Json | null
-            fit: Json | null
-          }
-          return {
-            stage: o.stage,
-            iteration: o.iteration,
-            failure: o.failure,
-            degenerate: o.degenerate ?? false,
-            opt: o.opt === null ? null : (stateFromJson(o.opt) as LbfgsState),
-            fit: o.fit === null ? null : (stateFromJson(o.fit) as LaplaceFit),
-          }
-        },
-      }
+      make: (config): Algorithm<LaplaceRunState, LaplacePath> => {
+        ensure()
+        const um = unconstrained()
+        const maxIterations = num(config, 'maxIterations')
+        const gradTol = num(config, 'gradTol')
+        const f = (u: Value): Value => neg(um.fn(u))
+        const lbfgsOf = (start: Float64Array): ReturnType<typeof lbfgsAlgorithm> =>
+          lbfgsAlgorithm(f, fromStorage(start, [um.dim], 'float64'), { gradTol, ftol: 0 })
+        // Stepping and serialising an L-BFGS state do not depend on the start, so one algorithm serves the run.
+        const shared = lbfgsOf(Float64Array.from(toFlat(zeros([um.dim]))))
+        return {
+          name: 'probprog/laplace-method',
+          config: { maxIterations, gradTol },
+          init: () => {
+            ensure()
+            return { stage: 'init', opt: null, iteration: 0, fit: null, failure: null, degenerate: false }
+          },
+          step: (s, ctx) => {
+            if (s.stage === 'init') {
+              const init = findInitialParams(um, program, undefined, {
+                key: foldIn(ctx.key, 1),
+                strategy: initFor(pick(config, 'init')),
+              })
+              if (!init.valid)
+                return { ...s, stage: 'done', failure: 'no starting point with a finite log density and gradient' }
+              return { ...s, stage: 'optimise', opt: lbfgsOf(init.unconstrained).init(foldIn(ctx.key, 2)) }
+            }
+            if (s.stage === 'optimise') {
+              const opt = shared.step(
+                s.opt as LbfgsState,
+                { ...ctx, log: () => undefined, wants: () => false, emit: () => undefined } as never,
+              )
+              const iteration = s.iteration + 1
+              ctx.log('laplace/stage', 1)
+              ctx.log('laplace/logDensity', -opt.value)
+              ctx.log('laplace/gradNorm', infNorm(opt.grad))
+              ctx.log('laplace/iteration', iteration)
+              if (ctx.wants('laplace/mode')) ctx.log('laplace/mode', opt.x)
+              if (!Number.isFinite(opt.value))
+                return { ...s, opt, iteration, stage: 'done', failure: 'the log density is not finite' }
+              const finished = opt.stop !== undefined || iteration >= maxIterations
+              return { ...s, opt, iteration, stage: finished ? 'curvature' : 'optimise' }
+            }
+            // The Hessian at the point the optimiser reached.
+            const opt = s.opt as LbfgsState
+            ctx.log('laplace/stage', 2)
+            try {
+              const fit = laplaceAt(um, opt.x, {
+                logDensity: -opt.value,
+                gradNorm: infNorm(opt.grad),
+                iterations: s.iteration,
+                converged: opt.stop?.status === 'converged',
+              })
+              // A mode that is not a point of the posterior (the density unbounded towards a scale of 0) has no Gaussian: the run says so.
+              const diagnosis = diagnoseMode(um, fit)
+              if (diagnosis.degenerate)
+                return { ...s, stage: 'done', fit, degenerate: true, failure: degenerateReason(diagnosis) }
+              const evidence = laplacePosterior(um, fit).logEvidence?.value
+              if (evidence !== undefined && Number.isFinite(evidence)) ctx.log('laplace/logEvidence', evidence)
+              return { ...s, stage: 'done', fit }
+            } catch (e) {
+              return { ...s, stage: 'done', failure: e instanceof Error ? e.message : String(e) }
+            }
+          },
+          done: (s) => {
+            if (s.stage !== 'done') return undefined
+            // An iterate whose log density is not finite is a run gone bad, as is a mode on the boundary.
+            if (s.degenerate || (s.opt !== null && !Number.isFinite(s.opt.value))) return 'diverged'
+            if (s.failure !== null) return 'failed'
+            return s.fit?.converged === true ? 'converged' : 'completed'
+          },
+          reason: (s, _t, status) => {
+            if (s.failure !== null) return s.failure
+            if (status === 'converged' && s.opt !== null)
+              return toleranceStop(
+                'the largest component of the gradient fell below the tolerance',
+                infNorm(s.opt.grad),
+                gradTol,
+              )
+            return `the optimiser stopped after ${s.iteration} iterations without meeting the gradient tolerance`
+          },
+          serialise: (s) => ({
+            stage: s.stage,
+            iteration: s.iteration,
+            failure: s.failure,
+            degenerate: s.degenerate,
+            opt: s.opt === null ? null : stateToJson({ ...s.opt, lineSearch: undefined, curvature: undefined }),
+            fit: s.fit === null ? null : stateToJson(s.fit),
+          }),
+          deserialise: (j: Json) => {
+            const o = j as unknown as {
+              stage: LaplaceRunState['stage']
+              iteration: number
+              failure: string | null
+              degenerate?: boolean
+              opt: Json | null
+              fit: Json | null
+            }
+            return {
+              stage: o.stage,
+              iteration: o.iteration,
+              failure: o.failure,
+              degenerate: o.degenerate ?? false,
+              opt: o.opt === null ? null : (stateFromJson(o.opt) as LbfgsState),
+              fit: o.fit === null ? null : (stateFromJson(o.fit) as LaplaceFit),
+            }
+          },
+        }
+      },
     },
-  })
-  return observableMethod(method, laplaceChannels)
+    laplaceChannels,
+  )
+  return method
 }

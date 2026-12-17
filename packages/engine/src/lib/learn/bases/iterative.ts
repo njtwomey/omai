@@ -1,6 +1,6 @@
 /**
- * The iterative base: an estimator whose fit is an `Algorithm` of the library run as a session. A particular declares
- * the algorithm over the data, how its state becomes parameters, the verbs those parameters give, and what the state
+ * The iterative base: an estimator whose fit is an `Algorithm` of the library run as a session, made with `observable`
+ * (`observable.ts`), which requires the channel tables. A particular declares the algorithm over the data, how its state becomes parameters, the verbs those parameters give, and what the state
  * can tell beyond the solver's own channels; the base owns the loop, the `fit/iteration/end` event, restarts, the
  * solver's channels as `solver/...` paths, `model/params` and the kind's standard probes, serialisation, the
  * scikit-learn `fit` surface (a session run to completion with the method's defaults), the records' rows, and a
@@ -10,36 +10,23 @@
  */
 
 import type { Json } from '../../base/index.ts'
-import { resolveKey } from '../../context/index.ts'
 import type { Exposition } from '../../exposition/index.ts'
-import { foldIn, type Key } from '../../random/index.ts'
-import { contains, type DictSpace, defaults, dict, type SpaceValue } from '../../space/index.ts'
-import {
-  type Algorithm,
-  type Config,
-  type Contract,
-  defineMethod,
-  derived,
-  type EventSource,
-  event,
-  frame,
-  type Method,
-  type Mode,
-  message,
-  type Run,
-  type Session,
-  type Source,
-  type StepContext,
-  type Subscription,
-  scalar,
-  session,
-  type TimingChoice,
-  tensor,
+import type { Key } from '../../random/index.ts'
+import type { DictSpace } from '../../space/index.ts'
+import type {
+  Algorithm,
+  Config,
+  Contract,
+  Method,
+  Mode,
+  Run,
+  Session,
+  Subscription,
+  TimingChoice,
 } from '../../trace/index.ts'
 import type { Estimator, EstimatorKind, FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
-import { withInputRows } from '../explained.ts'
 import { extendSession } from './_session.ts'
-import { type KindPath, kindProbes } from './kinds.ts'
+import type { KindPath } from './kinds.ts'
 
 /**
  * The paths of a session of the iterative base: the particular's own (`K`), the base's (`fit/iteration/end`,
@@ -200,226 +187,4 @@ export function fittedSession<S, P extends Json, V extends Verbs & FittedFacts, 
   return extendSession(s, (inner) => ({
     fittedAt: (t: number): Fitted<P> & V => fitted(inner.stateAt(t), inner.config),
   })) as IterativeSession<S, P, V, K>
-}
-
-const EMPTY_RUN: Run = { schema: 'omai.run/1', events: [] }
-
-/**
- * An estimator over the iterative base.
- *
- * @param p - The particular.
- * @param hyper - Its hyperparameters (default the particular's defaults).
- * @returns The estimator, with `method` and `session` beside `fit`.
- * @concept log-contract
- * @index function Build an estimator over the iterative base.
- * @example
- * ```ts
- * import { iterative } from 'omai-engine/learn'
- * import { asTensor, full } from 'omai-engine/tensor'
- * // The mean of the targets, found by averaging one more row per step.
- * const mean = iterative({
- *   name: 'running-mean', kind: 'regressor', defaults: {},
- *   algorithm: (data) => {
- *     const y = Array.from(data.y)
- *     return { name: 'mean', config: {}, init: () => ({ i: 0, m: 0 }),
- *       step: (s) => ({ i: s.i + 1, m: s.m + (y[s.i] - s.m) / (s.i + 1) }),
- *       done: (s) => (s.i >= y.length ? 'converged' : undefined),
- *       observe: (s) => ({ metrics: { mean: s.m } }) }
- *   },
- *   params: (s) => ({ mean: s.m }),
- *   verbs: (p) => ({ predict: (x) => full([asTensor(x).shape[0]], p.mean) }),
- * })
- * mean.fit({ x: [[0], [1], [2]], y: [1, 2, 6] }).params // => { mean: 3 }
- * ```
- */
-export function iterative<
-  H extends object,
-  S,
-  P extends Json,
-  V extends Verbs & FittedFacts,
-  K extends string = string,
->(p: IterativeParticular<H, S, P, V, K>, hyper: H = p.defaults): IterativeEstimator<H, S, P, V, K> {
-  const space: DictSpace = p.hyperSpace?.(hyper) ?? dict({})
-  const knobs = Object.keys(space.spaces)
-  const hyperOf = (c: Config): H => ({ ...hyper, ...c }) as H
-  const configOf = (h: H): Config =>
-    Object.fromEntries(knobs.map((k) => [k, (h as Record<string, unknown>)[k] as SpaceValue])) as Config
-  const build = (params: P, h: H = hyper): Fitted<P> & V => ({
-    ...p.verbs(params, h),
-    estimator: p.name,
-    kind: p.kind,
-    params,
-  })
-  // The algorithm is built once per (data, hyper, key): `make` and the contract both need it.
-  const cache = new WeakMap<LearnData, Map<string, Algorithm<S, K>>>()
-  const algorithmOf = (data: LearnData, h: H, key: Key): Algorithm<S, K> => {
-    const id = `${JSON.stringify(h)}|${key.words.join(',')}`
-    let forData = cache.get(data)
-    if (forData === undefined) {
-      forData = new Map()
-      cache.set(data, forData)
-    }
-    let alg = forData.get(id)
-    if (alg === undefined) {
-      alg = p.algorithm(data, h, key)
-      forData.set(id, alg)
-    }
-    return alg
-  }
-  const contractOf = (data: LearnData, h: H, key: Key): Contract<S, IterativePath<K>> => {
-    const alg = algorithmOf(data, h, key)
-    const out: Record<string, Source<S> | EventSource> = {}
-    const schema = alg.schema
-    if (schema !== undefined) {
-      for (const [name, m] of Object.entries(schema.metrics)) {
-        out[`solver/${name}`] = scalar({
-          from: name,
-          description: m.description,
-          ...(m.unit === undefined ? {} : { unit: m.unit }),
-          ...(m.direction === undefined ? {} : { direction: m.direction }),
-          ...(m.quantity === undefined ? {} : { quantity: m.quantity }),
-        })
-      }
-      for (const [name, t] of Object.entries(schema.tensors)) {
-        out[`solver/${name}`] = tensor({
-          from: name,
-          role: t.role,
-          description: t.description,
-          ...(t.shape === undefined ? {} : { shape: t.shape }),
-        })
-      }
-      for (const [name, m] of Object.entries(schema.messages)) {
-        out[`solver/${name}`] = message({
-          from: name,
-          description: m.description,
-          ...(m.payload === undefined ? {} : { payload: m.payload }),
-        })
-      }
-      if (schema.frames) out['solver/frame'] = frame({ description: 'the solver’s own picture of its state' })
-    }
-    out['fit/iteration/end'] = event({
-      description: 'the fit finished an iteration of its algorithm',
-      context: { t: 'the iteration just finished' },
-    })
-    out['model/params'] = derived<S>({
-      description: 'the fitted parameters at this step',
-      compute: (s) => p.params(s, data, h) as Json,
-    })
-    Object.assign(out, kindProbes<S>(p.kind, { data, fitted: (s) => build(p.params(s, data, h), h) }))
-    // A particular that types a channel the solver already records adds its type and keeps the solver's own source.
-    for (const [path, source] of Object.entries(
-      p.contract?.(data, h) ?? ({} as Record<string, Source<S> | EventSource>),
-    )) {
-      // A particular that names one of the solver's quantities as its own (`filter/mean`, the solver's
-      // `solver/filter/mean`) declares the same record: it has that path alone, so that a declared path is written.
-      const solved = out[`solver/${path}`]
-      if (out[path] === undefined && solved !== undefined && source.kind !== 'derived' && source.kind !== 'event') {
-        out[path] = { ...source, ...solved, description: source.description } as Source<S>
-        delete out[`solver/${path}`]
-        continue
-      }
-      const own = out[path]
-      out[path] =
-        own !== undefined && 'declared' in source && source.declared !== undefined
-          ? ({ ...own, declared: source.declared } as Source<S>)
-          : (source as Source<S> | EventSource)
-    }
-    // The base's paths are computed from the algorithm's schema, so `out` is a plain record; its keys are `IterativePath<K>`.
-    return out as Contract<S, IterativePath<K>>
-  }
-  const method = (data: LearnData): Method<S, Config, IterativePath<K>> =>
-    defineMethod<S, Config, IterativePath<K>>({
-      name: p.name,
-      config: space,
-      make: (c, key) => {
-        const alg = algorithmOf(data, hyperOf(c), key)
-        return {
-          ...alg,
-          step: (s, ctx) => {
-            const next = alg.step(s, ctx)
-            ;(ctx as StepContext<'fit/iteration/end'>).emit('fit/iteration/end', { t: ctx.t + 1 })
-            return next
-          },
-        }
-      },
-      contract: (c, key) => contractOf(data, hyperOf(c), key),
-      ...(p.logs === undefined ? {} : { defaults: p.logs }),
-      // The same projections a fit returns, available on a live session's tape so far.
-      ...(p.projections === undefined
-        ? {}
-        : {
-            projections: Object.fromEntries(
-              Object.entries(p.projections).map(([name, f]) => [name, (run: Run) => f(run, data, hyper)]),
-            ),
-          }),
-    })
-  // The fitted value at a step is the kind's verbs over the parameters there, under the session's own configuration.
-  const wrap = (
-    s: Session<S, Config, IterativePath<K>>,
-    data: LearnData,
-  ): IterativeSession<S, P, V, IterativePath<K>> =>
-    fittedSession(s, (state, config) => {
-      const h = hyperOf(config)
-      return build(p.params(state, data, h), h)
-    })
-  const sessionOf = (
-    data: LearnData,
-    options: IterativeSessionOptions<IterativePath<K>>,
-    key: Key,
-  ): IterativeSession<S, P, V, IterativePath<K>> => {
-    const steps = p.maxSteps?.(hyper, data) ?? 10_000
-    // A configuration outside the space is the session's error, unless the particular rejects the knobs at their defaults
-    // first (a criterion the space lists but the estimator cannot use), which is its own, as it was when the method was
-    // defined. Inside the space nothing is built here: the session builds the algorithm once.
-    if (!contains(space, configOf(hyper))) algorithmOf(data, hyperOf(defaults(space) as Config), foldIn(key, 7))
-    return wrap(
-      session(method(data), {
-        key,
-        config: configOf(hyper),
-        logs: options.logs ?? (options.explain === false ? 'off' : 'defaults'),
-        mode: options.mode ?? 'live',
-        steps: options.steps ?? steps,
-        ...(options.past === undefined ? {} : { past: options.past }),
-        ...(p.timing === undefined ? {} : { timing: p.timing }),
-        checkpointEvery: Math.max(1, Math.floor(steps / 100)),
-      }),
-      data,
-    )
-  }
-  const fit = (data: LearnData, options: FitOptions = {}): IterativeFitted<P, V> => {
-    const key = resolveKey(options, p.name)
-    const n = Math.max(1, p.restarts?.count(hyper) ?? 1)
-    let best: IterativeSession<S, P, V, IterativePath<K>> | undefined
-    for (let r = 0; r < n; r++) {
-      const s = sessionOf(
-        data,
-        { ...options, mode: 'eager', past: false } as IterativeSessionOptions<IterativePath<K>>,
-        n === 1 ? key : foldIn(key, r),
-      )
-      if (best === undefined || p.restarts?.better(s.state, best.state) === true) best = s
-    }
-    const chosen = best as IterativeSession<S, P, V, IterativePath<K>>
-    const state = chosen.state
-    const run = chosen.run()
-    const fitted = chosen.fittedAt(chosen.t)
-    const records: Exposition[] = [
-      ...(p.records?.(state, data, hyper) ?? []),
-      ...Object.values(p.projections ?? {}).flatMap(
-        (f) => f(run, data, hyper, options.explain === false ? undefined : state) ?? [],
-      ),
-    ]
-    const exposition = options.explain === false ? records : withInputRows(records, data, fitted.classes, fitted.kind)
-    return { ...fitted, exposition, run }
-  }
-  return {
-    name: p.name,
-    kind: p.kind,
-    hyper,
-    ...(knobs.length === 0 ? {} : { hyperSpace: space }),
-    fit,
-    revive: (params) => ({ ...build(params as P), exposition: [], run: EMPTY_RUN }),
-    with: (changes) => iterative(p, { ...hyper, ...changes }),
-    method,
-    session: (data, options = {}) => sessionOf(data, options, resolveKey(options, p.name)),
-  }
 }

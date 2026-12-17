@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defineEstimator, matrixView } from '../learn/index.ts'
+import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from '../learn/index.ts'
 import { tensor } from '../tensor/index.ts'
 import { policies, recorder, runAlgorithm } from '../trace/index.ts'
 import {
@@ -26,6 +26,7 @@ const stump = defineEstimator(
   {
     name: 'stump',
     kind: 'classifier',
+    channels: NOTHING_TO_OBSERVE,
     fit: (data) => {
       const m = matrixView(data.x, 'stump')
       let s = 0

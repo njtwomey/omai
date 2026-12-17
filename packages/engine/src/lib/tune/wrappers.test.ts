@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { xy, xyClasses } from '../data/index.ts'
-import { defineEstimator, isEstimator } from '../learn/index.ts'
+import { defineEstimator, isEstimator, NOTHING_TO_OBSERVE } from '../learn/index.ts'
 import { crossValScore } from '../learn/model-selection/index.ts'
 import { accuracyScore, meanSquaredError } from '../metrics/index.ts'
 import { key } from '../random/index.ts'
@@ -21,6 +21,7 @@ const constant = defineEstimator(
   {
     name: 'constant',
     kind: 'regressor',
+    channels: NOTHING_TO_OBSERVE,
     fit: () => ({}),
     methods: (_p, h: { readonly c: number; readonly epochs?: number }) => ({
       predict: (x: TensorLike) => full([asTensor(x).shape[0] ?? 0], h.c + (h.epochs === undefined ? 0 : 1 / h.epochs)),
@@ -34,6 +35,7 @@ const stump = defineEstimator(
   {
     name: 'stump',
     kind: 'classifier',
+    channels: NOTHING_TO_OBSERVE,
     fit: () => ({}),
     methods: (_p, h: { readonly t: number }) => ({
       predict: (rows: TensorLike) => tensor(toFlat(asTensor(rows)).map((v) => (v > h.t ? 1 : 0))),
@@ -53,6 +55,7 @@ describe('search wrappers', () => {
       {
         name: 'broken',
         kind: 'regressor',
+        channels: NOTHING_TO_OBSERVE,
         fit: () => {
           throw new Error('no fit')
         },

@@ -118,6 +118,34 @@ export interface AlternatingState {
 /** The paths every alternating run logs for players `N`. */
 export type AlternatingPath<N extends string> = `player/${N}/loss` | `player/${N}/gradNorm` | 'schedule/round'
 
+/** What an {@link alternatingAlgorithm} run writes for players `N`, a value per round. */
+export type AlternatingChannels<N extends string> = Readonly<Record<AlternatingPath<N> | `${N}.loss`, RealSteps>>
+
+/**
+ * The channels of an {@link alternatingAlgorithm} run over players of these names, for `observedRun`. A player with
+ * nothing to train writes none of its own. Spread a table of the `extra` tracks beside it.
+ *
+ * @param players - The names of the players.
+ * @returns The table.
+ * @example
+ * ```ts
+ * import { alternatingChannels } from 'omai-engine/nn'
+ * Object.keys(alternatingChannels(['a'])) // => ['player/a/loss', 'player/a/gradNorm', 'a.loss', 'schedule/round']
+ * ```
+ */
+export function alternatingChannels<const N extends string>(
+  players: readonly N[],
+): ChannelTable<AlternatingChannels<N>> {
+  const own = players.flatMap((n) => [
+    [`player/${n}/loss`, stepChannels.real(`the loss of player ${n} at its last update`, 'lower')] as const,
+    [`player/${n}/gradNorm`, stepChannels.real(`the norm of the gradient of player ${n}`)] as const,
+    [`${n}.loss`, stepChannels.real(`the loss of player ${n}, as the run observes it`, 'lower')] as const,
+  ])
+  const round = ['schedule/round', stepChannels.real('rounds completed')] as const
+  // The names are the players', which `fromEntries` forgets.
+  return Object.fromEntries([...own, round]) as ChannelTable<AlternatingChannels<N>>
+}
+
 /** Options of {@link alternatingAlgorithm}. */
 export interface AlternatingOptions<B, N extends string, K extends string> {
   readonly name?: string
@@ -207,7 +235,7 @@ export const ganChannels: ChannelTable<GanChannels> = {
  */
 export function alternatingAlgorithm<B, N extends string, K extends string = never>(
   options: AlternatingOptions<B, N, K>,
-): Algorithm<AlternatingState, AlternatingPath<N> | K> {
+): Algorithm<AlternatingState, keyof AlternatingChannels<N> | K> {
   const players = new Map<string, Player<B>>(options.players.map((p) => [p.name, p]))
   const schedule: readonly ScheduleEntry[] = options.schedule ?? options.players.map((p) => ({ player: p.name }))
   for (const e of schedule)

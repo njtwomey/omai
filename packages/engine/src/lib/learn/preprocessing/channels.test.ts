@@ -3,7 +3,6 @@
 import { describe, expect, it } from 'vitest'
 import { type ChannelRow, describeChannels } from '../../../testing/channels.ts'
 import { indexedMethods } from '../../../testing/observables.ts'
-import { untyped } from '../../../testing/untyped-estimators.ts'
 import { key, normal, randint } from '../../random/index.ts'
 import { type Tensor, toArray, toFlat } from '../../tensor/index.ts'
 import { exportRun, parseRun, readChannel, recorder, type Stepped } from '../../trace/index.ts'
@@ -53,11 +52,27 @@ const ROWS: readonly ChannelRow[] = [
 
 describeChannels(ROWS)
 
-it('has a row for every indexed transformer with channels', () => {
-  const typed = indexedMethods('learn').filter(
-    (name) => name in preprocessing && !untyped.includes(`learn/preprocessing/${name}`),
+/** The indexed transformers with nothing between the input and the answer. */
+const SILENT = {
+  binarizer: () => preprocessing.binarizer(),
+  functionTransformer: () => preprocessing.functionTransformer(),
+  interactionFeatures: () => preprocessing.interactionFeatures(),
+  labelEncoder: () => preprocessing.labelEncoder(),
+  maxAbsScaler: () => preprocessing.maxAbsScaler(),
+  polynomialFeatures: () => preprocessing.polynomialFeatures(),
+}
+
+it('has a row for every indexed transformer with channels, or lists it as silent', () => {
+  // The resamplers are indexed as estimators too; `resampler.test.ts` holds them to their channels.
+  const transformers = indexedMethods('learn').filter(
+    (name) => name in preprocessing && !/smote|neighbours/i.test(name),
   )
-  expect(ROWS.map((r) => r.name).sort()).toEqual(typed.sort())
+  expect([...ROWS.map((r) => r.name), ...Object.keys(SILENT)].sort()).toEqual(transformers.sort())
+})
+
+it.each(Object.entries(SILENT))('%s lists no channel of its own', (_name, make) => {
+  const { fit, predict } = make().channels
+  expect([...Object.keys(fit), ...Object.keys(predict)].filter((name) => name !== 'timing')).toEqual([])
 })
 
 /** What a query of a model reports with everything on, with its answer. */

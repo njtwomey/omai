@@ -1,14 +1,24 @@
 /**
  * What the preprocessing transformers can report: the value each computes on the way to its answer (a centred value, a
- * row's norm, the index of a category, the entries that were missing), and for the iterative imputer the change of each
- * round. A value that keeps a missing input missing is a record, which a saved tape holds with its NaN. The interfaces
+ * row's norm, the index of a category, the entries that were missing), for the iterative imputer the change of each
+ * round, and for the resamplers the choices behind the rows they return. A value that keeps a missing input missing is a record, which a saved tape holds with its NaN. The interfaces
  * give the type each channel is read as, and the tables beside them are what the estimators declare.
  *
  * @index structure The typed channels of the preprocessing transformers.
  */
 
 import type { Tensor } from '../../tensor/index.ts'
-import { type ChannelTable, onceChannel, type RealSteps, stepChannels, valueTypes } from '../../trace/index.ts'
+import {
+  type ChannelTable,
+  type CountSteps,
+  onceChannel,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../../trace/index.ts'
+
+const { integer, real, int32, float64 } = stepChannels
 
 /** A value per query and feature that is NaN where the input was missing: a record, so a saved tape keeps it. */
 export interface FeatureValues {
@@ -181,4 +191,144 @@ export interface IterativeImputerFitChannels {
 /** The fit channels of `iterativeImputer`. */
 export const ITERATIVE_IMPUTER_FIT: ChannelTable<IterativeImputerFitChannels> = {
   change: stepChannels.real('the largest row sum of absolute changes in the round', 'lower'),
+}
+
+/** What a chain of resamplers can report, one value per step of the chain. */
+export interface ResamplerChainChannels {
+  readonly 'step/rows': CountSteps
+  /** For each row after the step, the row of the data it copies (-1 if synthetic). */
+  readonly 'step/indices': TensorSteps<'int32'>
+}
+
+/** The fit channels of `chainResamplers`, `smoteEnn` and `smoteTomek`. */
+export const RESAMPLER_CHAIN_FIT: ChannelTable<ResamplerChainChannels> = {
+  'step/rows': integer('rows after the step'),
+  'step/indices': int32('the row of the data each row after the step copies (-1 if synthetic)', 'rows'),
+}
+
+/** What `borderlineSmote` can report, one value per over-sampled class. */
+export interface BorderlineSmoteChannels {
+  readonly 'neighbourhood/class': RealSteps
+  readonly 'neighbourhood/danger': TensorSteps<'int32'>
+}
+
+/** The fit channels of `borderlineSmote`. */
+export const BORDERLINE_SMOTE_FIT: ChannelTable<BorderlineSmoteChannels> = {
+  'neighbourhood/class': real('the class being over-sampled'),
+  'neighbourhood/danger': int32('the rows of the class on the border, which synthetic rows start from', 'danger'),
+}
+
+/** What `adasyn` can report, one value per over-sampled class. */
+export interface AdasynChannels {
+  readonly 'neighbourhood/class': RealSteps
+  readonly 'neighbourhood/rows': TensorSteps<'int32'>
+  readonly 'neighbourhood/synthetic': TensorSteps<'int32'>
+}
+
+/** The fit channels of `adasyn`. */
+export const ADASYN_FIT: ChannelTable<AdasynChannels> = {
+  'neighbourhood/class': real('the class being over-sampled'),
+  'neighbourhood/rows': int32('the rows of the class', 'members'),
+  'neighbourhood/synthetic': int32(
+    'synthetic rows made from each, more where neighbours are of other classes',
+    'members',
+  ),
+}
+
+/** What `nearMiss` can report, one value per under-sampled class. */
+export interface NearMissChannels {
+  readonly 'distance/class': RealSteps
+  readonly 'distance/candidates': TensorSteps<'int32'>
+  readonly 'distance/score': TensorSteps<'float64'>
+}
+
+/** The fit channels of `nearMiss`. */
+export const NEAR_MISS_FIT: ChannelTable<NearMissChannels> = {
+  'distance/class': real('the class being under-sampled'),
+  'distance/candidates': int32('the rows of the class that may be kept', 'candidates'),
+  'distance/score': float64('the summed distance to the minority neighbours of each candidate', 'candidates'),
+}
+
+/** What a repeated editing under-sampler can report, one value per pass. */
+export interface EditingPassChannels {
+  readonly 'pass/rows': TensorSteps<'int32'>
+}
+
+/** The fit channels of `repeatedEditedNearestNeighbours` and `allKnn`. */
+export const EDITING_PASS_FIT: ChannelTable<EditingPassChannels> = {
+  'pass/rows': int32('the rows still in after the pass', 'rows'),
+}
+
+/** What `oneSidedSelection` can report. */
+export interface CondensingChannels {
+  readonly 'cleaning/condensed': Tensor<'int32'>
+}
+
+/** The fit channels of `oneSidedSelection`. */
+export const CONDENSING_FIT: ChannelTable<CondensingChannels> = {
+  'cleaning/condensed': onceChannel(
+    'the rows kept by condensing, before the Tomek links are removed',
+    valueTypes.int32(['rows']),
+  ),
+}
+
+/** What `neighbourhoodCleaningRule` can report. */
+export interface NeighbourhoodCleaningChannels {
+  readonly 'cleaning/edited': Tensor<'int32'>
+  readonly 'cleaning/neighbours': Tensor<'int32'>
+}
+
+/** The fit channels of `neighbourhoodCleaningRule`. */
+export const NEIGHBOURHOOD_CLEANING_FIT: ChannelTable<NeighbourhoodCleaningChannels> = {
+  'cleaning/edited': onceChannel('the rows removed by editing', valueTypes.int32(['edited'])),
+  'cleaning/neighbours': onceChannel(
+    'the rows removed as neighbours of a misclassified minority row',
+    valueTypes.int32(['neighbours']),
+  ),
+}
+
+/** What `instanceHardnessThreshold` can report. */
+export interface InstanceHardnessChannels {
+  readonly 'hardness/probability': Tensor<'float64'>
+}
+
+/** The fit channels of `instanceHardnessThreshold`. */
+export const INSTANCE_HARDNESS_FIT: ChannelTable<InstanceHardnessChannels> = {
+  'hardness/probability': onceChannel(
+    'the out-of-fold probability of each row’s own class',
+    valueTypes.float64(['rows']),
+  ),
+}
+
+/** What `svmSmote` can report, one value per over-sampled class. */
+export interface SvmSmoteChannels {
+  readonly 'svm/class': RealSteps
+  readonly 'svm/danger': TensorSteps<'int32'>
+  readonly 'svm/safe': TensorSteps<'int32'>
+}
+
+/** The fit channels of `svmSmote`. */
+export const SVM_SMOTE_FIT: ChannelTable<SvmSmoteChannels> = {
+  'svm/class': real('the class being over-sampled'),
+  'svm/danger': int32('the support vectors among neighbours of other classes, interpolated towards', 'danger'),
+  'svm/safe': int32('the support vectors among neighbours of their class, extrapolated from', 'safe'),
+}
+
+/** What `kMeansSmote` can report, one value per over-sampled class. */
+export interface KMeansSmoteChannels {
+  readonly 'cluster/class': RealSteps
+  readonly 'cluster/assignment': TensorSteps<'int32'>
+  /** The clusters holding enough of the class to draw from; the two after are per used cluster. */
+  readonly 'cluster/used': TensorSteps<'int32'>
+  readonly 'cluster/sparsity': TensorSteps<'float64'>
+  readonly 'cluster/synthetic': TensorSteps<'int32'>
+}
+
+/** The fit channels of `kMeansSmote`. */
+export const KMEANS_SMOTE_FIT: ChannelTable<KMeansSmoteChannels> = {
+  'cluster/class': real('the class being over-sampled'),
+  'cluster/assignment': int32('the cluster of each row', 'rows'),
+  'cluster/used': int32('the clusters holding enough of the class to draw from', 'used'),
+  'cluster/sparsity': float64('the sparsity of each used cluster', 'used'),
+  'cluster/synthetic': int32('synthetic rows drawn in each used cluster', 'used'),
 }

@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { gaussianNB, leastSquares } from '../../testing/learn.ts'
 import { coefficientTable } from '../exposition/index.ts'
 import { recorder, runAlgorithm } from '../trace/index.ts'
-import { collecting, decisionSurfaceOf, defineExplainedEstimator, ExplainedEstimatorClass } from './explained.ts'
+import { defineExplainedEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
+import { collecting, decisionSurfaceOf, ExplainedEstimatorClass } from './explained.ts'
 
 const counting = defineExplainedEstimator(
   {
     name: 'counting',
     kind: 'other',
+    channels: NOTHING_TO_OBSERVE,
     fit: (data, h: { readonly scale: number }) => {
       const n = (data.x as number[][]).length
       return { params: { n: n * h.scale }, exposition: [coefficientTable({ names: ['n'], estimates: [n * h.scale] })] }

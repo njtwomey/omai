@@ -76,6 +76,8 @@ export interface LastLayerLaplace {
   readonly weights: Tensor
   /** The Gauss-Newton Hessian of the negative log-likelihood, `[D, D]` with `D = outputs * columns`, output-major. */
   readonly hessian: Tensor
+  /** The log likelihood of the training data at the trained weights. */
+  readonly logLikelihood: number
   /** The posterior precision `hessian + priorPrecision * I`. */
   readonly precision: Tensor
   /** The posterior covariance, the inverse of the precision. */
@@ -115,6 +117,14 @@ export interface LastLayerLaplace {
    * @returns The Laplace approximation.
    */
   optimisePriorPrecision(bounds?: readonly [number, number]): LastLayerLaplace
+}
+
+/** What the data tell a last-layer Laplace: the curvature of their likelihood at the trained weights, and its value. */
+export interface LastLayerCurvature {
+  /** The Gauss-Newton Hessian of the negative log-likelihood, `[D, D]`. */
+  readonly hessian: Tensor
+  /** The log likelihood of the data at the trained weights. */
+  readonly logLikelihood: number
 }
 
 interface LastLayer {
@@ -165,19 +175,35 @@ function gaussNewtonPosterior(
 ): LastLayerLaplace {
   const layer = lastLayerOf(model, params)
   const { likelihood } = options
-  const augment = (x: TensorLike): Value => {
-    const h = layer.features(asTensor(x) as Value)
-    return layer.bias ? concat([h, ones([h.shape[0] ?? 0, 1])], 1) : h
-  }
-  const phi = augment(data.x)
+  const phi = augmented(layer, data.x)
   const w = layer.weights
-  const outputs = w.shape[0] ?? 1
-  const columns = w.shape[1] ?? 1
-  const dim = outputs * columns
+  const dim = (w.shape[0] ?? 1) * (w.shape[1] ?? 1)
   const output = einsum('np,cp->nc', phi, w)
   // H[c, j, d, k] = sum_n Lambda_n[c, d] phi_nj phi_nk, laid out output-major (index c * columns + j).
   const hessian = reshape(einsum('ncd,nj,nk->cjdk', likelihood.curvature(output), phi, phi), [dim, dim]) as Tensor
   const logLikelihood = item(sum(likelihood.logLikelihood(output, asTensor(data.y) as Value)))
+  return posteriorOf(layer, likelihood, { hessian, logLikelihood }, options.priorPrecision ?? 1)
+}
+
+// The features the last layer sees, with the constant column of the bias.
+function augmented(layer: LastLayer, x: TensorLike): Value {
+  const h = layer.features(asTensor(x) as Value)
+  return layer.bias ? concat([h, ones([h.shape[0] ?? 0, 1])], 1) : h
+}
+
+// The posterior of a last layer from the curvature of the data's likelihood at its weights.
+function posteriorOf(
+  layer: LastLayer,
+  likelihood: Likelihood,
+  curvature: LastLayerCurvature,
+  priorPrecision: number,
+): LastLayerLaplace {
+  const augment = (x: TensorLike): Value => augmented(layer, x)
+  const w = layer.weights
+  const outputs = w.shape[0] ?? 1
+  const columns = w.shape[1] ?? 1
+  const dim = outputs * columns
+  const { hessian, logLikelihood } = curvature
   const weightNorm = item(sum(square(w)))
   const build = (tau: number): LastLayerLaplace => {
     if (!(tau > 0)) throw new OmaiError('value', `lastLayerLaplace: priorPrecision must be positive, got ${tau}`)
@@ -233,6 +259,7 @@ function gaussNewtonPosterior(
       priorPrecision: tau,
       weights: w as Tensor,
       hessian,
+      logLikelihood,
       precision,
       covariance,
       features: (x) => augment(x) as Tensor,
@@ -246,7 +273,40 @@ function gaussNewtonPosterior(
     }
     return result
   }
-  return build(options.priorPrecision ?? 1)
+  return build(priorPrecision)
+}
+
+/**
+ * A last-layer Laplace posterior from a curvature already computed (the Hessian and the log likelihood that
+ * {@link lastLayerLaplace} found), so that a fitted posterior is rebuilt from stored numbers without the data.
+ *
+ * @param model - The network.
+ * @param params - Its trained parameters.
+ * @param likelihood - The likelihood the curvature was computed with.
+ * @param curvature - The Gauss-Newton Hessian `[D, D]` and the log likelihood of the data at the trained weights.
+ * @param priorPrecision - The precision of the prior of the weights.
+ * @returns The Laplace approximation.
+ * @throws OmaiError with code `value` when the network does not end in a linear layer or the precision is not positive.
+ * @concept bayesian-neural-networks
+ * @example
+ * ```ts
+ * import { gaussianLikelihood, lastLayerLaplace, lastLayerPosterior, mlp } from 'omai-engine/nn'
+ * import { key } from 'omai-engine/random'
+ * const net = mlp([1, 4, 1], { key: key(0) })
+ * const likelihood = gaussianLikelihood({ noise: 0.1 })
+ * const la = lastLayerLaplace(net, net.params, { x: [[0], [1]], y: [0, 1] }, { likelihood })
+ * const again = lastLayerPosterior(net, net.params, likelihood, la, la.priorPrecision)
+ * again.logMarginalLikelihood() === la.logMarginalLikelihood() // => true
+ * ```
+ */
+export function lastLayerPosterior(
+  model: Sequential,
+  params: Params,
+  likelihood: Likelihood,
+  curvature: LastLayerCurvature,
+  priorPrecision: number,
+): LastLayerLaplace {
+  return posteriorOf(lastLayerOf(model, params), likelihood, curvature, priorPrecision)
 }
 
 /**
@@ -262,7 +322,7 @@ function gaussNewtonPosterior(
  * @returns The Laplace approximation.
  * @throws OmaiError with code `value` when the network does not end in a linear layer, or the likelihood has no curvature (a learned noise).
  * @concept bayesian-neural-networks
- * @index estimator Last-layer Laplace of a trained network: Gauss-Newton posterior, linearised or sampled predictive, marginal likelihood.
+ * @index function Last-layer Laplace of a trained network: Gauss-Newton posterior, linearised or sampled predictive, marginal likelihood.
  * @example
  * ```ts
  * import { gaussianLikelihood, lastLayerLaplace, mlp } from 'omai-engine/nn'

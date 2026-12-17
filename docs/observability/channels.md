@@ -154,8 +154,10 @@ To give an algorithm a table:
 | a declared name that is never written                      | by the row's test                             |
 | `ctx.log` of a value of another kind than the table says   | when read, by `readChannel`, and by the test  |
 
-The tables so far are in `lib/graph`: `powerChannels` (eigenvector centrality, Katz, PageRank, HITS), `bfsChannels`,
-`dfsChannels`, `labelPropagationChannels` and `spanningTreeChannels` (Kruskal, Prim, Boruvka).
+A family of paths, whose names come from the parameters or the caller, is one name ending in `*` in the table
+(`params.*`), read as a map from the rest of the path to its value; the algorithm declares it as that name or as the
+template (`params.${string}`). Paths a caller adds to a wrapper (`averagingAlgorithm`, `loggedSolver`,
+`alternatingAlgorithm`) are added to the table beside the wrapper's own. Section 6.1 lists what has no table.
 
 ## 2. The rules
 
@@ -251,8 +253,7 @@ paths beside it) and the method is returned through `observableMethod`. `testing
    default `logs`.
 3. Describe prediction as a chain, and build the verbs from it.
 4. Write the fit channels with `channelWriter`, or with `report.at(step)` in a one-call fit.
-5. Add a row to the conformance test of the domain (`testing/channels.ts` holds the checks), and take the name off
-   `testing/untyped-estimators.ts`. The checks hold every answer of a query to the verb that returns it (`predicted` to
+5. Add a row to the conformance test of the domain (`testing/channels.ts` holds the checks). The checks hold every answer of a query to the verb that returns it (`predicted` to
    `predict`, `transformed` to `transform`, and so on).
 
 ```ts
@@ -767,73 +768,40 @@ computed when a step is viewed and are not channels.
 | sbcMethod                                                                                                     | 'sbc/replications'                                                  |
 | bayesianGamMethod                                                                                             | those of the kind it wraps                                          |
 
-## 6. What is converted
+## 6. What is mandatory
 
-The counts are of the estimators in the agent index: 343 of 398 are converted.
+Every estimator the agent index lists has channels, and the compiler holds it for the ones to come.
 
-| domain         | estimators | converted | converted names                                                                                          |
-| -------------- | ---------- | --------- | -------------------------------------------------------------------------------------------------------- |
-| learn          | 100        | 77        | all but the 23 named below                                                                               |
-| probprog       | 79         | 67        | all but the 12 ELBO estimators named below                                                               |
-| linear         | 40         | 40        | all of them                                                                                              |
-| ensembles      | 27         | 27        | all of them                                                                                              |
-| decomposition  | 23         | 22        | all but `convolutionalDictionaryMethod`                                                                  |
-| cluster        | 19         | 19        | all of them                                                                                              |
-| kernel-methods | 14         | 14        | all of them                                                                                              |
-| covariance     | 12         | 10        | all but `mEstimatorScatter`, `tylerScatter`                                                              |
-| manifold       | 10         | 10        | all of them                                                                                              |
-| trees          | 10         | 10        | all of them                                                                                              |
-| anomaly        | 9          | 9         | all of them                                                                                              |
-| svm            | 8          | 8         | all of them                                                                                              |
-| pgm            | 7          | 2         | all but `generalCrfOracle`, `graphOracle`, `hiddenStateOracle`, `partialLabelOracle`, `semiMarkovOracle` |
-| rules          | 7          | 7         | all of them                                                                                              |
-| gam            | 5          | 5         | all of them                                                                                              |
-| gp             | 5          | 5         | all of them                                                                                              |
-| tune           | 4          | 4         | all of them                                                                                              |
-| fields         | 3          | 0         | none                                                                                                     |
-| timeseries     | 3          | 3         | all of them                                                                                              |
-| agents         | 2          | 0         | none                                                                                                     |
-| embedding      | 2          | 0         | none                                                                                                     |
-| mixture        | 2          | 2         | all of them                                                                                              |
-| nn             | 2          | 0         | none                                                                                                     |
-| stats          | 2          | 0         | none                                                                                                     |
-| optim          | 1          | 0         | none                                                                                                     |
-| survival       | 1          | 1         | all of them                                                                                              |
-| vision         | 1          | 1         | all of them                                                                                              |
+- `Estimator` requires `channels` and `withObservables`. A model without them is not an estimator, and is not accepted
+  where a model is an argument (`pipeline`, `crossValidate`, the searches, `oneVsRest`, the ensembles).
+- Every base that makes an estimator requires a table: `observable`, `observableEstimator`, `observableExplained`,
+  `observableTrainer`, `observableComposite`, `observableMethod`, and `defineInferenceMethod` (its second argument, and
+  its third type parameter). `defineEstimator` and `defineExplainedEstimator` take `channels: NOTHING_TO_OBSERVE`, which a
+  table with a channel in it does not fit. `iterative` and `defineTrainer` are not public: what they make has no channels.
+- A wrapper keeps the types of the model inside it: the models a pipeline, a search, cross-validation, a deep ensemble
+  or active learning fitted read their channels with their types (`FittedOf`, `FittedByName` in `learn/estimator.ts`).
 
-The others stay on the ratchet:
+The type tests are `lib/learn/bases/mandate.test-d.ts`, `lib/probprog/inference/method.test-d.ts`,
+`lib/tune/wrappers.test-d.ts` and `lib/trace/observed-run.test-d.ts`.
 
-| estimators                                                                                                                                                                     | why                                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `columnTransformer`, `featureUnion`                                                                                                                                            | the answer is the outputs of their parts side by side: nothing lies between, and `namedTransformers` holds the parts |
-| `dummyClassifier`, `dummyRegressor`                                                                                                                                            | the answer is the fitted constant repeated, and the fit is closed form: nothing is logged and nothing lies behind it |
-| `mEstimatorScatter`, `tylerScatter`, `node2vecEmbedding`, `poincareEmbedding`, `esnFit`, `lastLayerLaplace`, `noiseContrastiveEstimation`, `rankingNce`, `fitDynamicsEnsemble` | plain functions that return the result: they log nothing today and there is no estimator to switch channels on       |
-| `preferenceRewardModel`                                                                                                                                                        | the observable bases are in `learn`, which imports `agents`, so `agents` cannot import them without a cycle          |
-| `convolutionalDictionaryMethod`, `fitFieldMethod`, `fitNerfMethod`, `fitSplatsMethod`                                                                                          | methods with a demonstration of their own: no dataset in, no fitted model, no query                                  |
-| `generalCrfOracle`, `graphOracle`, `hiddenStateOracle`, `partialLabelOracle`, `semiMarkovOracle`                                                                               | oracles that a structured learner calls: nothing is fitted                                                           |
-| `hutchinsonDiagonal`                                                                                                                                                           | a curvature estimate an optimiser calls: nothing is fitted                                                           |
-| `traceGraphElbo`, `traceEnumElbo`, `stlElbo`, `dregElbo` and the other eight ELBO estimators of `probprog/variational`                                                         | objectives the variational loop calls: nothing is fitted, and the methods that call them report their numbers        |
-| `maxAbsScaler`, `binarizer`, `functionTransformer`, `interactionFeatures`, `polynomialFeatures`, `labelEncoder`                                                                | closed-form fits that log nothing, with nothing between the input and the answer                                     |
-| `kMeansSmote`, `smoten`, `smotenc`, `svmSmote`, `editedNearestNeighbours`, `smoteEnn`, `smoteTomek`                                                                            | resamplers: no fit and no query; what they made, and from which rows, is in the result                               |
-| `varianceThreshold`, `selectKBest`, `selectPercentile`, `selectByPValue`, `selectFromModel`, `stabilitySelection`                                                              | selectors that log nothing of their own, and a query only keeps columns                                              |
+A wrapper's `hyper.estimator` reads as `Estimator`, so a model reached through it has untyped channels: keep the model you
+passed in. The members of the fairness reductions read as `Fitted`, because a constant classifier stands in when a
+relabelled target has one class. The example scaffold of `apps/pocs` passes an empty table to `defineInferenceMethod`: its
+paths differ per example and are read by path.
 
-The class form `LinearModel` has no surface of its own, and its `estimator` field does not show the channels in its
-type. An unconverted estimator behaves as before: a fit records its method's default paths.
+### 6.1 Plain algorithms without a table
 
-### 6.1 Making channels mandatory
+| algorithms | why |
+|---|---|
+| `sweep` | the knobs' names are not in the type of `dict`, and two of its paths are computed by a session only; its paths are typed as patterns (`SweepPath`) |
+| `slotAlgorithm`, `slotted` | the model's names are in a runtime schema, and every caller names the state type, so they cannot be inferred; the estimators built on them have tables |
+| `fitAlgorithm` | a caller's validation metrics and callbacks write names that `FitOptions` does not type; the estimators of `observableTrainer` have tables |
+| `boostingAlgorithm`, `rowsAlgorithm`, `stagedAlgorithm`, `restorable`, `smoCore`, `nuSmoCore`, the `gradientDescent` of `pgm`, `bestFirstEngine`, `smoothAlgorithm`, `likelihoodAlgorithm`, `likelihoodSlot` | not exported; what is built on them has the tables |
+| `findSAlgorithm` | it declares `vs/general`, which it never writes |
 
-`lib/learn/bases/channels.ratchet.test.ts` holds the ratchet. An estimator of the agent index either lists its
-channels or is named in `testing/untyped-estimators.ts`. A new estimator without channels fails, and the length of the
-list only falls.
-
-When the list is empty:
-1. Delete the list and its test.
-2. Require `channels` in the particulars of `iterative`, `defineEstimator` and every other base, and give their estimators
-   the observable surface, so that `observable` stops being a second function.
-3. Require a model to have channels wherever one is taken as an argument (`oneVsRest`, pipelines, search).
-
-The compiler then finds whatever was missed, which a test cannot: an estimator built outside the index, or a wrapper
-that drops the channels of the model inside it.
+`rowsAlgorithm` and `stagedAlgorithm` also write a progress counter (`rows`, `problems`) that no table lists.
+`tree/search` of `growTreeAlgorithm` is written by `conclude`, which a session calls and `observedRun` does not: read
+it from a session.
 
 ## 7. Open decisions
 

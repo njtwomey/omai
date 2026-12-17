@@ -43,7 +43,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   type RealSteps,
   runAlgorithm,
   stepChannels,
@@ -631,121 +630,124 @@ export function epGridMethod(model: MethodModel, options: EpGridOptions = {}): E
     })
   }
 
-  const method = defineInferenceMethod<EpGridState, Config, EpGridPath, ModelAnalysis>({
-    name,
-    family: 'message-passing',
-    description:
-      'expectation propagation inside a grid over the hyperparameters a custom function reads, each node weighted by its EP evidence and the prior',
-    config: epGridKnobsFor(targets.length),
-    check,
-    posterior,
-    defaults: { 'ep-grid/nodes': Log(), 'ep-grid/logEvidence': Log() },
-    contract: (config): Contract<EpGridState, EpGridPath> =>
-      defineContract({
-        ...channelSources(gridChannels, { 'ep-grid/logEvidence': { quantity: 'evidence' } }),
-        'ep-grid/snapshot': derived<EpGridState>({
-          cost: 'dear',
-          description: 'the evidence-weighted posterior of the nodes run so far as JSON',
-          compute: (s) => posteriorJson(posterior(s, config)),
+  const method = defineInferenceMethod<EpGridState, Config, EpGridChannels, EpGridPath, ModelAnalysis>(
+    {
+      name,
+      family: 'message-passing',
+      description:
+        'expectation propagation inside a grid over the hyperparameters a custom function reads, each node weighted by its EP evidence and the prior',
+      config: epGridKnobsFor(targets.length),
+      check,
+      posterior,
+      defaults: { 'ep-grid/nodes': Log(), 'ep-grid/logEvidence': Log() },
+      contract: (config): Contract<EpGridState, EpGridPath> =>
+        defineContract({
+          ...channelSources(gridChannels, { 'ep-grid/logEvidence': { quantity: 'evidence' } }),
+          'ep-grid/snapshot': derived<EpGridState>({
+            cost: 'dear',
+            description: 'the evidence-weighted posterior of the nodes run so far as JSON',
+            compute: (s) => posteriorJson(posterior(s, config)),
+          }),
         }),
-      }),
-    make: (config): Algorithm<EpGridState, EpGridPath> => {
-      const points = num(config, 'points')
-      const tail = num(config, 'tail')
-      const maxNodes = num(config, 'maxNodes')
-      const edge = num(config, 'edge')
-      const settings = epRunSettings(config)
-      const maxSweeps = num(config, 'maxSweeps')
-      const power = powerOf(config)
-      const warm = config['warm'] === true
-      const walk = config['order'] === 'walk'
-      const window = num(config, 'window')
-      const hs = (): Hyper[] => hypersFor(tail)
-      const run = (index: readonly number[], axes: readonly GridAxis[], done: readonly GridNode[]): GridNode => {
-        const h = hs()
-        const u = index.map((i, k) => (axes[k] as GridAxis).u0 + (axes[k] as GridAxis).du * i)
-        const x = u.map((v, k) => num1((h[k] as Hyper).map.forward(tensor(v))))
-        const { c, g, failure } = compileAt(x)
-        if (g === undefined)
-          throw new OmaiError(
-            'value',
-            `${name}: the model does not compile at ${names.join(', ')} = ${x.join(', ')}: ${failure ?? c.issues.map((i) => i.reason).join('; ')}`,
-          )
-        const powered = atPower(g, power)
-        const initial = warm ? warmStart(powered, nearestSettled(done, index)?.messages) : []
-        const r = runAlgorithm(epAlgorithm(powered, { ...settings, ...(initial.length === 0 ? {} : { initial }) }), {
-          maxSteps: maxSweeps + 2,
-          seed: 0,
-        })
-        const post = factorGraphPosterior(c, powered, r.state, { engine: name })
-        const sites: Record<string, GridSiteRecord> = {}
-        for (const s of post.sites) sites[s] = recordOf(post.marginal(s))
-        const ev = post.logEvidence?.value
-        return {
-          index,
-          u,
-          x,
-          logEvidence: ev === undefined || !Number.isFinite(ev) ? Number.NEGATIVE_INFINITY : ev,
-          logPrior: u.reduce((s, v, k) => s + logPriorAt(h[k] as Hyper, v), 0),
-          converged: r.status === 'converged',
-          sweeps: r.steps,
-          sites,
-          ...(warm ? settledMessages(r.status === 'converged', ev, (r.state as MpState).messages) : {}),
-        }
-      }
-      return {
-        name: 'probprog/ep-grid-method',
-        config: { points, tail, maxNodes, edge, warm, order: walk ? 'walk' : 'bisect', window, ...settings, power },
-        init: (): EpGridState => {
+      make: (config): Algorithm<EpGridState, EpGridPath> => {
+        const points = num(config, 'points')
+        const tail = num(config, 'tail')
+        const maxNodes = num(config, 'maxNodes')
+        const edge = num(config, 'edge')
+        const settings = epRunSettings(config)
+        const maxSweeps = num(config, 'maxSweeps')
+        const power = powerOf(config)
+        const warm = config['warm'] === true
+        const walk = config['order'] === 'walk'
+        const window = num(config, 'window')
+        const hs = (): Hyper[] => hypersFor(tail)
+        const run = (index: readonly number[], axes: readonly GridAxis[], done: readonly GridNode[]): GridNode => {
           const h = hs()
-          const axes = h.map(
-            (hy): GridAxis => ({
-              name: hy.name,
-              u0: hy.lo,
-              du: (hy.hi - hy.lo) / (points - 1),
-              from: 0,
-              to: points - 1,
-            }),
-          )
-          const state: EpGridState = { axes, pending: firstNodes(axes), nodes: [], extensions: 0 }
-          return walk ? { ...state, pending: walkNext(state, window, maxNodes) } : state
-        },
-        step: (s, ctx) => {
-          const [index, ...rest] = s.pending
-          if (index === undefined) return s
-          const node = run(index, s.axes, s.nodes)
-          let next: EpGridState = { ...s, pending: rest, nodes: [...s.nodes, node] }
-          if (walk) {
-            next = { ...next, pending: walkNext(next, window, maxNodes) }
-            // The walk reached the end of the range with mass still there: the range grows and the walk goes on.
-            if (next.pending.length === 0 && next.nodes.length < maxNodes) {
-              const grown = extend(next, edge, maxNodes, points, false)
-              next = { ...grown, pending: walkNext(grown, window, maxNodes) }
-            }
-          } else if (next.pending.length === 0 && next.nodes.length < maxNodes) {
-            // At the end of the grid, extend it where an edge still has mass.
-            next = extend(next, edge, maxNodes, points, true)
+          const u = index.map((i, k) => (axes[k] as GridAxis).u0 + (axes[k] as GridAxis).du * i)
+          const x = u.map((v, k) => num1((h[k] as Hyper).map.forward(tensor(v))))
+          const { c, g, failure } = compileAt(x)
+          if (g === undefined)
+            throw new OmaiError(
+              'value',
+              `${name}: the model does not compile at ${names.join(', ')} = ${x.join(', ')}: ${failure ?? c.issues.map((i) => i.reason).join('; ')}`,
+            )
+          const powered = atPower(g, power)
+          const initial = warm ? warmStart(powered, nearestSettled(done, index)?.messages) : []
+          const r = runAlgorithm(epAlgorithm(powered, { ...settings, ...(initial.length === 0 ? {} : { initial }) }), {
+            maxSteps: maxSweeps + 2,
+            seed: 0,
+          })
+          const post = factorGraphPosterior(c, powered, r.state, { engine: name })
+          const sites: Record<string, GridSiteRecord> = {}
+          for (const s of post.sites) sites[s] = recordOf(post.marginal(s))
+          const ev = post.logEvidence?.value
+          return {
+            index,
+            u,
+            x,
+            logEvidence: ev === undefined || !Number.isFinite(ev) ? Number.NEGATIVE_INFINITY : ev,
+            logPrior: u.reduce((s, v, k) => s + logPriorAt(h[k] as Hyper, v), 0),
+            converged: r.status === 'converged',
+            sweeps: r.steps,
+            sites,
+            ...(warm ? settledMessages(r.status === 'converged', ev, (r.state as MpState).messages) : {}),
           }
-          ctx.log('ep-grid/nodes', next.nodes.length)
-          ctx.log('ep-grid/sweeps', node.sweeps)
-          const { logEvidence } = nodeWeights(next)
-          if (Number.isFinite(logEvidence)) ctx.log('ep-grid/logEvidence', logEvidence)
-          return next
-        },
-        done: (s) => {
-          if (s.pending.length > 0) return undefined
-          return s.nodes.some((n) => Number.isFinite(n.logEvidence)) ? 'completed' : 'failed'
-        },
-        reason: (s, _t, status) =>
-          status === 'failed'
-            ? `none of the ${s.nodes.length} nodes of the grid has an EP evidence`
-            : `all ${s.nodes.length} nodes of the grid were run, ${s.nodes.filter((n) => n.converged).length} of them converged`,
-        serialise: (s) => JSON.parse(JSON.stringify(s)),
-        deserialise: (j) => j as unknown as EpGridState,
-      }
+        }
+        return {
+          name: 'probprog/ep-grid-method',
+          config: { points, tail, maxNodes, edge, warm, order: walk ? 'walk' : 'bisect', window, ...settings, power },
+          init: (): EpGridState => {
+            const h = hs()
+            const axes = h.map(
+              (hy): GridAxis => ({
+                name: hy.name,
+                u0: hy.lo,
+                du: (hy.hi - hy.lo) / (points - 1),
+                from: 0,
+                to: points - 1,
+              }),
+            )
+            const state: EpGridState = { axes, pending: firstNodes(axes), nodes: [], extensions: 0 }
+            return walk ? { ...state, pending: walkNext(state, window, maxNodes) } : state
+          },
+          step: (s, ctx) => {
+            const [index, ...rest] = s.pending
+            if (index === undefined) return s
+            const node = run(index, s.axes, s.nodes)
+            let next: EpGridState = { ...s, pending: rest, nodes: [...s.nodes, node] }
+            if (walk) {
+              next = { ...next, pending: walkNext(next, window, maxNodes) }
+              // The walk reached the end of the range with mass still there: the range grows and the walk goes on.
+              if (next.pending.length === 0 && next.nodes.length < maxNodes) {
+                const grown = extend(next, edge, maxNodes, points, false)
+                next = { ...grown, pending: walkNext(grown, window, maxNodes) }
+              }
+            } else if (next.pending.length === 0 && next.nodes.length < maxNodes) {
+              // At the end of the grid, extend it where an edge still has mass.
+              next = extend(next, edge, maxNodes, points, true)
+            }
+            ctx.log('ep-grid/nodes', next.nodes.length)
+            ctx.log('ep-grid/sweeps', node.sweeps)
+            const { logEvidence } = nodeWeights(next)
+            if (Number.isFinite(logEvidence)) ctx.log('ep-grid/logEvidence', logEvidence)
+            return next
+          },
+          done: (s) => {
+            if (s.pending.length > 0) return undefined
+            return s.nodes.some((n) => Number.isFinite(n.logEvidence)) ? 'completed' : 'failed'
+          },
+          reason: (s, _t, status) =>
+            status === 'failed'
+              ? `none of the ${s.nodes.length} nodes of the grid has an EP evidence`
+              : `all ${s.nodes.length} nodes of the grid were run, ${s.nodes.filter((n) => n.converged).length} of them converged`,
+          serialise: (s) => JSON.parse(JSON.stringify(s)),
+          deserialise: (j) => j as unknown as EpGridState,
+        }
+      },
     },
-  })
-  return observableMethod(method, gridChannels)
+    gridChannels,
+  )
+  return method
 }
 
 /**

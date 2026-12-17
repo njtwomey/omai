@@ -74,7 +74,7 @@ function stoppedParticle<D>(
  * @returns The estimator (stateless).
  * @throws OmaiError with code `value` when a guide site has no reparameterised sampler.
  * @concept variational-inference
- * @index estimator Sticking-the-landing ELBO: pathwise gradient without the zero-mean score of the guide.
+ * @index function Sticking-the-landing ELBO: pathwise gradient without the zero-mean score of the guide.
  * @example
  * ```ts
  * import { stlElbo } from 'omai-engine/probprog'
@@ -116,7 +116,7 @@ export interface DregElboOptions {
  * @returns The estimator (stateless); its diagnostics carry the effective sample size of the weights.
  * @throws OmaiError with code `value` when a guide site has no reparameterised sampler.
  * @concept variational-inference
- * @index estimator Importance-weighted ELBO with the doubly reparameterised (DReG) gradient.
+ * @index function Importance-weighted ELBO with the doubly reparameterised (DReG) gradient.
  * @example
  * ```ts
  * import { dregElbo } from 'omai-engine/probprog'

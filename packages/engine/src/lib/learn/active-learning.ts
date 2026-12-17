@@ -34,7 +34,7 @@ import {
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, rbfGram, runOptionsFor } from './_shared.ts'
 import { kCenterGreedy } from './coresets.ts'
-import { type Estimator, type FitOptions, type Fitted, type LearnData, requireVerb } from './estimator.ts'
+import { type Estimator, type FitOptions, type Fitted, type Hyper, type LearnData, requireVerb } from './estimator.ts'
 import { type Scorer, type Scoring, scorersOf } from './scoring.ts'
 import {
   encodeLabels,
@@ -964,9 +964,9 @@ export interface ActiveLearningState {
 }
 
 /** The result of {@link activeLearning}. */
-export interface ActiveLearningResult {
+export interface ActiveLearningResult<F extends Fitted = Fitted> {
   /** The model fitted on all labelled data at the end. */
-  readonly fitted: Fitted
+  readonly fitted: F
   /** Pool indices in the order they were queried. */
   readonly queried: readonly number[]
   /** The labelled data at the end. */
@@ -1014,10 +1014,10 @@ export const activeLearningChannels: ChannelTable<ActiveLearningChannels> = {
  * @concept active-learning
  * @example
  * ```ts
- * import { activeLearningAlgorithm, defineEstimator, uncertaintySampling } from 'omai-engine/learn'
+ * import { activeLearningAlgorithm, defineEstimator, NOTHING_TO_OBSERVE, uncertaintySampling } from 'omai-engine/learn'
  * import { tensor } from 'omai-engine/tensor'
  * import { runAlgorithm } from 'omai-engine/trace'
- * const est = defineEstimator({ name: 't', kind: 'classifier', fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, () => [0.5, 0.5])) }) }, {})
+ * const est = defineEstimator({ name: 't', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, () => [0.5, 0.5])) }) }, {})
  * const alg = activeLearningAlgorithm(est, { labeled: { x: [[0], [1]], y: [0, 1] }, pool: [[0.2], [0.8]], oracle: () => [0], strategy: uncertaintySampling(), budget: 1 })
  * runAlgorithm(alg, { maxSteps: 2 }).state.queried.length // => 1
  * ```
@@ -1126,10 +1126,10 @@ export function activeLearningAlgorithm(
  * @example
  * ```ts
  * import { activeLearning, uncertaintySampling } from 'omai-engine/learn'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { tensor } from 'omai-engine/tensor'
  * const threshold = defineEstimator(
- *   { name: 't', kind: 'classifier', fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => { const p = 1 / (1 + Math.exp(-x.data[i])); return [1 - p, p] })) }) },
+ *   { name: 't', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => { const p = 1 / (1 + Math.exp(-x.data[i])); return [1 - p, p] })) }) },
  *   {},
  * )
  * const pool = [[-3], [0.1], [3], [-0.2]]
@@ -1137,7 +1137,10 @@ export function activeLearningAlgorithm(
  * r.queried // => [1, 3]
  * ```
  */
-export function activeLearning(estimator: Estimator, options: ActiveLearningOptions): ActiveLearningResult {
+export function activeLearning<F extends Fitted = Fitted>(
+  estimator: Estimator<Hyper, F>,
+  options: ActiveLearningOptions,
+): ActiveLearningResult<F> {
   const algorithm = activeLearningAlgorithm(estimator, options)
   const pool = matrixView(options.pool, 'activeLearning')
   const batch = options.batchSize ?? 1

@@ -3830,6 +3830,8 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
   `actionSuccessorTd`).
 - `finite-horizon.ts`: `finiteHorizonValueIteration` (backward induction: a step-dependent policy and values, with a reward `cap`
   and a value-dependent `bonus` for optimistic models) and `evaluateNonStationaryPolicy`.
+- `tables.ts`: what a tabular method reports (`qTable`, `valueTable`, `greedyTable`, `TabularState`, `StateValues`),
+  here so that `learn` can read them without importing `agents`; `_tables.ts` (private) splits flat tables into rows.
 - `counts.ts`: `TransitionCounts` and the MDPs they define: `mdpFromCounts` (maximum likelihood, with a rule for unvisited
   pairs), `rmaxMdp` (unvisited pairs are optimistic) and `samplePosteriorMdp` (a Dirichlet draw, for posterior sampling).
 - `off-policy-sequential.ts`: off-policy evaluation over logged trajectories: `perDecisionIs`, `weightedPerDecisionIs` and
@@ -4618,8 +4620,8 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   `docs/observability/channels.md`). The neighbour
   learners, the CART and extra trees and every estimator of `linear/` are on it or on the next. `observable-direct.ts`: the same surface for
   estimators fitted in one call (`observableEstimator`, `observableExplained`); `_observed.ts` (private) is what the two
-  share. `channels.ratchet.test.ts` lets the list of estimators without channels
-  (`src/testing/untyped-estimators.ts`) only shrink. `iterative.ts`: the iterative base
+  share. Every estimator lists its typed channels: every base that makes one requires the declaration
+  (`mandate.test-d.ts`). `iterative.ts`: the iterative base
   (`iterative(particular)`: a library `Algorithm` over the data run as a session behind scikit-learn's `fit`, with the
   solver's channels as `solver/...` paths, `fit/iteration/end`, `model/params`, restarts, the records' rows, and
   `method(data)` and `session(data)` to drive the same fit live: an `IterativeSession`, whose `fittedAt(t)` is the
@@ -4835,6 +4837,11 @@ modAL for active learning, diffprivlib and opacus for privacy
   `uniform` from a key kept in the fitted parameters, `constant`; weighted frequencies) and `dummyRegressor` (`mean`,
   `median`, `quantile`, `constant`; weighted) with `weightedQuantile`. oracle: `learn/dummy` (sklearn.dummy, the
   deterministic strategies).
+- `reservoir.ts`, `laplace.ts`, `noise-contrastive.ts`: estimators of one call with typed observables over routines of
+  `nn` and `stats`: `echoStateNetwork` (`esnFit` with the states and weights of the fit and the states of a query),
+  `lastLayerLaplaceEstimator` (the curvature, covariance and marginal likelihood; the features and the variance from the
+  weights of a query; rebuilt from stored numbers by `lastLayerPosterior`), `nceEstimator` and `rankingNceEstimator` (the
+  objective and gradient at every solver step; the model's and the noise's log densities of a query).
 - `compose.ts`: `pipeline`, `featureUnion`, `columnTransformer`, `transformedTargetRegressor`, step inspection
   (intermediate outputs recorded by policy), caching of fitted steps.
 - `model-selection/splitters.ts`: the splitter contract; holdout and train/validation/test splits; k-fold,
@@ -7129,7 +7136,8 @@ the covariance or the correlation scale; band and taper by lag) and chooses the 
 splitting (`selectThreshold`). `poet.ts` is POET (`poetCovariance`: K principal components plus a thresholded residual,
 K given or by eigenvalue ratio or the Bai-Ng criterion; `poetAlgorithm`, `poetEstimator` on the iterative base).
 `scatter.ts` is Tyler's M-estimator (`tylerScatter`) and Maronna's general one (`mEstimatorScatter`, with
-`studentTWeight` and `huberWeight`), about a median, the mean, a point or a jointly estimated location. `portfolio.ts`
+`studentTWeight` and `huberWeight`), about a median, the mean, a point or a jointly estimated location;
+`tylerScatterEstimator` and `mEstimatorScatterEstimator` record the change and the scatter at every iteration. `portfolio.ts`
 has `minimumVarianceWeights` and `portfolioRisk`, the downstream check of a covariance estimate.
 `graphical-lasso.ts` is the graphical lasso by block coordinate descent as scikit-learn does it (each column's lasso
 through `optim`'s `lassoCoordinateDescent` in the Gram form, factored by Cholesky; the duality gap as the stopping rule),
@@ -7441,6 +7449,9 @@ against autodiff.
   tied ranks averaged). The tests train all four on `plantedRelations` and check what each can express: DistMult
   scores a fact and its reverse identically, so it cannot orient the cycle and ranks held-out symmetric facts far
   better than TransE does.
+- `estimators.ts`: `node2vec` (the rows of an adjacency matrix; the skip-gram loss, rate and change of every step)
+  and `hyperbolicEmbedding` (the related pairs of a hierarchy; the loss and points of every epoch), both with a
+  `transform` of node ids.
 - `graph-embedding.ts`: `walkMatrix` (the NetMF matrix of the windowed random-walk co-occurrence, exact or by the top
   eigenpairs), `netmf` (its truncated SVD), `walkCooccurrence` (windowed counts from walks, by `bincount`) and
   `node2vecEmbedding` (node2vec walks through `trainWord2vec`, rows in node order); checked on K3 and K4 closed forms and
@@ -7574,7 +7585,8 @@ every act, greedy choice and bootstrap inside the legal set), `shortCorridor` (`
 (`goal-reaching.ts`: the hindsight-replay benchmark, with `bitFlippingFeatures` in `agents/goal-conditioned.ts`) and the
 `observation: 'none'` option of `matrixGame` (one constant observation). `agents/`: `twoLevelAgent` and `timeLimitedOption`
 (`two-level.ts`, `hierarchical.ts`), `rmaxAgent`, `ucbviAgent` and `psrlAgent` (`episodic-exploration.ts`: optimism and
-posterior sampling on the counts of `rl/counts.ts`), `fitDynamicsEnsemble` and `controlModelFromNetworks`
+posterior sampling on the counts of `rl/counts.ts`), `fitDynamicsEnsemble`, its estimator `dynamicsEnsemble` (the
+loss of every member and the members' predictions of a query) and `controlModelFromNetworks`
 (`learned-dynamics.ts`, so `mpcAgent` plans in fitted networks), `quantileTd`, `categoricalTd` and
 `exactReturnDistribution` (`distributional-td.ts`: tabular return distributions with the exact distribution to test them
 against) and `tabularAdversarialImitation` with `mirrorDescentPolicyStep` (`adversarial-imitation.ts`: exact GAIL and AIRL
@@ -8647,7 +8659,8 @@ built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `s
 - `imitation.ts`: DAgger (`daggerPolicy` rebuilds the learner's policy from a state), GAIL, maximum-entropy inverse
   reinforcement learning.
 - `preference-reward.ts`: `preferenceRewardModel` (a linear Bradley-Terry reward fitted to pairwise preferences as a
-  smooth problem in the solver slot) and `selectQuery` (the next pair to ask about by uncertainty, information or
+  smooth problem in the solver slot, an estimator with typed observables; `preferencePrior` is the reward before any
+  answer) and `selectQuery` (the next pair to ask about by uncertainty, information or
   volume removed).
 - `best-of-n.ts`: selection by a score over a finite pool of equally likely candidates: `bestOfN` (the exact law of the best of n
   draws with or without replacement, ties sharing their mass), `bestOfNRankWeights`, `bestOfNKlBound` (log n - (n - 1) / n) and
@@ -9945,8 +9958,6 @@ implicit, optuna).
 - `packages/engine/src/testing/algorithm-channels.ts` (not published): `describeAlgorithmChannels` and `algorithmRow`,
   the checks of a plain algorithm with a channel table (writes its names and no others, reads each back with its type,
   records nothing when nothing is chosen, leaves a caller's tape as it was).
-- `packages/engine/src/testing/untyped-estimators.ts` (not published): the estimators of the index without typed
-  channels; the list only shrinks.
 - `packages/engine/src/testing/editor.ts` (not published): `completionsAt`, the names the TypeScript language server offers at
   marked places of a snippet, for tests of what an editor lists.
 - `packages/engine/src/testing/checkpoints.ts` (not published): `expectCheckpointsEqual`, an algorithm's checkpoints compared

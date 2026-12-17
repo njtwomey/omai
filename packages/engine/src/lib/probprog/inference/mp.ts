@@ -45,7 +45,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   onlyWhen,
   type RealSteps,
   runAlgorithm,
@@ -400,26 +399,29 @@ function specMethod<P extends string, V>(
         compute: (s) => posteriorJson(posterior(s, config)),
       }),
     } as never) as Contract<MpState, P>
-  const method = defineInferenceMethod<MpState, Config, P, ModelAnalysis>({
-    name,
-    family: 'message-passing',
-    description: `${title} on the factor graph of a model spec: one sweep per step, marginals by site`,
-    config: knobs.config,
-    check,
-    posterior,
-    defaults: (rule === 'vmp'
-      ? { 'mp/change': Log(), 'mp/elbo': Log() }
-      : { 'mp/change': Log(), 'mp/evidence': Log() }) as never,
-    contract,
-    make: (config, key) => {
-      ensure()
-      const g = graphAt(config)
-      if (g === undefined) throw new OmaiError('value', `${name}: ${why()}`)
-      const m = rule === 'ep' ? epMethod(g) : rule === 'vmp' ? vmpMethod(g) : bpMethod(g)
-      return m.make(config, key) as never
+  const method = defineInferenceMethod<MpState, Config, V, P, ModelAnalysis>(
+    {
+      name,
+      family: 'message-passing',
+      description: `${title} on the factor graph of a model spec: one sweep per step, marginals by site`,
+      config: knobs.config,
+      check,
+      posterior,
+      defaults: (rule === 'vmp'
+        ? { 'mp/change': Log(), 'mp/elbo': Log() }
+        : { 'mp/change': Log(), 'mp/evidence': Log() }) as never,
+      contract,
+      make: (config, key) => {
+        ensure()
+        const g = graphAt(config)
+        if (g === undefined) throw new OmaiError('value', `${name}: ${why()}`)
+        const m = rule === 'ep' ? epMethod(g) : rule === 'vmp' ? vmpMethod(g) : bpMethod(g)
+        return m.make(config, key) as never
+      },
     },
-  })
-  return observableMethod(method, channels)
+    channels,
+  )
+  return method
 }
 
 /**

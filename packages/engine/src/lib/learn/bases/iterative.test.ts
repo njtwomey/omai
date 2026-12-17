@@ -13,7 +13,7 @@ import {
   stateToJson,
 } from '../../trace/index.ts'
 import type { LearnData } from '../estimator.ts'
-import { iterative } from './iterative.ts'
+import { iterative } from './_iterative.ts'
 
 interface MeanState {
   readonly i: number

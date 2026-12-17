@@ -5,7 +5,7 @@ import { foldIn, type Key, randint, uniform } from '../../random/index.ts'
 import { fromStorage, type Tensor, toFlat } from '../../tensor/index.ts'
 import type { LearnData } from '../estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, takeRows } from '../validation.ts'
-import type { Resampled } from './resampling.ts'
+import type { Resampled } from './resampler.ts'
 
 export interface Classes {
   readonly m: MatrixView

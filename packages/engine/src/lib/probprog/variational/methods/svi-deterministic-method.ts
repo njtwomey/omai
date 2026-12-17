@@ -24,7 +24,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   onlyWhen,
   type RealSteps,
   type Stepped,
@@ -310,154 +309,166 @@ export function deterministicSviMethod(
     const run = { gradNorm: infNorm(state.opt.grad), iterations: state.iteration, converged: false }
     return dadviPosterior(um, dadviFit(problem, eta, run, { draws: 0, key: makeKey(0) }))
   }
-  const method = defineInferenceMethod<DeterministicState, Config, DeterministicPath, ModelAnalysis>({
-    name: options.name ?? 'svi-deterministic',
-    family: 'variational',
-    description:
-      'deterministic ADVI: L-BFGS on a fixed-draw sample-average ELBO of a Gaussian guide, with linear-response covariances',
-    config: deterministicKnobs,
-    check,
-    posterior,
-    defaults: { 'svi/elbo': Log(), 'svi/loss': Log() },
-    contract: (config): Contract<DeterministicState, DeterministicPath> =>
-      defineContract({
-        ...channelSources(fitChannels, {
-          'svi/elbo': { quantity: 'objective' },
-          'svi/gradNorm': { quantity: 'stationarity' },
-          'svi/params/*': { role: 'param' },
+  const method = defineInferenceMethod<
+    DeterministicState,
+    Config,
+    DeterministicChannels,
+    DeterministicPath,
+    ModelAnalysis
+  >(
+    {
+      name: options.name ?? 'svi-deterministic',
+      family: 'variational',
+      description:
+        'deterministic ADVI: L-BFGS on a fixed-draw sample-average ELBO of a Gaussian guide, with linear-response covariances',
+      config: deterministicKnobs,
+      check,
+      posterior,
+      defaults: { 'svi/elbo': Log(), 'svi/loss': Log() },
+      contract: (config): Contract<DeterministicState, DeterministicPath> =>
+        defineContract({
+          ...channelSources(fitChannels, {
+            'svi/elbo': { quantity: 'objective' },
+            'svi/gradNorm': { quantity: 'stationarity' },
+            'svi/params/*': { role: 'param' },
+          }),
+          'svi/snapshot': derived<DeterministicState>({
+            cost: 'dear',
+            description:
+              'the posterior of the state as JSON: the Gaussian at the iterate, or the fit (with the corrected covariance) at the end',
+            compute: (s) => posteriorJson(posterior(s, config)),
+          }),
+          ...channelSources(dadviChannels),
         }),
-        'svi/snapshot': derived<DeterministicState>({
-          cost: 'dear',
-          description:
-            'the posterior of the state as JSON: the Gaussian at the iterate, or the fit (with the corrected covariance) at the end',
-          compute: (s) => posteriorJson(posterior(s, config)),
-        }),
-        ...channelSources(dadviChannels),
-      }),
-    make: (config): Algorithm<DeterministicState, DeterministicPath> => {
-      ensure()
-      const problem = problemOf(config)
-      const maxIterations = num(config, 'maxIterations')
-      const gradTol = num(config, 'gradTol')
-      const lbfgsOf = (start: Tensor): ReturnType<typeof lbfgsAlgorithm> =>
-        lbfgsAlgorithm((e: Value) => problem.neg(e), start, { gradTol, ftol: 0 })
-      const checkDraws = num(config, 'checkDraws')
-      const shared = lbfgsOf(problem.start(zeros([problem.dim]), 1))
-      return {
-        name: 'probprog/svi-deterministic-method',
-        config: { draws: num(config, 'draws'), maxIterations, gradTol },
-        init: () => {
-          ensure()
-          return { stage: 'init', opt: null, iteration: 0, fit: null, response: null, failure: null }
-        },
-        step: (s, ctx) => {
-          if (s.stage === 'init') {
-            const um = unconstrained()
-            const start = findInitialParams(um, program, undefined, {
-              key: foldIn(ctx.key, 1),
-              strategy: startFor(pick(config, 'init')),
-            })
-            if (!start.valid)
-              return { ...s, stage: 'done', failure: 'no starting point with a finite log density and gradient' }
-            const eta0 = problem.start(fromStorage(start.unconstrained, [um.dim], 'float64'), num(config, 'initScale'))
-            return { ...s, stage: 'optimise', opt: lbfgsOf(eta0).init(foldIn(ctx.key, 2)) }
-          }
-          if (s.stage === 'optimise') {
-            const opt = shared.step(
-              s.opt as LbfgsState,
-              { ...ctx, log: () => undefined, wants: () => false, emit: () => undefined } as never,
-            )
-            const iteration = s.iteration + 1
-            ctx.log('dadvi/stage', 1)
-            ctx.log('dadvi/iteration', iteration)
-            if (Number.isFinite(opt.value)) {
-              ctx.log('svi/elbo', -opt.value)
-              ctx.log('svi/loss', opt.value)
-            }
-            ctx.log('svi/gradNorm', infNorm(opt.grad))
-            if (ctx.wants('svi/params/mean'))
-              ctx.log(
-                'svi/params/mean',
-                sliceAxis(fromStorage(opt.x, [problem.size], 'float64'), 0, 0, problem.dim) as Tensor,
+      make: (config): Algorithm<DeterministicState, DeterministicPath> => {
+        ensure()
+        const problem = problemOf(config)
+        const maxIterations = num(config, 'maxIterations')
+        const gradTol = num(config, 'gradTol')
+        const lbfgsOf = (start: Tensor): ReturnType<typeof lbfgsAlgorithm> =>
+          lbfgsAlgorithm((e: Value) => problem.neg(e), start, { gradTol, ftol: 0 })
+        const checkDraws = num(config, 'checkDraws')
+        const shared = lbfgsOf(problem.start(zeros([problem.dim]), 1))
+        return {
+          name: 'probprog/svi-deterministic-method',
+          config: { draws: num(config, 'draws'), maxIterations, gradTol },
+          init: () => {
+            ensure()
+            return { stage: 'init', opt: null, iteration: 0, fit: null, response: null, failure: null }
+          },
+          step: (s, ctx) => {
+            if (s.stage === 'init') {
+              const um = unconstrained()
+              const start = findInitialParams(um, program, undefined, {
+                key: foldIn(ctx.key, 1),
+                strategy: startFor(pick(config, 'init')),
+              })
+              if (!start.valid)
+                return { ...s, stage: 'done', failure: 'no starting point with a finite log density and gradient' }
+              const eta0 = problem.start(
+                fromStorage(start.unconstrained, [um.dim], 'float64'),
+                num(config, 'initScale'),
               )
-            if (!Number.isFinite(opt.value))
-              return { ...s, opt, iteration, stage: 'done', failure: 'the objective is not finite' }
-            return {
-              ...s,
-              opt,
-              iteration,
-              stage: opt.stop !== undefined || iteration >= maxIterations ? 'finish' : 'optimise',
+              return { ...s, stage: 'optimise', opt: lbfgsOf(eta0).init(foldIn(ctx.key, 2)) }
             }
-          }
-          const opt = s.opt as LbfgsState
-          ctx.log('dadvi/stage', 2)
-          const eta = fromStorage(opt.x, [problem.size], 'float64')
-          const fit = dadviFit(
-            problem,
-            eta,
-            { gradNorm: infNorm(opt.grad), iterations: s.iteration, converged: opt.stop?.status === 'converged' },
-            { draws: checkDraws, key: foldIn(ctx.key, 3) },
-          )
-          ctx.log('dadvi/standardError', fit.standardError)
-          if (Number.isFinite(fit.fresh.value)) {
-            ctx.log('dadvi/freshElbo', fit.fresh.value)
-            ctx.log('dadvi/bias', fit.bias.value)
-          }
-          let response: LinearResponse | null = null
-          if (pick(config, 'linearResponse') === 'yes') {
-            try {
-              response = linearResponseOf(problem, fit)
-              ctx.log('dadvi/linearResponse', response.maxChange)
-            } catch (e) {
-              return { ...s, stage: 'done', fit, failure: e instanceof Error ? e.message : String(e) }
+            if (s.stage === 'optimise') {
+              const opt = shared.step(
+                s.opt as LbfgsState,
+                { ...ctx, log: () => undefined, wants: () => false, emit: () => undefined } as never,
+              )
+              const iteration = s.iteration + 1
+              ctx.log('dadvi/stage', 1)
+              ctx.log('dadvi/iteration', iteration)
+              if (Number.isFinite(opt.value)) {
+                ctx.log('svi/elbo', -opt.value)
+                ctx.log('svi/loss', opt.value)
+              }
+              ctx.log('svi/gradNorm', infNorm(opt.grad))
+              if (ctx.wants('svi/params/mean'))
+                ctx.log(
+                  'svi/params/mean',
+                  sliceAxis(fromStorage(opt.x, [problem.size], 'float64'), 0, 0, problem.dim) as Tensor,
+                )
+              if (!Number.isFinite(opt.value))
+                return { ...s, opt, iteration, stage: 'done', failure: 'the objective is not finite' }
+              return {
+                ...s,
+                opt,
+                iteration,
+                stage: opt.stop !== undefined || iteration >= maxIterations ? 'finish' : 'optimise',
+              }
             }
-          }
-          return { ...s, stage: 'done', fit, response }
-        },
-        done: (s) => {
-          if (s.stage !== 'done') return undefined
-          if (s.opt !== null && !Number.isFinite(s.opt.value)) return 'diverged'
-          if (s.failure !== null) return 'failed'
-          return s.fit?.converged === true ? 'converged' : 'completed'
-        },
-        reason: (s, _t, status) => {
-          if (s.failure !== null) return s.failure
-          if (status === 'converged' && s.opt !== null)
-            return toleranceStop(
-              'the largest component of the gradient fell below the tolerance',
-              infNorm(s.opt.grad),
-              gradTol,
+            const opt = s.opt as LbfgsState
+            ctx.log('dadvi/stage', 2)
+            const eta = fromStorage(opt.x, [problem.size], 'float64')
+            const fit = dadviFit(
+              problem,
+              eta,
+              { gradNorm: infNorm(opt.grad), iterations: s.iteration, converged: opt.stop?.status === 'converged' },
+              { draws: checkDraws, key: foldIn(ctx.key, 3) },
             )
-          return `the optimiser stopped after ${s.iteration} iterations without meeting the gradient tolerance`
-        },
-        serialise: (s) => ({
-          stage: s.stage,
-          iteration: s.iteration,
-          failure: s.failure,
-          opt: s.opt === null ? null : stateToJson({ ...s.opt, lineSearch: undefined, curvature: undefined }),
-          fit: s.fit === null ? null : stateToJson(s.fit),
-          response: s.response === null ? null : stateToJson(s.response),
-        }),
-        deserialise: (j: Json) => {
-          const o = j as unknown as {
-            stage: DeterministicState['stage']
-            iteration: number
-            failure: string | null
-            opt: Json | null
-            fit: Json | null
-            response: Json | null
-          }
-          return {
-            stage: o.stage,
-            iteration: o.iteration,
-            failure: o.failure,
-            opt: o.opt === null ? null : (stateFromJson(o.opt) as LbfgsState),
-            fit: o.fit === null ? null : (stateFromJson(o.fit) as DadviFit),
-            response: o.response === null ? null : (stateFromJson(o.response) as LinearResponse),
-          }
-        },
-      }
+            ctx.log('dadvi/standardError', fit.standardError)
+            if (Number.isFinite(fit.fresh.value)) {
+              ctx.log('dadvi/freshElbo', fit.fresh.value)
+              ctx.log('dadvi/bias', fit.bias.value)
+            }
+            let response: LinearResponse | null = null
+            if (pick(config, 'linearResponse') === 'yes') {
+              try {
+                response = linearResponseOf(problem, fit)
+                ctx.log('dadvi/linearResponse', response.maxChange)
+              } catch (e) {
+                return { ...s, stage: 'done', fit, failure: e instanceof Error ? e.message : String(e) }
+              }
+            }
+            return { ...s, stage: 'done', fit, response }
+          },
+          done: (s) => {
+            if (s.stage !== 'done') return undefined
+            if (s.opt !== null && !Number.isFinite(s.opt.value)) return 'diverged'
+            if (s.failure !== null) return 'failed'
+            return s.fit?.converged === true ? 'converged' : 'completed'
+          },
+          reason: (s, _t, status) => {
+            if (s.failure !== null) return s.failure
+            if (status === 'converged' && s.opt !== null)
+              return toleranceStop(
+                'the largest component of the gradient fell below the tolerance',
+                infNorm(s.opt.grad),
+                gradTol,
+              )
+            return `the optimiser stopped after ${s.iteration} iterations without meeting the gradient tolerance`
+          },
+          serialise: (s) => ({
+            stage: s.stage,
+            iteration: s.iteration,
+            failure: s.failure,
+            opt: s.opt === null ? null : stateToJson({ ...s.opt, lineSearch: undefined, curvature: undefined }),
+            fit: s.fit === null ? null : stateToJson(s.fit),
+            response: s.response === null ? null : stateToJson(s.response),
+          }),
+          deserialise: (j: Json) => {
+            const o = j as unknown as {
+              stage: DeterministicState['stage']
+              iteration: number
+              failure: string | null
+              opt: Json | null
+              fit: Json | null
+              response: Json | null
+            }
+            return {
+              stage: o.stage,
+              iteration: o.iteration,
+              failure: o.failure,
+              opt: o.opt === null ? null : (stateFromJson(o.opt) as LbfgsState),
+              fit: o.fit === null ? null : (stateFromJson(o.fit) as DadviFit),
+              response: o.response === null ? null : (stateFromJson(o.response) as LinearResponse),
+            }
+          },
+        }
+      },
     },
-  })
-  return observableMethod(method, deterministicChannels)
+    deterministicChannels,
+  )
+  return method
 }

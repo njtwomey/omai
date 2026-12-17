@@ -1,5 +1,5 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
-import { defineEstimator, matrixView } from '../learn/index.ts'
+import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from '../learn/index.ts'
 import { tensor } from '../tensor/index.ts'
 import { adversarialDebiasingChannels, gerryFairChannels } from './fair-classifiers.ts'
 import { exponentiatedGradientChannels, gridReductionChannels } from './in-processing.ts'
@@ -15,6 +15,7 @@ const stump = defineEstimator(
   {
     name: 'stump',
     kind: 'classifier',
+    channels: NOTHING_TO_OBSERVE,
     fit: (d) => {
       const m = matrixView(d.x, 'stump')
       let s = 0

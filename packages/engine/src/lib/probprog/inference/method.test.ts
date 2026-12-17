@@ -3,7 +3,7 @@
 // page's, since the library reads none).
 import { describe, expect, it } from 'vitest'
 import { contains, defaults, dict, int } from '../../space/index.ts'
-import { scalar, session } from '../../trace/index.ts'
+import { type ChannelTable, type RealSteps, scalar, session, stepChannels } from '../../trace/index.ts'
 import * as d from '../model/dists/index.ts'
 import { analyseSpec, defineModel } from '../model/index.ts'
 import {
@@ -15,30 +15,35 @@ import {
   withAnytime,
 } from './index.ts'
 
+const counted: ChannelTable<{ readonly n: RealSteps }> = { n: stepChannels.real('the step counted') }
+
 const counter = (ends?: number) =>
-  defineInferenceMethod({
-    name: 'count',
-    family: 'exact',
-    description: 'counts steps',
-    config: dict({ extra: int(0, 10, { default: 3 }) }),
-    make: () => ({
+  defineInferenceMethod(
+    {
       name: 'count',
-      config: {},
-      init: () => 0,
-      step: (s: number, ctx) => {
-        ctx.log('n', s)
-        return s + 1
-      },
-      ...(ends === undefined ? {} : { done: (s: number) => (s >= ends ? ('converged' as const) : undefined) }),
-      serialise: (s: number) => s,
-      deserialise: (j) => j as number,
-    }),
-    contract: { n: scalar() },
-    check: (a) =>
-      a.hasLikelihood
-        ? { applies: true, reason: 'there is a likelihood', missing: [] }
-        : { applies: false, reason: 'no observed nodes', missing: ['likelihood'], hint: 'add an observation' },
-  })
+      family: 'exact',
+      description: 'counts steps',
+      config: dict({ extra: int(0, 10, { default: 3 }) }),
+      make: () => ({
+        name: 'count',
+        config: {},
+        init: () => 0,
+        step: (s: number, ctx) => {
+          ctx.log('n', s)
+          return s + 1
+        },
+        ...(ends === undefined ? {} : { done: (s: number) => (s >= ends ? ('converged' as const) : undefined) }),
+        serialise: (s: number) => s,
+        deserialise: (j) => j as number,
+      }),
+      contract: { n: scalar() },
+      check: (a) =>
+        a.hasLikelihood
+          ? { applies: true, reason: 'there is a likelihood', missing: [] }
+          : { applies: false, reason: 'no observed nodes', missing: ['likelihood'], hint: 'add an observation' },
+    },
+    counted,
+  )
 
 describe('the convention', () => {
   it('adds the budget and snapshot knobs to a method, with their defaults', () => {

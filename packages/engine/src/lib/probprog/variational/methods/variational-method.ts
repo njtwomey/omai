@@ -24,7 +24,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   onlyWhen,
   type RealSteps,
   type StepContext,
@@ -404,123 +403,126 @@ export function variationalMethod(
         ? yes('a guide written by hand')
         : latentsVerdict(a)
   const ensure = guard(name, model, check)
-  const method = defineInferenceMethod<SviState, Config, VariationalPath, ModelAnalysis>({
-    name,
-    family: 'variational',
-    description: spec.description,
-    config: knobs,
-    check,
-    posterior,
-    defaults: { 'svi/elbo': Log(), 'svi/loss': Log() },
-    contract: (config): Contract<SviState, VariationalPath> => {
-      const sources = channelSources(variationalChannels, {
-        'svi/elbo': { quantity: 'objective' },
-        'svi/gradNorm': { quantity: 'stationarity' },
-        'svi/params/*': { role: 'param' },
-      })
-      return defineContract({
-        ...sources,
-        'svi/elbo': { ...sources['svi/elbo'], description: elboDescription(spec, config, custom) },
-        'svi/snapshot': derived<SviState>({
-          cost: 'dear',
-          description: 'the variational posterior of the state as JSON: means, sds, quantiles',
-          compute: (s) => posteriorJson(posterior(s, config)),
-        }),
-      })
+  const method = defineInferenceMethod<SviState, Config, VariationalChannels, VariationalPath, ModelAnalysis>(
+    {
+      name,
+      family: 'variational',
+      description: spec.description,
+      config: knobs,
+      check,
+      posterior,
+      defaults: { 'svi/elbo': Log(), 'svi/loss': Log() },
+      contract: (config): Contract<SviState, VariationalPath> => {
+        const sources = channelSources(variationalChannels, {
+          'svi/elbo': { quantity: 'objective' },
+          'svi/gradNorm': { quantity: 'stationarity' },
+          'svi/params/*': { role: 'param' },
+        })
+        return defineContract({
+          ...sources,
+          'svi/elbo': { ...sources['svi/elbo'], description: elboDescription(spec, config, custom) },
+          'svi/snapshot': derived<SviState>({
+            cost: 'dear',
+            description: 'the variational posterior of the state as JSON: means, sds, quantiles',
+            compute: (s) => posteriorJson(posterior(s, config)),
+          }),
+        })
+      },
+      make: (config, key) => {
+        const estimator = estimatorOf(spec, config)
+        let last: Readonly<Record<string, number>> = {}
+        let surrogate = Number.NaN
+        // The estimator and the optimiser are seen through wrappers that keep what the tape wants of one step.
+        const watched: ElboEstimator = {
+          ...estimator,
+          estimate: (k, m, g, d, p, s) => {
+            const r = estimator.estimate(k, m, g, d, p, s)
+            last = r.diagnostics ?? {}
+            surrogate = item(primalOf(r.loss))
+            return r
+          },
+        }
+        const inner0: GradientTransformation = optimisers.make(completeOption(optimisers, config['optimiser']))(
+          schedules.make(completeOption(schedules, config['schedule']))(num(config, 'learningRate')),
+        )
+        let gradNorm = Number.NaN
+        const optimiser: GradientTransformation = {
+          ...inner0,
+          update: (grads, state, params) => {
+            gradNorm = item(primalOf(globalNorm(grads)))
+            return inner0.update(grads, state, params)
+          },
+        }
+        const guide = guideFor(config)
+        const initParams = spec.init === false ? undefined : startOf(config)
+        const runProgram = programFor(config)
+        const inner = sviAlgorithm(runProgram, undefined, {
+          ...(initParams === undefined ? {} : { initParams }),
+          guide: guide as Model,
+          elbo: watched,
+          optimiser,
+          tol: num(config, 'tol'),
+          patience: knob(config, 'patience', 3),
+          minSteps: knob(config, 'minSteps', 100),
+          window: knob(config, 'window', 50),
+          maxParam: knob(config, 'maxParam', 1e6),
+          blowUp: knob(config, 'blowUp', 100),
+          clipNorm: knob(config, 'clipNorm', 0),
+          warmup: knob(config, 'warmup', 0),
+          average: knob(config, 'average', 0),
+          restarts: knob(config, 'restarts', 0),
+          restartSteps: knob(config, 'restartSteps', 100),
+          restartPerturbation: knob(config, 'restartPerturbation', 0.5),
+        })
+        const alg = restorable(inner, foldIn(key, 0), {
+          to: inner.codec.to,
+          from: inner.codec.from,
+        })
+        const varianceEvery = num(config, 'varianceEvery')
+        const repeats = num(config, 'varianceRepeats')
+        return {
+          ...alg,
+          init: (k) => {
+            ensure()
+            return alg.init(k)
+          },
+          step: (s, ctx) => {
+            const next = alg.step(s, ctx as unknown as StepContext)
+            if (Number.isFinite(next.elbo)) {
+              ctx.log('svi/elbo', next.elbo)
+              ctx.log('svi/loss', -next.elbo)
+            }
+            if (Number.isFinite(surrogate) && ctx.wants('svi/surrogate')) ctx.log('svi/surrogate', surrogate)
+            if (Number.isFinite(next.smoothed)) ctx.log('svi/smoothed', next.smoothed)
+            if (Number.isFinite(gradNorm)) ctx.log('svi/gradNorm', gradNorm)
+            const r = s.restart
+            if (r !== null) ctx.log('svi/start', r.index < r.starts ? r.index : r.winner)
+            for (const [k, v] of Object.entries(last)) if (Number.isFinite(v)) ctx.log(`svi/diag/${k}`, v)
+            for (const [k, value] of Object.entries(toRecord(next.params))) {
+              const path = `svi/params/${k}` as const
+              if (ctx.wants(path)) ctx.log(path, value)
+            }
+            if (varianceEvery > 0 && ctx.wants('svi/gradVariance') && ctx.t % varianceEvery === 0) {
+              const g = guide
+              const params = toRecord(constrain(next.params))
+              const m = gradientMoments({
+                estimator: estimator,
+                model: runProgram,
+                guide: g as Model,
+                data: undefined,
+                params,
+                key: foldIn(ctx.key, 0x7a11),
+                repeats,
+                state: next.elboState,
+              })
+              ctx.log('svi/gradVariance', m.totalVariance)
+            }
+            return next
+          },
+        }
+      },
     },
-    make: (config, key) => {
-      const estimator = estimatorOf(spec, config)
-      let last: Readonly<Record<string, number>> = {}
-      let surrogate = Number.NaN
-      // The estimator and the optimiser are seen through wrappers that keep what the tape wants of one step.
-      const watched: ElboEstimator = {
-        ...estimator,
-        estimate: (k, m, g, d, p, s) => {
-          const r = estimator.estimate(k, m, g, d, p, s)
-          last = r.diagnostics ?? {}
-          surrogate = item(primalOf(r.loss))
-          return r
-        },
-      }
-      const inner0: GradientTransformation = optimisers.make(completeOption(optimisers, config['optimiser']))(
-        schedules.make(completeOption(schedules, config['schedule']))(num(config, 'learningRate')),
-      )
-      let gradNorm = Number.NaN
-      const optimiser: GradientTransformation = {
-        ...inner0,
-        update: (grads, state, params) => {
-          gradNorm = item(primalOf(globalNorm(grads)))
-          return inner0.update(grads, state, params)
-        },
-      }
-      const guide = guideFor(config)
-      const initParams = spec.init === false ? undefined : startOf(config)
-      const runProgram = programFor(config)
-      const inner = sviAlgorithm(runProgram, undefined, {
-        ...(initParams === undefined ? {} : { initParams }),
-        guide: guide as Model,
-        elbo: watched,
-        optimiser,
-        tol: num(config, 'tol'),
-        patience: knob(config, 'patience', 3),
-        minSteps: knob(config, 'minSteps', 100),
-        window: knob(config, 'window', 50),
-        maxParam: knob(config, 'maxParam', 1e6),
-        blowUp: knob(config, 'blowUp', 100),
-        clipNorm: knob(config, 'clipNorm', 0),
-        warmup: knob(config, 'warmup', 0),
-        average: knob(config, 'average', 0),
-        restarts: knob(config, 'restarts', 0),
-        restartSteps: knob(config, 'restartSteps', 100),
-        restartPerturbation: knob(config, 'restartPerturbation', 0.5),
-      })
-      const alg = restorable(inner, foldIn(key, 0), {
-        to: inner.codec.to,
-        from: inner.codec.from,
-      })
-      const varianceEvery = num(config, 'varianceEvery')
-      const repeats = num(config, 'varianceRepeats')
-      return {
-        ...alg,
-        init: (k) => {
-          ensure()
-          return alg.init(k)
-        },
-        step: (s, ctx) => {
-          const next = alg.step(s, ctx as unknown as StepContext)
-          if (Number.isFinite(next.elbo)) {
-            ctx.log('svi/elbo', next.elbo)
-            ctx.log('svi/loss', -next.elbo)
-          }
-          if (Number.isFinite(surrogate) && ctx.wants('svi/surrogate')) ctx.log('svi/surrogate', surrogate)
-          if (Number.isFinite(next.smoothed)) ctx.log('svi/smoothed', next.smoothed)
-          if (Number.isFinite(gradNorm)) ctx.log('svi/gradNorm', gradNorm)
-          const r = s.restart
-          if (r !== null) ctx.log('svi/start', r.index < r.starts ? r.index : r.winner)
-          for (const [k, v] of Object.entries(last)) if (Number.isFinite(v)) ctx.log(`svi/diag/${k}`, v)
-          for (const [k, value] of Object.entries(toRecord(next.params))) {
-            const path = `svi/params/${k}` as const
-            if (ctx.wants(path)) ctx.log(path, value)
-          }
-          if (varianceEvery > 0 && ctx.wants('svi/gradVariance') && ctx.t % varianceEvery === 0) {
-            const g = guide
-            const params = toRecord(constrain(next.params))
-            const m = gradientMoments({
-              estimator: estimator,
-              model: runProgram,
-              guide: g as Model,
-              data: undefined,
-              params,
-              key: foldIn(ctx.key, 0x7a11),
-              repeats,
-              state: next.elboState,
-            })
-            ctx.log('svi/gradVariance', m.totalVariance)
-          }
-          return next
-        },
-      }
-    },
-  })
-  return observableMethod(method, variationalChannels)
+    variationalChannels,
+  )
+  return method
 }

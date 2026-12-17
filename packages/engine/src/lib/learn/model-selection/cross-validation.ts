@@ -30,7 +30,7 @@ import {
   withContract,
 } from '../../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from '../_shared.ts'
-import { type Estimator, type FitOptions, type Fitted, type LearnData, requireVerb } from '../estimator.ts'
+import { type Estimator, type FitOptions, type Fitted, type Hyper, type LearnData, requireVerb } from '../estimator.ts'
 import { type Scorer, type Scoring, scorersOf } from '../scoring.ts'
 import { encodeLabels, rowsOf, takeData, targetVector } from '../validation.ts'
 import { scoreRecordFromJson, scoreRecordToJson, scoresFromJson, scoresToJson } from './_state.ts'
@@ -105,13 +105,13 @@ export interface CrossValidateOptions extends FitOptions {
 }
 
 /** The result of {@link crossValidate}. */
-export interface CrossValidateResult {
+export interface CrossValidateResult<F extends Fitted = Fitted> {
   /** Test scores per scorer, one per fold. */
   readonly testScores: Readonly<Record<string, readonly number[]>>
   /** Training scores per scorer, when asked. */
   readonly trainScores?: Readonly<Record<string, readonly number[]>>
   /** The fitted estimator of each fold, when asked. */
-  readonly estimators?: readonly Fitted[]
+  readonly estimators?: readonly F[]
   /** The folds used. */
   readonly folds: readonly Fold[]
   /** Mean and standard deviation (population) of the test scores per scorer. */
@@ -119,10 +119,10 @@ export interface CrossValidateResult {
   readonly std: Readonly<Record<string, number>>
 }
 
-interface FoldOutcome {
+interface FoldOutcome<F extends Fitted = Fitted> {
   readonly test: Readonly<Record<string, number>>
   readonly train?: Readonly<Record<string, number>>
-  readonly fitted?: Fitted
+  readonly fitted?: F
 }
 
 function scoreAll(scorers: Readonly<Record<string, Scorer>>, fitted: Fitted, data: LearnData): Record<string, number> {
@@ -130,16 +130,16 @@ function scoreAll(scorers: Readonly<Record<string, Scorer>>, fitted: Fitted, dat
 }
 
 /** Fit on one fold and score it, as a one-step child run. */
-function runFold(
+function runFold<F extends Fitted>(
   ctx: { readonly key: Key; readonly run: RunHandle },
   index: number,
-  estimator: Estimator,
+  estimator: Estimator<Hyper, F>,
   data: LearnData,
   fold: Fold,
   scorers: Readonly<Record<string, Scorer>>,
   options: CrossValidateOptions,
-): FoldOutcome {
-  const foldAlgorithm: Algorithm<FoldOutcome | undefined> = {
+): FoldOutcome<F> {
+  const foldAlgorithm: Algorithm<FoldOutcome<F> | undefined> = {
     name: 'fold',
     config: { fold: index, train: fold.train.length, test: fold.test.length },
     schema: channels({
@@ -151,7 +151,7 @@ function runFold(
     step: (_, c) => {
       const train = takeData(data, fold.train)
       const test = takeData(data, fold.test)
-      let fitted: Fitted
+      let fitted: F
       try {
         fitted = estimator.fit(train, innerFitOptions(options, foldIn(c.key, 0), c.run))
       } catch (e) {
@@ -205,12 +205,12 @@ export interface CvState {
   readonly train: Readonly<Record<string, readonly number[]>>
 }
 
-interface CvRun {
+interface CvRun<F extends Fitted = Fitted> {
   readonly algorithm: Algorithm<CvState, CrossValidatePath>
   readonly folds: Fold[]
   readonly scorers: Readonly<Record<string, Scorer>>
   /** The fitted estimators of the folds so far, when `returnEstimator`. */
-  readonly kept: Fitted[]
+  readonly kept: F[]
 }
 
 // The paths a cross-validation writes: the contract's, with its two patterns filled in by the names of the scorers.
@@ -268,13 +268,17 @@ export const crossValidateChannels: ChannelTable<CrossValidateChannels> = {
   'cv/train/*': stepChannel(crossValidateContract['cv/train/*'].description, valueTypes.map(valueTypes.real())),
 }
 
-function crossValidateRun(estimator: Estimator, data: LearnData, options: CrossValidateOptions): CvRun {
+function crossValidateRun<F extends Fitted>(
+  estimator: Estimator<Hyper, F>,
+  data: LearnData,
+  options: CrossValidateOptions,
+): CvRun<F> {
   const splitter = checkCv(options.cv, estimator)
   const folds = splitIndices(splitter, splitInputOf(data, options.groups), foldIn(keyFor(options, 'crossValidate'), 0))
   const scorers = scorersOf(options.scoring)
   const names = Object.keys(scorers)
   const withTrain = options.returnTrainScore === true
-  const kept: Fitted[] = []
+  const kept: F[] = []
   const empty = (): Record<string, number[]> => Object.fromEntries(names.map((n) => [n, []]))
   const algorithm: Algorithm<CvState, CrossValidatePath> = {
     name: 'cross-validate',
@@ -350,10 +354,10 @@ function crossValidateRun(estimator: Estimator, data: LearnData, options: CrossV
  * @example
  * ```ts
  * import { crossValidateAlgorithm } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
- * const zero = defineEstimator({ name: 'zero', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
+ * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
  * const alg = crossValidateAlgorithm(zero, { x: [[0], [1], [2], [3]], y: [1, 1, 1, 1] }, { cv: 2, scoring: 'neg_mean_squared_error' })
  * runAlgorithm(alg, { maxSteps: 5 }).state.test.neg_mean_squared_error // => [-1, -1]
  * ```
@@ -380,21 +384,21 @@ export function crossValidateAlgorithm(
  * @example
  * ```ts
  * import { crossValidate } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full, mean, item } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
- *   { name: 'mean', kind: 'regressor', fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([x.shape[0]], p.m) }) },
+ *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([x.shape[0]], p.m) }) },
  *   {},
  * )
  * const r = crossValidate(meanModel, { x: [[0], [1], [2], [3]], y: [1, 1, 1, 1] }, { cv: 2, scoring: 'neg_mean_absolute_error' })
  * r.testScores.neg_mean_absolute_error // => [-0, -0]
  * ```
  */
-export function crossValidate(
-  estimator: Estimator,
+export function crossValidate<F extends Fitted = Fitted>(
+  estimator: Estimator<Hyper, F>,
   data: LearnData,
   options: CrossValidateOptions = {},
-): CrossValidateResult {
+): CrossValidateResult<F> {
   const { algorithm, folds, scorers, kept } = crossValidateRun(estimator, data, options)
   const { state } = runAlgorithm(algorithm, { ...runOptionsFor(options, 'crossValidate'), maxSteps: folds.length })
   const names = Object.keys(scorers)
@@ -421,9 +425,9 @@ export function crossValidate(
  * @example
  * ```ts
  * import { crossValScore } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
- * const zero = defineEstimator({ name: 'zero', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
+ * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
  * crossValScore(zero, { x: [[0], [1]], y: [1, 3] }, { cv: 2, scoring: 'neg_mean_squared_error' }) // => [-1, -9]
  * ```
  */
@@ -547,11 +551,11 @@ export const crossValPredictChannels: ChannelTable<CrossValPredictChannels> = {
  * @example
  * ```ts
  * import { crossValPredictAlgorithm } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full, item, mean } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
- *   { name: 'mean', kind: 'regressor', fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([x.shape[0]], p.m) }) },
+ *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([x.shape[0]], p.m) }) },
  *   {},
  * )
  * const alg = crossValPredictAlgorithm(meanModel, { x: [[0], [1], [2], [3]], y: [0, 2, 4, 6] }, { cv: 2 })
@@ -579,10 +583,10 @@ export function crossValPredictAlgorithm(
  * @example
  * ```ts
  * import { crossValPredict } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full, item, mean, toFlat } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
- *   { name: 'mean', kind: 'regressor', fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([x.shape[0]], p.m) }) },
+ *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([x.shape[0]], p.m) }) },
  *   {},
  * )
  * toFlat(crossValPredict(meanModel, { x: [[0], [1], [2], [3]], y: [0, 2, 4, 6] }, { cv: 2 })) // => [5, 5, 1, 1]
@@ -758,10 +762,10 @@ function learningCurveRun(
  * @example
  * ```ts
  * import { learningCurveAlgorithm } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
- * const zero = defineEstimator({ name: 'zero', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
+ * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
  * const data = { x: [[0], [1], [2], [3], [4], [5]], y: [0, 0, 0, 0, 0, 0] }
  * runAlgorithm(learningCurveAlgorithm(zero, data, { cv: 3, trainSizes: [0.5, 1] }), { maxSteps: 10 }).state.done // => 6
  * ```
@@ -786,9 +790,9 @@ export function learningCurveAlgorithm(
  * @example
  * ```ts
  * import { learningCurve } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
- * const zero = defineEstimator({ name: 'zero', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
+ * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
  * const x = [[0], [1], [2], [3], [4], [5]]
  * learningCurve(zero, { x, y: [0, 0, 0, 0, 0, 0] }, { cv: 3, trainSizes: [0.5, 1], scoring: 'neg_mean_squared_error' }).values // => [2, 4]
  * ```
@@ -844,9 +848,9 @@ export interface ValidationCurveOptions extends FitOptions {
  * @example
  * ```ts
  * import { validationCurve } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
- * const constant = defineEstimator({ name: 'c', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
+ * const constant = defineEstimator({ name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
  * validationCurve(constant, { x: [[0], [1]], y: [1, 1] }, 'c', [0, 1], { cv: 2, scoring: 'neg_mean_absolute_error' }).testScores // => [[-1, -1], [-0, -0]]
  * ```
  */
@@ -1027,10 +1031,10 @@ function permutationTestRun(
  * @example
  * ```ts
  * import { permutationTestAlgorithm } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
- * const zero = defineEstimator({ name: 'zero', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
+ * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
  * const alg = permutationTestAlgorithm(zero, { x: [[0], [1], [2], [3]], y: [1, 2, 3, 4] }, { cv: 2, nPermutations: 5 })
  * runAlgorithm(alg, { maxSteps: 10 }).state.scores.length // => 5
  * ```
@@ -1055,9 +1059,9 @@ export function permutationTestAlgorithm(
  * @example
  * ```ts
  * import { permutationTestScore } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
- * const zero = defineEstimator({ name: 'zero', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
+ * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
  * const r = permutationTestScore(zero, { x: [[0], [1], [2], [3]], y: [1, 2, 3, 4] }, { cv: 2, nPermutations: 9, scoring: 'neg_mean_absolute_error' })
  * r.pValue // => 1
  * ```

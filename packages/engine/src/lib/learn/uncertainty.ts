@@ -27,6 +27,7 @@ import {
   type Estimator,
   type FitOptions,
   type Fitted,
+  type Hyper,
   type LearnData,
   requireVerb,
   revive,
@@ -313,10 +314,10 @@ export const deepEnsembleChannels: ChannelTable<DeepEnsembleChannels> = {
  * @example
  * ```ts
  * import { deepEnsembleAlgorithm } from 'omai-engine/learn'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const mean = defineEstimator(
- *   { name: 'mean', kind: 'regressor', fit: (d) => ({ m: d.y.reduce((a, b) => a + b, 0) / d.y.length }), methods: (p) => ({ predict: (x) => x.map(() => p.m) }) },
+ *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: d.y.reduce((a, b) => a + b, 0) / d.y.length }), methods: (p) => ({ predict: (x) => x.map(() => p.m) }) },
  *   {},
  * )
  * runAlgorithm(deepEnsembleAlgorithm(mean, { x: [[0], [1]], y: [1, 3] }, { members: 3 }), { maxSteps: 3 }).state.members.length // => 3
@@ -367,8 +368,8 @@ export function deepEnsembleAlgorithm(
 const mean1 = (xs: readonly number[]): number => (xs.length === 0 ? 0 : xs.reduce((a, b) => a + b, 0) / xs.length)
 
 /** A fitted deep ensemble: the members and the mixture predictive. */
-export interface DeepEnsemble {
-  readonly members: readonly Fitted[]
+export interface DeepEnsemble<F extends Fitted = Fitted> {
+  readonly members: readonly F[]
   /** The uncertainty decomposition of the members' predictions at new inputs. */
   readonly predict: (x: TensorLike, options?: DeepEnsemblePredictOptions) => UncertaintySummary
 }
@@ -384,16 +385,20 @@ export interface DeepEnsemble {
  * @example
  * ```ts
  * import { deepEnsemble } from 'omai-engine/learn'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { toFlat } from 'omai-engine/tensor'
  * const mean = defineEstimator(
- *   { name: 'mean', kind: 'regressor', fit: (d) => ({ m: d.y.reduce((a, b) => a + b, 0) / d.y.length }), methods: (p) => ({ predict: (x) => x.map(() => p.m) }) },
+ *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: d.y.reduce((a, b) => a + b, 0) / d.y.length }), methods: (p) => ({ predict: (x) => x.map(() => p.m) }) },
  *   {},
  * )
  * toFlat(deepEnsemble(mean, { x: [[0], [1]], y: [1, 3] }, { members: 2 }).predict([[5]]).mean) // => [2]
  * ```
  */
-export function deepEnsemble(estimator: Estimator, data: LearnData, options: DeepEnsembleOptions = {}): DeepEnsemble {
+export function deepEnsemble<F extends Fitted = Fitted>(
+  estimator: Estimator<Hyper, F>,
+  data: LearnData,
+  options: DeepEnsembleOptions = {},
+): DeepEnsemble<F> {
   const alg = deepEnsembleAlgorithm(estimator, data, options)
   const { state } = runAlgorithm(alg, {
     ...runOptionsFor(options, 'deepEnsemble'),

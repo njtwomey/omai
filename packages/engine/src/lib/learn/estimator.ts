@@ -1,11 +1,12 @@
 /**
  * The estimator protocol every learner in the library follows, scikit-learn's ideas in functional form: an `Estimator`
- * has hyperparameters and an optional tuning space, and `fit` returns a new `Fitted` value whose parameters are plain
- * JSON and whose verbs (`predict`, `transform`, `predictProba` and so on) are closures over them. `defineEstimator`,
- * cloning, capability guards, serialisation and revival, and the `EstimatorClass` wrapper for `new X().fit(x,
- * y).predict(x)` code.
+ * has hyperparameters and an optional tuning space, `fit` returns a new `Fitted` value whose parameters are plain JSON
+ * and whose verbs (`predict`, `transform`, `predictProba` and so on) are closures over them, and `channels` lists what
+ * it can report, switched on by `withObservables`. Every estimator has both: the bases that make one
+ * (`learn/bases`) require a channel table. Here also cloning, capability guards, serialisation and revival, and the
+ * `EstimatorClass` wrapper for `new X().fit(x, y).predict(x)` code.
  *
- * @index structure The estimator protocol: hyperparameters, fitted values with verbs, cloning, serialisation.
+ * @index structure The estimator protocol: hyperparameters, fitted values with verbs, channels, serialisation.
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
@@ -15,7 +16,7 @@ import { accuracyScore, r2Score } from '../metrics/index.ts'
 import type { Key } from '../random/index.ts'
 import type { Space } from '../space/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
-import type { RunHandle, Subscription, TracePolicy, Tracer } from '../trace/index.ts'
+import type { ChannelInfo, RunHandle, Subscription, TracePolicy, Tracer } from '../trace/index.ts'
 
 /** Hyperparameters: an object of plain values, nested estimators or functions, by name. */
 export type Hyper = object
@@ -102,10 +103,47 @@ export interface Fitted<P extends Json = Json> extends Verbs, FittedFacts {
   readonly params: P
 }
 
+/** What an estimator can report, by phase and name, whichever estimator it is. */
+export interface AnyChannels {
+  /** What a fit can report. */
+  readonly fit: Readonly<Record<string, ChannelInfo>>
+  /** What a query can report. */
+  readonly predict: Readonly<Record<string, ChannelInfo>>
+}
+
+/**
+ * A choice of channels for an estimator whose names are not known where it is used: `'all'` of a phase, or choices by
+ * name. An estimator of a known type checks the names; here they cannot be.
+ */
+export interface AnyChannelChoice {
+  readonly fit?: 'all' | object
+  readonly predict?: 'all' | object
+}
+
+/**
+ * What fitting an estimator gives, as its own type has it: for an estimator with channels, a fitted model whose tape
+ * reads with their names and types. A wrapper that hands back a model it fitted uses it.
+ */
+export type FittedOf<E extends Estimator> = ReturnType<E['fit']>
+
+/**
+ * The models a composite fitted, by name, each as its estimator fits it, from the list of `[name, estimator, ...]`
+ * entries it was given. An entry without an estimator (a passthrough, a resampler) has none. A list whose length is not
+ * known to the compiler gives a record of any fitted model.
+ */
+export type FittedByName<S extends readonly (readonly [string, unknown, ...unknown[]])[]> = number extends S['length']
+  ? Readonly<Record<string, Fitted>>
+  : {
+      readonly [E in S[number] as Extract<E[1], Estimator> extends never ? never : E[0]]: FittedOf<
+        Extract<E[1], Estimator>
+      >
+    }
+
 /**
  * The estimator contract (section 3.7): a name, the hyperparameters it was made with, an optional `hyperSpace` for
  * tuning, `fit` returning a new {@link Fitted} value (never mutating), `revive` rebuilding a fitted value from its
- * parameters, and `with` returning a copy with some hyperparameters changed.
+ * parameters, `with` returning a copy with some hyperparameters changed, and the observable surface: `channels`, what
+ * it can report, and `withObservables`, which switches some on.
  */
 export interface Estimator<H extends Hyper = Hyper, F extends Fitted = Fitted> {
   readonly name: string
@@ -115,6 +153,10 @@ export interface Estimator<H extends Hyper = Hyper, F extends Fitted = Fitted> {
   fit(data: LearnData, options?: FitOptions): F
   revive(params: Json): F
   with(changes: Readonly<Record<string, unknown>>): Estimator<H, F>
+  /** What it can report, by phase and name. A model with nothing between its input and its answer lists nothing. */
+  readonly channels: AnyChannels
+  /** The same estimator with these channels switched on and every other off: a new model. */
+  withObservables(choices: AnyChannelChoice): Estimator<H, Fitted>
   /**
    * Fit and return the transform of the training data, when that differs from `fit(data).transform(data.x)` (a
    * cross-fitted target encoding); pipelines call it for intermediate steps.
@@ -125,7 +167,10 @@ export interface Estimator<H extends Hyper = Hyper, F extends Fitted = Fitted> {
   ) => { readonly fitted: F; readonly transformed: Tensor }
 }
 
-/** How to build an estimator: {@link defineEstimator} turns a spec and hyperparameters into an {@link Estimator}. */
+/**
+ * How to build an estimator: a base (`defineEstimator`, with the channels declared) turns a spec and hyperparameters
+ * into an {@link Estimator}.
+ */
 export interface EstimatorSpec<H extends Hyper, P extends Json, V extends Verbs & FittedFacts> {
   readonly name: string
   readonly kind: EstimatorKind
@@ -155,7 +200,7 @@ function defaultScore(kind: EstimatorKind, verbs: Verbs): ((data: LearnData) => 
 
 /**
  * The verbs with the default `score` of the kind added when they lack one (accuracy for classifiers, R^2 for
- * regressors): what `defineEstimator` does for its fitted values, for estimators that build their verbs themselves.
+ * regressors): what the bases do for their fitted values, for estimators that build their verbs themselves.
  *
  * @param kind - The estimator's kind.
  * @param verbs - The verbs (and facts) of a fitted value.
@@ -199,66 +244,6 @@ export function requireTargets(data: LearnData, who: string): TensorLike {
 }
 
 /**
- * Build an estimator from a spec and hyperparameters. The fitted value gets the default `score` of its kind when the
- * spec gives none, and `with` re-applies the spec to changed hyperparameters, so every estimator made this way can be
- * cloned, tuned, cross-validated and serialised.
- *
- * @param spec - Name, kind, hyperparameter space, `fit` and `methods`.
- * @param hyper - The hyperparameters.
- * @returns The estimator.
- * @concept estimator-protocol
- * @index function Build an estimator from a spec and hyperparameters.
- * @example
- * ```ts
- * import { defineEstimator } from 'omai-engine/learn'
- * import { full, mean, item, toFlat } from 'omai-engine/tensor'
- * const meanRegressor = defineEstimator(
- *   {
- *     name: 'mean',
- *     kind: 'regressor',
- *     fit: (data) => ({ mean: item(mean(data.y)) }),
- *     methods: (p) => ({ predict: (x) => full([x.length], p.mean) }),
- *   },
- *   {},
- * )
- * const fitted = meanRegressor.fit({ x: [[0], [1]], y: [1, 3] })
- * fitted.params // => { mean: 2 }
- * toFlat(fitted.predict([[5]])) // => [2]
- * meanRegressor.revive({ mean: 4 }).params // => { mean: 4 }
- * ```
- */
-export function defineEstimator<H extends Hyper, P extends Json, V extends Verbs & FittedFacts>(
-  spec: EstimatorSpec<H, P, V>,
-  hyper: H,
-): Estimator<H, Fitted<P> & V> {
-  const build = (params: P): Fitted<P> & V => {
-    const verbs = spec.methods(params, hyper)
-    const score = verbs.score ?? defaultScore(spec.kind, verbs)
-    return { ...verbs, ...(score === undefined ? {} : { score }), estimator: spec.name, kind: spec.kind, params }
-  }
-  const space = spec.hyperSpace?.(hyper)
-  const fit = (data: LearnData, options: FitOptions = {}): Fitted<P> & V => build(spec.fit(data, hyper, options))
-  const crossFit = spec.fitTransform
-  return {
-    name: spec.name,
-    kind: spec.kind,
-    hyper,
-    ...(space === undefined ? {} : { hyperSpace: space }),
-    ...(crossFit === undefined
-      ? {}
-      : {
-          fitTransform: (data: LearnData, options?: FitOptions) => {
-            const fitted = fit(data, options)
-            return { fitted, transformed: crossFit(fitted, data) }
-          },
-        }),
-    fit,
-    revive: (params) => build(params as P),
-    with: (changes) => defineEstimator(spec, spec.update?.(hyper, changes) ?? ({ ...hyper, ...changes } as H)),
-  }
-}
-
-/**
  * A copy of an estimator with some hyperparameters changed (sklearn's `clone` plus `set_params`): the original is
  * untouched, and nothing fitted is carried over.
  *
@@ -273,11 +258,9 @@ export function defineEstimator<H extends Hyper, P extends Json, V extends Verbs
  * cloneEstimator(standardScaler(), { withMean: false }).hyper.withMean // => false
  * ```
  */
-export function cloneEstimator<H extends Hyper, F extends Fitted>(
-  estimator: Estimator<H, F>,
-  changes: Readonly<Record<string, unknown>> = {},
-): Estimator<H, F> {
-  return estimator.with(changes)
+export function cloneEstimator<E extends Estimator>(estimator: E, changes: Readonly<Record<string, unknown>> = {}): E {
+  // `with` gives the same estimator with other hyperparameters, its channels with it.
+  return estimator.with(changes) as E
 }
 
 /**
@@ -300,7 +283,9 @@ export function isEstimator(x: unknown): x is Estimator {
     typeof e.name === 'string' &&
     typeof e.fit === 'function' &&
     typeof e.revive === 'function' &&
-    typeof e.with === 'function'
+    typeof e.with === 'function' &&
+    typeof e.withObservables === 'function' &&
+    typeof e.channels === 'object'
   )
 }
 

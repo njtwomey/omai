@@ -18,7 +18,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   type RealSteps,
   type RunStatus,
   type StepContext,
@@ -183,58 +182,61 @@ export function emMethod(
     )
   })
   const ensure = guard(options.name ?? 'em', model, check)
-  const method = defineInferenceMethod<EmRunState, Config, EmPath, ModelAnalysis>({
-    name: options.name ?? 'em',
-    family: 'variational',
-    description: 'expectation maximisation with exact E-steps, one iteration per step',
-    config: emKnobs,
-    check,
-    posterior,
-    defaults: { 'em/objective': Log() },
-    contract: (config): Contract<EmRunState, EmPath> =>
-      defineContract({
-        ...channelSources(emChannels, {
-          'em/objective': { quantity: 'objective' },
-          'em/change': { quantity: 'change' },
-          'em/estimate/*': { role: 'param' },
+  const method = defineInferenceMethod<EmRunState, Config, EmChannels, EmPath, ModelAnalysis>(
+    {
+      name: options.name ?? 'em',
+      family: 'variational',
+      description: 'expectation maximisation with exact E-steps, one iteration per step',
+      config: emKnobs,
+      check,
+      posterior,
+      defaults: { 'em/objective': Log() },
+      contract: (config): Contract<EmRunState, EmPath> =>
+        defineContract({
+          ...channelSources(emChannels, {
+            'em/objective': { quantity: 'objective' },
+            'em/change': { quantity: 'change' },
+            'em/estimate/*': { role: 'param' },
+          }),
+          'em/snapshot': derived<EmRunState>({
+            cost: 'dear',
+            description: 'the estimates and E-step marginals as JSON',
+            compute: (s) => posteriorJson(posterior(s, config)),
+          }),
         }),
-        'em/snapshot': derived<EmRunState>({
-          cost: 'dear',
-          description: 'the estimates and E-step marginals as JSON',
-          compute: (s) => posteriorJson(posterior(s, config)),
-        }),
-      }),
-    make: (config, key): Algorithm<EmRunState, EmPath> => {
-      const base = restorable(partsFor(config).algorithm, foldIn(key, 0))
-      return {
-        name: 'probprog/em-method',
-        config: base.config,
-        init: (k) => {
-          ensure()
-          return { iteration: 0, em: base.init(k) }
-        },
-        step: (s, ctx) => {
-          const em = base.step(s.em, ctx as unknown as StepContext)
-          const iteration = s.iteration + 1
-          if (Number.isFinite(em.objective)) ctx.log('em/objective', em.objective)
-          const change = Math.abs(em.objective - em.previous) / Math.max(1, Math.abs(em.objective))
-          if (Number.isFinite(change)) ctx.log('em/change', change)
-          ctx.log('em/iteration', iteration)
-          for (const [name, value] of Object.entries(em.values)) {
-            const path = `em/estimate/${name}` as const
-            if (ctx.wants(path)) ctx.log(path, primalOf(value as Value))
-          }
-          return { iteration, em }
-        },
-        done: (s, t) => base.done?.(s.em, t),
-        reason: (s, t, status) => base.reason?.(s.em, t, status),
-        serialise: (s) => ({ iteration: s.iteration, em: base.serialise?.(s.em) ?? null }),
-        deserialise: (j) => {
-          const o = j as unknown as { iteration: number; em: never }
-          return { iteration: o.iteration, em: base.deserialise?.(o.em) as EmState }
-        },
-      }
+      make: (config, key): Algorithm<EmRunState, EmPath> => {
+        const base = restorable(partsFor(config).algorithm, foldIn(key, 0))
+        return {
+          name: 'probprog/em-method',
+          config: base.config,
+          init: (k) => {
+            ensure()
+            return { iteration: 0, em: base.init(k) }
+          },
+          step: (s, ctx) => {
+            const em = base.step(s.em, ctx as unknown as StepContext)
+            const iteration = s.iteration + 1
+            if (Number.isFinite(em.objective)) ctx.log('em/objective', em.objective)
+            const change = Math.abs(em.objective - em.previous) / Math.max(1, Math.abs(em.objective))
+            if (Number.isFinite(change)) ctx.log('em/change', change)
+            ctx.log('em/iteration', iteration)
+            for (const [name, value] of Object.entries(em.values)) {
+              const path = `em/estimate/${name}` as const
+              if (ctx.wants(path)) ctx.log(path, primalOf(value as Value))
+            }
+            return { iteration, em }
+          },
+          done: (s, t) => base.done?.(s.em, t),
+          reason: (s, t, status) => base.reason?.(s.em, t, status),
+          serialise: (s) => ({ iteration: s.iteration, em: base.serialise?.(s.em) ?? null }),
+          deserialise: (j) => {
+            const o = j as unknown as { iteration: number; em: never }
+            return { iteration: o.iteration, em: base.deserialise?.(o.em) as EmState }
+          },
+        }
+      },
     },
-  })
-  return observableMethod(method, emChannels)
+    emChannels,
+  )
+  return method
 }

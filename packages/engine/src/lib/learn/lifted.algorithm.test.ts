@@ -3,6 +3,7 @@ import { gaussianNB } from '../../testing/learn.ts'
 import { full, item, mean } from '../tensor/index.ts'
 import { policies, recorder, runAlgorithm } from '../trace/index.ts'
 import { streamUncertainties } from './active-learning-options.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
 import {
   adaptiveConformalAlgorithm,
   adaptiveConformalInference,
@@ -11,7 +12,6 @@ import {
   crossConformalRegressor,
 } from './conformal.ts'
 import { scoreMemories } from './conformal-options.ts'
-import { defineEstimator } from './estimator.ts'
 import { streamActiveLearning, streamActiveLearningAlgorithm } from './stream-active-learning.ts'
 import { rowsOf } from './validation.ts'
 
@@ -157,6 +157,7 @@ describe('crossConformalAlgorithm', () => {
     {
       name: 'mean',
       kind: 'regressor',
+      channels: NOTHING_TO_OBSERVE,
       fit: (d) => ({ m: item(mean(d.y as never)) }),
       methods: (p) => ({ predict: (x) => full([rowsOf(x)], p.m) }),
     },

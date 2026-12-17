@@ -7,6 +7,8 @@
 import { meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import {
   type Estimator,
+  type Fitted,
+  type Hyper,
   type LearnData,
   makeScorer,
   type ResponseMethod,
@@ -23,7 +25,9 @@ import { type ObjectiveOptions, objectiveBase, type StudyObjective, type TrialCo
 import type { StudyDirection } from './study.ts'
 
 /** An estimator to re-create with each configuration (`estimator.with(params)`), or a function making one. */
-export type EstimatorSource = Estimator | ((params: SpaceValue) => Estimator)
+export type EstimatorSource<F extends Fitted = Fitted> =
+  | Estimator<Hyper, F>
+  | ((params: SpaceValue) => Estimator<Hyper, F>)
 
 /**
  * The estimator for a configuration: `estimator.with(params)` (scikit-learn's `clone(est).set_params(**params)`), or
@@ -41,7 +45,10 @@ export type EstimatorSource = Estimator | ((params: SpaceValue) => Estimator)
  * estimatorFor(standardScaler(), { withMean: false }).hyper // => { withMean: false, withStd: true }
  * ```
  */
-export function estimatorFor(source: EstimatorSource, params: SpaceValue): Estimator {
+export function estimatorFor<F extends Fitted = Fitted>(
+  source: EstimatorSource<F>,
+  params: SpaceValue,
+): Estimator<Hyper, F> {
   if (typeof source === 'function') return source(params)
   if (typeof params !== 'object' || params === null || Array.isArray(params))
     throw new OmaiError('value', `${source.name}: a configuration of an estimator is a record of hyperparameters`)
@@ -125,12 +132,12 @@ function fitAndScore(
  * @example
  * ```ts
  * import { estimatorObjective, tune, gridSampler } from 'omai-engine/tune'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { dict, choice } from 'omai-engine/space'
  * import { asTensor, full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
- *   { name: 'constant', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
+ *   { name: 'constant', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
  *   { c: 0 },
  * )
  * const objective = estimatorObjective(constant, { x: [[0], [1], [2], [3]], y: [2, 2, 2, 2] }, { metric: meanSquaredError, cv: 2 })
@@ -184,10 +191,10 @@ export function estimatorObjective(
  * @example
  * ```ts
  * import { holdoutObjective } from 'omai-engine/tune'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { asTensor, full } from 'omai-engine/tensor'
- * const zero = defineEstimator({ name: 'zero', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], 0) }) }, {})
+ * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], 0) }) }, {})
  * holdoutObjective(zero, { x: [[0], [1]], y: [0, 1] }, { x: [[0], [1]], y: [1, 1] }, { metric: meanSquaredError }).directions // => ['minimize']
  * ```
  */

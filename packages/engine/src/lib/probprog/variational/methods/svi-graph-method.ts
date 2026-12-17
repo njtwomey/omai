@@ -32,7 +32,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   type RealSteps,
   type StepContext,
   stepChannels,
@@ -257,104 +256,108 @@ export function graphSviMethod(
       status: tol > 0 && state.change < tol ? 'converged' : 'completed',
     })
   }
-  const method = defineInferenceMethod<StochasticVmpState, Config, SviGraphPath, ModelAnalysis>({
-    name,
-    family: 'variational',
-    description:
-      'stochastic natural-gradient VI over a spec factor graph: exact local messages on a minibatch, global steps by a Robbins-Monro rate',
-    config: dict({
-      plate: choice(['auto', ...dims], {
-        default: 'auto',
-        label: 'plate',
-        description:
-          'the dimension whose indices are the rows of a minibatch (auto: the first dimension of the largest observed site)',
-      }),
-      start: choice(['random', 'flat'], {
-        default: 'random',
-        label: 'start',
-        description:
-          'random: independent normal log weights as the first responsibilities of the discrete local variables (breaks the symmetry of a mixture or a topic model; no effect without them); flat: every component alike',
-      }),
-      batch: int(0, 1_000_000, {
-        default: 0,
-        label: 'minibatch',
-        description: 'rows per step (0: all of them, which is batch variational message passing at the scheduled rate)',
-      }),
-      tau: real(0.01, 10_000, {
-        log: true,
-        default: 1,
-        label: 'delay',
-        description: 'added to the step before the power of the rate (1: the first rate is one)',
-      }),
-      kappa: real(0, 1, {
-        default: 0.7,
-        label: 'forgetting',
-        description: 'the exponent of the Robbins-Monro rate (0.5 to 1 for convergence)',
-      }),
-      schedule: choice(['robbins-monro', 'constant', 'unit'], {
-        default: 'robbins-monro',
-        label: 'rate schedule',
-        description:
-          '(t + delay)^-forgetting, a constant 1 / delay, or one (a step moves to the minibatch target: CAVI on the whole data)',
-      }),
-      localSweeps: int(1, 100, {
-        default: 5,
-        label: 'local sweeps',
-        description:
-          'sweeps of the local messages of the rows of the batch per step (one is exact for rows whose variables do not interact)',
-      }),
-      elboEvery: int(0, 1_000_000, {
-        default: 10,
-        label: 'bound every',
-        description: 'evaluate the full-data bound (a local pass over every row) every this many steps (0: never)',
-      }),
-      tol: real(0, 1, {
-        default: 0,
-        label: 'tolerance',
-        description:
-          'stop when no global belief moves more than this in a step (0: never; meaningful with the whole data as the batch)',
-      }),
-    }),
-    check,
-    posterior,
-    defaults: { 'svi/elbo': Log(), 'svi/globalChange': Log() },
-    contract: (config): Contract<StochasticVmpState, SviGraphPath> =>
-      defineContract({
-        ...channelSources(graphChannels, {
-          'svi/elbo': { quantity: 'objective' },
-          'svi/rate': { quantity: 'step' },
-          'svi/globalChange': { quantity: 'change' },
+  const method = defineInferenceMethod<StochasticVmpState, Config, SviGraphChannels, SviGraphPath, ModelAnalysis>(
+    {
+      name,
+      family: 'variational',
+      description:
+        'stochastic natural-gradient VI over a spec factor graph: exact local messages on a minibatch, global steps by a Robbins-Monro rate',
+      config: dict({
+        plate: choice(['auto', ...dims], {
+          default: 'auto',
+          label: 'plate',
+          description:
+            'the dimension whose indices are the rows of a minibatch (auto: the first dimension of the largest observed site)',
         }),
-        'svi/snapshot': derived<StochasticVmpState>({
-          cost: 'dear',
-          description: 'the variational posterior of the state as JSON',
-          compute: (s) => posteriorJson(posterior(s, config)),
+        start: choice(['random', 'flat'], {
+          default: 'random',
+          label: 'start',
+          description:
+            'random: independent normal log weights as the first responsibilities of the discrete local variables (breaks the symmetry of a mixture or a topic model; no effect without them); flat: every component alike',
+        }),
+        batch: int(0, 1_000_000, {
+          default: 0,
+          label: 'minibatch',
+          description:
+            'rows per step (0: all of them, which is batch variational message passing at the scheduled rate)',
+        }),
+        tau: real(0.01, 10_000, {
+          log: true,
+          default: 1,
+          label: 'delay',
+          description: 'added to the step before the power of the rate (1: the first rate is one)',
+        }),
+        kappa: real(0, 1, {
+          default: 0.7,
+          label: 'forgetting',
+          description: 'the exponent of the Robbins-Monro rate (0.5 to 1 for convergence)',
+        }),
+        schedule: choice(['robbins-monro', 'constant', 'unit'], {
+          default: 'robbins-monro',
+          label: 'rate schedule',
+          description:
+            '(t + delay)^-forgetting, a constant 1 / delay, or one (a step moves to the minibatch target: CAVI on the whole data)',
+        }),
+        localSweeps: int(1, 100, {
+          default: 5,
+          label: 'local sweeps',
+          description:
+            'sweeps of the local messages of the rows of the batch per step (one is exact for rows whose variables do not interact)',
+        }),
+        elboEvery: int(0, 1_000_000, {
+          default: 10,
+          label: 'bound every',
+          description: 'evaluate the full-data bound (a local pass over every row) every this many steps (0: never)',
+        }),
+        tol: real(0, 1, {
+          default: 0,
+          label: 'tolerance',
+          description:
+            'stop when no global belief moves more than this in a step (0: never; meaningful with the whole data as the batch)',
         }),
       }),
-    make: (config, key) => {
-      ensure()
-      const s = structureFor(config)
-      // Widened: the wrapper logs paths of its own beside the engine's.
-      const inner: Algorithm<StochasticVmpState> = stochasticVmpAlgorithm(
-        prepared?.graph as CompiledGraph,
-        optionsOf(config, s, key),
-      )
-      const alg: Algorithm<StochasticVmpState, SviGraphPath> = {
-        ...inner,
-        init: () => inner.init(foldIn(key, 0)),
-        step: (state: StochasticVmpState, ctx: StepContext<SviGraphPath>) => {
-          const next = inner.step(state, ctx as never)
-          if (Number.isFinite(next.elbo) && next.elbo !== state.elbo) {
-            ctx.log('svi/elbo', next.elbo)
-            ctx.log('svi/loss', -next.elbo)
-          }
-          if (Number.isFinite(next.rate)) ctx.log('svi/rate', next.rate)
-          if (Number.isFinite(next.change)) ctx.log('svi/globalChange', next.change)
-          return next
-        },
-      }
-      return alg
+      check,
+      posterior,
+      defaults: { 'svi/elbo': Log(), 'svi/globalChange': Log() },
+      contract: (config): Contract<StochasticVmpState, SviGraphPath> =>
+        defineContract({
+          ...channelSources(graphChannels, {
+            'svi/elbo': { quantity: 'objective' },
+            'svi/rate': { quantity: 'step' },
+            'svi/globalChange': { quantity: 'change' },
+          }),
+          'svi/snapshot': derived<StochasticVmpState>({
+            cost: 'dear',
+            description: 'the variational posterior of the state as JSON',
+            compute: (s) => posteriorJson(posterior(s, config)),
+          }),
+        }),
+      make: (config, key) => {
+        ensure()
+        const s = structureFor(config)
+        // Widened: the wrapper logs paths of its own beside the engine's.
+        const inner: Algorithm<StochasticVmpState> = stochasticVmpAlgorithm(
+          prepared?.graph as CompiledGraph,
+          optionsOf(config, s, key),
+        )
+        const alg: Algorithm<StochasticVmpState, SviGraphPath> = {
+          ...inner,
+          init: () => inner.init(foldIn(key, 0)),
+          step: (state: StochasticVmpState, ctx: StepContext<SviGraphPath>) => {
+            const next = inner.step(state, ctx as never)
+            if (Number.isFinite(next.elbo) && next.elbo !== state.elbo) {
+              ctx.log('svi/elbo', next.elbo)
+              ctx.log('svi/loss', -next.elbo)
+            }
+            if (Number.isFinite(next.rate)) ctx.log('svi/rate', next.rate)
+            if (Number.isFinite(next.change)) ctx.log('svi/globalChange', next.change)
+            return next
+          },
+        }
+        return alg
+      },
     },
-  })
-  return observableMethod(method, graphChannels)
+    graphChannels,
+  )
+  return method
 }

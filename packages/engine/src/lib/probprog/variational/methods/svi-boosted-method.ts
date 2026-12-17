@@ -19,7 +19,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   type RealSteps,
   stepChannels,
 } from '../../../trace/index.ts'
@@ -116,89 +115,92 @@ export function boostedSviMethod(
       },
     )
   }
-  const method = defineInferenceMethod<BoostedState, Config, BoostedPath, ModelAnalysis>({
-    name,
-    family: 'variational',
-    description: 'boosted variational inference: a mixture of Gaussians grown one fitted component at a time',
-    config: dict({
-      components: int(1, 32, { default: 3, label: 'components', description: 'Gaussians in the mixture at the end' }),
-      stepSchedule: choice(['learned', 'frankWolfe', 'constant'], {
-        default: 'learned',
-        label: 'weight of a new component',
-        description:
-          'learned with the component by the loop, the Frank-Wolfe step 2 / (t + 2) for the t-th component counted from zero, or the constant `weight`',
-      }),
-      weight: real(0.01, 0.99, {
-        default: 0.5,
-        label: 'constant weight',
-        description: 'the weight of every component after the first under the constant schedule',
-      }),
-      inner: int(1, 1_000_000, {
-        default: 400,
-        label: 'inner steps',
-        description: 'steps of the SVI loop per component',
-      }),
-      numParticles: int(1, 256, {
-        default: 2,
-        label: 'particles',
-        description: 'draws of the guide per ELBO estimate',
-      }),
-      learningRate: real(1e-5, 1, { log: true, default: 0.05, label: 'learning rate' }),
-      candidates: int(3, 4096, {
-        default: 64,
-        label: 'start candidates',
-        description: 'points among which a new component starts, by what the mixture so far leaves unexplained',
-      }),
-      elboDraws: int(2, 100_000, {
-        default: 400,
-        label: 'ELBO draws',
-        description: 'draws of the guide that estimate the ELBO of the mixture after each component',
-      }),
-    }),
-    check,
-    posterior,
-    defaults: { 'boost/elbo': Log(), 'boost/weight': Log() },
-    contract: (): Contract<BoostedState, BoostedPath> =>
-      defineContract({
-        ...channelSources(boostedChannels, { 'boost/elbo': { quantity: 'objective' } }),
-        'boost/snapshot': derived<BoostedState>({
-          cost: 'dear',
-          description: 'the mixture so far as JSON: means, sds, quantiles',
-          compute: (s) => posteriorJson(posterior(s)),
+  const method = defineInferenceMethod<BoostedState, Config, BoostedChannels, BoostedPath, ModelAnalysis>(
+    {
+      name,
+      family: 'variational',
+      description: 'boosted variational inference: a mixture of Gaussians grown one fitted component at a time',
+      config: dict({
+        components: int(1, 32, { default: 3, label: 'components', description: 'Gaussians in the mixture at the end' }),
+        stepSchedule: choice(['learned', 'frankWolfe', 'constant'], {
+          default: 'learned',
+          label: 'weight of a new component',
+          description:
+            'learned with the component by the loop, the Frank-Wolfe step 2 / (t + 2) for the t-th component counted from zero, or the constant `weight`',
+        }),
+        weight: real(0.01, 0.99, {
+          default: 0.5,
+          label: 'constant weight',
+          description: 'the weight of every component after the first under the constant schedule',
+        }),
+        inner: int(1, 1_000_000, {
+          default: 400,
+          label: 'inner steps',
+          description: 'steps of the SVI loop per component',
+        }),
+        numParticles: int(1, 256, {
+          default: 2,
+          label: 'particles',
+          description: 'draws of the guide per ELBO estimate',
+        }),
+        learningRate: real(1e-5, 1, { log: true, default: 0.05, label: 'learning rate' }),
+        candidates: int(3, 4096, {
+          default: 64,
+          label: 'start candidates',
+          description: 'points among which a new component starts, by what the mixture so far leaves unexplained',
+        }),
+        elboDraws: int(2, 100_000, {
+          default: 400,
+          label: 'ELBO draws',
+          description: 'draws of the guide that estimate the ELBO of the mixture after each component',
         }),
       }),
-    make: (config, key) => {
-      // The engine writes its own names beside the method’s paths: the method takes it with its names left open.
-      const alg: Algorithm<BoostedState> = restorable(
-        boostedAlgorithm(program, {
-          components: num(config, 'components'),
-          stepSchedule: pick(config, 'stepSchedule') as BoostStepSchedule,
-          weight: num(config, 'weight'),
-          inner: num(config, 'inner'),
-          numParticles: num(config, 'numParticles'),
-          learningRate: num(config, 'learningRate'),
-          candidates: num(config, 'candidates'),
-          elboDraws: num(config, 'elboDraws'),
+      check,
+      posterior,
+      defaults: { 'boost/elbo': Log(), 'boost/weight': Log() },
+      contract: (): Contract<BoostedState, BoostedPath> =>
+        defineContract({
+          ...channelSources(boostedChannels, { 'boost/elbo': { quantity: 'objective' } }),
+          'boost/snapshot': derived<BoostedState>({
+            cost: 'dear',
+            description: 'the mixture so far as JSON: means, sds, quantiles',
+            compute: (s) => posteriorJson(posterior(s)),
+          }),
         }),
-        foldIn(key, 0),
-      )
-      return {
-        ...alg,
-        init: (k) => {
-          ensure()
-          return alg.init(k)
-        },
-        step: (s, ctx) => {
-          const next = alg.step(s, ctx)
-          if (next.elbos !== null && next.failure === null) {
-            ctx.log('boost/elbo', toFlat(next.elbos)[next.components - 1] ?? Number.NaN)
-            ctx.log('boost/weight', next.weight)
-            ctx.log('boost/components', next.components)
-          }
-          return next
-        },
-      }
+      make: (config, key) => {
+        // The engine writes its own names beside the method’s paths: the method takes it with its names left open.
+        const alg: Algorithm<BoostedState> = restorable(
+          boostedAlgorithm(program, {
+            components: num(config, 'components'),
+            stepSchedule: pick(config, 'stepSchedule') as BoostStepSchedule,
+            weight: num(config, 'weight'),
+            inner: num(config, 'inner'),
+            numParticles: num(config, 'numParticles'),
+            learningRate: num(config, 'learningRate'),
+            candidates: num(config, 'candidates'),
+            elboDraws: num(config, 'elboDraws'),
+          }),
+          foldIn(key, 0),
+        )
+        return {
+          ...alg,
+          init: (k) => {
+            ensure()
+            return alg.init(k)
+          },
+          step: (s, ctx) => {
+            const next = alg.step(s, ctx)
+            if (next.elbos !== null && next.failure === null) {
+              ctx.log('boost/elbo', toFlat(next.elbos)[next.components - 1] ?? Number.NaN)
+              ctx.log('boost/weight', next.weight)
+              ctx.log('boost/components', next.components)
+            }
+            return next
+          },
+        }
+      },
     },
-  })
-  return observableMethod(method, boostedChannels)
+    boostedChannels,
+  )
+  return method
 }

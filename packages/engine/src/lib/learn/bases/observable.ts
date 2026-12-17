@@ -14,12 +14,14 @@ import {
   type ChannelChoices,
   type ChannelIndex,
   type ChannelTable,
+  type ChannelWriter,
   type Chosen,
   type Contract,
   channelLogs,
   channelSources,
   observedOn,
   type Run,
+  type Span,
   type StandardChannels,
   type Step,
   type Steps,
@@ -31,14 +33,14 @@ import {
 export type { WrittenChoices }
 
 import type { FitOptions, FittedFacts, LearnData, Verbs } from '../estimator.ts'
+import { iterative } from './_iterative.ts'
 import { answering, cached, EMPTY_RUN, fitChoice, listing, queries, withStandard } from './_observed.ts'
-import {
-  type IterativeEstimator,
-  type IterativeFitted,
-  type IterativeParticular,
-  type IterativePath,
-  type IterativeSessionOptions,
-  iterative,
+import type {
+  IterativeEstimator,
+  IterativeFitted,
+  IterativeParticular,
+  IterativePath,
+  IterativeSessionOptions,
 } from './iterative.ts'
 import type { KindPath } from './kinds.ts'
 
@@ -145,6 +147,14 @@ export type NoAnswers = Record<never, never>
 
 /** The choice of nothing: the default of `withObservables`. */
 export type NoChannels = Record<never, never>
+
+/** What a one-call fit reports through. */
+export interface FitReport<F> {
+  /** The writer of the fit channels at a step; a value is computed only when its channel is on. */
+  at(step: number): ChannelWriter<F>
+  /** Time a part of the fit on the `timing` channel; it only runs when timing is off. */
+  readonly span: Span
+}
 
 /** The table of a model with nothing to report in a phase. */
 export const NO_CHANNELS: ChannelTable<NoChannels> = {}

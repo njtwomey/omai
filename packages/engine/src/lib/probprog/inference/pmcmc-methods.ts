@@ -47,7 +47,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   type RealSteps,
   type RunStatus,
   stateFromJson,
@@ -335,80 +334,83 @@ export function pmmhMethod(
         acceptanceRate: accept(s, s.t),
       },
     )
-  const method = defineInferenceMethod<PmmhState, Config, PmmhPath, StateSpaceFamily>({
-    name,
-    family: 'smc',
-    description:
-      'particle marginal Metropolis-Hastings: a random walk on the parameters with a particle-filter likelihood',
-    config: pmmhKnobs,
-    check,
-    posterior,
-    defaults: { 'pmcmc/accept': Log(), 'pmcmc/logLik': Log() },
-    contract: (config): Contract<PmmhState, PmmhPath> =>
-      defineContract({
-        ...channelSources(pmmhChannels, { 'pmcmc/theta': { role: 'state' } }),
-        'pmcmc/snapshot': derived<PmmhState>({
-          cost: 'dear',
-          description: 'the chain so far after the burn-in as JSON: means, sds, quantiles, ESS',
-          compute: (s) => posteriorJson(posterior(s, config)),
+  const method = defineInferenceMethod<PmmhState, Config, PmmhChannels, PmmhPath, StateSpaceFamily>(
+    {
+      name,
+      family: 'smc',
+      description:
+        'particle marginal Metropolis-Hastings: a random walk on the parameters with a particle-filter likelihood',
+      config: pmmhKnobs,
+      check,
+      posterior,
+      defaults: { 'pmcmc/accept': Log(), 'pmcmc/logLik': Log() },
+      contract: (config): Contract<PmmhState, PmmhPath> =>
+        defineContract({
+          ...channelSources(pmmhChannels, { 'pmcmc/theta': { role: 'state' } }),
+          'pmcmc/snapshot': derived<PmmhState>({
+            cost: 'dear',
+            description: 'the chain so far after the burn-in as JSON: means, sds, quantiles, ESS',
+            compute: (s) => posteriorJson(posterior(s, config)),
+          }),
         }),
-      }),
-    make: (config, key): Algorithm<PmmhState, PmmhPath> => {
-      const total = num(config, 'numIterations')
-      return {
-        name: 'probprog/pmmh',
-        config: { numIterations: total, particles: num(config, 'particles') },
-        init: () => {
-          const start =
-            options.start === undefined ? family.prior.sample(foldIn(key, 0)) : Float64Array.from(options.start)
-          if (start.length !== dim) throw new OmaiError('shape', `${name}: the start needs ${dim} parameters`)
-          const k = kernelOf(config, foldIn(key, 1), undefined, 0)
-          const s = k.init(start)
-          return {
-            t: 0,
-            position: s.position,
-            logLikelihood: s.logLikelihood,
-            logDensity: s.logDensity,
-            draws: new Float64Array(0),
-            logLiks: new Float64Array(0),
-            accepted: 0,
-            moments: emptyMoments(dim),
-          }
-        },
-        step: (s, ctx) => {
-          const k = kernelOf(config, foldIn(key, 1), s.moments, s.t)
-          const from: PseudoMarginalState = {
-            position: s.position,
-            logLikelihood: s.logLikelihood,
-            logDensity: s.logDensity,
-          }
-          const r = k.step(ctx.key, from)
-          const draws = appended(s.draws, r.state.position)
-          const logLiks = appended(s.logLiks, [r.state.logLikelihood])
-          const next: PmmhState = {
-            t: s.t + 1,
-            position: r.state.position,
-            logLikelihood: r.state.logLikelihood,
-            logDensity: r.state.logDensity,
-            draws,
-            logLiks,
-            accepted: s.accepted + (r.info.accepted ? 1 : 0),
-            moments: addMoment(s.moments, r.state.position),
-          }
-          ctx.log('pmcmc/accept', r.info.accepted ? 1 : 0)
-          ctx.log('pmcmc/acceptRate', accept(next, next.t))
-          ctx.log('pmcmc/logLik', r.state.logLikelihood)
-          if (ctx.wants('pmcmc/theta')) ctx.log('pmcmc/theta', r.state.position)
-          return next
-        },
-        done: (s) => chainEnd(s.logDensity, s.t >= total),
-        reason: (s, _t, status) => chainReason(status, s.logDensity, s.t),
-        serialise: (s) => stateToJson(s),
-        deserialise: (j: Json) => stateFromJson(j) as PmmhState,
-      }
+      make: (config, key): Algorithm<PmmhState, PmmhPath> => {
+        const total = num(config, 'numIterations')
+        return {
+          name: 'probprog/pmmh',
+          config: { numIterations: total, particles: num(config, 'particles') },
+          init: () => {
+            const start =
+              options.start === undefined ? family.prior.sample(foldIn(key, 0)) : Float64Array.from(options.start)
+            if (start.length !== dim) throw new OmaiError('shape', `${name}: the start needs ${dim} parameters`)
+            const k = kernelOf(config, foldIn(key, 1), undefined, 0)
+            const s = k.init(start)
+            return {
+              t: 0,
+              position: s.position,
+              logLikelihood: s.logLikelihood,
+              logDensity: s.logDensity,
+              draws: new Float64Array(0),
+              logLiks: new Float64Array(0),
+              accepted: 0,
+              moments: emptyMoments(dim),
+            }
+          },
+          step: (s, ctx) => {
+            const k = kernelOf(config, foldIn(key, 1), s.moments, s.t)
+            const from: PseudoMarginalState = {
+              position: s.position,
+              logLikelihood: s.logLikelihood,
+              logDensity: s.logDensity,
+            }
+            const r = k.step(ctx.key, from)
+            const draws = appended(s.draws, r.state.position)
+            const logLiks = appended(s.logLiks, [r.state.logLikelihood])
+            const next: PmmhState = {
+              t: s.t + 1,
+              position: r.state.position,
+              logLikelihood: r.state.logLikelihood,
+              logDensity: r.state.logDensity,
+              draws,
+              logLiks,
+              accepted: s.accepted + (r.info.accepted ? 1 : 0),
+              moments: addMoment(s.moments, r.state.position),
+            }
+            ctx.log('pmcmc/accept', r.info.accepted ? 1 : 0)
+            ctx.log('pmcmc/acceptRate', accept(next, next.t))
+            ctx.log('pmcmc/logLik', r.state.logLikelihood)
+            if (ctx.wants('pmcmc/theta')) ctx.log('pmcmc/theta', r.state.position)
+            return next
+          },
+          done: (s) => chainEnd(s.logDensity, s.t >= total),
+          reason: (s, _t, status) => chainReason(status, s.logDensity, s.t),
+          serialise: (s) => stateToJson(s),
+          deserialise: (j: Json) => stateFromJson(j) as PmmhState,
+        }
+      },
     },
-  })
-  return observableMethod(method, pmmhChannels)
+    pmmhChannels,
+  )
+  return method
 }
 
 /** What a particle Gibbs chain can report, a value per sweep. The path (`[time, state]`) is read as the log holds it: flat. */
@@ -508,95 +510,98 @@ export function particleGibbsMethod(
         refresh: s.refresh,
       },
     )
-  const method = defineInferenceMethod<PgState, Config, PmcmcPath, StateSpaceFamily>({
-    name,
-    family: 'smc',
-    description:
-      'particle Gibbs with ancestor sampling: conditional SMC over the state path, then moves of the parameters',
-    config: particleGibbsKnobs,
-    check,
-    posterior,
-    defaults: { 'pmcmc/accept': Log(), 'pmcmc/logLik': Log(), 'pmcmc/refresh': Log() },
-    contract: (config): Contract<PgState, PmcmcPath> =>
-      defineContract({
-        ...channelSources(particleGibbsChannels, {
-          'pmcmc/theta': { role: 'state' },
-          'pmcmc/path': { role: 'state' },
+  const method = defineInferenceMethod<PgState, Config, ParticleGibbsChannels, PmcmcPath, StateSpaceFamily>(
+    {
+      name,
+      family: 'smc',
+      description:
+        'particle Gibbs with ancestor sampling: conditional SMC over the state path, then moves of the parameters',
+      config: particleGibbsKnobs,
+      check,
+      posterior,
+      defaults: { 'pmcmc/accept': Log(), 'pmcmc/logLik': Log(), 'pmcmc/refresh': Log() },
+      contract: (config): Contract<PgState, PmcmcPath> =>
+        defineContract({
+          ...channelSources(particleGibbsChannels, {
+            'pmcmc/theta': { role: 'state' },
+            'pmcmc/path': { role: 'state' },
+          }),
+          'pmcmc/snapshot': derived<PgState>({
+            cost: 'dear',
+            description: 'the chain so far after the burn-in as JSON: means, sds, quantiles, ESS',
+            compute: (s) => posteriorJson(posterior(s, config)),
+          }),
         }),
-        'pmcmc/snapshot': derived<PgState>({
-          cost: 'dear',
-          description: 'the chain so far after the burn-in as JSON: means, sds, quantiles, ESS',
-          compute: (s) => posteriorJson(posterior(s, config)),
-        }),
-      }),
-    make: (config, key): Algorithm<PgState, PmcmcPath> => {
-      ensure()
-      const total = num(config, 'numIterations')
-      const kernel = particleGibbs(family, observations, {
-        key: foldIn(key, 1),
-        particles: num(config, 'particles'),
-        ancestor: pick(config, 'ancestor') as 'sampling' | 'none',
-        thetaMoves: num(config, 'thetaMoves'),
-        scale: num(config, 'stepSize'),
-      })
-      const moves = num(config, 'thetaMoves')
-      return {
-        name: 'probprog/particle-gibbs',
-        config: { numIterations: total, particles: num(config, 'particles') },
-        init: () => {
-          ensure()
-          const start =
-            options.start === undefined ? family.prior.sample(foldIn(key, 0)) : Float64Array.from(options.start)
-          if (start.length !== dim) throw new OmaiError('shape', `${name}: the start needs ${dim} parameters`)
-          const s = kernel.init(start)
-          return {
-            t: 0,
-            position: s.position,
-            path: s.path,
-            logDensity: s.logDensity,
-            refresh: s.refresh,
-            draws: new Float64Array(0),
-            logJoints: new Float64Array(0),
-            accepted: 0,
-            attempted: 0,
-          }
-        },
-        step: (s, ctx) => {
-          const r = kernel.step(ctx.key, {
-            position: s.position,
-            path: s.path,
-            logDensity: s.logDensity,
-            refresh: s.refresh,
-            thetaAcceptance: Number.NaN,
-          } satisfies ParticleGibbsState)
-          const draws = appended(s.draws, r.state.position)
-          const logJoints = appended(s.logJoints, [r.state.logDensity])
-          const gained = Math.round(r.state.thetaAcceptance * moves)
-          const next: PgState = {
-            t: s.t + 1,
-            position: r.state.position,
-            path: r.state.path,
-            logDensity: r.state.logDensity,
-            refresh: r.state.refresh,
-            draws,
-            logJoints,
-            accepted: s.accepted + gained,
-            attempted: s.attempted + moves,
-          }
-          ctx.log('pmcmc/accept', r.state.thetaAcceptance)
-          ctx.log('pmcmc/acceptRate', next.accepted / next.attempted)
-          ctx.log('pmcmc/logLik', r.state.logDensity)
-          ctx.log('pmcmc/refresh', r.state.refresh)
-          if (ctx.wants('pmcmc/theta')) ctx.log('pmcmc/theta', r.state.position)
-          if (ctx.wants('pmcmc/path')) ctx.log('pmcmc/path', r.state.path)
-          return next
-        },
-        done: (s) => chainEnd(s.logDensity, s.t >= total),
-        reason: (s, _t, status) => chainReason(status, s.logDensity, s.t),
-        serialise: (s) => stateToJson(s),
-        deserialise: (j: Json) => stateFromJson(j) as PgState,
-      }
+      make: (config, key): Algorithm<PgState, PmcmcPath> => {
+        ensure()
+        const total = num(config, 'numIterations')
+        const kernel = particleGibbs(family, observations, {
+          key: foldIn(key, 1),
+          particles: num(config, 'particles'),
+          ancestor: pick(config, 'ancestor') as 'sampling' | 'none',
+          thetaMoves: num(config, 'thetaMoves'),
+          scale: num(config, 'stepSize'),
+        })
+        const moves = num(config, 'thetaMoves')
+        return {
+          name: 'probprog/particle-gibbs',
+          config: { numIterations: total, particles: num(config, 'particles') },
+          init: () => {
+            ensure()
+            const start =
+              options.start === undefined ? family.prior.sample(foldIn(key, 0)) : Float64Array.from(options.start)
+            if (start.length !== dim) throw new OmaiError('shape', `${name}: the start needs ${dim} parameters`)
+            const s = kernel.init(start)
+            return {
+              t: 0,
+              position: s.position,
+              path: s.path,
+              logDensity: s.logDensity,
+              refresh: s.refresh,
+              draws: new Float64Array(0),
+              logJoints: new Float64Array(0),
+              accepted: 0,
+              attempted: 0,
+            }
+          },
+          step: (s, ctx) => {
+            const r = kernel.step(ctx.key, {
+              position: s.position,
+              path: s.path,
+              logDensity: s.logDensity,
+              refresh: s.refresh,
+              thetaAcceptance: Number.NaN,
+            } satisfies ParticleGibbsState)
+            const draws = appended(s.draws, r.state.position)
+            const logJoints = appended(s.logJoints, [r.state.logDensity])
+            const gained = Math.round(r.state.thetaAcceptance * moves)
+            const next: PgState = {
+              t: s.t + 1,
+              position: r.state.position,
+              path: r.state.path,
+              logDensity: r.state.logDensity,
+              refresh: r.state.refresh,
+              draws,
+              logJoints,
+              accepted: s.accepted + gained,
+              attempted: s.attempted + moves,
+            }
+            ctx.log('pmcmc/accept', r.state.thetaAcceptance)
+            ctx.log('pmcmc/acceptRate', next.accepted / next.attempted)
+            ctx.log('pmcmc/logLik', r.state.logDensity)
+            ctx.log('pmcmc/refresh', r.state.refresh)
+            if (ctx.wants('pmcmc/theta')) ctx.log('pmcmc/theta', r.state.position)
+            if (ctx.wants('pmcmc/path')) ctx.log('pmcmc/path', r.state.path)
+            return next
+          },
+          done: (s) => chainEnd(s.logDensity, s.t >= total),
+          reason: (s, _t, status) => chainReason(status, s.logDensity, s.t),
+          serialise: (s) => stateToJson(s),
+          deserialise: (j: Json) => stateFromJson(j) as PgState,
+        }
+      },
     },
-  })
-  return observableMethod(method, particleGibbsChannels)
+    particleGibbsChannels,
+  )
+  return method
 }

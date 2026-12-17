@@ -16,7 +16,6 @@ import {
   channelSources,
   derived,
   type ObservableMethod,
-  observableMethod,
   onceChannel,
   onlyWhen,
   type RunStatus,
@@ -89,50 +88,53 @@ export function oneShotMethod<P extends string>(def: OneShotDefinition<P>): OneS
       onceChannel('the log evidence log p(data), when the method finds it', valueTypes.real()),
     ),
   } as unknown as ChannelTable<OneShotChannels<P>>
-  const method = defineInferenceMethod<OneShotState, Config, OneShotPath<P>, ModelAnalysis>({
-    name: def.name,
-    family: def.family,
-    description: def.description,
-    config: def.config,
-    check: def.check,
-    posterior,
-    contract: (config) =>
-      ({
-        ...channelSources(channels, {
-          [evidence]: { quantity: 'evidence' },
-        } as { readonly [K in `${P}/logEvidence`]: SourceOverride }),
-        [snapshot]: derived<OneShotState>({
-          cost: 'dear',
-          description: 'the posterior as JSON: means, sds, quantiles',
-          compute: (s) => posteriorJson(posterior(s, config)),
-        }),
-      }) as Contract<OneShotState, OneShotPath<P>>,
-    make: (config): Algorithm<OneShotState, OneShotPath<P>> => ({
-      name: `probprog/${def.name}`,
-      config: {},
-      init: () => {
-        ensure()
-        return { done: false, status: 'completed', logEvidence: null }
-      },
-      step: (s, ctx) => {
-        const p = posterior(s, config)
-        const logEvidence = p.logEvidence?.value ?? null
-        if (logEvidence !== null && Number.isFinite(logEvidence)) ctx.log(evidence as never, logEvidence)
-        // An evidence of minus infinity is data of zero probability; one that is not a number, or plus infinity, is not.
-        const lost = logEvidence !== null && (Number.isNaN(logEvidence) || logEvidence === Number.POSITIVE_INFINITY)
-        const status = lost ? 'diverged' : p.status === 'failed' ? 'failed' : 'converged'
-        return { done: true, status, logEvidence }
-      },
-      done: (s) => (s.done ? s.status : undefined),
-      reason: (s, _t, status) => {
-        if (status === 'diverged') return 'the log evidence is not a finite number'
-        if (status !== 'failed') return 'the one computation of the method is done'
-        const why = posterior(s, config).diagnostics['reason']
-        return typeof why === 'string' ? why : 'the method gave no posterior'
-      },
-      serialise: (s) => stateToJson(s),
-      deserialise: (j: Json) => stateFromJson(j) as OneShotState,
-    }),
-  })
-  return observableMethod(method, channels)
+  const method = defineInferenceMethod<OneShotState, Config, OneShotChannels<P>, OneShotPath<P>, ModelAnalysis>(
+    {
+      name: def.name,
+      family: def.family,
+      description: def.description,
+      config: def.config,
+      check: def.check,
+      posterior,
+      contract: (config) =>
+        ({
+          ...channelSources(channels, {
+            [evidence]: { quantity: 'evidence' },
+          } as { readonly [K in `${P}/logEvidence`]: SourceOverride }),
+          [snapshot]: derived<OneShotState>({
+            cost: 'dear',
+            description: 'the posterior as JSON: means, sds, quantiles',
+            compute: (s) => posteriorJson(posterior(s, config)),
+          }),
+        }) as Contract<OneShotState, OneShotPath<P>>,
+      make: (config): Algorithm<OneShotState, OneShotPath<P>> => ({
+        name: `probprog/${def.name}`,
+        config: {},
+        init: () => {
+          ensure()
+          return { done: false, status: 'completed', logEvidence: null }
+        },
+        step: (s, ctx) => {
+          const p = posterior(s, config)
+          const logEvidence = p.logEvidence?.value ?? null
+          if (logEvidence !== null && Number.isFinite(logEvidence)) ctx.log(evidence as never, logEvidence)
+          // An evidence of minus infinity is data of zero probability; one that is not a number, or plus infinity, is not.
+          const lost = logEvidence !== null && (Number.isNaN(logEvidence) || logEvidence === Number.POSITIVE_INFINITY)
+          const status = lost ? 'diverged' : p.status === 'failed' ? 'failed' : 'converged'
+          return { done: true, status, logEvidence }
+        },
+        done: (s) => (s.done ? s.status : undefined),
+        reason: (s, _t, status) => {
+          if (status === 'diverged') return 'the log evidence is not a finite number'
+          if (status !== 'failed') return 'the one computation of the method is done'
+          const why = posterior(s, config).diagnostics['reason']
+          return typeof why === 'string' ? why : 'the method gave no posterior'
+        },
+        serialise: (s) => stateToJson(s),
+        deserialise: (j: Json) => stateFromJson(j) as OneShotState,
+      }),
+    },
+    channels,
+  )
+  return method
 }

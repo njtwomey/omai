@@ -5,7 +5,7 @@
  * public API: `lib/tune/observables.test.ts` reads it, with the exemptions beside it.
  */
 
-import { defineEstimator } from '../lib/learn/index.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../lib/learn/index.ts'
 import { meanSquaredError } from '../lib/metrics/index.ts'
 import { choice, real } from '../lib/space/index.ts'
 import { arange, asTensor, full, reshape, toArray, toFlat } from '../lib/tensor/index.ts'
@@ -43,6 +43,7 @@ const constant = defineEstimator(
   {
     name: 'constant',
     kind: 'regressor',
+    channels: NOTHING_TO_OBSERVE,
     fit: () => ({}),
     methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }),
   },

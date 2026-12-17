@@ -19,7 +19,6 @@ import {
   derived,
   Log,
   type ObservableMethod,
-  observableMethod,
   onlyWhen,
   type RealSteps,
   type Stepped,
@@ -126,91 +125,98 @@ export function pathfinderMethod(
       return failedPosterior('pathfinder', e instanceof Error ? e.message : String(e))
     }
   }
-  const method = defineInferenceMethod<PathfinderState, Config, PathfinderPath, ModelAnalysis>({
-    name,
-    family: 'variational',
-    description: 'Pathfinder: normal approximations along an L-BFGS path, the best ELBO, importance draws',
-    config: dict({
-      paths: int(1, 64, { default: 1, label: 'paths', description: 'independent L-BFGS paths from different starts' }),
-      maxIterations: int(1, 1000, { default: 50, label: 'iterations', description: 'L-BFGS iterations per path' }),
-      memory: int(0, 100, {
-        default: 0,
-        label: 'memory',
-        description:
-          'curvature pairs kept (the rank of the covariance correction); 0: the larger of 10 and the number of coordinates, at most 100, since a shorter history cannot describe the dependence of many coordinates',
-      }),
-      elboDraws: int(2, 1000, {
-        default: 50,
-        label: 'ELBO draws',
-        description: "draws of each iterate's ELBO estimate",
-      }),
-      numDraws: int(25, 100_000, {
-        default: 400,
-        label: 'draws',
-        description: 'importance draws of the final approximation',
-      }),
-      weights: choice(['psis', 'resample', 'none'], {
-        default: 'psis',
-        label: 'weights',
-        description: 'Pareto-smoothed importance weights, equal-weight resampling from them, or the unweighted draws',
-      }),
-      init: choice(['uniform', 'median'], {
-        default: 'uniform',
-        label: 'start',
-        description: 'uniform on (-2, 2) or the median of the prior (first path)',
-      }),
-    }),
-    check,
-    posterior,
-    defaults: { 'pathfinder/elbo': Log(), 'pathfinder/iterate': Log() },
-    contract: (): Contract<PathfinderState, PathfinderPath> =>
-      defineContract({
-        ...channelSources(pathfinderChannels, {
-          'pathfinder/elbo': { quantity: 'objective' },
-          'pathfinder/gradNorm': { quantity: 'stationarity' },
+  const method = defineInferenceMethod<PathfinderState, Config, PathfinderChannels, PathfinderPath, ModelAnalysis>(
+    {
+      name,
+      family: 'variational',
+      description: 'Pathfinder: normal approximations along an L-BFGS path, the best ELBO, importance draws',
+      config: dict({
+        paths: int(1, 64, {
+          default: 1,
+          label: 'paths',
+          description: 'independent L-BFGS paths from different starts',
         }),
-        'pathfinder/snapshot': derived<PathfinderState>({
-          cost: 'dear',
-          description: 'the approximation so far as JSON: means, sds, quantiles',
-          compute: (s) => posteriorJson(posterior(s)),
+        maxIterations: int(1, 1000, { default: 50, label: 'iterations', description: 'L-BFGS iterations per path' }),
+        memory: int(0, 100, {
+          default: 0,
+          label: 'memory',
+          description:
+            'curvature pairs kept (the rank of the covariance correction); 0: the larger of 10 and the number of coordinates, at most 100, since a shorter history cannot describe the dependence of many coordinates',
+        }),
+        elboDraws: int(2, 1000, {
+          default: 50,
+          label: 'ELBO draws',
+          description: "draws of each iterate's ELBO estimate",
+        }),
+        numDraws: int(25, 100_000, {
+          default: 400,
+          label: 'draws',
+          description: 'importance draws of the final approximation',
+        }),
+        weights: choice(['psis', 'resample', 'none'], {
+          default: 'psis',
+          label: 'weights',
+          description: 'Pareto-smoothed importance weights, equal-weight resampling from them, or the unweighted draws',
+        }),
+        init: choice(['uniform', 'median'], {
+          default: 'uniform',
+          label: 'start',
+          description: 'uniform on (-2, 2) or the median of the prior (first path)',
         }),
       }),
-    make: (config, key) => {
-      // The engine writes its own names beside the method’s paths: the method takes it with its names left open.
-      const alg: Algorithm<PathfinderState> = restorable(
-        pathfinderAlgorithm(program, undefined, {
-          paths: num(config, 'paths'),
-          maxIterations: num(config, 'maxIterations'),
-          memory: num(config, 'memory'),
-          elboDraws: num(config, 'elboDraws'),
-          numDraws: num(config, 'numDraws'),
-          weights: pick(config, 'weights') as 'psis' | 'resample' | 'none',
-          init: pick(config, 'init') as 'uniform' | 'median',
+      check,
+      posterior,
+      defaults: { 'pathfinder/elbo': Log(), 'pathfinder/iterate': Log() },
+      contract: (): Contract<PathfinderState, PathfinderPath> =>
+        defineContract({
+          ...channelSources(pathfinderChannels, {
+            'pathfinder/elbo': { quantity: 'objective' },
+            'pathfinder/gradNorm': { quantity: 'stationarity' },
+          }),
+          'pathfinder/snapshot': derived<PathfinderState>({
+            cost: 'dear',
+            description: 'the approximation so far as JSON: means, sds, quantiles',
+            compute: (s) => posteriorJson(posterior(s)),
+          }),
         }),
-        foldIn(key, 0),
-      )
-      return {
-        ...alg,
-        init: (k) => {
-          ensure()
-          return alg.init(k)
-        },
-        step: (s, ctx) => {
-          const next = alg.step(s, ctx)
-          if (Number.isFinite(next.elbo)) ctx.log('pathfinder/elbo', next.elbo)
-          const gradNorm = Math.max(...next.paths.map((p) => dnrm2(p.lbfgs.grad)))
-          if (Number.isFinite(gradNorm)) ctx.log('pathfinder/gradNorm', gradNorm)
-          ctx.log('pathfinder/iterate', Math.max(...next.paths.map((p) => p.iteration)))
-          next.paths.forEach((p, i) => {
-            const path = `pathfinder/path/${i}` as const
-            if (Number.isFinite(p.latest) && ctx.wants(path)) ctx.log(path, p.latest)
-          })
-          if (Number.isFinite(next.paretoK)) ctx.log('pathfinder/paretoK', next.paretoK)
-          if (Number.isFinite(next.ess)) ctx.log('pathfinder/ess', next.ess)
-          return next
-        },
-      }
+      make: (config, key) => {
+        // The engine writes its own names beside the method’s paths: the method takes it with its names left open.
+        const alg: Algorithm<PathfinderState> = restorable(
+          pathfinderAlgorithm(program, undefined, {
+            paths: num(config, 'paths'),
+            maxIterations: num(config, 'maxIterations'),
+            memory: num(config, 'memory'),
+            elboDraws: num(config, 'elboDraws'),
+            numDraws: num(config, 'numDraws'),
+            weights: pick(config, 'weights') as 'psis' | 'resample' | 'none',
+            init: pick(config, 'init') as 'uniform' | 'median',
+          }),
+          foldIn(key, 0),
+        )
+        return {
+          ...alg,
+          init: (k) => {
+            ensure()
+            return alg.init(k)
+          },
+          step: (s, ctx) => {
+            const next = alg.step(s, ctx)
+            if (Number.isFinite(next.elbo)) ctx.log('pathfinder/elbo', next.elbo)
+            const gradNorm = Math.max(...next.paths.map((p) => dnrm2(p.lbfgs.grad)))
+            if (Number.isFinite(gradNorm)) ctx.log('pathfinder/gradNorm', gradNorm)
+            ctx.log('pathfinder/iterate', Math.max(...next.paths.map((p) => p.iteration)))
+            next.paths.forEach((p, i) => {
+              const path = `pathfinder/path/${i}` as const
+              if (Number.isFinite(p.latest) && ctx.wants(path)) ctx.log(path, p.latest)
+            })
+            if (Number.isFinite(next.paretoK)) ctx.log('pathfinder/paretoK', next.paretoK)
+            if (Number.isFinite(next.ess)) ctx.log('pathfinder/ess', next.ess)
+            return next
+          },
+        }
+      },
     },
-  })
-  return observableMethod(method, pathfinderChannels)
+    pathfinderChannels,
+  )
+  return method
 }

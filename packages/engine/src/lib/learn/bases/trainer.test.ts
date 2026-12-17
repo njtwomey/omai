@@ -9,7 +9,7 @@ import { dict, real } from '../../space/index.ts'
 import { mul, square, sum, type Tensor, tensor, toFlat, type Value } from '../../tensor/index.ts'
 import { Log, messages, metricSeries, tensorSeries } from '../../trace/index.ts'
 import type { LearnData } from '../estimator.ts'
-import { defineTrainer } from './trainer.ts'
+import { defineTrainer } from './_define-trainer.ts'
 
 const draw = (n: number, seed: number): LearnData => {
   const d = generate(moons, { knobs: { n, noise: 0.1 }, key: key(seed) }).data
