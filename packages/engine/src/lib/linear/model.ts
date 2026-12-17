@@ -19,6 +19,7 @@ import {
   type FitReport,
   type Fitted,
   featureNamesOf,
+  fromView,
   type LearnData,
   type NoChannels,
   type ObservableDirectEstimator,
@@ -29,10 +30,15 @@ import {
 import { glmSolvers, nnls, writeSolverRecord } from '../optim/index.ts'
 import { bool, choice, dict, real, type Space, type SpaceValue } from '../space/index.ts'
 import {
+  div,
   fromStorage,
+  mul,
   primalOf,
+  sqrt,
+  square,
   stack,
   sub,
+  sum,
   type Tensor,
   type TensorLike,
   toFlat,
@@ -57,6 +63,7 @@ import {
   rowScores,
   vectorTensor,
 } from './design.ts'
+import { leverage } from './diagnostics.ts'
 import { glmCovariance, waldTable } from './inference.ts'
 import { penaltyFactorsOf } from './penalty-factor.ts'
 import {
@@ -197,6 +204,13 @@ export interface LinearFit {
   readonly names: readonly string[]
   /** Coefficients with errors when the model is unpenalised, estimates only otherwise (the intercept last). */
   readonly table: CoefficientTable
+  /** The fitted mean response of each training row. */
+  readonly mean: ArrayLike<number>
+  /**
+   * The IRLS weights of the rows at the fit, when the model is unpenalised and has more rows than coefficients: what
+   * its covariance and leverages come from.
+   */
+  readonly working?: ArrayLike<number>
 }
 
 /**
@@ -298,8 +312,9 @@ export function fitLinear(
   const estimates = [...coef, ...(h.fitIntercept ? [solution.intercept] : [])]
   let table: CoefficientTable
   let ranOff = false
+  let working: number[] | undefined
   if (h.alpha === 0 && !dropped && h.positive !== true && design.x.n > p) {
-    const working = toFlat(primalOf(family.irlsWeights(mu, link, vectorTensor(design.w))))
+    working = toFlat(primalOf(family.irlsWeights(mu, link, vectorTensor(design.w))))
     const cov = glmCovariance(design, working, scale, h.fitIntercept)
     // A fit that ran off to infinity (separable classes) has no covariance: it keeps its estimates alone, and is not
     // converged whatever its deviance did, since no finite maximum exists.
@@ -323,8 +338,48 @@ export function fitLinear(
     design: raw,
     names,
     table,
+    mean: muFlat,
+    ...(working === undefined ? {} : { working }),
   }
 }
+
+/**
+ * Write the diagnostic channels of a finished fit that are switched on: the residuals, and for an unpenalised fit the
+ * leverages (the hat diagonal of the design under the IRLS weights), the studentised residuals and Cook's distances,
+ * as statsmodels' `OLSInfluence` and `GLMInfluence`.
+ *
+ * @param report - The fit's report.
+ * @param fit - The fit.
+ * @param h - The configuration it was fitted with.
+ * @returns Nothing.
+ */
+export function writeFitDiagnostics(report: FitReport<GlmFitChannels>, fit: LinearFit, h: LinearModelHyper): void {
+  const write = report.at(0)
+  const { design, mean, working, params } = fit
+  const residuals = (): Residual => sub(vectorTensor(design.y), vectorTensor(mean)) as Residual
+  write('fit/residuals', residuals)
+  // The hat diagonal, computed once for whichever of the two channels asks first.
+  let found: Residual | undefined
+  const hat = (weights: ArrayLike<number>): Residual => {
+    found ??= vectorTensor(
+      leverage(fromView(design.x), { weights: vectorTensor(weights), fitIntercept: h.fitIntercept }),
+    ) as Residual
+    return found
+  }
+  write('fit/leverage', () => (working === undefined ? null : hat(working)))
+  write('fit/influence', () => {
+    if (working === undefined) return null
+    const own = hat(working)
+    const spare = sub(1, own)
+    const pearson = mul(sqrt(vectorTensor(design.w)), residuals())
+    const spread = mul(mul(familyOf(h).family.variance(vectorTensor(mean)), params.scale), spare)
+    const studentised = div(pearson, sqrt(spread)) as Residual
+    const cooksDistance = div(mul(square(studentised), own), mul(sum(own), spare)) as Residual
+    return { studentised, cooksDistance }
+  })
+}
+
+type Residual = Tensor<'float64'>
 
 /** The centre of the penalty as one number per feature, zero for the features left out of the model. */
 function centreOf(centre: readonly number[], d: number, factors: ArrayLike<number> | undefined, who: string): number[] {
@@ -490,7 +545,8 @@ export function glmStepWriter(
   report: FitReport<GlmFitChannels>,
 ): ((t: number, step: GlmStepRecord) => void) | undefined {
   const names = Object.keys(GLM_FIT) as (keyof GlmFitChannels & string)[]
-  if (!names.some((name) => name !== 'solver/objective' && report.wants(name))) return undefined
+  const perStep = (name: string): boolean => name.startsWith('solver/') && name !== 'solver/objective'
+  if (!names.some((name) => perStep(name) && report.wants(name))) return undefined
   return (t, step) => {
     const write = report.at(t)
     const { coef, intercept, length, lr, gradNorm, record } = step
@@ -522,18 +578,29 @@ export function penaltySpace(defaults: { readonly alpha: number; readonly l1Rati
  * `predictDistribution` is the family's distribution with the fitted dispersion. Exposition: the coefficient table
  * (with Wald standard errors, p-values and intervals when unpenalised).
  *
+ * `withObservables` can report what the fit did with each row: `fit/residuals` (`y - mu`) and, for an unpenalised fit,
+ * `fit/leverage` and `fit/influence` (studentised residuals and Cook's distance), as statsmodels' `OLSInfluence` and
+ * `GLMInfluence`. {@link olsInfluence} and {@link glmInfluence} give the same from data and a fit, with more measures.
+ *
  * @param hyper - Family, link, penalty, intercept, solver and iteration limits.
  * @returns The estimator.
  * @index estimator One penalised GLM estimator; logistic, ridge and lasso are configurations of it.
  * @example
  * ```ts
  * import { linearModel } from 'omai-engine/linear'
- * import { toArray } from 'omai-engine/tensor'
+ * import { type Tensor, toArray, toFlat } from 'omai-engine/tensor'
  * const x = [[0], [1], [2], [3]]
  * const ols = linearModel({ family: 'gaussian' }).fit({ x, y: [1, 3, 5, 7] })
  * toArray(ols.predict([[4]])) // => [9]
  * // Logistic regression is the same estimator with a binomial family (and a small penalty here).
  * const logistic = linearModel({ family: 'binomial', alpha: 0.01 }).fit({ x, y: [0, 0, 1, 1] })
+ * // What each row did to an unpenalised fit: the last row sits far out and off the line.
+ * const rows = linearModel().withObservables({ fit: { 'fit/leverage': true, 'fit/influence': true } })
+ * const seen = rows.fit({ x: [[1], [2], [3], [4], [10]], y: [1, 2, 3, 4, 2] }).observed
+ * // Both are null for a penalised fit; this one has no penalty.
+ * toFlat(seen['fit/leverage'] as Tensor).map((h) => Math.round(h * 100) / 100) // => [0.38, 0.28, 0.22, 0.2, 0.92]
+ * const cooks = toFlat(seen['fit/influence']?.cooksDistance as Tensor)
+ * cooks.indexOf(Math.max(...cooks)) // => 4
  * (toArray(logistic.predict([[3]])) as number[])[0] > 0.5 // => true
  * // The binomial family gives the probabilities of both classes, as a classifier's predictProba.
  * logistic.predictProba?.([[3]]).shape // => [1, 2]
@@ -577,6 +644,7 @@ export function linearModel(hyper: Partial<LinearModelHyper> = {}): LinearModelE
           f.solution.history.forEach((value, t) => {
             report.at(t)('solver/objective', () => value)
           })
+          writeFitDiagnostics(report, f, h)
           const exposition: Exposition[] = [f.table]
           return { params: f.params, exposition }
         }),

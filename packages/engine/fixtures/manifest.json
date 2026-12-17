@@ -1795,6 +1795,14 @@
       "cases": 13
     },
     {
+      "fixture": "linear/fit_influence.json",
+      "source": "oracle/cases/linear/fit_influence.py",
+      "reference": {
+        "statsmodels": "0.15.0"
+      },
+      "cases": 6
+    },
+    {
       "fixture": "linear/gls.json",
       "source": "oracle/cases/linear/gls.py",
       "reference": {
