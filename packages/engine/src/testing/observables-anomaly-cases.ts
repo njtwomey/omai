@@ -9,6 +9,7 @@ import * as A from '../lib/anomaly/index.ts'
 import { mlp } from '../lib/nn/index.ts'
 import { key } from '../lib/random/index.ts'
 import { add, arange, cos, greater, mul, sin, stack, where } from '../lib/tensor/index.ts'
+import { arimaForecaster } from '../lib/timeseries/index.ts'
 import {
   estimatorCase,
   failureFixture,
@@ -22,6 +23,7 @@ const i = arange(30)
 const far = where(greater(i, 27), 8, 0)
 const x = stack([add(sin(mul(i, 1.3)), far), add(cos(mul(i, 0.7)), far)], 1)
 const data = { x }
+const series = { x: add(sin(mul(i, 0.6)), mul(far, 0.25)) }
 const huge = mul(x, 1e200)
 
 // Detectors score rows against one another: there is no objective and nothing stops on a test.
@@ -89,6 +91,17 @@ export const cases: readonly ObservableCase[] = [
     steps: 30,
     skip: scored,
   }),
+  estimatorCase(
+    'forecastResidualDetector',
+    () => A.forecastResidualDetector(arimaForecaster({ order: [1, 0, 0] })),
+    series,
+    { steps: 6 },
+  ),
+  estimatorCase('matrixProfileDetector', () => A.matrixProfileDetector({ window: 6 }), series, {
+    steps: 10,
+    skip: scored,
+  }),
+  estimatorCase('changePointDetector', () => A.changePointDetector({ delay: 3 }), series, { steps: 30, skip: scored }),
 ]
 
 /** Indexed methods of anomaly with no case, and why. */

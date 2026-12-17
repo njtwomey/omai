@@ -279,6 +279,8 @@ export interface ScalarFilterResult {
   readonly logLikelihood: number
   /** How many values it sums over. */
   readonly nobs: number
+  /** The one-step forecasts H a_t, made whether or not the observation is there. */
+  readonly predictions: Float64Array
   /** The one-step prediction errors y_t - H a_t (NaN where the observation is missing). */
   readonly innovations: Float64Array
   /** Their variances H P_t H' + R. */
@@ -345,6 +347,7 @@ export function scalarKalmanFilter(
   const ph = new Float64Array(n)
   const aNext = new Float64Array(n)
   const fp = new Float64Array(n * n)
+  const predictions = new Float64Array(steps)
   const innovations = new Float64Array(steps)
   const variances = new Float64Array(steps)
   let logLikelihood = 0
@@ -361,6 +364,7 @@ export function scalarKalmanFilter(
       mu += (h[i] ?? 0) * (a[i] ?? 0)
     }
     variances[t] = f
+    predictions[t] = mu
     if (Number.isFinite(yt)) {
       const v = yt - mu
       innovations[t] = v
@@ -396,7 +400,7 @@ export function scalarKalmanFilter(
       }
     }
   }
-  return { logLikelihood, nobs, innovations, variances, state: a, covariance: p }
+  return { logLikelihood, nobs, predictions, innovations, variances, state: a, covariance: p }
 }
 
 /** The h-step forecast of a linear Gaussian state-space form: means and variances of the observation. */

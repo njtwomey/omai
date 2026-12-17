@@ -7335,13 +7335,21 @@ minibatch per step, the centre from the first outputs, no bias terms, the one-cl
 `halfSpaceTreesAlgorithm` (a row per step, scored against the last window and then counted) and `halfSpaceTrees`, whose
 `update` goes on along the stream.
 
+Over a series: `forecast-detector.ts` is `forecastResidualDetector` (the errors of the one-step forecasts of
+`structuralForecaster`, `arimaForecaster`, `etsForecaster` or `seasonalNaive`, in spreads, centred and scaled
+robustly, with an optional gate that keeps a flagged value out of the later forecasts). `series-detectors.ts` is
+`matrixProfileDetector` (discords, over STUMP) and `changePointDetector` (the probability, a delay later, that a
+segment started at each value, over the BOCPD filter, keeping that posterior and not every run-length row).
+
 oracle: scikit-learn `LocalOutlierFactor` (training factors and novelty scores at two `k` and two metrics, the decision
 function, labels and threshold at a contamination and at `'auto'`). The isolation forest is tested through statistical
 properties (the outlier's score, the spread of the score falling with the trees, the contamination fraction flagged,
 reproducibility under a key), as its random trees do not match scikit-learn's draw for draw; the connectivity-based
 factor and the neighbour-distance score have no scikit-learn reference and are tested on hand-computed values. Deep
 SVDD's training is checked against the same written in torch (centre, loss at each step, distances, weights), the
-half-space masses against a recount, and the linear autoencoder detector against the PCA residual. TODO:
+half-space masses against a recount, and the linear autoencoder detector against the PCA residual. The detectors over
+a series are checked on planted spikes, a stretch of another rhythm and level shifts, and against `kalmanFilter`,
+`arimaResiduals`, `etsFilter`, `stump` and `bocpd`. TODO:
 the remaining statistical detectors (z-scores) and the one-class methods, which the chapter
 README lists.
 built from: `learn` (neighbours, iterative base), `distances`, `stats` (quantiles, ranks, extreme values), `random`,

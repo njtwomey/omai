@@ -51,6 +51,8 @@ const BASE_PATHS: ReadonlySet<string> = new Set([
 export function fromMethod<S, M>(
   method: Method<S, Config, string>,
   model: (state: S, contract: Contract<S>) => M,
+  // For a fit on the iterative base, whose contract declares what its algorithm's own schema writes.
+  options: { readonly keepSchema?: boolean } = {},
 ): DetectorFit<S, M> {
   const contract = (key: Key): Contract<S> =>
     typeof method.contract === 'function' ? method.contract({} as Config, key) : method.contract
@@ -58,7 +60,9 @@ export function fromMethod<S, M>(
   return {
     contract,
     algorithm: (key) => {
-      const { schema: _schema, observe: _observe, ...inner } = method.make({} as Config, key)
+      const made = method.make({} as Config, key)
+      const { schema, observe, ...bare } = made
+      const inner = options.keepSchema === true ? made : bare
       return {
         ...inner,
         // The base ends each iteration with its own event, so the one of the fit underneath is not sent twice.
@@ -110,15 +114,7 @@ export interface Scoring<Q> {
 }
 
 /** What a detector over a fit declares. */
-export interface DetectorParticular<
-  H extends { readonly contamination: number },
-  S,
-  M extends Json,
-  K extends Json,
-  V extends object,
-  F,
-  Q,
-> {
+export interface DetectorParticular<H extends object, S, M extends Json, K extends Json, V extends object, F, Q> {
   readonly name: string
   readonly defaults: H
   readonly hyperSpace: (h: H) => DictSpace
@@ -133,7 +129,10 @@ export interface DetectorParticular<
   score(model: M, calibration: K, hyper: H): (x: TensorLike, step: Steps) => Scoring<Q>
   /** The scores of the training rows, where they are not what `score` gives them (a row is left out of its own fit). */
   training?(model: M, calibration: K, data: LearnData, hyper: H): readonly number[]
-  /** The threshold (default the `1 - contamination` quantile of the training scores). */
+  /**
+   * The threshold (default the `1 - contamination` quantile of the training scores); a detector whose scores are not
+   * ranked against the training rows says its own.
+   */
   threshold?(model: M, calibration: K, scores: readonly number[], hyper: H): number
   /** Per-row evidence of the exposition record. */
   evidence?(
@@ -146,23 +145,22 @@ export interface DetectorParticular<
   verbs?(params: DetectorParams<M, K>, hyper: H, query: (x: TensorLike) => PredictChain<OutlierAnswers, Q>): V
 }
 
+/** The contamination fraction a detector's hyperparameters name, if they name one. */
+const contaminationOf = (h: object): number | undefined => (h as { readonly contamination?: number }).contamination
+
 /** The threshold at the contamination fraction over the finite scores; infinite (nothing flagged) without any. */
 function quantileOfFinite(scores: readonly number[], contamination: number): number {
   const finite = scores.filter((v) => Number.isFinite(v))
   return finite.length === 0 ? Number.POSITIVE_INFINITY : contaminationThreshold(finite, contamination)
 }
 
-export function fittedDetector<
-  H extends { readonly contamination: number },
-  S,
-  M extends Json,
-  K extends Json,
-  V extends object,
-  F,
-  Q,
->(p: DetectorParticular<H, S, M, K, V, F, Q>, hyper: H = p.defaults): FittedDetector<H, S, M, K, V, F, Q> {
-  if (!(hyper.contamination > 0 && hyper.contamination <= 0.5))
-    throw new OmaiError('value', `${p.name}: contamination must be in (0, 0.5], got ${hyper.contamination}`)
+export function fittedDetector<H extends object, S, M extends Json, K extends Json, V extends object, F, Q>(
+  p: DetectorParticular<H, S, M, K, V, F, Q>,
+  hyper: H = p.defaults,
+): FittedDetector<H, S, M, K, V, F, Q> {
+  const given = contaminationOf(hyper)
+  if (given !== undefined && !(given > 0 && given <= 0.5))
+    throw new OmaiError('value', `${p.name}: contamination must be in (0, 0.5], got ${given}`)
   const fits = new WeakMap<LearnData, Map<string, DetectorFit<S, M>>>()
   const fitOf = (data: LearnData, h: H): DetectorFit<S, M> => {
     const id = JSON.stringify(h)
@@ -182,7 +180,8 @@ export function fittedDetector<
     const model = fitOf(data, h).model(s)
     const calibration = p.calibrate(model, data, h)
     const scores = trainingScores(model, calibration, data, h)
-    const threshold = p.threshold?.(model, calibration, scores, h) ?? quantileOfFinite(scores, h.contamination)
+    const threshold =
+      p.threshold?.(model, calibration, scores, h) ?? quantileOfFinite(scores, contaminationOf(h) ?? 0.1)
     const made = { params: { model, calibration, threshold, features: p.features(data) }, scores, data }
     read.set(s as object, made)
     return made

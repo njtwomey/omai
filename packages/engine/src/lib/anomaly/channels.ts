@@ -252,6 +252,75 @@ export const RECONSTRUCTION_PREDICT: ChannelTable<ReconstructionPredictChannels>
   'query/contributions': perFeature('the squared error of each feature over their number, which add up to the score'),
 }
 
+/** What lies behind a score of the forecast-error detector, per value of the series. */
+export interface ForecastResidualPredictChannels {
+  /** The forecast of each value, made from the ones before it `[queries]`. */
+  readonly 'query/forecast': Tensor<'float64'>
+  /** The standard deviation the model gives that forecast `[queries]`. */
+  readonly 'query/spread': Tensor<'float64'>
+  /** The value less its forecast (0 where it is missing) `[queries]`. */
+  readonly 'query/residual': Tensor<'float64'>
+}
+
+/** The predict channels of `forecastResidualDetector`. */
+export const FORECAST_RESIDUAL_PREDICT: ChannelTable<ForecastResidualPredictChannels> = {
+  'query/forecast': perQuery('the forecast of each value from the ones before it'),
+  'query/spread': perQuery('the standard deviation of each forecast'),
+  'query/residual': perQuery('each value less its forecast'),
+}
+
+/** What a matrix profile detector writes while the profile is computed, a batch of diagonals at a time. */
+export interface MatrixProfileFitChannels {
+  readonly 'matrixProfile/profile': TensorSteps<'float64'>
+  readonly 'matrixProfile/progress': RealSteps
+}
+
+/** The fit channels of `matrixProfileDetector`, beside those of every detector over a fit. */
+export const MATRIX_PROFILE_FIT: ChannelTable<MatrixProfileFitChannels> = {
+  'matrixProfile/profile': float64('the distance of each window to the nearest seen so far (0: none yet)', 'windows'),
+  'matrixProfile/progress': real('the share of the diagonals of the distance matrix evaluated'),
+}
+
+/** What lies behind a score of the matrix profile detector. */
+export interface MatrixProfilePredictChannels {
+  /** The distance from each window of the query to the nearest training window `[windows]`. */
+  readonly 'query/profile': Tensor<'float64'>
+}
+
+/** The predict channels of `matrixProfileDetector`. */
+export const MATRIX_PROFILE_PREDICT: ChannelTable<MatrixProfilePredictChannels> = {
+  'query/profile': onceChannel(
+    'the distance from each window to the nearest training window',
+    valueTypes.float64(['windows']),
+  ),
+}
+
+/** What a change-point detector writes, one observation at a time. */
+export interface ChangePointFitChannels {
+  readonly 'change/runLength': CountSteps
+  readonly 'change/probability': RealSteps
+}
+
+/** The fit channels of `changePointDetector`, beside those of every detector over a fit. */
+export const CHANGE_POINT_FIT: ChannelTable<ChangePointFitChannels> = {
+  'change/runLength': integer('the most probable length of the segment at the latest value'),
+  'change/probability': real('the probability that a segment starts at the latest value, from that value alone'),
+}
+
+/** What lies behind a score of the change-point detector. */
+export interface ChangePointPredictChannels {
+  /** The most probable segment length at each value `[queries]`. */
+  readonly 'query/runLength': Tensor<'float64'>
+  /** The probability that a segment starts at each value, from that value alone `[queries]`. */
+  readonly 'query/probability': Tensor<'float64'>
+}
+
+/** The predict channels of `changePointDetector`. */
+export const CHANGE_POINT_PREDICT: ChannelTable<ChangePointPredictChannels> = {
+  'query/runLength': perQuery('the most probable segment length at each value'),
+  'query/probability': perQuery('the probability that a segment starts at each value, from that value alone'),
+}
+
 /** What a deep SVDD fit writes, step by step. */
 export interface DeepSvddFitChannels {
   readonly 'svdd/meanDistance': RealSteps
