@@ -185,8 +185,8 @@ export const findReasonableStepSizeChannels: ChannelTable<FindReasonableStepSize
  * Hoffman and Gelman's heuristic for a first step size (BlackJAX `find_reasonable_step_size`) as a stepped algorithm:
  * each step tries one transition from the reference state at the current step size (doubled while the transition
  * accepts with probability above the target, halved while below) and logs the step size, the acceptance and the
- * direction. It is done (`converged`) when the direction flips or the floating-point limits are reached, and
- * `completed` after `maxIter` tries. The state serialises.
+ * direction. It ends `converged` when the direction flips, `failed` when the step size reaches the limit of the
+ * floating-point numbers first, and `completed` after `maxIter` tries. The state serialises.
  *
  * @param kernelFor - The kernel at a given step size.
  * @param state - The reference state.
@@ -213,6 +213,10 @@ export function findReasonableStepSizeAlgorithm<S extends MCMCState>(
   const target = options.targetAcceptance ?? 0.65
   const maxIter = options.maxIter ?? 100
   const initial = options.initialStepSize ?? 1
+  // The search did its job when the direction turned at a step size that is still a number; otherwise it ran into the
+  // limit of the floating-point numbers (an infinite step size turns the direction too, by accepting nothing).
+  const flipped = (s: StepSizeSearchState): boolean =>
+    s.previous !== 0 && s.direction !== s.previous && Number.isFinite(s.stepSize)
   const proceeds = (s: StepSizeSearchState): boolean => {
     const notTooLarge = s.stepSize < Number.MAX_VALUE || s.direction <= 0
     const notTooSmall = s.stepSize > Number.MIN_VALUE * 2 ** 52 || s.direction >= 0
@@ -236,10 +240,10 @@ export function findReasonableStepSizeAlgorithm<S extends MCMCState>(
       ctx.log('adapt/direction', direction)
       return { stepSize, direction, previous: s.direction, tries: s.tries + 1, acceptanceRate: info.acceptanceRate }
     },
-    done: (s) => (s.tries >= maxIter ? 'completed' : proceeds(s) ? undefined : 'converged'),
+    done: (s) => (s.tries >= maxIter ? 'completed' : proceeds(s) ? undefined : flipped(s) ? 'converged' : 'failed'),
     reason: (s, _, status) => {
       if (status === 'completed') return `no flip of the direction in ${s.tries} tries`
-      return s.previous !== 0 && s.direction !== s.previous
+      return status === 'converged'
         ? 'the acceptance crossed the target: the direction flipped'
         : 'the step size reached the limit of the floating-point numbers'
     },
