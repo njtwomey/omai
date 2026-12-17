@@ -2068,6 +2068,9 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
 - `smoothing/series-bases.ts`: `fourierBasis` (a constant and a sine and cosine per harmonic of the period, penalised by
   the fourth power of the frequency, derivatives exact). The wavelet basis is `gam/wavelet-basis.ts` (`waveletBasis`:
   inverse transforms of unit coefficients, coarse to fine), in `gam` because `stats` may not import `signal`.
+- `smoothing/loess-diagnostics.ts`: `loessFit` (the smoother matrix, trace, equivalent parameters, one.delta,
+  two.delta, residual scale, robustness weights and the local polynomial at any point), `loessAlgorithm` (one
+  robustness pass a step) and `loessSpan` (corrected AIC or GCV over spans).
 - `smoothing/penalties.ts`: `differencePenalty`, `derivativePenalty`, `nullSpace`, `shrinkagePenalty`,
   `shapeConstraint` (increasing, decreasing, convex, concave reparameterisations), `sumToZeroConstraint`,
   `constraintNullSpace`.

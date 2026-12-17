@@ -7,6 +7,7 @@
 import { normal } from '../lib/dists/index.ts'
 import { key } from '../lib/random/index.ts'
 import * as S from '../lib/stats/index.ts'
+import * as M from '../lib/stats/smoothing/index.ts'
 import * as T from '../lib/stats/tests/index.ts'
 import {
   add,
@@ -86,6 +87,17 @@ export const cases: readonly ObservableCase[] = [
     steps: 30,
     skip: { 'R7.failure': 'the rows are checked to have a covariance before it starts' },
   }),
+  solverCase(
+    'loessAlgorithm',
+    () => M.loessAlgorithm(toFlat(arange(20)), toFlat(sin(arange(20))), { family: 'symmetric' }),
+    {
+      steps: 10,
+      skip: {
+        'R3.objective': 'each robustness pass rescales its own weights, so no one objective decreases',
+        'R7.failure': 'the data are checked to be finite before it starts',
+      },
+    },
+  ),
   solverCase('newtonMleAlgorithm', () => S.newtonMleAlgorithm(bowl, [0]), {
     steps: 20,
     failure: failureFixture(() => S.newtonMleAlgorithm(cusp, [0])),

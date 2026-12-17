@@ -4891,6 +4891,14 @@
       "cases": 11
     },
     {
+      "fixture": "stats/smoothing/loess_diagnostics.json",
+      "source": "oracle/cases/stats/smoothing/loess_diagnostics.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 7
+    },
+    {
       "fixture": "stats/smoothing/penalties.json",
       "source": "oracle/cases/stats/smoothing/penalties.py",
       "reference": {

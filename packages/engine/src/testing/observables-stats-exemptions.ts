@@ -17,6 +17,7 @@ export const exemptions: ObservableExemptions = {
     ['sprtAlgorithm', 0, 0, 0, 0],
     ['minimizationAlgorithm', 1, 0, 0, 0],
     ['kdeBandwidthAlgorithm', 2, 0, 1, 0],
+    ['loessAlgorithm', 2, 0, 2, 0],
     ['newtonMleAlgorithm', 2, 0, 0, 0],
     ['noiseContrastiveEstimation', 2, 0, 0, 0],
     ['rankingNce', 2, 0, 0, 0],
