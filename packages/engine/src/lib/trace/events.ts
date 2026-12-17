@@ -114,6 +114,8 @@ export interface RunEvent {
   readonly seed: number | null
   /** The words of the run's root key, when the run was given a key that is no seed's (`seek` reads it). */
   readonly key?: readonly [number, number]
+  /** The state the run (or a run it was forked from) started from was changed by hand: its draws alone do not give it. */
+  readonly edited?: boolean
   readonly version: string
   readonly config: Json
   readonly parent?: string
@@ -279,6 +281,7 @@ export const TraceEventSchema: z.ZodType<TraceEvent> = z.discriminatedUnion('typ
     name: z.string(),
     seed: z.number().int().nullable(),
     key: z.tuple([z.number().int(), z.number().int()]).optional(),
+    edited: z.boolean().optional(),
     version: z.string(),
     config: json,
     parent: id.optional(),

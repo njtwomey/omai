@@ -175,6 +175,8 @@ export interface RunInfo {
   readonly seed: number | null
   /** The words of the root key, for a run whose draws are not a seed's. */
   readonly key?: readonly [number, number]
+  /** The run starts from a state changed by hand (a fork with an edit). */
+  readonly edited?: boolean
   readonly config: Json
   readonly runId?: string
   readonly parent?: string
@@ -274,6 +276,7 @@ export function startRun(tracer: Tracer, info: RunInfo): RunHandle {
         name: info.name,
         seed: info.seed,
         ...(info.key === undefined ? {} : { key: info.key }),
+        ...(info.edited === true ? { edited: true } : {}),
         version: VERSION,
         config: info.config,
         ...(info.parent === undefined ? {} : { parent: info.parent }),

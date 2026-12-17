@@ -32,6 +32,7 @@ import {
 import type { CheckpointEvent, Run, RunStatus } from './events.ts'
 import { gated, logContext, type Scheduler, scheduler } from './logging.ts'
 import { policies, type TracePolicy } from './policy.ts'
+import { copyState } from './serialise.ts'
 import type { TimingChoice, TimingSpan } from './timing.ts'
 import { nullTracer, type Recorder, type RunHandle, recorder, startRun } from './tracer.ts'
 
@@ -228,7 +229,7 @@ function withTiming<S>(
 }
 
 /** What a {@link Session.fork} changes. */
-export interface ForkOptions<K extends string = string> {
+export interface ForkOptions<S = unknown, K extends string = string> {
   /** Draw the steps from this seed instead. */
   readonly seed?: number
   /** Knob values over the session's. */
@@ -237,6 +238,12 @@ export interface ForkOptions<K extends string = string> {
   readonly logs?: Subscription<NoInfer<K>>
   /** What runs inside the fork's steps keep (see {@link SessionOptions.inner}). */
   readonly inner?: TracePolicy | 'off'
+  /**
+   * Change the state the fork starts from: set a centre, clear a momentum buffer, give a bandit a false history. It is
+   * handed a copy, so it may change it in place, and returns the state to go on from. The state it returns is recorded,
+   * and the fork's run says it was edited.
+   */
+  edit?(state: S): S
 }
 
 /**
@@ -285,9 +292,10 @@ export interface Session<S, C extends Config = Config, K extends string = string
   /**
    * A new session starting from `stateAt(t)`. With no `seed`, or the session's own, it continues exactly. Another seed
    * branches: the steps from `t` draw from it, over what `make` built for this session (its data, model or
-   * environment), which the state at `t` belongs to. With `logs` it records something else from there on.
+   * environment), which the state at `t` belongs to. With `logs` it records something else from there on, and with
+   * `edit` it starts from a state you have changed: what had it been otherwise.
    */
-  fork(t: number, options?: ForkOptions<K> & { readonly config?: Partial<C> }): Session<S, C, K>
+  fork(t: number, options?: ForkOptions<S, K> & { readonly config?: Partial<C> }): Session<S, C, K>
   /** A derived path of the contract, computed on the state at a step. */
   probe(t: number, path: K, args?: Json): Derived
   /** A bespoke record of the method, from the tape so far. */
@@ -352,8 +360,8 @@ function openSession<S, C extends Config, K extends string>(
   options: SessionOptions<S, C, K>,
   root: Key,
   built: Key,
-  /** Record the state a fork starts from. */
-  recordStart = false,
+  /** Of a fork: whether to record the state it starts from, and whether that state or one before it was edited. */
+  forked: { readonly record?: boolean; readonly edited?: boolean } = {},
 ): Session<S, C, K> {
   const config = configOf<C>(method.config, options.config, method.name)
   const given = options.seed ?? 0
@@ -404,6 +412,7 @@ function openSession<S, C extends Config, K extends string>(
       ...(drawn === undefined ? { key: root.words } : {}),
       config: config as Json,
       runId: startAt === 0 ? `${method.name}:${given}` : `${method.name}:${given}@${startAt}`,
+      ...(forked.edited ? { edited: true } : {}),
       schema: contractSchema(contract),
       policy,
     },
@@ -481,7 +490,7 @@ function openSession<S, C extends Config, K extends string>(
     if (slice === undefined) slice = initialSlice(algorithm, { key: root, run, due })
     return slice
   }
-  if (recordStart && slice !== undefined) {
+  if (forked.record && slice !== undefined) {
     derive(slice.state, slice.t)
     slice = initialSlice(algorithm, { key: root, run, due, at: slice })
   }
@@ -539,6 +548,11 @@ function openSession<S, C extends Config, K extends string>(
       throw new OmaiError('value', `${method.name}: a session without a past keeps no checkpoints`)
     return seek(raw, { schema: 'omai.run/1', events: [origin] }, t, { key: root })
   }
+  // A state of the fork's own, as a checkpoint would give it back: what an edit changes in place stays in the fork.
+  const detached = (state: S): S =>
+    raw.serialise === undefined || raw.deserialise === undefined
+      ? copyState(state)
+      : raw.deserialise(copyState(raw.serialise(state)))
   const self: Session<S, C, K> = {
     method,
     config,
@@ -562,6 +576,8 @@ function openSession<S, C extends Config, K extends string>(
       const branch = forkOptions.seed !== undefined && forkOptions.seed !== seed ? forkOptions.seed : undefined
       // A fork stands at its start until asked to advance, whatever mode its parent ran in.
       const { logs, inner } = forkOptions
+      const at = stateAt(t)
+      const state = forkOptions.edit === undefined ? at : forkOptions.edit(detached(at))
       return openSession(
         method,
         {
@@ -569,13 +585,16 @@ function openSession<S, C extends Config, K extends string>(
           mode: 'live',
           config: { ...config, ...forkOptions.config } as Partial<C>,
           seed: branch ?? seed,
-          start: { state: stateAt(t), t },
+          start: { state, t },
           ...(logs === undefined ? {} : { logs }),
           ...(inner === undefined ? {} : { inner }),
         },
         branch === undefined ? root : makeKey(branch),
         built,
-        logs !== undefined,
+        {
+          record: logs !== undefined || forkOptions.edit !== undefined,
+          edited: forked.edited === true || forkOptions.edit !== undefined,
+        },
       )
     },
     probe: (t, path, args) => {

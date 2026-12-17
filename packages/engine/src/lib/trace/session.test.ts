@@ -7,7 +7,7 @@ import { derived, event, Log, On, type Subscription, scalar } from './contract.t
 import type { Run, RunEvent } from './events.ts'
 import { subRun } from './nesting.ts'
 import { policies } from './policy.ts'
-import { messages, metricSeries } from './query.ts'
+import { firstDifference, messages, metricSeries } from './query.ts'
 import { exportRun, parseRun } from './replay.ts'
 import { channels } from './schema.ts'
 import { defineMethod, type SessionOptions, session, zoom } from './session.ts'
@@ -618,5 +618,60 @@ describe('zoom', () => {
         .run()
         .events.filter((e) => e.type === 'run'),
     ).toHaveLength(1)
+  })
+})
+
+describe('a fork with an edited state', () => {
+  const run = () => session(walk, { mode: 'eager', steps: 30, seed: 5, logs: 'all' })
+
+  it('reproduces the run when the edit changes nothing', () => {
+    const s = run()
+    const same = s.fork(12, { edit: (state) => state })
+    same.advance()
+    expect(same.state).toEqual(s.state)
+    expect(firstDifference(s.run(), same.run())).toBeUndefined()
+  })
+
+  it('goes on from the edited state, on the same draws, and says so on the tape', () => {
+    const s = run()
+    const moved = s.fork(12, { edit: (state) => ({ x: state.x + 100 }) })
+    expect(metricSeries(moved.run(), 'x')).toEqual({ steps: [12], values: [s.stateAt(12).x + 100] })
+    moved.advance()
+    expect(moved.state.x).toBeCloseTo(s.state.x + 100, 9)
+    expect(metricSeries(moved.run(), 'draw').values).toEqual(metricSeries(s.run(), 'draw').values.slice(12))
+    expect(firstDifference(s.run(), moved.run())).toMatchObject({ step: 12, path: 'x' })
+    expect(moved.stateAt(20).x).toBeCloseTo(s.stateAt(20).x + 100, 9)
+    const saved = parseRun(exportRun(moved.run())).events[0] as RunEvent
+    expect(saved.edited).toBe(true)
+    // A fork of an edited fork descends from the edit; a fork of the run does not.
+    expect((moved.fork(20).run().events[0] as RunEvent).edited).toBe(true)
+    expect((s.fork(20).run().events[0] as RunEvent).edited).toBeUndefined()
+  })
+
+  it('hands the edit a copy: changing it in place leaves the session as it was', () => {
+    const search = defineMethod<{ readonly open: number[] }, Record<string, never>>({
+      name: 'search',
+      config: dict({}),
+      make: () => ({
+        name: 'search',
+        config: {},
+        init: () => ({ open: [] }),
+        step: (s, ctx) => {
+          s.open.push(ctx.t)
+          return s
+        },
+        serialise: (s) => s,
+        deserialise: (j) => j as { open: number[] },
+      }),
+      contract: {},
+    })
+    const s = session(search, { mode: 'eager', steps: 4 })
+    const cleared = s.fork(4, {
+      edit: (state) => {
+        state.open.length = 0
+        return state
+      },
+    })
+    expect([cleared.state.open, s.state.open]).toEqual([[], [0, 1, 2, 3]])
   })
 })
