@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { expectedReturns, negamaxValue, type Strategy, uniformStrategy } from '../../testing/games.ts'
-import { key } from '../random/index.ts'
+import { type Key, key } from '../random/index.ts'
 import { type AecEnv, isEnvDefinition, listEnvironments } from '../rl/index.ts'
 import { gameMcts } from '../rl/planning.ts'
 import { contains } from '../space/index.ts'
@@ -45,6 +45,7 @@ describe('game definitions', () => {
       const ep = randomPlayout(env, key(1))
       expect(ep.returns[0], def.id).toBeCloseTo(-ep.returns[1], 12)
       expect(env.render(ep.final).kind).toBe('scene')
+      expect(env.render(ep.final).children.length, def.id).toBeGreaterThan(0)
     }
   })
 
@@ -250,5 +251,24 @@ describe('Leduc poker', () => {
       v += a / all.length
     }
     expect(Number.isFinite(v)).toBe(true)
+  })
+})
+
+describe('every multi-agent definition', () => {
+  it('draws something from its first state', () => {
+    const defs = Object.values(environments).filter(
+      (d): d is (typeof environments)['nim'] => typeof d === 'object' && 'create' in d && !isEnvDefinition(d),
+    )
+    expect(defs).toHaveLength(9)
+    for (const def of defs) {
+      const env = def.create() as unknown as {
+        reset(k: Key): unknown
+        render(s: unknown): { readonly children: readonly unknown[] }
+      }
+      // A turn-taking environment resets to its state; a parallel one wraps it with the first observations.
+      const first = env.reset(key(3)) as { readonly state?: unknown; readonly observations?: unknown }
+      const state = first.observations === undefined ? first : first.state
+      expect(env.render(state).children.length, def.id).toBeGreaterThan(0)
+    }
   })
 })
