@@ -197,14 +197,15 @@ const classesOf = (kind: string, data: LearnData): number[] | undefined =>
  * import { crossEntropy } from 'omai-engine/losses'
  * import { mlp } from 'omai-engine/nn'
  * import { adam } from 'omai-engine/optim'
- * import { toFlat } from 'omai-engine/tensor'
- * import { onceChannel, valueTypes } from 'omai-engine/trace'
+ * import { type Tensor, toFlat } from 'omai-engine/tensor'
+ * import { type ChannelTable, onceChannel, valueTypes } from 'omai-engine/trace'
+ * // Written with its type, so that the model knows what each channel reads as.
+ * const predict: ChannelTable<{ readonly 'query/logits': Tensor }> = {
+ *   'query/logits': onceChannel('the output of the network', valueTypes.float64(['queries', 'classes'])),
+ * }
  * const net = observableTrainer({
  *   name: 'tiny-mlp', kind: 'classifier', defaults: {},
- *   channels: {
- *     fit: TRAINER_FIT,
- *     predict: { 'query/logits': onceChannel('the output of the network', valueTypes.float64(['queries', 'classes'])) },
- *   },
+ *   channels: { fit: TRAINER_FIT, predict },
  *   model: (_d, _h, key) => mlp([2, 4, 2], { key }),
  *   objective: () => (p, t) => crossEntropy(p, t),
  *   optimiser: (lr) => adam({ learningRate: lr }),

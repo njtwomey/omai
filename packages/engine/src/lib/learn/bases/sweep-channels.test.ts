@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { choice, dict, int, real } from '../../space/index.ts'
+import { choice, dict, int, real, type SpaceValue } from '../../space/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import { type Method, observedRun, runAlgorithm, scalar, session } from '../../trace/index.ts'
 import { sweep, sweepChannels, sweepMethod, sweepTrials } from './sweep.ts'
@@ -37,16 +37,18 @@ const spec = () => ({
   metrics: ['loss'] as const,
 })
 
+const knobOf = (values: SpaceValue, name: keyof Knobs): unknown => (values as Readonly<Record<string, unknown>>)[name]
+
 describe('sweepChannels', () => {
   it('reads every knob and metric of a plain run', () => {
     const s = spec()
     const steps = sweepTrials(s)
     const run = observedRun(sweep(s), sweepChannels(s), 'all', { maxSteps: steps })
     const { observed, state } = run
-    expect(toFlat(observed['trial/a'].values)).toEqual(state.trials.map((t) => t.values['a']))
-    expect(toFlat(observed['trial/n'].values)).toEqual(state.trials.map((t) => t.values['n']))
-    expect(observed['trial/solver'].values).toEqual(state.trials.map((t) => t.values['solver']))
-    expect(toFlat(observed['trial/flag'].values)).toEqual(state.trials.map((t) => (t.values['flag'] ? 1 : 0)))
+    expect(toFlat(observed['trial/a'].values)).toEqual(state.trials.map((t) => knobOf(t.values, 'a')))
+    expect(toFlat(observed['trial/n'].values)).toEqual(state.trials.map((t) => knobOf(t.values, 'n')))
+    expect(observed['trial/solver'].values).toEqual(state.trials.map((t) => knobOf(t.values, 'solver')))
+    expect(toFlat(observed['trial/flag'].values)).toEqual(state.trials.map((t) => (knobOf(t.values, 'flag') ? 1 : 0)))
     expect(toFlat(observed['trial/loss'].values)).toEqual(state.trials.map((t) => t.metrics['loss']))
     expect(toFlat(observed['config/loss/mean'].values).length).toBe(steps)
     expect(toFlat(observed['trial/best'].values).length).toBe(steps)
