@@ -104,7 +104,7 @@ describe('spanning-tree algorithms', () => {
       for (const [i, build] of builders.entries()) {
         const run = runAlgorithm(build(weighted, { maximum }), { maxSteps: 50 })
         const want = minimumSpanningTree(weighted, { algorithm: names[i] ?? 'kruskal', maximum })
-        expect(run.status).toBe('converged')
+        expect(run.status).toBe('completed')
         expect([...run.state.chosen].sort((a, b) => a - b)).toEqual(
           want.edges
             .map((e) => weighted.edges.findIndex((f) => f.source === e.source && f.target === e.target))
@@ -335,7 +335,7 @@ describe('strong-component algorithms', () => {
     expect(want).toEqual([[0, 1, 2], [3, 4], [5]])
     for (const build of [tarjanAlgorithm, kosarajuAlgorithm]) {
       const run = runAlgorithm(build(g), { maxSteps: 200 })
-      expect(run.status).toBe('converged')
+      expect(run.status).toBe('completed')
       expect(run.state.count).toBe(3)
       const groups = new Map<number, number[]>()
       for (const [v, c] of run.state.component.entries()) groups.set(c, [...(groups.get(c) ?? []), v])
@@ -392,7 +392,7 @@ describe('biconnectivityAlgorithm', () => {
 
   it('finds the articulation points, bridges and blocks the functions return', () => {
     const run = runAlgorithm(biconnectivityAlgorithm(barbell), { maxSteps: 300 })
-    expect(run.status).toBe('converged')
+    expect(run.status).toBe('completed')
     expect(
       Array.from(run.state.cut.entries())
         .filter(([, c]) => c === 1)
@@ -440,7 +440,7 @@ describe('topologicalSortAlgorithm', () => {
 
   it('places one ready node per step and gives the order topologicalSort gives', () => {
     const run = runAlgorithm(topologicalSortAlgorithm(dag), { maxSteps: 20 })
-    expect(run.status).toBe('converged')
+    expect(run.status).toBe('completed')
     expect(run.steps).toBe(6)
     expect(run.state.order).toEqual([4, 5, 0, 2, 3, 1])
     expect(topologicalSort(dag)).toEqual([4, 5, 0, 2, 3, 1])
@@ -684,7 +684,7 @@ describe('bronKerboschAlgorithm', () => {
     ])
     for (const pivot of ['tomita', 'p-only', 'none'] as const) {
       const run = runAlgorithm(bronKerboschAlgorithm(g, { pivot }), { maxSteps: 500 })
-      expect(run.status).toBe('converged')
+      expect(run.status).toBe('completed')
       expect(
         run.state.cliques.map((c) => [...c]).sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0) || a.length - b.length),
       ).toEqual(want)
@@ -820,7 +820,7 @@ describe('vf2Algorithm', () => {
     ]
     for (const [host, pattern, mode] of cases) {
       const run = runAlgorithm(vf2Algorithm(host, pattern, mode), { maxSteps: 100_000 })
-      expect(run.status).toBe('converged')
+      expect(run.status).toBe('completed')
       expect(run.state.mappings).toEqual(Array.from(vf2(host, pattern, mode)))
     }
     expect(Array.from(vf2(completeGraph(4), pathGraph(3), 'monomorphism'))).toHaveLength(24)

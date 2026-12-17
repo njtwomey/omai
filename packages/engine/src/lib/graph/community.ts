@@ -678,7 +678,8 @@ export function girvanNewmanAlgorithm(
       const partitions = parts.count > s.components ? [...s.partitions, parts] : s.partitions
       return { remaining, components: parts.count, partitions, removed }
     },
-    done: (s) => (s.remaining.length === 0 ? 'converged' : undefined),
+    done: (s) => (s.remaining.length === 0 ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? 'every edge is removed' : undefined),
     observe: (s): ObservationOf<GirvanNewmanChannels> => {
       const e = s.removed === undefined ? undefined : g.edges[s.removed]
       return {
@@ -714,7 +715,9 @@ export function girvanNewman(
   const limit = levels ?? Number.POSITIVE_INFINITY
   const stop: Algorithm<GirvanNewmanState> = {
     ...algorithm,
-    done: (s, t) => (s.partitions.length >= limit ? 'converged' : algorithm.done?.(s, t)),
+    done: (s, t) => (s.partitions.length >= limit ? 'completed' : algorithm.done?.(s, t)),
+    reason: (s, t, status) =>
+      s.partitions.length >= limit ? `the ${limit} levels asked for are found` : algorithm.reason?.(s, t, status),
   }
   return [...runAlgorithm(stop, { ...run, maxSteps: g.edges.length + 1 }).state.partitions]
 }

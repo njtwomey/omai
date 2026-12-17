@@ -40,7 +40,7 @@ const viaJson = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
 describe('dijkstraAlgorithm', () => {
   it('run to the end gives the numbers the function gave before', () => {
     const run = runAlgorithm(dijkstraAlgorithm(diamond, 0), { maxSteps: 10 })
-    expect(run.status).toBe('converged')
+    expect(run.status).toBe('completed')
     expect(run.steps).toBe(4)
     expect(run.state.expanded).toEqual([0, 2, 1, 3])
     expect(Array.from(run.state.distance)).toEqual([0, 3, 1, 8])
@@ -212,7 +212,7 @@ describe('floydWarshallAlgorithm', () => {
 
   it('run to the end is floydWarshall', () => {
     const run = runAlgorithm(floydWarshallAlgorithm(g), { maxSteps: 10 })
-    expect(run.status).toBe('converged')
+    expect(run.status).toBe('completed')
     expect(run.steps).toBe(4)
     expect(Array.from(floydWarshall(g).distance.data)).toEqual(Array.from(run.state.distance))
     expect(run.state.distance[3]).toBe(5) // 0 -> 1 -> 2 -> 3

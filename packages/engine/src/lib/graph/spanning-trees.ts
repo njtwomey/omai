@@ -196,6 +196,7 @@ function base(
     config: { nodes: g.n, edges: g.edges.length, maximum },
     schema: loggedSchema(spanningTreeContract),
     ...parts,
+    reason: (_s, _t, status) => (status === 'completed' ? 'the spanning forest is complete' : undefined),
     serialise: (s) => serialiseState(s, g.n),
     deserialise: (j) => deserialiseState(j, g.n),
   }
@@ -245,7 +246,7 @@ export function kruskalAlgorithm(
       logStep(next, g.n, ctx)
       return next
     },
-    done: (s) => (s.chosen.length >= target || s.cursor >= order.length ? 'converged' : undefined),
+    done: (s) => (s.chosen.length >= target || s.cursor >= order.length ? 'completed' : undefined),
   })
 }
 
@@ -316,7 +317,7 @@ export function primAlgorithm(
       logStep(next, g.n, ctx)
       return next
     },
-    done: (s) => (s.queue.size === 0 && firstFree(s, s.cursor) >= g.n ? 'converged' : undefined),
+    done: (s) => (s.queue.size === 0 && firstFree(s, s.cursor) >= g.n ? 'completed' : undefined),
   })
 }
 
@@ -374,7 +375,7 @@ export function boruvkaAlgorithm(
       logStep(next, g.n, ctx)
       return next
     },
-    done: (s) => (s.pending.length === 0 ? 'converged' : undefined),
+    done: (s) => (s.pending.length === 0 ? 'completed' : undefined),
   })
 }
 

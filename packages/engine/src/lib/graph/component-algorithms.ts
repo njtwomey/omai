@@ -246,7 +246,8 @@ export function tarjanAlgorithm(g: Graph): Algorithm<ComponentSearchState, DfsPa
       logComponent(next, ctx)
       return next
     },
-    done: (s) => (s.frames.length === 0 && nextUnseen(s, s.cursor, g.n) >= g.n ? 'converged' : undefined),
+    done: (s) => (s.frames.length === 0 && nextUnseen(s, s.cursor, g.n) >= g.n ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? 'every node has its component' : undefined),
     ...codec<ComponentSearchState>(),
   }
 }
@@ -337,8 +338,9 @@ export function kosarajuAlgorithm(g: Graph): Algorithm<ComponentSearchState, Dfs
       if (s.phase === 1 || s.stack.length > 0) return undefined
       let c = s.cursor
       while (c >= 0 && s.component[s.finished[c] ?? 0] !== -1) c--
-      return c < 0 ? 'converged' : undefined
+      return c < 0 ? 'completed' : undefined
     },
+    reason: (_s, _t, status) => (status === 'completed' ? 'every node has its component' : undefined),
     ...codec<ComponentSearchState>(),
   }
 }
@@ -562,7 +564,8 @@ export function biconnectivityAlgorithm(g: Graph): Algorithm<BiconnectivityState
       if (ctx.wants('dfs/stack')) ctx.log('dfs/stack', Int32Array.from(next.frames.map((f) => f[0])))
       return next
     },
-    done: (s) => (s.frames.length === 0 && firstUnseen(s) >= g.n ? 'converged' : undefined),
+    done: (s) => (s.frames.length === 0 && firstUnseen(s) >= g.n ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? 'every node is searched' : undefined),
     ...codec<BiconnectivityState>(),
   }
 }
