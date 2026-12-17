@@ -889,6 +889,21 @@ export const LINEAR_LOSS_FIT: ChannelTable<LinearLossFitChannels> = {
   'solver/gradNorm': real('the norm of the gradient', 'lower'),
 }
 
+/** What a fit of `meanMapClassifier` can report. */
+export interface MeanMapFitChannels extends LinearLossFitChannels {
+  readonly 'solver/weights': TensorSteps
+  readonly 'solver/classMeans': TensorSteps
+  readonly 'solver/operator': TensorSteps
+}
+
+/** The fit channels of `meanMapClassifier`. */
+export const MEAN_MAP_FIT: ChannelTable<MeanMapFitChannels> = {
+  ...LINEAR_LOSS_FIT,
+  'solver/weights': float64('the weights, the bias last', 'features', 'classes'),
+  'solver/classMeans': float64('the mean row of each class as the bags give it, once', 'classes', 'features'),
+  'solver/operator': float64('the mean operator, once', 'features', 'classes'),
+}
+
 /** What lies behind the score of `puClassifier`, whose sign is the answer. */
 export interface PuPredictChannels {
   /** The bias plus the contributions `[queries]`. */

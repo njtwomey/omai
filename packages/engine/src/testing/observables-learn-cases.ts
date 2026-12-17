@@ -404,6 +404,19 @@ export const cases: readonly ObservableCase[] = [
     { steps: 50 },
   ),
   estimatorCase(
+    'meanMapClassifier',
+    () => Learn.meanMapClassifier({ l2: 0.01 }),
+    Learn.bagData(xBin, bags, {
+      proportions: [
+        [0.2, 0.8],
+        [0.8, 0.2],
+        [0.4, 0.6],
+        [0.6, 0.4],
+      ],
+    }),
+    { steps: 50 },
+  ),
+  estimatorCase(
     'multipleInstanceSvm',
     () => Learn.multipleInstanceSvm(gnb),
     Learn.bagData(xBin, bags, { y: bagLabels }),

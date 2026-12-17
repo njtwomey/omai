@@ -1610,6 +1610,16 @@
       "cases": 23
     },
     {
+      "fixture": "learn/mean_map.json",
+      "source": "oracle/cases/learn/mean_map.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1",
+        "sklearn": "1.9.1"
+      },
+      "cases": 5
+    },
+    {
       "fixture": "learn/metric_learning.json",
       "source": "oracle/cases/learn/metric_learning.py",
       "reference": {

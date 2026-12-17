@@ -8,6 +8,7 @@
  */
 
 import { type Json, logSumExpOf, maxOf, OmaiError } from '../base/index.ts'
+import { lstsq, matrixRank, solve } from '../numerics/linalg/index.ts'
 import { logSigmoid } from '../numerics/special/index.ts'
 import { type LbfgsState, lbfgsAlgorithm } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, permutation, uniform } from '../random/index.ts'
@@ -23,8 +24,10 @@ import {
   full,
   item,
   log,
+  logsumexp,
   matmul,
   maximum,
+  mean,
   minimum,
   mul,
   neg,
@@ -36,6 +39,7 @@ import {
   sum,
   type Tensor,
   type TensorLike,
+  toArray,
   toFlat,
   type Value,
 } from '../tensor/index.ts'
@@ -69,6 +73,8 @@ import {
   type LabelModelFitChannels,
   LINEAR_LOSS_FIT,
   type LinearLossFitChannels,
+  MEAN_MAP_FIT,
+  type MeanMapFitChannels,
   MULTIPLE_INSTANCE_FIT,
   MULTIPLE_INSTANCE_PREDICT,
   type MultipleInstanceFitChannels,
@@ -2144,6 +2150,288 @@ export function labelProportionClassifier(hyper: Partial<LabelProportionHyper> =
 }
 
 const logSafe = (x: Value): Value => log(maximum(x, 1e-12))
+
+/** How the bag-and-class means are smoothed over a graph of bags (the Laplacian mean map). */
+export interface MeanOperatorOptions {
+  /** The strength of the smoothing; 0 (default) assumes each class has one mean shared by every bag. */
+  readonly gamma?: number
+  /** What makes two bags alike: the closeness of their mean rows (default) or of their proportions. */
+  readonly graph?: 'feature' | 'proportion'
+}
+
+/** What the bags say of the classes. */
+export interface MeanOperator {
+  /** The mean row of each class, with a last entry 1 for the intercept `[classes, d + 1]`. */
+  readonly classMeans: number[][]
+  /** The mean of `x` times the one-hot label over all rows, `[d + 1, classes]`: all a linear model needs of the labels. */
+  readonly operator: number[][]
+  /** The share of each class over all rows. */
+  readonly prior: number[]
+}
+
+/** The kernel between the bags' summaries, zero on the diagonal, and its graph Laplacian `[bags, bags]`. */
+function bagLaplacian(summaries: readonly (readonly number[])[]): number[][] {
+  const distance = summaries.map((a) => summaries.map((b) => a.reduce((s, v, j) => s + (v - (b[j] as number)) ** 2, 0)))
+  const B = summaries.length
+  const scale = distance.reduce((s, row) => s + row.reduce((t, v) => t + v, 0), 0) / Math.max(1, B * (B - 1)) || 1
+  const weight = distance.map((row, a) => row.map((v, b) => (a === b ? 0 : Math.exp(-v / scale))))
+  return weight.map((row, a) => {
+    const degree = row.reduce((s, v) => s + v, 0)
+    return row.map((v, b) => (a === b ? degree : -v))
+  })
+}
+
+/**
+ * The mean operator from the proportions of bags (Quadrianto et al. 2009): if a class has the same mean row in every bag,
+ * the mean of bag `b` is `sum_c pi_bc m_c`, which least squares (bags weighted by their size) solves for the class means
+ * `m_c`; the mean operator is then `pi_c m_c`. With `gamma` above 0 (the Laplacian mean map of Patrini et al. 2014) each
+ * bag has its own class means, held close across alike bags.
+ *
+ * @param x - The instances `[n, d]`.
+ * @param bags - The bag of each instance.
+ * @param proportions - The class proportions of each bag.
+ * @param options - The smoothing over the graph of bags.
+ * @returns The class means, the mean operator and the class shares.
+ * @throws OmaiError `value` when, without smoothing, the proportions do not tell the classes apart.
+ * @index function Class means and mean operator from the label proportions of bags.
+ * @example
+ * ```ts
+ * import { meanOperator } from 'omai-engine/learn'
+ * const m = meanOperator([[0], [0], [10], [10]], [0, 0, 1, 1], [[0.8, 0.2], [0.2, 0.8]])
+ * m.classMeans.map((v) => Number(v[0]?.toFixed(2))) // => [-3.33, 13.33]
+ * ```
+ */
+export function meanOperator(
+  x: TensorLike,
+  bags: readonly number[],
+  proportions: readonly (readonly number[])[],
+  options: MeanOperatorOptions = {},
+): MeanOperator {
+  const who = 'meanOperator'
+  const m = matrixView(x, who)
+  const B = proportions.length
+  const C = proportions[0]?.length ?? 0
+  if (bags.length !== m.n) throw new OmaiError('shape', `${who}: ${m.n} instances but ${bags.length} bag ids`)
+  const sizes = proportions.map(() => 0)
+  const sums = proportions.map(() => Array.from({ length: m.d }, () => 0))
+  for (const [i, b] of bags.entries()) {
+    const row = sums[b]
+    if (row === undefined) throw new OmaiError('value', `${who}: bag ${b} has no proportions`)
+    sizes[b] = (sizes[b] as number) + 1
+    for (let j = 0; j < m.d; j++) row[j] = (row[j] as number) + (m.data[i * m.d + j] as number)
+  }
+  const means = sums.map((r, b) => r.map((v) => v / Math.max(1, sizes[b] as number)))
+  const share = sizes.map((s) => s / m.n)
+  const prior = Array.from({ length: C }, (_, c) =>
+    proportions.reduce((s, p, b) => s + (share[b] as number) * (p[c] as number), 0),
+  )
+  const gamma = options.gamma ?? 0
+  let features: number[][]
+  if (gamma === 0) {
+    const weighted = proportions.map((p, b) => p.map((v) => v * Math.sqrt(share[b] as number)))
+    if (matrixRank(weighted) < C)
+      throw new OmaiError(
+        'value',
+        `${who}: the proportions of the bags do not tell the ${C} classes apart (give more varied bags, or gamma)`,
+      )
+    const target = means.map((r, b) => r.map((v) => v * Math.sqrt(share[b] as number)))
+    features = toArray(lstsq(weighted, target) as Tensor) as number[][]
+  } else {
+    // One unknown mean per bag and class, the classes of a bag side by side.
+    const graph = options.graph ?? 'feature'
+    const L = bagLaplacian(graph === 'feature' ? means : proportions)
+    const size = B * C
+    const system = Array.from({ length: size }, (_, a) =>
+      Array.from({ length: size }, (_, b) => {
+        const [i, c, k, l] = [Math.floor(a / C), a % C, Math.floor(b / C), b % C]
+        const fit =
+          i === k ? (share[i] as number) * (proportions[i]?.[c] as number) * (proportions[i]?.[l] as number) : 0
+        const smooth = c === l ? gamma * ((L[i]?.[k] as number) + (i === k ? 1e-6 : 0)) : 0
+        return fit + smooth
+      }),
+    )
+    const target = Array.from({ length: size }, (_, a) => {
+      const [i, c] = [Math.floor(a / C), a % C]
+      return (means[i] as number[]).map((v) => v * (share[i] as number) * (proportions[i]?.[c] as number))
+    })
+    const each = toArray(solve(system, target) as Tensor) as number[][]
+    features = Array.from({ length: C }, (_, c) =>
+      Array.from({ length: m.d }, (_, j) => {
+        let s = 0
+        for (let i = 0; i < B; i++)
+          s += (share[i] as number) * (proportions[i]?.[c] as number) * (each[i * C + c]?.[j] as number)
+        return s / (prior[c] as number)
+      }),
+    )
+  }
+  const classMeans = features.map((r) => [...r, 1])
+  return {
+    classMeans,
+    operator: Array.from({ length: m.d + 1 }, (_, j) =>
+      classMeans.map((r, c) => (prior[c] as number) * (r[j] as number)),
+    ),
+    prior,
+  }
+}
+
+/** The hyperparameters of {@link meanMapClassifier}. */
+export interface MeanMapHyper {
+  /** The L2 penalty on the weights. */
+  readonly l2: number
+  readonly maxIter: number
+  /** The smoothing of the Laplacian mean map, 0 for the plain mean map. */
+  readonly gamma: number
+  readonly graph: 'feature' | 'proportion'
+}
+
+/** The fitted parameters of {@link meanMapClassifier}: a softmax-linear model and what the bags said of the classes. */
+export type MeanMapParams = {
+  readonly classes: number[]
+  /** The weights `[d + 1][k]` row-major, the last row the bias. */
+  readonly weights: number[]
+  readonly d: number
+  /** `mean_i log sum_c exp(f_c(x_i)) - <weights, operator>`, the mean negative log likelihood with the estimated operator. */
+  readonly loss: number
+  readonly classMeans: number[][]
+  readonly operator: number[][]
+  readonly prior: number[]
+}
+
+/** `meanMapClassifier` with typed observables: nothing is recorded unless switched on. */
+export type MeanMapEstimator = ObservableEstimator<
+  MeanMapHyper,
+  LbfgsState,
+  MeanMapParams,
+  LabelProportionVerbs,
+  never,
+  ClassifierAnswers,
+  MeanMapFitChannels,
+  ProportionPredictChannels
+>
+
+/**
+ * The mean map (Quadrianto et al. 2009): the likelihood of a softmax-linear model depends on the labels only through the
+ * mean operator, the mean of `x` times the one-hot label, so that operator is first estimated from the proportions of the
+ * bags ({@link meanOperator}) and the model is then fitted as if the labels were known, by L-BFGS. With `gamma` above 0 it
+ * is the Laplacian mean map of Patrini et al. 2014. An estimated operator that no data could give has no finite best fit:
+ * keep `l2` above 0. Data is {@link bagData} with `proportions`.
+ *
+ * `solver/classMeans` and `solver/operator` are recorded once, before the first step; the loss, the gradient norm and the
+ * weights at every step.
+ *
+ * @param hyper - `l2`, `maxIter`, `gamma` and `graph`.
+ * @returns The estimator.
+ * @index estimator Mean map: learning from label proportions through the mean operator.
+ * @example
+ * ```ts
+ * import { bagData, meanMapClassifier } from 'omai-engine/learn'
+ * import { toFlat } from 'omai-engine/tensor'
+ * const x = [[-2], [-1.8], [-2.1], [2], [-1.9], [1.9], [2.2], [2.1]]
+ * const data = bagData(x, [0, 0, 0, 0, 1, 1, 1, 1], { proportions: [[0.75, 0.25], [0.25, 0.75]] })
+ * toFlat(meanMapClassifier().with({ l2: 0.1 }).fit(data).predict([[-3], [3]])) // => [0, 1]
+ * ```
+ */
+export function meanMapClassifier(hyper: Partial<MeanMapHyper> = {}): MeanMapEstimator {
+  const h: MeanMapHyper = { l2: 1e-3, maxIter: 300, gamma: 0, graph: 'feature', ...hyper }
+  const read = (data: LearnData, c: MeanMapHyper) => {
+    const { aug, d } = augmented(data.x, 'meanMap')
+    const bags = bagsOf(data, 'meanMap')
+    const proportions = (data as Partial<BagData>).proportions
+    if (proportions === undefined) throw new OmaiError('value', 'meanMap: needs proportions per bag (use bagData)')
+    const map = meanOperator(data.x, bags, proportions, { gamma: c.gamma, graph: c.graph })
+    const k = map.prior.length
+    const operator = fromStorage(Float64Array.from(map.operator.flat()), [d + 1, k], 'float64')
+    return { aug, d, k, map, operator }
+  }
+  const lossOf = (r: ReturnType<typeof read>, w: Value, l2: number): Value => {
+    const scores = matmul(r.aug, w)
+    const fit = sub(mean(logsumexp(scores, 1)), sum(mul(w, r.operator)))
+    return add(fit, mul(sum(mul(w, w)), l2 / 2))
+  }
+  return observable<
+    MeanMapHyper,
+    LbfgsState,
+    MeanMapParams,
+    LabelProportionVerbs,
+    never,
+    ClassifierAnswers,
+    MeanMapFitChannels,
+    ProportionPredictChannels
+  >(
+    {
+      channels: { fit: MEAN_MAP_FIT, predict: PROPORTION_PREDICT },
+      chain: proportionChain,
+      name: 'mean-map',
+      kind: 'classifier',
+      defaults: h,
+      hyperSpace: (c) =>
+        dict({
+          l2: real(1e-6, 10, { log: true, default: c.l2, label: 'L2 penalty' }),
+          gamma: real(0, Math.max(10, c.gamma), { default: c.gamma, label: 'smoothing over bags' }),
+        }),
+      algorithm: (data, c) => {
+        const r = read(data, c)
+        const shape = [r.d + 1, r.k]
+        const base = lbfgsAlgorithm(
+          (theta: TensorLike): Value => lossOf(r, reshape(theta, shape), c.l2),
+          new Float64Array((r.d + 1) * r.k),
+          { maxIterations: c.maxIter },
+        )
+        const once = {
+          classMeans: {
+            role: 'state' as const,
+            value: Float64Array.from(r.map.classMeans.flat()),
+            shape: [r.k, r.d + 1],
+          },
+          operator: { role: 'state' as const, value: Float64Array.from(r.map.operator.flat()), shape },
+        }
+        return {
+          ...base,
+          name: 'mean-map',
+          schema: channels({
+            ...base.schema,
+            tensors: {
+              ...base.schema?.tensors,
+              weights: { role: 'param', description: 'the weights, the bias last', shape: ['features', 'classes'] },
+              classMeans: { role: 'state', description: 'the mean row of each class', shape: ['classes', 'features'] },
+              operator: { role: 'state', description: 'the mean operator', shape: ['features', 'classes'] },
+            },
+          }),
+          observe: (s, t) => {
+            const seen = base.observe?.(s, t) ?? {}
+            return {
+              ...seen,
+              tensors: {
+                ...seen.tensors,
+                weights: { role: 'param', value: s.x, shape },
+                // What the bags said of the classes does not move: recorded before the first step only.
+                ...(t === 0 ? once : {}),
+              },
+            }
+          },
+        }
+      },
+      maxSteps: (c) => c.maxIter + 2,
+      params: (s, data, c) => {
+        const r = read(data, c)
+        const w = fromStorage(Float64Array.from(s.x), [r.d + 1, r.k], 'float64')
+        return {
+          classes: Array.from({ length: r.k }, (_, i) => i),
+          weights: Array.from(s.x),
+          d: r.d,
+          loss: item(lossOf(r, w, 0)),
+          ...r.map,
+        }
+      },
+      verbs: (p, _c, chain) => {
+        const proba = (x: TensorLike): Tensor => chain(x).answers.proba()
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+        return { predict, predictProba: proba, score: accuracyOf(predict), classes: p.classes, nFeaturesIn: p.d }
+      },
+    },
+    h,
+  )
+}
 
 /** The hyperparameters of {@link multipleInstanceSvm}. */
 export interface MultipleInstanceHyper {
