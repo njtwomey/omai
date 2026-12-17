@@ -13,6 +13,8 @@ export const exemptions: ObservableExemptions = {
     ['gaussianEmAlgorithm', 2, 0, 4, 0],
     ['variationalMixtureAlgorithm', 2, 0, 4, 0],
     ['mixtureOfExpertsAlgorithm', 2, 0, 4, 0],
+    ['dpMixtureAlgorithm', 1, 0, 1, 0],
+    ['dirichletProcessMixture', 1, 0, 1, 1],
     ['gaussianMixture', 2, 0, 4, 1],
     ['gaussianMixture:diag', 2, 0, 4, 1],
     ['bayesianGaussianMixture', 2, 0, 4, 1],

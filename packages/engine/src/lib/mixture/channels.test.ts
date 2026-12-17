@@ -24,6 +24,12 @@ const ROWS: readonly ChannelRow[] = [
     data: { x },
     queries,
   },
+  {
+    name: 'dirichletProcessMixture',
+    make: () => mixture.dirichletProcessMixture.with({ sweeps: 5 }),
+    data: { x },
+    queries,
+  },
   { name: 'gaussianMixture', make: () => mixture.gaussianMixture.with({ nComponents: 2 }), data: { x }, queries },
 ]
 

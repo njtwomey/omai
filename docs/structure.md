@@ -8196,7 +8196,9 @@ built from: `probprog` (programs and engines), `dists`, `learn`
 - `gaussian.ts`: `gaussianMixture` (the familiar estimator; traced EM with closed-form M-steps for full, tied, diagonal
   and spherical covariances, densities from `dists.multivariateNormal`; the route through `probprog/engines/em.ts`
   with VI, Gibbs or NUTS by option is a TODO with `programs.ts`), BIC and AIC.
-- `bayesian.ts`: Bayesian and Dirichlet-process mixtures (variational and collapsed Gibbs).
+- `bayesian.ts`: `dirichletProcessMixture`, the Dirichlet-process Gaussian mixture by collapsed Gibbs
+  (`dpMixtureAlgorithm`, `dpMixtureLogJoint`, a normal inverse-Wishart prior); the number of clusters is inferred.
+  The variational Dirichlet-process mixture is in `variational.ts`.
 - `selection.ts`: choosing the number of components (BIC, ICL, held-out likelihood, stability).
 - `density.ts`: density estimation: the Gaussian KDE of `stats/density.ts` as an estimator with cross-validated
   bandwidth factors, and histogram densities for one or two features (from `stats/histograms.ts`).
