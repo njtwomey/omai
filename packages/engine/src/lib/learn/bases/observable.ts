@@ -217,6 +217,12 @@ export interface ObservableEstimator<
   }): ObservableEstimator<H, S, P, V, K, A, F, Q, U, W, O>
   fit(data: LearnData, options?: ObservableFitOptions<F, K>): ObservableFitted<P, V, A, F, Q, FC, C, O>
   revive(params: Json): ObservableFitted<P, V, A, F, Q, FC, C, O>
+  // Said again with this model's fitted value: inherited, it would be the plainer `IterativeFitted`, and a wrapper that
+  // infers the fitted type from `Estimator<Hyper, F>` would then lose `observed`.
+  readonly fitTransform?: (
+    data: LearnData,
+    options?: FitOptions,
+  ) => { readonly fitted: ObservableFitted<P, V, A, F, Q, FC, C, O>; readonly transformed: Tensor }
   with(changes: Partial<H>): ObservableEstimator<H, S, P, V, K, A, F, Q, FC, C, O>
 }
 

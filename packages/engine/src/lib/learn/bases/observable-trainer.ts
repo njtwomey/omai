@@ -168,6 +168,11 @@ export interface ObservableTrainerEstimator<
   }): ObservableTrainerEstimator<H, K, B, A, F, Q, U, W>
   fit(data: LearnData, options?: FitOptions): ObservableTrainerFitted<B, A, F, Q, FC, C>
   revive(params: Json): ObservableTrainerFitted<B, A, F, Q, FC, C>
+  // Said again with this model's fitted value, so a wrapper infers the fitted type with its channels.
+  readonly fitTransform?: (
+    data: LearnData,
+    options?: FitOptions,
+  ) => { readonly fitted: ObservableTrainerFitted<B, A, F, Q, FC, C>; readonly transformed: Tensor }
   with(changes: Partial<H>): ObservableTrainerEstimator<H, K, B, A, F, Q, FC, C>
 }
 

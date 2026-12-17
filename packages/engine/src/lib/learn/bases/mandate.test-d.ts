@@ -6,6 +6,7 @@
 import { describe, expectTypeOf, it } from 'vitest'
 import type { Reservoir } from '../../nn/index.ts'
 import type { Tensor } from '../../tensor/index.ts'
+import { decisionTreeClassifier, type SplitSearchNode } from '../../trees/index.ts'
 import { bareEstimator } from '../_estimator.ts'
 import { type ActiveLearningOptions, activeLearning } from '../active-learning.ts'
 import { columnTransformer, featureUnion, pipeline } from '../compose.ts'
@@ -78,6 +79,16 @@ describe('a model given to a wrapper', () => {
     for (const member of deepEnsemble(esn, data).members) states.push(member.observed['solver/weights'])
     states.push(activeLearning(esn, {} as ActiveLearningOptions).fitted.observed['solver/weights'])
     expectTypeOf(states).toEqualTypeOf<Tensor<'float64'>[]>()
+  })
+
+  it('keeps them when the model is an iterative one, whose sessions have a plainer fitted value', () => {
+    const tree = decisionTreeClassifier().withObservables({ fit: { 'tree/search': true } })
+    const searches: (SplitSearchNode | undefined)[] = []
+    for (const fitted of crossValidate(tree, data, { returnEstimator: true }).estimators ?? [])
+      searches.push(fitted.observed['tree/search'])
+    searches.push(gridSearchCV(tree, {}, data).bestEstimator?.observed['tree/search'])
+    searches.push(activeLearning(tree, {} as ActiveLearningOptions).fitted.observed['tree/search'])
+    expectTypeOf(searches).toEqualTypeOf<(SplitSearchNode | undefined)[]>()
   })
 
   it('keeps them on a copy', () => {
