@@ -5,9 +5,24 @@ import { ljungBox } from '../stats/tests/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { metricSeries, recorder, runAlgorithm } from '../trace/index.ts'
 import { expandPolynomials } from './_arima-model.ts'
+import { inverseDiagonalRoots } from './_ml.ts'
 import * as T from './index.ts'
 
 const near = (a: number, b: number, tol: number) => expect(Math.abs(a - b)).toBeLessThan(tol)
+
+describe('standard errors from a Hessian', () => {
+  it('names why when there are none, or not all', () => {
+    const of = (h: number[]) => inverseDiagonalRoots(Float64Array.from(h), 2)
+    expect(of([4, 0, 0, 16])).toEqual({ stdErrors: [0.5, 0.25] })
+    expect(of([Number.NaN, 0, 0, 1]).stdErrorsUnavailable?.reason).toBe('non-finite-hessian')
+    expect(of([1, 1, 1, 1]).stdErrorsUnavailable?.reason).toBe('singular-hessian')
+    // A saddle: the second parameter's "variance" is negative, the first one's error stands.
+    const saddle = of([4, 0, 0, -1])
+    expect(saddle.stdErrorsUnavailable?.reason).toBe('negative-variance')
+    expect(saddle.stdErrors[0]).toBe(0.5)
+    expect(saddle.stdErrors[1]).toBeNaN()
+  })
+})
 
 describe('ARIMA fits', () => {
   it('gives NaN standard errors, not an error, when the series is too short to say anything about a parameter', () => {
@@ -15,6 +30,9 @@ describe('ARIMA fits', () => {
     const y = toFlat(airPassengers().values).slice(0, 24)
     const fit = T.arimaFit(y, { order: [0, 1, 1], seasonal: { order: [0, 1, 1], period: 12 } })
     expect(fit.stdErrors.every((v) => Number.isNaN(v))).toBe(true)
+    // The result says that there are none and why, so a reader of NaN need not guess.
+    expect(fit.stdErrorsUnavailable?.reason).toBe('singular-hessian')
+    expect(fit.stdErrorsUnavailable?.message).toContain('singular')
     expect(fit.ma).toHaveLength(1)
   })
 
@@ -28,6 +46,7 @@ describe('ARIMA fits', () => {
     near(fit.sigma2, 1, 0.2)
     expect(fit.nobs).toBe(400)
     expect(fit.stdErrors).toHaveLength(4)
+    expect(fit.stdErrorsUnavailable).toBeUndefined()
     expect(fit.aic).toBeCloseTo(-2 * fit.logLikelihood + 8, 9)
     expect(fit.converged).toBe(true)
   })

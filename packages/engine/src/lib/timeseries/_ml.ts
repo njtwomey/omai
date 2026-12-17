@@ -19,6 +19,7 @@ import type { Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { fromStorage, mul, primalOf, toFlat, type Value } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import type { StdErrorsUnavailable } from './arima.ts'
 
 /** A scalar function of a flat parameter vector as an `Objective` differentiated by central differences. */
 export function finiteDifferenceObjective(f: (x: Float64Array) => number, name: string, eps = 1e-6): Objective {
@@ -146,22 +147,41 @@ export function numericalHessian(f: (x: Float64Array) => number, x: ArrayLike<nu
   return out
 }
 
-/** The square roots of the diagonal of the inverse of a symmetric matrix (NaN where it is not positive). */
-export function inverseDiagonalRoots(h: Float64Array, n: number): number[] {
-  // A Hessian with a non-finite entry (the likelihood was not finite near the optimum) has no inverse worth taking: `inv`
-  // rejects it (the NaN rule of numerics), and the standard errors are NaN, as for a matrix that is not positive.
-  const none = (): number[] => new Array<number>(n).fill(Number.NaN)
-  if (!h.every((v) => Number.isFinite(v))) return none()
+/** Standard errors from a Hessian, and why some are missing when some are. */
+export interface StdErrorsOfHessian {
+  readonly stdErrors: number[]
+  /** Present when an entry of `stdErrors` is NaN. */
+  readonly stdErrorsUnavailable?: StdErrorsUnavailable
+}
+
+/**
+ * The square roots of the diagonal of the inverse of a symmetric matrix, the standard errors of a maximum whose negative
+ * log likelihood has that Hessian: NaN where there is none, with the reason.
+ */
+export function inverseDiagonalRoots(h: Float64Array, n: number): StdErrorsOfHessian {
+  const none = (reason: StdErrorsUnavailable['reason'], message: string): StdErrorsOfHessian => ({
+    stdErrors: new Array<number>(n).fill(Number.NaN),
+    stdErrorsUnavailable: { reason, message },
+  })
+  // `inv` rejects a non-finite entry (the NaN rule of numerics): the likelihood was not finite beside the estimate.
+  if (!h.every((v) => Number.isFinite(v)))
+    return none(
+      'non-finite-hessian',
+      'the log likelihood is not finite beside the estimate, so it has no curvature there',
+    )
   let covariance: ArrayLike<number>
   try {
     covariance = toFlat(inv(fromStorage(h, [n, n], 'float64')))
   } catch (error) {
-    // A singular Hessian (a parameter the data say nothing about, as in a series shorter than the model's lags) has no
-    // inverse either: the fit stands and its standard errors are NaN.
-    if (error instanceof OmaiError) return none()
+    // A parameter the data say nothing about, as in a series shorter than the model's lags: the fit stands.
+    if (error instanceof OmaiError)
+      return none('singular-hessian', 'the Hessian is singular: the data do not determine every parameter')
     throw error
   }
-  return Array.from({ length: n }, (_, i) => Math.sqrt(covariance[i * n + i] ?? Number.NaN))
+  const stdErrors = Array.from({ length: n }, (_, i) => Math.sqrt(covariance[i * n + i] ?? Number.NaN))
+  if (!stdErrors.some((v) => Number.isNaN(v))) return { stdErrors }
+  const message = 'the inverse Hessian has a negative variance: the estimate is not a maximum, or sits on a bound'
+  return { stdErrors, stdErrorsUnavailable: { reason: 'negative-variance', message } }
 }
 
 /** A scalar function of a flat parameter vector as a smooth problem, its gradient by central differences. */
