@@ -963,7 +963,7 @@ lambdify values)
   gcds with modular coprimality checks and primitive remainder sequences), `_zpoly.ts` (dense polynomials over Z and
   Z/p), `_factor.ts` (with an irreducibility test by evaluation before Kronecker's substitution), `_series.ts`
   (truncated Laurent series engine), `_integrals.ts` (tables, rational and trigonometric rules), `_latex-parse.ts`,
-  `_budget.ts` (work budgets: frames, charges and fallbacks).
+  `_budget.ts` (work budgets: frames, charges and fallbacks; a derivation is marked `cut` when work ran out).
 
 ### 4.6 `autodiff/`: differentiation transforms (jax, torch.func)
 
@@ -2999,7 +2999,8 @@ size budgets and a clear status on unsatisfiable or infinite inputs.
 - `propositional.ts`: `quineMcCluskeyAlgorithm` (a merging round per step, then a cover: exact or greedy; `qm/` paths; the prime
   implicants and `minimalDnf` run it), formulas, evaluation, truth tables, models, entailment, CNF (Tseitin) and DNF, simplification,
   prime implicants and exact minimal DNF and CNF.
-- `sat.ts`: DPLL, CDCL (clause learning, watched literals, traced decisions and conflicts), WalkSAT, DIMACS.
+- `sat.ts`: DPLL, CDCL (clause learning, watched literals, traced decisions and conflicts, the clause that forced
+  each implied literal, and, for a run that ends unsatisfiable, the clauses at fault as `core`), WalkSAT, DIMACS.
 - `maxsat.ts`: weighted partial MaxSAT (branch and bound, traced), model counting and enumeration, minimal
   unsatisfiable cores (selector assumptions with deletion-based minimisation).
 - `first-order.ts`: clausal form (Skolemisation), given-clause resolution proving, subsumption, proof checking.
@@ -3085,7 +3086,7 @@ size budgets and a clear status on unsatisfiable or infinite inputs.
   Learns the predecessor, graph reachability (recursive) and, with restarts, the even numbers with an invented auxiliary.
 - Internal: `_errors.ts` (ISO error terms), `_arith.ts` (arithmetic with SWI-Prolog's defaults), `_builtins.ts` (the
   built-in predicates), `_library.ts` (the standard library in Prolog), `_cdcl.ts` (the CDCL core shared by `sat` and
-  `maxsat`), `_relations.ts` (fact stores and joins shared by Datalog and answer-set grounding), `_schema.ts` (the
+  `maxsat`, with the deletion method of minimal unsatisfiable sets), `_relations.ts` (fact stores and joins shared by Datalog and answer-set grounding), `_schema.ts` (the
   declared channels of the weight learners over the solver slot). Test generators of
   terms, formulas and CNF are in `packages/engine/src/testing/logic.ts`.
 

@@ -165,6 +165,12 @@ export interface Step {
 export interface Derivation {
   readonly result: Expr
   readonly steps: readonly Step[]
+  /**
+   * Present when the work budget ran out on the way and the result may be less than a larger budget gives: a rewrite
+   * of `simplifySteps` was stopped, or `integrateSteps` or `definiteIntegralSteps` left an integral unsolved or took
+   * the value from quadrature.
+   */
+  readonly cut?: true
 }
 
 /**

@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_STEPS, lastWork } from './_budget.ts'
 import {
+  definiteIntegralSteps,
   diff,
   type Expr,
   evaluateComplex,
@@ -106,5 +107,26 @@ describe('fallbacks when the work runs out', () => {
     )
     // Inside a budget, an operation with a fallback still takes it.
     expect(toText(withWorkBudget({ steps: 50 }, () => integrate(parse('x*sin(x)'), x)))).toBe('Integral(x*sin(x), x)')
+  })
+})
+
+describe('the mark of an answer the budget cut', () => {
+  it('is on a derivation whose work ran out, and on no complete one', () => {
+    const f = parse('(x^2 - 1)/(x - 1)')
+    expect(simplifySteps(f, { steps: 10 }).cut).toBe(true)
+    expect('cut' in simplifySteps(f)).toBe(false)
+    expect(integrateSteps(parse('x*sin(x)'), x, { steps: 50 }).cut).toBe(true)
+    expect('cut' in integrateSteps(parse('x*sin(x)'), x)).toBe(false)
+  })
+
+  it('is not on an integral that no rule solves', () => {
+    const d = integrateSteps(parse('exp(x^2)'), x)
+    expect(toText(d.result)).toBe('Integral(exp(x**2), x)')
+    expect('cut' in d).toBe(false)
+  })
+
+  it('is on a definite integral that took quadrature for want of work', () => {
+    expect(definiteIntegralSteps(parse('x*sin(x)'), x, 0, 1, { budget: { steps: 50 } }).cut).toBe(true)
+    expect('cut' in definiteIntegralSteps(parse('x*sin(x)'), x, 0, 1)).toBe(false)
   })
 })

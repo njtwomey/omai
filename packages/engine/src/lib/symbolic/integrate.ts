@@ -7,7 +7,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { withBudget, attempt as within } from './_budget.ts'
+import { exhaustions, withBudget, attempt as within } from './_budget.ts'
 import { isInfinite, MINUS_ONE, makeAdd, makeIntegral, makeMul, makePow, NAN, numFromFloat, ZERO } from './_canon.ts'
 import { expandExpr } from './_expand.ts'
 import {
@@ -299,17 +299,22 @@ export function integrate(e: Expr, x: ExprSym, budget?: WorkBudget): Expr {
  * @param e - The integrand.
  * @param x - The variable.
  * @param budget - Work limits, as for integrate.
- * @returns The antiderivative and its steps.
+ * @returns The antiderivative and its steps, marked `cut` when the work ran out and an integral is left.
  * @example
  * ```ts
  * import { integrateSteps, parse, sym } from 'omai-engine/symbolic'
  * integrateSteps(parse('x*cos(x)'), sym('x')).steps.some((s) => s.rule.includes('by parts')) // => true
+ * integrateSteps(parse('x*sin(x)'), sym('x'), { steps: 50 }).cut // => true
+ * integrateSteps(parse('exp(x^2)'), sym('x')).cut // => undefined
  * ```
  */
 export function integrateSteps(e: Expr, x: ExprSym, budget?: WorkBudget): Derivation {
   const steps: Step[] = []
+  const before = exhaustions()
   const result = run(e, x, steps, budget)
-  return { result, steps }
+  // Methods that run out of their share of the work on the way to a closed form have cut nothing from the answer.
+  const cut = exhaustions() > before && containsIntegral(result)
+  return cut ? { result, steps, cut } : { result, steps }
 }
 
 function containsIntegral(e: Expr): boolean {
@@ -498,6 +503,8 @@ export function definiteIntegralSteps(
   options: DefiniteOptions = {},
 ): Derivation {
   const steps: Step[] = []
+  const before = exhaustions()
   const result = definite(e, x, a, b, options, steps)
-  return { result, steps }
+  const unsolved = containsIntegral(result) || steps.some((s) => s.rule.startsWith('numeric fallback'))
+  return exhaustions() > before && unsolved ? { result, steps, cut: true } : { result, steps }
 }

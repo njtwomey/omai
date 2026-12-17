@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { Generator } from '../random/index.ts'
+import { type Tensor, tensor } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -15,6 +16,7 @@ import {
   type ObservationOf,
   type ObservedMessage,
   type ObservedMetrics,
+  onceChannel,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -24,7 +26,7 @@ import {
   type TraceSchema,
   valueTypes,
 } from '../trace/index.ts'
-import { CdclCore, type CdclStats, code, dimacs, luby } from './_cdcl.ts'
+import { CdclCore, type CdclStats, code, dimacs, luby, minimalUnsatisfiable } from './_cdcl.ts'
 
 /**
  * A formula in conjunctive normal form, DIMACS style: variables `1..numVars`, each clause a disjunction of non-zero
@@ -185,6 +187,8 @@ export interface SatEvent {
   readonly kind: 'decide' | 'propagate' | 'pure' | 'conflict' | 'backtrack' | 'learn' | 'restart' | 'flip' | 'solution'
   readonly literals: readonly number[]
   readonly level?: number
+  /** For a CDCL propagation, the clause that forced each literal, as DIMACS literals. */
+  readonly because?: readonly (readonly number[])[]
 }
 
 /** The observable state of a DPLL run. */
@@ -244,6 +248,14 @@ const SAT_MESSAGES = {
 
 const { decide, propagate, pure, conflict, backtrack, learn, restart, flip, solution } = SAT_MESSAGES
 
+/** CDCL keeps the reason of every implied literal, and says it. */
+const CDCL_PROPAGATE = {
+  description: propagate.description,
+  payload: { ...propagate.payload, because: 'the clause that forced each literal' },
+}
+
+const CORE = 'a minimal unsatisfiable set of the clauses, by index; none when the formula is satisfiable'
+
 // Each solver declares what it can emit.
 const DPLL_SCHEMA: TraceSchema = channels({
   metrics: SEARCH_METRICS,
@@ -251,7 +263,8 @@ const DPLL_SCHEMA: TraceSchema = channels({
 })
 const CDCL_SCHEMA: TraceSchema = channels({
   metrics: SEARCH_METRICS,
-  messages: { decide, propagate, conflict, learn, restart, solution },
+  messages: { decide, propagate: CDCL_PROPAGATE, conflict, learn, restart, solution },
+  tensors: { core: { role: 'output', description: CORE, shape: ['clauses'] } },
 })
 const WALKSAT_SCHEMA: TraceSchema = channels({
   metrics: {
@@ -275,11 +288,18 @@ function observeSat(
     assigned,
   }
   // Both solvers report through here; a kind must be a channel of one of the three tables that share the event type.
-  const messages: ObservedMessage<DpllChannels & CdclChannels & Pick<WalksatChannels, 'flip'>>[] = s.events.map(
-    (e) => ({
-      kind: e.kind,
-      payload: { literals: [...e.literals], ...(e.level === undefined ? {} : { level: e.level }) },
-    }),
+  // The compiler cannot pair each kind with its payload, so the message is named as one of theirs.
+  type Message = ObservedMessage<DpllChannels & CdclChannels & Pick<WalksatChannels, 'flip'>>
+  const messages = s.events.map(
+    (e) =>
+      ({
+        kind: e.kind,
+        payload: {
+          literals: [...e.literals],
+          ...(e.level === undefined ? {} : { level: e.level }),
+          ...(e.because === undefined ? {} : { because: e.because.map((c) => [...c]) }),
+        },
+      }) as Message,
   )
   return { metrics, messages }
 }
@@ -669,8 +689,12 @@ function cdclMachine(f: Cnf, options: CdclOptions): Algorithm<CdclMachine> {
       const core = s.core
       const before = core.trail.length
       const confl = core.propagate()
-      const implied = core.trail.slice(before).map(dimacs)
-      if (implied.length > 0) s.events.push({ kind: 'propagate', literals: implied })
+      const implied = core.trail.slice(before)
+      if (implied.length > 0) {
+        // The reasons are read now: a backjump below forgets them.
+        const because = implied.map((c) => (core.clauses[core.reason[c >> 1] ?? -1] ?? []).map(dimacs))
+        s.events.push({ kind: 'propagate', literals: implied.map(dimacs), because })
+      }
       if (confl >= 0) {
         core.stats.conflicts++
         s.sinceRestart++
@@ -736,8 +760,23 @@ function cdclMachine(f: Cnf, options: CdclOptions): Algorithm<CdclMachine> {
       s.status !== 'running' ? 'converged' : s.core.stats.conflicts >= maxConflicts ? 'stopped' : undefined,
     reason: (_, __, status) => (status === 'stopped' ? `${maxConflicts} conflicts met without an answer` : undefined),
     observe: (s) => observeSat(s, s.level, s.assigned),
+    conclude: (s, ctx) => {
+      if (!ctx.wants('core')) return
+      // A satisfiable formula can fail under assumptions: `failedAssumptions` names those, and no clauses are at fault.
+      const atFault = s.status === 'unsat' && (s.failedAssumptions?.length ?? 0) === 0
+      const clauses = atFault
+        ? minimalUnsatisfiable(f.numVars, f.clauses, (formula, assumed) => {
+            const r = cdcl(formula, { assumptions: assumed })
+            return r.status === 'unsat' ? (r.failedAssumptions ?? []) : null
+          })
+        : null
+      ctx.log('core', tensor(clauses ?? [], { dtype: 'int32' }))
+    },
   }
 }
+
+/** One record of the CDCL `propagate` channel: the literals implied and the clause that forced each. */
+export type CdclPropagation = SatStep & { readonly because: readonly (readonly number[])[] }
 
 /** What {@link cdclAlgorithm} writes. */
 export interface CdclChannels {
@@ -748,11 +787,12 @@ export interface CdclChannels {
   readonly level: RealSteps
   readonly assigned: CountSteps
   readonly decide: Stepped<readonly SatStep[]>
-  readonly propagate: Stepped<readonly SatStep[]>
+  readonly propagate: Stepped<readonly CdclPropagation[]>
   readonly conflict: Stepped<readonly SatStep[]>
   readonly learn: Stepped<readonly SatStep[]>
   readonly restart: Stepped<readonly SatStep[]>
   readonly solution: Stepped<readonly SatStep[]>
+  readonly core: Tensor<'int32'>
 }
 
 /**
@@ -761,7 +801,7 @@ export interface CdclChannels {
  * @example
  * ```ts
  * import { cdclChannels } from 'omai-engine/logic'
- * Object.keys(cdclChannels).length // => 12
+ * Object.keys(cdclChannels).length // => 13
  * ```
  */
 export const cdclChannels: ChannelTable<CdclChannels> = {
@@ -779,10 +819,11 @@ export const cdclChannels: ChannelTable<CdclChannels> = {
     }),
   ),
   propagate: stepChannel(
-    'unit propagation',
+    'unit propagation, with the clause that forced each literal',
     valueTypes.record({
       literals: valueTypes.list(valueTypes.integer()),
       level: valueTypes.optional(valueTypes.integer()),
+      because: valueTypes.list(valueTypes.list(valueTypes.integer())),
     }),
   ),
   conflict: stepChannel(
@@ -813,6 +854,7 @@ export const cdclChannels: ChannelTable<CdclChannels> = {
       level: valueTypes.optional(valueTypes.integer()),
     }),
   ),
+  core: onceChannel(CORE, valueTypes.int32(['clauses'])),
 }
 
 /**
@@ -820,7 +862,8 @@ export const cdclChannels: ChannelTable<CdclChannels> = {
  * propagation, first-UIP conflict analysis with clause minimisation, non-chronological backjumping, VSIDS variable
  * activities with phase saving, Luby restarts, and assumptions with failed-assumption analysis. Each step propagates
  * and then either analyses a conflict (learning a clause and backjumping) or makes a decision, so the trace shows every
- * decision, implication, conflict and learned clause.
+ * decision, implication (with the clause that forced it), conflict and learned clause. A run that ends unsatisfiable
+ * can also say why, once, as `core`: a minimal unsatisfiable set of the formula's clauses (see `unsatCore`).
  *
  * @param f - The formula.
  * @param options - Assumptions, restarts, decay and a conflict budget.
