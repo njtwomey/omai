@@ -447,8 +447,9 @@ export function ratingAlgorithm(
     },
     done: (s) => {
       if (Number.isNaN(s.logLoss)) return 'diverged'
-      return s.t >= groups.length ? 'converged' : undefined
+      return s.t >= groups.length ? 'completed' : undefined
     },
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${groups.length} rating periods are rated` : undefined),
     observe: (s) => ({
       metrics: Number.isNaN(s.logLoss) ? ({} as Record<string, number>) : { logLoss: s.logLoss },
       tensors: { rating: { role: 'state', value: [...s.rating], shape: [nPlayers] } },
