@@ -26,6 +26,7 @@ import {
   uncertaintySampling,
   voteEntropySampling,
 } from './active-learning.ts'
+import { kNeighboursClassifier } from './neighbours.ts'
 import { streamActiveLearning } from './stream-active-learning.ts'
 
 const pool = Array.from({ length: 30 }, (_, i) => [Math.sin(i) * 3, Math.cos(1.7 * i) * 3])
@@ -348,5 +349,27 @@ describe('the margin and the top-n choice', () => {
     // The twelve queried rows are distinct rows of the pool.
     expect(new Set(margin.queried).size).toBe(12)
     expect(margin.queried.every((i) => i >= 0 && i < pool.length)).toBe(true)
+  })
+})
+
+describe('the margin to flip', () => {
+  const x = [[0], [1], [2], [10], [11]]
+  const y = [0, 0, 1, 1, 1]
+
+  it('is the lead in votes of the nearest neighbours', () => {
+    const fitted = kNeighboursClassifier({ nNeighbors: 3 }).fit({ x, y })
+    // Of the three rows nearest 1.2, two are of the first class; of those nearest 10.5, all are of the second.
+    const margins = classMargin(fitted.predictProba([[1.2], [10.5]]))
+    expect(margins[0]).toBeCloseTo(1 / 3, 12)
+    expect(margins[1]).toBeCloseTo(1, 12)
+  })
+
+  it('is the log odds of the two classes on log probabilities', () => {
+    const proba = gaussianNB()
+      .fit({ x, y })
+      .predictProba?.([[3]])
+    const [p = 0, q = 0] = toFlat(proba as Parameters<typeof toFlat>[0]) as number[]
+    const [margin] = classMargin([[Math.log(p), Math.log(q)]])
+    expect(margin).toBeCloseTo(Math.abs(Math.log(p / q)), 12)
   })
 })

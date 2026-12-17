@@ -22,7 +22,26 @@ import { classNamesOf, featureNamesOf } from '../learn/explained.ts'
 import { matrixView, rowsOf } from '../learn/validation.ts'
 import type { Structure } from '../scene/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import {
+  abs,
+  add,
+  arange,
+  cast,
+  expandDims,
+  fromStorage,
+  full,
+  isnan,
+  mul,
+  repeat,
+  reshape,
+  scatter,
+  sub,
+  type Tensor,
+  type TensorLike,
+  take,
+  toFlat,
+  where,
+} from '../tensor/index.ts'
 import { type ChannelTable, type Contract, derived, type Steps, steps } from '../trace/index.ts'
 import {
   TREE_CLASSIFIER_FIT,
@@ -131,6 +150,36 @@ function testsOf(
     value: fromStorage(Float64Array.from(value), tests, 'float64'),
     goesLeft: fromStorage(Uint8Array.from(goesLeft), tests, 'bool'),
   }
+}
+
+/**
+ * How close each query came to going another way: for every feature, the smallest distance between its value and a
+ * threshold it was tested against on its path (`query/path`). A change to one feature by less than that leaves the query
+ * on the same path, and so with the same answer.
+ *
+ * @param path - The tests each query passed.
+ * @param nFeatures - The number of features of the tree.
+ * @returns `[queries, features]`, `Infinity` where the path compares the feature's value with no threshold.
+ * @index function How far each query is from another path down a tree.
+ * @example
+ * ```ts
+ * import { stumpTree, thresholdGaps, treeChain } from 'omai-engine/trees'
+ * import { toArray } from 'omai-engine/tensor'
+ * const steps = treeChain(stumpTree({ feature: 1, threshold: 0.5, left: 0, right: 1 }))([[7, 0.75]])
+ * toArray(thresholdGaps(steps.channels['query/path'](), 2)) // => [[Infinity, 0.25]]
+ * ```
+ */
+export function thresholdGaps(path: TreePathTests, nFeatures: number): Tensor<'float64'> {
+  const queries = (path.offsets.shape[0] ?? 1) - 1
+  const counts = toFlat(sub(take(path.offsets, arange(1, queries + 1), 0), take(path.offsets, arange(queries), 0)))
+  const query = repeat(arange(queries), counts)
+  const gap = abs(sub(path.value, path.threshold))
+  // A missing value, and a test of category codes, has no distance to a threshold.
+  const known = where(isnan(gap), Number.POSITIVE_INFINITY, gap)
+  const at = cast(add(mul(query, nFeatures), path.feature), 'int32')
+  const none = full([queries * nFeatures], Number.POSITIVE_INFINITY)
+  const smallest = scatter(none, expandDims(at, 1), known, 'min')
+  return reshape(smallest, [queries, nFeatures]) as Tensor<'float64'>
 }
 
 /**

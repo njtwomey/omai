@@ -3,13 +3,14 @@ import { classificationSet, regressionSet } from '../../testing/supervised.ts'
 import { iris } from '../datasets/index.ts'
 import { recordsOf } from '../exposition/index.ts'
 import { key } from '../random/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { toArray, toFlat } from '../tensor/index.ts'
 import { Log, messages, metricSeries, tensorSeries } from '../trace/index.ts'
 import {
   decisionTreeClassifier,
   decisionTreeRegressor,
   extraTreeClassifier,
   extraTreeRegressor,
+  thresholdGaps,
 } from './decision-tree.ts'
 import { applyTree, decisionPath, leafCount, nodeRegions, treeDepth } from './tree.ts'
 
@@ -179,5 +180,35 @@ describe('the tree session', () => {
     s.advance()
     const r2 = metricSeries(s.run(), 'eval/r2').values
     expect(r2.at(-1)).toBeGreaterThan(r2[0] ?? 1)
+  })
+})
+
+describe('the gap of a query to the thresholds on its path', () => {
+  it('is the least distance to a threshold per feature, Infinity where the path tests none', () => {
+    // The first feature is cut at 2, and on its right the second at 0.5.
+    const x = [
+      [0, 0],
+      [1, 1],
+      [3, 0],
+      [3, 1],
+    ]
+    const fitted = decisionTreeRegressor()
+      .withObservables({ predict: { 'query/path': true } })
+      .fit({ x, y: [0, 0, 4, 8] })
+    const asked = [
+      [1, 9],
+      [2.5, 0.75],
+      [Number.NaN, 0.5],
+    ]
+    const path = fitted.query(asked).observed['query/path']
+    const gaps = toArray(thresholdGaps(path, 2)) as number[][]
+    expect(gaps.slice(0, 2)).toEqual([
+      [1, Number.POSITIVE_INFINITY],
+      [0.5, 0.25],
+    ])
+    expect(gaps[2]?.[0]).toBe(Number.POSITIVE_INFINITY)
+    // Less than the gap changes nothing; more than it can change the answer.
+    expect(toFlat(fitted.predict([[1.99, 9]]))).toEqual(toFlat(fitted.predict([[1, 9]])))
+    expect(toFlat(fitted.predict([[2.01, 9]]))).not.toEqual(toFlat(fitted.predict([[1, 9]])))
   })
 })

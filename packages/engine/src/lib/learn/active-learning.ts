@@ -76,10 +76,14 @@ export function leastConfidence(proba: TensorLike): number[] {
 }
 
 /**
- * The margin between the two most probable classes of each row (modAL's classifier_margin; lower is more uncertain).
+ * The margin between the two most probable classes of each row (modAL's classifier_margin; lower is more uncertain): how
+ * close a call was, and how much the runner-up has to make up to flip it. Any per-class score reads the same way: of
+ * vote shares (`predictProba` of nearest neighbours) it is the lead in votes, of log probabilities (naive Bayes, the
+ * discriminants) the log odds of the two, of decision scores the difference of the two scores.
  *
- * @param proba - Probabilities `[n, k]`.
+ * @param proba - Probabilities (or per-class scores) `[n, k]`.
  * @returns One margin per row.
+ * @index function The lead of the best class over the second, per row.
  * @example
  * ```ts
  * import { classMargin } from 'omai-engine/learn'
