@@ -4810,6 +4810,11 @@ modAL for active learning, diffprivlib and opacus for privacy
 - `sequence-model.ts`: `sequenceModelTrainer`, token-sequence models on the trainer base: the layer is the `mixer` slot
   (`sequenceMixers` of `nn/blocks`), the optimiser the `optimiser` slot (`optimisers`); derived paths `mixer/spectrum`
   (eigenvalues of the state transitions), `mixer/step` (learned Delta) and `mixer/state-norm`; `tokenAccuracy`.
+- `image-classifier.ts`: `imageClassifier`, a network asked for by name (`imageNetworks` of `nn/blocks`: LeNet, VGG,
+  ResNet, vision transformer, gMLP) on the trainer base, over rows of pixels (`image` gives the shape unless the rows
+  are square one-channel images); derived paths `layers/norm`, `layers/zeros` and `layers/grad-norm` (per layer, on
+  the first 32 rows), predict channel `query/layers` (what every layer gave for the queries, by name), and
+  `imageNetworkOf`, the fitted network with its weights, to cut for attribution.
 - `mlp.ts`: `mlpClassifier` and `mlpRegressor`, scikit-learn's `MLPClassifier` and `MLPRegressor` on the trainer base,
   sharing `MlpHyper` and `MLP_DEFAULTS`: hidden widths, activation (`relu`, `tanh`, `logistic`, `identity`), the
   `gradient` solver (an `optimisers` slot over minibatches, Adam by default, with a schedule) or `lbfgs` (an L-BFGS phase

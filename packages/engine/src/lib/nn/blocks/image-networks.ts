@@ -18,7 +18,21 @@ import {
   real,
   type SpaceValue,
 } from '../../space/index.ts'
-import { add, broadcastTo, concat, mean, mul, reshape, sliceAxis, type Value } from '../../tensor/index.ts'
+import {
+  add,
+  arange,
+  broadcastTo,
+  concat,
+  full,
+  mean,
+  moveaxis,
+  mul,
+  pow,
+  reshape,
+  sliceAxis,
+  toFlat,
+  type Value,
+} from '../../tensor/index.ts'
 import { ReLU, Tanh } from '../module/activations.ts'
 import { Composite, NamedSequential, Sequential } from '../module/containers.ts'
 import { Conv2d } from '../module/conv.ts'
@@ -146,7 +160,7 @@ export interface VggOptions extends ImageNetworkOptions {
 }
 
 const perStage = (kind: string, depth: number | readonly number[], stages: number): readonly number[] => {
-  const out = typeof depth === 'number' ? Array.from({ length: stages }, () => depth) : depth
+  const out = typeof depth === 'number' ? toFlat(full([stages], depth)) : depth
   if (out.length !== stages || out.some((d) => !Number.isInteger(d) || d < 1))
     throw new OmaiError('value', `${kind}: depth needs a positive whole number for each of the ${stages} stages`)
   return out
@@ -556,6 +570,51 @@ export function uNet(options: UNetOptions = {}): UNet {
   return new UNet(options)
 }
 
+/**
+ * Rows of pixels back into images: `[n, height * width * channels]` (the layout of tabular image data such as
+ * `digits()`, channels last within a row) to the `[n, channels, height, width]` the convolutions read. The first part of
+ * a network that a tabular estimator trains.
+ *
+ * @concept convolution
+ * @example
+ * ```ts
+ * import { blocks } from 'omai-engine/nn'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(new blocks.ImageRows({ channels: 1, height: 2, width: 2 }).forward([[1, 2, 3, 4]])) // => [[[[1, 2], [3, 4]]]]
+ * ```
+ */
+export class ImageRows extends Module {
+  readonly kind = 'ImageRows'
+  readonly image: ImageShape
+
+  constructor(image: ImageShape) {
+    super()
+    this.image = image
+  }
+
+  apply(_params: Params, x: Value): Value {
+    const { channels, height, width } = this.image
+    const n = x.shape[0] ?? 0
+    if (x.shape.length !== 2 || x.shape[1] !== channels * height * width)
+      throw new OmaiError(
+        'shape',
+        `ImageRows: expected [n, ${channels * height * width}] rows of ${height} by ${width} by ${channels} pixels, got [${x.shape.join(', ')}]`,
+      )
+    // One channel needs no reordering: the row is the image.
+    return channels === 1
+      ? reshape(x, [n, 1, height, width])
+      : moveaxis(reshape(x, [n, height, width, channels]), -1, 1)
+  }
+
+  outputShape(s: readonly number[]): number[] {
+    return [s[0] ?? 1, this.image.channels, this.image.height, this.image.width]
+  }
+
+  override extraRepr(): string {
+    return `${this.image.channels}x${this.image.height}x${this.image.width}`
+  }
+}
+
 /** A classifier of the table, built for images of a shape and a number of classes. */
 export type ImageNetworkBuilder = (image: ImageShape, classes: number, key?: Key) => NamedSequential
 
@@ -584,7 +643,8 @@ const network = (
         build(k, { image, classes, ...(key === undefined ? {} : { key }) }),
   )
 
-const doubling = (first: number, stages: number): number[] => Array.from({ length: stages }, (_, i) => first * 2 ** i)
+/** Stage widths that double from the first: `[w, 2w, 4w, ...]`. */
+const doubling = (first: number, stages: number): number[] => toFlat(mul(pow(2, arange(stages)), first))
 
 /**
  * The image classifiers by name, with their knobs: `lenet`, `vgg`, `resnet`, `vit` and `gmlp`. `make` gives the
