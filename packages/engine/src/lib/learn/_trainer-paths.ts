@@ -30,9 +30,11 @@ export function described(model: Module): Contract<TrainState> {
       description: 'the layer’s output on the probe rows',
     })
     if (Object.keys(module.params).length === 0) continue
+    // A normalisation's weight is one number for each of its features.
+    const weight = (module.params as { readonly weight?: { readonly shape: readonly number[] } }).weight
     out[`layer/${index}/weights`] = tensorPath({
       role: 'param',
-      shape: ['outputs', 'inputs'],
+      shape: weight?.shape.length === 1 ? ['features'] : ['outputs', 'inputs'],
       description: 'the layer’s weight (summarised unless asked in full)',
     })
     out[`layer/${index}/params`] = tensorPath({

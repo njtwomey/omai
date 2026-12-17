@@ -4835,6 +4835,12 @@ modAL for active learning, diffprivlib and opacus for privacy
   `anomalyScore` is the error of rebuilding a row. Collapse is watched through `vae/klPerUnit`, `vae/activeUnits`,
   `vq/usage` and `vq/perplexity`. What they share with `autoencoder.ts` is in `_autoencoding.ts`; the trainer paths they and `physics-informed.ts`
   describe are in `_trainer-paths.ts`.
+- `self-supervised.ts`: encoders learnt without labels on the trainer base: `simclr` (two views, NT-Xent) and `byol`
+  (predictor, stopped gradient, a moving-average target in the buffers; `momentum: 0` is SimSiam), with `transform`,
+  `project` and `views`. Collapse is watched through `ssl/spread`, `ssl/effectiveRank`, `ssl/alignment`,
+  `ssl/uniformity`, `ssl/knnAccuracy` and `byol/targetGap`.
+- `views.ts`: `viewMakers`, the table of what two views of a row are: `tabular` (entries swapped for values the same
+  column takes elsewhere, after SCARF) and `image` (small rotations, shifts and shears, noise and brightness).
 - `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix with a few nodes
   labelled (`-1` unlabelled); `gnn/distance` (how far apart the nodes stay, layer by layer) shows over-smoothing, and
   `harmonicLabels` is the label-propagation baseline.

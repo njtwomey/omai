@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { expectConformant } from '../../testing/check.ts'
-import { item, tensor, type Value } from '../tensor/index.ts'
+import { item, tensor, toArray, type Value } from '../tensor/index.ts'
 import * as L from './index.ts'
 
 const a = tensor([
@@ -66,5 +66,17 @@ describe('contrastive losses', () => {
       [0, 1],
     ]
     expect(item(L.ntXent(views, [0, 1, 0, 1], { temperature: 0.5 }))).toBeCloseTo(Math.log(1 + 2 * Math.exp(-2)), 14)
+  })
+
+  it('gives the pairs of two views the average of each anchor’s cross-entropy over all the others', () => {
+    const rows = [...(toArray(a) as number[][]), ...(toArray(b) as number[][])]
+    const unit = rows.map((r) => r.map((v) => v / Math.hypot(...r)))
+    const logits = unit.map((u) => unit.map((v) => u.reduce((s, x, i) => s + x * (v[i] as number), 0) / 0.2))
+    const each = logits.map((row, i) => {
+      const others = row.filter((_, j) => j !== i)
+      return Math.log(others.reduce((s, v) => s + Math.exp(v), 0)) - (row[(i + 4) % 8] as number)
+    })
+    const pairs = [0, 1, 2, 3, 0, 1, 2, 3]
+    expect(item(L.ntXent(rows, pairs, { temperature: 0.2 }))).toBeCloseTo(each.reduce((s, v) => s + v, 0) / 8, 12)
   })
 })

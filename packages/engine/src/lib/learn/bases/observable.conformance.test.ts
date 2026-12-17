@@ -246,6 +246,16 @@ const ROWS: readonly ChannelRow[] = [
       same: { transform: 'query/mean' },
     },
   ),
+  row('simclr', () => learn.simclr({ code: 3, hidden: [4], projection: 2, epochs: 2, batchSize: 10 }), values, {
+    defaults: ['train/loss'],
+    answers: { predicted: 'predict' },
+    same: { transform: 'query/code', project: 'query/projection' },
+  }),
+  row('byol', () => learn.byol({ code: 3, hidden: [4], projection: 2, epochs: 2, batchSize: 10 }), values, {
+    defaults: ['train/loss'],
+    answers: { predicted: 'predict' },
+    same: { transform: 'query/code', project: 'query/projection' },
+  }),
   row(
     'vectorQuantisedAutoencoder',
     () => learn.vectorQuantisedAutoencoder({ codes: 4, slots: 2, codeWidth: 2, hidden: [3], epochs: 2, batchSize: 10 }),

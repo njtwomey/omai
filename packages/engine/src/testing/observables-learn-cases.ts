@@ -574,6 +574,10 @@ export const cases: readonly ObservableCase[] = [
     regression,
     { steps: 6 },
   ),
+  estimatorCase('simclr', () => Learn.simclr({ code: 3, hidden: [4], projection: 2, epochs: 6 }), binary, {
+    steps: 6,
+  }),
+  estimatorCase('byol', () => Learn.byol({ code: 3, hidden: [4], projection: 2, epochs: 6 }), binary, { steps: 6 }),
   estimatorCase(
     'gcnClassifier',
     () => Learn.gcnClassifier({ hidden: 3, steps: 4 }),
