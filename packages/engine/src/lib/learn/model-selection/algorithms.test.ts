@@ -3,6 +3,7 @@ import { key } from '../../random/index.ts'
 import { full, item, mean, toFlat } from '../../tensor/index.ts'
 import { type Algorithm, policies, recorder, runAlgorithm } from '../../trace/index.ts'
 import { defineEstimator, type LearnData } from '../estimator.ts'
+import { pavaAlgorithm } from '../pava.ts'
 import { rowsOf } from '../validation.ts'
 import { bootstrap632, bootstrap632Algorithm } from './criteria.ts'
 import {
@@ -269,5 +270,37 @@ describe('splitterSchemes', () => {
   it('drives a cross-validation as its splitter', () => {
     const r = crossValidate(meanModel, ramp, { cv: splitterSchemes.make({ kind: 'kfold', folds: 2 }) })
     expect(r.folds).toHaveLength(2)
+  })
+})
+
+describe('the run event of a study', () => {
+  /** The names a run of the algorithm writes and does not declare, its inner runs apart. */
+  const undeclared = (alg: Algorithm<never>): string[] => {
+    const rec = recorder()
+    runAlgorithm(alg as Algorithm<unknown>, { maxSteps: 20, tracer: rec, policy })
+    const [run] = rec.events.filter((e) => e.type === 'run')
+    const declared = run?.type === 'run' ? (run.channels as { metrics?: object; tensors?: object } | undefined) : {}
+    const names = new Set([...Object.keys(declared?.metrics ?? {}), ...Object.keys(declared?.tensors ?? {})])
+    const written = rec.events.flatMap((e) =>
+      (e.type === 'metric' || e.type === 'tensor') && e.runId === run?.runId ? [e.name] : [],
+    )
+    return [...new Set(written)].filter((name) => !names.has(name))
+  }
+  const scoring = 'neg_mean_absolute_error'
+
+  it.each([
+    ['cross-validation', () => crossValidateAlgorithm(meanModel, ramp, { cv: 2, scoring, returnTrainScore: true })],
+    ['out-of-fold prediction', () => crossValPredictAlgorithm(meanModel, ramp, { cv: 2 })],
+    ['learning curve', () => learningCurveAlgorithm(meanModel, ramp, { cv: 2, scoring, trainSizes: [0.5, 1] })],
+    ['permutation test', () => permutationTestAlgorithm(meanModel, ramp, { cv: 2, scoring, nPermutations: 2 })],
+    ['candidate search', () => evaluateCandidatesAlgorithm(constant, parameterGrid({ c: [0, 1] }), flat, { cv: 2 })],
+    [
+      'nested',
+      () => nestedCrossValidationAlgorithm(constant, { c: [0, 1] }, flat, { outerCv: 2, innerCv: 2, scoring }),
+    ],
+    ['bootstrap', () => bootstrap632Algorithm(meanModel, ramp, { nBootstraps: 3 })],
+    ['isotonic regression', () => pavaAlgorithm([1, 3, 2, 4])],
+  ] as const)('declares every path %s writes', (_name, make) => {
+    expect(undeclared(make() as unknown as Algorithm<never>)).toEqual([])
   })
 })

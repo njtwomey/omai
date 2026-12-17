@@ -21,6 +21,7 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
 import { scoreMemories } from './conformal-options.ts'
@@ -293,6 +294,7 @@ function crossConformalRun(
   const algorithm: Algorithm<CrossConformalState, CrossConformalPath> = {
     name: 'cross-conformal',
     config: { estimator: estimator.name, folds: folds.length, method },
+    schema: withContract(channels({}), crossConformalContract),
     init: () => ({ done: 0, foldOf: new Array<number>(n).fill(0), residuals: new Array<number>(n).fill(0) }),
     step: (s, ctx) => {
       const fold = folds[s.done]
@@ -835,12 +837,15 @@ export function adaptiveConformalAlgorithm(
       memory: scoreMemories.optionOf(options.memory).name,
       steps: T,
     },
-    schema: channels({
-      metrics: {
-        alpha: { description: 'the working level alpha_t' },
-        coverage: { description: 'the running coverage', direction: 'higher' },
-      },
-    }),
+    schema: withContract(
+      channels({
+        metrics: {
+          alpha: { description: 'the working level alpha_t' },
+          coverage: { description: 'the running coverage', direction: 'higher' },
+        },
+      }),
+      aciContract,
+    ),
     init: () => ({
       t: 0,
       alphaT: alpha,

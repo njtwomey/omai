@@ -6,7 +6,15 @@
  */
 
 import { heap, type Json, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TracePolicy, type Tracer } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  runAlgorithm,
+  type TracePolicy,
+  type Tracer,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 import { type ApproximateOccurrence, dpTable } from './dp-tables.ts'
 import { levenshtein } from './similarity.ts'
 
@@ -307,6 +315,7 @@ export type { ApproximateOccurrence } from './dp-tables.ts'
  * @param pattern - The pattern.
  * @param text - The text.
  * @param k - The largest edit distance.
+ * @param trace - A tracer for the table, or the run to record it under.
  * @returns The occurrences, by end position.
  * @throws OmaiError with code `value` for a negative k.
  * @concept approximate-string-matching
@@ -316,9 +325,9 @@ export type { ApproximateOccurrence } from './dp-tables.ts'
  * sellers('survey', 'surgery', 2).map((o) => [o.start, o.end, o.distance]) // => [[0, 5, 2], [0, 6, 2], [0, 7, 2]]
  * ```
  */
-export function sellers(pattern: string, text: string, k: number): ApproximateOccurrence[] {
+export function sellers(pattern: string, text: string, k: number, trace: TraceTarget = {}): ApproximateOccurrence[] {
   checkK(k, 'sellers')
-  return dpTable(pattern, text, { kind: 'sellers', k }).occurrences
+  return dpTable(pattern, text, { ...traceTarget(trace), kind: 'sellers', k }).occurrences
 }
 
 // ---------------------------------------------------------------------------------------------------------------

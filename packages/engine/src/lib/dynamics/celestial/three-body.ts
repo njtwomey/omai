@@ -10,7 +10,15 @@ import { OmaiError } from '../../base/index.ts'
 import { contourLines } from '../../numerics/geometry/index.ts'
 import { brentq } from '../../numerics/roots/index.ts'
 import { add, mul, pow, sliceAxis, stack, sub, sum, type Value } from '../../tensor/index.ts'
-import { type Algorithm, type Contract, defineContract, scalar, tensor } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channels,
+  defineContract,
+  scalar,
+  tensor,
+  withContract,
+} from '../../trace/index.ts'
 import { classifyFixedPoint, type FixedPointType, fieldJacobian } from '../fields.ts'
 import type { ButcherTableau } from '../ode/explicit.ts'
 import { type FlowState, flowAlgorithm } from '../ode/flow.ts'
@@ -314,6 +322,7 @@ export function restrictedThreeBodyAlgorithm(
     dt: options.dt,
     steps: options.steps,
     name: 'restrictedThreeBody',
+    schema: withContract(channels({}), threeBodyContract),
     config: { mu, dim, state0: [...state0] },
     ...(options.method === undefined ? {} : { method: options.method }),
     observe: (t, y, ctx) => {

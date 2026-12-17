@@ -13,6 +13,7 @@ import { fromStorage, type Tensor } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   type RunStatus,
   runAlgorithm,
@@ -20,8 +21,10 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceSchema,
   type TraceTarget,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 import type { ChainProposal, LogDensity } from './target.ts'
 
@@ -89,6 +92,20 @@ export const rejectionContract: Contract<RejectionBaseState, RejectionPath> = de
     description: 'the point (u, v) in the rectangle (ratio of uniforms)',
   }),
 })
+
+/** The channels of a rejection sampler: the paths every one logs, and its own. */
+function rejectionSchema(...own: readonly RejectionPath[]): TraceSchema {
+  const every: readonly RejectionPath[] = [
+    'reject/proposal',
+    'reject/accepted',
+    'reject/count',
+    'reject/rate',
+    'reject/log-ratio',
+  ]
+  const logged = new Set<string>([...every, ...own])
+  const part = Object.entries(rejectionContract).filter(([path]) => logged.has(path))
+  return withContract(channels({}), Object.fromEntries(part) as unknown as typeof rejectionContract)
+}
 
 /**
  * What every rejection sampler's state holds: the proposals made, the draws accepted (flat, `dim` numbers each), the
@@ -192,6 +209,7 @@ export function rejectionAlgorithm(
   const budget = options.maxProposals ?? 1000 * Math.max(1, n)
   return {
     name: 'rejection',
+    schema: rejectionSchema('reject/threshold', 'reject/violations'),
     config: { n, logEnvelope: options.logEnvelope, maxProposals: budget, dim },
     init: () => ({
       proposals: 0,
@@ -450,6 +468,7 @@ export function adaptiveRejectionAlgorithm(
   }
   return {
     name: 'adaptive-rejection',
+    schema: rejectionSchema('reject/threshold', 'reject/envelope', 'reject/squeezed', 'reject/evaluations'),
     config: { n, maxPoints, maxProposals: budget, initialPoints: init },
     init: () => {
       let h: Pick<AdaptiveRejectionState, 'abscissae' | 'logDensities' | 'slopes'> = {
@@ -685,6 +704,7 @@ export function ratioOfUniformsAlgorithm(
   const budget = options.maxProposals ?? 1000 * Math.max(1, n)
   return {
     name: 'ratio-of-uniforms',
+    schema: rejectionSchema('reject/point'),
     config: { n, maxProposals: budget, uMax: bounds.uMax, vMin: bounds.vMin, vMax: bounds.vMax },
     init: () => ({
       proposals: 0,

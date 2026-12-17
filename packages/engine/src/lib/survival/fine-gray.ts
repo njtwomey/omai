@@ -42,7 +42,7 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import { type RunOptions, runAlgorithm } from '../trace/index.ts'
+import { type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
 import { chiSquareTest, inverseSpd, normPpf, normSf, quadraticForm, rowsOfMatrix } from './_util.ts'
 import { survivalSample } from './data.ts'
 import { kaplanMeier, survivalAt } from './kaplan-meier.ts'
@@ -302,6 +302,8 @@ export interface FineGrayFit {
   readonly nCensored: number
   readonly iterations: number
   readonly converged: boolean
+  /** How the solver's run ended: `diverged` when the likelihood was lost. */
+  readonly status: RunStatus
   readonly names: readonly string[]
 }
 
@@ -397,6 +399,7 @@ export function fineGray(
     nCensored: count((c) => c === 0),
     iterations: (result as { steps?: number }).steps ?? 0,
     converged: result.status === 'converged',
+    status: result.status,
     names: data.names,
   }
 }

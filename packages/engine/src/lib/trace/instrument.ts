@@ -7,7 +7,7 @@
 import type { Json } from '../base/index.ts'
 import { isTensor } from '../tensor/index.ts'
 import { failRun } from './_end.ts'
-import type { TensorRole } from './events.ts'
+import type { RunStatus, TensorRole } from './events.ts'
 import { policies, type TracePolicy } from './policy.ts'
 import { channels, type MetricChannel, type TraceSchema } from './schema.ts'
 import { nullTracer, type RunHandle, startRun, type Tracer } from './tracer.ts'
@@ -230,6 +230,8 @@ export function traceFit<O extends TraceTarget, T>(name: string, options: O, fit
  * @param metrics - What is recorded at each point.
  * @param compute - Fit the grid.
  * @param series - The figures of the result: for each metric, one value per point of the grid.
+ * @param end - How the run ended, for a computation that can stop short of its tolerance (default: completed, every
+ * point fitted).
  * @returns What `compute` returned.
  * @concept tracing
  * @example
@@ -246,6 +248,7 @@ export function traceGrid<T>(
   metrics: Readonly<Record<string, MetricChannel>>,
   compute: () => T,
   series: (result: T) => Readonly<Record<string, ArrayLike<number>>>,
+  end?: (result: T) => { readonly status: RunStatus; readonly reason: string },
 ): T {
   if (options.tracer === undefined && options.parent === undefined) return compute()
   const info = {
@@ -262,7 +265,8 @@ export function traceGrid<T>(
     const points = Math.max(0, ...values.map(([, v]) => v.length))
     for (let i = 0; i < points; i++)
       for (const [metric, v] of values) if (i < v.length) run.metric(i + 1, metric, v[i] as number)
-    run.end('completed', points, {}, `every point of the grid is fitted (${points})`)
+    const ended = end?.(result) ?? { status: 'completed', reason: `every point of the grid is fitted (${points})` }
+    run.end(ended.status, points, {}, ended.reason)
     return result
   } catch (error) {
     failRun(run, 0, error)

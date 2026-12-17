@@ -25,12 +25,14 @@ import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   derived,
   scalar,
   stateFromJson,
   stateToJson,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 import { contributionsOf } from './_chains.ts'
 import { type BayesianPosterior, bayesianUpdate, priorPosterior } from './bayesian.ts'
@@ -132,6 +134,7 @@ export function bayesianOnlineAlgorithm(
   const prior = { alpha: hyper.alpha, beta: hyper.beta }
   return {
     name: 'bayesian-online-linear',
+    schema: withContract(channels({}), bayesianOnlineContract),
     config: { alpha: hyper.alpha, beta: hyper.beta, intercept: hyper.intercept, rows: y.length },
     init: () => {
       const start = priorPosterior(p, prior)
@@ -320,8 +323,8 @@ export const bayesianOnlineLinear: ObservableEstimator<
       score: (data) => r2Score(data.y ?? [], predict(data.x)).estimate.value,
     }
   },
-  contract: (_data, h) =>
-    defineContract({
+  contract: (data, h) => {
+    const all = defineContract({
       ...bayesianOnlineContract,
       'model/weights': derived<BayesianOnlineState>({
         description:
@@ -378,7 +381,13 @@ export const bayesianOnlineLinear: ObservableEstimator<
           } as unknown as Json
         },
       }),
-    }),
+    })
+    // The picture in the weight plane takes two weights; with any other number the path is not offered, so that a tape
+    // of every path does not stop on it.
+    if (matrixView(data.x, 'bayesianOnlineLinear').d + (h.intercept ? 1 : 0) === 2) return all
+    const { 'model/weights': _, ...rest } = all
+    return rest as typeof all
+  },
 })
 
 // Fixed standard normal draws `[count, p]`: the same every call, so a drawn line moves only as the belief does.

@@ -47,7 +47,7 @@ Part of [vision](../vision.md).
 - function `grabCut`: Segment the object in a rectangle by GrabCut. `src/lib/vision/grabcut.ts:196` `omai-engine/vision`
 - function `guidedFilter`: The guided filter. `src/lib/vision/denoise.ts:387` `omai-engine/vision`
 - function `hogFeatures`: HOG descriptors of windows. `src/lib/vision/hog-detector.ts:41` `omai-engine/vision`
-- function `imgToGraph`: The pixel-grid graph of an image weighted by intensity differences. `src/lib/vision/patches.ts:327` `omai-engine/vision`
+- function `imgToGraph`: The pixel-grid graph of an image weighted by intensity differences. `src/lib/vision/patches.ts:328` `omai-engine/vision`
 - function `inpaint`: Inpaint masked pixels by harmonic diffusion. `src/lib/vision/denoise.ts:527` `omai-engine/vision`
 - function `kmeansQuantise`: Colour quantisation by k-means: every pixel replaced by its cluster's mean colour. `src/lib/vision/segmentation.ts:703` `omai-engine/vision`
 - function `matchAnchors`: Match anchors to targets by IoU. `src/lib/vision/boxes.ts:579` `omai-engine/vision`
@@ -88,7 +88,7 @@ Part of [vision](../vision.md).
 - function `withRandomResizedCrop`: Random resized crop augmentation. `src/lib/vision/augmentations.ts:93` `omai-engine/vision`
 - function `withSolarize`: Random solarisation augmentation. `src/lib/vision/augmentations.ts:354` `omai-engine/vision`
 
-- estimator `patchExtractor`: Cut the patches of a batch of images, all windows or random ones. `src/lib/vision/patches.ts:272` `omai-engine/vision`
+- estimator `patchExtractor`: Cut the patches of a batch of images, all windows or random ones. `src/lib/vision/patches.ts:273` `omai-engine/vision`
 
 - algorithm `activeContourAlgorithm`: Active contour (snake). `src/lib/vision/snakes.ts:56` `omai-engine/vision`
 - algorithm `adaBoostAlgorithm`: AdaBoost over Haar features (Viola-Jones). `src/lib/vision/haar.ts:252` `omai-engine/vision`

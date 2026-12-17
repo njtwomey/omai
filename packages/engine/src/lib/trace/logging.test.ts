@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Log, message, resolve, scalar, tensor } from './contract.ts'
+import { derived, Log, message, resolve, scalar, tensor } from './contract.ts'
 import type { TraceEvent } from './events.ts'
 import { gated, logContext, scheduler } from './logging.ts'
 import { recorder, startRun, tee } from './tracer.ts'
@@ -30,6 +30,32 @@ describe('per-path detail and budgets', () => {
     ).toEqual([
       ['a/t', true, false],
       ['b/t', false, true],
+    ])
+  })
+
+  it('records nested lists as a tensor when they have one shape, and as a message when they are ragged', () => {
+    const r = resolve({ 'd/l': derived({ description: 'a list per layer', compute: () => null }) }, { 'd/l': Log() })
+    const s = scheduler(r)
+    const rec = recorder()
+    const run = startRun(rec, { name: 'x', seed: 0, config: {}, policy: r.policy })
+    const layers = (value: number[][]): void => logContext(run, r, s, 0, { stop: () => {} }).log('d/l', value)
+    layers([
+      [1, 2],
+      [3, 4],
+    ])
+    layers([[1, 2], [3]])
+    expect(rec.events.slice(-2).map((e) => e.type)).toEqual(['tensor', 'message'])
+  })
+
+  it('writes every path that reads one observation, each under its own name', () => {
+    const both = { 'solver/trees': scalar({ from: 'trees' }), 'forest/trees': scalar({ from: 'trees' }) }
+    const r = resolve(both, { 'solver/trees': Log(), 'forest/trees': Log() })
+    const rec = recorder()
+    const run = startRun(gated(rec, r, scheduler(r)), { name: 'x', seed: 0, config: {}, policy: r.policy })
+    run.metric(1, 'trees', 3)
+    expect(rec.events.flatMap((e) => (e.type === 'metric' ? [[e.name, e.value]] : []))).toEqual([
+      ['solver/trees', 3],
+      ['forest/trees', 3],
     ])
   })
 

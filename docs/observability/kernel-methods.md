@@ -35,7 +35,7 @@ Fitted results on finite inputs are unchanged (compared case by case before and 
 ## 5. Left
 
 - `alignmentWeights` and `easyMkl` are loops inside a function, not algorithms: through `fitMultipleKernel` their tape is one run with an end and no steps.
-- `kernelQuantileRegression` is one linear program, which takes no tracer.
+- `kernelQuantileRegression` is one linear program. Fixed later: it and `quantileRegression` take `tracer`, `policy` and `parent` and pass them to the solver.
 - The inner NIPALS iteration of kernel PLS records how many passes it took, not whether it settled.
 
 ## 6. Open, for the owner
@@ -47,3 +47,11 @@ Fitted results on finite inputs are unchanged (compared case by case before and 
 ```
 nice -n 19 env OMAI_TEST_WORKERS=1 mise exec -- pnpm exec vitest run packages/engine/src/lib/kernel-methods/observables.test.ts
 ```
+
+## The kernels folder
+
+Looked at later (2026-12-17). `lib/kernels` has no algorithm of its own. Two of its one-call functions run one and took
+no tracer: the Weisfeiler-Lehman subtree features and kernel (now one run for each graph, with its own id) and
+`nystroem` with k-means landmarks (now the run of the clustering). The case table is
+`testing/observables-kernels-cases.ts`. Nothing else in the folder iterates: the kernels, their state-space forms, the
+structured-interpolation operator and the leverage scores are direct computations.

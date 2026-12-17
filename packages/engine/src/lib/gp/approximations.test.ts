@@ -120,3 +120,21 @@ describe('expectation propagation', () => {
     })
   })
 })
+
+describe('the tape of the mode search behind a marginal likelihood', () => {
+  const x = [[-1], [-0.5], [0.5], [1]]
+  const y = [0, 0, 1, 1]
+
+  it.each([
+    ['laplace', laplaceMarginal],
+    ['ep', epMarginal],
+  ] as const)('%s records its steps and how it ended, and changes no result', (name, marginal) => {
+    const tape = recorder()
+    const watched = marginal(rbfKernel(), x, y, { tracer: tape })
+    const plain = marginal(rbfKernel(), x, y)
+    expect(watched.value).toBe(plain.value)
+    expect(Array.from(watched.gradient)).toEqual(Array.from(plain.gradient))
+    expect(tape.events.flatMap((e) => (e.type === 'run' ? [e.name] : []))).toEqual([name])
+    expect(tape.events.flatMap((e) => (e.type === 'end' ? [e.status] : []))).toEqual(['converged'])
+  })
+})

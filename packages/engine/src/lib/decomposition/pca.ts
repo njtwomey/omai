@@ -29,7 +29,7 @@ import {
   steps,
 } from '../trace/index.ts'
 import { projectionChain, projectionSteps } from './_chains.ts'
-import { centred, columnMeans, flipSigns, mm, reconstruct, thinSvd, tr } from './_linear.ts'
+import { centred, columnMeans, flipSigns, mm, namingData, reconstruct, thinSvd, tr } from './_linear.ts'
 import {
   INCREMENTAL_PCA_FIT,
   type IncrementalPcaFitChannels,
@@ -854,7 +854,7 @@ function sparseProjectionChain(p: PcaParams, ridge: number): Chain<TransformerAn
   const c = p.components
   const k = c.length
   const gram = mm(c, tr(c)).map((row, i) => row.map((v, j) => v + (i === j ? ridge : 0)))
-  const solve = k === 0 ? [] : (toFlat(linalg.inv(gram)) as number[])
+  const solve = k === 0 ? [] : namingData('sparsePca', () => toFlat(linalg.inv(gram)) as number[])
   const gramInv = Array.from({ length: k }, (_, i) => solve.slice(i * k, (i + 1) * k))
   return (x, step) => {
     const projection = { weights: c, d: p.mean.length, mean: p.mean }

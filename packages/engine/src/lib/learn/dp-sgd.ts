@@ -35,12 +35,14 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   divergedIfNotFinite,
   scalar,
   stateFromJson,
   stateToJson,
   tensor as tensorSource,
+  withContract,
 } from '../trace/index.ts'
 import { DEFAULT_RDP_ORDERS, rdpToDp, subsampledGaussianRdp } from './privacy.ts'
 
@@ -467,6 +469,16 @@ export function dpSgdAlgorithm(
   const optimizer = options.optimizer
   return {
     name: 'dpSgd',
+    schema: withContract(
+      channels({
+        metrics: {
+          epsilon: { description: 'epsilon spent so far at the target delta' },
+          clippedShare: { description: 'share of the batch whose gradient was clipped' },
+          noiseNorm: { description: 'norm of the Gaussian noise added to the summed gradient' },
+        },
+      }),
+      dpSgdContract,
+    ),
     config: {
       sampleRate: options.sampleRate,
       clipNorm: options.clipNorm,

@@ -3,6 +3,7 @@ import { generate } from '../data/index.ts'
 import { survivalData } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
 import { mul, tensor, toFlat } from '../tensor/index.ts'
+import { metricSeries, recorder } from '../trace/index.ts'
 import { coxData, coxPh, coxProblem } from './cox.ts'
 import { coxPath, cvCoxPath } from './cox-path.ts'
 
@@ -110,5 +111,26 @@ describe('cvCoxPath', () => {
 
   it('refuses more folds than events', () => {
     expect(() => cvCoxPath(coxData([1, 2, 3, 4], [1, 0, 0, 0], [0, 1, 2, 3]), { folds: 3 })).toThrow(/events/)
+  })
+})
+
+describe('what a path says about itself', () => {
+  it('reports the penalties at which the rounds ran out', () => {
+    expect(coxPath(data, { nLambda: 6 }).converged.every(Boolean)).toBe(true)
+    const rushed = coxPath(data, { nLambda: 6, maxRounds: 1 })
+    expect(rushed.converged).toContain(false)
+    expect(rushed.converged).toHaveLength(6)
+  })
+
+  it('records a step per penalty under a tracer, in one run for the whole cross-validation too', () => {
+    const rec = recorder()
+    const path = coxPath(data, { nLambda: 4, tracer: rec })
+    expect(path.coefs).toEqual(coxPath(data, { nLambda: 4 }).coefs)
+    expect(metricSeries(rec.run(), 'df').values).toEqual(path.df)
+    expect(metricSeries(rec.run(), 'converged').values).toEqual([1, 1, 1, 1])
+    const folds = recorder()
+    const cv = cvCoxPath(data, { nLambda: 4, folds: 2, tracer: folds })
+    expect(metricSeries(folds.run(), 'cvMean').values).toEqual(cv.mean)
+    expect(folds.events.filter((e) => e.type === 'run')).toHaveLength(1)
   })
 })

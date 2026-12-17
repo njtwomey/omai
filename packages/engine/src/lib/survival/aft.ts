@@ -32,7 +32,7 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type RunOptions, runAlgorithm } from '../trace/index.ts'
+import { type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
 import { inverseSpd, normPpf, normSf, rowsOfMatrix } from './_util.ts'
 import { concordanceIndex } from './concordance.ts'
 import { type SurvivalSample, survivalSample } from './data.ts'
@@ -292,6 +292,8 @@ export interface AftFit {
   readonly nEvents: number
   readonly iterations: number
   readonly converged: boolean
+  /** How the solver's run ended: `diverged` when the likelihood was lost. */
+  readonly status: RunStatus
   readonly names: readonly string[]
 }
 
@@ -373,6 +375,7 @@ export function aft(
     nEvents,
     iterations: result.steps,
     converged: result.status === 'converged',
+    status: result.status,
     names: problem.names,
   }
 }

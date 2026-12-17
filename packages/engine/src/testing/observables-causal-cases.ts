@@ -1,12 +1,12 @@
 /**
- * The table of the observability test of causal: one row per indexed algorithm and the entropy-balancing solver run. The
- * data are sixty units with two covariates, and a panel of five donors over eight periods. Not part of the public API:
+ * The table of the observability test of causal: one row per indexed algorithm, the entropy-balancing solver run and the
+ * one-call estimators that take a tracer. The data are sixty units with two covariates, and a panel of five donors over eight periods. Not part of the public API:
  * `lib/causal/observables.test.ts` reads it, with the exemptions beside it.
  */
 
 import * as C from '../lib/causal/index.ts'
 import { add, arange, cos, greater, mul, sin, stack, toFlat, where } from '../lib/tensor/index.ts'
-import { failureFixture, type ObservableCase, solverCase } from '../lib/trace/index.ts'
+import { failureFixture, type ObservableCase, pathCase, solverCase } from '../lib/trace/index.ts'
 
 const i = arange(60)
 const x = stack([sin(i), cos(mul(i, 2))], 1)
@@ -37,6 +37,11 @@ export const cases: readonly ObservableCase[] = [
   }),
   solverCase('placeboInSpaceAlgorithm', () => C.placeboInSpaceAlgorithm(panel), { steps: 5, skip: counted }),
   solverCase('entropyBalancingAlgorithm', () => C.entropyBalancingAlgorithm(moments, 2, [0.1, 0.1]), { steps: 40 }),
+  pathCase('causalForest', (tracer, policy) => C.causalForest(data, { trees: 4, tracer, policy })),
+  pathCase('doubleMachineLearning', (tracer, policy) => C.doubleMachineLearning(data, { folds: 3, tracer, policy })),
+  pathCase('placeboInSpace', (tracer, policy) => C.placeboInSpace(panel, { tracer, policy })),
+  pathCase('entropyBalancing', (tracer, policy) => C.entropyBalancing(data, { estimand: 'ate', tracer, policy })),
+  pathCase('tmle', (tracer, policy) => C.tmle(data, { tracer, policy })),
 ]
 
 /** Indexed methods of causal with no case, and why. */

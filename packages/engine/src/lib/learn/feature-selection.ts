@@ -288,20 +288,21 @@ export type SelectorParams = {
 /** A fitted feature selector. */
 export type FittedSelector<P extends SelectorParams = SelectorParams> = Fitted<P> & SelectorVerbs
 
-function selector(
+function selector<H extends object = Record<string, never>>(
   name: string,
   hyperSpace: (() => Space) | undefined,
-  select: (data: LearnData, options: FitOptions) => SelectorParams,
-): Estimator<Record<string, never>, FittedSelector> {
+  select: (data: LearnData, options: FitOptions, hyper: H) => SelectorParams,
+  hyper: H = {} as H,
+): Estimator<H, FittedSelector> {
   return defineEstimator(
     {
       name,
       kind: 'transformer',
       ...(hyperSpace === undefined ? {} : { hyperSpace }),
-      fit: (data, _h, options) => select(data, options),
+      fit: (data, h: H, options) => select(data, options, h),
       methods: (p) => selectorVerbs(p.support, name),
     },
-    {},
+    hyper,
   )
 }
 
@@ -367,19 +368,20 @@ function univariate(
  */
 export function selectKBest(
   options: { readonly scoreFunc?: ScoreFunction; readonly k?: number | 'all' } = {},
-): Estimator<Record<string, never>, FittedSelector> {
+): Estimator<{ readonly k: number | 'all' }, FittedSelector> {
   const scoreFunc = options.scoreFunc ?? fClassif
   return selector(
     'select-k-best',
     () => dict({ k: int(1, 100) }),
-    (data) => {
+    (data, _options, h: { readonly k: number | 'all' }) => {
       const { scores, pValues } = univariate(data, scoreFunc, 'selectKBest')
-      const k = options.k === 'all' ? scores.length : Math.min(options.k ?? 10, scores.length)
+      const k = h.k === 'all' ? scores.length : Math.min(h.k, scores.length)
       const order = scores.map((s, j) => ({ s, j })).sort((a, b) => a.s - b.s || a.j - b.j)
       const support = scores.map(() => false)
       for (const { j } of order.slice(order.length - k)) support[j] = true
       return { support, scores, pValues }
     },
+    { k: options.k ?? 10 },
   )
 }
 
@@ -399,15 +401,19 @@ export function selectKBest(
  */
 export function selectPercentile(
   options: { readonly scoreFunc?: ScoreFunction; readonly percentile?: number } = {},
-): Estimator<Record<string, never>, FittedSelector> {
+): Estimator<{ readonly percentile: number }, FittedSelector> {
   const scoreFunc = options.scoreFunc ?? fClassif
-  const percentile = options.percentile ?? 10
-  if (!(percentile >= 0 && percentile <= 100))
-    throw new OmaiError('value', 'selectPercentile: percentile must be in [0, 100]')
+  const checked = (percentile: number): number => {
+    if (!(percentile >= 0 && percentile <= 100))
+      throw new OmaiError('value', 'selectPercentile: percentile must be in [0, 100]')
+    return percentile
+  }
+  const chosen = checked(options.percentile ?? 10)
   return selector(
     'select-percentile',
     () => dict({ percentile: real(1, 100) }),
-    (data) => {
+    (data, _options, h: { readonly percentile: number }) => {
+      const percentile = checked(h.percentile)
       const { scores, pValues } = univariate(data, scoreFunc, 'selectPercentile')
       if (percentile === 100) return { support: scores.map(() => true), scores, pValues }
       if (percentile === 0) return { support: scores.map(() => false), scores, pValues }
@@ -419,6 +425,7 @@ export function selectPercentile(
       for (const j of ties.slice(0, Math.max(0, room))) support[j] = true
       return { support, scores, pValues }
     },
+    { percentile: chosen },
   )
 }
 
@@ -443,13 +450,12 @@ export type PValueControl = 'fpr' | 'fdr' | 'fwe'
 export function selectByPValue(
   control: PValueControl,
   options: { readonly scoreFunc?: ScoreFunction; readonly alpha?: number } = {},
-): Estimator<Record<string, never>, FittedSelector> {
+): Estimator<{ readonly alpha: number }, FittedSelector> {
   const scoreFunc = options.scoreFunc ?? fClassif
-  const alpha = options.alpha ?? 0.05
   return selector(
     `select-${control}`,
     () => dict({ alpha: real(1e-4, 0.5, { log: true }) }),
-    (data) => {
+    (data, _options, { alpha }: { readonly alpha: number }) => {
       const { scores, pValues } = univariate(data, scoreFunc, `select-${control}`)
       if (pValues === null) throw new OmaiError('value', `select-${control}: the score function gives no p-values`)
       const d = pValues.length
@@ -466,6 +472,7 @@ export function selectByPValue(
       }
       return { support, scores, pValues }
     },
+    { alpha: options.alpha ?? 0.05 },
   )
 }
 

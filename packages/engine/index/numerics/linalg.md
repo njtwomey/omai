@@ -13,7 +13,7 @@ Part of [numerics](../numerics.md).
 - function `cholesky`: Cholesky factor of a symmetric positive-definite matrix. `src/lib/numerics/linalg/cholesky.ts:146` `omai-engine/numerics/linalg`
 - function `eig`: Eigenvalues and eigenvectors of a general real matrix. `src/lib/numerics/linalg/eig.ts:127` `omai-engine/numerics/linalg`
 - function `eigh`: Symmetric eigendecomposition with derivatives. `src/lib/numerics/linalg/eigh.ts:161` `omai-engine/numerics/linalg`
-- function `expm`: Matrix exponential by Pade scaling and squaring. `src/lib/numerics/linalg/functions.ts:77` `omai-engine/numerics/linalg`
+- function `expm`: Matrix exponential by Pade scaling and squaring. `src/lib/numerics/linalg/functions.ts:78` `omai-engine/numerics/linalg`
 - function `haarOrthogonal`: Haar-distributed random orthogonal matrix or orthonormal frame. `src/lib/numerics/linalg/randomized.ts:165` `omai-engine/numerics/linalg`
 - function `inv`: Matrix inverse, batched and differentiable. `src/lib/numerics/linalg/lu.ts:216` `omai-engine/numerics/linalg`
 - function `lstsq`: Least-squares solution of A x = b. `src/lib/numerics/linalg/qr.ts:181` `omai-engine/numerics/linalg`

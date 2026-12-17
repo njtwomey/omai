@@ -178,7 +178,7 @@ export function cfrAlgorithm<S>(
       }
       return { t, regrets: state.regrets, policySums: state.sums, current: state.current }
     },
-    done: (s) => divergedIfNotFinite(...s.regrets),
+    done: (s) => divergedIfNotFinite(s.regrets),
     reason: (_s, _t, status) => (status === 'diverged' ? 'a regret is not finite' : undefined),
     observe: (s) => cfrObservation(tree, s.t, s.regrets, s.policySums),
   }

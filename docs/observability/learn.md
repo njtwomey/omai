@@ -122,6 +122,8 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
   (`click-models.ts:181,504`) and declare no schema and no contract.
 - **Fix.** One name set per method; the contract is the richer one, so put its paths in the schema or derive the schema from the contract; declare the click models' two metrics.
 - **Same as the pilot.** O-F12 (`minimizer(sgd)`, `maximiseEvidenceAlgorithm`).
+- **Status.** Fixed later: the schema of each of the seven takes in the paths of its contract, as do cross-validation, out-of-fold prediction, cross-conformal and the permutation test, and the click models declare their metrics. The names the
+  observation and the step write are both still on the tape.
 
 ### L-F05. No objective or stop value on the tape for six methods (O-F02; R3.objective 6, R3.stop 3)
 

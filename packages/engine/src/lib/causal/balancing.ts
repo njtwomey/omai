@@ -15,7 +15,7 @@ import {
 } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import type { Algorithm } from '../trace/index.ts'
+import type { Algorithm, TraceTarget } from '../trace/index.ts'
 import { mean, type Prepared, prepare, variance } from './_dense.ts'
 import { newtonSolver, solveSmooth } from './_solve.ts'
 import { type CausalData, type EffectEstimate, effectFromSe } from './data.ts'
@@ -173,7 +173,8 @@ function momentFeatures(p: Prepared, order: 1 | 2): { z: Float64Array; q: number
  * weighted outcome means. The standard error treats the weights as fixed, adding the arms' weighted variances.
  *
  * @param data - Covariates, treatment and outcome.
- * @param options - The estimand, moments and solver.
+ * @param options - The estimand, moments and solver; `tracer`, `policy` and `parent` record the solver's run of each
+ * reweighted arm.
  * @returns The effect with the weights, the balance table and the dual coefficients.
  * @index function Entropy balancing estimate of a treatment effect.
  * @example
@@ -184,7 +185,10 @@ function momentFeatures(p: Prepared, order: 1 | 2): { z: Float64Array; q: number
  * r.estimate.value // => 2
  * ```
  */
-export function entropyBalancing(data: CausalData, options: EntropyBalancingOptions = {}): EntropyBalancingResult {
+export function entropyBalancing(
+  data: CausalData,
+  options: EntropyBalancingOptions & TraceTarget = {},
+): EntropyBalancingResult {
   const p = prepare(data.x, data.treatment, data.outcome, 'entropyBalancing')
   const estimand = options.estimand ?? 'att'
   const { z, q } = momentFeatures(p, options.moments ?? 1)
@@ -204,7 +208,16 @@ export function entropyBalancing(data: CausalData, options: EntropyBalancingOpti
       { length: rows.length * q },
       (_, k) => z[(rows[Math.floor(k / q)] ?? 0) * q + (k % q)] ?? 0,
     )
-    const solved = solveSmooth(entropyBalancingProblem(moments, q, target), solver, key, 500, 'entropyBalancing')
+    // The arms are two runs, so each is named after its own.
+    const solved = solveSmooth(
+      entropyBalancingProblem(moments, q, target),
+      solver,
+      key,
+      500,
+      'entropyBalancing',
+      options,
+      `entropyBalancing/${name}`,
+    )
     if (!(solved.gradNorm < 1e-6))
       throw new OmaiError(
         'value',

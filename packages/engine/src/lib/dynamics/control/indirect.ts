@@ -13,6 +13,7 @@ import { add, concat, item, mul, neg, sliceAxis, sum, tanh, type Value } from '.
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   event,
   scalar,
@@ -20,6 +21,7 @@ import {
   stateToJson,
   tensor,
   toleranceStop,
+  withContract,
 } from '../../trace/index.ts'
 import { floatState, fromNumbers, numbersOf } from '../ode/_vec.ts'
 import { RK4, rkStep } from '../ode/explicit.ts'
@@ -294,6 +296,7 @@ export function pontryaginAlgorithm(
 
   return {
     name: 'pontryagin',
+    schema: withContract(channels({}), shootingContract),
     config: {
       x0: [...options.x0],
       target: options.target === undefined ? null : [...options.target],

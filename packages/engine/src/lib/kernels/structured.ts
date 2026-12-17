@@ -39,7 +39,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { runAlgorithm, type TraceTarget, traceTarget } from '../trace/index.ts'
 import { safeDivide } from './_safe.ts'
 import { asRows, defineKernel, type Kernel } from './kernel.ts'
 
@@ -562,7 +562,7 @@ export function regularisedLaplacianKernel(
 }
 
 /** Options of {@link wlSubtreeFeatures} and {@link wlSubtreeKernel}. */
-export interface WlSubtreeOptions {
+export interface WlSubtreeOptions extends TraceTarget {
   /** The number of refinement rounds h (default 3). */
   readonly iterations?: number
   /** Initial node labels, one array per graph (default: one constant label, so round 1 separates degrees). */
@@ -578,7 +578,8 @@ export interface WlSubtreeOptions {
  * refinement (keys `round:colour`). Colours are hashes, so features of different graphs are comparable.
  *
  * @param g - The graph.
- * @param options - Rounds and initial node labels (the first entry of `nodeLabels`).
+ * @param options - Rounds, initial node labels (the first entry of `nodeLabels`), and a tracer, policy or parent run
+ *   for the tape of the refinement.
  * @returns Colour counts.
  * @concept graph-kernels
  * @example
@@ -589,6 +590,11 @@ export interface WlSubtreeOptions {
  * ```
  */
 export function wlSubtreeFeatures(g: Graph, options: WlSubtreeOptions = {}): Map<string, number> {
+  return subtreeFeatures(g, options)
+}
+
+/** {@link wlSubtreeFeatures}, with the id of its run when the tape holds the refinements of several graphs. */
+function subtreeFeatures(g: Graph, options: WlSubtreeOptions, runId?: string): Map<string, number> {
   const iterations = options.iterations ?? 3
   if (!(Number.isInteger(iterations) && iterations >= 0))
     throw new OmaiError('domain', `wlSubtreeFeatures: iterations must be >= 0, got ${iterations}`)
@@ -598,7 +604,11 @@ export function wlSubtreeFeatures(g: Graph, options: WlSubtreeOptions = {}): Map
   const algorithm = weisfeilerLehmanAlgorithm(g, { nodeLabels: labels })
   // Refine for exactly h rounds: the kernel counts later rounds even after the colouring is stable.
   const { done: _stop, ...rounds } = algorithm
-  const { history } = runAlgorithm(rounds, { maxSteps: iterations }).state
+  const { history } = runAlgorithm(rounds, {
+    ...traceTarget(options),
+    ...(runId === undefined ? {} : { runId }),
+    maxSteps: iterations,
+  }).state
   const counts = new Map<string, number>()
   history.forEach((colours, round) => {
     for (const c of colours) {
@@ -615,7 +625,8 @@ export function wlSubtreeFeatures(g: Graph, options: WlSubtreeOptions = {}): Map
  *
  * @param a - Graphs.
  * @param b - Graphs (default a).
- * @param options - Rounds, initial labels per graph, normalisation.
+ * @param options - Rounds, initial labels per graph, normalisation, and a tracer, policy or parent run for the tape of
+ *   the refinements.
  * @returns `[a.length, b.length]`.
  * @concept graph-kernels
  * @reference N. Shervashidze et al., Weisfeiler-Lehman graph kernels (JMLR 12, 2011).
@@ -633,16 +644,23 @@ export function wlSubtreeKernel(
   b?: readonly Graph[],
   options: WlSubtreeOptions = {},
 ): Tensor<'float64'> {
-  const featuresOf = (graphs: readonly Graph[], labels: WlSubtreeOptions['nodeLabels']): Map<string, number>[] =>
+  const featuresOf = (
+    graphs: readonly Graph[],
+    labels: WlSubtreeOptions['nodeLabels'],
+    side: 'a' | 'b',
+  ): Map<string, number>[] =>
     graphs.map((g, i) => {
       const own = labels?.[i]
-      return wlSubtreeFeatures(g, {
+      const one = {
+        ...traceTarget(options),
         ...(options.iterations === undefined ? {} : { iterations: options.iterations }),
         ...(own === undefined ? {} : { nodeLabels: [own] }),
-      })
+      }
+      // Under a parent run each refinement is numbered as its child; without one it is named by its graph.
+      return subtreeFeatures(g, one, options.parent === undefined ? `weisfeiler-lehman:${side}${i}` : undefined)
     })
-  const left = featuresOf(a, options.nodeLabels)
-  const right = b === undefined ? undefined : featuresOf(b, options.otherNodeLabels ?? options.nodeLabels)
+  const left = featuresOf(a, options.nodeLabels, 'a')
+  const right = b === undefined ? undefined : featuresOf(b, options.otherNodeLabels ?? options.nodeLabels, 'b')
   const dot = (s: Map<string, number>, t: Map<string, number>): number => {
     let total = 0
     for (const [c, k] of t) total += k * (s.get(c) ?? 0)

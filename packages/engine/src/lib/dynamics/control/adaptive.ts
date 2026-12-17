@@ -10,7 +10,7 @@
 import { OmaiError } from '../../base/index.ts'
 import { add, mul, sliceAxis, stack, sub, sum, type Value } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
-import { type Contract, defineContract, scalar } from '../../trace/index.ts'
+import { type Contract, channels, defineContract, scalar, withContract } from '../../trace/index.ts'
 import { type FlowState, flowAlgorithm } from '../ode/flow.ts'
 import type { OdeVectorField } from '../ode/problem.ts'
 
@@ -162,6 +162,7 @@ export function mracAlgorithm(options: MracOptions): Algorithm<FlowState, MracPa
     dt: options.dt,
     steps: options.steps,
     name: 'mrac',
+    schema: withContract(channels({}), mracContract),
     config: { law, gamma, a: plant.a, k: plant.k, am: model.am, km: model.km },
     observe: (_t, s, ctx) => {
       ctx.log('loop/output', s[0] as number)

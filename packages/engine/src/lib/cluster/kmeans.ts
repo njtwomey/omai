@@ -332,7 +332,7 @@ export function miniBatchKMeansAlgorithm(
       }
     },
     // A state with `assign: 'batch'` keeps no inertia before the last batch, so how far the centres moved is watched too.
-    done: (s, t) => divergedIfNotFinite(s.labels.length > 0 ? s.inertia : 0, t > 0 ? s.moved : 0, ...s.centres),
+    done: (s, t) => divergedIfNotFinite(s.labels.length > 0 ? s.inertia : 0, t > 0 ? s.moved : 0, s.centres),
     observe: (s) => {
       // A state that kept no assignment of all the rows has it found from its centres, as the step would have.
       const { labels, inertia } = lazy && s.labels.length !== m.n ? nearestCentres(data, s.centres) : s

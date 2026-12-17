@@ -135,10 +135,10 @@ Three, found by the audit, which fixed nothing beyond tags; all fixed since.
   Status: fixed in "cluster, decomposition, ensembles: estimators fit at their default hyperparameters".
 - **P-B3.** A non-finite state ends the run `completed` or `converged` in 8 algorithms: six with a fixture (the two PCA loops, truncated SVD, NMF, mini-batch NMF, factor analysis) and sparse PCA and LDA by reading (P-F01).
   Status: fixed in "cluster, decomposition: a state that leaves the finite numbers ends the run diverged".
-  Left open: on a constant design `probabilisticPca.fit`, and on an overflowing one it, `factorAnalysis.fit` and
-  `sparsePca.fit`, throw from `inv` when the fitted verbs are built, with a message that names no data.
+  On a constant design `probabilisticPca.fit`, and on an overflowing one it, `factorAnalysis.fit` and
+  `sparsePca.fit`, still throw when the fitted verbs are built; the message names the training data.
 
-Not bugs: `robustPca` validates a NaN input at construction (an error, so no fixture); `fastIca` on constant data throws from `eigh` with a message that names no data (a rough edge, not a wrong end); `plsAlgorithm` on a constant target throws and ends `failed` with its message, which is the right shape.
+Not bugs: `robustPca` validates a NaN input at construction (an error, so no fixture); `fastIca` on constant data throws from `eigh` (not a wrong end; the message names the training data); `plsAlgorithm` on a constant target throws and ends `failed` with its message, which is the right shape.
 
 ## 7. The helper
 

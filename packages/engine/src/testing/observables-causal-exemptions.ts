@@ -14,5 +14,10 @@ export const exemptions: ObservableExemptions = {
     ['doubleMachineLearningAlgorithm', 1, 0, 0, 0],
     ['placeboInSpaceAlgorithm', 0, 0, 0, 0],
     ['entropyBalancingAlgorithm', 2, 0, 0, 0],
+    ['causalForest', 0, 0, 0, 0],
+    ['doubleMachineLearning', 1, 0, 0, 0],
+    ['placeboInSpace', 0, 0, 0, 0],
+    ['entropyBalancing', 2, 0, 0, 0],
+    ['tmle', 2, 0, 0, 0],
   ],
 }

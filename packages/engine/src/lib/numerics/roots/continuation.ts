@@ -19,7 +19,8 @@ import {
   toFlat,
   type Value,
 } from '../../tensor/index.ts'
-import { slogdet, solve } from '../linalg/index.ts'
+import { type TraceTarget, traceGrid } from '../../trace/index.ts'
+import { dnrm2, slogdet, solve } from '../linalg/index.ts'
 import { fsolve, type SystemResult, type VectorFunction } from './systems.ts'
 
 /** Result of {@link homotopy}. */
@@ -34,7 +35,7 @@ export interface HomotopyResult extends SystemResult {
  *
  * @param f - The system.
  * @param x0 - Starting point.
- * @param options - Number of t steps (default 20).
+ * @param options - Number of t steps (default 20); `tracer`, `policy` and `parent` record a step per point of the path.
  * @returns The solution and the path. When the corrector fails at some t the path stops there: `converged` is false,
  *   `status` is `failed`, the message names t, and `x` is the last point that solved the deformed system (the
  *   function does not throw).
@@ -46,10 +47,38 @@ export interface HomotopyResult extends SystemResult {
  * Math.abs(toArray(homotopy((x) => sub(pow(x, 3), tensor([8])), [10]).x)[0] - 2) < 1e-10 // => true
  * ```
  */
-export function homotopy(f: VectorFunction, x0: TensorLike, options: { readonly steps?: number } = {}): HomotopyResult {
+export function homotopy(
+  f: VectorFunction,
+  x0: TensorLike,
+  options: { readonly steps?: number } & TraceTarget = {},
+): HomotopyResult {
+  return traceGrid(
+    'homotopy',
+    options,
+    {
+      t: { description: 'the parameter of the deformed system' },
+      residual: { description: 'the 2-norm of F at the point of the path', direction: 'lower' },
+    },
+    () => follow(f, x0, options.steps ?? 20),
+    ({ path }) => ({
+      t: path.map((p) => p.t),
+      residual: path.map((p) =>
+        dnrm2(toFlat(f(fromStorage(Float64Array.from(p.x), [p.x.length], 'float64')) as Tensor)),
+      ),
+    }),
+    (r) => ({
+      status: r.status,
+      reason: r.converged
+        ? 'the path reached t = 1 and the system is solved'
+        : (r.message ?? 'the path was not followed'),
+    }),
+  )
+}
+
+/** The path itself, without the tape. */
+function follow(f: VectorFunction, x0: TensorLike, steps: number): HomotopyResult {
   const start = promoteFloat(x0)[0] as Value
   const f0 = f(start)
-  const steps = options.steps ?? 20
   let x: TensorLike = start
   const path: { t: number; x: readonly number[] }[] = [{ t: 0, x: toFlat(start as Tensor) }]
   let last: SystemResult | undefined
@@ -109,7 +138,8 @@ export interface ContinuationOptions {
  * @param f - The system F(x, lambda) (lambda a scalar value), built from operations.
  * @param x0 - A solution at lambda0.
  * @param lambda0 - The starting parameter.
- * @param options - Step, number of steps and direction.
+ * @param options - Step, number of steps and direction; `tracer`, `policy` and `parent` record a step per point, and the
+ * run ends `failed` when the corrector failed before the steps were done.
  * @returns The path, with fold and branch-point indices.
  * @concept continuation
  * @example
@@ -124,7 +154,34 @@ export function arcLengthContinuation(
   f: (x: Value, lambda: Value) => Value,
   x0: TensorLike,
   lambda0: number,
-  options: ContinuationOptions = {},
+  options: ContinuationOptions & TraceTarget = {},
+): ContinuationResult {
+  const steps = options.steps ?? 100
+  return traceGrid(
+    'arc-length-continuation',
+    options,
+    {
+      lambda: { description: 'the parameter at the point' },
+      fold: { description: '1 when the curve turned back in the parameter just before the point, else 0' },
+    },
+    () => followCurve(f, x0, lambda0, options),
+    ({ points, folds }) => ({
+      lambda: points.slice(1).map((p) => p.lambda),
+      fold: points.slice(1).map((_, k) => (folds.includes(k + 1) ? 1 : 0)),
+    }),
+    ({ points }) =>
+      points.length > steps
+        ? { status: 'completed', reason: `the ${steps} steps are done` }
+        : { status: 'failed', reason: `the corrector failed at step ${points.length}` },
+  )
+}
+
+/** The continuation itself, without the tape. */
+function followCurve(
+  f: (x: Value, lambda: Value) => Value,
+  x0: TensorLike,
+  lambda0: number,
+  options: ContinuationOptions,
 ): ContinuationResult {
   const ds = options.ds ?? 0.05
   const start = toFlat(promoteFloat(x0)[0] as Tensor)

@@ -40,11 +40,13 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../trace/index.ts'
 import { classifierDensityRatio } from './density-ratio.ts'
 
@@ -254,6 +256,15 @@ export function domainAdaptationAlgorithm(
 
   return {
     name: `domain-adaptation-${method}`,
+    schema: withContract(
+      channels({
+        metrics: {
+          loss: { description: 'the objective: source cross-entropy plus the weighted alignment', direction: 'lower' },
+          sourceLoss: { description: 'the cross-entropy on the labelled source rows', direction: 'lower' },
+        },
+      }),
+      domainAdaptationContract,
+    ),
     config: { method, weight, steps: options.steps, batchSize: batch, classWeighting: refresh },
     init: () => ({
       params: initial,

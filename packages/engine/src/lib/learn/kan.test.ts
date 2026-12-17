@@ -108,6 +108,16 @@ describe('the KAN session', () => {
     expect(grids[0]?.knots[0]).toHaveLength(4)
   })
 
+  it('fits with every path subscribed, the layers of the edge scales having different sizes', () => {
+    const few = est.with({ epochs: 3 })
+    const f = few.fit(data, { key: key(6), logs: 'all' })
+    const scales = f.run.events.filter((e) => e.type === 'message' && e.kind === 'kan/scales')
+    expect(scales.length).toBeGreaterThan(0)
+    // recording everything does not change the training
+    const plain = few.fit(data, { key: key(6) })
+    expect(metricSeries(f.run, 'train/loss').values).toEqual(metricSeries(plain.run, 'train/loss').values)
+  })
+
   it('moves free knots, which the grids path reports', () => {
     const s = est
       .with({ knots: { kind: 'learnable' }, hidden: [] })

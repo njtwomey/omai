@@ -18,6 +18,7 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from '../_shared.ts'
 import { type Estimator, type FitOptions, type LearnData, requireVerb } from '../estimator.ts'
@@ -299,9 +300,12 @@ function bootstrapRun(estimator: Estimator, data: LearnData, options: Bootstrap6
   const algorithm: Algorithm<BootstrapState, BootstrapPath> = {
     name: 'bootstrap-632',
     config: { estimator: estimator.name, nBootstraps: nBoot, plus: options.plus === true },
-    schema: channels({
-      metrics: { outOfBag: { description: 'the running leave-one-out bootstrap error', direction: 'lower' } },
-    }),
+    schema: withContract(
+      channels({
+        metrics: { outOfBag: { description: 'the running leave-one-out bootstrap error', direction: 'lower' } },
+      }),
+      bootstrapContract,
+    ),
     init: () => ({ done: 0, sum: new Array<number>(n).fill(0), count: new Array<number>(n).fill(0) }),
     step: (s, ctx) => {
       const rows = toFlat(bootstrapIndices(foldIn(key, 1 + s.done), n))

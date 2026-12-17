@@ -20,6 +20,9 @@ import {
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
+  traceFit,
+  traceTarget,
 } from '../trace/index.ts'
 import { covariance, expit, logit, mean, type Prepared, pick, prepare, takePrepared, variance, wls } from './_dense.ts'
 import { newtonSolver, solveSmooth } from './_solve.ts'
@@ -650,7 +653,8 @@ export interface TmleResult extends EffectEstimate {
  * the solver slot (Newton by default; any solver of `smoothSolvers` reaches the same epsilon).
  *
  * @param data - Covariates, treatment and outcome.
- * @param options - Learners, fluctuation, solver and folds.
+ * @param options - Learners, fluctuation, solver and folds; `tracer`, `policy` and `parent` record the solver's run of
+ * the logistic fluctuation (the linear one is closed form and leaves a run of its own with its end).
  * @returns The effect with the fluctuation parameter and the untargeted estimate.
  * @index function Targeted maximum likelihood estimation of the ATE.
  * @example
@@ -660,7 +664,12 @@ export interface TmleResult extends EffectEstimate {
  * tmle({ x, treatment: [0, 1, 0, 1, 1, 0, 1, 0], outcome: [0, 3, 2, 5, 6, 5, 8, 7] }, { fluctuation: 'linear' }).estimand // => 'ate'
  * ```
  */
-export function tmle(data: CausalData, options: TmleOptions = {}): TmleResult {
+export function tmle(data: CausalData, options: TmleOptions & TraceTarget = {}): TmleResult {
+  return traceFit('tmle', options, (o) => fitTmle(data, o))
+}
+
+/** The estimate itself; a tracer records the solver of the logistic fluctuation. */
+function fitTmle(data: CausalData, options: TmleOptions & TraceTarget): TmleResult {
   const p = prepare(data.x, data.treatment, data.outcome, 'tmle')
   const nu = nuisancesFor(p, options)
   const lo = minOf(p.y)
@@ -697,6 +706,7 @@ export function tmle(data: CausalData, options: TmleOptions = {}): TmleResult {
       options.key ?? makeKey(0),
       200,
       'tmle',
+      options,
     )
     eps = solved.x[0] ?? 0
     q1s = q1.map((v, i) => expit(logit(v) + eps * (h1[i] ?? 0)))
@@ -860,7 +870,8 @@ export function doubleMachineLearningAlgorithm(data: CausalData, options: DmlOpt
  * estimate is root-n consistent although the learners converge more slowly.
  *
  * @param data - Covariates, treatment and outcome.
- * @param options - The model (`'plr'` or `'irm'`), folds, learners and key.
+ * @param options - The model (`'plr'` or `'irm'`), folds, learners and key; `tracer`, `policy` and `parent` record the
+ * run, a fold per step.
  * @returns The effect with its influence values.
  * @index function Double machine learning treatment effect with cross-fitting.
  * @example
@@ -872,9 +883,13 @@ export function doubleMachineLearningAlgorithm(data: CausalData, options: DmlOpt
  * doubleMachineLearning({ x, treatment, outcome }, { folds: 3 }).estimand // => 'ate'
  * ```
  */
-export function doubleMachineLearning(data: CausalData, options: DmlOptions = {}): EffectEstimate {
+export function doubleMachineLearning(data: CausalData, options: DmlOptions & TraceTarget = {}): EffectEstimate {
   const alg = doubleMachineLearningAlgorithm(data, options)
-  const s = runAlgorithm(alg, { key: options.key ?? makeKey(0), maxSteps: options.folds ?? 5 }).state
+  const s = runAlgorithm(alg, {
+    key: options.key ?? makeKey(0),
+    maxSteps: options.folds ?? 5,
+    ...traceTarget(options),
+  }).state
   const model = options.model ?? 'plr'
   const sum = dmlSummary(model, s)
   return effectFromInfluence('ate', sum.estimate, sum.influence, {

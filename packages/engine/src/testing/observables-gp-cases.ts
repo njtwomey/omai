@@ -10,7 +10,14 @@ import { rbfKernel } from '../lib/kernels/index.ts'
 import { key } from '../lib/random/index.ts'
 import { defaults } from '../lib/space/index.ts'
 import { arange, greater, mul, sin, stack, where } from '../lib/tensor/index.ts'
-import { type Algorithm, bayesianCase, estimatorCase, failureFixture, type ObservableCase } from '../lib/trace/index.ts'
+import {
+  type Algorithm,
+  bayesianCase,
+  estimatorCase,
+  failureFixture,
+  type ObservableCase,
+  pathCase,
+} from '../lib/trace/index.ts'
 
 const i = arange(12)
 const x = stack([mul(i, 0.4)], 1)
@@ -39,6 +46,8 @@ const algorithmOf = <Data, St, C extends Record<string, unknown>, P extends stri
 
 /** The cases of gp. */
 export const cases: readonly ObservableCase[] = [
+  pathCase('laplaceMarginal', (tracer, policy) => G.laplaceMarginal(rbfKernel(), x, labels, { tracer, policy })),
+  pathCase('epMarginal', (tracer, policy) => G.epMarginal(rbfKernel(), x, labels, { tracer, policy })),
   bayesianCase('laplaceAlgorithm', () => G.laplaceAlgorithm(gram(), labels)),
   bayesianCase('epAlgorithm', () => G.epAlgorithm(gram(), labels), { steps: 36 }),
   bayesianCase('svgpAlgorithm', () => G.svgpAlgorithm(regression, { inducing: 4, batch: 6, learningRate: 0.05 }), {

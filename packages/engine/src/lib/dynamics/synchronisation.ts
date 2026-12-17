@@ -26,7 +26,15 @@ import {
   tensor,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, type Contract, defineContract, scalar, tensor as tensorSource } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type Contract,
+  channels,
+  defineContract,
+  scalar,
+  tensor as tensorSource,
+  withContract,
+} from '../trace/index.ts'
 import { type FlowState, flowAlgorithm } from './ode/flow.ts'
 import type { OdeVectorField } from './ode/problem.ts'
 
@@ -297,6 +305,7 @@ export function kuramotoAlgorithm(
     dt: run.dt,
     steps: run.steps,
     name: 'kuramoto',
+    schema: withContract(channels({}), kuramotoContract),
     config: {
       omega: [...options.omega],
       K: options.K,

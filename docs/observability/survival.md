@@ -26,10 +26,10 @@ Fixed.
 - **SRV-F02.** A run of `coxAlgorithm`, `aftAlgorithm` or a regression fit declared nothing, so the tape did not say which metric was the objective. It declares the solver paths.
 - **SRV-F03.** Kaplan-Meier wrote NaN for the standard error once it was not defined. It writes none.
 
-Left.
-- **SRV-F04.** `loggedSolver` itself declares no schema, because its callers add paths of their own. Survival uses `declaredSolver`; a caller outside a session with its own paths still declares none.
-- **SRV-F05.** `coxPath` and `cvCoxPath` take no tracer, and a penalty that runs out of `maxRounds` is not reported.
-- **SRV-F06.** `coxData`, `aftData` and the forest take covariates that are not finite. The regressions end `diverged` on the tape, and the returned fit does not say so.
+Fixed later.
+- **SRV-F04.** `loggedSolver` itself declares no schema, because its callers add paths of their own. Survival uses `declaredSolver`, and so do the KLIEP and uLSIF runs of `learn`, which added none. The callers with paths of their own declare them.
+- **SRV-F05.** `coxPath` and `cvCoxPath` took no tracer, and a penalty that ran out of `maxRounds` was not reported. They record a step per penalty, and the path says at which penalties the rounds settled (`converged`).
+- **SRV-F06.** `coxData`, `aftData` and the forest take covariates that are not finite. The regressions end `diverged` on the tape, and the returned fit did not say so. The four one-call regressions return the `status` of their run.
 
 ## Behaviour changes
 

@@ -17,6 +17,7 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
 import { appendRows } from './active-learning.ts'
@@ -100,15 +101,16 @@ function streamRun(
     cache = { count: s.queried.length, fitted }
     return fitted
   }
+  // The score is written only when there is something to score on.
+  const { 'stream/score': scored, ...always } = streamContract
+  const paths = scorer === undefined || options.evaluation === undefined ? always : streamContract
   const algorithm: Algorithm<StreamState, StreamPath> = {
     name: 'stream-active-learning',
     config: { estimator: estimator.name, threshold, rows: stream.n },
-    schema: channels({
-      metrics: {
-        uncertainty: { description: 'the uncertainty of the arriving row' },
-        labeled: { description: 'labels bought' },
-      },
-    }),
+    schema: withContract(
+      channels({ metrics: { labeled: { description: 'labels bought' } } }),
+      paths as Contract<unknown>,
+    ),
     init: () => ({ t: 0, x: x0, y: Array.from(y0), queried: [], scores: [] }),
     step: (s, ctx) => {
       const row = takeRows(stream, [s.t])

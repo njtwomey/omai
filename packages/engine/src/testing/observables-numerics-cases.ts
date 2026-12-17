@@ -2,6 +2,7 @@
 // problem, with a failure fixture (a matrix, a right-hand side or a function that is not a number) where one reaches it.
 
 import { chebfun, chebfunAlgorithm, remez, remezAlgorithm } from '../lib/numerics/approximation/index.ts'
+import { derivative } from '../lib/numerics/differentiate/index.ts'
 import { univariateSpline, univariateSplineAlgorithm } from '../lib/numerics/interpolate/index.ts'
 import { cglsAlgorithm, landweberAlgorithm, lsqrAlgorithm, regularise } from '../lib/numerics/inverse/index.ts'
 import {
@@ -21,11 +22,13 @@ import {
   softImputeAlgorithm,
   solveDare,
   solveDareAlgorithm,
+  sqrtm,
   subspaceIteration,
   subspaceIterationAlgorithm,
 } from '../lib/numerics/linalg/index.ts'
-import { quad, quadAlgorithm } from '../lib/numerics/quadrature/index.ts'
+import { adaptiveSimpson, quad, quadAlgorithm, romberg, tanhSinh } from '../lib/numerics/quadrature/index.ts'
 import {
+  arcLengthContinuation,
   bisect,
   bisectAlgorithm,
   brentq,
@@ -38,6 +41,7 @@ import {
   fsolveAlgorithm,
   halley,
   halleyAlgorithm,
+  homotopy,
   newton,
   newtonAlgorithm,
   ridder,
@@ -75,7 +79,14 @@ import {
   svds,
   svdsAlgorithm,
 } from '../lib/numerics/sparse/index.ts'
-import { hnswAlgorithm, hnswIndex, nnDescent, nnDescentAlgorithm } from '../lib/numerics/spatial/index.ts'
+import {
+  hnswAlgorithm,
+  hnswIndex,
+  kmeansCodebook,
+  nnDescent,
+  nnDescentAlgorithm,
+  productQuantiser,
+} from '../lib/numerics/spatial/index.ts'
 import { key } from '../lib/random/index.ts'
 import { arange, cos, div, exp, mul, ones, sin, sqrt, square, sub, tensor, type Value } from '../lib/tensor/index.ts'
 import { failureFixture, type ObservableCase, pathCase, simulationCase, solverCase } from '../lib/trace/index.ts'
@@ -507,6 +518,21 @@ export const cases: readonly ObservableCase[] = [
     const o = { tracer, policy }
     return nnDescent(points, 2, { ...o, key: key(0) })
   }),
+  pathCase('romberg', (tracer, policy) => romberg((x) => exp(x), 0, 1, { tracer, policy })),
+  pathCase('adaptiveSimpson', (tracer, policy) => adaptiveSimpson((x) => sin(x), 0, 3, { tracer, policy })),
+  pathCase('tanhSinh', (tracer, policy) => tanhSinh((x) => sqrt(x), 0, 1, { tracer, policy })),
+  pathCase('derivative', (tracer, policy) => derivative(Math.exp, 1, { tracer, policy })),
+  pathCase('sqrtm', (tracer, policy) => sqrtm(spd, { tracer, policy })),
+  pathCase('kmeansCodebook', (tracer, policy) => kmeansCodebook(points, 2, { key: key(0), tracer, policy })),
+  pathCase('productQuantiser', (tracer, policy) =>
+    productQuantiser(points, { m: 2, k: 2, key: key(0), tracer, policy }),
+  ),
+  pathCase('homotopy', (tracer, policy) =>
+    homotopy((x) => sub(mul(x, mul(x, x)), tensor([8])), [10], { tracer, policy }),
+  ),
+  pathCase('arcLengthContinuation', (tracer, policy) =>
+    arcLengthContinuation((x, l) => sub(square(x), mul(l, -1)), [-1], -1, { ds: 0.1, steps: 30, tracer, policy }),
+  ),
 ]
 
 export const notCovered: Readonly<Record<string, string>> = {}

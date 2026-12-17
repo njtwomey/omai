@@ -7,6 +7,8 @@
 import { heap, OmaiError } from '../../base/index.ts'
 import { foldIn, type Key, uniform } from '../../random/index.ts'
 import { concreteOrThrow, fromStorage, promoteFloat, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { type TraceTarget, traceGrid } from '../../trace/index.ts'
+import { endOf } from '../_trace.ts'
 
 const squared = (a: ArrayLike<number>, ia: number, b: ArrayLike<number>, ib: number, d: number): number => {
   let s = 0
@@ -34,7 +36,8 @@ export interface Codebook {
  *
  * @param data - Points `[n, d]`.
  * @param k - Number of centroids.
- * @param options - Key (for k-means++), initial centroids, iteration cap (default 100) and tolerance (default 1e-6).
+ * @param options - Key (for k-means++), initial centroids, iteration cap (default 100) and tolerance (default 1e-6);
+ * `tracer`, `policy` and `parent` record a step per Lloyd iteration.
  * @returns Centroids, assignments and the inertia history.
  * @concept vector-quantisation
  * @example
@@ -52,7 +55,45 @@ export function kmeansCodebook(
     readonly init?: TensorLike
     readonly maxIterations?: number
     readonly tol?: number
-  } = {},
+  } & TraceTarget = {},
+): Codebook {
+  // Lloyd's iteration stops when the inertia falls by no more than the tolerance.
+  const settled = ([previous, last]: readonly number[]): boolean =>
+    previous !== undefined &&
+    last !== undefined &&
+    previous - last <= (options.tol ?? 1e-6) * Math.max(previous, 1e-300)
+  return traceGrid(
+    'kmeans-codebook',
+    options,
+    {
+      inertia: {
+        description: 'sum of squared distances to the assigned centroids',
+        direction: 'lower',
+        quantity: 'objective',
+      },
+    },
+    () => lloyd(data, k, options),
+    (book) => ({ inertia: book.history }),
+    (book) =>
+      endOf(
+        book.inertia,
+        settled(book.history.slice(-2)),
+        'the inertia fell by no more than the tolerance',
+        'the iterations ran out',
+      ),
+  )
+}
+
+/** The seeding and the Lloyd iterations, without the tape. */
+function lloyd(
+  data: TensorLike,
+  k: number,
+  options: {
+    readonly key?: Key
+    readonly init?: TensorLike
+    readonly maxIterations?: number
+    readonly tol?: number
+  },
 ): Codebook {
   const t = concreteOrThrow(promoteFloat(data)[0] as Tensor, 'kmeansCodebook')
   // The storage itself, read and never written: a Lloyd step calls this once per step.
@@ -164,7 +205,8 @@ export interface ProductQuantiser {
  * k-centroid codebook, so a vector is stored in m small integers and distances to a query are sums of m table lookups.
  *
  * @param data - Training points `[n, d]` (d divisible by m).
- * @param options - Subspaces m (default 4), centroids per subspace k (default 256, capped at n), key, Lloyd iterations.
+ * @param options - Subspaces m (default 4), centroids per subspace k (default 256, capped at n), key, Lloyd iterations;
+ * `tracer`, `policy` and `parent` record a step per subspace.
  * @returns The quantiser.
  * @concept product-quantisation
  * @example
@@ -177,7 +219,35 @@ export interface ProductQuantiser {
  */
 export function productQuantiser(
   data: TensorLike,
+  options: {
+    readonly m?: number
+    readonly k?: number
+    readonly key: Key
+    readonly maxIterations?: number
+  } & TraceTarget,
+): ProductQuantiser {
+  const trained: Codebook[] = []
+  return traceGrid(
+    'product-quantiser',
+    options,
+    {
+      inertia: {
+        description: 'the inertia of the codebook of the subspace',
+        direction: 'lower',
+        quantity: 'objective',
+      },
+      iterations: { description: 'Lloyd iterations of the codebook of the subspace' },
+    },
+    () => quantiser(data, options, (book) => trained.push(book)),
+    () => ({ inertia: trained.map((b) => b.inertia), iterations: trained.map((b) => b.iterations) }),
+  )
+}
+
+/** The quantiser itself; `onCodebook` hears each subspace's. */
+function quantiser(
+  data: TensorLike,
   options: { readonly m?: number; readonly k?: number; readonly key: Key; readonly maxIterations?: number },
+  onCodebook: (book: Codebook) => void,
 ): ProductQuantiser {
   const t = concreteOrThrow(promoteFloat(data)[0] as Tensor, 'productQuantiser')
   const x = toFlat(t)
@@ -189,10 +259,12 @@ export function productQuantiser(
   const codebooks = Array.from({ length: m }, (_, s) => {
     const sub = new Float64Array(n * ds)
     for (let i = 0; i < n; i++) for (let q = 0; q < ds; q++) sub[i * ds + q] = x[i * d + s * ds + q] ?? 0
-    return kmeansCodebook(fromStorage(sub, [n, ds], 'float64'), k, {
+    const book = kmeansCodebook(fromStorage(sub, [n, ds], 'float64'), k, {
       key: foldIn(options.key, s),
       ...(options.maxIterations === undefined ? {} : { maxIterations: options.maxIterations }),
-    }).centroids
+    })
+    onCodebook(book)
+    return book.centroids
   })
   const books = codebooks.map((c) => Float64Array.from(c.data))
   const encode = (points: TensorLike): Int32Array => {

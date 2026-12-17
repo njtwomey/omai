@@ -12,7 +12,15 @@ import { OmaiError } from '../base/index.ts'
 import { matrixView } from '../learn/validation.ts'
 import { foldIn, key as makeKey, permutation } from '../random/index.ts'
 import { fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 import { decisionTreeRegressor } from '../trees/decision-tree.ts'
 import { applyTree, type FittedTree } from '../trees/tree.ts'
 import { mean, type Prepared, pickRows, prepare } from './_dense.ts'
@@ -276,7 +284,8 @@ export function causalForestOf(state: CausalForestState, data: CausalData): Caus
  * cross-fitted nuisance models.
  *
  * @param data - Covariates, treatment and outcome.
- * @param options - Trees, subsample, honesty, tree size, centring learners and key.
+ * @param options - Trees, subsample, honesty, tree size, centring learners and key; `tracer`, `policy` and `parent`
+ * record the run, a tree per step.
  * @returns The forest.
  * @index function A causal forest, grown to the end.
  * @example
@@ -288,8 +297,12 @@ export function causalForestOf(state: CausalForestState, data: CausalData): Caus
  * causalForest({ x, treatment, outcome }, { trees: 10 }).trees // => 10
  * ```
  */
-export function causalForest(data: CausalData, options: CausalForestOptions = {}): CausalForest {
+export function causalForest(data: CausalData, options: CausalForestOptions & TraceTarget = {}): CausalForest {
   const alg = causalForestAlgorithm(data, options)
-  const run = runAlgorithm(alg, { key: options.key ?? makeKey(0), maxSteps: options.trees ?? 200 })
+  const run = runAlgorithm(alg, {
+    key: options.key ?? makeKey(0),
+    maxSteps: options.trees ?? 200,
+    ...traceTarget(options),
+  })
   return causalForestOf(run.state, data)
 }

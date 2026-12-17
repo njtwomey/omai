@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkPrimitive } from '../autodiff/index.ts'
 import { item, type Tensor, tensor, toFlat, type Value } from '../tensor/index.ts'
+import { recorder } from '../trace/index.ts'
 import * as S from './index.ts'
 
 const a2: Tensor = tensor([
@@ -44,5 +45,26 @@ describe('system norms', () => {
     expect(checkPrimitive(h2, [a2, c2], { vmap: false }).failures).toEqual([])
     const hinf = (c: Value): Value => S.hinfNorm(S.ss(a2, b2, c)).norm
     expect(checkPrimitive(hinf, [c2], { vmap: false, rtol: 1e-4 }).failures).toEqual([])
+  })
+})
+
+describe('the tape of the peak search', () => {
+  it('holds the gain of every round and how the search ended, and changes no result', () => {
+    const tape = recorder()
+    const sys = S.tf([1], [1, 0.2, 1])
+    const traced = S.hinfNorm(sys, { tracer: tape })
+    const plain = S.hinfNorm(sys)
+    expect([item(traced.norm as Tensor), traced.frequency]).toEqual([item(plain.norm as Tensor), plain.frequency])
+    const gains = tape.events.flatMap((e) => (e.type === 'metric' && e.name === 'gamma' ? [e.value] : []))
+    expect(gains.at(-1)).toBeCloseTo(item(plain.norm as Tensor), 8)
+    expect(tape.events.flatMap((e) => (e.type === 'end' ? [e.status] : []))).toEqual(['converged'])
+  })
+
+  it('says that a system which is not stable has an infinite norm', () => {
+    const tape = recorder()
+    expect(item(S.hinfNorm(S.tf([1], [1, -1]), { tracer: tape }).norm as Tensor)).toBe(Number.POSITIVE_INFINITY)
+    expect(tape.events.flatMap((e) => (e.type === 'end' ? [e.reason] : []))).toEqual([
+      'the system is not stable: its norm is infinite',
+    ])
   })
 })

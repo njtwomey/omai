@@ -10,11 +10,13 @@ import type { Json } from '../base/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   numberFromJson,
   numberToJson,
   scalar,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 import { checkConstants, firstStep } from './_line-search.ts'
 import type {
@@ -173,6 +175,7 @@ export function steppedLineSearch(
   const algorithm: Algorithm<LineSearchState, LineSearchPath> = {
     name,
     config,
+    schema: withContract(channels({}), lineSearchContract),
     init: () => {
       const s: LineSearchState = { trials: [], evaluations: 0, gradEvaluations: 0, outcome: null }
       settle(s)

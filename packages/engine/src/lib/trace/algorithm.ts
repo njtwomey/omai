@@ -125,7 +125,8 @@ export function toleranceStop(text: string, value: number, tolerance: number): S
  * words it "objective or state not finite" unless the algorithm's `reason` says more) instead of running its budget out
  * and ending `completed` with NaN on the tape.
  *
- * @param values - What to watch: numbers, or lists of them (a flat parameter vector).
+ * @param values - What to watch: numbers, lists of them (a flat parameter vector), or a list of such lists (a vector per
+ *   row). Pass a list whose length grows with the data as it is: spread into the call, it overflows the stack.
  * @returns `'diverged'` at the first value that is not finite, else `undefined`.
  * @index function The done verdict for a non-finite loss or iterate: diverged, else continue.
  * @example
@@ -135,9 +136,16 @@ export function toleranceStop(text: string, value: number, tolerance: number): S
  * divergedIfNotFinite(0.5, [1, Number.NaN]) // => 'diverged'
  * ```
  */
-export function divergedIfNotFinite(...values: readonly (number | ArrayLike<number>)[]): 'diverged' | undefined {
-  for (const v of values) if (typeof v === 'number' ? !Number.isFinite(v) : !allFinite(v)) return 'diverged'
+export function divergedIfNotFinite(
+  ...values: readonly (number | ArrayLike<number> | readonly ArrayLike<number>[])[]
+): 'diverged' | undefined {
+  for (const v of values) if (typeof v === 'number' ? !Number.isFinite(v) : !finiteThroughout(v)) return 'diverged'
   return undefined
+}
+
+/** Whether a list of numbers, or every list in a list of them, holds only finite numbers. */
+function finiteThroughout(v: ArrayLike<number> | readonly ArrayLike<number>[]): boolean {
+  return Array.isArray(v) && typeof v[0] === 'object' ? v.every(allFinite) : allFinite(v as ArrayLike<number>)
 }
 
 /**

@@ -271,6 +271,14 @@ describe('Cox proportional hazards', () => {
     expect(S.baselineHazardAt(fit, 0)).toBe(0)
   })
 
+  it('says on the returned fit that a run on covariates that are not numbers diverged', () => {
+    const time = [1, 2, 3, 4, 5, 6]
+    const lost = [0.1, Number.NaN, 0.3, 1.5, 1.1, 2]
+    const event = [1, 1, 0, 1, 1, 1]
+    expect(S.coxPh(S.coxData(time, event, lost)).status).toBe('diverged')
+    expect(S.aft(S.aftData(time, event, lost)).status).toBe('diverged')
+  })
+
   it('rejects data with no event', () => {
     expect(() => S.coxPh(S.coxData([1, 2, 3], [0, 0, 0], [1, 2, 3]))).toThrow(/event/)
   })

@@ -290,6 +290,7 @@ export function solveBvpAlgorithm(
   }
   return {
     name: 'solve-bvp',
+    schema: withContract(channels({}), bvpContract),
     config: { tol, bcTol, maxNodes, n, parameters: k },
     init: () => ({
       iteration: 0,

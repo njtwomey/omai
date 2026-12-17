@@ -16,6 +16,7 @@ import {
   type StepContext,
   stateFromJson,
   stateToJson,
+  type TraceSchema,
 } from '../../trace/index.ts'
 import { floatState, fromNumbers, numbersOf } from './_vec.ts'
 import { type ButcherTableau, RK4, rkStep } from './explicit.ts'
@@ -44,6 +45,8 @@ export interface FlowOptions<K extends string> {
   readonly shape?: readonly number[]
   /** The name of the algorithm (default `flow`). */
   readonly name?: string
+  /** The channels `observe` writes, for the run event (with no `observe` the time and state declare themselves). */
+  readonly schema?: TraceSchema
   /** What the algorithm's configuration says, beside the step and method. */
   readonly config?: { readonly [key: string]: Json }
   /** Called after each step with the new time and state, to log the system's own paths. */
@@ -99,7 +102,9 @@ export function flowAlgorithm<K extends string = string>(
             tensors: { y: { role: 'state' as const, value: s.y, shape: [s.y.length] } },
           }),
         }
-      : {}),
+      : options.schema === undefined
+        ? {}
+        : { schema: options.schema }),
     init: () => ({ t: t0, step: 0, y: numbersOf(start).slice() }),
     step: (s, ctx) => {
       const next = numbersOf(rkStep(field, s.t, fromNumbers(s.y, shape), dt, method)).slice()

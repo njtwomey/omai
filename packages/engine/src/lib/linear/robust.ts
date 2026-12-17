@@ -21,8 +21,10 @@ import {
   divergedIfNotFinite,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
   toleranceStop,
   traceFit,
+  traceTarget,
 } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
@@ -588,7 +590,7 @@ export function huber(
 // Quantile regression
 
 /** Options of {@link quantileRegression}. */
-export interface QuantileOptions {
+export interface QuantileOptions extends TraceTarget {
   /** The quantile tau in (0, 1) (default 0.5, the median regression). */
   readonly quantile?: number
   /** The L1 penalty `alpha |beta|_1` added to the mean pinball loss (default 0, as `QuantReg`). */
@@ -653,12 +655,13 @@ export function quantileRegression(data: LearnData, options: QuantileOptions = {
     c[uAt + i] = (tau * (design.w[i] ?? 0)) / total
     c[uAt + n + i] = ((1 - tau) * (design.w[i] ?? 0)) / total
   }
-  const r = linprog({
+  const program = {
     c: vectorTensor(c),
     aEq: matrixTensor(a, n, cols),
     bEq: vectorTensor(design.y),
-    bounds: [0, null],
-  })
+    bounds: [0, null] as const,
+  }
+  const r = linprog(program, traceTarget(options))
   if (!r.success) throw new OmaiError('value', `quantileRegression: the linear program failed (${r.status})`)
   const x = toFlat(r.x)
   return {

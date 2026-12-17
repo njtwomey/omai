@@ -27,7 +27,7 @@ export type FactorProposal =
   | { readonly kind: 'message'; readonly eta: Eta }
   | { readonly kind: 'flat' }
   | { readonly kind: 'blocked' }
-  | { readonly kind: 'failed' }
+  | { readonly kind: 'failed'; readonly lost?: true }
 
 /**
  * The message a rule of an operator gives for a context: the hook of the context's mode when the operator has one, else (for
@@ -102,6 +102,7 @@ export function operatorMessage(
     return { kind: 'message', eta: result.message }
   } catch (err) {
     if (err instanceof ImproperMessageError) {
+      if (err.lost) return { kind: 'failed', lost: true }
       const others = args.filter((a, q) => q !== to && a.eta !== undefined)
       return others.some((a) => isFlat(a.eta)) ? { kind: 'flat' } : { kind: 'failed' }
     }

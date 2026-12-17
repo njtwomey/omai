@@ -16,7 +16,7 @@ Manifold learning and embeddings: classical and metric or non-metric MDS (SMACOF
 - estimator `pacmap`: PaCMAP two-dimensional embedding. `src/lib/manifold/pacmap.ts:393` `omai-engine/manifold`
 - estimator `selfOrganisingMap`: Self-organising map. `src/lib/manifold/som.ts:249` `omai-engine/manifold`
 - estimator `spectralEmbedding`: Laplacian eigenmaps. `src/lib/manifold/spectral.ts:54` `omai-engine/manifold`
-- estimator `trimap`: TriMap embedding from triplets. `src/lib/manifold/trimap.ts:394` `omai-engine/manifold`
+- estimator `trimap`: TriMap embedding from triplets. `src/lib/manifold/trimap.ts:398` `omai-engine/manifold`
 - estimator `tsne`: t-SNE embedding, one gradient step at a time. `src/lib/manifold/tsne.ts:672` `omai-engine/manifold`
 - estimator `umap`: UMAP embedding. `src/lib/manifold/umap.ts:356` `omai-engine/manifold`
 

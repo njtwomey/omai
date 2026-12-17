@@ -9,7 +9,7 @@
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import { ddot, dgemv, dnrm2, solve } from '../numerics/linalg/index.ts'
-import { loggedSolver, type SmoothProblem, smoothSolvers, type VectorParams } from '../optim/index.ts'
+import { declaredSolver, type SmoothProblem, smoothSolvers, type VectorParams } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { importanceEss } from '../sampling/index.ts'
 import { asModeConfig, type DictSpace, defaults, dict, real, type SpaceValue } from '../space/index.ts'
@@ -478,7 +478,7 @@ function kliepSetup(
   const algorithm =
     kliepSolvers.modeOf(solver).name === 'projectedGradient'
       ? kliepSolvers.make(problem, solver, key)
-      : loggedSolver(problem, solver, key)
+      : declaredSolver(problem, solver, key)
   return { algorithm, problem, solver }
 }
 
@@ -831,7 +831,7 @@ export function ulsif(xTrain: TensorLike, xTest: TensorLike, options: UlsifOptio
   const solver = solverConfig(ulsifSolvers, options.solver)
   const closed = ulsifSolvers.modeOf(solver).name === 'closedForm'
   const key = keyFor(options, who)
-  const algorithm = closed ? ulsifSolvers.make(problem, solver, key) : loggedSolver(problem, solver, key)
+  const algorithm = closed ? ulsifSolvers.make(problem, solver, key) : declaredSolver(problem, solver, key)
   const run = runAlgorithm(algorithm, {
     ...runOptionsFor(options, who),
     maxSteps: closed ? 1 : integerOption(options.maxIterations ?? 1000, 'maxIterations', who, 1),

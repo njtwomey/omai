@@ -27,6 +27,13 @@ describe('bayesianOnlineLinear', () => {
     }
   })
 
+  it('fits with every path subscribed whatever the number of weights, offering the weight plane for two', () => {
+    const wide = x.map((r, i) => [...r, Math.cos(i), Math.sin(2 * i)])
+    expect(model.fit({ x: wide, y }, { logs: 'all' }).weights().mean).toEqual(model.fit({ x: wide, y }).weights().mean)
+    expect(() => model.session({ x: wide, y }).probe(0, 'model/weights')).toThrow()
+    expect(model.session({ x, y }).probe(0, 'model/weights', { points: 3 })).toHaveProperty('posterior')
+  })
+
   it('reaches the same belief in any order of the rows', () => {
     const order = [5, 2, 11, 0, 7, 3, 9, 1, 10, 4, 8, 6]
     const a = model.fit({ x, y }).weights()

@@ -20,6 +20,7 @@ import {
   stateFromJson,
   stateToJson,
   subRun,
+  withContract,
 } from '../../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from '../_shared.ts'
 import { type Estimator, type FitOptions, type Fitted, type LearnData, requireVerb } from '../estimator.ts'
@@ -134,6 +135,11 @@ function runFold(
   const foldAlgorithm: Algorithm<FoldOutcome | undefined> = {
     name: 'fold',
     config: { fold: index, train: fold.train.length, test: fold.test.length },
+    schema: channels({
+      metrics: Object.fromEntries(
+        Object.keys(scorers).map((n) => [n, { description: `the score ${n} on the fold’s test rows` }]),
+      ),
+    }),
     init: () => undefined,
     step: (_, c) => {
       const train = takeData(data, fold.train)
@@ -200,6 +206,21 @@ interface CvRun {
   readonly kept: Fitted[]
 }
 
+// The paths a cross-validation writes: the contract's, with its two patterns filled in by the names of the scorers.
+function writtenBy(names: readonly string[], withTrain: boolean): Contract<unknown> {
+  const { 'cv/fold': fold, 'cv/trainSize': trainSize, 'cv/testSize': testSize } = crossValidateContract
+  const test = names.map((n) => [`cv/test/${n}`, crossValidateContract['cv/test/*']])
+  const train = names.map((n) => [`cv/train/${n}`, crossValidateContract['cv/train/*']])
+  return {
+    'cv/fold': fold,
+    'cv/trainSize': trainSize,
+    'cv/testSize': testSize,
+    'cv/testScore': crossValidateContract['cv/testScore'],
+    ...(withTrain ? { 'cv/trainScore': crossValidateContract['cv/trainScore'] } : {}),
+    ...Object.fromEntries(withTrain ? [...test, ...train] : test),
+  } as Contract<unknown>
+}
+
 function crossValidateRun(estimator: Estimator, data: LearnData, options: CrossValidateOptions): CvRun {
   const splitter = checkCv(options.cv, estimator)
   const folds = splitIndices(splitter, splitInputOf(data, options.groups), foldIn(keyFor(options, 'crossValidate'), 0))
@@ -211,17 +232,20 @@ function crossValidateRun(estimator: Estimator, data: LearnData, options: CrossV
   const algorithm: Algorithm<CvState, CrossValidatePath> = {
     name: 'cross-validate',
     config: { estimator: estimator.name, splitter: splitter.name, folds: folds.length, scoring: names },
-    schema: channels({
-      metrics: Object.fromEntries(
-        names.map((n) => [n, { description: `the test ${n} of the fold`, direction: 'higher' as const }]),
-      ),
-      messages: {
-        fold: {
-          description: 'a fold was fitted and scored',
-          payload: { fold: 'number', train: 'number', test: 'number' },
+    schema: withContract(
+      channels({
+        metrics: Object.fromEntries(
+          names.map((n) => [n, { description: `the test ${n} of the fold`, direction: 'higher' as const }]),
+        ),
+        messages: {
+          fold: {
+            description: 'a fold was fitted and scored',
+            payload: { fold: 'number', train: 'number', test: 'number' },
+          },
         },
-      },
-    }),
+      }),
+      writtenBy(names, withTrain),
+    ),
     init: () => ({ done: 0, test: empty(), train: withTrain ? empty() : {} }),
     step: (s, ctx) => {
       const fold = folds[s.done] as Fold
@@ -409,6 +433,7 @@ function crossValPredictRun(
   const algorithm: Algorithm<CvPredictState, CrossValPredictPath> = {
     name: 'cross-val-predict',
     config: { estimator: estimator.name, splitter: splitter.name, method },
+    schema: withContract(channels({}), crossValPredictContract),
     init: () => ({ done: 0, width: -1, predictions: [] }),
     step: (s, ctx) => {
       const fold = folds[s.done] as Fold
@@ -571,13 +596,16 @@ function learningCurveRun(
   const algorithm: Algorithm<LearningCurveState, LearningCurvePath> = {
     name: 'learning-curve',
     config: { estimator: estimator.name, sizes, folds: folds.length },
-    schema: channels({
-      metrics: {
-        train: { description: 'the training score' },
-        test: { description: 'the test score' },
-        size: { description: 'training rows' },
-      },
-    }),
+    schema: withContract(
+      channels({
+        metrics: {
+          train: { description: 'the training score' },
+          test: { description: 'the test score' },
+          size: { description: 'training rows' },
+        },
+      }),
+      learningCurveContract,
+    ),
     init: () => ({ done: 0, train: [], test: [] }),
     step: (s, ctx) => {
       const { fold, f, size } = jobs[s.done] as (typeof jobs)[number]
@@ -826,7 +854,10 @@ function permutationTestRun(
   const algorithm: Algorithm<PermutationTestState, PermutationTestPath> = {
     name: 'permutation-test-score',
     config: { estimator: estimator.name, nPermutations: nPerm },
-    schema: channels({ metrics: { score: { description: 'the mean CV score on permuted targets' } } }),
+    schema: withContract(
+      channels({ metrics: { score: { description: 'the mean CV score on permuted targets' } } }),
+      permutationTestContract,
+    ),
     init: () => ({ real: null, scores: [] }),
     step: (s, ctx) => {
       if (s.real === null) {

@@ -517,7 +517,7 @@ export function pomdpValueIterationAlgorithm(p: Pomdp, options: PomdpValueOption
     // A finite-horizon recursion tests nothing: it only stops early when a value overflows.
     done: (s) => {
       const layer = s.layers[s.layers.length - 1] ?? []
-      return layer.length === 0 ? 'diverged' : divergedIfNotFinite(...layer.map((v) => v.values))
+      return layer.length === 0 ? 'diverged' : divergedIfNotFinite(layer.map((v) => v.values))
     },
     reason: (_s, _t, status) => (status === 'diverged' ? 'a value of the current layer is not finite' : undefined),
     observe: (s) => {

@@ -13,7 +13,15 @@ import { matrixView, targetVector } from '../learn/validation.ts'
 import { quadprog } from '../optim/index.ts'
 import { bootstrapIndices, foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 import { chi2Sf, covariance, invert, mean, normPpf, wls } from './_dense.ts'
 import { type EffectEstimate, effectFromSe } from './data.ts'
 
@@ -658,6 +666,7 @@ export function placeboInSpaceAlgorithm(data: SyntheticControlData): Algorithm<P
  * share of units at least as extreme is the exact p-value of the sharp null of no effect.
  *
  * @param data - As {@link syntheticControl}.
+ * @param options - `tracer`, `policy` and `parent` record the run, a donor per step.
  * @returns The ratios (the treated unit's first), its rank, the p-value and the placebo gaps.
  * @index function The placebo-in-space test of a synthetic control.
  * @example
@@ -668,9 +677,13 @@ export function placeboInSpaceAlgorithm(data: SyntheticControlData): Algorithm<P
  * placeboInSpace({ treated, donors, donorCount: 3, start: 3 }).pValue // => 0.25
  * ```
  */
-export function placeboInSpace(data: SyntheticControlData): PlaceboResult {
+export function placeboInSpace(data: SyntheticControlData, options: TraceTarget = {}): PlaceboResult {
   const real = fitSynthetic(data.treated, data.donors, data.donorCount, data.start, 0)
-  const s = runAlgorithm(placeboInSpaceAlgorithm(data), { maxSteps: data.donorCount, key: makeKey(0) }).state
+  const s = runAlgorithm(placeboInSpaceAlgorithm(data), {
+    maxSteps: data.donorCount,
+    key: makeKey(0),
+    ...traceTarget(options),
+  }).state
   const rank = 1 + s.ratios.filter((r) => r >= real.ratio).length
   return {
     ratios: [real.ratio, ...s.ratios],

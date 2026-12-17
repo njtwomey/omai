@@ -231,7 +231,8 @@ function extractAll(images: TensorLike, h: PatchExtractorHyper, params: PatchExt
       key: foldIn(key, i),
     })
     parts.push(cut(r, size, at))
-    corners_.push(...at)
+    // One at a time: an image has a patch per pixel or so, too many to spread into one call.
+    for (const corner of at) corners_.push(corner)
     total += at.length
   }
   const out = new Float64Array(parts.reduce((a, q) => a + q.length, 0))

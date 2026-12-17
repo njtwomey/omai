@@ -20,7 +20,8 @@ Searched first and reused: the case builders, `failureFixture`, `pathCase`, `div
 - A residual norm has no quantity (question 8). The exception is a least-squares iteration, where the residual norm is the value being minimised and is tagged `objective`.
 - A quadrature is judged only when it ends: splitting an interval can move the nodes off a singular point.
 - A sweep count (ALS, SGD, implicit ALS, the regularising iterations) is not a stopping test; those runs end `completed`.
-- `romberg`, `tanhSinh`, `adaptiveSimpson`, `derivative`, `sqrtm`, `kmeansCodebook`, `productQuantiser`, `homotopy` and `arcLengthContinuation` have no `Algorithm` form and leave no tape. Left as they are.
+- `romberg`, `tanhSinh`, `adaptiveSimpson`, `derivative`, `sqrtm`, `kmeansCodebook`, `productQuantiser`, `homotopy` and `arcLengthContinuation` have no `Algorithm` form and left no tape. Fixed later: they take `tracer`, `policy` and `parent` and record their series
+  through `traceGrid`, with how the run ended (`adaptiveSimpson` is one step; its recursion has no iterations).
 
 ## 3. Gaps, ranked, all fixed
 

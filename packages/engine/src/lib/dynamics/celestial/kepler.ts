@@ -13,6 +13,7 @@ import { item } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   type ModeSpec,
   type ModeTable,
@@ -20,6 +21,7 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../../trace/index.ts'
 
 const TWO_PI = 2 * Math.PI
@@ -418,6 +420,7 @@ export function keplerAlgorithm(
   const it = iteration(problem, options)
   return {
     name: 'kepler',
+    schema: withContract(channels({}), keplerContract),
     config: it.config,
     init: () => it.init(),
     step: (s, ctx) => {

@@ -22,4 +22,4 @@ Part of [learn](../learn.md).
 - function `observableExplained`: Build a one-call estimator with exposition and typed observables. `src/lib/learn/bases/observable-direct.ts:433` `omai-engine/learn`
 - function `observableTrainer`: Build a network estimator with typed, opt-in observables. `src/lib/learn/bases/observable-trainer.ts:221` `omai-engine/learn`
 
-- algorithm `sweep`: Run a method over a grid of knobs, one trial per step. `src/lib/learn/bases/sweep.ts:424` `omai-engine/learn`
+- algorithm `sweep`: Run a method over a grid of knobs, one trial per step. `src/lib/learn/bases/sweep.ts:426` `omai-engine/learn`

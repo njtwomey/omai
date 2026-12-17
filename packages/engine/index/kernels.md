@@ -20,11 +20,11 @@ Kernel functions with differentiable hyperparameters under the `Kernel` contract
 - function `maternStateSpace`: State-space form of a Matern kernel, for linear-time Kalman Gaussian-process regression. `src/lib/kernels/state-space.ts:74` `omai-engine/kernels`
 - function `multiOutputInputs`: Stacked input rows of a multi-output problem. `src/lib/kernels/coregionalisation.ts:222` `omai-engine/kernels`
 - function `neuralTangentKernel`: Neural tangent kernel of an infinitely wide network. `src/lib/kernels/dot-product.ts:338` `omai-engine/kernels`
-- function `nystroem`: The Nyström approximation. `src/lib/kernels/expansion.ts:328` `omai-engine/kernels`
-- function `orthogonalRandomFeatures`: Orthogonal random features for the RBF kernel. `src/lib/kernels/expansion.ts:243` `omai-engine/kernels`
+- function `nystroem`: The Nyström approximation. `src/lib/kernels/expansion.ts:330` `omai-engine/kernels`
+- function `orthogonalRandomFeatures`: Orthogonal random features for the RBF kernel. `src/lib/kernels/expansion.ts:244` `omai-engine/kernels`
 - function `pairwiseKernels`: Kernel matrix by a scikit-learn metric name. `src/lib/kernels/matrices.ts:378` `omai-engine/kernels`
 - function `productKernel`: Product of kernels. `src/lib/kernels/kernel.ts:334` `omai-engine/kernels`
-- function `randomFourierFeatures`: Random Fourier features. `src/lib/kernels/expansion.ts:200` `omai-engine/kernels`
+- function `randomFourierFeatures`: Random Fourier features. `src/lib/kernels/expansion.ts:201` `omai-engine/kernels`
 - function `rbfSpectralDensity`: Spectral density of the squared-exponential kernel. `src/lib/kernels/stationary.ts:436` `omai-engine/kernels`
 - function `recursiveRidgeLeverageScores`: Estimate ridge leverage scores without the Gram matrix by recursive sampling. `src/lib/kernels/landmarks.ts:153` `omai-engine/kernels`
 - function `ridgeLeverageScores`: Ridge leverage scores of points under a kernel, the diagonal of K (K + lambda I)^-1. `src/lib/kernels/landmarks.ts:67` `omai-engine/kernels`
@@ -36,8 +36,8 @@ Kernel functions with differentiable hyperparameters under the `Kernel` contract
 - function `spectrumKernel`: The k-spectrum string kernel. `src/lib/kernels/structured.ts:327` `omai-engine/kernels`
 - function `stateSpaceCovariance`: Covariance function of a linear state-space process. `src/lib/kernels/state-space.ts:173` `omai-engine/kernels`
 - function `sumKernel`: Sum of kernels. `src/lib/kernels/kernel.ts:315` `omai-engine/kernels`
-- function `tensorSketch`: The tensor sketch of Pham and Pagh. `src/lib/kernels/expansion.ts:565` `omai-engine/kernels`
-- function `wlSubtreeKernel`: The Weisfeiler-Lehman subtree kernel between graphs. `src/lib/kernels/structured.ts:631` `omai-engine/kernels`
+- function `tensorSketch`: The tensor sketch of Pham and Pagh. `src/lib/kernels/expansion.ts:567` `omai-engine/kernels`
+- function `wlSubtreeKernel`: The Weisfeiler-Lehman subtree kernel between graphs. `src/lib/kernels/structured.ts:642` `omai-engine/kernels`
 
 - kernel `coregionalisationKernel`: Multi-output intrinsic coregionalisation: B[p, q] times a base kernel of the inputs. `src/lib/kernels/coregionalisation.ts:94` `omai-engine/kernels`
 - kernel `linearKernel`: Linear kernel. `src/lib/kernels/dot-product.ts:85` `omai-engine/kernels`

@@ -29,7 +29,7 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type RunOptions, runAlgorithm } from '../trace/index.ts'
+import { type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
 import { type BaselineHazard, type CoxTies, coxLogLikelihoodKernel, planOf } from './_cox-plan.ts'
 import { chiSquareTest, inverseSpd, normPpf, normSf, quadraticForm, rowsOfMatrix } from './_util.ts'
 import { concordanceIndex } from './concordance.ts'
@@ -239,6 +239,8 @@ export interface CoxFit {
   readonly nEvents: number
   readonly iterations: number
   readonly converged: boolean
+  /** How the solver's run ended: `diverged` when the likelihood was lost. */
+  readonly status: RunStatus
   readonly names: readonly string[]
 }
 
@@ -341,6 +343,7 @@ export function coxPh(
     nEvents,
     iterations: steps,
     converged: result.status === 'converged',
+    status: result.status,
     names: data.names,
   }
 }

@@ -17,11 +17,6 @@ const huge = mul(x, 1e200)
 
 // Detectors score rows against one another: there is no objective and nothing stops on a test.
 const scored = { R3: 'it scores rows by a fixed computation or a set number of trees: nothing is optimised' }
-// The base declares `solver/trees` beside `forest/trees`, which reads the same observation (and so for the change).
-const forest = {
-  ...scored,
-  'R1.never-emitted': 'the forest paths read the same observations as solver/trees and solver/scoreChange',
-}
 const closed = (what: string) => ({ plain: `${what}: it has no steps of its own`, skip: scored })
 
 /** The cases of anomaly. */
@@ -58,11 +53,11 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('knnDetector', () => A.knnDetector({ nNeighbors: 5 }), data, { steps: 2, skip: scored }),
   estimatorCase('isolationForest', () => A.isolationForest({ nEstimators: 5, maxSamples: 16 }), data, {
     steps: 5,
-    skip: forest,
+    skip: scored,
   }),
   estimatorCase('extendedIsolationForest', () => A.extendedIsolationForest({ nEstimators: 5 }), data, {
     steps: 5,
-    skip: forest,
+    skip: scored,
   }),
   estimatorCase('pcaDetector', () => A.pcaDetector({ nComponents: 1 }), data, closed('one eigendecomposition')),
   estimatorCase('hbos', () => A.hbos(), data, closed('a histogram per feature')),

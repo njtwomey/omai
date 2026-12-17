@@ -156,6 +156,18 @@ export interface LogContext<K extends string = string> {
 
 type Kind = 'scalar' | 'tensor' | 'message' | 'frame' | 'derived' | 'event' | undefined
 
+// Whether nested arrays have one length at each depth and numbers at the bottom, so that they are a tensor. A list of
+// layers of different sizes is not one.
+function rectangular(value: readonly unknown[]): boolean {
+  const shape: number[] = []
+  for (let v: unknown = value; Array.isArray(v); v = v[0]) shape.push(v.length)
+  const fits = (v: unknown, depth: number): boolean =>
+    depth === shape.length
+      ? typeof v === 'number' || typeof v === 'boolean'
+      : Array.isArray(v) && v.length === shape[depth] && v.every((x) => fits(x, depth + 1))
+  return fits(value, 0)
+}
+
 function emitValue(run: RunHandle, t: number, path: Path, kind: Kind, role: TensorRole, value: LogValue): void {
   const asKind: Kind =
     kind === undefined || kind === 'derived'
@@ -163,7 +175,9 @@ function emitValue(run: RunHandle, t: number, path: Path, kind: Kind, role: Tens
         ? 'scalar'
         : isTensor(value) ||
             ArrayBuffer.isView(value) ||
-            (Array.isArray(value) && value.every((v) => typeof v === 'number' || Array.isArray(v)))
+            (Array.isArray(value) &&
+              value.every((v) => typeof v === 'number' || Array.isArray(v)) &&
+              rectangular(value))
           ? 'tensor'
           : typeof value === 'object' && value !== null && (value as { readonly kind?: unknown }).kind === 'scene'
             ? 'frame'
@@ -323,22 +337,25 @@ export function defaultLogContext(run: RunHandle, t: number): LogContext {
  */
 export function gated<S>(tracer: Tracer, resolved: Resolved<S>, sched: Scheduler<S>): Tracer {
   const forget: ((event: TraceEvent) => void) | undefined = 'forget' in tracer ? (tracer as Recorder).forget : undefined
-  const native = { metric: new Map<string, Path>(), tensor: new Map<string, Path>(), message: new Map<string, Path>() }
+  // The paths that read each observation: two may (`solver/trees` and `forest/trees`), and each gets its series.
+  const native = {
+    metric: new Map<string, Path[]>(),
+    tensor: new Map<string, Path[]>(),
+    message: new Map<string, Path[]>(),
+  }
   let framePath: Path | undefined
   for (const l of resolved.logs) {
     const s = l.source
     if (s.kind === 'frame' && framePath === undefined) framePath = l.path
     if ((s.kind === 'scalar' || s.kind === 'tensor' || s.kind === 'message') && s.from !== undefined) {
-      native[s.kind === 'scalar' ? 'metric' : s.kind].set(s.from, l.path)
+      const table = native[s.kind === 'scalar' ? 'metric' : s.kind]
+      table.set(s.from, [...(table.get(s.from) ?? []), l.path])
     }
   }
   // Derived paths may become frames too; without a frame source, a derived scene still needs a name.
   const derivedFrame = resolved.logs.find((l) => l.source.kind === 'derived')?.path
-  const pathOf = (table: Map<string, Path>, name: string): Path | undefined => {
-    const renamed = table.get(name)
-    if (renamed !== undefined) return renamed
-    return sched.entry(name) === undefined ? undefined : name
-  }
+  const pathsOf = (table: Map<string, Path[]>, name: string): readonly Path[] =>
+    table.get(name) ?? (sched.entry(name) === undefined ? [] : [name])
   const pass = (path: Path | undefined, step: number): path is Path => {
     if (path === undefined || !sched.due(path, step)) return false
     sched.consume(path)
@@ -376,26 +393,27 @@ export function gated<S>(tracer: Tracer, resolved: Resolved<S>, sched: Scheduler
     emit: (e: TraceEvent) => {
       switch (e.type) {
         case 'metric': {
-          const path = pathOf(native.metric, e.name)
-          if (pass(path, e.step)) emitPath(path, { ...e, name: path })
+          for (const path of pathsOf(native.metric, e.name))
+            if (pass(path, e.step)) emitPath(path, { ...e, name: path })
           return
         }
         case 'tensor': {
-          const path = pathOf(native.tensor, e.name)
-          if (!pass(path, e.step)) return
-          // A path that asked for summaries keeps them, even when another path turned full values on for the policy.
-          const full = sched.entry(path)?.spec.detail === 'full'
-          if (full || e.values === undefined) {
-            emitPath(path, { ...e, name: path })
-            return
+          for (const path of pathsOf(native.tensor, e.name)) {
+            if (!pass(path, e.step)) continue
+            // A path that asked for summaries keeps them, even when another path turned full values on for the policy.
+            const full = sched.entry(path)?.spec.detail === 'full'
+            if (full || e.values === undefined) {
+              emitPath(path, { ...e, name: path })
+              continue
+            }
+            const { values, indices: _indices, ...rest } = e
+            emitPath(path, { ...rest, name: path, summary: e.summary ?? summarise(values) })
           }
-          const { values, indices: _indices, ...rest } = e
-          emitPath(path, { ...rest, name: path, summary: e.summary ?? summarise(values) })
           return
         }
         case 'message': {
-          const path = pathOf(native.message, e.kind)
-          if (pass(path, e.step)) emitPath(path, { ...e, kind: path })
+          for (const path of pathsOf(native.message, e.kind))
+            if (pass(path, e.step)) emitPath(path, { ...e, kind: path })
           return
         }
         case 'frame': {
