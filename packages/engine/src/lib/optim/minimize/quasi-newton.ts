@@ -528,6 +528,9 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
   const gtol = gradientThreshold(obj, options, defaultGradTol)
   const ftol = options.ftol ?? defaultFtol
   const search = options.lineSearch ?? moreThuente({ alphaMax: 1e10 })
+  // On badly scaled parameters the step that lowers f can be shorter than the floor of the search (1e-8), and the run
+  // ended before its first step. Only then the search is made again with no floor, as L-BFGS-B's is.
+  const unfloored = options.lineSearch === undefined ? moreThuente({ alphaMin: 0, alphaMax: 1e10 }) : undefined
   return {
     name: 'lbfgs',
     config: configOf({ ...options, gradTol: gtol, ftol }),
@@ -558,10 +561,23 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
       const slope = ddot(st.grad, p)
       const first = st.s.length === 0
       const alpha0 = first ? Math.min(1, 1 / dnrm2(p)) : 1
-      const raw = search(lineFunction(obj, st.x, p), { value: st.value, slope, alpha: alpha0 })
+      const phi = lineFunction(obj, st.x, p)
+      const start = { value: st.value, slope, alpha: alpha0 }
       // More-Thuente's warnings (xtol, step bounds, rounding) still end at a usable trial step, as in L-BFGS-B.
-      const usable = !raw.success && Number.isFinite(raw.alpha) && raw.value <= st.value && raw.warning !== undefined
-      const ls = usable ? { ...raw, success: true } : raw
+      const taken = (r: LineSearchResult): LineSearchResult =>
+        !r.success && Number.isFinite(r.alpha) && r.value <= st.value && r.warning !== undefined
+          ? { ...r, success: true }
+          : r
+      let ls = taken(search(phi, start))
+      if (first && !ls.success && unfloored !== undefined && slope < 0) {
+        const again = taken(unfloored(phi, start))
+        ls = {
+          ...again,
+          evaluations: ls.evaluations + again.evaluations,
+          gradEvaluations: ls.gradEvaluations + again.gradEvaluations,
+          trials: [...ls.trials, ...again.trials],
+        }
+      }
       const nfev = st.nfev + ls.evaluations
       let ngev = st.ngev + ls.gradEvaluations
       if (!ls.success) {

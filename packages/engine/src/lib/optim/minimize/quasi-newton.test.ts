@@ -62,6 +62,13 @@ describe('BFGS', () => {
 })
 
 describe('L-BFGS and L-BFGS-B', () => {
+  it('takes a first step shorter than the search floor when the parameters are badly scaled', () => {
+    // f = 5e9 x^2 from 1e-3: the minimum along the first direction is at a step of 1e-10, under More-Thuente's 1e-8.
+    const r = O.lbfgs((x: Value) => mul(5e9, sum(square(x))), [1e-3])
+    expect(r.converged).toBe(true)
+    expect(Math.abs(toFlat(r.x as Value)[0] ?? 1)).toBeLessThan(1e-9)
+  })
+
   it('two-loop recursion equals the BFGS inverse built from the same pairs', () => {
     const s = [new Float64Array([1, 0.2]), new Float64Array([-0.3, 0.8])]
     const y = [new Float64Array([2, 0.1]), new Float64Array([-0.2, 1.5])]
