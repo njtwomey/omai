@@ -8,13 +8,14 @@ import { type Json, OmaiError } from '../../base/index.ts'
 import { foldIn } from '../../random/index.ts'
 import { importanceEss, logEvidence, paretoSmoothedWeights } from '../../sampling/index.ts'
 import { fromStorage, item, primalOf, type Tensor, toFlat, type Value } from '../../tensor/index.ts'
+import { traceGrid } from '../../trace/index.ts'
 import { observedLogProb } from '../_contract.ts'
 import type { ProgramAnalysis } from '../analysis.ts'
 import { type ProgramTrace, seed, traceOf } from '../handlers.ts'
 import { type Posterior, weightedPosterior } from '../posterior.ts'
 import type { Model } from '../primitives.ts'
 import { particle } from '../variational/estimators/elbo.ts'
-import { type EngineRunOptions, feasibility, type InferenceEngine } from './engine.ts'
+import { type EngineRunOptions, feasibility, type InferenceEngine, runTracing } from './engine.ts'
 
 /** Options of {@link importanceInference}. */
 export interface ImportanceOptions<D> {
@@ -68,7 +69,9 @@ export function stackSiteValues(traces: readonly ProgramTrace[], names: readonly
  *
  * @param model - The program.
  * @param data - Its data.
- * @param options - Draws, proposal and smoothing, key.
+ * @param options - Draws, proposal and smoothing, key and tracing. A traced call records one run of one step: the
+ *   evidence, ESS and k-hat, ending `failed` when every draw has zero likelihood and `diverged` on a weight that is not
+ *   a number or is infinite.
  * @returns The weighted posterior.
  * @concept importance-sampling
  * @example
@@ -89,6 +92,44 @@ export function importanceInference<D = void>(
 ): Posterior {
   const n = options.numSamples ?? 2000
   if (!(Number.isInteger(n) && n >= 2)) throw new OmaiError('value', 'importance: numSamples must be at least 2')
+  // The draws are independent, so one step on the tape and not one for each.
+  return traceGrid(
+    'importanceInference',
+    runTracing(options),
+    {
+      logEvidence: { description: 'the estimate of log p(data)', quantity: 'evidence' },
+      ess: { description: "Kish's effective sample size of the weights", direction: 'higher' },
+      paretoK: { description: 'Pareto k-hat of the weights; above 0.7 they are unreliable', direction: 'lower' },
+    },
+    () => weighted(model, data, options, n),
+    ({ posterior }) => {
+      const z = posterior.logEvidence?.value
+      const { ess, paretoK } = posterior.diagnostics
+      const found = z !== undefined && Number.isFinite(z)
+      return {
+        logEvidence: found ? [z] : [],
+        ess: found ? [Number(ess)] : [],
+        paretoK: typeof paretoK === 'number' ? [paretoK] : [],
+      }
+    },
+    ({ logWeights }) => {
+      // A weight of minus infinity is a draw of zero likelihood; one that is not a number, or plus infinity, is not.
+      if (logWeights.some((v) => Number.isNaN(v) || v === Number.POSITIVE_INFINITY))
+        return { status: 'diverged', reason: 'a draw has a log weight that is not a number or is infinite' }
+      if (logWeights.every((v) => v === Number.NEGATIVE_INFINITY))
+        return { status: 'failed', reason: `all ${n} draws have zero likelihood` }
+      return { status: 'completed', reason: `the ${n} draws asked for were taken` }
+    },
+  ).posterior
+}
+
+/** {@link importanceInference} without its record: the posterior and the unnormalised log weights of its `n` draws. */
+function weighted<D>(
+  model: Model<D>,
+  data: D,
+  options: ImportanceOptions<D> & EngineRunOptions,
+  n: number,
+): { readonly posterior: Posterior; readonly logWeights: Float64Array } {
   const traces: ProgramTrace[] = []
   const lw = new Float64Array(n)
   for (let i = 0; i < n; i++) {
@@ -103,7 +144,7 @@ export function importanceInference<D = void>(
       : [...first.sites.values()]
           .filter((s) => (s.type === 'sample' && !s.isObserved) || s.type === 'deterministic')
           .map((s) => s.name)
-  return importancePosterior(stackSiteValues(traces, names), lw, options)
+  return { posterior: importancePosterior(stackSiteValues(traces, names), lw, options), logWeights: lw }
 }
 
 /**

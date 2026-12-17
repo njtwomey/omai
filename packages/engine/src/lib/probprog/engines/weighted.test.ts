@@ -90,7 +90,30 @@ describe('importance sampling', () => {
       sample('mu', normal(0, 1))
       factor('impossible', Number.NEGATIVE_INFINITY)
     }
-    expect(importanceInference(model, undefined, { key: key(4), numSamples: 50 }).status).toBe('failed')
+    const rec = recorder()
+    expect(importanceInference(model, undefined, { key: key(4), numSamples: 50, tracer: rec }).status).toBe('failed')
+    expect(rec.events.map((e) => e.type)).toEqual(['run', 'end'])
+    expect(rec.events.at(-1)).toMatchObject({ status: 'failed', reason: 'all 50 draws have zero likelihood' })
+  })
+
+  it('records the run: the evidence, the effective sample size, k-hat and how it ended', () => {
+    const rec = recorder()
+    const model = MODELS['normalMean'] as Model
+    const post = importanceInference(model, undefined, { key: key(3), numSamples: 200, tracer: rec })
+    expect(rec.events[0]).toMatchObject({ type: 'run', name: 'importanceInference' })
+    expect(rec.events.flatMap((e) => (e.type === 'metric' ? [[e.name, e.value]] : []))).toEqual([
+      ['logEvidence', post.logEvidence?.value],
+      ['ess', post.diagnostics['ess']],
+      ['paretoK', post.diagnostics['paretoK']],
+    ])
+    expect(rec.events.at(-1)).toMatchObject({ type: 'end', status: 'completed', steps: 1 })
+    const lost = recorder()
+    const nan: Model = () => {
+      sample('mu', normal(0, 1))
+      factor('lost', Number.NaN)
+    }
+    importanceInference(nan, undefined, { key: key(4), numSamples: 50, tracer: lost })
+    expect(lost.events.at(-1)).toMatchObject({ type: 'end', status: 'diverged' })
   })
 })
 
