@@ -11,6 +11,7 @@ import type { Json } from '../base/index.ts'
 import { argmaxOf, OmaiError } from '../base/index.ts'
 import { categorical, type Distribution } from '../dists/index.ts'
 import type { Exposition } from '../exposition/index.ts'
+import { BROKEN_BASE, brokenFit } from '../learn/_staged.ts'
 import { type Chain, type ObservableEstimator, observable } from '../learn/bases/observable.ts'
 import {
   type Estimator,
@@ -354,9 +355,15 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
         write('ensemble/weights', () => vectorOf(weightsOf(final.params, final.featureImportances, s.bases.length)))
         return { ...s, scores: [...s.scores, score], final: final.params }
       },
-      done: (s) => (s.bases.length >= nBases && (!stack || s.final !== null) ? 'completed' : undefined),
-      reason: () =>
-        stack ? `all ${nBases} base estimators and the final one fitted` : `all ${nBases} base estimators fitted`,
+      done: (s) => {
+        if (s.bases.length < nBases || (stack && s.final === null)) return undefined
+        const broken = s.bases.some((p, i) => brokenFit((h.estimators[i] as NamedEstimator)[1], p, data.x))
+        return broken ? 'diverged' : 'completed'
+      },
+      reason: (_s, _t, status) => {
+        if (status === 'diverged') return BROKEN_BASE
+        return stack ? `all ${nBases} base estimators and the final one fitted` : `all ${nBases} base estimators fitted`
+      },
       serialise: (s) => stateToJson(s),
       deserialise: (j) => stateFromJson(j) as StackingState,
     }
