@@ -7,6 +7,25 @@
 
 import { OmaiError } from '../base/index.ts'
 import {
+  add,
+  arange,
+  asTensor,
+  concat,
+  div,
+  greater,
+  item,
+  maximum,
+  mul,
+  reshape,
+  scatter,
+  slice,
+  sub,
+  take,
+  toFlat,
+  type Value,
+  zeros,
+} from '../tensor/index.ts'
+import {
   type Algorithm,
   type ChannelTable,
   channels,
@@ -67,7 +86,8 @@ const SHOWN = 20
 
 /**
  * The value of playing on, less the value of retiring, at the posterior `(a, b)` when retiring pays `rate` per step:
- * backward recursion over successes and failures, with the policy of the first few pulls.
+ * backward recursion over the number of pulls, one vector over the successes at each depth, with the policy of the first
+ * few pulls.
  */
 function solveStopping(
   a: number,
@@ -78,22 +98,31 @@ function solveStopping(
 ): { readonly advantage: number; readonly playing: number[] } {
   const retired = rate / (1 - discount)
   const shown = Math.min(SHOWN, horizon)
-  const playing = Array.from({ length: shown * shown }, () => 0)
-  // value[s] is the value after `depth` more pulls of which s succeeded.
-  const value = new Float64Array(horizon + 1)
-  for (let s = 0; s <= horizon; s++) value[s] = Math.max((a + s) / (a + b + horizon), rate) / (1 - discount)
+  const successes = arange(0, horizon + 1)
+  // value[s] is the value after `depth` pulls of which s succeeded; at the horizon the mean or the rate is kept for ever.
+  let value = div(maximum(div(add(successes, a), a + b + horizon), rate), 1 - discount)
   let root = 0
+  // Where the recorded states sit in the [shown, shown] table of successes by failures, and whether each is played.
+  const places: Value[] = []
+  const flags: Value[] = []
   for (let depth = horizon - 1; depth >= 0; depth--) {
-    for (let s = 0; s <= depth; s++) {
-      const p = (a + s) / (a + b + depth)
-      const on = p * (1 + discount * (value[s + 1] as number)) + (1 - p) * discount * (value[s] as number)
-      value[s] = Math.max(retired, on)
-      if (depth === 0) root = on - retired
-      const failures = depth - s
-      if (s < shown && failures < shown) playing[s * shown + failures] = on > retired ? 1 : 0
+    const s = slice(successes, [0], [depth + 1])
+    const p = div(add(s, a), a + b + depth)
+    const won = add(1, mul(discount, slice(value, [1])))
+    const lost = mul(discount, slice(value, [0], [-1]))
+    const on = add(mul(p, won), mul(sub(1, p), lost))
+    value = maximum(retired, on)
+    if (depth === 0) root = (item(on) as number) - retired
+    const low = Math.max(0, depth - shown + 1)
+    const high = Math.min(depth, shown - 1)
+    if (low <= high) {
+      const these = arange(low, high + 1, 1, { dtype: 'int32' })
+      places.push(add(mul(these, shown), sub(depth, these)))
+      flags.push(asTensor(greater(take(on, these), retired), 'float64'))
     }
   }
-  return { advantage: root, playing }
+  const playing = scatter(zeros([shown * shown]), reshape(concat(places), [-1, 1]), concat(flags))
+  return { advantage: root, playing: toFlat(playing) as number[] }
 }
 
 /**
