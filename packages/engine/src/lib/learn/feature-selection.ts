@@ -12,7 +12,8 @@ import { dict, int, real, type Space } from '../space/index.ts'
 import { fOneway } from '../stats/tests/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { inputNames } from './_shared.ts'
-import { defineEstimator, type Estimator, type FitOptions, type Fitted, type LearnData } from './estimator.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
+import type { Estimator, FitOptions, Fitted, LearnData } from './estimator.ts'
 import { columnOf, encodeLabels, fromView, matrixView, takeColumns, targetVector } from './validation.ts'
 
 /** Scores and p-values of each feature from a univariate test. */
@@ -298,6 +299,7 @@ function selector<H extends object = Record<string, never>>(
     {
       name,
       kind: 'transformer',
+      channels: NOTHING_TO_OBSERVE,
       ...(hyperSpace === undefined ? {} : { hyperSpace }),
       fit: (data, h: H, options) => select(data, options, h),
       methods: (p) => selectorVerbs(p.support, name),
@@ -510,8 +512,8 @@ function resolveThreshold(threshold: number | string, importances: readonly numb
  * @index estimator Keep the features a fitted model finds important.
  * @example
  * ```ts
- * import { defineEstimator, selectFromModel } from 'omai-engine/learn'
- * const fixed = defineEstimator({ name: 'fixed', kind: 'regressor', fit: () => ({}), methods: () => ({ featureImportances: [0.1, 2, 0.5] }) }, {})
+ * import { defineEstimator, NOTHING_TO_OBSERVE, selectFromModel } from 'omai-engine/learn'
+ * const fixed = defineEstimator({ name: 'fixed', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ featureImportances: [0.1, 2, 0.5] }) }, {})
  * selectFromModel({ estimator: fixed }).fit({ x: [[0, 0, 0]], y: [0] }).support // => [false, true, false]
  * ```
  */
@@ -522,6 +524,7 @@ export function selectFromModel(
     {
       name: 'select-from-model',
       kind: 'transformer',
+      channels: NOTHING_TO_OBSERVE,
       fit: (data, h, fitOptions) => {
         const fitted = h.estimator.fit(data, fitOptions)
         const imp = fitted.featureImportances

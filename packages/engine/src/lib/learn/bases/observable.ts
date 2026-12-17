@@ -31,14 +31,14 @@ import {
 export type { WrittenChoices }
 
 import type { FitOptions, FittedFacts, LearnData, Verbs } from '../estimator.ts'
+import { iterative } from './_iterative.ts'
 import { answering, cached, EMPTY_RUN, fitChoice, listing, queries, withStandard } from './_observed.ts'
-import {
-  type IterativeEstimator,
-  type IterativeFitted,
-  type IterativeParticular,
-  type IterativePath,
-  type IterativeSessionOptions,
-  iterative,
+import type {
+  IterativeEstimator,
+  IterativeFitted,
+  IterativeParticular,
+  IterativePath,
+  IterativeSessionOptions,
 } from './iterative.ts'
 import type { KindPath } from './kinds.ts'
 

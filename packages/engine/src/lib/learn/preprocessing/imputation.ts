@@ -12,9 +12,10 @@ import { quantile } from '../../stats/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm } from '../../trace/index.ts'
 import { innerFitOptions, inputNames, keyFor, present, runOptionsFor } from '../_shared.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
-import { defineEstimator, type Estimator, type FitOptions, requireVerb } from '../estimator.ts'
+import { type Estimator, type FitOptions, requireVerb } from '../estimator.ts'
 import {
   columnOf,
   fromView,
@@ -516,6 +517,7 @@ function ridgeImputationModel(alpha = 1): Estimator {
     {
       name: 'imputation-ridge',
       kind: 'regressor',
+      channels: NOTHING_TO_OBSERVE,
       fit: (data) => {
         const m = matrixView(data.x, 'imputationRidge')
         const y = targetVector(data.y ?? [], 'imputationRidge', m.n)

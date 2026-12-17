@@ -29,6 +29,7 @@ import {
   stepChannels,
 } from '../../trace/index.ts'
 import type { FitOptions, FittedFacts, LearnData, Verbs } from '../estimator.ts'
+import { defineTrainer } from './_define-trainer.ts'
 import { answering, cached, EMPTY_RUN, fitChoice, listing, queries, withStandard } from './_observed.ts'
 import { curveLogs, networkVerbs } from './_trainer.ts'
 import type { IterativeSession, IterativeSessionOptions } from './iterative.ts'
@@ -40,14 +41,7 @@ import type {
   PredictChain,
   WrittenChoices,
 } from './observable.ts'
-import {
-  defineTrainer,
-  type TrainerEstimator,
-  type TrainerFitted,
-  type TrainerParams,
-  type TrainerParticular,
-  type TrainerPath,
-} from './trainer.ts'
+import type { TrainerEstimator, TrainerFitted, TrainerParams, TrainerParticular, TrainerPath } from './trainer.ts'
 
 /** What every training on the trainer base can report. */
 export interface TrainerFitChannels {

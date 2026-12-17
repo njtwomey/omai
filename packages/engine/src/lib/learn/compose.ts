@@ -21,6 +21,7 @@ import {
 } from '../trace/index.ts'
 import { innerFitOptions, inputNames, keyFor, runOptionsFor } from './_shared.ts'
 import { parametersOf, rowTargetsOf, STAGE_ROWS, stageDataOf, surfaceAndLossOf } from './_stages.ts'
+import { verbChain } from './bases/defined.ts'
 import { type Chain, NO_CHANNELS, type NoChannels, type PredictChain } from './bases/observable.ts'
 import {
   type CompositeParticular,
@@ -703,6 +704,15 @@ function scaled(m: MatrixView, w: number | undefined): MatrixView {
   return w === undefined || w === 1 ? m : { ...m, data: Float64Array.from(m.data, (v) => v * w) }
 }
 
+/** A union or a column transformer: nothing between its input and its answer, so its channel sets are empty. */
+export type CompositeTransformerEstimator<H> = ObservableDirectEstimator<
+  H & Readonly<Record<string, unknown>>,
+  FittedComposite & { readonly run: Run },
+  { readonly transformed: Tensor },
+  NoChannels,
+  NoChannels
+>
+
 /**
  * Concatenate the outputs of several transformers fitted on the same input (sklearn.pipeline.FeatureUnion), with
  * optional weights; output feature names are prefixed with the transformer's name.
@@ -724,7 +734,21 @@ function scaled(m: MatrixView, w: number | undefined): MatrixView {
 export function featureUnion(
   transformers: FeatureUnionHyper['transformers'],
   options: { readonly weights?: Readonly<Record<string, number>> } = {},
-): Estimator<FeatureUnionHyper, FittedComposite> {
+): CompositeTransformerEstimator<FeatureUnionHyper> {
+  return observableComposite(featureUnionParts(transformers, options))
+}
+
+/** A feature union as a composite: how it is fitted, revived and queried. */
+function featureUnionParts(
+  transformers: FeatureUnionHyper['transformers'],
+  options: { readonly weights?: Readonly<Record<string, number>> },
+): CompositeParticular<
+  FeatureUnionHyper & Readonly<Record<string, unknown>>,
+  FittedComposite,
+  { readonly transformed: Tensor },
+  NoChannels,
+  NoChannels
+> {
   const hyper: FeatureUnionHyper = {
     transformers,
     ...(options.weights === undefined ? {} : { weights: options.weights }),
@@ -773,8 +797,11 @@ export function featureUnion(
   return {
     name: 'feature-union',
     kind: 'transformer',
-    hyper,
-    fit: (data, fitOptions = {}) => {
+    hyper: hyper as FeatureUnionHyper & Readonly<Record<string, unknown>>,
+    channels: { fit: NO_CHANNELS, predict: NO_CHANNELS },
+    chain: (fitted) => verbChain({ transform: fitted.transform }),
+    verbs: () => ({}),
+    fit: (data, fitOptions) => {
       const d = matrixView(data.x, 'featureUnion', { allowNaN: true }).d
       const key = keyFor(fitOptions, 'featureUnion')
       return build(
@@ -794,7 +821,7 @@ export function featureUnion(
     },
     with: (changes) => {
       const routed = routeChanges(transformers as readonly NamedStep[], changes)
-      return featureUnion(
+      return featureUnionParts(
         routed.map(([n, s]) => [n, s === 'passthrough' || isResampler(s) ? 'drop' : s] as const),
         options,
       )
@@ -837,7 +864,21 @@ export interface ColumnTransformerHyper {
 export function columnTransformer(
   transformers: readonly ColumnSpec[],
   options: Partial<Omit<ColumnTransformerHyper, 'transformers'>> = {},
-): Estimator<ColumnTransformerHyper, FittedComposite> {
+): CompositeTransformerEstimator<ColumnTransformerHyper> {
+  return observableComposite(columnTransformerParts(transformers, options))
+}
+
+/** A column transformer as a composite: how it is fitted, revived and queried. */
+function columnTransformerParts(
+  transformers: readonly ColumnSpec[],
+  options: Partial<Omit<ColumnTransformerHyper, 'transformers'>>,
+): CompositeParticular<
+  ColumnTransformerHyper & Readonly<Record<string, unknown>>,
+  FittedComposite,
+  { readonly transformed: Tensor },
+  NoChannels,
+  NoChannels
+> {
   const hyper: ColumnTransformerHyper = {
     transformers,
     remainder: options.remainder ?? 'drop',
@@ -902,8 +943,11 @@ export function columnTransformer(
   return {
     name: 'column-transformer',
     kind: 'transformer',
-    hyper,
-    fit: (data, fitOptions = {}) => {
+    hyper: hyper as ColumnTransformerHyper & Readonly<Record<string, unknown>>,
+    channels: { fit: NO_CHANNELS, predict: NO_CHANNELS },
+    chain: (fitted) => verbChain({ transform: fitted.transform }),
+    verbs: () => ({}),
+    fit: (data, fitOptions) => {
       const m = matrixView(data.x, 'columnTransformer', { allowNaN: true })
       const key = keyFor(fitOptions, 'columnTransformer')
       return build(
@@ -935,7 +979,7 @@ export function columnTransformer(
         transformers.map(([n, t]) => [n, t] as NamedStep),
         changes,
       )
-      return columnTransformer(
+      return columnTransformerParts(
         transformers.map(([n, , cols], i) => [n, routed[i]?.[1] as Estimator | 'drop' | 'passthrough', cols] as const),
         options,
       )
@@ -978,12 +1022,13 @@ export type TransformedTargetEstimator = ObservableDirectEstimator<
  * @index estimator Regression on a transformed target.
  * @example
  * ```ts
- * import { transformedTargetRegressor, defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, transformedTargetRegressor } from 'omai-engine/learn'
  * import { tensor, toFlat } from 'omai-engine/tensor'
  * const meanOfTargets = defineEstimator(
  *   {
  *     name: 'mean',
  *     kind: 'regressor',
+ *     channels: NOTHING_TO_OBSERVE,
  *     fit: (data) => ({ mean: Array.from(data.y).reduce((a, b) => a + b, 0) / data.y.length }),
  *     methods: (p) => ({ predict: (x) => tensor(x.map(() => p.mean)) }),
  *   },

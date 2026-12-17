@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { full, sum, toFlat } from '../tensor/index.ts'
 import { policies, recorder, runAlgorithm } from '../trace/index.ts'
-import { defineEstimator } from './estimator.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
 import { eliminationSchedules } from './feature-selection-options.ts'
 import { rfe, rfeAlgorithm, rfecv, rfecvAlgorithm } from './feature-selection-wrappers.ts'
 import { rowsOf } from './validation.ts'
@@ -22,6 +22,7 @@ const bySum = defineEstimator(
   {
     name: 'sums',
     kind: 'regressor',
+    channels: NOTHING_TO_OBSERVE,
     fit: (d) => ({ imp: toFlat(sum(d.x as never, 0)) }),
     methods: (p) => ({
       featureImportances: p.imp,

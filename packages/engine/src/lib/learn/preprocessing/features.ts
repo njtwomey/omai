@@ -11,9 +11,10 @@ import { bool, choice, dict, int, type Space } from '../../space/index.ts'
 import { quantile } from '../../stats/index.ts'
 import { fromStorage, linspace, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { inputNames, present } from '../_shared.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
-import { defineEstimator, type Estimator, type Fitted } from '../estimator.ts'
+import type { Estimator, Fitted } from '../estimator.ts'
 import { columnOf, fromView, type MatrixView, matrixView } from '../validation.ts'
 import { BIN_PREDICT, type BinPredictChannels, SPLINE_PREDICT, type SplinePredictChannels } from './channels.ts'
 
@@ -96,6 +97,7 @@ export function polynomialFeatures(
     {
       name: 'polynomial-features',
       kind: 'transformer',
+      channels: NOTHING_TO_OBSERVE,
       hyperSpace: (): Space => dict({ degree: int(1, 4), interactionOnly: bool(), includeBias: bool() }),
       fit: (data, h) => {
         const d = matrixView(data.x, 'polynomialFeatures').d
@@ -176,6 +178,7 @@ export function interactionFeatures(
     {
       name: 'interaction-features',
       kind: 'transformer',
+      channels: NOTHING_TO_OBSERVE,
       fit: (data, h) => {
         const d = matrixView(data.x, 'interactionFeatures').d
         const pairs = h.pairs?.map(([a, b]) => [a, b]) ?? combos(d, 2, false)
@@ -656,6 +659,7 @@ export function binarizer(
     {
       name: 'binarizer',
       kind: 'transformer',
+      channels: NOTHING_TO_OBSERVE,
       fit: (data) => ({ d: matrixView(data.x, 'binarizer').d }),
       methods: (p, h) => ({
         nFeaturesIn: p.d,
@@ -737,6 +741,7 @@ export function functionTransformer(
     {
       name: 'function-transformer',
       kind: 'transformer',
+      channels: NOTHING_TO_OBSERVE,
       fit: (data, h) => {
         const m = matrixView(data.x, 'functionTransformer', { allowNaN: true, allowInfinite: true })
         if (h.func !== undefined && h.inverseFunc !== undefined && h.checkInverse !== false) {

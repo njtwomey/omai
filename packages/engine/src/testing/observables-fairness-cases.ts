@@ -6,7 +6,7 @@
  */
 
 import * as fairness from '../lib/fairness/index.ts'
-import { defineEstimator, matrixView } from '../lib/learn/index.ts'
+import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from '../lib/learn/index.ts'
 import { tensor } from '../lib/tensor/index.ts'
 import { failureFixture, type ObservableCase, pathCase, solverCase } from '../lib/trace/index.ts'
 
@@ -24,6 +24,7 @@ const stump = defineEstimator(
   {
     name: 'stump',
     kind: 'classifier',
+    channels: NOTHING_TO_OBSERVE,
     fit: (d) => {
       const m = matrixView(d.x, 'stump')
       let s = 0

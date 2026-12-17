@@ -313,10 +313,10 @@ export const deepEnsembleChannels: ChannelTable<DeepEnsembleChannels> = {
  * @example
  * ```ts
  * import { deepEnsembleAlgorithm } from 'omai-engine/learn'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const mean = defineEstimator(
- *   { name: 'mean', kind: 'regressor', fit: (d) => ({ m: d.y.reduce((a, b) => a + b, 0) / d.y.length }), methods: (p) => ({ predict: (x) => x.map(() => p.m) }) },
+ *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: d.y.reduce((a, b) => a + b, 0) / d.y.length }), methods: (p) => ({ predict: (x) => x.map(() => p.m) }) },
  *   {},
  * )
  * runAlgorithm(deepEnsembleAlgorithm(mean, { x: [[0], [1]], y: [1, 3] }, { members: 3 }), { maxSteps: 3 }).state.members.length // => 3
@@ -384,10 +384,10 @@ export interface DeepEnsemble {
  * @example
  * ```ts
  * import { deepEnsemble } from 'omai-engine/learn'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { toFlat } from 'omai-engine/tensor'
  * const mean = defineEstimator(
- *   { name: 'mean', kind: 'regressor', fit: (d) => ({ m: d.y.reduce((a, b) => a + b, 0) / d.y.length }), methods: (p) => ({ predict: (x) => x.map(() => p.m) }) },
+ *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: d.y.reduce((a, b) => a + b, 0) / d.y.length }), methods: (p) => ({ predict: (x) => x.map(() => p.m) }) },
  *   {},
  * )
  * toFlat(deepEnsemble(mean, { x: [[0], [1]], y: [1, 3] }, { members: 2 }).predict([[5]]).mean) // => [2]

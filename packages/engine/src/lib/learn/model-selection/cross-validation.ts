@@ -350,10 +350,10 @@ function crossValidateRun(estimator: Estimator, data: LearnData, options: CrossV
  * @example
  * ```ts
  * import { crossValidateAlgorithm } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
- * const zero = defineEstimator({ name: 'zero', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
+ * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
  * const alg = crossValidateAlgorithm(zero, { x: [[0], [1], [2], [3]], y: [1, 1, 1, 1] }, { cv: 2, scoring: 'neg_mean_squared_error' })
  * runAlgorithm(alg, { maxSteps: 5 }).state.test.neg_mean_squared_error // => [-1, -1]
  * ```
@@ -380,10 +380,10 @@ export function crossValidateAlgorithm(
  * @example
  * ```ts
  * import { crossValidate } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full, mean, item } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
- *   { name: 'mean', kind: 'regressor', fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([x.shape[0]], p.m) }) },
+ *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([x.shape[0]], p.m) }) },
  *   {},
  * )
  * const r = crossValidate(meanModel, { x: [[0], [1], [2], [3]], y: [1, 1, 1, 1] }, { cv: 2, scoring: 'neg_mean_absolute_error' })
@@ -421,9 +421,9 @@ export function crossValidate(
  * @example
  * ```ts
  * import { crossValScore } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
- * const zero = defineEstimator({ name: 'zero', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
+ * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
  * crossValScore(zero, { x: [[0], [1]], y: [1, 3] }, { cv: 2, scoring: 'neg_mean_squared_error' }) // => [-1, -9]
  * ```
  */
@@ -547,11 +547,11 @@ export const crossValPredictChannels: ChannelTable<CrossValPredictChannels> = {
  * @example
  * ```ts
  * import { crossValPredictAlgorithm } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full, item, mean } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
- *   { name: 'mean', kind: 'regressor', fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([x.shape[0]], p.m) }) },
+ *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([x.shape[0]], p.m) }) },
  *   {},
  * )
  * const alg = crossValPredictAlgorithm(meanModel, { x: [[0], [1], [2], [3]], y: [0, 2, 4, 6] }, { cv: 2 })
@@ -579,10 +579,10 @@ export function crossValPredictAlgorithm(
  * @example
  * ```ts
  * import { crossValPredict } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full, item, mean, toFlat } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
- *   { name: 'mean', kind: 'regressor', fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([x.shape[0]], p.m) }) },
+ *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([x.shape[0]], p.m) }) },
  *   {},
  * )
  * toFlat(crossValPredict(meanModel, { x: [[0], [1], [2], [3]], y: [0, 2, 4, 6] }, { cv: 2 })) // => [5, 5, 1, 1]
@@ -758,10 +758,10 @@ function learningCurveRun(
  * @example
  * ```ts
  * import { learningCurveAlgorithm } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
- * const zero = defineEstimator({ name: 'zero', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
+ * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
  * const data = { x: [[0], [1], [2], [3], [4], [5]], y: [0, 0, 0, 0, 0, 0] }
  * runAlgorithm(learningCurveAlgorithm(zero, data, { cv: 3, trainSizes: [0.5, 1] }), { maxSteps: 10 }).state.done // => 6
  * ```
@@ -786,9 +786,9 @@ export function learningCurveAlgorithm(
  * @example
  * ```ts
  * import { learningCurve } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
- * const zero = defineEstimator({ name: 'zero', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
+ * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
  * const x = [[0], [1], [2], [3], [4], [5]]
  * learningCurve(zero, { x, y: [0, 0, 0, 0, 0, 0] }, { cv: 3, trainSizes: [0.5, 1], scoring: 'neg_mean_squared_error' }).values // => [2, 4]
  * ```
@@ -844,9 +844,9 @@ export interface ValidationCurveOptions extends FitOptions {
  * @example
  * ```ts
  * import { validationCurve } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
- * const constant = defineEstimator({ name: 'c', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
+ * const constant = defineEstimator({ name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([x.shape[0]], h.c) }) }, { c: 0 })
  * validationCurve(constant, { x: [[0], [1]], y: [1, 1] }, 'c', [0, 1], { cv: 2, scoring: 'neg_mean_absolute_error' }).testScores // => [[-1, -1], [-0, -0]]
  * ```
  */
@@ -1027,10 +1027,10 @@ function permutationTestRun(
  * @example
  * ```ts
  * import { permutationTestAlgorithm } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
- * const zero = defineEstimator({ name: 'zero', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
+ * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
  * const alg = permutationTestAlgorithm(zero, { x: [[0], [1], [2], [3]], y: [1, 2, 3, 4] }, { cv: 2, nPermutations: 5 })
  * runAlgorithm(alg, { maxSteps: 10 }).state.scores.length // => 5
  * ```
@@ -1055,9 +1055,9 @@ export function permutationTestAlgorithm(
  * @example
  * ```ts
  * import { permutationTestScore } from 'omai-engine/learn/model-selection'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
- * const zero = defineEstimator({ name: 'zero', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
+ * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([x.shape[0]], 0) }) }, {})
  * const r = permutationTestScore(zero, { x: [[0], [1], [2], [3]], y: [1, 2, 3, 4] }, { cv: 2, nPermutations: 9, scoring: 'neg_mean_absolute_error' })
  * r.pValue // => 1
  * ```

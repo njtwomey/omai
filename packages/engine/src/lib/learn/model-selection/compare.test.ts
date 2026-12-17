@@ -3,7 +3,7 @@ import { varianceOf } from '../../base/index.ts'
 import { key, normal, randint } from '../../random/index.ts'
 import { friedman, ttest1samp } from '../../stats/tests/index.ts'
 import { asTensor, full, item, mean, toFlat } from '../../tensor/index.ts'
-import { defineEstimator } from '../estimator.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import {
   bayesianCorrelatedTTest,
   compareAlgorithms,
@@ -231,6 +231,7 @@ describe('pairedCvScores', () => {
     {
       name: 'mean',
       kind: 'regressor',
+      channels: NOTHING_TO_OBSERVE,
       fit: (d) => ({ m: item(mean(d.y as never)) }),
       methods: (p) => ({ predict: (x) => full([asTensor(x).shape[0] as number], p.m) }),
     },
@@ -240,6 +241,7 @@ describe('pairedCvScores', () => {
     {
       name: 'zero',
       kind: 'regressor',
+      channels: NOTHING_TO_OBSERVE,
       fit: () => ({}),
       methods: () => ({ predict: (x) => full([asTensor(x).shape[0] as number], 0) }),
     },

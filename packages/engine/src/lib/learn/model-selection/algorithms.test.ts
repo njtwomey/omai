@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { key } from '../../random/index.ts'
 import { full, item, mean, toFlat } from '../../tensor/index.ts'
 import { type Algorithm, policies, recorder, runAlgorithm } from '../../trace/index.ts'
-import { defineEstimator, type LearnData } from '../estimator.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
+import type { LearnData } from '../estimator.ts'
 import { pavaAlgorithm } from '../pava.ts'
 import { rowsOf } from '../validation.ts'
 import { bootstrap632, bootstrap632Algorithm } from './criteria.ts'
@@ -38,6 +39,7 @@ const meanModel = defineEstimator(
   {
     name: 'mean',
     kind: 'regressor',
+    channels: NOTHING_TO_OBSERVE,
     fit: (d) => ({ m: item(mean(d.y as never)) }),
     methods: (p) => ({ predict: (x) => full([rowsOf(x)], p.m) }),
   },
@@ -47,6 +49,7 @@ const constant = defineEstimator(
   {
     name: 'constant',
     kind: 'regressor',
+    channels: NOTHING_TO_OBSERVE,
     fit: () => ({}),
     methods: (_, h) => ({ predict: (x) => full([rowsOf(x)], h.c) }),
   },
@@ -95,6 +98,7 @@ describe('crossValidateAlgorithm', () => {
       {
         name: 'flaky',
         kind: 'regressor',
+        channels: NOTHING_TO_OBSERVE,
         fit: (d) => {
           if (rowsOf(d.x) === 6 && d.y !== undefined && toFlat(d.y as never)[0] === 0) throw new Error('boom')
           return {}

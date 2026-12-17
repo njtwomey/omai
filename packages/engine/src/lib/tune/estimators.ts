@@ -125,12 +125,12 @@ function fitAndScore(
  * @example
  * ```ts
  * import { estimatorObjective, tune, gridSampler } from 'omai-engine/tune'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { dict, choice } from 'omai-engine/space'
  * import { asTensor, full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
- *   { name: 'constant', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
+ *   { name: 'constant', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
  *   { c: 0 },
  * )
  * const objective = estimatorObjective(constant, { x: [[0], [1], [2], [3]], y: [2, 2, 2, 2] }, { metric: meanSquaredError, cv: 2 })
@@ -184,10 +184,10 @@ export function estimatorObjective(
  * @example
  * ```ts
  * import { holdoutObjective } from 'omai-engine/tune'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { asTensor, full } from 'omai-engine/tensor'
- * const zero = defineEstimator({ name: 'zero', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], 0) }) }, {})
+ * const zero = defineEstimator({ name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], 0) }) }, {})
  * holdoutObjective(zero, { x: [[0], [1]], y: [0, 1] }, { x: [[0], [1]], y: [1, 1] }, { metric: meanSquaredError }).directions // => ['minimize']
  * ```
  */

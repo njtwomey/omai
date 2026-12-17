@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { xy, xyClasses } from '../data/index.ts'
 import { cartPole } from '../environments/index.ts'
-import { defineEstimator } from '../learn/index.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../learn/index.ts'
 import { accuracyScore, meanSquaredError } from '../metrics/index.ts'
 import { make, policyAgent } from '../rl/index.ts'
 import { choice, dict, real } from '../space/index.ts'
@@ -26,6 +26,7 @@ const constant = defineEstimator(
   {
     name: 'constant',
     kind: 'regressor',
+    channels: NOTHING_TO_OBSERVE,
     fit: () => ({}),
     methods: (_p, h: { readonly c: number }) => ({
       predict: (x: TensorLike) => full([asTensor(x).shape[0] ?? 0], h.c),
@@ -39,6 +40,7 @@ const stump = defineEstimator(
   {
     name: 'stump',
     kind: 'classifier',
+    channels: NOTHING_TO_OBSERVE,
     fit: () => ({}),
     methods: (_p, h: { readonly t: number }) => {
       const predict = (x: TensorLike) => {

@@ -9,9 +9,10 @@ import { foldIn } from '../../random/index.ts'
 import { choice, dict, real, type Space } from '../../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { inputNames, keyFor } from '../_shared.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
-import { defineEstimator, type Estimator, type Fitted } from '../estimator.ts'
+import type { Estimator, Fitted } from '../estimator.ts'
 import { kFold, type Splitter, splitIndices, stratifiedKFold } from '../model-selection/splitters.ts'
 import { columnOf, encodeLabels, fromView, type MatrixView, matrixView, targetVector } from '../validation.ts'
 import {
@@ -473,6 +474,7 @@ export function labelEncoder(): Estimator<Record<string, never>, Fitted<LabelPar
     {
       name: 'label-encoder',
       kind: 'transformer',
+      channels: NOTHING_TO_OBSERVE,
       fit: (data) => ({ classes: [...encodeLabels(data.y ?? data.x, 'labelEncoder').classes] }),
       methods: (p) => {
         const index = new Map(p.classes.map((c, i) => [c, i]))

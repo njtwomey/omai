@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { asTensor, type TensorLike, tensor, toFlat } from '../../tensor/index.ts'
-import { defineEstimator } from '../estimator.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { gaussianNaiveBayes } from '../naive-bayes.ts'
 import { fixedThresholdClassifier, thresholdMetrics, tunedThresholdClassifierCV } from './threshold.ts'
 
@@ -17,6 +17,7 @@ const identity = (withProba = true) =>
     {
       name: 'identity',
       kind: 'classifier',
+      channels: NOTHING_TO_OBSERVE,
       fit: () => ({}),
       methods: () => ({
         classes: [0, 1],

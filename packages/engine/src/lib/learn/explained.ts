@@ -1,6 +1,6 @@
 /**
  * Explained estimators: estimators whose `fit` also returns exposition records, the plain data views and sentences use
- * to show how a model was learnt (the exposition contract). `defineExplainedEstimator` and its class wrapper, plus the
+ * to show how a model was learnt (the exposition contract). The class wrapper of an explained estimator, plus the
  * helpers methods share for building records: decision surfaces over two features, staged and geometric step schedules,
  * collecting state summaries from an algorithm, and feature and class names.
  */
@@ -20,17 +20,13 @@ import {
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import type { Algorithm, RunOptions } from '../trace/index.ts'
 import {
-  defineEstimator,
   type Estimator,
   EstimatorClass,
   type EstimatorKind,
-  type EstimatorSpec,
   type FitOptions,
   type Fitted,
-  type FittedFacts,
   type Hyper,
   type LearnData,
-  type Verbs,
 } from './estimator.ts'
 import { fromView, matrixView } from './validation.ts'
 
@@ -40,84 +36,11 @@ export interface ExplainedFit<P extends Json> {
   readonly exposition: readonly Exposition[]
 }
 
-/** The spec of {@link defineExplainedEstimator}: an estimator spec whose `fit` also returns exposition records. */
-export interface ExplainedSpec<H extends Hyper, P extends Json, V extends Verbs & FittedFacts>
-  extends Omit<EstimatorSpec<H, P, V>, 'fit'> {
-  fit(data: LearnData, hyper: H, options: FitOptions): ExplainedFit<P>
-}
-
 /** An estimator whose fitted values carry their exposition records (empty after `revive`). */
 export type ExplainedEstimator<H extends Hyper, F extends Fitted> = Estimator<H, Explained<F>>
 
 /** The fitted value of an explained estimator with parameters P and verbs V. */
 export type ExplainedFitted<P extends Json = Json, V = object> = Explained<Fitted<P> & V>
-
-/**
- * Build an estimator whose fitted values carry exposition records (docs/structure.md 5.0): `fit` returns the fitted
- * value of {@link defineEstimator} plus `exposition`, the plain data a view or a sentence of explanation needs (paths,
- * trees, stages, margins). Revived values have no records (only the parameters are serialised).
- *
- * @param spec - As for {@link defineEstimator}, with `fit` returning `{ params, exposition }`.
- * @param hyper - The hyperparameters.
- * @returns The estimator.
- * @concept estimator-protocol
- * @index function Build an estimator whose fits carry exposition records.
- * @example
- * ```ts
- * import { defineExplainedEstimator } from 'omai-engine/learn'
- * import { coefficientTable } from 'omai-engine/exposition'
- * import { full, item, mean } from 'omai-engine/tensor'
- * const meanRegressor = defineExplainedEstimator(
- *   {
- *     name: 'mean',
- *     kind: 'regressor',
- *     fit: (data) => {
- *       const m = item(mean(data.y))
- *       return { params: { mean: m }, exposition: [coefficientTable({ names: ['mean'], estimates: [m] })] }
- *     },
- *     methods: (p) => ({ predict: (x) => full([x.length], p.mean) }),
- *   },
- *   {},
- * )
- * const fitted = meanRegressor.fit({ x: [[0], [1]], y: [1, 3] })
- * fitted.exposition[0]?.kind // => 'coefficientTable'
- * meanRegressor.revive({ mean: 4 }).exposition // => []
- * ```
- */
-export function defineExplainedEstimator<H extends Hyper, P extends Json, V extends Verbs & FittedFacts>(
-  spec: ExplainedSpec<H, P, V>,
-  hyper: H,
-): ExplainedEstimator<H, Fitted<P> & V> {
-  const { fit: explainedFit, fitTransform: crossFit, ...rest } = spec
-  const base = defineEstimator<H, P, V>(
-    { ...rest, fit: (data, h, options) => explainedFit(data, h, options).params },
-    hyper,
-  )
-  const fit = (data: LearnData, options: FitOptions = {}): Explained<Fitted<P> & V> => {
-    const r = explainedFit(data, hyper, options)
-    const fitted = base.revive(r.params)
-    const exposition =
-      options.explain === false ? r.exposition : withInputRows(r.exposition, data, fitted.classes, fitted.kind)
-    return { ...fitted, exposition }
-  }
-  return {
-    name: base.name,
-    kind: base.kind,
-    hyper,
-    ...(base.hyperSpace === undefined ? {} : { hyperSpace: base.hyperSpace }),
-    ...(crossFit === undefined
-      ? {}
-      : {
-          fitTransform: (data: LearnData, options?: FitOptions) => {
-            const fitted = fit(data, options)
-            return { fitted, transformed: crossFit(fitted, data) }
-          },
-        }),
-    fit,
-    revive: (params) => ({ ...base.revive(params as P), exposition: [] }),
-    with: (changes) => defineExplainedEstimator(spec, spec.update?.(hyper, changes) ?? ({ ...hyper, ...changes } as H)),
-  }
-}
 
 // The kinds whose records index the training rows (assignments, scores, support vectors, neighbours).
 // The names of row classes: the data's, else, for an outlier detector's ground truth, inlier and outlier.
@@ -270,10 +193,10 @@ export function withInputRows(
  * @concept estimator-protocol
  * @example
  * ```ts
- * import { defineExplainedEstimator, ExplainedEstimatorClass } from 'omai-engine/learn'
+ * import { defineExplainedEstimator, ExplainedEstimatorClass, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
  * const zero = defineExplainedEstimator(
- *   { name: 'zero', kind: 'regressor', fit: () => ({ params: {}, exposition: [] }), methods: () => ({ predict: (x) => full([x.length], 0) }) },
+ *   { name: 'zero', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({ params: {}, exposition: [] }), methods: () => ({ predict: (x) => full([x.length], 0) }) },
  *   {},
  * )
  * new ExplainedEstimatorClass(zero).fit([[1]], [2]).exposition // => []
@@ -508,11 +431,11 @@ export function onGeometricSchedule(t: number, ratio = 1.15): boolean {
  * @throws OmaiError `value` when the estimator cannot predict.
  * @example
  * ```ts
- * import { decisionSurfaceOf, defineEstimator } from 'omai-engine/learn'
+ * import { decisionSurfaceOf, defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { asTensor, tensor, toArray } from 'omai-engine/tensor'
  * const signOfFirst = (x) => tensor(toArray(asTensor(x)).map((r) => Math.sign(r[0])))
  * const sign = defineEstimator(
- *   { name: 'sign', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: signOfFirst }) },
+ *   { name: 'sign', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: signOfFirst }) },
  *   {},
  * ).fit({ x: [[-1, 0], [1, 1]], y: [0, 1] })
  * decisionSurfaceOf(sign, [[-1, 0], [1, 1]], { resolution: 2, padding: 0 }).values // => [[-1, 1], [-1, 1]]

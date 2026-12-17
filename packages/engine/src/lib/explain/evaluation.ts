@@ -258,10 +258,10 @@ export interface RoarOptions {
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { tensor } from 'omai-engine/tensor'
  * // A model that predicts the first column: removing it first ruins the score at once.
- * const first = defineEstimator({ name: 'first', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => tensor(x.map((r) => r[0])) }) }, {})
+ * const first = defineEstimator({ name: 'first', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => tensor(x.map((r) => r[0])) }) }, {})
  * const data = { x: [[1, 0], [2, 0], [3, 0]], y: [1, 2, 3] }
  * const a = [[1, 0], [1, 0], [1, 0]]
  * explain.removeAndRetrain(first, data, data, a, a, { fractions: [0, 0.5], scoring: 'neg_mean_squared_error' }).scores.map((s) => Math.round(s * 1e9) / 1e9 + 0) // => [0, -0.666666667]

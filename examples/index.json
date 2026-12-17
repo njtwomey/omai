@@ -39,8 +39,8 @@
       "seconds": 17
     },
     "tapes": [
-      "tape-gradient-descent.json", "tape-momentum.json", "tape-adam.json", "tape-bfgs.json",
-      "tape-lbfgs.json", "tape-newton.json"
+      "tape-adam.json", "tape-bfgs.json", "tape-gradient-descent.json", "tape-lbfgs.json",
+      "tape-momentum.json", "tape-newton.json"
     ]
   },
   {
@@ -63,7 +63,7 @@
     "hasReadme": true,
     "animation": false,
     "home": null,
-    "tapes": ["tape-small-c.json","tape-large-c.json"]
+    "tapes": ["tape-large-c.json","tape-small-c.json"]
   },
   {
     "name": "bandit",
@@ -74,7 +74,7 @@
     "hasReadme": true,
     "animation": false,
     "home": null,
-    "tapes": ["tape-epsilon-greedy.json","tape-ucb1.json","tape-thompson.json"]
+    "tapes": ["tape-epsilon-greedy.json","tape-thompson.json","tape-ucb1.json"]
   },
   {
     "name": "changepoints",
@@ -217,7 +217,7 @@
     "hasReadme": true,
     "animation": false,
     "home": null,
-    "tapes": ["tape-newton.json","tape-gradient-descent.json"]
+    "tapes": ["tape-gradient-descent.json","tape-newton.json"]
   },
   {
     "name": "ode",
@@ -309,6 +309,6 @@
     "hasReadme": true,
     "animation": false,
     "home": null,
-    "tapes": ["tape-dpll.json","tape-cdcl.json"]
+    "tapes": ["tape-cdcl.json","tape-dpll.json"]
   }
 ]

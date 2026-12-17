@@ -628,11 +628,11 @@ function exponentiatedGradientRun(
  * @example
  * ```ts
  * import { exponentiatedGradientAlgorithm } from 'omai-engine/fairness'
- * import { defineEstimator, matrixView } from 'omai-engine/learn'
+ * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { asTensor } from 'omai-engine/tensor'
  * const stump = defineEstimator({
- *   name: 'stump', kind: 'classifier',
+ *   name: 'stump', kind: 'classifier', channels: NOTHING_TO_OBSERVE,
  *   fit: (data) => { const m = matrixView(data.x, 'stump'); let s = 0; for (let i = 0; i < m.n; i++) s += m.data[i * m.d] ?? 0; return { t: s / m.n } },
  *   methods: (p) => ({ classes: [0, 1], predict: (x) => { const m = matrixView(x, 'stump'); return asTensor(Array.from({ length: m.n }, (_, i) => ((m.data[i * m.d] ?? 0) > p.t ? 1 : 0))) } }),
  * }, {})
@@ -670,11 +670,11 @@ export function exponentiatedGradientAlgorithm(
  * @example
  * ```ts
  * import { exponentiatedGradientReduction } from 'omai-engine/fairness'
- * import { defineEstimator, matrixView } from 'omai-engine/learn'
+ * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { asTensor } from 'omai-engine/tensor'
  * // A stump on the first feature: the simplest classifier an estimator can be.
  * const stump = defineEstimator({
- *   name: 'stump', kind: 'classifier',
+ *   name: 'stump', kind: 'classifier', channels: NOTHING_TO_OBSERVE,
  *   fit: (data) => { const m = matrixView(data.x, 'stump'); let s = 0; for (let i = 0; i < m.n; i++) s += m.data[i * m.d] ?? 0; return { t: s / m.n } },
  *   methods: (p) => ({ classes: [0, 1], predict: (x) => { const m = matrixView(x, 'stump'); return asTensor(Array.from({ length: m.n }, (_, i) => ((m.data[i * m.d] ?? 0) > p.t ? 1 : 0))) } }),
  * }, {})
@@ -900,11 +900,11 @@ function gridReductionRun(
  * @example
  * ```ts
  * import { gridReductionAlgorithm } from 'omai-engine/fairness'
- * import { defineEstimator, matrixView } from 'omai-engine/learn'
+ * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { asTensor } from 'omai-engine/tensor'
  * const stump = defineEstimator({
- *   name: 'stump', kind: 'classifier',
+ *   name: 'stump', kind: 'classifier', channels: NOTHING_TO_OBSERVE,
  *   fit: (data) => { const m = matrixView(data.x, 'stump'); let s = 0; for (let i = 0; i < m.n; i++) s += m.data[i * m.d] ?? 0; return { t: s / m.n } },
  *   methods: (p) => ({ classes: [0, 1], predict: (x) => { const m = matrixView(x, 'stump'); return asTensor(Array.from({ length: m.n }, (_, i) => ((m.data[i * m.d] ?? 0) > p.t ? 1 : 0))) } }),
  * }, {})
@@ -938,11 +938,11 @@ export function gridReductionAlgorithm(
  * @example
  * ```ts
  * import { gridReduction } from 'omai-engine/fairness'
- * import { defineEstimator, matrixView } from 'omai-engine/learn'
+ * import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { asTensor } from 'omai-engine/tensor'
  * // A stump on the first feature: the simplest classifier an estimator can be.
  * const stump = defineEstimator({
- *   name: 'stump', kind: 'classifier',
+ *   name: 'stump', kind: 'classifier', channels: NOTHING_TO_OBSERVE,
  *   fit: (data) => { const m = matrixView(data.x, 'stump'); let s = 0; for (let i = 0; i < m.n; i++) s += m.data[i * m.d] ?? 0; return { t: s / m.n } },
  *   methods: (p) => ({ classes: [0, 1], predict: (x) => { const m = matrixView(x, 'stump'); return asTensor(Array.from({ length: m.n }, (_, i) => ((m.data[i * m.d] ?? 0) > p.t ? 1 : 0))) } }),
  * }, {})

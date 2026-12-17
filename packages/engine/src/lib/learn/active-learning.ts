@@ -1014,10 +1014,10 @@ export const activeLearningChannels: ChannelTable<ActiveLearningChannels> = {
  * @concept active-learning
  * @example
  * ```ts
- * import { activeLearningAlgorithm, defineEstimator, uncertaintySampling } from 'omai-engine/learn'
+ * import { activeLearningAlgorithm, defineEstimator, NOTHING_TO_OBSERVE, uncertaintySampling } from 'omai-engine/learn'
  * import { tensor } from 'omai-engine/tensor'
  * import { runAlgorithm } from 'omai-engine/trace'
- * const est = defineEstimator({ name: 't', kind: 'classifier', fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, () => [0.5, 0.5])) }) }, {})
+ * const est = defineEstimator({ name: 't', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, () => [0.5, 0.5])) }) }, {})
  * const alg = activeLearningAlgorithm(est, { labeled: { x: [[0], [1]], y: [0, 1] }, pool: [[0.2], [0.8]], oracle: () => [0], strategy: uncertaintySampling(), budget: 1 })
  * runAlgorithm(alg, { maxSteps: 2 }).state.queried.length // => 1
  * ```
@@ -1126,10 +1126,10 @@ export function activeLearningAlgorithm(
  * @example
  * ```ts
  * import { activeLearning, uncertaintySampling } from 'omai-engine/learn'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { tensor } from 'omai-engine/tensor'
  * const threshold = defineEstimator(
- *   { name: 't', kind: 'classifier', fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => { const p = 1 / (1 + Math.exp(-x.data[i])); return [1 - p, p] })) }) },
+ *   { name: 't', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => { const p = 1 / (1 + Math.exp(-x.data[i])); return [1 - p, p] })) }) },
  *   {},
  * )
  * const pool = [[-3], [0.1], [3], [-0.2]]

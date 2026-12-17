@@ -27,6 +27,7 @@ import {
   tensor,
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
 import {
   type Chain,
   NO_CHANNELS,
@@ -46,14 +47,7 @@ import {
   type SelectedPredictChannels,
   type SequentialFitChannels,
 } from './channels.ts'
-import {
-  defineEstimator,
-  type Estimator,
-  type FitOptions,
-  type Fitted,
-  type LearnData,
-  type Verbs,
-} from './estimator.ts'
+import type { Estimator, FitOptions, Fitted, LearnData, Verbs } from './estimator.ts'
 import { type SelectorVerbs, selectorVerbs } from './feature-selection.ts'
 import { eliminationSchedules } from './feature-selection-options.ts'
 import { scoresFromJson, scoresToJson } from './model-selection/_state.ts'
@@ -260,11 +254,11 @@ export const rfeChannels: ChannelTable<RfeChannels> = {
  * @concept feature-selection
  * @example
  * ```ts
- * import { defineEstimator, rfeAlgorithm } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rfeAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { sum, toFlat } from 'omai-engine/tensor'
  * const byColumnSum = defineEstimator(
- *   { name: 'sums', kind: 'regressor', fit: (d) => ({ imp: toFlat(sum(d.x, 0)) }), methods: (p) => ({ featureImportances: p.imp }) },
+ *   { name: 'sums', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ imp: toFlat(sum(d.x, 0)) }), methods: (p) => ({ featureImportances: p.imp }) },
  *   {},
  * )
  * const alg = rfeAlgorithm(byColumnSum, { x: [[1, 5, 2], [1, 5, 2]], y: [0, 0] }, { nFeaturesToSelect: 1 })
@@ -375,10 +369,10 @@ const rfeVerbs = (p: RfeParams, h: { readonly estimator: Estimator }, who: strin
  * @index estimator Recursive feature elimination.
  * @example
  * ```ts
- * import { defineEstimator, rfe } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rfe } from 'omai-engine/learn'
  * import { sum, toFlat } from 'omai-engine/tensor'
  * const byColumnSum = defineEstimator(
- *   { name: 'sums', kind: 'regressor', fit: (d) => ({ imp: toFlat(sum(d.x, 0)) }), methods: (p) => ({ featureImportances: p.imp }) },
+ *   { name: 'sums', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ imp: toFlat(sum(d.x, 0)) }), methods: (p) => ({ featureImportances: p.imp }) },
  *   {},
  * )
  * rfe({ estimator: byColumnSum, nFeaturesToSelect: 1 }).fit({ x: [[1, 5, 2], [1, 5, 2]], y: [0, 0] }).params.ranking // => [3, 1, 2]
@@ -534,11 +528,11 @@ export const rfecvChannels: ChannelTable<RfecvChannels> = {
  * @concept feature-selection
  * @example
  * ```ts
- * import { defineEstimator, rfecvAlgorithm } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, rfecvAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
- *   { name: 'c', kind: 'regressor', fit: (d) => ({ d: d.x.shape[1] }), methods: (p) => ({ featureImportances: Array.from({ length: p.d }, (_, j) => j), predict: (x) => full([x.shape[0]], 0) }) },
+ *   { name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ d: d.x.shape[1] }), methods: (p) => ({ featureImportances: Array.from({ length: p.d }, (_, j) => j), predict: (x) => full([x.shape[0]], 0) }) },
  *   {},
  * )
  * const data = { x: [[1, 2], [3, 4], [5, 6], [7, 8]], y: [0, 0, 0, 0] }
@@ -646,10 +640,10 @@ export function rfecvAlgorithm(
  * @example
  * ```ts
  * import { rfecv } from 'omai-engine/learn'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
- *   { name: 'c', kind: 'regressor', fit: (d) => ({ d: d.x.shape[1] }), methods: (p) => ({ featureImportances: Array.from({ length: p.d }, (_, j) => j), predict: (x) => full([x.shape[0]], 0) }) },
+ *   { name: 'c', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ d: d.x.shape[1] }), methods: (p) => ({ featureImportances: Array.from({ length: p.d }, (_, j) => j), predict: (x) => full([x.shape[0]], 0) }) },
  *   {},
  * )
  * rfecv({ estimator: constant, cv: 2, scoring: 'neg_mean_squared_error' }).fit({ x: [[1, 2], [3, 4], [5, 6], [7, 8]], y: [0, 0, 0, 0] }).params.nFeatures // => [1, 2]
@@ -749,10 +743,10 @@ export type SequentialParams = { readonly support: boolean[]; readonly order: nu
  * @example
  * ```ts
  * import { sequentialFeatureSelector } from 'omai-engine/learn'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { tensor } from 'omai-engine/tensor'
  * const firstColumn = defineEstimator(
- *   { name: 'first', kind: 'regressor', fit: () => ({}), methods: () => ({ predict: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => x.data[i * x.shape[1]])) }) },
+ *   { name: 'first', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ predict: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => x.data[i * x.shape[1]])) }) },
  *   {},
  * )
  * const x = [[0, 5], [1, 4], [2, 9], [3, 1]]
@@ -904,6 +898,7 @@ export function stabilitySelection(
     {
       name: 'stability-selection',
       kind: 'transformer',
+      channels: NOTHING_TO_OBSERVE,
       fit: (data, h, fitOptions) => {
         const m = matrixView(data.x, 'stabilitySelection', { allowNaN: true })
         const b = h.nSubsamples ?? 100

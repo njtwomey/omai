@@ -385,11 +385,11 @@ function baseFolds(
  * @example
  * ```ts
  * import { gridSearchCv } from 'omai-engine/tune'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { asTensor, full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
- *   { name: 'constant', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
+ *   { name: 'constant', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
  *   { c: 0 },
  * )
  * const search = gridSearchCv(constant, { c: [0, 1, 2] }, { metric: meanSquaredError, cv: 2 })
@@ -434,12 +434,12 @@ export function gridSearchCv(
  * @example
  * ```ts
  * import { randomizedSearchCv } from 'omai-engine/tune'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { real } from 'omai-engine/space'
  * import { asTensor, full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
- *   { name: 'constant', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
+ *   { name: 'constant', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
  *   { c: 0 },
  * )
  * const fitted = randomizedSearchCv(constant, { c: real(0, 2) }, { metric: meanSquaredError, cv: 2, nIter: 30 }).fit({ x: [[0], [1], [2], [3]], y: [1, 1, 1, 1] })
@@ -603,11 +603,11 @@ function halving(
  * @example
  * ```ts
  * import { halvingGridSearchCv } from 'omai-engine/tune'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { asTensor, full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
- *   { name: 'constant', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
+ *   { name: 'constant', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
  *   { c: 0 },
  * )
  * const data = { x: Array.from({ length: 60 }, (_, i) => [i]), y: new Array(60).fill(4) }
@@ -641,12 +641,12 @@ export function halvingGridSearchCv(
  * @example
  * ```ts
  * import { halvingRandomSearchCv } from 'omai-engine/tune'
- * import { defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { meanSquaredError } from 'omai-engine/metrics'
  * import { real } from 'omai-engine/space'
  * import { asTensor, full } from 'omai-engine/tensor'
  * const constant = defineEstimator(
- *   { name: 'constant', kind: 'regressor', fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
+ *   { name: 'constant', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: (_, h) => ({ predict: (x) => full([asTensor(x).shape[0] ?? 0], h.c) }) },
  *   { c: 0 },
  * )
  * const data = { x: Array.from({ length: 90 }, (_, i) => [i]), y: new Array(90).fill(4) }

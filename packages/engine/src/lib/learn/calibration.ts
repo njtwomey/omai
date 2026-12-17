@@ -781,10 +781,10 @@ export interface FittedCalibrated extends Fitted<CalibratedParams> {
  * @index estimator Calibrate a classifier's probabilities by cross-validation.
  * @example
  * ```ts
- * import { calibratedClassifierCV, defineEstimator } from 'omai-engine/learn'
+ * import { calibratedClassifierCV, defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/learn'
  * import { tensor } from 'omai-engine/tensor'
  * const scoreByFirst = defineEstimator(
- *   { name: 'first', kind: 'classifier', fit: () => ({}), methods: () => ({ classes: [0, 1], decisionFunction: (x) => tensor(x.shape === undefined ? x.map((r) => r[0]) : Array.from({ length: x.shape[0] }, (_, i) => x.data[i * x.shape[1]])) }) },
+ *   { name: 'first', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], decisionFunction: (x) => tensor(x.shape === undefined ? x.map((r) => r[0]) : Array.from({ length: x.shape[0] }, (_, i) => x.data[i * x.shape[1]])) }) },
  *   {},
  * )
  * const x = [[-2], [-1], [-0.5], [0.5], [1], [2], [-1.5], [1.5]]

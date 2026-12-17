@@ -19,16 +19,12 @@ import {
 } from '../../trace/index.ts'
 import { decisionTreeClassifier } from '../../trees/index.ts'
 import type { LearnData } from '../estimator.ts'
+import { type BareTrainerEstimator, defineTrainer } from './_define-trainer.ts'
+import { type BareIterativeEstimator, iterative } from './_iterative.ts'
 import { type AgentMethod, type AgentPath, defineAgentMethod } from './agent.ts'
-import {
-  type IterativeEstimator,
-  type IterativePath,
-  type IterativeSession,
-  type IterativeSessionOptions,
-  iterative,
-} from './iterative.ts'
+import type { IterativePath, IterativeSession, IterativeSessionOptions } from './iterative.ts'
 import { type RacePath, race, type SweepPath, type SweepSpec, type SweepState, sweep, sweepMethod } from './sweep.ts'
-import { defineTrainer, type TrainerEstimator, type TrainerPath, type TrainerSession } from './trainer.ts'
+import type { TrainerEstimator, TrainerPath, TrainerSession } from './trainer.ts'
 
 const data: LearnData = { x: [[0], [1]], y: [0, 1] }
 
@@ -90,7 +86,7 @@ type PathsOfMethod<T> = T extends Method<infer _S, infer _C, infer K> ? K : neve
 
 describe('the iterative base', () => {
   it('a typed estimator carries its paths with the base`s, and does not widen them', () => {
-    expectTypeOf(typed).toExtend<IterativeEstimator<object, MeanState, MeanParams, MeanVerbs, MeanPath>>()
+    expectTypeOf(typed).toExtend<BareIterativeEstimator<object, MeanState, MeanParams, MeanVerbs, MeanPath>>()
     expectTypeOf<PathsOfMethod<ReturnType<typeof typed.method>>>().toEqualTypeOf<IterativePath<MeanPath>>()
     expectTypeOf<PathsOfSession<ReturnType<typeof typed.session>>>().toEqualTypeOf<IterativePath<MeanPath>>()
     // The particular's paths, the base's and the solver's channels; not a bare string.
@@ -175,7 +171,7 @@ describe('the iterative base', () => {
   })
 
   it('an untyped estimator accepts any string, as before', () => {
-    expectTypeOf(untyped).toExtend<IterativeEstimator<{ readonly a: number }, MeanState, MeanParams, MeanVerbs>>()
+    expectTypeOf(untyped).toExtend<BareIterativeEstimator<{ readonly a: number }, MeanState, MeanParams, MeanVerbs>>()
     expectTypeOf<IterativePath>().toEqualTypeOf<string>()
     expectTypeOf<PathsOfMethod<ReturnType<typeof untyped.method>>>().toEqualTypeOf<string>()
     untyped.session(data, { logs: { 'whatever/you/like': Log(), 'also/this': Log() } })
@@ -188,8 +184,8 @@ describe('the iterative base', () => {
     const plainMethod: Method<MeanState, Config> = typed.method(data)
     expectTypeOf(plainMethod).not.toBeAny()
     // A typed estimator is accepted where an untyped one is wanted (a list of estimators, a pipeline step).
-    expectTypeOf(typed).toExtend<IterativeEstimator<typeof typed.hyper, MeanState, MeanParams, MeanVerbs>>()
-    const widened: IterativeEstimator<typeof typed.hyper, MeanState, MeanParams, MeanVerbs> = typed
+    expectTypeOf(typed).toExtend<BareIterativeEstimator<typeof typed.hyper, MeanState, MeanParams, MeanVerbs>>()
+    const widened: BareIterativeEstimator<typeof typed.hyper, MeanState, MeanParams, MeanVerbs> = typed
     expectTypeOf(widened).not.toBeAny()
   })
 
@@ -245,7 +241,7 @@ describe('the trainer base', () => {
       settings: () => ({ learningRate: 0.1 }),
       contract: (): Contract<NetState, CriticPath> => defineContract({ 'gan/critic': scalar() }),
     })
-    expectTypeOf(t).toExtend<TrainerEstimator<{ readonly lr: number }, CriticPath>>()
+    expectTypeOf(t).toExtend<BareTrainerEstimator<{ readonly lr: number }, CriticPath>>()
     t.session(data, { logs: { 'gan/critic': Log() } })
     // @ts-expect-error not a path of the trainer
     t.session(data, { logs: { 'gan/critic2': Log() } })

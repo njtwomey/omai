@@ -11,7 +11,8 @@ import { categorical, type Key, randint } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { keyFor } from './_shared.ts'
-import { defineEstimator, type Estimator, type Fitted, requireTargets } from './estimator.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
+import { type Estimator, type Fitted, requireTargets } from './estimator.ts'
 import { encodeLabels, rowsOf, sampleWeightsOf, targetVector } from './validation.ts'
 
 /** How {@link dummyClassifier} predicts: see its documentation. */
@@ -137,6 +138,7 @@ export function dummyClassifier(
     {
       name: 'dummy/classifier',
       kind: 'classifier',
+      channels: NOTHING_TO_OBSERVE,
       hyperSpace: (current) =>
         dict({
           strategy: choice(['prior', 'most_frequent', 'stratified', 'uniform'] as const, {
@@ -264,6 +266,7 @@ export function dummyRegressor(
     {
       name: 'dummy/regressor',
       kind: 'regressor',
+      channels: NOTHING_TO_OBSERVE,
       hyperSpace: (current) =>
         dict({
           strategy: choice(['mean', 'median'] as const, { default: current.strategy === 'median' ? 'median' : 'mean' }),

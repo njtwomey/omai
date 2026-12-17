@@ -187,11 +187,11 @@ function streamRun(
  * @index algorithm Stream-based active learning.
  * @example
  * ```ts
- * import { streamActiveLearningAlgorithm, defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, streamActiveLearningAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * import { tensor } from 'omai-engine/tensor'
  * const logistic = defineEstimator(
- *   { name: 'l', kind: 'classifier', fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => { const p = 1 / (1 + Math.exp(-x.data[i])); return [1 - p, p] })) }) },
+ *   { name: 'l', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => { const p = 1 / (1 + Math.exp(-x.data[i])); return [1 - p, p] })) }) },
  *   {},
  * )
  * const alg = streamActiveLearningAlgorithm(logistic, { labeled: { x: [[-5], [5]], y: [0, 1] }, stream: [[4], [0.2], [-6], [-0.1]], oracle: () => 0 })
@@ -215,10 +215,10 @@ export function streamActiveLearningAlgorithm(
  * @returns The final model and the stream indices queried.
  * @example
  * ```ts
- * import { streamActiveLearning, defineEstimator } from 'omai-engine/learn'
+ * import { defineEstimator, NOTHING_TO_OBSERVE, streamActiveLearning } from 'omai-engine/learn'
  * import { tensor } from 'omai-engine/tensor'
  * const logistic = defineEstimator(
- *   { name: 'l', kind: 'classifier', fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => { const p = 1 / (1 + Math.exp(-x.data[i])); return [1 - p, p] })) }) },
+ *   { name: 'l', kind: 'classifier', channels: NOTHING_TO_OBSERVE, fit: () => ({}), methods: () => ({ classes: [0, 1], predictProba: (x) => tensor(Array.from({ length: x.shape[0] }, (_, i) => { const p = 1 / (1 + Math.exp(-x.data[i])); return [1 - p, p] })) }) },
  *   {},
  * )
  * const r = streamActiveLearning(logistic, { labeled: { x: [[-5], [5]], y: [0, 1] }, stream: [[4], [0.2], [-6], [-0.1]], oracle: () => 0 })

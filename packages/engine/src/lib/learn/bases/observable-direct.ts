@@ -1,6 +1,5 @@
 /**
- * The typed observable surface for estimators that fit in one call (`defineEstimator`, `defineExplainedEstimator`): the
- * same `channels`, `withObservables`, `observed`, `run` and `query` as the iterative observable base, over the same
+ * The typed observable surface for estimators that fit in one call, with and without exposition records: the same `channels`, `withObservables`, `observed`, `run` and `query` as the iterative observable base, over the same
  * queries. There is no algorithm to log for them, so the fit writes what it has to report through a {@link FitReport},
  * on a tape of its own. A fit with nothing to report declares an empty table.
  *
@@ -34,16 +33,16 @@ import {
   steps,
   untimed,
 } from '../../trace/index.ts'
-import {
-  defineEstimator,
-  type Estimator,
-  type EstimatorKind,
-  type FitOptions,
-  type Fitted,
-  type FittedFacts,
-  type Hyper,
-  type LearnData,
-  type Verbs,
+import { bareEstimator } from '../_estimator.ts'
+import type {
+  Estimator,
+  EstimatorKind,
+  FitOptions,
+  Fitted,
+  FittedFacts,
+  Hyper,
+  LearnData,
+  Verbs,
 } from '../estimator.ts'
 import { type ExplainedFit, withInputRows } from '../explained.ts'
 import { answering, cached, EMPTY_RUN, type FitChoice, fitChoice, listing, withStandard } from './_observed.ts'
@@ -195,7 +194,7 @@ function direct<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, 
   // A wrong predict choice is refused here, when the model is made, not at its first query.
   channelLogs(tables.predict, predictChosen, p.name)
   const chainOf = cached((params: P) => p.chain(params, hyper))
-  const base = defineEstimator<H, P, V>(
+  const base = bareEstimator<H, P, V>(
     {
       name: p.name,
       kind: p.kind,
@@ -262,8 +261,8 @@ function direct<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, 
 }
 
 /**
- * A one-call estimator with typed, opt-in channels: `defineEstimator` with `channels`, `withObservables`, `observed`
- * and `query`.
+ * A one-call estimator with typed, opt-in channels: `channels`, `withObservables`, `observed` and `query`. The base
+ * for a model fitted in one call with something to report; with nothing, `defineEstimator`.
  *
  * @param p - The particular.
  * @param hyper - Its hyperparameters (default the particular's defaults).
@@ -406,8 +405,7 @@ export function observableComposite<H extends Hyper, B extends Fitted, A, F, Q>(
 }
 
 /**
- * As {@link observableEstimator}, for a fit that returns exposition records with its parameters
- * (`defineExplainedEstimator`).
+ * As {@link observableEstimator}, for a fit that returns exposition records with its parameters.
  *
  * @param p - The particular.
  * @param hyper - Its hyperparameters (default the particular's defaults).

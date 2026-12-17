@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { decode, loadFixture } from '../../testing/golden.ts'
 import { ridge } from '../../testing/learn.ts'
 import { xy, xyClasses } from '../data/index.ts'
-import { defineEstimator } from '../learn/index.ts'
+import { defineEstimator, NOTHING_TO_OBSERVE } from '../learn/index.ts'
 import { accuracyScore, meanSquaredError } from '../metrics/index.ts'
 import { real, type SpaceValue } from '../space/index.ts'
 import { asTensor, full, type Tensor, type TensorLike } from '../tensor/index.ts'
@@ -43,6 +43,7 @@ const constant = (kind: 'regressor' | 'classifier') =>
     {
       name: 'constant',
       kind,
+      channels: NOTHING_TO_OBSERVE,
       fit: () => ({}),
       methods: (_p, h: { readonly c: number }) => ({
         predict: (x: TensorLike) => full([asTensor(x).shape[0] ?? 0], h.c),
