@@ -56,6 +56,13 @@ describe('STL', () => {
     expect(d.seasonal[2]).toBeLessThan(-2)
   })
 
+  it('refuses a series with a gap, naming where it is', () => {
+    const holed = y.map((v, t) => (t === 20 ? Number.NaN : v))
+    expect(() => T.stl(holed, { period: 4 })).toThrow('value 20 is NaN')
+    expect(() => T.mstl(holed, { periods: [4] })).toThrow('value 20 is NaN')
+    expect(() => T.stlAlgorithm(holed, { period: 4 })).toThrow(/complete/)
+  })
+
   it('down-weights an outlier when robust', () => {
     const spiked = [...y]
     spiked[20] = (spiked[20] ?? 0) + 40

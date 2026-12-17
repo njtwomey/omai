@@ -39,7 +39,7 @@ Time-series models and mining, statsmodels and stumpy style: differencing and sa
 - function `matchChangepoints`: A maximum one-to-one matching of detections to true changepoints within a margin. `src/lib/timeseries/changepoint-scoring.ts:39` `omai-engine/timeseries`
 - function `motifs`: Top motifs from a matrix profile. `src/lib/timeseries/motifs.ts:153` `omai-engine/timeseries`
 - function `mpdist`: The matrix-profile distance between two series. `src/lib/timeseries/snippets.ts:54` `omai-engine/timeseries`
-- function `mstl`: Multiple seasonal-trend decomposition by loess (statsmodels' MSTL). `src/lib/timeseries/stl.ts:551` `omai-engine/timeseries`
+- function `mstl`: Multiple seasonal-trend decomposition by loess (statsmodels' MSTL). `src/lib/timeseries/stl.ts:573` `omai-engine/timeseries`
 - function `mstump`: The multidimensional matrix profile. `src/lib/timeseries/multidimensional-profile.ts:292` `omai-engine/timeseries`
 - function `pacf`: The sample partial autocorrelation function. `src/lib/timeseries/acf.ts:117` `omai-engine/timeseries`
 - function `pageHinkley`: Run the Page-Hinkley test over a series. `src/lib/timeseries/online-detection.ts:343` `omai-engine/timeseries`
@@ -51,7 +51,7 @@ Time-series models and mining, statsmodels and stumpy style: differencing and sa
 - function `shapeletTransform`: The shapelet transform. `src/lib/timeseries/shapelets.ts:328` `omai-engine/timeseries`
 - function `stamp`: The matrix profile by STAMP. `src/lib/timeseries/matrix-profile.ts:344` `omai-engine/timeseries`
 - function `stimp`: The pan matrix profile (stumpy.stimp, run to completion). `src/lib/timeseries/pan-profile.ts:278` `omai-engine/timeseries`
-- function `stl`: STL seasonal-trend decomposition; mstl handles several seasons. `src/lib/timeseries/stl.ts:397` `omai-engine/timeseries`
+- function `stl`: STL seasonal-trend decomposition; mstl handles several seasons. `src/lib/timeseries/stl.ts:415` `omai-engine/timeseries`
 - function `stomp`: The exact matrix profile by STOMP (row order); equal to stump's. `src/lib/timeseries/matrix-profile.ts:246` `omai-engine/timeseries`
 - function `stump`: The exact matrix profile by STUMP. `src/lib/timeseries/matrix-profile.ts:146` `omai-engine/timeseries`
 - function `timeSeriesFeatures`: The features of one series as a labelled vector. `src/lib/timeseries/features.ts:99` `omai-engine/timeseries`
@@ -78,7 +78,7 @@ Time-series models and mining, statsmodels and stumpy style: differencing and sa
 - algorithm `scrumpAlgorithm`: SCRIMP++ anytime matrix profile. `src/lib/timeseries/scrimp.ts:194` `omai-engine/timeseries`
 - algorithm `stampAlgorithm`: STAMP anytime matrix profile. `src/lib/timeseries/matrix-profile.ts:279` `omai-engine/timeseries`
 - algorithm `stimpAlgorithm`: Pan matrix profile. `src/lib/timeseries/pan-profile.ts:123` `omai-engine/timeseries`
-- algorithm `stlAlgorithm`: STL as an algorithm, one inner loop per step. `src/lib/timeseries/stl.ts:322` `omai-engine/timeseries`
+- algorithm `stlAlgorithm`: STL as an algorithm, one inner loop per step. `src/lib/timeseries/stl.ts:333` `omai-engine/timeseries`
 - algorithm `stompAlgorithm`: STOMP exact matrix profile. `src/lib/timeseries/matrix-profile.ts:167` `omai-engine/timeseries`
 - algorithm `stumpAlgorithm`: STUMP exact matrix profile. `src/lib/timeseries/matrix-profile.ts:102` `omai-engine/timeseries`
 - algorithm `stumpiAlgorithm`: Streaming matrix profile. `src/lib/timeseries/stumpi.ts:265` `omai-engine/timeseries`
