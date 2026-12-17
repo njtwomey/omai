@@ -324,6 +324,8 @@ export function defaultLogContext(run: RunHandle, t: number): LogContext {
  * @param tracer - The destination.
  * @param resolved - The resolved subscription.
  * @param sched - Its scheduler (shared with the log context, so a path is consumed once).
+ * @param options - With `inner`, the events of runs inside this one (those whose `run` event names a parent) pass as
+ *   they are: they are under those runs' ids, and the subscription's paths are not theirs.
  * @returns The gating tracer.
  * @example
  * ```ts
@@ -335,7 +337,13 @@ export function defaultLogContext(run: RunHandle, t: number): LogContext {
  * rec.events.flatMap((e) => (e.type === 'metric' ? [e.step] : [])) // => [3, 4]
  * ```
  */
-export function gated<S>(tracer: Tracer, resolved: Resolved<S>, sched: Scheduler<S>): Tracer {
+export function gated<S>(
+  tracer: Tracer,
+  resolved: Resolved<S>,
+  sched: Scheduler<S>,
+  options: { readonly inner?: boolean } = {},
+): Tracer {
+  const children = new Set<string>()
   const forget: ((event: TraceEvent) => void) | undefined = 'forget' in tracer ? (tracer as Recorder).forget : undefined
   // The paths that read each observation: two may (`solver/trees` and `forest/trees`), and each gets its series.
   const native = {
@@ -391,6 +399,13 @@ export function gated<S>(tracer: Tracer, resolved: Resolved<S>, sched: Scheduler
   return {
     enabled: tracer.enabled,
     emit: (e: TraceEvent) => {
+      if (options.inner === true) {
+        if (e.type === 'run' && e.parent !== undefined) children.add(e.runId)
+        if (children.has(e.runId)) {
+          tracer.emit(e)
+          return
+        }
+      }
       switch (e.type) {
         case 'metric': {
           for (const path of pathsOf(native.metric, e.name))

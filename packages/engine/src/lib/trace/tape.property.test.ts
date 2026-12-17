@@ -85,7 +85,12 @@ function answers(r: Run): unknown {
   return {
     metrics: ['a', 'b', 'c', 'none'].map((n) => [metricSeries(r, n), ...RUNS.map((id) => metricSeries(r, n, id))]),
     tensors: ['w', 'v', 'none'].map((n) => [tensorSeries(r, n), ...RUNS.map((id) => tensorSeries(r, n, id))]),
-    messages: [messages(r), ...['k', 'j', 'm', 'none'].map((k) => messages(r, k))],
+    messages: [
+      messages(r),
+      ...['k', 'j', 'm', 'none'].map((k) => messages(r, k)),
+      ...RUNS.map((id) => messages(r, undefined, id)),
+      ...RUNS.map((id) => messages(r, 'k', id)),
+    ],
     subSteps: [
       subSteps(r),
       ...[0, 1, 2, 3, 6, 9, Number.NaN].map((s) => subSteps(r, { step: s })),

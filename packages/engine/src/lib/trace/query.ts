@@ -2,15 +2,18 @@
  * Reading recorded traces: metric and tensor series over steps for plotting, messages, episodes and animation frames,
  * the tree of runs by parent link, per-run summaries, `diffRuns` to compare the configuration, seeds and results of
  * two runs, and `metricsOfQuantity` to find the metric that is "the objective" of a run whatever its method calls it.
+ * A read that names no run takes the outer runs' events, so an inner run that records the same path does not mix into
+ * them; when no outer run has any (a sampler's chains, under a run that only holds them), it takes every run's.
  */
 
 import type { Json } from '../base/index.ts'
-import { readerOf } from './_tape.ts'
+import { innerRunIds, outerFirst, readerOf } from './_tape.ts'
 import type {
   EndEvent,
   EpisodeEvent,
   FrameEvent,
   MessageEvent,
+  MetricEvent,
   Run,
   RunEvent,
   TensorEvent,
@@ -28,6 +31,12 @@ function inRun(e: TraceEvent, runId: string | undefined): boolean {
   return runId === undefined || e.runId === runId
 }
 
+/** A plain run's events for a read that keeps those `wanted`: of the run named, or else of the outer runs. */
+function reading<E extends TraceEvent>(run: Run, wanted: (e: TraceEvent) => e is E, runId: string | undefined): E[] {
+  const found = run.events.filter((e): e is E => wanted(e) && inRun(e, runId))
+  return runId === undefined ? outerFirst(found, innerRunIds(run.events)) : found
+}
+
 /** The `run` events of a trace, in order: from the index when the run is a view of a tape, else by a scan. */
 function runEventsOf(run: Run): readonly RunEvent[] {
   return readerOf(run)?.runEvents() ?? run.events.filter((e): e is RunEvent => e.type === 'run')
@@ -43,7 +52,7 @@ function endEventsOf(run: Run): readonly EndEvent[] {
  *
  * @param run - The trace.
  * @param name - The metric.
- * @param runId - Restrict to one run when the trace holds several.
+ * @param runId - Restrict to one run (default: the outer runs, or every run when none of them has the metric).
  * @returns Parallel arrays of steps and values.
  * @index function The values of one metric over steps, for plotting.
  * @example
@@ -59,15 +68,8 @@ function endEventsOf(run: Run): readonly EndEvent[] {
 export function metricSeries(run: Run, name: string, runId?: string): Series {
   const view = readerOf(run)
   if (view !== undefined) return view.metricSeries(name, runId)
-  const steps: number[] = []
-  const values: number[] = []
-  for (const e of run.events) {
-    if (e.type === 'metric' && e.name === name && inRun(e, runId)) {
-      steps.push(e.step)
-      values.push(e.value)
-    }
-  }
-  return { steps, values }
+  const events = reading(run, (e): e is MetricEvent => e.type === 'metric' && e.name === name, runId)
+  return { steps: events.map((e) => e.step), values: events.map((e) => e.value) }
 }
 
 function isRecord(value: Json | undefined): value is { readonly [key: string]: Json } {
@@ -138,7 +140,7 @@ export function metricsOfQuantity(
  *
  * @param run - The trace.
  * @param name - The tensor channel.
- * @param runId - Restrict to one run.
+ * @param runId - Restrict to one run (default: the outer runs, or every run when none of them has the tensor).
  * @returns The tensor events in order.
  * @index function The recorded values of one tensor channel over steps.
  * @example
@@ -150,7 +152,7 @@ export function metricsOfQuantity(
 export function tensorSeries(run: Run, name: string, runId?: string): TensorEvent[] {
   const view = readerOf(run)
   if (view !== undefined) return view.tensorSeries(name, runId)
-  return run.events.filter((e): e is TensorEvent => e.type === 'tensor' && e.name === name && inRun(e, runId))
+  return reading(run, (e): e is TensorEvent => e.type === 'tensor' && e.name === name, runId)
 }
 
 /**
@@ -158,6 +160,7 @@ export function tensorSeries(run: Run, name: string, runId?: string): TensorEven
  *
  * @param run - The trace.
  * @param kind - The message kind.
+ * @param runId - Restrict to one run (default: the outer runs, or every run when none of them has such a message).
  * @returns The message events in order.
  * @index function The messages of a trace, optionally of one kind.
  * @example
@@ -166,10 +169,11 @@ export function tensorSeries(run: Run, name: string, runId?: string): TensorEven
  * messages({ schema: 'omai.run/1', events: [] }) // => []
  * ```
  */
-export function messages(run: Run, kind?: string): MessageEvent[] {
+export function messages(run: Run, kind?: string, runId?: string): MessageEvent[] {
   const view = readerOf(run)
-  if (view !== undefined) return view.messages(kind)
-  return run.events.filter((e): e is MessageEvent => e.type === 'message' && (kind === undefined || e.kind === kind))
+  if (view !== undefined) return view.messages(kind, runId)
+  const wanted = (e: TraceEvent): e is MessageEvent => e.type === 'message' && (kind === undefined || e.kind === kind)
+  return reading(run, wanted, runId)
 }
 
 /** One event of what happened inside a step: its step, its position within the step, its path and its payload. */
@@ -212,8 +216,13 @@ export function subSteps<E extends Json = Json>(
     options.kind === undefined ? undefined : typeof options.kind === 'string' ? [options.kind] : options.kind
   const seen = new Map<string, number>()
   const out: SubStep<E>[] = []
+  const wanted = (e: TraceEvent): e is MessageEvent =>
+    e.type === 'message' && (kinds === undefined || kinds.includes(e.kind))
+  // Whether the outer runs record these kinds is asked over every step, so a step they are silent at stays empty.
+  const inner = options.runId === undefined ? innerRunIds(run.events) : new Set<string>()
+  const outerOnly = inner.size > 0 && run.events.some((e) => wanted(e) && !inner.has(e.runId))
   for (const e of run.events) {
-    if (e.type !== 'message' || !inRun(e, options.runId)) continue
+    if (e.type !== 'message' || !inRun(e, options.runId) || (outerOnly && inner.has(e.runId))) continue
     // The index counts every message of the step and run, so it does not change with the filters.
     const slot = `${e.runId}:${e.step}`
     const index = seen.get(slot) ?? 0
@@ -229,7 +238,7 @@ export function subSteps<E extends Json = Json>(
  * The episodes of a trace.
  *
  * @param run - The trace.
- * @param runId - Restrict to one run.
+ * @param runId - Restrict to one run (default: the outer runs, or every run when none of them has an episode).
  * @returns The episode events in order.
  * @index function The episodes of a trace.
  * @example
@@ -241,14 +250,14 @@ export function subSteps<E extends Json = Json>(
 export function episodes(run: Run, runId?: string): EpisodeEvent[] {
   const view = readerOf(run)
   if (view !== undefined) return view.episodes(runId)
-  return run.events.filter((e): e is EpisodeEvent => e.type === 'episode' && inRun(e, runId))
+  return reading(run, (e): e is EpisodeEvent => e.type === 'episode', runId)
 }
 
 /**
  * The frames of a trace, as `{ step, frame }` pairs for building animations.
  *
  * @param run - The trace.
- * @param runId - Restrict to one run.
+ * @param runId - Restrict to one run (default: the outer runs, or every run when none of them has a frame).
  * @returns The frames in order.
  * @example
  * ```ts
@@ -259,9 +268,7 @@ export function episodes(run: Run, runId?: string): EpisodeEvent[] {
 export function frames(run: Run, runId?: string): { readonly step: number; readonly frame: Json }[] {
   const view = readerOf(run)
   if (view !== undefined) return view.frames(runId)
-  return run.events
-    .filter((e): e is FrameEvent => e.type === 'frame' && inRun(e, runId))
-    .map((e) => ({ step: e.step, frame: e.frame }))
+  return reading(run, (e): e is FrameEvent => e.type === 'frame', runId).map((e) => ({ step: e.step, frame: e.frame }))
 }
 
 /** A node of a run tree. */

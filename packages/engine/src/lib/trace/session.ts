@@ -30,6 +30,7 @@ import {
 } from './contract.ts'
 import type { CheckpointEvent, Run, RunStatus } from './events.ts'
 import { gated, logContext, type Scheduler, scheduler } from './logging.ts'
+import type { TracePolicy } from './policy.ts'
 import type { TimingChoice, TimingSpan } from './timing.ts'
 import { nullTracer, type Recorder, type RunHandle, recorder, startRun } from './tracer.ts'
 
@@ -173,6 +174,13 @@ export interface SessionOptions<S, C extends Config, K extends string = string> 
    * as well there is no tape at all, only the raw algorithm.
    */
   readonly past?: boolean
+  /**
+   * What the runs inside the steps keep (a fold, an inner solve). With a policy, they are recorded under it, whole and
+   * under their own run ids, beside this run's paths; a read that names no run still takes this run's. With `'off'`,
+   * nothing of them is kept. Without it they share this run's subscription, so only what they report under its own
+   * paths is kept.
+   */
+  readonly inner?: TracePolicy | 'off'
   /** Start from a state at a step instead of `init` (forks). */
   readonly start?: { readonly state: S; readonly t: number }
   /**
@@ -181,6 +189,24 @@ export interface SessionOptions<S, C extends Config, K extends string = string> 
    * caller's. Without this nothing is measured.
    */
   readonly timing?: TimingChoice
+}
+
+/**
+ * The policy of a subscription with its renamed paths selected too: `resolve` selects one under its native name, which
+ * `observe` reports, and `ctx.log` writes it under the path.
+ */
+function withRenamedPaths<S>({ policy, logs }: Resolved<S>): TracePolicy {
+  const add = (names: boolean | readonly string[], kind: 'scalar' | 'tensor' | 'message'): boolean | string[] => {
+    if (typeof names === 'boolean') return names
+    const renamed = logs.filter((l) => l.source.kind === kind && 'from' in l.source && l.source.from !== undefined)
+    return [...names, ...renamed.map((l) => l.path)]
+  }
+  return {
+    ...policy,
+    metrics: add(policy.metrics, 'scalar'),
+    tensors: add(policy.tensors, 'tensor'),
+    messages: add(policy.messages, 'message'),
+  }
 }
 
 /** A subscription with the `timing` path added to whatever was asked for. */
@@ -347,20 +373,26 @@ function openSession<S, C extends Config, K extends string>(
   const sched: Scheduler<S> = scheduler(resolved)
   // `off` keeps only checkpoints (no metrics, tensors, messages, frames, derived work or hooks), and nothing at all
   // without a past; any other subscription keeps checkpoints only with a past.
-  const rec: Recorder | undefined = resolved.off && !past ? undefined : recorder()
-  const policy = resolved.off
-    ? { ...resolved.policy, metrics: false, checkpoints: true, checkpointInterval: checkpointEvery }
-    : resolved.policy
+  const { inner } = options
+  const keepsInner = inner !== undefined && inner !== 'off'
+  const rec: Recorder | undefined = resolved.off && !past && !keepsInner ? undefined : recorder()
+  const own = resolved.off
+    ? { ...resolved.policy, metrics: false, checkpoints: past, checkpointInterval: checkpointEvery }
+    : withRenamedPaths(resolved)
+  const policy = inner === undefined ? own : { ...own, inner }
   const startAt = options.start?.t ?? 0
-  const run: RunHandle = startRun(rec === undefined ? nullTracer : resolved.off ? rec : gated(rec, resolved, sched), {
-    name: method.name,
-    seed: drawn ?? null,
-    ...(drawn === undefined ? { key: root.words } : {}),
-    config: config as Json,
-    runId: startAt === 0 ? `${method.name}:${given}` : `${method.name}:${given}@${startAt}`,
-    schema: contractSchema(contract),
-    policy,
-  })
+  const run: RunHandle = startRun(
+    rec === undefined ? nullTracer : resolved.off ? rec : gated(rec, resolved, sched, { inner: keepsInner }),
+    {
+      name: method.name,
+      seed: drawn ?? null,
+      ...(drawn === undefined ? { key: root.words } : {}),
+      config: config as Json,
+      runId: startAt === 0 ? `${method.name}:${given}` : `${method.name}:${given}@${startAt}`,
+      schema: contractSchema(contract),
+      policy,
+    },
+  )
   const raw = method.make(config, built)
   let stopped: RunStatus | undefined
   let stoppedFor: string | undefined

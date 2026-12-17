@@ -1,25 +1,36 @@
 import { describe, expect, it } from 'vitest'
 import { normal } from '../random/index.ts'
+import { dict } from '../space/index.ts'
 import { tensor } from '../tensor/index.ts'
+import { tensor as tensorPath } from './contract.ts'
 import {
   type Algorithm,
   channels,
+  defineMethod,
   diffRuns,
   exportRun,
   isRun,
   iterate,
+  Log,
+  logObservation,
+  messages,
   metricSeries,
+  mountContext,
   onSchedule,
   parseRun,
   policies,
+  prefixContract,
   RunSchema,
   recorder,
   resume,
   runAlgorithm,
   runTree,
+  scalar,
   seek,
+  session,
   startRun,
   subRun,
+  subSteps,
   summary,
   tapContext,
   tensorSeries,
@@ -111,6 +122,91 @@ describe('runAlgorithm', () => {
     expect(tree).toHaveLength(1)
     expect(tree[0]?.children).toHaveLength(3)
     expect(tree[0]?.children[0]?.run.runId).toBe('outer:0/inner#1')
+  })
+
+  it('reads the outer run when runs inside it record the same path, and every run when the outer has none', () => {
+    const schema = channels({ metrics: { x: { description: 'x' }, only: { description: 'only' } }, tensors: {} })
+    const inner: Algorithm<number> = {
+      name: 'inner',
+      config: {},
+      schema,
+      init: () => 100,
+      step: (s, ctx) => {
+        ctx.emit('note', { from: 'inner', s })
+        return s + 1
+      },
+      observe: (s) => ({ metrics: { x: s, only: s }, tensors: {} }),
+    }
+    const outer: Algorithm<number> = {
+      name: 'outer',
+      config: {},
+      schema,
+      init: () => 0,
+      step: (s, ctx) => {
+        subRun(ctx, inner, { maxSteps: 2 })
+        if (s === 1) ctx.emit('note', { from: 'outer', s })
+        return s + 1
+      },
+      observe: (s) => ({ metrics: { x: s }, tensors: {} }),
+    }
+    const rec = recorder()
+    runAlgorithm(outer, { seed: 0, maxSteps: 2, tracer: rec, policy: policies.debug })
+    for (const run of [rec.run(), parseRun(exportRun(rec.run()))]) {
+      expect(metricSeries(run, 'x')).toEqual({ steps: [0, 1, 2], values: [0, 1, 2] })
+      expect(metricSeries(run, 'x', 'outer:0/inner#2').values).toEqual([100, 101, 102])
+      // Only the inner runs have it, so the read takes theirs.
+      expect(metricSeries(run, 'only').values).toEqual([100, 101, 102, 100, 101, 102])
+      expect(messages(run, 'note').map((e) => e.runId)).toEqual(['outer:0'])
+      expect(messages(run, 'note', 'outer:0/inner#1')).toHaveLength(2)
+      expect(subSteps(run, { kind: 'note' }).map((e) => e.step)).toEqual([1])
+      // The outer run has the kind, at another step: this one stays empty.
+      expect(subSteps(run, { kind: 'note', step: 0 })).toEqual([])
+      expect(subSteps(run, { runId: 'outer:0/inner#1', step: 0 })).toHaveLength(1)
+    }
+  })
+
+  it('logs what a mounted algorithm observes under its prefix, at the contract paths', () => {
+    const contract = {
+      'k/inertia': scalar({ from: 'inertia' }),
+      centres: tensorPath({ role: 'state', from: 'c' }),
+      moved: scalar(),
+      off: scalar(),
+    }
+    const variant: Algorithm<number> = {
+      name: 'variant',
+      config: {},
+      init: () => 4,
+      step: (s) => s - 1,
+      observe: (s) => ({
+        metrics: { inertia: s, moved: 1, off: 2, unknown: 3 },
+        tensors: { c: { role: 'state', value: [s, s, s, s], shape: [2, 2] } },
+      }),
+    }
+    const race = defineMethod({
+      name: 'race',
+      config: dict({}),
+      make: (): Algorithm<number> => ({
+        name: 'race',
+        config: {},
+        init: () => 4,
+        step: (s, ctx) => {
+          const mounted = mountContext(ctx, 'race/a')
+          const next = variant.step(s, mounted)
+          logObservation(mounted, contract, variant.observe?.(next, ctx.t + 1) ?? {})
+          return next
+        },
+      }),
+      contract: prefixContract('race/a', contract),
+    })
+    const logs = { 'race/a/k/inertia': Log(), 'race/a/centres': Log({ detail: 'full' }), 'race/a/moved': Log() }
+    const run = session(race, { steps: 2, mode: 'eager', logs }).run()
+    expect(metricSeries(run, 'race/a/k/inertia')).toEqual({ steps: [0, 1], values: [3, 2] })
+    expect(metricSeries(run, 'race/a/moved').values).toEqual([1, 1])
+    expect(tensorSeries(run, 'race/a/centres').map((e) => e.shape)).toEqual([
+      [2, 2],
+      [2, 2],
+    ])
+    expect(metricSeries(run, 'race/a/off').values).toEqual([])
   })
 
   it('resumes and seeks exactly from checkpoints', () => {

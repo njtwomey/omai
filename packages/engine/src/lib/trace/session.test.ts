@@ -4,11 +4,13 @@ import { dict, int } from '../space/index.ts'
 import type { Algorithm } from './algorithm.ts'
 import { seek } from './checkpoint.ts'
 import { derived, event, Log, On, type Subscription, scalar } from './contract.ts'
-import type { RunEvent } from './events.ts'
+import type { Run, RunEvent } from './events.ts'
 import { subRun } from './nesting.ts'
+import { policies } from './policy.ts'
 import { messages, metricSeries } from './query.ts'
 import { exportRun, parseRun } from './replay.ts'
-import { defineMethod, session } from './session.ts'
+import { channels } from './schema.ts'
+import { defineMethod, type SessionOptions, session } from './session.ts'
 
 /** Counts up by `by`, logging the count, firing `tick/end` every third step, with a native `twice` metric. */
 const counter = defineMethod<number, { readonly by: number }>({
@@ -297,6 +299,63 @@ describe('sessions', () => {
     const saved = parseRun(exportRun(live.run()))
     expect(saved.events.filter((e) => e.type === 'checkpoint' && e.state === 101)).not.toEqual([])
     expect([0, 1, 2, 3].map((t) => seek(outer.make({}, key(0)), saved, t))).toEqual([0, 1, 2, 3])
+  })
+
+  it('keeps what runs inside its steps record when asked, apart from its own paths', () => {
+    const inner: Algorithm<number> = {
+      name: 'inner',
+      config: {},
+      schema: channels({ metrics: { loss: { description: 'loss' }, gap: { description: 'gap' } }, tensors: {} }),
+      init: () => 100,
+      step: (s) => s + 1,
+      observe: (s) => ({ metrics: { loss: s, gap: s }, tensors: {} }),
+    }
+    const outer = defineMethod({
+      name: 'outer',
+      config: dict({}),
+      make: (): Algorithm<number> => ({
+        name: 'outer',
+        config: {},
+        init: () => 0,
+        step: (s, ctx) => {
+          subRun(ctx, inner, { maxSteps: 2 })
+          ctx.log('loss', s)
+          return s + 1
+        },
+      }),
+      contract: { loss: scalar() },
+    })
+    const run = (options: Pick<SessionOptions<number, Record<string, never>>, 'inner' | 'logs' | 'past'>): Run =>
+      session(outer, { steps: 2, mode: 'eager', logs: { loss: Log() }, ...options }).run()
+    const shared = run({})
+    expect(shared.events.filter((e) => e.type === 'metric' && e.name === 'gap')).toEqual([])
+    const kept = run({ inner: policies.debug })
+    expect(metricSeries(kept, 'loss')).toEqual({ steps: [0, 1], values: [0, 1] })
+    expect(metricSeries(kept, 'gap', 'outer:0/inner#2').values).toEqual([100, 101, 102])
+    expect(metricSeries(kept, 'loss', 'outer:0/inner#2').values).toEqual([100, 101, 102])
+    expect(metricSeries(run({ inner: policies.debug, logs: 'off', past: false }), 'gap').values).toHaveLength(6)
+    const silent = run({ inner: 'off' })
+    expect(silent.events.filter((e) => e.type === 'run')).toHaveLength(1)
+    expect(metricSeries(silent, 'loss').values).toEqual([0, 1])
+  })
+
+  it('records a path written by its own name though the contract renames a channel to it', () => {
+    const method = defineMethod({
+      name: 'renamed',
+      config: dict({}),
+      make: (): Algorithm<number> => ({
+        name: 'renamed',
+        config: {},
+        init: () => 0,
+        step: (s, ctx) => {
+          ctx.log('solver/size', s)
+          return s + 1
+        },
+      }),
+      contract: { 'solver/size': scalar({ from: 'size' }) },
+    })
+    const s = session(method, { steps: 3, mode: 'eager', logs: 'all' })
+    expect(metricSeries(s.run(), 'solver/size').values).toEqual([0, 1, 2])
   })
 
   it('keeps a window of a path: the latest events stay, checkpoints and seeking are untouched, defaults may keep', () => {
