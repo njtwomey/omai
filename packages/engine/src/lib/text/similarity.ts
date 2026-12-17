@@ -8,6 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type TraceTarget, traceTarget } from '../trace/index.ts'
 import { compareCodePoints, PY_SPACE } from './_classes.ts'
 import { elements, type Sequence } from './_sequence.ts'
 import { dpTable, type EditCounts, type EditWeights } from './dp-tables.ts'
@@ -77,6 +78,7 @@ export function levenshteinSimilarity<T>(a: Sequence<T>, b: Sequence<T>): number
  *
  * @param reference - The reference sequence.
  * @param hypothesis - The hypothesis sequence.
+ * @param trace - A tracer for the alignment table, or the run to record it under.
  * @returns The hits and the three kinds of error.
  * @concept edit-distance
  * @example
@@ -85,8 +87,8 @@ export function levenshteinSimilarity<T>(a: Sequence<T>, b: Sequence<T>): number
  * editCounts(['the', 'cat', 'sat'], ['the', 'cat', 'sit', 'down']) // => { hits: 2, substitutions: 1, deletions: 0, insertions: 1 }
  * ```
  */
-export function editCounts<T>(reference: Sequence<T>, hypothesis: Sequence<T>): EditCounts {
-  return dpTable(reference, hypothesis, { kind: 'edit-counts' }).counts as EditCounts
+export function editCounts<T>(reference: Sequence<T>, hypothesis: Sequence<T>, trace: TraceTarget = {}): EditCounts {
+  return dpTable(reference, hypothesis, { ...traceTarget(trace), kind: 'edit-counts' }).counts as EditCounts
 }
 
 /** One step of an alignment: a `hit`, a substitution, a deletion from the reference or an insertion in the hypothesis. */
@@ -104,6 +106,7 @@ export interface EditOperation<T> {
  *
  * @param reference - The reference sequence.
  * @param hypothesis - The hypothesis sequence.
+ * @param trace - A tracer for the alignment table, or the run to record it under.
  * @returns The operations in order.
  * @concept edit-distance
  * @index function The alignment of two sequences as hits, substitutions, deletions, insertions.
@@ -113,10 +116,14 @@ export interface EditOperation<T> {
  * editOperations(['the', 'cat', 'sat'], ['the', 'cat', 'sit', 'down']).map((o) => o.op) // => ['hit', 'hit', 'ins', 'sub']
  * ```
  */
-export function editOperations<T>(reference: Sequence<T>, hypothesis: Sequence<T>): EditOperation<T>[] {
+export function editOperations<T>(
+  reference: Sequence<T>,
+  hypothesis: Sequence<T>,
+  trace: TraceTarget = {},
+): EditOperation<T>[] {
   const r = elements(reference)
   const h = elements(hypothesis)
-  const { path, prefix, suffix } = dpTable(reference, hypothesis, { kind: 'edit-counts' })
+  const { path, prefix, suffix } = dpTable(reference, hypothesis, { ...traceTarget(trace), kind: 'edit-counts' })
   const at = (s: readonly (T | string)[], i: number): T | string => s[i] as T | string
   const hit = (i: number, j: number): EditOperation<T> => ({ op: 'hit', ref: at(r, i), hyp: at(h, j) })
   const out: EditOperation<T>[] = []
@@ -383,6 +390,7 @@ export function lcsTable<T>(a: Sequence<T>, b: Sequence<T>): Int32Array[] {
  *
  * @param a - The first sequence.
  * @param b - The second sequence.
+ * @param trace - A tracer for the table, or the run to record it under.
  * @returns The subsequence (an array; join it for strings).
  * @concept longest-common-subsequence
  * @index function A longest common subsequence.
@@ -392,9 +400,9 @@ export function lcsTable<T>(a: Sequence<T>, b: Sequence<T>): Int32Array[] {
  * longestCommonSubsequence('ABCBDAB', 'BDCABA').join('') // => 'BCBA'
  * ```
  */
-export function longestCommonSubsequence<T>(a: Sequence<T>, b: Sequence<T>): (T | string)[] {
+export function longestCommonSubsequence<T>(a: Sequence<T>, b: Sequence<T>, trace: TraceTarget = {}): (T | string)[] {
   const x = elements(a)
-  return dpTable(a, b, { kind: 'lcs' }).subsequence.map((i) => x[i] as T | string)
+  return dpTable(a, b, { ...traceTarget(trace), kind: 'lcs' }).subsequence.map((i) => x[i] as T | string)
 }
 
 /**

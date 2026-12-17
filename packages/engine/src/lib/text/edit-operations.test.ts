@@ -1,12 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import { bleuScore, chrfScore, rougeL, rougeN } from '../metrics/index.ts'
-import { editCounts, editOperations } from './similarity.ts'
+import { recorder } from '../trace/index.ts'
+import { sellers } from './approximate-search.ts'
+import { editCounts, editOperations, longestCommonSubsequence } from './similarity.ts'
 
 const tally = (ops: readonly { readonly op: string }[]) => ({
   hits: ops.filter((o) => o.op === 'hit').length,
   substitutions: ops.filter((o) => o.op === 'sub').length,
   deletions: ops.filter((o) => o.op === 'del').length,
   insertions: ops.filter((o) => o.op === 'ins').length,
+})
+
+describe('the one-call forms that read a table', () => {
+  it.each([
+    ['editCounts', (o: object) => editCounts('kitten', 'sitting', o)],
+    ['editOperations', (o: object) => editOperations('kitten', 'sitting', o)],
+    ['longestCommonSubsequence', (o: object) => longestCommonSubsequence('kitten', 'sitting', o)],
+    ['sellers', (o: object) => sellers('survey', 'surgery', 2, o)],
+  ])('%s leaves a tape when asked and answers the same', (_name, call) => {
+    const rec = recorder()
+    expect(call({ tracer: rec })).toEqual(call({}))
+    expect(rec.events.map((e) => e.type).filter((t) => t === 'run' || t === 'end')).toEqual(['run', 'end'])
+  })
 })
 
 describe('editOperations', () => {

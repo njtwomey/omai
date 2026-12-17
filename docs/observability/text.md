@@ -39,7 +39,8 @@ Results on finite inputs are unchanged: compared case by case before and after.
 ## 5. Limits
 
 - The unit tests of the source files were not run in this round, only the conformance tests of the area.
-- The similarity measures and `sellers` that read a table through `dpTable` take no tracer.
+- `editCounts`, `editOperations`, `longestCommonSubsequence` and `sellers`, which read a table through `dpTable`, take a
+  tracer as their last argument.
 - `indexCorpus` and the language models count in one pass and have no one-call run of the algorithm.
 
 ## 6. Open, for the owner
