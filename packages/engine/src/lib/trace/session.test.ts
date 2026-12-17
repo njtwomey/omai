@@ -5,6 +5,7 @@ import type { Algorithm } from './algorithm.ts'
 import { seek } from './checkpoint.ts'
 import { derived, event, Log, On, type Subscription, scalar } from './contract.ts'
 import type { RunEvent } from './events.ts'
+import { subRun } from './nesting.ts'
 import { messages, metricSeries } from './query.ts'
 import { exportRun, parseRun } from './replay.ts'
 import { defineMethod, session } from './session.ts'
@@ -264,6 +265,38 @@ describe('sessions', () => {
       fork.advance()
       expect(seek(walk.make({}, key(0)), parseRun(exportRun(fork.run())), 33)).toBe(live.stateAt(33))
     }
+  })
+
+  it('seeks from its own checkpoints, not those of the runs inside its steps', () => {
+    const inner: Algorithm<number> = {
+      name: 'inner',
+      config: {},
+      init: () => 100,
+      step: (s) => s + 1,
+      serialise: (s) => s,
+      deserialise: (j) => j as number,
+    }
+    const outer = defineMethod({
+      name: 'outer',
+      config: dict({}),
+      make: (): Algorithm<number> => ({
+        name: 'outer',
+        config: {},
+        init: () => 0,
+        step: (s, ctx) => {
+          subRun(ctx, inner, { maxSteps: 3 })
+          return s + 1
+        },
+        serialise: (s) => s,
+        deserialise: (j) => j as number,
+      }),
+      contract: {},
+    })
+    const live = session(outer, { steps: 3, mode: 'eager' })
+    expect([0, 1, 2, 3].map(live.stateAt)).toEqual([0, 1, 2, 3])
+    const saved = parseRun(exportRun(live.run()))
+    expect(saved.events.filter((e) => e.type === 'checkpoint' && e.state === 101)).not.toEqual([])
+    expect([0, 1, 2, 3].map((t) => seek(outer.make({}, key(0)), saved, t))).toEqual([0, 1, 2, 3])
   })
 
   it('keeps a window of a path: the latest events stay, checkpoints and seeking are untouched, defaults may keep', () => {

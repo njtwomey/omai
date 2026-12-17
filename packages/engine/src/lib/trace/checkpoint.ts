@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { readerOf } from './_tape.ts'
+import { innerRunIds, latestCheckpoint, readerOf } from './_tape.ts'
 import { type Algorithm, type RunOptions, type RunResult, runAlgorithm } from './algorithm.ts'
 import type { CheckpointEvent, Run, RunEvent, TraceEvent } from './events.ts'
 import { policies, type TracePolicy } from './policy.ts'
@@ -71,7 +71,8 @@ export function resume<S>(
 
 /**
  * Reconstruct the state of a recorded run at any step: start from the nearest earlier checkpoint and re-run the
- * remaining steps with their original keys.
+ * remaining steps with their original keys. A trace that holds inner runs too is sought from the outer run's
+ * checkpoints, when it has any.
  *
  * @param algorithm - The algorithm that produced the run.
  * @param run - The recorded run (with checkpoints).
@@ -98,11 +99,10 @@ export function seek<S>(
   options: Pick<RunOptions, 'seed' | 'key'> = {},
 ): S {
   const view = readerOf(run)
-  let best: CheckpointEvent | undefined
-  if (view !== undefined) best = view.checkpointAtOrBefore(step)
-  else
-    for (const e of run.events)
-      if (e.type === 'checkpoint' && e.step <= step && (best === undefined || e.step > best.step)) best = e
+  const before = (): CheckpointEvent[] =>
+    run.events.filter((e): e is CheckpointEvent => e.type === 'checkpoint' && e.step <= step)
+  const best =
+    view === undefined ? latestCheckpoint(before(), innerRunIds(run.events)) : view.checkpointAtOrBefore(step)
   if (best === undefined) throw new OmaiError('value', `seek: no checkpoint at or before step ${step}`)
   const told = options.key !== undefined || options.seed !== undefined
   const draws = told ? options : recordedDraws(view?.runEvents() ?? run.events, best.runId)

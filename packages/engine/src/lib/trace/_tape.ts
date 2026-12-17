@@ -98,6 +98,23 @@ function pathOf(paths: Map<string, Path>, name: string, columns: boolean): Path 
 const inRun = (e: { readonly runId: string }, runId: string | undefined): boolean =>
   runId === undefined || e.runId === runId
 
+/** The ids of the runs of a trace that run inside another: those whose `run` event names a parent. */
+export function innerRunIds(events: readonly TraceEvent[]): Set<string> {
+  const out = new Set<string>()
+  for (const e of events) if (e.type === 'run' && e.parent !== undefined) out.add(e.runId)
+  return out
+}
+
+/**
+ * What a read that names no run takes: the events of the outer runs when they have any, else all of them (a trace whose
+ * outer run only holds its children, as the chains of a sampler).
+ */
+export function outerFirst<E extends { readonly runId: string }>(events: E[], inner: ReadonlySet<string>): E[] {
+  if (inner.size === 0) return events
+  const outer = events.filter((e) => !inner.has(e.runId))
+  return outer.length > 0 ? outer : events
+}
+
 /** The recorder's tape: see `tape.ts`. */
 export class EventTape implements Tape {
   // The log: events in the order they arrived, `undefined` where one was forgotten.
@@ -483,7 +500,8 @@ export class EventTape implements Tape {
     const end = list.end(this.limit(upto))
     const stepAt = (k: number): number => (log[pos[k] as number] as CheckpointEvent).step
     if (end === list.head) return undefined
-    if (this.checkpointsSorted) {
+    const inner = this.innerAt(upto)
+    if (this.checkpointsSorted && inner.size === 0) {
       let lo = list.head
       let hi = end
       while (lo < hi) {
@@ -502,13 +520,31 @@ export class EventTape implements Tape {
       }
       return log[pos[a] as number] as CheckpointEvent
     }
-    let best: CheckpointEvent | undefined
+    const before: CheckpointEvent[] = []
     for (let k = list.head; k < end; k++) {
       const e = log[pos[k] as number] as CheckpointEvent
-      if (e.step <= step && (best === undefined || e.step > best.step)) best = e
+      if (e.step <= step) before.push(e)
     }
-    return best
+    return latestCheckpoint(before, inner)
   }
+
+  /** The inner runs a view knows of: from the run events it holds, so one made before a child began does not. */
+  private innerAt(upto: number): Set<string> {
+    return innerRunIds(this.collect<RunEvent>(this.runList, upto, undefined))
+  }
+}
+
+/**
+ * The checkpoint with the greatest step among those given (the first on a tie), those of outer runs before any other: a
+ * child's states are not the states of the run it is inside.
+ */
+export function latestCheckpoint(
+  checkpoints: CheckpointEvent[],
+  inner: ReadonlySet<string>,
+): CheckpointEvent | undefined {
+  let best: CheckpointEvent | undefined
+  for (const e of outerFirst(checkpoints, inner)) if (best === undefined || e.step > best.step) best = e
+  return best
 }
 
 /**
