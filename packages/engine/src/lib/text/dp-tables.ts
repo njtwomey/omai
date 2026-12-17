@@ -12,7 +12,6 @@ import {
   type Contract,
   channels,
   defineContract,
-  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
@@ -269,10 +268,11 @@ export function dpAlgorithm<T>(a: Sequence<T>, b: Sequence<T>, options: DpOption
     },
     done: (s) => {
       if (!s.finished) return undefined
-      return divergedIfNotFinite(s.table[n * w + m] ?? 0) ?? 'converged'
+      // A weight of Infinity forbids an operation, and an infinite cost then says no edit sequence exists.
+      return Number.isNaN(s.table[n * w + m] ?? 0) ? 'diverged' : 'converged'
     },
     reason: (_s, _t, status) =>
-      status === 'diverged' ? 'a cost in the table is not finite' : 'the table is filled and read',
+      status === 'diverged' ? 'the cost of the table is not a number' : 'the table is filled and read',
     serialise: (s) => stateToJson(s),
     deserialise: (j: Json) => stateFromJson(j) as DpState,
   }

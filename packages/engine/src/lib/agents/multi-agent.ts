@@ -377,8 +377,9 @@ export function selfPlayAlgorithm<G, S, O, A>(
         opponent: { description: 'pool index of the generation opponent' },
       },
     }),
-    done: (s) => divergedIfNotFinite(s.meanReturn),
-    reason: (_s, _t, status) => (status === 'diverged' ? 'the mean return of a generation is not finite' : undefined),
+    // A game may give -Infinity for a forbidden move or a loss; only a mean that is not a number is a lost generation.
+    done: (s) => (Number.isNaN(s.meanReturn) ? 'diverged' : undefined),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'the mean return of a generation is not a number' : undefined),
     init: (k) => {
       const g = learner.init(foldIn(k, 0))
       return { learner: g, pool: [g], generation: 0, meanReturn: 0, opponent: 0 }

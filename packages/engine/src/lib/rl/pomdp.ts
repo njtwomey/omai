@@ -621,6 +621,12 @@ export function pointBasedValueIterationAlgorithm(
   const lowest = p.gamma < 1 ? Math.min(...p.rewards.map((row) => Math.min(...row))) / (1 - p.gamma) : 0
   const start = options.init ?? [{ values: toFlat(full([p.nStates], lowest)), action: -1 }]
   const values = (alphas: readonly AlphaVector[]): number[] => beliefs.map((b) => beliefValue(alphas, b).value)
+  // An infinite reward (an action that is forbidden, or one that wins outright) makes the changes between the vectors
+  // infinite or undefined, for a while or for good; that is the model speaking. With finite rewards a change that is
+  // not finite means the vectors are lost.
+  const unbounded =
+    p.rewards.some((row) => row.includes(-Infinity) || row.includes(Infinity)) &&
+    !p.rewards.some((row) => row.some(Number.isNaN))
   return {
     name: 'pointBasedValueIteration',
     config: { nStates: p.nStates, nActions: p.nActions, gamma: p.gamma, beliefs: beliefs.length, tol } as Json,
@@ -646,12 +652,19 @@ export function pointBasedValueIterationAlgorithm(
       const delta = Math.max(0, ...values(next).map((v, i) => Math.abs(v - (before[i] ?? 0))))
       return { alphas: next, iteration: s.iteration + 1, delta }
     },
-    done: (s) =>
-      s.iteration === 0 ? undefined : (divergedIfNotFinite(s.delta) ?? (s.delta < tol ? 'converged' : undefined)),
-    reason: (s, _t, status) =>
-      status === 'converged'
+    done: (s) => {
+      if (s.iteration === 0) return undefined
+      if (!unbounded && !Number.isFinite(s.delta)) return 'diverged'
+      if (!(s.delta < tol)) return undefined
+      // Vectors with no entries at all are no value function, however little they move.
+      return s.alphas.every((a) => a.values.length === 0) ? 'diverged' : 'converged'
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'no finite value function was found'
+      return status === 'converged'
         ? toleranceStop('the largest change of a value over the beliefs fell below the tolerance', s.delta, tol)
-        : undefined,
+        : undefined
+    },
     observe: (s) => ({ metrics: { ...(s.iteration === 0 ? {} : { delta: s.delta }), vectors: s.alphas.length } }),
   }
 }

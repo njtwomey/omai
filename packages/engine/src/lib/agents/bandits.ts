@@ -25,7 +25,6 @@ import {
   type Contract,
   channels,
   defineContract,
-  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
@@ -921,10 +920,11 @@ export function banditAlgorithm<G, S, O>(
       return { agent: g, envState, observation, t: s.t + 1, actions: s.actions, rewards: s.rewards, regret: s.regret }
     },
     done: (s) =>
-      (s.t === 0 ? undefined : divergedIfNotFinite(s.rewards[s.t - 1] ?? 0, s.regret[s.t - 1] ?? 0)) ??
+      // A reward of -Infinity (a forbidden arm) is one the agent learns from, and the regret it costs is infinite.
+      (s.t > 0 && Number.isNaN(s.rewards[s.t - 1] ?? 0) ? 'diverged' : undefined) ??
       (options.pulls !== undefined && s.t >= options.pulls ? 'completed' : undefined),
     reason: (_s, _t, status) => {
-      if (status === 'diverged') return 'a reward or the regret is not finite'
+      if (status === 'diverged') return 'a reward is not a number'
       return status === 'completed' && options.pulls !== undefined ? `all ${options.pulls} pulls are made` : undefined
     },
     serialise: (s) => stateToJson(s),

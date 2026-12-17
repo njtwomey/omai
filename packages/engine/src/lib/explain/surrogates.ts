@@ -15,7 +15,6 @@ import {
   type Contract,
   channels,
   defineContract,
-  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
@@ -556,9 +555,10 @@ function anchorsRun(
         done: valid.length > 0 || length >= maxLength,
       }
     },
-    done: (s) => (s.done ? (divergedIfNotFinite(target) ?? 'completed') : undefined),
+    // Outputs are compared for equality, so an infinite score is as good a class as any.
+    done: (s) => (s.done ? (Number.isNaN(target) ? 'diverged' : 'completed') : undefined),
     reason: (s, _t, status) => {
-      if (status === 'diverged') return "the model's output at the point is not finite"
+      if (status === 'diverged') return "the model's output at the point is not a number"
       return s.best === undefined ? 'no rule reached the precision threshold' : 'a rule reached the precision threshold'
     },
     observe: (s) => ({

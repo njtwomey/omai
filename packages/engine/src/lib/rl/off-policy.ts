@@ -7,14 +7,7 @@
 
 import { type Estimate, estimate, type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  channels,
-  divergedIfNotFinite,
-  type RunOptions,
-  runAlgorithm,
-  toleranceStop,
-} from '../trace/index.ts'
+import { type Algorithm, channels, type RunOptions, runAlgorithm, toleranceStop } from '../trace/index.ts'
 import type { Transition } from './agent.ts'
 import type { TabularPolicy } from './mdp.ts'
 
@@ -268,6 +261,14 @@ function empiricalModel(transitions: readonly Transition<number, number>[], nS: 
   return { counts, rewards, next }
 }
 
+// A logged reward of +-Infinity (a forbidding or an unbounded prize) gives its pair an infinite value, whose changes are
+// not numbers, while the others are still evaluated; only a value that is not a number is then lost.
+const unboundedRewards = <O>(transitions: readonly Transition<O, number>[]): boolean =>
+  transitions.some((t) => t.reward === Infinity || t.reward === -Infinity)
+
+const lost = (unbounded: boolean, values: Float64Array | readonly number[], delta: number): boolean =>
+  unbounded ? values.some((v) => Number.isNaN(v)) : !Number.isFinite(delta)
+
 function policyRows(policy: TabularPolicy, nS: number, nA: number): Float64Array {
   const pi = new Float64Array(nS * nA)
   for (let s = 0; s < nS; s++) {
@@ -306,6 +307,7 @@ export function tabularFqeAlgorithm(
   const gamma = options.gamma ?? 0.99
   const tol = options.tol ?? 1e-10
   const model = empiricalModel(transitions, nS, nA)
+  const unbounded = unboundedRewards(transitions)
   const pi = policyRows(policy, nS, nA)
   const valuesOf = (Q: Float64Array): Float64Array => {
     const V = new Float64Array(nS)
@@ -346,8 +348,11 @@ export function tabularFqeAlgorithm(
       }
       return { Q, delta, iteration: s.iteration + 1 }
     },
-    done: (s) =>
-      s.iteration === 0 ? undefined : (divergedIfNotFinite(s.delta) ?? (s.delta < tol ? 'converged' : undefined)),
+    done: (s) => {
+      if (s.iteration === 0) return undefined
+      if (lost(unbounded, s.Q, s.delta)) return 'diverged'
+      return s.delta < tol ? 'converged' : undefined
+    },
     reason: (s, _t, status) =>
       status === 'converged'
         ? toleranceStop('the largest change of an action value fell below the tolerance', s.delta, tol)
@@ -490,6 +495,7 @@ export function fittedQEvaluationAlgorithm<O>(
   const nA = options.nActions
   const gamma = options.gamma ?? 0.99
   const tol = options.tol ?? 1e-8
+  const unbounded = unboundedRewards(transitions)
   const inputs = transitions.map((t) => options.features(t.observation, t.action))
   // Features of every action at every next observation, and the target policy there, computed once.
   const nextInputs = transitions.flatMap((t) =>
@@ -534,8 +540,11 @@ export function fittedQEvaluationAlgorithm<O>(
       for (const [i, q] of current.entries()) delta = Math.max(delta, Math.abs(q - (s.current[i] ?? 0)))
       return { predict, current, delta, iteration: s.iteration + 1 }
     },
-    done: (s) =>
-      s.iteration === 0 ? undefined : (divergedIfNotFinite(s.delta) ?? (s.delta < tol ? 'converged' : undefined)),
+    done: (s) => {
+      if (s.iteration === 0) return undefined
+      if (lost(unbounded, s.current, s.delta)) return 'diverged'
+      return s.delta < tol ? 'converged' : undefined
+    },
     reason: (s, _t, status) =>
       status === 'converged'
         ? toleranceStop('the largest change of a predicted value fell below the tolerance', s.delta, tol)
@@ -575,6 +584,7 @@ export function fittedQIterationAlgorithm<O>(
   const nA = options.nActions
   const gamma = options.gamma ?? 0.99
   const tol = options.tol ?? 1e-8
+  const unbounded = unboundedRewards(transitions)
   const inputs = transitions.map((t) => options.features(t.observation, t.action))
   // Features of every action at every next observation, computed once.
   const nextInputs = transitions.flatMap((t) =>
@@ -607,8 +617,11 @@ export function fittedQIterationAlgorithm<O>(
       for (const [i, q] of current.entries()) delta = Math.max(delta, Math.abs(q - (s.current[i] ?? 0)))
       return { predict, current, delta, iteration: s.iteration + 1 }
     },
-    done: (s) =>
-      s.iteration === 0 ? undefined : (divergedIfNotFinite(s.delta) ?? (s.delta < tol ? 'converged' : undefined)),
+    done: (s) => {
+      if (s.iteration === 0) return undefined
+      if (lost(unbounded, s.current, s.delta)) return 'diverged'
+      return s.delta < tol ? 'converged' : undefined
+    },
     reason: (s, _t, status) =>
       status === 'converged'
         ? toleranceStop('the largest change of a predicted value fell below the tolerance', s.delta, tol)

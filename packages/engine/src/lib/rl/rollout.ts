@@ -8,7 +8,7 @@ import { type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { Scene } from '../scene/index.ts'
 import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
-import { divergedReturn, emptyHead, headOf, pushHead, withHeads } from './_history.ts'
+import { emptyHead, headOf, pushHead, withHeads } from './_history.ts'
 import type { Policy } from './agent.ts'
 import { type Env, resetAfter } from './env.ts'
 
@@ -97,9 +97,14 @@ export function rolloutAlgorithm<S, O, A>(
         lengths: pushHead(heads.lengths, s.t + 1),
       })
     },
-    done: (s) => divergedReturn(s) ?? (s.episode >= episodes ? 'completed' : undefined),
+    // The episodes are independent, so one that is lost does not end the others: they are judged once all are done.
+    done: (s) => {
+      if (s.episode < episodes) return undefined
+      const { journal, count } = headOf<number>(s, 'returns')
+      return journal.prefix(count).some(Number.isNaN) ? 'diverged' : 'completed'
+    },
     reason: (s, _t, status) => {
-      if (status === 'diverged') return 'a return is not finite'
+      if (status === 'diverged') return 'a return is not a number'
       return s.episode >= episodes ? `all ${episodes} episodes are done` : undefined
     },
     observe: (s) => ({ metrics: { return: s.episodeReturn }, frame: env.render(s.envState) as unknown as Json }),

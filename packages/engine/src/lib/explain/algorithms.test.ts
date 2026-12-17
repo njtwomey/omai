@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { defineEstimator, rowsOf } from '../learn/index.ts'
+import { defineEstimator, type Fitted, type LearnData, rowsOf } from '../learn/index.ts'
 import { key } from '../random/index.ts'
-import { full, item, matmul, mean, sigmoid, tensor, type Value } from '../tensor/index.ts'
+import {
+  asTensor,
+  full,
+  item,
+  matmul,
+  mean,
+  sigmoid,
+  type Tensor,
+  type TensorLike,
+  tensor,
+  toFlat,
+  type Value,
+} from '../tensor/index.ts'
 import { type Algorithm, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import {
   anchors,
@@ -44,6 +56,58 @@ function resumed<S>(alg: Algorithm<S>, cut: number, maxSteps = 5000): { whole: S
   const rest = runAlgorithm(alg, { maxSteps: maxSteps - cut, start: { state: stored, step: cut, serialised: true } })
   return { whole: whole.state, rest: rest.state, steps: [whole.steps, rest.steps] }
 }
+
+describe('a model or a scorer that answers with an infinity', () => {
+  const INF = Number.POSITIVE_INFINITY
+  const rows = [
+    [0, 0],
+    [0.2, 0.1],
+    [0.4, 0.4],
+    [0.6, 0.5],
+    [0.8, 0.9],
+    [1, 1],
+    [0.9, 0.7],
+    [0.3, 0.2],
+  ]
+  const firstColumn = (x: TensorLike): number[] => {
+    const t = asTensor(x)
+    return Array.from(toFlat(t)).filter((_, i) => i % (t.shape[1] ?? 1) === 0)
+  }
+  const logit = (x: Tensor): Tensor => tensor(firstColumn(x).map((v) => (v > 0.5 ? INF : -INF)))
+  const always = (value: number) => (x: Tensor) => full([x.shape[0] ?? 0], value)
+  const accept = (p: number): boolean => p > 0
+  const status = <S>(alg: Algorithm<S>): string => runAlgorithm(alg, { maxSteps: 2000 }).status
+
+  it('completes: the infinity is a value', () => {
+    const one = samplingShapleyAlgorithm(logit, [1], [[0]], { nPermutations: 4 })
+    expect(status(one)).toBe('completed')
+    expect(status(anchorsAlgorithm(logit, [0.9, 0.9], rows, { maxSamples: 500 }))).toBe('completed')
+    expect(status(faceCounterfactualAlgorithm(always(-INF), [0, 0], rows, { accept }))).toBe('completed')
+    expect(status(growingSpheresAlgorithm(always(-INF), [0, 0], { accept, maxLayers: 2 }))).toBe('completed')
+    const first = {
+      estimator: 'first',
+      kind: 'regressor' as const,
+      params: {},
+      predict: (x: TensorLike) => tensor(firstColumn(x)),
+    }
+    const exact = {
+      name: 'exact',
+      response: 'predict' as const,
+      score: (f: Fitted, d: LearnData): number =>
+        String(toFlat(asTensor(f.predict?.(d.x) ?? 0))) === String(toFlat(asTensor(d.y ?? 0))) ? 0 : -INF,
+    }
+    const data = { x: [[1], [2], [3]], y: [1, 2, 3] }
+    const importance = permutationImportanceAlgorithm(first, data, { scoring: exact, permutations: [[2, 1, 0]] })
+    expect(status(importance)).toBe('completed')
+  })
+
+  it('ends diverged on an output that is not a number', () => {
+    expect(status(anchorsAlgorithm(always(Number.NaN), [0.9, 0.9], rows, { maxSamples: 500 }))).toBe('diverged')
+    expect(status(faceCounterfactualAlgorithm(always(Number.NaN), [0, 0], rows, { accept }))).toBe('diverged')
+    expect(status(growingSpheresAlgorithm(always(Number.NaN), [0, 0], { accept, maxLayers: 2 }))).toBe('diverged')
+    expect(status(samplingShapleyAlgorithm(always(Number.NaN), [1], [[0]], { nPermutations: 4 }))).toBe('diverged')
+  })
+})
 
 describe('diverseCounterfactualsAlgorithm', () => {
   const proba = (v: Value): Value => sigmoid(matmul(v, [[2], [2]]))

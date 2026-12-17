@@ -88,6 +88,8 @@ export interface DaggerState<A> {
   readonly agreement: number
   /** Mean return of the episodes collected in the last iteration. */
   readonly episodeReturn: number
+  /** A reward of some collected step was not a number. */
+  readonly lost?: boolean
 }
 
 /**
@@ -155,6 +157,7 @@ export function daggerAlgorithm<S, A extends PolicyAction>(
       const b = s.beta
       const collected: Demonstration<A>[] = []
       const returns: number[] = []
+      let nan = false
       let previous: S | undefined
       for (let e = 0; e < episodes; e++) {
         const ek = foldIn(ctx.key, e)
@@ -169,6 +172,7 @@ export function daggerAlgorithm<S, A extends PolicyAction>(
           const useExpert = (uniform(foldIn(tk, 1), []).data[0] ?? 0) < b
           const action = useExpert ? label : (net.predict(s.params, obs) as A)
           const step = env.step(state, action, foldIn(tk, 2))
+          nan ||= Number.isNaN(step.reward)
           ret += step.reward
           state = step.state
           obs = step.observation
@@ -203,11 +207,14 @@ export function daggerAlgorithm<S, A extends PolicyAction>(
         gradientNorm,
         agreement: net.agreement(params, dataset),
         episodeReturn: meanOf(returns),
+        ...(nan || s.lost === true ? { lost: true } : {}),
       }
     },
-    done: (s) => divergedIfNotFinite(s.loss, s.gradientNorm, s.episodeReturn),
+    // The learner is fitted to the expert's actions, not to the returns, which may be infinite in a task that
+    // penalises a failure or pays a success without bound, so that their mean need not be a number.
+    done: (s) => divergedIfNotFinite(s.loss, s.gradientNorm) ?? (s.lost === true ? 'diverged' : undefined),
     reason: (_s, _t, status) =>
-      status === 'diverged' ? 'the loss, its gradient norm or a return is not finite' : undefined,
+      status === 'diverged' ? 'the loss or its gradient norm is not finite, or a reward is not a number' : undefined,
     // Before the first iteration nothing has been collected or trained.
     observe: (s) => ({
       metrics:

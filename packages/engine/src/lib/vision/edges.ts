@@ -336,7 +336,8 @@ export function houghPeaksAlgorithm(
   const dist = options.minDistance ?? 9
   const ang = options.minAngle ?? 10
   const limit = options.numPeaks ?? Number.POSITIVE_INFINITY
-  const lost = divergedIfNotFinite(acc0) !== undefined
+  // A cell of -Infinity is one masked out of the search; only a cell that is not a number is a lost one.
+  const lost = acc0.some(Number.isNaN)
   return {
     name: 'vision/hough-peaks',
     config: { threshold, minDistance: dist, minAngle: ang, numPeaks: Number.isFinite(limit) ? limit : null },

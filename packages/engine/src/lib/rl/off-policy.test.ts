@@ -149,6 +149,37 @@ function logged(env: Env<number, number, number>, steps: number, seed: number): 
   return out
 }
 
+describe('fitted Q with a logged reward of -Infinity', () => {
+  const step = (observation: number, action: number, reward: number, nextObservation: number, terminated: boolean) => ({
+    observation,
+    action,
+    reward,
+    nextObservation,
+    terminated,
+    truncated: false,
+  })
+  const data = (bad: number) => [step(0, 0, 1, 1, false), step(1, 0, 1, 1, true), step(0, 1, bad, 0, true)]
+  const policy = [
+    [1, 0],
+    [1, 0],
+  ]
+
+  it('goes on to the values of the other pairs, which the forbidden one does not touch', () => {
+    const run = runAlgorithm(tabularFqeAlgorithm(data(Number.NEGATIVE_INFINITY), policy, { nStates: 2, nActions: 2 }), {
+      maxSteps: 50,
+    })
+    expect([run.status, run.steps]).toEqual(['completed', 50])
+    expect(Array.from(run.state.Q)).toEqual([1.99, Number.NEGATIVE_INFINITY, 1, 0])
+  })
+
+  it('ends diverged on a reward that is not a number', () => {
+    const run = runAlgorithm(tabularFqeAlgorithm(data(Number.NaN), policy, { nStates: 2, nActions: 2 }), {
+      maxSteps: 50,
+    })
+    expect(run.status).toBe('diverged')
+  })
+})
+
 describe('fitted Q evaluation', () => {
   it('tabular FQE on a deterministic maze equals exact policy evaluation', () => {
     const maze = makeGridWorld({ map: DYNA_MAZE, slip: 0, stepReward: -0.1, goalReward: 1 })
