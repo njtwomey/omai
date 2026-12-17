@@ -2581,6 +2581,8 @@ jellyfish, Biopython, pyphen
 - `stopwords.ts`: stop-word lists (scikit-learn's, gensim's) and removal.
 - `hashing.ts`: MurmurHash3 (scikit-learn's), FNV-1a (with fastText's sign-extended variant), UTF-8 bytes.
 - `vocabulary.ts`: `Vocabulary`, building (minimum count, maximum size, specials, ordering), encoding and decoding.
+- `word-shape.ts`: what a word looks like, for tagging words never seen: `wordShape`, `wordClass` (number,
+  punctuation, capital, English ending) and `wordAttributes` (word, endings, shape and neighbours at a position).
 - `subword/bpe.ts`: BPE training (character and byte level, traced merges), encoding with dropout, the GPT-2 byte
   alphabet.
 - `subword/wordpiece.ts`: WordPiece training and greedy longest-match encoding (`wordPieceAlgorithm`, one piece per step);
@@ -3462,6 +3464,12 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
   `stateFeatures` / `transitionFeatures` as dictionaries, `scoreSequence`, `logLikelihood`, `topFeatures`, `templateWeights`, a
   `decoder` hook and JSON params. It has the shape of the estimator protocol over its own data type (`crfData`), because the
   protocol is tensors-only. `graphCrfEstimator` does the same for trees, grids, skip chains and any graph.
+- `structured/word-tagging.ts`: tagging words with the sequence models: `taggingData` (a sequence-labelling dataset as
+  `CrfData`) and `wordExtractor` (the attributes of `text/word-shape.ts` as a CRF feature extractor).
+- `structured/hmm-tagger.ts`: `hmmTagger`, the supervised hidden Markov model tagger by counting with add-alpha
+  smoothing (nltk's trainer with a Lidstone estimator), unknown words read by their class or by the smoothing alone,
+  Viterbi and marginals; `transitions: false` is the most-frequent-tag baseline. Channels: the initial and transition
+  tables and tag counts at the fit; emissions, marginals, sentence log-likelihood and new words at a query.
 - `structured/decoding.ts`: `allowedTransitions(labels, scheme)` (BIO, IOB2, IOB1, BIOES, BILOU, BMES as AllenNLP),
   `crfDecodeConstrained`, `crfNBest`, `crfPosteriorDecode` (maximum expected accuracy under constraints) and `crfSample`.
 - `models/plates.ts`: plate notation and template models, grounding against plate elements and relations, grounded
@@ -9087,6 +9095,8 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   Poisson factorisation), Zipfian catalogues (`zipfianCatalogue`), a small MovieLens (`movielensSmall`, remote).
 - `click-sessions.ts`: `dbnClickLogs`, click sessions from a dynamic Bayesian network with each item's attractiveness
   and satisfaction and the continuation probability as truth.
+- `tagged-english.ts`: `taggedEnglish`, 210 short English sentences written and tagged by hand (universal parts of
+  speech or BIO names, 170 to learn from and 40 held out; payload in `_data/tagged-english.data.ts`).
 - `corpus.ts`: toy and topic corpora with true topics (`naiveBayesCorpus`, `topicCorpus` with Dirichlet or bars
   topics), drifting topics (`driftingTopics`), worked-example corpora (`workedExampleCorpus`: Deerwester's LSA
   titles, the IR book's Caesar passages), `nurseryRhymes`, Tiny Shakespeare (`tinyShakespeare`, remote), near-duplicate

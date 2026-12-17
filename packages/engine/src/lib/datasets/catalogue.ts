@@ -142,6 +142,7 @@ import {
   sortTask,
 } from './sequence-tasks.ts'
 import { shapeletSeries } from './shapelet-series.ts'
+import { taggedEnglish } from './tagged-english.ts'
 import {
   airPassengers,
   arma,
@@ -775,6 +776,16 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     size: 3984,
     licence: 'Public domain (by grant of the author)',
     source: 'Moby Hyphenator II, Grady Ward (Project Gutenberg eBook 3204)',
+  }),
+  vendoredEntry('taggedEnglish', taggedEnglish, {
+    title: 'Tagged English sentences',
+    description:
+      'Short English sentences written by hand with a part of speech for every word and the names of people, places and organisations, with a held-out part.',
+    kind: 'sequence-labelling',
+    modality: 'text',
+    size: 210,
+    licence: 'MIT (with the library)',
+    source: 'omai (written by hand)',
   }),
   vendoredEntry('deerwester', () => workedExampleCorpus('deerwester'), {
     title: 'Deerwester memo titles',

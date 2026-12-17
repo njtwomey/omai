@@ -402,6 +402,22 @@ export const cases: readonly ObservableCase[] = [
     { plain: 'a direct estimator: it has fit, no method or session' },
   ),
 
+  estimatorCase(
+    'hmmTagger',
+    () => pgm.hmmTagger(),
+    pgm.crfData(
+      words.map((w) => w.x.map((features) => Object.keys(features).join(' '))),
+      words.map((w) => w.y),
+    ),
+    {
+      plain: 'counting in one pass: it has fit, no method or session',
+      skip: {
+        'R4.end':
+          'a count in one call: the one-call base writes its channels to fitted.run, nothing to the tracer (O-F04)',
+      },
+    },
+  ),
+
   pathCase('eliminationOrder', (tracer, policy) =>
     pgm.eliminationOrder(square(), corners, 'minFill', {}, { tracer, policy }),
   ),

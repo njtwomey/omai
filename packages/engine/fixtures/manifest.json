@@ -3929,6 +3929,14 @@
       "cases": 8
     },
     {
+      "fixture": "pgm/structured/hmm_tagger.json",
+      "source": "oracle/cases/pgm/structured/hmm_tagger.py",
+      "reference": {
+        "nltk": "3.10.4"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "pgm/structured/neural_crf.json",
       "source": "oracle/cases/pgm/structured/neural_crf.py",
       "reference": {
