@@ -9,6 +9,7 @@
 import { optimisers, schedules } from '../../../optim/index.ts'
 import { foldIn } from '../../../random/index.ts'
 import { choice, completeOption, dict, int, real } from '../../../space/index.ts'
+import type { Algorithm } from '../../../trace/index.ts'
 import {
   type ChannelTable,
   type Config,
@@ -153,7 +154,8 @@ export function svgdMethod(
       const optimiser = optimisers.make(completeOption(optimisers, config['optimiser']))(
         schedules.make(completeOption(schedules, config['schedule']))(num(config, 'learningRate')),
       )
-      const alg = restorable(
+      // The engine writes its own names beside the method’s paths: the method takes it with its names left open.
+      const alg: Algorithm<SvgdState> = restorable(
         svgdProgramAlgorithm(program, {
           particles: num(config, 'particles'),
           kernel: pick(config, 'kernel') as SvgdKernel,

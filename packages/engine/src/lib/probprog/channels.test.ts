@@ -9,6 +9,11 @@ import { gibbsRunChannels } from './engines/gibbs.ts'
 import { inferDiscreteChannels, mcmcRunChannels } from './engines/nuts.ts'
 import { particleFilterRunChannels } from './engines/smc.ts'
 import * as pp from './index.ts'
+import { boostedRunChannels } from './variational/engines/boosted.ts'
+import { mixtureChannels } from './variational/engines/collapsed.ts'
+import { pathfinderRunChannels } from './variational/engines/pathfinder.ts'
+import { svgdProgramChannels } from './variational/engines/svgd.ts'
+import { conjugateNaturalGradientChannels } from './variational/engines/svi-natural.ts'
 
 const unit = () => {
   pp.sample('x', normal(0, 1))
@@ -46,6 +51,9 @@ const switched = (first: number) => () => {
   pp.observe('y', normal(add(mu, mul(c, 3)), 1), first)
 }
 const chains = { key: key(0), numChains: 2, numWarmup: 20, numDraws: 3 }
+const sound = mean(0.3)
+const mixtureModel = { components: 2, alpha: 1, emission: { kind: 'gaussian' as const, sd: 1 } }
+const points = (first: number) => ({ x: [first, -1.8, 2, 2.1] })
 
 describeAlgorithmChannels([
   algorithmRow(
@@ -65,4 +73,14 @@ describeAlgorithmChannels([
     particleFilterRunChannels,
     30,
   ),
+  algorithmRow(() => pp.boostedAlgorithm(sound, { components: 2, inner: 5, elboDraws: 20 }), boostedRunChannels, 3),
+  algorithmRow(() => pp.meanFieldMixtureAlgorithm(mixtureModel, points(-2)), mixtureChannels, 30),
+  algorithmRow(() => pp.collapsedMixtureAlgorithm(mixtureModel, points(-2)), mixtureChannels, 30),
+  algorithmRow(
+    () => pp.pathfinderAlgorithm(sound, undefined, { elboDraws: 5, numDraws: 30 }),
+    pathfinderRunChannels,
+    60,
+  ),
+  algorithmRow(() => pp.svgdProgramAlgorithm(sound, { particles: 4 }), svgdProgramChannels, 4),
+  algorithmRow(() => pp.conjugateNaturalGradientAlgorithm(sound, undefined), conjugateNaturalGradientChannels, 4),
 ])

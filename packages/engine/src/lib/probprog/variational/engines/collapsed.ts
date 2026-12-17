@@ -57,7 +57,16 @@ import {
   where,
   zeros,
 } from '../../../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  toleranceStop,
+} from '../../../trace/index.ts'
 
 /** A categorical emission: every component is a distribution over `vocabulary` words with a Dirichlet prior `beta` (a number, a vector shared by the components or a components-by-words matrix). */
 export interface CategoricalEmission {
@@ -477,6 +486,26 @@ const startOf = (p: Problem, key: Key, o: MixtureOptions): Value => {
 
 const logNormalised = (logw: Value): Value => softmax(logw, 1) as Value
 
+/** What {@link meanFieldMixtureAlgorithm} and {@link collapsedMixtureAlgorithm} write. */
+export interface MixtureChannels {
+  readonly bound: RealSteps
+  readonly change: RealSteps
+}
+
+/**
+ * The channels of {@link meanFieldMixtureAlgorithm} and {@link collapsedMixtureAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mixtureChannels } from 'omai-engine/probprog/variational/engines'
+ * Object.keys(mixtureChannels) // => ['bound', 'change']
+ * ```
+ */
+export const mixtureChannels: ChannelTable<MixtureChannels> = {
+  bound: stepChannels.real('the lower bound the algorithm ascends, at the label probabilities', 'higher'),
+  change: stepChannels.real('the largest change of a label probability over the last step', 'lower'),
+}
+
 function mixtureAlgorithm(
   name: string,
   model: DirichletMixture,
@@ -496,12 +525,12 @@ function mixtureAlgorithm(
     schema: channels({
       metrics: {
         bound: {
-          description: 'the lower bound the algorithm ascends, at the label probabilities',
+          description: mixtureChannels.bound.description,
           direction: 'higher',
           quantity: 'objective',
         },
         change: {
-          description: 'the largest change of a label probability over the last step',
+          description: mixtureChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
@@ -590,7 +619,7 @@ export function meanFieldMixtureAlgorithm(
   model: DirichletMixture,
   data: MixtureData,
   options: MixtureOptions = {},
-): Algorithm<MixtureState> {
+): Algorithm<MixtureState, keyof MixtureChannels> {
   return mixtureAlgorithm(
     'mean-field-mixture',
     model,
@@ -672,7 +701,7 @@ export function collapsedMixtureAlgorithm(
   model: DirichletMixture,
   data: MixtureData,
   options: MixtureOptions & { readonly collapse?: 'weights' | 'all' } = {},
-): Algorithm<MixtureState> {
+): Algorithm<MixtureState, keyof MixtureChannels> {
   const collapse = options.collapse ?? 'all'
   return mixtureAlgorithm(
     `collapsed-mixture-${collapse}`,

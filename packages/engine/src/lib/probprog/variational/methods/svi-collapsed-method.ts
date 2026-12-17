@@ -329,7 +329,8 @@ export function collapsedSviMethod(
     make: (config, key) => {
       ensure()
       const r = found()
-      const inner = collapsedMixtureAlgorithm(r.model, r.data, {
+      // The engine writes its own names beside the method’s paths: the method takes it with its names left open.
+      const inner: Algorithm<MixtureState> = collapsedMixtureAlgorithm(r.model, r.data, {
         collapse: config['collapse'] === 'weights' ? 'weights' : 'all',
         start: config['start'] === 'uniform' ? 'uniform' : 'random',
         damping: typeof config['damping'] === 'number' ? config['damping'] : 0.3,

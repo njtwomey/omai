@@ -8,6 +8,7 @@
 import { foldIn } from '../../../random/index.ts'
 import { choice, dict, int, real } from '../../../space/index.ts'
 import { toFlat } from '../../../tensor/index.ts'
+import type { Algorithm } from '../../../trace/index.ts'
 import {
   type ChannelTable,
   type Config,
@@ -167,7 +168,8 @@ export function boostedSviMethod(
         }),
       }),
     make: (config, key) => {
-      const alg = restorable(
+      // The engine writes its own names beside the method’s paths: the method takes it with its names left open.
+      const alg: Algorithm<BoostedState> = restorable(
         boostedAlgorithm(program, {
           components: num(config, 'components'),
           stepSchedule: pick(config, 'stepSchedule') as BoostStepSchedule,

@@ -38,7 +38,17 @@ import {
   type Value,
   where,
 } from '../../../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  toleranceStop,
+} from '../../../trace/index.ts'
 import { unexpanded } from '../../_expand.ts'
 import { analyse, type ProgramAnalysis } from '../../analysis.ts'
 import { logJoint } from '../../density.ts'
@@ -108,6 +118,28 @@ interface ConjugateParts {
 
 const stackedNatural = (d: Distribution): readonly Value[] => exponentialFamily(unexpanded(d)).natural
 
+/** What {@link conjugateNaturalGradientAlgorithm} writes. */
+export interface ConjugateNaturalGradientChannels {
+  readonly elbo: RealSteps
+  readonly naturalGradNorm: RealSteps
+  readonly rate: RealSteps
+}
+
+/**
+ * The channels of {@link conjugateNaturalGradientAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { conjugateNaturalGradientChannels } from 'omai-engine/probprog/variational/engines'
+ * Object.keys(conjugateNaturalGradientChannels) // => ['elbo', 'naturalGradNorm', 'rate']
+ * ```
+ */
+export const conjugateNaturalGradientChannels: ChannelTable<ConjugateNaturalGradientChannels> = {
+  elbo: stepChannels.real('Monte Carlo estimate of the evidence lower bound', 'higher'),
+  naturalGradNorm: stepChannels.real('length of the natural gradient: the gap to the minibatch target', 'lower'),
+  rate: stepChannels.real('the step size of the natural-gradient step'),
+}
+
 /**
  * Natural-gradient SVI on a conjugate-exponential program (Hoffman, Blei, Wang and Paisley 2013): each latent site is a
  * conjugate prior of its observations, its guide is that prior's family in natural parameters, and a step moves them
@@ -137,7 +169,7 @@ export function conjugateNaturalGradientAlgorithm<D = void>(
   model: Model<D>,
   data: D,
   options: ConjugateNaturalOptions = {},
-): Algorithm<ConjugateNaturalState> {
+): Algorithm<ConjugateNaturalState, keyof ConjugateNaturalGradientChannels> {
   const tol = options.tol ?? 0
   const draws = options.elboDraws ?? 8
   let parts: ConjugateParts | undefined
@@ -188,16 +220,16 @@ export function conjugateNaturalGradientAlgorithm<D = void>(
     schema: channels({
       metrics: {
         elbo: {
-          description: 'Monte Carlo estimate of the evidence lower bound',
+          description: conjugateNaturalGradientChannels.elbo.description,
           direction: 'higher',
           quantity: 'objective',
         },
         naturalGradNorm: {
-          description: 'length of the natural gradient: the gap to the minibatch target',
+          description: conjugateNaturalGradientChannels.naturalGradNorm.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
-        rate: { description: 'the step size of the natural-gradient step', quantity: 'step' },
+        rate: { description: conjugateNaturalGradientChannels.rate.description, quantity: 'step' },
       },
     }),
     init: (key) => {
@@ -245,7 +277,7 @@ export function conjugateNaturalGradientAlgorithm<D = void>(
       status === 'converged'
         ? toleranceStop('the length of the natural gradient fell to the tolerance', s.naturalGradNorm, tol)
         : 'the natural gradient is not finite',
-    observe: (s) => ({
+    observe: (s): ObservationOf<ConjugateNaturalGradientChannels> => ({
       metrics: Number.isNaN(s.rate) ? {} : { elbo: s.elbo, naturalGradNorm: s.naturalGradNorm, rate: s.rate },
     }),
   }
