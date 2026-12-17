@@ -5,25 +5,42 @@
 
 import { OmaiError } from '../base/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import {
+  asTensor,
+  concat,
+  diag,
+  eye,
+  full,
+  mul,
+  neg,
+  ones,
+  slice,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  toArray,
+  transpose,
+  where,
+  zeros,
+} from '../tensor/index.ts'
 
-const square = (r: readonly (readonly number[])[], who: string): number => {
-  const k = r.length
-  if (k < 2 || r.some((row) => row.length !== k)) throw new OmaiError('shape', `${who}: r must be k x k, k >= 2`)
-  return k
+/** The pairwise probabilities as a square matrix. */
+function square(r: TensorLike, who: string): { readonly m: Tensor; readonly k: number } {
+  const m = asTensor(r, 'float64') as Tensor
+  const [k = 0] = m.shape
+  if (m.shape.length !== 2 || m.shape[1] !== k || k < 2) throw new OmaiError('shape', `${who}: r must be k x k, k >= 2`)
+  return { m, k }
 }
 
 /** The matrix Q of the second method: `p' Q p` is the sum of the squared disagreements. */
-function disagreement(r: readonly (readonly number[])[], k: number): number[][] {
-  const at = (i: number, j: number): number => r[i]?.[j] ?? 0
-  return Array.from({ length: k }, (_, t) =>
-    Array.from({ length: k }, (_, j) => {
-      if (j !== t) return -at(j, t) * at(t, j)
-      let diag = 0
-      for (let s = 0; s < k; s++) if (s !== t) diag += at(s, t) * at(s, t)
-      return diag
-    }),
-  )
+function disagreement(r: Tensor, k: number): Tensor {
+  const flipped = transpose(r)
+  const others = sub(1, eye(k))
+  // Off the diagonal -r_jt r_tj; on it the sum of r_st squared over the other classes s.
+  const off = neg(mul(flipped, r))
+  const diagonalSum = sum(mul(others, mul(flipped, flipped)), 1)
+  return where(eye(k), diag(diagonalSum), off) as Tensor
 }
 
 /**
@@ -47,23 +64,19 @@ function disagreement(r: readonly (readonly number[])[], k: number): number[][] 
  * p.map((v) => Math.round(v * 1000) / 1000) // => [0.733, 0.175, 0.092]
  * ```
  */
-export function pairwiseCoupling(
-  r: readonly (readonly number[])[],
-  options: { readonly exact?: boolean } = {},
-): number[] {
-  const k = square(r, 'pairwiseCoupling')
-  const Q = disagreement(r, k)
-  const q = (a: number, b: number): number => Q[a]?.[b] ?? 0
+export function pairwiseCoupling(r: TensorLike, options: { readonly exact?: boolean } = {}): number[] {
+  const { m, k } = square(r, 'pairwiseCoupling')
+  const Q = disagreement(m, k)
   if (options.exact === true) {
     // Q p + b 1 = 0 and 1' p = 1.
-    const system = Array.from({ length: k + 1 }, (_, i) =>
-      Array.from({ length: k + 1 }, (_, j) => (i < k && j < k ? q(i, j) : i === j ? 0 : 1)),
-    )
-    const rhs = Array.from({ length: k + 1 }, (_, i) => (i === k ? 1 : 0))
-    return Array.from(toFlat(solve(system, rhs))).slice(0, k)
+    const system = concat([concat([Q, ones([k, 1])], 1), concat([ones([1, k]), zeros([1, 1])], 1)], 0)
+    const rhs = concat([zeros([k]), ones([1])], 0)
+    return toArray(slice(solve(system, rhs), [0], [k])) as number[]
   }
-  const p = new Array<number>(k).fill(1 / k)
-  const Qp = new Array<number>(k).fill(0)
+  const rows = toArray(Q) as number[][]
+  const q = (a: number, b: number): number => rows[a]?.[b] ?? 0
+  const p = toArray(full([k], 1 / k)) as number[]
+  const Qp = toArray(zeros([k])) as number[]
   const eps = 0.005 / k
   let pQp = 0
   for (let iter = 0; iter < Math.max(100, k); iter++) {
@@ -92,7 +105,7 @@ export function pairwiseCoupling(
 /** Options of {@link hastieTibshiraniCoupling}. */
 export interface BradleyTerryOptions {
   /** The number of rows each pair was judged on, `[k, k]` (default all equal). */
-  readonly counts?: readonly (readonly number[])[]
+  readonly counts?: TensorLike
   /** The largest change of a probability that ends the iteration (default 1e-12). */
   readonly tol?: number
   readonly maxIter?: number
@@ -117,13 +130,12 @@ export interface BradleyTerryOptions {
  * hastieTibshiraniCoupling(r).map((v) => Math.round(v * 1000) / 1000) // => [0.358, 0.338, 0.23, 0.075]
  * ```
  */
-export function hastieTibshiraniCoupling(
-  r: readonly (readonly number[])[],
-  options: BradleyTerryOptions = {},
-): number[] {
-  const k = square(r, 'hastieTibshiraniCoupling')
-  const count = (i: number, j: number): number => (options.counts === undefined ? 1 : (options.counts[i]?.[j] ?? 0))
-  let p = new Array<number>(k).fill(1 / k)
+export function hastieTibshiraniCoupling(r: TensorLike, options: BradleyTerryOptions = {}): number[] {
+  const { m, k } = square(r, 'hastieTibshiraniCoupling')
+  const rows = toArray(m) as number[][]
+  const counts = options.counts === undefined ? undefined : (toArray(asTensor(options.counts)) as number[][])
+  const count = (i: number, j: number): number => (counts === undefined ? 1 : (counts[i]?.[j] ?? 0))
+  let p = toArray(full([k], 1 / k)) as number[]
   for (let iter = 0; iter < (options.maxIter ?? 10_000); iter++) {
     const next = [...p]
     for (let i = 0; i < k; i++) {
@@ -131,7 +143,7 @@ export function hastieTibshiraniCoupling(
       let expected = 0
       for (let j = 0; j < k; j++) {
         if (j === i) continue
-        observed += count(i, j) * (r[i]?.[j] ?? 0)
+        observed += count(i, j) * (rows[i]?.[j] ?? 0)
         expected += (count(i, j) * (next[i] ?? 0)) / ((next[i] ?? 0) + (next[j] ?? 0))
       }
       if (expected > 0) next[i] = ((next[i] ?? 0) * observed) / expected
