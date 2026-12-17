@@ -8,6 +8,7 @@
 
 import { xy } from '../lib/data/index.ts'
 import { normal as gaussian } from '../lib/dists/index.ts'
+import { adjacencyMatrix, barbellGraph } from '../lib/graph/index.ts'
 import * as Learn from '../lib/learn/index.ts'
 import * as Sel from '../lib/learn/model-selection/index.ts'
 import * as Pre from '../lib/learn/preprocessing/index.ts'
@@ -133,6 +134,8 @@ const byRounds = {
   'R3.stop': 'a set number of rounds or tasks: nothing is tested',
   'R3.objective': 'each round or task trains on its own loss: nothing is minimised over the run as a whole',
 }
+/** Two cliques of four nodes joined by one edge, as an adjacency matrix. */
+const joined = adjacencyMatrix(barbellGraph(4, 0), { weighted: false })
 const regressionOne = { x: xReg1, y: yReg }
 const multiLabel = { x: xBin, y: yLabels }
 const multiLabel3 = { x: xBin, y: yLabels3 }
@@ -570,6 +573,12 @@ export const cases: readonly ObservableCase[] = [
     () => Learn.vectorQuantisedAutoencoder({ codes: 4, slots: 2, codeWidth: 2, hidden: [4], epochs: 6 }),
     regression,
     { steps: 6 },
+  ),
+  estimatorCase(
+    'gcnClassifier',
+    () => Learn.gcnClassifier({ hidden: 3, steps: 4 }),
+    { x: joined, y: [0, -1, -1, -1, -1, -1, -1, 1] },
+    { steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
   ),
   solverCase('federatedAveragingAlgorithm', () => Learn.federatedAveragingAlgorithm(federatedProblem()), {
     steps: 3,

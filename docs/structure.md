@@ -4834,6 +4834,9 @@ modAL for active learning, diffprivlib and opacus for privacy
   `vectorQuantisedAutoencoder` (a codebook among the parameters, straight-through quantiser) on the trainer base;
   `anomalyScore` is the error of rebuilding a row. Collapse is watched through `vae/klPerUnit`, `vae/activeUnits`,
   `vq/usage` and `vq/perplexity`. What they share with `autoencoder.ts` is in `_autoencoding.ts`.
+- `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix with a few nodes
+  labelled (`-1` unlabelled); `gnn/distance` (how far apart the nodes stay, layer by layer) shows over-smoothing, and
+  `harmonicLabels` is the label-propagation baseline.
 - `recommender.ts`: recommenders over rows `[user, item]` (`interactionRows`) behind `fit` and `recommend(user, k)`:
   `popularityRecommender`, `itemKnnRecommender` (cosine neighbours, `columnNeighbours`) and `implicitAlsRecommender`
   (`implicitAlsAlgorithm` on the iterative base, the channels of `factorChannels`), with `leaveLastOut` and

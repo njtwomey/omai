@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { type ChannelRow, describeChannels, type Sum } from '../../../testing/channels.ts'
 import { leastSquares, logisticRegression } from '../../../testing/learn.ts'
 import { multivariateNormal } from '../../dists/multivariate/normal.ts'
+import { adjacencyMatrix, barbellGraph } from '../../graph/index.ts'
 import { mlp } from '../../nn/module/containers.ts'
 import { reservoir } from '../../nn/reservoir.ts'
 import { gaussianLikelihood } from '../../nn/variational/elbo.ts'
@@ -32,6 +33,9 @@ const wideQueries = toArray(normal(key(4), [5, 3])) as number[][]
 const wideClasses: learn.LearnData = { x: wide, y: wide.map(([a = 0, b = 0]) => (a + b > 0 ? 1 : 0)) }
 const wideValues: learn.LearnData = { x: wide, y: wide.map(([a = 0, b = 0]) => 1 + 2 * a - b) }
 const tree = decisionTreeClassifier({ maxDepth: 3 })
+
+/** Two cliques of four nodes joined by one edge, as an adjacency matrix. */
+const joined = toArray(adjacencyMatrix(barbellGraph(4, 0), { weighted: false })) as number[][]
 
 const row = (name: string, make: () => unknown, data: learn.LearnData, rest: Partial<ChannelRow> = {}): ChannelRow => ({
   name,
@@ -255,6 +259,12 @@ const ROWS: readonly ChannelRow[] = [
     {
       answers: { predicted: 'predict', proba: 'predictProba' },
     },
+  ),
+  row(
+    'gcnClassifier',
+    () => learn.gcnClassifier({ hidden: 3, steps: 3 }),
+    { x: joined, y: [0, -1, -1, -1, -1, -1, -1, 1] },
+    { queries: joined, answers: { predicted: 'predict', proba: 'predictProba' } },
   ),
   row(
     'federatedClassifier',
