@@ -21,7 +21,7 @@ import {
   type ReplayBuffer,
   type Transition,
 } from '../rl/index.ts'
-import { concat, item, mean, primalOf, square, sub, sum, type Tensor, type Value } from '../tensor/index.ts'
+import { concat, item, primalOf, sum, type Tensor, type Value } from '../tensor/index.ts'
 import { type ChannelTable, type MetricChannel, type Step, type Steps, stepChannels } from '../trace/index.ts'
 import { actionBox, observationSize, rowsTensor, type Spaces, vectorTensor } from './_common.ts'
 import { type Mlp, mlpNet } from './_networks.ts'
@@ -246,7 +246,6 @@ export function boxNetworks(
   return { d, k, box, actor, q1, q2, scale, centre, toEnv, normalise, q, actions, random }
 }
 
-export const mse = (a: Value, b: Value): Value => mean(square(sub(a, b)))
 export const scalar = (v: Value): number => item(primalOf(v))
 
 /** A critic's value of one environment action in an observation; the smaller of the two for twin critics. */

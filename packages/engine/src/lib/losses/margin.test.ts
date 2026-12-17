@@ -44,4 +44,16 @@ describe('margin losses', () => {
     ])
     expect(item(L.westonWatkins(two, [0, 1])) * 2).toBeCloseTo(item(L.crammerSinger(two, [0, 1])), 14)
   })
+
+  it('refuses to broadcast scores against labels of another shape, and takes a single number', () => {
+    const column = [[0.5], [-1], [2]]
+    const row = [1, -1, 1]
+    const losses = [L.hinge, L.squaredHinge, L.logistic, L.exponential, L.modifiedHuber, L.perceptron]
+    for (const loss of losses) {
+      expect(() => loss(column, row)).toThrow(/differ in shape/)
+      expect(() => loss(row, column)).toThrow(/differ in shape/)
+      expect(() => loss(row, [1, -1])).toThrow(/differ in shape/)
+    }
+    expect(item(L.hinge(column, 1))).toBeCloseTo((0.5 + 2 + 0) / 3, 14)
+  })
 })
