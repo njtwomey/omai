@@ -5,9 +5,13 @@ import { describe, expect, it } from 'vitest'
 import * as random from '../random/index.ts'
 import * as tensor from '../tensor/index.ts'
 import * as trace from '../trace/index.ts'
+import * as gamesExtensiveFormModule from './extensive-form/index.ts'
 import * as games from './index.ts'
+import * as gamesNormalFormModule from './normal-form/index.ts'
 
 const MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  'omai-engine/games/extensive-form': gamesExtensiveFormModule,
+  'omai-engine/games/normal-form': gamesNormalFormModule,
   'omai-engine/games': games,
   'omai-engine/random': random,
   'omai-engine/tensor': tensor,

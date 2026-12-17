@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import * as autodiff from '../autodiff/index.ts'
 import * as base from '../base/index.ts'
 import * as numerics from '../numerics/index.ts'
+import * as numericsSparseModule from '../numerics/sparse/index.ts'
 import * as random from '../random/index.ts'
 import * as systems from '../systems/index.ts'
 import * as tensor from '../tensor/index.ts'
@@ -13,6 +14,7 @@ import * as trace from '../trace/index.ts'
 import * as dynamics from './index.ts'
 
 const MODULES: Readonly<Record<string, unknown>> = {
+  'omai-engine/numerics/sparse': numericsSparseModule,
   'omai-engine/autodiff': autodiff,
   'omai-engine/base': base,
   'omai-engine/random': random,

@@ -22,8 +22,12 @@ import * as svm from '../svm/index.ts'
 import * as tensor from '../tensor/index.ts'
 import * as trace from '../trace/index.ts'
 import * as learn from './index.ts'
+import * as learnModelSelectionModule from './model-selection/index.ts'
+import * as learnPreprocessingModule from './preprocessing/index.ts'
 
 const MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  'omai-engine/learn/model-selection': learnModelSelectionModule,
+  'omai-engine/learn/preprocessing': learnPreprocessingModule,
   'omai-engine/agents': agents,
   'omai-engine/autodiff': autodiff,
   'omai-engine/base': base,
