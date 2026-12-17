@@ -122,7 +122,7 @@ A recommendation that ends in (Q1) to (Q5) follows from your answer to that ques
 | 14  | Nested sampling with zero likelihood everywhere runs to a million removals               | end `failed` (Q3). Applied.                                  | sampling SA-D2        |
 | 15  | A step-size search that hits the floating-point limit ends `converged`                   | `failed` (Q3). Applied.                                      | sampling SA-D3        |
 | 40  | A BiCGSTAB breakdown ends `diverged`                                                     | `failed` (Q3). Applied.                                      | numerics NU-D1        |
-| 41  | A search stalls near an optimum: `gp` says `failed`, `gam` says `stopped`                | `stopped` for both (Q3)                                      | gp GP-D1, gam GAM-D1  |
+| 41  | A search stalls near an optimum: `gp` says `failed`, `gam` says `stopped`                | `stopped` for both (Q3). Applied: a stall ends `stopped`, `converged` within the relative tolerance | gp GP-D1, gam GAM-D1  |
 | 42  | NGBoost carries on with a scale of zero when its line search fails                       | end `stopped`, keep no empty rounds (Q3). Applied.           | ensembles ENS-D2      |
 | 43  | A message-passing update that can never be computed is skipped; the run ends `converged` | end `failed` (Q3). Applied to factors of no mass.            | message-passing MP-D2 |
 | 44  | Penalty selection records an identity precision for a graphical lasso fit that failed    | leave that penalty out; `failed` if none fits (Q3). Applied. | covariance CV-D3      |
