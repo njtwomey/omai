@@ -146,3 +146,40 @@ describe('kernel Fisher discriminant', () => {
     expect(s.fittedAt(6).params.x).toHaveLength(7)
   })
 })
+
+describe("the boundary and Friedman's options", () => {
+  const two = { x: x.slice(0, 8), y: y.slice(0, 8) }
+
+  it('gives a binary linear discriminant its one log-odds row', () => {
+    const f = linearDiscriminant().fit(two)
+    const boundary = f.params.boundary
+    expect(boundary).not.toBeNull()
+    const q = [
+      [2, 2],
+      [3, 1],
+    ]
+    const odds = toArray(f.predictProba(q)) as number[][]
+    for (const [i, row] of q.entries()) {
+      const z = row.reduce((s, v, j) => s + v * (boundary?.coef[j] ?? 0), boundary?.intercept ?? 0)
+      expect(Math.log((odds[i]?.[1] ?? 0) / (odds[i]?.[0] ?? 1))).toBeCloseTo(z, 8)
+    }
+    expect(linearDiscriminant().fit({ x, y }).params.boundary).toBeNull()
+    expect(quadraticDiscriminant().fit(two).params.boundary).toBeNull()
+  })
+
+  it('mixes scatters as it mixes covariances at the two ends, and not between', () => {
+    const fit = (mix: number, mixWeighting: 'convex' | 'scatter') =>
+      toFlat(
+        quadraticDiscriminant({ mix, mixWeighting })
+          .fit({ x, y })
+          .predictProba([[2, 1]]),
+      )
+    for (const mix of [0, 1]) {
+      const [a, b] = [fit(mix, 'convex'), fit(mix, 'scatter')]
+      for (const [i, v] of a.entries()) expect(v).toBeCloseTo(b[i] as number, 10)
+    }
+    expect(() => discriminantAnalysis({ shrinkage: 'auto', shrinkageTarget: 'diagonal' }).fit({ x, y })).toThrow(
+      /identity/,
+    )
+  })
+})

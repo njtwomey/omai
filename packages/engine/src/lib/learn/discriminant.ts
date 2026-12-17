@@ -8,6 +8,7 @@
  * `fittedAt(t)` is the discriminant of the first `t` rows.
  */
 
+import { OmaiError } from '../base/index.ts'
 import {
   type Kernel,
   type PairwiseKernelMetric,
@@ -17,7 +18,25 @@ import {
 import { dgemm, dgemv, eigh } from '../numerics/linalg/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { ledoitWolf } from '../stats/index.ts'
-import { fromStorage, mul, primalOf, type Tensor, type TensorLike, tensor, toFlat, transpose } from '../tensor/index.ts'
+import {
+  add,
+  div,
+  eye,
+  fromStorage,
+  mul,
+  primalOf,
+  reshape,
+  sliceAxis,
+  stack,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  tensor,
+  toArray,
+  toFlat,
+  transpose,
+} from '../tensor/index.ts'
 import {
   classifierFromScores,
   prefixOf,
@@ -52,6 +71,16 @@ export interface DiscriminantHyper {
   /** Friedman's mix of a class covariance with the pooled one, `mix * class + (1 - mix) * pooled` (class mode only). */
   readonly mix: number
   /**
+   * How `mix` weighs the two: `'convex'` (default) mixes the covariances; `'scatter'` is Friedman's
+   * `(mix S_c + (1 - mix) S) / (mix n_c + (1 - mix) n)` of the scatter matrices, so a small class leans on the pool more.
+   */
+  readonly mixWeighting?: 'convex' | 'scatter'
+  /**
+   * What `shrinkage` pulls each covariance towards: `'identity'` (default, `(trace / d) I`) or its own `'diagonal'`, so
+   * that at 1 a class-covariance discriminant is Gaussian naive Bayes. `'auto'` shrinkage has the identity only.
+   */
+  readonly shrinkageTarget?: 'identity' | 'diagonal'
+  /**
    * Divide scatter by `n - k` (pooled) or `n_c - 1` (class) rather than by `n` or `n_c` (default
    * false, which is scikit-learn's: its LDA and QDA both take maximum-likelihood covariances).
    */
@@ -85,6 +114,11 @@ export type DiscriminantParams = {
   readonly scalings: number[][]
   /** The share of the between-class variance along each of the `k - 1` axes. */
   readonly explainedVarianceRatio: number[]
+  /**
+   * With two classes and a pooled covariance, the boundary as one linear log-odds of the second class,
+   * `coef' x + intercept` (scikit-learn's binary `coef_` and `intercept_`); null otherwise.
+   */
+  readonly boundary: { readonly coef: number[]; readonly intercept: number } | null
 }
 
 /** The answers of a discriminant's query. */
@@ -164,7 +198,33 @@ function classCovariance(rows: MatrixView, mean: ArrayLike<number>, h: Discrimin
     )
   }
   const cov = scatter.map((v) => v / divisor)
-  return typeof h.shrinkage === 'number' && h.shrinkage > 0 ? shrink(cov, d, h.shrinkage) : cov
+  if (!(typeof h.shrinkage === 'number' && h.shrinkage > 0)) return cov
+  return h.shrinkageTarget === 'diagonal' ? shrinkToDiagonal(cov, d, h.shrinkage) : shrink(cov, d, h.shrinkage)
+}
+
+/** `(1 - s) C + s diag(C)`. */
+function shrinkToDiagonal(c: Float64Array, d: number, s: number): Float64Array {
+  const t = fromStorage(c, [d, d], 'float64')
+  return Float64Array.from(toFlat(add(mul(t, 1 - s), mul(mul(t, eye(d)), s))))
+}
+
+/**
+ * Friedman's weighting of each class with the pool: the scatter matrices are mixed, not the covariances, and divided by
+ * the same mix of their counts.
+ */
+function scatterMix(
+  covs: readonly Float64Array[],
+  divisors: readonly number[],
+  mix: number,
+  d: number,
+): Float64Array[] {
+  const k = covs.length
+  const counts = tensor([...divisors])
+  const scatter = mul(stack(covs.map((c) => fromStorage(c, [d * d], 'float64'))), reshape(counts, [k, 1]))
+  const top = add(mul(scatter, mix), mul(sum(scatter, 0), 1 - mix))
+  const bottom = add(mul(counts, mix), mul(sum(counts), 1 - mix))
+  const mixed = div(top, reshape(bottom, [k, 1]))
+  return covs.map((_, c) => Float64Array.from(toFlat(sliceAxis(mixed, 0, c, c + 1))))
 }
 
 const regularise = (c: Float64Array, d: number, r: number): Float64Array => {
@@ -199,6 +259,8 @@ export function fitDiscriminant(
 ): DiscriminantParams {
   const { n, d, data } = m
   const k = classes.length
+  if (h.shrinkage === 'auto' && h.shrinkageTarget === 'diagonal')
+    throw new OmaiError('value', 'discriminantAnalysis: auto shrinkage is towards the identity, not the diagonal')
   const members = Array.from({ length: k }, (_, c) =>
     Array.from({ length: n }, (_, i) => i).filter((i) => codes[i] === c),
   )
@@ -251,8 +313,18 @@ export function fitDiscriminant(
       (mu, c) => -0.5 * mu.reduce((s, v, j) => s + v * (coef[c]?.[j] ?? 0), 0) + Math.log(priors[c] ?? 0),
     )
   } else {
-    whiteners = covs.map((cv) => {
-      const mixed = h.mix === 1 ? cv : cv.map((v, ij) => h.mix * v + (1 - h.mix) * (pooledRaw[ij] ?? 0))
+    const byScatter =
+      h.mix !== 1 && h.mixWeighting === 'scatter'
+        ? scatterMix(
+            covs,
+            counts.map((c) => Math.max(0, h.unbiased && c > 1 ? c - 1 : c)),
+            h.mix,
+            d,
+          )
+        : undefined
+    whiteners = covs.map((cv, c) => {
+      const mixed =
+        h.mix === 1 ? cv : (byScatter?.[c] ?? cv.map((v, ij) => h.mix * v + (1 - h.mix) * (pooledRaw[ij] ?? 0)))
       const base = traceOf(mixed) > 0 ? regularise(mixed, d, h.regParam) : identity()
       const wh = whitener(base, d, h.rankTolerance)
       return { w: nested(wh.w, d, wh.r), logdet: wh.logdet }
@@ -288,6 +360,13 @@ export function fitDiscriminant(
     })
     scalings = Array.from({ length: d }, (_, j) => cols.map((col) => col[j] ?? 0))
   }
+  const two = k === 2 && coef.length === 2 && priors.every((p) => p > 0)
+  const boundary = two
+    ? {
+        coef: toArray(sub(tensor(coef[1] as number[]), tensor(coef[0] as number[]))) as number[],
+        intercept: (intercept[1] as number) - (intercept[0] as number),
+      }
+    : null
   return {
     classes: [...classes],
     priors,
@@ -299,6 +378,7 @@ export function fitDiscriminant(
     whiteners,
     scalings,
     explainedVarianceRatio: explained,
+    boundary,
   }
 }
 
@@ -398,6 +478,8 @@ const DEFAULTS: DiscriminantHyper = {
   shrinkage: 0,
   regParam: 0,
   mix: 1,
+  mixWeighting: 'convex',
+  shrinkageTarget: 'identity',
   unbiased: false,
   rankTolerance: 1e-10,
 }
@@ -437,7 +519,8 @@ export type DiscriminantEstimator = ObservableEstimator<
  * Discriminant analysis (`sklearn.discriminant_analysis`): classes are Gaussians, scored by `log prior + log
  * density`. With one pooled covariance the scores are linear in `x` (LDA); with one covariance per class they are
  * quadratic (QDA); `mix` interpolates (Friedman's RDA), `shrinkage` pulls each covariance towards `(trace / d) I`
- * (a fixed intensity or Ledoit-Wolf's) and `regParam` floors the eigenvalues. Singular covariances are inverted on
+ * (a fixed intensity or Ledoit-Wolf's; towards each one's diagonal with `shrinkageTarget: 'diagonal'`) and `regParam`
+ * floors the eigenvalues. With two classes and a pooled covariance `params.boundary` is the one linear log-odds. Singular covariances are inverted on
  * their retained eigenspace. The `transform` verb projects onto Fisher's discriminant axes, the generalised
  * eigenvectors of the between-class against the pooled within-class covariance, and `explainedVarianceRatio` is each
  * axis's share of the between-class variance. The training rows arrive one per step, so a session shows the
@@ -478,8 +561,20 @@ export function discriminantAnalysis(hyper: Partial<DiscriminantHyper> = {}): Di
         dict({
           regParam: real(0, 1, { default: h.regParam }),
           covariance: choice(['pooled', 'class'] as const, { default: h.covariance }),
-          ...(typeof h.shrinkage === 'number' ? { shrinkage: real(0, 1, { default: h.shrinkage }) } : {}),
-          ...(h.covariance === 'class' ? { mix: real(0, 1, { default: h.mix }) } : {}),
+          ...(typeof h.shrinkage === 'number'
+            ? {
+                shrinkage: real(0, 1, { default: h.shrinkage }),
+                shrinkageTarget: choice(['identity', 'diagonal'] as const, {
+                  default: h.shrinkageTarget ?? 'identity',
+                }),
+              }
+            : {}),
+          ...(h.covariance === 'class'
+            ? {
+                mix: real(0, 1, { default: h.mix }),
+                mixWeighting: choice(['convex', 'scatter'] as const, { default: h.mixWeighting ?? 'convex' }),
+              }
+            : {}),
         }),
       algorithm: (data) => rowsAlgorithm('discriminant-analysis', rowsOf(data.x)),
       maxSteps: (_h, data) => rowsOf(data.x),

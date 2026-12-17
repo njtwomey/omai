@@ -1621,6 +1621,15 @@
       "cases": 16
     },
     {
+      "fixture": "learn/discriminant_friedman.json",
+      "source": "oracle/cases/learn/discriminant_friedman.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 5
+    },
+    {
       "fixture": "learn/dummy.json",
       "source": "oracle/cases/learn/dummy.py",
       "reference": {
