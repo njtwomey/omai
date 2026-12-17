@@ -23,6 +23,8 @@ export const exemptions: ObservableExemptions = {
     ['autoEtsAlgorithm', 3, 0, 0, 0],
     ['modelSearchAlgorithm', 3, 0, 0, 0],
     ['thetaForecaster', 4, 0, 1, 1],
+    ['decomposableForecaster', 4, 0, 4, 1],
+    ['decomposableAlgorithm', 4, 0, 2, 0],
     ['dtwNeighboursClassifier', 0, 0, 0, 0],
     ['dtwKMeans', 2, 0, 2, 1],
     ['rocket', 0, 0, 0, 0],

@@ -53,6 +53,12 @@ const ROWS: readonly ChannelRow[] = [
     queries: [],
   },
   {
+    name: 'decomposableForecaster',
+    make: () => timeseries.decomposableForecaster({ changepoints: 3 }),
+    data: { x: series },
+    queries: [],
+  },
+  {
     name: 'dtwKMeans',
     make: () => timeseries.dtwKMeans({ nClusters: 2 }),
     data: { x: shapes },

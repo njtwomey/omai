@@ -56,6 +56,10 @@ describeAlgorithmChannels([
   algorithmRow(() => ts.markovSwitchingAlgorithm(series, { order: 1 }), ts.MARKOV_SWITCHING_STEPS, 30, [
     () => ts.markovSwitchingAlgorithm(series, { order: 1, solver: { kind: 'gradient' } }),
   ]),
+  algorithmRow(() => ts.decomposableAlgorithm(series, { changepoints: 4 }), ts.DECOMPOSABLE_STEPS, 30, [
+    () => ts.decomposableAlgorithm(series, { seasonalities: [{ period: 12, order: 2 }], holidays: { fair: [3, 30] } }),
+    () => ts.decomposableAlgorithm(series, { changepoints: 3, solver: { kind: 'gradient' } }),
+  ]),
   algorithmRow(() => ts.dtwBarycentreAlgorithm(bumps), ts.DTW_BARYCENTRE_CHANNELS, 30),
   algorithmRow(() => ts.softDtwBarycentreAlgorithm(bumps), ts.SOFT_DTW_BARYCENTRE_CHANNELS, 30, [
     () => ts.softDtwBarycentreAlgorithm(bumps, { solver: { kind: 'gradient' } }),

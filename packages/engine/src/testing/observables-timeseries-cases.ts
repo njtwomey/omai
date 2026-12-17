@@ -167,6 +167,8 @@ export const cases: readonly ObservableCase[] = [
     { skip: { 'R3.stop': 'it walks until no neighbour is better: there is no distance to its end' } },
   ),
   estimatorCase('thetaForecaster', () => ts.thetaForecaster(), { x: wave }),
+  estimatorCase('decomposableForecaster', () => ts.decomposableForecaster({ changepoints: 4 }), { x: wave }),
+  solverCase('decomposableAlgorithm', () => ts.decomposableAlgorithm(series, { changepoints: 4 })),
   estimatorCase(
     'dtwNeighboursClassifier',
     () => ts.dtwNeighboursClassifier(),

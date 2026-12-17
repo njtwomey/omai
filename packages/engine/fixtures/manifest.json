@@ -5670,6 +5670,15 @@
       "cases": 148
     },
     {
+      "fixture": "timeseries/decomposable.json",
+      "source": "oracle/cases/timeseries/decomposable.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "timeseries/decomposition.json",
       "source": "oracle/cases/timeseries/decomposition.py",
       "reference": {
