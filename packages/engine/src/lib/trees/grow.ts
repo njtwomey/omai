@@ -15,7 +15,7 @@ import { type SplitCandidate, type TreeNode, type TreeRecord, treeRecord } from 
 import type { FitOptions, LearnData } from '../learn/estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, sampleWeightsOf, targetVector } from '../learn/validation.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
-import { tensor, toFlat } from '../tensor/index.ts'
+import { fromStorage, tensor, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSources,
@@ -26,11 +26,22 @@ import {
   stateToJson,
 } from '../trace/index.ts'
 import { deepest, MajorityScore, OrderedSum, SquaredScore } from './_running.ts'
-import { TREE_CLASSIFIER_FIT, TREE_GROW, TREE_REGRESSOR_FIT } from './channels.ts'
+import { type NodeBounds, TREE_CLASSIFIER_FIT, TREE_GROW, TREE_REGRESSOR_FIT } from './channels.ts'
+import {
+  allowedFeatures,
+  type Bounds,
+  boundedValue,
+  childBounds,
+  interactionGroups,
+  monotonicOf,
+  openGroups,
+  UNBOUNDED,
+} from './constraints.ts'
 import {
   type Criterion,
   impurityOf,
   isClassificationCriterion,
+  monotonicValue,
   type NodeOrders,
   nodeValue,
   type SplitProblem,
@@ -75,6 +86,17 @@ export interface GrowOptions {
   readonly missing?: 'direction' | 'surrogate'
   /** The most surrogate splits kept per node with `missing: 'surrogate'` (default 5). */
   readonly maxSurrogates?: number
+  /**
+   * Monotonic constraints, one entry per feature (scikit-learn's `monotonic_cst`): 1 and the prediction may not fall as
+   * the feature rises, -1 and it may not rise, 0 free. A classifier needs two classes and the constraint is on the
+   * probability of the second; categorical features cannot be constrained.
+   */
+  readonly monotonic?: readonly number[]
+  /**
+   * Interaction constraints, groups of feature indices (scikit-learn's `interaction_cst`): the features split on along
+   * one path all belong to one group. Features in no group form a group of their own.
+   */
+  readonly interactions?: readonly (readonly number[])[]
 }
 
 /**
@@ -119,6 +141,12 @@ export interface GrownNode {
   readonly order: number
   /** The key the node's search drew with (which features, which thresholds), so that the search can be run again. */
   readonly drawn?: Key
+  /** With monotonic constraints: the bounds of the node's value, in the units of {@link monotonicValue}. */
+  readonly bounds?: Bounds
+  /** With monotonic constraints: the cuts the node's search refused. */
+  readonly refused?: number
+  /** With interaction constraints: the groups that hold every feature split on above the node. */
+  readonly groups?: readonly number[]
 }
 
 /** The state of {@link growTreeAlgorithm}: the nodes so far and the ones waiting. */
@@ -132,8 +160,9 @@ export interface GrowState {
 
 /**
  * The paths {@link growTreeAlgorithm} logs: the node just decided, its candidate splits, the tree's size and impurity,
- * the training score (`eval/accuracy` for classification, `eval/r2` for regression) and, once at the end of a session's
- * run, the whole split search (`tree/search`).
+ * the training score (`eval/accuracy` for classification, `eval/r2` for regression), under constraints the node's
+ * bounds, the cuts refused and the features it was allowed, and, once at the end of a session's run, the whole split
+ * search (`tree/search`).
  *
  * @example
  * ```ts
@@ -149,6 +178,9 @@ export type GrowPath =
   | 'tree/depth'
   | 'tree/impurity'
   | 'tree/search'
+  | 'tree/bounds'
+  | 'tree/refused'
+  | 'tree/allowed'
   | 'eval/accuracy'
   | 'eval/r2'
 
@@ -181,7 +213,9 @@ function withoutFound(node: GrownNode): GrownNode {
  * message naming the node, its feature, threshold and decrease), `tree/candidates` (the candidate splits kept for the
  * node, as rows of feature, threshold, left and right impurity, decrease), `tree/leaves`, `tree/depth`,
  * `tree/impurity` (the weighted impurity of the leaves), and `eval/accuracy` (classification) or `eval/r2` on the
- * training rows. When a session watches `tree/search` from its start, every node also keeps the score of every valid
+ * training rows. With monotonic constraints, also `tree/bounds` (the range the node's value had to lie in) and
+ * `tree/refused` (the cuts they refused there); with interaction constraints, `tree/allowed` (the features the node
+ * could split on). When a session watches `tree/search` from its start, every node also keeps the score of every valid
  * cut, and the tree of them is logged once as the run ends; otherwise nothing more is kept.
  *
  * @param problem - Data, criterion and leaf limits.
@@ -215,6 +249,13 @@ export function growTreeAlgorithm(
   const all = Array.from({ length: x.d }, (_, j) => j)
   const featuresFor = (key: Key): number[] =>
     nf >= x.d && options.splitter === 'best' ? all : Array.from(toFlat(permutation(key, x.d)))
+  const constrained = problem.monotonic !== undefined
+  const groups = interactionGroups(options.interactions, x.d, 'growTree')
+  const allowedAt = (node: GrownNode): number[] | undefined =>
+    groups === undefined ? undefined : allowedFeatures(groups, node.groups ?? [])
+  // The bounds of a classifier are kept on the first class's share; what is reported is on the second's probability.
+  const reported = ([lower, upper]: Bounds): NodeBounds =>
+    problem.k > 0 ? { lower: 1 - upper, upper: 1 - lower } : { lower, upper }
   const stopsHere = (rows: Int32Array, weight: number, depth: number, impurity: number): boolean =>
     depth >= maxDepth ||
     rows.length < options.minSamplesSplit ||
@@ -231,13 +272,12 @@ export function growTreeAlgorithm(
   // it, so that a state is the same whatever is watched.
   const heard = new WeakMap<Int32Array, NodeScores>()
   // With `recording`, the scores of every cut of the features looked at come back too: the splitter reports them.
-  const search = (
-    rows: Int32Array,
-    key: Key,
-    childDepth: number,
-    recording: boolean,
-  ): SplitSearch & { readonly scores?: NodeScores } => {
-    const order = featuresFor(foldIn(key, 0))
+  const search = (node: GrownNode, key: Key, recording: boolean): SplitSearch & { readonly scores?: NodeScores } => {
+    const { rows } = node
+    const childDepth = node.depth + 1
+    const allowed = allowedAt(node)
+    const drawn = featuresFor(foldIn(key, 0))
+    const order = allowed === undefined ? drawn : drawn.filter((j) => allowed.includes(j))
     const inherited = handDown ? handed.get(rows) : undefined
     // Look at nf features, continuing past them until a valid split is found (scikit-learn's rule).
     let result: SplitSearch = { candidates: [] }
@@ -252,6 +292,7 @@ export function growTreeAlgorithm(
         splitter: options.splitter,
         key: foldIn(key, 1),
         record: options.record ?? RECORDED,
+        ...(node.bounds === undefined ? {} : { bounds: node.bounds }),
         ...(options.missing === undefined ? {} : { missing: options.missing }),
         ...(options.maxSurrogates === undefined ? {} : { maxSurrogates: options.maxSurrogates }),
         ...(inherited === undefined ? {} : { orders: inherited }),
@@ -273,11 +314,11 @@ export function growTreeAlgorithm(
       handed.delete(node.rows)
       return node
     }
-    const s = search(node.rows, key, node.depth + 1, recording)
+    const s = search(node, key, recording)
     handed.delete(node.rows)
     const b = s.best
     if (s.scores !== undefined) heard.set(node.rows, s.scores)
-    const searched = { ...node, drawn: key }
+    const searched = { ...node, drawn: key, ...(s.refused === undefined ? {} : { refused: s.refused }) }
     if (b === undefined || b.decrease + EPSILON < options.minImpurityDecrease)
       return { ...searched, candidates: s.candidates }
     if (b.leftOrders !== undefined) handed.set(b.leftRows, b.leftOrders)
@@ -296,17 +337,36 @@ export function growTreeAlgorithm(
       found: { left: b.leftRows, right: b.rightRows },
     }
   }
-  const birth = (id: number, rows: Int32Array, parent: number, isLeft: boolean, depth: number): GrownNode => {
+  /** A node's value brought within its bounds (a classifier keeps counts: the share of the first class moves). */
+  const valueWithin = (rows: Int32Array, weight: number, bounds: Bounds | undefined): number[] => {
+    const value = nodeValue(problem, rows)
+    if (bounds === undefined) return value
+    if (problem.k === 0) return [boundedValue(value[0] ?? 0, bounds)]
+    const share = (value[0] ?? 0) / weight
+    const kept = boundedValue(share, bounds)
+    return kept === share ? value : [weight * kept, weight * (1 - kept)]
+  }
+  /** What a node is born with under the constraints: the bounds of its value and the groups still open. */
+  type Born = Pick<GrownNode, 'bounds' | 'groups'>
+  const birth = (
+    id: number,
+    rows: Int32Array,
+    parent: number,
+    isLeft: boolean,
+    depth: number,
+    born: Born,
+  ): GrownNode => {
     let weight = 0
     for (const r of rows) weight += problem.w[r] ?? 0
     return {
+      ...born,
       id,
       parent,
       depth,
       isLeft,
       rows,
       weight,
-      value: nodeValue(problem, rows),
+      value: valueWithin(rows, weight, born.bounds),
       impurity: impurityOf(problem, rows),
       candidates: [],
       left: -1,
@@ -328,7 +388,10 @@ export function growTreeAlgorithm(
         ? contractSchema(channelSources(TREE_CLASSIFIER_FIT))
         : contractSchema(channelSources(TREE_REGRESSOR_FIT)),
     init: (key, watching) => {
-      const root = birth(0, allRows, -1, false, 0)
+      const root = birth(0, allRows, -1, false, 0, {
+        ...(constrained ? { bounds: UNBOUNDED } : {}),
+        ...(groups === undefined ? {} : { groups: groups.map((_, g) => g) }),
+      })
       if (!isBest) return { nodes: [root], open: [0], decided: 0 }
       const searched = decide(root, key, watching?.('tree/search') === true)
       return { nodes: [{ ...searched, order: 0 }], open: searched.split === undefined ? [] : [0], decided: 0 }
@@ -354,11 +417,24 @@ export function growTreeAlgorithm(
       let decided: GrownNode = withoutFound({ ...node, order: isBest ? node.id : s.decided })
       if (split !== undefined && found !== undefined) {
         const kids: GrownNode[] = []
+        const sides =
+          node.bounds === undefined
+            ? undefined
+            : childBounds(
+                node.bounds,
+                (problem.k > 0 ? -1 : 1) * (problem.monotonic?.[split.feature] ?? 0),
+                monotonicValue(problem, found.left),
+                monotonicValue(problem, found.right),
+              )
+        const open_ = groups === undefined ? undefined : openGroups(groups, node.groups ?? [], split.feature)
         for (const [side, rows] of [
           [true, found.left],
           [false, found.right],
         ] as const) {
-          const child = birth(nodes.length + kids.length, rows, id, side, node.depth + 1)
+          const child = birth(nodes.length + kids.length, rows, id, side, node.depth + 1, {
+            ...(sides === undefined ? {} : { bounds: side ? sides.left : sides.right }),
+            ...(open_ === undefined ? {} : { groups: open_ }),
+          })
           kids.push(isBest ? { ...decide(child, foldIn(ctx.key, side ? 1 : 2), recording), order: child.id } : child)
         }
         const [l, r] = kids as [GrownNode, GrownNode]
@@ -397,6 +473,12 @@ export function growTreeAlgorithm(
         write('tree/candidates', () =>
           tensor(node.candidates.map((c) => [c.feature, c.threshold, c.impurityLeft, c.impurityRight, c.decrease])),
         )
+      const { bounds, refused } = node
+      if (bounds !== undefined) write('tree/bounds', () => reported(bounds))
+      if (constrained) write('tree/refused', () => refused ?? 0)
+      const allowed = allowedAt(node)
+      if (allowed !== undefined)
+        write('tree/allowed', () => fromStorage(Int32Array.from(allowed), [allowed.length], 'int32'))
       write('tree/leaves', () => (nodes.length + 1) / 2)
       write('tree/depth', () => deepest(s.nodes, nodes))
       write('tree/impurity', () => impurityLog.total(s.nodes, nodes, id))
@@ -411,7 +493,7 @@ export function growTreeAlgorithm(
             // decided before it, and searches them again with their keys.
             const searched = node.order >= 0 && !stopsHere(node.rows, node.weight, node.depth, node.impurity)
             if (!searched) return node
-            const scores = heard.get(node.rows) ?? search(node.rows, node.drawn as Key, node.depth + 1, true).scores
+            const scores = heard.get(node.rows) ?? search(node, node.drawn as Key, true).scores
             return { ...node, search: scores as NodeScores }
           }),
           x.d,
@@ -589,7 +671,14 @@ export function splitProblem(data: TreeData, options: GrowOptions, categorical: 
   const classification = data.classes.length > 0
   if (classification !== isClassificationCriterion(options.criterion))
     throw new OmaiError('value', `growTree: criterion ${options.criterion} does not suit this task`)
+  const monotonic = monotonicOf(options.monotonic, {
+    features: data.x.d,
+    classes: data.classes.length,
+    categorical,
+    who: 'growTree',
+  })
   return {
+    ...(monotonic === undefined ? {} : { monotonic }),
     x: data.x,
     y: data.y,
     w: data.w,

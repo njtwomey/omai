@@ -20,6 +20,10 @@ const one: LearnData = { x, y: x.map((r) => 2 * (r[0] as number) - (r[1] as numb
 // Times to an event and whether it was seen, for the survival loss.
 const lifetimes: LearnData = { x, y: x.map((r, i) => [Math.exp(0.3 * (r[0] as number)) + (i % 5) / 10, i % 4 ? 1 : 0]) }
 const domains = { ...two, domain: labels.map((_, i) => Number(i % 3 === 0)) }
+// The third column as category codes.
+const code = (rows: number[][]): number[][] => rows.map((r, i) => [r[0] as number, r[1] as number, i % 4])
+const coded: LearnData = { x: code(x), y: one.y as number[] }
+const codedQueries = code(queries)
 
 const row = (name: string, make: () => unknown, data: LearnData, more: Partial<ChannelRow> = {}): ChannelRow => ({
   name,
@@ -72,11 +76,23 @@ const ROWS: readonly ChannelRow[] = [
   row('gradientBoostingRegressor', () => ensembles.gradientBoostingRegressor(few), one, {
     same: { decisionFunction: 'query/score' },
   }),
+  row(
+    'gradientBoostingRegressor',
+    () => ensembles.gradientBoostingRegressor({ ...few, monotonic: [1, -1, 0], categorical: [2] }),
+    coded,
+    { same: { decisionFunction: 'query/score' }, queries: codedQueries },
+  ),
   row('gradientBoostingSurvival', () => ensembles.gradientBoostingSurvival(few), lifetimes, {
     same: { decisionFunction: 'query/score' },
   }),
   row('histGradientBoostingClassifier', () => ensembles.histGradientBoostingClassifier(few), two),
   row('histGradientBoostingRegressor', () => ensembles.histGradientBoostingRegressor(few), one),
+  row(
+    'histGradientBoostingRegressor',
+    () => ensembles.histGradientBoostingRegressor({ ...few, monotonic: [1, -1, 0], categorical: [2] }),
+    coded,
+    { queries: codedQueries },
+  ),
   row('ngboost', () => ensembles.ngboost(few), one, { same: { parameters: 'query/parameters' } }),
   row('quantileForest', () => ensembles.quantileForest(few), one, { same: { predictWeights: 'query/weights' } }),
   row('randomForestClassifier', () => ensembles.randomForestClassifier(few), two, leaves),

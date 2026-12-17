@@ -724,6 +724,14 @@
       "cases": 2
     },
     {
+      "fixture": "ensembles/boosting_constraints.json",
+      "source": "oracle/cases/ensembles/boosting_constraints.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 16
+    },
+    {
       "fixture": "ensembles/gradient_boosting.json",
       "source": "oracle/cases/ensembles/gradient_boosting.py",
       "reference": {
@@ -5703,6 +5711,14 @@
         "numpy": "2.5.4"
       },
       "cases": 20
+    },
+    {
+      "fixture": "trees/constraints.json",
+      "source": "oracle/cases/trees/constraints.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 7
     },
     {
       "fixture": "trees/grow.json",

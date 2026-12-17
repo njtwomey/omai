@@ -377,6 +377,8 @@ function growDefaults(hyper: Partial<DecisionTreeHyper>, criterion: Criterion): 
     categorical: hyper.categorical ?? [],
     ...(hyper.missing === undefined ? {} : { missing: hyper.missing }),
     ...(hyper.maxSurrogates === undefined ? {} : { maxSurrogates: hyper.maxSurrogates }),
+    ...(hyper.monotonic === undefined ? {} : { monotonic: hyper.monotonic }),
+    ...(hyper.interactions === undefined ? {} : { interactions: hyper.interactions }),
     ...(hyper.record === undefined ? {} : { record: hyper.record }),
     ...(hyper.recordRows === undefined ? {} : { recordRows: hyper.recordRows }),
   }
@@ -387,7 +389,8 @@ function growDefaults(hyper: Partial<DecisionTreeHyper>, criterion: Criterion): 
  * step. The session answers the probes `model/structure` (a tree record with the candidates of every node, and its
  * rows with `recordRows`), `model/importances`, `model/params`, `model/predictions` and `model/decision-surface`.
  * Categorical features (`categorical`), missing values (NaN), sample weights and best-first growth (`maxLeafNodes`) are
- * supported.
+ * supported, and so are constraints: `monotonic` (per feature 1, -1 or 0; two classes, on the second's probability) and
+ * `interactions` (groups of features that may be used together on a path).
  *
  * Nothing is logged unless switched on with `withObservables`. A fit can report `tree/split`, `tree/candidates` (the
  * node's candidate splits: the best five per feature, or every one with `record: 'all'`), `tree/leaves`,
@@ -429,7 +432,7 @@ export function decisionTreeClassifier(
 /**
  * A CART regression tree (sklearn.tree.DecisionTreeRegressor); logging and probes as {@link decisionTreeClassifier},
  * with leaf means as values and `eval/r2` for the training R². `predictDistribution` is normal with each leaf's mean
- * and standard deviation.
+ * and standard deviation. With `monotonic`, a leaf's value is brought within the bounds the splits above it set.
  *
  * @param hyper - Criterion (default squared error) and the options of {@link decisionTreeClassifier}.
  * @returns The estimator.
@@ -441,6 +444,10 @@ export function decisionTreeClassifier(
  * import { toFlat } from 'omai-engine/tensor'
  * const fitted = decisionTreeRegressor({ maxDepth: 1 }).fit({ x: [[0], [1], [2], [3]], y: [0, 0, 5, 5] })
  * toFlat(fitted.predict([[0.5], [2.5]])) // => [0, 5]
+ *
+ * // The targets fall in the middle; a tree told they may not fall keeps its predictions in order.
+ * const rising = decisionTreeRegressor({ monotonic: [1] }).fit({ x: [[0], [1], [2], [3]], y: [0, 4, 2, 5] })
+ * toFlat(rising.predict([[0], [1], [2], [3]])) // => [0, 3, 3, 5]
  * ```
  */
 export function decisionTreeRegressor(

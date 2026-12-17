@@ -40,6 +40,12 @@ const ROWS: readonly ChannelRow[] = [
   }),
   row('decisionTreeClassifier', () => trees.decisionTreeClassifier({ maxDepth: 3 }), two, leaf),
   row('decisionTreeRegressor', () => trees.decisionTreeRegressor({ maxDepth: 3 }), one, leaf),
+  row(
+    'decisionTreeClassifier',
+    () => trees.decisionTreeClassifier({ maxDepth: 3, monotonic: [1, 1, 0], interactions: [[0, 1]] }),
+    two,
+    leaf,
+  ),
   row('extraTreeClassifier', () => trees.extraTreeClassifier({ maxDepth: 3 }), two, leaf),
   row('extraTreeRegressor', () => trees.extraTreeRegressor({ maxDepth: 3 }), one, leaf),
   row(

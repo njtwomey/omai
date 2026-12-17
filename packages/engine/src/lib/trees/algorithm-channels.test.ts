@@ -69,8 +69,8 @@ const chaid = {
   prune: false,
 }
 
-const grower = (classifier: boolean) => {
-  const options = classifier ? gini : { ...limits, criterion: 'squared_error' as const }
+const grower = (classifier: boolean, constraints: Partial<trees.GrowOptions> = {}) => {
+  const options = { ...(classifier ? gini : { ...limits, criterion: 'squared_error' as const }), ...constraints }
   const data = trees.treeData(two, classifier, 'case')
   const info = {
     task: classifier ? ('classification' as const) : ('regression' as const),
@@ -81,8 +81,12 @@ const grower = (classifier: boolean) => {
 }
 
 describeAlgorithmChannels([
-  // The growers already write through the tables their estimators have. Multiway merges are written in chaid mode only.
-  algorithmRow(() => grower(true), TREE_GROW, 100, [() => grower(false)]),
+  // The growers already write through the tables their estimators have. Multiway merges are written in chaid mode only,
+  // and the bounds, refused cuts and allowed features only under constraints.
+  algorithmRow(() => grower(true), TREE_GROW, 100, [
+    () => grower(false),
+    () => grower(true, { monotonic: [1, 1, 0], interactions: [[0, 1]] }),
+  ]),
   algorithmRow(() => trees.classicTreeAlgorithm(categories, chaid), CLASSIC_FIT, 100),
   algorithmRow(() => trees.hoeffdingTreeAlgorithm(two, hoeffding), HOEFFDING_FIT, 200),
   algorithmRow(
