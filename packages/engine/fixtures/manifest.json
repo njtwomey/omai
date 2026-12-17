@@ -2931,6 +2931,14 @@
       "cases": 17
     },
     {
+      "fixture": "nn/linear_regions.json",
+      "source": "oracle/cases/nn/linear_regions.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 2
+    },
+    {
       "fixture": "nn/module/attention.json",
       "source": "oracle/cases/nn/module/attention.py",
       "reference": {

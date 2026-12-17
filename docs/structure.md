@@ -5322,6 +5322,9 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
     `fixSymbolic`, `evaluateSymbolic` and `symbolicFormula` (the closed form of a fixed network as a `symbolic` expression).
   - `curves.ts`: `kanCurves` (every edge on a grid over its input range with its magnitude and whether it is on) and `kanGrids`
     (each layer's input ranges and interior knots, as trained), the plain data a view of the edges plays.
+- `linear-regions.ts`: `activationPatterns` (which ReLU and LeakyReLU units are on at each input, by layer name) and
+  `linearRegions` (the region of each input, their number, and the affine map of each), for networks of affine layers
+  and rectifiers.
 - `named-layers.ts`: layers by name, `namedModules` (every module with its path) and `layerActivations` (what each layer
   gives at an input).
 - `receptive-field.ts`: `receptiveField` (size, jump and start per level from kernels, strides, dilations and paddings),
