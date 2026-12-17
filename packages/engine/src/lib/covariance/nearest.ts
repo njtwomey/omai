@@ -11,10 +11,16 @@ import { OmaiError } from '../base/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   toleranceStop,
   traceTarget,
@@ -87,6 +93,34 @@ function clipEvals(a: Rows, value: number): { matrix: Rows; clipped: boolean } {
   }
 }
 
+/** What {@link nearestCorrelationAlgorithm} writes. */
+export interface NearestCorrelationChannels {
+  readonly distance: RealSteps
+  readonly negativeEigenvalues: CountSteps
+  readonly minEigenvalue: RealSteps
+  readonly change: RealSteps
+  readonly matrix: TensorSteps<'float64'>
+  readonly psd: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link nearestCorrelationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { nearestCorrelationChannels } from 'omai-engine/covariance'
+ * Object.keys(nearestCorrelationChannels).length // => 6
+ * ```
+ */
+export const nearestCorrelationChannels: ChannelTable<NearestCorrelationChannels> = {
+  distance: stepChannels.real('Frobenius distance from the input to the iterate', 'lower'),
+  negativeEigenvalues: stepChannels.integer('the number of negative eigenvalues of the iterate', 'lower'),
+  minEigenvalue: stepChannels.real('the smallest eigenvalue of the iterate'),
+  change: stepChannels.real('the relative change of the iterates in the sweep', 'lower'),
+  matrix: stepChannels.float64('the unit-diagonal iterate', 'p', 'p'),
+  psd: stepChannels.float64('the positive semidefinite iterate', 'p', 'p'),
+}
+
 /**
  * Higham's alternating projections for the nearest correlation matrix (Higham 2002) with Dykstra's correction, as a
  * traced {@link Algorithm}: each sweep subtracts the correction, projects onto the positive semidefinite cone by
@@ -108,7 +142,7 @@ function clipEvals(a: Rows, value: number): { matrix: Rows; clipped: boolean } {
 export function nearestCorrelationAlgorithm(
   a: readonly (readonly number[])[],
   options: NearestCorrelationOptions = {},
-): Algorithm<NearestCorrelationState> {
+): Algorithm<NearestCorrelationState, keyof NearestCorrelationChannels> {
   const input = symmetrise(a)
   const p = input.length
   const threshold = options.threshold ?? 0
@@ -123,21 +157,24 @@ export function nearestCorrelationAlgorithm(
     schema: channels({
       metrics: {
         distance: {
-          description: 'Frobenius distance from the input to the iterate',
+          description: nearestCorrelationChannels.distance.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        negativeEigenvalues: { description: 'the number of negative eigenvalues of the iterate', direction: 'lower' },
-        minEigenvalue: { description: 'the smallest eigenvalue of the iterate' },
+        negativeEigenvalues: {
+          description: nearestCorrelationChannels.negativeEigenvalues.description,
+          direction: 'lower',
+        },
+        minEigenvalue: { description: nearestCorrelationChannels.minEigenvalue.description },
         change: {
-          description: 'the relative change of the iterates in the sweep',
+          description: nearestCorrelationChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
       },
       tensors: {
-        matrix: { role: 'param', description: 'the unit-diagonal iterate', shape: ['p', 'p'] },
-        psd: { role: 'state', description: 'the positive semidefinite iterate', shape: ['p', 'p'] },
+        matrix: { role: 'param', description: nearestCorrelationChannels.matrix.description, shape: ['p', 'p'] },
+        psd: { role: 'state', description: nearestCorrelationChannels.psd.description, shape: ['p', 'p'] },
       },
     }),
     init: () => ({
@@ -176,7 +213,7 @@ export function nearestCorrelationAlgorithm(
       if (status === 'diverged') return 'the iterate is not finite'
       return status === 'converged' ? toleranceStop('the iterates stopped changing', s.change, tol) : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<NearestCorrelationChannels> => ({
       metrics: {
         distance: s.distance,
         negativeEigenvalues: s.negativeEigenvalues,
