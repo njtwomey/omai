@@ -22,6 +22,7 @@ import { choice, dict, int, real } from '../../space/index.ts'
 import { add, item, less, mul, sub, sum, mean as tensorMean, toFlat, where } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
   channels,
@@ -30,11 +31,16 @@ import {
   frame,
   type Method,
   message,
+  type RealSteps,
   type RunStatus,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
   toleranceStop,
+  valueTypes,
 } from '../../trace/index.ts'
 import { assertDamping } from '../core/_messages.ts'
 import { ParameterError } from '../core/errors.ts'
@@ -346,6 +352,30 @@ const marginalOf = (state: AmpState): Record<string, Json> => ({
   variance: state.derivative.map((d) => state.tau2 * d),
 })
 
+/** What {@link ampAlgorithm} writes. */
+export interface AmpChannels {
+  readonly tau2: RealSteps
+  readonly change: RealSteps
+  readonly iteration: RealSteps
+  readonly marginals: Stepped<readonly Json[]>
+}
+
+/**
+ * The channels of {@link ampAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ampChannels } from 'omai-engine/message-passing/algorithms'
+ * Object.keys(ampChannels) // => ['tau2', 'change', 'iteration', 'marginals']
+ * ```
+ */
+export const ampChannels: ChannelTable<AmpChannels> = {
+  tau2: stepChannels.real('the noise variance of the effective channel, |z|^2 / M'),
+  change: stepChannels.real('the relative change of the estimate over the last iteration', 'lower'),
+  iteration: stepChannels.real('completed iterations'),
+  marginals: stepChannel('the posterior mean and variance of every entry', valueTypes.json()),
+}
+
 /**
  * Approximate message passing on the linear model `y = A x + w` with an iid prior on x: the iteration of the module
  * description, with the posterior mean of the prior as denoiser, its derivative in the Onsager term, and the noise level
@@ -373,7 +403,7 @@ const marginalOf = (state: AmpState): Record<string, Json> => ({
  * runAlgorithm(alg, { maxSteps: 1 }).state.iteration // => 1
  * ```
  */
-export function ampAlgorithm(problem: AmpProblem, options: AmpOptions): Algorithm<AmpState, AmpPath> {
+export function ampAlgorithm(problem: AmpProblem, options: AmpOptions): Algorithm<AmpState, keyof AmpChannels> {
   const { rows: m, columns: n } = problem
   if (problem.matrix.length !== m * n || problem.y.length !== m)
     throw new OmaiError('shape', `AMP: a ${m} by ${n} matrix and ${m} measurements are needed`)
@@ -396,7 +426,7 @@ export function ampAlgorithm(problem: AmpProblem, options: AmpOptions): Algorith
     config: { prior: options.prior as unknown as Json, damping, tol, maxIterations, rows: m, columns: n } as Json,
     schema: channels({
       metrics: {
-        tau2: { description: 'the noise variance of the effective channel, |z|^2 / M' },
+        tau2: { description: ampChannels.tau2.description },
         // The prediction needs the noise variance and the error needs the truth: without them a run writes neither.
         ...(predicted === undefined
           ? {}
@@ -405,13 +435,13 @@ export function ampAlgorithm(problem: AmpProblem, options: AmpOptions): Algorith
           ? {}
           : { mse: { description: 'the mean squared error against the true signal', direction: 'lower' as const } }),
         change: {
-          description: 'the relative change of the estimate over the last iteration',
+          description: ampChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
-        iteration: { description: 'completed iterations' },
+        iteration: { description: ampChannels.iteration.description },
       },
-      messages: { marginals: { description: 'the posterior mean and variance of every entry' } },
+      messages: { marginals: { description: ampChannels.marginals.description } },
       frames: true,
     }),
     init: (): AmpState => ({
@@ -520,7 +550,8 @@ export function ampMethod(
       }),
       maxIterations: int(1, 10_000, { default: 200, description: 'the iteration cap' }),
     }),
-    make: (c) => {
+    // Widened: the method's contract names the paths.
+    make: (c): Algorithm<AmpState> => {
       const variance = typeof c['variance'] === 'number' ? c['variance'] : 1
       const sparsity = typeof c['sparsity'] === 'number' ? c['sparsity'] : 0.1
       const prior: AmpPrior =

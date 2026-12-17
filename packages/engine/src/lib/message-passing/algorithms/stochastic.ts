@@ -19,19 +19,26 @@ import { choice, dict, int, real } from '../../space/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   defineMethod,
   frame,
   type Method,
   message,
+  type RealSteps,
   type RunStatus,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
   toleranceStop,
+  valueTypes,
 } from '../../trace/index.ts'
 import { assertDamping } from '../core/_messages.ts'
 import { ParameterError } from '../core/errors.ts'
@@ -258,6 +265,38 @@ function drawIndex(seed: number, t: number, n: number): number {
   return Math.min(n - 1, Math.floor(u * n))
 }
 
+/** What {@link stochasticEpAlgorithm} writes. */
+export interface StochasticEpChannels {
+  readonly change: RealSteps
+  readonly sweeps: RealSteps
+  readonly updates: CountSteps
+  readonly improper: CountSteps
+  readonly skipped: CountSteps
+  readonly damped: CountSteps
+  readonly reset: RealSteps
+  readonly marginals: Stepped<readonly Json[]>
+}
+
+/**
+ * The channels of {@link stochasticEpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { stochasticEpChannels } from 'omai-engine/message-passing/algorithms'
+ * Object.keys(stochasticEpChannels).length // => 8
+ * ```
+ */
+export const stochasticEpChannels: ChannelTable<StochasticEpChannels> = {
+  change: stepChannels.real('the change of the belief over the last completed sweep', 'lower'),
+  sweeps: stepChannels.real('completed sweeps (N updates each)'),
+  updates: stepChannels.integer('updates so far, one data factor each'),
+  improper: stepChannels.integer('updates that would have made the belief improper, or failed'),
+  skipped: stepChannels.integer('updates dropped by the improper policy'),
+  damped: stepChannels.integer('updates shortened until the belief stayed proper'),
+  reset: stepChannels.real('updates that reset the average to flat'),
+  marginals: stepChannel('the current marginal of every variable, by variable id', valueTypes.json()),
+}
+
 /**
  * Stochastic expectation propagation (SEP, also called averaged EP) on a factor graph of one shared latent variable and
  * N exchangeable data factors. The state is the single averaged message of the data factors, so memory does not grow
@@ -298,7 +337,7 @@ function drawIndex(seed: number, t: number, n: number): number {
 export function stochasticEpAlgorithm(
   g: CompiledGraph,
   options: StochasticEpOptions = {},
-): Algorithm<SepState, SepPath> {
+): Algorithm<SepState, keyof StochasticEpChannels> {
   const o = { ...stochasticEpDefaults, ...options }
   assertDamping(o.damping, 'stochastic EP')
   if (!(Number.isInteger(o.batchSize) && o.batchSize >= 1))
@@ -365,18 +404,18 @@ export function stochasticEpAlgorithm(
     schema: channels({
       metrics: {
         change: {
-          description: 'the change of the belief over the last completed sweep',
+          description: stochasticEpChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
-        sweeps: { description: 'completed sweeps (N updates each)' },
-        updates: { description: 'updates so far, one data factor each' },
-        improper: { description: 'updates that would have made the belief improper, or failed' },
-        skipped: { description: 'updates dropped by the improper policy' },
-        damped: { description: 'updates shortened until the belief stayed proper' },
-        reset: { description: 'updates that reset the average to flat' },
+        sweeps: { description: stochasticEpChannels.sweeps.description },
+        updates: { description: stochasticEpChannels.updates.description },
+        improper: { description: stochasticEpChannels.improper.description },
+        skipped: { description: stochasticEpChannels.skipped.description },
+        damped: { description: stochasticEpChannels.damped.description },
+        reset: { description: stochasticEpChannels.reset.description },
       },
-      messages: { marginals: { description: 'the current marginal of every variable, by variable id' } },
+      messages: { marginals: { description: stochasticEpChannels.marginals.description } },
       frames: true,
     }),
     init: (): SepState => ({
@@ -501,7 +540,8 @@ export function stochasticEpMethod(
       }),
       maxSweeps: int(1, 100_000, { default: 500, description: 'the sweep cap' }),
     }),
-    make: (c) => {
+    // Widened: the method's contract names the paths.
+    make: (c): Algorithm<SepState> => {
       const num = (name: string): number | undefined => (typeof c[name] === 'number' ? (c[name] as number) : undefined)
       const str = (name: string): string | undefined => (typeof c[name] === 'string' ? (c[name] as string) : undefined)
       const order = str('order')

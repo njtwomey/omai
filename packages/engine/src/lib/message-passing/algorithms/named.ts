@@ -5,17 +5,25 @@
  * picks among them for you.
  */
 
+import type { Json } from '../../base/index.ts'
 import { choice, type DictSpace, dict, int, real } from '../../space/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
   defineContract,
   defineMethod,
   frame,
   type Method,
   message,
+  type RealSteps,
+  type Stepped,
   scalar,
+  stepChannel,
+  stepChannels,
+  valueTypes,
 } from '../../trace/index.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import type { Mode } from '../core/types.ts'
@@ -23,6 +31,7 @@ import { klqpProjection, momentProjection, sumProductProjection } from '../engin
 import { messagePassingAlgorithm } from '../engine/run.ts'
 import type { CustomOrder, Granularity, ScheduleKind } from '../engine/schedules.ts'
 import type { EngineSettings, ImproperPolicy, InitialMessage, MpState } from '../engine/state.ts'
+import type { EdgeMessage, NonConvergence } from './alpha.ts'
 
 /** The knobs every message-passing algorithm has; the defaults differ by algorithm. */
 export interface MessagePassingOptions {
@@ -239,6 +248,61 @@ export const vmpContract: Contract<MpState, VmpPath> = defineContract({
   }),
 })
 
+/** What {@link epAlgorithm} and {@link bpAlgorithm} write. */
+export interface MpChannels {
+  readonly change: RealSteps
+  readonly sweeps: RealSteps
+  readonly updates: CountSteps
+  readonly improper: CountSteps
+  readonly skipped: CountSteps
+  readonly damped: CountSteps
+  readonly reset: CountSteps
+  readonly unresolved: CountSteps
+  readonly restarts: RealSteps
+  readonly evidence: RealSteps
+  readonly message: Stepped<readonly EdgeMessage[]>
+  readonly marginals: Stepped<readonly Json[]>
+  readonly verdict: Stepped<readonly NonConvergence[]>
+}
+
+/**
+ * The channels of {@link epAlgorithm} and {@link bpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mpChannels } from 'omai-engine/message-passing/algorithms'
+ * Object.keys(mpChannels).length // => 13
+ * ```
+ */
+export const mpChannels: ChannelTable<MpChannels> = {
+  change: stepChannels.real('the largest change of a belief over the last completed sweep', 'lower'),
+  sweeps: stepChannels.real('completed sweeps'),
+  updates: stepChannels.integer('messages sent so far'),
+  improper: stepChannels.integer('updates that would have made a belief improper, or failed'),
+  skipped: stepChannels.integer('updates dropped by the improper policy'),
+  damped: stepChannels.integer('updates shortened until the belief stayed proper'),
+  reset: stepChannels.integer('messages reset to flat'),
+  unresolved: stepChannels.integer(
+    'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
+  ),
+  restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
+  evidence: stepChannels.real('the EP (or Bethe) estimate of the log evidence', 'higher'),
+  message: stepChannel(
+    'a message from a factor to a variable (ids: the factor id and the variable name)',
+    valueTypes.record({
+      factor: valueTypes.integer(),
+      variable: valueTypes.text(),
+      operator: valueTypes.text(),
+      eta: valueTypes.list(valueTypes.real()),
+    }),
+  ),
+  marginals: stepChannel('the current marginal of every variable, by variable id', valueTypes.json()),
+  verdict: stepChannel(
+    'why a run that has ended did not converge (stalled, degenerate, diverged, completed)',
+    valueTypes.record({ status: valueTypes.text(), reason: valueTypes.text() }),
+  ),
+}
+
 /**
  * Expectation propagation (Minka 2001) on a factor graph: moment matching at every factor, by the closed-form rules
  * of the operators (or a numeric tilted-moment operator), over serial sweeps unless told otherwise, with the EP free
@@ -266,13 +330,68 @@ export const vmpContract: Contract<MpState, VmpPath> = defineContract({
  * Number(marginalsOf(g, r.state).x?.mean).toFixed(4) // => '0.5642'
  * ```
  */
-export function epAlgorithm(g: CompiledGraph, options: EpOptions = {}): Algorithm<MpState, EpPath> {
+export function epAlgorithm(g: CompiledGraph, options: EpOptions = {}): Algorithm<MpState, keyof MpChannels> {
   const { warmup, ...common } = options
   const sweeps = warmup === 'auto' ? (hasExchangeableLabels(g) ? WARMUP_SWEEPS : 0) : (warmup ?? 0)
   return messagePassingAlgorithm(g, {
     ...messagePassingSettings(momentProjection, epDefaults, common),
     ...(sweeps > 0 ? { warmup: sweeps } : {}),
-  }) as Algorithm<MpState, EpPath>
+  }) as Algorithm<MpState, keyof MpChannels>
+}
+
+/** What {@link vmpAlgorithm} writes. */
+export interface VmpChannels {
+  readonly change: RealSteps
+  readonly sweeps: RealSteps
+  readonly updates: CountSteps
+  readonly improper: CountSteps
+  readonly skipped: CountSteps
+  readonly damped: CountSteps
+  readonly reset: CountSteps
+  readonly unresolved: CountSteps
+  readonly restarts: RealSteps
+  readonly elbo: RealSteps
+  readonly message: Stepped<readonly EdgeMessage[]>
+  readonly marginals: Stepped<readonly Json[]>
+  readonly verdict: Stepped<readonly NonConvergence[]>
+}
+
+/**
+ * The channels of {@link vmpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { vmpChannels } from 'omai-engine/message-passing/algorithms'
+ * Object.keys(vmpChannels).length // => 13
+ * ```
+ */
+export const vmpChannels: ChannelTable<VmpChannels> = {
+  change: stepChannels.real('the largest change of a belief over the last completed sweep', 'lower'),
+  sweeps: stepChannels.real('completed sweeps'),
+  updates: stepChannels.integer('messages sent so far'),
+  improper: stepChannels.integer('updates that would have made a belief improper, or failed'),
+  skipped: stepChannels.integer('updates dropped by the improper policy'),
+  damped: stepChannels.integer('updates shortened until the belief stayed proper'),
+  reset: stepChannels.integer('messages reset to flat'),
+  unresolved: stepChannels.integer(
+    'updates of the last completed sweep that could not be computed (those messages were not recomputed)',
+  ),
+  restarts: stepChannels.real('automatic restarts from the start messages with a stronger damping'),
+  elbo: stepChannels.real('the variational lower bound', 'higher'),
+  message: stepChannel(
+    'a message from a factor to a variable (ids: the factor id and the variable name)',
+    valueTypes.record({
+      factor: valueTypes.integer(),
+      variable: valueTypes.text(),
+      operator: valueTypes.text(),
+      eta: valueTypes.list(valueTypes.real()),
+    }),
+  ),
+  marginals: stepChannel('the current marginal of every variable, by variable id', valueTypes.json()),
+  verdict: stepChannel(
+    'why a run that has ended did not converge (stalled, degenerate, diverged, completed)',
+    valueTypes.record({ status: valueTypes.text(), reason: valueTypes.text() }),
+  ),
 }
 
 /**
@@ -301,10 +420,13 @@ export function epAlgorithm(g: CompiledGraph, options: EpOptions = {}): Algorith
  * Number(marginalsOf(g, r.state).x?.mean).toFixed(4) // => '1.6000'
  * ```
  */
-export function vmpAlgorithm(g: CompiledGraph, options: MessagePassingOptions = {}): Algorithm<MpState, VmpPath> {
+export function vmpAlgorithm(
+  g: CompiledGraph,
+  options: MessagePassingOptions = {},
+): Algorithm<MpState, keyof VmpChannels> {
   return messagePassingAlgorithm(g, messagePassingSettings(klqpProjection, vmpDefaults, options)) as Algorithm<
     MpState,
-    VmpPath
+    keyof VmpChannels
   >
 }
 
@@ -332,10 +454,13 @@ export function vmpAlgorithm(g: CompiledGraph, options: MessagePassingOptions = 
  * (marginalsOf(g, r.state).b?.probs as number[]).map((p) => p.toFixed(2)) // => ['0.41', '0.59']
  * ```
  */
-export function bpAlgorithm(g: CompiledGraph, options: MessagePassingOptions = {}): Algorithm<MpState, EpPath> {
+export function bpAlgorithm(
+  g: CompiledGraph,
+  options: MessagePassingOptions = {},
+): Algorithm<MpState, keyof MpChannels> {
   return messagePassingAlgorithm(g, messagePassingSettings(sumProductProjection, bpDefaults, options)) as Algorithm<
     MpState,
-    EpPath
+    keyof MpChannels
   >
 }
 
@@ -464,7 +589,8 @@ export function epMethod(g: CompiledGraph): Method<MpState, Config, EpPath> {
   return defineMethod<MpState, Config, EpPath>({
     name: 'ep',
     config: messagePassingKnobs('ep').config,
-    make: (c) => epAlgorithm(g, { ...messagePassingOptions(c), ...warmupOf(c) }),
+    // Widened: the method's contract names the paths.
+    make: (c): Algorithm<MpState> => epAlgorithm(g, { ...messagePassingOptions(c), ...warmupOf(c) }),
     contract: epContract,
   })
 }
@@ -487,7 +613,8 @@ export function vmpMethod(g: CompiledGraph): Method<MpState, Config, VmpPath> {
   return defineMethod<MpState, Config, VmpPath>({
     name: 'vmp',
     config: messagePassingKnobs('vmp').config,
-    make: (c) => vmpAlgorithm(g, messagePassingOptions(c)),
+    // Widened: the method's contract names the paths.
+    make: (c): Algorithm<MpState> => vmpAlgorithm(g, messagePassingOptions(c)),
     contract: vmpContract,
   })
 }
@@ -510,7 +637,8 @@ export function bpMethod(g: CompiledGraph): Method<MpState, Config, EpPath> {
   return defineMethod<MpState, Config, EpPath>({
     name: 'bp',
     config: messagePassingKnobs('bp').config,
-    make: (c) => bpAlgorithm(g, messagePassingOptions(c)),
+    // Widened: the method's contract names the paths.
+    make: (c): Algorithm<MpState> => bpAlgorithm(g, messagePassingOptions(c)),
     contract: epContract,
   })
 }

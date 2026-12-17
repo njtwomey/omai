@@ -36,19 +36,26 @@ import { choice, dict, int, real } from '../../space/index.ts'
 import { arange, exp, full, sub, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   defineMethod,
   frame,
   type Method,
   message,
+  type RealSteps,
   type RunStatus,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
   toleranceStop,
+  valueTypes,
 } from '../../trace/index.ts'
 import { assertDamping } from '../core/_messages.ts'
 import { ParameterError } from '../core/errors.ts'
@@ -578,6 +585,40 @@ function marginalsOf(g: RegionGraph, plan: Plan, state: RegionState): Record<str
   return out
 }
 
+/** One record of the `message` channel. */
+export type RegionMessage = { readonly parent: number; readonly child: number; readonly edge: number }
+
+/** What {@link regionBpAlgorithm} writes. */
+export interface RegionBpChannels {
+  readonly change: RealSteps
+  readonly sweeps: RealSteps
+  readonly updates: CountSteps
+  readonly evidence: RealSteps
+  readonly message: Stepped<readonly RegionMessage[]>
+  readonly marginals: Stepped<readonly Json[]>
+}
+
+/**
+ * The channels of {@link regionBpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { regionBpChannels } from 'omai-engine/message-passing/algorithms'
+ * Object.keys(regionBpChannels) // => ['change', 'sweeps', 'updates', 'evidence', 'message', 'marginals']
+ * ```
+ */
+export const regionBpChannels: ChannelTable<RegionBpChannels> = {
+  change: stepChannels.real('the largest change of a marginal over the last completed sweep', 'lower'),
+  sweeps: stepChannels.real('completed sweeps'),
+  updates: stepChannels.integer('messages sent so far'),
+  evidence: stepChannels.real('the region-based estimate of the log partition function', 'higher'),
+  message: stepChannel(
+    'a message from a region to a region it contains',
+    valueTypes.record({ parent: valueTypes.integer(), child: valueTypes.integer(), edge: valueTypes.integer() }),
+  ),
+  marginals: stepChannel('the current marginal of every variable, by name', valueTypes.json()),
+}
+
 /**
  * Generalised belief propagation (Yedidia, Freeman and Weiss 2005) on a region graph of a discrete model: the
  * parent-to-child algorithm, in which every region keeps a belief, the product of its factors and the messages that enter it
@@ -613,7 +654,10 @@ function marginalsOf(g: RegionGraph, plan: Plan, state: RegionState): Record<str
  * regionSnapshot(g)(r.state).marginals.c?.probs.map((p) => p.toFixed(4)) // => ['0.5230', '0.4770']
  * ```
  */
-export function regionBpAlgorithm(g: RegionGraph, options: RegionBpOptions = {}): Algorithm<RegionState, RegionPath> {
+export function regionBpAlgorithm(
+  g: RegionGraph,
+  options: RegionBpOptions = {},
+): Algorithm<RegionState, keyof RegionBpChannels> {
   const o = { ...regionBpDefaults, ...options }
   assertDamping(o.damping, 'region BP')
   const plan = planOf(g)
@@ -649,21 +693,21 @@ export function regionBpAlgorithm(g: RegionGraph, options: RegionBpOptions = {})
     schema: channels({
       metrics: {
         change: {
-          description: 'the largest change of a marginal over the last completed sweep',
+          description: regionBpChannels.change.description,
           direction: 'lower',
           quantity: 'change',
         },
-        sweeps: { description: 'completed sweeps' },
-        updates: { description: 'messages sent so far' },
+        sweeps: { description: regionBpChannels.sweeps.description },
+        updates: { description: regionBpChannels.updates.description },
         evidence: {
-          description: 'the region-based estimate of the log partition function',
+          description: regionBpChannels.evidence.description,
           direction: 'higher',
           quantity: 'evidence',
         },
       },
       messages: {
-        message: { description: 'a message from a region to a region it contains' },
-        marginals: { description: 'the current marginal of every variable, by name' },
+        message: { description: regionBpChannels.message.description },
+        marginals: { description: regionBpChannels.marginals.description },
       },
       frames: true,
     }),
@@ -784,7 +828,8 @@ export function regionBpMethod(
       }),
       maxSweeps: int(1, 10_000, { default: regionBpDefaults.maxSweeps, description: 'the sweep cap' }),
     }),
-    make: (c) => {
+    // Widened: the method's contract names the paths.
+    make: (c): Algorithm<RegionState> => {
       const kind = typeof c['regions'] === 'string' ? c['regions'] : 'bethe'
       let graph: RegionGraph
       if (kind === 'kikuchi') {
