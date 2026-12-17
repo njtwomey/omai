@@ -4,7 +4,7 @@
 
 Neural networks: functional layers (`nn.functional`), PyTorch-shaped modules (`new nn.Linear(4, 8)`), blocks (attention, transformers, convolutional and recurrent cells), training loops, architecture description as structures, receptive-field analysis, the cost of a network from its description (parameters, multiply-adds, shapes), SWAG posteriors over weights, frame averaging for symmetry, and decoding for sequence models. The functional, module, training and decoding folders are part of this entry point.
 
-155 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+174 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## nn
@@ -21,6 +21,8 @@ Files in `src/lib/nn/`; import from `omai-engine/nn`. One line per name: [nn/top
 - `frames.ts`: `canonicalPose`, `frameAverage`, `pcaFrames`, `toFrame`
 - `kv-cache.ts`: `decodeAttentionIntensity`, `kvCacheBytes`, `kvCacheValuesPerToken`
 - `language-model.ts`: `sequenceLogProbs`
+- `linear-regions.ts`: `activationPatterns`, `linearRegions`
+- `named-layers.ts`: `layerActivations`, `namedModules`
 - `ngram-language-model.ts`: `ngramLanguageModel`
 - `packing.ts`: `documentAttentionMask`, `packSequences`, `packingCosts`
 - `paged-kv-cache.ts`: `contiguousKvCache`, `pagedKvCache`
@@ -39,7 +41,10 @@ Files in `src/lib/nn/blocks/`; import from `omai-engine/nn/blocks`. One line per
 
 - `adaptive-depth.ts`: `AdaptiveDepth`
 - `experts.ts`: `hashRouting`, `hashTable`, `softMixtureRouting`
+- `gmlp.ts`: `SpatialGatingUnit`
 - `hopfield.ts`: `hopfieldRecallAlgorithm`, `modernHopfieldAlgorithm`
+- `hypernetwork.ts`: `HyperNetwork`
+- `image-networks.ts`: `gMlp`, `leNet`, `resNet`, `vgg`, `visionTransformer`, `imageNetworks`, `UNet`
 - `masked.ts`: `gatedPixelCnnKernels`
 - `mechanics.ts`: `MechanicalLagrangian`
 - `memory.ts`: `ntmAddress`, `ntmContentWeights`, `ntmInterpolate`, `ntmRead`, `ntmSharpen`, `ntmShift`, `ntmWrite`
@@ -93,7 +98,7 @@ Files in `src/lib/nn/module/`; import from `omai-engine/nn`. One line per name: 
 - `module.ts`: The Module base class: torch.nn-shaped layers over a pure functional core. Names: `functional`
 - `adapters.ts`: `LoRA`
 - `attention.ts`: `MultiheadAttention`
-- `containers.ts`: `mlp`, `Sequential`
+- `containers.ts`: `mlp`, `NamedSequential`, `Sequential`
 - `conv.ts`: `Conv2d`
 - `coordinate-encodings.ts`: `HashGridEncoding`
 - `latent-attention.ts`: `MultiHeadLatentAttention`
@@ -102,7 +107,7 @@ Files in `src/lib/nn/module/`; import from `omai-engine/nn`. One line per name: 
 - `neural-process.ts`: `latentKl`, `neuralProcess`
 - `normalisation.ts`: `BatchNorm1d`, `LayerNorm`
 - `qk-norm.ts`: `qkNormalise`
-- `recurrent.ts`: `LSTM`
+- `recurrent.ts`: `gradientByPosition`, `LSTM`
 - `regularisation.ts`: `Dropout`
 - `siren.ts`: `siren`
 - `transformer.ts`: `TransformerEncoderLayer`
@@ -113,12 +118,14 @@ Training loops for modules, part of `omai-engine/nn`: the functional train step 
 
 Files in `src/lib/nn/training/`; import from `omai-engine/nn`. One line per name: [nn/training.md](nn/training.md).
 
+- `lr-range.ts`: The learning-rate range test: loss against a rising rate, and a step size from it. Names: `learningRateRangeTest`
 - `adapt-pretrained.ts`: `adaptPretrained`
 - `alternating.ts`: `alternatingAlgorithm`, `ganAlgorithm`
 - `callbacks.ts`: `updateLogger`
 - `critic.ts`: `fitCritic`, `criticAlgorithm`
 - `cycle-gan.ts`: `updateReplayPool`, `cycleGanAlgorithm`
 - `dirac-gan.ts`: `diracField`, `diracGan`, `diracGradients`
+- `divergence.ts`: `divergenceLocator`, `locateNonFinite`
 - `ema.ts`: `emaUpdate`
 - `fit.ts`: `fit`, `fitAlgorithm`
 - `graph-self-supervised.ts`: `bgrlLoss`, `graceLoss`, `graphMaeLoss`

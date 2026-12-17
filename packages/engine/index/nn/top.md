@@ -7,6 +7,7 @@ Part of [nn](../nn.md).
 - function `init.ts` (file): Weight initialisers: Xavier, Kaiming, LeCun, orthogonal. `src/lib/nn/init.ts:1` `omai-engine/nn`
 - function `merging.ts` (file): Merge fine-tuned models: average, task arithmetic, TIES, DARE, slerp, Fisher. `src/lib/nn/merging.ts:1` `omai-engine/nn`
 
+- function `activationPatterns`: Which ReLU units of a network are on at each input. `src/lib/nn/linear-regions.ts:109` `omai-engine/nn`
 - function `adaptiveHalting`: Adaptive computation time: steps, remainders, weights and ponder cost from halting probabilities. `src/lib/nn/adaptive-halting.ts:72` `omai-engine/nn`
 - function `attentionCost`: Attention pairs, multiply-adds and score memory by pattern: full, flash, window, factorised. `src/lib/nn/cost-transformer.ts:83` `omai-engine/nn`
 - function `attentionScores`: Query-key scores of self-attention, latent cross-attention and Perceiver stacks. `src/lib/nn/cost-transformer.ts:175` `omai-engine/nn`
@@ -21,8 +22,11 @@ Part of [nn](../nn.md).
 - function `frameAverage`: Average a function over PCA frames: exactly invariant or equivariant output. `src/lib/nn/frames.ts:252` `omai-engine/nn`
 - function `kvCacheBytes`: Bytes of KV cache for a decoder, with grouped-query and latent attention. `src/lib/nn/kv-cache.ts:101` `omai-engine/nn`
 - function `kvCacheValuesPerToken`: Numbers a key-value cache stores per token. `src/lib/nn/kv-cache.ts:77` `omai-engine/nn`
+- function `layerActivations`: What every layer of a network gives at an input, by name. `src/lib/nn/named-layers.ts:65` `omai-engine/nn`
 - function `layerLinearCost`: Multiply-adds of a transformer block's projections and feed-forward layer. `src/lib/nn/cost-transformer.ts:219` `omai-engine/nn`
+- function `linearRegions`: The linear regions of a ReLU network and the affine map on each. `src/lib/nn/linear-regions.ts:153` `omai-engine/nn`
 - function `mergeModels`: Merge fine-tuned models: average, task arithmetic, TIES, DARE, slerp, Fisher. `src/lib/nn/merging.ts:250` `omai-engine/nn`
+- function `namedModules`: Every layer of a network with its path in the tree. `src/lib/nn/named-layers.ts:28` `omai-engine/nn`
 - function `ngramLanguageModel`: Wrap a fitted n-gram model as a language model for decoding and scoring. `src/lib/nn/ngram-language-model.ts:53` `omai-engine/nn`
 - function `packSequences`: Pack documents into fixed-length sequences: concatenate, best-fit or pad. `src/lib/nn/packing.ts:62` `omai-engine/nn`
 - function `packingCosts`: Padding and attention costs of a sequence packing. `src/lib/nn/packing.ts:109` `omai-engine/nn`

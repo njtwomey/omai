@@ -4,7 +4,7 @@
 
 The toolkit around models, scikit-learn style: the estimator protocol, preprocessing (scalers, encoders, imputers), composition (pipelines, column transformers), model selection (cross-validation, searches), calibration, conformal prediction, active learning and privacy. Explanation lives in `explain`, fairness in `fairness`.
 
-189 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+192 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## learn
@@ -30,6 +30,7 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `dummy.ts`: `dummyClassifier`, `dummyRegressor`
 - `feature-alignment.ts`: `coralTransform`
 - `feature-selection.ts`: `selectByPValue`, `selectFromModel`, `selectKBest`, `selectPercentile`, `varianceThreshold`
+- `image-classifier.ts`: `imageNetworkOf`, `imageClassifier`
 - `isotonic-2d.ts`: `isotonicRegression2d`
 - `kan-progressive.ts`: `progressiveKan`
 - `kan.ts`: `kanClassifier`, `kanRegressor`
@@ -54,7 +55,7 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `representation.ts`: `anisotropy`
 - `reservoir.ts`: `echoStateNetwork`
 - `semi-supervised.ts`: `harmonicLabels`, `spreadLabels`, `coTraining`, `labelPropagation`, `labelSpreading`, `laplacianRlsClassifier`, `laplacianRlsRegressor`, `s3vm`, `selfTraining`, `triTraining`
-- `sequence-model.ts`: `sequenceModelTrainer`
+- `sequence-model.ts`: `sequenceModelOf`, `sequenceModelTrainer`
 - `shift.ts`: `emPriorAdjustmentAlgorithm`
 - `similarity.ts`: `canonicalCorrelations`, `procrustesSimilarity`, `pwcca`, `svcca`
 - `stability-selection.ts`: `lassoStabilityAlgorithm`

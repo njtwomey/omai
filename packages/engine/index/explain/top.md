@@ -6,22 +6,22 @@ Part of [explain](../explain.md).
 
 - function `ablateDirection`: Hook removing a direction from activations (directional ablation). `src/lib/explain/steering.ts:165` `omai-engine/explain`
 - function `accumulatedLocalEffects`: First-order accumulated local effects. `src/lib/explain/inspection.ts:440` `omai-engine/explain`
-- function `activationPatching`: Activation patching. `src/lib/explain/patching.ts:189` `omai-engine/explain`
+- function `activationPatching`: Activation patching. `src/lib/explain/patching.ts:190` `omai-engine/explain`
 - function `anchors`: Anchor rule explaining one prediction. `src/lib/explain/surrogates.ts:689` `omai-engine/explain`
 - function `attentionRollout`: Attention rollout. `src/lib/explain/internal.ts:293` `omai-engine/explain`
 - function `attributionGraph`: Attribution graph of a prompt through a transcoder replacement model. `src/lib/explain/attribution-graph.ts:139` `omai-engine/explain`
-- function `attributionPatching`: Attribution patching. `src/lib/explain/patching.ts:350` `omai-engine/explain`
+- function `attributionPatching`: Attribution patching. `src/lib/explain/patching.ts:352` `omai-engine/explain`
 - function `betaVaeScore`: Beta-VAE disentanglement score by factor classification. `src/lib/explain/disentanglement.ts:474` `omai-engine/explain`
 - function `collectMlpActivations`: Feed-forward layer inputs and outputs over a corpus. `src/lib/explain/transcoder.ts:480` `omai-engine/explain`
 - function `composeHooks`: Several activation hooks combined into one. `src/lib/explain/steering.ts:197` `omai-engine/explain`
 - function `conceptActivationVector`: A concept activation vector. `src/lib/explain/concepts.ts:97` `omai-engine/explain`
 - function `conditionalPermutationImportance`: Conditional permutation importance. `src/lib/explain/inspection.ts:977` `omai-engine/explain`
-- function `crossLayerTranscoderDecode`: Every layer's outputs predicted by a cross-layer transcoder. `src/lib/explain/transcoder.ts:618` `omai-engine/explain`
+- function `crossLayerTranscoderDecode`: Every layer's outputs predicted by a cross-layer transcoder. `src/lib/explain/transcoder.ts:620` `omai-engine/explain`
 - function `dataBanzhaf`: Data Banzhaf by the maximum sample reuse estimator. `src/lib/explain/valuation.ts:616` `omai-engine/explain`
 - function `dciScores`: DCI disentanglement, completeness and informativeness of a code. `src/lib/explain/disentanglement.ts:269` `omai-engine/explain`
 - function `deepLift`: DeepLIFT attribution. `src/lib/explain/gradients.ts:374` `omai-engine/explain`
 - function `deletionCurve`: Deletion and insertion curves. `src/lib/explain/evaluation.ts:84` `omai-engine/explain`
-- function `directLogitAttribution`: Direct logit attribution. `src/lib/explain/patching.ts:514` `omai-engine/explain`
+- function `directLogitAttribution`: Direct logit attribution. `src/lib/explain/patching.ts:515` `omai-engine/explain`
 - function `disentanglementMetrics`: MIG, DCI, SAP and modularity of a code against known factors. `src/lib/explain/disentanglement.ts:369` `omai-engine/explain`
 - function `diverseCounterfactuals`: Diverse counterfactuals. `src/lib/explain/counterfactuals.ts:686` `omai-engine/explain`
 - function `ensembleTreeShap`: Tree SHAP for an ensemble that averages or sums its trees. `src/lib/explain/shapley.ts:648` `omai-engine/explain`
@@ -57,7 +57,7 @@ Part of [explain](../explain.md).
 - function `onlineCodelength`: Online codelength of labels with probes trained on the past (MDL probing). `src/lib/explain/probing.ts:334` `omai-engine/explain`
 - function `partialDependence`: Partial dependence of a model on chosen features. `src/lib/explain/inspection.ts:332` `omai-engine/explain`
 - function `partitionShap`: Partition SHAP. `src/lib/explain/shapley.ts:862` `omai-engine/explain`
-- function `pathPatching`: Path patching. `src/lib/explain/patching.ts:442` `omai-engine/explain`
+- function `pathPatching`: Path patching. `src/lib/explain/patching.ts:443` `omai-engine/explain`
 - function `permutationImportance`: Permutation feature importance; PDP, ICE and ALE sit beside it. `src/lib/explain/inspection.ts:221` `omai-engine/explain`
 - function `plantedInductionCircuit`: Hand-built two-layer transformer with a previous-token head and an induction head. `src/lib/explain/planted-induction.ts:93` `omai-engine/explain`
 - function `pruneAttributionGraph`: Prune an attribution graph to what matters for the outputs. `src/lib/explain/attribution-graph.ts:374` `omai-engine/explain`
@@ -82,7 +82,7 @@ Part of [explain](../explain.md).
 - function `wachterCounterfactual`: Wachter counterfactuals. `src/lib/explain/counterfactuals.ts:404` `omai-engine/explain`
 
 - algorithm `anchorsAlgorithm`: Anchors rule explanations. `src/lib/explain/surrogates.ts:658` `omai-engine/explain`
-- algorithm `crossLayerTranscoderAlgorithm`: Cross-layer transcoder: features at one layer write to the outputs of all later layers. `src/lib/explain/transcoder.ts:652` `omai-engine/explain`
+- algorithm `crossLayerTranscoderAlgorithm`: Cross-layer transcoder: features at one layer write to the outputs of all later layers. `src/lib/explain/transcoder.ts:654` `omai-engine/explain`
 - algorithm `dataShapleyAlgorithm`: Data Shapley values by truncated Monte Carlo. `src/lib/explain/valuation.ts:321` `omai-engine/explain`
 - algorithm `diverseCounterfactualsAlgorithm`: Diverse counterfactual explanations (DiCE). `src/lib/explain/counterfactuals.ts:658` `omai-engine/explain`
 - algorithm `faceCounterfactualAlgorithm`: FACE feasible counterfactual paths. `src/lib/explain/counterfactuals.ts:945` `omai-engine/explain`

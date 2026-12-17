@@ -22,11 +22,13 @@ Part of [learn](../learn.md).
 - function `dannSchedule`: Gradient-reversal factor schedule of domain-adversarial training. `src/lib/learn/domain-adaptation.ts:172` `omai-engine/learn`
 - function `generalisedZeroShot`: Generalised zero-shot accuracy: per-class accuracy on seen and unseen classes and its harmonic mean. `src/lib/learn/zero-shot.ts:334` `omai-engine/learn`
 - function `harmonicLabels`: The exact harmonic solution of graph label propagation. `src/lib/learn/semi-supervised.ts:1748` `omai-engine/learn`
+- function `imageNetworkOf`: The network inside a fitted image classifier, to inspect. `src/lib/learn/image-classifier.ts:295` `omai-engine/learn`
 - function `isotonicRegression2d`: Isotonic regression of a table along orders of its rows and columns. `src/lib/learn/isotonic-2d.ts:91` `omai-engine/learn`
 - function `labelsets`: Label subsets of a RAkEL multilabel ensemble. `src/lib/learn/multilabel-ensembles.ts:359` `omai-engine/learn`
 - function `procrustesSimilarity`: Orthogonal Procrustes similarity between two representations. `src/lib/learn/similarity.ts:229` `omai-engine/learn`
 - function `pwcca`: Projection-weighted CCA similarity. `src/lib/learn/similarity.ts:187` `omai-engine/learn`
 - function `scoreEpisode`: Score a few-shot episode. `src/lib/learn/prototype-classifier.ts:207` `omai-engine/learn`
+- function `sequenceModelOf`: The network inside a fitted sequence-model trainer. `src/lib/learn/sequence-model.ts:255` `omai-engine/learn`
 - function `spreadLabels`: The closed form of label spreading on a given affinity. `src/lib/learn/semi-supervised.ts:1809` `omai-engine/learn`
 - function `svcca`: SVCCA similarity: mean CCA after keeping the top singular directions. `src/lib/learn/similarity.ts:158` `omai-engine/learn`
 
@@ -48,6 +50,7 @@ Part of [learn](../learn.md).
 - estimator `elkanNoto`: Positive-unlabelled learning by the Elkan-Noto method. `src/lib/learn/weak-supervision.ts:1814` `omai-engine/learn`
 - estimator `ensembleOfChains`: Ensemble of classifier chains over label orders, probabilities averaged. `src/lib/learn/multilabel-ensembles.ts:184` `omai-engine/learn`
 - estimator `featureUnion`: Concatenate the outputs of several transformers. `src/lib/learn/compose.ts:745` `omai-engine/learn`
+- estimator `imageClassifier`: Classify small images with a network by name (LeNet, VGG, ResNet, ViT, gMLP). `src/lib/learn/image-classifier.ts:168` `omai-engine/learn`
 - estimator `independentOutputs`: One independent fit of a base estimator per output. `src/lib/learn/multioutput.ts:394` `omai-engine/learn`
 - estimator `kNeighboursClassifier`: k-nearest-neighbour classifier under any distance. `src/lib/learn/neighbours.ts:800` `omai-engine/learn`
 - estimator `kNeighboursRegressor`: k-nearest-neighbour regression. `src/lib/learn/neighbours.ts:836` `omai-engine/learn`
@@ -95,7 +98,7 @@ Part of [learn](../learn.md).
 - estimator `selectKBest`: Keep the k features with the best univariate scores. `src/lib/learn/feature-selection.ts:373` `omai-engine/learn`
 - estimator `selectPercentile`: Keep the top percentile of scored features. `src/lib/learn/feature-selection.ts:406` `omai-engine/learn`
 - estimator `selfTraining`: Semi-supervised self-training around a probabilistic classifier. `src/lib/learn/semi-supervised.ts:473` `omai-engine/learn`
-- estimator `sequenceModelTrainer`: Train a next-token or sequence-to-sequence model. `src/lib/learn/sequence-model.ts:148` `omai-engine/learn`
+- estimator `sequenceModelTrainer`: Train a next-token or sequence-to-sequence model. `src/lib/learn/sequence-model.ts:149` `omai-engine/learn`
 - estimator `sequentialFeatureSelector`: Greedy forward or backward feature selection. `src/lib/learn/feature-selection-wrappers.ts:796` `omai-engine/learn`
 - estimator `stabilitySelection`: Feature selection stable across subsamples. `src/lib/learn/feature-selection-wrappers.ts:942` `omai-engine/learn`
 - estimator `transformedTargetRegressor`: Regression on a transformed target. `src/lib/learn/compose.ts:1063` `omai-engine/learn`
