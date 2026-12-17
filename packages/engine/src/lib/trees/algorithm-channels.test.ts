@@ -1,10 +1,11 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
 import type { LearnData } from '../learn/index.ts'
 import { key, normal } from '../random/index.ts'
-import { arange, greater, reshape, toArray, toFlat } from '../tensor/index.ts'
+import { arange, greater, mod, mul, reshape, stack, toArray, toFlat } from '../tensor/index.ts'
 import { bayesGrowChannels } from './bayesian/grow.ts'
 import { treeSamplerChannels } from './bayesian/sampler.ts'
 import { streamChannels } from './bayesian/stream.ts'
+import { CLASSIC_FIT, HOEFFDING_FIT } from './channels.ts'
 import * as trees from './index.ts'
 import { obliqueGrowChannels } from './oblique.ts'
 import { reducedErrorChannels, weakestLinkChannels } from './prune.ts'
@@ -42,7 +43,34 @@ const stream = trees.bayesData(
   leaf,
 )
 
+const codes = stack([mod(arange(30), 3), mod(mul(arange(30), 7), 4)], 1)
+const categories: LearnData = { x: toArray(codes) as number[][], y: toFlat(greater(mod(arange(30), 3), 1)) }
+const hoeffding = {
+  gracePeriod: 5,
+  delta: 0.3,
+  tieThreshold: 0.05,
+  criterion: 'entropy' as const,
+  nSplitPoints: 10,
+  minBranchFraction: 0.01,
+  categorical: [],
+  passes: 5,
+}
+const chaid = {
+  categorical: [0, 1],
+  minSamplesSplit: 2,
+  minSamplesLeaf: 1,
+  bins: 5,
+  mode: 'chaid' as const,
+  alphaMerge: 0.05,
+  alphaSplit: 0.05,
+  confidence: 0.25,
+  prune: false,
+}
+
 describeAlgorithmChannels([
+  // The growers already write through the tables their estimators have. Multiway merges are written in chaid mode only.
+  algorithmRow(() => trees.classicTreeAlgorithm(categories, chaid), CLASSIC_FIT, 100),
+  algorithmRow(() => trees.hoeffdingTreeAlgorithm(two, hoeffding), HOEFFDING_FIT, 200),
   algorithmRow(
     () => trees.obliqueGrowAlgorithm(trees.treeData(two, true, 'case'), { ...trees.obliqueTreeDefaults, maxDepth: 2 }),
     obliqueGrowChannels,
