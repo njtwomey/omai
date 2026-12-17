@@ -44,7 +44,7 @@ import {
   type Tracer,
   toleranceStop,
 } from '../trace/index.ts'
-import { rotateLoadings } from './probabilistic.ts'
+import { rotateLoadings } from './rotation.ts'
 
 /** The oblique rotations. */
 export type ObliqueMethod = 'promax' | 'oblimin' | 'geomin'

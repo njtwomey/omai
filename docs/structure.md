@@ -6070,8 +6070,9 @@ thin SVD with scikit-learn's sign convention, projection and reconstruction.
   the fitted values; `identity` or `covariance` (canonical) weighting of the outputs, an optional ridge; the Eckart-Young
   excess error is tested). oracle: `decomposition/rank_regression`.
 - `probabilistic.ts`: `probabilisticPca` (closed form from the SVD), `factorAnalysisAlgorithm` (scikit-learn's SVD-based
-  maximum-likelihood iteration, one per step), `factorAnalysis` with varimax and quartimax (`rotateLoadings`) or the
-  oblique rotations, `latentVerbs` and `latentCovariance`. `oblique-rotation.ts`: `obliqueRotation` (promax, oblimin and
+  maximum-likelihood iteration, one per step), `factorAnalysis` with varimax and quartimax or the
+  oblique rotations, `latentVerbs` and `latentCovariance`. `rotation.ts`: the orthogonal rotations (`rotateLoadings`,
+  `rotationCriterion`). `oblique-rotation.ts`: `obliqueRotation` (promax, oblimin and
   geomin: pattern, structure and factor correlation) and `obliqueRotationAlgorithm` (one gradient-projection step, or one
   varimax sweep and the target step of promax). oracle: `decomposition/oblique_rotation` against statsmodels. `random-projection.ts`: `randomProjection` (Gaussian and sparse, the
   Johnson-Lindenstrauss dimension, a distortion report).
