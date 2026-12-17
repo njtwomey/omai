@@ -6,7 +6,17 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, uniform, uniformStream } from '../random/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { distanceField, regions } from './analysis.ts'
 import { TERRAINS, type TerrainSpec, type World, world } from './world.ts'
 
@@ -149,6 +159,26 @@ export interface CaveState {
   readonly generation: number
 }
 
+/** What {@link caveAlgorithm} writes. */
+export interface CaveChannels {
+  readonly wallFraction: RealSteps
+  readonly wall: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link caveAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { caveChannels } from 'omai-engine/worlds'
+ * Object.keys(caveChannels) // => ['wallFraction', 'wall']
+ * ```
+ */
+export const caveChannels: ChannelTable<CaveChannels> = {
+  wallFraction: stepChannels.real('fraction of cells that are wall'),
+  wall: stepChannels.int32('wall flags', 'rows', 'columns'),
+}
+
 /**
  * Cellular-automaton caves as a traced {@link Algorithm} (the "4-5 rule"): start from random walls with probability
  * `fill` (the border always wall), then each step applies one generation: a floor cell becomes wall when at least
@@ -166,7 +196,7 @@ export interface CaveState {
  * runAlgorithm(caveAlgorithm({ rows: 10, cols: 10 }), { seed: 0, maxSteps: 100 }).steps // => 5
  * ```
  */
-export function caveAlgorithm(options: CaveOptions = {}): Algorithm<CaveState> {
+export function caveAlgorithm(options: CaveOptions = {}): Algorithm<CaveState, keyof CaveChannels> {
   const rows = positive(options.rows ?? 24, 'rows')
   const cols = positive(options.cols ?? 40, 'cols')
   const fill = options.fill ?? 0.45
@@ -178,8 +208,8 @@ export function caveAlgorithm(options: CaveOptions = {}): Algorithm<CaveState> {
     name: 'worlds/cave',
     config: { rows, cols, fill, generations, birth, survival } as Json,
     schema: channels({
-      metrics: { wallFraction: { description: 'fraction of cells that are wall' } },
-      tensors: { wall: { role: 'state', description: 'wall flags', shape: [rows, cols] } },
+      metrics: { wallFraction: { description: caveChannels.wallFraction.description } },
+      tensors: { wall: { role: 'state', description: caveChannels.wall.description, shape: [rows, cols] } },
     }),
     init: (key) => {
       const u = uniform(key, [rows * cols]).data
@@ -210,7 +240,7 @@ export function caveAlgorithm(options: CaveOptions = {}): Algorithm<CaveState> {
     },
     done: (s) => (s.generation >= generations ? 'converged' : undefined),
     reason: (s, _t, status) => (status === 'converged' ? `ran all ${s.generation} generations` : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<CaveChannels> => ({
       metrics: { wallFraction: s.wall.reduce((a, b) => a + b, 0) / (rows * cols) },
       tensors: { wall: { role: 'state', value: s.wall, shape: [rows, cols] } },
     }),
