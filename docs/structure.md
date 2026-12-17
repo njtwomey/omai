@@ -4620,8 +4620,8 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   `docs/observability/channels.md`). The neighbour
   learners, the CART and extra trees and every estimator of `linear/` are on it or on the next. `observable-direct.ts`: the same surface for
   estimators fitted in one call (`observableEstimator`, `observableExplained`); `_observed.ts` (private) is what the two
-  share. `channels.ratchet.test.ts` lets the list of estimators without channels
-  (`src/testing/untyped-estimators.ts`) only shrink. `iterative.ts`: the iterative base
+  share. Every estimator lists its typed channels: every base that makes one requires the declaration
+  (`mandate.test-d.ts`). `iterative.ts`: the iterative base
   (`iterative(particular)`: a library `Algorithm` over the data run as a session behind scikit-learn's `fit`, with the
   solver's channels as `solver/...` paths, `fit/iteration/end`, `model/params`, restarts, the records' rows, and
   `method(data)` and `session(data)` to drive the same fit live: an `IterativeSession`, whose `fittedAt(t)` is the
@@ -9958,8 +9958,6 @@ implicit, optuna).
 - `packages/engine/src/testing/algorithm-channels.ts` (not published): `describeAlgorithmChannels` and `algorithmRow`,
   the checks of a plain algorithm with a channel table (writes its names and no others, reads each back with its type,
   records nothing when nothing is chosen, leaves a caller's tape as it was).
-- `packages/engine/src/testing/untyped-estimators.ts` (not published): the estimators of the index without typed
-  channels; the list only shrinks.
 - `packages/engine/src/testing/editor.ts` (not published): `completionsAt`, the names the TypeScript language server offers at
   marked places of a snippet, for tests of what an editor lists.
 - `packages/engine/src/testing/checkpoints.ts` (not published): `expectCheckpointsEqual`, an algorithm's checkpoints compared

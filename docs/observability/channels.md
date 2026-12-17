@@ -251,8 +251,7 @@ paths beside it) and the method is returned through `observableMethod`. `testing
    default `logs`.
 3. Describe prediction as a chain, and build the verbs from it.
 4. Write the fit channels with `channelWriter`, or with `report.at(step)` in a one-call fit.
-5. Add a row to the conformance test of the domain (`testing/channels.ts` holds the checks), and take the name off
-   `testing/untyped-estimators.ts`. The checks hold every answer of a query to the verb that returns it (`predicted` to
+5. Add a row to the conformance test of the domain (`testing/channels.ts` holds the checks). The checks hold every answer of a query to the verb that returns it (`predicted` to
    `predict`, `transformed` to `transform`, and so on).
 
 ```ts
