@@ -5,7 +5,7 @@
  * path integral control (MPPI).
  */
 
-import { argmaxOf, type Json, maxOf, nanArgmaxOf, OmaiError } from '../base/index.ts'
+import { argmaxOf, type Json, maxOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey, normal, uniform } from '../random/index.ts'
 import type { Space } from '../space/index.ts'
 import {
@@ -15,6 +15,7 @@ import {
   type Contract,
   channels,
   defineContract,
+  noneScored,
   type ObservationOf,
   type RealSteps,
   type RunOptions,
@@ -22,8 +23,8 @@ import {
   scalar,
   stepChannels,
   type TensorSteps,
-  tallyOf,
   type TraceTarget,
+  tallyOf,
   tensor,
   withContract,
 } from '../trace/index.ts'
@@ -613,7 +614,7 @@ export function rolloutPlannerAlgorithm<S, O, A>(
     },
     // An infinite return ranks its action like any other, and a total of returns of both signs is not a number although
     // nothing is wrong: only a rollout that met a reward which is not a number is left out.
-    done: (s) => (s.batches >= n ? 'converged' : undefined),
+    done: (s) => (s.batches >= n ? (noneScored(s.tally) ? 'diverged' : 'converged') : undefined),
     tally: (s) => s.tally,
     reason: (_s, _t, status) => (status === 'converged' ? `all ${n} batches of rollouts are done` : undefined),
     serialise: (s) => ({
@@ -993,5 +994,10 @@ export function mppi<S, O>(
     for (const [p, s] of scores.entries()) if ((weights[p] ?? 0) !== 0) v += ((weights[p] ?? 0) / total) * s
     value = v
   }
-  return { action: [...(plan[0] ?? [])], plan, value: tally.nan > 0 && tally.succeeded === 0 ? Number.NaN : value, tally }
+  return {
+    action: [...(plan[0] ?? [])],
+    plan,
+    value: tally.nan > 0 && tally.succeeded === 0 ? Number.NaN : value,
+    tally,
+  }
 }

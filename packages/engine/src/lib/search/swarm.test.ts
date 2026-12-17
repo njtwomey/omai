@@ -106,3 +106,26 @@ describe('binary particle swarm', () => {
     expect(() => discreteParticleSwarmAlgorithm(onemax, 0)).toThrow()
   })
 })
+
+describe('a particle whose fitness is not a number', () => {
+  const ones = (bits: readonly number[]): number => bits.reduce((a, b) => a + b, 0)
+
+  it('never becomes a best of a binary swarm, and is counted', () => {
+    const rec = recorder()
+    const r = discreteParticleSwarm((bits) => (bits[0] === 1 ? Number.NaN : ones(bits)), 8, {
+      iterations: 40,
+      seed: 0,
+      tracer: rec,
+    })
+    expect([r.best[0], r.fitness]).toEqual([0, 7])
+    expect(r.tally.nan).toBeGreaterThan(0)
+    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'completed' })
+  })
+
+  it('ends the run diverged only when no particle had a fitness', () => {
+    const rec = recorder()
+    const r = discreteParticleSwarm(() => Number.NaN, 8, { iterations: 5, seed: 0, tracer: rec })
+    expect([r.tally.succeeded, r.fitness]).toEqual([0, Number.NaN])
+    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'diverged' })
+  })
+})

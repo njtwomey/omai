@@ -728,8 +728,10 @@ function beam<S, A>(
         ranked.map((x) => x.r),
         s.tally,
       )
-      // A node whose rank is not a number is never kept in the beam.
-      const order = ranked.filter((x) => !Number.isNaN(x.r)).sort((a, b) => a.r - b.r || a.i - b.i)
+      // A node whose rank is not a number comes after every numbered one: a goal beyond it can still be reached.
+      const order = ranked.sort(
+        (a, b) => Number(Number.isNaN(a.r)) - Number(Number.isNaN(b.r)) || a.r - b.r || a.i - b.i,
+      )
       s.layer = order.slice(0, width).map((x) => x.n)
       noteFrontier(s, s.layer.length)
       s.exploredSize = s.seen.size

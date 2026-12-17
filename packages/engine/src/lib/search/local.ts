@@ -54,7 +54,10 @@ export interface LocalSearchResult<S> {
   readonly iterations: number
   /** Calls of `value`. */
   readonly evaluations: number
-  /** The states evaluated, by whether their value was a number: a NaN one is never moved to. */
+  /**
+   * The states evaluated, by whether their value was a number. A NaN one is never the best. A local beam search whose
+   * problem has a goal holds one only when it has too few numbered states to fill the beam; no other search moves to one.
+   */
   readonly tally: CandidateTally
   /** The current value after each iteration (the start first). */
   readonly history: readonly number[]
@@ -862,8 +865,9 @@ export function localBeamSearchAlgorithm<S>(
           const v = problem.value(n)
           s.evaluations += 1
           s.tally = tallyOf([v], s.tally)
-          // A neighbour with no value cannot be ranked: it is counted and passed over, unless it is the goal.
-          if (!Number.isNaN(v)) pool.push({ x: n, v })
+          // A neighbour with no value cannot be ranked. A search with a goal keeps it, after every numbered one, so
+          // that a goal beyond it is still reached; a search for the best value passes over it.
+          if (problem.isGoal !== undefined || !Number.isNaN(v)) pool.push({ x: n, v })
           if (problem.isGoal?.(n) === true) {
             s.best = n
             s.bestValue = v
@@ -880,7 +884,9 @@ export function localBeamSearchAlgorithm<S>(
       if (options.stochastic === true) {
         let hi = Number.NEGATIVE_INFINITY
         for (const p of pool) if (p.v > hi) hi = p.v
-        const w = pool.map((p) => Math.exp((p.v - hi) / temperature))
+        // A neighbour with no value has no weight, unless none has a value, when all have the same.
+        const none = pool.every((p) => Number.isNaN(p.v))
+        const w = pool.map((p) => (none ? 1 : Number.isNaN(p.v) ? 0 : Math.exp((p.v - hi) / temperature)))
         const total = w.reduce((a, b) => a + b, 0)
         chosen = Array.from({ length: k }, () => {
           let u = (rng.uniform([1]).data[0] ?? 0) * total
@@ -893,7 +899,7 @@ export function localBeamSearchAlgorithm<S>(
       } else {
         chosen = pool
           .map((p, i) => ({ p, i }))
-          .sort((a, b) => b.p.v - a.p.v || a.i - b.i)
+          .sort((a, b) => Number(Number.isNaN(a.p.v)) - Number(Number.isNaN(b.p.v)) || b.p.v - a.p.v || a.i - b.i)
           .slice(0, k)
           .map((q) => q.p)
       }

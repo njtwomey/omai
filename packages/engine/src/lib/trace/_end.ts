@@ -6,22 +6,14 @@
 
 import type { Algorithm, StopReason } from './algorithm.ts'
 import type { RunStatus } from './events.ts'
-import type { CandidateTally } from './tally.ts'
+import { type CandidateTally, noneScored } from './tally.ts'
 import type { RunHandle } from './tracer.ts'
 
-/**
- * Whether a search has passed over candidates and none it evaluated gave a number: the one case in which skipping them
- * leaves no answer.
- */
-export function nothingScored(tally: CandidateTally | undefined): boolean {
-  return tally !== undefined && tally.nan > 0 && tally.succeeded === 0
-}
-
-/** The reason with what a search passed over added to it, or as it was when nothing was. */
+/** The reason with a search's candidates that had no value added to it, or as it was when all had one. */
 function withTally(why: StopReason | undefined, tally: CandidateTally | undefined): StopReason | undefined {
   if (tally === undefined || tally.nan === 0) return why
   const all = tally.succeeded + tally.nan
-  const note = `skipped ${tally.nan} of ${all} candidates, whose value was not a number`
+  const note = `${tally.nan} of ${all} candidates gave a value that is not a number`
   return why === undefined ? { reason: note } : { ...why, reason: `${why.reason}; ${note}` }
 }
 
@@ -39,7 +31,9 @@ function reasonOf<S>(
   limit: number,
 ): StopReason | undefined {
   const tally = algorithm.tally?.(state)
-  if (status === 'diverged' && nothingScored(tally)) return { reason: `no candidate gave a number (${tally?.nan} tried)` }
+  if (status === 'diverged' && tally !== undefined && noneScored(tally)) {
+    return { reason: `no candidate gave a number (${tally.nan} tried)` }
+  }
   return withTally(endReason(), tally)
   function endReason(): StopReason | undefined {
     const outOfBudget = status === 'completed' && t >= limit && algorithm.done?.(state, t) === undefined

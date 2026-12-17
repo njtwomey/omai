@@ -73,7 +73,7 @@ export interface SearchResult<S, A> {
   readonly effectiveBranchingFactor: number
   /** Every generated node, root first, when the search was run with `recordTree`. */
   readonly tree?: readonly SearchNode<S, A>[]
-  /** Beam search only: the nodes it ranked, by whether the rank was a number (a NaN one is passed over). */
+  /** Beam search only: the nodes it ranked, by whether the rank was a number (a NaN one is ranked last). */
   readonly tally?: CandidateTally
 }
 

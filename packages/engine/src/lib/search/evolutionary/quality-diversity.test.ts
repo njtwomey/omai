@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type Key, normal, uniform } from '../../random/index.ts'
+import { recorder } from '../../trace/index.ts'
 import { gaussianMutation, mapElites, mapElitesAlgorithm, noveltySearch } from '../index.ts'
 
 const square = {
@@ -77,5 +78,34 @@ describe('novelty search', () => {
     expect(r.archive.length).toBeGreaterThan(0)
     expect(r.bestFitness).toBeLessThanOrEqual(0)
     expect(() => noveltySearch(walker, { populationSize: 1 })).toThrow()
+  })
+})
+
+describe('a genome whose fitness is not a number', () => {
+  const options = {
+    bins: [4, 4],
+    bounds: [
+      [0, 1],
+      [0, 1],
+    ],
+    iterations: 20,
+    seed: 1,
+  } as const
+
+  it('is never an elite of MAP-Elites, and is counted', () => {
+    const fitness = (x: number[]): number => ((x[0] ?? 0) < 0.25 ? Number.NaN : (x[0] ?? 0) + (x[1] ?? 0))
+    const r = mapElites({ ...square, fitness }, options)
+    // The first of the four columns of cells has no genome with a fitness.
+    expect(r.coverage).toBe(0.75)
+    for (const e of r.archive.values()) expect(Number.isFinite(e.fitness)).toBe(true)
+    expect(r.tally.nan).toBeGreaterThan(0)
+    expect(r.tally.succeeded).toBeGreaterThan(0)
+  })
+
+  it('ends the run diverged only when no genome had a fitness', () => {
+    const rec = recorder()
+    const r = mapElites({ ...square, fitness: () => Number.NaN }, { ...options, tracer: rec })
+    expect([r.archive.size, r.tally.succeeded]).toEqual([0, 0])
+    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'diverged' })
   })
 })

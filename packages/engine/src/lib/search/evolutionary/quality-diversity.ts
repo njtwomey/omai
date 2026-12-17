@@ -192,7 +192,12 @@ export function mapElitesAlgorithm<G>(
         }
         scores.push(offer(archive, problem.mutate(d.key(), child)))
       }
-      return { archive, evaluations: s.evaluations + batch, iteration: s.iteration + 1, tally: tallyOf(scores, s.tally) }
+      return {
+        archive,
+        evaluations: s.evaluations + batch,
+        iteration: s.iteration + 1,
+        tally: tallyOf(scores, s.tally),
+      }
     },
     tally: (s) => s.tally,
     observe: (s): ObservationOf<MapElitesChannels> => {

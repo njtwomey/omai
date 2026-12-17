@@ -145,3 +145,31 @@ describe('NEAT evolution', () => {
     expect(() => neatAlgorithm({ populationSize: 2 })).toThrow()
   })
 })
+
+describe('a network whose fitness is not a number', () => {
+  const run = (fitness: (network: Parameters<typeof xorFitness>[0]) => number) => {
+    const rec = recorder()
+    const r = runAlgorithm(neatAlgorithm({ fitness, populationSize: 30, target: Number.POSITIVE_INFINITY }), {
+      maxSteps: 8,
+      seed: 0,
+      tracer: rec,
+    })
+    return { ...r, end: rec.run().events.find((e) => e.type === 'end') }
+  }
+
+  it('is counted, and neither breeds nor is the best', () => {
+    // No score for a network that answers above one half on the first case.
+    const r = run((net) => ((net(XOR_CASES[0]?.[0] ?? [])[0] ?? 0) > 0.5 ? Number.NaN : xorFitness(net)))
+    expect(Number.isFinite(r.state.best.fitness)).toBe(true)
+    expect(r.state.tally.nan).toBeGreaterThan(0)
+    expect(r.state.tally.succeeded).toBeGreaterThan(0)
+    expect(r.status).toBe('completed')
+    expect(r.end?.type === 'end' ? r.end.reason : '').toContain('gave a value that is not a number')
+  })
+
+  it('ends the run diverged only when no network had a fitness', () => {
+    const r = run(() => Number.NaN)
+    expect([r.status, r.state.tally.succeeded]).toEqual(['diverged', 0])
+    expect(r.state.tally.nan).toBeGreaterThanOrEqual(30)
+  })
+})

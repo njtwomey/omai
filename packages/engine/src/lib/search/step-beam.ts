@@ -68,7 +68,7 @@ export interface StepBeamResult<S> {
   readonly frontier: readonly S[]
   /** The steps taken. */
   readonly steps: number
-  /** The candidates scored, by whether their score was a number: a NaN one is never kept. */
+  /** The candidates scored, by whether their score was a number: a NaN one is ranked after every number, if kept. */
   readonly tally: CandidateTally
   /** Every candidate in the order written, when recorded. */
   readonly tree?: readonly StepBeamNode<S>[]
@@ -139,7 +139,8 @@ const STEP_BEAM_SCHEMA: TraceSchema = withContract(
  * Step-level beam search as an algorithm: each step writes candidates from every unfinished kept prefix (the first
  * step `width * branching` from the root, later steps `branching` from each), scores them, and keeps the `width`
  * best among them and the finished states already kept (ties in the order written). It stops after `depth` steps or
- * when every kept state is finished.
+ * when every kept state is finished. A candidate whose score is NaN is not kept, except in a search with a `done`
+ * test, where it comes after every numbered one, so that a finished state beyond it can still be reached.
  *
  * @param root - The starting state (the question).
  * @param options - The writer, the scorer, the finished test, width, branching, depth, recording and key.
@@ -212,11 +213,15 @@ export function stepBeamSearchAlgorithm<S>(
         written.filter((w) => w.carried === undefined).map((w) => w.score),
         s.tally,
       )
-      // A candidate whose score is not a number is never kept.
+      const scored = (i: number): number => (written[i] as (typeof written)[number]).score
+      // A candidate whose score is not a number competes for no place. With a finished state to reach, it fills the
+      // places the numbered ones leave.
       const order = written
         .map((_, i) => i)
-        .filter((i) => !Number.isNaN(written[i]?.score))
-        .sort((a, b) => (written[b] as { score: number }).score - (written[a] as { score: number }).score || a - b)
+        .filter((i) => options.done !== undefined || !Number.isNaN(scored(i)))
+        .sort(
+          (a, b) => Number(Number.isNaN(scored(a))) - Number(Number.isNaN(scored(b))) || scored(b) - scored(a) || a - b,
+        )
       const kept = new Set(order.slice(0, width))
       // Tree indices of the new candidates, in the order written.
       const index = new Map<number, number>()
@@ -243,7 +248,8 @@ export function stepBeamSearchAlgorithm<S>(
       ctx.log('stepBeam/candidates', fresh)
       // Nothing written had a score: the prefixes are kept as they were, and the writer is asked again.
       if (frontier.length === 0) return { ...s, step: s.step + 1, tree, candidates: fresh, tally }
-      ctx.log('stepBeam/score', (frontier[0] as Live<S>).score)
+      const lead = (frontier[0] as Live<S>).score
+      if (!Number.isNaN(lead)) ctx.log('stepBeam/score', lead)
       return { frontier, step: s.step + 1, tree, candidates: fresh, tally }
     },
     done: (s) => (s.step >= depth || s.frontier.every((l) => l.finished) ? 'completed' : undefined),
@@ -253,7 +259,9 @@ export function stepBeamSearchAlgorithm<S>(
       const { score } = s.frontier[0] as Live<S>
       // The root has no score: it holds -Infinity until a candidate takes its place.
       const unscored =
-        s.step === 0 || (score === Number.NEGATIVE_INFINITY && (s.candidates === 0 || s.tally.succeeded === 0))
+        s.step === 0 ||
+        Number.isNaN(score) ||
+        (score === Number.NEGATIVE_INFINITY && (s.candidates === 0 || s.tally.succeeded === 0))
       return { metrics: { ...(unscored ? {} : { score }), candidates: s.candidates } }
     },
   }

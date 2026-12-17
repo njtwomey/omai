@@ -501,6 +501,8 @@ export function neatAlgorithm(options: NeatOptions = {}): Algorithm<NeatState, N
       }
       while (next.length < size) next.push({ ...mutate(best), fitness: 0, species: -1 })
       const sizes = alive.map(([, gs]) => gs.length)
+      // False for a generation in which nothing had a fitness: the best so far stays.
+      const improved = best.fitness >= s.bestFitness
       ctx.log('generation/best', best.fitness)
       const fitnesses = numbered(scored).map((g) => g.fitness)
       if (fitnesses.length > 0) ctx.log('generation/mean', meanOf(fitnesses))
@@ -520,8 +522,8 @@ export function neatAlgorithm(options: NeatOptions = {}): Algorithm<NeatState, N
         nextNode,
         representatives,
         nextSpecies,
-        best: best.fitness >= s.bestFitness ? best : s.best,
-        bestFitness: best.fitness >= s.bestFitness ? best.fitness : s.bestFitness,
+        best: improved ? best : s.best,
+        bestFitness: improved ? best.fitness : s.bestFitness,
         solved: best.fitness >= target,
         tally: tallyOf(
           scored.map((g) => g.fitness),

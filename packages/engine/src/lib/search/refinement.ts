@@ -14,6 +14,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  noneScored,
   type RealSteps,
   runAlgorithm,
   type Stepped,
@@ -399,6 +400,8 @@ function refinementEngine<P>(
     },
     done: (s) => {
       if (!(s.done || s.expanded >= maxExpansions)) return undefined
+      // Finishing is not finding: with no quality that is a number there is no answer.
+      if (noneScored(s.tally)) return 'diverged'
       return s.done ? 'converged' : 'stopped'
     },
     tally: (s) => s.tally,
