@@ -5,14 +5,8 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
-import {
-  type Algorithm,
-  channels,
-  divergedIfNotFinite,
-  runAlgorithm,
-  type TensorChannel,
-  type TraceSchema,
-} from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, type TensorChannel, type TraceSchema } from '../trace/index.ts'
+import { undefinedPayoffs } from './_payoffs.ts'
 import {
   actionValues,
   correlatedGains,
@@ -67,12 +61,17 @@ function schemaFor(game: NormalFormGame): TraceSchema {
   })
 }
 
-// The end of a run that has left the finite numbers: a payoff, or a regret that overflowed.
+// A regret of -Infinity is that of a forbidden action, which is then never played; a NaN (an infinite payoff met a
+// probability of zero) or +Infinity (an overflow) leaves no strategy to play.
+const lostRegrets = (s: NoRegretState): boolean =>
+  s.regrets.some((r) => r.some((g) => Number.isNaN(g) || g === Number.POSITIVE_INFINITY))
+
+// The end of a run that has no strategy to go on with: a payoff that is not a number, or lost regrets.
 function endsOf(game: NormalFormGame): Pick<Algorithm<NoRegretState>, 'done' | 'reason'> {
-  const broken = divergedIfNotFinite(...game.payoffs)
+  const broken = undefinedPayoffs(game)
   return {
-    done: (s) => broken ?? divergedIfNotFinite(s.regrets),
-    reason: (_s, _t, status) => (status === 'diverged' ? 'a payoff or a regret is not finite' : undefined),
+    done: (s) => broken ?? (lostRegrets(s) ? 'diverged' : undefined),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a payoff or a regret is not a finite number' : undefined),
   }
 }
 
