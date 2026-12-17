@@ -718,7 +718,8 @@ function faceRun(
   const g = graph(edges, { nodes: n, duplicates: 'min' })
   const inner = dijkstraAlgorithm(g, 0)
   const preds = toFlat(predict(fromStorage(m.data, [m.n, d], 'float64')))
-  const lost = divergedIfNotFinite(preds) !== undefined
+  // A score of -Infinity is a point that is not accepted; one that is not a number cannot be judged.
+  const lost = preds.some(Number.isNaN)
   const dens = pts.slice(1).map(density)
   const sorted = [...dens].sort((a, b) => a - b)
   const cut = sorted[Math.floor((options.densityQuantile ?? 0.1) * (sorted.length - 1))] ?? 0
@@ -764,7 +765,7 @@ function faceRun(
       return lost ? 'diverged' : 'completed'
     },
     reason: (_s, _t, status) => {
-      if (status === 'diverged') return "the model's output is not finite"
+      if (status === 'diverged') return "the model's output is not a number"
       if (status === 'completed') return 'no point with the wanted outcome and enough density can be reached'
       return 'the cheapest qualifying point is found'
     },
@@ -1125,7 +1126,7 @@ function growingSpheresRun(
         // Shrink the first ball until it holds no enemy (at most 30 halvings).
         const pts = layer(0, s.radius, s.t)
         const outputs = evalRows(pts)
-        if (divergedIfNotFinite(outputs) !== undefined) s = { ...s, lost: true }
+        if (outputs.some(Number.isNaN)) s = { ...s, lost: true }
         const enemies = outputs.filter(options.accept).length
         ctx.log('gs/radius', s.radius)
         ctx.log('gs/layer', 0)
@@ -1140,7 +1141,7 @@ function growingSpheresRun(
         const t = s.t + s.layers
         const pts = layer(s.lo, hi, 100 + t)
         const f = evalRows(pts)
-        if (divergedIfNotFinite(f) !== undefined) s = { ...s, lost: true }
+        if (f.some(Number.isNaN)) s = { ...s, lost: true }
         let best = Number.POSITIVE_INFINITY
         let found: GrowingSpheresState['found'] = null
         let enemies = 0
@@ -1202,7 +1203,7 @@ function growingSpheresRun(
       return s.lost === true ? 'diverged' : 'completed'
     },
     reason: (_s, _t, status) => {
-      if (status === 'diverged') return "the model's output is not finite"
+      if (status === 'diverged') return "the model's output is not a number"
       if (status === 'completed') return 'no accepted point within the radius searched'
       return 'an accepted point was found and its features moved back'
     },

@@ -13,15 +13,7 @@ import { type MatrixView, matrixView } from '../learn/validation.ts'
 import { choleskyJitter, pinv, solve } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, permutation, randint } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  channels,
-  divergedIfNotFinite,
-  runAlgorithm,
-  stateFromJson,
-  stateToJson,
-  withContract,
-} from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, withContract } from '../trace/index.ts'
 import type { TreeModel } from '../trees/tree.ts'
 import {
   logShapley,
@@ -343,9 +335,10 @@ function samplingShapleyRun(
       logShapley(ctx, next, marginal)
       return next
     },
-    done: (s) => (s.count >= nPerm ? (divergedIfNotFinite(s.sum) ?? 'completed') : undefined),
+    // An output of +-Infinity makes a contribution infinite, which is its value; only one that is not a number is lost.
+    done: (s) => (s.count >= nPerm ? (s.sum.some(Number.isNaN) ? 'diverged' : 'completed') : undefined),
     reason: (_s, _t, status) =>
-      status === 'diverged' ? 'a marginal contribution is not finite' : 'every order has been sampled',
+      status === 'diverged' ? 'a marginal contribution is not a number' : 'every order has been sampled',
     observe: (s) => ({ metrics: { count: s.count } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ShapleyState,
@@ -1133,9 +1126,9 @@ function sageRun(
       logShapley(ctx, next, marginal)
       return next
     },
-    done: (st) => (st.count >= nPerm ? (divergedIfNotFinite(st.sum) ?? 'completed') : undefined),
+    done: (st) => (st.count >= nPerm ? (st.sum.some(Number.isNaN) ? 'diverged' : 'completed') : undefined),
     reason: (_s, _t, status) =>
-      status === 'diverged' ? 'a marginal contribution is not finite' : 'every order has been sampled',
+      status === 'diverged' ? 'a marginal contribution is not a number' : 'every order has been sampled',
     observe: (st) => ({ metrics: { count: st.count } }),
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as ShapleyState,

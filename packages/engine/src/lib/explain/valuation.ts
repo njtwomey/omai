@@ -14,15 +14,7 @@ import { solve } from '../numerics/linalg/index.ts'
 import { lgamma as logGamma } from '../numerics/special/_kernels.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { add, asTensor, fromStorage, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  channels,
-  divergedIfNotFinite,
-  runAlgorithm,
-  stateFromJson,
-  stateToJson,
-  withContract,
-} from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, withContract } from '../trace/index.ts'
 import {
   logShapley,
   type ShapleyPath,
@@ -245,9 +237,9 @@ function dataShapleyRun(
       logShapley(ctx, next, marginal)
       return next
     },
-    done: (s) => (s.count >= nPerm ? (divergedIfNotFinite(s.sum) ?? 'completed') : undefined),
+    done: (s) => (s.count >= nPerm ? (s.sum.some(Number.isNaN) ? 'diverged' : 'completed') : undefined),
     reason: (_s, _t, status) =>
-      status === 'diverged' ? 'a marginal contribution is not finite' : 'every order has been sampled',
+      status === 'diverged' ? 'a marginal contribution is not a number' : 'every order has been sampled',
     observe: (s) => ({ metrics: { permutations: s.count } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ShapleyState,
