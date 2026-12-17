@@ -1,15 +1,16 @@
 /**
  * Containers that compose modules: `Sequential`, `ModuleList` and `ModuleDict` as in torch.nn, a `Residual` connection,
  * `Parallel` branches combined by sum, concatenation or a function, `Composite` (the base of the named-part blocks such
- * as transformer and U-Net blocks), `Lambda` for small glue functions, and the `mlp` builder.
+ * as transformer and U-Net blocks), `NamedSequential` (parts in order under their names, cut anywhere into head and
+ * tail), `Lambda` for small glue functions, and the `mlp` builder.
  */
 
 import { OmaiError } from '../../base/index.ts'
 import { foldIn, type Key } from '../../random/index.ts'
-import { add, concat, stack, type Value } from '../../tensor/index.ts'
+import { add, asTensor, concat, stack, type Tensor, type TensorLike, type Value } from '../../tensor/index.ts'
 import { ReLU } from './activations.ts'
 import { Linear } from './layers.ts'
-import { type ApplyContext, assemble, childScope, Module, type Params } from './module.ts'
+import { type ApplyContext, assemble, childScope, Module, type Params, tap } from './module.ts'
 
 type AnyModule = Module<never, unknown>
 
@@ -316,6 +317,101 @@ export abstract class Composite<I = Value, O = Value> extends Module<I, O> {
       context: (name) => scope.child(name, index(name)),
       done: () => scope.done(),
     }
+  }
+}
+
+/** The two halves of a network cut after one of its parts, as functions of tensors (differentiable). */
+export interface NetworkHalves {
+  /** The input to the output of the part the network was cut after. */
+  readonly head: (x: TensorLike) => Tensor
+  /** That output to the output of the network. */
+  readonly tail: (h: TensorLike) => Tensor
+}
+
+/**
+ * Modules applied in order under their own names (torch.nn.Sequential given an OrderedDict): parameters are keyed by
+ * name (`conv1.weight`), so is every part's output when a tap context asks for layer outputs (`conv1.output`, also for
+ * parts that do not tap themselves, such as a pooling layer or a residual stage), and {@link NamedSequential.split} cuts
+ * the network after any part into the head and tail that attribution methods (`gradCam`, `layerConductance`) take.
+ *
+ * @concept modules
+ * @index module Modules applied in order under their own names, cut anywhere.
+ * @example
+ * ```ts
+ * import { Linear, NamedSequential, ReLU } from 'omai-engine/nn'
+ * import { key } from 'omai-engine/random'
+ * const net = new NamedSequential({ fc: new Linear(2, 3, { key: key(0) }), act: new ReLU() })
+ * Object.keys(net.stateDict()) // => ['fc.bias', 'fc.weight']
+ * net.tapNames() // => ['fc.output', 'act.output']
+ * const { head, tail } = net.split('fc')
+ * head([[1, 2]]).shape // => [1, 3]
+ * tail(head([[1, 2]])).shape // => [1, 3]
+ * ```
+ */
+export class NamedSequential extends Composite {
+  readonly kind: string
+  /** The parts that do not tap their own output, which the container taps for them. */
+  private readonly untapped: ReadonlySet<string>
+
+  constructor(parts: Readonly<Record<string, Module>>, options: { readonly kind?: string } = {}) {
+    for (const name of Object.keys(parts))
+      if (name === '' || name.includes('.') || /^\d+$/.test(name))
+        throw new OmaiError(
+          'value',
+          `NamedSequential: a part needs a name without dots that is not a number, got '${name}'`,
+        )
+    super(parts)
+    this.kind = options.kind ?? 'NamedSequential'
+    this.untapped = new Set(this.partList.filter(([, m]) => !m.tapNames().includes('output')).map(([n]) => n))
+  }
+
+  /** The names of the parts, in the order they run. */
+  names(): string[] {
+    return this.partList.map(([n]) => n)
+  }
+
+  apply(params: Params, x: Value, ctx: ApplyContext = {}): Value {
+    const p = this.parts(params, ctx)
+    let h = x
+    for (const [name] of this.partList) {
+      h = p.run<Value, Value>(name, h)
+      if (ctx.taps?.outputs === true && this.untapped.has(name)) tap(p.context(name), 'output', h)
+    }
+    p.done()
+    return h
+  }
+
+  outputShape(inputShape: readonly number[]): number[] {
+    return this.partList.reduce<number[]>((s, [, m]) => m.outputShape(s), [...inputShape])
+  }
+
+  protected override ownTaps(): readonly string[] {
+    return [...this.untapped].map((n) => `${n}.output`)
+  }
+
+  /**
+   * The network cut after a part, in evaluation mode.
+   *
+   * @param after - The name of the last part of the head.
+   * @param options - `params` and `buffers` (default the module's own).
+   * @returns The head and the tail.
+   */
+  split(after: string, options: { readonly params?: Params; readonly buffers?: Params } = {}): NetworkHalves {
+    const at = this.names().indexOf(after)
+    if (at < 0)
+      throw new OmaiError('value', `${this.kind}: no part '${after}'; the parts are ${this.names().join(', ')}`)
+    const params = options.params ?? this.params
+    const buffers = options.buffers ?? this.buffers
+    const through =
+      (list: readonly (readonly [string, AnyModule])[]) =>
+      (x: TensorLike): Tensor => {
+        const scope = childScope({ train: false, buffers }, buffers)
+        let h = asTensor(x) as Value
+        for (const [i, [name, m]] of list.entries())
+          h = (m as unknown as Module).apply(sub(params, name), h, scope.child(name, i))
+        return h as Tensor
+      }
+    return { head: through(this.partList.slice(0, at + 1)), tail: through(this.partList.slice(at + 1)) }
   }
 }
 

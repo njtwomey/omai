@@ -120,9 +120,9 @@ abstract class TransformerBlockBase<I> extends Module<I, Value> {
   }
 
   protected feedForward(params: Params, x: Value, scope: ChildScope): Value {
-    const h = this.act(this.linear1.apply(sub(params, 'linear1'), x))
-    const y = this.linear2.apply(sub(params, 'linear2'), this.dropout.apply({}, h, scope.child('dropout', 20)))
-    return y
+    const h = this.act(this.linear1.apply(sub(params, 'linear1'), x, scope.child('linear1', 10)))
+    const dropped = this.dropout.apply({}, h, scope.child('dropout', 20))
+    return this.linear2.apply(sub(params, 'linear2'), dropped, scope.child('linear2', 11))
   }
 
   outputShape(inputShape: readonly number[]): number[] {
@@ -219,8 +219,8 @@ export class TransformerEncoderLayer extends TransformerBlockBase<Value | Encode
       )
     const ff = (h: Value): Value =>
       this.dropout2.apply({}, this.feedForward(params, h, scope), scope.child('dropout2', 2))
-    const n1 = (h: Value): Value => this.norm1.apply(sub(params, 'norm1'), h)
-    const n2 = (h: Value): Value => this.norm2.apply(sub(params, 'norm2'), h)
+    const n1 = (h: Value): Value => this.norm1.apply(sub(params, 'norm1'), h, scope.child('norm1', 12))
+    const n2 = (h: Value): Value => this.norm2.apply(sub(params, 'norm2'), h, scope.child('norm2', 13))
     let h = asTensor(input.src)
     if (this.normFirst) {
       h = add(h, sa(n1(h)))
@@ -348,7 +348,8 @@ export class TransformerDecoderLayer extends TransformerBlockBase<DecoderInput> 
       )
     const ff = (h: Value): Value =>
       this.dropout3.apply({}, this.feedForward(params, h, scope), scope.child('dropout3', 5))
-    const norm = (name: 'norm1' | 'norm2' | 'norm3', h: Value): Value => this[name].apply(sub(params, name), h)
+    const norm = (name: 'norm1' | 'norm2' | 'norm3', h: Value): Value =>
+      this[name].apply(sub(params, name), h, scope.child(name, 12))
     let h = asTensor(input.tgt)
     if (this.normFirst) {
       h = add(h, sa(norm('norm1', h)))
