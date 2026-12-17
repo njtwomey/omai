@@ -3,19 +3,73 @@
  * from reward. The linear-quadratic regulator (`lqr`, the optimal linear feedback for linear dynamics and quadratic
  * cost, from the discrete algebraic Riccati equation) and `lqrAgent`, which linearises a differentiable model by
  * autodiff; an energy-based pendulum swing-up that hands over to LQR near upright; model predictive control re-planning
- * over a receding horizon; and a cross-entropy-method planner.
+ * over a receding horizon; and a cross-entropy-method planner. Their act channels say what lies behind a control.
  */
 
 import { argminOf, clamp, type Json, maxOf, OmaiError } from '../base/index.ts'
 import { dlqr, type IlqrOptions, ilqr } from '../dynamics/control/index.ts'
 import { type ControlModel, controlModelEnv, linearize, pendulumModel, sequenceCosts } from '../environments/models.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
-import { type Agent, cem, type Env, mppi, type Transition } from '../rl/index.ts'
-import { eye, type TensorLike, toArray, toFlat, type Value } from '../tensor/index.ts'
+import {
+  cem,
+  type Env,
+  mppi,
+  type NoAgentChannels,
+  type ObservableAgent,
+  observableAgent,
+  type Transition,
+} from '../rl/index.ts'
+import { eye, fromVector, type TensorLike, tensor, toArray, toFlat, type Value } from '../tensor/index.ts'
+import { type ChannelTable, type CountSteps, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { rowsTensor } from './_common.ts'
 
 type Rows = readonly (readonly number[])[]
 const asRows = (x: Value): number[][] => toArray(x) as number[][]
+
+// ------------------------------------------------------------------------------------------------------ channels
+
+/** What lies behind an action of {@link lqrAgent}. */
+export interface LqrActChannels {
+  /** The model state less the operating point. */
+  readonly 'act/deviation': TensorSteps
+  /** The control of the linear feedback, before clipping or rounding to an action of the environment. */
+  readonly 'act/control': TensorSteps
+}
+
+/** What lies behind an action of {@link swingUpAgent}. */
+export interface SwingUpActChannels {
+  readonly 'act/energy': RealSteps
+  readonly 'act/balancing': CountSteps
+}
+
+/** What lies behind an action of a receding-horizon planner: {@link mpcAgent}, {@link cemAgent}. */
+export interface PlanActChannels {
+  /** The planned controls; the action is the first. */
+  readonly 'act/plan': TensorSteps
+  /** The planner's estimate of the plan's return. */
+  readonly 'act/value': RealSteps
+  /** The return of each candidate of the planner's last iteration (empty for iLQR). */
+  readonly 'act/returns': TensorSteps
+}
+
+const lqrActChannels: ChannelTable<LqrActChannels> = {
+  'act/deviation': stepChannels.float64('the model state less the operating point', 'states'),
+  'act/control': stepChannels.float64('the feedback control before clipping or rounding', 'controls'),
+}
+
+const swingUpActChannels: ChannelTable<SwingUpActChannels> = {
+  'act/energy': stepChannels.real("the pendulum's energy, 0 upright at rest"),
+  'act/balancing': stepChannels.integer('1 when LQR holds it near upright, 0 while the energy controller pumps'),
+}
+
+const planActChannels: ChannelTable<PlanActChannels> = {
+  'act/plan': stepChannels.float64('the planned controls', 'horizon', 'controls'),
+  'act/value': stepChannels.real('predicted return of the plan'),
+  'act/returns': stepChannels.float64(
+    'predicted return of each candidate of the last iteration, empty for iLQR',
+    'candidates',
+  ),
+}
 
 // ------------------------------------------------------------------------------------------------------------ LQR
 
@@ -106,20 +160,21 @@ export interface LqrAgentState {
 export function lqrAgent<A = readonly number[]>(
   model: ControlModel,
   options: LqrAgentOptions = {},
-): Agent<LqrAgentState, readonly number[], A> {
+): ObservableAgent<LqrAgentState, readonly number[], A, NoAgentChannels, LqrActChannels> {
   const x0 = options.state ?? model.equilibrium?.state
   const u0 = options.action ?? model.equilibrium?.action
   if (x0 === undefined || u0 === undefined) throw new OmaiError('value', 'lqrAgent: give an operating point')
   const toState = options.toState ?? ((o: readonly number[]) => o)
   const Q = options.Q ?? asRows(eye(model.stateSize))
   const R = options.R ?? asRows(eye(model.actionSize))
-  const policy = (s: LqrAgentState, obs: readonly number[]): A => {
+  const deviation = (s: LqrAgentState, obs: readonly number[]): number[] => {
     const x = toState(obs)
-    const dx = s.state.map((v, i) => (x[i] ?? 0) - v)
-    const u = s.action.map((v, i) => v - (s.K[i] ?? []).reduce((acc, k, j) => acc + k * (dx[j] ?? 0), 0))
-    return toEnvAction<A>(model, u)
+    return s.state.map((v, i) => (x[i] ?? 0) - v)
   }
-  return {
+  const control = (s: LqrAgentState, dx: readonly number[]): number[] =>
+    s.action.map((v, i) => v - (s.K[i] ?? []).reduce((acc, k, j) => acc + k * (dx[j] ?? 0), 0))
+  const policy = (s: LqrAgentState, obs: readonly number[]): A => toEnvAction<A>(model, control(s, deviation(s, obs)))
+  return observableAgent<LqrAgentState, readonly number[], A, NoAgentChannels, LqrActChannels>({
     name: 'lqr',
     config: { model: model.id, Q: Q.map((r) => [...r]), R: R.map((r) => [...r]) } as Json,
     init: () => {
@@ -130,10 +185,22 @@ export function lqrAgent<A = readonly number[]>(
         action: u0,
       }
     },
-    act: (s, obs) => policy(s, obs),
+    channels: { learn: {}, act: lqrActChannels },
+    decide: (s, obs, _k, step) => {
+      const dx = step('deviation', () => deviation(s, obs))
+      const u = step('control', () => control(s, dx()))
+      return {
+        action: step('action', () => toEnvAction<A>(model, u())),
+        channels: {
+          'act/deviation': step('act/deviation', () => fromVector(dx())),
+          'act/control': step('act/control', () => fromVector(u())),
+        },
+      }
+    },
+    report: () => ({}),
     greedy: (s, obs) => policy(s, obs),
     learn: (s) => s,
-  }
+  })
 }
 
 // ------------------------------------------------------------------------------------------------------- swing-up
@@ -178,7 +245,9 @@ export interface SwingUpState {
  * agent.greedy(agent.init(key(0)), [-1, 0, 1]) // => [2]
  * ```
  */
-export function swingUpAgent(options: SwingUpOptions = {}): Agent<SwingUpState, readonly number[], readonly number[]> {
+export function swingUpAgent(
+  options: SwingUpOptions = {},
+): ObservableAgent<SwingUpState, readonly number[], readonly number[], NoAgentChannels, SwingUpActChannels> {
   const g = options.g ?? 10
   const k = options.energyGain ?? 1
   const switchAngle = options.switchAngle ?? 0.35
@@ -189,29 +258,43 @@ export function swingUpAgent(options: SwingUpOptions = {}): Agent<SwingUpState, 
     [0, 0.1],
   ]
   const R = options.R ?? [[0.1]]
-  const policy = (s: SwingUpState, obs: readonly number[]): number[] => {
-    const theta = Math.atan2(obs[1] ?? 0, obs[0] ?? 1)
+  const angle = (obs: readonly number[]): number => Math.atan2(obs[1] ?? 0, obs[0] ?? 1)
+  const balancing = (obs: readonly number[]): boolean => Math.abs(angle(obs)) < switchAngle
+  const energyOf = (obs: readonly number[]): number => {
     const w = obs[2] ?? 0
-    if (Math.abs(theta) < switchAngle) {
+    return 0.5 * w * w + ((3 * g) / 2) * (Math.cos(angle(obs)) - 1)
+  }
+  const policy = (s: SwingUpState, obs: readonly number[]): number[] => {
+    const theta = angle(obs)
+    const w = obs[2] ?? 0
+    if (balancing(obs)) {
       const u = -((s.K[0] ?? 0) * theta + (s.K[1] ?? 0) * w)
       return [clamp(u, -umax, umax)]
     }
-    const energy = 0.5 * w * w + ((3 * g) / 2) * (Math.cos(theta) - 1)
+    const energy = energyOf(obs)
     // Push along the motion to add energy (and against it to remove any excess); at rest, kick in either direction.
     const direction = w >= 0 ? 1 : -1
     return [clamp(k * -energy * direction, -umax, umax)]
   }
-  return {
+  return observableAgent<SwingUpState, readonly number[], readonly number[], NoAgentChannels, SwingUpActChannels>({
     name: 'swing-up',
     config: { g, energyGain: k, switchAngle, maxTorque: umax } as Json,
     init: () => {
       const { A, B } = linearize(model, [0, 0], [0])
       return { K: toFlat(lqr(A, B, rowsTensor(Q, 2), rowsTensor(R, 1)).K) }
     },
-    act: (s, obs) => policy(s, obs),
+    channels: { learn: {}, act: swingUpActChannels },
+    decide: (s, obs, _k, step) => ({
+      action: step('action', () => policy(s, obs)),
+      channels: {
+        'act/energy': step('act/energy', () => energyOf(obs)),
+        'act/balancing': step('act/balancing', () => Number(balancing(obs))),
+      },
+    }),
+    report: () => ({}),
     greedy: (s, obs) => policy(s, obs),
     learn: (s) => s,
-  }
+  })
 }
 
 // ----------------------------------------------------------------------------------------------------------- iLQR
@@ -236,6 +319,15 @@ export interface PlanState {
   /** The planner's estimate of the plan's return. */
   readonly value: number
   readonly replans: number
+  /** The returns of the candidates of the stored plan's last iteration (empty for iLQR). */
+  readonly planReturns?: readonly number[]
+}
+
+/** What a planner makes: the controls, their predicted return and the returns of the last candidates. */
+interface Planned {
+  readonly plan: readonly (readonly number[])[]
+  readonly value: number
+  readonly returns: readonly number[]
 }
 
 const shift = (plan: readonly (readonly number[])[] | undefined): number[][] | undefined =>
@@ -248,29 +340,44 @@ const shift = (plan: readonly (readonly number[])[] | undefined): number[][] | u
 function recedingHorizon<O, A>(
   name: string,
   config: Json,
-  plan: (obs: O, warm: readonly (readonly number[])[] | undefined, key: Key) => { plan: number[][]; value: number },
+  plan: (obs: O, warm: readonly (readonly number[])[] | undefined, key: Key) => Planned,
   toAction: (u: readonly number[]) => A,
-): Agent<PlanState, O, A> {
+): ObservableAgent<PlanState, O, A, NoAgentChannels, PlanActChannels> {
   const id = (o: O): string => JSON.stringify(o)
-  const first = (s: PlanState, obs: O, k: Key): A => {
-    if (s.plan !== undefined && s.plannedFor === id(obs)) return toAction(s.plan[0] ?? [])
-    return toAction(plan(obs, s.plan, k).plan[0] ?? [])
+  const planFor = (s: PlanState, obs: O, k: Key): Planned => {
+    if (s.plan !== undefined && s.plannedFor === id(obs))
+      return { plan: s.plan, value: s.value, returns: s.planReturns ?? [] }
+    return plan(obs, s.plan, k)
   }
-  return {
+  const first = (planned: Planned): A => toAction(planned.plan[0] ?? [])
+  return observableAgent<PlanState, O, A, NoAgentChannels, PlanActChannels>({
     name,
     config,
     metrics: { planValue: { description: "the planner's estimate of the current plan's return", direction: 'higher' } },
     init: () => ({ value: 0, replans: 0 }),
-    act: first,
-    greedy: (s, obs) => first(s, obs, makeKey(0)),
+    channels: { learn: {}, act: planActChannels },
+    decide: (s, obs, k, step) => {
+      const planned = step('planned', () => planFor(s, obs, k))
+      return {
+        action: step('action', () => first(planned())),
+        channels: {
+          'act/plan': step('act/plan', () => tensor(planned().plan)),
+          'act/value': step('act/value', () => planned().value),
+          'act/returns': step('act/returns', () => fromVector(planned().returns)),
+        },
+      }
+    },
+    report: () => ({}),
+    greedy: (s, obs) => first(planFor(s, obs, makeKey(0))),
     learn: (s, t: Transition<O, A>, k) => {
       if (t.terminated || t.truncated) return { value: s.value, replans: s.replans }
       const warm = s.plannedFor === id(t.observation) ? shift(s.plan) : s.plan
       const r = plan(t.nextObservation, warm, k)
-      return { plan: r.plan, plannedFor: id(t.nextObservation), value: r.value, replans: s.replans + 1 }
+      const made = { plan: r.plan, plannedFor: id(t.nextObservation), value: r.value, replans: s.replans + 1 }
+      return { ...made, planReturns: r.returns }
     },
     stats: (s) => ({ planValue: s.value }),
-  }
+  })
 }
 
 /** Options of {@link mpcAgent}. */
@@ -316,7 +423,7 @@ export interface MpcAgentOptions {
 export function mpcAgent<A = readonly number[]>(
   model: ControlModel,
   options: MpcAgentOptions = {},
-): Agent<PlanState, readonly number[], A> {
+): ObservableAgent<PlanState, readonly number[], A, NoAgentChannels, PlanActChannels> {
   const planner = options.planner ?? 'ilqr'
   const horizon = options.horizon ?? 20
   const iterations = options.iterations ?? (planner === 'mppi' ? 1 : 3)
@@ -334,7 +441,7 @@ export function mpcAgent<A = readonly number[]>(
         ...(warm === undefined ? {} : { initial: warm }),
         maxIterations: iterations,
       })
-      return { plan: r.controls, value: -r.cost }
+      return { plan: r.controls, value: -r.cost, returns: [] }
     }
     const score = (plans: readonly (readonly (readonly number[])[])[]): number[] =>
       sequenceCosts(model, x, plans).map((c) => -c)
@@ -354,7 +461,7 @@ export function mpcAgent<A = readonly number[]>(
             ...(options.elites === undefined ? {} : { elites: options.elites }),
           })
         : mppi(env, x, { ...common, iterations, key: k, lambda: options.lambda ?? 1 })
-    return { plan: r.plan, value: r.value }
+    return { plan: r.plan, value: r.value, returns: r.returns }
   }
   return recedingHorizon<readonly number[], A>(
     `mpc-${planner}`,
@@ -401,7 +508,7 @@ export interface CemAgentOptions<S, O> {
 export function cemAgent<S, O>(
   env: Env<S, O, readonly number[]>,
   options: CemAgentOptions<S, O> = {},
-): Agent<PlanState, O, readonly number[]> {
+): ObservableAgent<PlanState, O, readonly number[], NoAgentChannels, PlanActChannels> {
   const toState = options.toState ?? ((o: O) => o as unknown as S)
   const horizon = options.horizon ?? 15
   const iterations = options.iterations ?? 3
@@ -417,7 +524,7 @@ export function cemAgent<S, O>(
       ...(options.gamma === undefined ? {} : { gamma: options.gamma }),
       ...(warm === undefined ? {} : { initial: warm }),
     })
-    return { plan: r.plan, value: r.value }
+    return { plan: r.plan, value: r.value, returns: r.returns }
   }
   return recedingHorizon<O, readonly number[]>(
     'cem',

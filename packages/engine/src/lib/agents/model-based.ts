@@ -25,6 +25,7 @@ import {
   type NoAgentChannels,
   type ObservableAgent,
   observableAgent,
+  type PlanResult,
   type ReplayBuffer,
   replayBuffer,
   sampleSequences,
@@ -91,6 +92,7 @@ import {
   unrollTargets,
 } from './_muzero.ts'
 import { actionDistribution, type PolicyActChannels, policyActChannels } from './_on-policy.ts'
+import type { PlanActChannels } from './control.ts'
 
 // ------------------------------------------------------------------------------------------------------ channels
 
@@ -106,10 +108,7 @@ export interface MbpoLearnChannels extends PetsLearnChannels {
 }
 
 /** What lies behind an action of {@link pets}: the plan it is the first step of, and the last batch of candidates. */
-export interface PetsActChannels {
-  readonly 'act/plan': TensorSteps
-  readonly 'act/value': RealSteps
-  readonly 'act/returns': TensorSteps
+export interface PetsActChannels extends PlanActChannels {
   readonly 'act/explored': CountSteps
 }
 
@@ -370,13 +369,8 @@ export function pets(
     const u = uniform(k, [size]).data
     return low.map((l, i) => l + ((high[i] ?? l) - l) * (u[i] ?? 0))
   }
-  const plan = (
-    s: PetsState,
-    obs: readonly number[],
-    k: Key,
-  ): { plan: number[][]; value: number; returns: readonly number[] } => {
+  const plan = (s: PetsState, obs: readonly number[], k: Key): Omit<PlanResult, 'action'> => {
     const ensemble = learner.ensemble(s)
-    let returns: readonly number[] = []
     const warm =
       s.plan === undefined ? undefined : [...s.plan.slice(1).map((u) => [...u]), [...(s.plan[s.plan.length - 1] ?? [])]]
     const r = cem(
@@ -387,22 +381,19 @@ export function pets(
         population: options.population ?? 64,
         iterations: options.iterations ?? 3,
         key: k,
-        score: (plans, sk) => {
-          const scores = particleReturns(ensemble, obs, plans, particles, sk, {
+        score: (plans, sk) =>
+          particleReturns(ensemble, obs, plans, particles, sk, {
             encode: learner.encode,
             ...(options.reward === undefined ? {} : { reward: options.reward }),
             ...(options.terminated === undefined ? {} : { terminated: options.terminated }),
             ...(options.gamma === undefined ? {} : { gamma: options.gamma }),
-          })
-          returns = scores
-          return scores
-        },
+          }),
         ...(options.elites === undefined ? {} : { elites: options.elites }),
         ...(options.sigma === undefined ? {} : { sigma: options.sigma }),
         ...(warm === undefined ? {} : { initial: warm }),
       },
     )
-    return { plan: r.plan, value: r.value, returns }
+    return { plan: r.plan, value: r.value, returns: r.returns }
   }
   const choose = (s: PetsState, obs: readonly number[], k: Key): Chosen => {
     if (s.trainings === 0) return { action: random(k), plan: [], value: 0, returns: [], explored: true }

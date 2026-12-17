@@ -6,14 +6,33 @@
 
 import { describe, expect, it } from 'vitest'
 import { argmaxOf } from '../base/index.ts'
-import { cartPole, pendulum, randomWalk } from '../environments/index.ts'
+import {
+  cartPole,
+  cartPoleModel,
+  cliffWalking,
+  nim,
+  pendulum,
+  pendulumModel,
+  randomWalk,
+} from '../environments/index.ts'
 import { foldIn, key } from '../random/index.ts'
 import { type Agent, make, type ObservableAgent, type PerStep, type Transition, trainAgent } from '../rl/index.ts'
 import { matmul, mean, sum, toArray, toFlat } from '../tensor/index.ts'
 import { ddpg, sac, sacDiscrete, td3 } from './actor-critic.ts'
+import { cemAgent, lqrAgent, mpcAgent, swingUpAgent } from './control.ts'
 import { c51, iqn, qrDqn, rainbow } from './distributional.ts'
 import { categoricalTd, quantileTd } from './distributional-td.ts'
 import { dreamer, mbpo, muZero, pets } from './model-based.ts'
+import {
+  alphaZero,
+  alphaZeroAgent,
+  gameMctsAgent,
+  mctsAgent,
+  minimaxAgent,
+  policyIterationAgent,
+  sweepingPlannerAgent,
+  valueIterationAgent,
+} from './planning.ts'
 import { a2c, ppo, reinforce, trpo } from './policy-gradient.ts'
 import { lagrangianPpo } from './safe.ts'
 import { dqn } from './value-based.ts'
@@ -252,13 +271,11 @@ describe('the model-based agents with their channels on', () => {
   it('dreamer: the latent state, distribution and value behind an action', () => {
     const sizes = { embed: 4, deter: 4, stoch: 2, hidden: 8, batchSize: 4, sequenceLength: 4, horizon: 3 }
     const small = { ...sizes, warmup: 12, trainEvery: 6 }
-    const shortSwing = () => make(pendulum, {}, { maxEpisodeSteps: 8 })
-    const shortCart = () => make(cartPole, {}, { maxEpisodeSteps: 8 })
-    for (const [env, create, observation] of [
-      [pendulum.create(), shortSwing, up],
-      [cartPole.create(), shortCart, still],
-    ] as const) {
-      const agent = dreamer(env, small)
+    const check = <A extends number | readonly number[]>(
+      create: () => Parameters<typeof trainAgent<unknown, unknown, readonly number[], A>>[0],
+      agent: ReturnType<typeof dreamer<A>>,
+      observation: readonly number[],
+    ) => {
       const run = unchanged(create, agent, 30)
       expect(run.agent.updates).toBeGreaterThan(0)
       expect(toFlat(run.observed['learn/world-loss'].values).at(-1)).toBe(run.agent.worldLoss)
@@ -267,8 +284,12 @@ describe('the model-based agents with their channels on', () => {
       const o = on.query(run.agent, observation, key(2)).observed
       expect(o['act/belief'].shape).toEqual([6])
       expect(o['act/explored']).toBe(0)
-      expect(o['act/policy'].discrete).toBe(env.actionSpace.kind === 'discrete')
+      return o['act/policy'].discrete
     }
+    const swinging = () => make(pendulum, {}, { maxEpisodeSteps: 8 })
+    const balancing = () => make(cartPole, {}, { maxEpisodeSteps: 8 })
+    expect(check(swinging, dreamer(pendulum.create(), small), up)).toBe(false)
+    expect(check(balancing, dreamer<number>(cartPole.create(), small), still)).toBe(true)
   })
 
   it('muzero: the search behind an action', () => {
@@ -281,6 +302,127 @@ describe('the model-based agents with their channels on', () => {
     expect(toFlat(sum(o['act/visits']))[0]).toBe(6)
     expect(toFlat(sum(o['act/priors']))[0]).toBeCloseTo(1, 12)
     expect(toFlat(sum(o['act/probabilities']))[0]).toBeCloseTo(1, 12)
+  })
+})
+
+describe('the dynamic-programming and search agents with their channels on', () => {
+  const cliff = () => make(cliffWalking, {}, { maxEpisodeSteps: 12 })
+
+  it('value and policy iteration: the action values behind the plan', () => {
+    for (const agent of [valueIterationAgent(cliffWalking.create()), policyIterationAgent(cliffWalking.create())]) {
+      expect(Object.keys(agent.channels.learn)).toEqual([])
+      const run = unchanged(cliff, agent, 15)
+      const on = agent.withObservables({ act: 'all' })
+      agrees(on, run.agent, 36)
+      const asked = on.query(run.agent, 36, key(2))
+      const q = toFlat(asked.observed['act/values'])
+      expect(q[asked.action]).toBe(Math.max(...q))
+    }
+  })
+
+  it('a sweeping planner: the values its sweeps leave', () => {
+    const agent = sweepingPlannerAgent(cliffWalking.create(), { sweeps: 3 })
+    const run = unchanged(cliff, agent, 30)
+    expect(run.agent.iterations).toBeGreaterThan(0)
+    expect(toFlat(run.observed['learn/iterations'].values).at(-1)).toBe(run.agent.iterations)
+    expect(toFlat(run.observed['learn/state-values'].values.at(-1) ?? fail())).toEqual(run.agent.V)
+    expect(toFlat(run.observed['learn/residual'].values).at(0)).toBe(Number.POSITIVE_INFINITY)
+  })
+
+  it('mcts: the visits and values of the root', () => {
+    const balancing = () => make(cartPole, {}, { maxEpisodeSteps: 6 })
+    const agent = mctsAgent(cartPole.create(), { simulations: 20, depth: 8 })
+    const run = unchanged(balancing, agent, 6)
+    const on = agent.withObservables({ act: 'all' })
+    agrees(on, run.agent, still)
+    const asked = on.query(run.agent, still, key(2))
+    const visits = toFlat(asked.observed['act/visits'])
+    expect(toFlat(sum(asked.observed['act/visits']))[0]).toBe(20)
+    expect(visits[asked.action]).toBe(Math.max(...visits))
+  })
+
+  const game = nim.create({ heaps: [2, 3] })
+  const position = game.reset(key(0))
+
+  it('a game search: an entry per legal move', () => {
+    const agent = gameMctsAgent(game, { simulations: 40 })
+    const on = agent.withObservables({ act: 'all' })
+    agrees(on, null, position)
+    const asked = on.query(null, position, key(2))
+    const moves = toFlat(asked.observed['act/moves'])
+    expect(asked.observed['act/moves'].dtype).toBe('int32')
+    expect(moves).toEqual(game.legalActions?.(position, 'player_0'))
+    const visits = toFlat(asked.observed['act/visits'])
+    expect(visits[moves.indexOf(asked.action)]).toBe(Math.max(...visits))
+  })
+
+  it('minimax: the move taken has the largest value, which is the position value', () => {
+    for (const agent of [minimaxAgent(game), minimaxAgent(game, { depth: 2, evaluate: () => 0.25 })]) {
+      const asked = agent.withObservables({ act: 'all' }).query(null, position, key(2))
+      expect(asked.action).toBe(agent.act(null, position, key(2)))
+      const values = toFlat(asked.observed['act/values'])
+      const moves = toFlat(asked.observed['act/moves'])
+      expect(values).toHaveLength(moves.length)
+      expect(asked.observed['act/value']).toBe(Math.max(...values))
+      expect(values[moves.indexOf(asked.action)]).toBe(asked.observed['act/value'])
+      expect(asked.observed['act/nodes']).toBeGreaterThan(1)
+    }
+  })
+
+  it('alphaZero: the priors of the network and the search they guide', () => {
+    const options = { hidden: [8], iterations: 1, gamesPerIteration: 1, trainSteps: 1, simulations: 4 }
+    const { params } = alphaZero(game, options)
+    for (const simulations of [0, 16]) {
+      const agent = alphaZeroAgent(game, params, { ...options, simulations })
+      const on = agent.withObservables({ act: 'all' })
+      agrees(on, params, position)
+      const asked = on.query(params, position, key(2))
+      expect(toFlat(sum(asked.observed['act/priors']))[0]).toBeCloseTo(1, 12)
+      expect(toFlat(sum(asked.observed['act/visits']))[0]).toBe(simulations === 0 ? 0 : simulations)
+      expect(asked.observed['act/values'].shape).toEqual(asked.observed['act/moves'].shape)
+    }
+  })
+})
+
+describe('the control agents with their channels on', () => {
+  const swing = () => make(pendulum, {}, { maxEpisodeSteps: 6 })
+  const toState = (o: readonly number[]) => [Math.atan2(o[1] ?? 0, o[0] ?? 1), o[2] ?? 0] as const
+  const up = [-0.5, 0.8, 1]
+
+  it('lqr: the deviation it feeds back and the control before rounding', () => {
+    const agent = lqrAgent<number>(cartPoleModel())
+    const run = unchanged(cart, agent, 8)
+    const asked = agent.withObservables({ act: 'all' }).query(run.agent, [0, 0, 0.05, 0], key(2))
+    expect(toFlat(asked.observed['act/deviation'])).toEqual([0, 0, 0.05, 0])
+    expect(asked.observed['act/control'].shape).toEqual([1])
+  })
+
+  it('swing-up: the energy and which controller acts', () => {
+    const agent = swingUpAgent()
+    const run = unchanged(swing, agent, 8)
+    const on = agent.withObservables({ act: 'all' })
+    expect(on.query(run.agent, [1, 0, 0], key(2)).observed).toEqual({ 'act/energy': 0, 'act/balancing': 1 })
+    const hanging = on.query(run.agent, [-1, 0, 0], key(2)).observed
+    expect(hanging['act/energy']).toBeCloseTo(-30, 12)
+    expect(hanging['act/balancing']).toBe(0)
+  })
+
+  it('mpc and cem: the plan whose first control is applied, and the candidates scored', () => {
+    const agents = [
+      mpcAgent(pendulumModel(), { horizon: 4, toState }),
+      mpcAgent(pendulumModel(), { planner: 'cem', horizon: 4, population: 8, toState }),
+      mpcAgent(pendulumModel(), { planner: 'mppi', horizon: 4, population: 8, toState }),
+      cemAgent(pendulum.create(), { toState, horizon: 4, population: 8 }),
+    ]
+    for (const [i, agent] of agents.entries()) {
+      const run = unchanged(swing, agent, 8)
+      const on = agent.withObservables({ act: 'all' })
+      agrees(on, run.agent, up)
+      const asked = on.query(run.agent, up, key(2))
+      expect(asked.observed['act/plan'].shape).toEqual([4, 1])
+      expect(asked.action[0]).toBeCloseTo(Math.max(-2, Math.min(2, toFlat(asked.observed['act/plan'])[0] ?? 0)), 12)
+      expect(asked.observed['act/returns'].shape).toEqual([i === 0 ? 0 : 8])
+    }
   })
 })
 

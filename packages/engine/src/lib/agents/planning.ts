@@ -3,7 +3,7 @@
  * iteration solved once, or a few sweeps at a time), Monte Carlo tree search over an environment used as its own model,
  * and players of two-player zero-sum games. For games: MCTS with negamax backups, alpha-beta minimax search,
  * AlphaZero-style self-play training of a policy and value network that guides PUCT search, and a random legal-move
- * baseline.
+ * baseline. The agents' channels say what a plan was worth and what a search found behind each move.
  */
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
@@ -13,15 +13,18 @@ import { adamw, type ParamTree } from '../optim/index.ts'
 import { categorical, dirichlet, foldIn, type Key, key as makeKey } from '../random/index.ts'
 import {
   type AecEnv,
-  type Agent,
   bufferAdd,
   bufferSample,
   type Env,
   gameMcts,
   greedyPolicy,
   type MctsOptions,
+  type MctsResult,
   mcts,
   mdpFromEnv,
+  type NoAgentChannels,
+  type ObservableAgent,
+  observableAgent,
   type Policy,
   type PolicyIterationState,
   policyIteration,
@@ -29,15 +32,30 @@ import {
   qFromV,
   type ReplayBuffer,
   replayBuffer,
+  type TabularMdp,
   type ValueIterationState,
   valueIteration,
   valueIterationAlgorithm,
 } from '../rl/index.ts'
 import type { Space } from '../space/index.ts'
-import { add, fromStorage, mul, sliceAxis, softmax, tanh, toFlat, type Value } from '../tensor/index.ts'
+import {
+  add,
+  fromStorage,
+  fromVector,
+  mul,
+  sliceAxis,
+  softmax,
+  type Tensor,
+  tanh,
+  tensor,
+  toFlat,
+  type Value,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
+  type CountSteps,
   channels,
   divergedIfNotFinite,
   nullTracer,
@@ -49,6 +67,7 @@ import {
   startRun,
   stepChannels,
   stepContext,
+  type TensorSteps,
 } from '../trace/index.ts'
 import { gradientNormMetric, gradientStep, rowsTensor } from './_common.ts'
 
@@ -58,6 +77,95 @@ const GREEDY_KEY = makeKey(0x6d637473)
 function discreteCount(space: Space | undefined, name: string): number {
   if (space?.kind !== 'discrete') throw new OmaiError('value', `${name}: needs discrete action spaces`)
   return space.n
+}
+
+// ------------------------------------------------------------------------------------------------------ channels
+
+/** What lies behind an action of a tabular planner: what its values make of every action. */
+export interface TabularActChannels {
+  readonly 'act/values': TensorSteps
+}
+
+/** What a learning step of {@link sweepingPlannerAgent} can report: the values after its sweeps. */
+export interface SweepingLearnChannels {
+  readonly 'learn/state-values': TensorSteps
+  readonly 'learn/residual': RealSteps
+  readonly 'learn/iterations': CountSteps
+}
+
+/** What lies behind an action of {@link mctsAgent}: the root of its search. */
+export interface SearchActChannels {
+  readonly 'act/visits': TensorSteps
+  readonly 'act/values': TensorSteps
+}
+
+/** What lies behind a move of {@link gameMctsAgent}: the root of its search, one entry per legal move. */
+export interface GameSearchActChannels extends SearchActChannels {
+  readonly 'act/moves': TensorSteps<'int32'>
+}
+
+/** What lies behind a move of {@link minimaxAgent}. */
+export interface MinimaxActChannels {
+  readonly 'act/moves': TensorSteps<'int32'>
+  /** The negamax value of each legal move, for the player to move; each is searched only when this is asked for. */
+  readonly 'act/values': TensorSteps
+  readonly 'act/value': RealSteps
+  readonly 'act/nodes': CountSteps
+}
+
+/** What lies behind a move of {@link alphaZeroAgent}: the network's view and the search it guided. */
+export interface AlphaZeroActChannels extends GameSearchActChannels {
+  readonly 'act/priors': TensorSteps
+  readonly 'act/value': RealSteps
+}
+
+const tabularActChannels: ChannelTable<TabularActChannels> = {
+  'act/values': stepChannels.float64("each action's one-step value under the planner's state values", 'actions'),
+}
+
+const sweepingLearnChannels: ChannelTable<SweepingLearnChannels> = {
+  'learn/state-values': stepChannels.float64("the planner's value of every state", 'states'),
+  'learn/residual': stepChannels.real('last value change (value iteration) or actions changed (policy iteration)'),
+  'learn/iterations': stepChannels.integer('planner iterations so far'),
+}
+
+const searchActChannels: ChannelTable<SearchActChannels> = {
+  'act/visits': stepChannels.float64('search visit counts of the actions', 'actions'),
+  'act/values': stepChannels.float64('mean search returns of the actions', 'actions'),
+}
+
+const gameSearchActChannels: ChannelTable<GameSearchActChannels> = {
+  ...searchActChannels,
+  'act/moves': stepChannels.int32('the legal moves, in the order of the other channels', 'actions'),
+}
+
+const minimaxActChannels: ChannelTable<MinimaxActChannels> = {
+  'act/moves': stepChannels.int32('the legal moves, in the order of the other channels', 'actions'),
+  'act/values': stepChannels.float64('the negamax value of each move for the player to move', 'actions'),
+  'act/value': stepChannels.real('the value of the position for the player to move'),
+  'act/nodes': stepChannels.integer('positions searched'),
+}
+
+const alphaZeroActChannels: ChannelTable<AlphaZeroActChannels> = {
+  ...gameSearchActChannels,
+  'act/priors': stepChannels.float64("the network's probability of each legal move", 'actions'),
+  'act/value': stepChannels.real("the network's value of the position for the player to move"),
+}
+
+/** Legal moves as the `act/moves` channel holds them. */
+const moveTensor = (moves: readonly number[]): Tensor<'int32'> => tensor(moves, { dtype: 'int32' })
+
+/** A tabular model's one-step action values under some state values, kept while the values are. */
+function actionValues(mdp: () => TabularMdp, gamma: number): (V: readonly number[]) => number[][] {
+  const kept = new WeakMap<readonly number[], number[][]>()
+  return (V) => {
+    let q = kept.get(V)
+    if (q === undefined) {
+      q = qFromV(mdp(), V, gamma)
+      kept.set(V, q)
+    }
+    return q
+  }
 }
 
 // ------------------------------------------------------------------------------------------- dynamic programming
@@ -84,13 +192,18 @@ function tabularPlanner<S, O, A>(
   name: 'valueIteration' | 'policyIteration',
   env: Env<S, O, A>,
   options: DynamicProgrammingOptions<O, S>,
-): Agent<TabularPlanState, O, A> {
+): ObservableAgent<TabularPlanState, O, A, NoAgentChannels, TabularActChannels> {
   const model = env.model
   if (model === undefined) throw new OmaiError('value', `${name}Agent: ${env.spec.id} has no model`)
   const gamma = options.gamma ?? 0.99
   const toState = options.toState ?? identity<O, S>
   const act = (s: TabularPlanState, o: O): A => model.actions[s.policy[model.stateIndex(toState(o))] ?? 0] as A
-  return {
+  let built: TabularMdp | undefined
+  const q = actionValues(() => {
+    built ??= mdpFromEnv(env, gamma)
+    return built
+  }, gamma)
+  return observableAgent<TabularPlanState, O, A, NoAgentChannels, TabularActChannels>({
     name: `${name}Agent`,
     config: { env: env.spec.id, gamma, planner: name } as Json,
     metrics: { startValue: { description: 'optimal value of the initial-state distribution', direction: 'higher' } },
@@ -105,7 +218,14 @@ function tabularPlanner<S, O, A>(
           : policyIteration(mdp, options.maxIter === undefined ? {} : { maxIter: options.maxIter })
       return { V: solution.V, policy: solution.policy, iterations: solution.iterations }
     },
-    act: (s, o) => act(s, o),
+    channels: { learn: {}, act: tabularActChannels },
+    decide: (s, o, _k, step) => ({
+      action: step('action', () => act(s, o)),
+      channels: {
+        'act/values': step('act/values', () => fromVector(q(s.V)[model.stateIndex(toState(o))] ?? [])),
+      },
+    }),
+    report: () => ({}),
     greedy: (s, o) => act(s, o),
     // The plan is exact for the model; experience adds nothing.
     learn: (s) => s,
@@ -114,7 +234,7 @@ function tabularPlanner<S, O, A>(
       for (const { probability, state } of model.initial) v += probability * (s.V[model.stateIndex(state)] ?? 0)
       return { startValue: v }
     },
-  }
+  })
 }
 
 /**
@@ -139,7 +259,7 @@ function tabularPlanner<S, O, A>(
 export function valueIterationAgent<S, O, A>(
   env: Env<S, O, A>,
   options: DynamicProgrammingOptions<O, S> = {},
-): Agent<TabularPlanState, O, A> {
+): ObservableAgent<TabularPlanState, O, A, NoAgentChannels, TabularActChannels> {
   return tabularPlanner('valueIteration', env, options)
 }
 
@@ -165,7 +285,7 @@ export function valueIterationAgent<S, O, A>(
 export function policyIterationAgent<S, O, A>(
   env: Env<S, O, A>,
   options: DynamicProgrammingOptions<O, S> = {},
-): Agent<TabularPlanState, O, A> {
+): ObservableAgent<TabularPlanState, O, A, NoAgentChannels, TabularActChannels> {
   return tabularPlanner('policyIteration', env, options)
 }
 
@@ -219,7 +339,7 @@ export interface SweepingPlanState {
 export function sweepingPlannerAgent<S, O, A>(
   env: Env<S, O, A>,
   options: SweepingPlannerOptions<O, S> = {},
-): Agent<SweepingPlanState, O, A> {
+): ObservableAgent<SweepingPlanState, O, A, SweepingLearnChannels, TabularActChannels> {
   const model = env.model
   if (model === undefined) throw new OmaiError('value', `sweepingPlannerAgent: ${env.spec.id} has no model`)
   const planner = options.planner ?? 'valueIteration'
@@ -245,7 +365,8 @@ export function sweepingPlannerAgent<S, O, A>(
     return { ...s, V: state.V, policy: state.policy, iterations: state.iteration, residual: state.changed }
   }
   const act = (s: SweepingPlanState, o: O): A => model.actions[s.policy[model.stateIndex(toState(o))] ?? 0] as A
-  return {
+  const q = actionValues(() => mdp, gamma)
+  return observableAgent<SweepingPlanState, O, A, SweepingLearnChannels, TabularActChannels>({
     name: 'sweepingPlanner',
     config: { env: env.spec.id, planner, gamma, sweeps, every } as Json,
     metrics: {
@@ -260,7 +381,18 @@ export function sweepingPlannerAgent<S, O, A>(
       const s = pi.init(SWEEP_KEY)
       return { V: s.V, policy: s.policy, iterations: 0, episodes: 0, residual: s.changed }
     },
-    act,
+    channels: { learn: sweepingLearnChannels, act: tabularActChannels },
+    decide: (s, o, _k, step) => ({
+      action: step('action', () => act(s, o)),
+      channels: {
+        'act/values': step('act/values', () => fromVector(q(s.V)[model.stateIndex(toState(o))] ?? [])),
+      },
+    }),
+    report: (s) => ({
+      'learn/state-values': () => fromVector(s.V),
+      'learn/residual': () => s.residual,
+      'learn/iterations': () => s.iterations,
+    }),
     greedy: act,
     learn: (s, t) => {
       if (!(t.terminated || t.truncated)) return s
@@ -269,7 +401,7 @@ export function sweepingPlannerAgent<S, O, A>(
     },
     // Value iteration has no residual before its first sweep.
     stats: (s) => ({ iterations: s.iterations, ...(Number.isFinite(s.residual) ? { residual: s.residual } : {}) }),
-  }
+  })
 }
 
 const SWEEP_KEY = makeKey(0x73776570)
@@ -303,18 +435,33 @@ export interface MctsAgentOptions<S, O, A> extends MctsOptions<S, O, A> {
  * agent.greedy(agent.init(key(0)), [0, 0, 0.12, 0]) // => 1
  * ```
  */
-export function mctsAgent<S, O, A>(env: Env<S, O, A>, options: MctsAgentOptions<S, O, A> = {}): Agent<null, O, A> {
+export function mctsAgent<S, O, A>(
+  env: Env<S, O, A>,
+  options: MctsAgentOptions<S, O, A> = {},
+): ObservableAgent<null, O, A, NoAgentChannels, SearchActChannels> {
   const { toState, simulations, ...search } = options
   const state = toState ?? identity<O, S>
-  const plan = (o: O, k: Key): A => mcts(env, state(o), { ...search, simulations: simulations ?? 100, key: k }).action
-  return {
+  const plan = (o: O, k: Key): MctsResult<A> =>
+    mcts(env, state(o), { ...search, simulations: simulations ?? 100, key: k })
+  return observableAgent<null, O, A, NoAgentChannels, SearchActChannels>({
     name: 'mcts',
     config: { env: env.spec.id, simulations: simulations ?? 100, c: options.c ?? Math.SQRT2 } as Json,
     init: () => null,
-    act: (_, o, k) => plan(o, k),
-    greedy: (_, o) => plan(o, GREEDY_KEY),
+    channels: { learn: {}, act: searchActChannels },
+    decide: (_, o, k, step) => {
+      const found = step('search', () => plan(o, k))
+      return {
+        action: step('action', () => found().action),
+        channels: {
+          'act/visits': step('act/visits', () => fromVector(found().visits)),
+          'act/values': step('act/values', () => fromVector(found().values)),
+        },
+      }
+    },
+    report: () => ({}),
+    greedy: (_, o) => plan(o, GREEDY_KEY).action,
     learn: (s) => s,
-  }
+  })
 }
 
 /** Options of {@link gameMctsAgent}. */
@@ -349,18 +496,30 @@ export interface GameMctsAgentOptions<S, O> {
 export function gameMctsAgent<S, O>(
   env: AecEnv<S, O, number>,
   options: GameMctsAgentOptions<S, O> = {},
-): Agent<null, O | S, number> {
+): ObservableAgent<null, O | S, number, NoAgentChannels, GameSearchActChannels> {
   const { toState, ...search } = options
   const state = (o: O | S): S => (toState === undefined ? (o as S) : toState(o as O))
-  const plan = (o: O | S, k: Key): number => gameMcts(env, state(o), { ...search, key: k }).action
-  return {
+  const plan = (o: O | S, k: Key): MctsResult<number> => gameMcts(env, state(o), { ...search, key: k })
+  return observableAgent<null, O | S, number, NoAgentChannels, GameSearchActChannels>({
     name: 'gameMcts',
     config: { env: env.spec.id, simulations: options.simulations ?? 200 } as Json,
     init: () => null,
-    act: (_, o, k) => plan(o, k),
-    greedy: (_, o) => plan(o, GREEDY_KEY),
+    channels: { learn: {}, act: gameSearchActChannels },
+    decide: (_, o, k, step) => {
+      const found = step('search', () => plan(o, k))
+      return {
+        action: step('action', () => found().action),
+        channels: {
+          'act/moves': step('act/moves', () => moveTensor(found().actions)),
+          'act/visits': step('act/visits', () => fromVector(found().visits)),
+          'act/values': step('act/values', () => fromVector(found().values)),
+        },
+      }
+    },
+    report: () => ({}),
+    greedy: (_, o) => plan(o, GREEDY_KEY).action,
     learn: (s) => s,
-  }
+  })
 }
 
 // -------------------------------------------------------------------------------------------------- alpha-beta
@@ -503,18 +662,46 @@ export interface MinimaxAgentOptions<S, O> extends AlphaBetaOptions<S> {
 export function minimaxAgent<S, O>(
   env: AecEnv<S, O, number>,
   options: MinimaxAgentOptions<S, O> = {},
-): Agent<null, O | S, number> {
+): ObservableAgent<null, O | S, number, NoAgentChannels, MinimaxActChannels> {
   const { toState, ...search } = options
   const state = (o: O | S): S => (toState === undefined ? (o as S) : toState(o as O))
-  const move = (o: O | S): number => alphaBeta(env, state(o), search).action
-  return {
+  const root = (o: O | S): AlphaBetaResult => alphaBeta(env, state(o), search)
+  const movesOf = (s: S): readonly number[] => {
+    const mover = env.currentAgent(s)
+    return mover === undefined ? [] : (env.legalActions?.(s, mover) ?? [])
+  }
+  /** The negamax value of one move for the player making it, as the search at the root would have it. */
+  const moveValue = (s: S, move: number): number => {
+    const mover = env.currentAgent(s) ?? ''
+    const r = env.step(s, move, makeKey(0))
+    const immediate = r.rewards[mover] ?? 0
+    const next = env.currentAgent(r.state)
+    if (next === undefined) return immediate
+    const rest = alphaBeta(env, r.state, { ...search, depth: (search.depth ?? Infinity) - 1 }).value
+    return next === mover ? immediate + rest : immediate - rest
+  }
+  return observableAgent<null, O | S, number, NoAgentChannels, MinimaxActChannels>({
     name: 'minimax',
     config: { env: env.spec.id, depth: options.depth ?? null } as Json,
     init: () => null,
-    act: (_, o) => move(o),
-    greedy: (_, o) => move(o),
+    channels: { learn: {}, act: minimaxActChannels },
+    decide: (_, o, _k, step) => {
+      const found = step('search', () => root(o))
+      const moves = step('moves', () => movesOf(state(o)))
+      return {
+        action: step('action', () => found().action),
+        channels: {
+          'act/moves': step('act/moves', () => moveTensor(moves())),
+          'act/values': step('act/values', () => fromVector(moves().map((move) => moveValue(state(o), move)))),
+          'act/value': step('act/value', () => found().value),
+          'act/nodes': step('act/nodes', () => found().nodes),
+        },
+      }
+    },
+    report: () => ({}),
+    greedy: (_, o) => root(o).action,
     learn: (s) => s,
-  }
+  })
 }
 
 // --------------------------------------------------------------------------------------------------- AlphaZero
@@ -973,28 +1160,59 @@ export function alphaZeroAgent<S, O>(
   env: AecEnv<S, O, number>,
   params: ParamTree,
   options: AlphaZeroOptions<S> & { readonly toState?: (observation: O) => S } = {},
-): Agent<ParamTree, O | S, number> {
+): ObservableAgent<ParamTree, O | S, number, NoAgentChannels, AlphaZeroActChannels> {
   const r = resolve(env, options)
   const toState = (o: O | S): S => (options.toState === undefined ? (o as S) : options.toState(o as O))
-  const choose = (p: ParamTree, o: O | S, k: Key): number => {
+  /** The position an observation shows, its player to move and the network's evaluations of it. */
+  const position = (p: ParamTree, o: O | S) => {
     const s = toState(o)
     const player = env.currentAgent(s)
     if (player === undefined) throw new OmaiError('value', 'alphaZeroAgent: the game is over')
-    const ev = evaluator(env, r, p)
-    if (r.simulations === 0) {
-      const legal = env.legalActions?.(s, player) ?? []
-      return legal[argmaxOf(ev.prior(s, legal))] ?? 0
-    }
-    return gameMcts(env, s, { simulations: r.simulations, c: r.c, ...ev, key: k }).action
+    return { s, player, ev: evaluator(env, r, p) }
   }
-  return {
+  type Position = ReturnType<typeof position>
+  /** The search of a position, or nothing when the network alone plays. */
+  const searched = ({ s, ev }: Position, k: Key): MctsResult<number> | undefined =>
+    r.simulations === 0 ? undefined : gameMcts(env, s, { simulations: r.simulations, c: r.c, ...ev, key: k })
+  const byNetwork = ({ s, player, ev }: Position): number => {
+    const legal = env.legalActions?.(s, player) ?? []
+    return legal[argmaxOf(ev.prior(s, legal))] ?? 0
+  }
+  const choose = (p: ParamTree, o: O | S, k: Key): number => {
+    const at = position(p, o)
+    return searched(at, k)?.action ?? byNetwork(at)
+  }
+  return observableAgent<ParamTree, O | S, number, NoAgentChannels, AlphaZeroActChannels>({
     name: 'alphaZero',
     config: { env: env.spec.id, simulations: r.simulations } as Json,
     init: () => params,
-    act: (p, o, k) => choose(p, o, k),
+    channels: { learn: {}, act: alphaZeroActChannels },
+    decide: (p, o, k, step) => {
+      const at = step('position', () => position(p, o))
+      const found = step('search', () => searched(at(), k))
+      const moves = step('moves', () => found()?.actions ?? env.legalActions?.(at().s, at().player) ?? [])
+      const unsearched = (): Tensor<'float64'> => zeros([moves().length])
+      return {
+        action: step('action', () => found()?.action ?? byNetwork(at())),
+        channels: {
+          'act/moves': step('act/moves', () => moveTensor(moves())),
+          'act/priors': step('act/priors', () => fromVector(at().ev.prior(at().s, moves()))),
+          'act/value': step('act/value', () => at().ev.value(at().s, at().player)),
+          'act/visits': step('act/visits', () => {
+            const result = found()
+            return result === undefined ? unsearched() : fromVector(result.visits)
+          }),
+          'act/values': step('act/values', () => {
+            const result = found()
+            return result === undefined ? unsearched() : fromVector(result.values)
+          }),
+        },
+      }
+    },
+    report: () => ({}),
     greedy: (p, o) => choose(p, o, GREEDY_KEY),
     learn: (p) => p,
-  }
+  })
 }
 
 /**

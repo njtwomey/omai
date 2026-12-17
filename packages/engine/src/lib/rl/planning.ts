@@ -831,6 +831,8 @@ export interface PlanResult {
   readonly plan: number[][]
   /** The planner's estimate of the plan's return. */
   readonly value: number
+  /** The simulated return of each candidate of the last iteration (empty when there were no iterations). */
+  readonly returns: readonly number[]
 }
 
 /**
@@ -858,6 +860,16 @@ export function cem<S, O>(
   } & Partial<Omit<RunOptions, 'maxSteps'>> = {},
 ): PlanResult {
   const { iterations, horizon, population, gamma, initial, sigma, elites, alpha, score, ...run } = options
+  // Scored here so that the last iteration's returns are kept; without `score`, as the algorithm would.
+  const scorer =
+    score ??
+    ((plans: readonly (readonly (readonly number[])[])[], k: Key): readonly number[] =>
+      plans.map((plan) => evaluateSequence(env, state, plan, gamma ?? 1, k)))
+  let returns: readonly number[] = []
+  const kept = (plans: readonly (readonly (readonly number[])[])[], k: Key): readonly number[] => {
+    returns = scorer(plans, k)
+    return returns
+  }
   const opts = {
     ...(horizon === undefined ? {} : { horizon }),
     ...(population === undefined ? {} : { population }),
@@ -866,11 +878,11 @@ export function cem<S, O>(
     ...(sigma === undefined ? {} : { sigma }),
     ...(elites === undefined ? {} : { elites }),
     ...(alpha === undefined ? {} : { alpha }),
-    ...(score === undefined ? {} : { score }),
+    score: kept,
   }
   const result = runAlgorithm(cemPlannerAlgorithm(env, state, opts), { ...run, maxSteps: iterations ?? 5 })
   const plan = result.state.mean.map((r) => [...r])
-  return { action: [...(plan[0] ?? [])], plan, value: result.state.eliteReturn }
+  return { action: [...(plan[0] ?? [])], plan, value: result.state.eliteReturn, returns }
 }
 
 /**
@@ -911,6 +923,7 @@ export function mppi<S, O>(
     Array.from({ length: dim }, (_, d) => options.initial?.[t]?.[d] ?? ((low[d] ?? -1) + (high[d] ?? 1)) / 2),
   )
   let value = -Infinity
+  let returns: readonly number[] = []
   for (let it = 0; it < (options.iterations ?? 1); it++) {
     const z = normal(foldIn(k, 2 * it), [population, horizon, dim]).data
     const candidates = Array.from({ length: population }, (_, p) =>
@@ -939,6 +952,7 @@ export function mppi<S, O>(
     let v = 0
     for (const [p, s] of scores.entries()) v += ((weights[p] ?? 0) / total) * s
     value = v
+    returns = scores
   }
-  return { action: [...(plan[0] ?? [])], plan, value }
+  return { action: [...(plan[0] ?? [])], plan, value, returns }
 }
