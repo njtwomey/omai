@@ -7,7 +7,20 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { Generator } from '../random/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 import { CdclCore, type CdclStats, code, dimacs, luby } from './_cdcl.ts'
 
 /**
@@ -436,6 +449,85 @@ function dpllMachine(f: Cnf, options: DpllOptions): Algorithm<DpllMachine> {
   }
 }
 
+/** One record of the `decide` channel. */
+export type SatStep = { readonly literals: readonly number[]; readonly level?: number }
+
+/** What {@link dpllAlgorithm} writes. */
+export interface DpllChannels {
+  readonly decisions: RealSteps
+  readonly propagations: CountSteps
+  readonly conflicts: CountSteps
+  readonly learned: CountSteps
+  readonly level: RealSteps
+  readonly assigned: CountSteps
+  readonly decide: Stepped<readonly SatStep[]>
+  readonly propagate: Stepped<readonly SatStep[]>
+  readonly pure: Stepped<readonly SatStep[]>
+  readonly conflict: Stepped<readonly SatStep[]>
+  readonly backtrack: Stepped<readonly SatStep[]>
+  readonly solution: Stepped<readonly SatStep[]>
+}
+
+/**
+ * The channels of {@link dpllAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { dpllChannels } from 'omai-engine/logic'
+ * Object.keys(dpllChannels).length // => 12
+ * ```
+ */
+export const dpllChannels: ChannelTable<DpllChannels> = {
+  decisions: stepChannels.real('branching decisions'),
+  propagations: stepChannels.integer('literals assigned by unit propagation'),
+  conflicts: stepChannels.integer('clauses falsified'),
+  learned: stepChannels.integer('clauses learned'),
+  level: stepChannels.real('decision level'),
+  assigned: stepChannels.integer('variables assigned'),
+  decide: stepChannel(
+    'a branching decision',
+    valueTypes.record({
+      literals: valueTypes.list(valueTypes.integer()),
+      level: valueTypes.optional(valueTypes.integer()),
+    }),
+  ),
+  propagate: stepChannel(
+    'unit propagation',
+    valueTypes.record({
+      literals: valueTypes.list(valueTypes.integer()),
+      level: valueTypes.optional(valueTypes.integer()),
+    }),
+  ),
+  pure: stepChannel(
+    'pure literal elimination',
+    valueTypes.record({
+      literals: valueTypes.list(valueTypes.integer()),
+      level: valueTypes.optional(valueTypes.integer()),
+    }),
+  ),
+  conflict: stepChannel(
+    'a falsified clause',
+    valueTypes.record({
+      literals: valueTypes.list(valueTypes.integer()),
+      level: valueTypes.optional(valueTypes.integer()),
+    }),
+  ),
+  backtrack: stepChannel(
+    'undo to a decision and flip it',
+    valueTypes.record({
+      literals: valueTypes.list(valueTypes.integer()),
+      level: valueTypes.optional(valueTypes.integer()),
+    }),
+  ),
+  solution: stepChannel(
+    'a satisfying assignment',
+    valueTypes.record({
+      literals: valueTypes.list(valueTypes.integer()),
+      level: valueTypes.optional(valueTypes.integer()),
+    }),
+  ),
+}
+
 /**
  * The Davis-Putnam-Logemann-Loveland procedure as a traced {@link Algorithm}: unit propagation and pure-literal
  * elimination to a fixpoint, then a branching decision; on a conflict, chronological backtracking flips the most recent
@@ -452,7 +544,7 @@ function dpllMachine(f: Cnf, options: DpllOptions): Algorithm<DpllMachine> {
  * dpllAlgorithm(cnf([[1]])).name // => 'dpll'
  * ```
  */
-export function dpllAlgorithm(f: Cnf, options: DpllOptions = {}): Algorithm<DpllState> {
+export function dpllAlgorithm(f: Cnf, options: DpllOptions = {}): Algorithm<DpllState, keyof DpllChannels> {
   return dpllMachine(f, options)
 }
 
@@ -642,6 +734,82 @@ function cdclMachine(f: Cnf, options: CdclOptions): Algorithm<CdclMachine> {
   }
 }
 
+/** What {@link cdclAlgorithm} writes. */
+export interface CdclChannels {
+  readonly decisions: RealSteps
+  readonly propagations: CountSteps
+  readonly conflicts: CountSteps
+  readonly learned: CountSteps
+  readonly level: RealSteps
+  readonly assigned: CountSteps
+  readonly decide: Stepped<readonly SatStep[]>
+  readonly propagate: Stepped<readonly SatStep[]>
+  readonly conflict: Stepped<readonly SatStep[]>
+  readonly learn: Stepped<readonly SatStep[]>
+  readonly restart: Stepped<readonly SatStep[]>
+  readonly solution: Stepped<readonly SatStep[]>
+}
+
+/**
+ * The channels of {@link cdclAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cdclChannels } from 'omai-engine/logic'
+ * Object.keys(cdclChannels).length // => 12
+ * ```
+ */
+export const cdclChannels: ChannelTable<CdclChannels> = {
+  decisions: stepChannels.real('branching decisions'),
+  propagations: stepChannels.integer('literals assigned by unit propagation'),
+  conflicts: stepChannels.integer('clauses falsified'),
+  learned: stepChannels.integer('clauses learned'),
+  level: stepChannels.real('decision level'),
+  assigned: stepChannels.integer('variables assigned'),
+  decide: stepChannel(
+    'a branching decision',
+    valueTypes.record({
+      literals: valueTypes.list(valueTypes.integer()),
+      level: valueTypes.optional(valueTypes.integer()),
+    }),
+  ),
+  propagate: stepChannel(
+    'unit propagation',
+    valueTypes.record({
+      literals: valueTypes.list(valueTypes.integer()),
+      level: valueTypes.optional(valueTypes.integer()),
+    }),
+  ),
+  conflict: stepChannel(
+    'a falsified clause',
+    valueTypes.record({
+      literals: valueTypes.list(valueTypes.integer()),
+      level: valueTypes.optional(valueTypes.integer()),
+    }),
+  ),
+  learn: stepChannel(
+    'a learned clause and the level jumped back to',
+    valueTypes.record({
+      literals: valueTypes.list(valueTypes.integer()),
+      level: valueTypes.optional(valueTypes.integer()),
+    }),
+  ),
+  restart: stepChannel(
+    'a restart',
+    valueTypes.record({
+      literals: valueTypes.list(valueTypes.integer()),
+      level: valueTypes.optional(valueTypes.integer()),
+    }),
+  ),
+  solution: stepChannel(
+    'a satisfying assignment',
+    valueTypes.record({
+      literals: valueTypes.list(valueTypes.integer()),
+      level: valueTypes.optional(valueTypes.integer()),
+    }),
+  ),
+}
+
 /**
  * Conflict-driven clause learning as a traced {@link Algorithm} (MiniSat's architecture): two watched literals for unit
  * propagation, first-UIP conflict analysis with clause minimisation, non-chronological backjumping, VSIDS variable
@@ -662,7 +830,7 @@ function cdclMachine(f: Cnf, options: CdclOptions): Algorithm<CdclMachine> {
  * cdclAlgorithm(cnf([[1, 2]])).name // => 'cdcl'
  * ```
  */
-export function cdclAlgorithm(f: Cnf, options: CdclOptions = {}): Algorithm<CdclState> {
+export function cdclAlgorithm(f: Cnf, options: CdclOptions = {}): Algorithm<CdclState, keyof CdclChannels> {
   return cdclMachine(f, options)
 }
 
@@ -803,6 +971,42 @@ function walksatMachine(f: Cnf, options: WalksatOptions): Algorithm<WalksatMachi
   }
 }
 
+/** What {@link walksatAlgorithm} writes. */
+export interface WalksatChannels {
+  readonly flips: CountSteps
+  readonly unsatisfied: CountSteps
+  readonly flip: Stepped<readonly SatStep[]>
+  readonly solution: Stepped<readonly SatStep[]>
+}
+
+/**
+ * The channels of {@link walksatAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { walksatChannels } from 'omai-engine/logic'
+ * Object.keys(walksatChannels) // => ['flips', 'unsatisfied', 'flip', 'solution']
+ * ```
+ */
+export const walksatChannels: ChannelTable<WalksatChannels> = {
+  flips: stepChannels.integer('variables flipped'),
+  unsatisfied: stepChannels.integer('clauses the assignment leaves false', 'lower'),
+  flip: stepChannel(
+    'a local-search flip',
+    valueTypes.record({
+      literals: valueTypes.list(valueTypes.integer()),
+      level: valueTypes.optional(valueTypes.integer()),
+    }),
+  ),
+  solution: stepChannel(
+    'a satisfying assignment',
+    valueTypes.record({
+      literals: valueTypes.list(valueTypes.integer()),
+      level: valueTypes.optional(valueTypes.integer()),
+    }),
+  ),
+}
+
 /**
  * WalkSAT (Selman, Kautz and Cohen) as a traced {@link Algorithm}: start from a random assignment and repeatedly pick
  * an unsatisfied clause, flipping a variable that breaks no clause if there is one, else a random variable of the
@@ -821,7 +1025,7 @@ function walksatMachine(f: Cnf, options: WalksatOptions): Algorithm<WalksatMachi
  * walksatAlgorithm(cnf([[1]])).name // => 'walksat'
  * ```
  */
-export function walksatAlgorithm(f: Cnf, options: WalksatOptions = {}): Algorithm<WalksatState> {
+export function walksatAlgorithm(f: Cnf, options: WalksatOptions = {}): Algorithm<WalksatState, keyof WalksatChannels> {
   return walksatMachine(f, options)
 }
 

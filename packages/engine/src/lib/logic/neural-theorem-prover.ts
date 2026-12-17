@@ -46,10 +46,14 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
 } from '../trace/index.ts'
 import { solverFitSchema } from './_schema.ts'
@@ -505,6 +509,34 @@ export const ntpContract: Contract<unknown, NtpPath> = defineContract({
   'ntp/negative': scalar({ description: 'the mean proof score of the negative examples', direction: 'lower' }),
 })
 
+/** What {@link ntpAlgorithm} writes. */
+export interface NtpChannels {
+  readonly 'solver/objective': RealSteps
+  readonly 'solver/gradNorm': RealSteps
+  readonly 'solver/step': RealSteps
+  readonly 'ntp/positive': RealSteps
+  readonly 'ntp/negative': RealSteps
+  readonly 'ntp/embeddings': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link ntpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ntpChannels } from 'omai-engine/logic'
+ * Object.keys(ntpChannels).length // => 6
+ * ```
+ */
+export const ntpChannels: ChannelTable<NtpChannels> = {
+  'solver/objective': stepChannels.real(solverContract['solver/objective'].description, 'lower'),
+  'solver/gradNorm': stepChannels.real(solverContract['solver/gradNorm'].description, 'lower'),
+  'solver/step': stepChannels.real(solverContract['solver/step'].description),
+  'ntp/positive': stepChannels.real(ntpContract['ntp/positive'].description, 'higher'),
+  'ntp/negative': stepChannels.real(ntpContract['ntp/negative'].description, 'lower'),
+  'ntp/embeddings': stepChannels.float64(ntpContract['ntp/embeddings'].description, 'parameters'),
+}
+
 /**
  * Train a neural theorem prover as a traced algorithm over the solver slot: the cross-entropy of the examples minimised
  * by any solver of `smoothSolvers` (L-BFGS by default), logging the embeddings and the mean scores of the positives and
@@ -533,7 +565,7 @@ export function ntpAlgorithm(
     /** Where to start (default the prover's initial embeddings). */
     readonly start?: readonly number[]
   } = {},
-): Algorithm<unknown, NtpPath> {
+): Algorithm<unknown, keyof NtpChannels> {
   const problem = prover.problem(examples, options.l2 === undefined ? {} : { l2: options.l2 })
   const solver = options.solver ?? smoothSolverConfig({ kind: 'lbfgs', gradTol: 1e-6 })
   const inner = loggedSolver<'ntp/embeddings' | 'ntp/positive' | 'ntp/negative'>(

@@ -5,7 +5,20 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../../trace/index.ts'
 import { parseTerm } from '../parse.ts'
 import { consult, type Database, solve } from '../resolution.ts'
 import {
@@ -449,6 +462,61 @@ function progolMachine(task: ProgolTask, options: ProgolOptions): Algorithm<Prog
   }
 }
 
+/** One record of the `bottom` channel. */
+export type SeedClause = { readonly clause: string }
+
+/** One record of the `evaluate` channel. */
+export type CoveredClause = {
+  readonly clause: string
+  readonly positive: number
+  readonly negative: number
+  readonly score: number
+}
+
+/** What {@link progolAlgorithm} writes. */
+export interface ProgolChannels {
+  readonly uncovered: RealSteps
+  readonly evaluated: RealSteps
+  readonly theory: CountSteps
+  readonly bottom: Stepped<readonly SeedClause[]>
+  readonly evaluate: Stepped<readonly CoveredClause[]>
+  readonly accept: Stepped<readonly CoveredClause[]>
+}
+
+/**
+ * The channels of {@link progolAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { progolChannels } from 'omai-engine/logic/ilp'
+ * Object.keys(progolChannels) // => ['uncovered', 'evaluated', 'theory', 'bottom', 'evaluate', 'accept']
+ * ```
+ */
+export const progolChannels: ChannelTable<ProgolChannels> = {
+  uncovered: stepChannels.real('positive examples not yet covered'),
+  evaluated: stepChannels.real('candidate clauses evaluated'),
+  theory: stepChannels.integer('clauses in the theory'),
+  bottom: stepChannel('the bottom clause of the next seed example', valueTypes.record({ clause: valueTypes.text() })),
+  evaluate: stepChannel(
+    'a candidate clause and its coverage',
+    valueTypes.record({
+      clause: valueTypes.text(),
+      positive: valueTypes.integer(),
+      negative: valueTypes.integer(),
+      score: valueTypes.real(),
+    }),
+  ),
+  accept: stepChannel(
+    'the best clause added to the theory',
+    valueTypes.record({
+      clause: valueTypes.text(),
+      positive: valueTypes.integer(),
+      negative: valueTypes.integer(),
+      score: valueTypes.real(),
+    }),
+  ),
+}
+
 /**
  * Progol-style inverse entailment as a traced {@link Algorithm}: a covering loop that takes the first uncovered
  * positive as a seed, builds its bottom clause, and searches breadth first over mode-conformant subsets of the bottom
@@ -467,7 +535,10 @@ function progolMachine(task: ProgolTask, options: ProgolOptions): Algorithm<Prog
  * progolAlgorithm({ background: 'q(a).', positive: ['p(a)'], negative: [], modeh: 'modeh(1, p(+t))', modeb: ['modeb(1, q(+t))'] }).name // => 'progol'
  * ```
  */
-export function progolAlgorithm(task: ProgolTask, options: ProgolOptions = {}): Algorithm<ProgolState> {
+export function progolAlgorithm(
+  task: ProgolTask,
+  options: ProgolOptions = {},
+): Algorithm<ProgolState, keyof ProgolChannels> {
   return progolMachine(task, options)
 }
 

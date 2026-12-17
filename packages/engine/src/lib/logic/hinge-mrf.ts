@@ -24,7 +24,17 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 
 /** One ground hinge potential: `weight * max(0, constant + sum coefficient * y[index]) ^ (squared ? 2 : 1)`. */
 export interface HingePotential {
@@ -219,6 +229,30 @@ export interface HingeMrfAdmmState {
   readonly converged: boolean
 }
 
+/** What {@link hingeMrfAdmmAlgorithm} writes. */
+export interface HingeMrfAdmmChannels {
+  readonly objective: RealSteps
+  readonly primal: RealSteps
+  readonly dual: RealSteps
+  readonly truth: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link hingeMrfAdmmAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { hingeMrfAdmmChannels } from 'omai-engine/logic'
+ * Object.keys(hingeMrfAdmmChannels) // => ['objective', 'primal', 'dual', 'truth']
+ * ```
+ */
+export const hingeMrfAdmmChannels: ChannelTable<HingeMrfAdmmChannels> = {
+  objective: stepChannels.real('the weighted sum of distances to satisfaction at the consensus', 'lower'),
+  primal: stepChannels.real('primal residual: how far the local copies are from the consensus', 'lower'),
+  dual: stepChannels.real('dual residual: how far the consensus moved, scaled by rho', 'lower'),
+  truth: stepChannels.float64('the consensus truth values', 'atoms'),
+}
+
 /**
  * The consensus ADMM of Bach et al. (2017) for a hinge-loss MRF, one iteration per step. Each potential and constraint
  * keeps a copy of its own variables; a step updates every copy in closed form (the proximal step of one hinge, a
@@ -243,7 +277,7 @@ export function hingeMrfAdmmAlgorithm(
   n: number,
   potentials: readonly HingePotential[],
   options: HingeMrfOptions & { readonly y0?: number } = {},
-): Algorithm<HingeMrfAdmmState> {
+): Algorithm<HingeMrfAdmmState, keyof HingeMrfAdmmChannels> {
   const rho = options.rho ?? 1
   const absolute = options.absoluteTolerance ?? 1e-5
   const relative = options.relativeTolerance ?? 1e-3
@@ -294,14 +328,14 @@ export function hingeMrfAdmmAlgorithm(
     schema: channels({
       metrics: {
         objective: {
-          description: 'the weighted sum of distances to satisfaction at the consensus',
+          description: hingeMrfAdmmChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        primal: { description: 'primal residual: how far the local copies are from the consensus', direction: 'lower' },
-        dual: { description: 'dual residual: how far the consensus moved, scaled by rho', direction: 'lower' },
+        primal: { description: hingeMrfAdmmChannels.primal.description, direction: 'lower' },
+        dual: { description: hingeMrfAdmmChannels.dual.description, direction: 'lower' },
       },
-      tensors: { truth: { role: 'param', description: 'the consensus truth values', shape: ['atoms'] } },
+      tensors: { truth: { role: 'param', description: hingeMrfAdmmChannels.truth.description, shape: ['atoms'] } },
     }),
     init: () => {
       const z = Array.from({ length: n }, () => y0)
@@ -359,7 +393,7 @@ export function hingeMrfAdmmAlgorithm(
     // A potential with a coefficient that is not a number would otherwise be iterated to the budget.
     done: (s) =>
       Number.isNaN(s.objective) || Number.isNaN(s.primal) ? 'diverged' : s.converged ? 'converged' : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<HingeMrfAdmmChannels> => ({
       metrics: {
         objective: s.objective,
         // No residual is measured before the first iteration.

@@ -8,16 +8,24 @@
 import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   contractSchema,
   defineContract,
   message,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
   type TraceSchema,
+  valueTypes,
 } from '../trace/index.ts'
 import { type Atom, type Clause, type Compound, type Term, termToString, termVariables, type Var } from './terms.ts'
 
@@ -608,6 +616,34 @@ export interface UnifyState {
   readonly rule: 'start' | 'delete' | 'decompose' | 'eliminate' | 'clash' | 'occurs'
 }
 
+/** One record of the `unify/rule` channel. */
+export type UnifyStep = { readonly rule: string; readonly left: string; readonly right: string }
+
+/** What {@link unifyAlgorithm} writes. */
+export interface UnifyChannels {
+  readonly 'unify/equations': RealSteps
+  readonly 'unify/substitution': CountSteps
+  readonly 'unify/rule': Stepped<readonly UnifyStep[]>
+}
+
+/**
+ * The channels of {@link unifyAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { unifyChannels } from 'omai-engine/logic'
+ * Object.keys(unifyChannels) // => ['unify/equations', 'unify/substitution', 'unify/rule']
+ * ```
+ */
+export const unifyChannels: ChannelTable<UnifyChannels> = {
+  'unify/equations': stepChannels.real(unifyContract['unify/equations'].description),
+  'unify/substitution': stepChannels.integer(unifyContract['unify/substitution'].description),
+  'unify/rule': stepChannel(
+    unifyContract['unify/rule'].description,
+    valueTypes.record({ rule: valueTypes.text(), left: valueTypes.text(), right: valueTypes.text() }),
+  ),
+}
+
 /**
  * Robinson unification as a stepped algorithm, one equation per step: pop an equation and apply the rule that fits it,
  * *delete* when the sides are identical, *eliminate* when one side is a variable (bind it, after the occurs check if
@@ -936,23 +972,89 @@ export interface MMState {
   readonly last: MMStep | null
 }
 
+/** One record of the `rule` channel. */
+export type RuleApplied = {
+  readonly event: string
+  readonly rule: string
+  readonly equation: string
+  readonly occurs?: boolean
+}
+
+/** One record of the `equation` channel. */
+export type AddedEquation = { readonly event: string; readonly equation: string }
+
+/** One record of the `substitute` channel. */
+export type RewrittenEquation = {
+  readonly event: string
+  readonly variable: string
+  readonly term: string
+  readonly before: string
+  readonly after: string
+}
+
+/** What {@link unificationAlgorithm} writes. */
+export interface UnificationChannels {
+  readonly pending: RealSteps
+  readonly solved: RealSteps
+  readonly rule: Stepped<readonly RuleApplied[]>
+  readonly equation: Stepped<readonly AddedEquation[]>
+  readonly substitute: Stepped<readonly RewrittenEquation[]>
+}
+
+/**
+ * The channels of {@link unificationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { unificationChannels } from 'omai-engine/logic'
+ * Object.keys(unificationChannels) // => ['pending', 'solved', 'rule', 'equation', 'substitute']
+ * ```
+ */
+export const unificationChannels: ChannelTable<UnificationChannels> = {
+  pending: stepChannels.real('equations still to process'),
+  solved: stepChannels.real('equations in solved form'),
+  rule: stepChannel(
+    'the rule applied in the step, first of its sub-step events',
+    valueTypes.record({
+      event: valueTypes.text(),
+      rule: valueTypes.text(),
+      equation: valueTypes.text(),
+      occurs: valueTypes.optional(valueTypes.flag()),
+    }),
+  ),
+  equation: stepChannel(
+    'an equation a decomposition adds',
+    valueTypes.record({ event: valueTypes.text(), equation: valueTypes.text() }),
+  ),
+  substitute: stepChannel(
+    'an equation an elimination rewrites',
+    valueTypes.record({
+      event: valueTypes.text(),
+      variable: valueTypes.text(),
+      term: valueTypes.text(),
+      before: valueTypes.text(),
+      after: valueTypes.text(),
+    }),
+  ),
+}
+
 const MM_SCHEMA: TraceSchema = channels({
   metrics: {
-    pending: { description: 'equations still to process' },
-    solved: { description: 'equations in solved form' },
+    pending: { description: unificationChannels.pending.description },
+    solved: { description: unificationChannels.solved.description },
   },
   messages: {
     rule: {
-      description: 'the rule applied in the step, first of its sub-step events',
+      description: unificationChannels.rule.description,
       payload: {
         rule: 'delete, decompose, conflict, swap, eliminate or check',
         equation: 'the equation',
         occurs: 'true for an elimination whose variable occurs in its term (occurs check off)',
       },
     },
-    equation: { description: 'an equation a decomposition adds', payload: { equation: 'the equation' } },
+    equation: { description: unificationChannels.equation.description, payload: { equation: 'the equation' } },
     substitute: {
-      description: 'an equation an elimination rewrites',
+      description: unificationChannels.substitute.description,
       payload: { variable: 'the variable', term: 'its term', before: 'the equation before', after: 'and after' },
     },
   },
@@ -1066,7 +1168,10 @@ function mmStep(state: MMState, occursCheck: boolean, emit: (event: UnificationE
  * subSteps(rec.run(), { step: 0 }).map((e) => e.kind) // => ['rule', 'equation', 'equation']
  * ```
  */
-export function unificationAlgorithm(equations: readonly Equation[], options: MMOptions = {}): Algorithm<MMState> {
+export function unificationAlgorithm(
+  equations: readonly Equation[],
+  options: MMOptions = {},
+): Algorithm<MMState, keyof UnificationChannels> {
   const occursCheck = options.occursCheck ?? true
   return {
     name: 'martelli-montanari',
@@ -1077,7 +1182,9 @@ export function unificationAlgorithm(equations: readonly Equation[], options: MM
     done: (s) => (s.status === 'unified' ? 'converged' : s.status === 'running' ? undefined : 'stopped'),
     reason: (s) =>
       s.status === 'clash' ? 'two symbols clash' : s.status === 'occurs' ? 'the occurs check failed' : undefined,
-    observe: (s) => ({ metrics: { pending: s.pending.length, solved: s.solved.length } }),
+    observe: (s): ObservationOf<UnificationChannels> => ({
+      metrics: { pending: s.pending.length, solved: s.solved.length },
+    }),
   }
 }
 

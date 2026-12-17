@@ -5,7 +5,19 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 import { CdclCore, code } from './_cdcl.ts'
 import { type Cnf, cdcl, type Model, type SatRunOptions } from './sat.ts'
 
@@ -392,6 +404,38 @@ function checkMaxSat(p: MaxSatProblem): void {
   }
 }
 
+/** One record of the `improve` channel. */
+export type BoundedCost = { readonly cost: number | null }
+
+/** What {@link maxsatAlgorithm} writes. */
+export interface MaxsatChannels {
+  readonly best: RealSteps
+  readonly nodes: RealSteps
+  readonly depth: CountSteps
+  readonly improve: Stepped<readonly BoundedCost[]>
+  readonly prune: Stepped<readonly BoundedCost[]>
+}
+
+/**
+ * The channels of {@link maxsatAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { maxsatChannels } from 'omai-engine/logic'
+ * Object.keys(maxsatChannels) // => ['best', 'nodes', 'depth', 'improve', 'prune']
+ * ```
+ */
+export const maxsatChannels: ChannelTable<MaxsatChannels> = {
+  best: stepChannels.real('weight of the best assignment found', 'lower'),
+  nodes: stepChannels.real('branch-and-bound nodes'),
+  depth: stepChannels.integer('variables branched on'),
+  improve: stepChannel('a better assignment', valueTypes.record({ cost: valueTypes.nullable(valueTypes.real()) })),
+  prune: stepChannel(
+    'a branch cut by the bound or a hard conflict',
+    valueTypes.record({ cost: valueTypes.nullable(valueTypes.real()) }),
+  ),
+}
+
 /**
  * Weighted partial MaxSAT by depth-first branch and bound as a traced {@link Algorithm}: hard clauses are propagated,
  * branches whose falsified soft weight already reaches the best found are pruned, and every improvement is recorded.
@@ -408,7 +452,7 @@ function checkMaxSat(p: MaxSatProblem): void {
  * maxsatAlgorithm({ numVars: 1, hard: [], soft: [{ clause: [1], weight: 1 }] }).name // => 'maxsat-branch-and-bound'
  * ```
  */
-export function maxsatAlgorithm(p: MaxSatProblem): Algorithm<MaxSatState> {
+export function maxsatAlgorithm(p: MaxSatProblem): Algorithm<MaxSatState, keyof MaxsatChannels> {
   checkMaxSat(p)
   return maxsatMachine(p)
 }

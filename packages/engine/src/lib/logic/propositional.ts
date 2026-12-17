@@ -7,13 +7,17 @@
 import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   contractSchema,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
 } from '../trace/index.ts'
 import { type Cnf, cdcl } from './sat.ts'
 
@@ -841,6 +845,30 @@ function primeValuations(primes: readonly string[], variables: readonly string[]
   return [...primes]
     .sort((a, b) => countLits(a) - countLits(b) || (rank(a) < rank(b) ? -1 : rank(a) > rank(b) ? 1 : 0))
     .map(toValuation)
+}
+
+/** What {@link quineMcCluskeyAlgorithm} writes. */
+export interface QuineMcCluskeyChannels {
+  readonly 'qm/round': CountSteps
+  readonly 'qm/cubes': RealSteps
+  readonly 'qm/primes': RealSteps
+  readonly 'qm/cover': RealSteps
+}
+
+/**
+ * The channels of {@link quineMcCluskeyAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { quineMcCluskeyChannels } from 'omai-engine/logic'
+ * Object.keys(quineMcCluskeyChannels) // => ['qm/round', 'qm/cubes', 'qm/primes', 'qm/cover']
+ * ```
+ */
+export const quineMcCluskeyChannels: ChannelTable<QuineMcCluskeyChannels> = {
+  'qm/round': stepChannels.integer(qmContract['qm/round'].description),
+  'qm/cubes': stepChannels.real(qmContract['qm/cubes'].description),
+  'qm/primes': stepChannels.real(qmContract['qm/primes'].description),
+  'qm/cover': stepChannels.real(qmContract['qm/cover'].description),
 }
 
 /**

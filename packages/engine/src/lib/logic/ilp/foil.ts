@@ -6,7 +6,20 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../../trace/index.ts'
 import { atom, type Clause, compound, type Term, variable } from '../terms.ts'
 
 /** A tuple of constants. */
@@ -378,6 +391,94 @@ function foilMachine(task: FoilTask, options: FoilOptions): Algorithm<FoilMachin
   }
 }
 
+/** One record of the `literal` channel. */
+export type FoilChoice = {
+  readonly best: readonly {
+    readonly literal: { readonly predicate: string; readonly args: readonly number[]; readonly negated: boolean }
+    readonly gain: number
+    readonly positive: number
+    readonly negative: number
+  }[]
+}
+
+/** What {@link foilAlgorithm} writes. */
+export interface FoilChannels {
+  readonly positiveTuples: RealSteps
+  readonly negativeTuples: RealSteps
+  readonly uncovered: RealSteps
+  readonly clauses: CountSteps
+  readonly literal: Stepped<readonly FoilChoice[]>
+  readonly clause: Stepped<readonly FoilChoice[]>
+  readonly stuck: Stepped<readonly FoilChoice[]>
+}
+
+/**
+ * The channels of {@link foilAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { foilChannels } from 'omai-engine/logic/ilp'
+ * Object.keys(foilChannels).length // => 7
+ * ```
+ */
+export const foilChannels: ChannelTable<FoilChannels> = {
+  positiveTuples: stepChannels.real('positive tuples of the clause being grown'),
+  negativeTuples: stepChannels.real('negative tuples still covered'),
+  uncovered: stepChannels.real('positive examples not yet covered by the theory'),
+  clauses: stepChannels.integer('clauses learned'),
+  literal: stepChannel(
+    'the literal added and the best candidates by gain',
+    valueTypes.record({
+      best: valueTypes.list(
+        valueTypes.record({
+          literal: valueTypes.record({
+            predicate: valueTypes.text(),
+            args: valueTypes.list(valueTypes.integer()),
+            negated: valueTypes.flag(),
+          }),
+          gain: valueTypes.real(),
+          positive: valueTypes.integer(),
+          negative: valueTypes.integer(),
+        }),
+      ),
+    }),
+  ),
+  clause: stepChannel(
+    'a clause completed',
+    valueTypes.record({
+      best: valueTypes.list(
+        valueTypes.record({
+          literal: valueTypes.record({
+            predicate: valueTypes.text(),
+            args: valueTypes.list(valueTypes.integer()),
+            negated: valueTypes.flag(),
+          }),
+          gain: valueTypes.real(),
+          positive: valueTypes.integer(),
+          negative: valueTypes.integer(),
+        }),
+      ),
+    }),
+  ),
+  stuck: stepChannel(
+    'no literal has positive gain',
+    valueTypes.record({
+      best: valueTypes.list(
+        valueTypes.record({
+          literal: valueTypes.record({
+            predicate: valueTypes.text(),
+            args: valueTypes.list(valueTypes.integer()),
+            negated: valueTypes.flag(),
+          }),
+          gain: valueTypes.real(),
+          positive: valueTypes.integer(),
+          negative: valueTypes.integer(),
+        }),
+      ),
+    }),
+  ),
+}
+
 /**
  * FOIL as a traced {@link Algorithm}: a covering loop over the positive examples, each clause grown general to
  * specific by adding the literal of highest information gain until it covers no negative tuple. Each step adds one
@@ -395,7 +496,7 @@ function foilMachine(task: FoilTask, options: FoilOptions): Algorithm<FoilMachin
  * foilAlgorithm({ target: 'p', arity: 1, positive: [['a']], background: { q: [['a']] } }).name // => 'foil'
  * ```
  */
-export function foilAlgorithm(task: FoilTask, options: FoilOptions = {}): Algorithm<FoilState> {
+export function foilAlgorithm(task: FoilTask, options: FoilOptions = {}): Algorithm<FoilState, keyof FoilChannels> {
   return foilMachine(task, options)
 }
 

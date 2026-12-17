@@ -8,7 +8,20 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { condensation, digraph, topologicalSort } from '../graph/index.ts'
 import { type Structure, type StructureEdge, type StructureNode, structure } from '../scene/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 import { type Bindings, evaluationOrder, factKey, instantiate, joinRule, type Relation, Store } from './_relations.ts'
 import { parseProgram, parseQuery } from './parse.ts'
 import {
@@ -433,6 +446,46 @@ function datalogMachine(p: DatalogProgram, options: DatalogOptions): Algorithm<D
   }
 }
 
+/** One record of the `round` channel. */
+export type EvaluationRound = {
+  readonly stratum: number
+  readonly round: number
+  readonly derived: number
+  readonly facts: readonly string[]
+}
+
+/** What {@link datalogAlgorithm} writes. */
+export interface DatalogChannels {
+  readonly facts: CountSteps
+  readonly delta: RealSteps
+  readonly stratum: RealSteps
+  readonly round: Stepped<readonly EvaluationRound[]>
+}
+
+/**
+ * The channels of {@link datalogAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { datalogChannels } from 'omai-engine/logic'
+ * Object.keys(datalogChannels) // => ['facts', 'delta', 'stratum', 'round']
+ * ```
+ */
+export const datalogChannels: ChannelTable<DatalogChannels> = {
+  facts: stepChannels.integer('facts derived so far (including the given ones)'),
+  delta: stepChannels.real('new facts in the last round'),
+  stratum: stepChannels.real('the stratum being evaluated'),
+  round: stepChannel(
+    'a round of bottom-up evaluation',
+    valueTypes.record({
+      stratum: valueTypes.integer(),
+      round: valueTypes.integer(),
+      derived: valueTypes.integer(),
+      facts: valueTypes.list(valueTypes.text()),
+    }),
+  ),
+}
+
 /**
  * Bottom-up evaluation as a traced {@link Algorithm}: strata in order, each iterated to its fixpoint one round per
  * step (the immediate consequence operator), naive or semi-naive.
@@ -448,7 +501,10 @@ function datalogMachine(p: DatalogProgram, options: DatalogOptions): Algorithm<D
  * datalogAlgorithm(datalog('p(a).'), { method: 'naive' }).name // => 'naive-evaluation'
  * ```
  */
-export function datalogAlgorithm(p: DatalogProgram, options: DatalogOptions = {}): Algorithm<DatalogState> {
+export function datalogAlgorithm(
+  p: DatalogProgram,
+  options: DatalogOptions = {},
+): Algorithm<DatalogState, keyof DatalogChannels> {
   return datalogMachine(p, options)
 }
 

@@ -55,10 +55,14 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
 } from '../trace/index.ts'
 import { solverFitSchema } from './_schema.ts'
@@ -713,6 +717,34 @@ export const fuzzyTheoryContract: Contract<unknown, FuzzyTheoryPath> = defineCon
   }),
 })
 
+/** What {@link fuzzyTheoryAlgorithm} writes. */
+export interface FuzzyTheoryChannels {
+  readonly 'solver/objective': RealSteps
+  readonly 'solver/gradNorm': RealSteps
+  readonly 'solver/step': RealSteps
+  readonly 'theory/satisfaction': RealSteps
+  readonly 'theory/axioms': TensorSteps<'float64'>
+  readonly 'theory/parameters': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link fuzzyTheoryAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fuzzyTheoryChannels } from 'omai-engine/logic'
+ * Object.keys(fuzzyTheoryChannels).length // => 6
+ * ```
+ */
+export const fuzzyTheoryChannels: ChannelTable<FuzzyTheoryChannels> = {
+  'solver/objective': stepChannels.real(solverContract['solver/objective'].description, 'lower'),
+  'solver/gradNorm': stepChannels.real(solverContract['solver/gradNorm'].description, 'lower'),
+  'solver/step': stepChannels.real(solverContract['solver/step'].description),
+  'theory/satisfaction': stepChannels.real(fuzzyTheoryContract['theory/satisfaction'].description, 'higher'),
+  'theory/axioms': stepChannels.float64(fuzzyTheoryContract['theory/axioms'].description, 'axioms'),
+  'theory/parameters': stepChannels.float64(fuzzyTheoryContract['theory/parameters'].description, 'parameters'),
+}
+
 /**
  * Train a fuzzy theory as a traced algorithm over the solver slot: the loss `1 - satisfaction` minimised by any solver
  * of `smoothSolvers` (L-BFGS by default; the `gradient` mode with Adam is the usual stochastic-free alternative),
@@ -732,7 +764,7 @@ export const fuzzyTheoryContract: Contract<unknown, FuzzyTheoryPath> = defineCon
 export function fuzzyTheoryAlgorithm(
   theory: FuzzyTheory,
   options: { readonly solver?: SpaceValue; readonly key?: Key } = {},
-): Algorithm<unknown, FuzzyTheoryPath> {
+): Algorithm<unknown, keyof FuzzyTheoryChannels> {
   const solver = options.solver ?? smoothSolverConfig({ kind: 'lbfgs', gradTol: 1e-8 })
   const inner = loggedSolver<'theory/satisfaction' | 'theory/axioms' | 'theory/parameters'>(
     theory.problem(),

@@ -13,14 +13,19 @@ import { type Json, OmaiError, sigmoidOf } from '../base/index.ts'
 import { categorical, type Key, uniformStream } from '../random/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   contractSchema,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type Observation as TraceObservation,
   tensor,
   withContract,
@@ -848,6 +853,30 @@ function sampleSatMachine(
   }
 }
 
+/** What {@link sampleSatAlgorithm} writes. */
+export interface SampleSatChannels {
+  readonly 'sat/flips': CountSteps
+  readonly 'sat/unsat': CountSteps
+  readonly 'sat/move': RealSteps
+  readonly 'sat/sample': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link sampleSatAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { sampleSatChannels } from 'omai-engine/logic'
+ * Object.keys(sampleSatChannels) // => ['sat/flips', 'sat/unsat', 'sat/move', 'sat/sample']
+ * ```
+ */
+export const sampleSatChannels: ChannelTable<SampleSatChannels> = {
+  'sat/flips': stepChannels.integer(sampleSatContract['sat/flips'].description),
+  'sat/unsat': stepChannels.integer(sampleSatContract['sat/unsat'].description, 'lower'),
+  'sat/move': stepChannels.real(sampleSatContract['sat/move'].description),
+  'sat/sample': stepChannels.int32(sampleSatContract['sat/sample'].description, 'variables'),
+}
+
 /**
  * SampleSAT (Wei, Erenrich and Selman 2004), a near-uniform sampler of the models of a CNF, as a stepped algorithm, one
  * flip per step: from a random assignment it mixes WalkSAT moves with simulated-annealing moves at a fixed temperature, and
@@ -1159,6 +1188,32 @@ function conditional(ground: GroundMln, world: Uint8Array, a: number): number {
   world[a] = before
   // hard > 0: more violations with the atom true, so it must be false.
   return hard > 0 ? Number.NEGATIVE_INFINITY : hard < 0 ? Number.POSITIVE_INFINITY : delta
+}
+
+/** What {@link mlnGibbsAlgorithm} and {@link mlnMcSatAlgorithm} write. */
+export interface MlnSamplerChannels {
+  readonly 'mln/energy': RealSteps
+  readonly 'mln/samples': CountSteps
+  readonly 'mln/world': TensorSteps<'int32'>
+  readonly 'mln/marginals': TensorSteps<'float64'>
+  readonly 'mln/queries': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link mlnGibbsAlgorithm} and {@link mlnMcSatAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mlnSamplerChannels } from 'omai-engine/logic'
+ * Object.keys(mlnSamplerChannels).length // => 5
+ * ```
+ */
+export const mlnSamplerChannels: ChannelTable<MlnSamplerChannels> = {
+  'mln/energy': stepChannels.real(mlnSamplerContract['mln/energy'].description, 'higher'),
+  'mln/samples': stepChannels.integer(mlnSamplerContract['mln/samples'].description),
+  'mln/world': stepChannels.int32(mlnSamplerContract['mln/world'].description, 'atoms'),
+  'mln/marginals': stepChannels.float64(mlnSamplerContract['mln/marginals'].description, 'atoms'),
+  'mln/queries': stepChannels.float64(mlnSamplerContract['mln/queries'].description, 'queries'),
 }
 
 /**
