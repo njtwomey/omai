@@ -2,12 +2,28 @@
  * Inference on chains, hidden Markov models and linear-chain CRFs: the forward-backward algorithm (filtered and
  * smoothed marginals, pairwise posteriors and the likelihood, scaled or in log space), forward filtering, Viterbi
  * decoding of the most probable path, the k best paths (list Viterbi), decoding under constraints on the moves,
- * posterior decoding and forward filtering backward sampling for exact path draws.
+ * posterior decoding and forward filtering backward sampling for exact path draws. Forward-backward and Viterbi also
+ * come as algorithms that do one position of the chain per step, with the same numbers at the end.
  */
 
 import { argmaxOf, logSumExpOf, maxOf, OmaiError } from '../../base/index.ts'
 import { foldIn, type Key, uniform } from '../../random/index.ts'
-import { nullTracer, type RunHandle, startRun, type TracePolicy, type Tracer } from '../../trace/index.ts'
+import { tensor } from '../../tensor/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  nullTracer,
+  type ObservationOf,
+  type RealSteps,
+  type RunHandle,
+  startRun,
+  stepChannels,
+  type TensorSteps,
+  type TracePolicy,
+  type Tracer,
+} from '../../trace/index.ts'
 import type { Rows } from '../_dense.ts'
 
 /**
@@ -164,6 +180,66 @@ export function forwardBackward(
   return result
 }
 
+/** The last forward message through the exponentiated transition, before the data and the normalisation. */
+function advanced(prev: readonly number[], A: readonly number[][] | undefined, K: number): number[] {
+  const a = new Array<number>(K)
+  for (let j = 0; j < K; j++) {
+    let s = 0
+    for (let i = 0; i < K; i++) s += (prev[i] ?? 0) * (A?.[i]?.[j] ?? 0)
+    a[j] = s
+  }
+  return a
+}
+
+/** The scaled backward message of a position from the next one: its transition, emissions and scale. */
+function receded(
+  next: readonly number[],
+  A: readonly number[][] | undefined,
+  emission: readonly number[] | undefined,
+  scale: number,
+  K: number,
+): number[] {
+  const b = new Array<number>(K)
+  for (let i = 0; i < K; i++) {
+    let s = 0
+    for (let j = 0; j < K; j++) s += (A?.[i]?.[j] ?? 0) * (emission?.[j] ?? 0) * (next[j] ?? 0)
+    b[i] = s / scale
+  }
+  return b
+}
+
+/** One step of max-product: the best log score into each state and the state it comes from (the lower one on a tie). */
+function bestInto(
+  score: readonly number[],
+  A: Rows,
+  emission: readonly number[] | undefined,
+  K: number,
+): { readonly next: number[]; readonly pointer: number[] } {
+  const pointer: number[] = new Array(K)
+  const next = new Array<number>(K)
+  for (let j = 0; j < K; j++) {
+    // the first of the largest candidates, as argmaxOf
+    let best = 0
+    let top = (score[0] ?? Number.NEGATIVE_INFINITY) + (A[0]?.[j] ?? 0)
+    for (let i = 1; i < K; i++) {
+      const cand = (score[i] ?? Number.NEGATIVE_INFINITY) + (A[i]?.[j] ?? 0)
+      if (cand > top) {
+        best = i
+        top = cand
+      }
+    }
+    pointer[j] = best
+    next[j] = top + (emission?.[j] ?? 0)
+  }
+  return { next, pointer }
+}
+
+/** A transition matrix exponentiated after its largest entry is taken out. */
+function exponentiatedTransition(m: Rows): { values: number[][]; shift: number } {
+  const shift = maxOf(m.flat())
+  return { values: m.map((r) => r.map((l) => Math.exp(l - shift))), shift }
+}
+
 /** The scaled forward pass: the normalised forward messages, the scales and the exponentiated potentials it used. */
 interface ScaledForward {
   readonly forward: number[][]
@@ -190,8 +266,7 @@ function scaledForward(
     const m = transitionAt(t)
     let e = exponentiated.get(m)
     if (e === undefined) {
-      const s = maxOf(m.flat())
-      e = { values: m.map((r) => r.map((l) => Math.exp(l - s))), shift: s }
+      e = exponentiatedTransition(m)
       exponentiated.set(m, e)
     }
     return e
@@ -213,12 +288,7 @@ function scaledForward(
     const prev = forward[t - 1] ?? []
     const A = trans[t - 1]
     const e = emission[t]
-    const a = new Array<number>(K)
-    for (let j = 0; j < K; j++) {
-      let s = 0
-      for (let i = 0; i < K; i++) s += (prev[i] ?? 0) * (A?.values[i]?.[j] ?? 0)
-      a[j] = s
-    }
+    const a = advanced(prev, A?.values, K)
     if (withPredicted) {
       const p = [...a]
       normaliseRow(p)
@@ -248,13 +318,7 @@ function scaledRecursions(
     const A = trans[t]
     const e = emission[t + 1]
     const c = scales[t + 1] ?? 1
-    const b = new Array<number>(K)
-    for (let i = 0; i < K; i++) {
-      let s = 0
-      for (let j = 0; j < K; j++) s += (A?.values[i]?.[j] ?? 0) * (e?.values[j] ?? 0) * (next[j] ?? 0)
-      b[i] = s / c
-    }
-    backward[t] = b
+    backward[t] = receded(next, A?.values, e?.values, c, K)
   }
   const posteriors = forward.map((a, t) => a.map((v, k) => v * (backward[t]?.[k] ?? 0)))
   if (!withPairwise) return { logLikelihood: logL, posteriors, forward, backward }
@@ -445,24 +509,8 @@ export function viterbi(
   run.message(0, 'viterbi', { t: 0, values: score }, { to: 'z0' })
   const back: number[][] = []
   for (let t = 1; t < T; t++) {
-    const A = transitionAt(t - 1)
-    const ptr: number[] = new Array(K)
-    const next = new Array<number>(K)
-    for (let j = 0; j < K; j++) {
-      // the first of the largest candidates, as argmaxOf
-      let best = 0
-      let top = (score[0] ?? Number.NEGATIVE_INFINITY) + (A[0]?.[j] ?? 0)
-      for (let i = 1; i < K; i++) {
-        const cand = (score[i] ?? Number.NEGATIVE_INFINITY) + (A[i]?.[j] ?? 0)
-        if (cand > top) {
-          best = i
-          top = cand
-        }
-      }
-      ptr[j] = best
-      next[j] = top + (chain.logEmission[t]?.[j] ?? 0)
-    }
-    back.push(ptr)
+    const { next, pointer } = bestInto(score, transitionAt(t - 1), chain.logEmission[t], K)
+    back.push(pointer)
     score = next
     run.message(t, 'viterbi', { t, values: score }, { to: `z${t}` })
   }
@@ -738,4 +786,260 @@ export function backwardSample(chain: ChainModel, key: Key, n: number): number[]
     }
     return path
   })
+}
+
+/** Where a stepped forward-backward run is: see {@link forwardBackwardAlgorithm}. */
+export interface ForwardBackwardState {
+  /** The position the last step computed; null before the first. */
+  readonly t: number | null
+  /** The filtered marginals p(z_t | x_{1..t}) of the positions passed going forward, `[t][K]`. */
+  readonly forward: readonly (readonly number[])[]
+  /** The normaliser of each forward message. */
+  readonly scales: readonly number[]
+  /** log p(x_{1..t}) of what the forward pass has read. */
+  readonly logLikelihood: number
+  /** The backward messages from the last position computed to the end, earliest first. */
+  readonly backward: readonly (readonly number[])[]
+  /** p(z_t | x) for the same positions; all of them when the run has completed. */
+  readonly posteriors: readonly (readonly number[])[]
+}
+
+/** What {@link forwardBackwardAlgorithm} writes. */
+export interface ForwardBackwardChannels {
+  readonly time: CountSteps
+  readonly logLikelihood: RealSteps
+  readonly forward: TensorSteps<'float64'>
+  readonly backward: TensorSteps<'float64'>
+  readonly posterior: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link forwardBackwardAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { forwardBackwardChannels } from 'omai-engine/pgm'
+ * Object.keys(forwardBackwardChannels) // => ['time', 'logLikelihood', 'forward', 'backward', 'posterior']
+ * ```
+ */
+export const forwardBackwardChannels: ChannelTable<ForwardBackwardChannels> = {
+  time: stepChannels.integer('the position of the chain the step computed'),
+  logLikelihood: stepChannels.real('log likelihood of what the forward pass has read', 'higher'),
+  forward: stepChannels.float64('the filtered marginal p(z_t | x up to t) of the position', 'states'),
+  backward: stepChannels.float64('the scaled backward message of the position', 'states'),
+  posterior: stepChannels.float64('the smoothed marginal p(z_t | x) of the position', 'states'),
+}
+
+/**
+ * Forward-backward one position per step: the forward pass from the first position to the last, then the backward pass
+ * from the last to the first, where each position's posterior appears. The final state holds what
+ * {@link forwardBackward} returns by its scaled recursions, number for number.
+ *
+ * @param chain - The chain potentials.
+ * @returns The algorithm: 2 T steps for a chain of T positions.
+ * @throws OmaiError with code `shape` for potentials that do not fit, and `value` (from a step) for impossible observations.
+ * @concept forward-backward
+ * @index algorithm Forward-backward on a chain, one position per step.
+ * @example
+ * ```ts
+ * import { forwardBackward, forwardBackwardAlgorithm } from 'omai-engine/pgm'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const chain = { logInitial: [0, 0], logTransition: [[-0.1, -2], [-2, -0.1]], logEmission: [[0, -1], [-1, 0], [0, -1]] }
+ * const run = runAlgorithm(forwardBackwardAlgorithm(chain), { maxSteps: 10 })
+ * run.steps // => 6
+ * run.state.posteriors.join() === forwardBackward(chain).posteriors.join() // => true
+ * ```
+ */
+export function forwardBackwardAlgorithm(
+  chain: ChainModel,
+): Algorithm<ForwardBackwardState, keyof ForwardBackwardChannels> {
+  const { T, K, transitionAt } = check(chain, 'forwardBackwardAlgorithm')
+  const emissionAt = (t: number): { values: number[]; shift: number } => shifted(chain.logEmission[t] ?? [])
+  const ahead = (s: ForwardBackwardState): ForwardBackwardState => {
+    const t = s.forward.length
+    const e = emissionAt(t)
+    const A = t === 0 ? undefined : exponentiatedTransition(transitionAt(t - 1))
+    const init = t === 0 ? shifted(chain.logInitial) : undefined
+    const a = init === undefined ? advanced(s.forward[t - 1] ?? [], A?.values, K) : [...init.values]
+    for (let k = 0; k < K; k++) a[k] = (a[k] ?? 0) * (e.values[k] ?? 0)
+    const c = normaliseRow(a)
+    // The terms in the order forwardBackward adds them, so the sum is the same to the last bit.
+    const logLikelihood = (init?.shift ?? s.logLikelihood) + (Math.log(c) + e.shift + (A?.shift ?? 0))
+    return { ...s, t, forward: [...s.forward, a], scales: [...s.scales, c], logLikelihood }
+  }
+  const back = (s: ForwardBackwardState): ForwardBackwardState => {
+    const t = T - 1 - s.backward.length
+    const b =
+      t === T - 1
+        ? new Array<number>(K).fill(1)
+        : receded(
+            s.backward[0] ?? [],
+            exponentiatedTransition(transitionAt(t)).values,
+            emissionAt(t + 1).values,
+            s.scales[t + 1] ?? 1,
+            K,
+          )
+    const posterior = (s.forward[t] ?? []).map((v, k) => v * (b[k] ?? 0))
+    return { ...s, t, backward: [b, ...s.backward], posteriors: [posterior, ...s.posteriors] }
+  }
+  return {
+    name: 'forward-backward',
+    config: { T, K },
+    schema: channels({
+      metrics: {
+        time: { description: forwardBackwardChannels.time.description },
+        logLikelihood: {
+          description: forwardBackwardChannels.logLikelihood.description,
+          direction: 'higher',
+          quantity: 'objective',
+        },
+      },
+      tensors: {
+        forward: { role: 'state', description: forwardBackwardChannels.forward.description, shape: [K] },
+        backward: { role: 'state', description: forwardBackwardChannels.backward.description, shape: [K] },
+        posterior: { role: 'output', description: forwardBackwardChannels.posterior.description, shape: [K] },
+      },
+    }),
+    init: () => ({ t: null, forward: [], scales: [], logLikelihood: 0, backward: [], posteriors: [] }),
+    step: (s) => (s.forward.length < T ? ahead(s) : back(s)),
+    done: (s) => (s.backward.length === T ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${T} positions smoothed` : undefined),
+    observe: (s): ObservationOf<ForwardBackwardChannels> => {
+      if (s.t === null) return {}
+      const metrics = { time: s.t, logLikelihood: s.logLikelihood }
+      if (s.backward.length === 0)
+        return { metrics, tensors: { forward: { role: 'state', value: s.forward[s.t] ?? [], shape: [K] } } }
+      return {
+        metrics,
+        tensors: {
+          backward: { role: 'state', value: s.backward[0] ?? [], shape: [K] },
+          posterior: { role: 'output', value: s.posteriors[0] ?? [], shape: [K] },
+        },
+      }
+    },
+  }
+}
+
+/** Where a stepped Viterbi run is: see {@link chainViterbiAlgorithm}. */
+export interface ChainViterbiState {
+  /** The position the last step worked on; null before the first. */
+  readonly t: number | null
+  /** The best log score of a path ending in each state, at the last position read going forward. */
+  readonly score: readonly number[]
+  /** `pointers[t - 1][j]`: the state before `j` on the best path into `j` at position t. */
+  readonly pointers: readonly (readonly number[])[]
+  /** The most probable path from the last position traced back to the end; the whole path when the run has completed. */
+  readonly path: readonly number[]
+  /** log p(x, z) of that path, known once the forward pass ends. */
+  readonly logProbability: number | null
+}
+
+/** What {@link chainViterbiAlgorithm} writes. */
+export interface ChainViterbiChannels {
+  readonly time: CountSteps
+  readonly score: TensorSteps<'float64'>
+  readonly pointer: TensorSteps<'int32'>
+  readonly logProbability: RealSteps
+  readonly state: CountSteps
+}
+
+/**
+ * The channels of {@link chainViterbiAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { chainViterbiChannels } from 'omai-engine/pgm'
+ * Object.keys(chainViterbiChannels) // => ['time', 'score', 'pointer', 'logProbability', 'state']
+ * ```
+ */
+export const chainViterbiChannels: ChannelTable<ChainViterbiChannels> = {
+  time: stepChannels.integer('the position of the chain the step worked on'),
+  score: stepChannels.float64('the best log score of a path ending in each state at the position', 'states'),
+  pointer: stepChannels.int32('the state before each state on its best path', 'states'),
+  logProbability: stepChannels.real('log probability of the most probable path', 'higher'),
+  state: stepChannels.integer('the state the trace back chose at the position'),
+}
+
+/**
+ * Viterbi one position per step: the max-product pass forward, with the back-pointers, then the trace back from the last
+ * position, one state of the path at a time. The final state holds the path and log probability of {@link viterbi}.
+ *
+ * @param chain - The chain potentials.
+ * @returns The algorithm: 2 T steps for a chain of T positions.
+ * @throws OmaiError with code `shape` for potentials that do not fit, and `value` (from a step) when every path has
+ *   probability zero.
+ * @concept viterbi
+ * @index algorithm Viterbi decoding of a chain, one position per step.
+ * @example
+ * ```ts
+ * import { chainViterbiAlgorithm } from 'omai-engine/pgm'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const chain = { logInitial: [0, -1], logTransition: [[-0.1, -2], [-2, -0.1]], logEmission: [[0, -3], [-3, 0], [-3, 0]] }
+ * runAlgorithm(chainViterbiAlgorithm(chain), { maxSteps: 10 }).state.path // => [0, 1, 1]
+ * ```
+ */
+export function chainViterbiAlgorithm(chain: ChainModel): Algorithm<ChainViterbiState, keyof ChainViterbiChannels> {
+  const { T, K, transitionAt } = check(chain, 'chainViterbiAlgorithm')
+  const best = (score: readonly number[]): number => {
+    const logProbability = score[argmaxOf(score)] ?? Number.NEGATIVE_INFINITY
+    if (logProbability === Number.NEGATIVE_INFINITY)
+      throw new OmaiError('value', 'viterbi: every path has zero probability')
+    return logProbability
+  }
+  const ahead = (s: ChainViterbiState, t: number): ChainViterbiState => {
+    const read =
+      t === 0
+        ? { next: chain.logInitial.map((l, k) => l + (chain.logEmission[0]?.[k] ?? 0)), pointer: undefined }
+        : bestInto(s.score, transitionAt(t - 1), chain.logEmission[t], K)
+    return {
+      ...s,
+      t,
+      score: read.next,
+      pointers: read.pointer === undefined ? s.pointers : [...s.pointers, read.pointer],
+      logProbability: t === T - 1 ? best(read.next) : null,
+    }
+  }
+  const traceBack = (s: ChainViterbiState): ChainViterbiState => {
+    const t = T - 1 - s.path.length
+    const state = t === T - 1 ? argmaxOf(s.score) : (s.pointers[t]?.[s.path[0] ?? 0] ?? 0)
+    return { ...s, t, path: [state, ...s.path] }
+  }
+  return {
+    name: 'chain-viterbi',
+    config: { T, K },
+    schema: channels({
+      metrics: {
+        time: { description: chainViterbiChannels.time.description },
+        logProbability: {
+          description: chainViterbiChannels.logProbability.description,
+          direction: 'higher',
+          quantity: 'objective',
+        },
+        state: { description: chainViterbiChannels.state.description },
+      },
+      tensors: {
+        score: { role: 'state', description: chainViterbiChannels.score.description, shape: [K] },
+        pointer: { role: 'state', description: chainViterbiChannels.pointer.description, shape: [K] },
+      },
+    }),
+    init: () => ({ t: null, score: [], pointers: [], path: [], logProbability: null }),
+    // The forward pass is over once the log probability is known.
+    step: (s) => (s.logProbability === null ? ahead(s, s.t === null ? 0 : s.t + 1) : traceBack(s)),
+    done: (s) => (s.path.length === T ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `the path over all ${T} positions traced back` : undefined),
+    observe: (s): ObservationOf<ChainViterbiChannels> => {
+      if (s.t === null) return {}
+      if (s.path.length > 0) return { metrics: { time: s.t, state: s.path[0] ?? 0 } }
+      const pointer = s.t === 0 ? undefined : s.pointers[s.t - 1]
+      return {
+        metrics: { time: s.t, ...(s.logProbability === null ? {} : { logProbability: s.logProbability }) },
+        tensors: {
+          score: { role: 'state', value: s.score, shape: [K] },
+          ...(pointer === undefined
+            ? {}
+            : { pointer: { role: 'state' as const, value: tensor([...pointer], { dtype: 'int32' }), shape: [K] } }),
+        },
+      }
+    },
+  }
 }

@@ -3482,7 +3482,8 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
 - `inference/chain.ts`: forward-backward (scaled and log space, pairwise posteriors unless `pairwise: false`), Viterbi,
   posterior decoding, forward filtering (scaled by default, or in log space) and backward sampling (on the log filter); `viterbiKBest` (exact list Viterbi), `ChainConstraints` (allowed moves, starts,
   ends and states per position), `constrainChain`, `constrainedViterbi` and `constrainedPosteriorDecode` (maximum expected
-  accuracy among feasible paths).
+  accuracy among feasible paths). `forwardBackwardAlgorithm` and `chainViterbiAlgorithm` do one position per step (forward,
+  then backward or the trace back), with their messages on the tape and the one-call numbers at the end.
 - `inference/sampling.ts`: forward (`forwardSample`, `ancestralSample` in models/bayes-net.ts), rejection and
   likelihood-weighted sampling with effective sample sizes (`rejectionSampleAlgorithm`, `likelihoodWeightingAlgorithm`,
   one sample per step, `importanceContract`, the slot `importanceSamplers`), Gibbs sampling on factor graphs, weighted marginals, approximate queries.
@@ -3505,7 +3506,8 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
   (AD3, alternating-directions dual decomposition with exact per-factor QPs; bound, integrality gap and residuals on the tape).
   The variational `treeReweighted` also returns the edge pseudo-marginals `edgeBeliefs`.
 - `learning/baum-welch.ts`: Baum-Welch for hidden Markov models (`baumWelchAlgorithm` as a traced algorithm with no past,
-  `baumWelch` to fit, `initialHmmParameters`, `hmmDecode`, `hmmFromParameters`): categorical or Gaussian emissions
+  `baumWelch` to fit, `initialHmmParameters`, `hmmDecode`, `hmmFromParameters`; each step also writes the state
+  posteriors of its E-step): categorical or Gaussian emissions
   (diagonal or full covariances with hmmlearn's prior) over `inference/chain.ts`; parameters are plain JSON
   (`HmmParameters`). The golden against hmmlearn keeps its fixture under `methods/models/hmm`. `methods/sequence/hmm.ts`
   is its particular on the iterative base.

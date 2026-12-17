@@ -11,6 +11,7 @@ import * as pgm from '../lib/pgm/index.ts'
 import { key, normal } from '../lib/random/index.ts'
 import { add, arange, mul, toFlat } from '../lib/tensor/index.ts'
 import {
+  bayesianCase,
   estimatorCase,
   failureFixture,
   type ObservableCase,
@@ -86,6 +87,19 @@ const hmm = {
   ],
 }
 const symbols = [[0, 0, 1, 1, 0, 0, 1, 1]]
+const potentials = {
+  logInitial: [-0.7, -0.7],
+  logTransition: [
+    [-0.2, -1.7],
+    [-1.7, -0.2],
+  ],
+  logEmission: [
+    [-0.3, -1.3],
+    [-1.3, -0.3],
+    [-0.3, -1.3],
+  ],
+}
+const onePass = { 'R3.stop': 'one pass over the chain each way: there is no stopping test' }
 const continuousHmm = {
   kind: 'gaussian' as const,
   start: [0.5, 0.5],
@@ -304,6 +318,8 @@ export const cases: readonly ObservableCase[] = [
   solverCase('baumWelchAlgorithm:gaussian', () => learning.baumWelchAlgorithm(readings, continuousHmm), {
     failure: failureFixture(() => learning.baumWelchAlgorithm(garbled, continuousHmm)),
   }),
+  bayesianCase('forwardBackwardAlgorithm', () => pgm.forwardBackwardAlgorithm(potentials), { skip: onePass }),
+  bayesianCase('chainViterbiAlgorithm', () => pgm.chainViterbiAlgorithm(potentials), { skip: onePass }),
   solverCase('viterbiTrainingAlgorithm', () => learning.viterbiTrainingAlgorithm(readings, continuousHmm), {
     failure: failureFixture(() => learning.viterbiTrainingAlgorithm(garbled, continuousHmm)),
   }),
