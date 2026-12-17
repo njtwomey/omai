@@ -222,9 +222,13 @@ export function ringAttentionAlgorithm(
         output,
       }
     },
-    // A NaN score wins no comparison and would drop out of the softmax unnoticed, so the scores are asked to be finite
-    // too. Only the last output is exact, so only it is.
-    done: (s) => (s.t >= P ? (divergedIfNotFinite(toFlat(scores), toFlat(s.output)) ?? 'completed') : undefined),
+    // A NaN score wins no comparison and would drop out of the softmax unnoticed, so the scores are looked at too; a
+    // score of -Infinity is a forbidden pair, which the softmax leaves out by right. Only the last output is exact.
+    done: (s) => {
+      if (s.t < P) return undefined
+      const lost = toFlat(scores).some((v) => Number.isNaN(v) || v === Number.POSITIVE_INFINITY)
+      return lost ? 'diverged' : (divergedIfNotFinite(toFlat(s.output)) ?? 'completed')
+    },
     reason: (_s, _t, status) => {
       if (status === 'completed') return `every device has held every block (${P} hops)`
       return status === 'diverged' ? 'the query-key scores or the output are not finite' : undefined

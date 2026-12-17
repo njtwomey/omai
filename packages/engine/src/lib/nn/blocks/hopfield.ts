@@ -293,7 +293,10 @@ export function hopfieldRecallAlgorithm(
       const state = s.state.map((v, j) => (j === i ? next : v))
       return { state, energy: memory.energy(state), quiet: 0, flips: s.flips + 1 }
     },
-    done: (s) => divergedIfNotFinite(s.energy) ?? (s.quiet >= n && isStable(memory, s.state) ? 'converged' : undefined),
+    // A sharp exponential (or high-degree) interaction overflows to an energy of -Infinity on a good recall: only an
+    // energy that is not a number has lost the run.
+    done: (s) =>
+      Number.isNaN(s.energy) ? 'diverged' : s.quiet >= n && isStable(memory, s.state) ? 'converged' : undefined,
     reason: (_s, _t, status) =>
       status === 'converged' ? `no unit changed in ${n} updates and the state is stable` : undefined,
     observe: (s, t) => {
@@ -432,9 +435,10 @@ export function modernHopfieldAlgorithm(
       const change = maxOf(next.map((v, j) => Math.abs(v - (s.state[j] as number))))
       return { state: next, energy: energyOf(next), change }
     },
-    // The change is infinite before the first step, which is not a failure.
+    // The retrieved state is judged, not the energy, which has no finite value at beta = 0 (the recall is then the mean
+    // of the patterns). The change is infinite before the first step, which is not a failure.
     done: (s) =>
-      divergedIfNotFinite(s.energy, s.change === Infinity ? 0 : s.change) ??
+      divergedIfNotFinite(s.state, s.change === Infinity ? 0 : s.change) ??
       (s.change <= tolerance ? 'converged' : undefined),
     reason: (s, _t, status) =>
       status === 'converged'
