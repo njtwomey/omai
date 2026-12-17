@@ -11,7 +11,7 @@ import * as priors from '../lib/probprog/model/dists/index.ts'
 import { defineModel, ops } from '../lib/probprog/model/index.ts'
 import { foldIn, type Key, key, normal as noise } from '../lib/random/index.ts'
 import { defaults } from '../lib/space/index.ts'
-import { add, exp, item, linspace, mul, sin, take, toFlat, type Value } from '../lib/tensor/index.ts'
+import { add, exp, item, linspace, mul, sin, take, tensor, toFlat, type Value } from '../lib/tensor/index.ts'
 import {
   bayesianCase,
   type Config,
@@ -21,6 +21,7 @@ import {
   methodCase,
   type ObservableCase,
   type ObservableKind,
+  pathCase,
   simulationCase,
   solverCase,
 } from '../lib/trace/index.ts'
@@ -393,6 +394,176 @@ const wrapped: readonly ObservableCase[] = [
   ),
 ]
 
+// Models of the variational methods: a discrete latent, a guide written by hand for it, and a local latent per row.
+const switchedOn = () => {
+  const c = pp.sample('c', bernoulli({ probs: 0.4 }))
+  pp.observe('y', normal(c, 1), 1)
+}
+const switchedGuide = () => {
+  pp.sample('c', bernoulli({ logits: pp.param('l', tensor(0)) }))
+}
+const locals = [0.5, -0.3, 1.1]
+const perRow = () =>
+  pp.plate('n', 3, () => {
+    const z = pp.sample('z', normal(0, 1))
+    pp.observe('x', normal(z, 0.5), locals)
+  })
+const hierarchy = defineModel('hier', (b) => {
+  const group = b.range('group')
+  const mu = b.latent('mu', priors.normal(0, 3))
+  const theta = b.latent('theta', priors.normal(mu, 1), { dims: [group] })
+  b.observe('y', priors.normal(theta, 0.5), b.data('y', { dims: [group] }))
+}).bind({ y: [1, 2, 3, 2] })
+
+const vi = <M, S, C extends Config, K extends string>(
+  id: string,
+  make: (model: M) => Method<S, C, K>,
+  model: M,
+  broken: M | undefined,
+  config: Partial<C> = {},
+  options: { readonly steps?: number; readonly skip?: Readonly<Record<string, string>> } = {},
+): ObservableCase => methodRow('bayesian', id, make, model, broken, config, { steps: 5, ...options })
+
+const variational: readonly ObservableCase[] = [
+  vi('sviMethod', inference.sviMethod, sound, broken),
+  vi('structuredSviMethod', inference.structuredSviMethod, sound, broken),
+  vi('mixtureSviMethod', inference.mixtureSviMethod, sound, broken),
+  vi('semiImplicitSviMethod', inference.semiImplicitSviMethod, sound, broken),
+  vi('stickingTheLandingMethod', inference.stickingTheLandingMethod, sound, broken),
+  vi('renyiSviMethod', inference.renyiSviMethod, sound, broken),
+  vi('forwardKlSviMethod', inference.forwardKlSviMethod, sound, broken),
+  vi('cuboSviMethod', inference.cuboSviMethod, sound, broken),
+  vi('fDivergenceSviMethod', inference.fDivergenceSviMethod, sound, broken),
+  vi('tailAdaptiveSviMethod', inference.tailAdaptiveSviMethod, sound, broken),
+  vi('discreteSviMethod', inference.discreteSviMethod, coin(2.5), coin(Number.NaN)),
+  vi('vimcoSviMethod', inference.vimcoSviMethod, coin(2.5), coin(Number.NaN)),
+  vi('relaxedSviMethod', inference.relaxedSviMethod, coin(2.5), coin(Number.NaN)),
+  vi('straightThroughSviMethod', inference.straightThroughSviMethod, coin(2.5), coin(Number.NaN)),
+  vi(
+    'traceGraphSviMethod',
+    (m: pp.Model) => inference.traceGraphSviMethod(m, { guide: switchedGuide }),
+    switchedOn,
+    undefined,
+  ),
+  vi(
+    'traceEnumSviMethod',
+    (m: pp.Model) => inference.traceEnumSviMethod(m, { guide: switchedGuide }),
+    switchedOn,
+    undefined,
+  ),
+  vi(
+    'amortisedSviMethod',
+    (m: pp.Model) => inference.amortisedSviMethod(m, { sites: ['z'], input: () => locals }),
+    perRow,
+    undefined,
+  ),
+]
+
+const fits: readonly ObservableCase[] = [
+  vi('naturalGradientSviMethod', inference.naturalGradientSviMethod, sound, broken),
+  vi('conjugateNaturalSviMethod', inference.conjugateNaturalSviMethod, sound, broken),
+  vi('graphSviMethod', inference.graphSviMethod, hierarchy, undefined, { batch: 2, localSweeps: 1 }),
+  vi('collapsedSviMethod', inference.collapsedSviMethod, models.ldaLite.bound(), undefined),
+  vi(
+    'boostedSviMethod',
+    inference.boostedSviMethod,
+    sound,
+    broken,
+    { inner: 5, components: 2 },
+    {
+      steps: 3,
+      skip: atCount('it fits the components asked for'),
+    },
+  ),
+  vi('deterministicSviMethod', inference.deterministicSviMethod, sound, nowhere, { draws: 10 }, { steps: 60 }),
+  vi('laplaceMethod', inference.laplaceMethod, sound, nowhere, {}, { steps: 60 }),
+  vi('pathfinderMethod', inference.pathfinderMethod, sound, broken, { numDraws: 30, elboDraws: 5 }, { steps: 60 }),
+  vi(
+    'svgdMethod',
+    inference.svgdMethod,
+    sound,
+    broken,
+    { particles: 5 },
+    {
+      skip: { 'R3.objective': 'it never evaluates the divergence it descends' },
+    },
+  ),
+]
+
+// Two clusters of two points: the mixture of the collapsed engines.
+const mixtureModel = { components: 2, alpha: 1, emission: { kind: 'gaussian' as const, sd: 1 } }
+const points = (first: number) => ({ x: [first, -1.8, 2, 2.1] })
+
+const engines: readonly ObservableCase[] = [
+  bayesianCase('svgdProgramAlgorithm', () => pp.svgdProgramAlgorithm(sound, { particles: 4 }), {
+    steps: 4,
+    skip: { 'R3.objective': 'it never evaluates the divergence it descends' },
+    failure: failureFixture(() => pp.svgdProgramAlgorithm(broken, { particles: 4 })),
+  }),
+  bayesianCase('pathfinderAlgorithm', () => pp.pathfinderAlgorithm(sound, undefined, { elboDraws: 5, numDraws: 30 }), {
+    steps: 60,
+    failure: failureFixture(() => pp.pathfinderAlgorithm(broken, undefined, {})),
+  }),
+  bayesianCase('boostedAlgorithm', () => pp.boostedAlgorithm(sound, { components: 2, inner: 5, elboDraws: 20 }), {
+    steps: 3,
+    skip: atCount('it fits the components asked for'),
+    failure: failureFixture(() => pp.boostedAlgorithm(broken, { components: 2, inner: 5 })),
+  }),
+  bayesianCase('meanFieldMixtureAlgorithm', () => pp.meanFieldMixtureAlgorithm(mixtureModel, points(-2)), {
+    failure: failureFixture(() => pp.meanFieldMixtureAlgorithm(mixtureModel, points(Number.NaN))),
+  }),
+  bayesianCase('collapsedMixtureAlgorithm', () => pp.collapsedMixtureAlgorithm(mixtureModel, points(-2)), {
+    failure: failureFixture(() => pp.collapsedMixtureAlgorithm(mixtureModel, points(Number.NaN))),
+  }),
+  bayesianCase('conjugateNaturalGradientAlgorithm', () => pp.conjugateNaturalGradientAlgorithm(sound, undefined), {
+    steps: 4,
+    failure: failureFixture(() => pp.conjugateNaturalGradientAlgorithm(broken, undefined)),
+  }),
+  bayesianCase('gaussianNaturalGradientAlgorithm', () => pp.gaussianNaturalGradientAlgorithm(sound, undefined), {
+    steps: 4,
+    failure: failureFixture(() => pp.gaussianNaturalGradientAlgorithm(broken, undefined)),
+  }),
+]
+
+// The functions that run an algorithm in one call, with the run options they pass on.
+const calls: readonly ObservableCase[] = [
+  pathCase('stackingWeights', (tracer, policy) =>
+    pp.stackingWeights(
+      [
+        [-2, -2, -2],
+        [-1, -3, -1],
+      ],
+      { tracer, policy },
+    ),
+  ),
+  pathCase('clutterEp', (tracer, policy) => models.clutterEp([1.8, 2.3, 2, 1.6], 'quadrature', { tracer, policy }), {
+    skip: {
+      'R1.never-emitted': 'the verdict of numeric EP (message-passing) is written only by a run that ends with one',
+    },
+  }),
+  pathCase('dadvi', (tracer, policy) => pp.dadvi(sound, { key: key(0), draws: 10, tracer, policy })),
+  pathCase('inferDiscrete', (tracer, policy) => pp.inferDiscrete(coin(2), undefined, {}, key(0), { tracer, policy })),
+  pathCase('laplaceApproximation', (tracer, policy) =>
+    pp.laplaceApproximation(sound, undefined, { key: key(0), tracer, policy }),
+  ),
+]
+
+// An estimator of the bound has no run of its own: what it reports is on the tape of the method that uses it.
+const estimatorOfMethod: readonly (readonly [string, string])[] = [
+  ['cuboElbo', 'cuboSviMethod'],
+  ['discreteElbo', 'discreteSviMethod'],
+  ['dregElbo', 'stickingTheLandingMethod'],
+  ['fDivergenceElbo', 'fDivergenceSviMethod'],
+  ['forwardKlElbo', 'forwardKlSviMethod'],
+  ['relaxedElbo', 'relaxedSviMethod'],
+  ['stlElbo', 'stickingTheLandingMethod'],
+  ['straightThroughElbo', 'straightThroughSviMethod'],
+  ['tailAdaptiveElbo', 'tailAdaptiveSviMethod'],
+  ['traceEnumElbo', 'traceEnumSviMethod'],
+  ['traceGraphElbo', 'traceGraphSviMethod'],
+  ['vimcoElbo', 'vimcoSviMethod'],
+]
+
 export const cases: readonly ObservableCase[] = [
   contractCase('simulation', 'initialParamsAlgorithm', () => search(0.3), pp.initContract, {
     failure: failureFixture(() => search(Number.NaN)),
@@ -423,58 +594,15 @@ export const cases: readonly ObservableCase[] = [
   ...evidences,
   ...messages,
   ...wrapped,
-]
-
-// The parts of probprog that are not audited yet, each to be given rows by the round that audits it.
-const variationalLater = [
-  'amortisedSviMethod',
-  'boostedAlgorithm',
-  'boostedSviMethod',
-  'collapsedMixtureAlgorithm',
-  'collapsedSviMethod',
-  'conjugateNaturalGradientAlgorithm',
-  'conjugateNaturalSviMethod',
-  'cuboElbo',
-  'cuboSviMethod',
-  'deterministicSviMethod',
-  'discreteElbo',
-  'discreteSviMethod',
-  'dregElbo',
-  'fDivergenceElbo',
-  'fDivergenceSviMethod',
-  'forwardKlElbo',
-  'forwardKlSviMethod',
-  'gaussianNaturalGradientAlgorithm',
-  'graphSviMethod',
-  'laplaceMethod',
-  'meanFieldMixtureAlgorithm',
-  'mixtureSviMethod',
-  'naturalGradientSviMethod',
-  'pathfinderAlgorithm',
-  'pathfinderMethod',
-  'relaxedElbo',
-  'relaxedSviMethod',
-  'renyiSviMethod',
-  'semiImplicitSviMethod',
-  'stickingTheLandingMethod',
-  'stlElbo',
-  'straightThroughElbo',
-  'straightThroughSviMethod',
-  'structuredSviMethod',
-  'svgdMethod',
-  'svgdProgramAlgorithm',
-  'sviMethod',
-  'tailAdaptiveElbo',
-  'tailAdaptiveSviMethod',
-  'traceEnumElbo',
-  'traceEnumSviMethod',
-  'traceGraphElbo',
-  'traceGraphSviMethod',
-  'vimcoElbo',
-  'vimcoSviMethod',
+  ...variational,
+  ...fits,
+  ...engines,
+  ...calls,
 ]
 
 /** Indexed algorithms and estimators of probprog with no case, and why. */
 export const notCovered: Readonly<Record<string, string>> = {
-  ...Object.fromEntries(variationalLater.map((n) => [n, 'the variational methods and estimators are not audited yet'])),
+  ...Object.fromEntries(
+    estimatorOfMethod.map(([n, method]) => [n, `an estimator of the bound with no run of its own: see ${method}`]),
+  ),
 }

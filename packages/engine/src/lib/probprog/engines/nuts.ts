@@ -33,6 +33,7 @@ import {
   channels,
   contractSchema,
   defineContract,
+  type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
@@ -197,6 +198,7 @@ export function inferDiscreteAlgorithm<D = void>(
  * @param data - Its data.
  * @param values - Values of the non-enumerated latent sites.
  * @param key - The key.
+ * @param record - Where the sites are recorded as they are recovered (`tracer`, `policy`, `parent`); nowhere by default.
  * @returns The values plus a draw of every enumerated site.
  * @concept exact-inference
  * @example
@@ -214,8 +216,9 @@ export function inferDiscrete<D = void>(
   data: D,
   values: Readonly<Record<string, TensorLike>>,
   key: Key,
+  record: Partial<Pick<RunOptions, 'tracer' | 'policy' | 'parent'>> = {},
 ): Record<string, TensorLike> {
-  const run = runAlgorithm(inferDiscreteAlgorithm(model, data, values, key), { maxSteps: 10001 })
+  const run = runAlgorithm(inferDiscreteAlgorithm(model, data, values, key), { ...record, maxSteps: 10001 })
   if (run.status === 'failed') throw new OmaiError('value', 'inferDiscrete: too many enumerated sites')
   return run.state.fixed
 }

@@ -57,7 +57,7 @@ import {
   where,
   zeros,
 } from '../../../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../../../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../../../trace/index.ts'
 
 /** A categorical emission: every component is a distribution over `vocabulary` words with a Dirichlet prior `beta` (a number, a vector shared by the components or a components-by-words matrix). */
 export interface CategoricalEmission {
@@ -498,8 +498,13 @@ function mixtureAlgorithm(
         bound: {
           description: 'the lower bound the algorithm ascends, at the label probabilities',
           direction: 'higher',
+          quantity: 'objective',
         },
-        change: { description: 'the largest change of a label probability over the last step' },
+        change: {
+          description: 'the largest change of a label probability over the last step',
+          direction: 'lower',
+          quantity: 'change',
+        },
       },
     }),
     init: (key) => {
@@ -516,7 +521,14 @@ function mixtureAlgorithm(
       const moved = item(max(abs(sub(gamma, s.gamma))) as Value)
       return { gamma: primalOf(gamma) as Tensor, change: moved, bound: bounded ? boundOf(p, gamma) : Number.NaN }
     },
-    done: (s) => (Number.isFinite(s.change) && s.change < tol ? 'converged' : undefined),
+    done: (s) => {
+      if (Number.isNaN(s.change)) return 'diverged'
+      return Number.isFinite(s.change) && s.change < tol ? 'converged' : undefined
+    },
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the largest change of a label probability fell below the tolerance', s.change, tol)
+        : 'a label probability is not a number',
     observe: (s) => ({
       metrics: {
         ...(Number.isFinite(s.bound) ? { bound: s.bound } : {}),

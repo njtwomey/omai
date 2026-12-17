@@ -484,7 +484,7 @@ export function sviAlgorithm<D = void>(model: Model<D>, data: D, options: SviOpt
     config: { elbo: estimator.name, optimizer: base.name, tol } as Json,
     schema: channels({
       metrics: {
-        elbo: { description: 'estimated evidence lower bound', direction: 'higher' },
+        elbo: { description: 'estimated evidence lower bound', direction: 'higher', quantity: 'objective' },
         loss: { description: 'surrogate loss (minus the ELBO)', direction: 'lower' },
       },
       tensors: { params: { role: 'param', description: 'unconstrained parameters' } },
@@ -517,6 +517,11 @@ export function sviAlgorithm<D = void>(model: Model<D>, data: D, options: SviOpt
       if (!Number.isFinite(s.elbo)) return 'diverged'
       for (const v of s.params.tensors) if (!finiteNumbers(primalOf(v).data)) return 'diverged'
       return s.stopped ? 'converged' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'converged')
+        return `the moving average of the ELBO stayed within ${tol} for ${rules.patience} checks in a row`
+      return s.failure ?? 'the ELBO or a parameter is not finite'
     },
     observe: (s) => ({
       metrics: Number.isNaN(s.elbo) ? {} : { elbo: s.elbo, loss: -s.elbo },

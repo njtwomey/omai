@@ -316,7 +316,10 @@ export function collapsedSviMethod(
     defaults: { 'svi/elbo': Log(), 'svi/change': Log() },
     contract: (config): Contract<MixtureState, CollapsedPath> =>
       defineContract({
-        ...channelSources(collapsedChannels),
+        ...channelSources(collapsedChannels, {
+          'svi/elbo': { quantity: 'objective' },
+          'svi/change': { quantity: 'change' },
+        }),
         'svi/snapshot': derived<MixtureState>({
           cost: 'dear',
           description: 'the variational posterior of the state as JSON',

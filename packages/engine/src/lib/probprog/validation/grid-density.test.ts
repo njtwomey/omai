@@ -27,6 +27,14 @@ describe('gridPosterior density and joint', () => {
     expect(mean / area).toBeCloseTo(one.marginal('s').mean, 2)
   })
 
+  it('says whether the last refinement met the tolerance', () => {
+    const one = (): void => void sample('s', gamma(2, 2))
+    expect(gridPosterior(one, undefined).converged).toBe(true)
+    expect(gridPosterior(one, undefined, { tol: 0, maxRefinements: 1 }).converged).toBe(false)
+    // no refinement, nothing compared
+    expect(g.converged).toBeUndefined()
+  })
+
   it('the joint integrates to one over the constrained plane', () => {
     const j = g.joint('m', 's')
     let total = 0

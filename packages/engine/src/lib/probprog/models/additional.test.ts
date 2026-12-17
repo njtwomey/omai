@@ -334,6 +334,10 @@ describe('the clutter problem', () => {
     expect(t?.sd).toBeGreaterThan(1.5)
   })
 
+  it('refuses an observation that is not a number instead of reporting a converged answer', () => {
+    expect(() => clutterEp([1, Number.NaN])).toThrow(/must be finite/)
+  })
+
   it('EP with numeric sites converges for three integration rules, (the integrating ones to the dominant mode), and the campaign passes', () => {
     for (const rule of ['quadrature', 'gauss-hermite', 'laplace'] as const) {
       const r = clutterEp(y, rule)

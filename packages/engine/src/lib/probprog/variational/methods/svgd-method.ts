@@ -22,7 +22,6 @@ import {
   type RealSteps,
   stepChannels,
   type TensorSteps,
-  tensor,
 } from '../../../trace/index.ts'
 import {
   guard,
@@ -139,9 +138,10 @@ export function svgdMethod(
     defaults: { 'svgd/logDensity': Log(), 'svgd/change': Log() },
     contract: (): Contract<SvgdState, SvgdPath> =>
       defineContract({
-        ...channelSources(svgdChannels),
-        // The tape declares no shape for the particles.
-        'svgd/particles': tensor({ role: 'state', description: svgdChannels['svgd/particles'].description }),
+        ...channelSources(svgdChannels, {
+          'svgd/change': { quantity: 'change' },
+          'svgd/particles': { role: 'state' },
+        }),
         'svgd/snapshot': derived<SvgdState>({
           cost: 'dear',
           description: 'the particles as a posterior as JSON: means, sds, quantiles',
