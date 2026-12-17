@@ -6,7 +6,16 @@ import { stratifiedKFold } from '../model-selection/splitters.ts'
 import { naiveBayes } from '../naive-bayes.ts'
 import { smoten, smotenc, svmSmote, valueDifferenceMetric } from './oversampling.ts'
 import type { Resampler } from './resampler.ts'
-import { adasyn, borderlineSamples, borderlineSmote, nearMiss, randomOverSampler, randomUnderSampler, smote, tomekLinks } from './resampling.ts'
+import {
+  adasyn,
+  borderlineSamples,
+  borderlineSmote,
+  nearMiss,
+  randomOverSampler,
+  randomUnderSampler,
+  smote,
+  tomekLinks,
+} from './resampling.ts'
 import {
   allKnn,
   clusterCentroids,

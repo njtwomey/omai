@@ -12,7 +12,6 @@ import { inputNames, keyFor } from '../_shared.ts'
 import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
-import type { Estimator, Fitted } from '../estimator.ts'
 import { kFold, type Splitter, splitIndices, stratifiedKFold } from '../model-selection/splitters.ts'
 import { columnOf, encodeLabels, fromView, type MatrixView, matrixView, targetVector } from '../validation.ts'
 import {

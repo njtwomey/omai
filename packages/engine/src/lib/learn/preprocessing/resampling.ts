@@ -4,21 +4,13 @@
  * synthesise minority samples by interpolating between neighbours, Tomek link removal and NearMiss under-sampling.
  */
 
-import { NOTHING_TO_OBSERVE } from '../bases/defined.ts'
-import type { NoChannels } from '../bases/observable.ts'
-import {
-  ADASYN_FIT,
-  type AdasynChannels,
-  BORDERLINE_SMOTE_FIT,
-  type BorderlineSmoteChannels,
-  NEAR_MISS_FIT,
-  type NearMissChannels,
-} from './channels.ts'
 import { OmaiError } from '../../base/index.ts'
 import { beta, choice as drawChoice, foldIn, type Key, randint } from '../../random/index.ts'
-import { type Tensor, tensor, toFlat } from '../../tensor/index.ts'
+import { tensor, toFlat } from '../../tensor/index.ts'
 import { keyFor } from '../_shared.ts'
-import type { FitOptions, LearnData } from '../estimator.ts'
+import { NOTHING_TO_OBSERVE } from '../bases/defined.ts'
+import type { NoChannels } from '../bases/observable.ts'
+import type { LearnData } from '../estimator.ts'
 import { type MatrixView, takeRows } from '../validation.ts'
 import {
   assemble,
@@ -30,7 +22,15 @@ import {
   syntheticRows,
   tomekKeep,
 } from './_sampling.ts'
-import { defineResampler, type ObservableResampler, observableResampler, type Resampled } from './resampler.ts'
+import {
+  ADASYN_FIT,
+  type AdasynChannels,
+  BORDERLINE_SMOTE_FIT,
+  type BorderlineSmoteChannels,
+  NEAR_MISS_FIT,
+  type NearMissChannels,
+} from './channels.ts'
+import { defineResampler, type ObservableResampler, observableResampler } from './resampler.ts'
 
 /**
  * Which classes to resample and to how many samples: imbalanced-learn's `sampling_strategy` as `'auto'` (all but the

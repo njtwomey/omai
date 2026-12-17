@@ -28,7 +28,6 @@ import {
   withContract,
 } from '../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
-import { defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
 import {
   type Chain,
   NO_CHANNELS,

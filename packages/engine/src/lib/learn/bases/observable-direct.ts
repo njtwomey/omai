@@ -12,26 +12,11 @@ import type { Space } from '../../space/index.ts'
 import type { Tensor, TensorLike } from '../../tensor/index.ts'
 import {
   type ChannelChoices,
-  type ChannelTable,
-  type ChannelWriter,
   channelLogs,
-  channelSources,
-  channelWriter,
-  contractSchema,
-  gated,
-  Log,
-  logContext,
   observedOn,
   type Run,
-  recorder,
-  resolve,
-  type Span,
   type StandardChannels,
-  type Subscription,
-  scheduler,
-  startRun,
   steps,
-  untimed,
 } from '../../trace/index.ts'
 import { bareEstimator } from '../_estimator.ts'
 import type {

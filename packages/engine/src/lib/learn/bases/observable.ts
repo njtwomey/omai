@@ -14,20 +14,20 @@ import {
   type ChannelChoices,
   type ChannelIndex,
   type ChannelTable,
+  type ChannelWriter,
   type Chosen,
   type Contract,
   channelLogs,
   channelSources,
   observedOn,
   type Run,
+  type Span,
   type StandardChannels,
   type Step,
   type Steps,
   type Subscription,
   steps,
   type WrittenChoices,
-  type ChannelWriter,
-  type Span,
 } from '../../trace/index.ts'
 
 export type { WrittenChoices }

@@ -7,14 +7,13 @@
  * synthetic rows only take categories that occur among the neighbours.
  */
 
-import { NOTHING_TO_OBSERVE } from '../bases/defined.ts'
-import type { NoChannels } from '../bases/observable.ts'
-import { KMEANS_SMOTE_FIT, type KMeansSmoteChannels, SVM_SMOTE_FIT, type SvmSmoteChannels } from './channels.ts'
 import { OmaiError } from '../../base/index.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
 import { beta, choice as drawChoice, foldIn, uniform } from '../../random/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../../tensor/index.ts'
 import { keyFor } from '../_shared.ts'
+import { NOTHING_TO_OBSERVE } from '../bases/defined.ts'
+import type { NoChannels } from '../bases/observable.ts'
 import type { Estimator } from '../estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, takeRows } from '../validation.ts'
 import {
@@ -29,6 +28,7 @@ import {
   nearest,
   syntheticRows,
 } from './_sampling.ts'
+import { KMEANS_SMOTE_FIT, type KMeansSmoteChannels, SVM_SMOTE_FIT, type SvmSmoteChannels } from './channels.ts'
 import { defineResampler, type ObservableResampler, observableResampler } from './resampler.ts'
 import { type SamplingStrategy, samplingTargets } from './resampling.ts'
 

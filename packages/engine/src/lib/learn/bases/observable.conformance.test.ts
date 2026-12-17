@@ -229,7 +229,8 @@ const ROWS: readonly ChannelRow[] = [
   ),
   row(
     'stabilitySelection',
-    () => learn.stabilitySelection({ selector: learn.selectKBest({ scoreFunc: learn.fRegression, k: 1 }), nSubsamples: 6 }),
+    () =>
+      learn.stabilitySelection({ selector: learn.selectKBest({ scoreFunc: learn.fRegression, k: 1 }), nSubsamples: 6 }),
     wideValues,
     { queries: wideQueries, answers: {} },
   ),

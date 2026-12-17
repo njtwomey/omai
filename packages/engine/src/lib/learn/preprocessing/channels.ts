@@ -10,12 +10,12 @@
 import type { Tensor } from '../../tensor/index.ts'
 import {
   type ChannelTable,
+  type CountSteps,
   onceChannel,
   type RealSteps,
   stepChannels,
-  valueTypes,
-  type CountSteps,
   type TensorSteps,
+  valueTypes,
 } from '../../trace/index.ts'
 
 const { integer, real, int32, float64 } = stepChannels
@@ -229,7 +229,10 @@ export interface AdasynChannels {
 export const ADASYN_FIT: ChannelTable<AdasynChannels> = {
   'neighbourhood/class': real('the class being over-sampled'),
   'neighbourhood/rows': int32('the rows of the class', 'members'),
-  'neighbourhood/synthetic': int32('synthetic rows made from each, more where neighbours are of other classes', 'members'),
+  'neighbourhood/synthetic': int32(
+    'synthetic rows made from each, more where neighbours are of other classes',
+    'members',
+  ),
 }
 
 /** What `nearMiss` can report, one value per under-sampled class. */

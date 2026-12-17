@@ -5,10 +5,10 @@
  * indices of the result point back to the original rows (-1 for a synthetic one).
  */
 
-import { fromStorage } from '../../tensor/index.ts'
-import { RESAMPLER_CHAIN_FIT, type ResamplerChainChannels } from './channels.ts'
 import { OmaiError } from '../../base/index.ts'
+import { fromStorage } from '../../tensor/index.ts'
 import type { LearnData } from '../estimator.ts'
+import { RESAMPLER_CHAIN_FIT, type ResamplerChainChannels } from './channels.ts'
 import { type ObservableResampler, observableResampler, type Resampled, type Resampler } from './resampler.ts'
 import { type SamplingStrategy, smote, tomekLinks } from './resampling.ts'
 import { editedNearestNeighbours } from './undersampling.ts'
@@ -31,7 +31,10 @@ import { editedNearestNeighbours } from './undersampling.ts'
  * r.y.shape // => [2]
  * ```
  */
-export function chainResamplers(name: string, steps: readonly Resampler[]): ObservableResampler<ResamplerChainChannels> {
+export function chainResamplers(
+  name: string,
+  steps: readonly Resampler[],
+): ObservableResampler<ResamplerChainChannels> {
   if (steps.length === 0) throw new OmaiError('value', 'chainResamplers: needs at least one resampler')
   return observableResampler<ResamplerChainChannels>({
     name,

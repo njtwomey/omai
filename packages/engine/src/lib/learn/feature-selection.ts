@@ -321,7 +321,9 @@ function selector<H extends object = Record<string, never>>(
  * varianceThreshold().fit({ x: [[1, 0], [1, 2], [1, 4]] }).support // => [false, true]
  * ```
  */
-export function varianceThreshold(threshold = 0): DefinedEstimator<Record<string, never>, SelectorParams, SelectorVerbs> {
+export function varianceThreshold(
+  threshold = 0,
+): DefinedEstimator<Record<string, never>, SelectorParams, SelectorVerbs> {
   return selector('variance-threshold', undefined, (data) => {
     const m = matrixView(data.x, 'varianceThreshold', { allowNaN: true })
     const scores = Array.from({ length: m.d }, (_, j) => {

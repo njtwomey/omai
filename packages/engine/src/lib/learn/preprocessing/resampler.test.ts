@@ -5,8 +5,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { key } from '../../random/index.ts'
-import { add, arange, equal, mod, mul, stack, toFlat, where } from '../../tensor/index.ts'
 import { svc } from '../../svm/index.ts'
+import { add, arange, equal, mod, mul, stack, toFlat, where } from '../../tensor/index.ts'
 import { chainResamplers, smoteEnn, smoteTomek } from './combined.ts'
 import { kMeansSmote, smoten, smotenc, svmSmote } from './oversampling.ts'
 import type { Resampler } from './resampler.ts'

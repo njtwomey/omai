@@ -16,7 +16,7 @@ import { handleZeros, inputNames, keyFor, mapColumns, mapEntries, present } from
 import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type PredictChain, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
-import type { Estimator, FitOptions, Fitted, LearnData } from '../estimator.ts'
+import type { FitOptions, Fitted, LearnData } from '../estimator.ts'
 import { columnOf, fromView, type MatrixView, matrixView, sampleWeightsOf, takeRows } from '../validation.ts'
 import {
   CENTRED_PREDICT,

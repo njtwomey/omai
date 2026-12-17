@@ -12,7 +12,7 @@ import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { keyFor } from './_shared.ts'
 import { type DefinedEstimator, defineEstimator, NOTHING_TO_OBSERVE } from './bases/defined.ts'
-import { type Estimator, type Fitted, requireTargets } from './estimator.ts'
+import { requireTargets } from './estimator.ts'
 import { encodeLabels, rowsOf, sampleWeightsOf, targetVector } from './validation.ts'
 
 /** How {@link dummyClassifier} predicts: see its documentation. */
