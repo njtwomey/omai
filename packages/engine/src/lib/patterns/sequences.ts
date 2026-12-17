@@ -331,6 +331,7 @@ export function prefixSpanAlgorithm(
       return { stack, found, current: node.pattern, projectedSize: node.projected.length, started: true }
     },
     done: (s) => (s.started && s.stack.length === 0 ? 'converged' : undefined),
+    reason: () => 'every frequent pattern has been extended',
     observe: (s) => ({
       metrics: { projected: s.projectedSize, found: s.found.length, pending: s.stack.length },
       messages: s.started
@@ -512,6 +513,8 @@ export function gspAlgorithm(
       }
     },
     done: (s) => (s.done ? 'converged' : undefined),
+    reason: (s) =>
+      s.level.length === 0 ? `no pattern of size ${s.k} is frequent` : `the largest size asked for (${s.k}) is counted`,
     observe: (s) => ({
       metrics: { k: s.k, candidates: s.candidates, frequent: s.level.length, pruned: s.pruned, total: s.found.length },
     }),
