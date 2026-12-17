@@ -1483,7 +1483,7 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
 - `rows.ts`: `take`, `splitSize` (the one size rule: a fraction or a count of rows), `trainTestSplit` (optionally
   stratified), `trainValTestSplit`, `stratifiedSplit`, `stratifiedIndices`, `bootstrap` (with out-of-bag rows), `concatRows`, `shuffleRows`, `labelsOf`.
 - `tensors.ts`: `toTensors`, `fromTensors`, `xy`, `xyClasses`, `xyMultilabel`, `xyMultiOutput` (build a dataset from
-  arrays), `table`, `tableToXy` (one-hot or code encoding), `describe` (pandas-style feature summaries and class
+  arrays), `table`, `tableRows` (its inverse: one record per row), `tableToXy` (one-hot or code encoding), `describe` (pandas-style feature summaries and class
   counts).
 - `loader.ts`: `DatasetRef`, `load` (embedded, remote or several remote files; sha256 verification with Web Crypto),
   `AssetCache` (`memoryCache`, `indexedDbCache`), `sha256Hex`.
@@ -3365,6 +3365,13 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
 - `models/bayes-net.ts`: Bayes networks (nodes, states, parents, CPTs, validation), d-separation, Bayes-ball active
   trails, minimal d-separators, local and pairwise independencies, Markov blankets, children, CPT rows, ancestral
   (forward) sampling, joint probabilities, factors.
+- `models/bif.ts`: the Bayesian Interchange Format: `readBif` (rows by parent states, the flat `table` form with the
+  node's own states slowest as pgmpy reads it, `default`, properties and comments; rows that rounding left short of one by
+  up to 0.01 are rescaled) and `writeBif`. Text in, text out: nothing is fetched.
+- `models/textbook.ts`: `textbookNetworks` (sprinkler, Asia, cancer, burglary and student, written out from their books
+  and paper, as an option table with node and arc counts and the source) and `sachsStructure` (the consensus signalling
+  graph, without tables). The fitted Sachs tables and the Alarm network are published under CC BY-SA and are not copied;
+  `readBif` loads either from a copy of its file.
 - `models/markov-network.ts`: Markov networks (cliques and potentials), moralisation (`moralise`), neighbours and
   separation, maximal cliques, Ising and Potts models on grids or graphs, Gibbs distributions and energies.
 - `models/factor-graph.ts`: factor graphs, `DiscreteModel`, conversions from the other model types (`toFactorGraph`,
@@ -3551,7 +3558,9 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
   node per step), structural Hamming distance.
 - `learning/structure.ts`: Chow-Liu trees (and TAN; `chowLiuAlgorithm`, one edge per step, `chowLiuContract`, the slot
   `mutualInformationEstimators`), the PC algorithm (stable; first or union separating sets), hill
-  climbing with any score (BIC, BDeu, ...), tabu list and parent limit, mutual information.
+  climbing with any score (BIC, BDeu, ...), tabu list and parent limit (given the graph the data came from, `truth`,
+  it records the structural Hamming distance to it at every step, `shd`), mutual information. The textbook networks of
+  `models/textbook.ts` sampled by `bayesNetSamples` are the study structure learners are run against.
 - `causal/scm.ts`: structural causal models (discrete and linear assignments plus noise), sampling, induced Bayes and
   linear-Gaussian networks, `scmStructure` (also through `toStructure`).
 - `causal/interventions.ts`: the do-operator (graph surgery), mutilated models, interventional distributions and
@@ -9058,7 +9067,8 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
 - `planted-pgm.ts`: `irtResponses` (0/1 test responses from known abilities and 1PL, 2PL or 3PL items, the abilities as
   the regression target and the true items in the truth) and `pottsSamples` (Swendsen-Wang samples of the Potts lattice at
   a multiple of the critical coupling, with each sample's magnetisation as the target and the energy, the critical
-  coupling and Onsager's magnetisation in the truth).
+  coupling and Onsager's magnetisation in the truth), and `bayesNetSamples` (a table of rows drawn from one of
+  `textbookNetworks`, the network and its graph in the truth).
 - `precision-graphs.ts`: Gaussian graphical models with a known sparse precision matrix for graph estimation:
   `makeGaussianGraph` (a band, hub or random graph with chosen partial correlations on its edges, rescaled so the
   precision is positive definite and the covariance has a unit diagonal: the precision, covariance, partial

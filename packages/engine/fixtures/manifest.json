@@ -3879,6 +3879,14 @@
       "cases": 24
     },
     {
+      "fixture": "pgm/models/bif.json",
+      "source": "oracle/cases/pgm/models/bif.py",
+      "reference": {
+        "pgmpy": "1.1.2"
+      },
+      "cases": 8
+    },
+    {
       "fixture": "pgm/models/dynamic.json",
       "source": "oracle/cases/pgm/models/dynamic.py",
       "reference": {

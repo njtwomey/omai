@@ -81,7 +81,7 @@ import { antiderivativeOperator, burgersOperator, heatOperator } from './operato
 import { oscillatorRegimes } from './oscillator-regimes.ts'
 import { blobsWithOutliers, linearOutliers, moonsWithOutliers } from './outliers.ts'
 import { analogyCorpus, linkageTables, plantedRelations } from './planted-embeddings.ts'
-import { irtResponses, pottsSamples } from './planted-pgm.ts'
+import { bayesNetSamples, irtResponses, pottsSamples } from './planted-pgm.ts'
 import { gaussianGraph } from './precision-graphs.ts'
 import { miscalibratedPredictions, survivalData } from './predictions.ts'
 import { pulseTrain } from './pulse-trains.ts'
@@ -288,6 +288,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   roundRobin,
   sCurve,
   irtResponses,
+  bayesNetSamples,
   seasonalSeries,
   shapeletSeries,
   severedSphere,
@@ -406,6 +407,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['gaussianGraph', 'Gaussian graphical model (a known sparse precision)'],
     ['growthCurves', 'Growth curves (CDC charts)'],
     ['hastie10_2', 'Hastie 10.2'],
+    ['bayesNetSamples', 'Textbook Bayesian network samples'],
     ['irtResponses', 'Test responses (item response theory)'],
     ['heatOperator', 'Heat operator'],
     ['pottsSamples', 'Potts lattice configurations'],

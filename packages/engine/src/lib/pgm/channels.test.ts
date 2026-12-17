@@ -248,7 +248,11 @@ describeAlgorithmChannels([
   algorithmRow(() => learning.emAlgorithm(pgm.dag([['a', 'b']]), gappy, { key: key(0) }), emChannels, 30),
   algorithmRow(() => learning.chowLiuAlgorithm(counted), chowLiuChannels, 30),
   algorithmRow(() => learning.pcAlgorithm(counted), pcChannels, 30),
-  algorithmRow(() => learning.hillClimbAlgorithm(counted), hillClimbChannels, 30),
+  algorithmRow(
+    () => learning.hillClimbAlgorithm(counted, { truth: pgm.dag([['a', 'b']], ['a', 'b', 'c']) }),
+    hillClimbChannels,
+    30,
+  ),
   algorithmRow(() => pgm.crfTrainAlgorithm(tagging()), crfTrainChannels, 30),
   algorithmRow(() => pgm.crfTrainingAlgorithm(chain(), words, { c2: 0.1 }), crfTrainingChannels, 30),
   algorithmRow(() => pgm.structuredTrainAlgorithm(structured()), structuredTrainChannels, 30),
