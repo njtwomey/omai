@@ -1,7 +1,7 @@
 {
   "schema": "omai.tape/1",
   "method": "decomposition/pca",
-  "seed": 0,
+  "seed": 1,
   "title": "Principal components of the iris data",
   "variants": [
     {
@@ -20,7 +20,7 @@
             "type": "run",
             "runId": "decomposition/pca:0",
             "name": "decomposition/pca",
-            "seed": 0,
+            "seed": 1,
             "version": "0.1.17",
             "config": {
               "nComponents": 4,

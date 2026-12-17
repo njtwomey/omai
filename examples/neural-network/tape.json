@@ -1,7 +1,7 @@
 {
   "schema": "omai.tape/1",
   "method": "moons-mlp",
-  "seed": 0,
+  "seed": 1,
   "title": "A small neural network, trained and watched",
   "variants": [
     {
@@ -16,7 +16,7 @@
             "type": "run",
             "runId": "moons-mlp:0",
             "name": "moons-mlp",
-            "seed": 0,
+            "seed": 1,
             "version": "0.1.17",
             "config": {},
             "channels": {

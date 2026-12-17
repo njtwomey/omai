@@ -1,7 +1,7 @@
 {
   "schema": "omai.tape/1",
   "method": "timeseries/bocpd-detector",
-  "seed": 0,
+  "seed": 1,
   "title": "Finding the moment a stream changes",
   "variants": [
     {
@@ -29,7 +29,7 @@
             "type": "run",
             "runId": "timeseries/bocpd-detector:0",
             "name": "timeseries/bocpd-detector",
-            "seed": 0,
+            "seed": 1,
             "version": "0.1.17",
             "config": {
               "model": {

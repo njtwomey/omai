@@ -7,7 +7,7 @@
 import { OmaiError } from '../base/index.ts'
 import { readerOf } from './_tape.ts'
 import { type Algorithm, type RunOptions, type RunResult, runAlgorithm } from './algorithm.ts'
-import type { CheckpointEvent, Run } from './events.ts'
+import type { CheckpointEvent, Run, RunEvent, TraceEvent } from './events.ts'
 import { policies, type TracePolicy } from './policy.ts'
 
 /**
@@ -76,7 +76,7 @@ export function resume<S>(
  * @param algorithm - The algorithm that produced the run.
  * @param run - The recorded run (with checkpoints).
  * @param step - The step to reconstruct.
- * @param options - The original seed or key.
+ * @param options - The original seed or key (default: what the run records in its `run` event).
  * @returns The state at `step`.
  * @throws OmaiError with code `value` when no checkpoint at or before `step` exists.
  * @index function Reconstruct the state of a recorded run at any step.
@@ -91,7 +91,12 @@ export function resume<S>(
  * seek(count, run, 6, { seed: 0 }) // => 6
  * ```
  */
-export function seek<S>(algorithm: Algorithm<S>, run: Run, step: number, options: Pick<RunOptions, 'seed' | 'key'>): S {
+export function seek<S>(
+  algorithm: Algorithm<S>,
+  run: Run,
+  step: number,
+  options: Pick<RunOptions, 'seed' | 'key'> = {},
+): S {
   const view = readerOf(run)
   let best: CheckpointEvent | undefined
   if (view !== undefined) best = view.checkpointAtOrBefore(step)
@@ -99,5 +104,14 @@ export function seek<S>(algorithm: Algorithm<S>, run: Run, step: number, options
     for (const e of run.events)
       if (e.type === 'checkpoint' && e.step <= step && (best === undefined || e.step > best.step)) best = e
   if (best === undefined) throw new OmaiError('value', `seek: no checkpoint at or before step ${step}`)
-  return resume(algorithm, best, { ...options, maxSteps: step - best.step }).state
+  const told = options.key !== undefined || options.seed !== undefined
+  const draws = told ? options : recordedDraws(view?.runEvents() ?? run.events, best.runId)
+  return resume(algorithm, best, { ...draws, maxSteps: step - best.step }).state
+}
+
+/** The key or seed a run's own `run` event records, for a `seek` given neither. */
+function recordedDraws(events: readonly TraceEvent[], runId: string): Pick<RunOptions, 'seed' | 'key'> {
+  const opened = events.find((e): e is RunEvent => e.type === 'run' && e.runId === runId)
+  if (opened?.key !== undefined) return { key: { kind: 'key', words: opened.key } }
+  return opened === undefined || opened.seed === null ? {} : { seed: opened.seed }
 }

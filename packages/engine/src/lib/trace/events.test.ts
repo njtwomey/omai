@@ -20,6 +20,7 @@ const samples: { readonly [E in TraceEvent as E['type']]: Required<E> } = {
     runId: 'r',
     name: 'n',
     seed: 1,
+    key: [1, 2],
     version: 'v',
     config: { a: 1 },
     parent: 'p',

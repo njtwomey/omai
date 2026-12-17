@@ -208,6 +208,10 @@ function withTiming<S>(
 export interface Session<S, C extends Config = Config, K extends string = string> {
   readonly method: Method<S, C, K>
   readonly config: C
+  /**
+   * The seed the run draws from, also when it was given as `key(n)`. A key that is no seed's leaves the seed given (0
+   * when none), and the run records the key.
+   */
   readonly seed: number
   readonly algorithm: Algorithm<S, K>
   /** The contract this session was made with. */
@@ -311,7 +315,10 @@ function openSession<S, C extends Config, K extends string>(
   built: Key,
 ): Session<S, C, K> {
   const config = configOf<C>(method.config, options.config, method.name)
-  const seed = options.seed ?? 0
+  const given = options.seed ?? 0
+  // A root that is `key(n)` is the seed n, however the session was asked for; any other key has no seed.
+  const drawn = root.words[1] === 0 ? root.words[0] : undefined
+  const seed = drawn ?? given
   const total = options.steps ?? 1000
   const checkpointEvery = options.checkpointEvery ?? Math.max(1, Math.floor(total / 100))
   const timing = options.timing
@@ -347,9 +354,10 @@ function openSession<S, C extends Config, K extends string>(
   const startAt = options.start?.t ?? 0
   const run: RunHandle = startRun(rec === undefined ? nullTracer : resolved.off ? rec : gated(rec, resolved, sched), {
     name: method.name,
-    seed,
+    seed: drawn ?? null,
+    ...(drawn === undefined ? { key: root.words } : {}),
     config: config as Json,
-    runId: startAt === 0 ? `${method.name}:${seed}` : `${method.name}:${seed}@${startAt}`,
+    runId: startAt === 0 ? `${method.name}:${given}` : `${method.name}:${given}@${startAt}`,
     schema: contractSchema(contract),
     policy,
   })

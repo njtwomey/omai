@@ -173,6 +173,8 @@ function copyOf(data: ArrayLike<number>): number[] {
 export interface RunInfo {
   readonly name: string
   readonly seed: number | null
+  /** The words of the root key, for a run whose draws are not a seed's. */
+  readonly key?: readonly [number, number]
   readonly config: Json
   readonly runId?: string
   readonly parent?: string
@@ -263,6 +265,7 @@ export function startRun(tracer: Tracer, info: RunInfo): RunHandle {
         runId,
         name: info.name,
         seed: info.seed,
+        ...(info.key === undefined ? {} : { key: info.key }),
         version: VERSION,
         config: info.config,
         ...(info.parent === undefined ? {} : { parent: info.parent }),

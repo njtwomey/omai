@@ -1,7 +1,7 @@
 {
   "schema": "omai.tape/1",
   "method": "gp/regression",
-  "seed": 0,
+  "seed": 1,
   "title": "A Gaussian process, tuned by a gradient",
   "variants": [
     {
@@ -25,7 +25,7 @@
             "type": "run",
             "runId": "gp/regression:0",
             "name": "gp/regression",
-            "seed": 0,
+            "seed": 1,
             "version": "0.1.17",
             "config": {
               "alpha": 0.03,

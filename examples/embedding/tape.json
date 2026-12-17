@@ -1,7 +1,7 @@
 {
   "schema": "omai.tape/1",
   "method": "manifold/tsne",
-  "seed": 0,
+  "seed": 1,
   "title": "Handwritten digits in two dimensions",
   "variants": [
     {
@@ -22,7 +22,7 @@
             "type": "run",
             "runId": "manifold/tsne:0",
             "name": "manifold/tsne",
-            "seed": 0,
+            "seed": 1,
             "version": "0.1.17",
             "config": {
               "perplexity": 30,

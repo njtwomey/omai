@@ -1,7 +1,7 @@
 {
   "schema": "omai.tape/1",
   "method": "svm/svc",
-  "seed": 0,
+  "seed": 1,
   "title": "Support vectors and the margin",
   "variants": [
     {
@@ -25,7 +25,7 @@
             "type": "run",
             "runId": "svm/svc:0",
             "name": "svm/svc",
-            "seed": 0,
+            "seed": 1,
             "version": "0.1.17",
             "config": {
               "loss": "hinge",

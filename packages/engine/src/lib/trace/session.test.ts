@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { foldIn, key, randomBits } from '../random/index.ts'
+import { foldIn, type Key, key, randomBits } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import type { Algorithm } from './algorithm.ts'
+import { seek } from './checkpoint.ts'
 import { derived, event, Log, On, type Subscription, scalar } from './contract.ts'
+import type { RunEvent } from './events.ts'
 import { messages, metricSeries } from './query.ts'
+import { exportRun, parseRun } from './replay.ts'
 import { defineMethod, session } from './session.ts'
 
 /** Counts up by `by`, logging the count, firing `tick/end` every third step, with a native `twice` metric. */
@@ -219,6 +222,48 @@ describe('sessions', () => {
     const again = two.fork(30)
     again.advance()
     expect(again.state).toBe(two.state)
+  })
+
+  it('records the key of a keyed run, so a saved run seeks the state it had', () => {
+    const walk = defineMethod({
+      name: 'walk',
+      config: dict({}),
+      make: (): Algorithm<number> => ({
+        name: 'walk',
+        config: {},
+        init: () => 0,
+        step: (s, ctx) => s + ((randomBits(ctx.key, 1)[0] as number) % 1000),
+        serialise: (s) => s,
+        deserialise: (j) => j as number,
+      }),
+      contract: {},
+    })
+    const opened = (options: { readonly key?: Key; readonly seed?: number }) => {
+      const live = session(walk, { ...options, mode: 'eager', steps: 40, checkpointEvery: 10 })
+      const saved = parseRun(exportRun(live.run()))
+      return { live, saved, run: saved.events[0] as RunEvent }
+    }
+    const keyed = opened({ key: foldIn(key(7), 3) })
+    expect(keyed.run.seed).toBeNull()
+    expect(keyed.run.key).toEqual(foldIn(key(7), 3).words)
+    // A key that is a seed's says that seed, and it wins over the seed given.
+    for (const [options, seed] of [
+      [{}, 0],
+      [{ seed: 4 }, 4],
+      [{ key: key(9) }, 9],
+      [{ key: key(9), seed: 4 }, 9],
+    ] as const) {
+      const { live, run } = opened(options)
+      expect([live.seed, run.seed, run.key]).toEqual([seed, seed, undefined])
+      expect(session(walk, { seed: live.seed, mode: 'eager', steps: 40 }).state).toBe(live.state)
+    }
+    for (const { live, saved } of [keyed, opened({}), opened({ seed: 4 }), opened({ key: key(9) })]) {
+      expect(seek(walk.make({}, key(0)), saved, 25)).toBe(live.stateAt(25))
+      // A fork's tape seeks too, on the key it goes on with.
+      const fork = live.fork(20)
+      fork.advance()
+      expect(seek(walk.make({}, key(0)), parseRun(exportRun(fork.run())), 33)).toBe(live.stateAt(33))
+    }
   })
 
   it('keeps a window of a path: the latest events stay, checkpoints and seeking are untouched, defaults may keep', () => {
