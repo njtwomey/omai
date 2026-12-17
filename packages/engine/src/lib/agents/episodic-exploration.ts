@@ -3,27 +3,34 @@
  * builds a model of the environment from it at the start of every episode (an optimistic one for the first two, a draw
  * from the posterior for the third), plans in it for the episode's horizon by backward induction and follows that
  * step-dependent plan until the episode ends. They sit on the {@link Agent} contract, so `trainAgent` runs them beside
- * the other learners, and what they learn from is the count table of `rl/counts`.
+ * the other learners, and what they learn from is the count table of `rl/counts`. Each has typed, opt-in channels: the
+ * counts, the model planned in and the plan after a step, and the state, step, planned value and tries behind an action.
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import {
-  type Agent,
   addTransition,
   type FiniteHorizonPlan,
   finiteHorizonValueIteration,
+  type LearnReport,
   mdpFromCounts,
+  type ObservableAgent,
+  observableAgent,
+  qFromV,
   rmaxMdp,
   samplePosteriorMdp,
   type TabularMdp,
+  type Transition,
   type TransitionCounts,
   transitionCounts,
 } from '../rl/index.ts'
 import {
   add,
+  cast,
   div,
   fromStorage,
+  fromVector,
   greater,
   matmul,
   maximum,
@@ -32,11 +39,20 @@ import {
   sqrt,
   sub,
   sum,
+  type Tensor,
   tensor,
   toFlat,
   type Value,
   where,
 } from '../tensor/index.ts'
+import {
+  type ChannelTable,
+  type CountSteps,
+  type RealSteps,
+  type Steps,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { type TabularCodingOptions, type TabularEnvLike, tabularCoding } from './_tabular.ts'
 
 /** Options every episodic exploration agent takes. */
@@ -77,12 +93,68 @@ type ModelBuilder = {
   }
 }
 
+/** What a step of an episodic exploration agent leaves. A new model and plan appear at the end of each episode. */
+export interface EpisodicLearnChannels {
+  readonly 'learn/visits': TensorSteps<'int32'>
+  readonly 'learn/values': TensorSteps<'float64'>
+  readonly 'learn/policy': TensorSteps<'int32'>
+  readonly 'learn/rewards': TensorSteps<'float64'>
+  readonly 'learn/transitions': TensorSteps<'float64'>
+}
+
+/** What lies behind an action of {@link ucbviAgent}, whose action values (with the bonus) are not kept. */
+export interface EpisodicActChannels {
+  readonly 'act/state': CountSteps
+  readonly 'act/step': CountSteps
+  readonly 'act/value': RealSteps
+  readonly 'act/visits': TensorSteps<'int32'>
+}
+
+/** What lies behind an action of {@link rmaxAgent} and {@link psrlAgent}: the action values of the plan as well. */
+export interface PlannedActChannels extends EpisodicActChannels {
+  readonly 'act/values': TensorSteps<'float64'>
+}
+
+const learnChannels: ChannelTable<EpisodicLearnChannels> = {
+  'learn/visits': stepChannels.int32('the times each action has been tried in each state', 'states', 'actions'),
+  'learn/values': stepChannels.float64(
+    'the value of each state at each step of the episode, by the plan in use',
+    'steps',
+    'states',
+  ),
+  'learn/policy': stepChannels.int32('the action of the plan in use at each step and state', 'steps', 'states'),
+  'learn/rewards': stepChannels.float64(
+    'the expected reward of each pair in the model planned in (R-max adds an absorbing state at the end)',
+    'model-states',
+    'actions',
+  ),
+  'learn/transitions': stepChannels.float64(
+    'the probability of each next state in the model planned in',
+    'model-states',
+    'actions',
+    'model-states',
+  ),
+}
+
+const actChannels: ChannelTable<EpisodicActChannels> = {
+  'act/state': stepChannels.integer('the state the agent is in'),
+  'act/step': stepChannels.integer('the step of the episode, which the plan is read at'),
+  'act/value': stepChannels.real('the value of the state at this step by the plan followed'),
+  'act/visits': stepChannels.int32('the times each action has been tried in this state', 'actions'),
+}
+
+const plannedActChannels: ChannelTable<PlannedActChannels> = {
+  ...actChannels,
+  'act/values': stepChannels.float64('the value of each action at this step in the model planned in', 'actions'),
+}
+
+/** An episodic exploration agent apart from how it is wired to its channels. */
 function episodicAgent<O>(
   env: TabularEnvLike<O>,
   options: EpisodicExplorationOptions<O>,
   who: string,
   spec: (nStates: number, nActions: number, horizon: number) => ModelBuilder,
-): Agent<EpisodicExplorationState, O, number> {
+) {
   const coding = tabularCoding(env, options, who)
   const { nStates, nActions } = coding
   const horizon = options.horizon
@@ -97,8 +169,46 @@ function episodicAgent<O>(
     })
     return { counts, model, plan, step: 0, episodes, steps, key }
   }
+  const stepOf = (state: EpisodicExplorationState): number => Math.min(state.step, horizon - 1)
   const action = (state: EpisodicExplorationState, observation: O): number =>
-    state.plan.policy[Math.min(state.step, horizon - 1)]?.[coding.encode(observation)] ?? 0
+    state.plan.policy[stepOf(state)]?.[coding.encode(observation)] ?? 0
+
+  // The plan and the values of the environment's states; the model may have more (R-max's absorbing state).
+  const planned = <D extends 'int32' | 'float64'>(rows: readonly (readonly number[])[], dtype: D): Tensor<D> =>
+    tensor(
+      rows.slice(0, horizon).map((row) => row.slice(0, nStates)),
+      { dtype },
+    ) as Tensor<D>
+  const report = (state: EpisodicExplorationState): LearnReport<EpisodicLearnChannels> => {
+    const { model } = state
+    const pairs = [model.nStates, model.nActions]
+    return {
+      'learn/visits': () =>
+        cast(fromStorage(state.counts.n, [nStates, nActions], 'float64'), 'int32') as Tensor<'int32'>,
+      'learn/values': () => planned(state.plan.values, 'float64'),
+      'learn/policy': () => planned(state.plan.policy, 'int32'),
+      'learn/rewards': () => fromStorage(model.rewards, pairs, 'float64'),
+      'learn/transitions': () => fromStorage(model.transitions, [...pairs, model.nStates], 'float64'),
+    }
+  }
+  const decide = (state: EpisodicExplorationState, observation: O, step: Steps) => {
+    const s = step('state', () => coding.encode(observation))
+    const h = stepOf(state)
+    return {
+      state: s,
+      step: h,
+      action: step('action', () => action(state, observation)),
+      channels: {
+        'act/state': step('act/state', s),
+        'act/step': step('act/step', () => h),
+        'act/value': step('act/value', () => state.plan.values[h]?.[s()] ?? 0),
+        'act/visits': step('act/visits', () => {
+          const tries = state.counts.n.subarray(s() * nActions, (s() + 1) * nActions)
+          return cast(fromVector(tries), 'int32') as Tensor<'int32'>
+        }),
+      },
+    }
+  }
   return {
     name: builder.name,
     config: builder.config,
@@ -106,10 +216,11 @@ function episodicAgent<O>(
       episodes: { description: 'episodes finished' },
       pairsTried: { description: 'state-action pairs tried at least once' },
     },
-    init: (k) => start(transitionCounts(nStates, nActions), k, 0, 0),
-    act: action,
+    init: (k: Key) => start(transitionCounts(nStates, nActions), k, 0, 0),
+    decide,
+    report,
     greedy: action,
-    learn: (state, t) => {
+    learn: (state: EpisodicExplorationState, t: Transition<O, number>) => {
       const counts = addTransition(
         state.counts,
         coding.encode(t.observation),
@@ -122,12 +233,36 @@ function episodicAgent<O>(
         return start(counts, state.key, state.episodes + 1, state.steps + 1)
       return { ...state, counts, step: state.step + 1, steps: state.steps + 1 }
     },
-    stats: (state) => ({
+    stats: (state: EpisodicExplorationState) => ({
       episodes: state.episodes,
       pairsTried:
         toFlat(primalOf(sum(greater(fromStorage(state.counts.n, [state.counts.n.length], 'float64'), 0))))[0] ?? 0,
     }),
   }
+}
+
+/** An agent on {@link episodicAgent} whose plan is made without a bonus, so its action values follow from the model. */
+function plannedAgent<O>(
+  parts: ReturnType<typeof episodicAgent<O>>,
+): ObservableAgent<EpisodicExplorationState, O, number, EpisodicLearnChannels, PlannedActChannels> {
+  const { decide, ...rest } = parts
+  return observableAgent<EpisodicExplorationState, O, number, EpisodicLearnChannels, PlannedActChannels>({
+    ...rest,
+    channels: { learn: learnChannels, act: plannedActChannels },
+    decide: (state, observation, _key, step) => {
+      const d = decide(state, observation, step)
+      return {
+        action: d.action,
+        channels: {
+          ...d.channels,
+          'act/values': step('act/values', () => {
+            const next = state.plan.values[d.step + 1] ?? []
+            return fromVector(qFromV(state.model, next, 1)[d.state()] ?? [])
+          }),
+        },
+      }
+    },
+  })
 }
 
 /** Options of {@link rmaxAgent}. */
@@ -164,13 +299,15 @@ export interface RmaxAgentOptions<O> extends EpisodicExplorationOptions<O> {
 export function rmaxAgent<O>(
   env: TabularEnvLike<O>,
   options: RmaxAgentOptions<O>,
-): Agent<EpisodicExplorationState, O, number> {
+): ObservableAgent<EpisodicExplorationState, O, number, EpisodicLearnChannels, PlannedActChannels> {
   if (!(options.visitThreshold >= 1)) throw new OmaiError('value', 'rmaxAgent: visitThreshold must be at least 1')
-  return episodicAgent(env, options, 'rmaxAgent', (_S, _A, horizon) => ({
-    name: 'r-max',
-    config: { horizon, visitThreshold: options.visitThreshold, rMax: options.rMax },
-    build: (counts) => ({ model: rmaxMdp(counts, { visitThreshold: options.visitThreshold, rMax: options.rMax }) }),
-  }))
+  return plannedAgent(
+    episodicAgent(env, options, 'rmaxAgent', (_S, _A, horizon) => ({
+      name: 'r-max',
+      config: { horizon, visitThreshold: options.visitThreshold, rMax: options.rMax },
+      build: (counts) => ({ model: rmaxMdp(counts, { visitThreshold: options.visitThreshold, rMax: options.rMax }) }),
+    })),
+  )
 }
 
 /** Options of {@link ucbviAgent}. */
@@ -214,10 +351,10 @@ export interface UcbviAgentOptions<O> extends EpisodicExplorationOptions<O> {
 export function ucbviAgent<O>(
   env: TabularEnvLike<O>,
   options: UcbviAgentOptions<O>,
-): Agent<EpisodicExplorationState, O, number> {
+): ObservableAgent<EpisodicExplorationState, O, number, EpisodicLearnChannels, EpisodicActChannels> {
   if (!(options.bonusScale >= 0)) throw new OmaiError('value', 'ucbviAgent: bonusScale must not be negative')
   const kind = options.bonus ?? 'hoeffding'
-  return episodicAgent(env, options, 'ucbviAgent', (nS, nA, horizon) => {
+  const { decide, ...parts } = episodicAgent(env, options, 'ucbviAgent', (nS, nA, horizon) => {
     const pairs = nS * nA
     const { bonusScale: c, rMax } = options
     return {
@@ -248,6 +385,11 @@ export function ucbviAgent<O>(
         }
       },
     }
+  })
+  return observableAgent<EpisodicExplorationState, O, number, EpisodicLearnChannels, EpisodicActChannels>({
+    ...parts,
+    channels: { learn: learnChannels, act: actChannels },
+    decide: (state, observation, _key, step) => decide(state, observation, step),
   })
 }
 
@@ -286,15 +428,17 @@ export interface PsrlAgentOptions<O> extends EpisodicExplorationOptions<O> {
 export function psrlAgent<O>(
   env: TabularEnvLike<O>,
   options: PsrlAgentOptions<O>,
-): Agent<EpisodicExplorationState, O, number> {
+): ObservableAgent<EpisodicExplorationState, O, number, EpisodicLearnChannels, PlannedActChannels> {
   const transitionPrior = options.transitionPrior ?? 1
   const rewardPrior = options.rewardPrior ?? { mean: 0, sd: 1 }
   const noiseSd = options.noiseSd ?? 1
   if (!(transitionPrior > 0 && rewardPrior.sd > 0 && noiseSd > 0))
     throw new OmaiError('value', 'psrlAgent: the priors and the noise must be positive')
-  return episodicAgent(env, options, 'psrlAgent', (_S, _A, horizon) => ({
-    name: 'psrl',
-    config: { horizon, transitionPrior, rewardPrior, noiseSd },
-    build: (counts, k) => ({ model: samplePosteriorMdp(counts, k, { transitionPrior, rewardPrior, noiseSd }) }),
-  }))
+  return plannedAgent(
+    episodicAgent(env, options, 'psrlAgent', (_S, _A, horizon) => ({
+      name: 'psrl',
+      config: { horizon, transitionPrior, rewardPrior, noiseSd },
+      build: (counts, k) => ({ model: samplePosteriorMdp(counts, k, { transitionPrior, rewardPrior, noiseSd }) }),
+    })),
+  )
 }
