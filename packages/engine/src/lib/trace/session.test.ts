@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { foldIn, key, randomBits } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import type { Algorithm } from './algorithm.ts'
 import { derived, event, Log, On, type Subscription, scalar } from './contract.ts'
@@ -176,6 +177,48 @@ describe('sessions', () => {
     slower.advance()
     expect(slower.state).toBe(10 + 15)
     expect(slower.stateAt(5)).toBe(10)
+  })
+
+  it('branches a keyed session on a new seed, over what the session built', () => {
+    // The offset stands for what `make` builds from its key (data, an environment): a fork keeps it.
+    const walk = defineMethod({
+      name: 'walk',
+      config: dict({}),
+      make: (_config, built): Algorithm<number> => {
+        const offset = randomBits(built, 1)[0] as number
+        return {
+          name: 'walk',
+          config: {},
+          init: () => 0,
+          step: (s, ctx) => {
+            ctx.log('offset', offset)
+            return s + ((randomBits(ctx.key, 1)[0] as number) % 1000)
+          },
+          serialise: (s) => s,
+          deserialise: (j) => j as number,
+        }
+      },
+      contract: { offset: scalar() },
+      defaults: { offset: Log() },
+    })
+    const parent = session(walk, { key: foldIn(key(5), 1), steps: 40, mode: 'eager' })
+    const ended = (options?: { readonly seed?: number }) => {
+      const fork = parent.fork(20, options)
+      fork.advance()
+      return fork
+    }
+    const [own, two, nine] = [ended(), ended({ seed: 2 }), ended({ seed: 999 })]
+    expect(own.state).toBe(parent.state)
+    expect(ended({ seed: parent.seed }).state).toBe(parent.state)
+    expect(new Set([parent.state, two.state, nine.state]).size).toBe(3)
+    expect(ended({ seed: 2 }).state).toBe(two.state)
+    expect(two.stateAt(20)).toBe(parent.stateAt(20))
+    const built = metricSeries(parent.run(), 'offset').values[0]
+    for (const fork of [own, two, nine]) expect(metricSeries(fork.run(), 'offset').values[0]).toBe(built)
+    // A fork of a branch continues the branch, not the first parent.
+    const again = two.fork(30)
+    again.advance()
+    expect(again.state).toBe(two.state)
   })
 
   it('keeps a window of a path: the latest events stay, checkpoints and seeking are untouched, defaults may keep', () => {

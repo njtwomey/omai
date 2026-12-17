@@ -239,7 +239,11 @@ export interface Session<S, C extends Config = Config, K extends string = string
    * its start (`init`, or a fork's first state) with the same keys.
    */
   stateAt(t: number): S
-  /** A new session starting from `stateAt(t)`: the same seed to continue exactly, another to branch. */
+  /**
+   * A new session starting from `stateAt(t)`. With no `seed`, or the session's own, it continues exactly. Another seed
+   * branches: the steps from `t` draw from it, over what `make` built for this session (its data, model or
+   * environment), which the state at `t` belongs to.
+   */
   fork(t: number, options?: { readonly seed?: number; readonly config?: Partial<C> }): Session<S, C, K>
   /** A derived path of the contract, computed on the state at a step. */
   probe(t: number, path: K, args?: Json): Derived
@@ -292,14 +296,26 @@ export function session<S, C extends Config, K extends string = string>(
   method: Method<S, C, K>,
   options: SessionOptions<S, C, K> = {},
 ): Session<S, C, K> {
+  const root: Key = options.key ?? makeKey(options.seed ?? 0)
+  return openSession(method, options, root, foldIn(root, keyTags.make))
+}
+
+/**
+ * {@link session} with its two keys apart: `root` is what the run's steps draw from, `built` what `make` and the contract
+ * are given. They part only in a fork on a new seed, which draws anew over what its parent built.
+ */
+function openSession<S, C extends Config, K extends string>(
+  method: Method<S, C, K>,
+  options: SessionOptions<S, C, K>,
+  root: Key,
+  built: Key,
+): Session<S, C, K> {
   const config = configOf<C>(method.config, options.config, method.name)
   const seed = options.seed ?? 0
-  const root: Key = options.key ?? makeKey(seed)
   const total = options.steps ?? 1000
   const checkpointEvery = options.checkpointEvery ?? Math.max(1, Math.floor(total / 100))
-  const makeKeyOf = foldIn(root, keyTags.make)
   const timing = options.timing
-  const declared = contractOf(method, config, makeKeyOf)
+  const declared = contractOf(method, config, built)
   // The `timing` path is in the contract only of a timed run: one without a clock has nothing to say on it.
   const contract =
     timing === undefined
@@ -337,7 +353,7 @@ export function session<S, C extends Config, K extends string = string>(
     schema: contractSchema(contract),
     policy,
   })
-  const raw = method.make(config, makeKeyOf)
+  const raw = method.make(config, built)
   let stopped: RunStatus | undefined
   let stoppedFor: string | undefined
   // A hook's `stop(reason)`: the first one ends the run after the step, and its reason is the end event's.
@@ -482,16 +498,23 @@ export function session<S, C extends Config, K extends string = string>(
     advance,
     stop,
     stateAt,
-    fork: (t, forkOptions = {}) =>
+    fork: (t, forkOptions = {}) => {
+      // The same root continues exactly; a seed that is not the session's own branches, whatever key the session had.
+      const branch = forkOptions.seed !== undefined && forkOptions.seed !== seed ? forkOptions.seed : undefined
       // A fork stands at its start until asked to advance, whatever mode its parent ran in.
-      session(method, {
-        ...options,
-        mode: 'live',
-        config: { ...config, ...forkOptions.config } as Partial<C>,
-        // The same root continues exactly; a new seed branches.
-        ...(forkOptions.seed === undefined ? { seed, key: root } : { seed: forkOptions.seed }),
-        start: { state: stateAt(t), t },
-      }),
+      return openSession(
+        method,
+        {
+          ...options,
+          mode: 'live',
+          config: { ...config, ...forkOptions.config } as Partial<C>,
+          seed: branch ?? seed,
+          start: { state: stateAt(t), t },
+        },
+        branch === undefined ? root : makeKey(branch),
+        built,
+      )
+    },
     probe: (t, path, args) => {
       const source = contract[path]
       if (source === undefined || source.kind !== 'derived')
