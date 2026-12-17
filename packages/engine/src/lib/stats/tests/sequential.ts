@@ -7,7 +7,16 @@
 import { OmaiError, type TestResult } from '../../base/index.ts'
 import { brentq } from '../../numerics/roots/index.ts'
 import { type Tensor, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+} from '../../trace/index.ts'
 import { normCdf, normPpf, normSf, sample, vec } from '../_util.ts'
 import { testResult } from './result.ts'
 
@@ -32,6 +41,24 @@ export interface SprtState {
   readonly decision: SequentialDecision
 }
 
+/** What {@link sprtAlgorithm} writes. */
+export interface SprtChannels {
+  readonly llr: RealSteps
+}
+
+/**
+ * The channels of {@link sprtAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { sprtChannels } from 'omai-engine/stats/tests'
+ * Object.keys(sprtChannels) // => ['llr']
+ * ```
+ */
+export const sprtChannels: ChannelTable<SprtChannels> = {
+  llr: stepChannels.real('cumulative log-likelihood ratio'),
+}
+
 /**
  * Wald's sequential probability ratio test as a traced algorithm: each step adds one observation's log-likelihood
  * ratio and stops when the sum leaves (log(beta / (1 - alpha)), log((1 - beta) / alpha)).
@@ -48,7 +75,10 @@ export interface SprtState {
  * runAlgorithm(alg, { maxSteps: 10 }).state.decision // => 'reject H0'
  * ```
  */
-export function sprtAlgorithm(observations: TensorLike, options: SprtOptions): Algorithm<SprtState> {
+export function sprtAlgorithm(
+  observations: TensorLike,
+  options: SprtOptions,
+): Algorithm<SprtState, keyof SprtChannels> {
   const x = sample('sprt', observations, 1)
   const alpha = options.alpha ?? 0.05
   const beta = options.beta ?? 0.2
@@ -59,7 +89,7 @@ export function sprtAlgorithm(observations: TensorLike, options: SprtOptions): A
   return {
     name: 'sprt',
     config: { alpha, beta, upper, lower },
-    schema: channels({ metrics: { llr: { description: 'cumulative log-likelihood ratio' } } }),
+    schema: channels({ metrics: { llr: { description: sprtChannels.llr.description } } }),
     init: () => ({ n: 0, llr: 0, path: [], decision: 'continue' }),
     step: (s) => {
       const llr = s.llr + options.logLikelihoodRatio(x[s.n] ?? 0)
@@ -76,7 +106,7 @@ export function sprtAlgorithm(observations: TensorLike, options: SprtOptions): A
         ? `the log-likelihood ratio crossed a boundary at observation ${s.n}: ${s.decision}`
         : 'the observations ran out inside the boundaries'
     },
-    observe: (s) => ({ metrics: { llr: s.llr } }),
+    observe: (s): ObservationOf<SprtChannels> => ({ metrics: { llr: s.llr } }),
   }
 }
 
