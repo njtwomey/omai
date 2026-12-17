@@ -1,15 +1,15 @@
 /**
- * The typed channels of the tabular, linear, hierarchical and off-policy Monte Carlo agents: switching them on changes
- * no action and no state, and what they report is what the agent did.
+ * The typed channels of the tabular agents: switching them on changes no action and no state, and what they report is
+ * what the agent did.
  */
 
 import { describe, expect, it } from 'vitest'
+import { unchangedByChannels } from '../../testing/agent-channels-on-off.ts'
 import { maxOf } from '../base/index.ts'
 import { blackjack, cliffWalking, randomWalk, riverSwim } from '../environments/index.ts'
 import { foldIn, key } from '../random/index.ts'
-import { type Env, make, type ObservableAgent, trainAgent } from '../rl/index.ts'
+import { make, trainAgent } from '../rl/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
-import { policies, recorder } from '../trace/index.ts'
 import {
   doubleQLearning,
   dynaQ,
@@ -25,59 +25,6 @@ import {
   tdLambda,
 } from './tabular.ts'
 
-/**
- * Trains with every channel on and with every channel off, and holds the two to the same actions, state and tape; and
- * the channels to one value per step.
- */
-function unchanged<G, S, O, A, L, Q>(
-  env: () => Env<S, O, A>,
-  agentOf: (env: Env<S, O, A>) => ObservableAgent<G, O, A, L, Q>,
-  steps = 120,
-): void {
-  const run = (on: boolean) => {
-    const actions: A[] = []
-    const inner = env()
-    const spy: Env<S, O, A> = {
-      ...inner,
-      step: (s, a, k) => {
-        actions.push(a)
-        return inner.step(s, a, k)
-      },
-    }
-    const plain = agentOf(spy)
-    const agent = on ? plain.withObservables({ learn: 'all', act: 'all' }) : plain
-    const tape = recorder()
-    const trained = trainAgent(spy, agent, {
-      maxSteps: steps,
-      seed: 1,
-      checkpoints: false,
-      tracer: tape,
-      policy: policies.debug,
-    })
-    return { actions, trained, tape, agent }
-  }
-  const off = run(false)
-  const on = run(true)
-  expect(on.actions).toEqual(off.actions)
-  expect(on.trained.agent).toEqual(off.trained.agent)
-  expect([on.trained.returns, on.trained.lengths]).toEqual([off.trained.returns, off.trained.lengths])
-  const names = [...Object.keys(on.agent.channels.learn), ...Object.keys(on.agent.channels.act)]
-  const written = (tape: typeof on.tape, name: string) =>
-    tape.events.filter((e) => (e.type === 'metric' || e.type === 'tensor') && e.name === name).length
-  expect(names.map((name) => written(on.tape, name))).toEqual(names.map(() => steps))
-  expect(names.map((name) => written(off.tape, name))).toEqual(names.map(() => 0))
-  const others = (tape: typeof on.tape) => tape.events.filter((e) => e.type === 'metric' && !names.includes(e.name))
-  expect(others(on.tape)).toEqual(others(off.tape))
-  // Asked about a decision, the agent gives the action `act` gives.
-  const observation = on.trained.state.observation
-  for (let i = 0; i < 8; i++) {
-    const k = foldIn(key(5), i)
-    expect(on.agent.query(on.trained.agent, observation, k).action).toBe(
-      off.agent.act(off.trained.agent, observation, k),
-    )
-  }
-}
-
 const cliff = () => make(cliffWalking, { maxEpisodeSteps: 40 })
 const river = () => riverSwim.create()
 const walk = () => randomWalk.create({ n: 5 })
@@ -91,19 +38,19 @@ const at = <T>(list: readonly T[], i: number): T => {
 
 describe('the tabular agents with their channels on', () => {
   it('compute what they compute without them', () => {
-    unchanged(cliff, (e) => qLearning(e, opts))
-    unchanged(cliff, (e) => sarsa(e, opts))
-    unchanged(cliff, (e) => expectedSarsa(e, opts))
-    unchanged(cliff, (e) => nStepSarsa(e, { ...opts, n: 3 }))
-    unchanged(cards, (e) => monteCarloControl(e))
-    unchanged(cards, (e) => monteCarloControl(e, { exploringStarts: true }))
-    unchanged(cliff, (e) => sarsaLambda(e, opts))
-    unchanged(cliff, (e) => doubleQLearning(e, opts))
-    unchanged(cliff, (e) => dynaQ(e, { ...opts, planningSteps: 5 }))
-    unchanged(cliff, (e) => prioritizedSweeping(e, opts))
-    unchanged(walk, (e) => td0(e))
-    unchanged(walk, (e) => tdLambda(e, { trace: 'dutch' }))
-    unchanged(walk, (e) => nStepTd(e, { n: 3 }))
+    unchangedByChannels(cliff, (e) => qLearning(e, opts))
+    unchangedByChannels(cliff, (e) => sarsa(e, opts))
+    unchangedByChannels(cliff, (e) => expectedSarsa(e, opts))
+    unchangedByChannels(cliff, (e) => nStepSarsa(e, { ...opts, n: 3 }))
+    unchangedByChannels(cards, (e) => monteCarloControl(e))
+    unchangedByChannels(cards, (e) => monteCarloControl(e, { exploringStarts: true }))
+    unchangedByChannels(cliff, (e) => sarsaLambda(e, opts))
+    unchangedByChannels(cliff, (e) => doubleQLearning(e, opts))
+    unchangedByChannels(cliff, (e) => dynaQ(e, { ...opts, planningSteps: 5 }))
+    unchangedByChannels(cliff, (e) => prioritizedSweeping(e, opts))
+    unchangedByChannels(walk, (e) => td0(e))
+    unchangedByChannels(walk, (e) => tdLambda(e, { trace: 'dutch' }))
+    unchangedByChannels(walk, (e) => nStepTd(e, { n: 3 }))
   })
 
   it('report the values the next action was chosen from, and the action among them', () => {
