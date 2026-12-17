@@ -10,6 +10,30 @@ const hinge = (weight: number, constant: number, terms: [number, number][], squa
   squared,
 })
 
+describe('a hard constraint (a weight of Infinity)', () => {
+  // y0 + y1 >= 1 must hold, y0 costs 1 and y1 costs 2.
+  const potentials = [
+    hinge(Number.POSITIVE_INFINITY, 1, [
+      [0, -1],
+      [1, -1],
+    ]),
+    hinge(1, 0, [[0, 1]]),
+    hinge(2, 0, [[1, 1]]),
+  ]
+
+  it('is solved by ADMM, which ends converged', () => {
+    const run = runAlgorithm(hingeMrfAdmmAlgorithm(2, potentials), { maxSteps: 500 })
+    expect(run.status).toBe('converged')
+    expect(run.state.z[0]).toBeCloseTo(1, 3)
+    expect(run.state.z[1]).toBeCloseTo(0, 3)
+  })
+
+  it('costs nothing where it is satisfied', () => {
+    expect(hingeMrfObjective(potentials, [1, 0]).objective).toBe(1)
+    expect(hingeMrfObjective(potentials, [0, 0]).objective).toBe(Number.POSITIVE_INFINITY)
+  })
+})
+
 describe('hingeMrfMap', () => {
   it('has the closed form of competing linear hinges: the heavier one wins', () => {
     const r = hingeMrfMap(1, [hinge(2, -0.2, [[0, 1]]), hinge(1, 0.7, [[0, -1]])])
