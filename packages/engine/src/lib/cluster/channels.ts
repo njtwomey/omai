@@ -218,6 +218,22 @@ export const PROTOTYPE_PREDICT: ChannelTable<PrototypePredictChannels> = {
   ),
 }
 
+/** What consensus clustering records at each subsample. */
+export interface ConsensusFitChannels {
+  readonly 'solver/ambiguity': RealSteps
+  readonly 'solver/change': RealSteps
+  readonly 'solver/labels': TensorSteps<'int32'>
+  readonly 'solver/consensus': TensorSteps
+}
+
+/** The fit channels of `consensusClustering`. */
+export const CONSENSUS_FIT: ChannelTable<ConsensusFitChannels> = {
+  'solver/ambiguity': real('the share of pairs whose consensus lies between 0.1 and 0.9', 'lower'),
+  'solver/change': real('the mean absolute change of the consensus matrix in this run', 'lower'),
+  'solver/labels': int32('the cluster of each row in this run (-1: not drawn)', 'rows'),
+  'solver/consensus': float64('the share of the runs drawing two rows that put them together', 'rows', 'rows'),
+}
+
 /** What DBSCAN records. */
 export interface DbscanFitChannels {
   readonly 'solver/clusters': CountSteps

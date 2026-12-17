@@ -90,6 +90,13 @@ export const cases: readonly ObservableCase[] = [
       failure: failureFixture(() => C.kPrototypesAlgorithm(hugeBlobs, { nClusters: 3, gamma: 1, init: [0, 3, 6] })),
     },
   ),
+  solverCase('consensusAlgorithm', () => C.consensusAlgorithm(blobs, { nClusters: 3, runs: 6 }), {
+    steps: 8,
+    skip: {
+      R3: 'resampling minimises nothing: it counts how often two rows share a cluster',
+      R7: 'it counts labels, which stay finite whatever the rows hold, so there is no run that fails',
+    },
+  }),
   solverCase('agglomerativeAlgorithm', () => C.agglomerativeAlgorithm(blobs, { linkage: 'single' }), {
     steps: 20,
     skip: { R3: greedyHierarchy },
@@ -157,6 +164,13 @@ export const cases: readonly ObservableCase[] = [
       skip: { R7: 'a mismatch count cannot overflow, so there is no run that fails' },
     },
   ),
+  estimatorCase('consensusClustering', () => C.consensusClustering.with({ nClusters: 3, runs: 6 }), points, {
+    steps: 8,
+    skip: {
+      R3: 'resampling minimises nothing: it counts how often two rows share a cluster',
+      R7: 'it counts labels, which stay finite whatever the rows hold, so there is no run that fails',
+    },
+  }),
   estimatorCase('kMedoids', () => C.kMedoids.with({ nClusters: 3 }), points, {
     steps: 20,
     failure: failureFixture(() => C.pamAlgorithm(hugeBlobs, { nClusters: 3 })),
@@ -218,6 +232,7 @@ export const cases: readonly ObservableCase[] = [
   pathCase('gapStatistic', (tracer, policy) =>
     C.gapStatistic(blobs, [1, 2, 3], key(0), { references: 2, nInit: 1, tracer, policy }),
   ),
+  pathCase('consensusSweep', (tracer, policy) => C.consensusSweep(blobs, [2, 3], key(0), { runs: 4, tracer, policy })),
   pathCase('stabilityIndex', (tracer, policy) =>
     C.stabilityIndex(blobs, [2, 3], key(0), { pairs: 2, nInit: 1, tracer, policy }),
   ),
