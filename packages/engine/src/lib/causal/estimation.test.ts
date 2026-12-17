@@ -5,15 +5,17 @@ import { randomForestRegressor } from '../ensembles/index.ts'
 import { smoothSolverConfig } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { metricSeries, recorder, runAlgorithm, runTree } from '../trace/index.ts'
 import { solveSmooth } from './_solve.ts'
 import {
   aipw,
   balanceTable,
   bootstrapEffect,
+  causalForest,
   doubleMachineLearning,
   doubleMachineLearningAlgorithm,
   effectiveSampleSize,
+  entropyBalancing,
   ipw,
   ipwWeights,
   overlap,
@@ -211,5 +213,35 @@ describe('standard errors', () => {
       expect(se / sd).toBeGreaterThan(0.6)
       expect(se / sd).toBeLessThan(1.6)
     }
+  })
+})
+
+describe('the one-call estimators under a tracer', () => {
+  const x = Array.from({ length: 40 }, (_, i) => [Math.sin(i), Math.cos(2 * i)])
+  const treatment = x.map((_, i) => (Math.sin(5 * i) > 0 ? 1 : 0))
+  const outcome = x.map((r, i) => (r[0] ?? 0) + 2 * (treatment[i] ?? 0) + 0.1 * Math.cos(3 * i))
+  const data = { x, treatment, outcome }
+
+  it('records the run and returns what it returns without one', () => {
+    const rec = recorder()
+    const traced = doubleMachineLearning(data, { folds: 3, tracer: rec })
+    expect(traced.estimate.value).toBe(doubleMachineLearning(data, { folds: 3 }).estimate.value)
+    expect(metricSeries(rec.run(), 'fold').values).toEqual([0, 1, 2, 3])
+    const forest = recorder()
+    causalForest(data, { trees: 3, tracer: forest })
+    expect(forest.events.some((e) => e.type === 'metric')).toBe(true)
+    const linear = recorder()
+    tmle(data, { fluctuation: 'linear', tracer: linear })
+    expect(linear.events.map((e) => e.type)).toEqual(['run', 'end'])
+  })
+
+  it('keeps the two arms of entropy balancing apart, one run each', () => {
+    const rec = recorder()
+    const traced = entropyBalancing(data, { estimand: 'ate', tracer: rec })
+    expect(traced.estimate.value).toBe(entropyBalancing(data, { estimand: 'ate' }).estimate.value)
+    expect(runTree(rec.run()).map((node) => node.run.name)).toEqual([
+      'entropyBalancing/treated',
+      'entropyBalancing/control',
+    ])
   })
 })

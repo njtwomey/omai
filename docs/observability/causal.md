@@ -22,8 +22,8 @@ Fixed.
 - **CAU-F03.** Before the first step they recorded an estimate of 0, and a NaN standard error or ratio. They record neither.
 - **CAU-F04.** A run of `entropyBalancingAlgorithm` declared nothing. It declares the solver paths.
 
-Left.
-- **CAU-F05.** The one-call estimators (`causalForest`, `doubleMachineLearning`, `placeboInSpace`, `entropyBalancing`, `tmle` and the rest) take no tracer, so their runs leave no tape.
+Fixed later.
+- **CAU-F05.** The one-call estimators took no tracer, so their runs left no tape. `causalForest`, `doubleMachineLearning`, `placeboInSpace`, `entropyBalancing` and `tmle` take `tracer`, `policy` and `parent`. The others are closed-form calculations with nothing to record.
 
 ## Behaviour changes
 
