@@ -5,7 +5,21 @@
  */
 
 import { minOf, OmaiError } from '../../base/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, runAlgorithm, type TraceSchema } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  type TraceSchema,
+  valueTypes,
+} from '../../trace/index.ts'
 import { type Equilibrium, expectedPayoffs, type GameRunOptions, type NormalFormGame, payoffMatrices } from './game.ts'
 
 /** Options for {@link lemkeHowson}. */
@@ -44,14 +58,44 @@ export interface LemkeHowsonResult extends Equilibrium {
   readonly status: 'equilibrium' | 'iteration limit'
 }
 
+/** What {@link lemkeHowsonAlgorithm} writes. */
+export interface LemkeHowsonChannels {
+  readonly pivots: RealSteps
+  readonly row: TensorSteps<'float64'>
+  readonly column: TensorSteps<'float64'>
+  readonly pivot: Stepped<readonly Pivot[]>
+}
+
+/**
+ * The channels of {@link lemkeHowsonAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lemkeHowsonChannels } from 'omai-engine/games/normal-form'
+ * Object.keys(lemkeHowsonChannels) // => ['pivots', 'row', 'column', 'pivot']
+ * ```
+ */
+export const lemkeHowsonChannels: ChannelTable<LemkeHowsonChannels> = {
+  pivots: stepChannels.real('complementary pivots so far'),
+  row: stepChannels.float64("the row player's normalised basic solution", 'm'),
+  column: stepChannels.float64("the column player's normalised basic solution", 'n'),
+  pivot: stepChannel(
+    'a pivot',
+    valueTypes.record({ polytope: valueTypes.text(), entering: valueTypes.integer(), leaving: valueTypes.integer() }),
+  ),
+}
+
 const SCHEMA: TraceSchema = channels({
-  metrics: { pivots: { description: 'complementary pivots so far' } },
+  metrics: { pivots: { description: lemkeHowsonChannels.pivots.description } },
   tensors: {
-    row: { role: 'state', description: "the row player's normalised basic solution", shape: ['m'] },
-    column: { role: 'state', description: "the column player's normalised basic solution", shape: ['n'] },
+    row: { role: 'state', description: lemkeHowsonChannels.row.description, shape: ['m'] },
+    column: { role: 'state', description: lemkeHowsonChannels.column.description, shape: ['n'] },
   },
   messages: {
-    pivot: { description: 'a pivot', payload: { polytope: 'row or column', entering: 'label', leaving: 'label' } },
+    pivot: {
+      description: lemkeHowsonChannels.pivot.description,
+      payload: { polytope: 'row or column', entering: 'label', leaving: 'label' },
+    },
   },
 })
 
@@ -162,7 +206,7 @@ function strategies(game: NormalFormGame, state: LemkeHowsonState): [number[], n
 export function lemkeHowsonAlgorithm(
   game: NormalFormGame,
   options: Pick<LemkeHowsonOptions, 'initialLabel'> = {},
-): Algorithm<LemkeHowsonState> {
+): Algorithm<LemkeHowsonState, keyof LemkeHowsonChannels> {
   if (game.shape.length !== 2) throw new OmaiError('value', 'lemkeHowson: a two-player game is needed')
   const [m, n] = game.shape as [number, number]
   const k = options.initialLabel ?? 0
@@ -214,7 +258,7 @@ export function lemkeHowsonAlgorithm(
       if (status === 'diverged') return 'a payoff is not finite'
       return status === 'converged' ? `the path closes after ${s.path.length} pivots` : undefined
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<LemkeHowsonChannels> => {
       const [x, y] = strategies(game, s)
       const last = s.path[s.path.length - 1]
       return {

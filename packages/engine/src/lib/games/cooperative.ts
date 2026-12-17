@@ -12,6 +12,7 @@ import { dict, type OptionTable, optionTable } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
@@ -19,6 +20,8 @@ import {
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor,
   withContract,
@@ -403,6 +406,28 @@ function shapleyEstimate(draws: readonly (readonly number[])[]): { values: numbe
     values: draws.map((d) => meanOf(d)),
     standardErrors: draws.map((d) => (d.length > 1 ? Math.sqrt(varianceOf(d, 1) / d.length) : 0)),
   }
+}
+
+/** What {@link sampledShapleyAlgorithm} writes. */
+export interface SampledShapleyChannels {
+  readonly 'shapley/permutation': TensorSteps<'int32'>
+  readonly 'shapley/phi': TensorSteps<'float64'>
+  readonly 'shapley/stderr': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link sampledShapleyAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { sampledShapleyChannels } from 'omai-engine/games'
+ * Object.keys(sampledShapleyChannels) // => ['shapley/permutation', 'shapley/phi', 'shapley/stderr']
+ * ```
+ */
+export const sampledShapleyChannels: ChannelTable<SampledShapleyChannels> = {
+  'shapley/permutation': stepChannels.int32(shapleyContract['shapley/permutation'].description, 'players'),
+  'shapley/phi': stepChannels.float64(shapleyContract['shapley/phi'].description, 'players'),
+  'shapley/stderr': stepChannels.float64(shapleyContract['shapley/stderr'].description, 'players'),
 }
 
 /**

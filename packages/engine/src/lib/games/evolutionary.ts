@@ -10,14 +10,19 @@ import { dict, type OptionTable, optionTable } from '../space/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../trace/index.ts'
@@ -233,6 +238,33 @@ function integration(
   }
 }
 
+/** What {@link replicatorDynamicsAlgorithm} and {@link asymmetricReplicatorDynamicsAlgorithm} write. */
+export interface ReplicatorChannels {
+  readonly 'replicator/time': RealSteps
+  readonly 'replicator/x': TensorSteps<'float64'>
+  readonly 'replicator/fitness': TensorSteps<'float64'>
+  readonly 'replicator/meanFitness': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link replicatorDynamicsAlgorithm} and {@link asymmetricReplicatorDynamicsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { replicatorChannels } from 'omai-engine/games'
+ * Object.keys(replicatorChannels).length // => 4
+ * ```
+ */
+export const replicatorChannels: ChannelTable<ReplicatorChannels> = {
+  'replicator/time': stepChannels.real(replicatorContract['replicator/time'].description),
+  'replicator/x': stepChannels.float64(replicatorContract['replicator/x'].description, 'strategies'),
+  'replicator/fitness': stepChannels.float64(replicatorContract['replicator/fitness'].description, 'strategies'),
+  'replicator/meanFitness': stepChannels.float64(
+    replicatorContract['replicator/meanFitness'].description,
+    'populations',
+  ),
+}
+
 /**
  * The replicator dynamics of a symmetric game as a steppable algorithm (see {@link replicatorDynamics}): each step
  * integrates the replicator, or replicator-mutator, equation to the next time point, logging the state, the time, the
@@ -389,6 +421,28 @@ export interface ProjectedReplicatorState {
   readonly sums: readonly (readonly number[])[]
 }
 
+/** What {@link projectedReplicatorDynamicsAlgorithm} writes. */
+export interface ProjectedReplicatorDynamicsChannels {
+  readonly nashConv: RealSteps
+  readonly strategy0: TensorSteps<'float64'>
+  readonly strategy1: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link projectedReplicatorDynamicsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { projectedReplicatorDynamicsChannels } from 'omai-engine/games'
+ * Object.keys(projectedReplicatorDynamicsChannels) // => ['nashConv', 'strategy0', 'strategy1']
+ * ```
+ */
+export const projectedReplicatorDynamicsChannels: ChannelTable<ProjectedReplicatorDynamicsChannels> = {
+  nashConv: stepChannels.real('NashConv of the average strategies', 'lower'),
+  strategy0: stepChannels.float64('the current strategy of player 0', 'actions0'),
+  strategy1: stepChannels.float64('the current strategy of player 1', 'actions1'),
+}
+
 /**
  * Projected replicator dynamics (Lanctot et al. 2017, OpenSpiel's `projected_replicator_dynamics`) for any number of
  * players: an Euler step of every player's replicator equation against the others' current strategies, projected
@@ -410,7 +464,7 @@ export interface ProjectedReplicatorState {
 export function projectedReplicatorDynamicsAlgorithm(
   game: NormalFormGame,
   options: Omit<ProjectedReplicatorOptions, 'iterations'> = {},
-): Algorithm<ProjectedReplicatorState> {
+): Algorithm<ProjectedReplicatorState, keyof ProjectedReplicatorDynamicsChannels> {
   const dt = options.dt ?? 1e-3
   const gamma = options.gamma ?? 1e-6
   if (game.shape.some((k) => k * gamma > 1))
@@ -423,7 +477,9 @@ export function projectedReplicatorDynamicsAlgorithm(
     done: (s) => broken ?? divergedIfNotFinite(s.strategies),
     reason: (_s, _t, status) => (status === 'diverged' ? 'a payoff or a strategy is not finite' : undefined),
     schema: channels({
-      metrics: { nashConv: { description: 'NashConv of the average strategies', direction: 'lower' } },
+      metrics: {
+        nashConv: { description: projectedReplicatorDynamicsChannels.nashConv.description, direction: 'lower' },
+      },
       tensors: Object.fromEntries(
         game.shape.map((k, p) => [
           `strategy${p}`,
@@ -444,7 +500,7 @@ export function projectedReplicatorDynamicsAlgorithm(
       })
       return { t: s.t + 1, strategies, sums: s.sums.map((x, p) => x.map((v, a) => v + (strategies[p]?.[a] ?? 0))) }
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<ProjectedReplicatorDynamicsChannels> => ({
       metrics: {
         nashConv: nashConv(
           game,
