@@ -6594,7 +6594,8 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   at a time, optionally on differences; conformal intervals from the errors at each step ahead on a part held back.
 - `backtest.ts`: `backtest(forecasters, series, splitter)`, each forecaster fitted to the training rows of each fold of a
   time-ordered splitter and scored on the test rows (MAE, RMSE, MASE); a fold that would train on the rows it is scored
-  on is refused.
+  on is refused. It is `backtestAlgorithm` run to the end (one forecaster on one fold per step, channels of
+  `backtestChannels`), read by `backtestResult`.
 - `decomposition.ts`: `seasonalDecompose` (classical, moving averages, additive or multiplicative, one- or two-sided,
   trend extrapolation) and the shared `DecompositionResult`.
 - `stl.ts`: `stlAlgorithm(y, options)` (STL by loess, a port of the netlib routine as statsmodels has it; one inner

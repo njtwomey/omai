@@ -46,6 +46,7 @@ const smoothing = {
 const garch = { mu: 5, omega: 0.1, alpha: [0.1], gamma: [], beta: [0.8] }
 
 describeAlgorithmChannels([
+  algorithmRow(() => ts.backtestAlgorithm({ naive: ts.seasonalNaive() }, series), ts.backtestChannels, 30),
   algorithmRow(() => ts.arOrderAlgorithm(series, 4), arOrderChannels, 30),
   algorithmRow(() => ts.innovationsAlgorithm([1, 0.5, 0.25, 0.1]), innovationsChannels, 30),
   algorithmRow(() => ts.cointegrationRankAlgorithm(pairs), cointegrationRankChannels, 30),

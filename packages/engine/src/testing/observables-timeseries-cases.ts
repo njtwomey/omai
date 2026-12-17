@@ -67,6 +67,9 @@ const smoothing = {
 const garch = { mu: 5, omega: 0.1, alpha: [0.1], gamma: [], beta: [0.8] }
 const egarch = { kind: 'egarch' } as const
 
+// The first fold of the default splitter has ten values: the season is shorter.
+const rivals = { last: ts.seasonalNaive(), season: ts.seasonalNaive({ period: 4 }) }
+
 const once = 'it reads each observation once: there is no distance to its end'
 const passes = 'it makes a fixed number of smoothing passes: it has no objective and no distance to its end'
 const scan = 'it scores every candidate once: it has no objective and no distance to its end'
@@ -124,6 +127,12 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('etsForecaster', () => ts.etsForecaster(), { x: wave }),
   estimatorCase('arimaForecaster', () => ts.arimaForecaster({ order: [1, 0, 0] }), { x: wave }),
 
+  solverCase('backtestAlgorithm', () => ts.backtestAlgorithm(rivals, series), {
+    skip: {
+      'R3.objective': 'it scores forecasters in turn: it has no objective',
+      'R3.stop': 'it scores every fold: there is no distance to its end',
+    },
+  }),
   solverCase('arOrderAlgorithm', () => ts.arOrderAlgorithm(series, 4), {
     skip: { 'R3.stop': 'it tries every order: there is no distance to its end' },
     failure: failureFixture(() => ts.arOrderAlgorithm(huge, 4)),
@@ -188,6 +197,7 @@ export const cases: readonly ObservableCase[] = [
   }),
 
   pathCase('arimaFit', (tracer, policy) => ts.arimaFit(series, ar1, { maxIterations: 5, tracer, policy })),
+  pathCase('backtest', (tracer, policy) => ts.backtest(rivals, series, undefined, { tracer, policy })),
   pathCase('asymmetricFit', (tracer, policy) => ts.asymmetricFit(series, egarch, { maxIterations: 5, tracer, policy })),
   pathCase('cusum', (tracer, policy) => ts.cusum(series, { tracer, policy })),
   pathCase('pageHinkley', (tracer, policy) => ts.pageHinkley(series, { tracer, policy })),
