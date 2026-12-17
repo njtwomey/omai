@@ -20,6 +20,26 @@ import {
   stateToJson,
 } from '../lib/trace/index.ts'
 
+/**
+ * An algorithm that reports once at its end (`conclude`), as a session runs it: `runAlgorithm` alone does not call that,
+ * so here the step that ends the run does.
+ */
+const concluded = <S, K extends string>(make: () => Algorithm<S, K>): (() => Algorithm<S, K>) => {
+  return () => {
+    const algorithm = make()
+    const { conclude, done } = algorithm
+    if (conclude === undefined || done === undefined) return algorithm
+    return {
+      ...algorithm,
+      step: (state, ctx) => {
+        const next = algorithm.step(state, ctx)
+        if (done(next, ctx.t + 1) !== undefined) conclude(next, ctx)
+        return next
+      },
+    }
+  }
+}
+
 /** One algorithm to check. */
 export interface AlgorithmChannelsRow {
   readonly name: string
@@ -53,11 +73,11 @@ export function algorithmRow<S, V>(
 ): AlgorithmChannelsRow {
   return {
     name: make().name,
-    make: make as unknown as () => Algorithm<unknown>,
+    make: concluded(make) as unknown as () => Algorithm<unknown>,
     table: table as unknown as ChannelTable<Record<string, unknown>>,
     names: Object.keys(table).sort(),
     maxSteps,
-    also: also as unknown as readonly (() => Algorithm<unknown>)[],
+    also: also.map(concluded) as unknown as readonly (() => Algorithm<unknown>)[],
     unlisted,
   }
 }
@@ -135,7 +155,11 @@ export function describeAlgorithmChannels(rows: readonly AlgorithmChannelsRow[])
         const observed = out.observed as Readonly<Record<string, { readonly values: unknown } | undefined>>
         expect(Object.keys(observed).sort()).toEqual(names)
         // Reading checks every value against the declared type.
-        for (const name of names) expect(observed[name]?.values, name).toBeDefined()
+        for (const name of names)
+          expect(
+            table[name as keyof typeof table]?.written === 'once' ? observed[name] : observed[name]?.values,
+            name,
+          ).toBeDefined()
       }
     })
 
