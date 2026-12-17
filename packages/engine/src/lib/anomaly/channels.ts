@@ -24,6 +24,26 @@ const perQuery = (description: string) => onceChannel(description, valueTypes.fl
 const perFeature = (description: string) => onceChannel(description, valueTypes.float64(['queries', 'features']))
 
 // ---------------------------------------------------------------------------------------------------------------------
+// The kernel density detector.
+
+/** What lies behind a score of `kernelDensityDetector`. */
+export interface DensityDetectorPredictChannels {
+  /** The log density of each query `[queries]`; the score is its negative. */
+  readonly 'query/logDensity': Tensor<'float64'>
+  /** The share of each query's density that each training row's kernel gives `[queries, rows]`. */
+  readonly 'query/shares': Tensor<'float64'>
+}
+
+/** The predict channels of `kernelDensityDetector`. */
+export const DENSITY_DETECTOR_PREDICT: ChannelTable<DensityDetectorPredictChannels> = {
+  'query/logDensity': perQuery('the log density of each query'),
+  'query/shares': onceChannel(
+    'the share of the density of each query given by the kernel of each training row',
+    valueTypes.float64(['queries', 'rows']),
+  ),
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Isolation forests.
 
 /** What a fit of an isolation forest can report, tree by tree. */

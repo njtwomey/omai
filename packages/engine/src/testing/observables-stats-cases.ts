@@ -82,6 +82,10 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => T.sprtAlgorithm(a, { logLikelihoodRatio: () => Number.NaN })),
   }),
   onlineCase('minimizationAlgorithm', () => S.minimizationAlgorithm(covariates), { steps: 20, skip: counted }),
+  solverCase('kdeBandwidthAlgorithm', () => S.kdeBandwidthAlgorithm(covariates, { tol: 1e-2 }), {
+    steps: 30,
+    skip: { 'R7.failure': 'the rows are checked to have a covariance before it starts' },
+  }),
   solverCase('newtonMleAlgorithm', () => S.newtonMleAlgorithm(bowl, [0]), {
     steps: 20,
     failure: failureFixture(() => S.newtonMleAlgorithm(cusp, [0])),

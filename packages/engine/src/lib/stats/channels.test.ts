@@ -24,6 +24,7 @@ const centre = {
 describeAlgorithmChannels([
   algorithmRow(() => S.minimizationAlgorithm(covariates), minimizationChannels, 20),
   algorithmRow(() => S.newtonMleAlgorithm(bowl, [0]), newtonMleChannels, 20),
+  algorithmRow(() => S.kdeBandwidthAlgorithm([0, 0.3, 1, 1.1, 2, 2.6, 3], { tol: 1e-2 }), S.kdeBandwidthChannels, 60),
   algorithmRow(() => S.permutationTestAlgorithm([a, b], gap, { nResamples: 199 }), permutationTestChannels, 2),
   algorithmRow(() => S.bootstrapAlgorithm([a, b], gap, { nResamples: 199 }), bootstrapChannels, 2),
   algorithmRow(

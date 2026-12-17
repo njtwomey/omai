@@ -4777,6 +4777,15 @@
       "cases": 29
     },
     {
+      "fixture": "stats/kde_leave_one_out.json",
+      "source": "oracle/cases/stats/kde_leave_one_out.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 6
+    },
+    {
       "fixture": "stats/power.json",
       "source": "oracle/cases/stats/power.py",
       "reference": {
