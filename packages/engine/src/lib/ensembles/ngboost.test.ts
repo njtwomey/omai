@@ -287,6 +287,30 @@ describe('ngboost', () => {
     expect(Number.isFinite(toFlat(pois.predictDistribution([[1]]).logProb([2]))[0])).toBe(true)
   })
 
+  it('stops at the first round its line search cannot lower the loss, and keeps no empty round', () => {
+    // Two distinct inputs: the loss stops falling once each group has its own parameters.
+    const x = Array.from({ length: 30 }, (_, i) => [i % 2])
+    const y = x.map(([a = 0], i) => a + 0.3 * Math.sin(i))
+    const model = ngboost({ nEstimators: 400, learningRate: 0.3 })
+    const session = model.session({ x, y }, { key: key(0), mode: 'eager' })
+    expect(session.status).toBe('stopped')
+    const fitted = model.fit({ x, y }, { key: key(0) })
+    expect(fitted.scalings.length).toBeGreaterThan(10)
+    expect(fitted.scalings.length).toBeLessThan(400)
+    expect(fitted.scalings.every((rho) => rho > 0)).toBe(true)
+    expect(fitted.staged([[0], [1]])).toHaveLength(fitted.scalings.length)
+  })
+
+  it('keeps no round at all when the marginal fit cannot be improved', () => {
+    const x = Array.from({ length: 10 }, () => [1])
+    const y = x.map((_, i) => Math.sin(i))
+    const fitted = ngboost({ nEstimators: 5 }).fit({ x, y }, { key: key(0) })
+    expect(fitted.scalings).toEqual([])
+    expect(toFlat(fitted.predict([[1]]))[0]).toBeCloseTo(y.reduce((a, b) => a + b, 0) / 10, 12)
+    const query = fitted.withObservables({ predict: { 'query/stages': true } }).query([[1]])
+    expect(query.observed['query/stages']?.shape).toEqual([1, 0, 2])
+  })
+
   it('refuses targets outside the family and a score the family has no form for', () => {
     expect(() => ngboost({ dist: 'poisson', score: 'crps' })).toThrow(/crps/)
     expect(() => ngboost({ dist: 'lognormal' }).fit({ x, y }, { key: key(0) })).toThrow(/positive/)

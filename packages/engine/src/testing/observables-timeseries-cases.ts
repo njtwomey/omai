@@ -33,6 +33,8 @@ const noiseless = toArray(stack([smooth, add(mul(0.8, smooth), mul(0.2, sin(mul(
 const channels = stack([wave, partner], 0)
 const broken = series.map((v, i) => (i === 20 ? Number.NaN : v))
 const huge = series.map((v) => v * 1e200)
+// Finite values near the largest a double holds: the running sums of the smoothers overflow.
+const nearLimit = series.map((v) => (v / Math.max(...series.map(Math.abs))) * 1.5e308)
 const hugePairs = pairs.map((row) => row.map((v) => v * 1e200))
 const stream = series.slice(40)
 const history = series.slice(0, 40)
@@ -135,11 +137,11 @@ export const cases: readonly ObservableCase[] = [
   simulationCase('stimpAlgorithm', () => ts.stimpAlgorithm(series, { minM: 4, maxM: 8 })),
   solverCase('stlAlgorithm', () => ts.stlAlgorithm(series, { period: 12 }).algorithm, {
     skip: { 'R3.objective': passes, 'R3.stop': passes },
-    failure: failureFixture(() => ts.stlAlgorithm(broken, { period: 12 }).algorithm),
+    failure: failureFixture(() => ts.stlAlgorithm(nearLimit, { period: 12 }).algorithm),
   }),
   solverCase('mstlAlgorithm', () => ts.mstlAlgorithm(series, { periods: [12, 6] }).algorithm, {
     skip: { 'R3.objective': passes, 'R3.stop': passes },
-    failure: failureFixture(() => ts.mstlAlgorithm(broken, { periods: [12, 6] }).algorithm),
+    failure: failureFixture(() => ts.mstlAlgorithm(nearLimit, { periods: [12, 6] }).algorithm),
   }),
   onlineCase('stumpiAlgorithm', () => ts.stumpiAlgorithm(history, 8, stream)),
   solverCase('vecmAlgorithm', () => ts.vecmAlgorithm(ts.vecmProblem(pairs)), {

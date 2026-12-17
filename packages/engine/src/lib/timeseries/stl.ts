@@ -19,6 +19,17 @@ import {
 import { asSeries } from './_series.ts'
 import type { DecompositionResult } from './decomposition.ts'
 
+/**
+ * The series as STL takes it: one dimension, with every value finite. STL smooths across neighbouring values and does
+ * not fill gaps, so one missing value would spread through the components without a word.
+ */
+function completeSeries(y: ArrayLike<number>, who: string): Float64Array {
+  const x = asSeries(Float64Array.from(y), who)
+  const at = x.findIndex((v) => !Number.isFinite(v))
+  if (at >= 0) throw new OmaiError('value', `${who}: the series must be complete, and value ${at} is ${x[at]}`)
+  return x
+}
+
 /** Options of {@link stl}; the names follow statsmodels' `STL`. */
 export interface StlOptions {
   /** The seasonal period (an integer of at least 2). */
@@ -323,7 +334,14 @@ export function stlAlgorithm(
   y: ArrayLike<number>,
   options: StlOptions,
 ): { readonly algorithm: Algorithm<StlState>; readonly steps: number } {
-  const x = asSeries(Float64Array.from(y), 'stl')
+  return algorithmOf(completeSeries(y, 'stl'), options)
+}
+
+/** {@link stlAlgorithm} on a series that has been taken in already; {@link mstl} hands it its own remainders. */
+function algorithmOf(
+  x: Float64Array,
+  options: StlOptions,
+): { readonly algorithm: Algorithm<StlState>; readonly steps: number } {
   const c = configOf(x.length, options)
   const total = c.ni * (c.no + 1)
   const algorithm: Algorithm<StlState> = {
@@ -395,8 +413,12 @@ function residualVariance(y: Float64Array, s: StlState): number {
  * ```
  */
 export function stl(y: ArrayLike<number>, options: StlOptions & TraceTarget): DecompositionResult {
-  const x = asSeries(Float64Array.from(y), 'stl')
-  const { algorithm, steps } = stlAlgorithm(x, options)
+  return decomposed(completeSeries(y, 'stl'), options)
+}
+
+/** {@link stl} on a series that has been taken in already. */
+function decomposed(x: Float64Array, options: StlOptions & TraceTarget): DecompositionResult {
+  const { algorithm, steps } = algorithmOf(x, options)
   const { state } = runAlgorithm(algorithm, {
     maxSteps: steps,
     ...traceTarget(options),
@@ -469,7 +491,7 @@ export function mstlAlgorithm(
   y: ArrayLike<number>,
   options: MstlOptions,
 ): { readonly algorithm: Algorithm<MstlState>; readonly steps: number; readonly periods: readonly number[] } {
-  const raw = Array.from(asSeries(Float64Array.from(y), 'mstl'))
+  const raw = Array.from(completeSeries(y, 'mstl'))
   const x = options.lambda === undefined ? raw : boxCox(raw, options.lambda)
   const n = x.length
   const defaults = options.periods.map((_, i) => 7 + 4 * (i + 1))
@@ -508,7 +530,7 @@ export function mstlAlgorithm(
       const seasonal = s.seasonal.map((v) => [...v])
       // Put this period's previous estimate back, decompose, and remove the new estimate.
       const input = s.deseasonalised.map((v, k) => v + (seasonal[i]?.[k] ?? 0))
-      const fit = stl(input, { ...(options.stl ?? {}), period, seasonal: window })
+      const fit = decomposed(Float64Array.from(input), { ...(options.stl ?? {}), period, seasonal: window })
       seasonal[i] = [...fit.seasonal]
       const deseasonalised = input.map((v, k) => v - (fit.seasonal[k] ?? 0))
       return { t: s.t + 1, seasonal, deseasonalised, trend: fit.trend }

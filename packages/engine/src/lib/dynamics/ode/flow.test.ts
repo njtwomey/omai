@@ -42,6 +42,24 @@ describe('flowAlgorithm', () => {
     expect(Math.abs((metricSeries(rec.run(), 'x/energy').values.at(-1) as number) - 0.5)).toBeLessThan(1e-6)
   })
 
+  it('lets the stop rule speak for a state that is infinite, but not for one that is not a number', () => {
+    const jump = (to: number) =>
+      flowAlgorithm(() => tensor([to]), [0], {
+        dt: 0.1,
+        steps: 10,
+        stop: (_t, y) => ((y[0] as number) < -100 ? 'stopped' : undefined),
+      })
+    const ends = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY, Number.NaN].map((to) => {
+      const { steps, status } = runAlgorithm(jump(to), { maxSteps: 20 })
+      return [steps, status]
+    })
+    expect(ends).toEqual([
+      [1, 'stopped'],
+      [1, 'diverged'],
+      [1, 'diverged'],
+    ])
+  })
+
   it('serialises, so a run resumes from a checkpoint to the same state', () => {
     const alg = flowAlgorithm(field, [1, 0.3], { dt: 0.05, steps: 40 })
     const straight = runAlgorithm(alg, { maxSteps: 100 }).state

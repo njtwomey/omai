@@ -39,7 +39,8 @@ export function levenshtein<T>(a: Sequence<T>, b: Sequence<T>, weights: EditWeig
   const ins = weights.insertion ?? 1
   const del = weights.deletion ?? 1
   const sub = weights.substitution ?? 1
-  let prev = Float64Array.from({ length: y.length + 1 }, (_, j) => j * ins)
+  // No insertions cost nothing, also when one costs Infinity (0 * Infinity is not a number).
+  let prev = Float64Array.from({ length: y.length + 1 }, (_, j) => (j === 0 ? 0 : j * ins))
   let cur = new Float64Array(y.length + 1)
   for (let i = 1; i <= x.length; i++) {
     cur[0] = i * del

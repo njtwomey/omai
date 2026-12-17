@@ -33,7 +33,6 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
-  divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
   type Step,
@@ -96,6 +95,13 @@ function trainingHits(index: NeighbourIndex, m: MatrixView, k: number): Neighbou
     return { indices: keep.map((j) => hit.indices[j] ?? 0), distances: keep.map((j) => hit.distances[j] ?? 0) }
   })
 }
+
+/**
+ * How a finished detector ends. A row far beyond the others (its squared distances overflow) has an infinite score and
+ * theirs are right, so an infinity alone loses nothing; a score that is not a number, or none that is finite, does.
+ */
+const verdictOf = (scores: readonly number[]): 'completed' | 'diverged' =>
+  scores.some(Number.isNaN) || !scores.some(Number.isFinite) ? 'diverged' : 'completed'
 
 const mean = (v: readonly number[]): number => (v.length === 0 ? 0 : v.reduce((a, b) => a + b, 0) / v.length)
 
@@ -218,9 +224,11 @@ export function lofAlgorithm(x: TensorLike, options: LofAlgorithmOptions = {}): 
       const lof = s.neighbours.map((ix, i) => mean(ix.map((o) => (s.lrd[o] ?? 0) / (s.lrd[i] ?? 1))))
       return { ...s, stage: 3, lof }
     },
-    done: (s) => (s.stage >= 3 ? (divergedIfNotFinite(s.lof) ?? 'completed') : undefined),
+    done: (s) => (s.stage >= 3 ? verdictOf(s.lof) : undefined),
     reason: (_s, _t, status) =>
-      status === 'diverged' ? 'a factor is not finite' : 'neighbourhoods, densities and factors are computed',
+      status === 'diverged'
+        ? 'a factor is not a number, or none is finite'
+        : 'neighbourhoods, densities and factors are computed',
     observe: (s): ObservationOf<LofChannels> => ({
       metrics: { stage: s.stage, ...(s.stage >= 3 ? { maxFactor: maxOf(s.lof) } : {}) },
       tensors: {
@@ -664,11 +672,10 @@ export function cofAlgorithm(x: TensorLike, options: CofAlgorithmOptions = {}): 
       )
       return { ...s, stage: 3, cof }
     },
-    // A factor may be infinite (a row off a cluster of duplicates); lost numbers show in the chaining distances.
-    done: (s) => (s.stage >= 3 ? (divergedIfNotFinite(s.acDist) ?? 'completed') : undefined),
+    done: (s) => (s.stage >= 3 ? verdictOf(s.cof) : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged'
-        ? 'a chaining distance is not finite'
+        ? 'a factor is not a number, or none is finite'
         : 'neighbourhoods, chaining distances and factors are computed',
     observe: (s): ObservationOf<CofChannels> => ({
       metrics: { stage: s.stage, ...(s.stage >= 3 ? { maxFactor: maxOf(s.cof) } : {}) },
@@ -980,9 +987,9 @@ export function knnAlgorithm(x: TensorLike, options: KnnAlgorithmOptions = {}): 
       }
       return { ...s, stage: 2, scores: s.distances.map((d) => aggregateDistances(d, how)) }
     },
-    done: (s) => (s.stage >= 2 ? (divergedIfNotFinite(s.scores) ?? 'completed') : undefined),
+    done: (s) => (s.stage >= 2 ? verdictOf(s.scores) : undefined),
     reason: (_s, _t, status) =>
-      status === 'diverged' ? 'a score is not finite' : 'neighbourhoods and scores are computed',
+      status === 'diverged' ? 'a score is not a number, or none is finite' : 'neighbourhoods and scores are computed',
     observe: (s): ObservationOf<KnnChannels> => ({
       metrics: { stage: s.stage, ...(s.stage >= 2 ? { maxScore: maxOf(s.scores) } : {}) },
       tensors: s.stage >= 2 ? { scores: { role: 'state' as const, value: s.scores, shape: [m.n] } } : {},

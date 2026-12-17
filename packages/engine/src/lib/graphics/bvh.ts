@@ -195,13 +195,13 @@ export function buildBvh(shapes: readonly RayShape[], options: BvhOptions = {}):
         const part = order.slice(start, end)
         const left = part.filter((s) => binOf(s) < bestSplit)
         const right = part.filter((s) => binOf(s) >= bestSplit)
-        order.splice(start, n, ...left, ...right)
+        for (const [i, s] of [...left, ...right].entries()) order[start + i] = s
         mid = start + left.length
       }
     }
     if (mid <= start || mid >= end) {
       const part = order.slice(start, end).sort((a, b) => key(a) - key(b) || a - b)
-      order.splice(start, n, ...part)
+      for (const [i, s] of part.entries()) order[start + i] = s
       mid = start + Math.floor(n / 2)
     }
     const left = open(start, mid, depth + 1)

@@ -163,12 +163,14 @@ function assemble(segments: readonly [Point2, Point2][]): Point2[][] {
       if (tail.path === head.path) {
         head.path.push(to)
       } else if (tail.id > head.id) {
-        head.path.push(...tail.path)
+        for (const v of tail.path) head.path.push(v)
         contours.delete(tail.id)
         starts.set(key(head.path[0] as Point2), head)
         ends.set(key(head.path[head.path.length - 1] as Point2), head)
       } else {
-        tail.path.unshift(...head.path)
+        // The map of finished paths holds the array too, so it is given the joined one.
+        tail.path = head.path.concat(tail.path)
+        contours.set(tail.id, tail.path)
         starts.delete(key(head.path[0] as Point2))
         contours.delete(head.id)
         starts.set(key(tail.path[0] as Point2), tail)

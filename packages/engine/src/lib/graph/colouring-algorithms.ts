@@ -137,7 +137,7 @@ function undirectedView(g: Graph, nb: readonly Set<number>[]): Graph {
   const indptr = new Int32Array(g.n + 1)
   const indices: number[] = []
   for (let u = 0; u < g.n; u++) {
-    indices.push(...[...(nb[u] ?? [])].sort((p, q) => p - q))
+    for (const v of [...(nb[u] ?? [])].sort((p, q) => p - q)) indices.push(v)
     indptr[u + 1] = indices.length
   }
   const adj = {

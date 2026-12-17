@@ -34,8 +34,8 @@ Part of [learn](../learn.md).
 
 - estimator `aode`: Averaged one-dependence Bayesian classifier. `src/lib/learn/naive-bayes.ts:1275` `omai-engine/learn`
 - estimator `attributeClassifier`: Direct attribute prediction: zero-shot class scores from per-attribute classifiers. `src/lib/learn/zero-shot.ts:136` `omai-engine/learn`
-- estimator `bayesByBackpropClassifier`: Bayes by Backprop classification network: mean-field weights, categorical ELBO. `src/lib/learn/bayes-by-backprop.ts:519` `omai-engine/learn`
-- estimator `bayesByBackpropRegressor`: Bayes by Backprop regression network: mean-field weights, ELBO, local reparameterisation or flipout. `src/lib/learn/bayes-by-backprop.ts:505` `omai-engine/learn`
+- estimator `bayesByBackpropClassifier`: Bayes by Backprop classification network: mean-field weights, categorical ELBO. `src/lib/learn/bayes-by-backprop.ts:520` `omai-engine/learn`
+- estimator `bayesByBackpropRegressor`: Bayes by Backprop regression network: mean-field weights, ELBO, local reparameterisation or flipout. `src/lib/learn/bayes-by-backprop.ts:506` `omai-engine/learn`
 - estimator `binaryRelevance`: Multilabel: one classifier per label. `src/lib/learn/multilabel.ts:42` `omai-engine/learn`
 - estimator `calibratedClassifierCV`: Calibrate a classifier's probabilities by cross-validation. `src/lib/learn/calibration.ts:795` `omai-engine/learn`
 - estimator `classifierChain`: Multilabel: a chain of classifiers over the labels. `src/lib/learn/multilabel.ts:67` `omai-engine/learn`
@@ -85,8 +85,8 @@ Part of [learn](../learn.md).
 - estimator `radiusNeighboursRegressor`: Regress on the neighbours within a radius. `src/lib/learn/neighbours.ts:900` `omai-engine/learn`
 - estimator `rakel`: RAkEL: label powersets on random k-labelsets, voting per label. `src/lib/learn/multilabel-ensembles.ts:403` `omai-engine/learn`
 - estimator `regressorChain`: A chain of regressors over several targets. `src/lib/learn/multioutput.ts:490` `omai-engine/learn`
-- estimator `rfe`: Recursive feature elimination. `src/lib/learn/feature-selection-wrappers.ts:387` `omai-engine/learn`
-- estimator `rfecv`: Recursive feature elimination with the size chosen by cross-validation. `src/lib/learn/feature-selection-wrappers.ts:658` `omai-engine/learn`
+- estimator `rfe`: Recursive feature elimination. `src/lib/learn/feature-selection-wrappers.ts:398` `omai-engine/learn`
+- estimator `rfecv`: Recursive feature elimination with the size chosen by cross-validation. `src/lib/learn/feature-selection-wrappers.ts:672` `omai-engine/learn`
 - estimator `s3vm`: Transductive support vector machine. `src/lib/learn/semi-supervised.ts:2389` `omai-engine/learn`
 - estimator `selectByPValue`: Feature selection by p-values. `src/lib/learn/feature-selection.ts:450` `omai-engine/learn`
 - estimator `selectFromModel`: Keep the features a fitted model finds important. `src/lib/learn/feature-selection.ts:518` `omai-engine/learn`
@@ -94,8 +94,8 @@ Part of [learn](../learn.md).
 - estimator `selectPercentile`: Keep the top percentile of scored features. `src/lib/learn/feature-selection.ts:402` `omai-engine/learn`
 - estimator `selfTraining`: Semi-supervised self-training around a probabilistic classifier. `src/lib/learn/semi-supervised.ts:464` `omai-engine/learn`
 - estimator `sequenceModelTrainer`: Train a next-token or sequence-to-sequence model. `src/lib/learn/sequence-model.ts:148` `omai-engine/learn`
-- estimator `sequentialFeatureSelector`: Greedy forward or backward feature selection. `src/lib/learn/feature-selection-wrappers.ts:762` `omai-engine/learn`
-- estimator `stabilitySelection`: Feature selection stable across subsamples. `src/lib/learn/feature-selection-wrappers.ts:900` `omai-engine/learn`
+- estimator `sequentialFeatureSelector`: Greedy forward or backward feature selection. `src/lib/learn/feature-selection-wrappers.ts:776` `omai-engine/learn`
+- estimator `stabilitySelection`: Feature selection stable across subsamples. `src/lib/learn/feature-selection-wrappers.ts:914` `omai-engine/learn`
 - estimator `transformedTargetRegressor`: Regression on a transformed target. `src/lib/learn/compose.ts:996` `omai-engine/learn`
 - estimator `treeAugmentedNaiveBayes`: Naive Bayes with a tree of feature dependencies. `src/lib/learn/naive-bayes.ts:1032` `omai-engine/learn`
 - estimator `triTraining`: Semi-supervised tri-training. `src/lib/learn/semi-supervised.ts:1188` `omai-engine/learn`

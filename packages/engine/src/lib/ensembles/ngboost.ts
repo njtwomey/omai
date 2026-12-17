@@ -42,6 +42,7 @@ import {
   take,
   toFlat,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -264,6 +265,10 @@ export interface NgboostState {
   readonly scalings: readonly number[]
   /** The mean score on the training rows after each round. */
   readonly trainScore: readonly number[]
+  /** Set when the line search on all the rows found no scale that lowers the loss: the run is over. */
+  readonly stalled?: boolean
+  /** Minibatch rounds left out because no scale lowered the loss on their rows. */
+  readonly empty?: number
 }
 
 /** Parameters of a fitted NGBoost model. */
@@ -354,14 +359,11 @@ function ngboostChain(p: NgboostParams): Chain<RegressorAnswers, NgboostPredictC
     const final = step('parameters', () => finalParameters(p, x, staged()))
     const predicted = step('predicted', () => family.mean(parameterColumns(final(), k, final().length / k)))
     const parameters = step('parameter table', () => asTable(final(), k))
-    const stages = step(
-      'stage table',
-      () =>
-        stack(
-          staged().map((theta) => asTable(theta, k)),
-          1,
-        ) as Tensor<'float64'>,
-    )
+    const stages = step('stage table', () => {
+      const tables = staged().map((theta) => asTable(theta, k))
+      // A fit that kept no round has no stages: an empty table of the right shape.
+      return (tables.length === 0 ? zeros([final().length / k, 0, k]) : stack(tables, 1)) as Tensor<'float64'>
+    })
     return { answers: { predicted }, channels: { 'query/parameters': parameters, 'query/stages': stages } }
   }
 }
@@ -474,7 +476,9 @@ function ngboostAlgorithm(data: LearnData, h: NgboostHyper, name: string): Algor
         }
         rho /= 2
       }
-      if (!found) rho = 0
+      // A round that cannot lower the loss is not kept. On all the rows the next round would be the same again, so the
+      // run stops; another minibatch may still find a step.
+      if (!found) return batch >= n ? { ...s, stalled: true } : { ...s, empty: (s.empty ?? 0) + 1 }
       const scale = h.learningRate * rho
       const moves = outAll.map((out) => toFlat(out))
       const theta = Float64Array.from(s.theta)
@@ -486,15 +490,28 @@ function ngboostAlgorithm(data: LearnData, h: NgboostHyper, name: string): Algor
       write('boost/trainLoss', () => train)
       write('boost/scaling', () => rho)
       return {
+        ...s,
         theta,
         stages: [...s.stages, trees],
         scalings: [...s.scalings, rho],
         trainScore: [...s.trainScore, train],
       }
     },
-    done: (s) => divergedIfNotFinite(s.theta) ?? (s.stages.length >= h.nEstimators ? 'completed' : undefined),
-    reason: (_s, _t, status) =>
-      status === 'diverged' ? 'a parameter left the finite numbers' : `all ${h.nEstimators} rounds done`,
+    done: (s) => {
+      if (s.stalled === true) return divergedIfNotFinite(s.theta) ?? 'stopped'
+      return (
+        divergedIfNotFinite(s.theta) ?? (s.stages.length + (s.empty ?? 0) >= h.nEstimators ? 'completed' : undefined)
+      )
+    },
+    reason: (s, _t, status) => {
+      if (status === 'diverged') return 'a parameter left the finite numbers'
+      if (status === 'stopped')
+        return `the line search found no scale that lowers the loss: ${s.stages.length} of ${h.nEstimators} rounds kept`
+      const left = s.empty ?? 0
+      return left === 0
+        ? `all ${h.nEstimators} rounds done`
+        : `all ${h.nEstimators} rounds done, ${left} left out for want of a step that lowers the loss`
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as NgboostState,
   }
@@ -570,6 +587,8 @@ const ngboostDefaults = (o: NgboostOptions): NgboostHyper => ({
  * information for the log score: `diag(1/sigma^2, 2)` for the normal in (mu, log sigma)) to get the natural gradient,
  * fits one regression tree per parameter to it, chooses one scale for the round by halving from 1 until the loss falls
  * (stored in `scalings`) and moves each row's parameters against the trees' outputs, scaled by the learning rate.
+ * A round whose line search finds no scale that lowers the loss is not kept: on all the rows the run ends there
+ * (`stopped`, with fewer than `nEstimators` rounds), and with a minibatch the next round tries other rows.
  * `natural: false` boosts the ordinary gradient instead (which the natural one beats when the scale varies a lot);
  * `minibatchFrac` fits each round on a random fraction of the rows. `withObservables` switches on the fit channels
  * `boost/round`, `boost/trainLoss` (the mean score) and `boost/scaling`, and the predict channels `query/parameters`

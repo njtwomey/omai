@@ -33,6 +33,18 @@ describe('findReasonableStepSizeAlgorithm', () => {
     expect(run.state.stepSize).toBeLessThan(0.6)
   })
 
+  it('ends failed when the step size reaches the limit of the floating-point numbers', () => {
+    // A flat target accepts every step size, up to infinity; a NaN target accepts none, down to the smallest numbers.
+    for (const value of [0, Number.NaN]) {
+      const target = numericTarget(() => value, 1, { grad: () => [value] })
+      const f = (stepSize: number) => hmcKernel(target, { stepSize, numIntegrationSteps: 1 })
+      const alg = findReasonableStepSizeAlgorithm(f, f(1).init([0]), { key: key(1), maxIter: 2000 })
+      const run = runAlgorithm(alg, { maxSteps: 2000 })
+      expect(run.status).toBe('failed')
+      expect(alg.reason?.(run.state, run.steps, run.status)).toContain('limit of the floating-point numbers')
+    }
+  })
+
   it('serialises, resumes, and logs the size, acceptance and direction', () => {
     const alg = findReasonableStepSizeAlgorithm(kernelFor, kernelFor(1).init([0.05]), { key: key(0) })
     const whole = runAlgorithm(alg, { maxSteps: 100 })

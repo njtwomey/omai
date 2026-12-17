@@ -16,7 +16,7 @@ Monte Carlo, BlackJAX and ArviZ style: log-density targets, Metropolis, Barker, 
 - function `importanceSampling`: Importance sampling from a proposal: weighted draws, evidence and ESS. `src/lib/sampling/importance.ts:211` `omai-engine/sampling`
 - function `logEvidence`: Log normalising constant from importance weights, with standard error. `src/lib/sampling/importance.ts:163` `omai-engine/sampling`
 - function `mclmcKernel`: Microcanonical Langevin Monte Carlo kernel: isokinetic dynamics, no accept step. `src/lib/sampling/mclmc.ts:131` `omai-engine/sampling`
-- function `nestedSampler`: Nested sampling: log evidence with error bar and weighted posterior sample. `src/lib/sampling/nested.ts:499` `omai-engine/sampling`
+- function `nestedSampler`: Nested sampling: log evidence with error bar and weighted posterior sample. `src/lib/sampling/nested.ts:511` `omai-engine/sampling`
 - function `normaliseLogWeights`: Normalise log importance weights stably (a softmax). `src/lib/sampling/importance.ts:37` `omai-engine/sampling`
 - function `parallelTemperingKernel`: Parallel tempering (replica exchange) over any kernel, with swap statistics. `src/lib/sampling/tempering.ts:145` `omai-engine/sampling`
 - function `paretoKHat`: Pareto k-hat tail diagnostic of draws. `src/lib/sampling/importance.ts:447` `omai-engine/sampling`
@@ -35,7 +35,7 @@ Monte Carlo, BlackJAX and ArviZ style: log-density targets, Metropolis, Barker, 
 - algorithm `adaptiveRejectionAlgorithm`: Adaptive rejection sampling. `src/lib/sampling/rejection.ts:525` `omai-engine/sampling`
 - algorithm `aisAlgorithm`: Annealed importance sampling. `src/lib/sampling/smc.ts:736` `omai-engine/sampling`
 - algorithm `mclmcAdaptationAlgorithm`: MCLMC tuning. `src/lib/sampling/mclmc.ts:308` `omai-engine/sampling`
-- algorithm `nestedAlgorithm`: Nested sampling, one live-point replacement per step, with evidence and error. `src/lib/sampling/nested.ts:305` `omai-engine/sampling`
+- algorithm `nestedAlgorithm`: Nested sampling, one live-point replacement per step, with evidence and error. `src/lib/sampling/nested.ts:306` `omai-engine/sampling`
 - algorithm `randomWalkAdaptationAlgorithm`: Random-walk Metropolis warm-up. `src/lib/sampling/metropolis.ts:427` `omai-engine/sampling`
 - algorithm `ratioOfUniformsAlgorithm`: Ratio-of-uniforms sampling. `src/lib/sampling/rejection.ts:796` `omai-engine/sampling`
 - algorithm `rejectionAlgorithm`: Rejection sampling. `src/lib/sampling/rejection.ts:236` `omai-engine/sampling`
@@ -63,4 +63,4 @@ Hamiltonian Monte Carlo, BlackJAX and Stan style, part of `omai-engine/sampling`
 
 - algorithm `cheesAdaptationAlgorithm`: ChEES-HMC warm-up adaptation. `src/lib/sampling/hamiltonian/chees.ts:312` `omai-engine/sampling`
 - algorithm `findReasonableStepSizeAlgorithm`: Heuristic initial HMC step size. `src/lib/sampling/hamiltonian/adaptation.ts:208` `omai-engine/sampling`
-- algorithm `windowAdaptationAlgorithm`: Stan-style windowed warm-up. `src/lib/sampling/hamiltonian/adaptation.ts:588` `omai-engine/sampling`
+- algorithm `windowAdaptationAlgorithm`: Stan-style windowed warm-up. `src/lib/sampling/hamiltonian/adaptation.ts:592` `omai-engine/sampling`

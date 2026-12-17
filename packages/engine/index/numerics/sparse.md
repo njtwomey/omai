@@ -15,9 +15,9 @@ Part of [numerics](../numerics.md).
 
 - algorithm `arnoldiAlgorithm`: Arnoldi Krylov basis. `src/lib/numerics/sparse/eigen.ts:258` `omai-engine/numerics/sparse`
 - algorithm `bicgstabAlgorithm`: BiCGSTAB linear solver. `src/lib/numerics/sparse/iterative.ts:320` `omai-engine/numerics/sparse`
-- algorithm `gmresAlgorithm`: Restarted GMRES linear solver. `src/lib/numerics/sparse/iterative.ts:430` `omai-engine/numerics/sparse`
+- algorithm `gmresAlgorithm`: Restarted GMRES linear solver. `src/lib/numerics/sparse/iterative.ts:441` `omai-engine/numerics/sparse`
 - algorithm `lanczosAlgorithm`: Lanczos tridiagonalisation. `src/lib/numerics/sparse/lanczos-steps.ts:136` `omai-engine/numerics/sparse`
-- algorithm `minresAlgorithm`: MINRES linear solver. `src/lib/numerics/sparse/iterative.ts:596` `omai-engine/numerics/sparse`
+- algorithm `minresAlgorithm`: MINRES linear solver. `src/lib/numerics/sparse/iterative.ts:607` `omai-engine/numerics/sparse`
 - algorithm `multigridAlgorithm`: Multigrid cycles. `src/lib/numerics/sparse/multigrid.ts:432` `omai-engine/numerics/sparse`
 - algorithm `stationaryAlgorithm`: Jacobi, Gauss-Seidel and SOR iteration. `src/lib/numerics/sparse/stationary.ts:102` `omai-engine/numerics/sparse`
 - algorithm `svdsAlgorithm`: Largest singular triplets. `src/lib/numerics/sparse/eigen.ts:679` `omai-engine/numerics/sparse`

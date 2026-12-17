@@ -29,6 +29,7 @@ import {
   type Contract,
   defineContract,
   derived,
+  divergedIfNotFinite,
   Log,
   type ObservableMethod,
   observableMethod,
@@ -67,7 +68,8 @@ export const stateSpaceFilterKnobs: DictSpace = dict({
  * `posterior(state)` is the weighted filtering posterior of the state at the current step with the running evidence. The
  * evidence estimate is unbiased on the natural scale whichever proposal is chosen; the proposals differ in its variance
  * (the guided filter's is smallest when the observation is informative). The run ends `completed` after the last
- * observation, and the state serialises, so a run resumes and forks exactly.
+ * observation (`diverged` when no particle can explain one), as the posterior says too, with `stopped` for a posterior
+ * read before the end; the state serialises, so a run resumes and forks exactly.
  *
  * @param model - The particle model; `predict` makes the auxiliary proposal available and `guide` the guided one.
  * @param observations - `[T, ...]`.
@@ -107,7 +109,8 @@ export function stateSpaceFilterMethod(
     const n = s.logW.length
     return weightedPosterior({ x: primalOf(s.particles) }, s.logW, {
       engine: 'state-space-filter',
-      status: s.t >= T ? 'converged' : 'stopped',
+      // The filter's own verdict (its `done`), so that the posterior and the session say one thing.
+      status: divergedIfNotFinite(s.logEvidence, s.ess.at(-1) ?? 1) ?? (s.t >= T ? 'completed' : 'stopped'),
       logEvidence: { value: s.logEvidence, standardError: Number.NaN, method: 'particle filter' },
       diagnostics: {
         method: 'particle filter',

@@ -2,6 +2,7 @@
  * The setups of expectation propagation that are a switch between components, each written as the gate it is, with an explicit switch so that EP reports the probability of each branch and not only a blended belief: a switch between known and random values, the spike and slab prior (with the switch explicit or summed out), Minka's clutter problem with a switch per observation, a mixture of regressions, and an ordered pair, each with its learned twin where the unknowns are random and the data simulated. The exact answers are closed forms, quadratures or a Gibbs sampler (`validation/references`); EP's single Gaussian for a mixed quantity is drawn as what it is, the moment-matched projection of that mixture.
  */
 
+import { maxOf, minOf } from '../../../base/index.ts'
 import { foldIn, key, normal, uniform } from '../../../random/index.ts'
 import { dict, int, real } from '../../../space/index.ts'
 import { add, arange, div, full, less, mul, scatter, toFlat, type Value, where, zeros } from '../../../tensor/index.ts'
@@ -1097,8 +1098,8 @@ function mixtureFigure(
   names: Record<number, string>,
   groupFrom?: (m: Readonly<Record<string, number>>) => readonly number[],
 ): NonNullable<AtomProblem['figure']> {
-  const lo = Math.min(...y, ...truth.means.map((m, k) => m - 3 * (truth.sds[k] as number)))
-  const hi = Math.max(...y, ...truth.means.map((m, k) => m + 3 * (truth.sds[k] as number)))
+  const lo = Math.min(minOf(y), minOf(truth.means.map((m, k) => m - 3 * (truth.sds[k] as number))))
+  const hi = Math.max(maxOf(y), maxOf(truth.means.map((m, k) => m + 3 * (truth.sds[k] as number))))
   const xs = toFlat(add(div(mul(arange(160), hi - lo), 159), lo))
   const density = mixtureDensity(truth)
   const top = Math.max(...xs.map(density))

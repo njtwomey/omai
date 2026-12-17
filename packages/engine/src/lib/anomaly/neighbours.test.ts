@@ -191,6 +191,28 @@ describe('the connectivity-based outlier factor', () => {
     expect(r.status).toBe('completed')
   })
 
+  it('completes on a row so far off that its distances overflow, and diverges when all of them do', () => {
+    const near = [
+      [0, 0],
+      [0, 1],
+      [1, 0],
+      [1, 1],
+      [0.5, 0.5],
+    ]
+    const one = [...near, [1e200, 0]]
+    const all = near.map((r) => r.map((v) => v * 1e200))
+    for (const [rows, status] of [
+      [one, 'completed'],
+      [all, 'diverged'],
+    ] as const) {
+      expect(runAlgorithm(lofAlgorithm(rows, { nNeighbors: 3 }), { maxSteps: 3 }).status).toBe(status)
+      expect(runAlgorithm(cofAlgorithm(rows, { nNeighbors: 3 }), { maxSteps: 3 }).status).toBe(status)
+      expect(runAlgorithm(knnAlgorithm(rows, { nNeighbors: 3 }), { maxSteps: 2 }).status).toBe(status)
+    }
+    const { scores } = runAlgorithm(knnAlgorithm(one, { nNeighbors: 3 }), { maxSteps: 2 }).state
+    expect(scores.map(Number.isFinite)).toEqual([true, true, true, true, true, false])
+  })
+
   it('is a detector with the outlier verbs and an exposition', () => {
     const x = [
       [0, 0],

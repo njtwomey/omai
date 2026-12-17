@@ -60,8 +60,6 @@ describeAlgorithmChannels([
     () => pp.initialParamsAlgorithm(pp.potentialEnergy(unit, undefined), unit, undefined, { key: key(0) }),
     initialParamsChannels,
     5,
-    [],
-    ['init/tries', 'init/potential', 'init/valid'],
   ),
   algorithmRow(() => pp.abcSmcAlgorithm(mean(0.3), undefined, { numParticles: 30 }), abcSmcRunChannels, 4),
   algorithmRow(() => pp.emAlgorithm(groups(-2.1), undefined), emRunChannels, 30),

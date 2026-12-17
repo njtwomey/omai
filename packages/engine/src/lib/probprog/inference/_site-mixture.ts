@@ -200,7 +200,7 @@ export function siteMixturePosterior(spec: SiteMixture): Posterior {
         const d = distributionOf((spec.runs[run] as Readonly<Record<string, SiteRecord>>)[s] as SiteRecord)
         const drawn = d.sample(foldIn(key, 1 + si * 100003 + run), [positions.length])
         parts.push(reshape(drawn, [positions.length, size]))
-        positionsInOrder.push(...positions)
+        for (const v of positions) positionsInOrder.push(v)
       }
       out[s] =
         parts.length === 0

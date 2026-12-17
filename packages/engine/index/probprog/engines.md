@@ -8,7 +8,7 @@ Part of [probprog](../probprog.md).
 
 - function `mcmc`: Run MCMC on a program and return a posterior. `src/lib/probprog/engines/nuts.ts:567` `omai-engine/probprog`
 
-- algorithm `abcSmcAlgorithm`: ABC sequential Monte Carlo. `src/lib/probprog/engines/abc.ts:352` `omai-engine/probprog`
+- algorithm `abcSmcAlgorithm`: ABC sequential Monte Carlo. `src/lib/probprog/engines/abc.ts:354` `omai-engine/probprog`
 - algorithm `emAlgorithm`: Expectation maximisation for probabilistic programs. `src/lib/probprog/engines/em.ts:636` `omai-engine/probprog`
 - algorithm `gibbsAlgorithm`: Gibbs sampling on a probabilistic program. `src/lib/probprog/engines/gibbs.ts:460` `omai-engine/probprog`
 - algorithm `inferDiscreteAlgorithm`: Recover enumerated discrete sites. `src/lib/probprog/engines/nuts.ts:155` `omai-engine/probprog`

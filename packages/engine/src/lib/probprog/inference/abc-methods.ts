@@ -135,7 +135,11 @@ export function abcSmcMethod(
 ): ObservableMethod<InferenceMethod<AbcSmcRunState, Config, AbcSmcPath, ModelAnalysis>, AbcSmcChannels> {
   const program = programOf(model)
   const posterior = (state: AbcSmcRunState): Posterior =>
-    abcSmcPosterior(state.draws, state.smc, state.smc.generation === 0 ? 'stopped' : 'completed')
+    abcSmcPosterior(
+      state.draws,
+      state.smc,
+      state.smc.generation === 0 || state.smc.capped === true ? 'stopped' : 'completed',
+    )
   const check = checkOf(abcEngine(), (a) => {
     if (a.latent.length === 0) return no('no latent nodes', ['latent nodes'])
     if (a.observed.length === 0)

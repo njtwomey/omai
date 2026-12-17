@@ -12,7 +12,7 @@
  * neighbourhood where the residual is largest.
  */
 
-import { type Json, OmaiError } from '../../../base/index.ts'
+import { type Json, maxOf, OmaiError } from '../../../base/index.ts'
 import { compose, normal } from '../../../dists/index.ts'
 import { adam, type GradientTransformation } from '../../../optim/index.ts'
 import { foldIn, type Key, uniform } from '../../../random/index.ts'
@@ -234,7 +234,7 @@ export function boostedAlgorithm(
     const logP = stack(toFlat(arange(points.shape[0] ?? 0)).map((j) => primalOf(density.fn(take(points, j)))))
     // The residual log p - log q is largest far out in the tails, where q falls faster than p; among the candidates that are
     // plausible under p (within 4 + D nats of the best) the one with the largest residual is the least covered.
-    const best = Math.max(...toFlat(primalOf(where(isfinite(logP), logP, Number.NEGATIVE_INFINITY))))
+    const best = maxOf(toFlat(primalOf(where(isfinite(logP), logP, Number.NEGATIVE_INFINITY))))
     const plausible = logicalAnd(isfinite(logP), greaterEqual(logP, best - (4 + D)))
     if (!Number.isFinite(best))
       throw new OmaiError('value', 'boostedAlgorithm: no candidate start has a finite density')

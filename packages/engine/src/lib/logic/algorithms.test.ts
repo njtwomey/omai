@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { key, uniformStream } from '../random/index.ts'
-import { policies, recorder, runAlgorithm } from '../trace/index.ts'
+import {
+  channels,
+  observablePolicy,
+  policies,
+  recorder,
+  runAlgorithm,
+  type TraceSchema,
+  validateAgainstSchema,
+} from '../trace/index.ts'
 import { coverMethods, sampleSatSchemes, unificationVariants, versionSpaceLearners } from './algorithm-options.ts'
 import {
   candidateElimination,
@@ -150,6 +158,16 @@ describe('version-space learners', () => {
       start: { state: viaJson(alg.serialise?.(part) ?? null), step: 1, serialised: true },
     })
     expect(rest.state).toEqual(run.state)
+  })
+
+  it('findSAlgorithm declares what it writes, and no general boundary', () => {
+    const alg = findSAlgorithm(examples)
+    expect(Object.keys(alg.schema?.metrics ?? {})).toEqual(['vs/specific'])
+    expect(Object.keys(alg.schema?.messages ?? {})).toEqual(['vs/example'])
+    const rec = recorder()
+    runAlgorithm(alg, { maxSteps: 10, tracer: rec, policy: observablePolicy })
+    const listed = rec.events.flatMap((e) => (e.type === 'run' ? [e.channels] : []))[0]
+    expect(validateAgainstSchema(rec.events, channels(listed as Partial<TraceSchema>))).toEqual([])
   })
 
   it('candidate elimination serialises, resumes and logs typed boundaries', () => {

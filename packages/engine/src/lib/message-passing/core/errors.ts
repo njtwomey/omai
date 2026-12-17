@@ -20,11 +20,14 @@ import { OmaiError } from '../../base/index.ts'
 export class ImproperMessageError extends OmaiError {
   /** Whether no iteration can repair it: the factor itself is not a number. */
   readonly lost: boolean
+  /** Whether the factor was minus infinity at every point asked about: it has no mass, whatever it is shown. */
+  readonly empty: boolean
 
-  constructor(message: string, lost = false) {
+  constructor(message: string, lost = false, empty = false) {
     super('value', message)
     this.name = 'ImproperMessageError'
     this.lost = lost
+    this.empty = empty
   }
 }
 

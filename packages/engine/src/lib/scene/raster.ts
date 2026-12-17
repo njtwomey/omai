@@ -345,7 +345,7 @@ function stroke(
   const tip =
     head && !isClosed ? arrowHead(lines[lines.length - 1] ?? [], (3 * (style.strokeWidth ?? 1) + 4) * k) : undefined
   if (tip !== undefined) pieces.push(tip)
-  for (const l of lines) pieces.push(...strokePieces(l, isClosed, width))
+  for (const l of lines) for (const v of strokePieces(l, isClosed, width)) pieces.push(v)
   const mask = maskFor(draw.canvas, pieces, 1)
   if (mask === undefined) return
   for (const piece of pieces) scan(mask, [piece])

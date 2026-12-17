@@ -8,7 +8,7 @@
  * The m-of-n splits of the original are not built: every split is a binary threshold test.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { maxOf, minOf, OmaiError } from '../base/index.ts'
 import { keyFor, runOptionsFor } from '../learn/_shared.ts'
 import type { FitOptions } from '../learn/estimator.ts'
 import { encodeLabels, type MatrixView, matrixView } from '../learn/validation.ts'
@@ -287,8 +287,8 @@ export function trepanAlgorithm(
     kind,
     marginals: columns.map((c) => gaussianKde(c)),
     ...(kind === 'joint' ? { joint: gaussianKde(x) } : {}),
-    low: Array.from({ length: d }, (_, j) => Math.min(...toFlat(columns[j] as Tensor))),
-    high: Array.from({ length: d }, (_, j) => Math.max(...toFlat(columns[j] as Tensor))),
+    low: Array.from({ length: d }, (_, j) => minOf(toFlat(columns[j] as Tensor))),
+    high: Array.from({ length: d }, (_, j) => maxOf(toFlat(columns[j] as Tensor))),
   }
   const z = item(ndtri(1 - delta))
   const key = keyFor(options, who)
