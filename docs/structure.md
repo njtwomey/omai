@@ -3826,7 +3826,7 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
   bootstrap intervals, learning-curve aggregation, `episodeCurve` (the mean return per bin of environment steps on a grid
   shared by runs; an empty bin repeats the one before it or is `NaN`).
 - `training.ts`: `trainAgent` (episodes or steps as a traced algorithm, checkpoints with doubling spacing, greedy
-  evaluation; `observed` for an observable agent), `replayEpisode` (rebuild any episode, including its rendered frames, from the nearest checkpoint),
+  evaluation; `observed` for an observable agent, and with `observables` the observation and action of every step), `replayEpisode` (rebuild any episode, including its rendered frames, from the nearest checkpoint),
   `recentEpisodes` (the last few returns and lengths of a state at a cost independent of the run length).
 - `constrained.ts`: constrained MDPs with expected-cost budgets: `solveConstrainedMdp` (the exact optimum by linear programming over discounted state-action
   occupancy measures, with the optimal multiplier of every cost limit), `lagrangeStep` (a multiplier update with proportional, integral and derivative
@@ -5535,7 +5535,7 @@ resumed at trial t draws exactly what an uninterrupted run would.
   `tpeProposal`, the sampler's proposal opened up (the split, each group's densities, candidates and scores).
 - `tpe-loop.ts`: `tpeAlgorithm`, TPE minimisation as an `Algorithm` with Optuna's defaults whose states hold the
   observations, the good group and its threshold, the good and bad densities and their ratio along each parameter, the
-  candidates with their scores and the next configuration.
+  candidates with their scores and the next configuration; the configuration tried at each step goes on the tape.
 - `simulation.ts`: `simulateSchedule`, successive halving, Hyperband and ASHA run over learning curves (a table or a
   function) by one or several workers in simulated time, one finished evaluation per step, recording every evaluation
   (configuration, bracket, rung, budget, loss, worker, start, end), the promotions and the incumbent. BOHB and
@@ -5556,7 +5556,8 @@ resumed at trial t draws exactly what an uninterrupted run would.
   refined by L-BFGS-B; batches filled by the kriging believer, constant liars or independent Thompson draws, with the
   fantasies and the acquisition before each pick in the state; Thompson draws of one surrogate share one factor of its
   covariance. The default grid fits the acquisition's limit (the largest side within it, scrambled Sobol' points where
-  not even 3 a side fit). Constraints and forest surrogates are not there yet.
+  not even 3 a side fit). The points tried at each step go on the tape. Constraints and forest surrogates are not there
+  yet.
 - `pruners.ts`: median, percentile, threshold, patient, successive-halving (ASHA) and Hyperband pruners, and the no-op
   pruner, decision for decision as Optuna's.
 - `schedules.ts`: multi-fidelity schedules as data (successive halving, Hyperband brackets, ASHA rungs),

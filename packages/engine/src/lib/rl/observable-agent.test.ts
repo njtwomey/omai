@@ -61,6 +61,10 @@ function paid(counts = { decide: 0, values: 0, report: 0 }) {
 
 const cart = () => make(cartPole)
 
+// The agent takes the action it values more.
+const replayedActions = (values: readonly Parameters<typeof toFlat>[0][]): number[] =>
+  values.map((v) => argmaxOf(toFlat(v)))
+
 describe('an observable agent with nothing switched on', () => {
   it('lists its channels by side', () => {
     const agent = paid()
@@ -109,6 +113,13 @@ describe('an observable agent with channels switched on', () => {
     ])
     // The same series from the caller's tape.
     expect(toFlat(on.observed(tape.run())['learn/steps'].values)).toEqual([1, 2, 3, 4])
+  })
+
+  it("records the transition beside the agent's channels, at the same steps", () => {
+    const out = trainAgent(cart(), on, { maxSteps: 4, seed: 0, observables: { 'rl/action': true } })
+    expect(Object.keys(out.observed).sort()).toEqual(['act/values', 'learn/steps', 'rl/action'])
+    expect(toFlat(out.observed['rl/action'].steps)).toEqual(toFlat(out.observed['learn/steps'].steps))
+    expect(out.observed['rl/action'].values).toEqual(replayedActions(out.observed['act/values'].values))
   })
 
   it('changes no action, reward or state', () => {

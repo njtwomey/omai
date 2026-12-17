@@ -230,6 +230,7 @@ export interface BayesianOptimisationChannels {
   readonly sd: TensorSteps<'float64'>
   readonly acquisition: TensorSteps<'float64'>
   readonly beta: RealSteps
+  readonly point: TensorSteps<'float64'>
 }
 
 /**
@@ -238,7 +239,7 @@ export interface BayesianOptimisationChannels {
  * @example
  * ```ts
  * import { bayesianOptimisationChannels } from 'omai-engine/tune'
- * Object.keys(bayesianOptimisationChannels).length // => 7
+ * Object.keys(bayesianOptimisationChannels).length // => 8
  * ```
  */
 export const bayesianOptimisationChannels: ChannelTable<BayesianOptimisationChannels> = {
@@ -249,6 +250,11 @@ export const bayesianOptimisationChannels: ChannelTable<BayesianOptimisationChan
   sd: stepChannels.float64('the posterior standard deviation on the grid', 'grid'),
   acquisition: stepChannels.float64('the acquisition on the grid', 'grid'),
   beta: stepChannels.real('the confidence parameter of the last proposal (lower confidence bound)'),
+  point: stepChannels.float64(
+    'the points tried at this step, one in each row (the initial design at step 0)',
+    'points',
+    'dimensions',
+  ),
 }
 
 /**
@@ -610,6 +616,7 @@ export function bayesianOptimisationAlgorithm(
           description: bayesianOptimisationChannels.acquisition.description,
           shape: [grid.length],
         },
+        point: { role: 'state', description: bayesianOptimisationChannels.point.description, shape: ['points', d] },
       },
     }),
     init: (key) => {
@@ -634,6 +641,8 @@ export function bayesianOptimisationAlgorithm(
         mean: { role: 'state', value: s.mean },
         sd: { role: 'state', value: s.sd },
         acquisition: { role: 'state', value: s.acquisition },
+        // Every step after the first adds a batch of q points to those seen.
+        point: { role: 'state', value: asTensor((s.t === 0 ? s.x : s.x.slice(-q)) as number[][]) },
       },
     }),
     serialise: (s) => stateToJson(s),
