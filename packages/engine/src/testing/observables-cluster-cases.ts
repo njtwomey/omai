@@ -12,7 +12,9 @@ import {
   add,
   arange,
   cos,
+  div,
   equal,
+  floor,
   mod,
   mul,
   reshape,
@@ -43,6 +45,9 @@ const checker = add(
 const blocks = { x: checker }
 const positive = toRows(toFlat(add(mod(arange(12), 5), 1)), 4, 3)
 
+// Mixed rows for k-prototypes (two numbers and a level) and rows of levels for k-modes.
+const mixed = stack([add(mul(blob, 6), mul(sin(mul(i, 5)), 0.6)), add(mul(blob, 4), mul(cos(mul(i, 3)), 0.6)), blob], 1)
+const levels = stack([blob, mod(add(blob, floor(div(i, 9))), 3), mod(i, 2)], 1)
 // The failure fixtures: the same points scaled by 1e200, so that every squared distance overflows to infinity.
 const hugeBlobs = mul(blobs, 1e200)
 const hugeStart = toRows(toFlat(take(hugeBlobs, tensor([0, 3, 6]), 0)), 3, 2)
@@ -77,6 +82,14 @@ export const cases: readonly ObservableCase[] = [
     skip: { 'R3.stop': fixedSamples },
     failure: failureFixture(() => C.claraAlgorithm(hugeBlobs, { nClusters: 3, sampleSize: 6 })),
   }),
+  solverCase(
+    'kPrototypesAlgorithm',
+    () => C.kPrototypesAlgorithm(mixed, { nClusters: 3, categorical: [2], init: [0, 3, 6] }),
+    {
+      steps: 20,
+      failure: failureFixture(() => C.kPrototypesAlgorithm(hugeBlobs, { nClusters: 3, gamma: 1, init: [0, 3, 6] })),
+    },
+  ),
   solverCase('agglomerativeAlgorithm', () => C.agglomerativeAlgorithm(blobs, { linkage: 'single' }), {
     steps: 20,
     skip: { R3: greedyHierarchy },
@@ -124,6 +137,26 @@ export const cases: readonly ObservableCase[] = [
     steps: 30,
     failure: failureFixture(() => C.fuzzyCMeansAlgorithm(hugeBlobs, hugeStart)),
   }),
+  estimatorCase(
+    'kPrototypes',
+    () => C.kPrototypes.with({ nClusters: 3, categorical: [2], init: [0, 3, 6] }),
+    {
+      x: mixed,
+    },
+    {
+      steps: 20,
+      failure: failureFixture(() => C.kPrototypesAlgorithm(hugeBlobs, { nClusters: 3, gamma: 1, init: [0, 3, 6] })),
+    },
+  ),
+  estimatorCase(
+    'kModes',
+    () => C.kModes.with({ nClusters: 3, init: [0, 3, 6] }),
+    { x: levels },
+    {
+      steps: 20,
+      skip: { R7: 'a mismatch count cannot overflow, so there is no run that fails' },
+    },
+  ),
   estimatorCase('kMedoids', () => C.kMedoids.with({ nClusters: 3 }), points, {
     steps: 20,
     failure: failureFixture(() => C.pamAlgorithm(hugeBlobs, { nClusters: 3 })),
