@@ -193,11 +193,8 @@ export function slicAlgorithm(x: TensorLike, options: SlicOptions = {}): Algorit
       })
       return { centres, labels, moved }
     },
-    done: (s) => {
-      // The centres start with no movement to speak of; after an update the image is known to be finite or not.
-      if (lost && s.moved !== Number.POSITIVE_INFINITY) return 'diverged'
-      return s.moved < 1e-3 ? 'converged' : undefined
-    },
+    // Judged at the end: a pixel that is not finite is nearest to no centre, and the others still make superpixels.
+    done: (s) => (s.moved < 1e-3 ? (lost ? 'diverged' : 'converged') : undefined),
     reason: (s, _t, status) => {
       if (status === 'diverged') return 'a pixel of the image is not finite'
       return status === 'converged' ? toleranceStop('the centres stopped moving', s.moved, 1e-3) : undefined

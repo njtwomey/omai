@@ -15,7 +15,7 @@ import { houghLineAlgorithm, houghLinePeaks, houghPeaksAlgorithm } from './edges
 import { enclosingCircleOf, minEnclosingCircle, minEnclosingCircleAlgorithm } from './fitting.ts'
 import { geomContract, greedyContract } from './greedy-contract.ts'
 import { seamCarve, seamCarveAlgorithm, seamCarveImage, seamContract } from './seams.ts'
-import { regionGrowing, regionGrowingAlgorithm, regionLabels } from './segmentation.ts'
+import { regionGrowing, regionGrowingAlgorithm, regionLabels, slicAlgorithm } from './segmentation.ts'
 import { camShift, camShiftAlgorithm, meanShift, meanShiftAlgorithm, trackContract } from './tracking.ts'
 
 const viaJson = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
@@ -59,6 +59,25 @@ describe('infinite values that mean something', () => {
     expect(run.status).toBe('completed')
     expect(run.state.peaks).toHaveLength(2)
   })
+})
+
+describe('slicAlgorithm with a pixel that is not finite', () => {
+  const clean = Array.from({ length: 12 }, (_, i) =>
+    Array.from({ length: 12 }, (_, j) => (j < 6 ? 0.1 : 0.9) + ((i * 5 + j * 3) % 7) / 100),
+  )
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    'leaves the pixel of %s out, runs until the centres settle and then ends diverged',
+    (bad) => {
+      const img = clean.map((row) => [...row])
+      ;(img[5] as number[])[4] = bad
+      const run = runAlgorithm(slicAlgorithm(img, { nSegments: 4 }), { maxSteps: 20 })
+      expect([run.status, run.steps, run.state.moved]).toEqual(['diverged', 3, 0])
+      const whole = runAlgorithm(slicAlgorithm(clean, { nSegments: 4 }), { maxSteps: 20 }).state.labels
+      // Every other pixel goes where it goes in the clean image.
+      expect(Array.from(run.state.labels)).toEqual(Array.from(whole, (l, i) => (i === 5 * 12 + 4 ? -1 : l)))
+    },
+  )
 })
 
 describe('seamCarveAlgorithm', () => {
