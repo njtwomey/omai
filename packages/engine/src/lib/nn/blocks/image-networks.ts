@@ -651,6 +651,11 @@ const doubling = (first: number, stages: number): number[] => toFlat(mul(pow(2, 
  * builder for a configuration, which takes the image shape, the number of classes and a key. The knobs are depth and
  * width; the builders themselves (`leNet`, `vgg`, ...) take every option.
  *
+ * What the builders' defaults reach on the digits (every fifth row held out, Adam over minibatches of 64, one thread,
+ * means over three to five seeds): LeNet with ReLU and max pooling 0.95 in 8 epochs (2 s), VGG 0.98 in 4 (6 s), ResNet
+ * 0.97 in 6 (11 s), the vision transformer 0.95 in 10 (15 s), gMLP 0.96 in 12 (8 s). PyTorch's copies of the same
+ * networks reach 0.96, 0.98, 0.98, 0.92 and 0.96.
+ *
  * @concept architectures
  * @index table Image classifiers by name (LeNet, VGG, ResNet, ViT, gMLP) with knobs.
  * @example

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { xy } from '../../data/index.ts'
 import { digits } from '../../datasets/index.ts'
-import { crossEntropy } from '../../losses/index.ts'
+import { binaryCrossEntropyWithLogits, crossEntropy } from '../../losses/index.ts'
 import { adam } from '../../optim/index.ts'
-import { key } from '../../random/index.ts'
-import { argmax, div, reshape, type Tensor, take, toFlat, zeros } from '../../tensor/index.ts'
+import { key, normal } from '../../random/index.ts'
+import { add, argmax, cast, div, greater, mul, reshape, type Tensor, take, toFlat, zeros } from '../../tensor/index.ts'
 import { layerTable } from '../describe.ts'
 import type { Module } from '../module/module.ts'
 import { layerActivations } from '../named-layers.ts'
@@ -89,5 +89,39 @@ describe('image networks by name', () => {
     })
     expect(result.status).toBe('completed')
     expect(accuracy(net, test, labels)).toBeGreaterThan(0.93)
+  })
+
+  // Strokes out of noisy digits: the mask is where the clean digit is above 0.4, the input is the digit plus noise of
+  // standard deviation 0.3. PyTorch's U-Net of the same widths and settings (6489 weights, 3 epochs) reaches an
+  // intersection over union of 0.788 to 0.797 over three seeds; this library's 0.790 to 0.802. Thresholding the noisy
+  // input, at the best of four levels, reaches 0.68.
+  it('trains a U-Net to pick the strokes out of noisy digits', () => {
+    const d = digits()
+    const n = d.x.shape[0] ?? 0
+    const clean = reshape(div(d.x, 16), [n, 1, 8, 8]) as Tensor
+    const mask = cast(greater(clean, 0.4), 'float64') as Tensor
+    const noisy = add(clean, mul(normal(key(5), [n, 1, 8, 8]), 0.3)) as Tensor
+    const rows = toFlat(d.y as Tensor).map((_, i) => i)
+    const rest = rows.filter((i) => i % 5 !== 0)
+    const held = rows.filter((i) => i % 5 === 0)
+    const net = uNet({ widths: [8, 16], key: key(0) })
+    fit(net, xy(take(noisy, rest, 0), take(mask, rest, 0)), {
+      loss: (p, t) => binaryCrossEntropyWithLogits(p, t),
+      optimizer: adam({ learningRate: 0.01 }),
+      epochs: 3,
+      batchSize: 64,
+      key: key(1),
+    })
+    const predicted = toFlat(net.eval().forward(take(noisy, held, 0)) as Tensor)
+    const truth = toFlat(take(mask, held, 0) as Tensor)
+    let both = 0
+    let either = 0
+    for (const [i, logit] of predicted.entries()) {
+      const p = logit > 0
+      const t = truth[i] === 1
+      if (p && t) both++
+      if (p || t) either++
+    }
+    expect(both / either).toBeGreaterThan(0.77)
   })
 })
