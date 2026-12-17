@@ -33,10 +33,15 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { gradientNormMetric, gradientStep, observationSize, rowsTensor, type Spaces, vectorTensor } from './_common.ts'
@@ -90,6 +95,34 @@ export interface DaggerState<A> {
   readonly episodeReturn: number
 }
 
+/** What {@link daggerAlgorithm} writes. */
+export interface DaggerChannels {
+  readonly loss: RealSteps
+  readonly gradientNorm: RealSteps
+  readonly agreement: RealSteps
+  readonly beta: RealSteps
+  readonly datasetSize: RealSteps
+  readonly episodeReturn: RealSteps
+}
+
+/**
+ * The channels of {@link daggerAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { daggerChannels } from 'omai-engine/agents'
+ * Object.keys(daggerChannels).length // => 6
+ * ```
+ */
+export const daggerChannels: ChannelTable<DaggerChannels> = {
+  loss: stepChannels.real('training loss on the aggregated dataset', 'lower'),
+  gradientNorm: stepChannels.real('global norm of the gradient of the last minibatch', 'lower'),
+  agreement: stepChannels.real('agreement of the learner with the expert on the dataset', 'higher'),
+  beta: stepChannels.real('probability of following the expert in the next iteration'),
+  datasetSize: stepChannels.real('labelled observations aggregated so far'),
+  episodeReturn: stepChannels.real('mean return of the episodes collected in the last iteration'),
+}
+
 /**
  * DAgger (Ross, Gordon and Bagnell 2011) as an {@link Algorithm}: each iteration rolls out the mixture policy that
  * follows the expert with probability `beta_i` and the learner otherwise (per step), labels every visited observation
@@ -117,7 +150,7 @@ export function daggerAlgorithm<S, A extends PolicyAction>(
   env: Env<S, readonly number[], A>,
   expert: Policy<readonly number[], A>,
   options: DaggerOptions = {},
-): Algorithm<DaggerState<A>> {
+): Algorithm<DaggerState<A>, keyof DaggerChannels> {
   const net = learner(env, options)
   const opt = adam({ learningRate: options.learningRate ?? 1e-2 })
   const beta = options.beta ?? ((i: number) => 0.5 ** i)
@@ -130,12 +163,12 @@ export function daggerAlgorithm<S, A extends PolicyAction>(
     config: { episodesPerIteration: episodes, epochs, batchSize, hidden: [...(options.hidden ?? [32])] } as Json,
     schema: channels({
       metrics: {
-        loss: { description: 'training loss on the aggregated dataset', direction: 'lower', quantity: 'objective' },
+        loss: { description: daggerChannels.loss.description, direction: 'lower', quantity: 'objective' },
         gradientNorm: gradientNormMetric,
-        agreement: { description: 'agreement of the learner with the expert on the dataset', direction: 'higher' },
-        beta: { description: 'probability of following the expert in the next iteration' },
-        datasetSize: { description: 'labelled observations aggregated so far' },
-        episodeReturn: { description: 'mean return of the episodes collected in the last iteration' },
+        agreement: { description: daggerChannels.agreement.description, direction: 'higher' },
+        beta: { description: daggerChannels.beta.description },
+        datasetSize: { description: daggerChannels.datasetSize.description },
+        episodeReturn: { description: daggerChannels.episodeReturn.description },
       },
     }),
     init: () => ({
@@ -209,7 +242,7 @@ export function daggerAlgorithm<S, A extends PolicyAction>(
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss, its gradient norm or a return is not finite' : undefined,
     // Before the first iteration nothing has been collected or trained.
-    observe: (s) => ({
+    observe: (s): ObservationOf<DaggerChannels> => ({
       metrics:
         s.iteration === 0
           ? { beta: s.beta, datasetSize: s.dataset.length }
@@ -675,6 +708,28 @@ export interface MaxEntIrlState {
   readonly gradientNorm: number
 }
 
+/** What {@link maxEntIrlAlgorithm} writes. */
+export interface MaxEntIrlChannels {
+  readonly gradientNorm: RealSteps
+  readonly reward: TensorSteps<'float64'>
+  readonly svf: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link maxEntIrlAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { maxEntIrlChannels } from 'omai-engine/agents'
+ * Object.keys(maxEntIrlChannels) // => ['gradientNorm', 'reward', 'svf']
+ * ```
+ */
+export const maxEntIrlChannels: ChannelTable<MaxEntIrlChannels> = {
+  gradientNorm: stepChannels.real('norm of the feature-expectation gap', 'lower'),
+  reward: stepChannels.float64('the recovered reward per state', 'states'),
+  svf: stepChannels.float64('expected state visitation frequencies', 'states'),
+}
+
 /**
  * Maximum-entropy inverse reinforcement learning (Ziebart, Maas, Bagnell and Dey 2008) for tabular MDPs with a model,
  * as an {@link Algorithm}: the reward is linear in state features, `r(s) = phi(s) . theta`; each step solves the
@@ -701,7 +756,7 @@ export function maxEntIrlAlgorithm(
   mdp: TabularMdp,
   demonstrations: readonly (readonly number[])[],
   options: MaxEntIrlOptions = {},
-): Algorithm<MaxEntIrlState> {
+): Algorithm<MaxEntIrlState, keyof MaxEntIrlChannels> {
   const nS = mdp.nStates
   const features =
     options.features ?? Array.from({ length: nS }, (_, s) => Array.from({ length: nS }, (_, j) => (s === j ? 1 : 0)))
@@ -734,14 +789,14 @@ export function maxEntIrlAlgorithm(
     schema: channels({
       metrics: {
         gradientNorm: {
-          description: 'norm of the feature-expectation gap',
+          description: maxEntIrlChannels.gradientNorm.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
       },
       tensors: {
-        reward: { role: 'state', description: 'the recovered reward per state', shape: [nS] },
-        svf: { role: 'state', description: 'expected state visitation frequencies', shape: [nS] },
+        reward: { role: 'state', description: maxEntIrlChannels.reward.description, shape: [nS] },
+        svf: { role: 'state', description: maxEntIrlChannels.svf.description, shape: [nS] },
       },
     }),
     init: () => {
@@ -761,7 +816,7 @@ export function maxEntIrlAlgorithm(
       status === 'converged'
         ? toleranceStop('the feature-expectation gap fell below the tolerance', s.gradientNorm, tol)
         : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<MaxEntIrlChannels> => ({
       metrics: { gradientNorm: s.gradientNorm },
       tensors: { reward: { role: 'state', value: s.reward }, svf: { role: 'state', value: s.svf } },
     }),

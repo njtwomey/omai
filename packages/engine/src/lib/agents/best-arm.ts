@@ -13,17 +13,25 @@ import { foldIn, type Key } from '../random/index.ts'
 import { type Env, isBandit } from '../rl/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   divergedIfNotFinite,
   event,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
+  type Stepped,
   scalar,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   type TraceSchema,
   type TraceTarget,
   tensor,
+  valueTypes,
   withContract,
 } from '../trace/index.ts'
 
@@ -251,6 +259,56 @@ export interface SuccessiveEliminationOptions extends BestArmOptions {
   readonly maxPulls?: number
 }
 
+/** One record of the `stop/decision` channel. */
+export type ArmStop = { readonly arm: number; readonly pulls: number }
+
+/** One record of the `arm/eliminated` channel. */
+export type EliminatedArm = { readonly arm: number; readonly pulls: number; readonly mean: number }
+
+/** What {@link successiveEliminationAlgorithm} writes. */
+export interface SuccessiveEliminationChannels {
+  readonly 'pull/arm': CountSteps
+  readonly 'pull/reward': RealSteps
+  readonly 'arms/active': CountSteps
+  readonly 'stop/statistic': RealSteps
+  readonly 'stop/threshold': RealSteps
+  readonly 'arms/estimates': TensorSteps<'float64'>
+  readonly 'arms/counts': TensorSteps<'int32'>
+  readonly 'arms/lower': TensorSteps<'float64'>
+  readonly 'arms/upper': TensorSteps<'float64'>
+  readonly 'stop/decision': Stepped<readonly ArmStop[]>
+  readonly 'arm/eliminated': Stepped<readonly EliminatedArm[]>
+}
+
+/**
+ * The channels of {@link successiveEliminationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { successiveEliminationChannels } from 'omai-engine/agents'
+ * Object.keys(successiveEliminationChannels).length // => 11
+ * ```
+ */
+export const successiveEliminationChannels: ChannelTable<SuccessiveEliminationChannels> = {
+  'pull/arm': stepChannels.integer(bestArmContract['pull/arm'].description),
+  'pull/reward': stepChannels.real(bestArmContract['pull/reward'].description),
+  'arms/active': stepChannels.integer(bestArmContract['arms/active'].description),
+  'stop/statistic': stepChannels.real(bestArmContract['stop/statistic'].description),
+  'stop/threshold': stepChannels.real(bestArmContract['stop/threshold'].description),
+  'arms/estimates': stepChannels.float64(bestArmContract['arms/estimates'].description, 'arms'),
+  'arms/counts': stepChannels.int32(bestArmContract['arms/counts'].description, 'arms'),
+  'arms/lower': stepChannels.float64(bestArmContract['arms/lower'].description, 'arms'),
+  'arms/upper': stepChannels.float64(bestArmContract['arms/upper'].description, 'arms'),
+  'stop/decision': stepChannel(
+    bestArmContract['stop/decision'].description,
+    valueTypes.record({ arm: valueTypes.integer(), pulls: valueTypes.integer() }),
+  ),
+  'arm/eliminated': stepChannel(
+    bestArmContract['arm/eliminated'].description,
+    valueTypes.record({ arm: valueTypes.integer(), pulls: valueTypes.integer(), mean: valueTypes.real() }),
+  ),
+}
+
 /**
  * Successive elimination (Even-Dar, Mannor and Mansour 2006): pull every arm still in play once per round; after `n`
  * pulls each, with the confidence radius `c_n = sigma sqrt(2 log(4 K n^2 / delta) / n)` that holds for every arm and
@@ -338,6 +396,46 @@ export interface MedianEliminationOptions extends BestArmOptions {
   readonly maxPulls?: number
 }
 
+/** What {@link medianEliminationAlgorithm} writes. */
+export interface MedianEliminationChannels {
+  readonly 'pull/arm': CountSteps
+  readonly 'pull/reward': RealSteps
+  readonly 'arms/active': CountSteps
+  readonly 'stop/statistic': RealSteps
+  readonly 'stop/threshold': RealSteps
+  readonly 'arms/estimates': TensorSteps<'float64'>
+  readonly 'arms/counts': TensorSteps<'int32'>
+  readonly 'stop/decision': Stepped<readonly ArmStop[]>
+  readonly 'arm/eliminated': Stepped<readonly EliminatedArm[]>
+}
+
+/**
+ * The channels of {@link medianEliminationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { medianEliminationChannels } from 'omai-engine/agents'
+ * Object.keys(medianEliminationChannels).length // => 9
+ * ```
+ */
+export const medianEliminationChannels: ChannelTable<MedianEliminationChannels> = {
+  'pull/arm': stepChannels.integer(bestArmContract['pull/arm'].description),
+  'pull/reward': stepChannels.real(bestArmContract['pull/reward'].description),
+  'arms/active': stepChannels.integer(bestArmContract['arms/active'].description),
+  'stop/statistic': stepChannels.real(bestArmContract['stop/statistic'].description),
+  'stop/threshold': stepChannels.real(bestArmContract['stop/threshold'].description),
+  'arms/estimates': stepChannels.float64(bestArmContract['arms/estimates'].description, 'arms'),
+  'arms/counts': stepChannels.int32(bestArmContract['arms/counts'].description, 'arms'),
+  'stop/decision': stepChannel(
+    bestArmContract['stop/decision'].description,
+    valueTypes.record({ arm: valueTypes.integer(), pulls: valueTypes.integer() }),
+  ),
+  'arm/eliminated': stepChannel(
+    bestArmContract['arm/eliminated'].description,
+    valueTypes.record({ arm: valueTypes.integer(), pulls: valueTypes.integer(), mean: valueTypes.real() }),
+  ),
+}
+
 /**
  * Median elimination (Even-Dar, Mannor and Mansour 2002): an (epsilon, delta)-PAC algorithm that needs no gap. In stage
  * `l`, with `epsilon_l` and `delta_l` starting at `epsilon / 4` and `delta / 2`, it pulls every arm in play
@@ -361,7 +459,7 @@ export interface MedianEliminationOptions extends BestArmOptions {
 export function medianEliminationAlgorithm<S, O>(
   env: Env<S, O, number>,
   options: MedianEliminationOptions = {},
-): Algorithm<BestArmState, BestArmPath> {
+): Algorithm<BestArmState, keyof MedianEliminationChannels> {
   const arms = armsOf(env, 'medianElimination')
   const delta = options.delta ?? 0.05
   const epsilon = options.epsilon ?? 0.1
@@ -421,6 +519,45 @@ export interface LucbOptions extends BestArmOptions {
   readonly maxPulls?: number
 }
 
+/** What {@link lucbAlgorithm} writes. */
+export interface LucbChannels {
+  readonly 'pull/arm': CountSteps
+  readonly 'pull/reward': RealSteps
+  readonly 'arms/active': CountSteps
+  readonly 'stop/statistic': RealSteps
+  readonly 'stop/threshold': RealSteps
+  readonly 'arms/estimates': TensorSteps<'float64'>
+  readonly 'arms/counts': TensorSteps<'int32'>
+  readonly 'arms/lower': TensorSteps<'float64'>
+  readonly 'arms/upper': TensorSteps<'float64'>
+  readonly 'stop/decision': Stepped<readonly ArmStop[]>
+}
+
+/**
+ * The channels of {@link lucbAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lucbChannels } from 'omai-engine/agents'
+ * Object.keys(lucbChannels).length // => 10
+ * ```
+ */
+export const lucbChannels: ChannelTable<LucbChannels> = {
+  'pull/arm': stepChannels.integer(bestArmContract['pull/arm'].description),
+  'pull/reward': stepChannels.real(bestArmContract['pull/reward'].description),
+  'arms/active': stepChannels.integer(bestArmContract['arms/active'].description),
+  'stop/statistic': stepChannels.real(bestArmContract['stop/statistic'].description),
+  'stop/threshold': stepChannels.real(bestArmContract['stop/threshold'].description),
+  'arms/estimates': stepChannels.float64(bestArmContract['arms/estimates'].description, 'arms'),
+  'arms/counts': stepChannels.int32(bestArmContract['arms/counts'].description, 'arms'),
+  'arms/lower': stepChannels.float64(bestArmContract['arms/lower'].description, 'arms'),
+  'arms/upper': stepChannels.float64(bestArmContract['arms/upper'].description, 'arms'),
+  'stop/decision': stepChannel(
+    bestArmContract['stop/decision'].description,
+    valueTypes.record({ arm: valueTypes.integer(), pulls: valueTypes.integer() }),
+  ),
+}
+
 /**
  * LUCB (Kalyanakrishnan, Tewari, Auer and Stone 2012) for the single best arm: after pulling every arm once, each round
  * pulls the empirical leader `h` and its most dangerous challenger `l`, the other arm with the highest upper confidence
@@ -444,7 +581,7 @@ export interface LucbOptions extends BestArmOptions {
 export function lucbAlgorithm<S, O>(
   env: Env<S, O, number>,
   options: LucbOptions = {},
-): Algorithm<BestArmState, BestArmPath> {
+): Algorithm<BestArmState, keyof LucbChannels> {
   const arms = armsOf(env, 'lucb')
   const delta = options.delta ?? 0.05
   const sigma = options.sigma ?? 0.5
@@ -608,6 +745,41 @@ export interface TrackAndStopOptions {
   readonly maxPulls?: number
 }
 
+/** What {@link trackAndStopAlgorithm} writes. */
+export interface TrackAndStopChannels {
+  readonly 'pull/arm': CountSteps
+  readonly 'pull/reward': RealSteps
+  readonly 'arms/active': CountSteps
+  readonly 'stop/statistic': RealSteps
+  readonly 'stop/threshold': RealSteps
+  readonly 'arms/estimates': TensorSteps<'float64'>
+  readonly 'arms/counts': TensorSteps<'int32'>
+  readonly 'stop/decision': Stepped<readonly ArmStop[]>
+}
+
+/**
+ * The channels of {@link trackAndStopAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { trackAndStopChannels } from 'omai-engine/agents'
+ * Object.keys(trackAndStopChannels).length // => 8
+ * ```
+ */
+export const trackAndStopChannels: ChannelTable<TrackAndStopChannels> = {
+  'pull/arm': stepChannels.integer(bestArmContract['pull/arm'].description),
+  'pull/reward': stepChannels.real(bestArmContract['pull/reward'].description),
+  'arms/active': stepChannels.integer(bestArmContract['arms/active'].description),
+  'stop/statistic': stepChannels.real(bestArmContract['stop/statistic'].description),
+  'stop/threshold': stepChannels.real(bestArmContract['stop/threshold'].description),
+  'arms/estimates': stepChannels.float64(bestArmContract['arms/estimates'].description, 'arms'),
+  'arms/counts': stepChannels.int32(bestArmContract['arms/counts'].description, 'arms'),
+  'stop/decision': stepChannel(
+    bestArmContract['stop/decision'].description,
+    valueTypes.record({ arm: valueTypes.integer(), pulls: valueTypes.integer() }),
+  ),
+}
+
 /**
  * Track-and-stop (Garivier and Kaufmann 2016) for Gaussian arms of known variance: sample so that the pulls track the
  * optimal allocation of {@link characteristicTime} computed at the current estimates (D-tracking: an arm with fewer than
@@ -631,7 +803,7 @@ export interface TrackAndStopOptions {
 export function trackAndStopAlgorithm<S, O>(
   env: Env<S, O, number>,
   options: TrackAndStopOptions = {},
-): Algorithm<BestArmState, BestArmPath> {
+): Algorithm<BestArmState, keyof TrackAndStopChannels> {
   const arms = armsOf(env, 'trackAndStop')
   const delta = options.delta ?? 0.05
   const sigma = options.sigma ?? 1

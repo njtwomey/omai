@@ -34,9 +34,13 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type RealSteps,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   toleranceStop,
 } from '../trace/index.ts'
@@ -234,6 +238,26 @@ function extractPolicy(n: TensorLike, Q: TensorLike, V: TensorLike, S: number, A
   return toFlat(primalOf(argmax(score, 1)))
 }
 
+/** What {@link tabularIqlAlgorithm} writes. */
+export interface TabularIqlChannels {
+  readonly delta: RealSteps
+  readonly V: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link tabularIqlAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { tabularIqlChannels } from 'omai-engine/agents'
+ * Object.keys(tabularIqlChannels) // => ['delta', 'V']
+ * ```
+ */
+export const tabularIqlChannels: ChannelTable<TabularIqlChannels> = {
+  delta: stepChannels.real('largest change in the state values', 'lower'),
+  V: stepChannels.float64('state values', 'states'),
+}
+
 /**
  * Tabular implicit Q-learning (Kostrikov, Nair and Levine 2021) as an {@link Algorithm}, one backup per step: the
  * action value of a pair is the mean of `r + gamma V(s')` over the pair's transitions in the dataset (no bootstrap
@@ -257,7 +281,7 @@ function extractPolicy(n: TensorLike, Q: TensorLike, V: TensorLike, S: number, A
 export function tabularIqlAlgorithm(
   dataset: TransitionDataset<number, number>,
   options: TabularIqlOptions,
-): Algorithm<TabularIqlState> {
+): Algorithm<TabularIqlState, keyof TabularIqlChannels> {
   return iqlOn(countsOf(dataset, options, 'tabularIql'), options)
 }
 
@@ -280,8 +304,8 @@ function iqlOn(c: Counts, options: TabularIqlOptions): Algorithm<TabularIqlState
     name: 'tabularIql',
     config: { nStates: S, nActions: A, gamma, tau, beta: options.beta, tol } as Json,
     schema: channels({
-      metrics: { delta: { description: 'largest change in the state values', direction: 'lower', quantity: 'change' } },
-      tensors: { V: { role: 'state', description: 'state values', shape: [S] } },
+      metrics: { delta: { description: tabularIqlChannels.delta.description, direction: 'lower', quantity: 'change' } },
+      tensors: { V: { role: 'state', description: tabularIqlChannels.V.description, shape: [S] } },
     }),
     init: () => ({ Q: new Float64Array(P), V: new Float64Array(S), delta: Number.POSITIVE_INFINITY, iteration: 0 }),
     step: (s) => {

@@ -27,7 +27,18 @@ import {
 } from '../rl/index.ts'
 import type { Space } from '../space/index.ts'
 import { fromStorage, softmax, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+} from '../trace/index.ts'
 import { actionCount, gradientNormMetric, gradientStep, rowsTensor } from './_common.ts'
 import {
   encodedSize,
@@ -326,6 +337,26 @@ export interface SelfPlayState<G> {
 
 const isAec = <S, O, A>(env: AecEnv<S, O, A> | ParallelEnv<S, O, A>): env is AecEnv<S, O, A> => 'currentAgent' in env
 
+/** What {@link selfPlayAlgorithm} writes. */
+export interface SelfPlayChannels {
+  readonly meanReturn: RealSteps
+  readonly opponent: CountSteps
+}
+
+/**
+ * The channels of {@link selfPlayAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { selfPlayChannels } from 'omai-engine/agents'
+ * Object.keys(selfPlayChannels) // => ['meanReturn', 'opponent']
+ * ```
+ */
+export const selfPlayChannels: ChannelTable<SelfPlayChannels> = {
+  meanReturn: stepChannels.real('mean training return of the generation', 'higher'),
+  opponent: stepChannels.integer('pool index of the generation opponent'),
+}
+
 /**
  * Self-play against a pool of past selves (as in fictitious-play-style league training): each generation picks an
  * opponent snapshot (the latest with probability `latestProbability`, otherwise uniformly from the pool), trains the
@@ -352,7 +383,7 @@ export function selfPlayAlgorithm<G, S, O, A>(
   env: AecEnv<S, O, A> | ParallelEnv<S, O, A>,
   learner: Agent<G, O, A>,
   options: SelfPlayOptions = {},
-): Algorithm<SelfPlayState<G>> {
+): Algorithm<SelfPlayState<G>, keyof SelfPlayChannels> {
   const first = options.seat ?? env.possibleAgents[0] ?? 'player_0'
   const seats = options.alternateSeats === true ? env.possibleAgents.slice(0, 2) : [first]
   const steps = options.stepsPerGeneration ?? 1000
@@ -373,8 +404,8 @@ export function selfPlayAlgorithm<G, S, O, A>(
     config: { env: env.spec.id, learner: learner.config, stepsPerGeneration: steps, poolSize, latest } as Json,
     schema: channels({
       metrics: {
-        meanReturn: { description: 'mean training return of the generation', direction: 'higher' },
-        opponent: { description: 'pool index of the generation opponent' },
+        meanReturn: { description: selfPlayChannels.meanReturn.description, direction: 'higher' },
+        opponent: { description: selfPlayChannels.opponent.description },
       },
     }),
     done: (s) => divergedIfNotFinite(s.meanReturn),
@@ -411,7 +442,9 @@ export function selfPlayAlgorithm<G, S, O, A>(
       }
     },
     // Before the first generation nothing has been played.
-    observe: (s) => ({ metrics: s.generation === 0 ? {} : { meanReturn: s.meanReturn, opponent: s.opponent } }),
+    observe: (s): ObservationOf<SelfPlayChannels> => ({
+      metrics: s.generation === 0 ? {} : { meanReturn: s.meanReturn, opponent: s.opponent },
+    }),
   }
 }
 
@@ -539,6 +572,28 @@ function averageProbabilities(
   return out
 }
 
+/** What {@link fictitiousSelfPlayAlgorithm} writes. */
+export interface FictitiousSelfPlayChannels {
+  readonly averageLoss: RealSteps
+  readonly gradientNorm: RealSteps
+  readonly firstPlayerReturn: RealSteps
+}
+
+/**
+ * The channels of {@link fictitiousSelfPlayAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fictitiousSelfPlayChannels } from 'omai-engine/agents'
+ * Object.keys(fictitiousSelfPlayChannels) // => ['averageLoss', 'gradientNorm', 'firstPlayerReturn']
+ * ```
+ */
+export const fictitiousSelfPlayChannels: ChannelTable<FictitiousSelfPlayChannels> = {
+  averageLoss: stepChannels.real('cross-entropy of the average policy on the reservoir', 'lower'),
+  gradientNorm: stepChannels.real('global norm of the gradient of the last minibatch', 'lower'),
+  firstPlayerReturn: stepChannels.real('return of player_0 in the episode'),
+}
+
 /**
  * Neural fictitious self-play (Heinrich and Silver 2016; fictitious self-play, Heinrich, Lanctot and Silver 2015)
  * for turn-based games, as an {@link Algorithm} over episodes. Every player has a best-response learner (DQN on the
@@ -563,7 +618,7 @@ function averageProbabilities(
 export function fictitiousSelfPlayAlgorithm<S>(
   env: AecEnv<S, readonly number[], number>,
   options: FictitiousSelfPlayOptions = {},
-): Algorithm<FspState> {
+): Algorithm<FspState, keyof FictitiousSelfPlayChannels> {
   const model = fspModel(env, options)
   const eta = options.eta ?? 0.1
   const opt = adam({ learningRate: options.averageLearningRate ?? 1e-3 })
@@ -581,12 +636,12 @@ export function fictitiousSelfPlayAlgorithm<S>(
     schema: channels({
       metrics: {
         averageLoss: {
-          description: 'cross-entropy of the average policy on the reservoir',
+          description: fictitiousSelfPlayChannels.averageLoss.description,
           direction: 'lower',
           quantity: 'objective',
         },
         gradientNorm: gradientNormMetric,
-        firstPlayerReturn: { description: 'return of player_0 in the episode' },
+        firstPlayerReturn: { description: fictitiousSelfPlayChannels.firstPlayerReturn.description },
       },
     }),
     init: (k) => ({
@@ -694,7 +749,7 @@ export function fictitiousSelfPlayAlgorithm<S>(
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a loss, a gradient norm or a return is not finite' : undefined,
     // Before the first episode nothing has been played or trained.
-    observe: (s) => ({
+    observe: (s): ObservationOf<FictitiousSelfPlayChannels> => ({
       metrics:
         s.episodes === 0
           ? {}

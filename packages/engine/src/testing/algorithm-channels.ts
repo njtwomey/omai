@@ -48,7 +48,7 @@ export function algorithmRow<S, V>(
   make: () => Algorithm<S, keyof V & string>,
   table: ChannelTable<V>,
   maxSteps: number,
-  also: readonly (() => Algorithm<S, keyof V & string>)[] = [],
+  also: readonly (() => Algorithm<unknown, keyof V & string>)[] = [],
   unlisted: readonly string[] = [],
 ): AlgorithmChannelsRow {
   return {

@@ -37,13 +37,17 @@ import type { Space } from '../space/index.ts'
 import { add, fromStorage, mul, sliceAxis, softmax, tanh, toFlat, type Value } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
   nullTracer,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   type StepContext,
   startRun,
+  stepChannels,
   stepContext,
 } from '../trace/index.ts'
 import { gradientNormMetric, gradientStep, rowsTensor } from './_common.ts'
@@ -730,6 +734,35 @@ function selfPlayGame<S, O>(
   }
 }
 
+/** What {@link alphaZeroAlgorithm} writes. */
+export interface AlphaZeroChannels {
+  readonly loss: RealSteps
+  readonly gradientNorm: RealSteps
+  readonly policyLoss: RealSteps
+  readonly valueLoss: RealSteps
+  readonly firstPlayerOutcome: RealSteps
+}
+
+/**
+ * The channels of {@link alphaZeroAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { alphaZeroChannels } from 'omai-engine/agents'
+ * Object.keys(alphaZeroChannels).length // => 5
+ * ```
+ */
+export const alphaZeroChannels: ChannelTable<AlphaZeroChannels> = {
+  loss: stepChannels.real(
+    'the training loss of the last minibatch: the policy loss and the weighted value loss',
+    'lower',
+  ),
+  gradientNorm: stepChannels.real('global norm of the gradient of the last minibatch', 'lower'),
+  policyLoss: stepChannels.real('cross-entropy to the search visit distributions', 'lower'),
+  valueLoss: stepChannels.real('squared error of the value head against game outcomes', 'lower'),
+  firstPlayerOutcome: stepChannels.real('mean self-play outcome of player_0'),
+}
+
 /**
  * AlphaZero-style self-play (Silver et al. 2018) as an {@link Algorithm} over iterations: each iteration plays
  * `gamesPerIteration` games of the network against itself, choosing moves by PUCT search guided by the network's
@@ -754,7 +787,7 @@ function selfPlayGame<S, O>(
 export function alphaZeroAlgorithm<S, O>(
   env: AecEnv<S, O, number>,
   options: AlphaZeroOptions<S> = {},
-): Algorithm<AlphaZeroState> {
+): Algorithm<AlphaZeroState, keyof AlphaZeroChannels> {
   const r = resolve(env, options)
   const opt = adamw({ learningRate: options.learningRate ?? 1e-3, weightDecay: options.weightDecay ?? 1e-4 })
   const games = options.gamesPerIteration ?? 8
@@ -776,14 +809,14 @@ export function alphaZeroAlgorithm<S, O>(
     schema: channels({
       metrics: {
         loss: {
-          description: 'the training loss of the last minibatch: the policy loss and the weighted value loss',
+          description: alphaZeroChannels.loss.description,
           direction: 'lower',
           quantity: 'objective',
         },
         gradientNorm: gradientNormMetric,
-        policyLoss: { description: 'cross-entropy to the search visit distributions', direction: 'lower' },
-        valueLoss: { description: 'squared error of the value head against game outcomes', direction: 'lower' },
-        firstPlayerOutcome: { description: 'mean self-play outcome of player_0' },
+        policyLoss: { description: alphaZeroChannels.policyLoss.description, direction: 'lower' },
+        valueLoss: { description: alphaZeroChannels.valueLoss.description, direction: 'lower' },
+        firstPlayerOutcome: { description: alphaZeroChannels.firstPlayerOutcome.description },
       },
     }),
     init: () => ({
@@ -853,7 +886,7 @@ export function alphaZeroAlgorithm<S, O>(
     done: (s) => divergedIfNotFinite(s.policyLoss, s.valueLoss, s.gradientNorm),
     reason: (_s, _t, status) => (status === 'diverged' ? 'a loss or the gradient norm is not finite' : undefined),
     // Before the first iteration nothing has been played or trained.
-    observe: (s) => ({
+    observe: (s): ObservationOf<AlphaZeroChannels> => ({
       metrics:
         s.iteration === 0
           ? {}

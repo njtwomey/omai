@@ -37,13 +37,18 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
   withContract,
 } from '../trace/index.ts'
@@ -166,6 +171,32 @@ export const grpoContract: Contract<GrpoState, GrpoPath> = defineContract({
   }),
 })
 
+/** What {@link grpoAlgorithm} writes. */
+export interface GrpoChannels {
+  readonly 'grpo/reward': RealSteps
+  readonly 'grpo/equalGroups': RealSteps
+  readonly 'grpo/gradientNorm': RealSteps
+  readonly logits: TensorSteps<'float64'>
+  readonly 'grpo/policy': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link grpoAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { grpoChannels } from 'omai-engine/agents'
+ * Object.keys(grpoChannels).length // => 5
+ * ```
+ */
+export const grpoChannels: ChannelTable<GrpoChannels> = {
+  'grpo/reward': stepChannels.real(grpoContract['grpo/reward'].description, 'higher'),
+  'grpo/equalGroups': stepChannels.real(grpoContract['grpo/equalGroups'].description),
+  'grpo/gradientNorm': stepChannels.real(grpoContract['grpo/gradientNorm'].description, 'lower'),
+  logits: stepChannels.float64('the logits over the responses', 'responses'),
+  'grpo/policy': stepChannels.float64(grpoContract['grpo/policy'].description, 'responses'),
+}
+
 /**
  * Train a softmax policy over a fixed set of responses with group relative policy optimisation, as an algorithm. Each
  * step samples `prompts` x `groupSize` responses from the policy, asks the task for their rewards, standardises
@@ -193,7 +224,7 @@ export const grpoContract: Contract<GrpoState, GrpoPath> = defineContract({
  * r.state.reward > 0.8 // => true
  * ```
  */
-export function grpoAlgorithm(task: GrpoTask, options: GrpoOptions = {}): Algorithm<GrpoState, GrpoPath> {
+export function grpoAlgorithm(task: GrpoTask, options: GrpoOptions = {}): Algorithm<GrpoState, keyof GrpoChannels> {
   const A = task.responses
   const G = options.groupSize ?? 8
   const X = options.prompts ?? 16
@@ -214,7 +245,7 @@ export function grpoAlgorithm(task: GrpoTask, options: GrpoOptions = {}): Algori
     name: 'grpo',
     config: { responses: A, groupSize: G, prompts: X, clipRange, klCoefficient: beta, epochs, steps } as Json,
     schema: withContract(
-      channels({ tensors: { logits: { role: 'param', description: 'the logits over the responses', shape: [A] } } }),
+      channels({ tensors: { logits: { role: 'param', description: grpoChannels.logits.description, shape: [A] } } }),
       grpoContract,
     ),
     init: () => {
@@ -283,7 +314,7 @@ export function grpoAlgorithm(task: GrpoTask, options: GrpoOptions = {}): Algori
       return status === 'completed' ? `all ${steps} updates are done` : undefined
     },
     // The numbers of a step are the contract's paths, labelled with the step that drew the batch.
-    observe: (s) => ({ tensors: { logits: { role: 'param', value: s.logits } } }),
+    observe: (s): ObservationOf<GrpoChannels> => ({ tensors: { logits: { role: 'param', value: s.logits } } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as GrpoState,
   }

@@ -14,11 +14,15 @@ import { type Agent, categoricalPolicy, type Env, type Policy, runEpisode, type 
 import { exp, mul, toFlat, type Value } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
   type MetricChannel,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
+  stepChannels,
 } from '../trace/index.ts'
 import {
   gradientNormMetric,
@@ -152,6 +156,42 @@ export interface OfflineState<G> {
   readonly step: number
 }
 
+/** What {@link offlineAlgorithm} writes. */
+export interface OfflineChannels {
+  readonly loss: RealSteps
+  readonly gradientNorm: RealSteps
+  readonly tdLoss: RealSteps
+  readonly regulariser: RealSteps
+  readonly qValue: RealSteps
+  readonly valueLoss: RealSteps
+  readonly criticLoss: RealSteps
+  readonly actorLoss: RealSteps
+  readonly advantage: RealSteps
+  readonly lambda: RealSteps
+}
+
+/**
+ * The channels of {@link offlineAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { offlineChannels } from 'omai-engine/agents'
+ * Object.keys(offlineChannels).length // => 10
+ * ```
+ */
+export const offlineChannels: ChannelTable<OfflineChannels> = {
+  loss: stepChannels.real('imitation loss of the last minibatch', 'lower'),
+  gradientNorm: stepChannels.real('global norm of the gradient of the last minibatch', 'lower'),
+  tdLoss: stepChannels.real('Huber TD loss', 'lower'),
+  regulariser: stepChannels.real('logsumexp Q(s, .) - Q(s, a) on the data'),
+  qValue: stepChannels.real('mean Q value of the data actions'),
+  valueLoss: stepChannels.real('expectile loss of V', 'lower'),
+  criticLoss: stepChannels.real('TD loss of the twin critics', 'lower'),
+  actorLoss: stepChannels.real('advantage-weighted negative log-likelihood'),
+  advantage: stepChannels.real('mean advantage Q(s, a) - V(s) on the data'),
+  lambda: stepChannels.real('normalised Q weight alpha / mean |Q|'),
+}
+
 /**
  * An offline learner as an {@link Algorithm}: each step samples a minibatch of the dataset and updates the learner,
  * recording the learner's statistics.
@@ -176,7 +216,7 @@ export function offlineAlgorithm<G, O, A>(
   learner: OfflineLearner<G, O, A>,
   dataset: TransitionDataset<O, A>,
   options: OfflineOptions = {},
-): Algorithm<OfflineState<G>> {
+): Algorithm<OfflineState<G>, keyof OfflineChannels> {
   if (dataset.length === 0) throw new OmaiError('value', `${learner.name}: the dataset is empty`)
   const steps = options.steps ?? 1000
   const batchSize = options.batchSize ?? 64
@@ -198,7 +238,7 @@ export function offlineAlgorithm<G, O, A>(
       if (status === 'diverged') return 'a statistic of the learner is not finite'
       return status === 'completed' ? `all ${steps} minibatches are done` : undefined
     },
-    observe: (s) => (s.step === 0 ? {} : { metrics: learner.stats(s.learner) }),
+    observe: (s): ObservationOf<OfflineChannels> => (s.step === 0 ? {} : { metrics: learner.stats(s.learner) }),
   }
 }
 

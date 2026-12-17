@@ -10,7 +10,17 @@ import { OmaiError, toRows } from '../base/index.ts'
 import { jensenShannonDivergence } from '../information/index.ts'
 import { occupancyMeasure, policyEvaluation, qFromV, type TabularMdp, type TabularPolicy } from '../rl/index.ts'
 import { full, item, oneHot, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  type TraceSchema,
+} from '../trace/index.ts'
 
 /** The action probabilities of a tabular policy as a table `[state][action]`. */
 function policyTable(mdp: TabularMdp, policy: TabularPolicy): number[][] {
@@ -114,6 +124,30 @@ export interface AdversarialImitationState {
   readonly value: number
 }
 
+/** What {@link tabularAdversarialImitation} writes. */
+export interface TabularAdversarialImitationChannels {
+  readonly divergence: RealSteps
+  readonly value: RealSteps
+  readonly policy: TensorSteps<'float64'>
+  readonly discriminator: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link tabularAdversarialImitation}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { tabularAdversarialImitationChannels } from 'omai-engine/agents'
+ * Object.keys(tabularAdversarialImitationChannels) // => ['divergence', 'value', 'policy', 'discriminator']
+ * ```
+ */
+export const tabularAdversarialImitationChannels: ChannelTable<TabularAdversarialImitationChannels> = {
+  divergence: stepChannels.real('Jensen-Shannon divergence between the learner and the expert occupancies', 'lower'),
+  value: stepChannels.real("the learner's return under the MDP's own rewards", 'higher'),
+  policy: stepChannels.float64('action probabilities per state', 'states', 'actions'),
+  discriminator: stepChannels.float64('the optimal discriminator per pair', 'states', 'actions'),
+}
+
 /**
  * Adversarial imitation with exact occupancy measures, as a traced algorithm. Each round the discriminator is set to its
  * optimum for the current occupancies, `D = rho_E / (rho_E + rho_pi)`, the reward is `-log(1 - D)` (GAIL) or
@@ -146,7 +180,7 @@ export function tabularAdversarialImitation(
   mdp: TabularMdp,
   expert: TabularPolicy,
   options: AdversarialImitationOptions = {},
-): Algorithm<AdversarialImitationState> {
+): Algorithm<AdversarialImitationState, keyof TabularAdversarialImitationChannels> {
   if (!(mdp.gamma < 1))
     throw new OmaiError(
       'value',
@@ -189,17 +223,21 @@ export function tabularAdversarialImitation(
   const schema: TraceSchema = channels({
     metrics: {
       divergence: {
-        description: 'Jensen-Shannon divergence between the learner and the expert occupancies',
+        description: tabularAdversarialImitationChannels.divergence.description,
         direction: 'lower',
         quantity: 'objective',
       },
-      value: { description: "the learner's return under the MDP's own rewards", direction: 'higher' },
+      value: { description: tabularAdversarialImitationChannels.value.description, direction: 'higher' },
     },
     tensors: {
-      policy: { role: 'state', description: 'action probabilities per state', shape: [mdp.nStates, mdp.nActions] },
+      policy: {
+        role: 'state',
+        description: tabularAdversarialImitationChannels.policy.description,
+        shape: [mdp.nStates, mdp.nActions],
+      },
       discriminator: {
         role: 'state',
-        description: 'the optimal discriminator per pair',
+        description: tabularAdversarialImitationChannels.discriminator.description,
         shape: [mdp.nStates, mdp.nActions],
       },
     },
@@ -216,7 +254,7 @@ export function tabularAdversarialImitation(
       if (status === 'diverged') return 'the divergence or the return is not finite'
       return status === 'completed' ? `all ${rounds} rounds are done` : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<TabularAdversarialImitationChannels> => ({
       metrics: { divergence: s.divergence, value: s.value },
       tensors: {
         policy: { role: 'state', value: s.policy.flat(), shape: [mdp.nStates, mdp.nActions] },
