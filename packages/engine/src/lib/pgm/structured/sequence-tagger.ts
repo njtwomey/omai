@@ -46,12 +46,20 @@ import {
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
+  onlyWhen,
+  type RealSteps,
   runAlgorithm,
+  type Stepped,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
   type TraceTarget,
   traceTarget,
+  valueTypes,
 } from '../../trace/index.ts'
 import { NeuralCrf, type NeuralCrfAllowed, neuralCrfDecode, neuralCrfNegLogLikelihood } from './neural-crf.ts'
 
@@ -369,6 +377,39 @@ export interface TaggerTrainOptions extends TraceTarget {
   readonly allowed?: NeuralCrfAllowed
 }
 
+/** What {@link taggerAlgorithm} writes. A leaf of the parameters is named by its path (`params.crf.transitions`). */
+export interface TaggerChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly epochLoss: RealSteps
+  readonly tokenAccuracy: RealSteps
+  readonly entityF1: RealSteps
+  readonly violations: CountSteps
+  readonly 'params.*': Stepped<readonly Readonly<Record<string, Tensor<'float64'>>>[]>
+}
+
+/**
+ * The channels of {@link taggerAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { taggerChannels } from 'omai-engine/pgm'
+ * Object.keys(taggerChannels).length // => 7
+ * ```
+ */
+export const taggerChannels: ChannelTable<TaggerChannels> = {
+  loss: stepChannels.real('minibatch loss per token', 'lower'),
+  gradNorm: stepChannels.real('global gradient norm', 'lower'),
+  epochLoss: stepChannels.real('mean minibatch loss of the epoch', 'lower'),
+  tokenAccuracy: stepChannels.real('token accuracy on the evaluation sequences, at the epoch end', 'higher'),
+  entityF1: onlyWhen('tag names are given', stepChannels.real('entity-level F1 on the evaluation sequences', 'higher')),
+  violations: onlyWhen(
+    'tag names are given',
+    stepChannels.integer('predicted tags that break the BIO scheme', 'lower'),
+  ),
+  'params.*': stepChannel('each parameter leaf, by its path', valueTypes.map(valueTypes.float64(['...']))),
+}
+
 /**
  * Train a tagger end to end as a traced {@link Algorithm}: one step is one minibatch of shuffled sequences (padded to
  * the batch's longest), the loss is differentiated with `valueAndGrad` through the CRF's forward algorithm, the LSTM and
@@ -397,7 +438,7 @@ export function taggerAlgorithm(
   model: SequenceTagger,
   data: readonly TaggedSequence[],
   options: TaggerTrainOptions,
-): Algorithm<TrainState> {
+): Algorithm<TrainState, keyof TaggerChannels> {
   if (data.length === 0) throw new OmaiError('value', 'taggerAlgorithm: no training sequences')
   const batchSize = Math.min(options.batchSize ?? 16, data.length)
   const perEpoch = Math.ceil(data.length / batchSize)

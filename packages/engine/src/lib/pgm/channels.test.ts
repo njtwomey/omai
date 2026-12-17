@@ -1,4 +1,5 @@
 import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm-channels.ts'
+import { adam } from '../optim/index.ts'
 import { key, normal } from '../random/index.ts'
 import { add, arange, mul, toFlat } from '../tensor/index.ts'
 import { directLingamChannels, gesChannels, notearsChannels } from './causal/discovery.ts'
@@ -32,6 +33,7 @@ import { emChannels } from './learning/parameters.ts'
 import { chowLiuChannels, hillClimbChannels, pcChannels } from './learning/structure.ts'
 import { crfTrainingChannels } from './structured/crf.ts'
 import { crfTrainChannels } from './structured/crf-training.ts'
+import { taggerChannels } from './structured/sequence-tagger.ts'
 import { structuredTrainChannels } from './structured/solvers.ts'
 import { structuredSvmChannels } from './structured/structured-svm.ts'
 import { eliminationOrderChannels, maximumCardinalitySearchChannels } from './triangulation.ts'
@@ -253,4 +255,14 @@ describeAlgorithmChannels([
   algorithmRow(() => pgm.structuredSvmAlgorithm(structured()), structuredSvmChannels, 30, [
     () => pgm.structuredSvmAlgorithm(structured(), { solver: { kind: 'n-slack' } }),
   ]),
+  algorithmRow(
+    () =>
+      pgm.taggerAlgorithm(
+        new pgm.SequenceTagger({ vocabSize: 4, numTags: 3, embeddingDim: 4, hiddenSize: 4, key: key(0) }),
+        [{ tokens: [1, 2, 1], tags: [0, 1, 2] }],
+        { optimizer: adam({ learningRate: 0.1 }), epochs: 2, tagNames: ['O', 'B-x', 'I-x'] },
+      ),
+    taggerChannels,
+    10,
+  ),
 ])
