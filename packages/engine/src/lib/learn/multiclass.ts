@@ -550,16 +550,42 @@ export function oneVsOne<E extends Estimator>(
   )
 }
 
+/** How {@link outputCode} reads a code word from what the binary models say. */
+export type Decoding = 'euclidean' | 'hamming' | 'loss'
+
+/** The margin losses of loss-based decoding, as functions of `z`, the code entry times the margin. */
+const decodingLosses = {
+  hinge: (z: number): number => Math.max(0, 1 - z),
+  exponential: (z: number): number => Math.exp(-z),
+  logistic: (z: number): number => (z > 0 ? Math.log1p(Math.exp(-2 * z)) : -2 * z + Math.log1p(Math.exp(2 * z))),
+  squared: (z: number): number => (1 - z) ** 2,
+}
+
+/** The loss of loss-based decoding. */
+export type DecodingLoss = keyof typeof decodingLosses
+
 /** The hyperparameters of {@link outputCode}. */
 export interface OutputCodeHyper extends MulticlassHyper {
   /** The number of binary problems as a multiple of the number of classes (scikit-learn's `code_size`). */
   readonly codeSize: number
-  /** A code book `[k][n_codes]` of 0 and 1 (default random from the key). */
+  /**
+   * A code book `[k][n_codes]` (default random from the key): 0 and 1, or ternary, -1, 0 and 1, where 0 leaves the
+   * class out of that problem (so one-versus-one and tree codes are output codes too).
+   */
   readonly codeBook?: readonly (readonly number[])[]
+  /**
+   * The class whose code word is nearest in Euclidean distance (scikit-learn), in Hamming distance of the signs (a 0
+   * entry counts one half), or with the least total margin loss (Allwein, Schapire and Singer 2000).
+   */
+  readonly decoding: Decoding
+  /** The margin loss of `decoding: 'loss'`. */
+  readonly loss: DecodingLoss
 }
 
-/** Output-code plan: the code of each class, one 0/1 column per problem. */
+/** Output-code plan: the code of each class, one column per problem (0 and 1, or -1, 0 and 1 when ternary). */
 export type OutputCodePlan = { readonly codeBook: number[][] }
+
+const isTernary = (book: readonly (readonly number[])[]): boolean => book.some((row) => row.some((v) => v < 0))
 
 function randomCodeBook(k: number, size: number, key: Key): number[][] {
   const u = toFlat(uniform(key, [k, size]))
@@ -580,10 +606,12 @@ function randomCodeBook(k: number, size: number, key: Key): number[][] {
  * a binary code word, one base classifier learns each bit, and a prediction is the class whose code word is nearest
  * (Euclidean) to the bits' scores, so a few wrong bits are corrected. The code book is random from the run's key
  * with `codeSize * k` bits, or given. Scores are decision functions where the base has one (codes ±1), else
- * probabilities (codes 0/1). The decision function is minus the distance to each code word.
+ * probabilities (codes 0/1). The decision function is minus the distance to each code word. `decoding` chooses
+ * Hamming or loss-based decoding instead, which read a margin: the decision value, or the log-odds of a base that only
+ * gives probabilities. A ternary code book needs one of those two.
  *
  * @param estimator - The binary base classifier.
- * @param hyper - `codeSize` (default 1.5) and an optional `codeBook`.
+ * @param hyper - `codeSize` (default 1.5), an optional `codeBook`, `decoding` (default euclidean) and `loss`.
  * @returns The estimator.
  * @reference T. G. Dietterich and G. Bakiri, Solving multiclass learning problems via error-correcting output codes,
  * JAIR 2 (1995).
@@ -605,25 +633,51 @@ export function outputCode<E extends Estimator>(
   return holding(
     build<OutputCodePlan, OutputCodeHyper, OutputCodePredictChannels>(
       'output-code',
-      { estimator, codeSize: 1.5, ...hyper },
+      { estimator, codeSize: 1.5, decoding: 'euclidean', loss: 'hinge', ...hyper },
       {
-        plan: (classes, _codes, key, h) => ({
-          codeBook:
+        plan: (classes, _codes, key, h) => {
+          const codeBook =
             h.codeBook === undefined
               ? randomCodeBook(classes.length, Math.max(1, Math.floor(classes.length * h.codeSize)), key)
-              : h.codeBook.map((row) => [...row]),
-        }),
+              : h.codeBook.map((row) => [...row])
+          if (h.codeBook !== undefined && codeBook.length !== classes.length)
+            throw new OmaiError(
+              'value',
+              `outputCode: the code book needs a row for each of the ${classes.length} classes`,
+            )
+          if (isTernary(codeBook) && h.decoding === 'euclidean')
+            throw new OmaiError('value', "outputCode: a ternary code book needs decoding: 'hamming' or 'loss'")
+          return { codeBook }
+        },
         total: (plan) => plan.codeBook[0]?.length ?? 0,
-        problem: (plan, index, codes) => ({ labels: Float64Array.from(codes, (c) => plan.codeBook[c]?.[index] ?? 0) }),
+        problem: (plan, index, codes) => {
+          if (!isTernary(plan.codeBook))
+            return { labels: Float64Array.from(codes, (c) => plan.codeBook[c]?.[index] ?? 0) }
+          const rows = Array.from(codes.keys()).filter((i) => (plan.codeBook[codes[i] as number]?.[index] ?? 0) !== 0)
+          return { rows, labels: rows.map((i) => (plan.codeBook[codes[i] as number]?.[index] === 1 ? 1 : 0)) }
+        },
         channels: OUTPUT_CODE_PREDICT,
         read: (p, h) => {
           const fits = revived(h.estimator, p.models)
           const k = p.classes.length
           const d = fits[0]?.nFeaturesIn ?? 0
           const signed = fits[0] !== undefined && hasDecision(fits[0])
-          const code = (c: number, j: number): number => {
-            const bit = p.plan.codeBook[c]?.[j] ?? 0
-            return signed ? 2 * bit - 1 : bit
+          const ternary = isTernary(p.plan.codeBook)
+          /** The code word of a class as signs: 1, -1 and, when ternary, 0. */
+          const sign = (c: number, j: number): number => {
+            const entry = p.plan.codeBook[c]?.[j] ?? 0
+            return ternary ? entry : 2 * entry - 1
+          }
+          /** What a binary model says, on the scale of a margin: positive for the second class. */
+          const margin = (v: number): number => {
+            if (signed) return v
+            const q = Math.min(Math.max(v, CERTAIN), 1 - CERTAIN)
+            return Math.log(q / (1 - q))
+          }
+          const term = (value: number, c: number, j: number): number => {
+            if (h.decoding === 'euclidean') return (value - (signed ? sign(c, j) : (p.plan.codeBook[c]?.[j] ?? 0))) ** 2
+            const z = sign(c, j) * margin(value)
+            return h.decoding === 'hamming' ? (1 - Math.sign(z)) / 2 : decodingLosses[h.loss](z)
           }
           const distances = (
             x: TensorLike,
@@ -635,9 +689,9 @@ export function outputCode<E extends Estimator>(
               for (let c = 0; c < k; c++) {
                 let s = 0
                 fits.forEach((_, j) => {
-                  s += ((conf[j]?.[r] ?? 0) - code(c, j)) ** 2
+                  s += term(conf[j]?.[r] ?? 0, c, j)
                 })
-                dist[r * k + c] = Math.sqrt(s)
+                dist[r * k + c] = h.decoding === 'euclidean' ? Math.sqrt(s) : s
               }
             return { n, c: conf, dist }
           }
@@ -672,7 +726,12 @@ export function outputCode<E extends Estimator>(
           return { d, proba: false, decision, chain }
         },
       },
-      (h) => dict({ codeSize: real(0.5, Math.max(4, h.codeSize), { default: h.codeSize }) }),
+      (h) =>
+        dict({
+          codeSize: real(0.5, Math.max(4, h.codeSize), { default: h.codeSize }),
+          decoding: choice(['euclidean', 'hamming', 'loss'] as const, { default: h.decoding }),
+          loss: choice(['hinge', 'exponential', 'logistic', 'squared'] as const, { default: h.loss }),
+        }),
     ),
     'estimator',
     estimator,

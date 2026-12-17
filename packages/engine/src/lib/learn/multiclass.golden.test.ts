@@ -1,6 +1,6 @@
-import { learnGolden, logisticRegression, num } from '../../testing/learn.ts'
+import { learnGolden, logisticRegression, num, str } from '../../testing/learn.ts'
 import { type Tensor, toArray, toFlat } from '../tensor/index.ts'
-import { nestedDichotomies, oneVsOne, oneVsRest, outputCode } from './multiclass.ts'
+import { type Decoding, type DecodingLoss, nestedDichotomies, oneVsOne, oneVsRest, outputCode } from './multiclass.ts'
 
 const rowsOf = (t: Tensor): number[][] => toArray(t) as number[][]
 
@@ -22,6 +22,15 @@ learnGolden('multiclass reductions against sklearn.multiclass', 'learn/multiclas
   ecoc: (inputs, p) => {
     const [x, y, q, book] = inputs as [Tensor, Tensor, Tensor, Tensor]
     const f = outputCode(logisticRegression({ C: num(p, 'C') }), { codeBook: rowsOf(book) }).fit({ x, y })
+    return { predict: f.predict(q), decision: f.decisionFunction(q) }
+  },
+  decode: (inputs, p) => {
+    const [x, y, q, book] = inputs as [Tensor, Tensor, Tensor, Tensor]
+    const f = outputCode(logisticRegression({ C: num(p, 'C') }), {
+      codeBook: rowsOf(book),
+      decoding: str(p, 'decoding') as Decoding,
+      loss: str(p, 'loss') as DecodingLoss,
+    }).fit({ x, y })
     return { predict: f.predict(q), decision: f.decisionFunction(q) }
   },
   nested: (inputs, p) => {

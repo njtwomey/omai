@@ -1647,7 +1647,7 @@
       "reference": {
         "scikit-learn": "1.9.1"
       },
-      "cases": 10
+      "cases": 20
     },
     {
       "fixture": "learn/multilabel.json",

@@ -53,6 +53,35 @@ describe('multiclass reductions', () => {
     expect(f.score({ x, y })).toBe(1)
   })
 
+  it('takes ternary code words: one-versus-one decoded by Hamming distance is majority voting', () => {
+    // A column per pair of four classes, the second of the pair coded 1, the first -1, the others left out.
+    const pairs = [
+      [0, 1],
+      [0, 2],
+      [0, 3],
+      [1, 2],
+      [1, 3],
+      [2, 3],
+    ] as const
+    const book = [0, 1, 2, 3].map((c) => pairs.map(([a, b]) => (c === a ? -1 : c === b ? 1 : 0)))
+    const grid = [
+      [3, 3],
+      [2, 5],
+      [5, 2],
+      [0.5, 0.5],
+      [6.5, 6.5],
+    ]
+    const code = outputCode(linearDiscriminant(), { codeBook: book, decoding: 'hamming' }).fit({ x, y })
+    const votes = oneVsOne(linearDiscriminant(), { ties: 'none' }).fit({ x, y })
+    expect(toFlat(code.predict(grid))).toEqual(toFlat(votes.predict(grid)))
+    expect(() => outputCode(linearDiscriminant(), { codeBook: book }).fit({ x, y })).toThrow(/ternary/)
+  })
+
+  it.each(['hinge', 'exponential', 'logistic', 'squared'] as const)('decodes by the %s loss', (loss) => {
+    const f = outputCode(linearDiscriminant(), { codeSize: 3, decoding: 'loss', loss }).fit({ x, y }, { key: key(2) })
+    expect(toFlat(f.predict(queries))).toEqual([0, 1, 2, 3])
+  })
+
   it('walks a decision DAG: one pair per class dropped, and the class left never lost a pair it was asked', () => {
     const f = oneVsOne(linearDiscriminant(), { combine: 'dag', order: [2, 0, 3, 1] }).fit({ x, y })
     const q = f.withObservables({ predict: 'all' }).query(queries)

@@ -218,7 +218,7 @@ export const ONE_VS_ONE_PREDICT: ChannelTable<OneVsOnePredictChannels> = {
 
 /** What lies behind the answer of `outputCode`. */
 export interface OutputCodePredictChannels extends ProblemPredictChannels {
-  /** The distance of the confidences from each class's code word, `values` `[queries, classes]`. */
+  /** The distance of the models' answers from each class's code word, by the decoding, `values` `[queries, classes]`. */
   readonly 'query/distances': { readonly values: Tensor<'float64'> }
 }
 
