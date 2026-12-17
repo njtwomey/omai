@@ -133,3 +133,13 @@ describe('reductionConstraints', () => {
     expect(r).toHaveLength(3)
   })
 })
+
+describe('gridReduction on a single group', () => {
+  it('refuses, there being no constraint to price', () => {
+    for (const group of [0, 1]) {
+      const one = { ...data, groups: data.groups.map(() => group) }
+      expect(() => gridReduction(stump, one, { gridSize: 3 })).toThrow(/one group/)
+      expect(() => gridReductionAlgorithm(stump, one)).toThrow(/one group/)
+    }
+  })
+})
