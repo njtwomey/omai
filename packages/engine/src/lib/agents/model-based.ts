@@ -21,10 +21,12 @@ import {
   episodeStore,
   modelEnv,
   modelTargets,
+  type ObservableAgent,
   type ReplayBuffer,
   replayBuffer,
   sampleSequences,
   type Transition,
+  wrappedAgent,
 } from '../rl/index.ts'
 import type { Space } from '../space/index.ts'
 import { add, argmax, concat, mean, mul, square, squeeze, sub, sum, toFlat, type Value } from '../tensor/index.ts'
@@ -331,7 +333,8 @@ export interface MbpoState<G> extends ModelBasedState {
  * @param env - The environment's spaces.
  * @param learner - The off-policy learner that consumes real and model transitions.
  * @param options - Ensemble, warm-up, rollout length and count, and known termination, reward or projection.
- * @returns The agent.
+ * @returns The agent. It keeps the learner's typed channels; its learn channels report the update from the real
+ *   transition, not the updates from model rollouts.
  * @concept model-based-rl
  * @index agent Model-based policy optimisation.
  * @example
@@ -342,6 +345,16 @@ export interface MbpoState<G> extends ModelBasedState {
  * mbpo(env, dqn(env, { hidden: [8] }), { hidden: [8] }).name // => 'mbpo-dqn'
  * ```
  */
+export function mbpo<G, A extends number | readonly number[], L, Q, LC, QC>(
+  env: Spaces,
+  learner: ObservableAgent<G, readonly number[], A, L, Q, LC, QC>,
+  options?: MbpoOptions,
+): ObservableAgent<MbpoState<G>, readonly number[], A, L, Q, LC, QC>
+export function mbpo<G, A extends number | readonly number[]>(
+  env: Spaces,
+  learner: Agent<G, readonly number[], A>,
+  options?: MbpoOptions,
+): Agent<MbpoState<G>, readonly number[], A>
 export function mbpo<G, A extends number | readonly number[]>(
   env: Spaces,
   learner: Agent<G, readonly number[], A>,
@@ -387,24 +400,23 @@ export function mbpo<G, A extends number | readonly number[]>(
     }
     return { ...s, learner: g, modelTransitions: s.modelTransitions + fed }
   }
-  return {
+  return wrappedAgent<MbpoState<G>, G, readonly number[], A>(learner, {
     name: `mbpo-${learner.name}`,
     config: { learner: learner.config, rolloutLength: length, rollouts: count, warmup } as Json,
     metrics: {
       ...learner.metrics,
       modelLoss: { description: 'Gaussian NLL of the last ensemble training round', direction: 'lower' },
     },
+    inner: (s) => s.learner,
     init: (k) => ({ ...models.init(), learner: learner.init(k), modelTransitions: 0 }),
-    act: (s, obs, k) => learner.act(s.learner, obs, k),
-    greedy: (s, obs) => learner.greedy(s.learner, obs),
-    learn: (s, t, k) => {
-      const g = learner.learn(s.learner, t, foldIn(k, 0))
+    learn: (s, t, k, learnInner) => {
+      const g = learnInner(s.learner, t, foldIn(k, 0))
       const base = models.record(s, t as Transition<readonly number[], readonly number[] | number>, foldIn(k, 1))
       const next: MbpoState<G> = { ...s, ...base, learner: g }
       return next.trainings === 0 ? next : branch(next, foldIn(k, 2))
     },
     stats: (s) => ({ ...(learner.stats?.(s.learner) ?? {}), modelLoss: s.modelLoss }),
-  }
+  })
 }
 
 // ------------------------------------------------------------------------------------------------------ Dreamer

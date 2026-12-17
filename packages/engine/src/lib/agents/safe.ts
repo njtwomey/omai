@@ -9,7 +9,15 @@
 import { argminOf, type Json, meanOf, minOf, OmaiError } from '../base/index.ts'
 import { adam, chain, clipByGlobalNorm } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
-import { type Agent, type Env, type EnvModel, lagrangeStep, type Step, type Transition } from '../rl/index.ts'
+import {
+  type Agent,
+  type Env,
+  type EnvModel,
+  lagrangeStep,
+  type ObservableAgent,
+  type Step,
+  type Transition,
+} from '../rl/index.ts'
 import type { MetricChannel } from '../trace/index.ts'
 import type { Spaces } from './_common.ts'
 import {
@@ -380,6 +388,16 @@ export function shieldAction<C, A>(
  * safe.act(safe.init(key(0)), 0, key(1)) // => 0
  * ```
  */
+export function shield<G, O, A, L, Q, LC, QC, C = O>(
+  agent: ObservableAgent<G, O, A, L, Q, LC, QC>,
+  shield: Shield<C, A>,
+  contextOf?: (observation: O) => C,
+): ObservableAgent<G, O, A, L, Q, LC, QC>
+export function shield<G, O, A, C = O>(
+  agent: Agent<G, O, A>,
+  shield: Shield<C, A>,
+  contextOf?: (observation: O) => C,
+): Agent<G, O, A>
 export function shield<G, O, A, C = O>(
   agent: Agent<G, O, A>,
   shield: Shield<C, A>,
