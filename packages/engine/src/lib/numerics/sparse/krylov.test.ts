@@ -222,6 +222,28 @@ describe('Krylov solvers on small systems with known solutions', () => {
       }
     }
     {
+      // A BiCGSTAB breakdown (a zero where the recurrence divides) is a method that cannot continue, not a run that left
+      // the finite numbers: `failed`, with the last iterate and its residual. A rotation has r . A r = 0 from the start.
+      const rotation = S.csr([
+        [0, 1],
+        [-1, 0],
+      ])
+      const projection = S.csr([
+        [1, 0],
+        [0, 0],
+      ])
+      for (const [a, b] of [
+        [rotation, [1, 0]],
+        [projection, [1, 1]],
+      ] as const) {
+        const r = S.bicgstab(a, b, { rtol: 1e-10 })
+        const x = toFlat(r.x as Tensor)
+        expect([r.status, r.converged, x.every(Number.isFinite)]).toEqual(['failed', false, true])
+        expect(Math.abs(r.residualNorm - residual(a, x, b))).toBeLessThan(1e-12)
+        expect(r.history.every(Number.isFinite)).toBe(true)
+      }
+    }
+    {
       // The diagonal and the stored count of a CSR matrix: duplicates are summed, explicit zeros are not stored.
       const m = S.csr([
         [1, 0, 2],
