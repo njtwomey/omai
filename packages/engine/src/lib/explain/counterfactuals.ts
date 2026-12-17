@@ -1426,7 +1426,8 @@ function elasticSearchAlgorithm(
         y[j] = Math.min(hi, Math.max(lo, y[j] ?? 0))
       }
       const dv = Array.from(next)
-      const ok = valid(dv)
+      // Scores that are not numbers can read as any class, so a lost perturbation is never a valid one.
+      const ok = dv.every(Number.isFinite) && valid(dv)
       let best = s.best
       let bestSize = s.bestSize
       if (ok) {
@@ -1458,7 +1459,12 @@ function elasticSearchAlgorithm(
       // Doubling c pushes harder towards validity; once valid, halving searches for a smaller perturbation.
       return advanced.iteration >= iterations ? fresh(s.round + 1, found ? s.c / 2 : s.c * 2, advanced) : advanced
     },
-    done: (s) => divergedIfNotFinite(s.delta) ?? (s.round >= rounds ? 'completed' : undefined),
+    // A move that leaves where the model is defined is undone by the next round, which starts again from no
+    // perturbation with another weight, so only a first move that is lost, which every round would repeat, ends the run.
+    done: (s) => {
+      if (s.round === 0 && s.iteration === 1 && !s.delta.every(Number.isFinite)) return 'diverged'
+      return s.round >= rounds ? 'completed' : undefined
+    },
     reason: (s, _t, status) => {
       if (status === 'diverged') return 'the perturbation is not finite'
       if (s.bestSize < 0) return 'no valid perturbation was found in any round'
