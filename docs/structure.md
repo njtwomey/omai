@@ -9136,7 +9136,10 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   probabilities, `blockModelProbabilities` from a degree and a homophily), graph families (`familyGraph`, `graphFamilies`: Erdos-Renyi, Barabasi-Albert, Watts-Strogatz,
   grids, cycles, paths, stars, complete graphs, trees, geometric graphs), small molecules (`smallMolecules`, read from
   SMILES, with formulas, weights and ring counts), knowledge-graph triples (`kinshipTriples`, family trees with
-  planted rules).
+  planted rules), and graph tasks with exact answers: `motifGraphs` (a house or K(2, 3) hung from a tree, the classes
+  equal in every count and degree), `cycleSplitGraphs` (one cycle or two of half the length, which plain message passing
+  cannot tell apart), `communityGraphs` (two or three communities at one average degree) and `graphProperties` (the
+  edges, triangles, average or highest degree of a random graph, for regression).
 - `images.ts`: `shapes` (with boxes and masks), `digitGlyphs` (its 5 by 7 font as `digitFont`), `barsAndStripes`, geometric scenes with true edges and
   corners (`geometricScenes`), a small Fashion-MNIST (`fashionMnistTest`, remote, parsed by `parseIdxImages`). The shapes of `shapes`,
   `geometricScenes` and `captionedShapes` (`captions.ts`) are drawn over their bounding boxes, and a scene's polygons by scanlines

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { graphRecord, stackGraphs } from '../data/index.ts'
-import { familyGraph } from '../datasets/index.ts'
+import { generate, graphRecord, stackGraphs } from '../data/index.ts'
+import { familyGraph, motifGraphs } from '../datasets/index.ts'
 import { key, normal, permutation, uniform } from '../random/index.ts'
 import { type Tensor, toArray, toFlat } from '../tensor/index.ts'
 import { graphClassifier, graphLayers, graphPoolings, graphRegressor } from './graph-classification.ts'
@@ -46,6 +46,17 @@ const communityGraphs = Array.from({ length: 24 }, (_, i) => {
   return { graph: graphRecord(edges, { nodeFeatures: features }), size }
 })
 const communities = { x: stackGraphs(communityGraphs.map((c) => c.graph)), y: communityGraphs.map((_, i) => i % 2) }
+
+describe('on the generated sets', () => {
+  it('tells the house from K(2, 3) among equal degrees, on graphs it has not seen', () => {
+    const make = (seed: number) => {
+      const { data } = generate(motifGraphs, { key: key(seed), knobs: { graphs: 80 } })
+      return { x: stackGraphs(data.graphs), y: data.graphLabels as Tensor }
+    }
+    const fitted = graphClassifier().fit(make(1))
+    expect(fitted.score(make(2))).toBeGreaterThan(0.95)
+  })
+})
 
 describe('the learnt poolings', () => {
   it('attention puts its weight on the node that decides the class, where a mean spreads it evenly', () => {
