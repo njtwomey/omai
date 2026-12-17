@@ -12,7 +12,6 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
-  divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
@@ -20,6 +19,7 @@ import {
   type TensorSteps,
   type TraceSchema,
 } from '../trace/index.ts'
+import { undefinedPayoffs } from './_payoffs.ts'
 import type { GameRunOptions, NormalFormGame } from './normal-form/index.ts'
 import { bestResponses, nashConv, solveZeroSum } from './normal-form/index.ts'
 
@@ -147,8 +147,13 @@ export function psroAlgorithm(
   const oracle =
     options.oracle ??
     ((g: NormalFormGame, mixture: number[]): number => bestResponses(g, 0, [mixture, mixture])[0] ?? 0)
-  const weights = (meta: number[][]): number[] => {
+  // The linear program behind the nash meta-solver takes finite payoffs only.
+  const unsolvable = (meta: readonly (readonly number[])[]): boolean =>
+    solver === 'nash' && !meta.every((row) => row.every(Number.isFinite))
+  const weights = (meta: number[][], solved: readonly number[]): number[] => {
     const k = meta.length
+    // A meta-game it cannot take keeps the last mixture, the newcomers at no weight; the run then ends `diverged`.
+    if (unsolvable(meta)) return meta.map((_, i) => (solved.length === 0 ? 1 / k : (solved[i] ?? 0)))
     if (typeof solver === 'function') {
       const w = solver(meta)
       if (w.length !== k || w.some((x) => !(x >= 0)) || Math.abs(w.reduce((a, b) => a + b, 0) - 1) > 1e-8)
@@ -159,9 +164,14 @@ export function psroAlgorithm(
     if (solver === 'latest') return meta.map((_, i) => (i === k - 1 ? 1 : 0))
     return [...solveZeroSum(meta).row]
   }
-  const state = (t: number, population: readonly number[], added: boolean): PsroState => {
+  const state = (
+    t: number,
+    population: readonly number[],
+    added: boolean,
+    solved: readonly number[] = [],
+  ): PsroState => {
     const meta = metaOf(game, population)
-    const mixture = weights(meta)
+    const mixture = weights(meta, solved)
     return { t, population, meta, mixture, strategy: lifted(size, population, mixture), added }
   }
   const schema: TraceSchema = channels({
@@ -171,8 +181,8 @@ export function psroAlgorithm(
     },
     tensors: { strategy: { role: 'state', description: psroChannels.strategy.description, shape: [size] } },
   })
-  // A best response against a payoff that is not finite would read as "no new strategy", so it is looked for first.
-  const broken = divergedIfNotFinite(...game.payoffs)
+  // A best response against a payoff that is not a number would read as "no new strategy", so it is looked for first.
+  const broken = undefinedPayoffs(game)
   return {
     name: 'psro',
     config: { metaSolver: typeof solver === 'function' ? 'custom' : solver, initial: [...start] },
@@ -184,11 +194,14 @@ export function psroAlgorithm(
         throw new OmaiError('value', `psro: the oracle returned ${response}, not an action in 0 ... ${size - 1}`)
       return s.population.includes(response)
         ? { ...s, t: s.t + 1, added: false }
-        : state(s.t + 1, [...s.population, response], true)
+        : state(s.t + 1, [...s.population, response], true, s.mixture)
     },
-    done: (s) => broken ?? (s.t > 0 && !s.added ? 'converged' : undefined),
+    done: (s) => broken ?? (unsolvable(s.meta) ? 'diverged' : s.t > 0 && !s.added ? 'converged' : undefined),
     reason: (s, _t, status) => {
-      if (status === 'diverged') return 'a payoff is not finite'
+      if (status === 'diverged')
+        return broken === undefined
+          ? 'the nash meta-solver cannot solve a meta-game with an infinite payoff'
+          : 'a payoff is not a number'
       return status === 'converged'
         ? `the oracle finds no strategy outside the population of ${s.population.length}`
         : undefined

@@ -9,14 +9,13 @@ import { Generator, type Key } from '../../random/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
-  divergedIfNotFinite,
   type RealSteps,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
 } from '../../trace/index.ts'
 import type { GameRunOptions } from '../normal-form/index.ts'
-import { averageOf, CFR_SCHEMA, cfrObservation, regretMatch } from './_regrets.ts'
+import { averageOf, CFR_SCHEMA, cfrObservation, regretMatch, regretVerdict } from './_regrets.ts'
 import { CHANCE, TERMINAL, tablePolicy } from './_tree.ts'
 import { exploitability } from './best-response.ts'
 import type { CfrResult } from './cfr.ts'
@@ -121,6 +120,7 @@ export function mccfrAlgorithm<S>(
   const eps = options.exploration ?? 0.6
   if (!(eps > 0 && eps <= 1)) throw new OmaiError('value', 'mccfr: exploration must be in (0, 1]')
   const n = tree.numPlayers
+  const verdict = regretVerdict(tree)
   const external = (
     s: { regrets: Float64Array[]; sums: Float64Array[] },
     id: number,
@@ -137,7 +137,8 @@ export function mccfrAlgorithm<S>(
     if (node.player !== player) value = external(s, node.children[sample(policy, u())] ?? 0, player, u)
     else {
       const child = node.children.map((c) => external(s, c, player, u))
-      for (const [a, v] of child.entries()) value += (policy[a] ?? 0) * v
+      // An action never taken adds nothing, whatever it pays: 0 times an infinite return is not a number.
+      for (const [a, v] of child.entries()) if (policy[a] !== 0) value += (policy[a] ?? 0) * v
       const r = s.regrets[k] ?? new Float64Array(0)
       for (const [a, v] of child.entries()) r[a] = (r[a] ?? 0) + v - value
     }
@@ -183,7 +184,7 @@ export function mccfrAlgorithm<S>(
     // Importance-corrected action values: the sampled one is child / q(a), the others 0 (no baseline).
     const values = policy.map((_, b) => (b === a ? child / (behaviour[a] ?? 1) : 0))
     let estimate = 0
-    for (let b = 0; b < m; b++) estimate += (policy[b] ?? 0) * (values[b] ?? 0)
+    for (let b = 0; b < m; b++) if (policy[b] !== 0) estimate += (policy[b] ?? 0) * (values[b] ?? 0)
     if (node.player === player) {
       const r = s.regrets[k] ?? new Float64Array(0)
       const sums = s.sums[k] ?? new Float64Array(0)
@@ -215,8 +216,8 @@ export function mccfrAlgorithm<S>(
       }
       return { t: st.t + 1, regrets: s.regrets, policySums: s.sums }
     },
-    done: (s) => divergedIfNotFinite(s.regrets),
-    reason: (_s, _t, status) => (status === 'diverged' ? 'a regret is not finite' : undefined),
+    done: (s) => verdict(s.regrets),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'a payoff or a regret is not a finite number' : undefined),
     observe: (s) => cfrObservation(tree, s.t, s.regrets, s.policySums),
   }
 }
