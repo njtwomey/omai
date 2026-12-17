@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { rows } from '../../../testing/learn.ts'
+import { key } from '../../random/index.ts'
+import { defaults, type Space } from '../../space/index.ts'
+import { toArray } from '../../tensor/index.ts'
 import { revive, serialiseFitted } from '../estimator.ts'
 import { labelEncoder, oneHotEncoder, ordinalEncoder, targetEncoder } from './encoders.ts'
 
@@ -45,5 +48,15 @@ describe('encoders', () => {
     const cross = rows(transformed).map((r) => r[0] ?? 0)
     expect(cross.some((v, i) => v !== (i < 3 ? 2 : 11))).toBe(true)
     expect(() => fitted.inverseTransform([[1]])).toThrow()
+  })
+
+  it('has no smooth knob while smooth is auto, so the space at its defaults is the same encoder', () => {
+    const data = { x: [[0], [0], [1], [1], [2], [2], [0], [1]], y: [1, 3, 10, 20, 5, 7, 2, 12] }
+    const est = targetEncoder({ targetType: 'continuous', nSplits: 2 })
+    const at = est.with(defaults(est.hyperSpace as Space) as Record<string, unknown>)
+    const encode = (e: typeof est): unknown => toArray(e.fit(data, { key: key(0) }).transform([[0], [1], [2]]))
+    expect(at.hyper.smooth).toBe('auto')
+    expect(encode(at)).toEqual(encode(est))
+    expect(defaults(targetEncoder({ smooth: 3 }).hyperSpace as Space)).toEqual({ smooth: 3 })
   })
 })
