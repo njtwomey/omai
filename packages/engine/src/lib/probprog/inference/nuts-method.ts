@@ -69,7 +69,7 @@ import {
 } from '../density.ts'
 import { inferDiscrete, nutsEngine } from '../engines/nuts.ts'
 import { definePosterior, type Posterior } from '../posterior.ts'
-import { MCMC_DECLARED } from './_mcmc-driver.ts'
+import { MCMC_DECLARED, positionColumns } from './_mcmc-driver.ts'
 import {
   checkOf,
   compileKnob,
@@ -92,10 +92,13 @@ import { defineInferenceMethod, type InferenceMethod } from './method.ts'
 export type NutsPath =
   | 'init/tries'
   | 'init/potential'
+  | 'init/columns'
   | 'mcmc/stage'
   | 'mcmc/logDensity'
   | 'mcmc/stepSize'
   | 'mcmc/accept'
+  | 'mcmc/accepted'
+  | 'mcmc/numSteps'
   | 'mcmc/divergent'
   | 'mcmc/treeDepth'
   | 'mcmc/energy'
@@ -113,6 +116,7 @@ const nutsChannels: ChannelTable<McmcChannels> = {
   'mcmc/divergent': stepChannels.int32('1 for each chain whose transition diverged', 'chains'),
   'mcmc/treeDepth': stepChannels.int32('the NUTS tree depth of each chain', 'chains'),
   'mcmc/energy': stepChannels.float64('the Hamiltonian of each chain now', 'chains'),
+  'mcmc/numSteps': stepChannels.int32("the leapfrog steps of each chain's transition", 'chains'),
 }
 
 /** The type of the NUTS method: its state, knobs, tape paths and analysis, and the channels of a run. */
@@ -477,6 +481,8 @@ export function nutsMethod(model: MethodModel, options: { readonly name?: string
           const column = (i: number): number[] => chains.map((ch) => ch.last[i] ?? Number.NaN)
           ctx.log('mcmc/logDensity', column(0))
           ctx.log('mcmc/accept', column(1))
+          ctx.log('mcmc/accepted', column(2))
+          ctx.log('mcmc/numSteps', column(5))
           ctx.log('mcmc/divergent', column(3))
           ctx.log('mcmc/treeDepth', column(4))
           ctx.log('mcmc/energy', column(6))
@@ -537,6 +543,8 @@ export function nutsMethod(model: MethodModel, options: { readonly name?: string
               }
               ctx.log('init/tries', tries)
               ctx.log('init/potential', potentials)
+              if (ctx.wants('init/columns'))
+                ctx.log('init/columns', positionColumns(um.logDensity.names, c.numChains) as never)
               const chains = starts.map((start, i) => startOf(start, foldIn(foldIn(ctx.key, 2), i)))
               return { ...s, chains, stage: c.numWarmup > 0 ? 'warmup' : 'sample', iteration: 0 }
             }

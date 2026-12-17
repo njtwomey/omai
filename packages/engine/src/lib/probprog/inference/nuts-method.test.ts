@@ -4,13 +4,15 @@
 import { describe, expect, it } from 'vitest'
 import { expectCancelAndContinue, expectResumeEqual, expectSnapshotCadence } from '../../../testing/methods.ts'
 import { DISCRETE, MODELS, Y4 } from '../../../testing/probprog.ts'
+import { normal } from '../../dists/index.ts'
 import { key } from '../../random/index.ts'
-import { toArray } from '../../tensor/index.ts'
+import { add, type Tensor, tensor, toArray } from '../../tensor/index.ts'
 import { Log, session } from '../../trace/index.ts'
 import { analyse } from '../analysis.ts'
 import * as d from '../model/dists/index.ts'
 import { analyseSpec, defineModel, toProgram } from '../model/index.ts'
 import { generateRadonCounties, radonCountiesDefinition } from '../models/radon-counties.ts'
+import { observe, sample } from '../primitives.ts'
 import { blockKernels, hybridMethod } from './hybrid.ts'
 import { runAnytime } from './method.ts'
 import { nutsMethod } from './nuts-method.ts'
@@ -222,5 +224,55 @@ describe('nutsMethod', () => {
     // v ~ N(0, 1) and x ~ N(0, 1 + 0.25): exactly known.
     expect(Math.abs(toArray(post?.mean('v') as never) as unknown as number)).toBeLessThan(0.6)
     expect(post?.status).toBe('completed')
+  })
+})
+
+describe('the tape of nutsMethod', () => {
+  const two = () => {
+    const mu = sample('mu', normal(0, 1))
+    const theta = sample('theta', normal(add(tensor([0, 0, 0]), mu), 1))
+    observe('y', normal(theta, 1), tensor([0.5, 1, 1.5]))
+  }
+
+  it('names each column of the position by chain and site, and counts the work of every transition', () => {
+    const on = nutsMethod(two).withObservables({
+      fit: { 'init/columns': true, 'mcmc/position': true, 'mcmc/numSteps': true, 'mcmc/accepted': true },
+    })
+    const s = session(on, { config: { numChains: 2, numWarmup: 30, numDraws: 5 }, steps: 200, mode: 'eager', seed: 1 })
+    const observed = on.observed(s.run())
+    const columns = observed['init/columns']
+    expect(columns.map((c) => `${c.chain} ${c.site}`)).toEqual(
+      [0, 1].flatMap((chain) => ['mu', 'theta[0]', 'theta[1]', 'theta[2]'].map((site) => `${chain} ${site}`)),
+    )
+    // The last position on the tape holds the last draw of each chain, column by column.
+    const last = observed['mcmc/position'].values.at(-1) as Tensor
+    const post = nutsMethod(two).posterior?.(s.state, s.config)
+    const draws = { mu: post?.draws?.['mu'] as Tensor, theta: post?.draws?.['theta'] as Tensor }
+    for (const [k, { chain, site }] of columns.entries()) {
+      const row = chain * 5 + 4
+      const at = /\[(\d)\]/.exec(site)?.[1]
+      const drawn = at === undefined ? draws.mu.data[row] : draws.theta.data[row * 3 + Number(at)]
+      expect(last.data[k]).toBe(drawn)
+    }
+    // Acceptance and leapfrog steps of the draws are those the posterior's chains keep.
+    for (const [name, stat] of [
+      ['mcmc/numSteps', 'numSteps'],
+      ['mcmc/accepted', 'accepted'],
+    ] as const) {
+      const taped = observed[name].values.slice(-5).map((v) => toArray(v) as number[])
+      const kept = toArray(post?.chains?.stats[stat] as Tensor) as number[][]
+      expect([0, 1].map((chain) => taped.map((row) => row[chain]))).toEqual(kept)
+    }
+  })
+
+  it('writes none of them unless asked', () => {
+    const s = session(nutsMethod(two), {
+      config: { numChains: 2, numWarmup: 10, numDraws: 2 },
+      steps: 100,
+      mode: 'eager',
+      seed: 1,
+    })
+    const names = s.run().events.map((e) => ('name' in e ? e.name : 'kind' in e ? e.kind : ''))
+    expect(names.filter((n) => ['init/columns', 'mcmc/numSteps', 'mcmc/accepted'].includes(n as string))).toEqual([])
   })
 })

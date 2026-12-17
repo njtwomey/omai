@@ -83,17 +83,20 @@ import {
   programOf,
   yes,
 } from './_support.ts'
-import { type McmcChannels, mcmcChannels } from './mcmc-channels.ts'
+import { type McmcChannels, type McmcColumn, mcmcChannels } from './mcmc-channels.ts'
 import { defineInferenceMethod, type InferenceMethod, type Verdict } from './method.ts'
 
 /** The paths every kernel method logs (a family adds its own). */
 export type McmcPath =
   | 'init/tries'
   | 'init/potential'
+  | 'init/columns'
   | 'mcmc/stage'
   | 'mcmc/logDensity'
   | 'mcmc/stepSize'
   | 'mcmc/accept'
+  | 'mcmc/accepted'
+  | 'mcmc/numSteps'
   | 'mcmc/divergent'
   | 'mcmc/treeDepth'
   | 'mcmc/energy'
@@ -121,6 +124,10 @@ const STATS: readonly SamplerStat[] = [
   'energy',
   'stepSize',
 ]
+
+/** The columns of `mcmc/position`: the chains one after another, each with its coordinates in order. */
+export const positionColumns = (names: readonly string[], chains: number): McmcColumn[] =>
+  Array.from({ length: chains }, (_, chain) => names.map((site) => ({ chain, site }))).flat()
 
 /** What a family's warm-up gives the driver: a stepped algorithm over some state, and how to read the tuned parameters. */
 export interface Warmer<T> {
@@ -557,6 +564,8 @@ export function mcmcMethodOf<T, X = Record<never, never>>(
           const finite = (i: number): boolean => chains.some((ch) => !Number.isNaN(ch.last[i] ?? Number.NaN))
           ctx.log('mcmc/logDensity', column(0))
           ctx.log('mcmc/accept', column(1))
+          if (finite(2)) ctx.log('mcmc/accepted', column(2))
+          if (finite(5)) ctx.log('mcmc/numSteps', column(5))
           if (finite(3)) ctx.log('mcmc/divergent', column(3))
           if (finite(4)) ctx.log('mcmc/treeDepth', column(4))
           if (finite(6)) ctx.log('mcmc/energy', column(6))
@@ -644,6 +653,8 @@ export function mcmcMethodOf<T, X = Record<never, never>>(
               }
               ctx.log('init/tries', tries)
               ctx.log('init/potential', potentials)
+              if (ctx.wants('init/columns'))
+                ctx.log('init/columns', positionColumns(um.logDensity.names, c.numChains * plan.walkers) as never)
               const chains = startsByUnit.map((starts, u) => startOf(starts, foldIn(foldIn(ctx.key, 2), u)))
               return { ...s, chains, stage: c.numWarmup > 0 ? 'warmup' : 'sample', iteration: 0 }
             }

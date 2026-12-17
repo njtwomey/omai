@@ -4337,7 +4337,8 @@ end, never what a run computes.
 - The kernels of `sampling` as methods on programs and bound specs, one each with its own knobs and tape, on a shared driver
   (`_mcmc-driver.ts`: a family says how to build its kernel from tuned parameters and which warm-up tunes them; the driver runs
   the chains one transition per step on the unconstrained scale of `potentialEnergy`, with enumerated discrete sites recovered
-  as for NUTS, keeps the draws in a state that serialises and publishes them as a `Posterior`; `_mcmc-families.ts`: the
+  as for NUTS, keeps the draws in a state that serialises and publishes them as a `Posterior`; `mcmc-channels.ts` types what
+  every kernel method can report, the chain and site of each column of the position among it; `_mcmc-families.ts`: the
   window-adapted plan of the Hamiltonian, Langevin and Barker kernels, with the `lowRank` knob of the dense mass matrix, and
   the plan of a kernel with parameters fixed by its knobs). `mcmc-methods.ts`: `rwmMethod`, `malaMethod`, `barkerMethod`,
   `hmcMethod`, `sliceMethod`, `ellipticalSliceMethod` (Gaussian-prior latents), `sgldMethod` and `sghmcMethod` (a program with
