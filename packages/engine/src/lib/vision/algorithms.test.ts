@@ -23,6 +23,44 @@ const logPolicy = { ...policies.minimal, metrics: true, detail: 'full' } as cons
 const metric = (rec: ReturnType<typeof recorder>, name: string): number[] =>
   rec.events.flatMap((e) => (e.type === 'metric' && e.name === name ? [e.value] : []))
 
+describe('infinite values that mean something', () => {
+  it('suppresses past a box ruled out by a score of -Infinity', () => {
+    const boxes = [
+      [0, 0, 10, 10],
+      [1, 1, 11, 11],
+      [20, 20, 30, 30],
+    ]
+    const run = runAlgorithm(softNmsAlgorithm(boxes, [0.9, 0.85, Number.NEGATIVE_INFINITY]), { maxSteps: 10 })
+    expect(run.status).toBe('converged')
+    expect(run.state.indices).toEqual(softNms(boxes, [0.9, 0.85, Number.NEGATIVE_INFINITY]).indices)
+  })
+
+  it('grows regions up to a wall of +Infinity', () => {
+    const img = Array.from({ length: 4 }, () => [0, 0, Number.POSITIVE_INFINITY, 1, 1])
+    const seeds = [
+      [0, 0],
+      [4, 0],
+    ] as const
+    const run = runAlgorithm(regionGrowingAlgorithm(img, seeds, { threshold: 0.5 }), { maxSteps: 100 })
+    expect(run.status).toBe('converged')
+    expect(toFlat(regionLabels(run.state))).toEqual(toFlat(regionGrowing(img, seeds, { threshold: 0.5 })))
+  })
+
+  it('finds the peaks of an accumulator with cells masked out by -Infinity', () => {
+    const lines = houghLineAlgorithm([
+      [0, 1, 0],
+      [0, 1, 0],
+      [0, 1, 0],
+    ])
+    const acc = runAlgorithm(lines.algorithm, { maxSteps: 50 }).state.accumulator
+    const masked = Float64Array.from(acc, (v, i) => (i % 7 === 0 ? Number.NEGATIVE_INFINITY : v))
+    const votes = fromStorage(masked, [...lines.geometry.shape], 'float64')
+    const run = runAlgorithm(houghPeaksAlgorithm(votes, lines.geometry, { numPeaks: 2 }), { maxSteps: 50 })
+    expect(run.status).toBe('completed')
+    expect(run.state.peaks).toHaveLength(2)
+  })
+})
+
 describe('seamCarveAlgorithm', () => {
   const img = Array.from({ length: 8 }, (_, i) =>
     Array.from({ length: 10 }, (_, j) => Math.sin(i * 0.7) + ((j * 3 + i) % 5) / 5),
