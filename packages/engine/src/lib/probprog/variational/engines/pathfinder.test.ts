@@ -2,7 +2,7 @@
 // weights, and against BlackJAX's `pathfinder.approximate` (moments of the unconstrained draws, from the oracle).
 import { describe, expect, it } from 'vitest'
 import { MODELS, weightedMoments } from '../../../../testing/probprog.ts'
-import { multivariateNormal } from '../../../dists/index.ts'
+import { multivariateNormal, normal } from '../../../dists/index.ts'
 import { key } from '../../../random/index.ts'
 import { item, primalOf, toFlat, type Value, zeros } from '../../../tensor/index.ts'
 import { runAlgorithm } from '../../../trace/index.ts'
@@ -10,7 +10,7 @@ import { conjugateInference } from '../../engines/conjugate.ts'
 import { gaussianCondition, linearGaussianForm } from '../../engines/gaussian.ts'
 import { seed, traceOf } from '../../handlers.ts'
 import type { Model } from '../../primitives.ts'
-import { sample } from '../../primitives.ts'
+import { observe, sample } from '../../primitives.ts'
 import { autoregressiveCovariance } from '../suite/targets/_shared.ts'
 import { type PathfinderOptions, type PathfinderState, pathfinderAlgorithm, pathfinderPosterior } from './pathfinder.ts'
 
@@ -21,6 +21,16 @@ const momentsOf = (state: PathfinderState, dim: number) =>
   weightedMoments(state.draws as Float64Array, state.logWeights as Float64Array, dim)
 
 describe('Pathfinder', () => {
+  it('finishes when every importance ratio is the same to the last bits (the normal is the posterior)', () => {
+    const model = (): void => {
+      const mu = sample('mu', normal(0, 2))
+      observe('y', normal(mu, 1.5), 0.3)
+    }
+    const r = run(model, { elboDraws: 5, numDraws: 30 })
+    expect(r.status).toBe('converged')
+    expect(r.state.paretoK).toBeLessThan(0.7)
+  })
+
   it('finds a Gaussian posterior: the Newton step at the mode and the inverse Hessian there', () => {
     const model = MODELS['mvn'] as Model
     const exact = gaussianCondition(linearGaussianForm(model, undefined, traceOf(seed(model, key(0)), undefined)))

@@ -107,7 +107,7 @@ export type McmcPath =
 
 /** What the contract of a kernel method declares beyond the channel types: the position is a state, logged flat. */
 export const MCMC_DECLARED: { readonly [N in keyof McmcChannels]?: SourceOverride } = {
-  'mcmc/position': { role: 'state', shape: ['chains', 'dim'] },
+  'mcmc/position': { role: 'state' },
   'mcmc/windowEnd': { payload: { chain: 'number', stepSize: 'number', inverseMassMatrix: 'number[]' } },
 }
 
@@ -714,7 +714,19 @@ export function mcmcMethodOf<T, X = Record<never, never>>(
             stage: i + 1 >= c.numChains * plan.walkers * c.numDraws ? 'done' : 'discrete',
           }
         },
-        done: (s) => (s.stage !== 'done' ? undefined : s.failure === null ? 'converged' : 'failed'),
+        done: (s) => {
+          // A chain whose position has left the finite numbers cannot come back: the run ends at once.
+          const lost = s.chains.some((ch) => {
+            const state = ch.warm === null ? ch.chain : (plan.warm?.chain(ch.warm) ?? (ch.warm as MCMCState))
+            return state?.position.every((v) => Number.isFinite(v)) === false
+          })
+          if (lost) return 'diverged'
+          return s.stage !== 'done' ? undefined : s.failure === null ? 'converged' : 'failed'
+        },
+        reason: (s, _t, status) => {
+          if (status === 'diverged') return 'the position of a chain is not finite'
+          return s.failure?.reason ?? `${c.numChains} chains of ${c.numDraws} draws were made`
+        },
         serialise: (s) => ({
           stage: s.stage,
           iteration: s.iteration,

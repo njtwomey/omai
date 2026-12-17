@@ -496,10 +496,7 @@ export function hybridMethod(
     },
     contract: (): Contract<HybridRunState, HybridPath> =>
       defineContract({
-        ...channelSources(hybridChannels, {
-          'hybrid/accept': { shape: ['chains', 'blocks'] },
-          'hybrid/stepSize': { shape: ['chains', 'blocks'] },
-        }),
+        ...channelSources(hybridChannels),
         'hybrid/snapshot': derived<HybridRunState>({
           cost: 'dear',
           description: 'the posterior so far as JSON: means, sds, R-hat and ESS of every latent site',
@@ -728,7 +725,16 @@ export function hybridMethod(
           const full = (chains[0]?.kept.length ?? 0) >= c.numDraws
           return { ...s, chains, iteration: j + 1, stage: full ? 'done' : 'sample' }
         },
-        done: (s) => (s.stage !== 'done' ? undefined : s.failure === null ? 'converged' : 'failed'),
+        done: (s) => {
+          // A chain whose log joint density has left the finite numbers cannot come back: the run ends at once.
+          if (s.chains.some((ch) => Number.isNaN(ch.logJoint) || ch.logJoint === Number.POSITIVE_INFINITY))
+            return 'diverged'
+          return s.stage !== 'done' ? undefined : s.failure === null ? 'converged' : 'failed'
+        },
+        reason: (s, _t, status) => {
+          if (status === 'diverged') return 'the log joint density of a chain is not finite'
+          return s.failure ?? `${c.numChains} chains of ${c.numDraws} draws were made`
+        },
         serialise: (s) => ({
           stage: s.stage,
           iteration: s.iteration,

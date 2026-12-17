@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../random/index.ts'
 import { add, mul, reshape, square, sub, sum, toFlat } from '../tensor/index.ts'
-import { dic, pseudoBmaPlusWeights, pseudoBmaWeights } from './criticism.ts'
+import { dic, pseudoBmaPlusWeights, pseudoBmaWeights, stackingWeights } from './criticism.ts'
+
+describe('stackingWeights', () => {
+  it('refuses a log density that is not a number instead of answering with equal weights', () => {
+    expect(() =>
+      stackingWeights([
+        [0, Number.NaN],
+        [-1, -2],
+      ]),
+    ).toThrow(/NaN or \+Infinity/)
+  })
+})
 
 describe('dic', () => {
   it('a normal mean with a flat prior has p_D = n mean((mu - ybar)^2) - n (mu_bar - ybar)^2, near 1', () => {

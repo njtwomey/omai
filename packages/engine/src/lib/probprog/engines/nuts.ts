@@ -30,7 +30,10 @@ import {
 import {
   type Algorithm,
   type Contract,
+  channels,
+  contractSchema,
   defineContract,
+  type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
@@ -136,6 +139,9 @@ export function inferDiscreteAlgorithm<D = void>(
   return {
     name: 'probprog/infer-discrete',
     config: { sites: Object.keys(values).length },
+    schema: channels({
+      metrics: { 'mcmc/site': { description: 'the enumerated site just recovered, counted from 0' } },
+    }),
     init: () => ({ fixed: { ...values }, step: 0, finished: false }),
     step: (st, ctx) => {
       const fixed = st.fixed
@@ -174,6 +180,10 @@ export function inferDiscreteAlgorithm<D = void>(
       return { fixed, step: step + 1, finished: false }
     },
     done: (st) => (st.finished ? 'converged' : st.step >= 10000 ? 'failed' : undefined),
+    reason: (st, _t, status) =>
+      status === 'failed'
+        ? 'enumerated sites were left after 10000 of them'
+        : `all ${st.step} enumerated sites were recovered`,
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as InferDiscreteState,
   }
@@ -188,6 +198,7 @@ export function inferDiscreteAlgorithm<D = void>(
  * @param data - Its data.
  * @param values - Values of the non-enumerated latent sites.
  * @param key - The key.
+ * @param record - Where the sites are recorded as they are recovered (`tracer`, `policy`, `parent`); nowhere by default.
  * @returns The values plus a draw of every enumerated site.
  * @concept exact-inference
  * @example
@@ -205,8 +216,9 @@ export function inferDiscrete<D = void>(
   data: D,
   values: Readonly<Record<string, TensorLike>>,
   key: Key,
+  record: Partial<Pick<RunOptions, 'tracer' | 'policy' | 'parent'>> = {},
 ): Record<string, TensorLike> {
-  const run = runAlgorithm(inferDiscreteAlgorithm(model, data, values, key), { maxSteps: 10001 })
+  const run = runAlgorithm(inferDiscreteAlgorithm(model, data, values, key), { ...record, maxSteps: 10001 })
   if (run.status === 'failed') throw new OmaiError('value', 'inferDiscrete: too many enumerated sites')
   return run.state.fixed
 }
@@ -323,6 +335,7 @@ export function mcmcAlgorithm<D = void>(
   return {
     name: 'probprog/mcmc',
     config: { engine, numChains, numDraws, numWarmup },
+    schema: contractSchema(mcmcContract),
     init: () => {
       const empty = { starts: [] as Float64Array[], chains: null, discrete: {}, shapes: {}, drawIndex: 0 }
       try {
@@ -404,6 +417,7 @@ export function mcmcAlgorithm<D = void>(
       return base({ discrete, shapes, drawIndex: i + 1, stage: i + 1 >= total ? 'done' : 'discrete' }, s)
     },
     done: (s) => (s.stage !== 'done' ? undefined : s.failure === null ? 'converged' : 'failed'),
+    reason: (s) => s.failure?.reason ?? `${numChains} chains of ${numDraws} draws were sampled`,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as McmcState,
   }

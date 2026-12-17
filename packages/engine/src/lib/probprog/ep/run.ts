@@ -223,6 +223,7 @@ function runRoute<S>(
   return {
     status: 'ran',
     converged,
+    ...(s.status === undefined ? {} : { end: s.status }),
     sweeps: last,
     beliefs: final,
     history,

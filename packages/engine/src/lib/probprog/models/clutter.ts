@@ -9,6 +9,7 @@
  * NUTS sums out and the grid enumerates; `clutterEp` runs EP on the same data with the numeric operator.
  */
 
+import { OmaiError } from '../../base/index.ts'
 import {
   compileGraph,
   defaultOperators,
@@ -22,7 +23,7 @@ import {
 } from '../../message-passing/index.ts'
 import { normal as drawNormal, uniform as drawUniform, foldIn, type Key } from '../../random/index.ts'
 import { add, arange, mul, toFlat } from '../../tensor/index.ts'
-import { runAlgorithm } from '../../trace/index.ts'
+import { type RunOptions, runAlgorithm } from '../../trace/index.ts'
 import * as d from '../model/dists/index.ts'
 import { defineModel, ops } from '../model/index.ts'
 import { type MarginalOracle, weightedOracle } from '../validation/index.ts'
@@ -107,7 +108,9 @@ export type ClutterRule = 'quadrature' | 'gauss-hermite' | 'laplace'
  *
  * @param y - The observations.
  * @param rule - The numeric rule (default `quadrature`).
+ * @param run - Where the sweeps are recorded (`tracer`, `policy`, `parent`); nowhere by default.
  * @returns EP's Gaussian for `theta`: its mean and standard deviation, and whether the run converged.
+ * @throws OmaiError with code `value` for an observation that is not finite.
  * @concept numerical-projections
  * @example
  * ```ts
@@ -119,7 +122,9 @@ export type ClutterRule = 'quadrature' | 'gauss-hermite' | 'laplace'
 export function clutterEp(
   y: readonly number[],
   rule: ClutterRule = 'quadrature',
+  run: Partial<Pick<RunOptions, 'tracer' | 'policy' | 'parent'>> = {},
 ): { readonly mean: number; readonly sd: number; readonly converged: boolean } {
+  if (!y.every(Number.isFinite)) throw new OmaiError('value', 'clutterEp: the observations must be finite')
   const site = numericOperator({
     name: 'clutter',
     arity: 1,
@@ -136,7 +141,8 @@ export function clutterEp(
     { ...defaultOperators(), clutter: site },
   )
   const rules = { quadrature: quadratureRule, 'gauss-hermite': gaussHermiteRule(32), laplace: laplaceRule }
-  const r = runAlgorithm(numericEpAlgorithm(g, { rule: rules[rule], damping: 0.3, tol: 1e-9 }), { maxSteps: 400 })
+  const ep = numericEpAlgorithm(g, { rule: rules[rule], damping: 0.3, tol: 1e-9 })
+  const r = runAlgorithm(ep, { ...run, maxSteps: 400 })
   const m = marginalsOf(g, r.state)['theta'] as unknown as { mean: number; variance: number }
   return { mean: m.mean, sd: Math.sqrt(m.variance), converged: r.status === 'converged' }
 }

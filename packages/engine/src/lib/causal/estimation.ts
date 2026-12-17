@@ -13,7 +13,14 @@ import { analyticObjective, type SmoothProblem } from '../optim/index.ts'
 import { bootstrapIndices, foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+} from '../trace/index.ts'
 import { covariance, expit, logit, mean, type Prepared, pick, prepare, takePrepared, variance, wls } from './_dense.ts'
 import { newtonSolver, solveSmooth } from './_solve.ts'
 import { type CausalData, type EffectEstimate, effectFromInfluence, effectFromSe } from './data.ts'
@@ -833,8 +840,16 @@ export function doubleMachineLearningAlgorithm(data: CausalData, options: DmlOpt
         standardError: sum.standardError,
       }
     },
-    done: (s) => (s.fold >= folds.length ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { fold: s.fold, estimate: s.estimate, standardError: s.standardError } }),
+    done: (s) =>
+      s.fold >= folds.length ? (divergedIfNotFinite(s.estimate, s.standardError) ?? 'converged') : undefined,
+    reason: (_s, _t, status) =>
+      status === 'diverged'
+        ? 'the effect or its standard error is not finite'
+        : `all ${folds.length} folds cross-fitted`,
+    // There is no effect before the first fold.
+    observe: (s) => ({
+      metrics: { fold: s.fold, ...(s.fold > 0 ? { estimate: s.estimate, standardError: s.standardError } : {}) },
+    }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as DmlState,
   }

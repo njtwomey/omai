@@ -153,7 +153,7 @@ export function importanceMethod(
     defaults: { 'importance/draws': Log(), 'importance/ess': Log(), 'importance/logEvidence': Log() },
     contract: (config): Contract<ImportanceRunState, ImportancePath> =>
       defineContract({
-        ...channelSources(importanceChannels),
+        ...channelSources(importanceChannels, { 'importance/logEvidence': { quantity: 'evidence' } }),
         'importance/snapshot': derived<ImportanceRunState>({
           cost: 'dear',
           description:
@@ -203,7 +203,19 @@ export function importanceMethod(
           }
           return next
         },
-        done: (s) => (s.n >= total ? 'completed' : undefined),
+        done: (s) => {
+          // A weight of minus infinity is a draw of zero likelihood; one that is not a number, or plus infinity, is not.
+          const last = s.logWeights[s.logWeights.length - 1]
+          if (last?.some((v) => Number.isNaN(v) || v === Number.POSITIVE_INFINITY) === true) return 'diverged'
+          if (s.n < total) return undefined
+          const none = s.logWeights.every((b) => b.every((v) => v === Number.NEGATIVE_INFINITY))
+          return none ? 'failed' : 'completed'
+        },
+        reason: (s, _t, status) => {
+          if (status === 'diverged') return 'a draw has a log weight that is not a number or is infinite'
+          if (status === 'failed') return `all ${s.n} draws have zero likelihood`
+          return `the ${s.n} draws asked for were taken`
+        },
         serialise: (s) => stateToJson(s),
         deserialise: (j: Json) => stateFromJson(j) as ImportanceRunState,
       }

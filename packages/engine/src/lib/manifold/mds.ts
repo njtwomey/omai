@@ -12,7 +12,7 @@ import { linalg } from '../numerics/index.ts'
 import { uniform } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import { type Embedding, type EmbeddingParams, type EmbeddingVerbs, trainingRows } from './_support.ts'
 import {
@@ -169,6 +169,12 @@ export function smacofAlgorithm(
         stress: {
           description: 'raw stress, half the sum of squared differences of distances and disparities',
           direction: 'lower',
+          quantity: 'objective',
+        },
+        change: {
+          description: 'the fall of the stress in the step, as a fraction of its scale',
+          direction: 'lower',
+          quantity: 'change',
         },
       },
       tensors: { embedding: { role: 'state', description: 'the configuration', shape: ['n', 'k'] } },
@@ -204,9 +210,13 @@ export function smacofAlgorithm(
       for (const v of after) ss += v * v
       return { x, stress, change: (s.stress - stress) / (ss / 2) }
     },
-    done: (s, t) => (t > 1 && s.change < eps ? 'converged' : undefined),
+    done: (s, t) => divergedIfNotFinite(s.stress) ?? (t > 1 && s.change < eps ? 'converged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'diverged'
+        ? 'the stress is not finite'
+        : `the stress fell by ${s.change} of its scale, below eps ${eps}`,
     observe: (s) => ({
-      metrics: { stress: s.stress },
+      metrics: { stress: s.stress, ...(s.change === Number.MAX_VALUE ? {} : { change: s.change }) },
       tensors: { embedding: { role: 'state', value: s.x.flat(), shape: [n, k] } },
     }),
     serialise: (s) => stateToJson(s),
@@ -250,7 +260,8 @@ export function classicalMdsAlgorithm(d: ArrayLike<number>, n: number, k: number
       for (let p = 0; p < n * n; p++) stress += ((dist[p] ?? 0) - (d[p] ?? 0)) ** 2
       return { x: embedding, stress: stress / 2, change: 0 }
     },
-    done: (s) => (s.change === 0 ? 'completed' : undefined),
+    done: (s) => divergedIfNotFinite(s.stress) ?? (s.change === 0 ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'diverged' ? 'the stress is not finite' : 'the closed form was computed'),
     observe: (s) => ({
       metrics: s.stress === Number.MAX_VALUE ? {} : { stress: s.stress },
       tensors: { embedding: { role: 'state', value: s.x.flat(), shape: [n, k] } },

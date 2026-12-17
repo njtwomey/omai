@@ -382,9 +382,17 @@ function specMethod<P extends string, V>(
         })
   }
   const tape = knobs.contract as Contract<MpState, string>
+  // The typed channels say which of the engine's paths only some runs write.
+  const sometimes = Object.fromEntries(
+    (['mp/verdict', 'mp/snapshot'] as const).map((path) => [
+      path,
+      { ...tape[path], declared: (channels as ChannelTable<MpSpecChannels>)[path] },
+    ]),
+  )
   const contract = (config: Config): Contract<MpState, P> =>
     defineContract({
       ...tape,
+      ...sometimes,
       'mp/posterior': derived<MpState>({
         cost: 'dear',
         description:

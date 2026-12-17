@@ -111,11 +111,6 @@ export function temperingMethod(model: MethodModel, options: { readonly name?: s
       name: 'parallel-tempering',
       description: 'parallel tempering over a kernel, one transition of every replica and the swaps per step',
       extra: temperingChannels,
-      declared: {
-        'pt/swapRate': { shape: ['chains', 'pairs'] },
-        'pt/swapAccepted': { shape: ['chains', 'pairs'] },
-        'pt/replicaLogDensity': { shape: ['chains', 'temperatures'] },
-      },
       knobs: dict({
         targetAcceptance: real(0, 0.99, {
           default: 0,

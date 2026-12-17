@@ -36,6 +36,7 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
+import { type TraceTarget, traceTarget } from '../trace/index.ts'
 import { trainWord2vec } from './word2vec.ts'
 
 /** Options of {@link walkMatrix}. */
@@ -226,7 +227,7 @@ export function walkCooccurrence(walks: readonly (readonly number[])[], n: numbe
 }
 
 /** Options of {@link node2vecEmbedding}. */
-export interface Node2VecEmbeddingOptions {
+export interface Node2VecEmbeddingOptions extends TraceTarget {
   /** node2vec's return parameter (default 1; p = q = 1 is DeepWalk's uniform walk). */
   readonly p?: number
   /** node2vec's in-out parameter (default 1). */
@@ -312,6 +313,7 @@ export function node2vecEmbedding(g: Graph, options: Node2VecEmbeddingOptions, k
       maxSteps: 10_000_000,
     },
     foldIn(key, 1),
+    traceTarget(options),
   )
   return {
     vectors: inNodeOrder(model.vectors.rows, model.words, g.n, d),

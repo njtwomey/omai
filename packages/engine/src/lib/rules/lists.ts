@@ -156,7 +156,7 @@ export type CorelsState = {
 
 const CORELS_SCHEMA: TraceSchema = channels({
   metrics: {
-    objective: { description: 'the objective of the incumbent list', direction: 'lower' },
+    objective: { description: 'the objective of the incumbent list', direction: 'lower', quantity: 'objective' },
     lowerBound: { description: 'the smallest bound among prefixes still to expand', direction: 'higher' },
     nodes: { description: 'prefixes evaluated' },
     pruned: { description: 'prefixes pruned by a bound' },
@@ -340,6 +340,10 @@ export function corelsAlgorithm(data: LearnData, options: CorelsOptions = {}): A
       }
     },
     done: (s) => (s.done ? (s.certified ? 'converged' : 'stopped') : undefined),
+    reason: (_s, _t, status) =>
+      status === 'converged'
+        ? 'every prefix is expanded or pruned: the list is optimal'
+        : `the budget of ${maxNodes} prefixes ran out before the list was certified`,
     observe: (s) => ({
       metrics: {
         objective: s.objective,
@@ -443,7 +447,11 @@ export type BayesianRuleListState = {
 const BRL_SCHEMA: TraceSchema = channels({
   metrics: {
     logPosterior: { description: 'log posterior of the current list (up to a constant)', direction: 'higher' },
-    bestLogPosterior: { description: 'log posterior of the best list visited', direction: 'higher' },
+    bestLogPosterior: {
+      description: 'log posterior of the best list visited',
+      direction: 'higher',
+      quantity: 'objective',
+    },
     length: { description: 'rules in the current list' },
     accepted: { description: 'proposals accepted so far' },
   },

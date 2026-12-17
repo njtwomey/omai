@@ -11,12 +11,14 @@ import { primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   numbersFromJson,
   numbersToJson,
   runAlgorithm,
   scalar,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 import { float, samples } from './_shared.ts'
 
@@ -258,6 +260,7 @@ export function dtwAlgorithm(x: TensorLike, y: TensorLike, options: DtwOptions =
   return {
     name: 'signal/dtw',
     config: { n, m, stepPattern: pattern, window: Number.isFinite(w) ? w : null, cost },
+    schema: withContract(channels({}), dtwContract),
     init: () => ({
       n,
       m,
@@ -285,6 +288,10 @@ export function dtwAlgorithm(x: TensorLike, y: TensorLike, options: DtwOptions =
       return s
     },
     done: (s) => (s.row < n ? undefined : Number.isFinite(s.g[n * m - 1] ?? Number.NaN) ? 'converged' : 'failed'),
+    reason: (_s, _t, status) =>
+      status === 'failed'
+        ? 'no alignment has a finite cost under the window and step pattern'
+        : `all ${n} rows of the table filled`,
     serialise: (s) => ({
       n: s.n,
       m: s.m,

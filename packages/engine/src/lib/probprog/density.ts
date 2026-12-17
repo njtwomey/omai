@@ -746,6 +746,10 @@ export function initialParamsAlgorithm<D = void>(
       return { tries: i + 1, last: { unconstrained: u, constrained: values, potential, valid: ok, tries: i + 1 } }
     },
     done: (st) => (st.last?.valid === true ? 'converged' : st.tries >= maxTries ? 'failed' : undefined),
+    reason: (st, _t, status) =>
+      status === 'failed'
+        ? `no point with a finite potential energy and gradient in ${st.tries} tries`
+        : `the point of try ${st.tries} has a finite potential energy and gradient`,
     serialise: (st) => ({
       tries: st.tries,
       last:

@@ -6,7 +6,7 @@
 
 import type { ModelRun } from '../../exposition/index.ts'
 import type { DictSpace } from '../../space/index.ts'
-import type { Config } from '../../trace/index.ts'
+import type { Config, RunStatus } from '../../trace/index.ts'
 import type { EpKnobs } from '../inference/index.ts'
 import type { BindOptions, DataInput, ModelDefinition } from '../model/index.ts'
 import type { ExactMarginal, GridOptions, RefJoint } from '../validation/index.ts'
@@ -246,6 +246,8 @@ export type EpRun =
   | {
       readonly status: 'ran'
       readonly converged: boolean
+      /** How the run ended (`converged`, `diverged`, the sweep cap), telling a run gone bad from one out of sweeps. */
+      readonly end?: RunStatus
       readonly sweeps: number
       /** The beliefs at the end. */
       readonly beliefs: Readonly<Record<string, Belief>>

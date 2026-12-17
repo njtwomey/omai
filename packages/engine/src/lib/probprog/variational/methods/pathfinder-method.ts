@@ -5,6 +5,7 @@
  * paths climb. Paths, iterations, memory, the draws of the ELBO and of the result and the weighting are knobs.
  */
 
+import { dnrm2 } from '../../../numerics/linalg/index.ts'
 import { foldIn } from '../../../random/index.ts'
 import { choice, dict, int } from '../../../space/index.ts'
 import {
@@ -44,6 +45,7 @@ import { failedPosterior } from './variational-posterior.ts'
 /** The paths the Pathfinder method logs. */
 export type PathfinderPath =
   | 'pathfinder/elbo'
+  | 'pathfinder/gradNorm'
   | 'pathfinder/iterate'
   | `pathfinder/path/${string}`
   | 'pathfinder/paretoK'
@@ -53,6 +55,7 @@ export type PathfinderPath =
 /** What Pathfinder can report. */
 export interface PathfinderChannels {
   readonly 'pathfinder/elbo': RealSteps
+  readonly 'pathfinder/gradNorm': RealSteps
   readonly 'pathfinder/iterate': CountSteps
   readonly 'pathfinder/path/*': Stepped<readonly Readonly<Record<string, number>>[]>
   readonly 'pathfinder/paretoK': RealSteps
@@ -61,6 +64,10 @@ export interface PathfinderChannels {
 
 const pathfinderChannels: ChannelTable<PathfinderChannels> = {
   'pathfinder/elbo': stepChannels.real('the best ELBO over every path and iterate so far', 'higher'),
+  'pathfinder/gradNorm': stepChannels.real(
+    'the largest gradient norm of the log density at the latest iterate of any path',
+    'lower',
+  ),
   'pathfinder/iterate': stepChannels.integer('the furthest L-BFGS iteration of any path'),
   'pathfinder/path/*': stepChannel(
     'the ELBO of the normal at the latest iterate of one path',
@@ -157,7 +164,10 @@ export function pathfinderMethod(
     defaults: { 'pathfinder/elbo': Log(), 'pathfinder/iterate': Log() },
     contract: (): Contract<PathfinderState, PathfinderPath> =>
       defineContract({
-        ...channelSources(pathfinderChannels),
+        ...channelSources(pathfinderChannels, {
+          'pathfinder/elbo': { quantity: 'objective' },
+          'pathfinder/gradNorm': { quantity: 'stationarity' },
+        }),
         'pathfinder/snapshot': derived<PathfinderState>({
           cost: 'dear',
           description: 'the approximation so far as JSON: means, sds, quantiles',
@@ -186,6 +196,8 @@ export function pathfinderMethod(
         step: (s, ctx) => {
           const next = alg.step(s, ctx)
           if (Number.isFinite(next.elbo)) ctx.log('pathfinder/elbo', next.elbo)
+          const gradNorm = Math.max(...next.paths.map((p) => dnrm2(p.lbfgs.grad)))
+          if (Number.isFinite(gradNorm)) ctx.log('pathfinder/gradNorm', gradNorm)
           ctx.log('pathfinder/iterate', Math.max(...next.paths.map((p) => p.iteration)))
           next.paths.forEach((p, i) => {
             const path = `pathfinder/path/${i}` as const

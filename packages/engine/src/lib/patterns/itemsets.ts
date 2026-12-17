@@ -276,6 +276,8 @@ export function aprioriAlgorithm(
       }
     },
     done: (s) => (s.done ? 'converged' : undefined),
+    reason: (s) =>
+      s.level.length === 0 ? `no itemset of size ${s.k} is frequent` : `the largest size asked for (${s.k}) is counted`,
     observe: (s) => ({
       metrics: {
         k: s.k,
@@ -534,6 +536,7 @@ export function fpGrowthAlgorithm(
       return s
     },
     done: (s) => (s.phase === 'done' ? 'converged' : undefined),
+    reason: () => 'every conditional tree is mined',
     observe: (s) => ({
       metrics: { nodes: s.treeSize, inserted: s.next, frequent: s.frequent.length, pending: s.tasks.length },
       messages:
@@ -690,6 +693,7 @@ export function eclatAlgorithm(transactions: readonly Transaction[], options: It
       return { stack, frequent, prefix: cls.prefix, intersections, started: true }
     },
     done: (s) => (s.started && s.stack.length === 0 ? 'converged' : undefined),
+    reason: () => 'every prefix class is expanded',
     observe: (s) => ({
       metrics: { pending: s.stack.length, frequent: s.frequent.length, intersections: s.intersections },
       messages: s.started ? [{ kind: 'expand', payload: { prefix: [...s.prefix] } }] : [],

@@ -611,7 +611,18 @@ export function nutsMethod(model: MethodModel, options: { readonly name?: string
             stage: i + 1 >= c.numChains * c.numDraws ? 'done' : 'discrete',
           }
         },
-        done: (s) => (s.stage !== 'done' ? undefined : s.failure === null ? 'converged' : 'failed'),
+        done: (s) => {
+          // A chain whose position has left the finite numbers cannot come back: the run ends at once.
+          const lost = s.chains.some(
+            (ch) => (ch.warm?.chain ?? ch.chain)?.position.every((v) => Number.isFinite(v)) === false,
+          )
+          if (lost) return 'diverged'
+          return s.stage !== 'done' ? undefined : s.failure === null ? 'converged' : 'failed'
+        },
+        reason: (s, _t, status) => {
+          if (status === 'diverged') return 'the position of a chain is not finite'
+          return s.failure?.reason ?? `${c.numChains} chains of ${c.numDraws} draws were made`
+        },
         serialise: (s) => ({
           stage: s.stage,
           iteration: s.iteration,

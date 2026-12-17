@@ -131,7 +131,7 @@ export function particleFilterAlgorithm<D = void>(
     schema: channels({
       metrics: {
         ess: { description: 'effective sample size after the step' },
-        logEvidence: { description: 'running estimate of log p(y_0..t)' },
+        logEvidence: { description: 'running estimate of log p(y_0..t)', quantity: 'evidence' },
         resampled: { description: '1 when the particles were resampled' },
       },
     }),
@@ -187,8 +187,14 @@ export function particleFilterAlgorithm<D = void>(
       }
     },
     done: (s) => {
-      if (s.ess === 0 && s.t > 0) return 'failed'
+      if (s.ess === 0 && s.t > 0) return s.logEvidence === Number.POSITIVE_INFINITY ? 'diverged' : 'failed'
       return s.t >= loop.length ? 'completed' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'completed') return `all ${loop.length} steps of the loop were filtered`
+      return status === 'diverged'
+        ? `the likelihood at step ${s.t - 1} of the loop is infinite`
+        : `every particle has zero likelihood at step ${s.t - 1} of the loop`
     },
     observe: (s) => ({ metrics: { ess: s.ess, logEvidence: s.logEvidence, resampled: s.resampled ? 1 : 0 } }),
   }

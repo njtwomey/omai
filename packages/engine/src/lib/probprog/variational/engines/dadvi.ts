@@ -57,6 +57,7 @@ import {
   potentialEnergy,
   type UnconstrainedModel,
 } from '../../density.ts'
+import { type EngineRunOptions, runTracing } from '../../engines/engine.ts'
 import { definePosterior, type Posterior } from '../../posterior.ts'
 import type { Model } from '../../primitives.ts'
 
@@ -401,7 +402,7 @@ export function dadviPosterior(um: UnconstrainedModel, fit: DadviFit, covariance
 }
 
 /** Options of {@link dadvi}. */
-export interface DadviOptions {
+export interface DadviOptions extends Pick<EngineRunOptions, 'tracer' | 'policy' | 'parent'> {
   /** The family (default `meanField`). */
   readonly family?: DadviFamily
   /** The number S of base draws held fixed (default 30). */
@@ -459,6 +460,7 @@ export function dadvi(model: Model, options: DadviOptions): DadviFit {
   if (!start.valid) throw new OmaiError('value', 'dadvi: no starting point with a finite log density and gradient')
   const eta0 = problem.start(fromStorage(start.unconstrained, [um.dim], 'float64'), options.initScale ?? 0.1)
   const r = lbfgs((e: Value) => problem.neg(e), eta0, {
+    ...runTracing(options),
     maxIterations: options.maxIterations ?? 500,
     gradTol: options.gradTol ?? 1e-8,
     ftol: 0,

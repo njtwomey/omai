@@ -38,7 +38,7 @@ import {
   type Value,
   where,
 } from '../../../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../../../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson, toleranceStop } from '../../../trace/index.ts'
 import { unexpanded } from '../../_expand.ts'
 import { analyse, type ProgramAnalysis } from '../../analysis.ts'
 import { logJoint } from '../../density.ts'
@@ -187,12 +187,17 @@ export function conjugateNaturalGradientAlgorithm<D = void>(
     } as Json,
     schema: channels({
       metrics: {
-        elbo: { description: 'Monte Carlo estimate of the evidence lower bound', direction: 'higher' },
+        elbo: {
+          description: 'Monte Carlo estimate of the evidence lower bound',
+          direction: 'higher',
+          quantity: 'objective',
+        },
         naturalGradNorm: {
           description: 'length of the natural gradient: the gap to the minibatch target',
           direction: 'lower',
+          quantity: 'stationarity',
         },
-        rate: { description: 'the step size of the natural-gradient step' },
+        rate: { description: 'the step size of the natural-gradient step', quantity: 'step' },
       },
     }),
     init: (key) => {
@@ -230,7 +235,15 @@ export function conjugateNaturalGradientAlgorithm<D = void>(
       const norm = Math.sqrt(norm2)
       return { natural: next, rate: rho, naturalGradNorm: norm, elbo: elboOf(next, foldIn(ctx.key, 98)) }
     },
-    done: (s) => (tol > 0 && Number.isFinite(s.naturalGradNorm) && s.naturalGradNorm <= tol ? 'converged' : undefined),
+    done: (s) => {
+      // Before the first step the rate is not a number, and there is nothing to judge.
+      if (!Number.isNaN(s.rate) && !Number.isFinite(s.elbo)) return 'diverged'
+      return tol > 0 && Number.isFinite(s.naturalGradNorm) && s.naturalGradNorm <= tol ? 'converged' : undefined
+    },
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('the length of the natural gradient fell to the tolerance', s.naturalGradNorm, tol)
+        : 'the estimate of the ELBO is not finite',
     observe: (s) => ({
       metrics: Number.isNaN(s.rate) ? {} : { elbo: s.elbo, naturalGradNorm: s.naturalGradNorm, rate: s.rate },
     }),
@@ -548,12 +561,13 @@ export function gaussianNaturalGradientAlgorithm<D = void>(
     } as Json,
     schema: channels({
       metrics: {
-        elbo: { description: 'estimated evidence lower bound', direction: 'higher' },
+        elbo: { description: 'estimated evidence lower bound', direction: 'higher', quantity: 'objective' },
         naturalGradNorm: {
           description: 'length of the natural gradient (the gradient in the mean parameters)',
           direction: 'lower',
+          quantity: 'stationarity',
         },
-        rate: { description: 'the step size of the natural-gradient step' },
+        rate: { description: 'the step size of the natural-gradient step', quantity: 'step' },
       },
     }),
     init: (key) => {
@@ -720,6 +734,11 @@ export function gaussianNaturalGradientAlgorithm<D = void>(
       if (Number.isNaN(s.elbo)) return undefined
       if (!Number.isFinite(s.elbo)) return 'diverged'
       return s.stopped ? 'converged' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'converged')
+        return `the moving average of the ELBO stayed within ${tol} for ${rules.patience} checks in a row`
+      return s.failure ?? 'the ELBO is not finite'
     },
     observe: (s) => ({
       metrics: Number.isNaN(s.elbo) ? {} : { elbo: s.elbo, naturalGradNorm: s.naturalGradNorm, rate: s.rate },

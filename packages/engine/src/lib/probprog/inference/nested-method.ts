@@ -208,6 +208,7 @@ export function nestedMethod(
         },
         step: (s, ctx) => inner.step(s, ctx as never),
         done: (s, t) => inner.done?.(s, t),
+        reason: (s, t, status) => inner.reason?.(s, t, status),
         serialise: (s) => stateToJson(s),
         deserialise: (j: Json) => stateFromJson(j) as NestedState,
       }

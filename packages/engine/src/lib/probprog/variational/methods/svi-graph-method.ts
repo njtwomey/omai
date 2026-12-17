@@ -320,7 +320,11 @@ export function graphSviMethod(
     defaults: { 'svi/elbo': Log(), 'svi/globalChange': Log() },
     contract: (config): Contract<StochasticVmpState, SviGraphPath> =>
       defineContract({
-        ...channelSources(graphChannels),
+        ...channelSources(graphChannels, {
+          'svi/elbo': { quantity: 'objective' },
+          'svi/rate': { quantity: 'step' },
+          'svi/globalChange': { quantity: 'change' },
+        }),
         'svi/snapshot': derived<StochasticVmpState>({
           cost: 'dear',
           description: 'the variational posterior of the state as JSON',

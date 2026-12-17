@@ -18,6 +18,7 @@ import {
   scalar,
   stateFromJson,
   stateToJson,
+  withContract,
 } from '../../trace/index.ts'
 import { type Rows, rowsOf } from '../_util.ts'
 import { median } from '../quantiles.ts'
@@ -203,7 +204,12 @@ export function permutationNullAlgorithm(
   return {
     name,
     config: { nResamples: total, batch },
-    schema: channels({ metrics: { resamples: { description: 'permutations drawn' } } }),
+    schema: withContract(channels({ metrics: { resamples: { description: 'permutations drawn' } } }), {
+      'null/statistic': nullContract['null/statistic'],
+      'null/count': nullContract['null/count'],
+      // The running p-value is only logged when the observed statistic is given.
+      ...(options.observed === undefined ? {} : { 'null/pvalue': nullContract['null/pvalue'] }),
+    }),
     init: () => ({ done: 0, nullDistribution: [] }),
     step: (s, ctx) => {
       const next = [...s.nullDistribution]
@@ -215,7 +221,12 @@ export function permutationNullAlgorithm(
         ctx.log('null/pvalue', permutationP(options.observed, next))
       return { done: end, nullDistribution: next }
     },
-    done: (s) => (s.done >= total ? 'converged' : undefined),
+    done: (s) => {
+      if (s.done < total) return undefined
+      return Number.isNaN(options.observed) || s.nullDistribution.some(Number.isNaN) ? 'diverged' : 'converged'
+    },
+    reason: (_s, _t, status) =>
+      status === 'diverged' ? 'a statistic is not a number' : `all ${total} permutations drawn`,
     observe: (s) => ({ metrics: { resamples: s.done } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as KernelTestState,
