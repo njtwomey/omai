@@ -10,13 +10,17 @@ import { ndtri } from '../numerics/special/index.ts'
 import { primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   numbersFromJson,
   numbersToJson,
+  type RealSteps,
   runAlgorithm,
   scalar,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../trace/index.ts'
@@ -223,6 +227,28 @@ export interface DtwState {
   readonly dir: Int8Array
   /** The next row of the first series to fill. */
   row: number
+}
+
+/** What {@link dtwAlgorithm} writes. */
+export interface DtwChannels {
+  readonly 'dtw/cost': RealSteps
+  readonly 'dtw/row': TensorSteps<'float64'>
+  readonly 'dtw/path': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link dtwAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { dtwChannels } from 'omai-engine/signal'
+ * Object.keys(dtwChannels) // => ['dtw/cost', 'dtw/row', 'dtw/path']
+ * ```
+ */
+export const dtwChannels: ChannelTable<DtwChannels> = {
+  'dtw/cost': stepChannels.real(dtwContract['dtw/cost'].description, 'lower'),
+  'dtw/row': stepChannels.float64(dtwContract['dtw/row'].description, 'm'),
+  'dtw/path': stepChannels.float64(dtwContract['dtw/path'].description, 'pairs'),
 }
 
 /**
