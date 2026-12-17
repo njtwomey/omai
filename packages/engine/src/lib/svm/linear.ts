@@ -254,7 +254,10 @@ export interface LinearSvcHyper {
   readonly loss: LinearSvcLoss
   /** The norm of the weights that is penalised: `l2` (default) or `l1` (the squared hinge only, which gives sparse weights). */
   readonly penalty: LinearPenalty
-  /** The solvers' stopping tolerance (default 1e-4). */
+  /**
+   * The stopping tolerance of `dcd` and of `owlqn` (default 1e-4). The solvers of `smoothSolvers` do not read it:
+   * they stop at their own `gradTol`, a knob of the solver's configuration.
+   */
   readonly tol: number
   /** The cap on the steps of each binary problem (default 1000). */
   readonly maxIter: number
@@ -516,6 +519,7 @@ export interface LinearSvrHyper {
   readonly epsilon: number
   /** The epsilon-insensitive loss (dual coordinate descent only, the default) or its square (liblinear's L2 loss). */
   readonly loss: LinearSvrLoss
+  /** The stopping tolerance of `dcd` (default 1e-4); the solvers of `smoothSolvers` stop at their own `gradTol`. */
   readonly tol: number
   readonly maxIter: number
   readonly fitIntercept: boolean
