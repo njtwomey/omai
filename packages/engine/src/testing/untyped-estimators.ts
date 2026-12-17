@@ -6,7 +6,6 @@
 
 export const untyped: readonly string[] = [
   'agents/fitDynamicsEnsemble',
-  'agents/preferenceRewardModel',
   'covariance/mEstimatorScatter',
   'covariance/tylerScatter',
   'decomposition/convolutionalDictionaryMethod',

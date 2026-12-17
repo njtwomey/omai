@@ -17,7 +17,7 @@ import { linspace, toFlat } from '../../tensor/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../../trees/index.ts'
 
 /** How many names the list holds: lower it when a name goes; it never rises. */
-const CEILING = 35
+const CEILING = 34
 
 interface Entry {
   readonly kind: string

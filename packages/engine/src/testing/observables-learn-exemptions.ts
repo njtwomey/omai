@@ -183,6 +183,10 @@ export const exemptions: ObservableExemptions = {
     },
   ],
   floors: [
+    ['echoStateNetwork', 0, 0, 0, 0],
+    ['lastLayerLaplaceEstimator', 0, 0, 0, 0],
+    ['nceEstimator', 2, 0, 0, 0],
+    ['rankingNceEstimator', 2, 0, 0, 0],
     ['kNeighboursClassifier', 1, 0, 0, 1],
     ['kNeighboursRegressor', 1, 0, 0, 1],
     ['radiusNeighboursClassifier', 1, 0, 0, 1],
