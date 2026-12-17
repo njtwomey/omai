@@ -15,7 +15,8 @@ import { innerFitOptions, inputNames, keyFor, present, recordedFit, runOptionsFo
 import { defineEstimator, NOTHING_TO_OBSERVE } from '../bases/defined.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../bases/observable.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../bases/observable-direct.ts'
-import { type Estimator, type FitOptions, type Holding, holding, requireVerb } from '../estimator.ts'
+import { type Estimator, type FitOptions, type Holding, holding, type LearnData, requireVerb } from '../estimator.ts'
+import { type SteppedEstimator, steppedEstimator, timedSteps } from '../stepped.ts'
 import {
   columnOf,
   fromView,
@@ -554,6 +555,143 @@ function ridgeImputationModel(alpha = 1): Estimator {
   )
 }
 
+// Chained equations set up over the data: the first fill, the rounds and what they make. The fit runs the rounds and a
+// session steps them.
+function imputerLoop(
+  data: LearnData,
+  h: IterativeImputerHyper,
+  options: FitOptions,
+): {
+  readonly algorithm: Algorithm<ImputerState>
+  /** Whether there is anything for a round to do. */
+  readonly rounds: boolean
+  readonly key: Key
+  params(state: ImputerState): IterativeImputerParams
+} {
+  const raw = matrixView(data.x, 'iterativeImputer', { allowNaN: true })
+  const initialEst = simpleImputer({ strategy: h.initialStrategy, missingValues: h.missingValues })
+  const initial = initialEst.fit({ x: fromView(raw) })
+  const kept = initial.params.statistics.flatMap((s, j) => (s === null ? [] : [j]))
+  const indicated = h.addIndicator ? missingColumns(raw, h.missingValues) : []
+  const x = takeColumns(raw, kept)
+  const mask = Uint8Array.from(x.data, (v) => (isMissing(v, h.missingValues) ? 1 : 0))
+  const filled = matrixView(initial.transform(fromView(raw)), 'iterativeImputer')
+  const key = keyFor(options, 'iterativeImputer')
+  const d = x.d
+  const frac = Array.from({ length: d }, (_, j) => {
+    let c = 0
+    for (let i = 0; i < x.n; i++) c += mask[i * d + j] ?? 0
+    return c / x.n
+  })
+  const order = (round: number): number[] => {
+    const idx = Array.from({ length: d }, (_, j) => j).filter((j) => !h.skipComplete || (frac[j] ?? 0) > 0)
+    const nSkip = d - idx.length
+    const asc = Array.from({ length: d }, (_, j) => j)
+      .sort((a, b) => (frac[a] ?? 0) - (frac[b] ?? 0) || a - b)
+      .slice(nSkip)
+    if (h.imputationOrder === 'roman') return idx
+    if (h.imputationOrder === 'arabic') return idx.reverse()
+    if (h.imputationOrder === 'ascending') return asc
+    if (h.imputationOrder === 'descending') return asc.reverse()
+    return toFlat(permutation(foldIn(key, round), idx.length)).map((r) => idx[r] ?? 0)
+  }
+  let observedMax = 0
+  for (let i = 0; i < x.data.length; i++)
+    if (mask[i] === 0) observedMax = Math.max(observedMax, Math.abs(x.data[i] ?? 0))
+  const tol = h.tol * observedMax
+  const weights = h.nNearestFeatures === undefined || h.nNearestFeatures >= d - 1 ? undefined : absCorrelations(filled)
+  const anyMissing = mask.some((v) => v === 1)
+  const imputeRound = (
+    current: MatrixView,
+    round: number,
+    parent: FitOptions['parent'],
+  ): { readonly filled: MatrixView; readonly steps: readonly ImputationStep[] } => {
+    let cur = current
+    const steps: ImputationStep[] = []
+    for (const j of order(round)) {
+      const others = Array.from({ length: d }, (_, k) => k).filter((k) => k !== j)
+      const predictors =
+        weights === undefined || h.nNearestFeatures === undefined
+          ? others
+          : drawPredictors(weights, j, h.nNearestFeatures, foldIn(foldIn(key, 1000 + round), j))
+      const observedRows: number[] = []
+      const missingRows: number[] = []
+      for (let i = 0; i < x.n; i++) (mask[i * d + j] === 1 ? missingRows : observedRows).push(i)
+      const xp = takeColumns(cur, predictors)
+      const target = takeColumns(takeRows(cur, observedRows), [j])
+      const fitted = h.estimator.fit(
+        { x: fromView(takeRows(xp, observedRows)), y: toFlat(fromView(target)) },
+        innerFitOptions(options, foldIn(foldIn(key, round), j), parent),
+      )
+      steps.push({ feature: j, predictors, params: fitted.params })
+      if (missingRows.length === 0) continue
+      const pred = toFlat(requireVerb(fitted, 'predict', 'iterativeImputer')(fromView(takeRows(xp, missingRows))))
+      const next = Float64Array.from(cur.data)
+      missingRows.forEach((i, r) => {
+        next[i * d + j] = Math.min(Math.max(pred[r] ?? 0, h.minValue), h.maxValue)
+      })
+      cur = { ...cur, data: next }
+    }
+    return { filled: cur, steps }
+  }
+  const rounds = anyMissing && d > 1 && h.maxIter > 0 && !mask.every((v) => v === 1)
+  // Each round regresses every feature on the others; stop when the largest row sum of changes is below tol.
+  const algorithm: Algorithm<ImputerState> = {
+    name: 'iterative-imputer',
+    config: { features: d, maxIter: h.maxIter, order: h.imputationOrder },
+    schema: channels({
+      metrics: {
+        change: {
+          description: 'the largest row sum of absolute changes in the round',
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
+    }),
+    init: () => ({ filled, round: 0, change: Number.POSITIVE_INFINITY, steps: [] }),
+    step: (st, ctx) => {
+      const next = imputeRound(st.filled, st.round + 1, ctx.run)
+      let change = 0
+      for (let i = 0; i < x.n; i++) {
+        let rowSum = 0
+        for (let j = 0; j < d; j++)
+          rowSum += Math.abs((next.filled.data[i * d + j] ?? 0) - (st.filled.data[i * d + j] ?? 0))
+        change = Math.max(change, rowSum)
+      }
+      return { filled: next.filled, round: st.round + 1, change, steps: [...st.steps, ...next.steps] }
+    },
+    done: (st) => (!rounds ? 'completed' : st.change < tol ? 'converged' : undefined),
+    reason: (_st, _t, status) =>
+      !rounds
+        ? 'no feature has a value to impute from the others'
+        : status === 'converged'
+          ? 'the imputed values stopped changing'
+          : undefined,
+    observe: (st) => ({ metrics: Number.isFinite(st.change) ? { change: st.change } : {} }),
+  }
+  return {
+    algorithm,
+    rounds,
+    key,
+    params: (st) => ({
+      initial: initial.params,
+      steps: [...st.steps],
+      nIter: st.round,
+      kept,
+      indicated,
+      nFeatures: raw.d,
+    }),
+  }
+}
+
+/** The fill after a round, the rounds done, the change of the last one and every regressor fitted. */
+type ImputerState = {
+  readonly filled: MatrixView
+  readonly round: number
+  readonly change: number
+  readonly steps: readonly ImputationStep[]
+}
+
 /** Hyperparameters of {@link iterativeImputer}. */
 export interface IterativeImputerHyper {
   /** The regressor fitted per feature (default ridge regression, alpha 1). */
@@ -612,11 +750,13 @@ export type IterativeImputerParams = {
 export function iterativeImputer<E extends Estimator = Estimator>(
   hyper: Partial<IterativeImputerHyper> & { readonly estimator?: E } = {},
 ): Holding<
-  ImputerEstimator<
-    IterativeImputerHyper,
+  SteppedEstimator<
+    IterativeImputerHyper & Readonly<Record<string, unknown>>,
     IterativeImputerParams,
-    IterativeImputerPredictChannels,
-    IterativeImputerFitChannels
+    ImputerVerbs,
+    TransformerAnswers,
+    IterativeImputerFitChannels,
+    IterativeImputerPredictChannels
   >,
   E
 > {
@@ -634,13 +774,14 @@ export function iterativeImputer<E extends Estimator = Estimator>(
     addIndicator: hyper.addIndicator ?? false,
   } as IterativeImputerHyper & Readonly<Record<string, unknown>>
   return holding(
-    observableEstimator<
+    steppedEstimator<
       IterativeImputerHyper & Readonly<Record<string, unknown>>,
       IterativeImputerParams,
       ImputerVerbs,
       TransformerAnswers,
       IterativeImputerFitChannels,
-      IterativeImputerPredictChannels
+      IterativeImputerPredictChannels,
+      ImputerState
     >(
       {
         name: 'iterative-imputer',
@@ -650,108 +791,24 @@ export function iterativeImputer<E extends Estimator = Estimator>(
         hyperSpace: (): Space =>
           dict({ maxIter: int(1, 50), imputationOrder: choice(['ascending', 'descending', 'roman', 'arabic']) }),
         fit: recordedFit('iterative-imputer', (data, h, options, report) => {
-          const raw = matrixView(data.x, 'iterativeImputer', { allowNaN: true })
-          const initialEst = simpleImputer({ strategy: h.initialStrategy, missingValues: h.missingValues })
-          const initial = initialEst.fit({ x: fromView(raw) })
-          const kept = initial.params.statistics.flatMap((s, j) => (s === null ? [] : [j]))
-          const indicated = h.addIndicator ? missingColumns(raw, h.missingValues) : []
-          const x = takeColumns(raw, kept)
-          const mask = Uint8Array.from(x.data, (v) => (isMissing(v, h.missingValues) ? 1 : 0))
-          let filled = matrixView(initial.transform(fromView(raw)), 'iterativeImputer')
-          const steps: ImputationStep[] = []
-          const key = keyFor(options, 'iterativeImputer')
-          const d = x.d
-          const frac = Array.from({ length: d }, (_, j) => {
-            let c = 0
-            for (let i = 0; i < x.n; i++) c += mask[i * d + j] ?? 0
-            return c / x.n
-          })
-          const order = (round: number): number[] => {
-            const idx = Array.from({ length: d }, (_, j) => j).filter((j) => !h.skipComplete || (frac[j] ?? 0) > 0)
-            const nSkip = d - idx.length
-            const asc = Array.from({ length: d }, (_, j) => j)
-              .sort((a, b) => (frac[a] ?? 0) - (frac[b] ?? 0) || a - b)
-              .slice(nSkip)
-            if (h.imputationOrder === 'roman') return idx
-            if (h.imputationOrder === 'arabic') return idx.reverse()
-            if (h.imputationOrder === 'ascending') return asc
-            if (h.imputationOrder === 'descending') return asc.reverse()
-            return toFlat(permutation(foldIn(key, round), idx.length)).map((r) => idx[r] ?? 0)
-          }
-          let nIter = 0
-          let observedMax = 0
-          for (let i = 0; i < x.data.length; i++)
-            if (mask[i] === 0) observedMax = Math.max(observedMax, Math.abs(x.data[i] ?? 0))
-          const tol = h.tol * observedMax
-          const weights =
-            h.nNearestFeatures === undefined || h.nNearestFeatures >= d - 1 ? undefined : absCorrelations(filled)
-          const anyMissing = mask.some((v) => v === 1)
-          const imputeRound = (current: MatrixView, round: number, parent: FitOptions['parent']): MatrixView => {
-            let cur = current
-            for (const j of order(round)) {
-              const others = Array.from({ length: d }, (_, k) => k).filter((k) => k !== j)
-              const predictors =
-                weights === undefined || h.nNearestFeatures === undefined
-                  ? others
-                  : drawPredictors(weights, j, h.nNearestFeatures, foldIn(foldIn(key, 1000 + round), j))
-              const observedRows: number[] = []
-              const missingRows: number[] = []
-              for (let i = 0; i < x.n; i++) (mask[i * d + j] === 1 ? missingRows : observedRows).push(i)
-              const xp = takeColumns(cur, predictors)
-              const target = takeColumns(takeRows(cur, observedRows), [j])
-              const fitted = h.estimator.fit(
-                { x: fromView(takeRows(xp, observedRows)), y: toFlat(fromView(target)) },
-                innerFitOptions(options, foldIn(foldIn(key, round), j), parent),
-              )
-              steps.push({ feature: j, predictors, params: fitted.params })
-              if (missingRows.length === 0) continue
-              const pred = toFlat(
-                requireVerb(fitted, 'predict', 'iterativeImputer')(fromView(takeRows(xp, missingRows))),
-              )
-              const next = Float64Array.from(cur.data)
-              missingRows.forEach((i, r) => {
-                next[i * d + j] = Math.min(Math.max(pred[r] ?? 0, h.minValue), h.maxValue)
-              })
-              cur = { ...cur, data: next }
-            }
-            return cur
-          }
-          if (anyMissing && d > 1 && h.maxIter > 0 && !mask.every((v) => v === 1)) {
-            // Each round regresses every feature on the others; stop when the largest row sum of changes is below tol.
-            type State = { readonly filled: MatrixView; readonly round: number; readonly change: number }
-            const algorithm: Algorithm<State> = {
-              name: 'iterative-imputer',
-              config: { features: d, maxIter: h.maxIter, order: h.imputationOrder },
-              schema: channels({
-                metrics: {
-                  change: {
-                    description: 'the largest row sum of absolute changes in the round',
-                    direction: 'lower',
-                    quantity: 'change',
-                  },
-                },
-              }),
-              init: () => ({ filled, round: 0, change: Number.POSITIVE_INFINITY }),
+          const loop = imputerLoop(data, h, options)
+          const algorithm = timedSteps(
+            {
+              ...loop.algorithm,
               step: (st, ctx) => {
-                const next = imputeRound(st.filled, st.round + 1, ctx.run)
-                let change = 0
-                for (let i = 0; i < x.n; i++) {
-                  let rowSum = 0
-                  for (let j = 0; j < d; j++)
-                    rowSum += Math.abs((next.data[i * d + j] ?? 0) - (st.filled.data[i * d + j] ?? 0))
-                  change = Math.max(change, rowSum)
-                }
-                if (Number.isFinite(change)) report.at(st.round + 1)('change', () => change)
-                return { filled: next, round: st.round + 1, change }
+                const next = loop.algorithm.step(st, ctx)
+                if (Number.isFinite(next.change)) report.at(next.round)('change', () => next.change)
+                return next
               },
-              done: (st) => (st.change < tol ? 'converged' : undefined),
-              observe: (st) => ({ metrics: Number.isFinite(st.change) ? { change: st.change } : {} }),
-            }
-            const r = runAlgorithm(algorithm, { ...runOptionsFor(options, 'iterativeImputer'), maxSteps: h.maxIter })
-            filled = r.state.filled
-            nIter = r.state.round
-          }
-          return { initial: initial.params, steps, nIter, kept, indicated, nFeatures: raw.d }
+            },
+            report.span,
+          )
+          if (!loop.rounds) return loop.params(algorithm.init(loop.key))
+          const { state } = runAlgorithm(algorithm, {
+            ...runOptionsFor(options, 'iterativeImputer'),
+            maxSteps: h.maxIter,
+          })
+          return loop.params(state)
         }),
         chain: (p, h) => {
           const initial = simpleImputer({ strategy: h.initialStrategy, missingValues: h.missingValues }).revive(
@@ -806,6 +863,19 @@ export function iterativeImputer<E extends Estimator = Estimator>(
             return [...p.kept.map((j) => names[j] ?? ''), ...p.indicated.map((j) => `missingindicator_${names[j]}`)]
           },
         }),
+      },
+      {
+        quantities: { change: 'change' },
+        open: (data, h, options) => {
+          const loop = imputerLoop(data, h, options)
+          return {
+            algorithm: loop.algorithm,
+            params: loop.params,
+            observe: (st) => ({ change: Number.isFinite(st.change) ? st.change : undefined }),
+            key: loop.key,
+            maxSteps: h.maxIter,
+          }
+        },
       },
       chosen,
     ),

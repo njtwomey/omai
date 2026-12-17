@@ -221,8 +221,8 @@ export const cases: readonly ObservableCase[] = [
     regression,
     { plain: plainFit },
   ),
-  estimatorCase('nceEstimator', () => Learn.nceEstimator(nceSpec), { x: c0 }, { plain: plainFit }),
-  estimatorCase('rankingNceEstimator', () => Learn.rankingNceEstimator(nceSpec), { x: c0 }, { plain: plainFit }),
+  estimatorCase('nceEstimator', () => Learn.nceEstimator(nceSpec), { x: c0 }),
+  estimatorCase('rankingNceEstimator', () => Learn.rankingNceEstimator(nceSpec), { x: c0 }),
   // estimators that reveal their rows one per step: nearest neighbours, discriminants, naive Bayes
   estimatorCase('kNeighboursClassifier', () => Learn.kNeighboursClassifier({ nNeighbors: 3 }), binary, {
     skip: { R3: lazyLearner },
@@ -397,7 +397,7 @@ export const cases: readonly ObservableCase[] = [
         estimator: Lin.linearModel({ family: 'binomial', alpha: 0.01 }),
       }),
     threeClasses,
-    { plain: plainFit },
+    { skip: { R3: composition } },
   ),
 
   // calibration and thresholds on a fitted classifier
@@ -502,14 +502,14 @@ export const cases: readonly ObservableCase[] = [
         scoring: 'neg_mean_squared_error',
       }),
     regression,
-    { plain: plainFit, skip: { R3: wrapperSearch } },
+    { skip: { R3: wrapperSearch } },
   ),
   estimatorCase(
     'stabilitySelection',
     () =>
       Learn.stabilitySelection({ selector: Learn.selectKBest({ scoreFunc: Learn.fRegression, k: 1 }), nSubsamples: 6 }),
     regression,
-    { plain: plainFit },
+    { skip: { R3: resampling } },
   ),
   // networks on the trainer base
   estimatorCase('mlpClassifier', () => Learn.mlpClassifier({ hidden: [4], solver: 'gradient', epochs: 6 }), binary, {
@@ -593,7 +593,6 @@ export const cases: readonly ObservableCase[] = [
     () => Pre.iterativeImputer({ maxIter: 3 }),
     { x: xMissing },
     {
-      plain: plainFit,
       skip: {
         'R3.objective':
           'a round of regressions, one per feature: it minimises nothing as a whole, its stop is the change',

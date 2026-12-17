@@ -8,26 +8,36 @@ import { OmaiError } from '../base/index.ts'
 import { fromAdjacency } from '../graph/index.ts'
 import {
   type Chain,
-  type DirectValue,
+  type LearnData,
   NO_CHANNELS,
   type NoChannels,
-  type ObservableDirectEstimator,
-  observableEstimator,
+  type SteppedEstimator,
+  type SteppedLoop,
+  steppedEstimator,
   type TransformerAnswers,
+  timedSteps,
 } from '../learn/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, take, toArray, toFlat } from '../tensor/index.ts'
 import {
   type ChannelTable,
+  type Contract,
+  derived,
   type RealSteps,
+  runAlgorithm,
   stepChannels,
   type TensorSteps,
   type Tracer,
   type TraceTarget,
   tee,
 } from '../trace/index.ts'
-import { type Node2VecEmbeddingOptions, node2vecEmbedding } from './graph-embedding.ts'
-import { type PoincareEmbeddingOptions, poincareEmbedding } from './hyperbolic.ts'
+import { type Node2VecEmbedding, type Node2VecEmbeddingOptions, node2vecTraining } from './graph-embedding.ts'
+import {
+  type PoincareEmbeddingOptions,
+  type PoincareState,
+  poincareAlgorithm,
+  poincareEmbedding,
+} from './hyperbolic.ts'
 import { word2vecSgdChannels } from './word2vec.ts'
 
 /** The hyperparameters of {@link node2vec}. */
@@ -83,7 +93,7 @@ export type NodeEmbeddingEstimator<
   H extends object,
   P extends Node2vecParams | HyperbolicEmbeddingParams,
   F,
-> = ObservableDirectEstimator<H, DirectValue<P, NodeEmbeddingVerbs>, TransformerAnswers, F, NoChannels>
+> = SteppedEstimator<H, P, NodeEmbeddingVerbs, TransformerAnswers, F, NoChannels>
 
 // The rows of an embedding at node ids.
 const lookup = (embedding: readonly (readonly number[])[], nodes: TensorLike): Tensor => {
@@ -92,6 +102,14 @@ const lookup = (embedding: readonly (readonly number[])[], nodes: TensorLike): T
     throw new OmaiError('value', `node embedding: a node id is outside [0, ${embedding.length})`)
   return take(asTensor(embedding), fromStorage(ids, [ids.length], 'int32'), 0) as Tensor
 }
+
+// The rows of the training "data" are a graph or pairs, not nodes to look up: the embedding of a step is the table.
+const tableContract = <S>(loop: SteppedLoop<S, Node2vecParams | HyperbolicEmbeddingParams>): Contract<S, string> => ({
+  'model/embedding': derived<S>({
+    description: 'the vector of every node at this step [nodes, dimensions]',
+    compute: (s) => loop.params(s).embedding,
+  }),
+})
 
 // A query reads rows of the table: there is nothing between the ids and the vectors to report.
 const reading =
@@ -117,13 +135,14 @@ const reading =
 export function node2vec(
   hyper: Node2vecHyper = {},
 ): NodeEmbeddingEstimator<Node2vecHyper, Node2vecParams, Node2vecFitChannels> {
-  return observableEstimator<
+  return steppedEstimator<
     Node2vecHyper,
     Node2vecParams,
     NodeEmbeddingVerbs,
     TransformerAnswers,
     Node2vecFitChannels,
-    NoChannels
+    NoChannels,
+    unknown
   >(
     {
       name: 'embedding/node2vec',
@@ -143,19 +162,49 @@ export function node2vec(
           },
         }
         const tracer = options.tracer === undefined ? heard : tee(heard, options.tracer)
-        const fitted = node2vecEmbedding(graph, { ...h, tracer }, options.key ?? makeKey(h.seed ?? 0))
-        return {
-          embedding: toArray(fitted.vectors as Tensor) as number[][],
-          contexts: toArray(fitted.contexts as Tensor) as number[][],
-          loss: fitted.loss,
-        }
+        // As `node2vecEmbedding` runs it, with the steps timed.
+        const training = node2vecTraining(graph, h, options.key ?? makeKey(h.seed ?? 0))
+        const { state } = runAlgorithm(timedSteps(training.algorithm, report.span), {
+          tracer,
+          key: training.key,
+          maxSteps: training.maxSteps,
+        })
+        return node2vecParams(training.embedding(state))
       },
       chain: reading,
       verbs: (_p, _h, chain) => ({ transform: (nodes) => chain(nodes).answers.transformed() }),
     },
+    {
+      quantities: { 'solver/loss': 'objective', 'solver/change': 'change' },
+      contract: tableContract,
+      open: (data, h, options) => {
+        const graph = fromAdjacency(data.x, { directed: h.directed ?? false })
+        const training = node2vecTraining(graph, h, options.key ?? makeKey(h.seed ?? 0))
+        return {
+          algorithm: training.algorithm,
+          params: (s) => node2vecParams(training.embedding(s)),
+          observe: (s) => {
+            const metrics = training.algorithm.observe?.(s, 0).metrics ?? {}
+            return {
+              'solver/loss': metrics['loss'],
+              'solver/lr': metrics['lr'],
+              'solver/change': metrics['change'],
+            }
+          },
+          key: training.key,
+          maxSteps: training.maxSteps,
+        }
+      },
+    },
     hyper,
   )
 }
+
+const node2vecParams = (fitted: Node2VecEmbedding): Node2vecParams => ({
+  embedding: toArray(fitted.vectors as Tensor) as number[][],
+  contexts: toArray(fitted.contexts as Tensor) as number[][],
+  loss: fitted.loss,
+})
 
 /** The hyperparameters of {@link hyperbolicEmbedding}. */
 export interface HyperbolicEmbeddingHyper extends Omit<PoincareEmbeddingOptions, keyof TraceTarget> {
@@ -199,13 +248,14 @@ const HYPERBOLIC_FIT: ChannelTable<HyperbolicFitChannels> = {
 export function hyperbolicEmbedding(
   hyper: HyperbolicEmbeddingHyper,
 ): NodeEmbeddingEstimator<HyperbolicEmbeddingHyper, HyperbolicEmbeddingParams, HyperbolicFitChannels> {
-  return observableEstimator<
+  return steppedEstimator<
     HyperbolicEmbeddingHyper,
     HyperbolicEmbeddingParams,
     NodeEmbeddingVerbs,
     TransformerAnswers,
     HyperbolicFitChannels,
-    NoChannels
+    NoChannels,
+    PoincareState
   >(
     {
       name: 'embedding/hyperbolic',
@@ -213,11 +263,7 @@ export function hyperbolicEmbedding(
       defaults: hyper,
       channels: { fit: HYPERBOLIC_FIT, predict: NO_CHANNELS },
       fit: (data, h, options, report) => {
-        const x = asTensor(data.x)
-        if (x.shape.length !== 2 || x.shape[1] !== 2)
-          throw new OmaiError('shape', 'hyperbolicEmbedding: x must hold the related pairs, [m, 2]')
-        const pairs = toArray(x as Tensor) as [number, number][]
-        const nodes = h.nodes ?? pairs.reduce((largest, [u, v]) => Math.max(largest, u, v), -1) + 1
+        const { pairs, nodes } = relation(data, h)
         const { tracer, policy } = options
         const fitted = poincareEmbedding(
           pairs,
@@ -230,12 +276,39 @@ export function hyperbolicEmbedding(
             at('solver/loss', () => loss)
             at('solver/embedding', () => points as Tensor<'float64'>)
           },
+          report.span,
         )
         return { embedding: toArray(fitted.embedding as Tensor) as number[][], loss: fitted.loss }
       },
       chain: reading,
       verbs: (_p, _h, chain) => ({ transform: (ids) => chain(ids).answers.transformed() }),
     },
+    {
+      quantities: { 'solver/loss': 'objective' },
+      contract: tableContract,
+      open: (data, h, options) => {
+        const { pairs, nodes } = relation(data, h)
+        const algorithm = poincareAlgorithm(pairs, nodes, h, options.key ?? makeKey(h.seed ?? 0))
+        return {
+          algorithm,
+          params: (s) => ({ embedding: toArray(s.embedding as Tensor) as number[][], loss: [...s.loss] }),
+          observe: (s) =>
+            s.epoch === 0
+              ? {}
+              : { 'solver/loss': s.loss[s.epoch - 1], 'solver/embedding': s.embedding as Tensor<'float64'> },
+          maxSteps: h.epochs,
+        }
+      },
+    },
     hyper,
   )
+}
+
+// The related pairs of the data and the number of nodes they are over.
+function relation(data: LearnData, h: HyperbolicEmbeddingHyper): { pairs: [number, number][]; nodes: number } {
+  const x = asTensor(data.x)
+  if (x.shape.length !== 2 || x.shape[1] !== 2)
+    throw new OmaiError('shape', 'hyperbolicEmbedding: x must hold the related pairs, [m, 2]')
+  const pairs = toArray(x as Tensor) as [number, number][]
+  return { pairs, nodes: h.nodes ?? pairs.reduce((largest, [u, v]) => Math.max(largest, u, v), -1) + 1 }
 }

@@ -9,7 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { chi2 } from '../dists/index.ts'
-import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../learn/index.ts'
+import { type SteppedEstimator, steppedEstimator } from '../learn/index.ts'
 import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { quantile } from '../stats/index.ts'
 import {
@@ -40,7 +40,16 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { channels, nullTracer, type RunHandle, startRun, type TraceTarget, traceTarget } from '../trace/index.ts'
+import {
+  channels,
+  nullTracer,
+  type RunHandle,
+  type Span,
+  startRun,
+  type TraceTarget,
+  traceTarget,
+  untimed,
+} from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import {
   MAHALANOBIS_PREDICT,
@@ -137,6 +146,8 @@ interface Loop {
   readonly trace: TraceTarget
   /** Told the change and the scatter of every iteration. */
   readonly onStep?: OnStep
+  /** Times the set-up and each iteration, when a fit's `timing` channel is on. */
+  readonly span?: Span
 }
 
 /** What an estimator hears of each iteration. */
@@ -185,9 +196,24 @@ function fixedPoint(x: Value, n: number, p: number, o: Loop): ScatterFit & { log
 
 const sumOf = (v: Value): number => item(sum(v))
 
-function iterate(x: Value, n: number, p: number, o: Loop, run: RunHandle | undefined): ScatterFit & { logDet: number } {
+/** What the iteration keeps: everything a step reads, so that a session can go back to any step. */
+type ScatterState = {
+  readonly v: Value
+  readonly mu: Value
+  /** The rows the scatter is taken over (those away from the location) and the same about the location. */
+  readonly rows: Value
+  readonly z: Value
+  readonly inverse: Value
+  readonly logDet: number
+  readonly iterations: number
+  readonly change: number
+  readonly converged: boolean
+}
+
+// The state before the first iteration.
+function startScatter(x: Value, n: number, p: number, o: Loop): ScatterState {
   const joint = o.location === 'joint'
-  let mu = joint ? mean(x, 0) : locationOf(o.who, x, n, p, o.location as ScatterLocation)
+  const mu = joint ? mean(x, 0) : locationOf(o.who, x, n, p, o.location as ScatterLocation)
   let z = sub(x, mu)
   // A row at the location has no direction (Tyler) and no leverage: it is left out of the scatter.
   const lengths = toFlat(norm(z, 2, 1))
@@ -199,31 +225,63 @@ function iterate(x: Value, n: number, p: number, o: Loop, run: RunHandle | undef
     rows = take(x, away, 0)
     z = take(z, away, 0)
   }
-  const m = away.length
-  let v: Value = o.tracePinned ? eye(p) : div(matmul(transpose(z), z), m)
-  let iterations = 0
-  let converged = false
-  let inverse = invert(o.who, v, p)
-  for (; iterations < o.maxIter && !converged; iterations++) {
-    const d2 = toFlat(sum(mul(matmul(z, inverse.inverse), z), 1))
-    const u = fromStorage(Float64Array.from(d2, o.weight), [m], 'float64')
-    const column = reshape(u, [m, 1])
-    let next = div(matmul(transpose(mul(z, column)), z), m)
-    if (o.tracePinned) next = mul(next, p / item(sum(diagonal(next))))
-    if (joint) {
-      mu = div(sum(mul(rows, column), 0), sum(u))
-      z = sub(rows, mu)
-    }
-    const change = item(max(abs(sub(next, v)))) / item(max(abs(next)))
-    v = next
-    inverse = invert(o.who, v, p)
-    converged = change < o.tol
-    run?.metric(iterations + 1, 'change', change)
-    run?.tensor(iterations + 1, 'scatter', 'param', v, [p, p])
-    o.onStep?.(iterations + 1, change, v)
+  const v: Value = o.tracePinned ? eye(p) : div(matmul(transpose(z), z), away.length)
+  const { inverse, logDet } = invert(o.who, v, p)
+  return { v, mu, rows, z, inverse, logDet, iterations: 0, change: Number.POSITIVE_INFINITY, converged: false }
+}
+
+// One iteration of the fixed point.
+function advanceScatter(s: ScatterState, p: number, o: Loop): ScatterState {
+  const { rows } = s
+  let { mu, z } = s
+  const m = rows.shape[0] ?? 0
+  const d2 = toFlat(sum(mul(matmul(z, s.inverse), z), 1))
+  const u = fromStorage(Float64Array.from(d2, o.weight), [m], 'float64')
+  const column = reshape(u, [m, 1])
+  let next = div(matmul(transpose(mul(z, column)), z), m)
+  if (o.tracePinned) next = mul(next, p / item(sum(diagonal(next))))
+  if (o.location === 'joint') {
+    mu = div(sum(mul(rows, column), 0), sum(u))
+    z = sub(rows, mu)
   }
-  const distances = sum(mul(matmul(z, inverse.inverse), z), 1)
-  return { scatter: v, location: mu, distances, iterations, converged, logDet: inverse.logDet }
+  const change = item(max(abs(sub(next, s.v)))) / item(max(abs(next)))
+  const { inverse, logDet } = invert(o.who, next, p)
+  return { v: next, mu, rows, z, inverse, logDet, iterations: s.iterations + 1, change, converged: change < o.tol }
+}
+
+// The result of a state: the scatter there, with the squared distances under it.
+function scatterFit(s: ScatterState): ScatterFit & { logDet: number } {
+  const distances = sum(mul(matmul(s.z, s.inverse), s.z), 1)
+  return {
+    scatter: s.v,
+    location: s.mu,
+    distances,
+    iterations: s.iterations,
+    converged: s.converged,
+    logDet: s.logDet,
+  }
+}
+
+function iterate(x: Value, n: number, p: number, o: Loop, run: RunHandle | undefined): ScatterFit & { logDet: number } {
+  const span = o.span ?? untimed
+  let s = span('init', () => startScatter(x, n, p, o))
+  while (s.iterations < o.maxIter && !s.converged) {
+    s = span('step', () => advanceScatter(s, p, o))
+    run?.metric(s.iterations, 'change', s.change)
+    run?.tensor(s.iterations, 'scatter', 'param', s.v, [p, p])
+    o.onStep?.(s.iterations, s.change, s.v)
+  }
+  return scatterFit(s)
+}
+
+/** A fixed point set up over its data: the rule of its iteration and what its result is made of. */
+interface Prepared {
+  readonly t: Value
+  readonly n: number
+  readonly p: number
+  readonly o: Loop
+  /** The estimate from the fixed point's state (Tyler's is rescaled). */
+  result(fit: ScatterFit & { logDet: number }): ScatterFit
 }
 
 /** How Tyler's shape matrix is scaled: median distance equal to the chi-squared median, trace p, or determinant 1. */
@@ -257,34 +315,46 @@ export interface TylerOptions extends ScatterOptions {
  * ```
  */
 export function tylerScatter(x: TensorLike, options: TylerOptions = {}): ScatterFit {
-  return tylerWith(x, options)
+  return solvePrepared(tylerPrepare(x, options))
 }
 
-// The work of `tylerScatter`, with the listener of an estimator.
-function tylerWith(x: TensorLike, options: TylerOptions, onStep?: OnStep): ScatterFit {
+function tylerPrepare(x: TensorLike, options: TylerOptions): Prepared {
   const { t, n, p } = dataMatrix('tylerScatter', x)
-  const fit = fixedPoint(t, n, p, {
-    who: 'tylerScatter',
-    weight: (d2) => p / d2,
-    tracePinned: true,
-    location: options.location ?? 'spatial-median',
-    tol: options.tol ?? 1e-9,
-    maxIter: options.maxIter ?? 500,
-    trace: options,
-    ...(onStep === undefined ? {} : { onStep }),
-  })
-  const rule = options.normalise ?? 'chi2-median'
-  // The factor that multiplies the trace-p scatter; the squared distances divide by it.
-  let scale = 1
-  if (rule === 'chi2-median') scale = quantile(fit.distances, 0.5) / item(chi2(p).ppf(0.5))
-  else if (rule === 'determinant') scale = Math.exp(-fit.logDet / p)
   return {
-    scatter: mul(fit.scatter, scale),
-    location: fit.location,
-    distances: div(fit.distances, scale),
-    iterations: fit.iterations,
-    converged: fit.converged,
+    t,
+    n,
+    p,
+    o: {
+      who: 'tylerScatter',
+      weight: (d2) => p / d2,
+      tracePinned: true,
+      location: options.location ?? 'spatial-median',
+      tol: options.tol ?? 1e-9,
+      maxIter: options.maxIter ?? 500,
+      trace: options,
+    },
+    result: (fit) => {
+      const rule = options.normalise ?? 'chi2-median'
+      // The factor that multiplies the trace-p scatter; the squared distances divide by it.
+      let scale = 1
+      if (rule === 'chi2-median') scale = quantile(fit.distances, 0.5) / item(chi2(p).ppf(0.5))
+      else if (rule === 'determinant') scale = Math.exp(-fit.logDet / p)
+      return {
+        scatter: mul(fit.scatter, scale),
+        location: fit.location,
+        distances: div(fit.distances, scale),
+        iterations: fit.iterations,
+        converged: fit.converged,
+      }
+    },
   }
+}
+
+// The whole of a prepared fixed point, with the listener of an estimator.
+function solvePrepared({ t, n, p, o, result }: Prepared, onStep?: OnStep, span?: Span): ScatterFit {
+  return result(
+    fixedPoint(t, n, p, { ...o, ...(onStep === undefined ? {} : { onStep }), ...(span === undefined ? {} : { span }) }),
+  )
 }
 
 /** Options of {@link mEstimatorScatter}. */
@@ -313,23 +383,26 @@ export interface MEstimatorOptions extends Omit<ScatterOptions, 'location'> {
  * ```
  */
 export function mEstimatorScatter(x: TensorLike, options: MEstimatorOptions): ScatterFit {
-  return mEstimatorWith(x, options)
+  return solvePrepared(mEstimatorPrepare(x, options))
 }
 
-// The work of `mEstimatorScatter`, with the listener of an estimator.
-function mEstimatorWith(x: TensorLike, options: MEstimatorOptions, onStep?: OnStep): ScatterFit {
+function mEstimatorPrepare(x: TensorLike, options: MEstimatorOptions): Prepared {
   const { t, n, p } = dataMatrix('mEstimatorScatter', x)
-  const { logDet: _unused, ...fit } = fixedPoint(t, n, p, {
-    who: 'mEstimatorScatter',
-    weight: options.weight,
-    tracePinned: false,
-    location: options.location ?? 'joint',
-    tol: options.tol ?? 1e-9,
-    maxIter: options.maxIter ?? 500,
-    trace: options,
-    ...(onStep === undefined ? {} : { onStep }),
-  })
-  return fit
+  return {
+    t,
+    n,
+    p,
+    o: {
+      who: 'mEstimatorScatter',
+      weight: options.weight,
+      tracePinned: false,
+      location: options.location ?? 'joint',
+      tol: options.tol ?? 1e-9,
+      maxIter: options.maxIter ?? 500,
+      trace: options,
+    },
+    result: ({ logDet: _unused, ...fit }) => fit,
+  }
 }
 
 /**
@@ -375,10 +448,11 @@ export type ScatterParams = CovarianceParams & {
   readonly converged: boolean
 }
 
-/** A robust scatter estimator with observables. */
-export type ScatterEstimator<H extends object> = ObservableDirectEstimator<
+/** A robust scatter estimator with observables, whose iterations can be stepped as a session. */
+export type ScatterEstimator<H extends object> = SteppedEstimator<
   H,
-  DirectValue<ScatterParams, CovarianceVerbs>,
+  ScatterParams,
+  CovarianceVerbs,
   MahalanobisAnswers,
   ScatterFitChannels,
   MahalanobisPredictChannels
@@ -397,19 +471,20 @@ function scatterParams(who: string, fit: ScatterFit): ScatterParams {
   }
 }
 
-// The estimator of a fixed point, given its fit.
+// The estimator of a fixed point: one call runs it, a session steps it.
 function scatterEstimator<H extends object>(
   name: string,
   hyper: H,
-  solve: (x: TensorLike, h: H, trace: TraceTarget, onStep: OnStep) => ScatterFit,
+  prepare: (x: TensorLike, h: H, trace: TraceTarget) => Prepared,
 ): ScatterEstimator<H> {
-  return observableEstimator<
+  return steppedEstimator<
     H,
     ScatterParams,
     CovarianceVerbs,
     MahalanobisAnswers,
     ScatterFitChannels,
-    MahalanobisPredictChannels
+    MahalanobisPredictChannels,
+    ScatterState
   >(
     {
       name,
@@ -419,14 +494,42 @@ function scatterEstimator<H extends object>(
       fit: (data, h, options, report) =>
         scatterParams(
           name,
-          solve(data.x, h, traceTarget(options), (iteration, change, scatter) => {
-            const at = report.at(iteration)
-            at('solver/change', () => change)
-            at('solver/scatter', () => scatter as Tensor<'float64'>)
-          }),
+          solvePrepared(
+            prepare(data.x, h, traceTarget(options)),
+            (iteration, change, scatter) => {
+              const at = report.at(iteration)
+              at('solver/change', () => change)
+              at('solver/scatter', () => scatter as Tensor<'float64'>)
+            },
+            report.span,
+          ),
         ),
       chain: (p) => covarianceChain(p),
       verbs: (p) => covarianceVerbs(p),
+    },
+    {
+      quantities: { 'solver/change': 'change' },
+      open: (data, h) => {
+        const { t, n, p, o, result } = prepare(data.x, h, {})
+        return {
+          algorithm: {
+            name: o.who,
+            config: { tol: o.tol, maxIter: o.maxIter },
+            init: () => startScatter(t, n, p, o),
+            step: (s) => advanceScatter(s, p, o),
+            done: (s) => (s.converged ? 'converged' : Number.isFinite(sumOf(s.v)) ? undefined : 'diverged'),
+            reason: (_s, _t, status) =>
+              status === 'converged'
+                ? 'the scatter stopped changing'
+                : status === 'diverged'
+                  ? 'the scatter is not finite'
+                  : undefined,
+          },
+          params: (s) => scatterParams(name, result(scatterFit(s))),
+          observe: (s) => (s.iterations === 0 ? {} : { 'solver/change': s.change, 'solver/scatter': s.v }),
+          maxSteps: o.maxIter,
+        }
+      },
     },
     hyper,
   )
@@ -451,7 +554,7 @@ function scatterEstimator<H extends object>(
 export function tylerScatterEstimator(
   hyper: Omit<TylerOptions, keyof TraceTarget> = {},
 ): ScatterEstimator<Omit<TylerOptions, keyof TraceTarget>> {
-  return scatterEstimator('tyler-scatter', hyper, (x, h, trace, onStep) => tylerWith(x, { ...h, ...trace }, onStep))
+  return scatterEstimator('tyler-scatter', hyper, (x, h, trace) => tylerPrepare(x, { ...h, ...trace }))
 }
 
 /**
@@ -472,7 +575,5 @@ export function tylerScatterEstimator(
 export function mEstimatorScatterEstimator(
   hyper: Omit<MEstimatorOptions, keyof TraceTarget>,
 ): ScatterEstimator<Omit<MEstimatorOptions, keyof TraceTarget>> {
-  return scatterEstimator('m-estimator-scatter', hyper, (x, h, trace, onStep) =>
-    mEstimatorWith(x, { ...h, ...trace }, onStep),
-  )
+  return scatterEstimator('m-estimator-scatter', hyper, (x, h, trace) => mEstimatorPrepare(x, { ...h, ...trace }))
 }

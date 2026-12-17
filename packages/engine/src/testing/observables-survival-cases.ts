@@ -30,10 +30,7 @@ export const cases: readonly ObservableCase[] = [
     steps: 5,
     skip: counted,
   }),
-  estimatorCase('randomSurvivalForest', () => S.randomSurvivalForest({ trees: 5 }), data, {
-    plain: 'the forest is grown in one call',
-    skip: counted,
-  }),
+  estimatorCase('randomSurvivalForest', () => S.randomSurvivalForest({ trees: 5 }), data, { skip: counted }),
   solverCase('coxAlgorithm', () => S.coxAlgorithm(S.coxData(time, event, x)), {
     steps: 40,
     failure: failureFixture(() => S.coxAlgorithm(S.coxData(time, event, lost))),

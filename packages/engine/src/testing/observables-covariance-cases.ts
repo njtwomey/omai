@@ -36,7 +36,6 @@ const closed = 'a closed form: one step, nothing is minimised along it'
 const grid = 'a search over a list: it ends when every entry has been scored'
 const once = { skip: { 'R3.objective': closed, 'R3.stop': closed } }
 const fixed = {
-  plain: 'one call runs the fixed point: no session',
   skip: { 'R3.objective': 'a fixed-point iteration: no objective is computed' },
 }
 // Finite entries whose squares overflow: the input is accepted and the estimates leave the finite numbers.

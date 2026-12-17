@@ -39,7 +39,6 @@ const ring = graph([
 // The ring as its adjacency matrix.
 const adjacency = adjacencyMatrix(ring)
 const fitted = {
-  plain: 'one call trains the vectors: no session',
   skip: { 'R3.stop': 'a fixed number of epochs: nothing is tested' },
 }
 
@@ -69,6 +68,10 @@ export const cases: readonly ObservableCase[] = [
     { x: isA },
     fitted,
   ),
+  solverCase('poincareAlgorithm', () => E.poincareAlgorithm(isA, 7, { dimension: 2, epochs: 3, rate: 0.1 }, key(0)), {
+    steps: 3,
+    skip: { 'R3.stop': 'a fixed number of epochs: nothing is tested' },
+  }),
   pathCase('node2vecEmbedding', (tracer, policy) =>
     E.node2vecEmbedding(ring, { dimension: 4, walksPerNode: 2, length: 5, tracer, policy }, key(0)),
   ),

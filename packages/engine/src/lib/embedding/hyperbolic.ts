@@ -42,7 +42,17 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import { channels, nullTracer, startRun, type TraceTarget } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  nullTracer,
+  type Span,
+  startRun,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+  untimed,
+} from '../trace/index.ts'
 import { lorentzSgd } from './_lorentz-sgd.ts'
 import { poincareSgd } from './_poincare-sgd.ts'
 
@@ -257,40 +267,32 @@ export interface PoincareEmbedding {
   readonly loss: number[]
 }
 
-/**
- * Poincare embeddings (Nickel and Kiela 2017) of the pairs `(u, v)` of a relation, such as the is-a pairs of a taxonomy:
- * minimise, over the pairs, the softmax loss `-log(e^(-d(u, v)) / sum over v' of e^(-d(u, v')))` over `v` and sampled
- * nodes `v'` not related to `u` (related in either direction), by Riemannian SGD: the Euclidean gradient (by automatic
- * differentiation of the distance) is rescaled by the inverse metric and the point retracted onto the manifold, in the
- * ball (`'poincare'`), on the hyperboloid (`'lorentz'`) or, for contrast, in flat space (`'euclidean'`). Points start
- * uniform in (-0.001, 0.001), and the first `burnIn` epochs run at a fraction of the rate.
- *
- * @param pairs - The related pairs `[u, v]`, pairs whose `u` has no unrelated node being dropped.
- * @param n - The number of nodes.
- * @param options - Geometry, dimension, epochs, rate, negatives, burn-in and batch size.
- * @param key - The key for the start, the order and the negatives.
- * @param onEpoch - Called after every epoch with the points and the loss (epoch 0 is the start, with loss NaN).
- * @returns The points and the loss per epoch.
- * @throws OmaiError with code `value` for a bad option or a node outside [0, n).
- * @concept hyperbolic-geometry
- * @index function Poincare embeddings of a hierarchy by Riemannian SGD in the ball or on the hyperboloid.
- * @example
- * ```ts
- * import { poincareEmbedding, transitiveClosure } from 'omai-engine/embedding'
- * import { balancedTree, rootTree } from 'omai-engine/graph'
- * import { key } from 'omai-engine/random'
- * const { pairs } = transitiveClosure(rootTree(balancedTree(2, 2), 0))
- * const fit = poincareEmbedding(pairs, 7, { dimension: 2, epochs: 3, rate: 0.1, negatives: 3 }, key(0))
- * [fit.embedding.shape, fit.loss.length] // => [[7, 2], 3]
- * ```
- */
-export function poincareEmbedding(
+const poincareConfig = (o: PoincareEmbeddingOptions) => ({
+  geometry: o.geometry ?? 'poincare',
+  dimension: o.dimension,
+  epochs: o.epochs,
+  rate: o.rate,
+})
+
+// How a training of these losses ended, and why.
+function ending(losses: readonly number[]): {
+  status: 'completed' | 'diverged'
+  reason: string
+  summary: Record<string, number>
+} {
+  const last = losses.at(-1) ?? 0
+  return Number.isFinite(last)
+    ? { status: 'completed', reason: `all ${losses.length} epochs done`, summary: { loss: last } }
+    : { status: 'diverged', reason: 'the loss of the last epoch is not finite', summary: {} }
+}
+
+// The problem of an embedding set up: its start and one epoch of Riemannian SGD at a time.
+function poincareSetup(
   pairs: readonly (readonly [number, number])[],
   n: number,
   options: PoincareEmbeddingOptions,
   key: Key,
-  onEpoch?: (epoch: number, embedding: Value, loss: number) => void,
-): PoincareEmbedding {
+): { readonly start: Value; readonly epoch: (points: Value, epoch: number) => { z: Value; loss: number } } {
   const geometry = options.geometry ?? 'poincare'
   const d = options.dimension
   const k = options.negatives ?? 10
@@ -315,26 +317,19 @@ export function poincareEmbedding(
   const manifold = geometry === 'euclidean' ? undefined : riemannianManifold({ manifold: geometry, curvature })
   const metricOptions: MetricOptions = { curvature }
   const spatial = uniform(foldIn(key, 0), [n, d], { low: -0.001, high: 0.001 })
-  let z: Value = geometry === 'lorentz' ? (manifold?.project(concat([zeros([n, 1]), spatial], 1)) as Value) : spatial
-  // The ball and the hyperboloid run on plain buffers (the closed form of the same step); Euclidean goes through autodiff.
-  const fused =
-    geometry === 'poincare'
-      ? poincareSgd(toFlat(spatial), n, d, curvature, 1e-5)
-      : geometry === 'lorentz'
-        ? lorentzSgd(toFlat(z), n, d + 1, curvature)
-        : undefined
-  const info = {
-    name: 'poincare-embedding',
-    seed: null,
-    config: { geometry, dimension: d, epochs: options.epochs, rate: options.rate },
-    schema: EPOCH_SCHEMA,
-    ...(options.policy === undefined ? {} : { policy: options.policy }),
-  }
-  const run = options.parent?.child(info) ?? startRun(options.tracer ?? nullTracer, info)
-  onEpoch?.(0, z, Number.NaN)
-  const losses: number[] = []
+  const start: Value =
+    geometry === 'lorentz' ? (manifold?.project(concat([zeros([n, 1]), spatial], 1)) as Value) : spatial
   const batches = Math.ceil(usable.length / batchSize)
-  for (let epoch = 1; epoch <= options.epochs; epoch++) {
+  const epochOf = (points: Value, epoch: number): { z: Value; loss: number } => {
+    let z = points
+    // The ball and the hyperboloid run on plain buffers (the closed form of the same step); Euclidean goes through
+    // autodiff.
+    const fused =
+      geometry === 'poincare'
+        ? poincareSgd(toFlat(z), n, d, curvature, 1e-5)
+        : geometry === 'lorentz'
+          ? lorentzSgd(toFlat(z), n, d + 1, curvature)
+          : undefined
     const rate = epoch <= burnIn ? options.rate * burnInFactor : options.rate
     const order = toFlat(permutation(foldIn(key, 2 * epoch), usable.length))
     const draws = toFlat(uniform(foldIn(key, 2 * epoch + 1), [usable.length * k]))
@@ -369,20 +364,125 @@ export function poincareEmbedding(
       z = manifold === undefined ? sub(z, mul(g, rate)) : manifold.retract(z, mul(manifold.gradient(z, g), -rate))
     }
     if (fused !== undefined) z = fromStorage(Float64Array.from(fused.table), [n, z.shape[1] ?? d], 'float64')
-    const mean = total / Math.max(usable.length, 1)
-    losses.push(mean)
-    run.metric(epoch, 'loss', mean)
-    onEpoch?.(epoch, z, mean)
+    return { z, loss: total / Math.max(usable.length, 1) }
   }
-  const last = losses.at(-1) ?? 0
-  const lost = !Number.isFinite(last)
-  run.end(
-    lost ? 'diverged' : 'completed',
-    losses.length,
-    lost ? {} : { loss: last },
-    lost ? 'the loss of the last epoch is not finite' : `all ${losses.length} epochs done`,
-  )
+  return { start, epoch: epochOf }
+}
+
+/**
+ * Poincare embeddings (Nickel and Kiela 2017) of the pairs `(u, v)` of a relation, such as the is-a pairs of a taxonomy:
+ * minimise, over the pairs, the softmax loss `-log(e^(-d(u, v)) / sum over v' of e^(-d(u, v')))` over `v` and sampled
+ * nodes `v'` not related to `u` (related in either direction), by Riemannian SGD: the Euclidean gradient (by automatic
+ * differentiation of the distance) is rescaled by the inverse metric and the point retracted onto the manifold, in the
+ * ball (`'poincare'`), on the hyperboloid (`'lorentz'`) or, for contrast, in flat space (`'euclidean'`). Points start
+ * uniform in (-0.001, 0.001), and the first `burnIn` epochs run at a fraction of the rate.
+ *
+ * @param pairs - The related pairs `[u, v]`, pairs whose `u` has no unrelated node being dropped.
+ * @param n - The number of nodes.
+ * @param options - Geometry, dimension, epochs, rate, negatives, burn-in and batch size.
+ * @param key - The key for the start, the order and the negatives.
+ * @param onEpoch - Called after every epoch with the points and the loss (epoch 0 is the start, with loss NaN).
+ * @param span - Times the set-up and each epoch, for a caller that records `timing` (default: nothing is timed).
+ * @returns The points and the loss per epoch.
+ * @throws OmaiError with code `value` for a bad option or a node outside [0, n).
+ * @concept hyperbolic-geometry
+ * @index function Poincare embeddings of a hierarchy by Riemannian SGD in the ball or on the hyperboloid.
+ * @example
+ * ```ts
+ * import { poincareEmbedding, transitiveClosure } from 'omai-engine/embedding'
+ * import { balancedTree, rootTree } from 'omai-engine/graph'
+ * import { key } from 'omai-engine/random'
+ * const { pairs } = transitiveClosure(rootTree(balancedTree(2, 2), 0))
+ * const fit = poincareEmbedding(pairs, 7, { dimension: 2, epochs: 3, rate: 0.1, negatives: 3 }, key(0))
+ * [fit.embedding.shape, fit.loss.length] // => [[7, 2], 3]
+ * ```
+ */
+export function poincareEmbedding(
+  pairs: readonly (readonly [number, number])[],
+  n: number,
+  options: PoincareEmbeddingOptions,
+  key: Key,
+  onEpoch?: (epoch: number, embedding: Value, loss: number) => void,
+  span: Span = untimed,
+): PoincareEmbedding {
+  const setup = span('init', () => poincareSetup(pairs, n, options, key))
+  const info = {
+    name: 'poincare-embedding',
+    seed: null,
+    config: poincareConfig(options),
+    schema: EPOCH_SCHEMA,
+    ...(options.policy === undefined ? {} : { policy: options.policy }),
+  }
+  const run = options.parent?.child(info) ?? startRun(options.tracer ?? nullTracer, info)
+  let z = setup.start
+  onEpoch?.(0, z, Number.NaN)
+  const losses: number[] = []
+  for (let epoch = 1; epoch <= options.epochs; epoch++) {
+    const next = span('step', () => setup.epoch(z, epoch))
+    z = next.z
+    losses.push(next.loss)
+    run.metric(epoch, 'loss', next.loss)
+    onEpoch?.(epoch, z, next.loss)
+  }
+  const { status, reason, summary } = ending(losses)
+  run.end(status, losses.length, summary, reason)
   return { embedding: z, loss: losses }
+}
+
+/** The state of {@link poincareAlgorithm}. */
+export interface PoincareState {
+  /** The points after the last epoch, `[n, dimension]` (`[n, dimension + 1]` on the hyperboloid). */
+  readonly embedding: Value
+  /** The epochs done. */
+  readonly epoch: number
+  /** The mean loss per pair of each epoch done. */
+  readonly loss: readonly number[]
+}
+
+/**
+ * {@link poincareEmbedding} as an algorithm, one step an epoch: the same start, order and negatives, so a run of it ends
+ * at the points the function returns.
+ *
+ * @param pairs - The related pairs `[u, v]`.
+ * @param n - The number of nodes.
+ * @param options - As for {@link poincareEmbedding}.
+ * @param key - The key for the start, the order and the negatives.
+ * @returns The algorithm.
+ * @throws OmaiError with code `value` for a bad option or a node outside [0, n).
+ * @concept hyperbolic-geometry
+ * @index algorithm Poincare embeddings by Riemannian SGD, one epoch a step.
+ * @example
+ * ```ts
+ * import { poincareAlgorithm } from 'omai-engine/embedding'
+ * import { key } from 'omai-engine/random'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const isA = [[1, 0], [2, 0], [3, 1], [4, 1]]
+ * const { state } = runAlgorithm(poincareAlgorithm(isA, 5, { dimension: 2, epochs: 3, rate: 0.1 }, key(0)))
+ * ;[state.epoch, state.loss.length] // => [3, 3]
+ * ```
+ */
+export function poincareAlgorithm(
+  pairs: readonly (readonly [number, number])[],
+  n: number,
+  options: PoincareEmbeddingOptions,
+  key: Key,
+): Algorithm<PoincareState> {
+  const setup = poincareSetup(pairs, n, options, key)
+  return {
+    name: 'poincare-embedding',
+    config: poincareConfig(options),
+    schema: EPOCH_SCHEMA,
+    init: () => ({ embedding: setup.start, epoch: 0, loss: [] }),
+    step: (s) => {
+      const next = setup.epoch(s.embedding, s.epoch + 1)
+      return { embedding: next.z, epoch: s.epoch + 1, loss: [...s.loss, next.loss] }
+    },
+    done: (s) => (s.epoch >= options.epochs ? ending(s.loss).status : undefined),
+    reason: (s) => ending(s.loss).reason,
+    observe: (s) => ({ metrics: s.epoch === 0 ? {} : { loss: s.loss[s.epoch - 1] as number } }),
+    serialise: stateToJson,
+    deserialise: (json) => stateFromJson(json) as PoincareState,
+  }
 }
 
 /** How well an embedding reconstructs a relation. */
