@@ -25,7 +25,8 @@ No failure fixture: nested sampling, EP and VMP on a spec, belief propagation, t
 ## 3. Gaps, all fixed
 
 - **PP-F01.** Runs that went bad ended `completed`, `converged` or threw. Now:
-  - a Markov chain whose position (or, for the hybrid sampler, log joint density) is not finite ends `diverged`;
+  - a Markov chain whose position is not finite (or, for the hybrid sampler, whose log joint density is not a number)
+    ends `diverged`;
   - importance sampling ends `diverged` on a NaN or infinite weight and `failed` when every draw has zero likelihood;
   - bridge sampling ends `diverged` on a NaN density or a non-finite estimate;
   - particle MMH and particle Gibbs end `diverged` on a NaN density and `failed` when no point of positive density was found;

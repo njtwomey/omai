@@ -726,13 +726,13 @@ export function hybridMethod(
           return { ...s, chains, iteration: j + 1, stage: full ? 'done' : 'sample' }
         },
         done: (s) => {
-          // A chain whose log joint density has left the finite numbers cannot come back: the run ends at once.
-          if (s.chains.some((ch) => Number.isNaN(ch.logJoint) || ch.logJoint === Number.POSITIVE_INFINITY))
-            return 'diverged'
+          // A chain whose log joint density is not a number cannot come back: the run ends at once. +Infinity is
+          // left alone, as a draw can sit on a pole of the density and move off it in the next sweep.
+          if (s.chains.some((ch) => Number.isNaN(ch.logJoint))) return 'diverged'
           return s.stage !== 'done' ? undefined : s.failure === null ? 'converged' : 'failed'
         },
         reason: (s, _t, status) => {
-          if (status === 'diverged') return 'the log joint density of a chain is not finite'
+          if (status === 'diverged') return 'the log joint density of a chain is not a number'
           return s.failure ?? `${c.numChains} chains of ${c.numDraws} draws were made`
         },
         serialise: (s) => ({
