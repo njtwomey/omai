@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { greedyTable, qLearning, ucb1 } from '../../agents/index.ts'
-import { bernoulliBandit } from '../../environments/index.ts'
+import { dqn, greedyTable, qLearning, reinforce, ucb1 } from '../../agents/index.ts'
+import { bernoulliBandit, cartPole, frozenLake } from '../../environments/index.ts'
 import { key } from '../../random/index.ts'
+import { type Agent, type Env, make, policyAgent, trainAgent } from '../../rl/index.ts'
 import { dict, real } from '../../space/index.ts'
 import { toFlat } from '../../tensor/index.ts'
-import { Log, messages, metricSeries } from '../../trace/index.ts'
-import { defineAgentMethod } from './agent.ts'
+import { Log, messages, metricSeries, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
+import { agentSession, defineAgentMethod } from './agent.ts'
 
 interface Hyper {
   readonly alpha: number
@@ -180,5 +181,118 @@ describe('the typed channels of an observable agent in a session', () => {
       return s.agentAt(7)
     })
     expect(on).toEqual(off)
+  })
+})
+
+/** The state of an agent as plain JSON: networks, tables and counts alike. */
+const plain = (g: unknown): string => JSON.stringify(stateToJson(g))
+
+describe('a ready session for an agent of trainAgent', () => {
+  const lake = make(frozenLake)
+  const pole = make(cartPole)
+  const cases: readonly { readonly name: string; readonly env: Env<unknown, never, never>; readonly agent: unknown }[] =
+    [
+      { name: 'tabular Q-learning', env: lake as never, agent: qLearning(lake, { gamma: 0.95, epsilon: 0.3 }) },
+      {
+        name: 'DQN',
+        env: pole as never,
+        agent: dqn(pole, { hidden: [8], learningStarts: 20, batchSize: 8, targetUpdateInterval: 25, key: key(3) }),
+      },
+      { name: 'REINFORCE', env: pole as never, agent: reinforce(pole, { hidden: [8], key: key(4) }) },
+    ]
+
+  for (const c of cases) {
+    it(`gives the agent ${c.name} had at any step, under the same key`, () => {
+      const agent = c.agent as Agent<unknown, never, never>
+      const s = agentSession(c.env, agent, { maxSteps: 120, seed: 5 })
+      s.advance({ steps: 120 })
+      for (const t of [1, 63, 120]) {
+        const trained = trainAgent(c.env, agent, { maxSteps: t, seed: 5 })
+        expect(plain(s.agentAt(t)), `${c.name} at ${t}`).toBe(plain(trained.agent))
+      }
+      const whole = trainAgent(c.env, agent, { maxSteps: 120, seed: 5 })
+      expect(s.state.returns).toEqual(whole.returns)
+      // A fork carries on as its parent did.
+      const fork = s.fork(40)
+      fork.advance({ steps: 80 })
+      expect(plain(fork.agentAt(120))).toBe(plain(s.agentAt(120)))
+      expect(plain(fork.agentAt(63))).toBe(plain(s.agentAt(63)))
+    })
+  }
+
+  it('asks the agent at a step what it would do now, and probes an episode from there', () => {
+    const agent = qLearning(lake, { gamma: 0.95, epsilon: 0.3 })
+    const s = agentSession(lake, agent, { maxSteps: 300, seed: 2 })
+    s.advance({ steps: 300 })
+    const policy = s.policyAt(200)
+    const trained = trainAgent(lake, agent, { maxSteps: 200, seed: 2 })
+    for (let state = 0; state < 16; state++) expect(policy(state, key(9))).toBe(agent.greedy(trained.agent, state))
+    expect(s.probe(200, 'eval/episode')).toMatchObject({ kind: 'episodes' })
+  })
+
+  it('keeps the transitions only when logs names them, and they are the actions trainAgent records', () => {
+    const agent = qLearning(lake, { gamma: 0.95, epsilon: 0.3 })
+    const plainRun = agentSession(lake, agent, { maxSteps: 60, seed: 1 })
+    plainRun.advance({ steps: 60 })
+    expect(messages(plainRun.run(), 'rl/action')).toEqual([])
+    expect(messages(plainRun.run(), 'rl/observation')).toEqual([])
+    const s = agentSession(lake, agent, {
+      maxSteps: 60,
+      seed: 1,
+      logs: { 'rl/action': Log(), 'rl/observation': Log() },
+    })
+    s.advance({ steps: 60 })
+    const trained = trainAgent(lake, agent, { maxSteps: 60, seed: 1, observables: 'all' })
+    const payloads = (path: string) => messages(s.run(), path).map((m) => m.payload)
+    expect(payloads('rl/action')).toEqual(trained.observed['rl/action'].values)
+    expect(payloads('rl/observation')).toEqual(trained.observed['rl/observation'].values)
+    // The session counts its own steps from zero, as for every path of the base; `trainAgent` counts from one.
+    expect(messages(s.run(), 'rl/action').map((m) => m.step + 1)).toEqual(
+      Array.from(trained.observed['rl/action'].steps.data),
+    )
+    expect(plain(s.state.agent)).toBe(plain(plainRun.state.agent))
+  })
+
+  it('keeps the channels an agent has switched on, and runs a plain policy agent too', () => {
+    const agent = qLearning(lake, { gamma: 0.95 }).withObservables({ learn: { 'learn/td-error': true } })
+    const s = agentSession(lake, agent, { episodes: 3, seed: 1 })
+    s.advance()
+    expect(s.status).toBe('completed')
+    expect(s.state.returns).toHaveLength(3)
+    expect(metricSeries(s.run(), 'learn/td-error').values.length).toBeGreaterThan(0)
+    const fixed = agentSession(
+      pole,
+      policyAgent(() => 1),
+      { episodes: 2 },
+    )
+    fixed.advance()
+    expect(fixed.state.returns).toEqual(
+      trainAgent(
+        pole,
+        policyAgent(() => 1),
+        { episodes: 2 },
+      ).returns,
+    )
+    expect(() =>
+      agentSession(
+        pole,
+        policyAgent(() => 1),
+        {},
+      ),
+    ).toThrow('give episodes or maxSteps')
+  })
+
+  it('writes no transition in a bare run of the method', () => {
+    const m = defineAgentMethod({
+      name: 'q/lake',
+      defaults: {},
+      environment: () => lake,
+      agent: (env) => qLearning(env as typeof lake, { gamma: 0.95 }),
+      schedule: () => ({ steps: 20 }),
+    }).method()
+    const rec = recorder()
+    runAlgorithm(m.make({}, key(0)), { maxSteps: 20, tracer: rec })
+    const names = rec.events.flatMap((e) => (e.type === 'message' ? [e.kind] : e.type === 'metric' ? [e.name] : []))
+    expect(names.filter((n) => n === 'rl/action' || n === 'rl/observation')).toEqual([])
   })
 })

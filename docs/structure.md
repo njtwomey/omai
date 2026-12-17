@@ -4652,13 +4652,15 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   due), the events `train/step/end` and `train/epoch/end`, `model/params` and the kind's probes; the state serialises
   with the optimiser's moments, so `session.fittedAt(t)`, `probe` and `fork` work at any reached step, and `fit`
   returns the verbs of the kind over the trained network, the training `curves` record and the tape); `agent.ts`: the
-  agent base (`defineAgentMethod(particular)`: an environment from the registry or a definition, an `Agent` from
+  agent base (`defineAgentMethod(particular)`: an environment from the registry, a definition or already made, an `Agent` from
   `agents`, an `AgentSchedule` of episodes or steps, steps per episode and evaluation, run by `trainingAlgorithm`, a
   session step being an environment step or an episode; it logs `episode/return`, `episode/length`, `eval/return`,
   `train/loss` where the agent reports one, `agent/<statistic>`, `env/frame` and the event `rl/episode/end`, and probes
   `eval/episode` (a greedy episode as an `episodes` record, with the tables of a tabular agent as snapshots) and, for
   tabular agents, `agent/value-map` and `agent/action-map` as `valueGrids`; `session(...)` adds `agentAt(t)` and
-  `policyAt(t)`, `train()` runs it to completion). Private: `_session.ts` (`extendSession`, a session with extra verbs
+  `policyAt(t)`, `train()` runs it to completion; `logs` may name `rl/observation` and `rl/action`, what each step's
+  transition held. `agentSession(env, agent, options)` is that session for any agent and environment already made, with
+  nothing to declare, running as `trainAgent` does under the same key). Private: `_session.ts` (`extendSession`, a session with extra verbs
   that its forks keep, behind `fittedSession` and the agent session), `_trainer.ts` (plan arithmetic, the rows of a
   classifier with its labels as indices into the sorted training labels, layer records, evaluation, curves and the verbs
   of a network) and `_agent.ts` (the value and action maps on a grid, an episode as a
