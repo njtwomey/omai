@@ -11,7 +11,17 @@ import { foldIn, type Key, key as makeKey, uniform } from '../../random/index.ts
 import { ess, rhat } from '../../sampling/diagnostics/index.ts'
 import { metropolisAcceptance } from '../../sampling/index.ts'
 import { div, stack, sum, type TensorLike, tensor, toFlat, type Value } from '../../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, type TraceTarget, traceTarget } from '../../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TraceTarget,
+  traceTarget,
+} from '../../trace/index.ts'
 import type { LeafPrediction } from './leaf.ts'
 import { type PlacedNode, placeNodes, scoreTree, type TreeSpace } from './space.ts'
 import { type BayesTree, bayesLeaf, bayesLeafCount, bayesSplit, treeSummary } from './tree.ts'
@@ -143,6 +153,26 @@ export function treeStep(
 /** The path of the sampler's log: the log posterior and the leaf count after each move. */
 export type TreeSamplerPath = 'sampler/logPosterior' | 'sampler/leaves'
 
+/** What {@link treeSampler} writes. */
+export interface TreeSamplerChannels {
+  readonly 'sampler/logPosterior': RealSteps
+  readonly 'sampler/leaves': CountSteps
+}
+
+/**
+ * The channels of {@link treeSampler}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { treeSamplerChannels } from 'omai-engine/trees/bayesian'
+ * Object.keys(treeSamplerChannels) // => ['sampler/logPosterior', 'sampler/leaves']
+ * ```
+ */
+export const treeSamplerChannels: ChannelTable<TreeSamplerChannels> = {
+  'sampler/logPosterior': stepChannels.real('unnormalised log posterior of the tree held', 'higher'),
+  'sampler/leaves': stepChannels.integer('leaves of the tree held'),
+}
+
 /**
  * The Metropolis-Hastings chain over trees as a stepped algorithm: one move per step from the single-leaf tree, with the
  * log posterior and the number of leaves logged.
@@ -171,8 +201,11 @@ export function treeSampler(
     config: { ...moves, maxDepth: space.prior.maxDepth, rules: space.rules.features.length },
     schema: channels({
       metrics: {
-        'sampler/logPosterior': { description: 'unnormalised log posterior of the tree held', direction: 'higher' },
-        'sampler/leaves': { description: 'leaves of the tree held' },
+        'sampler/logPosterior': {
+          description: treeSamplerChannels['sampler/logPosterior'].description,
+          direction: 'higher',
+        },
+        'sampler/leaves': { description: treeSamplerChannels['sampler/leaves'].description },
       },
     }),
     // A chain whose posterior is not a number accepts nothing: it stops.
