@@ -22,6 +22,7 @@ import {
   type RunOptions,
   runAlgorithm,
   stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 
@@ -477,6 +478,8 @@ export interface PomdpValueState {
 export interface PomdpValueIterationChannels {
   readonly vectors: RealSteps
   readonly uniformValue: RealSteps
+  readonly alphas: TensorSteps<'float64'>
+  readonly actions: TensorSteps<'int32'>
 }
 
 /**
@@ -485,12 +488,38 @@ export interface PomdpValueIterationChannels {
  * @example
  * ```ts
  * import { pomdpValueIterationChannels } from 'omai-engine/rl'
- * Object.keys(pomdpValueIterationChannels) // => ['vectors', 'uniformValue']
+ * Object.keys(pomdpValueIterationChannels) // => ['vectors', 'uniformValue', 'alphas', 'actions']
  * ```
  */
 export const pomdpValueIterationChannels: ChannelTable<PomdpValueIterationChannels> = {
   vectors: stepChannels.real('alpha vectors in the current layer', 'lower'),
   uniformValue: stepChannels.real('value of the uniform belief', 'higher'),
+  alphas: stepChannels.float64('the alpha vectors of the current layer, one row each', 'vectors', 'states'),
+  actions: stepChannels.int32('the action at the root of the plan of each alpha vector', 'vectors'),
+}
+
+const ALPHA_TENSORS = {
+  alphas: { role: 'state', description: 'the alpha vectors, one row each', shape: ['vectors', 'states'] },
+  actions: { role: 'output', description: 'the action of each alpha vector', shape: ['vectors'] },
+} as const
+
+/** The vectors of a set as rows, and the action of each. */
+function alphaTensors(
+  vectors: readonly AlphaVector[],
+  nStates: number,
+): NonNullable<ObservationOf<PomdpValueIterationChannels>['tensors']> {
+  const n = vectors.length
+  return {
+    alphas: { role: 'state', value: vectors.flatMap((v) => v.values), shape: [n, nStates] },
+    actions: {
+      role: 'output',
+      value: tensor(
+        vectors.map((v) => v.action),
+        { dtype: 'int32' },
+      ),
+      shape: [n],
+    },
+  }
 }
 
 /**
@@ -535,6 +564,7 @@ export function pomdpValueIterationAlgorithm(
         vectors: { description: pomdpValueIterationChannels.vectors.description, direction: 'lower' },
         uniformValue: { description: pomdpValueIterationChannels.uniformValue.description, direction: 'higher' },
       },
+      tensors: ALPHA_TENSORS,
     }),
     init: () => ({ layers: [[{ values: toFlat(zeros([p.nStates])), action: -1 }]], horizon: 0 }),
     step: (s) => {
@@ -549,7 +579,10 @@ export function pomdpValueIterationAlgorithm(
     reason: (_s, _t, status) => (status === 'diverged' ? 'a value of the current layer is not finite' : undefined),
     observe: (s): ObservationOf<PomdpValueIterationChannels> => {
       const layer = s.layers[s.layers.length - 1] ?? []
-      return { metrics: { vectors: layer.length, uniformValue: beliefValue(layer, uniform).value } }
+      return {
+        metrics: { vectors: layer.length, uniformValue: beliefValue(layer, uniform).value },
+        tensors: alphaTensors(layer, p.nStates),
+      }
     },
   }
 }
@@ -625,6 +658,8 @@ function backupAt(p: Pomdp, alphas: readonly AlphaVector[], b: readonly number[]
 export interface PointBasedValueIterationChannels {
   readonly delta: RealSteps
   readonly vectors: RealSteps
+  readonly alphas: TensorSteps<'float64'>
+  readonly actions: TensorSteps<'int32'>
 }
 
 /**
@@ -633,12 +668,14 @@ export interface PointBasedValueIterationChannels {
  * @example
  * ```ts
  * import { pointBasedValueIterationChannels } from 'omai-engine/rl'
- * Object.keys(pointBasedValueIterationChannels) // => ['delta', 'vectors']
+ * Object.keys(pointBasedValueIterationChannels) // => ['delta', 'vectors', 'alphas', 'actions']
  * ```
  */
 export const pointBasedValueIterationChannels: ChannelTable<PointBasedValueIterationChannels> = {
   delta: stepChannels.real('largest change of the value over the belief set', 'lower'),
   vectors: stepChannels.real('alpha vectors', 'lower'),
+  alphas: pomdpValueIterationChannels.alphas,
+  actions: pomdpValueIterationChannels.actions,
 }
 
 /**
@@ -686,6 +723,7 @@ export function pointBasedValueIterationAlgorithm(
         },
         vectors: { description: pointBasedValueIterationChannels.vectors.description, direction: 'lower' },
       },
+      tensors: ALPHA_TENSORS,
     }),
     init: () => ({ alphas: start, iteration: 0, delta: Infinity }),
     step: (s) => {
@@ -714,6 +752,7 @@ export function pointBasedValueIterationAlgorithm(
     },
     observe: (s): ObservationOf<PointBasedValueIterationChannels> => ({
       metrics: { ...(s.iteration === 0 ? {} : { delta: s.delta }), vectors: s.alphas.length },
+      tensors: alphaTensors(s.alphas, p.nStates),
     }),
   }
 }

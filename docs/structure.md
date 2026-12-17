@@ -2701,21 +2701,26 @@ frontiers reuse `graph`'s `BinaryHeap`.
     crossover and mutation for bit strings, permutations (order, PMX, cycle; swap, inversion, scramble) and real
     vectors (blend, SBX, arithmetic; Gaussian, polynomial).
   - `genetic.ts`: genetic algorithms over representations (`bitStrings`, `permutations`, `realVectors`),
-    self-adaptive evolution strategies ((mu, lambda) and (mu + lambda); CMA-ES is `optim`'s).
+    self-adaptive evolution strategies ((mu, lambda) and (mu + lambda); CMA-ES is `optim`'s). Each generation writes the
+    fitness of every member and, for genomes that are vectors of numbers, the genomes (`Representation.opaque` marks
+    those that are not).
   - `programming.ts`: genetic programming over expression trees (primitive sets, grow, full and ramped half-and-half,
     subtree crossover and mutation, point mutation, symbolic-regression fitness). `methods/evolutionary` maps trees to
     `symbolic` expressions.
-  - `quality-diversity.ts`: MAP-Elites, novelty search (`numerics`' `kNearest`).
+  - `quality-diversity.ts`: MAP-Elites (the tape holds the filled cells of the archive and their elites), novelty
+    search (`numerics`' `kNearest`).
 - `swarm.ts`: ant colony optimisation for the travelling salesman (Ant System, elitist, MAX-MIN), discrete (binary)
   particle swarm (continuous swarms are `optim`'s).
 - `adversarial.ts`: minimax, alpha-beta with move ordering, negamax (with or without pruning), expectimax, Monte Carlo
-  tree search (UCT and PUCT with priors and value estimates), traced node by node with visit, value and prune events.
+  tree search (UCT and PUCT with priors and value estimates), traced node by node with visit, value and prune events;
+  tree search also writes the visits and mean return of each root move.
 - `aec-game.ts`: `aecGame`, the adapter from a turn-based `AecEnv` (tic-tac-toe, connect four, nim, any environment with
   `currentAgent` and legal actions) to the `Game` contract of minimax, alpha-beta and MCTS; the utilities are the
   cumulative rewards of the player to move.
 - `csp.ts`: constraint satisfaction problems with constraints of any arity: backtracking with MRV, degree and LCV
   heuristics, forward checking, AC-3 (generalised to n-ary constraints), maintaining arc consistency, min-conflicts;
-  all-solution enumeration and the incremental search formulation (`cspProblem`).
+  all-solution enumeration and the incremental search formulation (`cspProblem`). AC-3 and backtracking write the
+  values still alive in each domain at every step.
 - `planning/` (inlined into `search`):
   - `strips.ts`: STRIPS actions and problems, progression and regression, plan validation, forward and regression
     planning (A*, greedy, weighted A*, breadth-first) with h-add, h-max, FF and goal-count heuristics; regression
@@ -3792,7 +3797,7 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
 - `pomdp.ts`: tabular POMDPs (`pomdp`, `tigerPomdp`): the belief update (`beliefUpdate`), alpha vectors and belief
   values, exact value iteration with incremental pruning (`pomdpValueIteration`, the traced
   `pomdpValueIterationAlgorithm`), point-based value iteration, belief-space rollouts (`simulatePomdp`) and the
-  regions of beliefs where each action is best (`beliefRegions`).
+  regions of beliefs where each action is best (`beliefRegions`). Both solvers write their alpha vectors and actions.
 - `observation-wrappers.ts`: observation normalisation, frame stacking, flattening, one-hot observations, time-aware
   observations, pixel observations rendered from scenes (`scene/raster.ts`).
 - `vector.ts`: vectorised environments with independent keys and auto-reset (same-step and next-step), `GymVectorEnv`.
@@ -3893,8 +3898,8 @@ Learning in normal-form games (every routine is a traced algorithm with an itera
 - `sequence-form.ts`: sequences, realisation-plan constraints and payoff matrices; the two-player zero-sum solution
   by one LP (Koller, Megiddo and von Stengel), realisation plans back to behaviour policies.
 - `cfr.ts`: counterfactual regret minimisation as a traced algorithm: vanilla CFR, CFR+, linear and discounted CFR
-  (alternating or simultaneous updates, OpenSpiel's conventions); exploitability, average regret, regrets and the
-  average policy per iteration.
+  (alternating or simultaneous updates, OpenSpiel's conventions); exploitability, average regret, regrets, the
+  average policy and the current policy per iteration.
 - `mccfr.ts`: Monte Carlo CFR with external and outcome sampling, keys per iteration.
 - `poker.ts`: Kuhn poker and Leduc poker (OpenSpiel's rules and information states), `kuhnEquilibrium` (the
   one-parameter family of equilibria).

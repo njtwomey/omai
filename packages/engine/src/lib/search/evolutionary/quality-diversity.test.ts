@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type Key, normal, uniform } from '../../random/index.ts'
-import { recorder } from '../../trace/index.ts'
+import { policies, recorder, runAlgorithm, tensorSeries } from '../../trace/index.ts'
 import { gaussianMutation, mapElites, mapElitesAlgorithm, noveltySearch } from '../index.ts'
 
 const square = {
@@ -147,5 +147,29 @@ describe('a novelty search in which some candidates are not numbers', () => {
       expect(r.tally).toEqual({ succeeded: 0, nan: 420 })
       expect(r.end).toMatchObject({ status: 'diverged', reason: 'no candidate gave a number (420 tried)' })
     }
+  })
+})
+
+describe('the MAP-Elites archive on the tape', () => {
+  it('holds the filled cells and their elites as the state does', () => {
+    const options = {
+      bins: [4, 4],
+      bounds: [
+        [0, 1],
+        [0, 1],
+      ] as const,
+      initial: 10,
+      batch: 5,
+    }
+    const rec = recorder()
+    const { state } = runAlgorithm(mapElitesAlgorithm(square, options), {
+      maxSteps: 4,
+      tracer: rec,
+      policy: policies.teaching,
+      seed: 1,
+    })
+    const cells = [...state.archive.keys()].sort((a, b) => a - b)
+    expect(tensorSeries(rec.run(), 'cells').at(-1)?.values).toEqual(cells)
+    expect(tensorSeries(rec.run(), 'elites').at(-1)?.values).toEqual(cells.map((c) => state.archive.get(c)?.fitness))
   })
 })
