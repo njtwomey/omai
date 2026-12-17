@@ -23,7 +23,7 @@ import {
   tensor,
 } from './contract.ts'
 import type { Run, TensorEvent, TensorRole } from './events.ts'
-import type { LogContext } from './logging.ts'
+import { asMessage, type LogContext } from './logging.ts'
 import { messages, metricSeries, tensorSeries } from './query.ts'
 import type { MetricQuantity } from './schema.ts'
 import { stateFromJson, stateToJson } from './serialise.ts'
@@ -259,14 +259,20 @@ export function channelWriter<V>(ctx: Pick<LogContext, 'wants' | 'log'>, table: 
     if (!ctx.wants(name)) return
     const d = declared[name]
     if (d === undefined) return
+    // A message channel says so: a log with no contract would otherwise read a number as a metric.
+    const isMessage = sourceOf(d).kind === 'message'
+    const put = (path: string, type: ValueType, v: unknown): void => {
+      const out = logged(type, v)
+      ctx.log(path, isMessage ? asMessage(out as Json) : out)
+    }
     if (d.type.kind !== 'map' || !name.endsWith('*')) {
-      ctx.log(name, logged(d.type, value()))
+      put(name, d.type, value())
       return
     }
     // A family is one path per name of the map, as the reader gathers it.
     const under = name.slice(0, -1)
     for (const [key, v] of Object.entries(value() as Readonly<Record<string, unknown>>))
-      if (ctx.wants(under + key)) ctx.log(under + key, logged(d.type.of, v))
+      if (ctx.wants(under + key)) put(under + key, d.type.of, v)
   }
 }
 

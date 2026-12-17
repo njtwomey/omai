@@ -156,6 +156,31 @@ export interface LogContext<K extends string = string> {
 
 type Kind = 'scalar' | 'tensor' | 'message' | 'frame' | 'derived' | 'event' | undefined
 
+/** A value its writer knows to be a message, where the value alone reads as something else. */
+class Marked {
+  constructor(readonly payload: Json) {}
+}
+
+/**
+ * A value to log as a message, whatever it looks like. A log with a contract knows the kind of each path; one without
+ * (a run outside a session) goes by the value, and would record a number as a metric, a list of numbers as a tensor and
+ * an object of kind `scene` as a frame. {@link channelWriter} applies this to the channels whose values are messages.
+ *
+ * @param value - The message's payload.
+ * @returns What to pass to `log`: the value itself where it already reads as a message.
+ * @example
+ * ```ts
+ * import { asMessage, defaultLogContext, policies, recorder, startRun } from 'omai-engine/trace'
+ * const rec = recorder()
+ * const run = startRun(rec, { name: 'x', seed: 0, config: {}, policy: policies.debug })
+ * defaultLogContext(run, 0).log('a/best', asMessage(5))
+ * rec.events.at(-1) // => { type: 'message', runId: 'x:0', step: 0, kind: 'a/best', payload: 5 }
+ * ```
+ */
+export function asMessage(value: Json): LogValue {
+  return kindOf(value) === 'message' ? value : (new Marked(value) as unknown as LogValue)
+}
+
 // Whether nested arrays have one length at each depth and numbers at the bottom, so that they are a tensor. A list of
 // layers of different sizes is not one.
 function rectangular(value: readonly unknown[]): boolean {
@@ -168,22 +193,22 @@ function rectangular(value: readonly unknown[]): boolean {
   return fits(value, 0)
 }
 
+// What a value is logged as when nothing declares the path's kind.
+function kindOf(value: LogValue): 'scalar' | 'tensor' | 'frame' | 'message' {
+  if (typeof value === 'number' || typeof value === 'boolean') return 'scalar'
+  if (isTensor(value) || ArrayBuffer.isView(value)) return 'tensor'
+  if (Array.isArray(value) && value.every((v) => typeof v === 'number' || Array.isArray(v)) && rectangular(value))
+    return 'tensor'
+  const scene = typeof value === 'object' && value !== null && (value as { readonly kind?: unknown }).kind === 'scene'
+  return scene ? 'frame' : 'message'
+}
+
 function emitValue(run: RunHandle, t: number, path: Path, kind: Kind, role: TensorRole, value: LogValue): void {
-  const asKind: Kind =
-    kind === undefined || kind === 'derived'
-      ? typeof value === 'number' || typeof value === 'boolean'
-        ? 'scalar'
-        : isTensor(value) ||
-            ArrayBuffer.isView(value) ||
-            (Array.isArray(value) &&
-              value.every((v) => typeof v === 'number' || Array.isArray(v)) &&
-              rectangular(value))
-          ? 'tensor'
-          : typeof value === 'object' && value !== null && (value as { readonly kind?: unknown }).kind === 'scene'
-            ? 'frame'
-            : 'message'
-      : kind
-  switch (asKind) {
+  if (value instanceof Marked) {
+    run.message(t, path, value.payload)
+    return
+  }
+  switch (kind === undefined || kind === 'derived' ? kindOf(value) : kind) {
     case 'scalar':
       run.metric(t, path, typeof value === 'boolean' ? (value ? 1 : 0) : (value as number))
       return
