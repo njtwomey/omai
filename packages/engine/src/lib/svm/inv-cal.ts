@@ -32,15 +32,28 @@ import type { Key } from '../random/index.ts'
 import { dict, real } from '../space/index.ts'
 import {
   asTensor,
+  bincount,
+  clip,
+  div,
   fromStorage,
+  full,
+  greater,
+  item,
+  log,
   matmul,
+  min,
+  mul,
+  oneHot,
   sigmoid,
   stack,
   sub,
   type Tensor,
   type TensorLike,
+  take,
+  toArray,
   toFlat,
   transpose,
+  where,
 } from '../tensor/index.ts'
 import { type Contract, defineContract, derived, scalar } from '../trace/index.ts'
 import { type Dual, type RegressionRun, regressionAlgorithm, svrDual } from './_dual.ts'
@@ -102,9 +115,9 @@ function bagsOf(
   readonly n: number
   readonly d: number
   readonly bags: readonly number[]
-  readonly sizes: Float64Array
-  readonly targets: Float64Array
-  readonly tubes: Float64Array
+  readonly sizes: Tensor
+  readonly targets: Tensor
+  readonly tubes: Tensor
 } {
   const m = matrixView(data.x, WHO)
   const { bags, proportions } = data as Partial<BagData>
@@ -114,31 +127,26 @@ function bagsOf(
   if (proportions.some((p) => p.length !== 2))
     throw new OmaiError('value', `${WHO}: is binary, each bag needs two proportions`)
   if (!(h.clip > 0 && h.clip < 0.5)) throw new OmaiError('value', `${WHO}: clip must lie in (0, 0.5)`)
-  const sizes = new Float64Array(proportions.length)
-  for (const b of bags) {
-    if (!(b >= 0 && b < sizes.length)) throw new OmaiError('value', `${WHO}: bag ${b} has no proportions`)
-    sizes[b] = (sizes[b] as number) + 1
-  }
-  if (sizes.some((s) => s === 0)) throw new OmaiError('value', `${WHO}: every bag needs at least one row`)
-  const share = Float64Array.from(proportions, (p) => Math.min(Math.max(p[1] as number, h.clip), 1 - h.clip))
+  const B = proportions.length
+  if (!bags.every((b) => Number.isInteger(b) && b >= 0 && b < B))
+    throw new OmaiError('value', `${WHO}: every bag id needs proportions`)
+  const sizes = bincount(asTensor(Array.from(bags), 'int32'), B) as Tensor
+  if ((item(min(sizes)) as number) === 0) throw new OmaiError('value', `${WHO}: every bag needs at least one row`)
+  const share = clip(take(asTensor(proportions.map((p) => [...p])), 1, 1), h.clip, 1 - h.clip) as Tensor
   return {
     n: m.n,
     d: m.d,
     bags,
     sizes,
-    targets: share.map((p) => Math.log(p / (1 - p))),
-    tubes: share.map((p) => h.epsilon / (p * (1 - p))),
+    targets: log(div(share, sub(1, share))) as Tensor,
+    tubes: div(h.epsilon, mul(share, sub(1, share))) as Tensor,
   }
 }
 
-/** The mean kernel between bags `[bags, bags]`, row-major. */
-function bagGram(K: Float64Array, bags: readonly number[], sizes: Float64Array): Float64Array {
-  const n = bags.length
-  const B = sizes.length
-  const member = new Float64Array(B * n)
-  for (const [i, b] of bags.entries()) member[b * n + i] = 1 / (sizes[b] as number)
-  const M = fromStorage(member, [B, n], 'float64')
-  return Float64Array.from(toFlat(matmul(matmul(M, fromStorage(K, [n, n], 'float64')), transpose(M))))
+/** The mean kernel between bags `[bags, bags]`: the membership, each row of a bag one over its size, on both sides. */
+function bagGram(K: Tensor, bags: readonly number[], sizes: Tensor): Tensor {
+  const member = div(oneHot(asTensor(Array.from(bags), 'int32'), sizes.shape[0] as number), sizes) as Tensor
+  return matmul(matmul(transpose(member), K), member) as Tensor
 }
 
 function invCalChain(p: InvCalParams, h: InvCalHyper): Chain<ClassifierAnswers, ExpansionPredictChannels> {
@@ -156,13 +164,7 @@ function invCalChain(p: InvCalParams, h: InvCalHyper): Chain<ClassifierAnswers, 
     const score = step('query/score', () => fromStorage(e.values(), [e.rows().n], 'float64') as Tensor<'float64'>)
     return {
       answers: {
-        predicted: step('predicted', () =>
-          fromStorage(
-            Float64Array.from(toFlat(score()), (f) => (f > 0 ? 1 : 0)),
-            [e.rows().n],
-            'float64',
-          ),
-        ),
+        predicted: step('predicted', () => asTensor(where(greater(score(), 0), 1, 0), 'float64') as Tensor),
         proba: step('proba', () => {
           const one = asTensor(sigmoid(score())) as Tensor
           return stack([asTensor(sub(1, one)) as Tensor, one], 1) as Tensor
@@ -237,13 +239,14 @@ export const invCal: SvmEstimator<
     const kernel = resolveKernel(h as KernelChoice, data.x)
     let dual: Dual | undefined
     const dualOf = (_key?: Key): Dual => {
-      dual ??= svrDual(
-        bagGram(kernelMatrix(h, kernel, data.x), bags, sizes),
-        targets,
-        new Float64Array(sizes.length).fill(h.C),
-        tubes,
-        { tol: h.tol, selection: h.selection },
-      )
+      const n = bags.length
+      const gram = bagGram(fromStorage(kernelMatrix(h, kernel, data.x), [n, n], 'float64'), bags, sizes)
+      // The dual solver works on flat storage.
+      const flat = (t: Tensor) => Float64Array.from(toFlat(t))
+      dual ??= svrDual(flat(gram), flat(targets), flat(full([sizes.shape[0] as number], h.C) as Tensor), flat(tubes), {
+        tol: h.tol,
+        selection: h.selection,
+      })
       return dual
     }
     const config = {
@@ -252,7 +255,7 @@ export const invCal: SvmEstimator<
       clip: h.clip,
       kernel: kernel.kernel,
       gamma: kernel.gamma,
-      bags: sizes.length,
+      bags: sizes.shape[0] as number,
     }
     return regressionAlgorithm<SvmPath | 'solver/pair'>('inv-cal', config, dualOf, false, h.tol)
   },
@@ -261,17 +264,18 @@ export const invCal: SvmEstimator<
     const m = matrixView(data.x, WHO)
     const { bags, sizes, targets, tubes } = bagsOf(data, h)
     const rows = bags.flatMap((b, i) => (s.live.coef[b] === 0 ? [] : [i]))
+    const size = toFlat(sizes)
     return {
       kernel: resolveKernel(h as KernelChoice, data.x),
-      vectors: rows.map((i) => Array.from(m.data.subarray(i * m.d, (i + 1) * m.d))),
+      vectors: toArray(take(fromStorage(m.data, [m.n, m.d], 'float64'), asTensor(rows, 'int32'), 0)) as number[][],
       coef: rows.map((i) => {
         const b = bags[i] as number
-        return (s.live.coef[b] as number) / (sizes[b] as number)
+        return (s.live.coef[b] as number) / (size[b] as number)
       }),
       intercept: -s.live.rho,
       bagCoef: s.live.coef,
-      targets: toFlat(fromStorage(targets, [targets.length], 'float64')),
-      tubes: toFlat(fromStorage(tubes, [tubes.length], 'float64')),
+      targets: toArray(targets) as number[],
+      tubes: toArray(tubes) as number[],
     }
   },
   channels: { fit: INV_CAL_FIT, predict: SVR_PREDICT },
