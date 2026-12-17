@@ -11,7 +11,20 @@ import { geometry } from '../numerics/index.ts'
 import { permutation, subsample } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
+  valueTypes,
+} from '../trace/index.ts'
 import { SOM_FIT, SOM_PREDICT, type SomAnswers, type SomFitChannels, type SomPredictChannels } from './channels.ts'
 
 /** The state of a self-organising map: the node weights in row-major grid order, and the quantisation error. */
@@ -38,6 +51,28 @@ function bestUnits(
     error += d[i * k + best] ?? 0
   }
   return { units, error: error / n, distances: d }
+}
+
+/** What {@link somAlgorithm} writes. */
+export interface SomChannels {
+  readonly quantisationError: RealSteps
+  readonly weights: TensorSteps<'float64'>
+  readonly embedding: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link somAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { somChannels } from 'omai-engine/manifold'
+ * Object.keys(somChannels) // => ['quantisationError', 'weights', 'embedding']
+ * ```
+ */
+export const somChannels: ChannelTable<SomChannels> = {
+  quantisationError: stepChannels.real('the mean distance of the rows to their best-matching units', 'lower'),
+  weights: stepChannels.float64('the prototype vectors in grid order', 'units', 'd'),
+  embedding: stepChannel('the grid position of each row’s best-matching unit', valueTypes.int32(['n', 2])),
 }
 
 /**
@@ -67,7 +102,7 @@ export function somAlgorithm(
   init: readonly (readonly number[])[],
   grid: readonly [number, number],
   options: { readonly epochs: number; readonly learningRate?: number; readonly sigma?: number },
-): Algorithm<SomState> {
+): Algorithm<SomState, keyof SomChannels> {
   const m = matrixView(x, 'som')
   const [rows, cols] = grid
   if (rows * cols !== init.length)
@@ -81,16 +116,16 @@ export function somAlgorithm(
     schema: channels({
       metrics: {
         quantisationError: {
-          description: 'the mean distance of the rows to their best-matching units',
+          description: somChannels.quantisationError.description,
           direction: 'lower',
           quantity: 'objective',
         },
       },
       tensors: {
-        weights: { role: 'state', description: 'the prototype vectors in grid order', shape: ['units', 'd'] },
+        weights: { role: 'state', description: somChannels.weights.description, shape: ['units', 'd'] },
         embedding: {
           role: 'state',
-          description: 'the grid position of each row’s best-matching unit',
+          description: somChannels.embedding.description,
           shape: ['n', 2],
         },
       },
@@ -129,7 +164,7 @@ export function somAlgorithm(
     done: (s, t) => divergedIfNotFinite(s.error) ?? (t >= options.epochs ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the quantisation error is not finite' : `all ${options.epochs} epochs done`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<SomChannels> => ({
       metrics: { quantisationError: s.error },
       tensors: {
         weights: { role: 'state', value: s.weights.flat(), shape: [s.weights.length, m.d] },

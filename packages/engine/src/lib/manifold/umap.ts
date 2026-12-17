@@ -23,7 +23,18 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import { type EmbeddingParams, type EmbeddingVerbs, trainingRows } from './_support.ts'
 import {
@@ -177,6 +188,26 @@ export interface UmapOptions {
   readonly learningRate?: number
 }
 
+/** What {@link umapAlgorithm} writes. */
+export interface UmapChannels {
+  readonly crossEntropy: RealSteps
+  readonly embedding: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link umapAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { umapChannels } from 'omai-engine/manifold'
+ * Object.keys(umapChannels) // => ['crossEntropy', 'embedding']
+ * ```
+ */
+export const umapChannels: ChannelTable<UmapChannels> = {
+  crossEntropy: stepChannels.real('the fuzzy cross-entropy between the graph and the embedding', 'lower'),
+  embedding: stepChannels.float64('the embedding', 'n', 'k'),
+}
+
 /**
  * UMAP's layout by stochastic gradient descent (umap-learn's `optimize_layout_euclidean`) as a traced {@link Algorithm},
  * one epoch per step: each epoch samples every edge in proportion to its membership, pulls its ends together, and pushes
@@ -207,7 +238,7 @@ export function umapAlgorithm(
   weights: readonly (readonly number[])[],
   init: readonly (readonly number[])[],
   options: UmapOptions,
-): Algorithm<UmapState> {
+): Algorithm<UmapState, keyof UmapChannels> {
   const n = init.length
   const k = init[0]?.length ?? 0
   const { a, b, nEpochs } = options
@@ -225,12 +256,12 @@ export function umapAlgorithm(
     schema: channels({
       metrics: {
         crossEntropy: {
-          description: 'the fuzzy cross-entropy between the graph and the embedding',
+          description: umapChannels.crossEntropy.description,
           direction: 'lower',
           quantity: 'objective',
         },
       },
-      tensors: { embedding: { role: 'state', description: 'the embedding', shape: ['n', 'k'] } },
+      tensors: { embedding: { role: 'state', description: umapChannels.embedding.description, shape: ['n', 'k'] } },
     }),
     init: () => ({
       y: init.map((r) => [...r]),
@@ -277,7 +308,7 @@ export function umapAlgorithm(
     done: (s, t) => divergedIfNotFinite(s.y.flat()) ?? (t >= nEpochs ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the embedding left the finite numbers' : `all ${nEpochs} epochs done`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<UmapChannels> => ({
       metrics: { crossEntropy: fuzzyCrossEntropy(weights, s.y, a, b) },
       tensors: { embedding: { role: 'state', value: s.y.flat(), shape: [n, k] } },
     }),

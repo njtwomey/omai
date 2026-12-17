@@ -14,7 +14,19 @@ import { analyticObjective, type OptimiserShape, optimisers, type SmoothProblem 
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
 import { asTensor, primalOf, type TensorLike, toArray, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import {
   drawIndices,
@@ -270,6 +282,30 @@ export interface PacmapOptions {
 /** The optimiser the `pacmap` package uses: Adam with beta 0.9 and 0.999, eps 1e-7. */
 export const pacmapAdam: SpaceValue = { kind: 'adam', b1: 0.9, b2: 0.999, eps: 1e-7, weightDecay: 0 }
 
+/** What {@link pacmapAlgorithm} writes. */
+export interface PacmapChannels {
+  readonly loss: RealSteps
+  readonly gradNorm: RealSteps
+  readonly phase: CountSteps
+  readonly embedding: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link pacmapAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pacmapChannels } from 'omai-engine/manifold'
+ * Object.keys(pacmapChannels) // => ['loss', 'gradNorm', 'phase', 'embedding']
+ * ```
+ */
+export const pacmapChannels: ChannelTable<PacmapChannels> = {
+  loss: stepChannels.real('the weighted pair loss at the iterate (the weights change with the phase)', 'lower'),
+  gradNorm: stepChannels.real('the norm of the gradient at the iterate', 'lower'),
+  phase: stepChannels.integer('the phase of the weight schedule, 1 to 3'),
+  embedding: stepChannels.float64('the embedding', 'n', 'k'),
+}
+
 /**
  * PaCMAP's layout as a traced {@link Algorithm}, one iteration per step: the loss and gradient at the current weights
  * of the schedule, then the optimiser's update at the learning rate (Adam by default). It observes the loss, the
@@ -294,7 +330,7 @@ export function pacmapAlgorithm(
   pairs: PacmapPairs,
   init: readonly (readonly number[])[],
   options: PacmapOptions = {},
-): Algorithm<PacmapState> {
+): Algorithm<PacmapState, keyof PacmapChannels> {
   const n = init.length
   const k = init[0]?.length ?? 0
   const lr = options.learningRate ?? 1
@@ -317,18 +353,18 @@ export function pacmapAlgorithm(
     schema: channels({
       metrics: {
         loss: {
-          description: 'the weighted pair loss at the iterate (the weights change with the phase)',
+          description: pacmapChannels.loss.description,
           direction: 'lower',
           quantity: 'objective',
         },
         gradNorm: {
-          description: 'the norm of the gradient at the iterate',
+          description: pacmapChannels.gradNorm.description,
           direction: 'lower',
           quantity: 'stationarity',
         },
-        phase: { description: 'the phase of the weight schedule, 1 to 3' },
+        phase: { description: pacmapChannels.phase.description },
       },
-      tensors: { embedding: { role: 'state', description: 'the embedding', shape: ['n', 'k'] } },
+      tensors: { embedding: { role: 'state', description: pacmapChannels.embedding.description, shape: ['n', 'k'] } },
     }),
     init: () => {
       const flat = Float64Array.from(init.flat())
@@ -352,7 +388,7 @@ export function pacmapAlgorithm(
     done: (s, t) => divergedIfNotFinite(s.loss, s.gradNorm) ?? (t >= total ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss or its gradient is not finite' : `all ${total} iterations of the schedule done`,
-    observe: (s, t) => ({
+    observe: (s, t): ObservationOf<PacmapChannels> => ({
       metrics: { loss: s.loss, gradNorm: s.gradNorm, phase: phaseOf(t) },
       tensors: { embedding: { role: 'state', value: s.y.flat(), shape: [n, k] } },
     }),
