@@ -588,6 +588,29 @@ export function globalPool(x: TensorLike, batch?: TensorLike, reduce: Aggregatio
 }
 
 /**
+ * A value a node, laid out as a padded tensor a graph (PyTorch Geometric's to_dense_batch, given the places): row `k`,
+ * column `i` holds the node at place `i` of graph `k`, and zeros where there is no node. Differentiable.
+ *
+ * @param x - Node values `[N, ...]`.
+ * @param index - Where each node goes, its graph times `places` plus its place `[N]` (`batchGraphs(...).index`).
+ * @param numGraphs - The number of graphs.
+ * @param places - The number of node places a graph.
+ * @returns `[numGraphs, places, ...]`.
+ * @example
+ * ```ts
+ * import { toDenseBatch } from 'omai-engine/nn'
+ * import { toArray } from 'omai-engine/tensor'
+ * // Two graphs of up to two nodes: one node, then two.
+ * toArray(toDenseBatch([5, 6, 7], [0, 2, 3], 2, 2)) // => [[5, 0], [6, 7]]
+ * ```
+ */
+export function toDenseBatch(x: TensorLike, index: TensorLike, numGraphs: number, places: number): Value {
+  const xv = fl(x)
+  const flat = segmentSum(xv, asTensor(index, 'int32'), numGraphs * places)
+  return reshape(flat, [numGraphs, places, ...xv.shape.slice(1)])
+}
+
+/**
  * Options of {@link pairNorm}.
  *
  * @example

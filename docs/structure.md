@@ -1499,6 +1499,9 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
   geometric runs with a rate and mean length).
 - `mixup.ts`: `mixupBatch`, mixup of a feature matrix or any batch (rows blended with permuted partners by Beta weights,
   soft targets, the weights and partners returned); `withMixup` of the modifiers is the image form.
+- `graph-batch.ts`: several graphs at once. `stackGraphs` (graphs padded into one tensor `[g, n, n + 1 + f]`, a row a
+  graph, what graph-level estimators take as `x`) and `batchGraphs` (their disjoint union with the graph of every node,
+  PyTorch Geometric's `Batch`).
 - `batching.ts`: `batches` (batch size, shuffle by key or sampler, drop last), `epochBatches`, `epochs`, `dataLoader`,
   `collate`, `padSequences`, `sequenceLengths`, `bucketBy`.
 - `recipes.ts`: `Recipe` (a generator plus modifiers with their keys, as data), `Modifier`, `builtinModifiers`,
@@ -4835,6 +4838,9 @@ modAL for active learning, diffprivlib and opacus for privacy
   `anomalyScore` is the error of rebuilding a row. Collapse is watched through `vae/klPerUnit`, `vae/activeUnits`,
   `vq/usage` and `vq/perplexity`. What they share with `autoencoder.ts` is in `_autoencoding.ts`; the trainer paths they and `physics-informed.ts`
   describe are in `_trainer-paths.ts`.
+- `graph-classification.ts`: `graphClassifier` and `graphRegressor`, message passing over the disjoint union of a batch
+  of graphs, a pooling over each graph and a two-layer head, with the slots `graphLayers` (GIN, GCN, GraphSAGE, GATv2)
+  and `graphPoolings` and the node inputs (features, constant, degree, random-walk return probabilities).
 - `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix with a few nodes
   labelled (`-1` unlabelled); `gnn/distance` (how far apart the nodes stay, layer by layer) shows over-smoothing, and
   `harmonicLabels` is the label-propagation baseline.
@@ -5122,7 +5128,7 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `functional/graph.ts`: `edgeList`, `aggregate` and `messagePassing` (sum, mean, max), edge softmax, `addSelfLoops`,
   `gcnNorm`, GCN, GAT (and GATv2, `variant: 'v2'`), GraphSAGE and GIN convolutions, `pairNorm` (PN and PN-SI, per graph
   of a batch), `dropEdge` (directed or undirected pairs) and `maskFeatures` (whole columns, GRACE, or nodes behind a token,
-  GraphMAE), graph pooling (`globalPool` by batch, `topKPool`).
+  GraphMAE), graph pooling (`globalPool` by batch, `topKPool`) and `toDenseBatch` (node values laid out a row a graph).
 - `functional/vision.ts`: `interpolate` (nearest, nearest-exact, linear, bilinear, bicubic, trilinear, area; size or
   scale factor, aligned corners), pixel shuffle and unshuffle, `pad` (PyTorch's F.pad modes), patch embedding.
 - `functional/sampling.ts`: spatial transformers (`affineGrid` 2-D and 3-D, `gridSample` bilinear, nearest and

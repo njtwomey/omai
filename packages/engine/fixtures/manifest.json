@@ -1575,6 +1575,14 @@
       "cases": 23
     },
     {
+      "fixture": "learn/graph_classification.json",
+      "source": "oracle/cases/learn/graph_classification.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 6
+    },
+    {
       "fixture": "learn/metric_learning.json",
       "source": "oracle/cases/learn/metric_learning.py",
       "reference": {
