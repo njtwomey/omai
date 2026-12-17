@@ -82,7 +82,10 @@ export interface LinearSvmState {
   readonly capped: boolean
   /** The value of the solver's stop measure at the last step, when it has one. */
   readonly stationarity?: number
-  /** The verdict that ended the run on a lost problem, and the words of the solver that stopped last. */
+  /**
+   * The worst verdict of a problem so far (`diverged` over `failed`), which the run ends with once every problem has been
+   * solved, and the words of the solver that gave it (or of the solver that stopped last).
+   */
   readonly lost?: 'diverged' | 'failed'
   readonly why?: string | StopReason
 }
@@ -164,18 +167,21 @@ function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
       const steps = s.steps + 1
       const status = alg.done?.(inner, steps)
       const objective = spec.primal(problems[s.problem] as P, w)
-      // A problem whose solver or objective is lost ends the whole run where it stands.
-      const lost = status === 'diverged' || status === 'failed' ? status : divergedIfNotFinite(objective)
-      const solved = lost !== undefined || status !== undefined
+      // A solver that fails (a line search at the limit of precision) or a lost objective ends its own problem. The
+      // problems do not depend on one another, so the rest are still solved and the run says it at its end.
+      const bad = status === 'diverged' || status === 'failed' ? status : divergedIfNotFinite(objective)
+      const solved = bad !== undefined || status !== undefined
       const capped = !solved && steps >= spec.maxIter
       const stationarity = measureOf(alg, inner, steps)
       const at = stationarity === undefined ? {} : { stationarity }
       const base = { inner, steps, weights, objective, ...at }
       if (!(solved || capped)) return { ...s, ...base }
       const why = status === undefined ? undefined : alg.reason?.(inner, steps, status)
-      const words = why === undefined ? {} : { why }
-      if (lost !== undefined) return { ...s, ...base, ...words, finished: true, lost }
+      const worse = bad === 'diverged' ? s.lost !== 'diverged' : bad === 'failed' && s.lost === undefined
+      const lost = worse ? bad : s.lost
       const last = s.problem + 1 >= problems.length
+      // The words kept are those of the worst problem, or, with none lost, of the last one.
+      const words = why !== undefined && (worse || (lost === undefined && last)) ? why : s.why
       return {
         problem: last ? s.problem : s.problem + 1,
         steps: last ? steps : 0,
@@ -183,7 +189,8 @@ function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
         weights,
         objective,
         ...at,
-        ...(last ? words : {}),
+        ...(words === undefined ? {} : { why: words }),
+        ...(lost === undefined ? {} : { lost }),
         finished: last,
         capped: s.capped || capped || status === 'completed',
       }

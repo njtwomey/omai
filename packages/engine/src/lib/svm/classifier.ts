@@ -186,6 +186,9 @@ export interface SvcState {
   readonly why?: string | StopReason
 }
 
+/** How bad a pair's verdict is, to keep the worst: a failed solver over a budget, a diverged one over both. */
+const gravity = (status: RunStatus | undefined): number => (status === 'diverged' ? 2 : status === 'failed' ? 1 : 0)
+
 /** The layout of a fit: classes, the pairs of the decomposition with their rows, the resolved kernel. */
 interface Layout {
   readonly n: number
@@ -687,10 +690,10 @@ export const svc: SvmEstimator<
         const margins = plainNumbers(dual.margins(smo))
         const status = dualStatus(smo)
         if (status === undefined) return { ...s, smo, live, margins }
-        // A pair that did not converge says why, and a lost one ends the run there.
+        // A pair that did not converge says why. The pairs do not depend on one another, so one whose solver failed (a line
+        // search at the limit of precision) or diverged leaves the rest to be solved, and the run ends with the worst.
         const why = status === 'converged' ? undefined : dualReason(smo, status, h.tol)
-        const ending = why === undefined ? {} : { ended: status, why }
-        if (status === 'diverged' || status === 'failed') return { ...s, smo, live, margins, ...ending, phase: 'done' }
+        const ending = why === undefined || gravity(s.ended) > gravity(status) ? {} : { ended: status, why }
         const solved = [...s.solved, { coef: live.coef, rho: live.rho, iterations: smo.iterations }]
         if (s.current + 1 < pairCount)
           return { ...s, ...ending, current: s.current + 1, ...start(s.current + 1, ctx.key), solved }
