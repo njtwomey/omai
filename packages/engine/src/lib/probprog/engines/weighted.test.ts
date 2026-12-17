@@ -62,7 +62,7 @@ describe('sequential Monte Carlo', () => {
     const model = MODELS['normalMean'] as Model
     const c = conjugateInference(model, undefined)
     const post = temperedSmc(model, undefined, { key: key(2), numParticles: 600 })
-    expect(post.status).toBe('converged')
+    expect(post.status).toBe('completed')
     expect(Math.abs((post.logEvidence?.value ?? 0) - (c.logEvidence?.value ?? 0))).toBeLessThan(0.1)
     expectPosteriorMoments(post, 'mu', { mean: item(c.mean('mu')) }, { z: 5 })
   })

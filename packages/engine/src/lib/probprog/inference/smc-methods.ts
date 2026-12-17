@@ -105,7 +105,7 @@ const temperedSmcChannels: ChannelTable<TemperedSmcChannels> = {
  * Adaptive-tempering SMC on a model as a method with a fine step: one temperature per step (the next temperature picked by
  * bisection to hold the ESS, resample, rejuvenate by random-walk moves). `posterior(state)` is the particles at the current
  * temperature with the running evidence estimate (it is the posterior once the temperature reaches 1, when the run ends
- * `converged`). The run is capped by the session's `steps`.
+ * `completed`). The run is capped by the session's `steps`.
  *
  * @param model - A bound spec, or a program closed over its data (continuous latent sites).
  * @returns The method, with `check` (a likelihood and only continuous latent sites) and `posterior`.
@@ -121,7 +121,7 @@ const temperedSmcChannels: ChannelTable<TemperedSmcChannels> = {
  * const model = () => { const m = sample('m', normal(0, 1)); observe('y', normal(m, 1), 1) }
  * const method = temperedSmcMethod(model)
  * const s = session(method, { steps: 100, mode: 'eager', config: { numParticles: 300 } })
- * [s.status, Math.abs(item(method.posterior?.(s.state, s.config).mean('m') ?? 0) - 0.5) < 0.2] // => ['converged', true]
+ * [s.status, Math.abs(item(method.posterior?.(s.state, s.config).mean('m') ?? 0) - 0.5) < 0.2] // => ['completed', true]
  * ```
  */
 export function temperedSmcMethod(
@@ -137,7 +137,7 @@ export function temperedSmcMethod(
   const posterior = (state: SMCState): Posterior =>
     temperedPosterior(problem(), state.particles, {
       logEvidence: state.logEvidence,
-      status: state.temperature >= 1 ? 'converged' : 'stopped',
+      status: state.temperature >= 1 ? 'completed' : 'stopped',
       diagnostics: {
         method: 'tempered',
         stage: state.stage,

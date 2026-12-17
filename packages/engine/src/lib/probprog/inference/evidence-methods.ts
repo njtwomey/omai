@@ -149,7 +149,7 @@ function ladderMethod(
     const e = estimate(s)
     return temperedPosterior(problem(), s.smc.particles, {
       logEvidence: e.value,
-      status: s.smc.temperature >= 1 ? 'converged' : 'stopped',
+      status: s.smc.temperature >= 1 ? 'completed' : 'stopped',
       diagnostics: {
         method: spec.label,
         temperature: s.smc.temperature,
@@ -266,7 +266,7 @@ function ladderMethod(
  * const model = () => { const m = sample('m', normal(0, 1)); observe('y', normal(m, 1), 1) }
  * const method = steppingStoneMethod(model)
  * const s = session(method, { steps: 200, mode: 'eager', config: { numParticles: 300 } })
- * [s.status, Math.abs((method.posterior?.(s.state, s.config).logEvidence?.value ?? 0) - (-1.5155)) < 0.3] // => ['converged', true]
+ * [s.status, Math.abs((method.posterior?.(s.state, s.config).logEvidence?.value ?? 0) - (-1.5155)) < 0.3] // => ['completed', true]
  * ```
  */
 export function steppingStoneMethod(
@@ -301,7 +301,7 @@ export function steppingStoneMethod(
  * const model = () => { const m = sample('m', normal(0, 1)); observe('y', normal(m, 1), 1) }
  * const method = thermodynamicIntegrationMethod(model)
  * const s = session(method, { steps: 200, mode: 'eager', config: { numParticles: 300, targetEss: 0.8 } })
- * [s.status, Math.abs((method.posterior?.(s.state, s.config).logEvidence?.value ?? 0) - (-1.5155)) < 0.3] // => ['converged', true]
+ * [s.status, Math.abs((method.posterior?.(s.state, s.config).logEvidence?.value ?? 0) - (-1.5155)) < 0.3] // => ['completed', true]
  * ```
  */
 export function thermodynamicIntegrationMethod(
