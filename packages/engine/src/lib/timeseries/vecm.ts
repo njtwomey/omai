@@ -22,10 +22,14 @@ import { dict, type SpaceValue } from '../space/index.ts'
 import { item } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type ModeSpec,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -372,6 +376,35 @@ export interface VecmSolveOptions extends VecmOptions {
   readonly tol?: number
 }
 
+/** What {@link vecmAlgorithm} writes. */
+export interface VecmChannels {
+  readonly objective: RealSteps
+  readonly gradient: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly beta: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link vecmAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { vecmChannels } from 'omai-engine/timeseries'
+ * Object.keys(vecmChannels) // => ['objective', 'gradient', 'gradNorm', 'step', 'beta']
+ * ```
+ */
+export const vecmChannels: ChannelTable<VecmChannels> = {
+  objective: stepChannels.real('log|beta A beta| - log|beta S11 beta|', 'lower'),
+  gradient: stepChannels.real('the largest gradient entry', 'lower'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+  ),
+  step: stepChannels.real('the length of the last step'),
+  beta: stepChannels.float64('the free block of the cointegrating vectors', 'coefficients'),
+}
+
 /**
  * The VECM fit as a traced algorithm over the solver slot. With the `johansen` mode it is one step; with a generic
  * solver each step is one of its iterations on the concentrated likelihood. It logs `objective`, `gradient`, `gradNorm`
@@ -388,7 +421,10 @@ export interface VecmSolveOptions extends VecmOptions {
  * vecmAlgorithm(vecmProblem(y)).name // => 'vecm'
  * ```
  */
-export function vecmAlgorithm(problem: VecmProblem, options: VecmSolveOptions = {}): Algorithm<VecmState> {
+export function vecmAlgorithm(
+  problem: VecmProblem,
+  options: VecmSolveOptions = {},
+): Algorithm<VecmState, keyof VecmChannels> {
   const solver = options.solver ?? { kind: 'johansen' }
   const tol = options.tol ?? 1e-8
   const m = problem.yLag.length - problem.rank
@@ -398,14 +434,14 @@ export function vecmAlgorithm(problem: VecmProblem, options: VecmSolveOptions = 
     schema: {
       metrics: {
         objective: {
-          description: 'log|beta A beta| - log|beta S11 beta|',
+          description: vecmChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        gradient: { description: 'the largest gradient entry', direction: 'lower' },
+        gradient: { description: vecmChannels.gradient.description, direction: 'lower' },
       },
       tensors: {
-        beta: { role: 'param', description: 'the free block of the cointegrating vectors', shape: [m * problem.rank] },
+        beta: { role: 'param', description: vecmChannels.beta.description, shape: [m * problem.rank] },
       },
     },
     problem,

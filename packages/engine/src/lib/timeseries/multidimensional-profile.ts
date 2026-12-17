@@ -16,7 +16,18 @@ import {
   zNormalize,
 } from '../signal/index.ts'
 import { asTensor, primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import type { MatrixProfileTrace } from './matrix-profile.ts'
 
 // Multidimensional matrix profiles (Yeh et al. 2017, stumpy.mstump): for every window and every k, the best
@@ -152,6 +163,26 @@ export interface MstumpState {
   readonly qt: readonly Float64Array[]
 }
 
+/** What {@link mstumpAlgorithm} writes. */
+export interface MstumpChannels {
+  readonly fraction: RealSteps
+  readonly profile: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link mstumpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mstumpChannels } from 'omai-engine/timeseries'
+ * Object.keys(mstumpChannels) // => ['fraction', 'profile']
+ * ```
+ */
+export const mstumpChannels: ChannelTable<MstumpChannels> = {
+  fraction: stepChannels.real('the share of the windows done'),
+  profile: stepChannels.float64('the multidimensional profile, by number of dimensions', 'd', 'n'),
+}
+
 /**
  * mSTAMP/mSTOMP as an algorithm (stumpy.mstump): rows in order, each dimension's dot products updated in O(l) from
  * the previous row's, the per-dimension distance profiles combined into k-dimensional ones by sorting and averaging.
@@ -172,7 +203,7 @@ export function mstumpAlgorithm(
   t: TensorLike,
   m: number,
   options: MultiOptions & { readonly batch?: number } = {},
-): Algorithm<MstumpState> {
+): Algorithm<MstumpState, keyof MstumpChannels> {
   const rows = seriesRows(t, 'mstump')
   const d = rows.length
   const stats = rows.map((r) => subsequenceStats(r, m))
@@ -189,9 +220,9 @@ export function mstumpAlgorithm(
     deserialise: (j) => stateFromJson(j) as MstumpState,
     config: { m, d, include, discords, batch } as Json,
     schema: channels({
-      metrics: { fraction: { description: 'the share of the windows done' } },
+      metrics: { fraction: { description: mstumpChannels.fraction.description } },
       tensors: {
-        profile: { role: 'state', description: 'the multidimensional profile, by number of dimensions', shape: [d, l] },
+        profile: { role: 'state', description: mstumpChannels.profile.description, shape: [d, l] },
       },
     }),
     reason: (_s, _t, status) => (status === 'converged' ? `all ${l} rows are evaluated` : undefined),
@@ -234,7 +265,7 @@ export function mstumpAlgorithm(
       return { P, I, done: stop, qt }
     },
     done: (st) => (st.done >= l ? 'converged' : undefined),
-    observe: (st) => ({
+    observe: (st): ObservationOf<MstumpChannels> => ({
       metrics: { fraction: st.done / l },
       tensors: { profile: { role: 'state', value: st.P, shape: [d, l] } },
     }),

@@ -9,11 +9,16 @@
 import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -54,6 +59,28 @@ export interface CusumState {
   readonly alarms: readonly Alarm[]
 }
 
+/** What {@link cusumAlgorithm} writes. */
+export interface CusumChannels {
+  readonly high: RealSteps
+  readonly low: RealSteps
+  readonly alarm: CountSteps
+}
+
+/**
+ * The channels of {@link cusumAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cusumChannels } from 'omai-engine/timeseries'
+ * Object.keys(cusumChannels) // => ['high', 'low', 'alarm']
+ * ```
+ */
+export const cusumChannels: ChannelTable<CusumChannels> = {
+  high: stepChannels.real('the upper cumulative sum, in standard deviations'),
+  low: stepChannels.real('the lower cumulative sum, in standard deviations'),
+  alarm: stepChannels.integer('1 when this observation raised an alarm'),
+}
+
 /**
  * Two-sided tabular CUSUM as an algorithm, one observation per step: with z_t = (x_t - mean) / sigma, the sums are
  * high_t = max(0, high_(t-1) + z_t - k) and low_t = max(0, low_(t-1) - z_t - k), and an alarm is raised when either
@@ -72,7 +99,10 @@ export interface CusumState {
  * s.alarms[0] // => { index: 12, direction: 'up' }
  * ```
  */
-export function cusumAlgorithm(x: ArrayLike<number>, options: CusumOptions = {}): Algorithm<CusumState> {
+export function cusumAlgorithm(
+  x: ArrayLike<number>,
+  options: CusumOptions = {},
+): Algorithm<CusumState, keyof CusumChannels> {
   const data = asSeries(Float64Array.from(x), 'cusum')
   const k = options.allowance ?? 0.5
   const h = options.threshold ?? 5
@@ -86,9 +116,9 @@ export function cusumAlgorithm(x: ArrayLike<number>, options: CusumOptions = {})
     config: { allowance: k, threshold: h, warmup, known },
     schema: channels({
       metrics: {
-        high: { description: 'the upper cumulative sum, in standard deviations' },
-        low: { description: 'the lower cumulative sum, in standard deviations' },
-        alarm: { description: '1 when this observation raised an alarm' },
+        high: { description: cusumChannels.high.description },
+        low: { description: cusumChannels.low.description },
+        alarm: { description: cusumChannels.alarm.description },
       },
     }),
     init: () => ({ t: 0, high: 0, low: 0, mean: 0, m2: 0, alarms: [] }),
@@ -122,7 +152,7 @@ export function cusumAlgorithm(x: ArrayLike<number>, options: CusumOptions = {})
       if (status === 'diverged') return 'an observation or a cumulative sum is not finite'
       return status === 'converged' ? `all ${data.length} observations are read` : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<CusumChannels> => ({
       metrics: { high: s.high, low: s.low, alarm: s.alarms.at(-1)?.index === s.t - 1 && s.t > 0 ? 1 : 0 },
     }),
     serialise: (s) => stateToJson(s),
@@ -190,6 +220,28 @@ export interface PageHinkleyState {
   readonly alarms: readonly Alarm[]
 }
 
+/** What {@link pageHinkleyAlgorithm} writes. */
+export interface PageHinkleyChannels {
+  readonly statisticUp: RealSteps
+  readonly statisticDown: RealSteps
+  readonly alarm: CountSteps
+}
+
+/**
+ * The channels of {@link pageHinkleyAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { pageHinkleyChannels } from 'omai-engine/timeseries'
+ * Object.keys(pageHinkleyChannels) // => ['statisticUp', 'statisticDown', 'alarm']
+ * ```
+ */
+export const pageHinkleyChannels: ChannelTable<PageHinkleyChannels> = {
+  statisticUp: stepChannels.real('the Page-Hinkley statistic for an increase of the mean'),
+  statisticDown: stepChannels.real('the Page-Hinkley statistic for a decrease of the mean'),
+  alarm: stepChannels.integer('1 when this observation raised an alarm'),
+}
+
 /**
  * The Page-Hinkley test as an algorithm, one observation per step: with the running mean x_t-bar, the sums
  * m_t = alpha m_(t-1) + (x_t - x_t-bar - delta) (for increases; with the signs flipped for decreases) are compared with
@@ -210,7 +262,7 @@ export interface PageHinkleyState {
 export function pageHinkleyAlgorithm(
   x: ArrayLike<number>,
   options: PageHinkleyOptions = {},
-): Algorithm<PageHinkleyState> {
+): Algorithm<PageHinkleyState, keyof PageHinkleyChannels> {
   const data = asSeries(Float64Array.from(x), 'pageHinkley')
   const delta = options.delta ?? 0.005
   const lambda = options.threshold ?? 50
@@ -235,9 +287,9 @@ export function pageHinkleyAlgorithm(
     config: { delta, threshold: lambda, alpha, minInstances, direction },
     schema: channels({
       metrics: {
-        statisticUp: { description: 'the Page-Hinkley statistic for an increase of the mean' },
-        statisticDown: { description: 'the Page-Hinkley statistic for a decrease of the mean' },
-        alarm: { description: '1 when this observation raised an alarm' },
+        statisticUp: { description: pageHinkleyChannels.statisticUp.description },
+        statisticDown: { description: pageHinkleyChannels.statisticDown.description },
+        alarm: { description: pageHinkleyChannels.alarm.description },
       },
     }),
     init: () => fresh(0, []),
@@ -262,7 +314,7 @@ export function pageHinkleyAlgorithm(
       if (status === 'diverged') return 'an observation or the statistic is not finite'
       return status === 'converged' ? `all ${data.length} observations are read` : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<PageHinkleyChannels> => ({
       metrics: {
         statisticUp: s.up - s.upMin,
         statisticDown: s.down - s.downMin,

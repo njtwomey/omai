@@ -15,7 +15,16 @@ import { analyticObjective, type SmoothProblem, slotAlgorithm, smoothSolverConfi
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import type { Value } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm, type TraceTarget, traceTarget } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 
 /** Training data: series of one length, and the class index (0, 1, ...) of each. */
 export interface LearnedShapeletData {
@@ -296,6 +305,41 @@ export const learnedShapeletSolver: SpaceValue = smoothSolverConfig({
   gradTol: 1e-8,
 })
 
+/** What {@link learnedShapeletsAlgorithm} writes. */
+export interface LearnedShapeletsChannels {
+  readonly objective: RealSteps
+  readonly accuracy: RealSteps
+  readonly gradient: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly lr: RealSteps
+  readonly shapelets: TensorSteps<'float64'>
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link learnedShapeletsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { learnedShapeletsChannels } from 'omai-engine/timeseries'
+ * Object.keys(learnedShapeletsChannels).length // => 8
+ * ```
+ */
+export const learnedShapeletsChannels: ChannelTable<LearnedShapeletsChannels> = {
+  objective: stepChannels.real('the mean cross-entropy plus the weight penalty at the parameters', 'lower'),
+  accuracy: stepChannels.real('the accuracy on the training series', 'higher'),
+  gradient: stepChannels.real('the largest gradient entry (of the last batch for the stochastic solver)', 'lower'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+  ),
+  step: stepChannels.real('the length of the last step'),
+  lr: stepChannels.real('the learning rate of the last step'),
+  shapelets: stepChannels.float64('the shapelets', 'shapelets', 'length'),
+  weights: stepChannels.float64('the classifier biases and weights, class by class', 'classes', 'weights'),
+}
+
 /**
  * Learned shapelets as a traced {@link Algorithm} over the solver slot: each step is one step of the chosen solver on
  * {@link learnedShapeletProblem}. It observes the objective, the training accuracy, the gradient norm and the
@@ -317,7 +361,7 @@ export const learnedShapeletSolver: SpaceValue = smoothSolverConfig({
 export function learnedShapeletsAlgorithm(
   data: LearnedShapeletData,
   options: LearnedShapeletsOptions = {},
-): Algorithm<LearnedShapeletsState> {
+): Algorithm<LearnedShapeletsState, keyof LearnedShapeletsChannels> {
   const s = shapeOf(data, options)
   const k = options.key ?? makeKey(0)
   const problem = learnedShapeletProblem(data, options, options.start ?? initialShapelets(data, options, foldIn(k, 1)))
@@ -328,21 +372,21 @@ export function learnedShapeletsAlgorithm(
     schema: {
       metrics: {
         objective: {
-          description: 'the mean cross-entropy plus the weight penalty at the parameters',
+          description: learnedShapeletsChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        accuracy: { description: 'the accuracy on the training series', direction: 'higher' },
+        accuracy: { description: learnedShapeletsChannels.accuracy.description, direction: 'higher' },
         gradient: {
-          description: 'the largest gradient entry (of the last batch for the stochastic solver)',
+          description: learnedShapeletsChannels.gradient.description,
           direction: 'lower',
         },
       },
       tensors: {
-        shapelets: { role: 'param', description: 'the shapelets', shape: [s.K, s.L] },
+        shapelets: { role: 'param', description: learnedShapeletsChannels.shapelets.description, shape: [s.K, s.L] },
         weights: {
           role: 'param',
-          description: 'the classifier biases and weights, class by class',
+          description: learnedShapeletsChannels.weights.description,
           shape: [s.C, s.K + 1],
         },
       },

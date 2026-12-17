@@ -13,11 +13,15 @@ import type { SpaceValue } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -175,6 +179,28 @@ export interface GarchFilterState {
   readonly logLikelihood: number
 }
 
+/** What {@link garchFilterAlgorithm} writes. */
+export interface GarchFilterChannels {
+  readonly variance: RealSteps
+  readonly standardisedResidual: RealSteps
+  readonly logLikelihood: RealSteps
+}
+
+/**
+ * The channels of {@link garchFilterAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { garchFilterChannels } from 'omai-engine/timeseries'
+ * Object.keys(garchFilterChannels) // => ['variance', 'standardisedResidual', 'logLikelihood']
+ * ```
+ */
+export const garchFilterChannels: ChannelTable<GarchFilterChannels> = {
+  variance: stepChannels.real('the conditional variance of this observation'),
+  standardisedResidual: stepChannels.real('the residual over the conditional standard deviation'),
+  logLikelihood: stepChannels.real('the log-likelihood of the observations so far', 'higher'),
+}
+
 /**
  * The GARCH variance recursion as an algorithm, one observation per step: it predicts the variance of the observation
  * from the lagged squared residuals and variances, scores the observation under the Gaussian or Student-t density, and
@@ -197,7 +223,7 @@ export function garchFilterAlgorithm(
   y: ArrayLike<number>,
   spec: GarchSpec,
   params: GarchParameters,
-): Algorithm<GarchFilterState> {
+): Algorithm<GarchFilterState, keyof GarchFilterChannels> {
   const r = resolve(spec)
   const x = asSeries(Float64Array.from(y), 'garch')
   const eps = Float64Array.from(x, (v) => v - (r.constantMean ? params.mu : 0))
@@ -216,9 +242,9 @@ export function garchFilterAlgorithm(
     },
     schema: channels({
       metrics: {
-        variance: { description: 'the conditional variance of this observation' },
-        standardisedResidual: { description: 'the residual over the conditional standard deviation' },
-        logLikelihood: { description: 'the log-likelihood of the observations so far', direction: 'higher' },
+        variance: { description: garchFilterChannels.variance.description },
+        standardisedResidual: { description: garchFilterChannels.standardisedResidual.description },
+        logLikelihood: { description: garchFilterChannels.logLikelihood.description, direction: 'higher' },
       },
     }),
     init: () => ({
@@ -251,7 +277,7 @@ export function garchFilterAlgorithm(
       return status === 'converged' ? `all ${x.length} observations are filtered` : undefined
     },
     // Before the first observation there is no variance and no residual.
-    observe: (s) => ({
+    observe: (s): ObservationOf<GarchFilterChannels> => ({
       metrics:
         s.t === 0
           ? {}

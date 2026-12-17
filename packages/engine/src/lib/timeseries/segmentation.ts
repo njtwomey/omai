@@ -7,7 +7,18 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { exclusionZone, mass, rollingIsFinite, seriesOf, subsequenceStats, zNormalize } from '../signal/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import type { MatrixProfile } from './matrix-profile.ts'
 
 // Semantic segmentation from the matrix-profile index (Gharghabi et al. 2017, stumpy.fluss and stumpy.floss): arcs
@@ -299,6 +310,28 @@ export function flossUpdate(state: FlossState, value: number): FlossState {
   return { ...state, t, P, I, cac, lastIdx: state.lastIdx + 1, appended: state.appended + 1 }
 }
 
+/** What {@link flossAlgorithm} writes. */
+export interface FlossChannels {
+  readonly cacMin: RealSteps
+  readonly cacArgmin: CountSteps
+  readonly cac: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link flossAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { flossChannels } from 'omai-engine/timeseries'
+ * Object.keys(flossChannels) // => ['cacMin', 'cacArgmin', 'cac']
+ * ```
+ */
+export const flossChannels: ChannelTable<FlossChannels> = {
+  cacMin: stepChannels.real('the lowest corrected arc count: the likeliest change of regime', 'lower'),
+  cacArgmin: stepChannels.integer('the position of the lowest corrected arc count'),
+  cac: stepChannels.float64('the corrected arc curve', 'windows'),
+}
+
 /**
  * Streaming segmentation as an algorithm: each step appends the next value by {@link flossUpdate}; the trace shows
  * the corrected arc curve's minimum (a regime change entering the window) over time.
@@ -324,7 +357,7 @@ export function flossAlgorithm(
   L: number,
   stream: ArrayLike<number>,
   options: Omit<ArcCurveOptions, 'bidirectional'> = {},
-): Algorithm<FlossState & { readonly consumed: number }> {
+): Algorithm<FlossState & { readonly consumed: number }, keyof FlossChannels> {
   const init = flossInit(mp, t, L, options)
   return {
     name: 'floss',
@@ -333,17 +366,17 @@ export function flossAlgorithm(
     config: { m: mp.m, L, stream: stream.length, exclusionFactor: init.exclusionFactor } as Json,
     schema: channels({
       metrics: {
-        cacMin: { description: 'the lowest corrected arc count: the likeliest change of regime', direction: 'lower' },
-        cacArgmin: { description: 'the position of the lowest corrected arc count' },
+        cacMin: { description: flossChannels.cacMin.description, direction: 'lower' },
+        cacArgmin: { description: flossChannels.cacArgmin.description },
       },
-      tensors: { cac: { role: 'state', description: 'the corrected arc curve', shape: ['windows'] } },
+      tensors: { cac: { role: 'state', description: flossChannels.cac.description, shape: ['windows'] } },
     }),
     reason: (_s, _t, status) =>
       status === 'converged' ? `all ${stream.length} samples of the stream are appended` : undefined,
     init: () => ({ ...init, consumed: 0 }),
     step: (st) => ({ ...flossUpdate(st, stream[st.consumed] ?? Number.NaN), consumed: st.consumed + 1 }),
     done: (st) => (st.consumed >= stream.length ? 'converged' : undefined),
-    observe: (st) => {
+    observe: (st): ObservationOf<FlossChannels> => {
       let lo = Number.POSITIVE_INFINITY
       let at = -1
       for (let i = 0; i < st.cac.length; i++)

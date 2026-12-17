@@ -13,7 +13,16 @@ import {
   subsequenceStats,
 } from '../signal/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type RealSteps,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import {
   type DiagonalState,
   diagonalProfile,
@@ -138,6 +147,34 @@ export interface ScrumpOptions extends StumpOptions {
   readonly s?: number
 }
 
+/** What {@link scrumpAlgorithm} writes. */
+export interface ScrumpChannels {
+  readonly fraction: RealSteps
+  readonly motif: RealSteps
+  readonly covered: RealSteps
+  readonly profile: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link scrumpAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { scrumpChannels } from 'omai-engine/timeseries'
+ * Object.keys(scrumpChannels) // => ['fraction', 'motif', 'covered', 'profile']
+ * ```
+ */
+export const scrumpChannels: ChannelTable<ScrumpChannels> = {
+  fraction: stepChannels.real('the share of the work done'),
+  motif: stepChannels.real('the smallest distance of a window to its nearest neighbour so far', 'lower'),
+  covered: stepChannels.real('the share of windows with a neighbour found so far', 'higher'),
+  profile: stepChannels.float64(
+    'the distances of every window to its nearest neighbours so far',
+    'windows',
+    'neighbours',
+  ),
+}
+
 /**
  * SCRIMP++ as an anytime algorithm (stumpy.scrump): optionally seeded by PreSCRIMP, then diagonals in a random order
  * (from the run's key), a batch per step, merged into the profile. With percentage 1 the result is exact.
@@ -154,7 +191,11 @@ export interface ScrumpOptions extends StumpOptions {
  * scrumpAlgorithm([0, 1, 3, 2, 9, 1, 14, 15, 1, 2, 2, 10, 7], 4).name // => 'scrump'
  * ```
  */
-export function scrumpAlgorithm(tA: TensorLike, m: number, options: ScrumpOptions = {}): Algorithm<DiagonalState> {
+export function scrumpAlgorithm(
+  tA: TensorLike,
+  m: number,
+  options: ScrumpOptions = {},
+): Algorithm<DiagonalState, keyof ScrumpChannels> {
   const s = setup(tA, m, options, 'scrump')
   const all = diagonals(s.lA, s.lB, s.selfJoin, s.exclusion)
   const fraction = Math.min(1, Math.max(0, options.percentage ?? 0.01))

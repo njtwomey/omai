@@ -11,13 +11,16 @@ import { key as makeKey } from '../random/index.ts'
 import { type AdfOptions, adfuller, mackinnoncrit, mackinnonp, type TrendTerms } from '../stats/tests/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   type TraceTarget,
   traceTarget,
   withContract,
@@ -301,6 +304,30 @@ export const rankContract: Contract<RankState, RankPath> = defineContract({
   'select/critical': scalar({ description: 'its critical value at the significance level' }),
   'select/accepted': scalar({ description: '1 when the statistic does not exceed the critical value, else 0' }),
 })
+
+/** What {@link cointegrationRankAlgorithm} writes. */
+export interface CointegrationRankChannels {
+  readonly 'select/rank': RealSteps
+  readonly 'select/statistic': RealSteps
+  readonly 'select/critical': RealSteps
+  readonly 'select/accepted': RealSteps
+}
+
+/**
+ * The channels of {@link cointegrationRankAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { cointegrationRankChannels } from 'omai-engine/timeseries'
+ * Object.keys(cointegrationRankChannels).length // => 4
+ * ```
+ */
+export const cointegrationRankChannels: ChannelTable<CointegrationRankChannels> = {
+  'select/rank': stepChannels.real(rankContract['select/rank'].description),
+  'select/statistic': stepChannels.real(rankContract['select/statistic'].description),
+  'select/critical': stepChannels.real(rankContract['select/critical'].description),
+  'select/accepted': stepChannels.real(rankContract['select/accepted'].description),
+}
 
 /**
  * The sequence of Johansen tests that chooses a cointegration rank, as a steppable algorithm: the statistics are found

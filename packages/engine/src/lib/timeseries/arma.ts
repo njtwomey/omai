@@ -11,11 +11,16 @@ import { polyroots } from '../numerics/polynomial/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
@@ -256,6 +261,26 @@ export interface InnovationsState {
   readonly v: number[]
 }
 
+/** What {@link innovationsAlgorithm} writes. */
+export interface InnovationsChannels {
+  readonly v: RealSteps
+  readonly theta: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link innovationsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { innovationsChannels } from 'omai-engine/timeseries'
+ * Object.keys(innovationsChannels) // => ['v', 'theta']
+ * ```
+ */
+export const innovationsChannels: ChannelTable<InnovationsChannels> = {
+  v: stepChannels.real('mean squared error of the one-step predictor of this row', 'lower'),
+  theta: stepChannels.float64('the predictor coefficients theta_(m,1..m) of the newest row', 'lags'),
+}
+
 /**
  * The innovations algorithm (Brockwell and Davis, Prop. 5.2.2) for a stationary series with autocovariances `gamma`:
  * the one-step predictor of X_(m+1) is sum_j theta_(m,j) (X_(m+1-j) - its predictor), with mean squared error v_m.
@@ -274,18 +299,18 @@ export interface InnovationsState {
  * s.v.map((v) => Math.round(v * 1e6) / 1e6) // => [1.25, 1.05, 1.011905, 1.002941]
  * ```
  */
-export function innovationsAlgorithm(gamma: ArrayLike<number>): Algorithm<InnovationsState> {
+export function innovationsAlgorithm(gamma: ArrayLike<number>): Algorithm<InnovationsState, keyof InnovationsChannels> {
   const N = gamma.length - 1
   const g = (h: number): number => gamma[Math.abs(h)] ?? 0
   return {
     name: 'innovations',
     config: { rows: N },
     schema: channels({
-      metrics: { v: { description: 'mean squared error of the one-step predictor of this row', direction: 'lower' } },
+      metrics: { v: { description: innovationsChannels.v.description, direction: 'lower' } },
       tensors: {
         theta: {
           role: 'state',
-          description: 'the predictor coefficients theta_(m,1..m) of the newest row',
+          description: innovationsChannels.theta.description,
           shape: ['lags'],
         },
       },
@@ -311,7 +336,7 @@ export function innovationsAlgorithm(gamma: ArrayLike<number>): Algorithm<Innova
       if (status === 'diverged') return 'a coefficient or a prediction error is not finite'
       return status === 'converged' ? `all ${N} rows are computed` : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<InnovationsChannels> => ({
       metrics: { v: s.v[s.v.length - 1] ?? 0 },
       tensors: { theta: { role: 'state', value: s.theta[s.theta.length - 1] ?? [], shape: [s.theta.length - 1] } },
     }),

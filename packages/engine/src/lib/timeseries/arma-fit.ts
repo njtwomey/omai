@@ -12,13 +12,16 @@ import { burg, yuleWalker } from '../signal/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   type TraceTarget,
   traceTarget,
   withContract,
@@ -152,6 +155,30 @@ export const arOrderContract: Contract<ArOrderState, ArOrderPath> = defineContra
   'select/sigma2': scalar({ description: 'the residual variance of the least-squares fit at that order' }),
   'select/best': scalar({ description: 'the order with the smallest criterion so far' }),
 })
+
+/** What {@link arOrderAlgorithm} writes. */
+export interface ArOrderChannels {
+  readonly 'select/order': RealSteps
+  readonly 'select/criterion': RealSteps
+  readonly 'select/sigma2': RealSteps
+  readonly 'select/best': RealSteps
+}
+
+/**
+ * The channels of {@link arOrderAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { arOrderChannels } from 'omai-engine/timeseries'
+ * Object.keys(arOrderChannels) // => ['select/order', 'select/criterion', 'select/sigma2', 'select/best']
+ * ```
+ */
+export const arOrderChannels: ChannelTable<ArOrderChannels> = {
+  'select/order': stepChannels.real(arOrderContract['select/order'].description),
+  'select/criterion': stepChannels.real(arOrderContract['select/criterion'].description, 'lower'),
+  'select/sigma2': stepChannels.real(arOrderContract['select/sigma2'].description),
+  'select/best': stepChannels.real(arOrderContract['select/best'].description),
+}
 
 /**
  * The search for an AR order as a steppable algorithm: each step fits one order p by least squares on the common
