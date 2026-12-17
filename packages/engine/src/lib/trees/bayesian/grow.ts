@@ -321,8 +321,9 @@ export function bayesGrowAlgorithm(
       if (ctx.wants('bayesTree/logEvidence')) ctx.log('bayesTree/logEvidence', logEvidence)
       return { nodes, steps: [...state.steps, decision] }
     },
+    // The number of splits asked for is a count; no open leaf is the test that no split pays.
     done: (state) =>
-      state.steps.length >= maxSplits || openLeaves(state.nodes).length === 0 ? 'converged' : undefined,
+      state.steps.length >= maxSplits ? 'completed' : openLeaves(state.nodes).length === 0 ? 'converged' : undefined,
     reason: (state) => (state.steps.length >= maxSplits ? 'the number of splits asked for is made' : 'no split pays'),
   }
 }

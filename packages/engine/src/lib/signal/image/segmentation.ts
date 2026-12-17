@@ -570,7 +570,7 @@ export const felzenszwalbChannels: ChannelTable<FelzenszwalbChannels> = {
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = Array.from({ length: 10 }, () => Array.from({ length: 10 }, (_, j) => (j < 5 ? 0 : 1)))
  * const run = runAlgorithm(image.felzenszwalbAlgorithm(x, { minSize: 20 }), { maxSteps: 800 })
- * [run.status, run.state.components] // => ['converged', 2]
+ * [run.status, run.state.components] // => ['completed', 2]
  * ```
  */
 export function felzenszwalbAlgorithm(
@@ -674,7 +674,7 @@ export function felzenszwalbAlgorithm(
         )
       return s
     },
-    done: (s) => (s.phase === 1 && s.edge >= order.length ? 'converged' : order.length === 0 ? 'converged' : undefined),
+    done: (s) => (s.phase === 1 && s.edge >= order.length ? 'completed' : order.length === 0 ? 'completed' : undefined),
     reason: () => 'every edge has been tried, then the small components joined',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as FelzenszwalbState,

@@ -81,7 +81,8 @@ describe('a model or a scorer that answers with an infinity', () => {
   it('completes: the infinity is a value', () => {
     const one = samplingShapleyAlgorithm(logit, [1], [[0]], { nPermutations: 4 })
     expect(status(one)).toBe('completed')
-    expect(status(anchorsAlgorithm(logit, [0.9, 0.9], rows, { maxSamples: 500 }))).toBe('completed')
+    // The anchor search reaches its precision threshold, a test that passed.
+    expect(status(anchorsAlgorithm(logit, [0.9, 0.9], rows, { maxSamples: 500 }))).toBe('converged')
     expect(status(faceCounterfactualAlgorithm(always(-INF), [0, 0], rows, { accept }))).toBe('completed')
     expect(status(growingSpheresAlgorithm(always(-INF), [0, 0], { accept, maxLayers: 2 }))).toBe('completed')
     const first = {

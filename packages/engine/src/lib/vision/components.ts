@@ -175,7 +175,7 @@ export const floodFillChannels: ChannelTable<FloodFillChannels> = {
  * when it differs from an already filled neighbour, or with fixedRange from the seed, by at most loDiff below and upDiff
  * above in every channel) grows into a new span that is pushed, and the pixels are painted with the new value. Differences
  * are taken in single precision, as OpenCV does for float images. It logs the span's length and the area so far, and is
- * done (`converged`) when the stack is empty. The state serialises; read the result with {@link floodFillResult}.
+ * done (`completed`) when the stack is empty. The state serialises; read the result with {@link floodFillResult}.
  *
  * @param x - Image `[H, W]` or `[H, W, C]`.
  * @param seed - The seed pixel (x, y).
@@ -353,7 +353,7 @@ export function floodFillAlgorithm(
       ctx.log('fill/area', st.area)
       return st
     },
-    done: (st) => (st.stack.length === 0 ? 'converged' : undefined),
+    done: (st) => (st.stack.length === 0 ? 'completed' : undefined),
     reason: () => 'no span is left to fill',
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as FloodFillState,

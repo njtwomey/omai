@@ -401,7 +401,7 @@ export function decisionTableAlgorithm(
       const subset = [...s.subset, best].sort((a, b) => a - b)
       return { subset, accuracy: tried[best] as number, tried, done: subset.length >= maxFeatures }
     },
-    done: (s) => (s.done ? 'converged' : undefined),
+    done: (s) => (s.done ? (s.subset.length >= maxFeatures ? 'completed' : 'converged') : undefined),
     reason: (s) =>
       s.subset.length >= maxFeatures
         ? `the most features allowed (${maxFeatures}) are in the table`

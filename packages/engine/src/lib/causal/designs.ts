@@ -670,7 +670,7 @@ export function placeboInSpaceAlgorithm(
       const placebo = fitSynthetic(treated, rest, j - 1, data.start, 0)
       return { done: s.done + 1, ratios: [...s.ratios, placebo.ratio], gaps: [...s.gaps, Array.from(placebo.gap)] }
     },
-    done: (s) => (s.done >= j ? 'converged' : undefined),
+    done: (s) => (s.done >= j ? 'completed' : undefined),
     reason: () => `all ${j} donors treated in turn`,
     // There is no ratio before the first placebo.
     observe: (s): ObservationOf<PlaceboInSpaceChannels> => ({

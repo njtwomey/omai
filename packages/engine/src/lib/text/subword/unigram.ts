@@ -625,7 +625,7 @@ export const unigramTrainingChannels: ChannelTable<UnigramTrainingChannels> = {
  * import { unigramTrainingAlgorithm } from 'omai-engine/text/subword'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const r = runAlgorithm(unigramTrainingAlgorithm(new Map([['▁hello', 4], ['▁help', 3], ['▁yellow', 2]]), { vocabSize: 12 }), { maxSteps: 50 })
- * [r.status, r.state.model?.pieces.length] // => ['converged', 11]
+ * [r.status, r.state.model?.pieces.length] // => ['completed', 11]
  * ```
  */
 export function unigramTrainingAlgorithm(
@@ -702,7 +702,7 @@ export function unigramTrainingAlgorithm(
     },
     done: (state) => {
       if (state.model === undefined) return undefined
-      return Number.isFinite(state.objective) ? 'converged' : 'diverged'
+      return Number.isFinite(state.objective) ? 'completed' : 'diverged'
     },
     reason: (state, _t, status) => {
       if (status === 'diverged') return 'the objective is not finite'

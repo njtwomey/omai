@@ -270,7 +270,7 @@ export const dtwChannels: ChannelTable<DtwChannels> = {
  * import { dtwAlgorithm } from 'omai-engine/signal'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const run = runAlgorithm(dtwAlgorithm([0, 1, 2], [0, 1, 1, 2]), { maxSteps: 10 })
- * [run.status, run.steps, run.state.g[11]] // => ['converged', 3, 0]
+ * [run.status, run.steps, run.state.g[11]] // => ['completed', 3, 0]
  * ```
  */
 export function dtwAlgorithm(x: TensorLike, y: TensorLike, options: DtwOptions = {}): Algorithm<DtwState, DtwPath> {
@@ -313,7 +313,7 @@ export function dtwAlgorithm(x: TensorLike, y: TensorLike, options: DtwOptions =
       }
       return s
     },
-    done: (s) => (s.row < n ? undefined : Number.isFinite(s.g[n * m - 1] ?? Number.NaN) ? 'converged' : 'failed'),
+    done: (s) => (s.row < n ? undefined : Number.isFinite(s.g[n * m - 1] ?? Number.NaN) ? 'completed' : 'failed'),
     reason: (_s, _t, status) =>
       status === 'failed'
         ? 'no alignment has a finite cost under the window and step pattern'

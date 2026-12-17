@@ -255,7 +255,7 @@ export function permutationNullAlgorithm(
     },
     done: (s) => {
       if (s.done < total) return undefined
-      return Number.isNaN(options.observed) || s.nullDistribution.some(Number.isNaN) ? 'diverged' : 'converged'
+      return Number.isNaN(options.observed) || s.nullDistribution.some(Number.isNaN) ? 'diverged' : 'completed'
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a statistic is not a number' : `all ${total} permutations drawn`,

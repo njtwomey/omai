@@ -30,7 +30,7 @@ describe('permutationNullAlgorithm', () => {
     const rest = runAlgorithm(alg, { key: key(1), maxSteps: 99, start: { state: stored, step: 1, serialised: true } })
     expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
     expect(whole.state.nullDistribution).toHaveLength(350)
-    expect(whole.status).toBe('converged')
+    expect(whole.status).toBe('completed')
   })
 
   it('logs the last null statistic, the running p-value and the count at each step', () => {

@@ -175,11 +175,11 @@ export function neighbourhoodSelectionAlgorithm(
     },
     done: (st) => {
       if (divergedIfNotFinite(st.coefficients.flat())) return 'diverged'
-      return st.node >= p ? 'converged' : undefined
+      return st.node >= p ? 'completed' : undefined
     },
     reason: (_st, _t, status) => {
       if (status === 'diverged') return 'a coefficient is not finite'
-      return status === 'converged' ? 'every variable has been regressed on the others' : undefined
+      return status === 'completed' ? 'every variable has been regressed on the others' : undefined
     },
     observe: (st): ObservationOf<NeighbourhoodSelectionChannels> => ({
       metrics: { neighbours: st.coefficients.reduce((s, r) => s + r.filter((v) => v !== 0).length, 0) },
@@ -308,11 +308,11 @@ export function climeAlgorithm(
     },
     done: (st) => {
       if (divergedIfNotFinite(st.columns.flat())) return 'diverged'
-      return st.column >= p ? 'converged' : undefined
+      return st.column >= p ? 'completed' : undefined
     },
     reason: (_st, _t, status) => {
       if (status === 'diverged') return 'a column of the estimate is not finite'
-      return status === 'converged' ? 'every column has been solved' : undefined
+      return status === 'completed' ? 'every column has been solved' : undefined
     },
     observe: (st): ObservationOf<ClimeChannels> => ({
       metrics: {

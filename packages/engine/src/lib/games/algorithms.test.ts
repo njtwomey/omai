@@ -361,7 +361,7 @@ describe('infinite payoffs and worths do not end a run', () => {
   it('samples every order when a coalition is worth infinitely much', () => {
     const worth = (s: readonly number[]): number => (s.length === 3 ? Number.POSITIVE_INFINITY : s.length)
     const r = runAlgorithm(sampledShapleyAlgorithm(3, worth, { samples: 50 }), { maxSteps: 50 })
-    expect([r.status, r.state.t]).toEqual(['converged', 50])
+    expect([r.status, r.state.t]).toEqual(['completed', 50])
     expect(sampledShapley(3, worth, { samples: 50 }).values).toEqual(
       [worth, worth, worth].map(() => Number.POSITIVE_INFINITY),
     )

@@ -380,7 +380,8 @@ export function weakestLinkAlgorithm(
       ctx.emit('prune/pruned', { node: pruned, alpha })
       return next
     },
-    done: (s) => (!s.candidate[0] || weakest(p, s).alpha > stopAlpha ? 'converged' : undefined),
+    // The alpha asked for is a test; a tree cut back to its root has nothing left to prune.
+    done: (s) => (!s.candidate[0] ? 'completed' : weakest(p, s).alpha > stopAlpha ? 'converged' : undefined),
     reason: (s) => (s.candidate[0] ? 'the weakest link costs more than the alpha asked for' : 'only the root is left'),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PruneState,
@@ -600,7 +601,7 @@ export function reducedErrorAlgorithm(
       if (node === 0 && ctx.wants('prune/trainError')) ctx.log('prune/trainError', error[0] ?? 0)
       return { at: s.at + 1, pruned, error }
     },
-    done: (s) => (s.at >= order.length ? 'converged' : undefined),
+    done: (s) => (s.at >= order.length ? 'completed' : undefined),
     reason: () => 'every node is decided',
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ReducedErrorState,

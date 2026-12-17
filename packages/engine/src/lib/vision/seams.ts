@@ -213,7 +213,7 @@ export const seamCarveChannels: ChannelTable<SeamCarveChannels> = {
  * Content-aware resizing by seam carving as a stepped algorithm, one seam per step: the energy of the image (plus the bias
  * of the protect and remove masks), the minimum-energy vertical seam by dynamic programming, and its removal; horizontal
  * seams, by transposition, for the height. It logs the seam's mean energy and total cost, the seam and the width left,
- * and is done (`converged`) at the target size. The state serialises; read the image with {@link seamCarveImage}.
+ * and is done (`completed`) at the target size. The state serialises; read the image with {@link seamCarveImage}.
  *
  * @param x - Image `[H, W]` or `[H, W, C]`.
  * @param size - The target [height, width], no larger than the image.
@@ -294,7 +294,7 @@ export function seamCarveAlgorithm(
     },
     done: (s) => {
       if (s.phase !== 'done') return undefined
-      return lost ? 'diverged' : 'converged'
+      return lost ? 'diverged' : 'completed'
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a pixel of the image is not finite' : 'the image has the size asked for',

@@ -516,7 +516,7 @@ export function word2vecSgdAlgorithm(
       }
     },
     // There is no loss before the first step.
-    done: (s) => (s.t > 0 ? divergedIfNotFinite(s.value) : undefined) ?? (s.t >= total ? 'converged' : undefined),
+    done: (s) => (s.t > 0 ? divergedIfNotFinite(s.value) : undefined) ?? (s.t >= total ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss of the step is not finite' : `every epoch done (${epochs})`,
     observe: (s): Observation => ({ metrics: s.t > 0 ? { loss: s.value, lr: s.lr, change: s.step } : { lr: s.lr } }),

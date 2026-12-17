@@ -144,7 +144,7 @@ describe('rolloutPlannerAlgorithm', () => {
   it('one batch per step, and rolloutPlanner is it run to the end', () => {
     const run = runAlgorithm(rolloutPlannerAlgorithm(env, state, options), { maxSteps: 20 })
     expect(run.steps).toBe(6)
-    expect(run.status).toBe('converged')
+    expect(run.status).toBe('completed')
     const planned = rolloutPlanner(env, state, options)
     const values = run.state.totals.map((t) => t / 6)
     for (const [i, v] of planned.values.entries()) expect(values[i]).toBeCloseTo(v, 12)

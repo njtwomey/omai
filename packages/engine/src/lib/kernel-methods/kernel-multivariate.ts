@@ -346,8 +346,8 @@ export function kernelPlsAlgorithm(
         iterations,
       }
     },
-    done: (st) => divergedIfNotFinite(st.targets) ?? (st.found >= hyper.nComponents ? 'converged' : undefined),
-    reason: (_st, _t, status) => (status === 'converged' ? `all ${hyper.nComponents} components found` : undefined),
+    done: (st) => divergedIfNotFinite(st.targets) ?? (st.found >= hyper.nComponents ? 'completed' : undefined),
+    reason: (_st, _t, status) => (status === 'completed' ? `all ${hyper.nComponents} components found` : undefined),
     observe: (st): ObservationOf<KernelPlsChannels> => ({
       metrics: { residual: st.targets.reduce((a, v) => a + v * v, 0), iterations: st.iterations },
     }),

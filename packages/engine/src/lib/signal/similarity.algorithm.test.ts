@@ -11,7 +11,7 @@ describe('dtwAlgorithm', () => {
   it('fills one row per step and traces back the same alignment as dtw', () => {
     for (const stepPattern of ['symmetric2', 'symmetric1', 'asymmetric'] as const) {
       const run = runAlgorithm(dtwAlgorithm(x, y, { stepPattern }), { maxSteps: 50 })
-      expect([run.status, run.steps, run.state.row]).toEqual(['converged', x.length, x.length])
+      expect([run.status, run.steps, run.state.row]).toEqual(['completed', x.length, x.length])
       const a = dtwAlignment(run.state)
       expect(dtw(x, y, { stepPattern })).toEqual(a)
       // The path starts and ends at the corners and never moves backwards.

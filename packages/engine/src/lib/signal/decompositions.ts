@@ -187,6 +187,10 @@ function isMonotone(x: Float64Array): boolean {
   return extrema(x, 1).length + extrema(x, -1).length < 3
 }
 
+// How a finished decomposition ends: nothing left to extract, or the asked number of modes.
+const endOf = (residue: readonly number[]): 'converged' | 'completed' =>
+  isMonotone(Float64Array.from(residue)) ? 'converged' : 'completed'
+
 /** Intrinsic mode functions and the residue of a decomposition. */
 export interface ModeDecomposition {
   /** IMFs `[k, n]`, highest frequency first. */
@@ -382,7 +386,8 @@ export function emdAlgorithm(x: TensorLike, options: EmdOptions = {}): Algorithm
         finished: imfs.length >= maxImfs || isMonotone(Float64Array.from(residue)),
       }
     },
-    done: (s) => (s.finished ? 'converged' : undefined),
+    // A monotone residue is the test that ends the decomposition; the asked number of modes is a count.
+    done: (s) => (s.finished ? endOf(s.residue) : undefined),
     reason: (s) => `${s.imfs.length} modes extracted: the asked number, or a monotone residue is left`,
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as EmdState,
@@ -531,7 +536,7 @@ export function eemdAlgorithm(x: TensorLike, options: EnsembleEmdOptions): Algor
         ctx.log('emd/modes', fromStorage(Float64Array.from(sum.flat()), [sum.length, n], 'float64'))
       return { trial: st.trial + 1, count, sum }
     },
-    done: (st) => (st.trial >= trials ? 'converged' : undefined),
+    done: (st) => (st.trial >= trials ? 'completed' : undefined),
     reason: () => `all ${trials} noisy members decomposed`,
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as EemdState,
@@ -670,7 +675,7 @@ export function ceemdanAlgorithm(
       if (ctx.wants('emd/count')) ctx.log('emd/count', imfs.length)
       return { imfs, residue: Array.from(next), finished: imfs.length >= maxImfs || isMonotone(next) }
     },
-    done: (st) => (st.finished ? 'converged' : undefined),
+    done: (st) => (st.finished ? endOf(st.residue) : undefined),
     reason: (st) => `${st.imfs.length} modes extracted: the asked number, or a monotone residue is left`,
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as CeemdanState,
