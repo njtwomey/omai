@@ -102,6 +102,16 @@ export const cases: readonly ObservableCase[] = [
     skip: scored,
   }),
   estimatorCase('changePointDetector', () => A.changePointDetector({ delay: 3 }), series, { steps: 30, skip: scored }),
+  solverCase(
+    'compareDetectorsAlgorithm',
+    () => A.compareDetectorsAlgorithm({ ecod: A.ecod(), hbos: A.hbos() }, { x, y: greater(i, 27) }),
+    {
+      skip: {
+        'R3.objective': 'it judges detectors in turn: it has no objective',
+        'R3.stop': 'it judges every detector: there is no distance to its end',
+      },
+    },
+  ),
 ]
 
 /** Indexed methods of anomaly with no case, and why. */

@@ -7340,6 +7340,10 @@ Over a series: `forecast-detector.ts` is `forecastResidualDetector` (the errors 
 robustly, with an optional gate that keeps a flagged value out of the later forecasts). `series-detectors.ts` is
 `matrixProfileDetector` (discords, over STUMP) and `changePointDetector` (the probability, a delay later, that a
 segment started at each value, over the BOCPD filter, keeping that posterior and not every run-length row).
+`compare.ts` judges any of these detectors on data with planted anomalies: `compareDetectors` (a detector a step, as
+`compareDetectorsAlgorithm`: precision, recall and F1 at each detector's own threshold, the best F1 and its threshold,
+average precision, ROC AUC, precision at k, and the curve over thresholds), `detectionScores` and `detectionCurve`,
+which count by row or, with a margin, by event.
 
 oracle: scikit-learn `LocalOutlierFactor` (training factors and novelty scores at two `k` and two metrics, the decision
 function, labels and threshold at a contamination and at `'auto'`). The isolation forest is tested through statistical
@@ -7349,7 +7353,8 @@ factor and the neighbour-distance score have no scikit-learn reference and are t
 SVDD's training is checked against the same written in torch (centre, loss at each step, distances, weights), the
 half-space masses against a recount, and the linear autoencoder detector against the PCA residual. The detectors over
 a series are checked on planted spikes, a stretch of another rhythm and level shifts, and against `kalmanFilter`,
-`arimaResiduals`, `etsFilter`, `stump` and `bocpd`. TODO:
+`arimaResiduals`, `etsFilter`, `stump` and `bocpd`; the comparison against `precisionScore`, `recallScore` and
+`precisionRecallCurve`. TODO:
 the remaining statistical detectors (z-scores) and the one-class methods, which the chapter
 README lists.
 built from: `learn` (neighbours, iterative base), `distances`, `stats` (quantiles, ranks, extreme values), `random`,

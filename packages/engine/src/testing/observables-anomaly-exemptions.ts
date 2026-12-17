@@ -32,5 +32,6 @@ export const exemptions: ObservableExemptions = {
     ['forecastResidualDetector', 3, 0, 2, 1],
     ['matrixProfileDetector', 0, 0, 0, 1],
     ['changePointDetector', 0, 0, 0, 1],
+    ['compareDetectorsAlgorithm', 6, 0, 5, 0],
   ],
 }

@@ -9,6 +9,7 @@
 export * from './autoencoder-detector.ts'
 export * from './channels.ts'
 export * from './combine.ts'
+export * from './compare.ts'
 export * from './deep-svdd.ts'
 export * from './forecast-detector.ts'
 export * from './half-space-trees.ts'
