@@ -4,9 +4,28 @@
  * single-step cells `RNNCell`, `LSTMCell` and `GRUCell`.
  */
 
+import { valueAndGrad } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
 import { foldIn, type Key } from '../../random/index.ts'
-import { asTensor, expandDims, isValue, squeeze, type TensorLike, type Value, zeros } from '../../tensor/index.ts'
+import {
+  add,
+  asTensor,
+  expandDims,
+  isValue,
+  item,
+  sliceAxis,
+  sqrt,
+  square,
+  squeeze,
+  stack,
+  sum,
+  swapaxes,
+  type Tensor,
+  type TensorLike,
+  unstack,
+  type Value,
+  zeros,
+} from '../../tensor/index.ts'
 import {
   type CellParams,
   gruCell,
@@ -19,7 +38,7 @@ import {
   rnnCell,
 } from '../functional/recurrent.ts'
 import { torchDefaultUniform } from '../init.ts'
-import { type ApplyContext, initKey, isTraining, Module, type Params } from './module.ts'
+import { type ApplyContext, initKey, isTraining, Module, type Params, tap, tapOutput } from './module.ts'
 
 /** Options of {@link RNN}, {@link LSTM} and {@link GRU}. */
 export interface RecurrentModuleOptions {
@@ -59,7 +78,9 @@ const isPacked = (x: unknown): x is PackedSequence =>
   typeof x === 'object' && x !== null && 'batchSizes' in x && 'data' in x
 
 /**
- * The shared implementation of RNN, LSTM and GRU (PyTorch's RNNBase): weights `weight_ih_l{k}[_reverse]` etc.
+ * The shared implementation of RNN, LSTM and GRU (PyTorch's RNNBase): weights `weight_ih_l{k}[_reverse]` etc. With a
+ * tap context that asks for layer outputs it taps the hidden state at every position: `output` is the top layer's
+ * (both directions side by side), and `hidden_l{k}` that of each layer below it.
  *
  * @example
  * ```ts
@@ -161,6 +182,10 @@ export class RNNBase extends Module<RecurrentInput, RecurrentOutput> {
     return isValue(x) || Array.isArray(x) ? asTensor(x as TensorLike) : x
   }
 
+  protected override ownTaps(): readonly string[] {
+    return [...Array.from({ length: this.numLayers - 1 }, (_, l) => `hidden_l${l}`), 'output']
+  }
+
   apply(params: Params, x: RecurrentInput, ctx: ApplyContext = {}): RecurrentOutput {
     const record = isValue(x) || isPacked(x) ? { input: x } : x
     const packed = isPacked(record.input) ? record.input : undefined
@@ -201,6 +226,11 @@ export class RNNBase extends Module<RecurrentInput, RecurrentOutput> {
         : unbatched
           ? squeeze(r.output, batchFirst ? 0 : 1)
           : r.output
+    if (ctx.taps?.outputs === true) {
+      const rows = (v: Value): Value => (unbatched ? squeeze(v, batchFirst ? 0 : 1) : v)
+      for (const [l, v] of r.layers.slice(0, -1).entries()) tap(ctx, `hidden_l${l}`, rows(v))
+      tapOutput(ctx, rows(r.output))
+    }
     const h = unbatched ? squeeze(r.h, 1) : r.h
     const c = r.c === undefined ? undefined : unbatched ? squeeze(r.c, 1) : r.c
     return { output, h, ...(c === undefined ? {} : { c }) }
@@ -281,6 +311,127 @@ export class LSTM extends RNNBase {
 export class GRU extends RNNBase {
   constructor(inputSize: number, hiddenSize: number, options: RecurrentModuleOptions = {}) {
     super('GRU', inputSize, hiddenSize, options)
+  }
+}
+
+/**
+ * What {@link gradientByPosition} returns. The arrays of states are laid out as the module lays out a sequence (`[T, B,
+ * H]`, or `[B, T, H]` with `batchFirst`); the norms have one value per position.
+ */
+export interface GradientByPosition {
+  /** The value of the loss. */
+  readonly loss: number
+  /** The layer's hidden state at every position. */
+  readonly hidden: Tensor
+  /** The gradient of the loss with respect to that state, through the position itself and every later one. */
+  readonly gradient: Tensor
+  /** The norm of `gradient` at each position `[T]`, over the batch and the units. */
+  readonly norm: Tensor
+  /** LSTM: the cell state at every position. */
+  readonly cell?: Tensor
+  /**
+   * LSTM: the gradient that flows back along the cell state, with respect to the state carried to the next position
+   * (what goes through the same position's output is in `gradient`), so zero at the last position.
+   */
+  readonly cellGradient?: Tensor
+  /** LSTM: the norm of `cellGradient` at each position. */
+  readonly cellNorm?: Tensor
+}
+
+/**
+ * The hidden states of a recurrent network along a sequence and the gradient of a loss with respect to each of them:
+ * the vanishing (or exploding) gradient as a curve against position. The network is run one step at a time with a zero
+ * added to every state, and the gradient with respect to those zeros is the gradient with respect to the states.
+ * Dropout is off.
+ *
+ * @param rnn - A one-directional RNN, GRU or LSTM.
+ * @param input - A batch of sequences, `[T, B, F]` (`[B, T, F]` with `batchFirst`).
+ * @param loss - A scalar of the top layer's outputs, laid out as the module's `output` (a head and a loss go here).
+ * @param options - `layer`, whose states to report (default the top one), and `params`, when not the module's own.
+ * @returns The states, their gradients and the norms per position.
+ * @concept recurrent-networks
+ * @index function Hidden states and the loss gradient at every position of an RNN.
+ * @example
+ * ```ts
+ * import { gradientByPosition, RNN } from 'omai-engine/nn'
+ * import { key, normal } from 'omai-engine/random'
+ * import { sliceAxis, sum, toFlat } from 'omai-engine/tensor'
+ * const rnn = new RNN(2, 8, { key: key(0) })
+ * // A loss of the last position only: the gradient shrinks the further back it has to travel.
+ * const r = gradientByPosition(rnn, normal(key(1), [20, 4, 2]), (h) => sum(sliceAxis(h, 0, 19, 20)))
+ * const norm = toFlat(r.norm)
+ * (norm[0] as number) < 0.01 * (norm[19] as number) // => true
+ * ```
+ */
+export function gradientByPosition(
+  rnn: RNNBase,
+  input: TensorLike,
+  loss: (output: Value) => Value,
+  options: { readonly layer?: number; readonly params?: Params } = {},
+): GradientByPosition {
+  if (rnn.bidirectional) throw new OmaiError('value', 'gradientByPosition: one direction only')
+  const given = asTensor(input)
+  if (given.shape.length !== 3)
+    throw new OmaiError('shape', 'gradientByPosition: a batch of sequences, three axes (unsqueeze a single one)')
+  const x = rnn.batchFirst ? swapaxes(given, 0, 1) : given
+  const t = x.shape[0] ?? 0
+  const b = x.shape[1] ?? 0
+  if (t === 0) throw new OmaiError('value', 'gradientByPosition: the sequence is empty')
+  const depth = rnn.numLayers
+  const layer = options.layer ?? depth - 1
+  if (!Number.isInteger(layer) || layer < 0 || layer >= depth)
+    throw new OmaiError('value', `gradientByPosition: layer must be in [0, ${depth - 1}]`)
+  const layers = rnn.layerParams(options.params ?? rnn.params)
+  const lstm = rnn.mode === 'LSTM'
+  const layout = (v: Value): Value => (rnn.batchFirst ? swapaxes(v, 0, 1) : v)
+  const run = (at: { readonly h: Value; readonly c?: Value }): readonly [Value, { hidden: Value; cell?: Value }] => {
+    const steps = unstack(x)
+    const addH = unstack(at.h)
+    const addC = at.c === undefined ? [] : unstack(at.c)
+    const h: Value[] = layers.map(() => zeros([1, b, rnn.outputSize]))
+    const c: Value[] = lstm ? layers.map(() => zeros([1, b, rnn.hiddenSize])) : []
+    const tops: Value[] = []
+    const hidden: Value[] = []
+    const cell: Value[] = []
+    for (let s = 0; s < t; s++) {
+      const dh = unstack(addH[s] as Value)
+      const dc = lstm ? unstack(addC[s] as Value) : []
+      let next = expandDims(steps[s] as Value, 0)
+      // One layer at a time, so the layer above reads the state its own zero was added to.
+      for (let l = 0; l < depth; l++) {
+        const r = recurrent(next, [layers[l] as CellParams[]], { mode: rnn.mode }, h[l], c[l])
+        h[l] = add(r.h, expandDims(dh[l] as Value, 0))
+        if (lstm) c[l] = add(r.c as Value, expandDims(dc[l] as Value, 0))
+        next = h[l] as Value
+      }
+      tops.push(squeeze(next, 0))
+      hidden.push(squeeze(h[layer] as Value, 0))
+      if (lstm) cell.push(squeeze(c[layer] as Value, 0))
+    }
+    return [loss(layout(stack(tops, 0))), { hidden: stack(hidden, 0), ...(lstm ? { cell: stack(cell, 0) } : {}) }]
+  }
+  const zero = {
+    h: zeros([t, depth, b, rnn.outputSize]),
+    ...(lstm ? { c: zeros([t, depth, b, rnn.hiddenSize]) } : {}),
+  }
+  const { value, grad, aux } = valueAndGrad(run, { hasAux: true })(zero)
+  const states = aux as { hidden: Value; cell?: Value }
+  const ofLayer = (g: Value): Value => squeeze(sliceAxis(g, 1, layer, layer + 1), 1)
+  const normOf = (g: Value): Tensor => sqrt(sum(square(g), [1, 2])) as Tensor
+  const gradient = ofLayer(grad.h)
+  const cellGradient = grad.c === undefined ? undefined : ofLayer(grad.c)
+  return {
+    loss: item(value),
+    hidden: layout(states.hidden) as Tensor,
+    gradient: layout(gradient) as Tensor,
+    norm: normOf(gradient),
+    ...(cellGradient === undefined || states.cell === undefined
+      ? {}
+      : {
+          cell: layout(states.cell) as Tensor,
+          cellGradient: layout(cellGradient) as Tensor,
+          cellNorm: normOf(cellGradient),
+        }),
   }
 }
 

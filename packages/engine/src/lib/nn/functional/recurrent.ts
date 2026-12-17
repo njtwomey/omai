@@ -271,6 +271,8 @@ export interface RecurrentResult {
   readonly h: Value
   /** Final cell states `[D L, B, H]` (LSTM only). */
   readonly c?: Value
+  /** Every layer's outputs at every step, before dropout, the last being `output` (each with its layout). */
+  readonly layers: readonly Value[]
 }
 
 /** Per batch element, the time index visited at step t when running a sequence of length len backwards. */
@@ -382,6 +384,8 @@ export function recurrent(
   const c0v = c0 === undefined ? undefined : fl(c0)
   const hs: Value[] = []
   const cs: Value[] = []
+  const byLayer: Value[] = []
+  const layout = (v: Value): Value => (options.batchFirst === true ? swapaxes(v, 0, 1) : v)
   for (let l = 0; l < numLayers; l++) {
     const outs: Value[] = []
     for (let d = 0; d < dirs; d++) {
@@ -401,6 +405,7 @@ export function recurrent(
       if (r.c !== undefined) cs.push(r.c)
     }
     x = dirs === 1 ? (outs[0] as Value) : concat(outs, 2)
+    byLayer.push(x)
     if (l + 1 < numLayers && (options.dropout ?? 0) > 0 && options.training !== false) {
       x = dropout(x, options.dropout, {
         training: true,
@@ -408,8 +413,9 @@ export function recurrent(
       })
     }
   }
-  const output = options.batchFirst === true ? swapaxes(x, 0, 1) : x
-  return { output, h: stack(hs, 0), ...(lstm ? { c: stack(cs, 0) } : {}) }
+  const output = layout(x)
+  const outputs = byLayer.map((v, l) => (l + 1 === numLayers ? output : layout(v)))
+  return { output, h: stack(hs, 0), ...(lstm ? { c: stack(cs, 0) } : {}), layers: outputs }
 }
 
 /** A packed batch of variable-length sequences (torch.nn.utils.rnn.PackedSequence). */

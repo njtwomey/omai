@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { checkPrimitive } from '../../autodiff/index.ts'
+import { dirichletEnergy, karateClubGraph } from '../../graph/index.ts'
 import { key, normal } from '../../random/index.ts'
-import { take, tensor, toFlat, type Value } from '../../tensor/index.ts'
+import { item, square, sum, take, tensor, toFlat, type Value } from '../../tensor/index.ts'
 import { tapContext } from '../../trace/index.ts'
 import { gatConv, gcnConv, ginConv, pairNorm, sageConv } from '../functional/graph.ts'
 import { GATConv, GATv2Conv, GCNConv, GINConv, PairNorm, SAGEConv } from './graph.ts'
@@ -16,6 +17,36 @@ const EI = [
 const x = n(0, [4, 3])
 
 describe('graph modules', () => {
+  it('tap their node features, and a deep GCN smooths them layer by layer', () => {
+    const graph = karateClubGraph()
+    const source = graph.edges.map((e) => e.source)
+    const target = graph.edges.map((e) => e.target)
+    const edgeIndex = tensor([source.concat(target), target.concat(source)], { dtype: 'int32' })
+    const taps = tapContext(true, { outputs: true })
+    let h: Value = n(30, [graph.n, 16])
+    for (let l = 0; l < 8; l++) {
+      const conv = new GCNConv(16, 16, { key: key(31 + l) })
+      h = conv.forward({ x: h, edgeIndex }, { taps, path: String(l) })
+      expect(conv.tapNames()).toEqual(['output'])
+    }
+    expect([...taps.entries.keys()]).toEqual(['0', '1', '2', '3', '4', '5', '6', '7'].map((l) => `${l}.output`))
+    expect(toFlat(taps.entries.get('7.output')?.value as Value)).toEqual(toFlat(h))
+    // The energy of the features relative to their size: how much neighbours still differ.
+    const roughness = [...taps.entries.values()].map(
+      (v) => item(dirichletEnergy(graph, v.value, { normalisation: 'gcn' })) / item(sum(square(v.value))),
+    )
+    for (let l = 1; l < 6; l++) expect(roughness[l]).toBeLessThan(roughness[l - 1] as number)
+    expect(roughness[7]).toBeLessThan(0.1 * (roughness[0] as number))
+    const sage = new SAGEConv(3, 2, { key: key(40) })
+    const one = tapContext(true, { outputs: true })
+    const y = sage.forward({ x, edgeIndex: EI }, { taps: one, path: 'sage' })
+    expect(toFlat(one.entries.get('sage.output')?.value as Value)).toEqual(toFlat(y))
+    const quiet = tapContext()
+    sage.forward({ x, edgeIndex: EI }, { taps: quiet })
+    new GCNConv(3, 2).forward({ x, edgeIndex: EI }, { taps: quiet })
+    expect([...quiet.entries.keys()]).toEqual([])
+  })
+
   it('GATv2Conv applies the v2 variant of gatConv with lin_l, lin_r and att; PairNorm applies pairNorm', () => {
     const v2 = new GATv2Conv(3, 2, { heads: 2, key: key(20) })
     expect(Object.keys(v2.stateDict())).toEqual([
