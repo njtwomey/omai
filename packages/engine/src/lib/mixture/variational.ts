@@ -11,7 +11,18 @@ import { type MatrixView, matrixView } from '../learn/index.ts'
 import { slogdet } from '../numerics/linalg/index.ts'
 import { digamma, lgamma } from '../numerics/special/index.ts'
 import { item, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { type CovarianceType, componentLogDensities, gaussianMStep, normaliseLogDensities } from './gaussian.ts'
 
 /** The prior on the mixing weights: a finite Dirichlet, or the stick-breaking Dirichlet process. */
@@ -309,21 +320,53 @@ export interface VariationalOptions {
   readonly tol?: number
 }
 
+/** What {@link variationalMixtureAlgorithm} writes. */
+export interface VariationalMixtureChannels {
+  readonly lowerBound: RealSteps
+  readonly change: RealSteps
+  readonly responsibilities: TensorSteps<'float64'>
+  readonly means: TensorSteps<'float64'>
+  readonly weights: TensorSteps<'float64'>
+  readonly covariances: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link variationalMixtureAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { variationalMixtureChannels } from 'omai-engine/mixture'
+ * Object.keys(variationalMixtureChannels).length // => 6
+ * ```
+ */
+export const variationalMixtureChannels: ChannelTable<VariationalMixtureChannels> = {
+  lowerBound: stepChannels.real('the variational lower bound (up to a constant)', 'higher'),
+  change: stepChannels.real('how much the lower bound moved this step', 'lower'),
+  responsibilities: stepChannels.float64('the posterior of each component for each row', 'n', 'k'),
+  means: stepChannels.float64('the posterior means of the components', 'components', 'dims'),
+  weights: stepChannels.float64('the expected mixing weights', 'components'),
+  covariances: stepChannels.float64('the component covariances, row-major', 'k', 'd', 'd'),
+}
+
 const variationalSchema = (k: number, d: number, n: number): ReturnType<typeof channels> =>
   channels({
     metrics: {
       lowerBound: {
-        description: 'the variational lower bound (up to a constant)',
+        description: variationalMixtureChannels.lowerBound.description,
         direction: 'higher',
         quantity: 'evidence',
       },
-      change: { description: 'how much the lower bound moved this step', direction: 'lower', quantity: 'change' },
+      change: { description: variationalMixtureChannels.change.description, direction: 'lower', quantity: 'change' },
     },
     tensors: {
-      responsibilities: { role: 'state', description: 'the posterior of each component for each row', shape: [n, k] },
-      means: { role: 'param', description: 'the posterior means of the components', shape: [k, d] },
-      weights: { role: 'param', description: 'the expected mixing weights', shape: [k] },
-      covariances: { role: 'param', description: 'the component covariances, row-major', shape: [k, d, d] },
+      responsibilities: {
+        role: 'state',
+        description: variationalMixtureChannels.responsibilities.description,
+        shape: [n, k],
+      },
+      means: { role: 'param', description: variationalMixtureChannels.means.description, shape: [k, d] },
+      weights: { role: 'param', description: variationalMixtureChannels.weights.description, shape: [k] },
+      covariances: { role: 'param', description: variationalMixtureChannels.covariances.description, shape: [k, d, d] },
     },
   })
 
@@ -354,7 +397,7 @@ export function variationalMixtureAlgorithm(
   start: readonly (readonly number[])[],
   priors: VariationalPriors,
   options: VariationalOptions = {},
-): Algorithm<VariationalState> {
+): Algorithm<VariationalState, keyof VariationalMixtureChannels> {
   const m = matrixView(x, 'variationalMixture')
   if (start.length !== m.n)
     throw new OmaiError('shape', `variationalMixture: ${start.length} responsibilities for ${m.n} rows`)
@@ -383,7 +426,7 @@ export function variationalMixtureAlgorithm(
     done: (s) => divergedIfNotFinite(s.lowerBound) ?? (s.change < tol ? 'converged' : undefined),
     reason: (s, _t, status) =>
       status === 'diverged' ? 'the lower bound is not finite' : `the lower bound moved ${s.change}, below tol ${tol}`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<VariationalMixtureChannels> => ({
       metrics:
         s.lowerBound === -Number.MAX_VALUE
           ? {}

@@ -13,7 +13,18 @@ import { leastSquaresSolve, matrixTensor, vectorTensor } from '../linear/index.t
 import { cholesky, choSolve, ddot } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { normaliseLogDensities } from './gaussian.ts'
 
 /**
@@ -382,24 +393,56 @@ function normalisedGate(p: MoeParameters): MoeParameters {
   return { ...p, gate: p.gate.map((row) => row.map((v, u) => v - (last[u] ?? 0))) }
 }
 
+/** What {@link mixtureOfExpertsAlgorithm} writes. */
+export interface MixtureOfExpertsChannels {
+  readonly logLikelihood: RealSteps
+  readonly change: RealSteps
+  readonly responsibilities: TensorSteps<'float64'>
+  readonly gate: TensorSteps<'float64'>
+  readonly experts: TensorSteps<'float64'>
+  readonly variances: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link mixtureOfExpertsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mixtureOfExpertsChannels } from 'omai-engine/mixture'
+ * Object.keys(mixtureOfExpertsChannels).length // => 6
+ * ```
+ */
+export const mixtureOfExpertsChannels: ChannelTable<MixtureOfExpertsChannels> = {
+  logLikelihood: stepChannels.real('mean log likelihood per row under the parameters before this step', 'higher'),
+  change: stepChannels.real('how much the mean log likelihood moved this step', 'lower'),
+  responsibilities: stepChannels.float64('the posterior of each expert for each row', 'n', 'k'),
+  gate: stepChannels.float64('the gate weights, intercept first (the last expert is held at zero)', 'k', 'd+1'),
+  experts: stepChannels.float64('the experts’ coefficients, intercept first', 'k', 'd+1'),
+  variances: stepChannels.float64('the experts’ noise variances', 'k'),
+}
+
 const emSchema = channels({
   metrics: {
     logLikelihood: {
-      description: 'mean log likelihood per row under the parameters before this step',
+      description: mixtureOfExpertsChannels.logLikelihood.description,
       direction: 'higher',
       quantity: 'objective',
     },
-    change: { description: 'how much the mean log likelihood moved this step', direction: 'lower', quantity: 'change' },
+    change: { description: mixtureOfExpertsChannels.change.description, direction: 'lower', quantity: 'change' },
   },
   tensors: {
-    responsibilities: { role: 'state', description: 'the posterior of each expert for each row', shape: ['n', 'k'] },
+    responsibilities: {
+      role: 'state',
+      description: mixtureOfExpertsChannels.responsibilities.description,
+      shape: ['n', 'k'],
+    },
     gate: {
       role: 'param',
-      description: 'the gate weights, intercept first (the last expert is held at zero)',
+      description: mixtureOfExpertsChannels.gate.description,
       shape: ['k', 'd+1'],
     },
-    experts: { role: 'param', description: 'the experts’ coefficients, intercept first', shape: ['k', 'd+1'] },
-    variances: { role: 'param', description: 'the experts’ noise variances', shape: ['k'] },
+    experts: { role: 'param', description: mixtureOfExpertsChannels.experts.description, shape: ['k', 'd+1'] },
+    variances: { role: 'param', description: mixtureOfExpertsChannels.variances.description, shape: ['k'] },
   },
 })
 
@@ -434,7 +477,7 @@ export function mixtureOfExpertsAlgorithm(
   y: TensorLike,
   options: MoeOptions,
   key: Key,
-): Algorithm<MoeState> {
+): Algorithm<MoeState, keyof MixtureOfExpertsChannels> {
   const m = matrixView(x, 'mixtureOfExperts')
   const targets = targetVector(y, 'mixtureOfExperts', m.n)
   const k = options.nExperts ?? options.start?.experts.length ?? 2
@@ -479,7 +522,7 @@ export function mixtureOfExpertsAlgorithm(
       status === 'diverged'
         ? 'the log likelihood is not finite'
         : `the mean log likelihood moved ${s.change}, below tol ${tol}`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<MixtureOfExpertsChannels> => ({
       metrics:
         s.logLikelihood === -Number.MAX_VALUE
           ? {}
