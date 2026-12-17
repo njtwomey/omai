@@ -107,6 +107,7 @@ export interface SimulatedAnnealingChannels {
   readonly nfev: RealSteps
   readonly temperature: RealSteps
   readonly acceptance: RealSteps
+  readonly currentValue: RealSteps
   readonly current: TensorSteps<'float64'>
   readonly x: TensorSteps<'float64'>
 }
@@ -117,7 +118,7 @@ export interface SimulatedAnnealingChannels {
  * @example
  * ```ts
  * import { simulatedAnnealingChannels } from 'omai-engine/optim/minimize'
- * Object.keys(simulatedAnnealingChannels).length // => 7
+ * Object.keys(simulatedAnnealingChannels).length // => 8
  * ```
  */
 export const simulatedAnnealingChannels: ChannelTable<SimulatedAnnealingChannels> = {
@@ -126,6 +127,7 @@ export const simulatedAnnealingChannels: ChannelTable<SimulatedAnnealingChannels
   nfev: stepChannels.real('objective evaluations so far'),
   temperature: stepChannels.real('temperature of the level'),
   acceptance: stepChannels.real('fraction of proposals accepted at the level'),
+  currentValue: stepChannels.real('objective at the current point of the chain'),
   current: stepChannels.float64('current point of the chain', 'n'),
   x: stepChannels.float64('current iterate', 'n'),
 }
@@ -194,7 +196,7 @@ export function simulatedAnnealingAlgorithm(
       metrics: {
         temperature: { description: simulatedAnnealingChannels.temperature.description },
         acceptance: { description: simulatedAnnealingChannels.acceptance.description },
-        current: { description: 'objective at the current point of the chain' },
+        currentValue: { description: simulatedAnnealingChannels.currentValue.description },
       },
       tensors: {
         current: { role: 'state', description: simulatedAnnealingChannels.current.description, shape: ['n'] },
@@ -277,7 +279,7 @@ export function simulatedAnnealingAlgorithm(
     reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
-        metrics: { temperature: s.temperature, acceptance: s.acceptance, current: s.currentValue },
+        metrics: { temperature: s.temperature, acceptance: s.acceptance, currentValue: s.currentValue },
         tensors: { current: { role: 'state', value: s.current } },
       }),
   }
@@ -355,6 +357,7 @@ export interface BasinHoppingChannels {
   readonly loss: RealSteps
   readonly step: RealSteps
   readonly nfev: RealSteps
+  readonly currentValue: RealSteps
   readonly current: TensorSteps<'float64'>
   readonly stepSize: RealSteps
   readonly acceptRate: RealSteps
@@ -368,13 +371,14 @@ export interface BasinHoppingChannels {
  * @example
  * ```ts
  * import { basinHoppingChannels } from 'omai-engine/optim/minimize'
- * Object.keys(basinHoppingChannels).length // => 8
+ * Object.keys(basinHoppingChannels).length // => 9
  * ```
  */
 export const basinHoppingChannels: ChannelTable<BasinHoppingChannels> = {
   loss: stepChannels.real('objective value', 'lower'),
   step: stepChannels.real('length of the last accepted step'),
   nfev: stepChannels.real('objective evaluations so far'),
+  currentValue: stepChannels.real('objective at the current local minimum'),
   current: stepChannels.float64('current local minimum', 'n'),
   stepSize: stepChannels.real('half-width of the random displacement'),
   acceptRate: stepChannels.real('fraction of hops accepted so far'),
@@ -431,7 +435,7 @@ export function basinHoppingAlgorithm(
     schema: vectorSchema({
       gradient: false,
       metrics: {
-        current: { description: 'objective at the current local minimum' },
+        currentValue: { description: basinHoppingChannels.currentValue.description },
         stepSize: { description: basinHoppingChannels.stepSize.description },
         acceptRate: { description: basinHoppingChannels.acceptRate.description },
       },
@@ -513,7 +517,11 @@ export function basinHoppingAlgorithm(
     reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
-        metrics: { current: s.currentValue, stepSize: s.stepSize, acceptRate: s.hops === 0 ? 0 : s.accepted / s.hops },
+        metrics: {
+          currentValue: s.currentValue,
+          stepSize: s.stepSize,
+          acceptRate: s.hops === 0 ? 0 : s.accepted / s.hops,
+        },
         tensors: { current: { role: 'state', value: s.current } },
         messages: [{ kind: 'hop', payload: { accepted: s.lastAccepted, value: s.currentValue } }],
       }),

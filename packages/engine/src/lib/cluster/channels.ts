@@ -195,12 +195,14 @@ export const DBSCAN_FIT: ChannelTable<DbscanFitChannels> = {
 
 /** What OPTICS records. */
 export interface OpticsFitChannels {
+  readonly 'solver/emittedReachability': RealSteps
   readonly 'solver/reachability': TensorSteps
   readonly 'solver/ordering': TensorSteps<'int32'>
 }
 
 /** The fit channels of `optics`. */
 export const OPTICS_FIT: ChannelTable<OpticsFitChannels> = {
+  'solver/emittedReachability': real('the reachability of the point just emitted, when it has one'),
   'solver/reachability': float64('the reachability of each row so far (-1: not reached)', 'rows'),
   'solver/ordering': int32('the rows in the order emitted', 'emitted'),
 }

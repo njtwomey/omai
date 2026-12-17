@@ -178,7 +178,6 @@ const MIL_SCHEMA: TraceSchema = channels({
       description: 'a program proving every positive example',
       payload: { program: 'clauses', consistent: 'proves no negative' },
     },
-    bound: { description: 'the size bound was raised', payload: { bound: 'clauses' } },
   },
 })
 

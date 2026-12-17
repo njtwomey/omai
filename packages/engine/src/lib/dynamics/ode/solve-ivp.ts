@@ -370,7 +370,10 @@ const SCHEMA = channels({
   },
   tensors: { y: { role: 'state', description: 'the state at t', shape: ['n'] } },
   messages: {
-    rejected: { description: 'a rejected step attempt', payload: { h: 'attempted step', error: 'scaled error norm' } },
+    rejectedAttempt: {
+      description: 'a rejected step attempt',
+      payload: { h: 'attempted step', error: 'scaled error norm' },
+    },
     event: { description: 'an event located in the last step', payload: { index: 'event index', t: 'event time' } },
   },
 })
@@ -613,7 +616,10 @@ export function solveIvpAlgorithm(
         messages: [
           ...s.stepper.attempts
             .filter((a) => !a.accepted)
-            .map((a) => ({ kind: 'rejected', payload: { h: a.h, error: Number.isFinite(a.error) ? a.error : null } })),
+            .map((a) => ({
+              kind: 'rejectedAttempt',
+              payload: { h: a.h, error: Number.isFinite(a.error) ? a.error : null },
+            })),
           ...s.lastEvents.map((e) => ({ kind: 'event', payload: { index: e.index, t: e.t } })),
         ],
       }

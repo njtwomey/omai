@@ -335,7 +335,7 @@ const DATALOG_SCHEMA: TraceSchema = channels({
     facts: { description: 'facts derived so far (including the given ones)' },
     delta: { description: 'new facts in the last round' },
     stratum: { description: 'the stratum being evaluated' },
-    round: { description: 'round within the stratum' },
+    stratumRound: { description: 'round within the stratum' },
   },
   messages: {
     round: {
@@ -436,7 +436,7 @@ function datalogMachine(p: DatalogProgram, options: DatalogOptions): Algorithm<D
     observe: (s) => {
       const last = s.history[s.history.length - 1]
       return {
-        metrics: { facts: s.facts, delta: s.delta.length, stratum: s.stratum, round: s.round },
+        metrics: { facts: s.facts, delta: s.delta.length, stratum: s.stratum, stratumRound: s.round },
         messages:
           last === undefined
             ? []
@@ -459,6 +459,7 @@ export interface DatalogChannels {
   readonly facts: CountSteps
   readonly delta: RealSteps
   readonly stratum: RealSteps
+  readonly stratumRound: CountSteps
   readonly round: Stepped<readonly EvaluationRound[]>
 }
 
@@ -468,13 +469,14 @@ export interface DatalogChannels {
  * @example
  * ```ts
  * import { datalogChannels } from 'omai-engine/logic'
- * Object.keys(datalogChannels) // => ['facts', 'delta', 'stratum', 'round']
+ * Object.keys(datalogChannels) // => ['facts', 'delta', 'stratum', 'stratumRound', 'round']
  * ```
  */
 export const datalogChannels: ChannelTable<DatalogChannels> = {
   facts: stepChannels.integer('facts derived so far (including the given ones)'),
   delta: stepChannels.real('new facts in the last round'),
   stratum: stepChannels.real('the stratum being evaluated'),
+  stratumRound: stepChannels.integer('round within the stratum'),
   round: stepChannel(
     'a round of bottom-up evaluation',
     valueTypes.record({

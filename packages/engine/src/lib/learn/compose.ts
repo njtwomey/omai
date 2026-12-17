@@ -506,7 +506,9 @@ function pipelineParts(
           tensors: {
             output: { role: 'activation', description: 'the output of the step just fitted (training data)' },
           },
-          messages: { step: { description: 'a step was fitted', payload: { name: 'string', estimator: 'string' } } },
+          messages: {
+            stepFitted: { description: 'a step was fitted', payload: { name: 'string', estimator: 'string' } },
+          },
         }),
         init: () => ({ index: 0, data, fitted: [], stages: [] }),
         step: (s, ctx) => {
@@ -619,7 +621,7 @@ function pipelineParts(
             s.index > 0
               ? [
                   {
-                    kind: 'step',
+                    kind: 'stepFitted',
                     payload: {
                       name: steps[s.index - 1]?.[0] ?? '',
                       estimator: s.fitted[s.index - 1]?.estimator ?? 'none',

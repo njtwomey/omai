@@ -148,7 +148,7 @@ export const cases: readonly ObservableCase[] = [
       ode.solveIvpAlgorithm(decay, [0, 3], tensor([1]), {
         events: { fn: (_t, y) => (toFlat(y)[0] ?? 0) - 0.5, terminal: true },
       }).algorithm,
-    { skip: conditional('rejected', 'solveIvpAlgorithm:rejects') },
+    { skip: conditional('rejectedAttempt', 'solveIvpAlgorithm:rejects') },
   ),
   contractCase(
     'solver',

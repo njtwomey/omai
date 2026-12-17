@@ -316,6 +316,7 @@ function coreDistancesFor(
 
 /** What {@link opticsAlgorithm} writes. */
 export interface OpticsChannels {
+  readonly emittedReachability: RealSteps
   readonly reachability: TensorSteps<'float64'>
   readonly ordering: TensorSteps<'float64'>
 }
@@ -326,10 +327,11 @@ export interface OpticsChannels {
  * @example
  * ```ts
  * import { opticsChannels } from 'omai-engine/cluster'
- * Object.keys(opticsChannels) // => ['reachability', 'ordering']
+ * Object.keys(opticsChannels) // => ['emittedReachability', 'reachability', 'ordering']
  * ```
  */
 export const opticsChannels: ChannelTable<OpticsChannels> = {
+  emittedReachability: stepChannels.real('the reachability of the point just emitted, when it has one'),
   reachability: stepChannels.float64('reachability of each row so far (-1: not reached)', 'n'),
   ordering: stepChannels.float64('the rows in the order emitted', 't'),
 }
@@ -370,7 +372,7 @@ export function opticsAlgorithm(
     name: 'optics',
     config: { minSamples, maxEps: Number.isFinite(maxEps) ? maxEps : null, n },
     schema: channels({
-      metrics: { reachability: { description: 'the reachability of the point just emitted, when it has one' } },
+      metrics: { emittedReachability: { description: opticsChannels.emittedReachability.description } },
       tensors: {
         reachability: { role: 'state', description: opticsChannels.reachability.description, shape: ['n'] },
         ordering: { role: 'state', description: opticsChannels.ordering.description, shape: ['t'] },
@@ -410,7 +412,7 @@ export function opticsAlgorithm(
       // The first point of each component has no reachability: -1 in the tensor, and no value in the series.
       const reached = last === undefined ? -1 : (s.reachability[last] ?? -1)
       return {
-        metrics: reached < 0 ? {} : { reachability: reached },
+        metrics: reached < 0 ? {} : { emittedReachability: reached },
         tensors: {
           reachability: { role: 'state', value: s.reachability, shape: [n] },
           ordering: { role: 'state', value: s.ordering, shape: [s.ordering.length] },
