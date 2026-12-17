@@ -1186,6 +1186,15 @@
       "cases": 5
     },
     {
+      "fixture": "gp/heteroscedastic.json",
+      "source": "oracle/cases/gp/heteroscedastic.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 2
+    },
+    {
       "fixture": "gp/regression.json",
       "source": "oracle/cases/gp/regression.py",
       "reference": {

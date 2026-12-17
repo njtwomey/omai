@@ -61,6 +61,13 @@ export const cases: readonly ObservableCase[] = [
       likelihood: G.svgpLikelihoodConfig({ kind: 'bernoulli' }),
     }),
   ),
+  bayesianCase('heteroscedasticGpAlgorithm', () => G.heteroscedasticGpAlgorithm(regression, { optimise: false }), {
+    failure: failureFixture(() => G.heteroscedasticGpAlgorithm(hugeRegression, { optimise: false })),
+  }),
+  estimatorCase('heteroscedasticGp', () => G.heteroscedasticGp.with({ optimise: false }), regression, {
+    kind: 'bayesian',
+    failure: failureFixture(() => algorithmOf(G.heteroscedasticGp.with({ optimise: false }), hugeRegression)),
+  }),
   estimatorCase('gpRegression', () => G.gpRegression, regression, {
     kind: 'bayesian',
     failure: failureFixture(() => algorithmOf(G.gpRegression, hugeRegression)),

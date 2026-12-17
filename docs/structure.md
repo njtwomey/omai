@@ -6825,6 +6825,10 @@ gradient, so any `optim` minimiser could use it).
 - `conjugate-gradient.ts`: `gpConjugateGradient`, the log marginal likelihood and its gradient without a Cholesky factor (the BBMM scheme
   of GPyTorch): one block conjugate-gradient solve of y and the probes, stochastic Lanczos quadrature for log|K|, a preconditioner
   of `none`, `jacobi` or `pivotedCholesky` rank r (with its own log-determinant correction and the probes drawn with its covariance).
+- `heteroscedastic.ts`: `heteroscedasticGpAlgorithm` and `heteroscedasticGp`, regression with input-dependent noise: a
+  Gaussian-process prior on the log noise variance, fitted by EM (one round per step, `objective`, `change`, the fitted mean
+  and the noise per row); verbs `predict`, `predictWithStd`, `predictNoise`, `predictDistribution`. Checked against scipy's
+  direct optimum of the same objective.
 - `state-space.ts`: `stateSpaceGp`, exact Matérn Gaussian-process regression in linear time for a one-dimensional input: a Kalman
   filter and an RTS smoother over the sorted inputs with the exact transition and noise of each gap (`kernels/state-space.ts`),
   giving the posterior mean and variance at any inputs and the log marginal likelihood, equal to the dense computation to rounding.
