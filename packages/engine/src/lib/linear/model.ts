@@ -101,7 +101,9 @@ export interface LinearModelHyper {
   readonly fitIntercept: boolean
   /**
    * A named solver, or a configuration of `glmSolvers.space` for a model without an L1 part: `{ kind: 'lbfgs' }`,
-   * `{ kind: 'newton' }`, a stochastic `{ kind: 'gradient', optimiser: { kind: 'adam' }, batch: 32 }`, and so on.
+   * `{ kind: 'newton' }`, a stochastic `{ kind: 'gradient', optimiser: { kind: 'adam' }, batch: 32 }`, and so on; or
+   * coordinate descent, `{ kind: 'coordinateDescent' }` (see `solveGlm`). A mode's name alone is that mode, and any
+   * other solver is refused.
    */
   readonly solver: LinearSolver | SpaceValue
   readonly maxIter: number
@@ -260,7 +262,7 @@ export function fitLinear(
       : h.solver === 'auto'
         ? chooseSolver(problem)
         : {
-            solver: typeof h.solver === 'string' ? h.solver : glmSolvers.modeOf(h.solver).name,
+            solver: typeof h.solver === 'string' ? h.solver : String((h.solver as Record<string, unknown>)['kind']),
             reason: 'chosen by the caller',
           }
   const start =
@@ -534,6 +536,10 @@ export function linearModelDefaults(hyper: Partial<LinearModelHyper>): LinearMod
   }
 }
 
+/** Whether a solver configuration names a mode of `glmSolvers`. */
+const inSolverTable = (config: SpaceValue): boolean =>
+  glmSolvers.names.includes(String((config as Record<string, unknown>)['kind']))
+
 /**
  * What writes each step of a GLM solve to a fit's channels, or `undefined` when none of them is switched on, so that the
  * solver is then not watched at all.
@@ -631,9 +637,10 @@ export function linearModel(hyper: Partial<LinearModelHyper> = {}): LinearModelE
           ),
           alpha: real(0, 10, { default: h.alpha, label: 'penalty strength' }),
           fitIntercept: bool({ default: h.fitIntercept }),
-          // A configuration of `glmSolvers` solves smooth problems only, so it comes without an L1 share. 'auto' and the
-          // named solvers are not values of that space: there is no solver knob while one of them is chosen.
-          ...(typeof h.solver === 'string'
+          // A configuration of `glmSolvers` solves smooth problems only, so it comes without an L1 share. 'auto', the
+          // named solvers and coordinate descent are not values of that space: there is no solver knob while one of them
+          // is chosen.
+          ...(typeof h.solver === 'string' || !inSolverTable(h.solver)
             ? { l1Ratio: real(0, 1, { default: h.l1Ratio, label: 'L1 share' }) }
             : { solver: { ...glmSolvers.space, default: glmSolvers.modeOf(h.solver).name } }),
         }),
