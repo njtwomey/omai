@@ -34,7 +34,11 @@ describe('the reason of a run that ends converged above the gradient tolerance',
   it('says that no step lowers the objective, not that the gradient test was met', () => {
     const method = laplaceMethod(sharp)
     const rec = recorder()
-    const run = runAlgorithm(method.make(defaults(method.config) as Config, key(0)), { maxSteps: STEPS, seed: 0, tracer: rec })
+    const run = runAlgorithm(method.make(defaults(method.config) as Config, key(0)), {
+      maxSteps: STEPS,
+      seed: 0,
+      tracer: rec,
+    })
     expect(run.status).toBe('converged')
     const end = rec.run().events.find((e) => e.type === 'end')
     expect(end?.type === 'end' && end.reason).toMatch(/^no step lowers the objective any further/)
