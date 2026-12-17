@@ -23,6 +23,7 @@ import {
   nutsKernel,
   type SamplerStat,
   samplerAlgorithm,
+  type TransitionInfo,
   type WarmupState,
   windowAdaptationAlgorithm,
   windowAdaptationResult,
@@ -55,10 +56,14 @@ import {
   numberFromJson,
   numberToJson,
   type ObservableMethod,
+  onlyWhen,
   type StepContext,
+  type Stepped,
   stateFromJson,
   stateToJson,
+  stepChannel,
   stepChannels,
+  valueTypes,
 } from '../../trace/index.ts'
 import {
   constrainDraws,
@@ -107,11 +112,54 @@ export type NutsPath =
   | 'mcmc/kept'
   | 'mcmc/windowEnd'
   | 'mcmc/site'
+  | 'mcmc/treeStop'
+  | 'mcmc/divergence'
   | 'mcmc/snapshot'
 
+/** Where a transition of one chain diverged. */
+export interface NutsDivergence {
+  readonly chain: number
+  /** True while the chain was still adapting. */
+  readonly warmup: boolean
+  /**
+   * The position the failing integrator step started from, on the unconstrained scale, its coordinates in the site order
+   * of init/columns.
+   */
+  readonly position: readonly number[]
+}
+
+/** What a NUTS run can report: the channels of a kernel method, and why each tree stopped and where one diverged. */
+export interface NutsChannels extends McmcChannels {
+  readonly 'mcmc/treeStop': Stepped<readonly (readonly string[])[]>
+  readonly 'mcmc/divergence': Stepped<readonly NutsDivergence[]>
+}
+
+const NUTS_DECLARED = {
+  ...MCMC_DECLARED,
+  'mcmc/divergence': { payload: { chain: 'number', warmup: 'boolean', position: 'number[]' } },
+}
+
 /** The channels of a NUTS run: those of a kernel method, its Hamiltonian statistics written by every run. */
-const nutsChannels: ChannelTable<McmcChannels> = {
+const nutsChannels: ChannelTable<NutsChannels> = {
   ...mcmcChannels,
+  'mcmc/treeStop': onlyWhen(
+    'the NUTS algorithm, which builds trees',
+    stepChannel(
+      "why each chain's tree stopped: it turned back ('turn'), diverged ('divergence') or reached the depth limit ('depth')",
+      valueTypes.list(valueTypes.text()),
+    ),
+  ),
+  'mcmc/divergence': onlyWhen(
+    'a transition of the NUTS algorithm diverged',
+    stepChannel(
+      'a transition diverged: the chain, whether it was adapting, and where on the unconstrained scale',
+      valueTypes.record({
+        chain: valueTypes.integer(),
+        warmup: valueTypes.flag(),
+        position: valueTypes.list(valueTypes.real()),
+      }),
+    ),
+  ),
   'mcmc/stepSize': stepChannels.float64('the step size each chain used', 'chains'),
   'mcmc/divergent': stepChannels.int32('1 for each chain whose transition diverged', 'chains'),
   'mcmc/treeDepth': stepChannels.int32('the NUTS tree depth of each chain', 'chains'),
@@ -120,7 +168,7 @@ const nutsChannels: ChannelTable<McmcChannels> = {
 }
 
 /** The type of the NUTS method: its state, knobs, tape paths and analysis, and the channels of a run. */
-export type NutsMethod = ObservableMethod<InferenceMethod<NutsRunState, Config, NutsPath, ModelAnalysis>, McmcChannels>
+export type NutsMethod = ObservableMethod<InferenceMethod<NutsRunState, Config, NutsPath, ModelAnalysis>, NutsChannels>
 
 /** The columns of one kept draw before the position: the statistics `samplerAlgorithm` reports, in this order. */
 const STATS: readonly SamplerStat[] = [
@@ -386,7 +434,7 @@ export function nutsMethod(model: MethodModel, options: { readonly name?: string
     )
   })
   const ensure = guard(options.name ?? 'nuts', model, check)
-  const method = defineInferenceMethod<NutsRunState, Config, McmcChannels, NutsPath, ModelAnalysis>(
+  const method = defineInferenceMethod<NutsRunState, Config, NutsChannels, NutsPath, ModelAnalysis>(
     {
       name: options.name ?? 'nuts',
       family: 'mcmc',
@@ -405,7 +453,7 @@ export function nutsMethod(model: MethodModel, options: { readonly name?: string
       },
       contract: (config): Contract<NutsRunState, NutsPath> =>
         defineContract({
-          ...channelSources(nutsChannels, MCMC_DECLARED),
+          ...channelSources(nutsChannels, NUTS_DECLARED),
           'mcmc/snapshot': derived<NutsRunState>({
             cost: 'dear',
             description: 'the posterior so far as JSON: means, sds, R-hat and ESS, divergences, step sizes',
@@ -498,6 +546,18 @@ export function nutsMethod(model: MethodModel, options: { readonly name?: string
               chains.flatMap((ch) => Array.from((ch.warm?.chain ?? ch.chain)?.position ?? [])),
             )
         }
+        /** Why each chain's tree stopped, and where those that diverged did. HMC builds no tree and says neither. */
+        const logTrees = (
+          ctx: StepContext<NutsPath>,
+          infos: readonly (TransitionInfo | undefined)[],
+          warmup: boolean,
+        ): void => {
+          const stops = infos.flatMap((info) => (info?.stop === undefined ? [] : [info.stop]))
+          if (stops.length === infos.length) ctx.log('mcmc/treeStop', stops)
+          for (const [chain, info] of infos.entries())
+            if (info?.divergedAt !== undefined)
+              ctx.emit('mcmc/divergence', { chain, warmup, position: [...info.divergedAt] })
+        }
         const startOf = (start: Float64Array, key: Key): NutsChainState => {
           if (c.numWarmup > 0) {
             const warm = adaptFor(start).init(key)
@@ -550,9 +610,11 @@ export function nutsMethod(model: MethodModel, options: { readonly name?: string
             }
             if (s.stage === 'warmup') {
               const i = s.iteration
+              const infos: (TransitionInfo | undefined)[] = []
               const chains = s.chains.map((ch, ci): NutsChainState => {
                 const warm = shared.step(ch.warm as WarmupState<HMCState>, inner(ctx, i, foldIn(ctx.key, ci)))
                 const info = warm.info
+                infos.push(info)
                 if (warm.windowEnded)
                   ctx.emit('mcmc/windowEnd', {
                     chain: ci,
@@ -565,6 +627,7 @@ export function nutsMethod(model: MethodModel, options: { readonly name?: string
                   last: info === undefined ? ch.last : Float64Array.from(statsOf(warm.chain.logDensity, info)),
                 }
               })
+              logTrees(ctx, infos, true)
               if (i + 1 < c.numWarmup) {
                 logTape(ctx, 1, chains)
                 return { ...s, chains, iteration: i + 1 }
@@ -580,12 +643,14 @@ export function nutsMethod(model: MethodModel, options: { readonly name?: string
             if (s.stage === 'sample') {
               const j = s.iteration
               const keep = (j + 1) % c.thin === 0
+              const infos: TransitionInfo[] = []
               const chains = s.chains.map((ch, ci): NutsChainState => {
                 const chain = ch.chain as HMCState
                 const sampler = samplerAlgorithm(kernelOf(ci, ch.tuned as HamiltonianParameters), chain.position)
                 const next = sampler.step({ state: chain }, inner(ctx, j, foldIn(ctx.key, ci)))
                 const info = next.info
                 if (info === undefined) throw new OmaiError('value', 'nuts: a transition reported nothing')
+                infos.push(info)
                 const stats = statsOf(next.state.logDensity, info)
                 return {
                   ...ch,
@@ -596,6 +661,7 @@ export function nutsMethod(model: MethodModel, options: { readonly name?: string
                 }
               })
               const full = (chains[0]?.kept.length ?? 0) >= c.numDraws
+              logTrees(ctx, infos, false)
               logTape(ctx, 2, chains)
               return { ...s, chains, iteration: j + 1, stage: full ? (enumerated ? 'discrete' : 'done') : 'sample' }
             }

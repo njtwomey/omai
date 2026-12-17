@@ -6,8 +6,8 @@ import { expectCancelAndContinue, expectResumeEqual, expectSnapshotCadence } fro
 import { DISCRETE, MODELS, Y4 } from '../../../testing/probprog.ts'
 import { normal } from '../../dists/index.ts'
 import { key } from '../../random/index.ts'
-import { add, type Tensor, tensor, toArray } from '../../tensor/index.ts'
-import { Log, session } from '../../trace/index.ts'
+import { add, exp, mul, type Tensor, tensor, toArray, toFlat, zeros } from '../../tensor/index.ts'
+import { Log, messages, metricSeries, session } from '../../trace/index.ts'
 import { analyse } from '../analysis.ts'
 import * as d from '../model/dists/index.ts'
 import { analyseSpec, defineModel, toProgram } from '../model/index.ts'
@@ -274,5 +274,44 @@ describe('the tape of nutsMethod', () => {
     })
     const names = s.run().events.map((e) => ('name' in e ? e.name : 'kind' in e ? e.kind : ''))
     expect(names.filter((n) => ['init/columns', 'mcmc/numSteps', 'mcmc/accepted'].includes(n as string))).toEqual([])
+  })
+})
+
+describe('nutsMethod on a funnel', () => {
+  // Neal's funnel: the scale of x is exp(v / 2), so its neck, at low v, is too narrow for a step size tuned elsewhere.
+  const funnel = (): void => {
+    const v = sample('v', normal(0, 3)) as Tensor
+    sample('x', normal(zeros([4]), exp(mul(v, 0.5))))
+  }
+
+  it('marks the points where its trajectories diverged, in the neck, and why each tree stopped', () => {
+    const m = nutsMethod(funnel)
+    const config = { numChains: 2, numWarmup: 200, numDraws: 200 }
+    const s = session(m, { config, steps: 1000, mode: 'eager', seed: 0, logs: 'all' })
+    const run = s.run()
+    const bad = messages(run, 'mcmc/divergence').map(
+      (e) => e.payload as { chain: number; warmup: boolean; position: number[] },
+    )
+    const drawn = bad.filter((d) => !d.warmup)
+    expect(drawn.length).toBeGreaterThan(0)
+    expect(drawn.length).toBe(metricSeries(run, 'mcmc/divergences').values.at(-1))
+    // The position holds v and then the four coordinates of x.
+    expect(bad.every((d) => d.position.length === 5)).toBe(true)
+    const draws = [...toFlat(m.posterior?.(s.state, s.config).draws?.['v'] as Tensor)]
+    const mean = (xs: readonly number[]): number => xs.reduce((a, v) => a + v, 0) / xs.length
+    expect(mean(drawn.map((d) => d.position[0] as number))).toBeLessThan(mean(draws) - 1.5)
+    const stops = messages(run, 'mcmc/treeStop').map((e) => e.payload as string[])
+    expect(stops).toHaveLength(config.numWarmup + config.numDraws)
+    expect(stops.every((c) => c.length === 2 && c.every((x) => ['turn', 'divergence', 'depth'].includes(x)))).toBe(true)
+    // Every divergence is a chain whose tree stopped for that reason.
+    expect(stops.flat().filter((x) => x === 'divergence')).toHaveLength(bad.length)
+  })
+
+  it('records neither under the default logs, and no tree for HMC', () => {
+    const quiet = session(nutsMethod(funnel), { config: small, steps: 200, mode: 'eager', seed: 0 }).run()
+    expect([messages(quiet, 'mcmc/divergence'), messages(quiet, 'mcmc/treeStop')]).toEqual([[], []])
+    const config = { ...small, algorithm: 'hmc' }
+    const hmc = session(nutsMethod(funnel), { config, steps: 200, mode: 'eager', seed: 0, logs: 'all' }).run()
+    expect(messages(hmc, 'mcmc/treeStop')).toEqual([])
   })
 })

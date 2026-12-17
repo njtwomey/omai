@@ -2880,7 +2880,8 @@ gradients, infinite step sizes) end in rejections or divergences, never hangs.
   velocity Verlet, McLachlan, Yoshida and Omelyan, `leapfrog`, `integratorState`, `hamiltonian`,
   `hamiltonianTrajectory`); `hmc.ts` (`hmcKernel`, with `recordTrajectory` an `HMCTrajectory` of positions, momenta and energies in each
   transition's info, `hmcAdaptation`, `hmc`); `nuts.ts` (multinomial NUTS with biased
-  progressive sampling, the U-turn checks across subtrees, divergences, `nutsKernel`, `nutsAdaptation`, `nuts`);
+  progressive sampling, the U-turn checks across subtrees, divergences, why a tree stopped and where it diverged,
+  `nutsKernel`, `nutsAdaptation`, `nuts`);
   `adaptation.ts` (dual averaging, `findReasonableStepSize`, Welford mass-matrix adaptation, diagonal or dense,
   `windowSchedule`, `windowAdaptation`, and as Algorithms `findReasonableStepSizeAlgorithm` and
   `windowAdaptationAlgorithm`, one try or one warm-up transition per step, read with `windowAdaptationResult`; its
@@ -4336,7 +4337,8 @@ every slice. The library reads no clock: a time budget needs a `clock` injected 
 end, never what a run computes.
 `model-input.ts` takes a bound spec or a program closed over its data (`programOf`, `analysisOf`).
 - One method per engine, each made from a spec or a program: `nutsMethod` (one iteration of every chain per step, warm-up
-  by `windowAdaptationAlgorithm`, enumerated discrete sites recovered), `sviMethod`, `gibbsMethod`, `laplaceMethod` (the
+  by `windowAdaptationAlgorithm`, enumerated discrete sites recovered; on request, why each chain's tree stopped
+  (`mcmc/treeStop`) and where a trajectory diverged (`mcmc/divergence`)), `sviMethod`, `gibbsMethod`, `laplaceMethod` (the
   optimiser's iterations, then one step for the Hessian), `emMethod`, `importanceMethod` (batches), `temperedSmcMethod`,
   `particleFilterMethod`, `abcSmcMethod` (`smc-methods.ts`, `abc-methods.ts`), and the one-step exact ones in
   `exact-methods.ts` and `abc-methods.ts` (`conjugateMethod`, `gaussianMethod`, `enumerationMethod`, `chainMethod`,

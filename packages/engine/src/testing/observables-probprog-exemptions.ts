@@ -26,7 +26,7 @@ export const exemptions: ObservableExemptions = {
     ['sgldMethod', 1, 0, 11, 1],
     ['sghmcMethod', 1, 0, 11, 1],
     ['mclmcMethod', 1, 0, 11, 1],
-    ['nutsMethod', 1, 0, 11, 1],
+    ['nutsMethod', 1, 0, 11, 2],
     ['cheesMethod', 1, 0, 12, 1],
     ['aiesMethod', 1, 0, 11, 1],
     ['ensembleSliceMethod', 1, 0, 12, 1],
