@@ -274,7 +274,7 @@ export function umapAlgorithm(
       }
       return { y, nextSample, nextNegative }
     },
-    done: (s, t) => divergedIfNotFinite(...s.y.flat()) ?? (t >= nEpochs ? 'completed' : undefined),
+    done: (s, t) => divergedIfNotFinite(s.y) ?? (t >= nEpochs ? 'completed' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the embedding left the finite numbers' : `all ${nEpochs} epochs done`,
     observe: (s) => ({

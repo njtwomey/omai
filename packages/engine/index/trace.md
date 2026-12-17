@@ -20,11 +20,11 @@ Recording what algorithms do and running them as sessions: the `Algorithm` contr
 - function `defineContract`: Declare a contract so its paths keep literal types. `src/lib/trace/contract.ts:183` `omai-engine/trace`
 - function `defineMethod`: Declare how to build a run from its configuration and contract. `src/lib/trace/session.ts:118` `omai-engine/trace`
 - function `diffRuns`: Compare two runs: configuration differences, seeds, versions, statuses and final metrics. `src/lib/trace/query.ts:327` `omai-engine/trace`
-- function `divergedIfNotFinite`: The done verdict for a non-finite loss or iterate: diverged, else continue. `src/lib/trace/algorithm.ts:138` `omai-engine/trace`
+- function `divergedIfNotFinite`: The done verdict for a non-finite loss or iterate: diverged, else continue. `src/lib/trace/algorithm.ts:139` `omai-engine/trace`
 - function `episodes`: The episodes of a trace. `src/lib/trace/query.ts:241` `omai-engine/trace`
 - function `exportRun`: Serialise a run to JSON text for files, workers or the network. `src/lib/trace/replay.ts:22` `omai-engine/trace`
 - function `frame`: A frame source. `src/lib/trace/contract.ts:273` `omai-engine/trace`
-- function `iterate`: Step an algorithm lazily, yielding every state. `src/lib/trace/algorithm.ts:496` `omai-engine/trace`
+- function `iterate`: Step an algorithm lazily, yielding every state. `src/lib/trace/algorithm.ts:504` `omai-engine/trace`
 - function `mergeRuns`: Concatenate runs (for example several seeds of one experiment) into one trace. `src/lib/trace/replay.ts:87` `omai-engine/trace`
 - function `messages`: The messages of a trace, optionally of one kind. `src/lib/trace/query.ts:169` `omai-engine/trace`
 - function `metricSeries`: The values of one metric over steps, for plotting. `src/lib/trace/query.ts:59` `omai-engine/trace`
@@ -35,8 +35,8 @@ Recording what algorithms do and running them as sessions: the `Algorithm` contr
 - function `recorder`: A tracer that keeps events in memory to replay or plot. `src/lib/trace/tracer.ts:72` `omai-engine/trace`
 - function `replay`: Feed a recorded run's events, in order, to handlers. `src/lib/trace/replay.ts:68` `omai-engine/trace`
 - function `resume`: Continue a run exactly from a stored checkpoint. `src/lib/trace/checkpoint.ts:58` `omai-engine/trace`
-- function `runAlgorithm`: Run an Algorithm and record a traced run. `src/lib/trace/algorithm.ts:435` `omai-engine/trace`
-- function `runFor`: Advance an algorithm by one budgeted slice. `src/lib/trace/algorithm.ts:593` `omai-engine/trace`
+- function `runAlgorithm`: Run an Algorithm and record a traced run. `src/lib/trace/algorithm.ts:443` `omai-engine/trace`
+- function `runFor`: Advance an algorithm by one budgeted slice. `src/lib/trace/algorithm.ts:601` `omai-engine/trace`
 - function `seek`: Reconstruct the state of a recorded run at any step. `src/lib/trace/checkpoint.ts:94` `omai-engine/trace`
 - function `session`: Open a session on a method to step, seek and fork. `src/lib/trace/session.ts:291` `omai-engine/trace`
 - function `tensorSeries`: The recorded values of one tensor channel over steps. `src/lib/trace/query.ts:150` `omai-engine/trace`

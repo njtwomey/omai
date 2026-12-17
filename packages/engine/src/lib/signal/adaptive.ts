@@ -136,7 +136,7 @@ export function adaptiveFilterAlgorithm(
       return { w, p, k: k + 1, y, e }
     },
     // Judged at the end of the record: stopping a filter that has blown up would change the outputs it returns.
-    done: (st) => (st.k >= count ? (divergedIfNotFinite(st.e[st.k - 1] ?? 0, ...st.w) ?? 'converged') : undefined),
+    done: (st) => (st.k >= count ? (divergedIfNotFinite(st.e[st.k - 1] ?? 0, st.w) ?? 'converged') : undefined),
     reason: (_st, _t, status) =>
       status === 'diverged' ? 'the weights or the last error are not finite' : `all ${count} samples filtered`,
     observe: (st) => ({

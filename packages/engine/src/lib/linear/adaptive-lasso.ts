@@ -6,7 +6,7 @@
  * penalty factors of {@link penaltyFactorsOf}, and the adaptive lasso's whole path comes from the least angle algorithm.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { maxOf, OmaiError } from '../base/index.ts'
 import { type LearnData, observableEstimator, type RegressorAnswers, takeColumns } from '../learn/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { toFlat, zeros } from '../tensor/index.ts'
@@ -158,7 +158,7 @@ export function adaptiveLasso(
             penaltyFactor: Array.from(weights),
           }).fit(data)
           const finite = Array.from(weights).filter(Number.isFinite)
-          const cap = finite.length > 0 ? Math.max(...finite) : 1
+          const cap = finite.length > 0 ? maxOf(finite) : 1
           return {
             coef: fit.params.coef,
             intercept: fit.params.intercept,

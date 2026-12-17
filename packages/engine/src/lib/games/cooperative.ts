@@ -468,7 +468,7 @@ export function sampledShapleyAlgorithm(
     },
     // Only the newest contribution of each player is looked at: the earlier ones were on an earlier step.
     done: (s) =>
-      divergedIfNotFinite(...s.draws.map((d) => d[d.length - 1] ?? 0)) ?? (s.t >= samples ? 'converged' : undefined),
+      divergedIfNotFinite(s.draws.map((d) => d[d.length - 1] ?? 0)) ?? (s.t >= samples ? 'converged' : undefined),
     reason: (_s, _t, status) => {
       if (status === 'diverged') return 'the value of a coalition is not finite'
       return status === 'converged' ? `all ${samples} orders are sampled` : undefined

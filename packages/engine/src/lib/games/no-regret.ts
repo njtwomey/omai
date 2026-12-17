@@ -71,7 +71,7 @@ function schemaFor(game: NormalFormGame): TraceSchema {
 function endsOf(game: NormalFormGame): Pick<Algorithm<NoRegretState>, 'done' | 'reason'> {
   const broken = divergedIfNotFinite(...game.payoffs)
   return {
-    done: (s) => broken ?? divergedIfNotFinite(...s.regrets),
+    done: (s) => broken ?? divergedIfNotFinite(s.regrets),
     reason: (_s, _t, status) => (status === 'diverged' ? 'a payoff or a regret is not finite' : undefined),
   }
 }

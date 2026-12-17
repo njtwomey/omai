@@ -420,7 +420,7 @@ export function projectedReplicatorDynamicsAlgorithm(
   return {
     name: 'projected-replicator-dynamics',
     config: { dt, gamma },
-    done: (s) => broken ?? divergedIfNotFinite(...s.strategies),
+    done: (s) => broken ?? divergedIfNotFinite(s.strategies),
     reason: (_s, _t, status) => (status === 'diverged' ? 'a payoff or a strategy is not finite' : undefined),
     schema: channels({
       metrics: { nashConv: { description: 'NashConv of the average strategies', direction: 'lower' } },
