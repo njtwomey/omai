@@ -22,7 +22,15 @@ import {
   type TensorLike,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+} from '../trace/index.ts'
 import {
   assemble,
   block,
@@ -203,6 +211,26 @@ export interface GillespieState {
   readonly finished: boolean
 }
 
+/** What {@link ctmcAlgorithm} writes. */
+export interface CtmcChannels {
+  readonly t: RealSteps
+  readonly state: RealSteps
+}
+
+/**
+ * The channels of {@link ctmcAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ctmcChannels } from 'omai-engine/stochastic'
+ * Object.keys(ctmcChannels) // => ['t', 'state']
+ * ```
+ */
+export const ctmcChannels: ChannelTable<CtmcChannels> = {
+  t: stepChannels.real('the time of the last jump'),
+  state: stepChannels.real('the current state'),
+}
+
 /**
  * Gillespie's algorithm for a continuous-time chain as a traced {@link Algorithm}: each step waits an exponential
  * holding time with rate q_x and jumps by the embedded chain, until the horizon or an absorbing state.
@@ -219,7 +247,11 @@ export interface GillespieState {
  * ctmcAlgorithm([[-1, 1], [1, -1]], 0, 5).name // => 'gillespie'
  * ```
  */
-export function ctmcAlgorithm(q: TensorLike, x0: number, horizon: number): Algorithm<GillespieState> {
+export function ctmcAlgorithm(
+  q: TensorLike,
+  x0: number,
+  horizon: number,
+): Algorithm<GillespieState, keyof CtmcChannels> {
   const { rows, rates } = jumpRows(q, 'ctmcAlgorithm')
   if (!(Number.isInteger(x0) && x0 >= 0 && x0 < rows.length)) throw new OmaiError('value', 'ctmc: bad x0')
   if (!(horizon > 0)) throw new OmaiError('value', 'ctmc: the horizon must be positive')
@@ -227,7 +259,10 @@ export function ctmcAlgorithm(q: TensorLike, x0: number, horizon: number): Algor
     name: 'gillespie',
     config: { states: rows.length, horizon },
     schema: channels({
-      metrics: { t: { description: 'the time of the last jump' }, state: { description: 'the current state' } },
+      metrics: {
+        t: { description: ctmcChannels.t.description },
+        state: { description: ctmcChannels.state.description },
+      },
     }),
     init: () => ({ t: 0, x: x0, jumps: { item: { t: 0, x: x0 }, previous: undefined }, finished: false }),
     step: (s, ctx) => {
@@ -240,7 +275,7 @@ export function ctmcAlgorithm(q: TensorLike, x0: number, horizon: number): Algor
     },
     done: (s) => (s.finished ? 'completed' : undefined),
     reason: (s) => ((rates[s.x] ?? 0) <= 0 ? 'the chain reached an absorbing state' : 'the horizon was reached'),
-    observe: (s) => ({ metrics: { t: s.t, state: s.x } }),
+    observe: (s): ObservationOf<CtmcChannels> => ({ metrics: { t: s.t, state: s.x } }),
   }
 }
 

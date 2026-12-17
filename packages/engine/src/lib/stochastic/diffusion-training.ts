@@ -23,15 +23,18 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   divergedIfNotFinite,
   Log,
   type LogSpec,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   withContract,
 } from '../trace/index.ts'
 import {
@@ -167,6 +170,28 @@ export interface DiffusionTrainerOptions {
   readonly weighting?: DiffusionWeighting
   /** Draw noise levels log-normally as EDM does (for a schedule whose time is sigma). */
   readonly logNormal?: boolean
+}
+
+/** What {@link diffusionTrainer} writes. */
+export interface DiffusionTrainerChannels {
+  readonly 'diffusion/loss': RealSteps
+  readonly 'diffusion/gradNorm': RealSteps
+  readonly 'diffusion/noiseLevel': RealSteps
+}
+
+/**
+ * The channels of {@link diffusionTrainer}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { diffusionTrainerChannels } from 'omai-engine/stochastic'
+ * Object.keys(diffusionTrainerChannels).length // => 3
+ * ```
+ */
+export const diffusionTrainerChannels: ChannelTable<DiffusionTrainerChannels> = {
+  'diffusion/loss': stepChannels.real(diffusionTrainContract['diffusion/loss'].description, 'lower'),
+  'diffusion/gradNorm': stepChannels.real(diffusionTrainContract['diffusion/gradNorm'].description, 'lower'),
+  'diffusion/noiseLevel': stepChannels.real(diffusionTrainContract['diffusion/noiseLevel'].description),
 }
 
 /**

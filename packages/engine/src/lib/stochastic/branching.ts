@@ -30,7 +30,15 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+} from '../trace/index.ts'
 import { checkProbabilities, positiveInteger, primalNumbers, traceOf } from './_shared.ts'
 import { type History, historyArray, type TraceOptions } from './paths.ts'
 
@@ -223,6 +231,26 @@ export interface GaltonWatsonState {
   readonly exploded: boolean
 }
 
+/** What {@link galtonWatsonAlgorithm} writes. */
+export interface GaltonWatsonChannels {
+  readonly mean: RealSteps
+  readonly extinct: RealSteps
+}
+
+/**
+ * The channels of {@link galtonWatsonAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { galtonWatsonChannels } from 'omai-engine/stochastic'
+ * Object.keys(galtonWatsonChannels) // => ['mean', 'extinct']
+ * ```
+ */
+export const galtonWatsonChannels: ChannelTable<GaltonWatsonChannels> = {
+  mean: stepChannels.real('mean population over paths'),
+  extinct: stepChannels.real('fraction of paths extinct'),
+}
+
 /**
  * A Galton-Watson branching process as a traced {@link Algorithm}: each generation every individual has an independent
  * number of children drawn from the offspring law (all at once, as multinomial counts), for many paths.
@@ -242,7 +270,7 @@ export interface GaltonWatsonState {
 export function galtonWatsonAlgorithm(
   pmf: OffspringPmf,
   options: { readonly z0?: number; readonly paths?: number; readonly maxPopulation?: number } = {},
-): Algorithm<GaltonWatsonState> {
+): Algorithm<GaltonWatsonState, keyof GaltonWatsonChannels> {
   const { data } = pmfOf(pmf, 'galtonWatson')
   const z0 = options.z0 ?? 1
   if (!(Number.isInteger(z0) && z0 >= 0)) throw new OmaiError('value', 'galtonWatson: z0 must be an integer >= 0')
@@ -253,8 +281,8 @@ export function galtonWatsonAlgorithm(
     config: { z0, paths, maxPopulation: cap },
     schema: channels({
       metrics: {
-        mean: { description: 'mean population over paths' },
-        extinct: { description: 'fraction of paths extinct' },
+        mean: { description: galtonWatsonChannels.mean.description },
+        extinct: { description: galtonWatsonChannels.extinct.description },
       },
     }),
     init: () => ({ generation: 0, sizes: [new Float64Array(paths).fill(z0)], exploded: false }),
@@ -271,7 +299,7 @@ export function galtonWatsonAlgorithm(
       })
       return { generation: s.generation + 1, sizes: [...s.sizes, next], exploded }
     },
-    observe: (s) => {
+    observe: (s): ObservationOf<GaltonWatsonChannels> => {
       const last = s.sizes[s.sizes.length - 1] ?? new Float64Array(0)
       return {
         metrics: {
@@ -458,6 +486,26 @@ export interface BirthDeathState {
   readonly finished: boolean
 }
 
+/** What {@link birthDeathAlgorithm} writes. */
+export interface BirthDeathChannels {
+  readonly t: RealSteps
+  readonly n: RealSteps
+}
+
+/**
+ * The channels of {@link birthDeathAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { birthDeathChannels } from 'omai-engine/stochastic'
+ * Object.keys(birthDeathChannels) // => ['t', 'n']
+ * ```
+ */
+export const birthDeathChannels: ChannelTable<BirthDeathChannels> = {
+  t: stepChannels.real('time'),
+  n: stepChannels.real('population'),
+}
+
 /**
  * A birth-death process on {0, 1, 2, ...} as a traced {@link Algorithm} (Gillespie): from population n wait an
  * exponential time with rate lambda_n + mu_n, then a birth with probability lambda_n / (lambda_n + mu_n), else a death,
@@ -475,13 +523,22 @@ export interface BirthDeathState {
  * birthDeathAlgorithm({ birth: (n) => n, death: (n) => n }, 5, 1).name // => 'birth-death'
  * ```
  */
-export function birthDeathAlgorithm(rates: BirthDeathRates, n0: number, horizon: number): Algorithm<BirthDeathState> {
+export function birthDeathAlgorithm(
+  rates: BirthDeathRates,
+  n0: number,
+  horizon: number,
+): Algorithm<BirthDeathState, keyof BirthDeathChannels> {
   if (!(Number.isInteger(n0) && n0 >= 0)) throw new OmaiError('value', 'birthDeath: n0 must be an integer >= 0')
   if (!(horizon > 0)) throw new OmaiError('value', 'birthDeath: the horizon must be positive')
   return {
     name: 'birth-death',
     config: { n0, horizon },
-    schema: channels({ metrics: { t: { description: 'time' }, n: { description: 'population' } } }),
+    schema: channels({
+      metrics: {
+        t: { description: birthDeathChannels.t.description },
+        n: { description: birthDeathChannels.n.description },
+      },
+    }),
     init: () => ({ t: 0, n: n0, events: { item: { t: 0, n: n0 }, previous: undefined }, finished: false }),
     step: (s, ctx) => {
       const up = rates.birth(s.n)
@@ -497,7 +554,7 @@ export function birthDeathAlgorithm(rates: BirthDeathRates, n0: number, horizon:
     },
     done: (s) => (s.finished ? 'completed' : undefined),
     reason: () => 'the horizon was reached, or no further event can happen',
-    observe: (s) => ({ metrics: { t: s.t, n: s.n } }),
+    observe: (s): ObservationOf<BirthDeathChannels> => ({ metrics: { t: s.t, n: s.n } }),
   }
 }
 

@@ -41,14 +41,18 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
   Log,
   type LogSpec,
+  type RealSteps,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor as tensorSource,
   withContract,
 } from '../trace/index.ts'
@@ -364,6 +368,32 @@ export interface UnmaskSamplerOptions {
   /** The id of masked positions as the model sees them (default -1). */
   readonly maskId?: number
   readonly name?: string
+}
+
+/** What {@link unmaskSampler} writes. */
+export interface UnmaskSamplerChannels {
+  readonly 'unmask/masked': RealSteps
+  readonly 'unmask/time': RealSteps
+  readonly 'unmask/step': RealSteps
+  readonly 'unmask/tokens': TensorSteps<'int32'>
+  readonly 'unmask/revealedAt': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link unmaskSampler}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { unmaskSamplerChannels } from 'omai-engine/stochastic'
+ * Object.keys(unmaskSamplerChannels).length // => 5
+ * ```
+ */
+export const unmaskSamplerChannels: ChannelTable<UnmaskSamplerChannels> = {
+  'unmask/masked': stepChannels.real(unmaskContract['unmask/masked'].description, 'lower'),
+  'unmask/time': stepChannels.real(unmaskContract['unmask/time'].description, 'lower'),
+  'unmask/step': stepChannels.real(unmaskContract['unmask/step'].description),
+  'unmask/tokens': stepChannels.int32(unmaskContract['unmask/tokens'].description, 'positions'),
+  'unmask/revealedAt': stepChannels.int32(unmaskContract['unmask/revealedAt'].description, 'positions'),
 }
 
 /**

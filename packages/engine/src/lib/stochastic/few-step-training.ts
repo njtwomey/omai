@@ -30,16 +30,20 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
   divergedIfNotFinite,
   Log,
   type LogSpec,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
   withContract,
 } from '../trace/index.ts'
 import { sampleColumn } from './_columns.ts'
@@ -220,6 +224,26 @@ export interface ConsistencyTrainerOptions {
   readonly ema?: number
 }
 
+/** What {@link consistencyTrainer} writes. */
+export interface ConsistencyTrainerChannels {
+  readonly 'consistency/loss': RealSteps
+  readonly 'consistency/gradNorm': RealSteps
+}
+
+/**
+ * The channels of {@link consistencyTrainer}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { consistencyTrainerChannels } from 'omai-engine/stochastic'
+ * Object.keys(consistencyTrainerChannels) // => ['consistency/loss', 'consistency/gradNorm']
+ * ```
+ */
+export const consistencyTrainerChannels: ChannelTable<ConsistencyTrainerChannels> = {
+  'consistency/loss': stepChannels.real(consistencyTrainContract['consistency/loss'].description, 'lower'),
+  'consistency/gradNorm': stepChannels.real(consistencyTrainContract['consistency/gradNorm'].description, 'lower'),
+}
+
 /**
  * Consistency distillation (with a teacher) or consistency training (without) as an {@link Algorithm}: each step draws a
  * minibatch and takes an optimiser step on {@link consistencyDistillationLoss} or {@link consistencyTrainingLoss}, then moves the
@@ -360,6 +384,28 @@ export interface ProgressiveOptions {
 /** The grid of a round's teacher (round 0: the grid itself): every 2^round-th level. */
 const gridAt = (grid: readonly number[], round: number): readonly number[] =>
   grid.filter((_, i) => i % 2 ** round === 0)
+
+/** What {@link progressiveDistillation} writes. */
+export interface ProgressiveDistillationChannels {
+  readonly 'distill/loss': RealSteps
+  readonly 'distill/gradNorm': RealSteps
+  readonly 'distill/round': CountSteps
+}
+
+/**
+ * The channels of {@link progressiveDistillation}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { progressiveDistillationChannels } from 'omai-engine/stochastic'
+ * Object.keys(progressiveDistillationChannels) // => ['distill/loss', 'distill/gradNorm', 'distill/round']
+ * ```
+ */
+export const progressiveDistillationChannels: ChannelTable<ProgressiveDistillationChannels> = {
+  'distill/loss': stepChannels.real(progressiveTrainContract['distill/loss'].description, 'lower'),
+  'distill/gradNorm': stepChannels.real(progressiveTrainContract['distill/gradNorm'].description, 'lower'),
+  'distill/round': stepChannels.integer(progressiveTrainContract['distill/round'].description),
+}
 
 /**
  * Progressive distillation (Salimans and Ho, 2022) as an {@link Algorithm}: in each round a student learns to do in one DDIM

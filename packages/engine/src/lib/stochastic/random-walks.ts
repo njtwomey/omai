@@ -26,7 +26,16 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+} from '../trace/index.ts'
 import { positiveInteger, primalNumbers, traceOf, vector } from './_shared.ts'
 import { simulateChain } from './markov-chains.ts'
 import { type History, historyArray, type Paths, simulatePaths, type TraceOptions } from './paths.ts'
@@ -310,6 +319,26 @@ export interface SelfAvoidingState {
   readonly walks: readonly GrowingWalk[]
 }
 
+/** What {@link selfAvoidingWalkAlgorithm} writes. */
+export interface SelfAvoidingWalkChannels {
+  readonly alive: CountSteps
+  readonly weight: RealSteps
+}
+
+/**
+ * The channels of {@link selfAvoidingWalkAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { selfAvoidingWalkChannels } from 'omai-engine/stochastic'
+ * Object.keys(selfAvoidingWalkChannels) // => ['alive', 'weight']
+ * ```
+ */
+export const selfAvoidingWalkChannels: ChannelTable<SelfAvoidingWalkChannels> = {
+  alive: stepChannels.integer('walks not yet trapped'),
+  weight: stepChannels.real('mean Rosenbluth weight (estimates the number of walks)'),
+}
+
 /**
  * Rosenbluth growth of many self-avoiding walks as a traced {@link Algorithm}: each step extends every untrapped walk to
  * a uniformly chosen unvisited neighbour and multiplies its weight by the number of choices.
@@ -325,7 +354,10 @@ export interface SelfAvoidingState {
  * selfAvoidingWalkAlgorithm(2, 10).name // => 'rosenbluth'
  * ```
  */
-export function selfAvoidingWalkAlgorithm(dim: number, walks: number): Algorithm<SelfAvoidingState> {
+export function selfAvoidingWalkAlgorithm(
+  dim: number,
+  walks: number,
+): Algorithm<SelfAvoidingState, keyof SelfAvoidingWalkChannels> {
   positiveInteger(dim, 'dim', 'selfAvoidingWalkAlgorithm')
   positiveInteger(walks, 'walks', 'selfAvoidingWalkAlgorithm')
   const origin = new Array<number>(dim).fill(0)
@@ -334,8 +366,8 @@ export function selfAvoidingWalkAlgorithm(dim: number, walks: number): Algorithm
     config: { dim, walks },
     schema: channels({
       metrics: {
-        alive: { description: 'walks not yet trapped' },
-        weight: { description: 'mean Rosenbluth weight (estimates the number of walks)' },
+        alive: { description: selfAvoidingWalkChannels.alive.description },
+        weight: { description: selfAvoidingWalkChannels.weight.description },
       },
     }),
     init: () => ({
@@ -366,7 +398,7 @@ export function selfAvoidingWalkAlgorithm(dim: number, walks: number): Algorithm
         }),
       }
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<SelfAvoidingWalkChannels> => ({
       metrics: {
         alive: s.walks.filter((w) => !w.trapped).length,
         weight: s.walks.reduce((a, w) => a + (w.trapped ? 0 : w.weight), 0) / walks,
@@ -530,6 +562,26 @@ export interface RuinState {
   readonly rounds: Int32Array
 }
 
+/** What {@link gamblersRuinAlgorithm} writes. */
+export interface GamblersRuinChannels {
+  readonly playing: CountSteps
+  readonly ruined: RealSteps
+}
+
+/**
+ * The channels of {@link gamblersRuinAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { gamblersRuinChannels } from 'omai-engine/stochastic'
+ * Object.keys(gamblersRuinChannels) // => ['playing', 'ruined']
+ * ```
+ */
+export const gamblersRuinChannels: ChannelTable<GamblersRuinChannels> = {
+  playing: stepChannels.integer('gamblers still playing'),
+  ruined: stepChannels.real('fraction of gamblers ruined so far'),
+}
+
 /**
  * Gambler's ruin simulated for many gamblers at once as a traced {@link Algorithm}: one round per step until every
  * gambler has hit 0 or n.
@@ -547,7 +599,12 @@ export interface RuinState {
  * gamblersRuinAlgorithm(2, 4, 0.5, 10).name // => 'gamblers-ruin'
  * ```
  */
-export function gamblersRuinAlgorithm(i: number, n: number, p: number, gamblers: number): Algorithm<RuinState> {
+export function gamblersRuinAlgorithm(
+  i: number,
+  n: number,
+  p: number,
+  gamblers: number,
+): Algorithm<RuinState, keyof GamblersRuinChannels> {
   gamblersRuin(i, n, Math.min(Math.max(p, 1e-12), 1 - 1e-12))
   positiveInteger(gamblers, 'gamblers', 'gamblersRuinAlgorithm')
   const playing = (f: number): boolean => f > 0 && f < n
@@ -556,8 +613,8 @@ export function gamblersRuinAlgorithm(i: number, n: number, p: number, gamblers:
     config: { i, n, p, gamblers },
     schema: channels({
       metrics: {
-        playing: { description: 'gamblers still playing' },
-        ruined: { description: 'fraction of gamblers ruined so far' },
+        playing: { description: gamblersRuinChannels.playing.description },
+        ruined: { description: gamblersRuinChannels.ruined.description },
       },
     }),
     init: () => ({ fortunes: new Int32Array(gamblers).fill(i), rounds: new Int32Array(gamblers) }),
@@ -569,7 +626,7 @@ export function gamblersRuinAlgorithm(i: number, n: number, p: number, gamblers:
     },
     done: (s) => (s.fortunes.every((f) => !playing(f)) ? 'completed' : undefined),
     reason: () => 'every gambler has finished',
-    observe: (s) => ({
+    observe: (s): ObservationOf<GamblersRuinChannels> => ({
       metrics: {
         playing: s.fortunes.filter(playing).length,
         ruined: s.fortunes.filter((f) => f === 0).length / gamblers,
