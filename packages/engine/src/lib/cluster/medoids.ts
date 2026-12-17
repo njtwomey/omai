@@ -56,53 +56,76 @@ export interface MedoidState {
   readonly improvement?: number
 }
 
+/** What a set of medoids costs: the labels, the total, and the total split by whether a row reaches a medoid. */
+interface Assignment {
+  readonly labels: number[]
+  readonly cost: number
+  /** Rows at an infinite dissimilarity from every medoid. */
+  readonly unreached: number
+  /** The total over the other rows. */
+  readonly reached: number
+}
+
+/** Fewer rows left unreached is better whatever the totals (which are both Infinity then); else the smaller total. */
+const serves = (a: Assignment, b: Assignment, margin = 0): boolean =>
+  a.unreached < b.unreached || (a.unreached === b.unreached && a.reached < b.reached - margin)
+
 /** Nearest-medoid labels (an index into `medoids`) and the total dissimilarity. */
-function assign(
-  d: ArrayLike<number>,
-  n: number,
-  medoids: readonly number[],
-): { readonly labels: number[]; readonly cost: number } {
+function assign(d: ArrayLike<number>, n: number, medoids: readonly number[]): Assignment {
   let cost = 0
+  let unreached = 0
+  let reached = 0
   const labels = new Array<number>(n).fill(0)
   for (let i = 0; i < n; i++) {
     let best = 0
     for (let c = 1; c < medoids.length; c++)
       if ((d[i * n + (medoids[c] ?? 0)] ?? 0) < (d[i * n + (medoids[best] ?? 0)] ?? 0)) best = c
-    cost += d[i * n + (medoids[best] ?? 0)] ?? 0
+    const nearest = d[i * n + (medoids[best] ?? 0)] ?? 0
+    cost += nearest
+    if (nearest === Number.POSITIVE_INFINITY) unreached++
+    else reached += nearest
     labels[i] = best
   }
-  return { labels, cost }
+  return { labels, cost, unreached, reached }
 }
 
-/** The row whose addition to the medoids lowers the total dissimilarity the most (the first on ties). */
+/**
+ * The row whose addition to the medoids lowers the total dissimilarity the most (the first on ties). Where the total is
+ * Infinity (rows that no medoid reaches, as between components of a precomputed matrix) the row that reaches the most.
+ */
 function bestAddition(d: ArrayLike<number>, n: number, medoids: readonly number[]): number {
   let best = -1
   let first = -1
-  let bestCost = Number.POSITIVE_INFINITY
+  let served: Assignment = {
+    labels: [],
+    cost: Number.POSITIVE_INFINITY,
+    unreached: n,
+    reached: Number.POSITIVE_INFINITY,
+  }
   for (let i = 0; i < n; i++) {
     if (medoids.includes(i)) continue
     if (first < 0) first = i
-    const cost = assign(d, n, [...medoids, i]).cost
-    if (cost < bestCost) {
-      bestCost = cost
+    const trial = assign(d, n, [...medoids, i])
+    if (serves(trial, served)) {
+      served = trial
       best = i
     }
   }
-  // Every cost infinite or NaN (overflowing distances): any row, so that the run holds k rows and ends diverged.
+  // No row better than none (distances that overflow or are not numbers): any row, so that the run holds k rows.
   return best < 0 ? first : best
 }
 
 /** The single best exchange of a medoid for a non-medoid, or the medoids unchanged when none lowers the cost. */
-function bestSwap(d: ArrayLike<number>, n: number, medoids: readonly number[], cost: number): readonly number[] {
+function bestSwap(d: ArrayLike<number>, n: number, medoids: readonly number[]): readonly number[] {
   let best = medoids
-  let bestCost = cost
+  let served = assign(d, n, medoids)
   for (let c = 0; c < medoids.length; c++)
     for (let i = 0; i < n; i++) {
       if (medoids.includes(i)) continue
       const trial = medoids.map((m, t) => (t === c ? i : m))
-      const trialCost = assign(d, n, trial).cost
-      if (trialCost < bestCost - 1e-12) {
-        bestCost = trialCost
+      const tried = assign(d, n, trial)
+      if (serves(tried, served, 1e-12)) {
+        served = tried
         best = trial
       }
     }
@@ -152,7 +175,7 @@ export function pamSolve(
   let medoids: readonly number[] = pamBuild(d, n, k)
   let { labels, cost } = assign(d, n, medoids)
   for (let t = 0; t < maxIter; t++) {
-    const next = bestSwap(d, n, medoids, cost)
+    const next = bestSwap(d, n, medoids)
     if (next === medoids) break
     medoids = next
     ;({ labels, cost } = assign(d, n, medoids))
@@ -286,9 +309,10 @@ export function pamAlgorithm(x: TensorLike, options: MedoidOptions): Algorithm<M
         const medoids = [...s.medoids, bestAddition(data, n, s.medoids)]
         return state(medoids, true, medoids.length >= k ? 'swap' : 'build')
       }
-      const next = bestSwap(data, n, s.medoids, s.cost)
+      const next = bestSwap(data, n, s.medoids)
       const swapped = state(next, next !== s.medoids, 'swap')
-      return { ...swapped, improvement: s.cost - swapped.cost }
+      // Two infinite totals are no fall (their difference is not a number).
+      return { ...swapped, improvement: s.cost === swapped.cost ? 0 : s.cost - swapped.cost }
     },
     // The cost is the objective once every medoid is placed, so BUILD is judged when it is done.
     done: (s) =>
@@ -308,8 +332,13 @@ export function pamAlgorithm(x: TensorLike, options: MedoidOptions): Algorithm<M
  * CLARA (Kaufman and Rousseeuw 1990) as a traced {@link Algorithm}: each step draws a random sample of rows, runs PAM
  * on it, and keeps those medoids if they serve all the rows better than the best so far.
  *
+ * A cost of Infinity (a precomputed matrix whose components are not joined, or distances that overflow) only says that
+ * this sample's medoids leave a row out of reach, so sampling goes on; the run ends `diverged` when `samples` samples
+ * have given no finite cost, and at once on a cost that is not a number.
+ *
  * @param x - Rows `[n, d]`, or with `metric: 'precomputed'` the dissimilarities.
- * @param options - The number of medoids, the metric, and the sample size (default 40 + 2k, at most n).
+ * @param options - The number of medoids, the metric, the sample size (default 40 + 2k, at most n), the most swaps on a
+ *   sample, and `samples` (default 5), the samples after which a run with no finite cost ends: give the run's budget.
  * @returns The algorithm; a step per sample.
  * @index algorithm CLARA k-medoids on samples.
  * @example
@@ -323,7 +352,7 @@ export function pamAlgorithm(x: TensorLike, options: MedoidOptions): Algorithm<M
  */
 export function claraAlgorithm(
   x: TensorLike,
-  options: MedoidOptions & { readonly sampleSize?: number; readonly maxIter?: number },
+  options: MedoidOptions & { readonly sampleSize?: number; readonly maxIter?: number; readonly samples?: number },
 ): Algorithm<MedoidState, keyof ClaraChannels> {
   const { n, data } = distanceMatrix(x, options.metric ?? 'euclidean', options.distanceOptions)
   const k = options.nClusters
@@ -355,7 +384,8 @@ export function claraAlgorithm(
         ? { medoids, labels, cost, improved: true, phase: 'sample', round: s.round + 1 }
         : { ...s, improved: false, round: s.round + 1 }
     },
-    done: (s) => divergedIfNotFinite(s.cost),
+    done: (s) =>
+      s.cost === Number.POSITIVE_INFINITY && s.round < (options.samples ?? 5) ? undefined : divergedIfNotFinite(s.cost),
     observe: (s): ObservationOf<ClaraChannels> => observeMedoids(s, n),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as MedoidState,
@@ -439,6 +469,7 @@ export const kMedoids: ObservableClusterer<KMedoidsHyper, MedoidState, KMedoidsP
             nClusters: h.nClusters,
             metric: h.metric,
             maxIter: h.maxIter,
+            samples: h.samples,
             ...(h.sampleSize === null ? {} : { sampleSize: h.sampleSize }),
           })
         : pamAlgorithm(data.x, { nClusters: h.nClusters, metric: h.metric }),
