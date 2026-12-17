@@ -13,8 +13,10 @@ import { matmul, mean, sum, toArray, toFlat } from '../tensor/index.ts'
 import { ddpg, sac, sacDiscrete, td3 } from './actor-critic.ts'
 import { c51, iqn, qrDqn, rainbow } from './distributional.ts'
 import { categoricalTd, quantileTd } from './distributional-td.ts'
+import { dreamer, mbpo, muZero, pets } from './model-based.ts'
 import { a2c, ppo, reinforce, trpo } from './policy-gradient.ts'
 import { lagrangianPpo } from './safe.ts'
+import { dqn } from './value-based.ts'
 
 const cart = () => make(cartPole)
 const walk = () => randomWalk.create({ n: 3 })
@@ -207,6 +209,78 @@ describe('the policy-gradient agents with their channels on', () => {
     const priced = unchanged(cart, safe, 40)
     expect(toFlat(priced.observed['learn/lagrange-multiplier'].values).at(-1)).toBe(priced.agent.lagrange)
     agrees(safe.withObservables({ act: 'all' }), priced.agent, still)
+  })
+})
+
+describe('the model-based agents with their channels on', () => {
+  const swing = () => make(pendulum)
+  const up = [-0.5, 0.8, 1]
+  const ensemble = { hidden: [8], members: 2, warmup: 16, trainEvery: 16, gradientSteps: 5, batchSize: 8 }
+  const planner = { ...ensemble, horizon: 3, population: 8, iterations: 2, particles: 2 }
+
+  it('pets: the plan whose first action is taken, and the returns its planner scored', () => {
+    const agent = pets(pendulum.create(), planner)
+    const run = unchanged(swing, agent, 24)
+    const plans = run.observed['act/plan'].values
+    expect(plans.at(0)?.shape).toEqual([0, 1])
+    expect(plans.at(-1)?.shape).toEqual([3, 1])
+    expect(run.observed['act/returns'].values.at(0)?.shape).toEqual([0])
+    expect(run.observed['act/returns'].values.at(-1)?.shape).toEqual([8])
+    expect(toFlat(run.observed['act/explored'].values).at(-1)).toBe(0)
+    expect(toFlat(run.observed['learn/trainings'].values).at(-1)).toBe(run.agent.trainings)
+    const on = agent.withObservables({ act: 'all' })
+    agrees(on, run.agent, up)
+    // An observation with no stored plan is planned afresh; the stored one is reused.
+    const fresh = on.query(run.agent, up, key(2))
+    expect(toFlat(fresh.observed['act/plan'])[0]).toBe(fresh.action[0])
+    const stored = on.query(run.agent, run.agent.plannedFor ?? [], key(2))
+    expect(stored.observed['act/value']).toBe(run.agent.planValue)
+    expect(toFlat(stored.observed['act/returns'])).toEqual(run.agent.planReturns)
+  })
+
+  it("mbpo: what its ensemble learnt; its actions are the learner's", () => {
+    const env = cartPole.create()
+    const learner = dqn(env, { hidden: [8], learningStarts: 8, batchSize: 4, explorationSteps: 40 })
+    const agent = mbpo(env, learner, { ...ensemble, rollouts: 2 })
+    expect(Object.keys(agent.channels.act)).toEqual([])
+    const run = unchanged(cart, agent, 24)
+    const fed = toFlat(run.observed['learn/model-transitions'].values).at(-1)
+    expect(fed).toBe(run.agent.modelTransitions)
+    expect(run.agent.modelTransitions).toBeGreaterThan(0)
+  })
+
+  it('dreamer: the latent state, distribution and value behind an action', () => {
+    const sizes = { embed: 4, deter: 4, stoch: 2, hidden: 8, batchSize: 4, sequenceLength: 4, horizon: 3 }
+    const small = { ...sizes, warmup: 12, trainEvery: 6 }
+    const shortSwing = () => make(pendulum, {}, { maxEpisodeSteps: 8 })
+    const shortCart = () => make(cartPole, {}, { maxEpisodeSteps: 8 })
+    for (const [env, create, observation] of [
+      [pendulum.create(), shortSwing, up],
+      [cartPole.create(), shortCart, still],
+    ] as const) {
+      const agent = dreamer(env, small)
+      const run = unchanged(create, agent, 30)
+      expect(run.agent.updates).toBeGreaterThan(0)
+      expect(toFlat(run.observed['learn/world-loss'].values).at(-1)).toBe(run.agent.worldLoss)
+      const on = agent.withObservables({ act: 'all' })
+      agrees(on, run.agent, observation)
+      const o = on.query(run.agent, observation, key(2)).observed
+      expect(o['act/belief'].shape).toEqual([6])
+      expect(o['act/explored']).toBe(0)
+      expect(o['act/policy'].discrete).toBe(env.actionSpace.kind === 'discrete')
+    }
+  })
+
+  it('muzero: the search behind an action', () => {
+    const agent = muZero(cartPole.create(), { hidden: 8, latent: 4, simulations: 6, warmup: 8, batchSize: 4 })
+    const run = unchanged(cart, agent, 20)
+    expect(toFlat(run.observed['learn/loss'].values).at(-1)).toBe(run.agent.loss)
+    const on = agent.withObservables({ act: 'all' })
+    agrees(on, run.agent, still)
+    const o = on.query(run.agent, still, key(2)).observed
+    expect(toFlat(sum(o['act/visits']))[0]).toBe(6)
+    expect(toFlat(sum(o['act/priors']))[0]).toBeCloseTo(1, 12)
+    expect(toFlat(sum(o['act/probabilities']))[0]).toBeCloseTo(1, 12)
   })
 })
 

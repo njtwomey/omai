@@ -27,6 +27,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
+import type { PolicyDist } from './_on-policy.ts'
 
 /** Sizes of the latent world model. */
 export interface DreamerSizes {
@@ -224,13 +225,20 @@ export function worldPass(
   return { loss, reconstruction, reward, continuation, kl: klMean, h: hs, z: zs }
 }
 
-/** The actor's policy head at latent features. */
-export function actorHead(nets: DreamerNets, actor: ParamTree, feat: Value): PolicyHead {
+/** The parameters of the actor's distribution at latent features (a Gaussian's, before squashing). */
+export function actorDistribution(nets: DreamerNets, actor: ParamTree, feat: Value): PolicyDist {
   const out = apply(nets.actor, actor, feat)
-  if (nets.discrete) return categoricalPolicy(out)
+  if (nets.discrete) return { kind: 'categorical', logits: out }
   const n = nets.actionSize
   const logStd = log(add(softplus(sliceAxis(out, -1, n, 2 * n)), 0.05))
-  return gaussianPolicy(sliceAxis(out, -1, 0, n), logStd, { squash: true, low: [...nets.low], high: [...nets.high] })
+  return { kind: 'gaussian', mean: sliceAxis(out, -1, 0, n), logStd }
+}
+
+/** The actor's policy head at latent features. */
+export function actorHead(nets: DreamerNets, actor: ParamTree, feat: Value): PolicyHead {
+  const q = actorDistribution(nets, actor, feat)
+  if (q.kind === 'categorical') return categoricalPolicy(q.logits)
+  return gaussianPolicy(q.mean, q.logStd, { squash: true, low: [...nets.low], high: [...nets.high] })
 }
 
 /** An imagined rollout from given latent states. */
