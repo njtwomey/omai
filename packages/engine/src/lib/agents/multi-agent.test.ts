@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { expectedReturns } from '../../testing/games.ts'
+import { takeAway } from '../../testing/rl.ts'
 import { kuhnPoker, kuhnPokerState, matrixGame, nim } from '../environments/index.ts'
 import { type Key, key, uniform } from '../random/index.ts'
 import {
@@ -11,6 +12,8 @@ import {
   policyAgent,
   trainAgent,
 } from '../rl/index.ts'
+import { discrete } from '../space/index.ts'
+import { recorder } from '../trace/index.ts'
 import { type TabularQState, tabularQ } from './_multi-agent.ts'
 import {
   fictitiousSelfPlay,
@@ -20,10 +23,31 @@ import {
   minimaxQStrategy,
   selfPlay,
 } from './multi-agent.ts'
+import { qLearning } from './tabular.ts'
 import { dqn } from './value-based.ts'
 
 // Learning tests stay small; the generous timeout covers a loaded machine.
 const SLOW = { timeout: 30_000 }
+
+describe('self-play in a game that scores a loss -Infinity', () => {
+  it('plays every generation', () => {
+    const base = takeAway(4)
+    const game: typeof base = {
+      ...base,
+      step: (s, a, k) => {
+        const r = base.step(s, a, k)
+        const rewards = Object.entries(r.rewards).map(([p, v]) => [p, v < 0 ? Number.NEGATIVE_INFINITY : v])
+        return { ...r, rewards: Object.fromEntries(rewards) }
+      },
+    }
+    const learner = qLearning({ observationSpace: discrete(5), actionSpace: discrete(2) }, { epsilon: 0.2, alpha: 0.5 })
+    const rec = recorder()
+    const r = selfPlay(game, learner, { generations: 3, stepsPerGeneration: 50, seed: 0, tracer: rec })
+    expect(r.state.meanReturn).toBe(Number.NEGATIVE_INFINITY)
+    const ends = rec.run().events.filter((e) => e.type === 'end')
+    expect(ends.at(-1)).toMatchObject({ status: 'completed', steps: 3 })
+  })
+})
 
 describe('independent learners', () => {
   it('find mutual cooperation in a repeated stag hunt (optimistic tabular Q)', SLOW, () => {

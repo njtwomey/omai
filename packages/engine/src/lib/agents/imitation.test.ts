@@ -55,6 +55,27 @@ describe('DAgger', () => {
     expect(betas.slice(0, 3)).toEqual([1, 0.5, 0.25])
   })
 
+  it('goes on when a failure in the task costs -Infinity, which the fit to the expert never reads', () => {
+    const env = make(cartPoleDefinition)
+    const falling: typeof env = {
+      ...env,
+      step: (s, a, k) => {
+        const r = env.step(s, a, k)
+        return r.terminated ? { ...r, reward: Number.NEGATIVE_INFINITY } : r
+      },
+    }
+    const expert = (o: readonly number[]): number => ((o[2] ?? 0) + 0.5 * (o[3] ?? 0) > 0 ? 1 : 0)
+    const rec = recorder()
+    const result = dagger(falling, expert, { iterations: 3, episodes: 2, epochs: 10, tracer: rec })
+    expect(result.iterations).toBe(3)
+    expect(
+      rec
+        .run()
+        .events.filter((e) => e.type === 'end')
+        .at(-1),
+    ).toMatchObject({ status: 'completed' })
+  })
+
   it('imitates a continuous controller by regression, visiting the states the learner reaches', () => {
     const env = timeLimit(reach(), 10)
     const expert = (o: readonly number[]): number[] => [Math.max(-1, Math.min(1, -4 * (o[0] ?? 0)))]

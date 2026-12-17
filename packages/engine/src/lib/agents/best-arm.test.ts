@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bernoulliBandit, gaussianBandit } from '../environments/index.ts'
 import { key, uniform } from '../random/index.ts'
 import { recorder, runAlgorithm, tracePolicy } from '../trace/index.ts'
+import { runBandit, ucb1 } from './bandits.ts'
 import {
   characteristicTime,
   hardness,
@@ -13,6 +14,24 @@ import {
 } from './best-arm.ts'
 
 const mean = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length
+
+describe('an arm that pays -Infinity', () => {
+  const env = gaussianBandit.create({ means: [Number.NEGATIVE_INFINITY, 0, 1], sigma: 0.1 })
+
+  it('is ruled out, and the best of the others is still found', () => {
+    for (const algorithm of [successiveEliminationAlgorithm(env), lucbAlgorithm(env), trackAndStopAlgorithm(env)]) {
+      const run = runAlgorithm(algorithm, { maxSteps: 10_000, key: key(0) })
+      expect([algorithm.name, run.status, run.state.recommendation]).toEqual([algorithm.name, 'completed', 2])
+    }
+  })
+
+  it('leaves a bandit run to make all its pulls', () => {
+    const rec = recorder()
+    const run = runBandit(env, ucb1(env), { pulls: 50, seed: 0, tracer: rec })
+    expect(run.actions).toHaveLength(50)
+    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject({ status: 'completed' })
+  })
+})
 
 describe('the quantities of best-arm identification', () => {
   it('has the weights and rate of the Gaussian lower bound', () => {

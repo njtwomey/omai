@@ -205,9 +205,12 @@ export function daggerAlgorithm<S, A extends PolicyAction>(
         episodeReturn: meanOf(returns),
       }
     },
-    done: (s) => divergedIfNotFinite(s.loss, s.gradientNorm, s.episodeReturn),
+    // The learner is fitted to the expert's actions, not to the returns, which may be -Infinity in a task that
+    // penalises a failure without bound.
+    done: (s) =>
+      divergedIfNotFinite(s.loss, s.gradientNorm) ?? (Number.isNaN(s.episodeReturn) ? 'diverged' : undefined),
     reason: (_s, _t, status) =>
-      status === 'diverged' ? 'the loss, its gradient norm or a return is not finite' : undefined,
+      status === 'diverged' ? 'the loss or its gradient norm is not finite, or a return is not a number' : undefined,
     // Before the first iteration nothing has been collected or trained.
     observe: (s) => ({
       metrics:
