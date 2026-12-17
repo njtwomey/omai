@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation, randint } from '../random/index.ts'
-import { asTensor, concat, ones, reshape, type Tensor, zeros } from '../tensor/index.ts'
+import { asTensor, concat, ones, reshape, segmentSum, type Tensor, zeros } from '../tensor/index.ts'
 import { neighbourSets } from './_neighbours.ts'
 import { type Graph, graph, hasEdge, type NodeId, nodeIndex } from './graph.ts'
 
@@ -70,9 +70,9 @@ export function linkPredictionScores(
         return union === 0 ? 0 : common.length / union
       }
       case 'adamic-adar':
-        return common.reduce((s, w) => s + 1 / Math.log(nb[w]?.size ?? 1), 0)
+        return common.reduce((s, w) => s + degreeWeight(kind, nb[w]?.size ?? 1), 0)
       case 'resource-allocation':
-        return common.reduce((s, w) => s + 1 / (nb[w]?.size ?? 1), 0)
+        return common.reduce((s, w) => s + degreeWeight(kind, nb[w]?.size ?? 1), 0)
       case 'preferential-attachment':
         return a.size * b.size
       default:
@@ -80,6 +80,57 @@ export function linkPredictionScores(
     }
   })
   return { scores, pairs: which }
+}
+
+/** The term a common neighbour `w` adds to the two scores that weigh a neighbour by its degree. */
+const degreeWeight = (kind: 'adamic-adar' | 'resource-allocation', degree: number): number =>
+  kind === 'adamic-adar' ? 1 / Math.log(degree) : 1 / degree
+
+/**
+ * What each node contributes to the score of a pair: for the four scores of common neighbours, the term of every common
+ * neighbour (1, `1 / |N(u) ∪ N(v)|`, `1 / log |N(w)|` or `1 / |N(w)|`), so that a row sums to the score of
+ * {@link linkPredictionScores} and shows which neighbours it rests on. Preferential attachment is the product of the two
+ * degrees and has no such terms: its rows are zero.
+ *
+ * @param g - An undirected graph.
+ * @param pairs - The node pairs.
+ * @param options - The score (default common neighbours).
+ * @returns The terms `[pairs, nodes]`.
+ * @throws OmaiError with code `value` for a directed graph or an unknown node.
+ * @concept link-prediction
+ * @index function What each node adds to a neighbourhood link score.
+ * @example
+ * ```ts
+ * import { graph, linkScoreTerms } from 'omai-engine/graph'
+ * const square = graph([[0, 1], [1, 2], [2, 3], [3, 0]])
+ * linkScoreTerms(square, [[0, 2]]) // => [[0, 1, 0, 1]]
+ * ```
+ */
+export function linkScoreTerms(
+  g: Graph,
+  pairs: readonly (readonly [NodeId, NodeId])[],
+  options: { readonly kind?: LinkScore } = {},
+): Tensor<'float64'> {
+  if (g.directed) throw new OmaiError('value', 'linkScoreTerms: the graph must be undirected')
+  const kind = options.kind ?? 'common-neighbours'
+  const nb = neighbourSets(g)
+  const at: number[] = []
+  const terms: number[] = []
+  for (const [row, [from, to]] of pairs.entries()) {
+    if (kind === 'preferential-attachment') break
+    const a = nb[nodeIndex(g, from)] ?? new Set<number>()
+    const b = nb[nodeIndex(g, to)] ?? new Set<number>()
+    const union = kind === 'jaccard' ? new Set([...a, ...b]).size : 0
+    for (const w of a) {
+      if (!b.has(w)) continue
+      at.push(row * g.n + w)
+      terms.push(
+        kind === 'common-neighbours' ? 1 : kind === 'jaccard' ? 1 / union : degreeWeight(kind, nb[w]?.size ?? 1),
+      )
+    }
+  }
+  const sums = segmentSum(asTensor(terms, 'float64'), asTensor(at, 'int32'), pairs.length * g.n)
+  return reshape(sums, [pairs.length, g.n]) as Tensor<'float64'>
 }
 
 /** The split of {@link splitEdges}. */

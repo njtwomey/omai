@@ -25,6 +25,7 @@ import {
   nonzero,
   reshape,
   searchsorted,
+  sliceAxis,
   softmax,
   sqrt,
   sub,
@@ -113,6 +114,10 @@ export type GcnParams = {
   readonly weights: Json
   /** The width going into each layer and coming out of the last. */
   readonly widths: number[]
+  /** The nodes of the fitted graph. */
+  readonly nodes: number
+  /** The number of node features, 0 for none (each node is then its own feature). */
+  readonly features: number
   readonly activation: 'relu' | 'tanh'
   readonly classes: number[]
   /** The class of every node of the fitted graph, the labelled ones as given. */
@@ -124,7 +129,7 @@ export interface GcnVerbs extends Verbs {
   readonly classes: readonly number[]
   /** The class of every node of the fitted graph, the labelled ones as given. */
   readonly transduction: readonly number[]
-  /** The class of every node of a graph on the same nodes, `[n, n]` adjacency in. */
+  /** The class of every node of a graph on the same nodes, `x` as `fit` takes it. */
   readonly predict: (graph: TensorLike) => Tensor
   /** The class probabilities of every node `[n, classes]`. */
   readonly predictProba: (graph: TensorLike) => Tensor
@@ -152,16 +157,26 @@ export type GcnClassifier = ObservableEstimator<
 
 const activations = { relu, tanh }
 
-/** The edges of an adjacency matrix and their weights. */
-function edgesOf(graph: TensorLike, n?: number) {
-  const a = asTensor(graph, 'float64') as Tensor
-  const size = a.shape[0] ?? 0
-  if (a.shape.length !== 2 || a.shape[1] !== size || (n !== undefined && size !== n))
-    throw new OmaiError('shape', `gcnClassifier: the graph must be an adjacency matrix [${n ?? 'n'}, ${n ?? 'n'}]`)
+/**
+ * The edges of the adjacency matrix at the left of `x` and their weights, and the node features after it (the identity,
+ * every node its own feature, when there are none).
+ */
+function edgesOf(x: TensorLike, shape?: { readonly nodes: number; readonly features: number }) {
+  const t = asTensor(x, 'float64') as Tensor
+  const size = t.shape[0] ?? 0
+  const width = t.shape[1] ?? 0
+  const wrong = t.shape.length !== 2 || width < size
+  if (wrong || (shape !== undefined && (size !== shape.nodes || width !== shape.nodes + shape.features))) {
+    const [n, f] = [shape?.nodes ?? 'n', shape?.features ?? 'f']
+    throw new OmaiError('shape', `gcnClassifier: x must be an adjacency matrix [${n}, ${n}] and ${f} feature columns`)
+  }
+  const a = sliceAxis(t, 1, 0, size) as Tensor
   const [from, to] = nonzero(a) as [Tensor, Tensor]
   const at = asTensor(add(mul(from, size), to), 'int32') as Tensor
   return {
     n: size,
+    features: width - size,
+    x: (width > size ? sliceAxis(t, 1, size, width) : eye(size)) as Tensor,
     edgeIndex: asTensor([Array.from(toFlat(from)), Array.from(toFlat(to))], 'int32') as Tensor,
     edgeWeight: take(reshape(a, [-1]), at, 0) as Tensor,
   }
@@ -174,7 +189,7 @@ const layersOf = (widths: readonly number[], key?: Key): GCNConv[] =>
 const weightsOf = (layers: readonly GCNConv[]): Params =>
   Object.fromEntries(layers.map((l, i) => [String(i), l.params])) as Params
 
-/** What comes out of each layer in turn, from the featureless start where every node is its own feature. */
+/** What comes out of each layer in turn. */
 function through(
   layers: readonly GCNConv[],
   params: Params,
@@ -183,7 +198,7 @@ function through(
 ): Value[] {
   const act = activations[activation]
   const out: Value[] = []
-  let h: Value = eye(edges.n)
+  let h: Value = edges.x
   for (const [i, layer] of layers.entries()) {
     const z = layer.apply(params[String(i)] as Params, {
       x: h,
@@ -230,9 +245,10 @@ const widthsOf = (n: number, k: number, h: GcnHyper): number[] => [
 
 /**
  * A graph convolutional network that classifies the nodes of a graph from a few labelled ones. `fit` takes the graph as
- * an adjacency matrix in `x` and a target per node in `y`, `-1` where unknown; nodes have no features of their own
- * (each is its own). It returns the class of every node (`transduction`), and `predict` of a graph on the same nodes.
- * Compare `harmonicLabels` (label propagation) on the same adjacency, which needs no training.
+ * an adjacency matrix in `x`, with the nodes' features after it if they have any (`[n, n + f]`; without them each node
+ * is its own feature), and a target per node in `y`, `-1` where unknown. It returns the class of every node
+ * (`transduction`), and `predict` of a graph on the same nodes. Compare `labelPropagation` with a precomputed graph on
+ * the same adjacency, which needs no training and reads no features.
  *
  * @param hyper - Changes to {@link GCN_DEFAULTS}.
  * @returns The estimator.
@@ -282,7 +298,7 @@ export function gcnClassifier(hyper: Partial<GcnHyper> = {}): GcnClassifier {
       algorithm: (data, h, key) => {
         const { graph, known, classes, targets } = read(data)
         const edges = edgesOf(graph)
-        const layers = layersOf(widthsOf(edges.n, classes.shape[0] ?? 0, h), key)
+        const layers = layersOf(widthsOf(edges.x.shape[1] ?? 0, classes.shape[0] ?? 0, h), key)
         const tx: GradientTransformation = optimisers.make(h.optimiser)(h.learningRate)
         const lossOf = (params: Params): Value => {
           const logits = through(layers, params, edges, h.activation).at(-1) as Value
@@ -306,11 +322,14 @@ export function gcnClassifier(hyper: Partial<GcnHyper> = {}): GcnClassifier {
               if (ctx.wants('gnn/loss'))
                 ctx.log('gnn/loss', item(crossEntropy(take(logits, known, 0), targets) as Tensor))
               if (ctx.wants('gnn/probabilities')) ctx.log('gnn/probabilities', softmax(logits, 1) as Tensor)
-              if (ctx.wants('gnn/embedding')) ctx.log('gnn/embedding', (each.at(-2) ?? eye(edges.n)) as Tensor)
+              if (ctx.wants('gnn/embedding')) ctx.log('gnn/embedding', (each.at(-2) ?? edges.x) as Tensor)
               if (ctx.wants('gnn/distance')) ctx.log('gnn/distance', asTensor(each.map(spreadOf), 'float64') as Tensor)
             }
             return { params, memory: u.state }
           },
+          // With these a session keeps checkpoints: it seeks back to any step and resumes or forks from there.
+          serialise: (s) => stateToJson(s),
+          deserialise: (j) => stateFromJson(j) as GcnState,
         }
       },
       maxSteps: (h) => h.steps,
@@ -324,12 +343,14 @@ export function gcnClassifier(hyper: Partial<GcnHyper> = {}): GcnClassifier {
       params: (s, data, h) => {
         const { graph, y, classes } = read(data)
         const edges = edgesOf(graph)
-        const widths = widthsOf(edges.n, classes.shape[0] ?? 0, h)
+        const widths = widthsOf(edges.x.shape[1] ?? 0, classes.shape[0] ?? 0, h)
         const logits = through(layersOf(widths), s.params, edges, h.activation).at(-1) as Value
         const found = take(classes, argmax(logits, 1), 0)
         return {
           weights: stateToJson(s.params),
           widths,
+          nodes: edges.n,
+          features: edges.features,
           activation: h.activation,
           classes: Array.from(toFlat(classes)),
           transduction: Array.from(toFlat(where(greaterEqual(y, 0), y, found) as Tensor)),
@@ -342,7 +363,7 @@ export function gcnClassifier(hyper: Partial<GcnHyper> = {}): GcnClassifier {
         return (x, step) => {
           const logits = step(
             'query/logits',
-            () => through(layers, weights, edgesOf(x, p.widths[0]), p.activation).at(-1) as Tensor<'float64'>,
+            () => through(layers, weights, edgesOf(x, p), p.activation).at(-1) as Tensor<'float64'>,
           )
           return {
             answers: {
@@ -358,7 +379,7 @@ export function gcnClassifier(hyper: Partial<GcnHyper> = {}): GcnClassifier {
         return {
           classes: p.classes,
           transduction: p.transduction,
-          nFeaturesIn: p.widths[0] as number,
+          nFeaturesIn: p.nodes + p.features,
           predict,
           predictProba: (x: TensorLike): Tensor => chain(x).answers.proba(),
           score: (data: LearnData): number => {

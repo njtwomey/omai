@@ -608,6 +608,12 @@ export const cases: readonly ObservableCase[] = [
     { x: joined },
     { steps: 4, skip: noStop('a fixed number of steps: nothing is tested') },
   ),
+  estimatorCase(
+    'neighbourhoodLinkPredictor',
+    () => Learn.neighbourhoodLinkPredictor(),
+    { x: joined },
+    { plain: plainFit, skip: { 'R4.end': countedOnce } },
+  ),
   solverCase('federatedAveragingAlgorithm', () => Learn.federatedAveragingAlgorithm(federatedProblem()), {
     steps: 3,
     skip: byRounds,

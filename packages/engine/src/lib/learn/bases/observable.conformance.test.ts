@@ -313,6 +313,17 @@ const ROWS: readonly ChannelRow[] = [
     { queries: somePairs, answers: { predicted: 'predict', decision: 'decisionFunction' } },
   ),
   row(
+    'neighbourhoodLinkPredictor',
+    () => learn.neighbourhoodLinkPredictor(),
+    { x: joined },
+    {
+      queries: somePairs,
+      answers: { predicted: 'predict' },
+      // Each row of the terms adds up to its pair's score.
+      sums: [{ contributions: 'query/contributions', score: 'predicted', intercept: () => 0 }],
+    },
+  ),
+  row(
     'federatedClassifier',
     () => learn.federatedClassifier({ clients: 3, split: 'uniform', rounds: 2, localSteps: 2 }),
     classes,

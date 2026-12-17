@@ -1693,7 +1693,7 @@ in it (`checkPrimitive`).
   `vf2Contract`, the slot `matchModes`), `isIsomorphic`,
   `subgraphIsomorphisms`, `isSubgraphIsomorphic`.
 - `link-prediction.ts`: `linkPredictionScores` (common neighbours, Jaccard, Adamic-Adar, resource allocation,
-  preferential attachment; NetworkX's `link_prediction`), `splitEdges` (held-out positive edges and as many sampled
+  preferential attachment; NetworkX's `link_prediction`), `linkScoreTerms` (what each node adds to a score), `splitEdges` (held-out positive edges and as many sampled
   non-edges, for testing and optionally for validation, PyTorch Geometric's `RandomLinkSplit`) and `linkExamples` (a
   split's pairs with 0/1 targets).
 - `colouring.ts`: `greedyColouring` (largest-first, smallest-last, random-sequential, independent-set,
@@ -4845,9 +4845,11 @@ modAL for active learning, diffprivlib and opacus for privacy
   random-walk return probabilities).
 - `graph-autoencoder.ts`: `graphAutoencoder` and `variationalGraphAutoencoder` (Kipf and Welling 2016): a GCN encoder of
   one graph and an inner-product decoder, for link prediction and node vectors.
-- `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix with a few nodes
-  labelled (`-1` unlabelled); `gnn/distance` (how far apart the nodes stay, layer by layer) shows over-smoothing, and
-  `harmonicLabels` is the label-propagation baseline.
+- `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix (node features may
+  follow it) with a few nodes labelled (`-1` unlabelled); `gnn/distance` (how far apart the nodes stay, layer by layer)
+  shows over-smoothing, and `labelPropagation` with a precomputed graph is the baseline.
+- `link-prediction.ts`: `neighbourhoodLinkPredictor`, the neighbourhood scores of `graph/link-prediction.ts` as an
+  estimator of pairs, with the terms each common neighbour adds (`linkScoreTerms`).
 - `physics-informed.ts`: `physicsInformedOscillator`, a network of time fitted to measured rows, the initial
   conditions and the residual of the damped oscillator's equation (`losses/physics.ts`), Adam then L-BFGS;
   `dampedOscillation` is the exact solution and the `pinn/` channels follow the residual, the conditions and the error.
@@ -5039,7 +5041,8 @@ modAL for active learning, diffprivlib and opacus for privacy
   over any probabilistic base `Estimator` (self-training by threshold, k best or k best per class, its state keeping
   each round's confidence of the rows it scored (the unlabelled ones, every row with `fullConfidence`), proposed rows
   and counts per class); `labelPropagation` and `labelSpreading`
-  (`sklearn.semi_supervised`, rbf and neighbour graphs, with the algorithms of both) and their exact forms on a given
+  (`sklearn.semi_supervised`, rbf and neighbour graphs, or a given graph as `precomputed`, with the algorithms of both)
+  and their exact forms on a given
   affinity, `harmonicLabels` (Zhu, Ghahramani and Lafferty 2003) and `spreadLabels` (the closed form of Zhou et al. 2004); `laplacianRlsClassifier` and `laplacianRlsRegressor` (manifold
   regularisation, closed form); `s3vm` (Joachims' transductive SVM, one pair switch or weight doubling per step) over any
   weighted binary base (e.g. `svc` of `lib/svm`, which `learn` cannot import). Iterative base, one round per step.
