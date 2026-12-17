@@ -7,7 +7,17 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 import { type BitMatrix, bitMatrix, matVec, nullSpace, rref, vecMat } from './_gf2.ts'
 import { float } from './_shared.ts'
 import type { LinearCode } from './error-correction.ts'
@@ -165,6 +175,26 @@ export interface BeliefPropagationOptions {
 
 const CLIP = 1 - 1e-15
 
+/** What {@link beliefPropagationAlgorithm} writes. */
+export interface BeliefPropagationChannels {
+  readonly unsatisfied: RealSteps
+  readonly posterior: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link beliefPropagationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { beliefPropagationChannels } from 'omai-engine/information'
+ * Object.keys(beliefPropagationChannels) // => ['unsatisfied', 'posterior']
+ * ```
+ */
+export const beliefPropagationChannels: ChannelTable<BeliefPropagationChannels> = {
+  unsatisfied: stepChannels.real('checks failed by the hard decision', 'lower'),
+  posterior: stepChannels.float64('posterior LLR of each variable', 'variables'),
+}
+
 /**
  * Belief propagation on the Tanner graph of an LDPC code (Gallager 1962, MacKay and Neal 1996) as a traced algorithm:
  * each step is one flooding iteration, variables sending their posterior minus the message from each check and
@@ -187,7 +217,7 @@ export function beliefPropagationAlgorithm(
   parityCheck: BitMatrix,
   llr: readonly number[],
   options: BeliefPropagationOptions = {},
-): Algorithm<BeliefPropagationState> {
+): Algorithm<BeliefPropagationState, keyof BeliefPropagationChannels> {
   const h = bitMatrix(parityCheck, 'beliefPropagation')
   const n = h[0]?.length ?? 0
   if (llr.length !== n) throw new OmaiError('shape', `beliefPropagation: expected ${n} LLRs`)
@@ -216,8 +246,10 @@ export function beliefPropagationAlgorithm(
     name: 'beliefPropagation',
     config: { variables: n, checks: h.length, edges, method: minSum ? 'minSum' : 'sumProduct', scale } as Json,
     schema: channels({
-      metrics: { unsatisfied: { description: 'checks failed by the hard decision', direction: 'lower' } },
-      tensors: { posterior: { role: 'state', description: 'posterior LLR of each variable', shape: [n] } },
+      metrics: { unsatisfied: { description: beliefPropagationChannels.unsatisfied.description, direction: 'lower' } },
+      tensors: {
+        posterior: { role: 'state', description: beliefPropagationChannels.posterior.description, shape: [n] },
+      },
     }),
     init: () => {
       const posterior = Float64Array.from(llr)
@@ -257,7 +289,7 @@ export function beliefPropagationAlgorithm(
     // A posterior that is not a number would read as a zero bit, and could satisfy every check.
     done: (s) => (s.posterior.some(Number.isNaN) ? 'diverged' : s.unsatisfied === 0 ? 'converged' : undefined),
     reason: (_, __, status) => (status === 'diverged' ? 'a posterior is not a number' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<BeliefPropagationChannels> => ({
       metrics: { unsatisfied: s.unsatisfied },
       tensors: { posterior: { role: 'state', value: s.posterior } },
     }),

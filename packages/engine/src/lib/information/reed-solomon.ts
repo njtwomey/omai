@@ -7,13 +7,17 @@
 import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   withContract,
 } from '../trace/index.ts'
@@ -267,6 +271,30 @@ export interface RsDecodeState {
 }
 
 const TOO_MANY = 'rsDecode: too many errors to correct'
+
+/** What {@link rsDecodeAlgorithm} writes. */
+export interface RsDecodeChannels {
+  readonly 'rs/discrepancy': RealSteps
+  readonly 'rs/errors': RealSteps
+  readonly 'rs/syndrome': TensorSteps<'int32'>
+  readonly 'rs/locator': TensorSteps<'int32'>
+}
+
+/**
+ * The channels of {@link rsDecodeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { rsDecodeChannels } from 'omai-engine/information'
+ * Object.keys(rsDecodeChannels) // => ['rs/discrepancy', 'rs/errors', 'rs/syndrome', 'rs/locator']
+ * ```
+ */
+export const rsDecodeChannels: ChannelTable<RsDecodeChannels> = {
+  'rs/discrepancy': stepChannels.real(rsContract['rs/discrepancy'].description),
+  'rs/errors': stepChannels.real(rsContract['rs/errors'].description),
+  'rs/syndrome': stepChannels.int32(rsContract['rs/syndrome'].description, 'nsym'),
+  'rs/locator': stepChannels.int32(rsContract['rs/locator'].description, 'degree'),
+}
 
 /**
  * Reed-Solomon decoding with errors and erasures as a stepped algorithm: the syndromes and the erasure locator are the

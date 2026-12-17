@@ -6,7 +6,17 @@
  */
 
 import { argminOf, type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+} from '../trace/index.ts'
 
 /**
  * A rate 1/n feed-forward convolutional code: generator polynomials over the last K inputs (bit K - 1 of each generator
@@ -120,6 +130,26 @@ export interface ViterbiOptions {
   readonly terminated?: boolean
 }
 
+/** What {@link viterbiAlgorithm} writes. */
+export interface ViterbiChannels {
+  readonly best: RealSteps
+  readonly metrics: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link viterbiAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { viterbiChannels } from 'omai-engine/information'
+ * Object.keys(viterbiChannels) // => ['best', 'metrics']
+ * ```
+ */
+export const viterbiChannels: ChannelTable<ViterbiChannels> = {
+  best: stepChannels.real('the smallest path metric', 'lower'),
+  metrics: stepChannels.float64('path metric of each encoder state', 'states'),
+}
+
 /**
  * The Viterbi algorithm (1967) as a traced algorithm: one step per trellis stage keeps, for every encoder state, the
  * best path into it (add, compare, select). Path metrics are recorded as a tensor and the best metric as a metric, so a
@@ -143,7 +173,7 @@ export function viterbiAlgorithm(
   code: ConvolutionalCode,
   received: readonly number[],
   options: Pick<ViterbiOptions, 'decision'> = {},
-): Algorithm<ViterbiState> {
+): Algorithm<ViterbiState, keyof ViterbiChannels> {
   const n = code.generators.length
   if (received.length % n !== 0) throw new OmaiError('shape', `viterbi: received length must be a multiple of ${n}`)
   const stages = received.length / n
@@ -161,8 +191,8 @@ export function viterbiAlgorithm(
     name: 'viterbi',
     config: { generators: [...code.generators], constraintLength: code.constraintLength, stages, soft } as Json,
     schema: channels({
-      metrics: { best: { description: 'the smallest path metric', direction: 'lower' } },
-      tensors: { metrics: { role: 'state', description: 'path metric of each encoder state', shape: [code.states] } },
+      metrics: { best: { description: viterbiChannels.best.description, direction: 'lower' } },
+      tensors: { metrics: { role: 'state', description: viterbiChannels.metrics.description, shape: [code.states] } },
     }),
     init: () => {
       const metrics = new Float64Array(code.states).fill(Number.POSITIVE_INFINITY)
@@ -198,7 +228,7 @@ export function viterbiAlgorithm(
       status === 'diverged'
         ? `no path through stage ${s.t} has a finite metric: a received value is not a number`
         : `every stage of the trellis is searched (${stages})`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<ViterbiChannels> => ({
       metrics: { best: minOf(s.metrics) },
       tensors: { metrics: { role: 'state', value: Array.from(s.metrics, (v) => (Number.isFinite(v) ? v : -1)) } },
     }),

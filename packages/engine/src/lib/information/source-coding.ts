@@ -9,17 +9,26 @@ import { heap, type Json, OmaiError, pairwiseSum } from '../base/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   contractSchema,
   defineContract,
   event,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   tensor,
+  valueTypes,
 } from '../trace/index.ts'
 import { float } from './_shared.ts'
 
@@ -173,6 +182,38 @@ export interface HuffmanState {
   readonly last?: { readonly children: readonly number[]; readonly weight: number; readonly node: number }
 }
 
+/** One record of the `merge` channel. */
+export type MergedNode = { readonly children: readonly number[]; readonly weight: number; readonly node: number }
+
+/** What {@link huffmanAlgorithm} writes. */
+export interface HuffmanChannels {
+  readonly roots: CountSteps
+  readonly weight: RealSteps
+  readonly merge: Stepped<readonly MergedNode[]>
+}
+
+/**
+ * The channels of {@link huffmanAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { huffmanChannels } from 'omai-engine/information'
+ * Object.keys(huffmanChannels) // => ['roots', 'weight', 'merge']
+ * ```
+ */
+export const huffmanChannels: ChannelTable<HuffmanChannels> = {
+  roots: stepChannels.integer('trees left in the forest'),
+  weight: stepChannels.real('weight of the node just made'),
+  merge: stepChannel(
+    'a merge: the children (in digit order), their total weight, the new node',
+    valueTypes.record({
+      children: valueTypes.list(valueTypes.integer()),
+      weight: valueTypes.real(),
+      node: valueTypes.integer(),
+    }),
+  ),
+}
+
 /**
  * Huffman's construction as a traced algorithm: start from one leaf per symbol (plus zero-weight padding leaves so
  * that a D-ary tree is full) and, each step, merge the D lightest roots (ties broken by creation order) into a new root.
@@ -193,7 +234,7 @@ export interface HuffmanState {
 export function huffmanAlgorithm(
   probs: TensorLike,
   options: { readonly arity?: number } = {},
-): Algorithm<HuffmanState> {
+): Algorithm<HuffmanState, keyof HuffmanChannels> {
   const p = probabilities(probs, 'huffmanAlgorithm')
   const arity = options.arity ?? 2
   checkArity(arity, 'huffmanAlgorithm')
@@ -206,10 +247,10 @@ export function huffmanAlgorithm(
     config: { symbols: m, arity } as Json,
     schema: channels({
       metrics: {
-        roots: { description: 'trees left in the forest' },
-        weight: { description: 'weight of the node just made' },
+        roots: { description: huffmanChannels.roots.description },
+        weight: { description: huffmanChannels.weight.description },
       },
-      messages: { merge: { description: 'a merge: the children (in digit order), their total weight, the new node' } },
+      messages: { merge: { description: huffmanChannels.merge.description } },
     }),
     init: () => {
       const nodes: HuffmanNode[] = p.map((w, i) => ({ id: i, weight: w, children: [], symbol: i }))
@@ -234,7 +275,7 @@ export function huffmanAlgorithm(
       return { nodes, queue: next.toArray(), last: { children, weight, node: id } }
     },
     done: (s) => (s.queue.length <= 1 ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<HuffmanChannels> => ({
       metrics: { roots: s.queue.length, ...(s.last === undefined ? {} : { weight: s.last.weight }) },
       ...(s.last === undefined
         ? {}
@@ -577,6 +618,40 @@ export const prefixEncoderContract: Contract<PrefixEncoderState, PrefixEncoderPa
   'code/done': event({ description: 'the message is encoded', context: { digits: 'the length of the finished code' } }),
 })
 
+/** One record of the `code/done` channel. */
+export type EncodedDigits = { readonly digits: number }
+
+/** What {@link prefixEncoderAlgorithm} writes. */
+export interface PrefixEncoderChannels {
+  readonly 'symbol/index': CountSteps
+  readonly 'code/length': CountSteps
+  readonly 'code/bits': CountSteps
+  readonly 'code/ideal': RealSteps
+  readonly 'code/output': TensorSteps<'int32'>
+  readonly 'code/done': Stepped<readonly EncodedDigits[]>
+}
+
+/**
+ * The channels of {@link prefixEncoderAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { prefixEncoderChannels } from 'omai-engine/information'
+ * Object.keys(prefixEncoderChannels).length // => 6
+ * ```
+ */
+export const prefixEncoderChannels: ChannelTable<PrefixEncoderChannels> = {
+  'symbol/index': stepChannels.integer(prefixEncoderContract['symbol/index'].description),
+  'code/length': stepChannels.integer(prefixEncoderContract['code/length'].description),
+  'code/bits': stepChannels.integer(prefixEncoderContract['code/bits'].description),
+  'code/ideal': stepChannels.real(prefixEncoderContract['code/ideal'].description),
+  'code/output': stepChannels.int32(prefixEncoderContract['code/output'].description, 'digits'),
+  'code/done': stepChannel(
+    prefixEncoderContract['code/done'].description,
+    valueTypes.record({ digits: valueTypes.integer() }),
+  ),
+}
+
 /**
  * Encoding with a prefix code as a traced algorithm, one symbol per step: its codeword is appended, and the digits
  * written are tracked against the information content of the symbols under the source probabilities (a prefix code
@@ -625,7 +700,7 @@ export function prefixEncoderAlgorithm(
     },
     done: (s) => (s.index >= symbols.length ? 'completed' : undefined),
     reason: () => `every symbol of the message is encoded (${symbols.length})`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<PrefixEncoderChannels> => ({
       metrics: {
         'symbol/index': s.index,
         'code/length': s.index === 0 ? 0 : (code.codewords[symbols[s.index - 1] as number]?.length ?? 0),

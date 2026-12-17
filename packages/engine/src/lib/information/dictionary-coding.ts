@@ -7,13 +7,17 @@
 import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   contractSchema,
   defineContract,
+  type RealSteps,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
 } from '../trace/index.ts'
 
 /** A sequence of symbols: a string (its UTF-8 bytes) or integers. */
@@ -68,6 +72,32 @@ export interface Lz77State {
   /** The next symbol to parse. */
   position: number
   readonly tokens: { offset: number; length: number; next: number }[]
+}
+
+/** What {@link lz77Algorithm} writes. */
+export interface Lz77Channels {
+  readonly 'lz/position': RealSteps
+  readonly 'lz/match': CountSteps
+  readonly 'lz/offset': RealSteps
+  readonly 'lz/phrase': CountSteps
+  readonly 'lz/ratio': RealSteps
+}
+
+/**
+ * The channels of {@link lz77Algorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lz77Channels } from 'omai-engine/information'
+ * Object.keys(lz77Channels) // => ['lz/position', 'lz/match', 'lz/offset', 'lz/phrase', 'lz/ratio']
+ * ```
+ */
+export const lz77Channels: ChannelTable<Lz77Channels> = {
+  'lz/position': stepChannels.real(lzContract['lz/position'].description),
+  'lz/match': stepChannels.integer(lzContract['lz/match'].description),
+  'lz/offset': stepChannels.real(lzContract['lz/offset'].description),
+  'lz/phrase': stepChannels.integer(lzContract['lz/phrase'].description),
+  'lz/ratio': stepChannels.real(lzContract['lz/ratio'].description, 'lower'),
 }
 
 /**
