@@ -304,7 +304,7 @@ function bfgsOn(obj: FlatObjective, options: BfgsOptions): Algorithm<BfgsState> 
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<BfgsChannels>(s, {
         metrics: { alpha: s.lineSearch?.alpha ?? 0 },
         messages: [
           ...(s.lineSearch === undefined ? [] : [lineSearchMessage(s.lineSearch)]),
@@ -614,7 +614,7 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<LbfgsChannels>(s, {
         metrics: { alpha: s.lineSearch?.alpha ?? 0, pairs: s.s.length },
         messages: [
           ...(s.lineSearch === undefined ? [] : [lineSearchMessage(s.lineSearch)]),

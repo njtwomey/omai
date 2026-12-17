@@ -125,7 +125,7 @@ export type ValueType =
 
 /**
  * A channel written at many steps, as it is read back: the steps, and the values in the same order (a tensor `[steps]`
- * for a number per step, a list otherwise). What an algorithm writes is one value.
+ * for a number or a flag per step, a list otherwise). What an algorithm writes is one value.
  */
 export interface Stepped<V> {
   readonly kind: 'series'
@@ -136,11 +136,13 @@ export interface Stepped<V> {
 /** What an algorithm writes to a channel read as `T`: one value of a `Stepped` series, otherwise `T` itself. */
 export type Written<T> =
   T extends Stepped<infer V>
-    ? V extends Tensor<'int32' | 'float64'>
-      ? number
-      : V extends readonly (infer W)[]
-        ? W
-        : never
+    ? V extends Tensor<'bool'>
+      ? boolean
+      : V extends Tensor<'int32' | 'float64'>
+        ? number
+        : V extends readonly (infer W)[]
+          ? W
+          : never
     : T
 
 type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never
@@ -194,15 +196,22 @@ export type ValueTypeFor<T> = [Json] extends [T]
     ? NullableType<BodyFor<Exclude<T, null>, Exclude<T, null>>>
     : BodyFor<T, T>
 
-/** The description a series needs: that of one written value. */
+/**
+ * The description a series needs: that of one written value. A flag per step is read back as a boolean tensor, so it is
+ * declared {@link FlagSteps} and no description fits a list of booleans.
+ */
 export type ChannelTypeFor<T> =
   // Asked of `T` whole: a union (a value that may be `null`) is one type, not one channel per member.
   [T] extends [Stepped<infer V>]
-    ? V extends Tensor<infer D extends 'int32' | 'float64'>
-      ? NumberType<D>
-      : V extends readonly (infer W)[]
-        ? ValueTypeFor<W>
-        : never
+    ? V extends Tensor<'bool'>
+      ? BooleanType
+      : V extends Tensor<infer D extends 'int32' | 'float64'>
+        ? NumberType<D>
+        : V extends readonly (infer W)[]
+          ? [W] extends [boolean]
+            ? never
+            : ValueTypeFor<W>
+          : never
     : ValueTypeFor<T>
 
 /** The builders of {@link ValueType}s. */
@@ -376,6 +385,9 @@ export type RealSteps = Stepped<Tensor<'float64'>>
 /** A whole number written at each step. */
 export type CountSteps = Stepped<Tensor<'int32'>>
 
+/** A flag written at each step. */
+export type FlagSteps = Stepped<Tensor<'bool'>>
+
 /** A tensor written at each step. */
 export type TensorSteps<D extends DType = 'float64'> = Stepped<readonly Tensor<D>[]>
 
@@ -388,6 +400,8 @@ export interface StepChannelBuilders {
   real(description: string, direction?: MetricDirection): StepDecl<NumberType<'float64'>>
   /** A whole number at each step ({@link CountSteps}). */
   integer(description: string, direction?: MetricDirection): StepDecl<NumberType<'int32'>>
+  /** A yes or no at each step ({@link FlagSteps}). */
+  flag(description: string): StepDecl<BooleanType>
   /** A float64 tensor with the named axes at each step ({@link TensorSteps}). */
   float64(description: string, ...axes: string[]): StepDecl<TensorType<'float64'>>
   /** An int32 tensor (indices, labels, counts) with the named axes at each step. */
@@ -410,6 +424,7 @@ export interface StepChannelBuilders {
 export const stepChannels: StepChannelBuilders = {
   real: (description, direction) => stepChannel(description, valueTypes.real(), direction),
   integer: (description, direction) => stepChannel(description, valueTypes.integer(), direction),
+  flag: (description) => stepChannel(description, valueTypes.flag()),
   float64: (description, ...axes) => stepChannel(description, valueTypes.float64(axes)),
   int32: (description, ...axes) => stepChannel(description, valueTypes.int32(axes)),
   bool: (description, ...axes) => stepChannel(description, valueTypes.bool(axes)),

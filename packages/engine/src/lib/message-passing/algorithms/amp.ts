@@ -31,6 +31,7 @@ import {
   frame,
   type Method,
   message,
+  type ObservationOf,
   type RealSteps,
   type RunStatus,
   type Stepped,
@@ -480,7 +481,7 @@ export function ampAlgorithm(problem: AmpProblem, options: AmpOptions): Algorith
       if (status === 'converged') return toleranceStop('relative change below tolerance', state.change, tol)
       return 'the iteration cap was reached'
     },
-    observe: (state) => {
+    observe: (state): ObservationOf<AmpChannels> => {
       const marginals = marginalOf(state)
       const se = predicted?.[Math.max(0, state.iteration - 1)]
       let mse: number | undefined

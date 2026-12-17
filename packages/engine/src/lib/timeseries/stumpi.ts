@@ -280,6 +280,6 @@ export function stumpiAlgorithm(
     init: () => ({ ...init, consumed: 0 }),
     step: (st) => ({ ...stumpiUpdate(st, stream[st.consumed] ?? Number.NaN), consumed: st.consumed + 1 }),
     done: (st) => (st.consumed >= stream.length ? 'converged' : undefined),
-    observe: (st) => observeProfile(st.profile, st.consumed / Math.max(1, stream.length)),
+    observe: (st) => observeProfile<StumpiChannels>(st.profile, st.consumed / Math.max(1, stream.length)),
   }
 }

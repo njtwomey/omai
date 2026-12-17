@@ -331,7 +331,10 @@ function lmOn(res: FlatResiduals, options: LevenbergMarquardtOptions): Algorithm
     },
     done: vectorDone,
     reason: vectorReason,
-    observe: (s) => observeVector(s, { metrics: { cost: s.value, delta: s.delta, par: s.par, ratio: s.ratio } }),
+    observe: (s) =>
+      observeVector<LevenbergMarquardtChannels>(s, {
+        metrics: { cost: s.value, delta: s.delta, par: s.par, ratio: s.ratio },
+      }),
   }
 }
 

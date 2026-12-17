@@ -1398,7 +1398,7 @@ function graphAlgorithm(
       return { f: next, change: total(next, s.f), iter: s.iter + 1 }
     },
     done: (s) => (s.change < h.tol ? 'converged' : s.iter >= h.maxIter ? 'completed' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<GraphLabelChannels> => ({
       metrics: {
         change: s.change,
         clampedMass: labelledRows(y).reduce((a, i) => a + classes.reduce((b, _, c) => b + (s.f[i * k + c] ?? 0), 0), 0),

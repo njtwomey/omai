@@ -632,7 +632,7 @@ export function ellipticEnvelope(
         done: (s) => (s.previous === s.logdet ? (divergedIfNotFinite(s.covariance.flat()) ?? 'completed') : undefined),
         reason: (_s, _t, status) =>
           status === 'diverged' ? 'the estimate is not finite' : 'a closed form: solved in one step',
-        observe: (s) => ({
+        observe: (s): ObservationOf<CStepChannels> => ({
           metrics: Number.isFinite(s.logdet) ? { determinant: s.determinant, logdet: s.logdet } : {},
         }),
         serialise: (s) => stateToJson(s),

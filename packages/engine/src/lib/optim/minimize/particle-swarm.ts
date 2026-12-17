@@ -288,7 +288,7 @@ export function particleSwarmAlgorithm(
       }
       const flat = new Float64Array(size * n)
       for (const [k, p] of s.positions.entries()) flat.set(p, k * n)
-      return observeVector(s, {
+      return observeVector<ParticleSwarmChannels>(s, {
         metrics: { meanValue: mean, diversity },
         tensors: { positions: { role: 'state', value: flat, shape: [size, n] } },
       })

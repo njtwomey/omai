@@ -54,6 +54,7 @@ import {
   defineContract,
   divergedIfNotFinite,
   type MetricChannel,
+  type ObservationOf,
   onlyWhen,
   type RealSteps,
   type ScalarSource,
@@ -348,7 +349,7 @@ export function alternatingAlgorithm<B, N extends string, K extends string = nev
     }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as AlternatingState,
-    observe: (s) => ({
+    observe: (s): ObservationOf<GanChannels> => ({
       metrics: Object.fromEntries(
         names.flatMap((n) => (Number.isNaN(s.losses[n]) ? [] : [[`${n}.loss`, s.losses[n] as number]])),
       ),

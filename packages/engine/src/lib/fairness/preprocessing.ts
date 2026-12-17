@@ -43,6 +43,7 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stepChannels,
@@ -655,7 +656,7 @@ export function fairRepresentationAlgorithm(
       evaluations,
       stalled,
     }),
-    observe: (s) => ({
+    observe: (s): ObservationOf<FairRepresentationChannels> => ({
       metrics: { objective: s.objective, gradient: s.gradient },
       tensors: { parameters: { role: 'param', value: s.x, shape: [m] } },
     }),

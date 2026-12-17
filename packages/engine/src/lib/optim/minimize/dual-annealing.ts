@@ -370,11 +370,14 @@ export function dualAnnealingAlgorithm(
     },
     done: vectorDone,
     reason: vectorReason,
-    observe: (s) =>
-      observeVector(s, {
-        metrics: { temperature: s.temperature, current: s.currentValue, restarts: s.restarts },
+    observe: (s) => {
+      // `current` is also the name of the tensor, so the table lists that and no typed channel reads this number.
+      const value: Readonly<Record<string, number>> = { current: s.currentValue }
+      return observeVector<DualAnnealingChannels>(s, {
+        metrics: { temperature: s.temperature, ...value, restarts: s.restarts },
         tensors: { current: { role: 'state', value: s.current } },
-      }),
+      })
+    },
   }
 }
 

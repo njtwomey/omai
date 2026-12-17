@@ -12,6 +12,10 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type Observation,
+  type ObservationOf,
+  type ObservedMessage,
+  type ObservedMetrics,
   type RealSteps,
   runAlgorithm,
   type Stepped,
@@ -350,21 +354,25 @@ function gameEngine<S, A>(
         : status === 'stopped'
           ? `maximum number of nodes (${maxNodes}) reached`
           : undefined,
-    observe: (s) => {
+    observe: (s): Observation => {
       const top = s.stack[0]
       // A max or min root has no value until a child has been backed up (it holds an infinity until then).
       const value =
         s.status === 'solved' ? s.value : top?.kind === 'chance' || top?.best !== undefined ? top.value : undefined
-      return {
-        metrics: { nodes: s.nodes, cutoffs: s.cutoffs, ...(value === undefined ? {} : { value }) },
-        messages: [
-          ...(s.visited === null ? [] : [{ kind: 'visit', payload: s.visited as Json }]),
-          ...(s.backedUp.length === 0
-            ? []
-            : [{ kind: 'value', payload: { nodes: s.backedUp.map((b) => ({ node: b.node, value: b.value })) } }]),
-          ...(s.pruned.length === 0 ? [] : [{ kind: 'prune', payload: { nodes: s.pruned } as Json }]),
-        ],
+      const metrics: ObservedMetrics<AlphaBetaChannels> = {
+        nodes: s.nodes,
+        cutoffs: s.cutoffs,
+        ...(value === undefined ? {} : { value }),
       }
+      // `value` is also the name of the root's value, so the table cannot list the message of the values backed up.
+      type BackedUp = { readonly nodes: readonly { readonly node: string; readonly value: number }[] }
+      const messages: (ObservedMessage<AlphaBetaChannels> | { readonly kind: 'value'; readonly payload: BackedUp })[] =
+        []
+      if (s.visited !== null) messages.push({ kind: 'visit', payload: s.visited })
+      if (s.backedUp.length > 0)
+        messages.push({ kind: 'value', payload: { nodes: s.backedUp.map((b) => ({ node: b.node, value: b.value })) } })
+      if (s.pruned.length > 0) messages.push({ kind: 'prune', payload: { nodes: s.pruned } })
+      return { metrics, messages }
     },
   }
 }
@@ -866,7 +874,7 @@ function mctsEngine<S, A>(
     },
     done: (s) => (s.undefinedReturn === true ? 'diverged' : undefined),
     reason: (_s, _t, status) => (status === 'diverged' ? 'a return was not a number' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<MctsChannels> => ({
       metrics: {
         simulations: s.simulations,
         best: s.tree.children.reduce((m, ch) => Math.max(m, ch?.visits ?? 0), 0),

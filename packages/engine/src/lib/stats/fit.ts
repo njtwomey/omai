@@ -53,7 +53,7 @@ import {
   divergedIfNotFinite,
   type ModeSpec,
   type ModeTable,
-  type Observation,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -227,7 +227,7 @@ export function newtonMleAlgorithm(
         ? `the largest score, ${s.gradientNorm}, is below the tolerance ${tol}`
         : 'the step no longer moves the parameters in floating point'
     },
-    observe: (s): Observation => ({
+    observe: (s): ObservationOf<NewtonMleChannels> => ({
       metrics: {
         logLikelihood: s.logLikelihood,
         ...(s.iterations > 0 ? { gradientNorm: s.gradientNorm } : {}),

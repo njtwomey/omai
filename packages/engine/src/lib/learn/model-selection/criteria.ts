@@ -16,6 +16,7 @@ import {
   type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -361,7 +362,7 @@ function bootstrapRun(estimator: Estimator, data: LearnData, options: Bootstrap6
       return next
     },
     done: (s) => (s.done >= nBoot ? 'completed' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<Bootstrap632Channels> => {
       const bag = outOfBagOf(s)
       return { metrics: bag.seen === 0 ? {} : { outOfBag: bag.error } }
     },

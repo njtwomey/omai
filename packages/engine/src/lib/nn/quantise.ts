@@ -43,6 +43,7 @@ import {
   type ChannelTable,
   type Contract,
   defineContract,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -544,7 +545,7 @@ function gptqRun(
       traceChannels({ metrics: { columns: { description: gptqChannels.columns.description } } }),
       gptqContract,
     ),
-    observe: (s) => ({ metrics: { columns: s.j } }),
+    observe: (s): ObservationOf<GptqChannels> => ({ metrics: { columns: s.j } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as GptqState,
   }
@@ -743,7 +744,7 @@ function awqRun(
       traceChannels({ metrics: { error: { description: awqChannels.error.description, direction: 'lower' } } }),
       awqContract,
     ),
-    observe: (s) => (s.bestAlpha < 0 ? {} : { metrics: { error: s.bestError } }),
+    observe: (s): ObservationOf<AwqChannels> => (s.bestAlpha < 0 ? {} : { metrics: { error: s.bestError } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as AwqState,
   }

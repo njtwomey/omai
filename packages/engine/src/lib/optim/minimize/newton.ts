@@ -285,7 +285,7 @@ function newtonOn(obj: FlatObjective, options: NewtonOptions): Algorithm<NewtonS
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<NewtonChannels>(s, {
         metrics: { tau: s.tau },
         ...(s.lineSearch === undefined ? {} : { messages: [lineSearchMessage(s.lineSearch)] }),
       }),
@@ -524,7 +524,7 @@ function newtonCgOn(obj: FlatObjective, options: NewtonCgOptions): Algorithm<New
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<NewtonCgChannels>(s, {
         metrics: { update: s.update, cgIterations: s.cgIterations },
         ...(s.lineSearch === undefined ? {} : { messages: [lineSearchMessage(s.lineSearch)] }),
       }),

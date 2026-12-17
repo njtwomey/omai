@@ -174,7 +174,7 @@ const lostReason = (_s: unknown, _t: number, status: RunStatus): string | undefi
   status === 'diverged' ? 'the objective is not finite' : undefined
 
 function observeFactors(rows: number, cols: number, r: number) {
-  return (s: FactorState) => ({
+  return (s: FactorState): ObservationOf<FactorChannels> => ({
     metrics: { objective: s.objective, rmse: s.rmse },
     tensors: {
       userFactors: { role: 'state' as const, value: s.u, shape: [rows, r] },

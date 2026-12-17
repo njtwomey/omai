@@ -10,6 +10,8 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  type Observation,
+  type ObservationOf,
   type RealSteps,
   runStatusOf,
   stepChannels,
@@ -315,15 +317,18 @@ export function qpActiveSetAlgorithm(
     },
     done: (s) => (s.finished ? runStatusOf(s.solution.status) : undefined),
     reason: (s) => (s.finished ? programmingReason(s.solution.status) : undefined),
-    observe: (s) => ({
-      metrics: {
-        objective: s.solution.fun,
-        workingSet: s.working.length,
-        ...(s.direction === undefined ? {} : { direction: s.direction }),
-        ...(s.last === undefined ? {} : { step: s.last.step }),
-      },
-      tensors: { x: { role: 'param', value: s.x } },
-      ...(s.last === undefined ? {} : { messages: [{ kind: 'workingSet', payload: { ...s.last } }] }),
-    }),
+    observe: (s): Observation => {
+      const listed: ObservationOf<QpActiveSetChannels> = {
+        metrics: {
+          objective: s.solution.fun,
+          workingSet: s.working.length,
+          ...(s.direction === undefined ? {} : { direction: s.direction }),
+          ...(s.last === undefined ? {} : { step: s.last.step }),
+        },
+        tensors: { x: { role: 'param', value: s.x } },
+      }
+      // `workingSet` is also the name of the size, so the table lists that and no typed channel reads this message.
+      return s.last === undefined ? listed : { ...listed, messages: [{ kind: 'workingSet', payload: { ...s.last } }] }
+    },
   }
 }

@@ -5,12 +5,13 @@
  * Prolog clauses.
  */
 
-import { type Json, OmaiError } from '../../base/index.ts'
+import { OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -57,14 +58,14 @@ export interface FoilOptions extends Partial<Pick<RunOptions, 'tracer' | 'policy
 }
 
 /** A body literal of a FOIL clause over variable indices (0 .. arity-1 are the head's). */
-export interface FoilLiteral {
+export type FoilLiteral = {
   readonly predicate: string
   readonly args: readonly number[]
   readonly negated: boolean
 }
 
 /** A candidate literal with its FOIL gain and the tuple counts after adding it. */
-export interface FoilCandidate {
+export type FoilCandidate = {
   readonly literal: FoilLiteral
   readonly gain: number
   readonly positive: number
@@ -379,14 +380,14 @@ function foilMachine(task: FoilTask, options: FoilOptions): Algorithm<FoilMachin
         : s.clauses.length >= maxClauses
           ? `${maxClauses} clauses learned and positive examples still uncovered`
           : 'no literal improves the clause',
-    observe: (s) => ({
+    observe: (s): ObservationOf<FoilChannels> => ({
       metrics: {
         positiveTuples: s.positiveTuples,
         negativeTuples: s.negativeTuples,
         uncovered: s.uncovered,
         clauses: s.clauses.length,
       },
-      messages: s.event === null ? [] : [{ kind: s.event.kind, payload: { best: s.event.best } as unknown as Json }],
+      messages: s.event === null ? [] : [{ kind: s.event.kind, payload: { best: s.event.best } }],
     }),
   }
 }

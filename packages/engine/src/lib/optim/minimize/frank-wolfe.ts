@@ -385,11 +385,13 @@ export function frankWolfeAlgorithm(
     },
     done: vectorDone,
     reason: vectorReason,
-    observe: (s) =>
-      observeVector(s, {
+    // `step` is also the step length's name, so the table lists that and no typed channel reads this message.
+    observe: (s) => ({
+      ...observeVector<FrankWolfeChannels>(s, {
         metrics: { gap: s.gap, lipschitz: s.lipschitz, activeAtoms: s.active.length },
-        messages: [{ kind: 'step', payload: s.kind }],
       }),
+      messages: [{ kind: 'step', payload: s.kind }],
+    }),
   }
 }
 

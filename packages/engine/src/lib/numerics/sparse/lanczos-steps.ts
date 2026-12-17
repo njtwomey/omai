@@ -13,6 +13,7 @@ import {
   type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -197,19 +198,23 @@ export function lanczosAlgorithm(
     done: (s) => divergedIfNotFinite(s.alpha, s.beta) ?? (s.invariant ? 'converged' : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'an entry of the tridiagonal matrix is not finite' : undefined,
-    observe: (s) => ({
-      metrics: {
-        orthogonalityLoss: s.orthogonalityLoss,
-        maxResidual: Math.max(0, maxOf(s.ritzResiduals)),
-        beta: s.beta[s.beta.length - 1] ?? 0,
-      },
-      tensors: {
-        ritzValues: { role: 'state' as const, value: s.ritzValues },
-        ritzResiduals: { role: 'state' as const, value: s.ritzResiduals },
-        alpha: { role: 'state' as const, value: s.alpha },
-        beta: { role: 'state' as const, value: s.beta },
-      },
-    }),
+    observe: (s): ObservationOf<LanczosChannels> => {
+      // `beta` is also the name of the tensor, so the table lists that and no typed channel reads this number.
+      const newest: Readonly<Record<string, number>> = { beta: s.beta[s.beta.length - 1] ?? 0 }
+      return {
+        metrics: {
+          orthogonalityLoss: s.orthogonalityLoss,
+          maxResidual: Math.max(0, maxOf(s.ritzResiduals)),
+          ...newest,
+        },
+        tensors: {
+          ritzValues: { role: 'state' as const, value: s.ritzValues },
+          ritzResiduals: { role: 'state' as const, value: s.ritzResiduals },
+          alpha: { role: 'state' as const, value: s.alpha },
+          beta: { role: 'state' as const, value: s.beta },
+        },
+      }
+    },
     serialise: (s) =>
       ({
         ...s,

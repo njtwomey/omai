@@ -5,7 +5,7 @@
  * was obtained.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import { condensation, digraph, topologicalSort } from '../graph/index.ts'
 import { type Structure, type StructureEdge, type StructureNode, structure } from '../scene/index.ts'
 import {
@@ -13,6 +13,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -433,14 +434,16 @@ function datalogMachine(p: DatalogProgram, options: DatalogOptions): Algorithm<D
     },
     done: (s) => (s.status === 'fixpoint' ? 'converged' : s.facts >= maxFacts ? 'stopped' : undefined),
     reason: (_, __, status) => (status === 'stopped' ? `the model grew past ${maxFacts} facts` : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<DatalogChannels> => {
       const last = s.history[s.history.length - 1]
+      // `round` is also the name of the message, so the table lists that and no typed channel reads this number.
+      const unlisted: Readonly<Record<string, number>> = { round: s.round }
       return {
-        metrics: { facts: s.facts, delta: s.delta.length, stratum: s.stratum, round: s.round },
+        metrics: { facts: s.facts, delta: s.delta.length, stratum: s.stratum, ...unlisted },
         messages:
           last === undefined
             ? []
-            : [{ kind: 'round', payload: { ...last, facts: s.delta.map((f) => termToString(f)) } as Json }],
+            : [{ kind: 'round', payload: { ...last, facts: s.delta.map((f) => termToString(f)) } }],
       }
     },
   }

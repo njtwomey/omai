@@ -16,6 +16,7 @@ import {
   type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
   type RealSteps,
   type RunHandle,
   runAlgorithm,
@@ -320,7 +321,7 @@ function crossValidateRun<F extends Fitted>(
       return { done: s.done + 1, test: add(s.test, o.test), train: withTrain ? add(s.train, o.train) : {} }
     },
     done: (s) => (s.done >= folds.length ? 'completed' : undefined),
-    observe: (s) => {
+    observe: (s): ObservationOf<CrossValidateChannels> => {
       const last = Object.fromEntries(names.map((n) => [n, s.test[n]?.at(-1) ?? Number.NaN]))
       const f = folds[s.done - 1]
       return {
@@ -727,7 +728,7 @@ function learningCurveRun(
       return { done: s.done + 1, train: [...s.train, trainScore], test: [...s.test, testScore] }
     },
     done: (s) => (s.done >= jobs.length ? 'completed' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<LearningCurveChannels> => ({
       metrics:
         s.done === 0
           ? {}
@@ -1004,7 +1005,9 @@ function permutationTestRun(
       return { real: s.real, scores }
     },
     done: (s) => (s.real !== null && s.scores.length >= nPerm ? 'completed' : undefined),
-    observe: (s) => ({ metrics: s.scores.length === 0 ? {} : { score: s.scores[s.scores.length - 1] ?? 0 } }),
+    observe: (s): ObservationOf<PermutationTestChannels> => ({
+      metrics: s.scores.length === 0 ? {} : { score: s.scores[s.scores.length - 1] ?? 0 },
+    }),
     serialise: (s) =>
       stateToJson({ real: s.real === null ? null : scoresToJson([s.real]), scores: scoresToJson(s.scores) }),
     deserialise: (j) => {

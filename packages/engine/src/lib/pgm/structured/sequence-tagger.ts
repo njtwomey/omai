@@ -49,6 +49,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   onlyWhen,
   type RealSteps,
   runAlgorithm,
@@ -529,7 +530,7 @@ export function taggerAlgorithm(
     },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as TrainState,
-    observe: (s) => ({
+    observe: (s): ObservationOf<TaggerChannels> => ({
       metrics: Number.isNaN(s.loss) ? {} : { loss: s.loss, gradNorm: s.gradNorm },
       tensors: Object.fromEntries(
         Object.entries(treePaths(s.params)).map(([path, v]) => [

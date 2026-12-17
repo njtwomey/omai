@@ -24,6 +24,7 @@ import {
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -409,7 +410,7 @@ function pfAlgorithm(
     // A filter whose every particle is ruled out has NaN weights and so a NaN `ess` and `logEvidence`.
     done: (s) => divergedIfNotFinite(s.logEvidence, s.ess.at(-1) ?? 1) ?? (s.t >= T ? 'completed' : undefined),
     reason: (_s, _t, status) => (status === 'completed' ? `the last of ${T} observations was filtered` : undefined),
-    observe: (s) => ({ metrics: { ess: s.ess.at(-1) ?? 0, logEvidence: s.logEvidence } }),
+    observe: (s): ObservationOf<PfChannels> => ({ metrics: { ess: s.ess.at(-1) ?? 0, logEvidence: s.logEvidence } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PfState,
   }

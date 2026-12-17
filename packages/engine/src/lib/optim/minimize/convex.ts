@@ -196,7 +196,7 @@ export function subgradientAlgorithm(
     },
     done: vectorDone,
     reason: vectorReason,
-    observe: (s) => observeVector(s, { metrics: { best: s.bestValue } }),
+    observe: (s) => observeVector<SubgradientChannels>(s, { metrics: { best: s.bestValue } }),
   }
 }
 
@@ -400,7 +400,7 @@ export function mirrorDescentAlgorithm(
     },
     done: vectorDone,
     reason: vectorReason,
-    observe: (s) => observeVector(s, { metrics: { best: s.bestValue } }),
+    observe: (s) => observeVector<SubgradientChannels>(s, { metrics: { best: s.bestValue } }),
   }
 }
 
@@ -631,7 +631,7 @@ export function dualAscentAlgorithm(
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<DualAscentChannels>(s, {
         metrics: { violation: s.violation, dual: s.dualValue },
         tensors: { y: { role: 'state', value: s.y } },
       }),

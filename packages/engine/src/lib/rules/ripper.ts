@@ -20,6 +20,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -533,14 +534,14 @@ export function ripperAlgorithm(
     },
     done: (s) => (s.phase === 'done' ? 'converged' : undefined),
     reason: () => 'every class but the default has its rules',
-    observe: (s) => ({
+    observe: (s): ObservationOf<RipperChannels> => ({
       metrics: {
         rules: s.rules.length,
         descriptionLength: s.dl,
         minDescriptionLength: s.minDL,
         inPlay: s.inPlay.length,
       },
-      messages: s.event === null ? [] : [{ kind: 'step', payload: s.event as unknown as Json }],
+      messages: s.event === null ? [] : [{ kind: 'step', payload: s.event }],
     }),
     serialise: (s) => s as unknown as Json,
     deserialise: (j) => j as unknown as RipperState,

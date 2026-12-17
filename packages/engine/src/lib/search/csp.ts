@@ -12,6 +12,10 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type Observation,
+  type ObservationOf,
+  type ObservedMessage,
+  type ObservedMetrics,
   type RealSteps,
   runAlgorithm,
   type Stepped,
@@ -486,7 +490,7 @@ function ac3Engine<D>(problem: Csp<D>, domains?: Readonly<Record<string, readonl
     done: (s) => (s.done ? (s.consistent ? 'converged' : 'stopped') : undefined),
     reason: (_s, _t, status) =>
       status === 'stopped' ? 'a domain is empty: the constraints cannot all be met' : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<Ac3Channels> => ({
       metrics: { revisions: s.revisions, queued: s.queued },
       messages: s.last === null ? [] : [{ kind: 'revise', payload: s.last }],
     }),
@@ -552,6 +556,14 @@ export interface CspResult<D> {
   readonly pruned: number
 }
 
+/**
+ * What a step of backtracking did: a message of one of its channels, or a domain left empty by inference (`wipeout`),
+ * which the channel table does not list.
+ */
+export type BacktrackingEvent =
+  | ObservedMessage<BacktrackingChannels>
+  | { readonly kind: 'wipeout'; readonly payload: Json }
+
 /** The state of a traced backtracking search, as seen by observers. */
 export interface BacktrackingState {
   readonly status: 'running' | 'solved' | 'failure'
@@ -560,7 +572,7 @@ export interface BacktrackingState {
   readonly backtracks: number
   readonly solutions: number
   /** What the last step did. */
-  readonly event: { readonly kind: string; readonly payload: Json } | null
+  readonly event: BacktrackingEvent | null
 }
 
 interface Frame {
@@ -576,7 +588,7 @@ interface BtState<D> extends BacktrackingState {
   assignments: number
   backtracks: number
   solutions: number
-  event: { kind: string; payload: Json } | null
+  event: BacktrackingEvent | null
   readonly model: Model<D>
   readonly domains: Domains
   readonly assigned: Int32Array
@@ -793,10 +805,15 @@ function backtracking<D>(problem: Csp<D>, options: BacktrackingOptions): Algorit
         : s.status === 'failure'
           ? 'no assignment satisfies every constraint'
           : `maximum number of value attempts (${maxAttempts}) reached`,
-    observe: (s) => ({
-      metrics: { assignments: s.assignments, backtracks: s.backtracks, depth: s.depth, solutions: s.solutions },
-      messages: s.event === null ? [] : [s.event],
-    }),
+    observe: (s): Observation => {
+      const metrics: ObservedMetrics<BacktrackingChannels> = {
+        assignments: s.assignments,
+        backtracks: s.backtracks,
+        depth: s.depth,
+        solutions: s.solutions,
+      }
+      return { metrics, messages: s.event === null ? [] : [s.event] }
+    },
   }
 }
 
@@ -1013,7 +1030,7 @@ function minConflictsEngine<D>(problem: Csp<D>, options: { readonly initial?: As
       return s
     },
     done: (s) => (s.conflicts === 0 ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<MinConflictsChannels> => ({
       metrics: { conflicts: s.conflicts },
       messages:
         s.changed === null

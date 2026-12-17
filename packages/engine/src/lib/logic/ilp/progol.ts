@@ -4,12 +4,14 @@
  * a covering loop searches the clauses that generalise it for the best-scoring one, as in Progol and Aleph.
  */
 
-import { type Json, OmaiError } from '../../base/index.ts'
+import { OmaiError } from '../../base/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
+  type ObservedMessage,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -442,8 +444,8 @@ function progolMachine(task: ProgolTask, options: ProgolOptions): Algorithm<Prog
       return s
     },
     done: (s) => (s.status === 'done' ? 'converged' : undefined),
-    observe: (s) => {
-      const messages: { kind: string; payload: Json }[] = []
+    observe: (s): ObservationOf<ProgolChannels> => {
+      const messages: ObservedMessage<ProgolChannels>[] = []
       if (s.event === 'bottom' && s.bottom !== null)
         messages.push({ kind: 'bottom', payload: { clause: clauseToString(s.bottom) } })
       if ((s.event === 'evaluate' || s.event === 'accept') && s.last !== null) {

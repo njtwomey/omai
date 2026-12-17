@@ -13,7 +13,16 @@ import { Log, resolve } from './contract.ts'
 import type { Run } from './events.ts'
 import { gated, logContext, scheduler } from './logging.ts'
 import { exportRun, parseRun } from './replay.ts'
-import { type ChannelTable, onceChannel, type Stepped, stepChannel, valueProblem, valueTypes } from './shapes.ts'
+import {
+  type ChannelTable,
+  type FlagSteps,
+  onceChannel,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  valueProblem,
+  valueTypes,
+} from './shapes.ts'
 import { recorder, startRun } from './tracer.ts'
 
 interface Node {
@@ -239,5 +248,23 @@ describe('lists, maps and tensors of any shape', () => {
       expect(toArray(sites.values[1]?.['z'] as never)).toEqual([1, 1])
       expect(readChannel(tape, table, 'window/end').values).toEqual([{ diagonal: [0, 2] }, { diagonal: [1, 2] }])
     }
+  })
+})
+
+describe('a flag written at each step', () => {
+  const flags: ChannelTable<{ 'a/ok': FlagSteps }> = { 'a/ok': stepChannels.flag('whether the step was accepted') }
+
+  it('is read back as a boolean tensor, the type its table declares', () => {
+    const resolved = resolve(channelSources(flags), channelLogs(flags, 'all', 'x'))
+    const rec = recorder()
+    const sched = scheduler(resolved)
+    const run = startRun(gated(rec, resolved, sched), { name: 'x', seed: 0, config: {}, policy: resolved.policy })
+    for (const [t, ok] of [true, false, true].entries())
+      channelWriter(logContext(run, resolved, sched, t, { stop: () => {} }), flags)('a/ok', () => ok)
+    const series = readChannel({ schema: 'omai.run/1', events: rec.events }, flags, 'a/ok')
+    expect(series.values.dtype).toBe('bool')
+    expect(series.values.shape).toEqual([3])
+    expect(toArray(series.values)).toEqual([1, 0, 1])
+    expect(toArray(series.steps)).toEqual([0, 1, 2])
   })
 })

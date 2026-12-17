@@ -26,6 +26,7 @@ import {
   type Algorithm,
   type ChannelTable,
   type ModeSpec,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stateFromJson,
@@ -458,7 +459,7 @@ export function irtAlgorithm(problem: IrtProblem, options: IrtOptions = {}): Alg
       objective: r.value,
       gradient: r.grad.reduce((a, b) => Math.max(a, Math.abs(b)), 0),
     }),
-    observe: (s) => ({
+    observe: (s): ObservationOf<IrtChannels> => ({
       metrics: { objective: s.objective, gradient: s.gradient },
       tensors: { items: { role: 'param', value: s.u, shape: [size] } },
     }),

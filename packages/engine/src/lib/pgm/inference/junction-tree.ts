@@ -10,6 +10,7 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  type ObservationOf,
   runAlgorithm,
   type Stepped,
   stepChannel,
@@ -262,7 +263,7 @@ export function junctionTreeAlgorithm(
       return { ...state, sent: state.sent + 1, messages, last: msg }
     },
     done: (state) => (state.sent >= s.schedule.length ? 'converged' : undefined),
-    observe: (state) => {
+    observe: (state): ObservationOf<JunctionTreeChannels> => {
       const m = state.last
       if (m === undefined) return {}
       const sep = s.tree.edges.find((_, i) => i === s.schedule[state.sent - 1]?.edge)?.separator ?? []

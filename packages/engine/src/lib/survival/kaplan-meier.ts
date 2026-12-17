@@ -11,7 +11,7 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
-  type Observation,
+  type ObservationOf,
   type RealSteps,
   type RunStatus,
   stateFromJson,
@@ -400,7 +400,7 @@ export function kaplanMeierAlgorithm(
     },
     done: (s): RunStatus | undefined => (s.i >= s.n ? 'completed' : undefined),
     reason: () => `all ${sample.n} subjects taken`,
-    observe: (s): Observation => ({
+    observe: (s): ObservationOf<KaplanMeierChannels> => ({
       metrics: {
         time: s.now,
         survival: s.survival,

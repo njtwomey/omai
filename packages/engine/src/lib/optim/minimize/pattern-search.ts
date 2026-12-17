@@ -215,7 +215,7 @@ export function hookeJeevesAlgorithm(
     observe: (s) => {
       let largest = 0
       for (const v of s.steps) largest = Math.max(largest, v)
-      return observeVector(s, {
+      return observeVector<HookeJeevesChannels>(s, {
         metrics: { stepSize: largest },
         messages: [{ kind: 'move', payload: { move: s.move } }],
       })
@@ -413,7 +413,7 @@ export function compassSearchAlgorithm(
     },
     done: vectorDone,
     reason: vectorReason,
-    observe: (s) => observeVector(s, { metrics: { mesh: s.mesh } }),
+    observe: (s) => observeVector<CompassSearchChannels>(s, { metrics: { mesh: s.mesh } }),
   }
 }
 

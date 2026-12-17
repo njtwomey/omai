@@ -13,6 +13,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   type Stepped,
@@ -399,7 +400,7 @@ function refinementEngine<P>(
       if (status === 'diverged') return 'no pattern has a quality that is a number'
       return status === 'stopped' ? `maximum number of expansions (${maxExpansions}) reached` : undefined
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<RefinementChannels> => ({
       metrics: {
         // Until k patterns are held there is no quality to beat, and until one is held there is no best.
         ...(s.threshold === Number.NEGATIVE_INFINITY ? {} : { threshold: s.threshold }),

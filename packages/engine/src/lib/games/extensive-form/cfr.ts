@@ -216,7 +216,7 @@ export function cfrAlgorithm<S>(
     },
     done: (s) => verdict(s.regrets),
     reason: (_s, _t, status) => (status === 'diverged' ? 'a payoff or a regret is not a finite number' : undefined),
-    observe: (s) => cfrObservation(tree, s.t, s.regrets, s.policySums),
+    observe: (s) => cfrObservation<CfrChannels>(tree, s.t, s.regrets, s.policySums),
   }
 }
 

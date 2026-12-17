@@ -26,6 +26,7 @@ import {
   type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -156,7 +157,7 @@ function permutationImportanceRun(
       s.drops.length >= groups.length ? (s.drops.flat().some(Number.isNaN) ? 'diverged' : 'completed') : undefined,
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a drop in score is not a number' : 'every feature has been permuted',
-    observe: (s) => ({
+    observe: (s): ObservationOf<PermutationImportanceChannels> => ({
       metrics: s.drops.length === 0 ? {} : { importance: meanOf(s.drops[s.drops.length - 1] ?? []) },
     }),
     serialise: (s) => stateToJson(s),

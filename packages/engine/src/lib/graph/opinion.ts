@@ -247,13 +247,7 @@ export const opinionContract: Contract<OpinionState, OpinionPath> = defineContra
   }),
 })
 
-function opinionObserve(
-  g: Graph,
-  s: OpinionState,
-): {
-  metrics: Record<string, number>
-  tensors: Record<string, { role: 'state'; value: Float64Array; shape: number[] }>
-} {
+function opinionObserve(g: Graph, s: OpinionState): ObservationOf<OpinionChannels> {
   let lo = Number.POSITIVE_INFINITY
   let hi = Number.NEGATIVE_INFINITY
   let mean = 0

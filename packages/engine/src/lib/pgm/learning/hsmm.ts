@@ -525,7 +525,7 @@ export function hsmmAlgorithm(
       metrics: {
         ...(s.logLikelihood === null ? {} : { logLikelihood: s.logLikelihood }),
         ...(s.gain === null || !Number.isFinite(s.gain) ? {} : { change: s.gain }),
-      } as Record<string, number>,
+      },
       tensors: {
         transition: { role: 'param', value: s.params.transition.flat(), shape: [K, K] },
         duration: { role: 'param', value: s.params.duration.flat(), shape: [K, D] },

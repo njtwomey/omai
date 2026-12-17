@@ -16,6 +16,7 @@ import {
   type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -104,10 +105,7 @@ function maxAbs(u: Float64Array): number {
   return m
 }
 
-function observeState(s: TimeStepState): {
-  metrics: Record<string, number>
-  tensors: Record<string, { role: 'state'; value: Float64Array }>
-} {
+function observeState(s: TimeStepState): ObservationOf<TimeStepChannels> {
   return { metrics: { t: s.t, norm: dnrm2(s.u), max: maxAbs(s.u) }, tensors: { u: { role: 'state', value: s.u } } }
 }
 
@@ -778,7 +776,7 @@ function sweepAlgorithm(
     done: (s) => (s.residual <= tol ? 'converged' : Number.isFinite(s.residual) ? undefined : 'diverged'),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('the relative residual fell to tol', s.residual, tol) : undefined,
-    observe: (s) => ({ metrics: { residual: s.residual } }),
+    observe: (s): ObservationOf<PoissonChannels> => ({ metrics: { residual: s.residual } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PoissonState,
   }
@@ -1076,7 +1074,7 @@ function multigridPoisson(
     done: (s) => (s.residual <= tol ? 'converged' : Number.isFinite(s.residual) ? undefined : 'diverged'),
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('the relative residual fell to tol', s.residual, tol) : undefined,
-    observe: (s) => ({ metrics: { residual: s.residual } }),
+    observe: (s): ObservationOf<PoissonChannels> => ({ metrics: { residual: s.residual } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PoissonState,
   }

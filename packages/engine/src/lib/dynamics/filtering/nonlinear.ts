@@ -34,7 +34,7 @@ import {
   type Contract,
   channels,
   defineContract,
-  type Observation,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -318,7 +318,7 @@ const filterSchema = channels({
   tensors: { x: { role: 'state', description: extendedKalmanChannels.x.description, shape: ['state'] } },
 })
 
-function observeFilter(s: NonlinearFilterState): Observation {
+function observeFilter(s: NonlinearFilterState): ObservationOf<ExtendedKalmanChannels> {
   return {
     metrics: { logLikelihood: numbersOf(s.logLik)[0] ?? 0 },
     tensors: { x: { role: 'state', value: numbersOf(s.x) } },

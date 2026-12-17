@@ -13,6 +13,7 @@ import {
   type CountSteps,
   channels,
   type ObservationOf,
+  type ObservedMetrics,
   type RealSteps,
   runAlgorithm,
   type Stepped,
@@ -203,7 +204,7 @@ const MULTILEVEL_SCHEMA = channels({
 })
 
 // The gain is reported once a level has run.
-const multilevelMetrics = (s: MultilevelState): Record<string, number> => ({
+const multilevelMetrics = (s: MultilevelState): ObservedMetrics<MultilevelChannels> => ({
   quality: s.quality,
   communities: s.level.n,
   ...(s.gain === undefined ? {} : { change: s.gain }),

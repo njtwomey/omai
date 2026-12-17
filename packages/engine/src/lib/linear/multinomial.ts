@@ -51,7 +51,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import type { Algorithm } from '../trace/index.ts'
+import type { Algorithm, ObservationOf } from '../trace/index.ts'
 import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { outputsChain } from './_chains.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
@@ -345,7 +345,7 @@ export function multinomialAlgorithm(
       evaluations,
       stalled,
     }),
-    observe: (s) => ({
+    observe: (s): ObservationOf<MultinomialChannels> => ({
       metrics: { objective: s.objective, gradient: s.gradient },
       tensors: { coefficients: { role: 'param', value: s.theta, shape: [m] } },
     }),

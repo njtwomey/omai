@@ -18,6 +18,7 @@ import {
   channels,
   defineContract,
   divergedIfNotFinite,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -575,7 +576,9 @@ function exponentiatedGradientRun(
       if (status === 'completed') return `${maxIter} iterations done`
       return toleranceStop('duality gap below nu', s.gaps[s.gaps.length - 1] ?? 0, s.nu ?? 0)
     },
-    observe: (s) => ({ metrics: s.gaps.length === 0 ? {} : { gap: s.gaps[s.gaps.length - 1] ?? 0 } }),
+    observe: (s): ObservationOf<ExponentiatedGradientChannels> => ({
+      metrics: s.gaps.length === 0 ? {} : { gap: s.gaps[s.gaps.length - 1] ?? 0 },
+    }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ExponentiatedGradientState,
   }
@@ -869,7 +872,7 @@ function gridReductionRun(
     },
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the loss of a grid point is not finite' : `every point of the grid is fitted (${size})`,
-    observe: (s) => {
+    observe: (s): ObservationOf<GridReductionChannels> => {
       const last = s.points[s.points.length - 1]
       return { metrics: last === undefined ? {} : { loss: lossOf(last) } }
     },

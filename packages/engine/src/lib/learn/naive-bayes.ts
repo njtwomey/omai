@@ -1225,7 +1225,7 @@ function aodeAlgorithm(data: LearnData, h: DiscreteBayesHyper): Algorithm<AodeSt
     init: () => absorb({ stats: empty, rows: 0, correct: 0, logLoss: 0 }, 0),
     step: (s) => absorb(s, s.rows),
     done: (s) => (s.rows >= m.n ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<NaiveBayesChannels> => ({
       metrics: {
         rows: s.rows,
         ...(s.rows > 1 ? { accuracy: s.correct / (s.rows - 1), logLoss: s.logLoss / (s.rows - 1) } : {}),

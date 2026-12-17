@@ -5,7 +5,7 @@
 
 import { describe, expectTypeOf, it } from 'vitest'
 import type { Tensor } from '../tensor/index.ts'
-import type { Algorithm } from './algorithm.ts'
+import type { Algorithm, Observation } from './algorithm.ts'
 import { type ObservationOf, observedRun } from './observed-run.ts'
 import { type ChannelTable, type RealSteps, type Stepped, stepChannel, stepChannels, valueTypes } from './shapes.ts'
 
@@ -61,6 +61,10 @@ describe('what an annotated observe may report', () => {
   it('takes a member of a family, an edge of a message and a frame', () => {
     see({ metrics: { loss: 1 }, tensors: { 'params.w': { role: 'param', value: w } } })
     see({ messages: [{ kind: 'message', from: 'f', to: 'x', payload: { id: 1 } }], frame: { any: true } })
+  })
+
+  it('is an observation an algorithm can report, families and all', () => {
+    expectTypeOf<ObservationOf<Seen>>().toExtend<Observation>()
   })
 
   it('refuses a name, a kind or a payload the table does not have', () => {

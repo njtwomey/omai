@@ -471,7 +471,7 @@ export function differentialEvolutionAlgorithm(
     observe: (s) => {
       const flat = new Float64Array(members * n)
       for (const [k, p] of s.population.entries()) flat.set(scale(p), k * n)
-      return observeVector(s, {
+      return observeVector<DifferentialEvolutionChannels>(s, {
         metrics: { convergence: s.convergence, meanEnergy: stats(s.energies).mean },
         tensors: { population: { role: 'state', value: flat, shape: [members, n] } },
       })

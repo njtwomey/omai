@@ -353,11 +353,13 @@ export function trustRegionOn<H>(
     },
     done: vectorDone,
     reason: vectorReason,
-    observe: (s) =>
-      observeVector(s, {
+    // `step` is also the step length's name, so the table lists that and no typed channel reads this message.
+    observe: (s) => ({
+      ...observeVector<TrustRegionChannels>(s, {
         metrics: { radius: s.radius, rho: s.rho, subproblemIterations: s.subproblemIterations },
-        messages: [{ kind: 'step', payload: { accepted: s.accepted, rho: Number.isFinite(s.rho) ? s.rho : null } }],
       }),
+      messages: [{ kind: 'step', payload: { accepted: s.accepted, rho: Number.isFinite(s.rho) ? s.rho : null } }],
+    }),
   }
 }
 

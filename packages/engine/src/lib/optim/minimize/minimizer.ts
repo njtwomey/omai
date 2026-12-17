@@ -11,6 +11,7 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -131,7 +132,7 @@ export function minimizer(
         : status === 'diverged'
           ? `non-finite objective (${s.value})`
           : undefined,
-    observe: (s) => {
+    observe: (s): ObservationOf<MinimizerChannels> => {
       const tensors: Record<string, { role: 'param' | 'grad'; value: Value }> = {}
       for (const [path, v] of Object.entries(treePaths(s.params)))
         tensors[`params.${path}`] = { role: 'param', value: v }

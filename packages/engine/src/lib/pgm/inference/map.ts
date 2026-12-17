@@ -259,7 +259,7 @@ export function mplpAlgorithm(
         ...(Number.isNaN(s.bestValue) ? {} : { primal: s.bestValue }),
         ...(Number.isNaN(s.dual - s.bestValue) ? {} : { gap: s.dual - s.bestValue }),
         ...(Number.isFinite(s.decrease) ? { change: s.decrease } : {}),
-      } as Record<string, number>,
+      },
     }),
   }
 }
@@ -411,7 +411,7 @@ export function iteratedConditionalModes(
       metrics: {
         ...(Number.isNaN(s.logValue) ? {} : { logValue: s.logValue }),
         ...(s.changed < 0 ? {} : { changed: s.changed }),
-      } as Record<string, number>,
+      },
     }),
   }
 }

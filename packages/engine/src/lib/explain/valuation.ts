@@ -19,6 +19,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stateFromJson,
@@ -281,7 +282,7 @@ function dataShapleyRun(
     done: (s) => (s.count >= nPerm ? (s.sum.some(Number.isNaN) ? 'diverged' : 'completed') : undefined),
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'a marginal contribution is not a number' : 'every order has been sampled',
-    observe: (s) => ({ metrics: { permutations: s.count } }),
+    observe: (s): ObservationOf<DataShapleyChannels> => ({ metrics: { permutations: s.count } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ShapleyState,
   }

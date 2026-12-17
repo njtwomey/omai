@@ -230,11 +230,11 @@ function meanFieldLike(model: DiscreteModel, options: MeanFieldOptions, parallel
     },
     reason: (s, _t, status) =>
       status === 'converged' ? toleranceStop('largest change of a marginal below tolerance', s.change, tol) : undefined,
-    observe: (s) => ({
+    observe: (s): ObservationOf<VariationalMessagePassingChannels> => ({
       metrics: {
         ...(Number.isNaN(s.elbo) ? {} : { elbo: s.elbo }),
         ...(Number.isFinite(s.change) ? { change: s.change } : {}),
-      } as Record<string, number>,
+      },
       ...(parallel
         ? {
             messages: c.edges.map((e) => ({
@@ -660,7 +660,7 @@ export function treeReweightedAlgorithm(
         metrics: {
           ...(Number.isNaN(bound) ? {} : { bound }),
           ...(Number.isFinite(st.change) ? { change: st.change } : {}),
-        } as Record<string, number>,
+        },
       }
     },
   }

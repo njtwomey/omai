@@ -24,7 +24,7 @@ import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/i
 import type { Key } from '../random/index.ts'
 import { bool, dict, real, type SpaceValue } from '../space/index.ts'
 import { add, fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import type { Algorithm } from '../trace/index.ts'
+import type { Algorithm, ObservationOf } from '../trace/index.ts'
 import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { contributionsOf } from './_chains.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
@@ -480,7 +480,7 @@ export function mixedAlgorithm(
       evaluations,
       stalled,
     }),
-    observe: (s) => ({
+    observe: (s): ObservationOf<MixedChannels> => ({
       metrics: {
         deviance: s.deviance,
         gradient: s.gradient,

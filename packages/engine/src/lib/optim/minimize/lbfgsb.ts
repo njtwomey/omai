@@ -642,7 +642,7 @@ function lbfgsbOn(obj: FlatObjective, options: LbfgsbOptions): Algorithm<LbfgsbS
     done: vectorDone,
     reason: vectorReason,
     observe: (s) =>
-      observeVector(s, {
+      observeVector<LbfgsbChannels>(s, {
         metrics: { projectedGradNorm: s.projectedGradNorm, free: s.free, segments: s.segments, pairs: s.s.length },
         ...(s.cauchy === undefined ? {} : { tensors: { cauchy: { role: 'state', value: s.cauchy } } }),
         messages: [

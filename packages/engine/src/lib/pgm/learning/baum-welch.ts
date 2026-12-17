@@ -429,7 +429,7 @@ export function baumWelchAlgorithm(
       metrics: {
         ...(s.logLikelihood === null ? {} : { logLikelihood: s.logLikelihood }),
         ...(s.gain === null || !Number.isFinite(s.gain) ? {} : { change: s.gain }),
-      } as Record<string, number>,
+      },
       tensors: {
         start: { role: 'param', value: s.params.start, shape: [K] },
         transition: { role: 'param', value: s.params.transition.flat(), shape: [K, K] },

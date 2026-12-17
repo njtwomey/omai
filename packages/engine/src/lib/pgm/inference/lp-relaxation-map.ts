@@ -469,7 +469,7 @@ export function ad3Algorithm(model: DiscreteModel, options: Ad3Options = {}): Al
         ...(Number.isFinite(s.primalResidual) ? { primalResidual: s.primalResidual } : {}),
         ...(Number.isFinite(s.dualResidual) ? { dualResidual: s.dualResidual } : {}),
         rho: s.rho,
-      } as Record<string, number>,
+      },
     }),
   }
 }

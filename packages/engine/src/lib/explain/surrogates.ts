@@ -17,6 +17,7 @@ import {
   type CountSteps,
   channels,
   defineContract,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   scalar,
@@ -598,7 +599,7 @@ function anchorsRun(
       if (status === 'diverged') return "the model's output at the point is not a number"
       return s.best === undefined ? 'no rule reached the precision threshold' : 'a rule reached the precision threshold'
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<AnchorsChannels> => ({
       metrics: {
         length: s.length,
         precision: s.beam[0] === undefined || s.beam[0].pulls === 0 ? 0 : s.beam[0].hits / s.beam[0].pulls,

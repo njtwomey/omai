@@ -275,11 +275,14 @@ export function simulatedAnnealingAlgorithm(
     },
     done: vectorDone,
     reason: vectorReason,
-    observe: (s) =>
-      observeVector(s, {
-        metrics: { temperature: s.temperature, acceptance: s.acceptance, current: s.currentValue },
+    observe: (s) => {
+      // `current` is also the name of the tensor, so the table lists that and no typed channel reads this number.
+      const value: Readonly<Record<string, number>> = { current: s.currentValue }
+      return observeVector<SimulatedAnnealingChannels>(s, {
+        metrics: { temperature: s.temperature, acceptance: s.acceptance, ...value },
         tensors: { current: { role: 'state', value: s.current } },
-      }),
+      })
+    },
   }
 }
 
@@ -511,12 +514,15 @@ export function basinHoppingAlgorithm(
     },
     done: vectorDone,
     reason: vectorReason,
-    observe: (s) =>
-      observeVector(s, {
-        metrics: { current: s.currentValue, stepSize: s.stepSize, acceptRate: s.hops === 0 ? 0 : s.accepted / s.hops },
+    observe: (s) => {
+      // `current` is also the name of the tensor, so the table lists that and no typed channel reads this number.
+      const value: Readonly<Record<string, number>> = { current: s.currentValue }
+      return observeVector<BasinHoppingChannels>(s, {
+        metrics: { ...value, stepSize: s.stepSize, acceptRate: s.hops === 0 ? 0 : s.accepted / s.hops },
         tensors: { current: { role: 'state', value: s.current } },
         messages: [{ kind: 'hop', payload: { accepted: s.lastAccepted, value: s.currentValue } }],
-      }),
+      })
+    },
   }
 }
 

@@ -35,6 +35,7 @@ import {
   type ModeSpec,
   type ModeTable,
   modes,
+  type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stateFromJson,
@@ -403,7 +404,7 @@ const projectedGradient: ModeSpec<KliepProblem, KliepState, KliepParams> = {
         }
       },
       done: (s) => (s.iteration > 0 && s.gain <= tol ? 'converged' : undefined),
-      observe: (s) => {
+      observe: (s): ObservationOf<KliepChannels> => {
         const wTr = dgemv(p.phiTrain, p.model.tr.n, b, s.alpha)
         return {
           metrics: {

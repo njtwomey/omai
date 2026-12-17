@@ -15,6 +15,7 @@ import {
   type ChannelTable,
   type CountSteps,
   channels,
+  type ObservationOf,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
@@ -482,9 +483,9 @@ export function productionSystemAlgorithm(
       }
     },
     done: (s) => (s.halted ? 'converged' : undefined),
-    observe: (s) => ({
+    observe: (s): ObservationOf<ProductionSystemChannels> => ({
       metrics: { matched: s.conflictSize, facts: s.memory.length, fired: s.cycle },
-      messages: s.last === null ? [] : [{ kind: 'fire', payload: s.last as unknown as Json }],
+      messages: s.last === null ? [] : [{ kind: 'fire', payload: s.last }],
     }),
     serialise: (s) => s as unknown as Json,
     deserialise: (j) => j as unknown as ProductionState,

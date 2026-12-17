@@ -577,10 +577,7 @@ function cascadeStart(g: Graph, seeds: readonly number[]): CascadeState {
   }
 }
 
-function cascadeObserve(s: CascadeState): {
-  metrics: Record<string, number>
-  tensors: Record<string, { role: 'state'; value: Uint8Array; shape: number[] }>
-} {
+function cascadeObserve(s: CascadeState): ObservationOf<CascadeChannels> {
   return {
     metrics: { 'cascade/wave': s.wave, 'cascade/adopted': s.adopted, 'cascade/new': s.fresh },
     tensors: { 'cascade/states': { role: 'state', value: s.status, shape: [s.status.length] } },

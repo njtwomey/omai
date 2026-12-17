@@ -42,12 +42,47 @@ type OneWrite<V, N extends keyof V> = N extends `${string}*${string}`
 /** The name a value is written under: a family of paths stands for every path under it. */
 type WrittenName<N> = Concrete<N & string>
 
+/**
+ * One entry of type `E` for each channel of `V` that is written a `W` at a time. A named channel may be left out; a
+ * family is an index signature, which says nothing of the members that are left out (under
+ * `exactOptionalPropertyTypes` an optional one would admit `undefined`, which no observation holds).
+ */
+type Named<V, W, E> = {
+  readonly [N in keyof V as [OneWrite<V, N>] extends [W]
+    ? IsFamily<N> extends true
+      ? never
+      : WrittenName<N>
+    : never]?: E
+} & {
+  readonly [N in keyof V as [OneWrite<V, N>] extends [W]
+    ? IsFamily<N> extends true
+      ? WrittenName<N>
+      : never
+    : never]: E
+}
+
+/** Whether a name stands for many: a pattern, or `string` itself (a table whose names are not known). */
+type IsFamily<N> = N extends `${string}*${string}` ? true : string extends N ? true : false
+
 /** The message of a channel that holds neither a number nor a tensor, under the channel's name. */
 type MessageOf<V> = {
   [N in keyof V]: [OneWrite<V, N>] extends [number | boolean | Tensor<DType>]
     ? never
     : { readonly kind: WrittenName<N>; readonly payload: OneWrite<V, N> }
 }[keyof V]
+
+/** The metrics of an observation of the channels `V`, for a record that is filled one name at a time. */
+export type ObservedMetrics<V> = {
+  -readonly [N in keyof NonNullable<ObservationOf<V>['metrics']>]: NonNullable<ObservationOf<V>['metrics']>[N]
+}
+
+/** One message of an observation of the channels `V`, for a list that is filled one message at a time. */
+export type ObservedMessage<V> = NonNullable<ObservationOf<V>['messages']>[number]
+
+/** The tensors of an observation of the channels `V`, for a record that is filled one name at a time. */
+export type ObservedTensors<V> = {
+  -readonly [N in keyof NonNullable<ObservationOf<V>['tensors']>]: NonNullable<ObservationOf<V>['tensors']>[N]
+}
 
 /**
  * What `observe` may report for the channels `V`: a number under `metrics`, a tensor (or plain numbers) under
@@ -65,12 +100,8 @@ type MessageOf<V> = {
  * ```
  */
 export type ObservationOf<V> = {
-  readonly metrics?: {
-    readonly [N in keyof V as [OneWrite<V, N>] extends [number | boolean] ? WrittenName<N> : never]?: number
-  }
-  readonly tensors?: {
-    readonly [N in keyof V as [OneWrite<V, N>] extends [Tensor<DType>] ? WrittenName<N> : never]?: ObservedTensor
-  }
+  readonly metrics?: Named<V, number | boolean, number>
+  readonly tensors?: Named<V, Tensor<DType>, ObservedTensor>
   readonly messages?: readonly (MessageOf<V> & {
     readonly payload: Json
     readonly from?: string
