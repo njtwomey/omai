@@ -24,7 +24,7 @@ import {
 import { type TraceOptions, tracingOf } from '../_trace.ts'
 import { vectorOf } from '../_vector.ts'
 import { solve } from '../linalg/index.ts'
-import { type ApproximationPath, approximationContract } from './approximation-contract.ts'
+import { approximationContract } from './approximation-contract.ts'
 
 // A Remez run declares only its own half of the shared contract.
 const {

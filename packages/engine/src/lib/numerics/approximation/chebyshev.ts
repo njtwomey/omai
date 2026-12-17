@@ -36,7 +36,7 @@ import { vectorOf } from '../_vector.ts'
 import { dct } from '../fourier/index.ts'
 import { eigvals } from '../linalg/index.ts'
 import { orthoval } from '../polynomial/index.ts'
-import { type ApproximationPath, approximationContract } from './approximation-contract.ts'
+import { approximationContract } from './approximation-contract.ts'
 
 // A chebfun run declares only its own half of the shared contract.
 const {
