@@ -9,9 +9,24 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import type { LearnData } from '../learn/estimator.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type CountSteps,
+  channels,
+  type ObservationOf,
+  type RealSteps,
+  type RunOptions,
+  runAlgorithm,
+  type Stepped,
+  stepChannel,
+  stepChannels,
+  type TraceSchema,
+  valueTypes,
+} from '../trace/index.ts'
 import type { FittedTree } from '../trees/index.ts'
 import { countClasses, type RuleData, ruleData } from './_table.ts'
+import type { AddedFeature, ExaminedFeature } from './channels.ts'
 import { argmaxOf, type Literal, type Rule, type RuleModel } from './rule.ts'
 
 const allRows = (rd: RuleData): Int32Array => Int32Array.from({ length: rd.n }, (_, i) => i)
@@ -85,18 +100,48 @@ function featureRules(rd: RuleData, j: number, minBucket: number): Rule[] {
   })
 }
 
+/** What {@link oneRAlgorithm} writes. */
+export interface OneRChannels {
+  readonly errors: RealSteps
+  readonly bestErrors: RealSteps
+  readonly rules: CountSteps
+  readonly feature: Stepped<readonly ExaminedFeature[]>
+}
+
+/**
+ * The channels of {@link oneRAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { oneRChannels } from 'omai-engine/rules'
+ * Object.keys(oneRChannels) // => ['errors', 'bestErrors', 'rules', 'feature']
+ * ```
+ */
+export const oneRChannels: ChannelTable<OneRChannels> = {
+  errors: stepChannels.real('training errors of the feature just examined', 'lower'),
+  bestErrors: stepChannels.real('training errors of the best feature so far', 'lower'),
+  rules: stepChannels.integer('rules of the feature just examined'),
+  feature: stepChannel(
+    'a feature examined',
+    valueTypes.record({ feature: valueTypes.integer(), errors: valueTypes.integer() }),
+  ),
+}
+
 const ONER_SCHEMA: TraceSchema = channels({
   metrics: {
-    errors: { description: 'training errors of the feature just examined', direction: 'lower' },
+    errors: { description: oneRChannels.errors.description, direction: 'lower' },
     bestErrors: {
-      description: 'training errors of the best feature so far',
+      description: oneRChannels.bestErrors.description,
       direction: 'lower',
       quantity: 'objective',
     },
-    rules: { description: 'rules of the feature just examined' },
+    rules: { description: oneRChannels.rules.description },
   },
   messages: {
-    feature: { description: 'a feature examined', payload: { feature: 'index', errors: 'training errors' } },
+    feature: {
+      description: oneRChannels.feature.description,
+      payload: { feature: 'index', errors: 'training errors' },
+    },
   },
 })
 
@@ -113,7 +158,7 @@ const ONER_SCHEMA: TraceSchema = channels({
  * oneRAlgorithm({ x: [[0], [1]], y: [0, 1] }).name // => 'one-r'
  * ```
  */
-export function oneRAlgorithm(data: LearnData, options: OneROptions = {}): Algorithm<OneRState> {
+export function oneRAlgorithm(data: LearnData, options: OneROptions = {}): Algorithm<OneRState, keyof OneRChannels> {
   const rd = ruleData(data, options.nominal ?? [], 'oneR')
   const minBucket = options.minBucket ?? 6
   return {
@@ -131,7 +176,7 @@ export function oneRAlgorithm(data: LearnData, options: OneROptions = {}): Algor
     },
     done: (s) => (s.done ? 'converged' : undefined),
     reason: () => `every feature examined (${rd.d})`,
-    observe: (s) => {
+    observe: (s): ObservationOf<OneRChannels> => {
       const last = s.candidates[s.candidates.length - 1]
       return {
         metrics: {
@@ -273,15 +318,42 @@ function looAccuracy(rd: RuleData, codes: readonly Int32Array[], subset: readonl
   return right / Math.max(1, rd.n)
 }
 
+/** What {@link decisionTableAlgorithm} writes. */
+export interface DecisionTableChannels {
+  readonly accuracy: RealSteps
+  readonly features: CountSteps
+  readonly cells: CountSteps
+  readonly add: Stepped<readonly AddedFeature[]>
+}
+
+/**
+ * The channels of {@link decisionTableAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { decisionTableChannels } from 'omai-engine/rules'
+ * Object.keys(decisionTableChannels) // => ['accuracy', 'features', 'cells', 'add']
+ * ```
+ */
+export const decisionTableChannels: ChannelTable<DecisionTableChannels> = {
+  accuracy: stepChannels.real('leave-one-out accuracy of the table', 'higher'),
+  features: stepChannels.integer('features in the table'),
+  cells: stepChannels.integer('cells in the table'),
+  add: stepChannel(
+    'a feature added to the table',
+    valueTypes.record({ feature: valueTypes.integer(), accuracy: valueTypes.real() }),
+  ),
+}
+
 const TABLE_SCHEMA: TraceSchema = channels({
   metrics: {
-    accuracy: { description: 'leave-one-out accuracy of the table', direction: 'higher', quantity: 'objective' },
-    features: { description: 'features in the table' },
-    cells: { description: 'cells in the table' },
+    accuracy: { description: decisionTableChannels.accuracy.description, direction: 'higher', quantity: 'objective' },
+    features: { description: decisionTableChannels.features.description },
+    cells: { description: decisionTableChannels.cells.description },
   },
   messages: {
     add: {
-      description: 'a feature added to the table',
+      description: decisionTableChannels.add.description,
       payload: { feature: 'index', accuracy: 'leave-one-out accuracy' },
     },
   },
@@ -303,7 +375,7 @@ const TABLE_SCHEMA: TraceSchema = channels({
 export function decisionTableAlgorithm(
   data: LearnData,
   options: DecisionTableOptions = {},
-): Algorithm<DecisionTableState> {
+): Algorithm<DecisionTableState, keyof DecisionTableChannels> {
   const rd = ruleData(data, options.nominal ?? [], 'decisionTable')
   const { codes } = binned(rd, options.bins ?? 5)
   const maxFeatures = options.maxFeatures ?? rd.d
@@ -334,7 +406,7 @@ export function decisionTableAlgorithm(
       s.subset.length >= maxFeatures
         ? `the most features allowed (${maxFeatures}) are in the table`
         : 'no further feature raises the leave-one-out accuracy',
-    observe: (s) => ({
+    observe: (s): ObservationOf<DecisionTableChannels> => ({
       metrics: {
         accuracy: s.accuracy,
         features: s.subset.length,
