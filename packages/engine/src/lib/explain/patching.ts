@@ -112,7 +112,8 @@ export function defaultSites(model: ResidualModel, heads = false): string[] {
     if (heads) for (let h = 0; h < model.numHeads; h++) out.push(headSite(l, h))
     out.push(`layer${l}.attn`, `layer${l}.mlp`, `layer${l}.out`)
   }
-  return out
+  // A block without a feed-forward has no `mlp` site.
+  return out.filter((site) => model.sites.includes(site))
 }
 
 /** `v` with row `p` (the position axis of `[B, T, D]`) taken from `donor`. */
@@ -290,7 +291,8 @@ export function causalTrace(model: ResidualModel, tokens: readonly number[], opt
     'float64',
   )
   const perturb: SiteHook = (site, v) => (site === 'embed' ? add(v, mul(eps, mask)) : undefined)
-  const kinds = options.kinds ?? ['out', 'mlp', 'attn']
+  const kinds =
+    options.kinds ?? (['out', 'mlp', 'attn'] as const).filter((kind) => model.sites.includes(`layer0.${kind}`))
   const corrupted: Corrupted = { tokens, perturb }
   const effects: Record<string, Tensor> = {}
   let clean = 0
@@ -413,7 +415,6 @@ export interface PathPatchingOptions {
 }
 
 /** The sites that write into the stream and are frozen to their clean value in a path patch. */
-const isComponent = (site: string): boolean => site === 'embed' || /\.(head\d+|mlp)$/.test(site)
 
 /**
  * Path patching: run the clean prompt, change one sender component to its corrupted activation, and let that change
@@ -455,7 +456,7 @@ export function pathPatching(
   return senders.map((sender) => {
     const run = model.run([clean], (site, v) => {
       if (site === sender) return corruptRun.sites.get(site)
-      if (isComponent(site) && (receivers === 'logits' || !receivers.includes(site)))
+      if (model.components.includes(site) && (receivers === 'logits' || !receivers.includes(site)))
         return cleanRun.sites.get(site) ?? v
       return undefined
     })
@@ -528,7 +529,7 @@ export function directLogitAttribution(
     sliceAxis(model.unembedding, 0, wrong, wrong + 1),
   )
   const dir = reshape(direction, [model.dim, 1])
-  const components = model.sites.filter((s) => s === 'embed' || /\.(head\d+|mlp)$/.test(s))
+  const components = model.components
   const reference = row(final)
   const contribution = components.map((s) =>
     scalarOf(sum(mul(model.finalNorm(row(run.sites.get(s) as Value), reference), reshape(dir, [1, model.dim])))),

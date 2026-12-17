@@ -1,14 +1,15 @@
 /**
- * A transformer language model opened up along its residual stream, the view mechanistic interpretability works in.
- * `residualModel` rebuilds the forward pass of a pre-norm `TransformerLM` from its parts (embedding, attention
- * heads, feed-forward blocks, final norm and unembedding) so that every place where a component writes into the
- * stream is a named site: a hook sees the activation there and may replace it, and every site's value is recorded.
- * Logit and tuned lenses, activation and path patching, attribution patching and direct logit attribution are all
- * functions of this one object. Hooks are ordinary tensor code, so a run can be differentiated with `grad`.
+ * A sequence model opened up along its residual stream, the view mechanistic interpretability works in.
+ * `residualModel` rebuilds the forward pass of a pre-norm `TransformerLM`, or of a `SequenceModel` (the network of
+ * `sequenceModelTrainer`, with any of its mixers), from its parts (embedding, attention heads or mixers, feed-forward
+ * blocks, final norm and unembedding) so that every place where a component writes into the stream is a named site: a
+ * hook sees the activation there and may replace it, and every site's value is recorded. Logit and tuned lenses,
+ * activation and path patching, attribution patching and direct logit attribution are all functions of this one
+ * object. Hooks are ordinary tensor code, so a run can be differentiated with `grad`.
  */
 import { OmaiError } from '../base/index.ts'
 import {
-  type blocks,
+  blocks,
   type GroupedQueryAttention,
   learnedPositions,
   linear,
@@ -45,9 +46,10 @@ export type TokenRows = readonly (readonly number[])[]
 /**
  * A place where a component writes into the residual stream (or where the stream itself can be read):
  * `embed` (token embeddings, plus the positions of a model with learned or sinusoidal ones), `layer<i>.head<h>` (head h's contribution to the stream, after the output projection),
- * `layer<i>.attn` (the attention sub-block's output, the sum of its heads and the output bias), `layer<i>.mid` (the
- * stream after attention), `layer<i>.mlpin` (the normalised stream the feed-forward block reads), `layer<i>.mlp` (the
- * feed-forward output) and `layer<i>.out` (the stream after the block).
+ * `layer<i>.attn` (the attention sub-block's output, the sum of its heads and the output bias; for another mixer, the
+ * mixer's output), `layer<i>.mid` (the stream after it), `layer<i>.mlpin` (the normalised stream the feed-forward
+ * block reads), `layer<i>.mlp` (the feed-forward output) and `layer<i>.out` (the stream after the block). A block
+ * without a feed-forward has no `mlpin` and `mlp`, and a mixer that is not attention has no heads.
  */
 export type Site = 'embed' | `layer${number}.${'head' | 'attn' | 'mid' | 'mlpin' | 'mlp' | 'out'}${number | ''}`
 
@@ -103,15 +105,21 @@ export interface CircuitParts {
   readonly finalNorm: NormParts | undefined
 }
 
-/** A transformer opened along its residual stream. */
+/** A sequence model opened along its residual stream. */
 export interface ResidualModel {
   readonly numLayers: number
+  /** Heads per block (0 when the blocks mix with something other than attention). */
   readonly numHeads: number
   readonly headDim: number
   readonly dim: number
   readonly vocabSize: number
   /** Every site name, in the order a forward pass visits them. */
   readonly sites: readonly string[]
+  /**
+   * The sites whose values add up to the stream the model reads out: `embed`, every head (the mixer's `attn` site
+   * where there are no heads) and every feed-forward.
+   */
+  readonly components: readonly string[]
   /** A forward pass over token rows, with an optional hook at every site. */
   run(tokens: TokenRows, hook?: SiteHook, options?: ResidualRunOptions): ResidualRun
   /** The final normalisation and the unembedding: a residual stream `[..., D]` to logits `[..., V]`. */
@@ -152,15 +160,118 @@ function tokensTensor(tokens: TokenRows): Value {
   return fromStorage(Int32Array.from(tokens.flat()), [tokens.length, t], 'int32')
 }
 
+/** One block of either kind of model, as the forward pass below reads it, with its parameters. */
+interface OpenBlock {
+  /** The normalisation the attention or mixer reads through, and that of the feed-forward. */
+  readonly attnNorm: Module
+  readonly attnNormParams: Params
+  readonly ffnNorm: Module | undefined
+  readonly ffnNormParams: Params
+  readonly ffn: Module | undefined
+  readonly ffnParams: Params
+  /** The attention, when the block mixes by attention; its heads are then sites of their own. */
+  readonly attention: GroupedQueryAttention | undefined
+  readonly attentionParams: Params
+  /** The mixer's output, for a block that does not mix by attention. */
+  mix(x: Value): Value
+}
+
+/** What the two kinds of model share. */
+interface Opened {
+  readonly dim: number
+  readonly vocabSize: number
+  readonly blocks: readonly OpenBlock[]
+  readonly embedding: Value
+  readonly unembedding: Value
+  readonly norm: Module | undefined
+  readonly normParams: Params
+  /** Add the positions of a model that has them to the embedded tokens. */
+  place(embedded: Value, length: number): Value
+}
+
+const part = (params: Params, name: string): Params => (params[name] ?? {}) as Params
+
+function openTransformer(lm: blocks.TransformerLM, params: Params): Opened {
+  const stack = lm.part<blocks.TransformerStack>('stack')
+  for (const b of stack.blockList) {
+    if (!b.preNorm || b.crossAttention)
+      throw new OmaiError('value', 'residualModel: only pre-norm blocks without cross-attention are opened')
+  }
+  const embedding = (params['embed'] as Params)['weight'] as Value
+  const stackParams = params['stack'] as Params
+  return {
+    dim: lm.dim,
+    vocabSize: lm.vocabSize,
+    embedding,
+    unembedding: lm.tieEmbeddings ? embedding : ((params['lm_head'] as Params)['weight'] as Value),
+    norm: stack.has('norm') ? stack.part('norm') : undefined,
+    normParams: part(stackParams, 'norm'),
+    blocks: stack.blockList.map((block, i): OpenBlock => {
+      const bp = part(part(stackParams, 'blocks'), String(i))
+      return {
+        attnNorm: block.part('attn_norm'),
+        attnNormParams: part(bp, 'attn_norm'),
+        ffnNorm: block.part('ffn_norm'),
+        ffnNormParams: part(bp, 'ffn_norm'),
+        ffn: block.part('ffn'),
+        ffnParams: part(bp, 'ffn'),
+        attention: block.part<GroupedQueryAttention>('attn'),
+        attentionParams: part(bp, 'attn'),
+        mix: (x) => x,
+      }
+    }),
+    place: (embedded, length) => {
+      if (lm.positions === 'learned')
+        return add(embedded, learnedPositions((part(params, 'pos')['weight'] ?? zeros([0])) as Value, length))
+      if (lm.positions === 'sinusoidal') return add(embedded, sinusoidalPositions(length, lm.dim))
+      return embedded
+    },
+  }
+}
+
+function openSequenceModel(lm: blocks.SequenceModel, params: Params): Opened {
+  if (lm.inputKind !== 'tokens' || lm.pooling !== 'none')
+    throw new OmaiError('value', 'residualModel: only a sequence model over tokens with an output per position')
+  const embedding = (params['embed'] as Params)['weight'] as Value
+  return {
+    dim: lm.dim,
+    vocabSize: lm.outputSize,
+    embedding,
+    unembedding: lm.tieEmbeddings ? embedding : ((params['head'] as Params)['weight'] as Value),
+    norm: lm.part('norm'),
+    normParams: part(params, 'norm'),
+    blocks: lm.blockList.map((block, i): OpenBlock => {
+      const bp = part(part(params, 'layers'), String(i))
+      const mixer = block.mixer
+      const attention = mixer instanceof blocks.AttentionMixer ? mixer.part<GroupedQueryAttention>('attn') : undefined
+      const ffn = block.ffn !== 'none'
+      return {
+        attnNorm: block.part('norm'),
+        attnNormParams: part(bp, 'norm'),
+        ffnNorm: ffn ? block.part('ffn_norm') : undefined,
+        ffnNormParams: part(bp, 'ffn_norm'),
+        ffn: ffn ? block.part('ffn') : undefined,
+        ffnParams: part(bp, 'ffn'),
+        attention,
+        attentionParams: part(part(bp, 'mixer'), 'attn'),
+        mix: (x) => mixer.apply(part(bp, 'mixer'), { x }, { train: false }).output,
+      }
+    }),
+    place: (embedded) => embedded,
+  }
+}
+
 /**
- * Open a pre-norm `TransformerLM` along its residual stream. The forward pass is rebuilt from the model's own
- * sub-modules and parameters, so with no hook it equals `lm.forward` (a test checks it), and the attention is computed
- * head by head so a head's contribution is a site of its own.
+ * Open a pre-norm `TransformerLM`, or a `SequenceModel` over tokens, along its residual stream. The forward pass is
+ * rebuilt from the model's own sub-modules and parameters, so with no hook it equals `lm.forward` (a test checks it),
+ * and attention is computed head by head so a head's contribution is a site of its own. The network of a fitted
+ * `sequenceModelTrainer` comes from `sequenceModelOf`.
  *
- * @param lm - A decoder-only language model with pre-norm blocks and no cross-attention.
+ * @param lm - A decoder-only language model with pre-norm blocks and no cross-attention, or a sequence model with token
+ *   input and no pooling.
  * @param params - Parameters to run with (default the model's own); pass traced parameters to differentiate through the run.
  * @returns The opened model.
- * @throws OmaiError with code `value` for a post-norm or cross-attending block.
+ * @throws OmaiError with code `value` for a post-norm or cross-attending block, a pooled or feature-input model.
  * @concept mechanistic-interpretability
  * @example
  * ```ts
@@ -170,36 +281,30 @@ function tokensTensor(tokens: TokenRows): Value {
  * const lm = new blocks.TransformerLM(7, 8, 2, 2, { key: key(0) })
  * const m = residualModel(lm)
  * [m.numLayers, m.sites.length, m.run([[1, 2, 3]]).logits.shape] // => [2, 15, [1, 3, 7]]
+ * const mamba = new blocks.SequenceModel(8, 2, (dim, k) => new blocks.MambaBlock(dim, { key: k }), { inputSize: 7 })
+ * residualModel(mamba).sites // => ['embed', 'layer0.attn', 'layer0.mid', 'layer0.out', 'layer1.attn', 'layer1.mid', 'layer1.out']
  * ```
  */
-export function residualModel(lm: blocks.TransformerLM, params: Params = lm.params): ResidualModel {
-  const stack = lm.part<blocks.TransformerStack>('stack')
-  const layers = stack.blockList
-  for (const b of layers) {
-    if (!b.preNorm || b.crossAttention)
-      throw new OmaiError('value', 'residualModel: only pre-norm blocks without cross-attention are opened')
-  }
-  const embedWeight = (params['embed'] as Params)['weight'] as Value
-  const stackParams = params['stack'] as Params
-  const blockParams = (i: number): Params => ((stackParams['blocks'] as Params)[String(i)] ?? {}) as Params
-  const first = layers[0]
-  const numHeads = first?.numHeads ?? 1
-  const attn0 = first === undefined ? undefined : headAttention(first)
-  const headDim = attn0?.headDim ?? lm.dim / numHeads
-  const unembedding: Value = lm.tieEmbeddings ? embedWeight : ((params['lm_head'] as Params)['weight'] as Value)
+export function residualModel(
+  lm: blocks.TransformerLM | blocks.SequenceModel,
+  params: Params = lm.params,
+): ResidualModel {
+  const open = lm instanceof blocks.SequenceModel ? openSequenceModel(lm, params) : openTransformer(lm, params)
+  const { blocks: layers, unembedding, norm: normModule, normParams } = open
+  const numHeads = layers[0]?.attention?.numHeads ?? 0
+  const headDim = layers[0]?.attention?.headDim ?? 0
   const sites: string[] = ['embed']
-  layers.forEach((_, i) => {
-    for (let h = 0; h < numHeads; h++) sites.push(headSite(i, h))
-    sites.push(`layer${i}.attn`, `layer${i}.mid`, `layer${i}.mlpin`, `layer${i}.mlp`, `layer${i}.out`)
+  const components: string[] = ['embed']
+  layers.forEach((block, i) => {
+    const heads = Array.from({ length: block.attention === undefined ? 0 : numHeads }, (_, h) => headSite(i, h))
+    const mlp = block.ffn === undefined ? [] : [`layer${i}.mlpin`, `layer${i}.mlp`]
+    sites.push(...heads, `layer${i}.attn`, `layer${i}.mid`, ...mlp, `layer${i}.out`)
+    components.push(...(heads.length === 0 ? [`layer${i}.attn`] : heads), ...mlp.slice(1))
   })
 
-  const unembed = (r: Value): Value => {
-    const normed = stack.has('norm') ? stack.part('norm').apply((stackParams['norm'] ?? {}) as Params, r) : r
-    return linear(normed, unembedding)
-  }
+  const unembed = (r: Value): Value =>
+    linear(normModule === undefined ? r : (normModule.apply(normParams, r) as Value), unembedding)
 
-  const normModule = stack.has('norm') ? stack.part('norm') : undefined
-  const normParams = (stackParams['norm'] ?? {}) as Params
   const normEps = (normModule as { eps?: number } | undefined)?.eps ?? 1e-6
   const finalNorm = (x: Value, reference: Value): Value => {
     if (normModule === undefined) return x
@@ -221,10 +326,11 @@ export function residualModel(lm: blocks.TransformerLM, params: Params = lm.para
         centre: m.kind === 'LayerNorm',
       })
       return {
-        blocks: layers.map((block, i) => {
-          const bp = blockParams(i)
-          const attn = block.part<GroupedQueryAttention>('attn')
-          const ap = (bp['attn'] ?? {}) as Params
+        blocks: layers.map((block) => {
+          const attn = block.attention
+          if (attn === undefined || block.ffnNorm === undefined)
+            throw new OmaiError('value', 'residualModel: circuits need blocks of attention heads and a feed-forward')
+          const ap = block.attentionParams
           const wv = (ap['v_proj'] as Params)['weight'] as Value
           const wo = (ap['o_proj'] as Params)['weight'] as Value
           const group = attn.numHeads / attn.numKvHeads
@@ -238,8 +344,8 @@ export function residualModel(lm: blocks.TransformerLM, params: Params = lm.para
           })
           return {
             ov: stackValues(ov),
-            attnNorm: parts(block.part('attn_norm'), (bp['attn_norm'] ?? {}) as Params),
-            ffnNorm: parts(block.part('ffn_norm'), (bp['ffn_norm'] ?? {}) as Params),
+            attnNorm: parts(block.attnNorm, block.attnNormParams),
+            ffnNorm: parts(block.ffnNorm, block.ffnNormParams),
           }
         }),
         finalNorm: normModule === undefined ? undefined : parts(normModule, normParams),
@@ -247,9 +353,10 @@ export function residualModel(lm: blocks.TransformerLM, params: Params = lm.para
     },
     numHeads,
     headDim,
-    dim: lm.dim,
-    vocabSize: lm.vocabSize,
+    dim: open.dim,
+    vocabSize: open.vocabSize,
     sites,
+    components,
     unembedding,
     unembed,
     run: (tokens, hook, options) => {
@@ -263,30 +370,33 @@ export function residualModel(lm: blocks.TransformerLM, params: Params = lm.para
       const ids = tokensTensor(tokens)
       const length = ids.shape[1] ?? 0
       // The stream starts as the token embeddings plus, for a model with additive positions, the positions.
-      let start = gather(embedWeight, ids)
-      if (lm.positions === 'learned')
-        start = add(start, learnedPositions(((params['pos'] as Params)['weight'] ?? zeros([0])) as Value, length))
-      else if (lm.positions === 'sinusoidal') start = add(start, sinusoidalPositions(length, lm.dim))
-      let h = visit('embed', start)
+      let h = visit('embed', open.place(gather(open.embedding, ids), length))
       const residual: Value[] = [h]
       layers.forEach((block, i) => {
-        const bp = blockParams(i)
-        const a = headAttention(block)
-        const normed = block.part('attn_norm').apply((bp['attn_norm'] ?? {}) as Params, h) as Value
-        const heads = a.heads((bp['attn'] ?? {}) as Params, normed, length, options?.readouts === true)
-        if (heads.readout !== undefined) readouts.push(heads.readout)
-        let out: Value = heads.bias ?? (zeros(h.shape) as Value)
-        heads.contributions.forEach((c, k) => {
-          out = add(out, visit(headSite(i, k), c))
-        })
+        const normed = block.attnNorm.apply(block.attnNormParams, h) as Value
+        let out: Value
+        if (block.attention === undefined) out = block.mix(normed)
+        else {
+          const heads = headAttention(block.attention).heads(
+            block.attentionParams,
+            normed,
+            length,
+            options?.readouts === true,
+          )
+          if (heads.readout !== undefined) readouts.push(heads.readout)
+          out = heads.bias ?? (zeros(h.shape) as Value)
+          heads.contributions.forEach((c, k) => {
+            out = add(out, visit(headSite(i, k), c))
+          })
+        }
         const attnOut = visit(`layer${i}.attn`, out)
-        const mid = visit(`layer${i}.mid`, add(h, attnOut))
-        const ffnIn = visit(
-          `layer${i}.mlpin`,
-          block.part('ffn_norm').apply((bp['ffn_norm'] ?? {}) as Params, mid) as Value,
-        )
-        const mlp = visit(`layer${i}.mlp`, block.part('ffn').apply((bp['ffn'] ?? {}) as Params, ffnIn) as Value)
-        h = visit(`layer${i}.out`, add(mid, mlp))
+        let next = visit(`layer${i}.mid`, add(h, attnOut))
+        if (block.ffn !== undefined && block.ffnNorm !== undefined) {
+          const ffnIn = visit(`layer${i}.mlpin`, block.ffnNorm.apply(block.ffnNormParams, next) as Value)
+          const mlp = visit(`layer${i}.mlp`, block.ffn.apply(block.ffnParams, ffnIn) as Value)
+          next = add(next, mlp)
+        }
+        h = visit(`layer${i}.out`, next)
         residual.push(h)
       })
       return { logits: unembed(h), residual, sites: record, ...(options?.readouts === true ? { heads: readouts } : {}) }
@@ -317,9 +427,8 @@ interface HeadAttention {
   }
 }
 
-/** The block's attention, computed head by head: each head's `z_h W_o[:, h]` is its contribution to the stream. */
-function headAttention(block: blocks.TransformerBlock): HeadAttention {
-  const attn = block.part<GroupedQueryAttention>('attn')
+/** A block's attention, computed head by head: each head's `z_h W_o[:, h]` is its contribution to the stream. */
+function headAttention(attn: GroupedQueryAttention): HeadAttention {
   return {
     headDim: attn.headDim,
     heads: (p, x, _length, readouts) => {
