@@ -40,7 +40,16 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm, type TraceTarget, traceTarget } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type RealSteps,
+  runAlgorithm,
+  stepChannels,
+  type TensorSteps,
+  type TraceTarget,
+  traceTarget,
+} from '../trace/index.ts'
 
 /** One cell of {@link reweighingWeights}: a group and a label, how many rows it has and expects, and its weight. */
 export interface ReweighingCell {
@@ -556,6 +565,35 @@ export interface FairRepresentationState extends SlotState {
 /** The solver of {@link learnFairRepresentation} unless another is given: L-BFGS to a gradient tolerance of 1e-7. */
 export const fairRepresentationSolver: SpaceValue = smoothSolverConfig({ kind: 'lbfgs', gradTol: 1e-7 })
 
+/** What {@link fairRepresentationAlgorithm} writes. */
+export interface FairRepresentationChannels {
+  readonly objective: RealSteps
+  readonly gradient: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly parameters: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link fairRepresentationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { fairRepresentationChannels } from 'omai-engine/fairness'
+ * Object.keys(fairRepresentationChannels) // => ['objective', 'gradient', 'gradNorm', 'step', 'parameters']
+ * ```
+ */
+export const fairRepresentationChannels: ChannelTable<FairRepresentationChannels> = {
+  objective: stepChannels.real('the weighted sum of the reconstruction, prediction and parity losses', 'lower'),
+  gradient: stepChannels.real('the largest gradient entry', 'lower'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+  ),
+  step: stepChannels.real('the length of the last step'),
+  parameters: stepChannels.float64('prototypes row-major, then label logits', 'parameters'),
+}
+
 /**
  * Learning fair representations as a traced algorithm over the solver slot: any solver of `smoothSolvers` (L-BFGS by
  * default, as AIF360's) minimises the objective of {@link fairRepresentationProblem}. It logs `objective`,
@@ -582,7 +620,7 @@ export function fairRepresentationAlgorithm(
   labels: readonly number[],
   groups: readonly number[],
   options: FairRepresentationOptions = {},
-): Algorithm<FairRepresentationState> {
+): Algorithm<FairRepresentationState, keyof FairRepresentationChannels> {
   const problem = fairRepresentationProblem(x, labels, groups, options)
   const solver = options.solver ?? fairRepresentationSolver
   const m = problem.prototypes * problem.features + problem.prototypes
@@ -592,13 +630,19 @@ export function fairRepresentationAlgorithm(
     schema: {
       metrics: {
         objective: {
-          description: 'the weighted sum of the reconstruction, prediction and parity losses',
+          description: fairRepresentationChannels.objective.description,
           direction: 'lower',
           quantity: 'objective',
         },
-        gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
+        gradient: {
+          description: fairRepresentationChannels.gradient.description,
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
       },
-      tensors: { parameters: { role: 'param', description: 'prototypes row-major, then label logits', shape: [m] } },
+      tensors: {
+        parameters: { role: 'param', description: fairRepresentationChannels.parameters.description, shape: [m] },
+      },
     },
     problem,
     solver,
