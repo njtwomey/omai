@@ -6157,6 +6157,7 @@ mean distance to the 4th to 6th nearest, and the scaled squared distance that Pa
 - `tsne.ts`: `conditionalProbabilities` (the perplexity search), `jointProbabilities`, `sparseJointProbabilities`,
   `tsneGradient`, `barnesHutKl` (a quadtree or octree of the embedding), `tsneAlgorithm` (early exaggeration, momentum,
   gains, the two stages as scikit-learn runs them; exact for dense P, Barnes-Hut for sparse), `tsneSetup`, `tsne`.
+- `perplexity.ts`: `perplexityCalibrationAlgorithm` (one bisection step of one row's precision per step).
 - `umap.ts`: `findAbParams` (the curve fit by `optim`), `fuzzySimplicialSet`, `umapAlgorithm` (one epoch of edge and
   negative sampling per step), `umapSetup`, `umap`. `som.ts`: `somAlgorithm` (one epoch per step; observes the
   weights and the rows' grid positions), `uMatrix`, `selfOrganisingMap`.
