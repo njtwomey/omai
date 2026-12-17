@@ -12,14 +12,18 @@ import { foldIn, type Key, uniform } from '../random/index.ts'
 import { fromStorage } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   tensor,
   toleranceStop,
   withContract,
@@ -241,6 +245,36 @@ export function nestedLogZDraws(s: NestedState, dim: number, n: number, key: Key
     out[d] = logAddExp(logZ, logX + live)
   }
   return out
+}
+
+/** What {@link nestedAlgorithm} writes. */
+export interface NestedChannels {
+  readonly 'ns/logZ': RealSteps
+  readonly 'ns/logZError': RealSteps
+  readonly 'ns/logVolume': RealSteps
+  readonly 'ns/logL': RealSteps
+  readonly 'ns/information': RealSteps
+  readonly 'ns/evaluations': RealSteps
+  readonly 'ns/live': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link nestedAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { nestedChannels } from 'omai-engine/sampling'
+ * Object.keys(nestedChannels).length // => 7
+ * ```
+ */
+export const nestedChannels: ChannelTable<NestedChannels> = {
+  'ns/logZ': stepChannels.real(nestedContract['ns/logZ'].description, 'higher'),
+  'ns/logZError': stepChannels.real(nestedContract['ns/logZError'].description, 'lower'),
+  'ns/logVolume': stepChannels.real(nestedContract['ns/logVolume'].description, 'lower'),
+  'ns/logL': stepChannels.real(nestedContract['ns/logL'].description, 'higher'),
+  'ns/information': stepChannels.real(nestedContract['ns/information'].description),
+  'ns/evaluations': stepChannels.real(nestedContract['ns/evaluations'].description),
+  'ns/live': stepChannels.float64(nestedContract['ns/live'].description, 'live', 'dim'),
 }
 
 /**

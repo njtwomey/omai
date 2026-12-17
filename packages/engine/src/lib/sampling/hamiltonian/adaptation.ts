@@ -10,18 +10,27 @@ import { foldIn, type Key } from '../../random/index.ts'
 import type { TensorLike } from '../../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
+  type CountSteps,
   channels,
   numberFromJson,
   numberToJson,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
+  type Stepped,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
+  valueTypes,
   withContract,
 } from '../../trace/index.ts'
 import { squareMatrix, vectorOf } from '../_linear.ts'
 import { warmupDone, warmupReason, welfordCovariance, welfordInit, welfordUpdate } from '../_mcmc.ts'
-import { type AdaptPath, adaptContract, chainFromJson, chainToJson } from '../adaptation-contract.ts'
+import { adaptContract, chainFromJson, chainToJson } from '../adaptation-contract.ts'
 import type { Adaptation, MCMCKernel, MCMCState, TransitionInfo, Warmup } from '../chains.ts'
 import { lowRankInverseMassMatrix } from './low-rank.ts'
 
@@ -150,6 +159,28 @@ export interface StepSizeSearchState {
   readonly acceptanceRate: number
 }
 
+/** What {@link findReasonableStepSizeAlgorithm} writes. */
+export interface FindReasonableStepSizeChannels {
+  readonly 'adapt/stepSize': RealSteps
+  readonly 'adapt/accept': RealSteps
+  readonly 'adapt/direction': RealSteps
+}
+
+/**
+ * The channels of {@link findReasonableStepSizeAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { findReasonableStepSizeChannels } from 'omai-engine/sampling/hamiltonian'
+ * Object.keys(findReasonableStepSizeChannels) // => ['adapt/stepSize', 'adapt/accept', 'adapt/direction']
+ * ```
+ */
+export const findReasonableStepSizeChannels: ChannelTable<FindReasonableStepSizeChannels> = {
+  'adapt/stepSize': stepChannels.real(adaptContract['adapt/stepSize'].description),
+  'adapt/accept': stepChannels.real(adaptContract['adapt/accept'].description, 'higher'),
+  'adapt/direction': stepChannels.real(adaptContract['adapt/direction'].description),
+}
+
 /**
  * Hoffman and Gelman's heuristic for a first step size (BlackJAX `find_reasonable_step_size`) as a stepped algorithm:
  * each step tries one transition from the reference state at the current step size (doubled while the transition
@@ -178,7 +209,7 @@ export function findReasonableStepSizeAlgorithm<S extends MCMCState>(
   kernelFor: (stepSize: number) => MCMCKernel<S>,
   state: S,
   options: ReasonableStepSizeOptions,
-): Algorithm<StepSizeSearchState, AdaptPath> {
+): Algorithm<StepSizeSearchState, keyof FindReasonableStepSizeChannels> {
   const target = options.targetAcceptance ?? 0.65
   const maxIter = options.maxIter ?? 100
   const initial = options.initialStepSize ?? 1
@@ -471,6 +502,59 @@ export interface WindowAdaptationRunOptions extends WindowAdaptationOptions {
   readonly onTransition?: (state: MCMCState, info: TransitionInfo) => void
 }
 
+/** One record of the `windowEnd` channel. */
+export type WindowEnd = { readonly stepSize: number; readonly inverseMassMatrix: readonly number[] }
+
+/** What {@link windowAdaptationAlgorithm} writes. */
+export interface WindowAdaptationChannels {
+  readonly stepSize: RealSteps
+  readonly acceptanceRate: RealSteps
+  readonly logDensity: RealSteps
+  readonly divergent: CountSteps
+  readonly treeDepth: CountSteps
+  readonly 'adapt/stepSize': RealSteps
+  readonly 'adapt/accept': RealSteps
+  readonly 'adapt/window': CountSteps
+  readonly 'adapt/logDensity': RealSteps
+  readonly 'adapt/divergent': CountSteps
+  readonly 'adapt/treeDepth': CountSteps
+  readonly 'adapt/massMatrix': TensorSteps<'float64'>
+  readonly windowEnd: Stepped<readonly WindowEnd[]>
+  readonly 'adapt/windowEnd': Stepped<readonly WindowEnd[]>
+}
+
+/**
+ * The channels of {@link windowAdaptationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { windowAdaptationChannels } from 'omai-engine/sampling/hamiltonian'
+ * Object.keys(windowAdaptationChannels).length // => 14
+ * ```
+ */
+export const windowAdaptationChannels: ChannelTable<WindowAdaptationChannels> = {
+  stepSize: stepChannels.real('step size used in the transition'),
+  acceptanceRate: stepChannels.real('acceptance rate of the transition', 'higher'),
+  logDensity: stepChannels.real('log density at the current position'),
+  divergent: stepChannels.integer('1 when the transition diverged', 'lower'),
+  treeDepth: stepChannels.integer('NUTS tree depth'),
+  'adapt/stepSize': stepChannels.real(adaptContract['adapt/stepSize'].description),
+  'adapt/accept': stepChannels.real(adaptContract['adapt/accept'].description, 'higher'),
+  'adapt/window': stepChannels.integer(adaptContract['adapt/window'].description),
+  'adapt/logDensity': stepChannels.real(adaptContract['adapt/logDensity'].description),
+  'adapt/divergent': stepChannels.integer(adaptContract['adapt/divergent'].description, 'lower'),
+  'adapt/treeDepth': stepChannels.integer(adaptContract['adapt/treeDepth'].description),
+  'adapt/massMatrix': stepChannels.float64(adaptContract['adapt/massMatrix'].description, 'mass'),
+  windowEnd: stepChannel(
+    'a slow window ended: new mass matrix and restarted dual averaging',
+    valueTypes.record({ stepSize: valueTypes.real(), inverseMassMatrix: valueTypes.list(valueTypes.real()) }),
+  ),
+  'adapt/windowEnd': stepChannel(
+    adaptContract['adapt/windowEnd'].description,
+    valueTypes.record({ stepSize: valueTypes.real(), inverseMassMatrix: valueTypes.list(valueTypes.real()) }),
+  ),
+}
+
 /**
  * Stan's windowed warm-up as a stepped algorithm (BlackJAX `window_adaptation`): each step is one transition of the
  * chain, and dual averaging tunes the step size in every iteration; during the slow windows of {@link windowSchedule}
@@ -506,7 +590,7 @@ export function windowAdaptationAlgorithm<S extends MCMCState>(
   kernelFor: (parameters: HamiltonianParameters) => MCMCKernel<S>,
   position: Float64Array,
   options: WindowAdaptationRunOptions,
-): Algorithm<WarmupState<S>, AdaptPath> {
+): Algorithm<WarmupState<S>, keyof WindowAdaptationChannels> {
   const dense = options.dense ?? false
   const daOptions: DualAveragingOptions = {
     targetAcceptance: options.targetAcceptance ?? 0.8,
@@ -530,15 +614,15 @@ export function windowAdaptationAlgorithm<S extends MCMCState>(
     schema: withContract(
       channels({
         metrics: {
-          stepSize: { description: 'step size used in the transition', quantity: 'step' },
-          acceptanceRate: { description: 'acceptance rate of the transition', direction: 'higher' },
-          logDensity: { description: 'log density at the current position' },
-          divergent: { description: '1 when the transition diverged', direction: 'lower' },
-          treeDepth: { description: 'NUTS tree depth' },
+          stepSize: { description: windowAdaptationChannels.stepSize.description, quantity: 'step' },
+          acceptanceRate: { description: windowAdaptationChannels.acceptanceRate.description, direction: 'higher' },
+          logDensity: { description: windowAdaptationChannels.logDensity.description },
+          divergent: { description: windowAdaptationChannels.divergent.description, direction: 'lower' },
+          treeDepth: { description: windowAdaptationChannels.treeDepth.description },
         },
         messages: {
           windowEnd: {
-            description: 'a slow window ended: new mass matrix and restarted dual averaging',
+            description: windowAdaptationChannels.windowEnd.description,
             payload: { stepSize: 'number', inverseMassMatrix: 'number[]' },
           },
         },
@@ -620,7 +704,7 @@ export function windowAdaptationAlgorithm<S extends MCMCState>(
         windows: s.windows + (stage.windowEnd ? 1 : 0),
       }
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<WindowAdaptationChannels> => ({
       metrics: {
         stepSize: s.info?.stepSize ?? s.stepSize,
         logDensity: s.chain.logDensity,

@@ -10,14 +10,19 @@ import { foldIn, type Key, uniform } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channels,
   defineContract,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannels,
+  type TensorSteps,
   type TraceTarget,
   tensor,
   withContract,
@@ -396,6 +401,32 @@ function moveParticles(
   return { particles: out, acceptance }
 }
 
+/** What {@link smcAlgorithm} writes. */
+export interface SmcChannels {
+  readonly temperature: RealSteps
+  readonly ess: RealSteps
+  readonly logEvidence: RealSteps
+  readonly acceptanceRate: RealSteps
+  readonly particles: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link smcAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { smcChannels } from 'omai-engine/sampling'
+ * Object.keys(smcChannels) // => ['temperature', 'ess', 'logEvidence', 'acceptanceRate', 'particles']
+ * ```
+ */
+export const smcChannels: ChannelTable<SmcChannels> = {
+  temperature: stepChannels.real('the tempering parameter lambda'),
+  ess: stepChannels.real('ESS of the incremental weights before resampling'),
+  logEvidence: stepChannels.real('running estimate of log Z'),
+  acceptanceRate: stepChannels.real('mean acceptance rate of the MCMC moves', 'higher'),
+  particles: stepChannels.float64('the particles', 'particles', 'dims'),
+}
+
 /**
  * A sequential Monte Carlo sampler with adaptive tempering (Del Moral, Doucet and Jasra 2006; BlackJAX
  * `adaptive_tempered_smc`): particles drawn from the prior move through the tempered targets
@@ -425,7 +456,7 @@ export function smcAlgorithm(
   prior: ChainProposal,
   logLikelihood: (x: Float64Array) => number,
   options: SMCOptions = {},
-): Algorithm<SMCState> {
+): Algorithm<SMCState, keyof SmcChannels> {
   const n = options.numParticles ?? 1000
   const steps = options.mcmcSteps ?? 5
   if (!(Number.isInteger(n) && n >= 2 && Number.isInteger(steps) && steps >= 0)) {
@@ -445,12 +476,12 @@ export function smcAlgorithm(
     config: { particles: n, dim, mcmcSteps: steps, resampling: scheme, targetEss: options.targetEss ?? 0.5 } as Json,
     schema: channels({
       metrics: {
-        temperature: { description: 'the tempering parameter lambda' },
-        ess: { description: 'ESS of the incremental weights before resampling' },
-        logEvidence: { description: 'running estimate of log Z', quantity: 'evidence' },
-        acceptanceRate: { description: 'mean acceptance rate of the MCMC moves', direction: 'higher' },
+        temperature: { description: smcChannels.temperature.description },
+        ess: { description: smcChannels.ess.description },
+        logEvidence: { description: smcChannels.logEvidence.description, quantity: 'evidence' },
+        acceptanceRate: { description: smcChannels.acceptanceRate.description, direction: 'higher' },
       },
-      tensors: { particles: { role: 'state', description: 'the particles', shape: [n, dim] } },
+      tensors: { particles: { role: 'state', description: smcChannels.particles.description, shape: [n, dim] } },
     }),
     init: (key) => {
       const particles = prior.sampleMany(key, n)
@@ -505,7 +536,7 @@ export function smcAlgorithm(
       if (status === 'diverged') return 'the likelihood or the log evidence is not finite'
       return 'the temperature reached 1'
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<SmcChannels> => ({
       metrics: {
         temperature: s.temperature,
         ess: s.ess,
@@ -650,6 +681,32 @@ const effectiveSize = (logW: readonly number[]): number => {
   let s2 = 0
   for (const v of logW) s2 += Math.exp(2 * (v - z))
   return 1 / s2
+}
+
+/** What {@link aisAlgorithm} writes. */
+export interface AisChannels {
+  readonly 'ais/beta': RealSteps
+  readonly 'ais/ess': RealSteps
+  readonly 'ais/log-weight': RealSteps
+  readonly 'ais/log-z': RealSteps
+  readonly 'ais/particles': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link aisAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { aisChannels } from 'omai-engine/sampling'
+ * Object.keys(aisChannels) // => ['ais/beta', 'ais/ess', 'ais/log-weight', 'ais/log-z', 'ais/particles']
+ * ```
+ */
+export const aisChannels: ChannelTable<AisChannels> = {
+  'ais/beta': stepChannels.real(aisContract['ais/beta'].description, 'higher'),
+  'ais/ess': stepChannels.real(aisContract['ais/ess'].description, 'higher'),
+  'ais/log-weight': stepChannels.real(aisContract['ais/log-weight'].description),
+  'ais/log-z': stepChannels.real(aisContract['ais/log-z'].description),
+  'ais/particles': stepChannels.float64(aisContract['ais/particles'].description, 'particles', 'dim'),
 }
 
 /**

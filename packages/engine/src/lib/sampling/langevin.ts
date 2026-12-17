@@ -12,10 +12,15 @@ import { foldIn, type Key, normal, subsample } from '../random/index.ts'
 import { add, asTensor, fromStorage, mul, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
   type RunOptions,
   runAlgorithm,
+  stepChannels,
+  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { inverse, lowerCholesky, squareMatrix, vectorOf } from './_linear.ts'
@@ -428,6 +433,30 @@ export interface SVGDOptions {
   readonly tol?: number
 }
 
+/** What {@link svgdAlgorithm} writes. */
+export interface SvgdChannels {
+  readonly meanLogDensity: RealSteps
+  readonly lengthScale: RealSteps
+  readonly change: RealSteps
+  readonly particles: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link svgdAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { svgdChannels } from 'omai-engine/sampling'
+ * Object.keys(svgdChannels) // => ['meanLogDensity', 'lengthScale', 'change', 'particles']
+ * ```
+ */
+export const svgdChannels: ChannelTable<SvgdChannels> = {
+  meanLogDensity: stepChannels.real('mean log density of the particles', 'higher'),
+  lengthScale: stepChannels.real('RBF bandwidth'),
+  change: stepChannels.real('largest particle move in the step', 'lower'),
+  particles: stepChannels.float64('the particles', 'particles', 'dims'),
+}
+
 /**
  * Stein variational gradient descent as a traced algorithm: particles move along {@link svgdDirection},
  * x <- x + eps phi(x) (or AdaGrad-scaled steps), with the bandwidth from the median heuristic, until they stop
@@ -454,7 +483,7 @@ export function svgdAlgorithm(
   target: LogDensity,
   initialParticles: TensorLike,
   options: SVGDOptions = {},
-): Algorithm<SVGDState> {
+): Algorithm<SVGDState, keyof SvgdChannels> {
   if (!target.hasGradient) throw new OmaiError('value', 'svgdAlgorithm: the target has no gradient')
   const x0 = asTensor(initialParticles) as Tensor
   const dim = target.dim
@@ -491,11 +520,11 @@ export function svgdAlgorithm(
     } as Json,
     schema: channels({
       metrics: {
-        meanLogDensity: { description: 'mean log density of the particles', direction: 'higher' },
-        lengthScale: { description: 'RBF bandwidth' },
-        change: { description: 'largest particle move in the step', direction: 'lower', quantity: 'change' },
+        meanLogDensity: { description: svgdChannels.meanLogDensity.description, direction: 'higher' },
+        lengthScale: { description: svgdChannels.lengthScale.description },
+        change: { description: svgdChannels.change.description, direction: 'lower', quantity: 'change' },
       },
-      tensors: { particles: { role: 'state', description: 'the particles', shape: [n, dim] } },
+      tensors: { particles: { role: 'state', description: svgdChannels.particles.description, shape: [n, dim] } },
     }),
     init: () => ({ particles: start, lengthScale: h(start), change: Number.POSITIVE_INFINITY }),
     step: (s) => {
@@ -524,7 +553,7 @@ export function svgdAlgorithm(
       status === 'diverged'
         ? 'a particle left the finite numbers'
         : toleranceStop('largest particle move below the tolerance', s.change, tol),
-    observe: (s) => ({
+    observe: (s): ObservationOf<SvgdChannels> => ({
       metrics: {
         meanLogDensity: grads(s.particles).mean,
         lengthScale: s.lengthScale,

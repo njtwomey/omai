@@ -12,18 +12,25 @@ import { foldIn, type Key, uniformStream } from '../random/index.ts'
 import { fromStorage, type Tensor } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
+  type CountSteps,
   channels,
   defineContract,
+  type RealSteps,
   type RunStatus,
   runAlgorithm,
   type StepContext,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  stepChannels,
+  type TensorSteps,
   type TraceSchema,
   type TraceTarget,
   tensor,
+  valueTypes,
   withContract,
 } from '../trace/index.ts'
 import type { ChainProposal, LogDensity } from './target.ts'
@@ -173,6 +180,36 @@ export interface RejectionState extends RejectionBaseState {
   readonly violations: number
 }
 
+/** What {@link rejectionAlgorithm} writes. */
+export interface RejectionChannels {
+  readonly 'reject/accepted': CountSteps
+  readonly 'reject/count': RealSteps
+  readonly 'reject/rate': RealSteps
+  readonly 'reject/log-ratio': RealSteps
+  readonly 'reject/threshold': RealSteps
+  readonly 'reject/violations': RealSteps
+  readonly 'reject/proposal': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link rejectionAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { rejectionChannels } from 'omai-engine/sampling'
+ * Object.keys(rejectionChannels).length // => 7
+ * ```
+ */
+export const rejectionChannels: ChannelTable<RejectionChannels> = {
+  'reject/accepted': stepChannels.integer(rejectionContract['reject/accepted'].description),
+  'reject/count': stepChannels.real(rejectionContract['reject/count'].description, 'higher'),
+  'reject/rate': stepChannels.real(rejectionContract['reject/rate'].description),
+  'reject/log-ratio': stepChannels.real(rejectionContract['reject/log-ratio'].description),
+  'reject/threshold': stepChannels.real(rejectionContract['reject/threshold'].description),
+  'reject/violations': stepChannels.real(rejectionContract['reject/violations'].description),
+  'reject/proposal': stepChannels.float64(rejectionContract['reject/proposal'].description, 'dim'),
+}
+
 /**
  * Rejection sampling (von Neumann 1951) as a steppable algorithm: one step takes the next proposal x ~ q (drawn in
  * batches, as `rejectionSample` always did) and a uniform u, and keeps x when u M q(x) <= pi(x). Accepted draws are
@@ -200,7 +237,7 @@ export function rejectionAlgorithm(
   target: LogDensity,
   q: ChainProposal,
   options: RejectionOptions,
-): Algorithm<RejectionState, RejectionPath> {
+): Algorithm<RejectionState, keyof RejectionChannels> {
   if (q.dim !== target.dim) throw new OmaiError('shape', 'rejectionSample: proposal and target dimensions differ')
   const { n } = options
   if (!(Number.isInteger(n) && n >= 0))
@@ -427,6 +464,40 @@ function samplePiece(d: number, x0: number, a: number, b: number, u: number): nu
   return Math.min(Math.max(x, a), b)
 }
 
+/** What {@link adaptiveRejectionAlgorithm} writes. */
+export interface AdaptiveRejectionChannels {
+  readonly 'reject/accepted': CountSteps
+  readonly 'reject/count': RealSteps
+  readonly 'reject/rate': RealSteps
+  readonly 'reject/log-ratio': RealSteps
+  readonly 'reject/threshold': RealSteps
+  readonly 'reject/squeezed': CountSteps
+  readonly 'reject/evaluations': RealSteps
+  readonly 'reject/proposal': TensorSteps<'float64'>
+  readonly 'reject/envelope': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link adaptiveRejectionAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { adaptiveRejectionChannels } from 'omai-engine/sampling'
+ * Object.keys(adaptiveRejectionChannels).length // => 9
+ * ```
+ */
+export const adaptiveRejectionChannels: ChannelTable<AdaptiveRejectionChannels> = {
+  'reject/accepted': stepChannels.integer(rejectionContract['reject/accepted'].description),
+  'reject/count': stepChannels.real(rejectionContract['reject/count'].description, 'higher'),
+  'reject/rate': stepChannels.real(rejectionContract['reject/rate'].description),
+  'reject/log-ratio': stepChannels.real(rejectionContract['reject/log-ratio'].description),
+  'reject/threshold': stepChannels.real(rejectionContract['reject/threshold'].description),
+  'reject/squeezed': stepChannels.integer(rejectionContract['reject/squeezed'].description),
+  'reject/evaluations': stepChannels.real(rejectionContract['reject/evaluations'].description),
+  'reject/proposal': stepChannels.float64(rejectionContract['reject/proposal'].description, 'dim'),
+  'reject/envelope': stepChannels.float64(rejectionContract['reject/envelope'].description, 'abscissae'),
+}
+
 /**
  * Adaptive rejection sampling (Gilks and Wild 1992) as a steppable algorithm: one step draws one point from the
  * piecewise-exponential envelope made of the tangents of h = log f at the abscissae, accepts it by the squeeze (the
@@ -454,7 +525,7 @@ function samplePiece(d: number, x0: number, a: number, b: number, u: number): nu
 export function adaptiveRejectionAlgorithm(
   target: LogDensity,
   options: AdaptiveRejectionOptions,
-): Algorithm<AdaptiveRejectionState, RejectionPath> {
+): Algorithm<AdaptiveRejectionState, keyof AdaptiveRejectionChannels> {
   if (target.dim !== 1 || !target.hasGradient) {
     throw new OmaiError('value', 'adaptiveRejectionSample: need a one-dimensional target with a gradient')
   }
@@ -674,6 +745,34 @@ const safeDensity =
     return v > 0 && Number.isFinite(v) ? v : 0
   }
 
+/** What {@link ratioOfUniformsAlgorithm} writes. */
+export interface RatioOfUniformsChannels {
+  readonly 'reject/accepted': CountSteps
+  readonly 'reject/count': RealSteps
+  readonly 'reject/rate': RealSteps
+  readonly 'reject/log-ratio': RealSteps
+  readonly 'reject/proposal': TensorSteps<'float64'>
+  readonly 'reject/point': TensorSteps<'float64'>
+}
+
+/**
+ * The channels of {@link ratioOfUniformsAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ratioOfUniformsChannels } from 'omai-engine/sampling'
+ * Object.keys(ratioOfUniformsChannels).length // => 6
+ * ```
+ */
+export const ratioOfUniformsChannels: ChannelTable<RatioOfUniformsChannels> = {
+  'reject/accepted': stepChannels.integer(rejectionContract['reject/accepted'].description),
+  'reject/count': stepChannels.real(rejectionContract['reject/count'].description, 'higher'),
+  'reject/rate': stepChannels.real(rejectionContract['reject/rate'].description),
+  'reject/log-ratio': stepChannels.real(rejectionContract['reject/log-ratio'].description),
+  'reject/proposal': stepChannels.float64(rejectionContract['reject/proposal'].description, 'dim'),
+  'reject/point': stepChannel(rejectionContract['reject/point'].description, valueTypes.float64([2])),
+}
+
 /**
  * The ratio-of-uniforms method (Kinderman and Monahan 1977) as a steppable algorithm: one step draws (u, v) uniform on
  * the bounding rectangle and keeps x = v / u when (u, v) falls in C = {(u, v): 0 < u <= sqrt(f(v / u))}. The state is
@@ -697,7 +796,7 @@ const safeDensity =
 export function ratioOfUniformsAlgorithm(
   density: (x: number) => number,
   options: RatioOfUniformsOptions,
-): Algorithm<RejectionBaseState, RejectionPath> {
+): Algorithm<RejectionBaseState, keyof RatioOfUniformsChannels> {
   const { n } = options
   const f = safeDensity(density)
   const bounds = ratioOfUniformsBounds(density, options)

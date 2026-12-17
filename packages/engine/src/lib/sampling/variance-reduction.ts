@@ -11,7 +11,17 @@ import { type Estimate, type Json, meanOf, OmaiError, varianceOf } from '../base
 import { solve } from '../numerics/linalg/index.ts'
 import { foldIn, halton, type Key, normal, scrambledSobol, uniform } from '../random/index.ts'
 import { tensor, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  channels,
+  divergedIfNotFinite,
+  type ObservationOf,
+  type RealSteps,
+  stateFromJson,
+  stateToJson,
+  stepChannels,
+} from '../trace/index.ts'
 
 const Z95 = 1.959964
 
@@ -644,6 +654,42 @@ export function varianceReductionEstimates(
   }
 }
 
+/** What {@link varianceReductionAlgorithm} writes. */
+export interface VarianceReductionChannels {
+  readonly 'plain/value': RealSteps
+  readonly 'plain/se': RealSteps
+  readonly 'antithetic/value': RealSteps
+  readonly 'antithetic/se': RealSteps
+  readonly 'control/value': RealSteps
+  readonly 'control/se': RealSteps
+  readonly 'stratified/value': RealSteps
+  readonly 'stratified/se': RealSteps
+  readonly 'plain/error': RealSteps
+  readonly 'stratified/error': RealSteps
+}
+
+/**
+ * The channels of {@link varianceReductionAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { varianceReductionChannels } from 'omai-engine/sampling'
+ * Object.keys(varianceReductionChannels).length // => 10
+ * ```
+ */
+export const varianceReductionChannels: ChannelTable<VarianceReductionChannels> = {
+  'plain/value': stepChannels.real('the plain estimate'),
+  'plain/se': stepChannels.real('the plain standard error', 'lower'),
+  'antithetic/value': stepChannels.real('the antithetic estimate'),
+  'antithetic/se': stepChannels.real('the antithetic standard error', 'lower'),
+  'control/value': stepChannels.real('the control estimate'),
+  'control/se': stepChannels.real('the control standard error', 'lower'),
+  'stratified/value': stepChannels.real('the stratified estimate'),
+  'stratified/se': stepChannels.real('the stratified standard error', 'lower'),
+  'plain/error': stepChannels.real('plain estimate minus truth'),
+  'stratified/error': stepChannels.real('stratified estimate minus truth'),
+}
+
 /**
  * Plain, antithetic, control-variate and stratified Monte Carlo on the same integrand, each given the same number of
  * evaluations per step from independent draws, logging every technique's running estimate and standard error: the
@@ -664,7 +710,9 @@ export function varianceReductionEstimates(
  * [res.state.batches, control.se < plain.se / 5] // => [200, true]
  * ```
  */
-export function varianceReductionAlgorithm(options: VarianceReductionOptions = {}): Algorithm<VarianceReductionState> {
+export function varianceReductionAlgorithm(
+  options: VarianceReductionOptions = {},
+): Algorithm<VarianceReductionState, keyof VarianceReductionChannels> {
   const fn = options.fn ?? Math.exp
   const controlVariate = options.control ?? { fn: (u: number) => u, mean: 0.5 }
   const m = options.batch ?? 10
@@ -686,8 +734,8 @@ export function varianceReductionAlgorithm(options: VarianceReductionOptions = {
           ? metrics
           : {
               ...metrics,
-              'plain/error': { description: 'plain estimate minus truth' },
-              'stratified/error': { description: 'stratified estimate minus truth' },
+              'plain/error': { description: varianceReductionChannels['plain/error'].description },
+              'stratified/error': { description: varianceReductionChannels['stratified/error'].description },
             },
     }),
     init: () => {
@@ -741,7 +789,7 @@ export function varianceReductionAlgorithm(options: VarianceReductionOptions = {
       divergedIfNotFinite(s.plain, s.antithetic, s.control, s.strata) ?? (s.batches >= total ? 'completed' : undefined),
     reason: (_, __, status) =>
       status === 'diverged' ? 'a value of the integrand is not finite' : `the ${total} batches asked for are done`,
-    observe: (s) => {
+    observe: (s): ObservationOf<VarianceReductionChannels> => {
       const e = varianceReductionEstimates(s)
       return {
         metrics: {

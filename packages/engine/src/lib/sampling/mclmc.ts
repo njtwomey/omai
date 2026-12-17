@@ -15,16 +15,20 @@ import type { TensorLike } from '../tensor/index.ts'
 import { fromStorage } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   channels,
   numberFromJson,
   numberToJson,
+  type ObservationOf,
+  type RealSteps,
   stateFromJson,
   stateToJson,
+  stepChannels,
   withContract,
 } from '../trace/index.ts'
 import { vectorOf } from './_linear.ts'
 import { checkStepSize, warmupDone, warmupReason } from './_mcmc.ts'
-import { type AdaptPath, adaptContract, chainFromJson, chainToJson } from './adaptation-contract.ts'
+import { adaptContract, chainFromJson, chainToJson } from './adaptation-contract.ts'
 import type { MCMCKernel, MCMCState } from './chains.ts'
 import { ess } from './diagnostics/index.ts'
 import { INTEGRATOR_COEFFICIENTS, type IntegratorScheme } from './hamiltonian/integrators.ts'
@@ -244,6 +248,34 @@ function mclmcSchedule(numWarmup: number, preconditioning: boolean): readonly [n
   return [n1, n2, n2b, n3]
 }
 
+/** What {@link mclmcAdaptationAlgorithm} writes. */
+export interface MclmcAdaptationChannels {
+  readonly stepSize: RealSteps
+  readonly energyChange: RealSteps
+  readonly logDensity: RealSteps
+  readonly 'adapt/stepSize': RealSteps
+  readonly 'adapt/accept': RealSteps
+  readonly 'adapt/logDensity': RealSteps
+}
+
+/**
+ * The channels of {@link mclmcAdaptationAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mclmcAdaptationChannels } from 'omai-engine/sampling'
+ * Object.keys(mclmcAdaptationChannels).length // => 6
+ * ```
+ */
+export const mclmcAdaptationChannels: ChannelTable<MclmcAdaptationChannels> = {
+  stepSize: stepChannels.real('step size in force'),
+  energyChange: stepChannels.real('energy change of the transition'),
+  logDensity: stepChannels.real('log density at the current position'),
+  'adapt/stepSize': stepChannels.real(adaptContract['adapt/stepSize'].description),
+  'adapt/accept': stepChannels.real(adaptContract['adapt/accept'].description, 'higher'),
+  'adapt/logDensity': stepChannels.real(adaptContract['adapt/logDensity'].description),
+}
+
 /**
  * The tuning of MCLMC as a stepped algorithm (BlackJAX `mclmc_find_L_and_step_size`), one transition per step in three
  * phases of the warm-up. In the first two, a running estimate of the step size that gives the desired energy variance
@@ -277,7 +309,7 @@ export function mclmcAdaptationAlgorithm(
   target: LogDensity,
   position: Float64Array,
   options: MclmcAdaptationOptions,
-): Algorithm<MclmcWarmupState, AdaptPath> {
+): Algorithm<MclmcWarmupState, keyof MclmcAdaptationChannels> {
   const dim = target.dim
   if (options.numWarmup < 10) throw new OmaiError('value', 'mclmcAdaptationAlgorithm: at least 10 warm-up steps')
   const desired = options.desiredEnergyVar ?? 5e-4
@@ -305,9 +337,9 @@ export function mclmcAdaptationAlgorithm(
     schema: withContract(
       channels({
         metrics: {
-          stepSize: { description: 'step size in force', quantity: 'step' },
-          energyChange: { description: 'energy change of the transition' },
-          logDensity: { description: 'log density at the current position' },
+          stepSize: { description: mclmcAdaptationChannels.stepSize.description, quantity: 'step' },
+          energyChange: { description: mclmcAdaptationChannels.energyChange.description },
+          logDensity: { description: mclmcAdaptationChannels.logDensity.description },
         },
       }),
       {
@@ -408,7 +440,7 @@ export function mclmcAdaptationAlgorithm(
       }
       return next
     },
-    observe: (s) => ({
+    observe: (s): ObservationOf<MclmcAdaptationChannels> => ({
       metrics: { stepSize: s.stepSize, logDensity: s.chain.logDensity, energyChange: s.chain.energyChange },
     }),
     done: (s, t) => warmupDone(t, options.numWarmup, s.chain.position, s.stepSize),
