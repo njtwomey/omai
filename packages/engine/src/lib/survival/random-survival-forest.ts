@@ -26,11 +26,15 @@ import { asTensor, bincount, fromStorage, type Tensor, type TensorLike, toFlat }
 import {
   type Algorithm,
   type ChannelChoices,
+  type ChannelTable,
   channels,
+  type ObservationOf,
+  type RealSteps,
   runAlgorithm,
   type StandardChannels,
   stateFromJson,
   stateToJson,
+  stepChannels,
 } from '../trace/index.ts'
 import {
   SURVIVAL_FOREST_FIT,
@@ -332,6 +336,26 @@ function stepAt(times: readonly number[], values: readonly number[], t: number):
   return lo === 0 ? 0 : (values[lo - 1] as number)
 }
 
+/** What {@link survivalForestAlgorithm} writes. */
+export interface SurvivalForestChannels {
+  readonly trees: RealSteps
+  readonly leaves: RealSteps
+}
+
+/**
+ * The channels of {@link survivalForestAlgorithm}, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { survivalForestChannels } from 'omai-engine/survival'
+ * Object.keys(survivalForestChannels) // => ['trees', 'leaves']
+ * ```
+ */
+export const survivalForestChannels: ChannelTable<SurvivalForestChannels> = {
+  trees: stepChannels.real('the trees grown so far'),
+  leaves: stepChannels.real('the leaves of the tree just grown'),
+}
+
 /**
  * The random survival forest as an algorithm that grows one tree per step: a bootstrap sample of the subjects, then the
  * tree on it. The state holds the trees so far and how many times each subject is in each tree's sample; the metrics
@@ -352,7 +376,7 @@ function stepAt(times: readonly number[], values: readonly number[], t: number):
 export function survivalForestAlgorithm(
   data: SurvivalForestData,
   hyper: Partial<SurvivalForestHyper> = {},
-): Algorithm<SurvivalForestState> {
+): Algorithm<SurvivalForestState, keyof SurvivalForestChannels> {
   const h = survivalForestDefaults(hyper)
   const prep = prepare(data, 'survivalForestAlgorithm')
   return {
@@ -360,8 +384,8 @@ export function survivalForestAlgorithm(
     config: { trees: h.trees, minLeaf: h.minLeaf, nsplit: h.nsplit, splitRule: h.splitRule },
     schema: channels({
       metrics: {
-        trees: { description: 'the trees grown so far' },
-        leaves: { description: 'the leaves of the tree just grown' },
+        trees: { description: survivalForestChannels.trees.description },
+        leaves: { description: survivalForestChannels.leaves.description },
       },
     }),
     init: () => ({ trees: [], inBag: [] }),
@@ -374,7 +398,7 @@ export function survivalForestAlgorithm(
     },
     done: (s) => (s.trees.length >= h.trees ? 'completed' : undefined),
     reason: () => `all ${h.trees} trees grown`,
-    observe: (s) => ({
+    observe: (s): ObservationOf<SurvivalForestChannels> => ({
       metrics: {
         trees: s.trees.length,
         leaves: s.trees.at(-1)?.feature.filter((f) => f < 0).length ?? 0,
