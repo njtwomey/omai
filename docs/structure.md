@@ -6603,6 +6603,11 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   apart).
 - `intermittent.ts`: intermittent demand: `intermittentAlgorithm` (Croston, the Syntetos-Boylan approximation and
   Teunter-Syntetos-Babai, a period a step), `intermittentDemand` and `crostonForecaster`.
+- `markov-switching.ts`: Markov-switching autoregressions on the hidden Markov chain of `pgm` (Hamilton's about the
+  regime means, or a regression with an intercept per regime; mean, coefficients and variance switch or not):
+  `markovSwitchingForecaster`, `markovSwitchingAlgorithm`, `markovSwitchingRegimes`, `markovSwitchingForecast` (exact
+  mean and variance over every regime path), `markovSwitchingChain`; fitted by EM or any solver of `smoothSolvers`
+  (`markovSwitchingSolvers`). `_markov-switching.ts` holds the mathematics.
 - `forecasters.ts`: forecasters as estimators (`fit` takes a series, `forecast(horizon, { level, key })` gives the
   means and a prediction interval): `seasonalNaive` (channel `solver/residuals`), `etsForecaster` and
   `arimaForecaster` over `etsFitAlgorithm` and `arimaFitAlgorithm` on the iterative base (`session` steps through the fit,

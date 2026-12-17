@@ -59,6 +59,12 @@ const ROWS: readonly ChannelRow[] = [
     queries: [],
   },
   {
+    name: 'markovSwitchingForecaster',
+    make: () => timeseries.markovSwitchingForecaster({ order: 1 }),
+    data: { x: series },
+    queries: [],
+  },
+  {
     name: 'nonlinearFilter',
     make: () => timeseries.nonlinearFilter.with({ filter: unscented }),
     data: observations,

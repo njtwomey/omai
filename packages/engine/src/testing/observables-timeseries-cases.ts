@@ -184,6 +184,8 @@ export const cases: readonly ObservableCase[] = [
       'R3.stop': 'it reads each period once: there is no distance to its end',
     },
   }),
+  estimatorCase('markovSwitchingForecaster', () => ts.markovSwitchingForecaster({ order: 1 }), { x: wave }),
+  solverCase('markovSwitchingAlgorithm', () => ts.markovSwitchingAlgorithm(series, { order: 1 })),
   estimatorCase('structuralForecaster', () => ts.structuralForecaster({ seasonal: 'dummy', period: 4 }), { x: wave }),
 
   solverCase('backtestAlgorithm', () => ts.backtestAlgorithm(rivals, series), {

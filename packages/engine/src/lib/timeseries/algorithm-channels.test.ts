@@ -53,6 +53,9 @@ describeAlgorithmChannels([
   algorithmRow(() => ts.intermittentAlgorithm([0, 2, 0, 0, 3, 1, 0, 4]), ts.INTERMITTENT_CHANNELS, 30, [
     () => ts.intermittentAlgorithm([0, 2, 0, 0, 3, 1, 0, 4], { method: 'tsb' }),
   ]),
+  algorithmRow(() => ts.markovSwitchingAlgorithm(series, { order: 1 }), ts.MARKOV_SWITCHING_STEPS, 30, [
+    () => ts.markovSwitchingAlgorithm(series, { order: 1, solver: { kind: 'gradient' } }),
+  ]),
   algorithmRow(() => ts.innovationsAlgorithm([1, 0.5, 0.25, 0.1]), innovationsChannels, 30),
   algorithmRow(() => ts.cointegrationRankAlgorithm(pairs), cointegrationRankChannels, 30),
   algorithmRow(

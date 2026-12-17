@@ -5688,6 +5688,15 @@
       "cases": 11
     },
     {
+      "fixture": "timeseries/markov_switching.json",
+      "source": "oracle/cases/timeseries/markov_switching.py",
+      "reference": {
+        "statsmodels": "0.15.0",
+        "numpy": "2.5.4"
+      },
+      "cases": 9
+    },
+    {
       "fixture": "timeseries/smoothing.json",
       "source": "oracle/cases/timeseries/smoothing.py",
       "reference": {

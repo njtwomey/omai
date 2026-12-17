@@ -25,6 +25,8 @@ export const exemptions: ObservableExemptions = {
     ['thetaForecaster', 4, 0, 1, 1],
     ['crostonForecaster', 0, 0, 0, 1],
     ['intermittentAlgorithm', 0, 0, 0, 0],
+    ['markovSwitchingForecaster', 4, 0, 6, 1],
+    ['markovSwitchingAlgorithm', 4, 0, 6, 0],
     ['structuralForecaster', 4, 0, 1, 1],
     ['backtestAlgorithm', 5, 0, 2, 0],
     ['arOrderAlgorithm', 1, 0, 0, 0],
