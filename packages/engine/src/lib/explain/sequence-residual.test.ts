@@ -131,7 +131,7 @@ describe('the interpretability tools on a fitted sequenceModelTrainer', () => {
     expect(graph.nodes.some((n) => n.kind === 'logit')).toBe(true)
     expect(collectMlpActivations(attention, tokens, 1).inputs.shape).toEqual([12, 8])
     expect(() => opened.circuit()).toThrow('attention heads')
-    expect(() => headReadouts(opened, prompt)).toThrow()
+    expect(() => headReadouts(opened, prompt)).toThrow('no attention heads')
     expect(() => collectMlpActivations(opened, tokens, 0)).toThrow('no feed-forward')
   })
 })
