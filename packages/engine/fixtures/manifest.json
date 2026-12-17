@@ -4224,6 +4224,22 @@
       "cases": 17
     },
     {
+      "fixture": "search/and_or.json",
+      "source": "oracle/cases/search/and_or.py",
+      "reference": {
+        "aima-python": "port of search.py (2024)"
+      },
+      "cases": 60
+    },
+    {
+      "fixture": "search/conditional.json",
+      "source": "oracle/cases/search/conditional.py",
+      "reference": {
+        "aima-python": "port of search.py (2024)"
+      },
+      "cases": 60
+    },
+    {
       "fixture": "search/csp.json",
       "source": "oracle/cases/search/csp.py",
       "reference": {
@@ -4240,6 +4256,14 @@
         "networkx": "3.7"
       },
       "cases": 36
+    },
+    {
+      "fixture": "search/motion.json",
+      "source": "oracle/cases/search/motion.py",
+      "reference": {
+        "networkx": "3.7"
+      },
+      "cases": 11
     },
     {
       "fixture": "search/planning/heuristics.json",

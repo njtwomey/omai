@@ -2675,7 +2675,8 @@ jellyfish, Biopython, pyphen
 oracle: aima-python (typed ports of its search, game and AC-3 code in `oracle/omai_oracle/aima_*.py`, since it is
 not packaged; expansion, goal-test, generation and node counts match exactly under its tie-break by state order) and
 hand-checked textbook fixtures; python-constraint (CSP solution sets); pyperplan (grounding, optimal plan lengths,
-h-add and h-max); pysubgroup (exhaustive WRAcc subgroup discovery); NetworkX (path costs)
+h-add and h-max); pysubgroup (exhaustive WRAcc subgroup discovery); NetworkX (path costs, and the visibility graph
+that gives the exact shortest path among rectangles for the motion planners)
 
 One `SearchProblem` contract (initial state, actions, result, goal test, step cost, heuristic) and traced search
 algorithms that record the frontier and explored set, so every search can be animated. Every search is an `Algorithm`
@@ -2690,6 +2691,16 @@ frontiers reuse `graph`'s `BinaryHeap`.
 - `informed.ts`: best-first on any `f`, greedy best-first, A*, weighted A*, IDA*, RBFS, beam search; heuristic
   admissibility and consistency checks (`isAdmissible`, `isConsistent`, via `graph`'s `dijkstra` on the reversed
   reachable space).
+- `any-angle.ts`: Theta* (`thetaStarSearch`), A* whose parents are any vertex in line of sight (`AnyAngleProblem`).
+- `replanning.ts`: search while acting: D* Lite (`dStarLite`), which repairs its plan as the robot discovers obstacles,
+  and LRTA* (`lrtaStar`), which learns its heuristic by walking; both one expansion or move per step.
+- `and-or.ts`: AND-OR graph search (`andOrSearch`) for a conditional plan when actions have several outcomes
+  (`AndOrProblem`; the vacuum world of `problems/vacuum.ts`).
+- `motion.ts`: motion planning in continuous space: the `MotionProblem` contract, planar obstacle maps (`obstacleMap`,
+  `motionMaps`), the 8-connected lattice of a map (`motionGrid`, which every grid search above runs on) and
+  `motionScene`, the drawing of a map with a tree, roadmap, path or robot.
+- `rrt.ts`, `prm.ts`: the sampling planners: RRT (`rrt`), RRT* (`rrtStar`) and probabilistic roadmaps (`prm`), each an
+  `Algorithm` with one sample per step.
 - `step-beam.ts`: `stepBeamSearch` and `stepBeamSearchAlgorithm`: beam search over abstract states with a writer (children of a
   state from a key) and a scorer, the search reasoning models run over solution steps; with `recordTree` the whole tree and
   what was kept. Paths `stepBeam/score` and `stepBeam/candidates` of `stepBeamContract`.
@@ -7622,7 +7633,8 @@ In `problems/`, `classic-puzzles.ts` has the sliding-tile puzzles (`slidingPuzzl
 tours (`circleTour`, `gridTour`, `randomTour` with the exact optimum from `heldKarp`) and Hamiltonian-cycle puzzles
 (`plantedHamiltonian`, `findHamiltonianCycle`); `sat-instances.ts` has `randomKSat`, `plantedKSat` (with the witness),
 `pigeonhole` and `SAT_THRESHOLDS`; `registry.ts` is `problemRegistry`, tagging every family (also queens and Sudoku) by
-kind and solvability, whose `make` builds an instance with its truth (`whereProblems`, `findProblem`). In
+kind and solvability, whose `make` builds an instance with its truth (`whereProblems`, `findProblem`); `vacuum.ts` is
+`vacuumWorld`, the erratic and slippery vacuum worlds of AIMA for AND-OR search. In
 `search/evolutionary/`, `neat.ts` is `neatAlgorithm`: innovation numbers, speciation by the compatibility distance,
 aligned crossover and structural mutation, with XOR (`xorFitness`, `solvesXor`) as its truth and `neatNetwork` to run a
 genome. Where this differs from `LIB.md`: the continuous particle swarm was already `optim/minimize/particle-swarm.ts`
