@@ -44,6 +44,7 @@ Evaluation metrics, scikit-learn and torchmetrics style: classification, regress
 - function `r2Score`: Coefficient of determination. `src/lib/metrics/regression.ts:145` `omai-engine/metrics`
 - function `rocAucScore`: Area under the ROC curve; rocCurve gives the curve. `src/lib/metrics/curves.ts:188` `omai-engine/metrics`
 - function `rocCurve`: The receiver operating characteristic curve. `src/lib/metrics/curves.ts:96` `omai-engine/metrics`
+- function `rowTerms`: The term of each row of an averaged metric, to rank the worst. `src/lib/metrics/rows.ts:49` `omai-engine/metrics`
 - function `sequenceAccuracyScore`: Share of label sequences predicted entirely right (sklearn-crfsuite sequence_accuracy_score). `src/lib/metrics/sequence-labelling.ts:228` `omai-engine/metrics`
 - function `silhouetteSamples`: Silhouette coefficient of each sample. `src/lib/metrics/cluster-validity.ts:89` `omai-engine/metrics`
 - function `upliftCurve`: The cumulative gain curve of a targeting rule on experimental data. `src/lib/metrics/uplift.ts:81` `omai-engine/metrics`

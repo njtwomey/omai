@@ -14,7 +14,7 @@ Part of [pgm](../pgm.md).
 - algorithm `emAlgorithm`: EM for Bayesian-network parameters with missing data. `src/lib/pgm/learning/parameters.ts:296` `omai-engine/pgm/learning`
 - algorithm `factorialHmmAlgorithm`: EM for a factorial HMM. `src/lib/pgm/learning/factorial-hmm.ts:361` `omai-engine/pgm/learning`
 - algorithm `gmmHmmAlgorithm`: EM for a Gaussian-mixture HMM. `src/lib/pgm/learning/gmm-hmm.ts:184` `omai-engine/pgm/learning`
-- algorithm `hillClimbAlgorithm`: Greedy hill climbing over DAGs. `src/lib/pgm/learning/structure.ts:715` `omai-engine/pgm/learning`
+- algorithm `hillClimbAlgorithm`: Greedy hill climbing over DAGs. `src/lib/pgm/learning/structure.ts:725` `omai-engine/pgm/learning`
 - algorithm `hsmmAlgorithm`: EM for a hidden semi-Markov model. `src/lib/pgm/learning/hsmm.ts:442` `omai-engine/pgm/learning`
 - algorithm `ioHmmAlgorithm`: EM for an input-output HMM. `src/lib/pgm/learning/io-hmm.ts:328` `omai-engine/pgm/learning`
 - algorithm `meekRulesAlgorithm`: Meek orientation rules. `src/lib/pgm/learning/equivalence.ts:380` `omai-engine/pgm/learning`

@@ -6,8 +6,8 @@ Ensembles of learners: bagging with out-of-bag bookkeeping, random forests and e
 
 - structure `channels.ts` (file): The channels of the ensembles. `src/lib/ensembles/channels.ts:1` `omai-engine/ensembles`
 
-- function `forestProximity`: Random forest proximity between every pair of training rows. `src/lib/ensembles/forest-weights.ts:155` `omai-engine/ensembles`
-- function `forestWeights`: Training-row weights behind each random forest prediction. `src/lib/ensembles/forest-weights.ts:85` `omai-engine/ensembles`
+- function `forestProximity`: Random forest proximity between every pair of training rows. `src/lib/ensembles/forest-weights.ts:162` `omai-engine/ensembles`
+- function `forestWeights`: Training-row weights behind each forest or tree prediction. `src/lib/ensembles/forest-weights.ts:91` `omai-engine/ensembles`
 - function `gradientHistogram`: Per-bin gradient, Hessian and count sums that histogram boosting scans. `src/lib/ensembles/newton-splits.ts:264` `omai-engine/ensembles`
 - function `histogramSplits`: Best second-order split of each feature from its gradient histogram. `src/lib/ensembles/newton-splits.ts:366` `omai-engine/ensembles`
 - function `lossDerivatives`: Per-row gradient and Hessian of a boosting loss at raw predictions. `src/lib/ensembles/newton-splits.ts:440` `omai-engine/ensembles`
@@ -15,7 +15,7 @@ Ensembles of learners: bagging with out-of-bag bookkeeping, random forests and e
 - function `newtonLeaf`: Second-order leaf value from gradient and Hessian sums. `src/lib/ensembles/newton-splits.ts:149` `omai-engine/ensembles`
 - function `newtonSplitScan`: Second-order gain of every threshold of one feature from gradients and Hessians. `src/lib/ensembles/newton-splits.ts:191` `omai-engine/ensembles`
 - function `ngboostDerivatives`: NGBoost score, gradient and natural gradient per row. `src/lib/ensembles/ngboost.ts:544` `omai-engine/ensembles`
-- function `oobCurve`: Out-of-bag error of a forest as trees are added. `src/lib/ensembles/forest-weights.ts:207` `omai-engine/ensembles`
+- function `oobCurve`: Out-of-bag error of a forest as trees are added. `src/lib/ensembles/forest-weights.ts:214` `omai-engine/ensembles`
 - function `transferData`: Source and target domain data in one table for TrAdaBoost. `src/lib/ensembles/tradaboost.ts:58` `omai-engine/ensembles`
 
 - estimator `adaBoostClassifier`: AdaBoost (SAMME) over any base estimator. `src/lib/ensembles/adaboost.ts:879` `omai-engine/ensembles`
@@ -27,18 +27,18 @@ Ensembles of learners: bagging with out-of-bag bookkeeping, random forests and e
 - estimator `easyEnsembleClassifier`: Ensemble of AdaBoost members on balanced random samples. `src/lib/ensembles/balanced.ts:109` `omai-engine/ensembles`
 - estimator `explainableBoostingClassifier`: Cyclic boosting of additive terms (explainable boosting machine). `src/lib/ensembles/cyclic.ts:599` `omai-engine/ensembles`
 - estimator `explainableBoostingRegressor`: Explainable boosting machine (additive, boosted) for regression. `src/lib/ensembles/cyclic.ts:578` `omai-engine/ensembles`
-- estimator `extraTreesClassifier`: Extremely randomised trees for classification. `src/lib/ensembles/forest.ts:544` `omai-engine/ensembles`
-- estimator `extraTreesRegressor`: Extremely randomised trees for regression. `src/lib/ensembles/forest.ts:567` `omai-engine/ensembles`
+- estimator `extraTreesClassifier`: Extremely randomised trees for classification. `src/lib/ensembles/forest.ts:551` `omai-engine/ensembles`
+- estimator `extraTreesRegressor`: Extremely randomised trees for regression. `src/lib/ensembles/forest.ts:574` `omai-engine/ensembles`
 - estimator `gradientBoostingClassifier`: Gradient boosting over trees; regressor twin beside it. `src/lib/ensembles/gradient-boosting.ts:109` `omai-engine/ensembles`
 - estimator `gradientBoostingRegressor`: Gradient boosted trees for regression. `src/lib/ensembles/gradient-boosting.ts:85` `omai-engine/ensembles`
 - estimator `gradientBoostingSurvival`: Gradient boosting of Cox or accelerated-failure-time survival losses. `src/lib/ensembles/gradient-boosting.ts:145` `omai-engine/ensembles`
 - estimator `histGradientBoostingClassifier`: Histogram gradient boosting with leaf-wise growth. `src/lib/ensembles/histogram-boosting.ts:419` `omai-engine/ensembles`
 - estimator `histGradientBoostingRegressor`: Histogram gradient boosting for regression. `src/lib/ensembles/histogram-boosting.ts:391` `omai-engine/ensembles`
 - estimator `ngboost`: Natural gradient boosting of a predictive distribution (normal, Laplace, log-normal, Poisson). `src/lib/ensembles/ngboost.ts:619` `omai-engine/ensembles`
-- estimator `quantileForest`: Quantile regression forest: conditional quantiles from forest weights. `src/lib/ensembles/forest-weights.ts:378` `omai-engine/ensembles`
-- estimator `randomForestClassifier`: Random forest; regressor and extra-trees twins beside it. `src/lib/ensembles/forest.ts:493` `omai-engine/ensembles`
-- estimator `randomForestRegressor`: Random forest regression. `src/lib/ensembles/forest.ts:517` `omai-engine/ensembles`
-- estimator `randomTreesEmbedding`: Random-tree leaf codes as a sparse feature map. `src/lib/ensembles/forest.ts:743` `omai-engine/ensembles`
+- estimator `quantileForest`: Quantile regression forest: conditional quantiles from forest weights. `src/lib/ensembles/forest-weights.ts:385` `omai-engine/ensembles`
+- estimator `randomForestClassifier`: Random forest; regressor and extra-trees twins beside it. `src/lib/ensembles/forest.ts:500` `omai-engine/ensembles`
+- estimator `randomForestRegressor`: Random forest regression. `src/lib/ensembles/forest.ts:524` `omai-engine/ensembles`
+- estimator `randomTreesEmbedding`: Random-tree leaf codes as a sparse feature map. `src/lib/ensembles/forest.ts:750` `omai-engine/ensembles`
 - estimator `rusBoostClassifier`: AdaBoost whose rounds each see a random under-sample. `src/lib/ensembles/balanced.ts:141` `omai-engine/ensembles`
 - estimator `stackingClassifier`: Stacked generalisation; voting ensembles sit beside it. `src/lib/ensembles/stacking.ts:608` `omai-engine/ensembles`
 - estimator `stackingRegressor`: Stacked regressors with a fitted final estimator. `src/lib/ensembles/stacking.ts:636` `omai-engine/ensembles`

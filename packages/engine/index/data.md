@@ -27,6 +27,7 @@ Datasets as data: schemas for columns and targets (`xy`, `xyClasses`, `table`), 
 - function `spanMask`: Span masks for sequences: fixed spans from random starts or geometric runs. `src/lib/data/masking.ts:346` `omai-engine/data`
 - function `stratifiedSplit`: A stratified train-test split: each class keeps its proportion in both parts. `src/lib/data/rows.ts:288` `omai-engine/data`
 - function `table`: A data frame of named mixed-type columns. `src/lib/data/tensors.ts:251` `omai-engine/data`
+- function `tableRows`: The rows of a table as records. `src/lib/data/tensors.ts:290` `omai-engine/data`
 - function `temperatureWeights`: Temperature-scaled sampling weights for a mixture of data sources. `src/lib/data/samplers.ts:177` `omai-engine/data`
 - function `trainTestSplit`: Split any dataset kind into train and test rows. `src/lib/data/rows.ts:207` `omai-engine/data`
 - function `trainValTestSplit`: Split a dataset into training. `src/lib/data/rows.ts:253` `omai-engine/data`

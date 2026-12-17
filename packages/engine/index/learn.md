@@ -4,7 +4,7 @@
 
 The toolkit around models, scikit-learn style: the estimator protocol, preprocessing (scalers, encoders, imputers), composition (pipelines, column transformers), model selection (cross-validation, searches), calibration, conformal prediction, active learning and privacy. Explanation lives in `explain`, fairness in `fairness`.
 
-189 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+192 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## learn
@@ -16,7 +16,8 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `drift.ts`: Concept-drift detectors: DDM, EDDM, ADWIN, KSWIN. Names: `adwinAlgorithm`, `ddmAlgorithm`, `eddmAlgorithm`, `kswinAlgorithm`
 - `estimator.ts`: The estimator protocol: hyperparameters, fitted values with verbs, channels, serialisation. Names: `cloneEstimator`
 - `feature-selection-wrappers.ts`: RFE, sequential selection and stability selection around any estimator. Names: `rfe`, `rfecv`, `sequentialFeatureSelector`, `stabilitySelection`
-- `active-learning.ts`: `activeLearning`
+- `stepped.ts`: Sessions for one-call fits that iterate: the fit's loop, stepped. Names: `steppedEstimator`
+- `active-learning.ts`: `activeLearning`, `classMargin`
 - `bayes-by-backprop-vi-fit.ts`: `bayesByBackpropViFitter`
 - `bayes-by-backprop.ts`: `bayesByBackpropClassifier`, `bayesByBackpropRegressor`
 - `calibration.ts`: `calibratedClassifierCV`

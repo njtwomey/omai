@@ -4,7 +4,7 @@
 
 Statistics, scipy.stats and statsmodels style: descriptive statistics, hypothesis tests (the `stats/tests` folder; each returns a `TestResult`, defined in `base`), correlation, resampling (`bootstrap`, `permutationTest`), density estimation, robust and extreme-value statistics, and smoothing bases for additive models.
 
-145 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+148 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## stats
@@ -24,10 +24,10 @@ Files in `src/lib/stats/`; import from `omai-engine/stats`. One line per name: [
 - `expectile.ts`: `expectile`
 - `experiments.ts`: `cuped`, `deltaMethodRatio`
 - `extremes.ts`: `fitGev`, `fitGpd`
-- `fit.ts`: `fitDistribution`, `newtonMleAlgorithm`, `mleSolvers`
+- `fit.ts`: `fitDistribution`, `newtonMleTraining`, `newtonMleAlgorithm`, `mleSolvers`
 - `histograms.ts`: `histogram`, `histogramCvScore`
 - `kernel-density.ts`: `kde`, `knnDensity`, `variableKde`
-- `noise-contrastive.ts`: `noiseContrastiveEstimation`, `rankingNce`
+- `noise-contrastive.ts`: `noiseContrastiveEstimation`, `noiseContrastiveProblem`, `rankingNce`, `rankingNceProblem`
 - `normal-means.ts`: `normalMeansPosterior`
 - `periodic.ts`: `periodicCopies`, `threeCopiesBound`, `wrappedNormalLogPdf`
 - `power.ts`: `powerProportions`, `powerTTest`, `sampleSizeProportions`, `sampleSizeTTest`
