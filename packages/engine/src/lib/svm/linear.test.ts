@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { solverConfigOf } from '../optim/index.ts'
 import { key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { metricSeries, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type EndEvent, metricSeries, stateFromJson, stateToJson } from '../trace/index.ts'
 import { linearSvc, linearSvcSolvers, linearSvr, linearSvrSolvers } from './linear.ts'
 
 const svcSolver = (config: object): never => solverConfigOf(linearSvcSolvers, config as never) as never
@@ -125,18 +125,49 @@ describe('linearSvc', () => {
 })
 
 describe('linearSvc one class at a time', () => {
-  it('solves every class when a line search stops at the limit of precision, and the run says failed', () => {
+  it('solves every class when a line search stops at the limit of precision, and the run says it stopped', () => {
     const three = blobs(3, 10, 2)
     const exact = linearSvc.with({ loss: 'squaredHinge', tol: 1e-10, maxIter: 20_000 }).fit(three).params
     for (const kind of ['bfgs', 'conjugateGradient']) {
       const est = linearSvc.with({ loss: 'squaredHinge', solver: svcSolver({ kind, gradTol: 1e-12 }) })
       const s = est.session(three, { key: key(0), logs: 'all' })
       s.advance()
-      expect(s.status, kind).toBe('failed')
+      expect(s.status, kind).toBe('stopped')
       const fitted = est.fit(three).params
       expect(fitted.converged, kind).toBe(true)
       for (let c = 0; c < 3; c++) close([...(fitted.coef[c] ?? [])], [...(exact.coef[c] ?? [])], 1e-5)
       close([...fitted.intercept], [...exact.intercept], 1e-5)
+    }
+  })
+
+  it('is converged when the line search stops with a gradient that is small next to the starting one', () => {
+    const data = blobs(2, 200, 11)
+    const est = linearSvc.with({ C: 100, solver: svcSolver({ kind: 'bfgs' }) })
+    const fitted = est.fit(data).params
+    const s = est.session(data, { key: key(0), logs: 'all' })
+    s.advance()
+    expect(s.status).toBe('converged')
+    const end = s.run().events.find((e) => e.type === 'end') as EndEvent
+    expect(end.reason).toMatch(/within the tolerance relative to the start.*\(\S+ against \S+\)$/)
+    // The absolute tolerance of 1e-5 was out of reach: the stop is above it and below 1e-5 of the starting gradient.
+    expect(end.summary['stopValue']).toBeGreaterThan(1e-5)
+    expect(end.summary['stopValue']).toBeLessThanOrEqual(end.summary['stopTolerance'] as number)
+    const newton = linearSvc.with({ C: 100, solver: svcSolver({ kind: 'newton' }) }).fit(data).params
+    close([...(fitted.coef[0] ?? []), ...fitted.intercept], [...(newton.coef[0] ?? []), ...newton.intercept], 1e-6)
+  })
+
+  it('takes a shorter first step than scipy does when the features are far from unit scale', () => {
+    const unit = blobs(2, 45, 9)
+    for (const scale of [100, 1000]) {
+      const data = { x: unit.x.map((row) => row.map((v) => v * scale)), y: unit.y }
+      const h = { C: 1, maxIter: 2000 } as const
+      const est = linearSvc.with({ ...h, solver: svcSolver({ kind: 'conjugateGradient' }) })
+      const s = est.session(data, { key: key(0) })
+      s.advance()
+      expect(s.status, String(scale)).toBe('converged')
+      const newton = linearSvc.with({ ...h, solver: svcSolver({ kind: 'newton' }) }).fit(data).params
+      const fitted = est.fit(data).params
+      close([...(fitted.coef[0] ?? [])], [...(newton.coef[0] ?? [])], 1e-3 / scale)
     }
   })
 

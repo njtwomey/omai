@@ -15,7 +15,49 @@ const skew = (() => {
   return rows
 })()
 
+const never = Number.NEGATIVE_INFINITY
+// Rock, paper, scissors and a fourth action that neither seat may take.
+const forbidding = () =>
+  normalFormGame([
+    [
+      [0, -1, 1, 1],
+      [1, 0, -1, 1],
+      [-1, 1, 0, 1],
+      [never, never, never, never],
+    ],
+    [
+      [0, 1, -1, never],
+      [-1, 0, 1, never],
+      [1, -1, 0, never],
+      [1, 1, 1, never],
+    ],
+  ])
+
 describe('psro', () => {
+  it('reaches the equilibrium of a game with a forbidden action', () => {
+    const r = runAlgorithm(psroAlgorithm(forbidding()), { maxSteps: 20 })
+    expect([r.status, r.state.population]).toEqual(['converged', [0, 1, 2]])
+    for (const [a, p] of r.state.strategy.entries()) expect(p).toBeCloseTo(a < 3 ? 1 / 3 : 0, 8)
+  })
+
+  it('ends diverged, without throwing, when the meta-game it has to solve holds an infinite payoff', () => {
+    // Action 1 is the best response to 0, and 0 against 1 is forbidden.
+    const game = normalFormGame([
+      [
+        [0, never],
+        [1, 0],
+      ],
+      [
+        [0, 1],
+        [never, 0],
+      ],
+    ])
+    const r = runAlgorithm(psroAlgorithm(game), { maxSteps: 20 })
+    expect([r.status, r.state.population, r.state.mixture]).toEqual(['diverged', [0, 1], [1, 0]])
+    const uniform = runAlgorithm(psroAlgorithm(game, { metaSolver: 'uniform' }), { maxSteps: 20 })
+    expect([uniform.status, uniform.state.population]).toEqual(['converged', [0, 1]])
+  })
+
   it('adds the response to the mixture each round: rock, then paper, then scissors, ending at the uniform equilibrium', () => {
     const states = [
       ...(function* () {

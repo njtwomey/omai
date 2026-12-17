@@ -449,9 +449,11 @@ export function powerPcaAlgorithm(
       )
       return { ...next, rounds, change: last }
     },
+    // Judged at the last component only: with no spread every ratio is 0 over 0, and the components are still wanted.
     done: (s) =>
-      divergedIfNotFinite(s.explainedVariance, s.explainedVarianceRatio) ??
-      (s.components.length >= k ? 'completed' : undefined),
+      s.components.length >= k
+        ? (divergedIfNotFinite(s.explainedVariance, s.explainedVarianceRatio) ?? 'completed')
+        : undefined,
     reason: (s, _t, status) =>
       status === 'completed'
         ? `${s.components.length} ${s.components.length === 1 ? 'component' : 'components'} found`
@@ -839,9 +841,11 @@ export function sparsePcaAlgorithm(
         totalVariance: total,
       }
     },
+    // Judged at the last component only: with no spread every ratio is 0 over 0, and the components are still wanted.
     done: (s) =>
-      divergedIfNotFinite(s.explainedVariance, s.explainedVarianceRatio) ??
-      (s.components.length >= k ? 'completed' : undefined),
+      s.components.length >= k
+        ? (divergedIfNotFinite(s.explainedVariance, s.explainedVarianceRatio) ?? 'completed')
+        : undefined,
     reason: (s, _t, status) =>
       status === 'completed'
         ? `${s.components.length} ${s.components.length === 1 ? 'component' : 'components'} found`

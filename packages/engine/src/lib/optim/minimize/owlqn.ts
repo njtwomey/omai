@@ -23,6 +23,7 @@ import {
   gradientStop,
   observeVector,
   runVector,
+  stallStop,
   type VectorState,
   vectorDone,
   vectorReason,
@@ -293,7 +294,13 @@ function owlqnOn(obj: FlatObjective, options: OwlqnOptions): Algorithm<OwlqnStat
           nfev: st.nfev + evaluations,
           ngev: st.ngev + evaluations,
           evaluations,
-          stop: { status: 'failed', message: 'line search failed to find a decrease' },
+          stop: stallStop(
+            st,
+            infNorm(pg),
+            gtol,
+            () => infNorm(pseudoGradient(obj.x0, obj.valueAndGrad(obj.x0).grad, weights)),
+            'line search failed to find a decrease',
+          ),
         }
       }
       const s = daxpy(-1, st.x, next.x)

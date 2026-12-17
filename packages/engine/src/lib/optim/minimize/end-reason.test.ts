@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { rosen } from '../../../testing/optim-problems.ts'
-import { log, square, sub, sum, type Value } from '../../tensor/index.ts'
+import { log, mul, square, sub, sum, toFlat, type Value } from '../../tensor/index.ts'
 import { type EndEvent, type Run, type RunEvent, recorder } from '../../trace/index.ts'
 import * as O from '../index.ts'
+import type { LineSearch } from '../line-search.ts'
 
 const bowl = (x: Value): Value => sum(square(sub(x, 2)))
 
@@ -57,6 +58,45 @@ describe('the vector methods say why they stopped', () => {
     O.lbfgs(bowl, [0, 0], { tracer: rec })
     expect(configOf(rec.run())).toMatchObject({ gradTol: 1e-5, ftol: 2.220446049250313e-9 })
     expect(endOf(rec.run()).reason).toMatch(/^gradient norm below tolerance/)
+  })
+})
+
+describe('a method that can make no further step', () => {
+  // A line search that takes the given step lengths in turn and then finds nothing, so each case is exact.
+  const stepsThenNothing = (...alphas: number[]): LineSearch => {
+    let taken = 0
+    return (phi, _start) => {
+      const alpha = alphas[taken++]
+      if (alpha === undefined) {
+        const none = { alpha: Number.NaN, value: Number.NaN, slope: Number.NaN }
+        return { ...none, success: false, evaluations: 0, gradEvaluations: 0, trials: [], message: 'nothing found' }
+      }
+      const p = phi.at(alpha)
+      const found = { alpha, value: p.value, slope: p.slope, success: true, evaluations: 1, gradEvaluations: 1 }
+      return { ...found, trials: [], message: 'taken' }
+    }
+  }
+  // f = 5e5 (x - 1)^2 from 0: the gradient starts at 1e6 and the first direction is its negative.
+  const steep = (x: Value): Value => mul(sum(square(sub(x, 1))), 5e5)
+  const run = (...alphas: number[]) => {
+    const rec = recorder()
+    const r = O.gradientDescent(steep, [0], { lineSearch: stepsThenNothing(...alphas), tracer: rec })
+    return { r, end: endOf(rec.run()) }
+  }
+
+  it('is converged when the gradient is within the tolerance relative to the start, and gives both numbers', () => {
+    // x = 1 - 1e-7: a gradient of 0.1, far above 1e-5 but below 1e-5 of 1e6.
+    const { r, end } = run(1e-6 * (1 - 1e-7))
+    expect([r.status, r.converged]).toEqual(['converged', true])
+    expect(end.reason).toMatch(/^gradient norm within the tolerance relative to the start.*\(0\.1 against 10\)$/)
+    expect([end.summary['stopValue'], end.summary['stopTolerance']]).toEqual([expect.closeTo(0.1, 6), 10])
+  })
+
+  it('has stopped when it moved and the gradient is still large, and failed when it never moved', () => {
+    const half = run(0.5e-6)
+    expect([half.r.status, half.end.reason]).toEqual(['stopped', 'line search failed: nothing found'])
+    expect(toFlat(half.r.x as Value)).toEqual([0.5])
+    expect(run().r.status).toBe('failed')
   })
 })
 

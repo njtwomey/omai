@@ -171,8 +171,9 @@ export function expectedPayoffs(game: NormalFormGame, strategies: readonly Array
   checkStrategies(game, strategies)
   const w = profileWeights(game.shape, strategies)
   return game.payoffs.map((u) => {
+    // A profile nobody plays adds nothing, whatever it pays: 0 times an infinite payoff is not a number.
     let s = 0
-    for (let k = 0; k < w.length; k++) s += (w[k] ?? 0) * (u[k] ?? 0)
+    for (let k = 0; k < w.length; k++) if (w[k] !== 0) s += (w[k] ?? 0) * (u[k] ?? 0)
     return s
   })
 }
@@ -200,6 +201,7 @@ export function actionValues(game: NormalFormGame, player: number, strategies: r
   const u = game.payoffs[player] ?? new Float64Array(0)
   const out = new Array<number>(k).fill(0)
   for (let s = 0; s < w.length; s++) {
+    if (w[s] === 0) continue
     const a = Math.floor(s / stride) % k
     out[a] = (out[a] ?? 0) + (w[s] ?? 0) * (u[s] ?? 0)
   }

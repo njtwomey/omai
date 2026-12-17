@@ -144,8 +144,12 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem>(spec
   // The stochastic mode steps at a learning rate, which no other solver has: only its runs declare and report one.
   const rate = table.modeOf(spec.solver).name === 'gradient'
   const wrap = (solver: unknown): S => {
-    const r = solver as SolverReached & { readonly nfev?: number; readonly stop?: { readonly status: string } }
-    return { ...spec.view(r, r.nfev ?? 0, r.stop?.status === 'failed'), solver } as S
+    const r = solver as SolverReached & {
+      readonly nfev?: number
+      readonly stop?: { readonly status: string; readonly stalled?: true }
+    }
+    const stalled = r.stop?.stalled === true || r.stop?.status === 'failed'
+    return { ...spec.view(r, r.nfev ?? 0, stalled), solver } as S
   }
   return {
     name: spec.name,

@@ -18,10 +18,18 @@ import {
   replicatorDynamicsAlgorithm,
   replicatorIntegrators,
 } from './evolutionary.ts'
+import {
+  bestResponseDynamicsAlgorithm,
+  fictitiousPlay,
+  fictitiousPlayAlgorithm,
+  stochasticFictitiousPlayAlgorithm,
+} from './learning.ts'
 import { multiplicativeWeights, multiplicativeWeightsAlgorithm } from './no-regret.ts'
 import {
+  actionValues,
   dominanceRules,
   eliminationContract,
+  expectedPayoffs,
   iteratedElimination,
   iteratedEliminationAlgorithm,
   normalFormGame,
@@ -272,7 +280,7 @@ describe('infinite payoffs and worths do not end a run', () => {
     expect(r.iterations).toBe(200)
     expect(r.current[0]).toEqual([1, 0])
     expect(r.current[1]?.[0]).toBeCloseTo(1, 12)
-    // An infinite payoff that meets a probability of zero is not a number: there is no strategy to go on with.
+    // With a forbidden action on each side, the other's forbidden one is never played and costs nothing.
     const both = normalFormGame([
       [
         [1, 1],
@@ -283,7 +291,71 @@ describe('infinite payoffs and worths do not end a run', () => {
         [1, never],
       ],
     ])
-    expect(runAlgorithm(multiplicativeWeightsAlgorithm(both), { maxSteps: 20 }).status).toBe('diverged')
+    expect(multiplicativeWeights(both, { iterations: 200 }).current).toEqual([
+      [1, 0],
+      [1, 0],
+    ])
+    // Against an even mixture, an action that pays Infinity or -Infinity has no value: nothing to go on with.
+    const neither = normalFormGame([
+      [
+        [Number.POSITIVE_INFINITY, never],
+        [1, 1],
+      ],
+      [
+        [1, 1],
+        [1, 1],
+      ],
+    ])
+    expect(runAlgorithm(multiplicativeWeightsAlgorithm(neither), { maxSteps: 20 }).status).toBe('diverged')
+  })
+
+  // Player 0 may not take its second action; player 1 does best with its first whatever is done.
+  const forbiddenGame = () =>
+    normalFormGame([
+      [
+        [3, 1],
+        [never, never],
+      ],
+      [
+        [3, 1],
+        [2, 0],
+      ],
+    ])
+
+  it('learns a game with a forbidden action by fictitious play and best responses, and refuses only NaN', () => {
+    const game = forbiddenGame()
+    const fp = runAlgorithm(fictitiousPlayAlgorithm(game), { maxSteps: 100 })
+    expect([fp.status, fp.state.counts]).toEqual([
+      'completed',
+      [
+        [100, 0],
+        [100, 0],
+      ],
+    ])
+    expect(fictitiousPlay(game, { iterations: 100 }).nashConv).toBe(0)
+    const noisy = runAlgorithm(stochasticFictitiousPlayAlgorithm(game), { maxSteps: 100, seed: 1 })
+    expect([noisy.status, noisy.state.counts]).toEqual([
+      'completed',
+      [
+        [100, 0],
+        [100, 0],
+      ],
+    ])
+    const br = runAlgorithm(bestResponseDynamicsAlgorithm(game, { start: [1, 1] }), { maxSteps: 30 })
+    expect([br.status, br.state.profile]).toEqual(['converged', [0, 0]])
+    const broken = normalFormGame([[[Number.NaN, 1]], [[1, 1]]])
+    expect(runAlgorithm(fictitiousPlayAlgorithm(broken), { maxSteps: 5 }).status).toBe('diverged')
+    expect(runAlgorithm(bestResponseDynamicsAlgorithm(broken), { maxSteps: 5 }).status).toBe('diverged')
+  })
+
+  it('counts nothing for a profile nobody plays', () => {
+    const game = forbiddenGame()
+    const first = [
+      [1, 0],
+      [1, 0],
+    ]
+    expect(actionValues(game, 0, first)).toEqual([3, never])
+    expect(expectedPayoffs(game, first)).toEqual([3, 3])
   })
 
   it('samples every order when a coalition is worth infinitely much', () => {
