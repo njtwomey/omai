@@ -65,6 +65,18 @@ describeAlgorithmChannels([
       }),
     diffusionTrainerChannels,
     5,
+    [
+      () =>
+        stochastic.diffusionTrainer({
+          schedule: stochastic.linearSchedule(),
+          data: [[0], [1], [2], [3]],
+          network: stochastic.scoreNetwork({ dim: 1, hidden: [4], key: key(1) }),
+          optimizer: adam({ learningRate: 0.01 }),
+          steps: 3,
+          batchSize: 4,
+          noiseBins: 2,
+        }),
+    ],
   ),
   algorithmRow(() => stochastic.dppAlgorithm(key(0), kernel), dppChannels, 30),
   algorithmRow(

@@ -20,6 +20,11 @@ import {
   gradientPenalty,
   r1Penalty,
 } from '../../losses/index.ts'
+import {
+  modeCoverage as densityModeCoverage,
+  type ModeCoverageOptions,
+  type ModeCoverageTruth,
+} from '../../metrics/index.ts'
 import { applyUpdates, type GradientTransformation, globalNorm } from '../../optim/index.ts'
 import { foldIn, type Key, normal } from '../../random/index.ts'
 import {
@@ -42,6 +47,7 @@ import {
   sub,
   sum,
   type Tensor,
+  type TensorLike,
   treeLeaves,
   treeMap,
   type Value,
@@ -170,8 +176,13 @@ export interface GanChannels {
   readonly 'gan/penalty': RealSteps
   readonly 'gan/r1': RealSteps
   readonly 'gan/r2': RealSteps
+  readonly 'gan/modesHit': RealSteps
+  readonly 'gan/highQuality': RealSteps
+  readonly 'gan/modeCounts': TensorSteps<'float64'>
   readonly 'gan/samples': TensorSteps<'float64'>
 }
+
+const MODE_COUNTS = 'the high-quality generated samples at each mode'
 
 /**
  * The channels of {@link ganAlgorithm}, for `observedRun`.
@@ -179,7 +190,7 @@ export interface GanChannels {
  * @example
  * ```ts
  * import { ganChannels } from 'omai-engine/nn/training'
- * Object.keys(ganChannels).length // => 11
+ * Object.keys(ganChannels).length // => 14
  * ```
  */
 export const ganChannels: ChannelTable<GanChannels> = {
@@ -195,6 +206,9 @@ export const ganChannels: ChannelTable<GanChannels> = {
   'gan/penalty': stepChannels.real('the gradient penalty (weight included) on a fresh batch'),
   'gan/r1': stepChannels.real('the R1 penalty (gamma / 2) E |grad D(x)|^2 on a fresh batch of real samples'),
   'gan/r2': stepChannels.real('the R2 penalty (gamma / 2) E |grad D(x)|^2 on a fresh batch of generated samples'),
+  'gan/modesHit': stepChannels.real('the modes of the data that the generated samples reach', 'higher'),
+  'gan/highQuality': stepChannels.real('the share of generated samples that are likely under the data', 'higher'),
+  'gan/modeCounts': stepChannels.float64(MODE_COUNTS, 'modes'),
   'gan/samples': stepChannels.float64(
     'generated samples from a fixed noise batch (a conditional GAN: row i has class i mod classes)',
     'n',
@@ -355,6 +369,9 @@ export type GanPath =
   | 'gan/penalty'
   | 'gan/r1'
   | 'gan/r2'
+  | 'gan/modesHit'
+  | 'gan/highQuality'
+  | 'gan/modeCounts'
   | 'gan/samples'
 
 /** The paths of {@link ganAlgorithm}. */
@@ -363,6 +380,13 @@ export type GanRunPath = AlternatingPath<GanPlayer> | GanPath
 // A track that only a GAN with its penalty on writes.
 const penaltyTrack = (description: string, when: string): ScalarSource =>
   scalar({ description, declared: onlyWhen(when, stepChannel(description, valueTypes.real())) })
+
+// A track that only a GAN asked for mode coverage writes.
+const coverageTrack = (path: 'gan/modesHit' | 'gan/highQuality'): ScalarSource =>
+  scalar({
+    description: ganChannels[path].description,
+    declared: onlyWhen('coverage is set', stepChannel(ganChannels[path].description, valueTypes.real())),
+  })
 
 /** What a GAN run logs. */
 export const ganContract: Contract<AlternatingState, GanRunPath> = defineContract({
@@ -388,6 +412,14 @@ export const ganContract: Contract<AlternatingState, GanRunPath> = defineContrac
     'the R2 penalty (gamma / 2) E |grad D(x)|^2 on a fresh batch of generated samples',
     'r2 is positive',
   ),
+  'gan/modesHit': coverageTrack('gan/modesHit'),
+  'gan/highQuality': coverageTrack('gan/highQuality'),
+  'gan/modeCounts': tensorSource({
+    role: 'state',
+    description: MODE_COUNTS,
+    shape: ['modes'],
+    declared: onlyWhen('coverage is set', stepChannel(MODE_COUNTS, valueTypes.float64(['modes']))),
+  }),
   'gan/samples': tensorSource({
     role: 'state',
     description: ganChannels['gan/samples'].description,
@@ -457,6 +489,12 @@ export interface GanOptions {
   readonly sampleCount?: number
   /** Compute the tracks (accuracy, Wasserstein estimate, penalty, samples) every this many rounds (default 1). */
   readonly trackEvery?: number
+  /**
+   * Measure mode coverage of each tracked round's generated samples against the exact density of the data:
+   * `modeCoverage` of `omai-engine/metrics`, given a generated dataset's `truth` and real points as `reference` (default:
+   * not measured).
+   */
+  readonly coverage?: ModeCoverageOptions & { readonly truth: ModeCoverageTruth; readonly reference: TensorLike }
 }
 
 interface GanBatch {
@@ -485,7 +523,8 @@ const firstColumn = (out: Value): Value => reshape(sliceAxis(out, 1, 0, 1), [-1]
  * penalties (lazily if asked) when set, then the generator takes one on the discriminator's current opinion. A conditional
  * GAN (`classes`) generates from the noise and a one-hot label and shows the discriminator the label by concatenation, by
  * projection or by an auxiliary classifier head. Logs both losses and gradient norms, the discriminator's accuracy, the
- * critic's Wasserstein estimate E D(real) - E D(fake), the penalties, and generated samples from fixed noise. Wrap the
+ * critic's Wasserstein estimate E D(real) - E D(fake), the penalties, generated samples from fixed noise and, with
+ * `coverage`, how many modes of the data those samples reach (the check for mode collapse). Wrap the
  * discriminator's layers in `SpectralNorm` for the spectrally normalised alternative to the penalty.
  *
  * @param options - Modules, optimisers, data, objective, penalties, conditioning and schedule knobs.
@@ -624,22 +663,36 @@ export function ganAlgorithm(options: GanOptions): Algorithm<AlternatingState, k
       if (r1 > 0 && ctx.wants('gan/r1'))
         ctx.log('gan/r1', item(r1Penalty(criticOf(apply, real.y), real.x, { gamma: r1 })))
       if (r2 > 0 && ctx.wants('gan/r2')) ctx.log('gan/r2', item(r1Penalty(criticOf(apply, fakeY), fake, { gamma: r2 })))
-      if (ctx.wants('gan/samples')) {
+      const coverage = options.coverage
+      const measure =
+        coverage !== undefined &&
+        (ctx.wants('gan/modesHit') || ctx.wants('gan/highQuality') || ctx.wants('gan/modeCounts'))
+      if (ctx.wants('gan/samples') || measure) {
         const labels = classes === undefined ? undefined : mod(arange(0, sampleN, 1, { dtype: 'int32' }), classes)
-        ctx.log('gan/samples', generate(normal(foldIn(ctx.key, 0xfeed), [sampleN, options.noiseDim]), labels) as Tensor)
+        const samples = generate(normal(foldIn(ctx.key, 0xfeed), [sampleN, options.noiseDim]), labels) as Tensor
+        if (ctx.wants('gan/samples')) ctx.log('gan/samples', samples)
+        if (measure) {
+          const r = densityModeCoverage(samples, coverage.truth, coverage.reference, coverage)
+          ctx.log('gan/modesHit', r.hit)
+          ctx.log('gan/highQuality', r.precision)
+          ctx.log('gan/modeCounts', r.counts)
+        }
       }
     },
   })
-  // The penalties that are off are never written, so the run does not declare them.
-  const off = new Set(
-    Object.entries({ 'gan/penalty': penalty, 'gan/r1': r1, 'gan/r2': r2 }).flatMap(([path, w]) =>
+  // The penalties that are off and coverage that was not asked for are never written, so the run does not declare them.
+  const off = new Set([
+    ...Object.entries({ 'gan/penalty': penalty, 'gan/r1': r1, 'gan/r2': r2 }).flatMap(([path, w]) =>
       w > 0 ? [] : [path],
     ),
-  )
+    ...(options.coverage === undefined ? ['gan/modesHit', 'gan/highQuality', 'gan/modeCounts'] : []),
+  ])
   const schema = withContract(run.schema as TraceSchema, ganContract)
+  const declared = <T>(table: Readonly<Record<string, T>>): Record<string, T> =>
+    Object.fromEntries(Object.entries(table).filter(([p]) => !off.has(p)))
   return {
     ...run,
-    schema: { ...schema, metrics: Object.fromEntries(Object.entries(schema.metrics).filter(([p]) => !off.has(p))) },
+    schema: { ...schema, metrics: declared(schema.metrics), tensors: declared(schema.tensors) },
   }
 }
 
