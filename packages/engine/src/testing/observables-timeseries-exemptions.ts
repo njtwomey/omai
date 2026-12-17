@@ -11,8 +11,8 @@ export const exemptions: ObservableExemptions = {
   rules: [],
   floors: [
     ['bocpdDetector', 1, 0, 1, 1],
-    ['nonlinearFilter', 2, 0, 7, 1],
-    ['particleFilter', 2, 0, 4, 1],
+    ['nonlinearFilter', 1, 0, 6, 1],
+    ['particleFilter', 1, 0, 4, 1],
     ['arOrderAlgorithm', 1, 0, 0, 0],
     ['cointegrationRankAlgorithm', 0, 0, 0, 0],
     ['cusumAlgorithm', 0, 0, 0, 0],

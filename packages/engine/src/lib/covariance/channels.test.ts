@@ -29,6 +29,7 @@ const ROWS: readonly ChannelRow[] = [
   row('covarianceSelectionEstimator', () => covariance.covarianceSelectionEstimator({ folds: 4 })),
   row('ellipticEnvelope', () => covariance.ellipticEnvelope({ nTrials: 5 }), outlier),
   row('ellipticEnvelope', () => covariance.ellipticEnvelope({ method: 'ledoit-wolf' }), outlier),
+  row('mEstimatorScatterEstimator', () => covariance.mEstimatorScatterEstimator({ weight: covariance.huberWeight(2) })),
   row('graphicalLassoEstimator', () => covariance.graphicalLassoEstimator({ alpha: 0.05 })),
   row('graphicalLassoSelectionEstimator', () => covariance.graphicalLassoSelectionEstimator()),
   row('minCovDet', () => covariance.minCovDet({ nTrials: 5 })),
@@ -36,6 +37,7 @@ const ROWS: readonly ChannelRow[] = [
   row('poetEstimator', () => covariance.poetEstimator()),
   row('spectralCleaningEstimator', () => covariance.spectralCleaningEstimator()),
   row('targetShrinkageEstimator', () => covariance.targetShrinkageEstimator()),
+  row('tylerScatterEstimator', () => covariance.tylerScatterEstimator()),
 ]
 
 describeChannels(ROWS)

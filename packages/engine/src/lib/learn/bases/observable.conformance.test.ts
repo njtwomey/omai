@@ -8,8 +8,12 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { type ChannelRow, describeChannels, type Sum } from '../../../testing/channels.ts'
 import { leastSquares, logisticRegression } from '../../../testing/learn.ts'
+import { multivariateNormal } from '../../dists/multivariate/normal.ts'
+import { mlp } from '../../nn/module/containers.ts'
+import { reservoir } from '../../nn/reservoir.ts'
+import { gaussianLikelihood } from '../../nn/variational/elbo.ts'
 import { key, normal } from '../../random/index.ts'
-import { type Tensor, toArray, toFlat } from '../../tensor/index.ts'
+import { mul, square, sum, type Tensor, toArray, toFlat } from '../../tensor/index.ts'
 import { recorder, type Stepped } from '../../trace/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../../trees/index.ts'
 import * as learn from '../index.ts'
@@ -101,7 +105,52 @@ const scoreSum = (intercept: Sum['intercept']): Sum => ({
 /** A linear map of the row is what each feature adds. */
 const MAP_SUM: Sum = { contributions: 'query/contributions', score: 'transformed', intercept: () => 0 }
 
+/** An unnormalised Gaussian of one precision, and a wider noise, for the noise-contrastive estimators. */
+const logModel: learn.NceHyper['logModel'] = (theta, rows) => mul(sum(square(rows), 1), mul(theta, -0.5))
+const noise = multivariateNormal([0, 0], {
+  covariance: [
+    [4, 0],
+    [0, 4],
+  ],
+})
+const network = mlp([2, 4, 1], { key: key(6) })
+
 const ROWS: readonly ChannelRow[] = [
+  row(
+    'echoStateNetwork',
+    () =>
+      learn.echoStateNetwork({
+        reservoir: reservoir({ units: 8, spectralRadius: 0.9, inputSize: 2 }, key(5)),
+        washout: 3,
+      }),
+    values,
+  ),
+  row(
+    'lastLayerLaplaceEstimator',
+    () =>
+      learn.lastLayerLaplaceEstimator({
+        network,
+        params: network.params,
+        likelihood: gaussianLikelihood({ noise: 0.1 }),
+      }),
+    values,
+  ),
+  row(
+    'nceEstimator',
+    () => learn.nceEstimator({ logModel, theta0: [1], noise }),
+    { x },
+    {
+      answers: { logDensity: 'logDensity' },
+    },
+  ),
+  row(
+    'rankingNceEstimator',
+    () => learn.rankingNceEstimator({ logModel, theta0: [1], noise }),
+    { x },
+    {
+      answers: { scores: 'scores' },
+    },
+  ),
   row('kNeighboursClassifier', () => learn.kNeighboursClassifier({ nNeighbors: 3 }), classes),
   row('kNeighboursRegressor', () => learn.kNeighboursRegressor({ nNeighbors: 3 }), values),
   row('radiusNeighboursClassifier', () => learn.radiusNeighboursClassifier({ radius: 3 }), classes),
